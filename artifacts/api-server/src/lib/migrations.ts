@@ -6196,6 +6196,24 @@ CREATE UNIQUE INDEX IF NOT EXISTS conversations_autoparts_buyer_seller_listing_u
     logger.warn({ err: err?.message }, "Migration: admin security tables failed (non-fatal)");
   }
 
+  // Haiti delivery PIN / return-code security fields (attempt limits + expiry).
+  // Additive only — never drops or rewrites existing verification_code values.
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS verification_code_expires_at timestamptz;
+      ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS pin_attempt_count integer NOT NULL DEFAULT 0;
+      ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS pin_locked_until timestamptz;
+      ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS return_code_attempt_count integer NOT NULL DEFAULT 0;
+      ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS return_code_locked_until timestamptz;
+      ALTER TABLE driver_applications ADD COLUMN IF NOT EXISTS changes_requested_reason text;
+    `));
+    applied += 1;
+    logger.info("Migration: deliveries PIN security fields + driver_applications.changes_requested_reason");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: deliveries PIN security fields failed (non-fatal)");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

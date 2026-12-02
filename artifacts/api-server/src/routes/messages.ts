@@ -513,6 +513,7 @@ router.post("/conversations/:id/messages", requireAuth, requireNotRestricted, as
     const pushBody = messageType === "image" ? "📷 Photo" : messageType === "video" ? "🎥 Video" : messageType === "audio" ? L.voice : content.slice(0, 120);
     const pushSenderName = publicDisplayName(sender?.name, "");
     const isBeautyConv = conv.conversationType === "beauty" || conv.beautyBusinessId != null;
+    const isWholesaleConv = conv.conversationType === "wholesale";
     const autopartsLabel =
       conv.conversationType === "autoparts" || (conv as any).autopartsListingId != null
         ? autopartsSourceLabel(lang)
@@ -520,6 +521,8 @@ router.post("/conversations/:id/messages", requireAuth, requireNotRestricted, as
     const baseTitle = pushSenderName ? L.from(pushSenderName) : L.newMsg;
     const pushTitle = isBeautyConv
       ? (pushSenderName ? `${pushSenderName} · ${BEAUTY_SOURCE_LABEL}` : BEAUTY_SOURCE_LABEL)
+      : isWholesaleConv
+        ? (pushSenderName ? `${pushSenderName} · From Flexa Wholesale` : "From Flexa Wholesale")
       : autopartsLabel
         ? `${autopartsLabel} · ${baseTitle}`
         : baseTitle;

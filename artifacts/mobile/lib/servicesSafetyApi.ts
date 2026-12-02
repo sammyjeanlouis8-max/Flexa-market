@@ -1,5 +1,6 @@
 /**
  * Mobile Flexa Services Safety API helpers (DigitalOcean API base).
+ * Paths match landed servicesSafety routes.
  */
 import { getApiBase } from "./api";
 
@@ -43,12 +44,34 @@ export type ServicesTrustedContact = {
   relationship?: string | null;
 };
 
+function normalizeEligibility(raw: any): ServicesSafetyEligibility {
+  if (raw && typeof raw.eligible === "boolean") return raw as ServicesSafetyEligibility;
+  const customer = raw?.customer ?? {};
+  const canConfirm = customer.canConfirmInPerson === true;
+  const phoneOk = customer.isPhoneVerified === true;
+  const kycOk = ["approved", "verified"].includes(String(customer.kycStatus || "").toLowerCase());
+  const reasons: string[] = Array.isArray(customer.reasons) ? customer.reasons : [];
+  return {
+    eligible: canConfirm,
+    phoneVerified: phoneOk,
+    kycVerified: kycOk,
+    identityVerified: kycOk,
+    requiresPhone: !phoneOk,
+    requiresKyc: !kycOk,
+    reasons,
+    message: canConfirm
+      ? undefined
+      : reasons[0] || "Complete identity and phone verification to book services.",
+  };
+}
+
 export async function fetchServicesSafetyEligibility(opts: AuthOpts = {}) {
   const res = await fetch(`${getApiBase()}/services/safety/eligibility`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
-  return parseJson<ServicesSafetyEligibility>(res, "Failed to load safety eligibility");
+  const raw = await parseJson<any>(res, "Failed to load safety eligibility");
+  return normalizeEligibility(raw);
 }
 
 export async function verifyServicesStartPin(
@@ -131,7 +154,7 @@ export async function requestServicesEmergency(
 }
 
 export async function fetchServicesTrustedContacts(opts: AuthOpts = {}) {
-  const res = await fetch(`${getApiBase()}/services/trusted-contacts`, {
+  const res = await fetch(`${getApiBase()}/services/safety/trusted-contacts`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
@@ -146,7 +169,7 @@ export async function addServicesTrustedContact(
   body: { name: string; phone: string; relationship?: string },
   opts: AuthOpts = {},
 ) {
-  const res = await fetch(`${getApiBase()}/services/trusted-contacts`, {
+  const res = await fetch(`${getApiBase()}/services/safety/trusted-contacts`, {
     method: "POST",
     headers: headers(opts.token),
     body: JSON.stringify(body),

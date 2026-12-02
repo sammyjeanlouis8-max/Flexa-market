@@ -452,7 +452,7 @@ export default function AdminServicesLive() {
                       (selected.alerts ?? []).map((alert) => (
                         <li key={alert.id} className="rounded-xl border border-orange-200 bg-orange-50/70 p-2.5 text-xs dark:border-orange-900/40 dark:bg-orange-950/20">
                           <div className="font-bold">{alert.title || `Alert #${alert.id}`}</div>
-                          <p className="mt-0.5 text-muted-foreground">{alert.message}</p>
+                          <p className="mt-0.5 text-muted-foreground">{alert.message || alert.body}</p>
                           <p className="mt-1 capitalize text-muted-foreground">
                             {alert.status || "open"} · {alert.severity || "—"}
                           </p>
@@ -461,7 +461,11 @@ export default function AdminServicesLive() {
                               type="button"
                               size="sm"
                               variant="outline"
-                              disabled={actionBusy != null || !!alert.acknowledgedAt}
+                              disabled={
+                                actionBusy != null
+                                || !!alert.acknowledgedAt
+                                || ["acknowledged", "escalated", "resolved"].includes(String(alert.status || ""))
+                              }
                               onClick={() => void onAlertAction(alert.id, "acknowledge")}
                             >
                               Acknowledge
@@ -470,7 +474,11 @@ export default function AdminServicesLive() {
                               type="button"
                               size="sm"
                               className="bg-orange-600 text-white hover:bg-orange-700"
-                              disabled={actionBusy != null || !!alert.escalatedAt}
+                              disabled={
+                                actionBusy != null
+                                || !!alert.escalatedAt
+                                || ["escalated", "resolved"].includes(String(alert.status || ""))
+                              }
                               onClick={() => void onAlertAction(alert.id, "escalate")}
                             >
                               Escalate

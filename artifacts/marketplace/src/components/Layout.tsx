@@ -4,7 +4,7 @@ import { useBroadcast } from "@/contexts/broadcast";
 import {
   Home, Search, Plus, MessageCircle, User,
   MoreHorizontal, Heart, ShoppingBag, Tag, Briefcase, Menu, LayoutGrid,
-  HelpCircle, Settings, Wallet, ArrowLeft, Crown, TrendingUp, LogOut, ShieldCheck, Film, FileVideo, Zap, Truck, ShoppingCart, Landmark, Calculator, Sparkles, Tv, Music2, Gift, Coins, MapPin, Package, Store, Bell, Lock, MapPinned, Award, Warehouse, UtensilsCrossed, Scissors,
+  HelpCircle, Settings, Wallet, ArrowLeft, Crown, TrendingUp, LogOut, ShieldCheck, Film, FileVideo, Zap, Truck, ShoppingCart, Landmark, Calculator, Sparkles, Tv, Music2, Gift, Coins, MapPin, Package, Store, Bell, Lock, MapPinned, Award, Warehouse, UtensilsCrossed, Scissors, Wrench,
 } from "lucide-react";
 import { useCart } from "@/contexts/cart";
 import LanguagePickerModal from "@/components/LanguagePickerModal";
@@ -44,6 +44,7 @@ import { cn } from "@/lib/utils";
 import { canAccessWholesale } from "@/lib/wholesaleAccess";
 import { canAccessRestaurant } from "@/lib/restaurantAccess";
 import { canAccessBeauty } from "@/lib/beautyAccess";
+import { canAccessServices } from "@/lib/servicesAccess";
 import { useGetCategories } from "@workspace/api-client-react";
 
 const InlineSell = lazy(() => import("@/pages/Sell"));
@@ -518,8 +519,9 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
   const canSeeWholesale = canAccessWholesale(user);
   const canSeeRestaurant = canAccessRestaurant(user);
   const canSeeBeauty = canAccessBeauty(user);
+  const canSeeServices = canAccessServices(user);
 
-  type SidebarItem = { href: string; icon: React.ComponentType<{ className?: string }>; label: string; key: string; highlight?: boolean; adminHighlight?: boolean; badge?: number };
+  type SidebarItem = { href: string; icon: React.ComponentType<{ className?: string }>; label: string; key: string; highlight?: boolean; adminHighlight?: boolean; badge?: number; tag?: string };
   type SidebarSection = { heading?: string; highlight?: boolean; items: SidebarItem[] };
 
   const driverApplyLabel =
@@ -559,6 +561,16 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
               label: t("nav.seduireBeauty", { defaultValue: "Séduire Beauty" }),
               key: "seduire-beauty",
               highlight: true,
+            }]
+          : []),
+        ...(canSeeServices
+          ? [{
+              href: "/services",
+              icon: Wrench,
+              label: t("nav.flexaServices", { defaultValue: "Flexa Services" }),
+              key: "flexa-services",
+              highlight: true,
+              tag: "New",
             }]
           : []),
         { href: "/search", icon: Search, label: t("nav.categories", { defaultValue: "Categories" }), key: "search" },
@@ -843,6 +855,25 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
             paddingBottom: "env(safe-area-inset-bottom, 0px)",
           }}
           data-testid="beauty-immersive-shell"
+        >
+          <div className="flex-1 min-h-0 overflow-y-auto">{children}</div>
+        </div>
+      </DeliveryMenuCountryContext.Provider>
+    );
+  }
+
+  // Flexa Services — immersive shell (owns services brand chrome; no Market header/footer/bottom nav).
+  const isServicesImmersive = /^\/services(?:\/|$)/.test(location);
+  if (isServicesImmersive) {
+    return (
+      <DeliveryMenuCountryContext.Provider value={setDeliveryMenuCountry}>
+        <div
+          className="app-shell services-immersive-shell w-full min-w-0 max-w-full overflow-x-hidden flex flex-col h-dvh overflow-clip bg-[hsl(152,35%,97%)] dark:bg-[hsl(152,14%,8%)]"
+          style={{
+            paddingTop: "env(safe-area-inset-top, 0px)",
+            paddingBottom: "env(safe-area-inset-bottom, 0px)",
+          }}
+          data-testid="services-immersive-shell"
         >
           <div className="flex-1 min-h-0 overflow-y-auto">{children}</div>
         </div>
@@ -1256,6 +1287,11 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
                       )}
                       <Icon className="h-3.5 w-3.5 shrink-0" />
                       <span className="flex-1 text-left truncate">{label}</span>
+                      {tab.tag ? (
+                        <span className="rounded-md bg-[hsl(25,95%,53%)] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white shrink-0">
+                          {tab.tag}
+                        </span>
+                      ) : null}
                       {adminHighlight && !active && (
                         <span className="text-[10px] font-semibold bg-muted text-muted-foreground rounded-md px-1.5 py-0.5 leading-none shrink-0">
                           ADMIN

@@ -16,10 +16,13 @@ import { BeautyShell } from "@/components/beauty/BeautyShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
+  addBeautyFavorite,
   fetchBeautyBusiness,
+  fetchBeautyFavorites,
   fetchBeautyPortfolio,
   fetchBeautyReviews,
   formatBeautyMoney,
+  removeBeautyFavorite,
   startBeautyConversation,
   type BeautyBusiness,
   type BeautyService,
@@ -48,20 +51,25 @@ export default function BeautyBusinessProfileScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<"msg" | "call" | null>(null);
+  const [busy, setBusy] = useState<"msg" | "call" | "fav" | null>(null);
   const [galleryUrl, setGalleryUrl] = useState<string | null>(null);
+  const [favorited, setFavorited] = useState(false);
 
   const load = useCallback(async () => {
     if (!Number.isFinite(businessId)) return;
     setError(null);
-    const [biz, items, revs] = await Promise.all([
+    const [biz, items, revs, favs] = await Promise.all([
       fetchBeautyBusiness(businessId, { token }),
       fetchBeautyPortfolio(businessId, { token }).catch(() => []),
       fetchBeautyReviews(businessId, { token }).catch(() => []),
+      token
+        ? fetchBeautyFavorites({ token }).catch(() => [] as BeautyBusiness[])
+        : Promise.resolve([] as BeautyBusiness[]),
     ]);
     setRow(biz);
     setPortfolio(items.filter((i) => !!i.mediaUrl));
     setReviews(revs);
+    setFavorited(favs.some((f) => Number(f.id) === businessId));
   }, [businessId, token]);
 
   useEffect(() => {
@@ -109,6 +117,28 @@ export default function BeautyBusinessProfileScreen() {
       await Linking.openURL(tel);
     } catch {
       setError(t("beauty_callUnavailable") || "Could not open dialer.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function onToggleFavorite() {
+    if (!token) {
+      router.push("/login" as any);
+      return;
+    }
+    setBusy("fav");
+    setError(null);
+    try {
+      if (favorited) {
+        await removeBeautyFavorite(businessId, { token });
+        setFavorited(false);
+      } else {
+        await addBeautyFavorite(businessId, { token });
+        setFavorited(true);
+      }
+    } catch (e: any) {
+      setError(e?.message || "Could not update favorite");
     } finally {
       setBusy(null);
     }
@@ -206,6 +236,18 @@ export default function BeautyBusinessProfileScreen() {
             {row.description ? <Text style={styles.desc}>{row.description}</Text> : null}
 
             <View style={styles.actions}>
+              <Pressable
+                style={[styles.actionBtn, styles.actionSecondary]}
+                disabled={busy === "fav"}
+                onPress={() => void onToggleFavorite()}
+                testID="beauty-favorite-toggle"
+              >
+                <Text style={styles.actionSecondaryText}>
+                  {favorited
+                    ? t("beauty_favorited") || "Saved"
+                    : t("beauty_favorite") || "Favorite"}
+                </Text>
+              </Pressable>
               {canCall ? (
                 <Pressable
                   style={[styles.actionBtn, styles.actionSecondary]}

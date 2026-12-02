@@ -58,6 +58,10 @@ export default function ServicesHubScreen() {
     router.push(`/services/discover${qs}` as any);
   }
 
+  function goDigital() {
+    router.push("/services/digital" as any);
+  }
+
   function callBiz(phone?: string | null) {
     if (!phone) return;
     void Linking.openURL(`tel:${phone}`);
@@ -94,6 +98,22 @@ export default function ServicesHubScreen() {
             <Text style={styles.discoverBtnText}>{t("services_tabDiscover") || "Search"}</Text>
           </Pressable>
         </View>
+
+        <Pressable
+          style={styles.digitalBanner}
+          onPress={goDigital}
+          testID="services-hub-digital"
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={styles.safetyTitle}>{t("services_digitalTitle") || "Digital Services"}</Text>
+            <Text style={styles.safetyBody}>
+              {t("services_digitalHubHint") || "Create gigs and browse digital offerings (checkout disabled)."}
+            </Text>
+          </View>
+          <View style={styles.safetyPill}>
+            <Text style={styles.safetyPillText}>Digital</Text>
+          </View>
+        </Pressable>
 
         <Pressable
           style={styles.safetyBanner}
@@ -263,6 +283,17 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   discoverBtnText: { color: T.white, fontWeight: "800", fontSize: 13 },
+  digitalBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: "#ECFDF5",
+    borderColor: "#6EE7B7",
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 12,
+  },
   safetyBanner: {
     flexDirection: "row",
     alignItems: "center",

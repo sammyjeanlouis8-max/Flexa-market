@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 
+process.env.DATABASE_URL ??= "postgres://localhost:5432/flexa_test";
+process.env.SESSION_SECRET ??= "new-sale-payout-policy-test-secret";
+
 const { select, rows, activeDestination } = vi.hoisted(() => ({
   select: vi.fn(), rows: vi.fn(), activeDestination: vi.fn(),
 }));
@@ -83,8 +86,9 @@ describe("new sales, including previously posted listings", () => {
     const submit = source.slice(source.indexOf("const onSubmit ="), source.indexOf("const onInvalidSubmit ="));
     expect(submit).not.toContain("paymentReady");
     expect(submit).toContain("if (isRestricted && (isEditMode || isStripeOnlySeller))");
-    expect(submit).toContain('e?.data?.code === "USER_RESTRICTED"');
-    expect(submit).toContain("createListing.mutate(");
+    expect(submit).toMatch(/code === ["']USER_RESTRICTED["']/);
+    // Create path posts via apiFetch (idempotent) — update still uses mutate.
+    expect(submit).toMatch(/apiFetch[\s\S]*\/api\/listings|createListing\.mutate\(/);
   });
 
   it.each([

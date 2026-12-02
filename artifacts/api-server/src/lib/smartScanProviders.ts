@@ -35,9 +35,43 @@ export interface BarcodeProvider {
   lookup(code: string): Promise<ExternalBarcodeHit | null>;
 }
 
-/** Strip spaces/dashes; keep digits+letters for OEM-like codes. */
+/** Strip spaces/dashes; keep digits+letters for OEM-like codes. Preserves leading zeros. */
 export function normalizeBarcode(raw: string | null | undefined): string {
   return normalizeIdentifier(raw);
+}
+
+/** EAN/UPC checksum validation. Non-digit codes (Code 128/39) pass through unchecked. */
+export function validateBarcodeChecksum(code: string): { ok: boolean; format?: string; reason?: string } {
+  const value = normalizeBarcode(code);
+  if (!value) return { ok: false, reason: "empty" };
+  if (!/^\d+$/.test(value)) {
+    // Alphanumeric Code 128 / Code 39 — no universal checksum to enforce here.
+    return { ok: true, format: value.length > 20 ? "code128" : "code39" };
+  }
+  if (value.length === 8) {
+    return { ok: eanChecksumOk(value), format: "ean8", reason: eanChecksumOk(value) ? undefined : "invalid_ean8_checksum" };
+  }
+  if (value.length === 12) {
+    return { ok: eanChecksumOk(value), format: "upc_a", reason: eanChecksumOk(value) ? undefined : "invalid_upc_checksum" };
+  }
+  if (value.length === 13) {
+    return { ok: eanChecksumOk(value), format: "ean13", reason: eanChecksumOk(value) ? undefined : "invalid_ean13_checksum" };
+  }
+  // UPC-E expands awkwardly; accept digit-only lengths 6–14 for lookup without inventing expansion.
+  if (value.length >= 6 && value.length <= 14) {
+    return { ok: true, format: "numeric" };
+  }
+  return { ok: false, reason: "unsupported_length" };
+}
+
+function eanChecksumOk(digits: string): boolean {
+  let sum = 0;
+  for (let i = 0; i < digits.length - 1; i++) {
+    const n = Number(digits[digits.length - 2 - i]);
+    sum += i % 2 === 0 ? n * 3 : n;
+  }
+  const check = (10 - (sum % 10)) % 10;
+  return check === Number(digits[digits.length - 1]);
 }
 
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
@@ -292,6 +326,53 @@ export function parseFlexaQrPayload(payload: string): {
     return { kind: "signed", token: raw.slice("flexa:signed:".length) };
   }
   return { kind: "rejected", reason: "Unsupported scheme" };
+}
+
+/**
+ * Signed Flexa QR verification. Returns verified=true only when HMAC secret is configured
+ * and the token validates. Never claims verification without a real check.
+ */
+export function verifySignedFlexaQr(token: string | null | undefined): {
+  verified: boolean;
+  reason: string;
+} {
+  const secret = String(process.env.FLEXA_QR_HMAC_SECRET || "").trim();
+  const raw = String(token || "").trim();
+  if (!raw) return { verified: false, reason: "missing_token" };
+  if (!secret) {
+    return { verified: false, reason: "hmac_secret_not_configured" };
+  }
+  // Token format: base64url(payload).base64url(sig) — require both parts.
+  const parts = raw.split(".");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) {
+    return { verified: false, reason: "malformed_token" };
+  }
+  try {
+    // Lazy require to keep providers usable in smoke tests without crypto edge cases.
+    const { createHmac, timingSafeEqual } = require("node:crypto") as typeof import("node:crypto");
+    const expected = createHmac("sha256", secret).update(parts[0]).digest();
+    const got = Buffer.from(parts[1].replace(/-/g, "+").replace(/_/g, "/"), "base64");
+    if (got.length !== expected.length || !timingSafeEqual(got, expected)) {
+      return { verified: false, reason: "bad_signature" };
+    }
+    return { verified: true, reason: "ok" };
+  } catch {
+    return { verified: false, reason: "verify_error" };
+  }
+}
+
+/** Reject wallet / payment QR payloads — never treat as product codes. */
+export function isWalletOrPaymentQrPayload(payload: string): boolean {
+  const lower = String(payload || "").trim().toLowerCase();
+  if (!lower) return false;
+  return (
+    lower.startsWith("flexa:wallet:")
+    || lower.startsWith("flexa:pay:")
+    || lower.startsWith("flexa:payment:")
+    || lower.startsWith("bitcoin:")
+    || lower.startsWith("ethereum:")
+    || lower.includes("://pay.")
+  );
 }
 
 export function buildFlexaProductQr(listingOrProductId: number, kind: "product" | "listing" = "product"): string {

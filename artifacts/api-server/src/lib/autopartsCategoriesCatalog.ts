@@ -1,7 +1,7 @@
 /**
  * Canonical Flexa Auto Parts category taxonomy.
  * Seeded into autoparts_categories only — never invents stores or products.
- * Category photos are bundled under /autoparts/categories/{slug}.jpg (marketplace public).
+ * Preserve slug identity so production category IDs stay stable across reseeds.
  */
 
 export type AutopartsCategoryDef = {
@@ -11,20 +11,21 @@ export type AutopartsCategoryDef = {
   nameHt: string;
   nameEs: string;
   sortOrder: number;
-  /** Local bundled asset path (served by marketplace / DigitalOcean static). */
+  /** Public path under marketplace /images or absolute URL. */
   imageUrl: string;
 };
 
+/** Local bundled professional category photos (unique per slug). */
 export function autopartsCategoryImagePath(slug: string): string {
-  return `/autoparts/categories/${slug}.jpg`;
+  return `/images/autoparts/categories/${slug}.jpg`;
 }
 
 export const AUTOPARTS_CATEGORIES: AutopartsCategoryDef[] = [
   {
     slug: "braking",
-    nameEn: "Brakes",
-    nameFr: "Freins",
-    nameHt: "Fren",
+    nameEn: "Braking",
+    nameFr: "Freinage",
+    nameHt: "Frenaj",
     nameEs: "Frenos",
     sortOrder: 1,
     imageUrl: autopartsCategoryImagePath("braking"),
@@ -67,19 +68,19 @@ export const AUTOPARTS_CATEGORIES: AutopartsCategoryDef[] = [
   },
   {
     slug: "tires",
-    nameEn: "Tires & Wheels",
-    nameFr: "Pneus & Jantes",
-    nameHt: "Kawotchou & Jant",
-    nameEs: "Llantas y Rines",
+    nameEn: "Tires",
+    nameFr: "Pneus",
+    nameHt: "Kawotchou",
+    nameEs: "Llantas",
     sortOrder: 6,
     imageUrl: autopartsCategoryImagePath("tires"),
   },
   {
     slug: "engine",
-    nameEn: "Engine Parts",
-    nameFr: "Pièces moteur",
-    nameHt: "Pyès motè",
-    nameEs: "Piezas de motor",
+    nameEn: "Engine",
+    nameFr: "Moteur",
+    nameHt: "Motè",
+    nameEs: "Motor",
     sortOrder: 7,
     imageUrl: autopartsCategoryImagePath("engine"),
   },
@@ -103,7 +104,7 @@ export const AUTOPARTS_CATEGORIES: AutopartsCategoryDef[] = [
   },
   {
     slug: "body",
-    nameEn: "Body Parts",
+    nameEn: "Body",
     nameFr: "Carrosserie",
     nameHt: "Karosri",
     nameEs: "Carrocería",
@@ -139,7 +140,7 @@ export const AUTOPARTS_CATEGORIES: AutopartsCategoryDef[] = [
   },
   {
     slug: "cooling",
-    nameEn: "Cooling System",
+    nameEn: "Cooling",
     nameFr: "Refroidissement",
     nameHt: "Refwadisman",
     nameEs: "Enfriamiento",
@@ -175,9 +176,9 @@ export const AUTOPARTS_CATEGORIES: AutopartsCategoryDef[] = [
   },
   {
     slug: "fuel",
-    nameEn: "Fuel System",
+    nameEn: "Fuel",
     nameFr: "Carburant",
-    nameHt: "Sistèm gazolin",
+    nameHt: "Gazolin",
     nameEs: "Combustible",
     sortOrder: 18,
     imageUrl: autopartsCategoryImagePath("fuel"),

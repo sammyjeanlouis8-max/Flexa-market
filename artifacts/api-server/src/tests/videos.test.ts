@@ -2,6 +2,9 @@ import { createServer, type Server } from "node:http";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+process.env.DATABASE_URL ??= "postgres://localhost:5432/flexa_test";
+process.env.SESSION_SECRET ??= "videos-unit-test-session-secret";
+
 const dbMocks = vi.hoisted(() => ({
   execute: vi.fn(),
   select: vi.fn(),

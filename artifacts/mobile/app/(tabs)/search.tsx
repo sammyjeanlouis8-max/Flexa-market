@@ -5,7 +5,7 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -37,6 +37,15 @@ type SearchRow =
   | { kind: "header"; module: GlobalSearchModule; title: string }
   | { kind: "hit"; hit: GlobalSearchHit };
 
+function useDebouncedValue<T>(value: T, delayMs: number): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const id = setTimeout(() => setDebounced(value), delayMs);
+    return () => clearTimeout(id);
+  }, [value, delayMs]);
+  return debounced;
+}
+
 export default function CategoriesTab() {
   const params = useLocalSearchParams<{ category?: string; q?: string; boosted?: string }>();
   const router = useRouter();
@@ -45,6 +54,7 @@ export default function CategoriesTab() {
   const listPadBottom = useTabContentPaddingBottom();
 
   const [query, setQuery] = useState(params.q ? String(params.q) : "");
+  const debouncedQuery = useDebouncedValue(query, 300);
   const [category, setCategory] = useState<string | null>(
     params.category ? String(params.category) : null,
   );
@@ -54,15 +64,24 @@ export default function CategoriesTab() {
   const [globalHits, setGlobalHits] = useState<GlobalSearchHit[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const requestIdRef = useRef(0);
 
-  const activeQuery = query.trim();
+  const activeQuery = debouncedQuery.trim();
   const useGlobal = activeQuery.length >= 2;
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (opts?: { immediateQuery?: string }) => {
+    const qNow = (opts?.immediateQuery ?? debouncedQuery).trim();
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const requestId = ++requestIdRef.current;
+
     setLoading(true);
     setError(null);
     try {
       const cats = await fetchCategories({ token }).catch(() => []);
+      if (requestId !== requestIdRef.current) return;
       const catList = Array.isArray(cats)
         ? cats
         : Array.isArray((cats as { categories?: Category[] })?.categories)
@@ -70,11 +89,12 @@ export default function CategoriesTab() {
           : [];
       setCategories(catList as Category[]);
 
-      if (activeQuery.length >= 2) {
+      if (qNow.length >= 2) {
         const global = await fetchGlobalSearch(
-          { q: activeQuery, country, limit: 24 },
-          { token },
+          { q: qNow, country, limit: 24 },
+          { token, signal: controller.signal },
         );
+        if (requestId !== requestIdRef.current) return;
         if (global.code === "COUNTRY_REQUIRED") {
           setError(global.error || "Select a marketplace country to search.");
           setGlobalHits([]);
@@ -98,19 +118,25 @@ export default function CategoriesTab() {
           },
           { token },
         );
+        if (requestId !== requestIdRef.current) return;
         let rows = page1.listings ?? [];
         if (boostedOnly) rows = rows.filter((l) => l.isBoosted);
         setListings(rows);
       }
     } catch (e) {
+      if ((e as Error)?.name === "AbortError") return;
+      if (requestId !== requestIdRef.current) return;
       setError(e instanceof Error ? e.message : "Failed to load");
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
-  }, [activeQuery, boostedOnly, category, country, token]);
+  }, [boostedOnly, category, country, debouncedQuery, token]);
 
   useEffect(() => {
     void load();
+    return () => {
+      abortRef.current?.abort();
+    };
   }, [load]);
 
   useEffect(() => {
@@ -164,7 +190,8 @@ export default function CategoriesTab() {
         <SearchBar
           value={query}
           onChangeText={setQuery}
-          onSubmit={() => void load()}
+          onSubmit={() => void load({ immediateQuery: query })}
+          onCameraPress={() => router.push("/smart-scan" as any)}
           placeholder="Search Market, Auto Parts, Services…"
         />
 

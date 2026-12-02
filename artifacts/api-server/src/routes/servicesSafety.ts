@@ -982,6 +982,8 @@ router.post("/services/admin/bookings/:id/pin-recovery-issue", requireAuth, asyn
   if (!booking) { res.status(404).json({ error: "Not found" }); return; }
 
   const pins = await issueServicesBookingPins(id, req.userId);
+  // Persist clear PINs temporarily for the customer's one-shot notification read.
+  // Admin/live monitoring never receives clear digits; customer my-notifications redacts after delivery.
   await notifyCustomerPins({
     customerId: booking.customerId,
     businessId: booking.businessId,
@@ -989,6 +991,7 @@ router.post("/services/admin/bookings/:id/pin-recovery-issue", requireAuth, asyn
     startPin: pins.startPin,
     endPin: pins.endPin,
     expiresAt: pins.expiresAt,
+    persistClearPins: true,
   });
 
   // Resolve open pin_recovery alerts for this booking

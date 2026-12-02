@@ -1111,7 +1111,7 @@ router.get("/storage/video-stream", optionalAuth, async (req: Request, res: Resp
       res.end();
       return;
     }
-    req.log.error({ err, key }, "video-stream error");
+    req.log?.error?.({ err, key }, "video-stream error");
     if (!res.headersSent) res.status(err?.name === "NoSuchKey" ? 404 : 500).json({ error: "Video stream failed" });
     else res.destroy();
   }

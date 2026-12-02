@@ -323,14 +323,18 @@ describe("video upload queue persistence and resume", () => {
       ownerId: 7,
       purpose: "listing",
     });
-    const rejection = expect(upload).rejects.toThrow("offline");
+    const rejection = expect(upload).rejects.toThrow("Waiting for connection.");
     await Promise.resolve();
     await vi.advanceTimersByTimeAsync(20_000);
     await rejection;
 
     const id = [...memory.jobs.keys()][0];
-    expect(memory.fetchCalls).toHaveLength(4);
-    expect(memory.jobs.get(id)).toMatchObject({ state: "paused", error: "offline" });
+    // Offline is detected immediately (no backoff retries); blob must remain for resume.
+    expect(memory.fetchCalls).toHaveLength(1);
+    expect(memory.jobs.get(id)).toMatchObject({
+      state: "waiting_for_connection",
+      error: "Waiting for connection.",
+    });
     expect(memory.files.has(id)).toBe(true);
   });
 });

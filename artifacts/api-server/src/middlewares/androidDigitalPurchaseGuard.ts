@@ -39,9 +39,10 @@ type ProtectedRoute = {
 };
 
 /**
- * Only endpoints which initiate or restore access to digital goods/currency
- * belong here. Paid-payment settlement/webhooks and physical-commerce routes
- * are deliberately excluded.
+ * Endpoints which initiate or restore access to digital goods/currency, or
+ * expose noncompliant native financial surfaces (FM Card, wallet balance,
+ * recharge, withdrawals, transfers, MonCash, financial QR).
+ * Physical-commerce Stripe checkout/webhooks remain available.
  */
 const PROTECTED_ROUTES: readonly ProtectedRoute[] = [
   // Vendor subscriptions (cancel and read/status routes remain available).
@@ -72,6 +73,31 @@ const PROTECTED_ROUTES: readonly ProtectedRoute[] = [
   { method: "POST", path: /^\/wallet\/topup\/submit-proof\/?$/ },
   { method: "POST", path: /^\/wallet\/topup\/card\/session\/?$/ },
   { method: "POST", path: /^\/admin\/recharge-cards\/generate\/?$/ },
+
+  // Store compliance: hide wallet / FM Card / transfers / withdrawals / MonCash
+  // financial surfaces from native store binaries (server-side, not UI-only).
+  { method: "GET", path: /^\/wallet\/balance\/?$/ },
+  { method: "GET", path: /^\/wallet\/history\/?$/ },
+  { method: "GET", path: /^\/wallet\/promo\/status\/?$/ },
+  { method: "POST", path: /^\/wallet\/promo\/unlock\/?$/ },
+  { method: "POST", path: /^\/wallet\/promo\/convert\/?$/ },
+  { method: "POST", path: /^\/wallet\/transfer\/?$/ },
+  { method: "GET", path: /^\/wallet\/lookup\/[^/]+\/?$/ },
+  { method: "GET", path: /^\/wallet\/p2p\/search\/?$/ },
+  { method: "POST", path: /^\/wallet\/p2p\/preview\/?$/ },
+  { method: "POST", path: /^\/wallet\/p2p\/?$/ },
+  { method: "GET", path: /^\/wallet\/p2p\/history\/?$/ },
+  { method: "POST", path: /^\/wallet\/cross-app\/search\/?$/ },
+  { method: "POST", path: /^\/wallet\/cross-app\/preview\/?$/ },
+  { method: "POST", path: /^\/wallet\/cross-app\/?$/ },
+  { method: "POST", path: /^\/wallet\/haiti\/quote\/?$/ },
+  { method: "POST", path: /^\/wallet\/haiti\/initiate\/?$/ },
+  { method: "GET", path: /^\/flex-card\/me\/?$/ },
+  { method: "POST", path: /^\/flex-card\/repay\/?$/ },
+  { method: "POST", path: /^\/cashout\/?$/ },
+  { method: "POST", path: /^\/cashout\/request\/?$/ },
+  { method: "POST", path: /^\/cashout\/stripe\/?$/ },
+  { method: "GET", path: /^\/cashout\/my\/?$/ },
 ];
 
 function normalizedApiPath(req: Request): string {

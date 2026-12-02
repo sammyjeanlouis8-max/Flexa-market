@@ -10,21 +10,10 @@ import {
   type AutopartsCategory,
   type AutopartsListing,
 } from "@/lib/autopartsApi";
-import {
-  AUTOPARTS_PRIMARY_CATEGORIES,
-  autopartsCategoryImagePath,
-} from "@/lib/autopartsCategoriesCatalog";
-
-function localizedCategoryName(cat: AutopartsCategory, lang: string): string {
-  const l = (lang || "en").slice(0, 2).toLowerCase();
-  if (l === "fr" && cat.nameFr) return cat.nameFr;
-  if (l === "ht" && cat.nameHt) return cat.nameHt;
-  if (l === "es" && cat.nameEs) return cat.nameEs;
-  return cat.nameEn || cat.nameFr || cat.slug;
-}
+import { AUTOPARTS_PRIMARY_CATEGORIES } from "@/lib/autopartsCategoriesCatalog";
 
 export default function AutopartsCategoriesPage() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const search = useSearch();
   const params = useMemo(() => new URLSearchParams(search), [search]);
   const q = params.get("q") || "";
@@ -70,9 +59,9 @@ export default function AutopartsCategoriesPage() {
     categories.length > 0
       ? categories.map((cat) => ({
           slug: cat.slug,
-          label: localizedCategoryName(cat, i18n.language),
+          label: cat.nameFr || cat.nameEn,
           href: `/autoparts/categories?c=${encodeURIComponent(cat.slug)}`,
-          photo: cat.imageUrl || autopartsCategoryImagePath(cat.slug),
+          photo: cat.imageUrl,
         }))
       : AUTOPARTS_PRIMARY_CATEGORIES.map((cat) => ({
           slug: cat.slug,
@@ -84,74 +73,60 @@ export default function AutopartsCategoriesPage() {
   return (
     <AutopartsPageGate>
       <AutopartsShell
-        title={t("autoparts.productsTitle", { defaultValue: "Products" })}
+        title={t("autoparts.productsTitle", { defaultValue: "Produits" })}
         subtitle={
           q || c
-            ? t("autoparts.productsFiltered", { defaultValue: "Search results" })
-            : t("autoparts.productsSubtitle", { defaultValue: "Browse categories and parts." })
+            ? t("autoparts.productsFiltered", { defaultValue: "Résultats de recherche" })
+            : t("autoparts.productsSubtitle", { defaultValue: "Parcourez les catégories et pièces." })
         }
       >
-        <div
-          className="grid grid-cols-4 gap-2 sm:gap-3"
-          data-testid="autoparts-all-categories"
-        >
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
           {tiles.map((tile) => (
             <Link
               key={tile.slug}
               href={tile.href}
-              className={`overflow-hidden rounded-xl border bg-white shadow-sm ${
+              className={`overflow-hidden rounded-xl border text-center text-[11px] font-semibold ${
                 c === tile.slug
-                  ? "border-[#287A55] ring-2 ring-[#287A55]/25"
-                  : "border-[rgba(11,57,41,0.1)]"
+                  ? "border-[hsl(152,45%,40%)] bg-[hsl(152,40%,95%)] text-[hsl(152,45%,28%)]"
+                  : "border-[hsl(152,20%,88%)] bg-white text-foreground"
               }`}
-              data-testid={`autoparts-all-cat-${tile.slug}`}
             >
-              <div className="aspect-square overflow-hidden bg-[#E8F3EC]">
-                {tile.photo ? (
-                  <img
-                    src={tile.photo}
-                    alt=""
-                    className="h-full w-full object-cover"
-                    loading="lazy"
-                  />
-                ) : null}
-              </div>
-              <p
-                className={`truncate px-1 py-1.5 text-center text-[10px] font-bold leading-tight sm:text-[11px] ${
-                  c === tile.slug ? "text-[#0B3929]" : "text-[#0B3929]"
-                }`}
-              >
-                {tile.label}
-              </p>
+              {tile.photo ? (
+                <img
+                  src={tile.photo}
+                  alt=""
+                  className="aspect-[4/3] w-full object-cover"
+                  loading="lazy"
+                />
+              ) : null}
+              <span className="block px-2 py-2">{tile.label}</span>
             </Link>
           ))}
         </div>
 
         <div className="mt-5 space-y-3">
           {loading ? (
-            <p className="text-sm text-muted-foreground">
-              {t("common.loading", { defaultValue: "Loading…" })}
-            </p>
+            <p className="text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>
           ) : error ? (
             <AutopartsEmpty
               title={t("autoparts.loadError", { defaultValue: "Could not load" })}
               body={error}
             />
-          ) : listings.length === 0 && (q || c) ? (
+          ) : listings.length === 0 ? (
             <AutopartsEmpty
-              title={t("autoparts.emptyProductsTitle", { defaultValue: "No products" })}
+              title={t("autoparts.emptyProductsTitle", { defaultValue: "Aucun produit" })}
               body={t("autoparts.emptyProductsBody", {
-                defaultValue: "Parts published by stores will appear here.",
+                defaultValue: "Les pièces publiées par les boutiques apparaîtront ici.",
               })}
             />
-          ) : listings.length === 0 ? null : (
+          ) : (
             listings.map((item) => (
               <Link
                 key={item.id}
                 href={`/autoparts/product/${item.id}`}
-                className="flex gap-3 rounded-xl border border-[rgba(11,57,41,0.12)] bg-white p-3 shadow-sm"
+                className="flex gap-3 rounded-xl border border-[hsl(152,20%,88%)] bg-white p-3"
               >
-                <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-[#E8F3EC]">
+                <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-muted">
                   {(item.imageUrl || item.imageUrls?.[0]) && (
                     <img
                       src={item.imageUrl || item.imageUrls![0]}
@@ -161,11 +136,11 @@ export default function AutopartsCategoriesPage() {
                   )}
                 </div>
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-bold text-[#0F172A]">{item.title}</p>
+                  <p className="truncate text-sm font-bold">{item.title}</p>
                   <p className="text-xs text-muted-foreground">
                     {item.brand || item.oemNumber || item.condition || "—"}
                   </p>
-                  <p className="mt-1 text-sm font-extrabold text-[#287A55]">
+                  <p className="mt-1 text-sm font-extrabold text-[hsl(152,45%,30%)]">
                     {formatAutopartsPrice(item.price, item.currency)}
                   </p>
                 </div>

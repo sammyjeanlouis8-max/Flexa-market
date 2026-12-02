@@ -77,13 +77,15 @@ export type AutopartsGarageVehicle = {
   id: number;
   make: string;
   model: string;
-  year: number | null;
+  year: number;
   engine?: string | null;
   trim?: string | null;
-  transmission?: string | null;
-  drivetrain?: string | null;
   nickname?: string | null;
 };
+
+export type AutopartsVehicleMake = { id: number | null; name: string };
+export type AutopartsVehicleModel = { id: number | null; name: string };
+export type AutopartsVehicleTrim = { name: string };
 
 type AuthOpts = { token?: string | null; signal?: AbortSignal };
 
@@ -361,6 +363,55 @@ export async function scanAutopartsProductImageUri(
   };
 }
 
+export async function fetchAutopartsVehicleMakes(opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/vehicles/makes`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ makes?: AutopartsVehicleMake[] }>(res, "Failed to load makes");
+  return data.makes ?? [];
+}
+
+export async function fetchAutopartsVehicleModels(make: string, opts: AuthOpts = {}) {
+  const qs = new URLSearchParams({ make });
+  const res = await fetch(`${getApiBase()}/autoparts/vehicles/models?${qs}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ models?: AutopartsVehicleModel[] }>(res, "Failed to load models");
+  return data.models ?? [];
+}
+
+export async function fetchAutopartsVehicleYears(opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/vehicles/years`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ years?: number[] }>(res, "Failed to load years");
+  return data.years ?? [];
+}
+
+export async function fetchAutopartsVehicleTrims(
+  params: { make: string; model: string; year: number },
+  opts: AuthOpts = {},
+) {
+  const qs = new URLSearchParams({
+    make: params.make,
+    model: params.model,
+    year: String(params.year),
+  });
+  const res = await fetch(`${getApiBase()}/autoparts/vehicles/trims?${qs}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson<{
+    trims: AutopartsVehicleTrim[];
+    freeText?: boolean;
+    note?: string;
+    source?: string;
+  }>(res, "Failed to load trims");
+}
+
 export async function fetchAutopartsGarage(opts: AuthOpts = {}) {
   const res = await fetch(`${getApiBase()}/autoparts/garage`, {
     headers: headers(opts.token),
@@ -385,33 +436,6 @@ export async function addAutopartsGarageVehicle(body: Record<string, unknown>, o
     "Failed to add vehicle",
   );
   return (data as { vehicle?: AutopartsGarageVehicle }).vehicle ?? (data as AutopartsGarageVehicle);
-}
-
-export async function updateAutopartsGarageVehicle(
-  id: number | string,
-  body: Record<string, unknown>,
-  opts: AuthOpts = {},
-) {
-  const res = await fetch(`${getApiBase()}/autoparts/garage/${id}`, {
-    method: "PATCH",
-    headers: headers(opts.token),
-    body: JSON.stringify(body),
-    signal: opts.signal,
-  });
-  const data = await parseJson<{ vehicle?: AutopartsGarageVehicle } | AutopartsGarageVehicle>(
-    res,
-    "Failed to update vehicle",
-  );
-  return (data as { vehicle?: AutopartsGarageVehicle }).vehicle ?? (data as AutopartsGarageVehicle);
-}
-
-export async function deleteAutopartsGarageVehicle(id: number | string, opts: AuthOpts = {}) {
-  const res = await fetch(`${getApiBase()}/autoparts/garage/${id}`, {
-    method: "DELETE",
-    headers: headers(opts.token),
-    signal: opts.signal,
-  });
-  await parseJson<{ ok?: boolean }>(res, "Failed to delete vehicle");
 }
 
 export async function fetchAutopartsRequests(opts: AuthOpts = {}) {

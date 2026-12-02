@@ -252,3 +252,6 @@ jobs:
 
 # Owner requested fe deploy: Video Profile experience (#219) (2026-11-10).
 # force_build_20261110T234331Z_video_profile_experience
+
+# Owner authorized deploy: tout denye chanjman yo — #346 production finalization + #350 Smart Search (2026-12-02).
+# force_build_20261202T0433Z_global_production_smart_search

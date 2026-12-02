@@ -227,7 +227,7 @@ export default function DriverDashboardScreen() {
       scrollTo: "mine",
       badge: stats?.activeCount ?? myJobs.length ?? null,
     },
-    { key: "earnings", label: t("driver_dash_earnings"), icon: "credit-card", href: "/wallet", badge: null },
+    { key: "earnings", label: t("driver_dash_earnings"), icon: "credit-card", href: "/orders", badge: null },
     { key: "profile", label: t("driver_dash_profile"), icon: "user", href: "/edit-profile", badge: null },
   ];
 

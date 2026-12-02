@@ -23,18 +23,15 @@ describe("beauty messaging metadata", () => {
   );
 
   it("serializes From Séduire Beauty ahead of Deleted listing fallback", () => {
-    expect(messages).toContain("BEAUTY_SOURCE_LABEL");
     expect(messages).toContain("beautyBusinessesTable");
     expect(messages).toContain('conversationType === "beauty"');
     expect(messages).toContain("beautyBusinessId");
-    const titleExpr = messages.slice(
-      messages.indexOf("listingTitle: r.conv.conversationType"),
-      messages.indexOf("listingImage:"),
-    );
-    expect(titleExpr).toContain("isBeauty");
-    expect(titleExpr).toContain("BEAUTY_SOURCE_LABEL");
-    // Beauty branch resolves before marketplace listing title / Deleted listing.
-    expect(titleExpr.indexOf("isBeauty")).toBeLessThan(titleExpr.indexOf("Deleted listing"));
+    expect(messages).toContain("resolveConversationInboxTitle");
+    expect(messages).toContain("isBeauty");
+    expect(messages).toContain("beautyName:");
+    // Module inbox titles come from resolveConversationInboxTitle — never Deleted listing.
+    expect(messages).not.toContain('"Deleted listing"');
+    expect(BEAUTY_SOURCE_LABEL).toBe("From Séduire Beauty");
   });
 
   it("seeds deduped beauty service reference cards from POST /beauty/conversations", () => {

@@ -43,6 +43,16 @@ const protectedRoutes: Array<[string, string]> = [
   ["POST", "/api/wallet/topup/submit-proof"],
   ["POST", "/api/wallet/topup/card/session"],
   ["POST", "/api/admin/recharge-cards/generate"],
+  // Native store compliance — financial surfaces blocked server-side
+  ["GET", "/api/wallet/balance"],
+  ["GET", "/api/wallet/history"],
+  ["POST", "/api/wallet/transfer"],
+  ["GET", "/api/flex-card/me"],
+  ["POST", "/api/flex-card/repay"],
+  ["POST", "/api/cashout"],
+  ["POST", "/api/cashout/request"],
+  ["POST", "/api/wallet/p2p"],
+  ["POST", "/api/wallet/haiti/initiate"],
 ];
 
 const allowedRoutes: Array<[string, string]> = [
@@ -57,9 +67,6 @@ const allowedRoutes: Array<[string, string]> = [
   ["POST", "/api/stripe/checkout"],
   ["POST", "/api/cart/checkout"],
   ["POST", "/api/listings/42/purchase"],
-  ["GET", "/api/wallet/balance"],
-  ["GET", "/api/wallet/history"],
-  ["POST", "/api/wallet/transfer"],
   ["GET", "/api/wallet/stripe/auto-retry"],
   ["POST", "/api/wallet/admin/stripe-retry"],
   ["POST", "/api/wallet/topup/confirm"],
@@ -68,7 +75,6 @@ const allowedRoutes: Array<[string, string]> = [
   ["POST", "/api/wallet/redeem-card"],
   ["POST", "/api/delivery/42/tip"],
   ["POST", "/api/transactions/42/cancel"],
-  ["POST", "/api/cashout"],
   ["POST", "/api/returns/42/refund"],
 ];
 

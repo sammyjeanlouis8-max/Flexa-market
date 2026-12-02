@@ -801,11 +801,12 @@ router.post("/videos/:id/impression", optionalAuth, async (req, res): Promise<vo
     const { recordBoostEvent, normalizeTrafficSource } = await import("../lib/boostAnalytics");
     const source = normalizeTrafficSource(req.body?.source ?? req.query.source ?? "promo_feed");
     const viewerKey = typeof req.body?.viewerKey === "string" ? req.body.viewerKey : null;
-    const dedupeKey = viewerKey
-      ? `imp:${boostId}:${viewerKey}:${new Date().toISOString().slice(0, 13)}`
-      : null;
+    // Dedupe bucket per 30-minute window (aligned with min automatic impression interval).
+    const slot = Math.floor(Date.now() / (30 * 60 * 1000));
+    const viewerToken = viewerKey || (req.userId ? `u:${req.userId}` : null);
+    const dedupeKey = viewerToken ? `imp:${boostId}:${viewerToken}:${slot}` : null;
 
-    const { inserted } = await recordBoostEvent({
+    const { inserted, blocked, reason } = await recordBoostEvent({
       boostId,
       listingId,
       eventType: "impression",
@@ -818,8 +819,8 @@ router.post("/videos/:id/impression", optionalAuth, async (req, res): Promise<vo
       bumpCounters: true,
     });
 
-    req.log?.info?.({ listingId, viewerId: req.userId ?? null, counted: inserted }, "video:impression");
-    res.json({ ok: true, counted: inserted });
+    req.log?.info?.({ listingId, viewerId: req.userId ?? null, counted: inserted, blocked, reason }, "video:impression");
+    res.json({ ok: true, counted: inserted, blocked: Boolean(blocked), reason: reason ?? null });
   } catch (err) {
     req.log?.error?.({ err, listingId }, "Failed to record video impression");
     res.status(500).json({ error: "Failed to record video impression" });

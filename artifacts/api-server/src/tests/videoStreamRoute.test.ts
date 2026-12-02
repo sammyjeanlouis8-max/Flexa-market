@@ -18,6 +18,23 @@ vi.mock("../lib/s3", async (importOriginal) => {
   };
 });
 
+vi.mock("../lib/mediaReviewService", () => ({
+  canViewerAccessMedia: vi.fn(async () => true),
+}));
+
+vi.mock("../lib/boostVideoAsset", () => ({
+  parseAndVerifyProof: vi.fn(() => null),
+}));
+
+vi.mock("../middlewares/auth", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../middlewares/auth")>();
+  return {
+    ...actual,
+    optionalAuth: (_req: any, _res: any, next: any) => next(),
+    hasRole: () => false,
+  };
+});
+
 import storageRouter from "../routes/storage";
 
 describe("GET /api/storage/video-stream", () => {

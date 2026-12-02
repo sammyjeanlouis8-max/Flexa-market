@@ -11,6 +11,7 @@ import {
   ShoppingBag,
   ShoppingCart,
   Store,
+  Truck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -60,7 +61,7 @@ const TABS = [
     href: "/autoparts/garage",
     labelKey: "autoparts.tabGarage",
     fallback: "My Garage",
-    icon: Car,
+    icon: Truck,
     match: (p: string) => p.startsWith("/autoparts/garage"),
   },
 ] as const;

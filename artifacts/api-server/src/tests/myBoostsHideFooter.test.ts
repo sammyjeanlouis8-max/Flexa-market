@@ -9,7 +9,7 @@ const layout = readFileSync(
 
 describe("My Boosts page chrome", () => {
   it("hides site Footer and mobile bottom nav on /my-boosts", () => {
-    expect(layout).toMatch(/isMyBoostsPage\s*=\s*\/\^\\\/my-boosts/);
+    expect(layout).toMatch(/isMyBoostsPage\s*=\s*\/\^\\\/\(my-boosts\|booster\)/);
     expect(layout).toMatch(/noFooter\s*=\s*[\s\S]*isMyBoostsPage/);
     expect(layout).toMatch(/mobile-bottom-nav[\s\S]*isMyBoostsPage/);
     expect(layout).toMatch(/pb-safe-nav[\s\S]*isMyBoostsPage|isMyBoostsPage[\s\S]*pb-safe-nav/);

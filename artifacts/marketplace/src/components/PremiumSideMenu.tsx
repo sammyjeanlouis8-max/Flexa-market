@@ -10,6 +10,7 @@ import {
   UtensilsCrossed,
   Scissors,
   Wrench,
+  Car,
   type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
@@ -23,6 +24,8 @@ import { canAccessWholesale } from "@/lib/wholesaleAccess";
 import { canAccessRestaurant } from "@/lib/restaurantAccess";
 import { canAccessBeauty } from "@/lib/beautyAccess";
 import { canAccessServices } from "@/lib/servicesAccess";
+import { canAccessAutoparts } from "@/lib/autopartsAccess";
+import { AUTOPARTS_DRAWER_COLLAGE } from "@/lib/autopartsCategoriesCatalog";
 import { useQueryClient } from "@tanstack/react-query";
 
 export function DarkModeToggle({ className }: { className?: string }) {
@@ -259,6 +262,7 @@ export default function PremiumSideMenu({ open, onClose, onNavigate, showDeliver
   const canSeeRestaurant = canAccessRestaurant(user);
   const canSeeBeauty = canAccessBeauty(user);
   const canSeeServices = canAccessServices(user);
+  const canSeeAutoparts = canAccessAutoparts(user);
 
   const applyLabel =
     driverStatus === "approved" ? t("nav.driverApproved") :
@@ -307,6 +311,16 @@ export default function PremiumSideMenu({ open, onClose, onNavigate, showDeliver
               label: t("nav.flexaServices", { defaultValue: "Flexa Services" }),
               href: "/services",
               testId: "drawer-flexa-services",
+              accent: "emerald" as const,
+              badge: "New",
+            } as NavItem]
+          : []),
+        ...(canSeeAutoparts
+          ? [{
+              icon: Car,
+              label: t("nav.flexaAutoparts", { defaultValue: "Autoparts" }),
+              href: "/autoparts",
+              testId: "drawer-flexa-autoparts",
               accent: "emerald" as const,
               badge: "New",
             } as NavItem]
@@ -520,6 +534,38 @@ export default function PremiumSideMenu({ open, onClose, onNavigate, showDeliver
             paddingBottom: "max(1.25rem, calc(env(safe-area-inset-bottom, 0px) + 1rem))",
           }}
         >
+          {canSeeAutoparts && (
+            <button
+              type="button"
+              onClick={() => go("/autoparts")}
+              className="w-full overflow-hidden rounded-2xl border border-[hsl(152,35%,78%)] bg-gradient-to-br from-[#0A3D28] to-[#0F5C3A] p-3 text-left text-white shadow-sm"
+              data-testid="drawer-autoparts-featured"
+            >
+              <div className="flex items-center gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#0A3D28] ring-2 ring-white/20">
+                  <Car className="h-5 w-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[15px] font-extrabold tracking-tight">
+                    {t("nav.flexaAutoparts", { defaultValue: "Autoparts" })}
+                  </p>
+                  <p className="text-[11px] text-white/75">
+                    {t("autoparts.brandLine", { defaultValue: "Pièces · Accessoires · Experts" })}
+                  </p>
+                </div>
+                <div className="grid grid-cols-2 gap-1">
+                  {AUTOPARTS_DRAWER_COLLAGE.map((src) => (
+                    <img
+                      key={src}
+                      src={src}
+                      alt=""
+                      className="h-8 w-8 rounded-md object-cover ring-1 ring-white/20"
+                    />
+                  ))}
+                </div>
+              </div>
+            </button>
+          )}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-x-3 sm:gap-y-3">
             {sections.map((section) => (
               <section key={section.id} className="min-w-0" data-testid={`drawer-section-${section.id}`}>

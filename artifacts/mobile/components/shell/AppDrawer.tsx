@@ -17,7 +17,15 @@ import { canAccessWholesale } from "@/lib/wholesaleAccess";
 import { canAccessRestaurant } from "@/lib/restaurantAccess";
 import { canAccessBeauty } from "@/lib/beautyAccess";
 import { canAccessServices } from "@/lib/servicesAccess";
+import { canAccessAutoparts } from "@/lib/autopartsAccess";
 import { fetchWalletBalance } from "@/lib/walletApi";
+
+const AUTOPARTS_COLLAGE = [
+  "https://images.unsplash.com/photo-1486262715619-67b85e0b08d3?auto=format&fit=crop&w=200&q=80",
+  "https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?auto=format&fit=crop&w=200&q=80",
+  "https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=200&q=80",
+  "https://images.unsplash.com/photo-1552519507-da3b142c6e3d?auto=format&fit=crop&w=200&q=80",
+];
 
 type IconName = React.ComponentProps<typeof Feather>["name"];
 
@@ -84,6 +92,9 @@ export function AppDrawer() {
           : []),
         ...(canAccessServices(user)
           ? [{ icon: "tool" as const, label: "Flexa Services", href: "/services", testID: "drawer-flexa-services", badge: "New" }]
+          : []),
+        ...(canAccessAutoparts(user)
+          ? [{ icon: "truck" as const, label: "Autoparts", href: "/autoparts", testID: "drawer-flexa-autoparts", badge: "New" }]
           : []),
         { icon: "grid", label: "Categories", href: "/search", testID: "drawer-categories" },
         { icon: "tag", label: "Offers & Promotions", href: "/offers", testID: "drawer-offers" },
@@ -247,6 +258,26 @@ export function AppDrawer() {
             style={{ flex: 1 }}
             contentContainerStyle={{ padding: 12, paddingBottom: insets.bottom + 24, gap: 14 }}
           >
+            {canAccessAutoparts(user) ? (
+              <Pressable
+                style={styles.autopartsFeatured}
+                onPress={() => onNavigate("/autoparts")}
+                testID="drawer-autoparts-featured"
+              >
+                <View style={styles.autopartsIcon}>
+                  <Feather name="truck" size={18} color="#FFFFFF" />
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.autopartsTitle}>Autoparts</Text>
+                  <Text style={styles.autopartsSub}>Pièces · Accessoires · Experts</Text>
+                </View>
+                <View style={styles.collage}>
+                  {AUTOPARTS_COLLAGE.map((uri) => (
+                    <Image key={uri} source={{ uri }} style={styles.collageImg} contentFit="cover" />
+                  ))}
+                </View>
+              </Pressable>
+            ) : null}
             {sections.map((section) => (
               <View key={section.id} style={styles.section}>
                 <Text style={styles.sectionHeading}>{section.heading}</Text>
@@ -408,4 +439,24 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   logoutText: { color: "#EF4444", fontSize: 14, fontWeight: "700" },
+  autopartsFeatured: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: "#0A3D28",
+    borderRadius: 16,
+    padding: 12,
+  },
+  autopartsIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "#0F5C3A",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  autopartsTitle: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
+  autopartsSub: { color: "rgba(255,255,255,0.75)", fontSize: 11, marginTop: 2 },
+  collage: { flexDirection: "row", flexWrap: "wrap", width: 52, gap: 2 },
+  collageImg: { width: 24, height: 24, borderRadius: 4 },
 });

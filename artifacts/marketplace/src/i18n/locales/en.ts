@@ -2,6 +2,7 @@ import { wholesaleEn } from "../wholesaleLocales";
 import { restaurantEn } from "../restaurantLocales";
 import { beautyEn } from "../beautyLocales";
 import { servicesEn } from "../servicesLocales";
+import { autopartsEn } from "../autopartsLocales";
 
 export default {
   cardCancellation: {
@@ -164,6 +165,7 @@ export default {
     flexaWholesale: "Flexa Wholesale",
     flexaRestaurant: "Flexa Restaurant",
     flexaServices: "Flexa Services",
+    flexaAutoparts: "Autoparts",
     seduireBeauty: "Séduire Beauty",
     preferencesSection: "Preferences",
     offersPromos: "Offers & Promotions",
@@ -195,6 +197,7 @@ export default {
   restaurant: restaurantEn,
   beauty: beautyEn,
   services: servicesEn,
+  autoparts: autopartsEn,
   videoFeed: {
     title: "Promotional Videos",
     filterAll: "All",
@@ -4942,6 +4945,7 @@ export default {
     tv: "Flexa TV",
     music: "Flexa Music",
     beauty: "Séduire Beauty",
+    autoparts: "Flexa Autoparts",
     broadcast: "Email broadcast",
     push: "Push notifications",
     fraud: "Fraud",

@@ -21,6 +21,9 @@ import {
   UtensilsCrossed,
   Warehouse,
   Scissors,
+  Car,
+  Camera,
+  Wrench,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -38,13 +41,15 @@ import { prefetchRoute } from "@/lib/prefetchRoutes";
 import { canAccessWholesale } from "@/lib/wholesaleAccess";
 import { canAccessRestaurant } from "@/lib/restaurantAccess";
 import { canAccessBeauty } from "@/lib/beautyAccess";
+import { canAccessServices } from "@/lib/servicesAccess";
+import { canAccessAutoparts } from "@/lib/autopartsAccess";
 
 type CommandEntry = {
   href: string;
   label: string;
   icon: ComponentType<{ className?: string }>;
   keywords?: string;
-  moduleAccess?: "wholesale" | "restaurant" | "beauty";
+  moduleAccess?: "wholesale" | "restaurant" | "beauty" | "services" | "autoparts";
   auth?: boolean;
 };
 
@@ -97,6 +102,27 @@ export function CommandPalette() {
         keywords: "beauty salon barber spa nails",
         moduleAccess: "beauty",
       },
+      {
+        href: "/services",
+        label: t("nav.flexaServices", { defaultValue: "Flexa Services" }),
+        icon: Wrench,
+        keywords: "services trades plumbing electrical",
+        moduleAccess: "services",
+      },
+      {
+        href: "/autoparts",
+        label: t("nav.flexaAutoparts", { defaultValue: "Autoparts" }),
+        icon: Car,
+        keywords: "auto parts spare oem garage scan",
+        moduleAccess: "autoparts",
+      },
+      {
+        href: "/smart-scan",
+        label: t("autoparts.smartScan", { defaultValue: "Smart Scan" }),
+        icon: Camera,
+        keywords: "barcode qr photo scan oem",
+        moduleAccess: "autoparts",
+      },
       { href: "/tv", label: "Flexa TV", icon: Tv },
       { href: "/music", label: "Flexa Music", icon: Music2 },
       { href: "/chatbot", label: "FlexaBot AI", icon: Sparkles },
@@ -109,6 +135,8 @@ export function CommandPalette() {
       if (e.moduleAccess === "wholesale" && !canAccessWholesale(user)) return false;
       if (e.moduleAccess === "restaurant" && !canAccessRestaurant(user)) return false;
       if (e.moduleAccess === "beauty" && !canAccessBeauty(user)) return false;
+      if (e.moduleAccess === "services" && !canAccessServices(user)) return false;
+      if (e.moduleAccess === "autoparts" && !canAccessAutoparts(user)) return false;
       return true;
     });
   }, [t, user]);

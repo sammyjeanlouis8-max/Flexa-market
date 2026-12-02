@@ -1,0 +1,278 @@
+/**
+ * Mobile REST client for Flexa Autoparts — DigitalOcean API (same as website).
+ */
+import { getApiBase } from "./api";
+
+export type AutopartsCategory = {
+  id: number;
+  slug: string;
+  nameEn: string;
+  nameFr?: string | null;
+  imageUrl?: string | null;
+};
+
+export type AutopartsProductThumb = {
+  id: number;
+  title: string;
+  imageUrl?: string | null;
+  price?: number | null;
+  currency?: string;
+};
+
+export type AutopartsStore = {
+  id: number;
+  ownerId?: number;
+  name: string;
+  slug?: string | null;
+  description?: string;
+  logoUrl?: string | null;
+  coverUrl?: string | null;
+  phone?: string | null;
+  country: string;
+  region?: string | null;
+  city: string;
+  status: string;
+  identityStatus?: string;
+  identityVerifiedBadge?: boolean;
+  featured?: boolean;
+  avgRating?: number;
+  ratingCount?: number;
+  productThumbs?: AutopartsProductThumb[];
+  currency?: string;
+};
+
+export type AutopartsListing = {
+  id: number;
+  storeId: number;
+  title: string;
+  description?: string;
+  imageUrl?: string | null;
+  imageUrls?: string[];
+  price: number;
+  currency: string;
+  condition?: string | null;
+  barcode?: string | null;
+  oemNumber?: string | null;
+  brand?: string | null;
+  stockQuantity?: number | null;
+  status: string;
+};
+
+export type AutopartsPartRequest = {
+  id: number;
+  title: string;
+  description?: string;
+  vehicleMake?: string | null;
+  vehicleModel?: string | null;
+  vehicleYear?: number | null;
+  oemNumber?: string | null;
+  status: string;
+  offerCount?: number;
+};
+
+export type AutopartsGarageVehicle = {
+  id: number;
+  make: string;
+  model: string;
+  year: number;
+  nickname?: string | null;
+};
+
+type AuthOpts = { token?: string | null; signal?: AbortSignal };
+
+function headers(token?: string | null, json = true): Record<string, string> {
+  return {
+    Accept: "application/json",
+    ...(json ? { "Content-Type": "application/json" } : {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+async function parseJson<T>(res: Response, fallback: string): Promise<T> {
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((data as { error?: string; message?: string }).error || (data as { message?: string }).message || fallback);
+  return data as T;
+}
+
+export function formatAutopartsMoney(amount: number, currency = "USD"): string {
+  try {
+    return new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: 2 }).format(amount);
+  } catch {
+    return `$${Number(amount).toFixed(2)}`;
+  }
+}
+
+export async function fetchAutopartsCategories(opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/categories`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ categories?: AutopartsCategory[] } | AutopartsCategory[]>(
+    res,
+    "Failed to load categories",
+  );
+  return Array.isArray(data) ? data : data.categories ?? [];
+}
+
+export async function fetchAutopartsStores(
+  params: { country?: string; q?: string; limit?: number } = {},
+  opts: AuthOpts = {},
+) {
+  const qs = new URLSearchParams();
+  if (params.country) qs.set("country", params.country);
+  if (params.q) qs.set("q", params.q);
+  if (params.limit != null) qs.set("limit", String(params.limit));
+  const res = await fetch(`${getApiBase()}/autoparts/stores?${qs}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ stores?: AutopartsStore[] } | AutopartsStore[]>(
+    res,
+    "Failed to load stores",
+  );
+  return Array.isArray(data) ? data : data.stores ?? [];
+}
+
+export async function fetchAutopartsStore(id: number | string, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/stores/${id}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ store?: AutopartsStore } | AutopartsStore>(res, "Failed to load store");
+  return (data as { store?: AutopartsStore }).store ?? (data as AutopartsStore);
+}
+
+export async function fetchAutopartsSearch(
+  params: Record<string, string | number | undefined>,
+  opts: AuthOpts = {},
+) {
+  const qs = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v != null && v !== "") qs.set(k, String(v));
+  });
+  const res = await fetch(`${getApiBase()}/autoparts/products/search?${qs}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson<{ listings: AutopartsListing[]; stores?: AutopartsStore[] }>(res, "Search failed");
+}
+
+export async function registerAutopartsStore(body: Record<string, unknown>, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/stores/me`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ store?: AutopartsStore } | AutopartsStore>(res, "Registration failed");
+  return (data as { store?: AutopartsStore }).store ?? (data as AutopartsStore);
+}
+
+export async function fetchMyAutopartsStores(opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/stores/me`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ store?: AutopartsStore | null; stores?: AutopartsStore[] }>(
+    res,
+    "Failed to load registration",
+  );
+  if (Array.isArray(data.stores)) return data.stores;
+  return data.store ? [data.store] : [];
+}
+
+export async function fetchAutopartsListings(
+  params: { storeId?: number; limit?: number } = {},
+  opts: AuthOpts = {},
+) {
+  const qs = new URLSearchParams();
+  if (params.storeId != null) qs.set("storeId", String(params.storeId));
+  if (params.limit != null) qs.set("limit", String(params.limit));
+  const res = await fetch(`${getApiBase()}/autoparts/listings/me?${qs}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ listings?: AutopartsListing[] } | AutopartsListing[]>(
+    res,
+    "Failed to load listings",
+  );
+  return Array.isArray(data) ? data : data.listings ?? [];
+}
+
+export async function fetchAutopartsListing(id: number | string, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/listings/${id}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ listing?: AutopartsListing } | AutopartsListing>(
+    res,
+    "Failed to load product",
+  );
+  return (data as { listing?: AutopartsListing }).listing ?? (data as AutopartsListing);
+}
+
+export async function createAutopartsListing(body: Record<string, unknown>, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/listings/me`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ listing?: AutopartsListing } | AutopartsListing>(
+    res,
+    "Failed to create product",
+  );
+  return (data as { listing?: AutopartsListing }).listing ?? (data as AutopartsListing);
+}
+
+export async function fetchAutopartsGarage(opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/garage`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ vehicles?: AutopartsGarageVehicle[] } | AutopartsGarageVehicle[]>(
+    res,
+    "Failed to load garage",
+  );
+  return Array.isArray(data) ? data : data.vehicles ?? [];
+}
+
+export async function addAutopartsGarageVehicle(body: Record<string, unknown>, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/garage`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ vehicle?: AutopartsGarageVehicle } | AutopartsGarageVehicle>(
+    res,
+    "Failed to add vehicle",
+  );
+  return (data as { vehicle?: AutopartsGarageVehicle }).vehicle ?? (data as AutopartsGarageVehicle);
+}
+
+export async function fetchAutopartsRequests(opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/part-requests/me`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ requests?: AutopartsPartRequest[] }>(
+    res,
+    "Failed to load requests",
+  );
+  return data.requests ?? [];
+}
+
+export async function createAutopartsRequest(body: Record<string, unknown>, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/part-requests`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ request?: AutopartsPartRequest } | AutopartsPartRequest>(
+    res,
+    "Failed to create request",
+  );
+  return (data as { request?: AutopartsPartRequest }).request ?? (data as AutopartsPartRequest);
+}

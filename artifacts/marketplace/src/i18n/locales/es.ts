@@ -2,6 +2,7 @@ import { wholesaleEs } from "../wholesaleLocales";
 import { restaurantEs } from "../restaurantLocales";
 import { beautyEs } from "../beautyLocales";
 import { servicesEs } from "../servicesLocales";
+import { autopartsEs } from "../autopartsLocales";
 
 export default {
   footer: {
@@ -98,6 +99,7 @@ export default {
     flexaWholesale: "Flexa Wholesale",
     flexaRestaurant: "Flexa Restaurant",
     flexaServices: "Flexa Services",
+    flexaAutoparts: "Autoparts",
     seduireBeauty: "Séduire Beauty",
     preferencesSection: "Preferencias",
     offersPromos: "Ofertas y Promociones",
@@ -3460,6 +3462,7 @@ export default {
   restaurant: restaurantEs,
   beauty: beautyEs,
   services: servicesEs,
+  autoparts: autopartsEs,
   videoFeed: {
     title: "Videos promocionales",
     filterAll: "Todos",

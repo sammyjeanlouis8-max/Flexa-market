@@ -28,6 +28,7 @@ import { startSettlementRecoveryWorker } from "./lib/settlementRecovery";
 import { startPromaxRotationWorker } from "./lib/promaxRotation";
 import { sweepMediaReviews } from "./lib/mediaReviewService";
 import { startServicesSafetyMonitor } from "./lib/servicesSafetyMonitor";
+import { ensureAutopartsCategories } from "./lib/autoparts";
 
 registerProcessErrorHandlers();
 validateEmailConfig();
@@ -88,6 +89,10 @@ httpServer.listen(port, () => {
     .then(() => syncCategories())
     .catch((err) => {
       logger.error({ err }, "seedCategories failed (server already running)");
+    })
+    .then(() => ensureAutopartsCategories())
+    .catch((err) => {
+      logger.error({ err }, "seedAutopartsCategories failed (server already running)");
     })
     .then(async () => {
       // Do not expose a legacy mixed-order feed while PROMAX is still

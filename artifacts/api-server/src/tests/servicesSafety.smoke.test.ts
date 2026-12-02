@@ -135,4 +135,13 @@ describe("services SAFETY smoke", () => {
     expect(routes).toContain("New PINs issued to customer via notification");
     expect(routes).toContain("notifyCustomerPins");
   });
+
+  it("avoids unnecessary plaintext PIN persistence on booking confirm", () => {
+    const safety = readFileSync(new URL("../lib/servicesSafety.ts", import.meta.url), "utf8");
+    expect(safety).toContain("redactPersistedServicesPinNotifications");
+    expect(safety).toContain("persistClearPins");
+    expect(safety).toContain("containsClearServicesPinDigits");
+    expect(routes).toContain("persistClearPins: false");
+    expect(routes).toContain("redactPersistedServicesPinNotifications");
+  });
 });

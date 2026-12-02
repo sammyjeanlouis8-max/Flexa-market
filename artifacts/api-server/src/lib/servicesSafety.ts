@@ -281,6 +281,56 @@ export async function issueServicesBookingPins(bookingId: number, actorId?: numb
   return { startPin, endPin, expiresAt };
 }
 
+/** True when a notification body still contains clear Start/End PIN digits. */
+export function containsClearServicesPinDigits(body: string): boolean {
+  return /Start PIN:\s*\d{4,8}/i.test(body) || /End PIN:\s*\d{4,8}/i.test(body);
+}
+
+export function redactServicesPinNotificationBody(
+  bookingId: number,
+  expiresAt?: Date | string | null,
+): string {
+  const exp = expiresAt
+    ? (expiresAt instanceof Date ? expiresAt.toISOString() : String(expiresAt))
+    : null;
+  return `Safety PINs for booking #${bookingId} were delivered once and cleared from storage.`
+    + (exp ? ` Expires ${exp}.` : "")
+    + " Request PIN recovery if you still need them.";
+}
+
+/**
+ * Scrub plaintext PIN digits from persisted booking_pins notification rows.
+ * Safe to call after the customer has received clear PINs in an API response
+ * or after a one-shot notification read.
+ */
+export async function redactPersistedServicesPinNotifications(bookingId: number): Promise<number> {
+  const rows = await db.select({
+    id: servicesNotificationsTable.id,
+    body: servicesNotificationsTable.body,
+  }).from(servicesNotificationsTable).where(and(
+    eq(servicesNotificationsTable.bookingId, bookingId),
+    eq(servicesNotificationsTable.type, "booking_pins"),
+  ));
+  let cleared = 0;
+  for (const row of rows) {
+    if (!containsClearServicesPinDigits(row.body)) continue;
+    await db.update(servicesNotificationsTable).set({
+      body: redactServicesPinNotificationBody(bookingId),
+    }).where(eq(servicesNotificationsTable.id, row.id));
+    cleared += 1;
+  }
+  return cleared;
+}
+
+/**
+ * Customer pin-ready notice.
+ *
+ * By default clear Start/End PIN digits are NOT persisted — they are delivered
+ * ephemerally in the booking-confirm API response. Pass `persistClearPins: true`
+ * only for async issuers (Stripe webhook, pro confirm, admin recovery) where the
+ * customer is not on the wire; those rows must be redacted after first delivery
+ * via `redactPersistedServicesPinNotifications` / GET my-notifications.
+ */
 export async function notifyCustomerPins(input: {
   customerId: number;
   businessId: number;
@@ -288,14 +338,21 @@ export async function notifyCustomerPins(input: {
   startPin: string;
   endPin: string;
   expiresAt: Date;
+  /** When true, temporarily store clear PINs for async customer delivery. */
+  persistClearPins?: boolean;
 }): Promise<void> {
+  const persistClear = input.persistClearPins === true;
+  const body = persistClear
+    ? `Start PIN: ${input.startPin} · End PIN: ${input.endPin}. Share only at the service. Expires ${input.expiresAt.toISOString()}.`
+    : redactServicesPinNotificationBody(input.bookingId, input.expiresAt);
+
   await db.insert(servicesNotificationsTable).values({
     userId: input.customerId,
     businessId: input.businessId,
     bookingId: input.bookingId,
     type: "booking_pins",
     title: `Safety PINs for booking #${input.bookingId}`,
-    body: `Start PIN: ${input.startPin} · End PIN: ${input.endPin}. Share only at the service. Expires ${input.expiresAt.toISOString()}.`,
+    body,
     href: "/services/my-bookings",
   });
 }

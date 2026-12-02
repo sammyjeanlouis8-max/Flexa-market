@@ -73,6 +73,9 @@ import {
   isInPersonServiceLocation,
   issueServicesBookingPins,
   notifyCustomerPins,
+  redactPersistedServicesPinNotifications,
+  containsClearServicesPinDigits,
+  redactServicesPinNotificationBody,
 } from "../lib/servicesSafety";
 import {
   SERVICES_CARD_MESSAGE_TYPE,
@@ -2218,6 +2221,7 @@ async function createBookingCore(input: {
       endPin: pins.endPin,
       expiresAt: pins.expiresAt.toISOString(),
     };
+    // Clear PINs go to the customer only in the HTTP response — do not retain digits in DB.
     await notifyCustomerPins({
       customerId: input.customerId,
       businessId: biz.id,
@@ -2225,8 +2229,19 @@ async function createBookingCore(input: {
       startPin: pins.startPin,
       endPin: pins.endPin,
       expiresAt: pins.expiresAt,
+      persistClearPins: false,
     });
+    await redactPersistedServicesPinNotifications(booking.id);
   }
+
+  // Consume any soft-hold reservation for this slot once the booking exists.
+  await db.delete(servicesBookingReservationsTable).where(and(
+    eq(servicesBookingReservationsTable.customerId, input.customerId),
+    eq(servicesBookingReservationsTable.businessId, input.businessId),
+    eq(servicesBookingReservationsTable.offeringId, service.id),
+    sql`${servicesBookingReservationsTable.startsAt} < ${endsAt}`,
+    sql`${servicesBookingReservationsTable.endsAt} > ${input.startsAt}`,
+  ));
 
   const [fresh] = await db.select().from(servicesBookingsTable)
     .where(eq(servicesBookingsTable.id, booking.id)).limit(1);
@@ -2493,6 +2508,7 @@ router.patch("/services/bookings/:id/status", requireServicesAuthAccess, async (
       endPin: pins.endPin,
       expiresAt: pins.expiresAt.toISOString(),
     };
+    // Customer on the wire → ephemeral API delivery. Pro/staff confirm → temporary persist for customer read.
     await notifyCustomerPins({
       customerId: appt.customerId,
       businessId: appt.businessId,
@@ -2500,7 +2516,11 @@ router.patch("/services/bookings/:id/status", requireServicesAuthAccess, async (
       startPin: pins.startPin,
       endPin: pins.endPin,
       expiresAt: pins.expiresAt,
+      persistClearPins: !isCustomer,
     });
+    if (isCustomer) {
+      await redactPersistedServicesPinNotifications(id);
+    }
   }
 
   const notifyUserId = isCustomer ? (access.business?.ownerId ?? appt.customerId) : appt.customerId;

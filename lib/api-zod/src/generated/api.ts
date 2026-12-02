@@ -554,7 +554,7 @@ export const createListingBodyPackageHeightInMin = 0;
 
 export const CreateListingBody = zod.object({
   "title": zod.string(),
-  "description": zod.string(),
+  "description": zod.string().min(0).optional().default(""),
   "price": zod.number(),
   "currency": zod.enum(['USD', 'HTG', 'DOP']).optional(),
   "categoryId": zod.number().int(),

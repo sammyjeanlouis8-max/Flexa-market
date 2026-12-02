@@ -1,7 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import {
   Pressable,
   ScrollView,
@@ -18,7 +18,6 @@ import { canAccessRestaurant } from "@/lib/restaurantAccess";
 import { canAccessBeauty } from "@/lib/beautyAccess";
 import { canAccessServices } from "@/lib/servicesAccess";
 import { canAccessAutoparts } from "@/lib/autopartsAccess";
-import { fetchWalletBalance } from "@/lib/walletApi";
 
 const AUTOPARTS_COLLAGE = [
   "https://images.unsplash.com/photo-1486262715619-67b85e0b08d3?auto=format&fit=crop&w=200&q=80",
@@ -54,28 +53,8 @@ function goPath(router: ReturnType<typeof useRouter>, href: string) {
 export function AppDrawer() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { user, token, logout } = useAuth();
+  const { user, logout } = useAuth();
   const { drawerOpen, closeDrawer } = useNavigationChrome();
-  const [promoTotal, setPromoTotal] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (!drawerOpen || !token) {
-      setPromoTotal(null);
-      return;
-    }
-    let cancelled = false;
-    fetchWalletBalance({ token })
-      .then((b) => {
-        if (!cancelled) setPromoTotal(Number(b.promoBalance || 0) + Number(b.availableUsd || 0));
-      })
-      .catch(() => {
-        if (!cancelled) setPromoTotal(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [drawerOpen, token]);
-
   const sections: DrawerSection[] = useMemo(() => {
     // Store review: only link finished native screens. Keep /loans (home redirect)
     // and /website (legacy stand-in) out of the menu to avoid 2.1 rejections.
@@ -150,7 +129,6 @@ export function AppDrawer() {
         items: [
           { icon: "user", label: "Profile", href: "/profile", testID: "drawer-profile" },
           { icon: "heart", label: "Saved", href: "/favorites", testID: "drawer-saved" },
-          { icon: "credit-card", label: "Wallet", href: "/wallet", testID: "drawer-wallet" },
           { icon: "award", label: "Subscription", href: "/subscription", testID: "drawer-subscription" },
           { icon: "settings", label: "Settings", href: "/settings", testID: "drawer-settings" },
           { icon: "bell", label: "Notifications", href: "/notifications", testID: "drawer-notifications" },
@@ -240,16 +218,6 @@ export function AppDrawer() {
                 <Text style={styles.userMeta} numberOfLines={1}>
                   {roleLabel} · ID: FM-{user.id}
                 </Text>
-                <Pressable style={styles.promoBtn} onPress={() => onNavigate("/wallet")}>
-                  <Feather name="gift" size={14} color="#6EE7B7" />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.promoLabel}>Promo Account</Text>
-                    <Text style={styles.promoValue}>
-                      ${promoTotal != null ? promoTotal.toFixed(2) : "—"}
-                    </Text>
-                  </View>
-                  <Feather name="chevron-right" size={16} color="rgba(255,255,255,0.5)" />
-                </Pressable>
               </View>
             ) : null}
           </View>

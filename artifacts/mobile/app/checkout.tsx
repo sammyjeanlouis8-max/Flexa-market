@@ -1,9 +1,12 @@
 /**
- * Native multi-step checkout:
- * 1) Shipping address  2) Shipping method  3) Payment (wallet / Card FM)  4) Place order
- * Uses POST /api/cart/checkout — same wallet-only rules as the website.
+ * Native multi-step checkout (Stripe-only physical goods):
+ * 1) Shipping address  2) Shipping method  3) Payment (Stripe card)  4) Place order
+ * Wallet / Card FM / MonCash are not available in store apps.
+ * Multi-item carts are paid one listing at a time via hosted Stripe Checkout;
+ * remaining selected items stay in the cart for the next session.
  */
 import { Feather } from "@expo/vector-icons";
+import * as WebBrowser from "expo-web-browser";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -23,17 +26,17 @@ import { useCart } from "@/context/CartContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import {
   calculateDeliveryPrice,
-  cartCheckout,
   cartHasDominicanItems,
   fetchUserAddresses,
-  fetchWalletBalance,
   persistCheckoutAddress,
-  type CheckoutOrder,
 } from "@/lib/checkoutApi";
+import { createStripeCheckoutSession } from "@/lib/stripeCheckoutApi";
 
 type Step = "address" | "shipping" | "payment" | "review";
 
 const STEPS: Step[] = ["address", "shipping", "payment", "review"];
+
+const CHECKOUT_DRAFT_KEY = "flexa_native_checkout_draft_v1";
 
 export default function CheckoutScreen() {
   const insets = useSafeAreaInsets();
@@ -61,19 +64,21 @@ export default function CheckoutScreen() {
   const [step, setStep] = useState<Step>("address");
   const [name, setName] = useState(user?.name ?? "");
   const [phone, setPhone] = useState(user?.phone ?? "");
+  const [email, setEmail] = useState(user?.email ?? "");
   const [city, setCity] = useState(user?.city ?? user?.location ?? "");
   const [street, setStreet] = useState("");
   const [region, setRegion] = useState("");
+  const [zip, setZip] = useState("");
   const [deliveryMethod, setDeliveryMethod] = useState<"motorcycle" | "car">(
     "motorcycle",
   );
   const [deliveryTotal, setDeliveryTotal] = useState(0);
-  const [deliveryLoading, setDeliveryLoading] = useState(false);
-  const [walletAvailable, setWalletAvailable] = useState<number | null>(null);
-  const [walletLoading, setWalletLoading] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const submitLock = useRef(false);
+
+  const payItem = checkoutItems[0] ?? null;
+  const remainingCount = Math.max(0, checkoutItems.length - 1);
 
   const subtotal = useMemo(
     () =>
@@ -82,22 +87,44 @@ export default function CheckoutScreen() {
       ) / 100,
     [checkoutItems],
   );
-  const referralFee =
-    (user as { referredByUserId?: number } | null)?.referredByUserId &&
-    subtotal > 14.99
-      ? 0.5
-      : 0;
+  const paySubtotal = payItem
+    ? Math.round(payItem.price * payItem.quantity * 100) / 100
+    : 0;
   const estimatedTotal =
-    Math.round((subtotal + deliveryTotal + referralFee) * 100) / 100;
+    Math.round((paySubtotal + deliveryTotal) * 100) / 100;
 
   const hasDominican = cartHasDominicanItems(checkoutItems);
   const stepIndex = STEPS.indexOf(step);
 
-  // Prefill from saved addresses
+  // Prefill from saved addresses; restore draft after network interruption
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
     (async () => {
+      try {
+        const AsyncStorage = (
+          await import("@react-native-async-storage/async-storage")
+        ).default;
+        const draftRaw = await AsyncStorage.getItem(CHECKOUT_DRAFT_KEY);
+        if (!cancelled && draftRaw) {
+          const draft = JSON.parse(draftRaw) as Record<string, string>;
+          if (draft.name) setName(draft.name);
+          if (draft.phone) setPhone(draft.phone);
+          if (draft.email) setEmail(draft.email);
+          if (draft.city) setCity(draft.city);
+          if (draft.street) setStreet(draft.street);
+          if (draft.region) setRegion(draft.region);
+          if (draft.zip) setZip(draft.zip);
+          if (draft.deliveryMethod === "car" || draft.deliveryMethod === "motorcycle") {
+            setDeliveryMethod(draft.deliveryMethod);
+          }
+          if (draft.step && STEPS.includes(draft.step as Step)) {
+            setStep(draft.step as Step);
+          }
+        }
+      } catch {
+        /* draft restore is best-effort */
+      }
       const { defaultAddress } = await fetchUserAddresses({ token });
       if (cancelled || !defaultAddress) return;
       setName((v) => v || defaultAddress.fullName);
@@ -105,72 +132,71 @@ export default function CheckoutScreen() {
       setCity((v) => v || defaultAddress.city);
       setStreet((v) => v || defaultAddress.street || "");
       setRegion((v) => v || defaultAddress.region || "");
+      setZip((v) => v || defaultAddress.postalCode || "");
+      if (defaultAddress.email) setEmail((v) => v || defaultAddress.email || "");
     })();
     return () => {
       cancelled = true;
     };
   }, [token]);
 
-  // Wallet balance for payment step
+  // Persist checkout draft for network interruption recovery
   useEffect(() => {
-    if (!token || (step !== "payment" && step !== "review")) return;
     let cancelled = false;
-    setWalletLoading(true);
-    fetchWalletBalance({ token })
-      .then((w) => {
-        if (!cancelled) setWalletAvailable(w.availableUsd);
-      })
-      .catch(() => {
-        if (!cancelled) setWalletAvailable(null);
-      })
-      .finally(() => {
-        if (!cancelled) setWalletLoading(false);
-      });
+    (async () => {
+      try {
+        const AsyncStorage = (
+          await import("@react-native-async-storage/async-storage")
+        ).default;
+        if (cancelled) return;
+        await AsyncStorage.setItem(
+          CHECKOUT_DRAFT_KEY,
+          JSON.stringify({
+            name,
+            phone,
+            email,
+            city,
+            street,
+            region,
+            zip,
+            deliveryMethod,
+            step,
+            ids: Array.from(selectedIds).join(","),
+          }),
+        );
+      } catch {
+        /* ignore */
+      }
+    })();
     return () => {
       cancelled = true;
     };
-  }, [token, step]);
+  }, [name, phone, email, city, street, region, zip, deliveryMethod, step, selectedIds]);
 
   const quoteDelivery = useCallback(async () => {
-    if (!token || !city.trim() || checkoutItems.length === 0) {
+    if (!token || !city.trim() || !payItem) {
       setDeliveryTotal(0);
       return;
     }
-    setDeliveryLoading(true);
+    setDeliveryTotal(0);
     try {
-      // One quote per seller group (first item’s city as pickup), same UX as website.
-      const bySeller = new Map<number, typeof checkoutItems>();
-      for (const item of checkoutItems) {
-        const g = bySeller.get(item.sellerId) ?? [];
-        g.push(item);
-        bySeller.set(item.sellerId, g);
-      }
-      let total = 0;
-      for (const group of bySeller.values()) {
-        const head = group[0];
-        const sellerCity = head.city?.trim() || "Port-au-Prince";
-        const listingCountry = head.country || country || "Haiti";
-        try {
-          const quote = await calculateDeliveryPrice(
-            {
-              sellerCity,
-              buyerCity: city.trim(),
-              country: listingCountry,
-              method: deliveryMethod,
-              listingPriceUsd: head.price,
-            },
-            { token },
-          );
-          total += quote.feeUsd;
-        } catch {
-          /* preview optional — server recalculates on submit */
-        }
-      }
-      setDeliveryTotal(Math.round(total * 100) / 100);
-    } finally {
-      setDeliveryLoading(false);
+      const sellerCity = payItem.city?.trim() || "Port-au-Prince";
+      const listingCountry = payItem.country || country || "Haiti";
+      const quote = await calculateDeliveryPrice(
+        {
+          sellerCity,
+          buyerCity: city.trim(),
+          country: listingCountry,
+          method: deliveryMethod,
+          listingPriceUsd: payItem.price,
+        },
+        { token },
+      );
+      setDeliveryTotal(Math.round(quote.feeUsd * 100) / 100);
+    } catch {
+      /* preview optional — server recalculates on submit */
     }
-  }, [token, city, checkoutItems, country, deliveryMethod]);
+  }, [token, city, payItem, country, deliveryMethod]);
 
   useEffect(() => {
     if (step === "shipping" || step === "review" || step === "payment") {
@@ -191,8 +217,8 @@ export default function CheckoutScreen() {
   }, [checkoutItems.length, router]);
 
   const validateAddress = () => {
-    if (!name.trim() || !phone.trim() || !city.trim()) {
-      setError("Full name, phone, and city are required.");
+    if (!name.trim() || !phone.trim() || !city.trim() || !street.trim()) {
+      setError("Full name, phone, street, and city are required.");
       return false;
     }
     setError("");
@@ -203,7 +229,7 @@ export default function CheckoutScreen() {
     if (step === "address" && !validateAddress()) return;
     if (hasDominican) {
       setError(
-        "Dominican Republic items require individual listing checkout.",
+        "Dominican Republic items require individual listing checkout via Stripe.",
       );
       return;
     }
@@ -221,14 +247,14 @@ export default function CheckoutScreen() {
   };
 
   const placeOrder = async () => {
-    if (submitLock.current || submitting || !token) return;
+    if (submitLock.current || submitting || !token || !payItem) return;
     if (!validateAddress()) {
       setStep("address");
       return;
     }
     if (hasDominican) {
       setError(
-        "Dominican Republic items require individual listing checkout.",
+        "Dominican Republic items require individual listing checkout via Stripe.",
       );
       return;
     }
@@ -236,33 +262,6 @@ export default function CheckoutScreen() {
     setSubmitting(true);
     setError("");
     try {
-      const result = await cartCheckout(
-        {
-          items: checkoutItems.map((i) => ({
-            listingId: i.listingId,
-            quantity: i.quantity,
-          })),
-          shippingName: name.trim(),
-          shippingPhone: phone.trim(),
-          shippingStreet: street.trim() || null,
-          shippingCity: city.trim(),
-          shippingRegion: region.trim() || null,
-          paymentMethod: "wallet",
-          deliveryMethod,
-        },
-        { token },
-      );
-      if (!result.ok) {
-        if (result.code === "DOMINICAN_ITEM_CHECKOUT_REQUIRED") {
-          setError(
-            result.error ||
-              "Dominican listings must be purchased on the product page.",
-          );
-        } else {
-          setError(result.error || "Checkout failed. Try again.");
-        }
-        return;
-      }
       void persistCheckoutAddress(
         { token },
         {
@@ -274,21 +273,96 @@ export default function CheckoutScreen() {
           country: user?.country || country || "Haiti",
         },
       );
-      // Remove purchased lines (or clear if all selected)
-      const purchased = new Set(checkoutItems.map((i) => i.listingId));
-      if (purchased.size >= items.length) clearCart();
-      else for (const id of purchased) removeItem(id);
 
-      const orders: CheckoutOrder[] = result.orders ?? [];
+      const session = await createStripeCheckoutSession(
+        {
+          listingId: payItem.listingId,
+          shippingName: name.trim(),
+          shippingPhone: phone.trim(),
+          shippingEmail: email.trim() || undefined,
+          shippingStreet: street.trim(),
+          shippingCity: city.trim(),
+          shippingRegion: region.trim() || undefined,
+          shippingZip: zip.trim() || undefined,
+          shippingCountry: payItem.country || user?.country || country || "Haiti",
+          deliveryFeeUsd: deliveryTotal,
+          deliveryMethod,
+          deliveryPickupCity: payItem.city || undefined,
+          uiMode: "hosted",
+        },
+        { token },
+      );
+
+      if (!session.url) {
+        setError("Stripe did not return a checkout URL. Try again.");
+        return;
+      }
+
+      // Remove this listing from cart before opening Stripe so a successful
+      // return does not allow a duplicate native re-submit of the same line.
+      removeItem(payItem.listingId);
+
+      const result = await WebBrowser.openBrowserAsync(session.url, {
+        enableBarCollapsing: true,
+        showInRecents: true,
+      });
+
+      try {
+        const AsyncStorage = (
+          await import("@react-native-async-storage/async-storage")
+        ).default;
+        await AsyncStorage.removeItem(CHECKOUT_DRAFT_KEY);
+      } catch {
+        /* ignore */
+      }
+
+      if (result.type === "cancel") {
+        setError(
+          remainingCount > 0
+            ? "Stripe checkout was canceled. Remaining cart items are still selected."
+            : "Stripe checkout was canceled. You can try again.",
+        );
+        return;
+      }
+
+      if (remainingCount > 0) {
+        router.replace({
+          pathname: "/checkout",
+          params: {
+            ids: checkoutItems
+              .slice(1)
+              .map((i) => i.listingId)
+              .join(","),
+          },
+        });
+        setStep("review");
+        setError(
+          `Continue Stripe checkout for the remaining ${remainingCount} item(s).`,
+        );
+        return;
+      }
+
+      if (items.length <= 1) clearCart();
       router.replace({
         pathname: "/checkout-success",
         params: {
-          orders: JSON.stringify(orders),
-          deliveryTotal: String(result.deliveryTotal ?? deliveryTotal),
+          orders: JSON.stringify([
+            {
+              txId: 0,
+              sellerId: payItem.sellerId,
+              amount: paySubtotal,
+              deliveryFee: deliveryTotal,
+              title: payItem.title,
+            },
+          ]),
+          deliveryTotal: String(deliveryTotal),
+          paymentMethod: "stripe",
+          sessionId: session.sessionId,
         },
       });
-    } catch {
-      setError("Network error. Check your connection and try again.");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Checkout failed. Try again.";
+      setError(msg);
     } finally {
       setSubmitting(false);
       submitLock.current = false;
@@ -356,6 +430,12 @@ export default function CheckoutScreen() {
               +{checkoutItems.length - 4} more
             </Text>
           ) : null}
+          {remainingCount > 0 ? (
+            <Text style={styles.hint}>
+              Stripe processes one physical item per session. You will continue
+              with the remaining {remainingCount} item(s) after this payment.
+            </Text>
+          ) : null}
         </View>
 
         {step === "address" ? (
@@ -365,9 +445,11 @@ export default function CheckoutScreen() {
               [
                 ["Full name *", name, setName, "name"],
                 ["Phone *", phone, setPhone, "phone-pad"],
+                ["Email (optional)", email, setEmail, "email-address"],
+                ["Street *", street, setStreet, "default"],
                 ["City *", city, setCity, "default"],
-                ["Street (optional)", street, setStreet, "default"],
                 ["Region (optional)", region, setRegion, "default"],
+                ["Postal code (optional)", zip, setZip, "default"],
               ] as const
             ).map(([label, value, setter, keyboard]) => (
               <View key={label} style={styles.field}>
@@ -375,10 +457,20 @@ export default function CheckoutScreen() {
                 <TextInput
                   value={value}
                   onChangeText={setter}
-                  placeholder={label.replace(" *", "")}
+                  placeholder={label.replace(" *", "").replace(" (optional)", "")}
                   placeholderTextColor="#94A3B8"
-                  keyboardType={keyboard === "phone-pad" ? "phone-pad" : "default"}
-                  autoCapitalize={keyboard === "phone-pad" ? "none" : "words"}
+                  keyboardType={
+                    keyboard === "phone-pad"
+                      ? "phone-pad"
+                      : keyboard === "email-address"
+                        ? "email-address"
+                        : "default"
+                  }
+                  autoCapitalize={
+                    keyboard === "phone-pad" || keyboard === "email-address"
+                      ? "none"
+                      : "words"
+                  }
                   style={styles.input}
                 />
               </View>
@@ -423,12 +515,8 @@ export default function CheckoutScreen() {
               </Pressable>
             ))}
             <View style={styles.feeRow}>
-              <Text style={styles.feeLabel}>Estimated shipping</Text>
-              {deliveryLoading ? (
-                <ActivityIndicator color="#F97316" size="small" />
-              ) : (
-                <Text style={styles.feeValue}>${deliveryTotal.toFixed(2)}</Text>
-              )}
+              <Text style={styles.feeLabel}>Estimated shipping (this item)</Text>
+              <Text style={styles.feeValue}>${deliveryTotal.toFixed(2)}</Text>
             </View>
             <Text style={styles.hint}>
               Final shipping is calculated securely on the server at payment.
@@ -442,56 +530,18 @@ export default function CheckoutScreen() {
             <View style={[styles.methodRow, styles.methodRowOn]}>
               <Feather name="credit-card" size={20} color="#F97316" />
               <View style={{ flex: 1 }}>
-                <Text style={styles.methodTitle}>Flexa Wallet (Card FM)</Text>
+                <Text style={styles.methodTitle}>Pay with card (Stripe)</Text>
                 <Text style={styles.methodSub}>
-                  Multi-item cart checkout uses wallet balance only — same as
-                  the website.
+                  Secure hosted Stripe Checkout for physical products. Wallet,
+                  Card FM, and MonCash are not available in the mobile app.
                 </Text>
               </View>
               <Feather name="check-circle" size={20} color="#F97316" />
             </View>
-            <View style={styles.feeRow}>
-              <Text style={styles.feeLabel}>Available balance</Text>
-              {walletLoading ? (
-                <ActivityIndicator color="#F97316" size="small" />
-              ) : (
-                <Text style={styles.feeValue}>
-                  {walletAvailable == null
-                    ? "—"
-                    : `$${walletAvailable.toFixed(2)}`}
-                </Text>
-              )}
-            </View>
-            {checkoutItems.length === 1 ? (
-              <Pressable
-                style={styles.stripeOffer}
-                onPress={() =>
-                  router.push({
-                    pathname: "/stripe-checkout",
-                    params: { listingId: String(checkoutItems[0].listingId) },
-                  })
-                }
-              >
-                <Feather name="external-link" size={18} color="#0F172A" />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.methodTitle}>Pay with card (Stripe)</Text>
-                  <Text style={styles.methodSub}>
-                    Single-item checkout opens Stripe hosted payment.
-                  </Text>
-                </View>
-                <Feather name="chevron-right" size={18} color="#94A3B8" />
-              </Pressable>
-            ) : (
+            {payItem ? (
               <Text style={styles.hint}>
-                Stripe card checkout is available for single-item physical
-                purchases — not multi-item cart checkout.
-              </Text>
-            )}
-            {walletAvailable != null && walletAvailable < estimatedTotal ? (
-              <Text style={styles.warn}>
-                Balance may be insufficient for the estimated total ($
-                {estimatedTotal.toFixed(2)}). Use card checkout for a single
-                item, or reduce your cart.
+                Next charge: {payItem.title} · ${estimatedTotal.toFixed(2)}{" "}
+                (product + estimated shipping)
               </Text>
             ) : null}
           </View>
@@ -504,29 +554,28 @@ export default function CheckoutScreen() {
               {name} · {phone}
             </Text>
             <Text style={styles.reviewLine}>
-              {[street, city, region].filter(Boolean).join(", ")}
+              {[street, city, region, zip].filter(Boolean).join(", ")}
             </Text>
             <Text style={styles.reviewLine}>
               {deliveryMethod === "motorcycle" ? "Motorcycle" : "Car"} delivery
             </Text>
-            <Text style={styles.reviewLine}>Pay with Flexa Wallet</Text>
+            <Text style={styles.reviewLine}>Pay with Stripe card</Text>
+            {payItem ? (
+              <Text style={styles.reviewLine} numberOfLines={2}>
+                Paying now: {payItem.title}
+              </Text>
+            ) : null}
             <View style={styles.totals}>
               <View style={styles.feeRow}>
-                <Text style={styles.feeLabel}>Products</Text>
-                <Text style={styles.feeValue}>${subtotal.toFixed(2)}</Text>
+                <Text style={styles.feeLabel}>This item</Text>
+                <Text style={styles.feeValue}>${paySubtotal.toFixed(2)}</Text>
               </View>
               <View style={styles.feeRow}>
                 <Text style={styles.feeLabel}>Shipping (est.)</Text>
                 <Text style={styles.feeValue}>${deliveryTotal.toFixed(2)}</Text>
               </View>
-              {referralFee > 0 ? (
-                <View style={styles.feeRow}>
-                  <Text style={styles.feeLabel}>Referral fee</Text>
-                  <Text style={styles.feeValue}>${referralFee.toFixed(2)}</Text>
-                </View>
-              ) : null}
               <View style={styles.feeRow}>
-                <Text style={styles.totalLabel}>Estimated total</Text>
+                <Text style={styles.totalLabel}>Estimated charge</Text>
                 <Text style={styles.totalValue}>
                   ${estimatedTotal.toFixed(2)}
                 </Text>
@@ -555,7 +604,7 @@ export default function CheckoutScreen() {
               <ActivityIndicator color="#fff" />
             ) : (
               <Text style={styles.primaryBtnText}>
-                Place order · ${estimatedTotal.toFixed(2)}
+                Pay with Stripe · ${estimatedTotal.toFixed(2)}
               </Text>
             )}
           </Pressable>
@@ -653,16 +702,6 @@ const styles = StyleSheet.create({
   },
   methodTitle: { fontSize: 14, fontWeight: "800", color: "#0F172A" },
   methodSub: { fontSize: 12, color: "#64748B", marginTop: 2 },
-  stripeOffer: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    padding: 12,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: "#CBD5E1",
-    backgroundColor: "#FFFFFF",
-  },
   feeRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -674,12 +713,6 @@ const styles = StyleSheet.create({
   totalValue: { color: "#F97316", fontSize: 18, fontWeight: "900" },
   totals: { gap: 8, marginTop: 4 },
   reviewLine: { fontSize: 14, color: "#334155", fontWeight: "600" },
-  warn: {
-    color: "#C2410C",
-    fontSize: 12,
-    fontWeight: "600",
-    lineHeight: 17,
-  },
   error: {
     color: "#B91C1C",
     backgroundColor: "#FEE2E2",

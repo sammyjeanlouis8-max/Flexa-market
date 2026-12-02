@@ -216,7 +216,13 @@ function ConvList({
         const online = !isSystem && !!onlineMap[conv.otherUserId];
         const preview = localizeConversationPreview(conv.lastMessage, conv.listingTitle, t);
         const voice = isVoicePreview(conv.lastMessage);
-        const hasProduct = !isSystem && !!conv.listingId && !!conv.listingTitle;
+        const hasProduct = !isSystem && (
+          (!!conv.listingId && !!conv.listingTitle)
+          || !!conv.sourceLabel
+          || ["wholesale", "restaurant", "beauty", "services", "digital-services", "auto-parts", "autoparts"].includes(
+            String((conv as { conversationType?: string }).conversationType || ""),
+          )
+        );
         return (
           <div
             key={conv.id}

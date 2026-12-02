@@ -4,12 +4,17 @@ import {
   BOOST_AD_GUEST_ID_KEY,
   BOOST_AD_INTERVAL_MS,
   BOOST_AD_LEGACY_DEVICE_ID_KEY,
+  BOOST_AD_MAX_IMPRESSIONS_PER_VIDEO_24H,
+  BOOST_AD_SAME_VIDEO_COOLDOWN_MS,
   boostCooldownStorageKey,
   boostRotationStorageKey,
   clearBoostAdCooldown,
+  countBoostVideoExposuresInWindow,
   getBoostExcludeIds,
+  getBoostHardExcludeIds,
   getBoostViewerScopeKey,
   getOrCreateBoostGuestId,
+  isBoostVideoFrequencyBlocked,
   markBoostAdShown,
   parseBoostRotationHistory,
   pickNextBoostRotationId,
@@ -132,5 +137,24 @@ describe("scoped persistence + cooldown", () => {
     expect(memory.has(boostCooldownStorageKey(haiti))).toBe(false);
     expect(memory.has(BOOST_AD_COOLDOWN_KEY)).toBe(false);
     expect(shouldShowBoostAd(haiti, 10_000)).toBe(true);
+  });
+
+  it("enforces 30-minute same-video cooldown and 3 impressions / 24h hard exclude", () => {
+    stubStorage();
+    const scope = getBoostViewerScopeKey(9, "Haiti");
+    const t0 = 1_000_000;
+    recordBoostPlaybackExposure(scope, 55, t0);
+    expect(isBoostVideoFrequencyBlocked(scope, 55, t0 + BOOST_AD_SAME_VIDEO_COOLDOWN_MS - 1)).toBe(true);
+    expect(isBoostVideoFrequencyBlocked(scope, 55, t0 + BOOST_AD_SAME_VIDEO_COOLDOWN_MS)).toBe(false);
+    expect(getBoostHardExcludeIds(scope, t0 + 60_000)).toContain(55);
+
+    recordBoostPlaybackExposure(scope, 55, t0 + BOOST_AD_SAME_VIDEO_COOLDOWN_MS);
+    recordBoostPlaybackExposure(scope, 55, t0 + 2 * BOOST_AD_SAME_VIDEO_COOLDOWN_MS);
+    expect(countBoostVideoExposuresInWindow(scope, 55, undefined, t0 + 2 * BOOST_AD_SAME_VIDEO_COOLDOWN_MS))
+      .toBe(BOOST_AD_MAX_IMPRESSIONS_PER_VIDEO_24H);
+    expect(
+      isBoostVideoFrequencyBlocked(scope, 55, t0 + 2 * BOOST_AD_SAME_VIDEO_COOLDOWN_MS + BOOST_AD_SAME_VIDEO_COOLDOWN_MS),
+    ).toBe(true);
+    expect(getBoostHardExcludeIds(scope, t0 + 3 * BOOST_AD_SAME_VIDEO_COOLDOWN_MS)).toContain(55);
   });
 });

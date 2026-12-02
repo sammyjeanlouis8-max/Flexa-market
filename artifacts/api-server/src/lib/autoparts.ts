@@ -79,6 +79,12 @@ export function canPublishListing(input: {
   if (input.quantity == null || Number(input.quantity) < 0) {
     return { ok: false, reason: "Valid quantity is required" };
   }
+  const photos = (input.photos ?? [])
+    .map((p) => String(p || "").trim())
+    .filter((p) => p.length > 0 && !/^https?:\/\/example\.com\b/i.test(p));
+  if (photos.length < 1) {
+    return { ok: false, reason: "At least one product photo is required before publishing" };
+  }
   const from = String(input.currentStatus || "draft");
   if (from !== "published" && !canTransitionAutopartsListing(from, "published")) {
     return { ok: false, reason: `Cannot publish from status ${from}` };

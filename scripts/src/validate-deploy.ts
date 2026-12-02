@@ -17,6 +17,7 @@ import { Client } from "pg";
 // ─── Config ──────────────────────────────────────────────────────────────────
 const API_BASE  = "http://localhost:80";
 // Match the same priority as the API server (lib/db uses DATABASE_URL)
+// DigitalOcean PostgreSQL only. NEON_DATABASE_URL is an obsolete local fallback name.
 const DB_URL    = process.env["DATABASE_URL"] ?? process.env["NEON_DATABASE_URL"] ?? "";
 const TIMEOUT   = 8_000; // ms per HTTP probe
 
@@ -343,7 +344,7 @@ async function main() {
   renderYamlLockCheck(join(import.meta.dirname, "..", "..", "render.yaml"));
 
   // ── 1. Environment variables ────────────────────────────────────────────────
-  envCheck("Environment", "Database URL",        "NEON_DATABASE_URL");
+  envCheck("Environment", "Database URL",        "DATABASE_URL");
   envCheck("Environment", "Stripe secret key",   "STRIPE_SECRET_KEY");
   envCheck("Environment", "Stripe publishable",  "STRIPE_PUBLISHABLE_KEY");
   envCheck("Environment", "Stripe webhook",      "STRIPE_WEBHOOK_SECRET");

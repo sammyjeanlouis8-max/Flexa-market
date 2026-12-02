@@ -22,7 +22,19 @@ describe("wholesale production mock data removal", () => {
       ...walk(join(root, "mobile/app/wholesale")),
       join(root, "marketplace/src/lib/wholesaleDemo.ts"),
     ];
-    const banned = [/Hotel Karibe/, /SuperMax/, /Event Pro/, /\$4,280/, /\$8\.4k/, /WHOLESALE_INQUIRIES/, /WHOLESALE_WAREHOUSES/];
+    const banned = [
+      /Hotel Karibe/,
+      /SuperMax/,
+      /Event Pro/,
+      /\$4,280/,
+      /\$8\.4k/,
+      /WHOLESALE_INQUIRIES/,
+      /WHOLESALE_WAREHOUSES/,
+      /const ALL = \[/,
+      /const SAVED = \[/,
+      /value=\{186\}/,
+      /\/messages\?userId=/,
+    ];
     const offenders: string[] = [];
     for (const file of files) {
       const text = readFileSync(file, "utf8");
@@ -31,6 +43,13 @@ describe("wholesale production mock data removal", () => {
       }
     }
     expect(offenders).toEqual([]);
+  });
+
+  it("conversation card dedupe avoids productId substring ILIKE", () => {
+    const wholesale = readFileSync(join(root, "api-server/src/routes/wholesale.ts"), "utf8");
+    expect(wholesale).not.toMatch(/ILIKE \$\{`%"productId":\$\{productId\}%`\}/);
+    expect(wholesale).toMatch(/Product is not active/);
+    expect(wholesale).toMatch(/Active products require a verified, active warehouse/);
   });
 
   it("earnings screens declare revenue tracking unavailable", () => {

@@ -20,7 +20,7 @@ import { sendPushToUser } from "../lib/push";
 import { sendExpoPushToUser } from "../lib/expo-push";
 import { emitNewMessage, emitConvUpdate, emitAudioListened, emitMsgDeleted } from "../lib/socketServer";
 import { publicDisplayName } from "../lib/publicDisplayName";
-import { resolveConversationInboxTitle } from "../lib/conversationSourceLabels";
+import { conversationSourceLabelEn, resolveConversationInboxTitle } from "../lib/conversationSourceLabels";
 import { z } from "zod";
 
 const SITE_BASE_URL = process.env["PUBLIC_BASE_URL"] ?? "https://flexamarket.com";
@@ -512,17 +512,23 @@ router.post("/conversations/:id/messages", requireAuth, requireNotRestricted, as
     }[lang];
     const pushBody = messageType === "image" ? "📷 Photo" : messageType === "video" ? "🎥 Video" : messageType === "audio" ? L.voice : content.slice(0, 120);
     const pushSenderName = publicDisplayName(sender?.name, "");
-    const isBeautyConv = conv.conversationType === "beauty" || conv.beautyBusinessId != null;
-    const autopartsLabel =
+    const moduleLabel = conversationSourceLabelEn(
       conv.conversationType === "autoparts" || (conv as any).autopartsListingId != null
-        ? autopartsSourceLabel(lang)
-        : null;
+        ? "autoparts"
+        : conv.conversationType === "beauty" || conv.beautyBusinessId != null
+          ? "beauty"
+          : conv.conversationType === "services" || (conv as any).servicesBusinessId != null
+            ? "services"
+            : conv.conversationType === "restaurant" || (conv as any).restaurantId != null
+              ? "restaurant"
+              : conv.conversationType === "digital-services" || (conv as any).digitalServiceListingId != null
+                ? "digital-services"
+                : conv.conversationType,
+    );
     const baseTitle = pushSenderName ? L.from(pushSenderName) : L.newMsg;
-    const pushTitle = isBeautyConv
-      ? (pushSenderName ? `${pushSenderName} · ${BEAUTY_SOURCE_LABEL}` : BEAUTY_SOURCE_LABEL)
-      : autopartsLabel
-        ? `${autopartsLabel} · ${baseTitle}`
-        : baseTitle;
+    const pushTitle = moduleLabel
+      ? (pushSenderName ? `${pushSenderName} · ${moduleLabel}` : moduleLabel)
+      : baseTitle;
 
     // Count all unread messages for the recipient across ALL conversations
     // (including the one we just inserted) so the badge reflects total unread.

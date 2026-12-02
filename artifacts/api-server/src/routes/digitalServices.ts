@@ -279,6 +279,24 @@ router.get("/services/digital/listings/:id", optionalAuth, async (req, res): Pro
       res.status(404).json({ error: "Listing not found" });
       return;
     }
+    const isOwner = req.userId != null && Number(listing.seller_id) === Number(req.userId);
+    if (!isOwner) {
+      const resolved = resolveBuyerCountry({
+        queryCountry: typeof req.query.country === "string" ? req.query.country : null,
+        profileCountry: req.user?.country ?? null,
+        admin: Boolean((req.user as any)?.isSuperAdmin || (req.user as any)?.role === "superadmin"),
+      });
+      if (!resolved.country && !resolved.allCountries) {
+        res.status(400).json({ error: resolved.error || "COUNTRY_REQUIRED", code: "COUNTRY_REQUIRED" });
+        return;
+      }
+      const listingCountry = String(listing.country || "").trim();
+      if (resolved.country && listingCountry
+        && listingCountry.toLowerCase() !== resolved.country.toLowerCase()) {
+        res.status(404).json({ error: "Listing not found" });
+        return;
+      }
+    }
     const packages = rowsOf(await db.execute(sql`
       SELECT id, tier, title, description, price_cents, currency, delivery_days, revisions, features
       FROM digital_service_packages

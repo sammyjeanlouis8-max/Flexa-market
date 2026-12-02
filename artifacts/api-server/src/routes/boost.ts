@@ -539,16 +539,23 @@ router.get("/boost/random-video", optionalAuth, async (req, res): Promise<void> 
     .map((s) => parseInt(s, 10))
     .filter((n) => Number.isFinite(n) && n > 0)
     .slice(0, 20);
+  // Frequency-cap hard excludes (3/24h + 30 min same-video) from the client viewer log.
+  const hardExcludeRaw = String(req.query.hardExclude ?? "");
+  const hardExcludeIds = hardExcludeRaw
+    .split(",")
+    .map((s) => parseInt(s, 10))
+    .filter((n) => Number.isFinite(n) && n > 0)
+    .slice(0, 40);
   // Flexa Music ad breaks require a playable video with audio — never image-only.
   const requireAudio = ["1", "true", "yes"].includes(
     String(req.query.requireAudio ?? req.query.videoOnly ?? "").trim().toLowerCase(),
   );
 
-  // Hard-exclude is only for dead-creative retries (extraExclude). Client
-  // `exclude` is a soft preference: never-seen first, then least-recently shown.
+  // Hard-exclude merges dead-creative retries with client frequency caps.
+  // Client `exclude` remains a soft preference: never-seen first, then least-recently shown.
   // Creator role (Seller / Admin / Super Admin) must not affect ranking.
   const buildConds = (extraExclude: number[] = []) => {
-    const excluded = [...extraExclude];
+    const excluded = [...new Set([...hardExcludeIds, ...extraExclude])];
     return [
       eq(listingsTable.isBoosted, true),
       or(eq(listingsTable.status, "available"), eq(listingsTable.status, "hidden")),

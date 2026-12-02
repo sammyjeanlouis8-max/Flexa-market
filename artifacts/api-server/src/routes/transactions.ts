@@ -2898,14 +2898,36 @@ router.post("/cart/checkout", requireAuth, requireCardNotBlocked, async (req, re
     const listingCountry = listing.country ?? "Haiti";
     const autoReleaseDays = listingCountry === "Haiti" ? AUTO_RELEASE_DAYS_HAITI : AUTO_RELEASE_DAYS_OTHER;
 
-    // Mark listing sold (skip if already gone)
-    const [updated] = await db.update(listingsTable)
-      .set({ status: "sold" } as any)
-      .where(and(eq(listingsTable.id, listing.id), eq(listingsTable.status, "available")))
-      .returning({ id: listingsTable.id });
+    // Stock-aware claim (supports multi-qty). Fail closed when inventory is gone.
+    const hasStock = listing.stockQuantity !== null && listing.stockQuantity !== undefined;
+    let updated: { id: number } | undefined;
+    if (!hasStock) {
+      if (qty !== 1) {
+        refundTotal += itemTotal;
+        continue;
+      }
+      const [row] = await db.update(listingsTable)
+        .set({ status: "sold" } as any)
+        .where(and(eq(listingsTable.id, listing.id), eq(listingsTable.status, "available"), sql`${listingsTable.stockQuantity} IS NULL`))
+        .returning({ id: listingsTable.id });
+      updated = row;
+    } else {
+      const [row] = await db.update(listingsTable)
+        .set({
+          stockQuantity: sql`GREATEST(0, ${listingsTable.stockQuantity} - ${qty})`,
+          status: sql`CASE WHEN ${listingsTable.stockQuantity} <= ${qty} THEN 'sold' ELSE 'available' END`,
+        } as any)
+        .where(and(
+          eq(listingsTable.id, listing.id),
+          eq(listingsTable.status, "available"),
+          sql`${listingsTable.stockQuantity} >= ${qty}`,
+        ))
+        .returning({ id: listingsTable.id });
+      updated = row;
+    }
 
     if (!updated) {
-      // Already sold — refund this item
+      // Already sold / insufficient stock — refund this item
       refundTotal += itemTotal;
       continue;
     }

@@ -15,7 +15,7 @@ import { evaluateProductVerification } from "../lib/productVerification";
 import { isStripeOnlySale } from "../lib/usSellerPayoutPolicy";
 import { requireNewSalePayout, NEW_SALE_PAYOUT_ERROR } from "../lib/newSalePayoutPolicy";
 import { quoteForListing } from "../lib/commission";
-import { getDisplayRate } from "../lib/exchange-rate";
+import { getDisplayRate, getAllRates } from "../lib/exchange-rate";
 import { extractWasabiKey, getWasabiPresignedUrl } from "../lib/s3";
 import { deductWalletHybrid } from "./wallet";
 import { sendPushToUser } from "../lib/push";
@@ -103,6 +103,7 @@ const STATE_BY_CITY: Record<string, string> = {
 };
 
 import { resolveDominicanCheckout } from "../lib/dominicanFulfillment";
+import { calculateDeliveryPrice } from "../lib/deliveryPricing";
 
 const router = Router();
 
@@ -1503,9 +1504,16 @@ router.get("/listings/:id", optionalAuth, async (req, res): Promise<void> => {
     return;
   }
 
-  if (req.userId && req.user?.country && !isAdminD && !isOwnerD &&
-      row.listings.country && row.listings.country !== req.user.country) {
-    res.status(404).json({ error: "Listing not found" }); return;
+  if (!isAdminD && !isOwnerD && row.listings.country) {
+    const viewerCountry = (req.user?.country
+      || (typeof req.query.country === "string" ? req.query.country : "")
+      || "").trim();
+    if (!viewerCountry) {
+      res.status(400).json({ error: "COUNTRY_REQUIRED", code: "COUNTRY_REQUIRED" }); return;
+    }
+    if (row.listings.country !== viewerCountry) {
+      res.status(404).json({ error: "Listing not found" }); return;
+    }
   }
   if (row.listings.moderationStatus !== "approved" && !isAdminD && !isOwnerD) {
     res.status(404).json({ error: "Listing not found" }); return;
@@ -2268,15 +2276,41 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
     appliedPromoCode = promoRow;
   }
 
-  // Optional delivery fee submitted by the buyer (validated/calculated on the frontend
-  // using the /api/delivery/calculate-price endpoint; server trusts the value with a
-  // reasonable sanity cap).
-  const rawDeliveryFee = typeof req.body?.deliveryFeeUsd === "number" ? req.body.deliveryFeeUsd : null;
-  let safeDeliveryFee = rawDeliveryFee !== null && rawDeliveryFee > 0 && rawDeliveryFee < 500 ? rawDeliveryFee : 0;
+  // Delivery fee is always computed server-side — never trust client amounts.
   let deliveryMethodForTx = typeof req.body?.deliveryMethod === "string" ? req.body.deliveryMethod : null;
+  let safeDeliveryFee = 0;
   try {
     const shipping = resolveDominicanCheckout(listing, deliveryMethodForTx);
-    if (shipping) { safeDeliveryFee = shipping.fee; deliveryMethodForTx = shipping.method; }
+    if (shipping) {
+      safeDeliveryFee = shipping.fee;
+      deliveryMethodForTx = shipping.method;
+    } else {
+      const method = (deliveryMethodForTx || "motorcycle").toLowerCase();
+      if (method === "pickup" || method === "self_pickup" || method === "self-pickup") {
+        safeDeliveryFee = 0;
+      } else {
+        const [sellerUser] = await db.select({ location: usersTable.location })
+          .from(usersTable).where(eq(usersTable.id, listing.sellerId)).limit(1);
+        const pickupCity = (typeof req.body?.deliveryPickupCity === "string" && req.body.deliveryPickupCity.trim())
+          || (listing as any).city
+          || sellerUser?.location
+          || "Port-au-Prince";
+        const dropoffCity = (typeof req.body?.shippingCity === "string" && req.body.shippingCity.trim())
+          || pickupCity;
+        const rates = await getAllRates();
+        const priced = calculateDeliveryPrice(
+          pickupCity,
+          dropoffCity,
+          listing.country ?? "Haiti",
+          deliveryMethodForTx ?? "motorcycle",
+          rates.htg.displayRate,
+          undefined,
+          false,
+          productPrice,
+        );
+        safeDeliveryFee = priced.feeUsd;
+      }
+    }
   } catch (error) {
     res.status(400).json({ error: (error as Error).message }); return;
   }

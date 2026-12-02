@@ -277,6 +277,9 @@ describe("automatic promo delivery contract (source)", () => {
     expect(layoutSrc).toMatch(/\/api\/boost\/random-video/);
     expect(layoutSrc).toMatch(/getBoostExcludeIds/);
     expect(layoutSrc).toMatch(/params\.set\("exclude"/);
+    expect(layoutSrc).toMatch(/params\.set\("hardExclude"/);
+    expect(layoutSrc).toMatch(/getBoostHardExcludeIds/);
+    expect(boostSrc).toMatch(/hardExclude/);
     expect(layoutSrc).toMatch(/params\.set\("country"/);
     expect(layoutSrc).toMatch(/browsingCountry/);
     expect(layoutSrc).toMatch(/videoFeedParams/);

@@ -339,7 +339,7 @@ export default function AdminControlCenterDashboard() {
         ))}
       </div>
 
-      {/* KPI row */}
+      {/* KPI row — live DB-backed stats (never invent missing values) */}
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <KpiTile
           label={t("adminControl.visitors", { defaultValue: "Visitors" })}
@@ -356,15 +356,43 @@ export default function AdminControlCenterDashboard() {
         />
         <KpiTile
           label={t("adminControl.orders", { defaultValue: "Orders" })}
-          value={fmtInt(revenueQ.data?.summary?.orderCount)}
+          value={fmtInt((s?.totalOrders as number | undefined) ?? revenueQ.data?.summary?.orderCount)}
           tone="orange"
           icon={ShoppingBag}
         />
         <KpiTile
-          label={t("adminControl.revenue", { defaultValue: "Revenue" })}
-          value={isSuperAdmin ? fmtMoney(revenueQ.data?.summary?.totalRevenue) : "—"}
+          label={t("adminControl.revenue", { defaultValue: "Net platform revenue" })}
+          value={isSuperAdmin
+            ? fmtMoney((s?.netPlatformRevenue as number | undefined) ?? (s?.promotionalRevenue as number | undefined) ?? revenueQ.data?.summary?.totalRevenue)
+            : "—"}
           tone="purple"
           icon={Banknote}
+        />
+      </div>
+      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+        <KpiTile
+          label={t("adminControl.registeredUsers", { defaultValue: "Registered users" })}
+          value={fmtInt(s?.totalUsers as number | undefined)}
+          tone="green"
+          icon={Users}
+        />
+        <KpiTile
+          label={t("adminControl.newRegistrations", { defaultValue: "New (7d)" })}
+          value={fmtInt(s?.newRegistrations as number | undefined)}
+          tone="blue"
+          icon={Activity}
+        />
+        <KpiTile
+          label={t("adminControl.verifiedSellers", { defaultValue: "Verified sellers" })}
+          value={fmtInt(s?.verifiedSellers as number | undefined)}
+          tone="orange"
+          icon={Shield}
+        />
+        <KpiTile
+          label={t("adminControl.gmv", { defaultValue: "GMV (confirmed)" })}
+          value={isSuperAdmin ? fmtMoney(s?.gmv as number | undefined) : "—"}
+          tone="purple"
+          icon={CreditCard}
         />
       </div>
 

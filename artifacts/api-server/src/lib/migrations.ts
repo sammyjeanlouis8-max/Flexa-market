@@ -6132,6 +6132,60 @@ CREATE UNIQUE INDEX IF NOT EXISTS conversations_autoparts_buyer_seller_listing_u
     logger.warn({ err: err?.message }, "Migration: vacuum listing category fix failed (non-fatal)");
   }
 
+  // Super Admin Control Center — secure password reset tokens + soft MFA enrollment.
+  // Backward-compatible; does not lock out existing administrators.
+  try {
+    await db.execute(sql.raw(`
+      CREATE TABLE IF NOT EXISTS admin_password_reset_tokens (
+        id serial PRIMARY KEY,
+        user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        admin_id integer NOT NULL REFERENCES users(id),
+        token_hash text NOT NULL UNIQUE,
+        request_id text NOT NULL,
+        expires_at timestamptz NOT NULL,
+        used_at timestamptz,
+        revoked_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS admin_password_reset_tokens_user_idx
+        ON admin_password_reset_tokens(user_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS admin_password_reset_tokens_hash_idx
+        ON admin_password_reset_tokens(token_hash);
+
+      CREATE TABLE IF NOT EXISTS admin_mfa_secrets (
+        user_id integer PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        secret_encrypted text NOT NULL,
+        enabled boolean NOT NULL DEFAULT false,
+        enrolled_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT NOW(),
+        updated_at timestamptz NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS admin_mfa_recovery_codes (
+        id serial PRIMARY KEY,
+        user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        code_hash text NOT NULL,
+        used_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS admin_mfa_recovery_codes_user_idx
+        ON admin_mfa_recovery_codes(user_id);
+
+      CREATE INDEX IF NOT EXISTS boosts_payment_status_idx
+        ON boosts(payment_status);
+      CREATE INDEX IF NOT EXISTS transactions_payment_status_created_idx
+        ON transactions(payment_status, created_at DESC);
+      CREATE INDEX IF NOT EXISTS listings_moderation_status_created_idx
+        ON listings(moderation_status, created_at DESC)
+        WHERE moderation_status IN ('pending', 'flagged');
+      CREATE INDEX IF NOT EXISTS users_is_flagged_created_idx
+        ON users(created_at DESC)
+        WHERE is_flagged = true;
+    `));
+    logger.info("Migration: admin password-reset tokens + MFA tables + admin query indexes");
+  } catch (err: any) {
+    logger.warn({ err: err?.message }, "Migration: admin security tables failed (non-fatal)");
+  }
 
   logger.info({ applied, failed }, "Startup migrations complete");
 }

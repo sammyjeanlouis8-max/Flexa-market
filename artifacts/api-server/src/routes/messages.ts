@@ -1,5 +1,16 @@
 import { Router } from "express";
-import { db, conversationsTable, messagesTable, usersTable, listingsTable, notificationsTable, restaurantsTable, beautyBusinessesTable } from "@workspace/db";
+import {
+  db,
+  conversationsTable,
+  messagesTable,
+  usersTable,
+  listingsTable,
+  notificationsTable,
+  restaurantsTable,
+  beautyBusinessesTable,
+  autopartsListingsTable,
+  autopartsStoresTable,
+} from "@workspace/db";
 import { eq, and, or, desc, ne, sql, inArray, count } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { requireAuth, requireNotRestricted } from "../middlewares/auth";
@@ -8,6 +19,7 @@ import { sendPushToUser } from "../lib/push";
 import { sendExpoPushToUser } from "../lib/expo-push";
 import { emitNewMessage, emitConvUpdate, emitAudioListened, emitMsgDeleted } from "../lib/socketServer";
 import { publicDisplayName } from "../lib/publicDisplayName";
+import { AUTOPARTS_SOURCE_LABEL_EN, autopartsSourceLabel } from "../lib/autopartsChatCard";
 import { BEAUTY_SOURCE_LABEL } from "../lib/beautyChatCard";
 import { z } from "zod";
 
@@ -117,6 +129,18 @@ router.get("/conversations", requireAuth, async (req, res): Promise<void> => {
         logoUrl: beautyBusinessesTable.logoUrl,
         coverUrl: beautyBusinessesTable.coverUrl,
       },
+      autopartsListing: {
+        id: autopartsListingsTable.id,
+        title: autopartsListingsTable.title,
+        photos: autopartsListingsTable.photos,
+        priceMinor: autopartsListingsTable.priceMinor,
+        currency: autopartsListingsTable.currency,
+      },
+      autopartsStore: {
+        id: autopartsStoresTable.id,
+        name: autopartsStoresTable.name,
+        logoUrl: autopartsStoresTable.logoUrl,
+      },
       buyer: {
         id: buyerUser.id,
         name: buyerUser.name,
@@ -139,6 +163,8 @@ router.get("/conversations", requireAuth, async (req, res): Promise<void> => {
     .leftJoin(listingsTable, eq(conversationsTable.listingId, listingsTable.id))
     .leftJoin(restaurantsTable, eq(conversationsTable.restaurantId, restaurantsTable.id))
     .leftJoin(beautyBusinessesTable, eq(conversationsTable.beautyBusinessId, beautyBusinessesTable.id))
+    .leftJoin(autopartsListingsTable, eq(conversationsTable.autopartsListingId, autopartsListingsTable.id))
+    .leftJoin(autopartsStoresTable, eq(conversationsTable.autopartsStoreId, autopartsStoresTable.id))
     .leftJoin(buyerUser, eq(conversationsTable.buyerId, buyerUser.id))
     .leftJoin(sellerUser, eq(conversationsTable.sellerId, sellerUser.id))
     .leftJoin(unreadSubquery, eq(conversationsTable.id, unreadSubquery.conversationId))
@@ -152,6 +178,11 @@ router.get("/conversations", requireAuth, async (req, res): Promise<void> => {
     const isSystemNotifications = r.conv.conversationType === "system_notifications";
     const isRestaurant = r.conv.conversationType === "restaurant" || r.conv.restaurantId != null;
     const isBeauty = r.conv.conversationType === "beauty" || r.conv.beautyBusinessId != null;
+    const isAutoparts =
+      r.conv.conversationType === "autoparts" || r.conv.autopartsListingId != null;
+    const autopartsPhotos = Array.isArray(r.autopartsListing?.photos)
+      ? (r.autopartsListing!.photos as string[])
+      : [];
     return {
       id: r.conv.id,
       listingId: r.conv.listingId,
@@ -161,19 +192,29 @@ router.get("/conversations", requireAuth, async (req, res): Promise<void> => {
           ? "From Flexa Wholesale"
           : isBeauty
             ? BEAUTY_SOURCE_LABEL
+            : isAutoparts
+            ? AUTOPARTS_SOURCE_LABEL_EN
             : isRestaurant
-            ? (r.restaurant?.name ?? "Flexa Restaurant")
-            : isSystemNotifications
-            ? "Message System"
-            : (r.listing?.title ?? "Deleted listing"),
+              ? (r.restaurant?.name ?? "Flexa Restaurant")
+              : isSystemNotifications
+                ? "Message System"
+                : (r.listing?.title ?? "Deleted listing"),
       listingImage: isBeauty
         ? (r.beauty?.logoUrl ?? r.beauty?.coverUrl ?? null)
         : isRestaurant
         ? (r.restaurant?.logoUrl ?? r.restaurant?.coverUrl ?? null)
-        : (r.listing?.images?.[0] ?? r.listing?.boostImageUrl ?? null),
+        : isAutoparts
+          ? (autopartsPhotos[0] ?? r.autopartsStore?.logoUrl ?? null)
+          : (r.listing?.images?.[0] ?? r.listing?.boostImageUrl ?? null),
       restaurantId: r.conv.restaurantId ?? null,
       beautyBusinessId: r.conv.beautyBusinessId ?? null,
-      listingPrice: r.listing?.price ?? 0,
+      autopartsListingId: r.conv.autopartsListingId ?? null,
+      autopartsStoreId: r.conv.autopartsStoreId ?? null,
+      listingPrice: isAutoparts
+        ? (r.autopartsListing?.priceMinor != null
+            ? Number(r.autopartsListing.priceMinor) / 100
+            : 0)
+        : (r.listing?.price ?? 0),
       listingIsVideoOnly: r.listing?.status === "hidden",
       otherUserId,
       otherUserName: isSystemNotifications
@@ -186,9 +227,11 @@ router.get("/conversations", requireAuth, async (req, res): Promise<void> => {
       conversationType: r.conv.conversationType ?? "listing",
       sourceLabel: isBeauty
         ? BEAUTY_SOURCE_LABEL
-        : r.conv.conversationType === "wholesale"
-          ? "From Flexa Wholesale"
-          : null,
+        : isAutoparts
+          ? AUTOPARTS_SOURCE_LABEL_EN
+          : r.conv.conversationType === "wholesale"
+            ? "From Flexa Wholesale"
+            : null,
       /** Role of the current user in this conversation — drives Buyers/Sellers inbox tabs. */
       myRole: (isBuyer ? "buyer" : "seller") as "buyer" | "seller",
       lastMessage: r.conv.lastMessage ?? null,
@@ -447,9 +490,16 @@ router.post("/conversations/:id/messages", requireAuth, requireNotRestricted, as
     const pushBody = messageType === "image" ? "📷 Photo" : messageType === "video" ? "🎥 Video" : messageType === "audio" ? L.voice : content.slice(0, 120);
     const pushSenderName = publicDisplayName(sender?.name, "");
     const isBeautyConv = conv.conversationType === "beauty" || conv.beautyBusinessId != null;
+    const autopartsLabel =
+      conv.conversationType === "autoparts" || (conv as any).autopartsListingId != null
+        ? autopartsSourceLabel(lang)
+        : null;
+    const baseTitle = pushSenderName ? L.from(pushSenderName) : L.newMsg;
     const pushTitle = isBeautyConv
       ? (pushSenderName ? `${pushSenderName} · ${BEAUTY_SOURCE_LABEL}` : BEAUTY_SOURCE_LABEL)
-      : (pushSenderName ? L.from(pushSenderName) : L.newMsg);
+      : autopartsLabel
+        ? `${autopartsLabel} · ${baseTitle}`
+        : baseTitle;
 
     // Count all unread messages for the recipient across ALL conversations
     // (including the one we just inserted) so the badge reflects total unread.

@@ -24,6 +24,7 @@ import {
 } from "./messages/chatTheme";
 import { publicDisplayName } from "@/lib/publicDisplayName";
 import { consumeWholesaleChatReturn, peekWholesaleChatReturn } from "@/lib/wholesaleNavContext";
+import { consumeAutopartsChatReturn, peekAutopartsChatReturn } from "@/lib/autopartsNavContext";
 import { consumeBeautyChatReturn, peekBeautyChatReturn } from "@/lib/beautyNavContext";
 import { BEAUTY_SOURCE_LABEL } from "@/lib/beautyChatCard";
 
@@ -215,16 +216,21 @@ function ConvList({
       {convs.map(conv => {
         const unread = conv.unreadCount > 0;
         const isSystem = conv.conversationType === "system_notifications";
-        const isBeauty = conv.conversationType === "beauty" || conv.beautyBusinessId != null;
         const online = !isSystem && !!onlineMap[conv.otherUserId];
         const preview = localizeConversationPreview(conv.lastMessage, conv.listingTitle, t);
         const voice = isVoicePreview(conv.lastMessage);
         const hasProduct = !isSystem && !!conv.listingId && !!conv.listingTitle;
-        const sourceLine = isBeauty
-          ? (conv.sourceLabel || conv.listingTitle || BEAUTY_SOURCE_LABEL)
-          : hasProduct
-            ? conv.listingTitle
-            : null;
+        const isBeauty = conv.conversationType === "beauty" || conv.beautyBusinessId != null;
+        const sourceLabel =
+          isBeauty
+            ? (conv.sourceLabel || conv.listingTitle || BEAUTY_SOURCE_LABEL)
+            : conv.conversationType === "autoparts"
+            ? (conv.listingTitle || t("autoparts.fromAutoParts", { defaultValue: "From Auto Parts" }))
+            : conv.conversationType === "wholesale"
+              ? (conv.listingTitle || "From Flexa Wholesale")
+              : hasProduct
+                ? conv.listingTitle
+                : null;
         return (
           <div
             key={conv.id}
@@ -245,8 +251,8 @@ function ConvList({
               alignItems: "center",
               gap: 10,
               /* Compact row: ~76px without product, ~92px with product */
-              minHeight: hasProduct ? 88 : 76,
-              maxHeight: hasProduct ? 100 : 88,
+              minHeight: sourceLabel ? 88 : 76,
+              maxHeight: sourceLabel ? 100 : 88,
               padding: "8px 12px",
               borderBottom: `1px solid ${c.listBorder}`,
               background: activeId === conv.id
@@ -359,15 +365,15 @@ function ConvList({
                 )}
               </div>
 
-              {sourceLine && (
+              {sourceLabel && (
                 <div style={{
                   display: "inline-flex", alignItems: "center", gap: 3,
                   maxWidth: "100%", fontSize: 11, lineHeight: 1.2,
-                  color: isBeauty ? "#9D174D" : FLEXA.greenMid, fontWeight: 600,
+                  color: FLEXA.greenMid, fontWeight: 600,
                 }}>
-                  {isBeauty ? null : <ShoppingBag style={{ width: 10, height: 10, flexShrink: 0 }} />}
+                  <ShoppingBag style={{ width: 10, height: 10, flexShrink: 0 }} />
                   <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {sourceLine}
+                    {sourceLabel}
                   </span>
                 </div>
               )}
@@ -582,8 +588,9 @@ export default function Messages({ embedded = false, onClose, initialConversatio
                 setLocation(beautyReturn);
                 return;
               }
+              const autopartsReturn = consumeAutopartsChatReturn();
               const wholesaleReturn = consumeWholesaleChatReturn();
-              setLocation(wholesaleReturn || "/");
+              setLocation(autopartsReturn || wholesaleReturn || "/");
             }}
             aria-label={t("messages.back")}
             style={{
@@ -814,15 +821,16 @@ export default function Messages({ embedded = false, onClose, initialConversatio
                 onBack={
                   embedded
                     ? () => setEmbeddedConvId(null)
-                    : peekBeautyChatReturn()
+                    : peekBeautyChatReturn() || peekAutopartsChatReturn() || peekWholesaleChatReturn()
                       ? () => {
                           const beautyReturn = consumeBeautyChatReturn();
-                          setLocation(beautyReturn || "/messages");
-                        }
-                      : peekWholesaleChatReturn()
-                      ? () => {
+                          if (beautyReturn) {
+                            setLocation(beautyReturn);
+                            return;
+                          }
+                          const autopartsReturn = consumeAutopartsChatReturn();
                           const wholesaleReturn = consumeWholesaleChatReturn();
-                          setLocation(wholesaleReturn || "/messages");
+                          setLocation(autopartsReturn || wholesaleReturn || "/messages");
                         }
                       : undefined
                 }

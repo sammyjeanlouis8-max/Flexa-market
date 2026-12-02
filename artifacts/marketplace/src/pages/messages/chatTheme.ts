@@ -25,7 +25,7 @@ export type Conversation = {
   unreadCount: number;
 };
 
-export type MsgType = "text" | "image" | "video" | "audio" | "wholesale_card" | "beauty_card";
+export type MsgType = "text" | "image" | "video" | "audio" | "wholesale_card" | "beauty_card" | "autoparts_card";
 
 export type ChatMessage = {
   id: number;

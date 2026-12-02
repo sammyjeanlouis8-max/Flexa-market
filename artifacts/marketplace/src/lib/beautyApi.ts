@@ -593,7 +593,7 @@ export async function deleteBeautyPortfolioItem(businessId: number, itemId: numb
 
 export async function createBeautyAppointment(body: Record<string, unknown>): Promise<{
   appointment: BeautyAppointment;
-  payment: unknown;
+  payment?: { clientSecret?: string | null; paymentIntentId?: string | null; mode?: string; message?: string };
   deduped?: boolean;
 }> {
   const res = await fetch("/api/beauty/appointments", {
@@ -812,8 +812,11 @@ export async function replyToBeautyReview(
 
 export async function startBeautyConversation(body: {
   businessId: number;
+  serviceId?: number;
+  professionalId?: number;
+  appointmentId?: number;
   message?: string;
-}): Promise<{ id: number }> {
+}): Promise<{ id: number; cardInserted?: boolean }> {
   const res = await fetch("/api/beauty/conversations", {
     method: "POST",
     headers: authHeaders(),

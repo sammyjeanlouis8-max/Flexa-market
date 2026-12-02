@@ -25,6 +25,8 @@ import {
 import { publicDisplayName } from "@/lib/publicDisplayName";
 import { consumeWholesaleChatReturn, peekWholesaleChatReturn } from "@/lib/wholesaleNavContext";
 import { consumeAutopartsChatReturn, peekAutopartsChatReturn } from "@/lib/autopartsNavContext";
+import { consumeBeautyChatReturn, peekBeautyChatReturn } from "@/lib/beautyNavContext";
+import { BEAUTY_SOURCE_LABEL } from "@/lib/beautyChatCard";
 
 const MessageThread = lazy(() =>
   import("./messages/MessageThread").then((m) => ({ default: m.MessageThread }))
@@ -218,22 +220,26 @@ function ConvList({
         const preview = localizeConversationPreview(conv.lastMessage, conv.listingTitle, t);
         const voice = isVoicePreview(conv.lastMessage);
         const isServices = conv.conversationType === "services" || !!conv.servicesBusinessId;
+        const isBeauty = conv.conversationType === "beauty" || conv.beautyBusinessId != null;
         const hasProduct = !isSystem && (
           (!!conv.listingId && !!conv.listingTitle)
           || isServices
+          || isBeauty
           || conv.conversationType === "wholesale"
           || conv.conversationType === "autoparts"
         );
         const sourceLabel =
           isServices
             ? (conv.listingTitle || "From Flexa Services")
-            : conv.conversationType === "autoparts"
-              ? (conv.listingTitle || t("autoparts.fromAutoParts", { defaultValue: "From Auto Parts" }))
-              : conv.conversationType === "wholesale"
-                ? (conv.listingTitle || "From Flexa Wholesale")
-                : hasProduct
-                  ? conv.listingTitle
-                  : null;
+            : isBeauty
+              ? (conv.sourceLabel || conv.listingTitle || BEAUTY_SOURCE_LABEL)
+              : conv.conversationType === "autoparts"
+                ? (conv.listingTitle || t("autoparts.fromAutoParts", { defaultValue: "From Auto Parts" }))
+                : conv.conversationType === "wholesale"
+                  ? (conv.listingTitle || "From Flexa Wholesale")
+                  : hasProduct
+                    ? conv.listingTitle
+                    : null;
         return (
           <div
             key={conv.id}
@@ -588,6 +594,11 @@ export default function Messages({ embedded = false, onClose, initialConversatio
                 onClose?.();
                 return;
               }
+              const beautyReturn = consumeBeautyChatReturn();
+              if (beautyReturn) {
+                setLocation(beautyReturn);
+                return;
+              }
               const autopartsReturn = consumeAutopartsChatReturn();
               const wholesaleReturn = consumeWholesaleChatReturn();
               setLocation(autopartsReturn || wholesaleReturn || "/");
@@ -821,8 +832,13 @@ export default function Messages({ embedded = false, onClose, initialConversatio
                 onBack={
                   embedded
                     ? () => setEmbeddedConvId(null)
-                    : peekAutopartsChatReturn() || peekWholesaleChatReturn()
+                    : peekBeautyChatReturn() || peekAutopartsChatReturn() || peekWholesaleChatReturn()
                       ? () => {
+                          const beautyReturn = consumeBeautyChatReturn();
+                          if (beautyReturn) {
+                            setLocation(beautyReturn);
+                            return;
+                          }
                           const autopartsReturn = consumeAutopartsChatReturn();
                           const wholesaleReturn = consumeWholesaleChatReturn();
                           setLocation(autopartsReturn || wholesaleReturn || "/messages");

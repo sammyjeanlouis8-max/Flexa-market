@@ -132,6 +132,10 @@ export default function InboxTab() {
               <View style={styles.wholesaleBadge}>
                 <Text style={styles.wholesaleBadgeText}>Wholesale</Text>
               </View>
+            ) : item.conversationType === "beauty" || item.beautyBusinessId != null ? (
+              <View style={[styles.wholesaleBadge, { backgroundColor: "#FCE7F3" }]}>
+                <Text style={[styles.wholesaleBadgeText, { color: "#9D174D" }]}>Beauty</Text>
+              </View>
             ) : null}
             {item.conversationType === "services" || item.servicesBusinessId ? (
               <View style={styles.wholesaleBadge}>
@@ -148,9 +152,11 @@ export default function InboxTab() {
                 ? item.listingTitle || "From Flexa Wholesale"
                 : item.conversationType === "services" || item.servicesBusinessId
                   ? item.listingTitle || "From Flexa Services"
-                  : item.conversationType === "autoparts"
-                    ? item.listingTitle || "From Auto Parts"
-                    : item.listingTitle}
+                  : item.conversationType === "beauty" || item.beautyBusinessId != null
+                    ? item.sourceLabel || item.listingTitle || "From Séduire Beauty"
+                    : item.conversationType === "autoparts"
+                      ? item.listingTitle || "From Auto Parts"
+                      : item.listingTitle}
             </Text>
           </View>
           <Text style={[styles.preview, unread && styles.previewUnread]} numberOfLines={1}>

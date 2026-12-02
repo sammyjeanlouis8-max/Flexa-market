@@ -119,6 +119,11 @@ function BusinessDetailBody({ id }: { id: number }) {
   async function onMessage() {
     setBusy("msg");
     try {
+      const { saveBeautyNavContext } = await import("@/lib/beautyNavContext");
+      saveBeautyNavContext(
+        { path: `/beauty/${biz!.id}`, businessId: biz!.id },
+        { markChatReturn: true },
+      );
       const conv = await startBeautyConversation({ businessId: biz!.id });
       window.location.assign(`/messages/${conv.id}`);
     } catch {

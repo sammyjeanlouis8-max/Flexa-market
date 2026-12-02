@@ -59,6 +59,13 @@ describe("beauty routes smoke", () => {
     expect(stripeCheckout).toContain("markBeautyAppointmentPaymentFailed");
   });
 
+  it("exposes beauty conversations with persisted source metadata", () => {
+    expect(routes).toContain('"/beauty/conversations"');
+    expect(routes).toContain('conversationType: "beauty"');
+    expect(routes).toContain("BEAUTY_SOURCE_LABEL");
+    expect(routes).toContain("BEAUTY_CARD_MESSAGE_TYPE");
+  });
+
   it("validates appointment status transitions server-side", () => {
     expect(routes).toContain("canTransitionBeautyAppointment");
     expect(access).toContain("pending_confirmation");

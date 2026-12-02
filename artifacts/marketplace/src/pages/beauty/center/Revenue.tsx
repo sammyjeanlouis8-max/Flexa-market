@@ -22,6 +22,13 @@ function Body({ id }: { id: number }) {
   const [data, setData] = useState<{
     currency: string;
     total: number;
+    breakdown?: {
+      collected?: number;
+      deposits?: number;
+      outstanding?: number;
+      payAtLocation?: number;
+      refunded?: number;
+    };
     series: Array<{ day: string; total: number; count: number }>;
   } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -59,12 +66,37 @@ function Body({ id }: { id: number }) {
         <div className="space-y-4">
           <div className="rounded-2xl border border-[hsl(350,20%,88%)] bg-white p-4">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              {t("beauty.revenue")}
+              {t("beauty.collectedRevenue", { defaultValue: "Collected revenue" })}
             </p>
             <p className="mt-1 text-2xl font-black text-[hsl(350,45%,35%)]">
-              {formatBeautyPrice(data.total, data.currency)}
+              {formatBeautyPrice(data.breakdown?.collected ?? data.total, data.currency)}
+            </p>
+            <p className="mt-2 text-xs text-muted-foreground">
+              {t("beauty.revenueCollectedNote", {
+                defaultValue: "Stripe-confirmed payments and deposits only. Pay-at-location is not collected until marked paid.",
+              })}
             </p>
           </div>
+          {data.breakdown ? (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {[
+                ["deposits", t("beauty.depositsCollected", { defaultValue: "Deposits collected" })],
+                ["outstanding", t("beauty.outstanding", { defaultValue: "Outstanding" })],
+                ["payAtLocation", t("beauty.payAtLocationDue", { defaultValue: "Pay at location (due)" })],
+                ["refunded", t("beauty.refunded", { defaultValue: "Refunded" })],
+              ].map(([key, label]) => (
+                <div key={key} className="rounded-xl border border-[hsl(350,20%,88%)] bg-white px-3 py-2.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
+                  <p className="mt-1 text-sm font-extrabold">
+                    {formatBeautyPrice(
+                      Number((data.breakdown as Record<string, number | undefined>)[key] ?? 0),
+                      data.currency,
+                    )}
+                  </p>
+                </div>
+              ))}
+            </div>
+          ) : null}
           {data.series.length === 0 ? (
             <p className="text-sm text-muted-foreground">No revenue in this period.</p>
           ) : (

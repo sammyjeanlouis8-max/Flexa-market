@@ -8,7 +8,7 @@ import { useToast } from "@/hooks/use-toast";
 import {
   Send, MessageCircle, ArrowLeft, Check, CheckCheck,
   Plus, Camera, Image, Smile, X, Play, Mic, Sun, Moon, Copy, Trash2, Globe, Loader2,
-  MoreVertical, UserRound, Flag, Ban, ShoppingBag, ChevronRight, BadgeCheck,
+  MoreVertical, UserRound, Flag, Ban, ShoppingBag, ChevronRight, BadgeCheck, Scissors,
 } from "lucide-react";
 import { insertEmojiAtCursor } from "@/components/EmojiPickerButton";
 import TikTokEmojiPanel from "@/components/TikTokEmojiPanel";
@@ -69,6 +69,13 @@ import {
 } from "@/lib/autopartsChatCard";
 import { formatAutopartsPrice } from "@/lib/autopartsApi";
 import { consumeAutopartsChatReturn } from "@/lib/autopartsNavContext";
+import {
+  BEAUTY_CARD_MESSAGE_TYPE,
+  BEAUTY_SOURCE_LABEL,
+  parseBeautyCard,
+} from "@/lib/beautyChatCard";
+import { consumeBeautyChatReturn } from "@/lib/beautyNavContext";
+import { formatBeautyPrice } from "@/lib/beautyApi";
 
 let _animInjected = false;
 function injectChatAnimations() {
@@ -980,6 +987,91 @@ function MsgBubble({
     );
   }
 
+  const beautyCard =
+    msgTypeRaw === BEAUTY_CARD_MESSAGE_TYPE || msgTypeRaw === "beauty_card"
+      ? parseBeautyCard(msg.content)
+      : parseBeautyCard(
+          msgTypeRaw === "text" && msg.content?.includes("[beauty-service:")
+            ? msg.content
+            : null,
+        );
+
+  if (beautyCard) {
+    const img = beautyCard.image || msg.imageUrl || msg.mediaUrl || "";
+    const priceLabel =
+      beautyCard.priceMinor > 0
+        ? formatBeautyPrice(beautyCard.priceMinor / 100, beautyCard.currency)
+        : null;
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="beauty-service-card"
+      >
+        <div
+          style={{
+            width: "min(280px, 86%)",
+            borderRadius: 14,
+            overflow: "hidden",
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            boxShadow: !c.isDark ? "0 4px 14px rgba(15,23,42,0.06)" : undefined,
+          }}
+        >
+          <div style={{ height: 132, background: c.isDark ? "#0f172a" : "#FDF2F8" }}>
+            {img ? (
+              <img src={img} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+            ) : (
+              <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#9D174D" }}>
+                <Scissors style={{ width: 28, height: 28 }} />
+              </div>
+            )}
+          </div>
+          <div style={{ padding: "10px 12px 12px" }}>
+            <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "#9D174D" }}>
+              {BEAUTY_SOURCE_LABEL}
+            </p>
+            <p style={{ margin: "4px 0 0", fontSize: 15, fontWeight: 800, color: c.isDark ? "#F8FAFC" : "#0F172A", lineHeight: 1.25 }}>
+              {beautyCard.title}
+            </p>
+            <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+              {beautyCard.businessName}
+              {beautyCard.professionalName ? ` · ${beautyCard.professionalName}` : ""}
+            </p>
+            {priceLabel && (
+              <p style={{ margin: "6px 0 0", fontSize: 14, fontWeight: 800, color: "#9D174D" }}>
+                {priceLabel}
+              </p>
+            )}
+            <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+              {beautyCard.durationMinutes} min
+            </p>
+            <Link href={`/beauty/service/${beautyCard.serviceId}`} style={{ textDecoration: "none" }}>
+              <span
+                style={{
+                  marginTop: 10,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 2,
+                  minHeight: 36,
+                  padding: "0 12px",
+                  borderRadius: 999,
+                  border: "1.5px solid #9D174D",
+                  color: "#9D174D",
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                {t("beauty.viewService", { defaultValue: "View Service" })}
+                <ChevronRight style={{ width: 14, height: 14 }} />
+              </span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const autopartsCard =
     msgTypeRaw === AUTOPARTS_CARD_MESSAGE_TYPE || msgTypeRaw === "autoparts_card"
       ? parseAutopartsCard(msg.content)
@@ -1530,6 +1622,11 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     const onPop = () => {
       if (handled) return;
       handled = true;
+      const beautyReturn = consumeBeautyChatReturn();
+      if (beautyReturn) {
+        setLocation(beautyReturn);
+        return;
+      }
       const autopartsReturn = consumeAutopartsChatReturn();
       if (autopartsReturn) {
         setLocation(autopartsReturn);
@@ -2716,6 +2813,16 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
                 }}
               >
                 {SERVICES_INBOX_LABEL}
+              </p>
+            ) : (conv.conversationType === "beauty" || conv.beautyBusinessId != null) ? (
+              <p
+                style={{
+                  margin: "2px 0 0", fontSize: 11, lineHeight: 1.2, fontWeight: 600,
+                  color: "#F9A8D4",
+                  overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+                }}
+              >
+                {conv.sourceLabel || conv.listingTitle || BEAUTY_SOURCE_LABEL}
               </p>
             ) : (
               <p style={{

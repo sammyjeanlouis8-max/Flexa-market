@@ -6,10 +6,12 @@ import { BeautyEmpty, BeautyShell } from "@/components/beauty/BeautyShell";
 import {
   fetchBeautyService,
   formatBeautyPrice,
+  startBeautyConversation,
   type BeautyBusiness,
   type BeautyProfessional,
   type BeautyService,
 } from "@/lib/beautyApi";
+import { saveBeautyNavContext } from "@/lib/beautyNavContext";
 
 export default function BeautyServiceDetail() {
   const { id } = useParams<{ id: string }>();
@@ -114,12 +116,37 @@ function Body({ id }: { id: number }) {
         </section>
       )}
 
-      <Link
-        href={`/beauty/book/${business.id}?serviceId=${service.id}`}
-        className="flex w-full items-center justify-center rounded-2xl bg-[hsl(350,45%,38%)] py-3.5 text-sm font-extrabold text-white"
-      >
-        {t("beauty.bookNow")}
-      </Link>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <button
+          type="button"
+          onClick={() => {
+            void (async () => {
+              try {
+                saveBeautyNavContext(
+                  { path: `/beauty/service/${service.id}`, businessId: business.id, serviceId: service.id },
+                  { markChatReturn: true },
+                );
+                const conv = await startBeautyConversation({
+                  businessId: business.id,
+                  serviceId: service.id,
+                });
+                window.location.assign(`/messages/${conv.id}`);
+              } catch {
+                /* ignore */
+              }
+            })();
+          }}
+          className="flex w-full items-center justify-center rounded-2xl border border-[hsl(350,20%,88%)] py-3.5 text-sm font-extrabold"
+        >
+          {t("beauty.message", { defaultValue: "Message" })}
+        </button>
+        <Link
+          href={`/beauty/book/${business.id}?serviceId=${service.id}`}
+          className="flex w-full items-center justify-center rounded-2xl bg-[hsl(350,45%,38%)] py-3.5 text-sm font-extrabold text-white"
+        >
+          {t("beauty.bookNow")}
+        </Link>
+      </div>
     </div>
   );
 }

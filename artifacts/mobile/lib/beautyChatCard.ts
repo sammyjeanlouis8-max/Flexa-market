@@ -1,0 +1,65 @@
+/** Shared Séduire Beauty service-card payload for native chat. */
+
+export const BEAUTY_CARD_KIND = "beauty_service_card" as const;
+export const BEAUTY_CARD_MESSAGE_TYPE = "beauty_card" as const;
+export const BEAUTY_SOURCE_LABEL = "From Séduire Beauty" as const;
+
+export type BeautyServiceCardPayload = {
+  v: 1;
+  kind: typeof BEAUTY_CARD_KIND;
+  serviceId: number;
+  businessId: number;
+  title: string;
+  image: string | null;
+  businessName: string;
+  professionalName: string | null;
+  priceMinor: number;
+  currency: string;
+  durationMinutes: number;
+};
+
+export function parseBeautyCard(content: string | null | undefined): BeautyServiceCardPayload | null {
+  if (!content) return null;
+  const trimmed = content.trim();
+  if (!trimmed.startsWith("{")) {
+    const m = trimmed.match(/\[beauty-service:(\d+)\]/);
+    if (!m) return null;
+    const serviceId = Number(m[1]);
+    if (!Number.isFinite(serviceId) || serviceId <= 0) return null;
+    return {
+      v: 1,
+      kind: BEAUTY_CARD_KIND,
+      serviceId,
+      businessId: 0,
+      title: "Beauty service",
+      image: null,
+      businessName: "Séduire Beauty",
+      professionalName: null,
+      priceMinor: 0,
+      currency: "USD",
+      durationMinutes: 30,
+    };
+  }
+  try {
+    const data = JSON.parse(trimmed) as Partial<BeautyServiceCardPayload>;
+    if (data?.kind !== BEAUTY_CARD_KIND) return null;
+    const serviceId = Number(data.serviceId);
+    const businessId = Number(data.businessId);
+    if (!Number.isFinite(serviceId) || serviceId <= 0) return null;
+    return {
+      v: 1,
+      kind: BEAUTY_CARD_KIND,
+      serviceId,
+      businessId: Number.isFinite(businessId) ? businessId : 0,
+      title: String(data.title || "Beauty service").slice(0, 160),
+      image: data.image ? String(data.image) : null,
+      businessName: String(data.businessName || "Séduire Beauty").slice(0, 160),
+      professionalName: data.professionalName ? String(data.professionalName) : null,
+      priceMinor: Math.max(0, Math.floor(Number(data.priceMinor) || 0)),
+      currency: String(data.currency || "USD"),
+      durationMinutes: Math.max(1, Math.floor(Number(data.durationMinutes) || 30)),
+    };
+  } catch {
+    return null;
+  }
+}

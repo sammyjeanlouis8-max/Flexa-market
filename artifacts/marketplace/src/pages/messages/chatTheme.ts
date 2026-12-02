@@ -10,6 +10,7 @@ export type Conversation = {
   restaurantId?: number | null;
   servicesBusinessId?: number | null;
   servicesBusinessName?: string | null;
+  beautyBusinessId?: number | null;
   autopartsListingId?: number | null;
   autopartsStoreId?: number | null;
   otherUserId: number;
@@ -19,6 +20,8 @@ export type Conversation = {
   otherUserIsVerified?: boolean;
   /** listing | agent_recharge | system_notifications | services | … */
   conversationType?: string;
+  /** Server-persisted module source label (e.g. From Séduire Beauty). */
+  sourceLabel?: string | null;
   /** Current user's role in this conversation */
   myRole?: "buyer" | "seller";
   lastMessage?: string | null;
@@ -33,6 +36,7 @@ export type MsgType =
   | "audio"
   | "wholesale_card"
   | "services_card"
+  | "beauty_card"
   | "autoparts_card";
 
 export type ChatMessage = {

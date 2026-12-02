@@ -22,6 +22,7 @@ import { emitNewMessage, emitConvUpdate, emitAudioListened, emitMsgDeleted } fro
 import { publicDisplayName } from "../lib/publicDisplayName";
 import { SERVICES_INBOX_LABEL } from "../lib/servicesChatCard";
 import { AUTOPARTS_SOURCE_LABEL_EN, autopartsSourceLabel } from "../lib/autopartsChatCard";
+import { BEAUTY_SOURCE_LABEL } from "../lib/beautyChatCard";
 import { z } from "zod";
 
 const SITE_BASE_URL = process.env["PUBLIC_BASE_URL"] ?? "https://flexamarket.com";
@@ -201,7 +202,7 @@ router.get("/conversations", requireAuth, async (req, res): Promise<void> => {
           : isAutoparts
             ? AUTOPARTS_SOURCE_LABEL_EN
             : isBeauty
-              ? (r.beautyBusiness?.name ?? "From Flexa Beauty")
+              ? BEAUTY_SOURCE_LABEL
               : isRestaurant
                 ? (r.restaurant?.name ?? "Flexa Restaurant")
                 : isSystemNotifications
@@ -242,6 +243,13 @@ router.get("/conversations", requireAuth, async (req, res): Promise<void> => {
         : (otherUser?.avatar ?? null),
       otherUserIsVerified: isSystemNotifications ? true : !!otherUser?.isVerified,
       conversationType: r.conv.conversationType ?? "listing",
+      sourceLabel: isBeauty
+        ? BEAUTY_SOURCE_LABEL
+        : isAutoparts
+          ? AUTOPARTS_SOURCE_LABEL_EN
+          : r.conv.conversationType === "wholesale"
+            ? "From Flexa Wholesale"
+            : null,
       /** Role of the current user in this conversation — drives Buyers/Sellers inbox tabs. */
       myRole: (isBuyer ? "buyer" : "seller") as "buyer" | "seller",
       lastMessage: r.conv.lastMessage ?? null,
@@ -499,12 +507,17 @@ router.post("/conversations/:id/messages", requireAuth, requireNotRestricted, as
     }[lang];
     const pushBody = messageType === "image" ? "📷 Photo" : messageType === "video" ? "🎥 Video" : messageType === "audio" ? L.voice : content.slice(0, 120);
     const pushSenderName = publicDisplayName(sender?.name, "");
+    const isBeautyConv = conv.conversationType === "beauty" || conv.beautyBusinessId != null;
     const autopartsLabel =
       conv.conversationType === "autoparts" || (conv as any).autopartsListingId != null
         ? autopartsSourceLabel(lang)
         : null;
     const baseTitle = pushSenderName ? L.from(pushSenderName) : L.newMsg;
-    const pushTitle = autopartsLabel ? `${autopartsLabel} · ${baseTitle}` : baseTitle;
+    const pushTitle = isBeautyConv
+      ? (pushSenderName ? `${pushSenderName} · ${BEAUTY_SOURCE_LABEL}` : BEAUTY_SOURCE_LABEL)
+      : autopartsLabel
+        ? `${autopartsLabel} · ${baseTitle}`
+        : baseTitle;
 
     // Count all unread messages for the recipient across ALL conversations
     // (including the one we just inserted) so the badge reflects total unread.

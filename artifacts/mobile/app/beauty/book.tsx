@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -14,13 +14,18 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   createBeautyAppointment,
+  fetchBeautyAppointment,
   fetchBeautyAvailability,
   fetchBeautyBusiness,
   formatBeautyMoney,
+  payBeautyAppointment,
   type BeautyBusiness,
   type BeautyService,
 } from "@/lib/beautyApi";
+import { presentBeautyPayment } from "@/lib/beautyStripePay";
 import { beautyTheme as T } from "@/lib/beautyTheme";
+
+const BOOKING_HORIZON_DAYS = 90;
 
 function todayYmd(): string {
   const d = new Date();
@@ -37,6 +42,20 @@ function addDaysYmd(base: string, days: number): string {
   return `${d.getFullYear()}-${m}-${day}`;
 }
 
+function daysInMonth(year: number, monthIndex: number): number {
+  return new Date(year, monthIndex + 1, 0).getDate();
+}
+
+function ymd(year: number, monthIndex: number, day: number): string {
+  const m = String(monthIndex + 1).padStart(2, "0");
+  const d = String(day).padStart(2, "0");
+  return `${year}-${m}-${d}`;
+}
+
+function isPaidStatus(status?: string | null): boolean {
+  return status === "paid" || status === "deposit_paid";
+}
+
 export default function BeautyBookScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
@@ -44,11 +63,16 @@ export default function BeautyBookScreen() {
   const params = useLocalSearchParams<{ businessId?: string; serviceId?: string }>();
   const businessId = Number(params.businessId);
   const initialServiceId = Number(params.serviceId) || 0;
+  const idemRef = useRef(`mobile-${businessId}-${Date.now()}`);
 
   const [biz, setBiz] = useState<BeautyBusiness | null>(null);
   const [serviceId, setServiceId] = useState(initialServiceId);
   const [professionalId, setProfessionalId] = useState<number | null>(null);
   const [date, setDate] = useState(todayYmd());
+  const [calendarMonth, setCalendarMonth] = useState(() => {
+    const d = new Date();
+    return { year: d.getFullYear(), month: d.getMonth() };
+  });
   const [slots, setSlots] = useState<string[]>([]);
   const [slot, setSlot] = useState<string | null>(null);
   const [serviceLocation, setServiceLocation] = useState("at_business");
@@ -61,12 +85,16 @@ export default function BeautyBookScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [pendingPayApptId, setPendingPayApptId] = useState<number | null>(null);
 
   const services = biz?.services || [];
   const selectedService: BeautyService | undefined = useMemo(
     () => services.find((s) => s.id === serviceId) || services[0],
     [services, serviceId],
   );
+
+  const maxDate = addDaysYmd(todayYmd(), BOOKING_HORIZON_DAYS);
+  const minDate = todayYmd();
 
   const loadBiz = useCallback(async () => {
     if (!Number.isFinite(businessId)) return;
@@ -115,6 +143,67 @@ export default function BeautyBookScreen() {
     void loadSlots();
   }, [loadSlots, selectedService]);
 
+  const calendarCells = useMemo(() => {
+    const { year, month } = calendarMonth;
+    const firstDow = new Date(year, month, 1).getDay();
+    const count = daysInMonth(year, month);
+    const cells: Array<{ ymd: string | null; label: string; disabled: boolean }> = [];
+    for (let i = 0; i < firstDow; i++) cells.push({ ymd: null, label: "", disabled: true });
+    for (let day = 1; day <= count; day++) {
+      const value = ymd(year, month, day);
+      const disabled = value < minDate || value > maxDate;
+      cells.push({ ymd: value, label: String(day), disabled });
+    }
+    return cells;
+  }, [calendarMonth, minDate, maxDate]);
+
+  async function retryPayment(appointmentId: number) {
+    if (!token || !selectedService) return;
+    setSubmitting(true);
+    setError(null);
+    setMsg(null);
+    try {
+      const paid = await payBeautyAppointment(appointmentId, { token }, {
+        mode: paymentMode === "deposit" ? "deposit" : "full",
+        idempotencyKey: `${idemRef.current}-retry`,
+      });
+      const clientSecret = paid.payment?.clientSecret;
+      if (!clientSecret) {
+        setError(t("beauty_paymentUnavailable") || "Payment is unavailable. Try again later.");
+        return;
+      }
+      const result = await presentBeautyPayment({
+        clientSecret,
+        appointmentId,
+        token,
+        country: biz?.country,
+        merchantDisplayName: biz?.name || "Séduire Beauty",
+      });
+      if (result.status === "canceled") {
+        setMsg(t("beauty_paymentCanceled") || "Payment canceled. You can retry from My Appointments.");
+        setPendingPayApptId(appointmentId);
+        return;
+      }
+      if (result.status === "failed" || result.status === "unavailable") {
+        setError(result.message);
+        setPendingPayApptId(appointmentId);
+        return;
+      }
+      const refreshed = await fetchBeautyAppointment(appointmentId, { token }).catch(() => null);
+      if (refreshed && isPaidStatus(refreshed.paymentStatus)) {
+        setMsg(t("beauty_paymentSuccess") || "Payment confirmed.");
+        setTimeout(() => router.replace("/beauty/my-appointments" as any), 700);
+      } else {
+        setMsg(t("beauty_paymentPendingConfirm") || "Payment submitted. Confirmation arrives after Stripe webhook.");
+        setTimeout(() => router.replace("/beauty/my-appointments" as any), 900);
+      }
+    } catch (e: any) {
+      setError(e?.message || t("beauty_bookFailed"));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function submit() {
     if (!selectedService || !slot || !token) return;
     setSubmitting(true);
@@ -137,15 +226,61 @@ export default function BeautyBookScreen() {
           customerNotes: notes.trim() || undefined,
           customerAddress: address.trim() || undefined,
           paymentMode,
-          idempotencyKey: `mobile-${businessId}-${selectedService.id}-${slot}`,
+          idempotencyKey: `${idemRef.current}-${selectedService.id}-${slot}-${paymentMode}`,
         },
         { token },
       );
-      setMsg(t("beauty_bookedSuccess"));
-      setTimeout(() => {
-        router.replace("/beauty/my-appointments" as any);
-      }, 600);
-      void result;
+
+      const appointmentId = result.appointment.id;
+
+      if (paymentMode === "pay_at_location") {
+        setMsg(t("beauty_bookedSuccess"));
+        setTimeout(() => router.replace("/beauty/my-appointments" as any), 600);
+        return;
+      }
+
+      // Never claim success before payment confirmation.
+      let clientSecret = result.payment?.clientSecret ?? null;
+      if (!clientSecret) {
+        const paid = await payBeautyAppointment(appointmentId, { token }, {
+          mode: paymentMode,
+          idempotencyKey: `${idemRef.current}-pay`,
+        });
+        clientSecret = paid.payment?.clientSecret ?? null;
+      }
+
+      if (!clientSecret) {
+        setPendingPayApptId(appointmentId);
+        setError(t("beauty_paymentUnavailable") || "Appointment held. Complete payment to confirm.");
+        return;
+      }
+
+      const payResult = await presentBeautyPayment({
+        clientSecret,
+        appointmentId,
+        token,
+        country: biz?.country,
+        merchantDisplayName: biz?.name || "Séduire Beauty",
+      });
+
+      if (payResult.status === "canceled") {
+        setPendingPayApptId(appointmentId);
+        setMsg(t("beauty_paymentCanceled") || "Payment canceled. Appointment is reserved briefly — retry payment.");
+        return;
+      }
+      if (payResult.status === "failed" || payResult.status === "unavailable") {
+        setPendingPayApptId(appointmentId);
+        setError(payResult.message);
+        return;
+      }
+
+      const refreshed = await fetchBeautyAppointment(appointmentId, { token }).catch(() => null);
+      if (refreshed && isPaidStatus(refreshed.paymentStatus)) {
+        setMsg(t("beauty_paymentSuccess") || "Payment confirmed. Appointment booked.");
+      } else {
+        setMsg(t("beauty_paymentPendingConfirm") || "Payment submitted. Final confirmation follows Stripe webhook.");
+      }
+      setTimeout(() => router.replace("/beauty/my-appointments" as any), 800);
     } catch (e: any) {
       setError(e?.message || t("beauty_bookFailed"));
     } finally {
@@ -153,7 +288,10 @@ export default function BeautyBookScreen() {
     }
   }
 
-  const dateOptions = [0, 1, 2, 3, 4, 5, 6].map((d) => addDaysYmd(todayYmd(), d));
+  const monthLabel = new Date(calendarMonth.year, calendarMonth.month, 1).toLocaleString(undefined, {
+    month: "long",
+    year: "numeric",
+  });
 
   return (
     <BeautyShell title={t("beauty_bookTitle")} subtitle={biz?.name} scroll={false}>
@@ -235,20 +373,60 @@ export default function BeautyBookScreen() {
             ) : null}
 
             <Text style={styles.label}>{t("beauty_date")}</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
-              {dateOptions.map((d) => {
-                const active = date === d;
+            <View style={styles.calHeader}>
+              <Pressable
+                style={styles.calNav}
+                onPress={() => {
+                  setCalendarMonth((prev) => {
+                    const d = new Date(prev.year, prev.month - 1, 1);
+                    return { year: d.getFullYear(), month: d.getMonth() };
+                  });
+                }}
+              >
+                <Text style={styles.calNavText}>‹</Text>
+              </Pressable>
+              <Text style={styles.calMonth}>{monthLabel}</Text>
+              <Pressable
+                style={styles.calNav}
+                onPress={() => {
+                  setCalendarMonth((prev) => {
+                    const d = new Date(prev.year, prev.month + 1, 1);
+                    return { year: d.getFullYear(), month: d.getMonth() };
+                  });
+                }}
+              >
+                <Text style={styles.calNavText}>›</Text>
+              </Pressable>
+            </View>
+            <View style={styles.calWeekRow}>
+              {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => (
+                <Text key={`${d}-${i}`} style={styles.calWeekday}>{d}</Text>
+              ))}
+            </View>
+            <View style={styles.calGrid}>
+              {calendarCells.map((cell, idx) => {
+                const active = cell.ymd === date;
                 return (
                   <Pressable
-                    key={d}
-                    style={[styles.chip, active && styles.chipActive, { marginRight: 8 }]}
-                    onPress={() => setDate(d)}
+                    key={idx}
+                    disabled={!cell.ymd || cell.disabled}
+                    style={[
+                      styles.calDay,
+                      active && styles.calDayActive,
+                      (!cell.ymd || cell.disabled) && styles.calDayDisabled,
+                    ]}
+                    onPress={() => cell.ymd && setDate(cell.ymd)}
                   >
-                    <Text style={[styles.chipText, active && styles.chipTextActive]}>{d.slice(5)}</Text>
+                    <Text style={[styles.calDayText, active && styles.calDayTextActive]}>
+                      {cell.label}
+                    </Text>
                   </Pressable>
                 );
               })}
-            </ScrollView>
+            </View>
+            <Text style={styles.horizonNote}>
+              {t("beauty_bookingHorizon") || `Book up to ${BOOKING_HORIZON_DAYS} days ahead.`}
+            </Text>
 
             <Text style={styles.label}>{t("beauty_time")}</Text>
             {slotsLoading ? (
@@ -329,17 +507,35 @@ export default function BeautyBookScreen() {
             {error ? <Text style={styles.err}>{error}</Text> : null}
             {msg ? <Text style={styles.ok}>{msg}</Text> : null}
 
-            <Pressable
-              style={[styles.submit, (!slot || submitting) && styles.submitDisabled]}
-              disabled={!slot || submitting}
-              onPress={() => void submit()}
-            >
-              {submitting ? (
-                <ActivityIndicator color={T.white} />
-              ) : (
-                <Text style={styles.submitText}>{t("beauty_confirmBooking")}</Text>
-              )}
-            </Pressable>
+            {pendingPayApptId ? (
+              <Pressable
+                style={[styles.submit, submitting && styles.submitDisabled]}
+                disabled={submitting}
+                onPress={() => void retryPayment(pendingPayApptId)}
+              >
+                {submitting ? (
+                  <ActivityIndicator color={T.white} />
+                ) : (
+                  <Text style={styles.submitText}>{t("beauty_retryPayment") || "Retry payment"}</Text>
+                )}
+              </Pressable>
+            ) : (
+              <Pressable
+                style={[styles.submit, (!slot || submitting) && styles.submitDisabled]}
+                disabled={!slot || submitting}
+                onPress={() => void submit()}
+              >
+                {submitting ? (
+                  <ActivityIndicator color={T.white} />
+                ) : (
+                  <Text style={styles.submitText}>
+                    {paymentMode === "pay_at_location"
+                      ? t("beauty_confirmBooking")
+                      : (t("beauty_confirmAndPay") || "Confirm & pay")}
+                  </Text>
+                )}
+              </Pressable>
+            )}
           </>
         )}
       </ScrollView>
@@ -383,4 +579,43 @@ const styles = StyleSheet.create({
   muted: { color: T.muted, fontSize: 13 },
   err: { color: "#b91c1c", marginTop: 10 },
   ok: { color: T.accent, marginTop: 10, fontWeight: "700" },
+  calHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
+  calNav: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: T.white,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+  },
+  calNavText: { fontSize: 20, fontWeight: "700", color: T.ink },
+  calMonth: { fontWeight: "800", color: T.ink, fontSize: 14 },
+  calWeekRow: { flexDirection: "row", marginBottom: 4 },
+  calWeekday: {
+    width: `${100 / 7}%` as unknown as number,
+    textAlign: "center",
+    color: T.muted,
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  calGrid: { flexDirection: "row", flexWrap: "wrap" },
+  calDay: {
+    width: `${100 / 7}%` as unknown as number,
+    aspectRatio: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 10,
+  },
+  calDayActive: { backgroundColor: T.accent },
+  calDayDisabled: { opacity: 0.25 },
+  calDayText: { fontWeight: "700", color: T.ink, fontSize: 13 },
+  calDayTextActive: { color: T.white },
+  horizonNote: { color: T.muted, fontSize: 11, marginTop: 6 },
 });

@@ -15,6 +15,8 @@ import {
   type BeautyService,
   type BeautySlot,
 } from "@/lib/beautyApi";
+import { BeautyStripePay } from "@/components/beauty/BeautyStripePay";
+import { fetchStripeConfig } from "@/lib/stripeBrowser";
 import { cn } from "@/lib/utils";
 
 const STEPS = [
@@ -72,6 +74,9 @@ function BookBody({ businessId }: { businessId: number }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [doneId, setDoneId] = useState<number | null>(null);
+  const [clientSecret, setClientSecret] = useState<string | null>(null);
+  const [publishableKey, setPublishableKey] = useState<string | null>(null);
+  const [paymentConfirmed, setPaymentConfirmed] = useState(false);
 
   useEffect(() => {
     if (!Number.isFinite(businessId)) return;
@@ -140,6 +145,9 @@ function BookBody({ businessId }: { businessId: number }) {
     if (!biz || !selectedService || !slot) return;
     setSubmitting(true);
     setError(null);
+    setClientSecret(null);
+    setPublishableKey(null);
+    setPaymentConfirmed(false);
     try {
       const result = await createBeautyAppointment({
         businessId: biz.id,
@@ -153,15 +161,27 @@ function BookBody({ businessId }: { businessId: number }) {
         customerAddress: serviceLocation === "at_customer" ? customerAddress : null,
         paymentMode,
       });
-      if (paymentMode !== "pay_at_location" && result.appointment?.id) {
-        try {
-          await payBeautyAppointment(result.appointment.id, { mode: paymentMode });
-        } catch {
-          /* payment may be handled externally */
-        }
-      }
       setDoneId(result.appointment.id);
-      window.location.assign(`/beauty/booking/${result.appointment.id}`);
+
+      if (paymentMode === "pay_at_location") {
+        window.location.assign(`/beauty/booking/${result.appointment.id}`);
+        return;
+      }
+
+      let secret = result.payment?.clientSecret ?? null;
+      if (!secret) {
+        const paid = await payBeautyAppointment(result.appointment.id, { mode: paymentMode });
+        secret = (paid.payment as { clientSecret?: string | null } | undefined)?.clientSecret ?? null;
+      }
+      if (!secret) {
+        setError(t("beauty.paymentUnavailable", { defaultValue: "Appointment held. Complete payment to confirm." }));
+        return;
+      }
+
+      const token = localStorage.getItem("flexamarket_token") ?? localStorage.getItem("token");
+      const cfg = await fetchStripeConfig({ country: biz.country, token });
+      setPublishableKey(cfg.publishableKey);
+      setClientSecret(secret);
     } catch (e) {
       setError(e instanceof Error ? e.message : t("beauty.loadError"));
     } finally {
@@ -171,10 +191,41 @@ function BookBody({ businessId }: { businessId: number }) {
 
   if (loading) return <p className="text-sm text-muted-foreground">{t("beauty.loading")}</p>;
   if (!biz) return <BeautyEmpty title={t("beauty.loadError")} body={t("beauty.emptyBody")} />;
+  if (doneId && clientSecret && publishableKey && !paymentConfirmed) {
+    return (
+      <div className="space-y-4">
+        <h2 className="text-lg font-extrabold tracking-tight">
+          {t("beauty.completePayment", { defaultValue: "Complete payment" })}
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          {t("beauty.paymentBeforeConfirm", {
+            defaultValue: "Your appointment is reserved briefly. Confirm payment to finish booking.",
+          })}
+        </p>
+        {error && <p className="text-sm text-destructive">{error}</p>}
+        <BeautyStripePay
+          clientSecret={clientSecret}
+          publishableKey={publishableKey}
+          onPaid={() => {
+            setPaymentConfirmed(true);
+            setClientSecret(null);
+            window.location.assign(`/beauty/booking/${doneId}?paid=1`);
+          }}
+          onCancel={() => {
+            window.location.assign(`/beauty/booking/${doneId}?pay=1`);
+          }}
+        />
+      </div>
+    );
+  }
   if (doneId) {
     return (
       <BeautyEmpty
-        title={t("beauty.bookingConfirmed")}
+        title={
+          paymentConfirmed
+            ? t("beauty.bookingConfirmed")
+            : t("beauty.bookingPending", { defaultValue: t("beauty.bookingConfirmed") })
+        }
         body={t("beauty.bookingConfirmationBody")}
         action={
           <Link href={`/beauty/booking/${doneId}`} className="text-sm font-semibold text-[hsl(350,45%,40%)]">

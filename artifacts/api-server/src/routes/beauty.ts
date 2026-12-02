@@ -8,6 +8,7 @@ import {
   db,
   usersTable,
   conversationsTable,
+  messagesTable,
   beautyCategoriesTable,
   beautyBusinessesTable,
   beautyBusinessCategoriesTable,
@@ -53,7 +54,18 @@ import {
   beautyCategoryBySlug,
 } from "../lib/beautyCategoriesCatalog";
 import { fromMinorUnits } from "../lib/beautyMoney";
-import { createBeautyPaymentIntent } from "../lib/beautyStripe";
+import {
+  createBeautyPaymentIntent,
+  retrieveBeautyPaymentClientSecret,
+} from "../lib/beautyStripe";
+import {
+  BEAUTY_CARD_MESSAGE_TYPE,
+  BEAUTY_SOURCE_LABEL,
+  beautyCardClientMessageId,
+  beautyCardPreview,
+  buildBeautyCardPayload,
+  serializeBeautyCard,
+} from "../lib/beautyChatCard";
 
 const router = Router();
 
@@ -1628,9 +1640,41 @@ async function createAppointmentCore(input: {
     const [existing] = await db.select().from(beautyAppointmentsTable)
       .where(eq(beautyAppointmentsTable.idempotencyKey, input.idempotencyKey)).limit(1);
     if (existing) {
+      let clientSecret: string | null = null;
+      if (
+        (input.paymentMode === "full" || input.paymentMode === "deposit")
+        && existing.paymentStatus !== "paid"
+        && existing.paymentStatus !== "deposit_paid"
+      ) {
+        clientSecret = await retrieveBeautyPaymentClientSecret(existing.stripePaymentIntentId);
+        if (!clientSecret && existing.stripePaymentIntentId == null) {
+          const amountMinor = input.paymentMode === "deposit"
+            ? existing.depositMinorSnapshot
+            : existing.totalMinor;
+          const pi = await createBeautyPaymentIntent({
+            appointmentId: existing.id,
+            amountMinor,
+            currency: existing.currency,
+            customerId: existing.customerId,
+            businessId: existing.businessId,
+            mode: input.paymentMode,
+            idempotencyKey: input.idempotencyKey,
+          });
+          clientSecret = pi.clientSecret;
+          return {
+            appointment: existing,
+            payment: { clientSecret, paymentIntentId: pi.paymentIntentId, mode: input.paymentMode },
+            deduped: true,
+          };
+        }
+      }
       return {
         appointment: existing,
-        payment: { clientSecret: null, paymentIntentId: existing.stripePaymentIntentId, mode: input.paymentMode },
+        payment: {
+          clientSecret,
+          paymentIntentId: existing.stripePaymentIntentId,
+          mode: input.paymentMode,
+        },
         deduped: true,
       };
     }
@@ -2306,17 +2350,42 @@ router.get("/beauty/center/:businessId/revenue", requireBeautyAuthAccess, async 
   const from = req.query.from ? new Date(String(req.query.from)) : new Date(Date.now() - 30 * 86400_000);
   const to = req.query.to ? new Date(String(req.query.to)) : new Date();
 
+  // Collected revenue = Stripe-confirmed paid / deposit_paid only.
+  // Never treat unpaid pay_at_location reservations as collected cash.
   const rows = await db.select({
     day: sql<string>`to_char(${beautyAppointmentsTable.startsAt} AT TIME ZONE ${business.timezone}, 'YYYY-MM-DD')`,
-    totalMinor: sql<number>`coalesce(sum(${beautyAppointmentsTable.totalMinor}), 0)::int`,
-    count: sql<number>`count(*)::int`,
+    totalMinor: sql<number>`coalesce(sum(
+      case
+        when ${beautyAppointmentsTable.paymentStatus} = 'paid' then ${beautyAppointmentsTable.totalMinor}
+        when ${beautyAppointmentsTable.paymentStatus} = 'deposit_paid' then ${beautyAppointmentsTable.depositMinorSnapshot}
+        else 0
+      end
+    ), 0)::int`,
+    count: sql<number>`count(*) filter (where ${beautyAppointmentsTable.paymentStatus} in ('paid', 'deposit_paid'))::int`,
   }).from(beautyAppointmentsTable).where(and(
     eq(beautyAppointmentsTable.businessId, businessId),
-    inArray(beautyAppointmentsTable.paymentStatus, ["paid", "deposit_paid", "pay_at_location"]),
+    inArray(beautyAppointmentsTable.paymentStatus, ["paid", "deposit_paid"]),
     gte(beautyAppointmentsTable.startsAt, from),
     lte(beautyAppointmentsTable.startsAt, to),
   )).groupBy(sql`1`).orderBy(sql`1`);
 
+  const [breakdown] = await db.select({
+    collectedMinor: sql<number>`coalesce(sum(case when ${beautyAppointmentsTable.paymentStatus} = 'paid' then ${beautyAppointmentsTable.totalMinor} else 0 end), 0)::int`,
+    depositsMinor: sql<number>`coalesce(sum(case when ${beautyAppointmentsTable.paymentStatus} = 'deposit_paid' then ${beautyAppointmentsTable.depositMinorSnapshot} else 0 end), 0)::int`,
+    outstandingMinor: sql<number>`coalesce(sum(case
+      when ${beautyAppointmentsTable.paymentStatus} = 'deposit_paid' then greatest(${beautyAppointmentsTable.totalMinor} - ${beautyAppointmentsTable.depositMinorSnapshot}, 0)
+      when ${beautyAppointmentsTable.paymentStatus} in ('unpaid', 'failed') then ${beautyAppointmentsTable.totalMinor}
+      else 0
+    end), 0)::int`,
+    payAtLocationMinor: sql<number>`coalesce(sum(case when ${beautyAppointmentsTable.paymentStatus} = 'pay_at_location' then ${beautyAppointmentsTable.totalMinor} else 0 end), 0)::int`,
+    refundedMinor: sql<number>`coalesce(sum(case when ${beautyAppointmentsTable.paymentStatus} = 'refunded' then ${beautyAppointmentsTable.totalMinor} else 0 end), 0)::int`,
+  }).from(beautyAppointmentsTable).where(and(
+    eq(beautyAppointmentsTable.businessId, businessId),
+    gte(beautyAppointmentsTable.startsAt, from),
+    lte(beautyAppointmentsTable.startsAt, to),
+  ));
+
+  const collectedMinor = (breakdown?.collectedMinor ?? 0) + (breakdown?.depositsMinor ?? 0);
   const grand = rows.reduce((s, r) => s + (r.totalMinor || 0), 0);
   res.json({
     currency: business.currency,
@@ -2324,6 +2393,18 @@ router.get("/beauty/center/:businessId/revenue", requireBeautyAuthAccess, async 
     to: to.toISOString(),
     totalMinor: grand,
     total: fromMinorUnits(grand, business.currency),
+    breakdown: {
+      collectedMinor,
+      collected: fromMinorUnits(collectedMinor, business.currency),
+      depositsMinor: breakdown?.depositsMinor ?? 0,
+      deposits: fromMinorUnits(breakdown?.depositsMinor ?? 0, business.currency),
+      outstandingMinor: breakdown?.outstandingMinor ?? 0,
+      outstanding: fromMinorUnits(breakdown?.outstandingMinor ?? 0, business.currency),
+      payAtLocationMinor: breakdown?.payAtLocationMinor ?? 0,
+      payAtLocation: fromMinorUnits(breakdown?.payAtLocationMinor ?? 0, business.currency),
+      refundedMinor: breakdown?.refundedMinor ?? 0,
+      refunded: fromMinorUnits(breakdown?.refundedMinor ?? 0, business.currency),
+    },
     series: rows.map((r) => ({
       day: r.day,
       totalMinor: r.totalMinor,
@@ -2675,6 +2756,8 @@ router.post("/beauty/conversations", requireBeautyAuthAccess, requireNotRestrict
 
   const sellerId = business.ownerId;
   const appointmentId = body.appointmentId != null ? Number(body.appointmentId) : null;
+  const serviceId = body.serviceId != null ? Number(body.serviceId) : null;
+  const professionalId = body.professionalId != null ? Number(body.professionalId) : null;
 
   const [existing] = await db.select().from(conversationsTable).where(and(
     eq(conversationsTable.beautyBusinessId, businessId),
@@ -2685,51 +2768,132 @@ router.post("/beauty/conversations", requireBeautyAuthAccess, requireNotRestrict
 
   const [otherUser] = await db.select().from(usersTable).where(eq(usersTable.id, sellerId)).limit(1);
   const preview = {
-    listingTitle: business.name,
+    listingTitle: BEAUTY_SOURCE_LABEL,
     listingImage: business.logoUrl || business.coverUrl || null,
     listingPrice: 0,
     listingIsVideoOnly: false,
     beautyBusinessId: business.id,
     conversationType: "beauty" as const,
+    sourceLabel: BEAUTY_SOURCE_LABEL,
   };
 
-  if (existing) {
-    res.json({
-      id: existing.id,
+  let conversationId = existing?.id ?? 0;
+  let createdConversation = false;
+
+  if (!conversationId) {
+    const [conv] = await db.insert(conversationsTable).values({
       listingId: null,
       restaurantId: null,
-      appointmentId,
-      ...preview,
-      otherUserId: sellerId,
-      otherUserName: publicDisplayName(otherUser?.name, ""),
-      otherUserAvatar: otherUser?.avatar ?? null,
-      lastMessage: existing.lastMessage ?? null,
-      lastMessageAt: existing.lastMessageAt?.toISOString() ?? null,
-      unreadCount: 0,
-    });
-    return;
+      beautyBusinessId: businessId,
+      buyerId: req.userId!,
+      sellerId,
+      conversationType: "beauty",
+    }).returning();
+    conversationId = conv.id;
+    createdConversation = true;
   }
 
-  const [conv] = await db.insert(conversationsTable).values({
-    listingId: null,
-    restaurantId: null,
-    beautyBusinessId: businessId,
-    buyerId: req.userId!,
-    sellerId,
-    conversationType: "beauty",
-  }).returning();
+  // Persist lightweight conversation link metadata (server-side, non-destructive).
+  try {
+    await db.execute(sql`
+      INSERT INTO beauty_conversation_links (conversation_id, business_id, appointment_id, created_at)
+      VALUES (${conversationId}, ${businessId}, ${appointmentId}, NOW())
+      ON CONFLICT (conversation_id) DO UPDATE SET
+        business_id = EXCLUDED.business_id,
+        appointment_id = COALESCE(EXCLUDED.appointment_id, beauty_conversation_links.appointment_id)
+    `);
+  } catch {
+    /* table may still be migrating; conversation row remains authoritative */
+  }
 
-  res.status(201).json({
-    id: conv.id,
+  let cardInserted = false;
+  if (serviceId != null && Number.isFinite(serviceId) && serviceId > 0) {
+    const [service] = await db.select().from(beautyServicesTable).where(and(
+      eq(beautyServicesTable.id, serviceId),
+      eq(beautyServicesTable.businessId, businessId),
+    )).limit(1);
+
+    if (service) {
+      let professionalName: string | null = null;
+      if (professionalId != null && Number.isFinite(professionalId)) {
+        const [pro] = await db.select().from(beautyProfessionalsTable).where(and(
+          eq(beautyProfessionalsTable.id, professionalId),
+          eq(beautyProfessionalsTable.businessId, businessId),
+        )).limit(1);
+        professionalName = pro?.fullName ?? null;
+      }
+
+      const card = buildBeautyCardPayload({
+        serviceId: service.id,
+        businessId: business.id,
+        title: service.name,
+        image: service.imageUrl,
+        businessName: business.name,
+        professionalName,
+        priceMinor: service.priceMinor,
+        currency: service.currency || business.currency,
+        durationMinutes: service.durationMinutes,
+      });
+      const cardContent = serializeBeautyCard(card);
+      const cardPreview = beautyCardPreview(card);
+      const clientMessageId = beautyCardClientMessageId(service.id);
+      const legacyMarker = `[beauty-service:${service.id}]`;
+
+      const [existingCard] = await db
+        .select({ id: messagesTable.id })
+        .from(messagesTable)
+        .where(and(
+          eq(messagesTable.conversationId, conversationId),
+          eq(messagesTable.isDeleted, false),
+          sql`(
+            ${messagesTable.clientMessageId} = ${clientMessageId}
+            OR ${messagesTable.content} ILIKE ${`%${legacyMarker}%`}
+            OR (
+              ${messagesTable.messageType} = ${BEAUTY_CARD_MESSAGE_TYPE}
+              AND ${messagesTable.content} ILIKE ${`%"serviceId":${service.id}%`}
+            )
+          )`,
+        ))
+        .limit(1);
+
+      if (!existingCard) {
+        const [msg] = await db.insert(messagesTable).values({
+          conversationId,
+          senderId: req.userId!,
+          content: cardContent,
+          messageType: BEAUTY_CARD_MESSAGE_TYPE,
+          imageUrl: card.image,
+          mediaUrl: card.image,
+          clientMessageId,
+        }).onConflictDoNothing().returning();
+
+        if (msg) {
+          cardInserted = true;
+          await db.update(conversationsTable).set({
+            lastMessage: cardPreview,
+            lastMessageAt: msg.createdAt,
+          }).where(eq(conversationsTable.id, conversationId));
+        }
+      }
+    }
+  }
+
+  const [fresh] = await db.select().from(conversationsTable)
+    .where(eq(conversationsTable.id, conversationId)).limit(1);
+
+  res.status(createdConversation ? 201 : 200).json({
+    id: conversationId,
     listingId: null,
     restaurantId: null,
     appointmentId,
+    serviceId,
+    cardInserted,
     ...preview,
     otherUserId: sellerId,
     otherUserName: publicDisplayName(otherUser?.name, ""),
     otherUserAvatar: otherUser?.avatar ?? null,
-    lastMessage: null,
-    lastMessageAt: null,
+    lastMessage: fresh?.lastMessage ?? null,
+    lastMessageAt: fresh?.lastMessageAt?.toISOString() ?? null,
     unreadCount: 0,
   });
 });

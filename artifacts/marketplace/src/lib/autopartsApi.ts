@@ -165,6 +165,11 @@ function normalizeStore(raw: any): AutopartsStore {
 }
 
 function normalizeListing(raw: any): AutopartsListing {
+  const photos = Array.isArray(raw.photos) ? raw.photos : null;
+  const imageUrls =
+    raw.imageUrls ??
+    photos ??
+    (raw.imageUrl ? [raw.imageUrl] : []);
   const price =
     raw.price != null
       ? Number(raw.price)
@@ -176,8 +181,12 @@ function normalizeListing(raw: any): AutopartsListing {
     price,
     currency: raw.currency ?? "USD",
     description: raw.description ?? "",
-    imageUrl: raw.imageUrl ?? raw.imageUrls?.[0] ?? null,
-    imageUrls: raw.imageUrls ?? (raw.imageUrl ? [raw.imageUrl] : []),
+    oemNumber: raw.oemNumber ?? raw.oem ?? null,
+    brand: raw.brand ?? null,
+    stockQuantity: raw.stockQuantity ?? raw.quantity ?? null,
+    imageUrl: raw.imageUrl ?? imageUrls?.[0] ?? null,
+    imageUrls,
+    store: raw.store ? normalizeStore(raw.store) : raw.store === null ? null : undefined,
   } as AutopartsListing;
 }
 
@@ -228,8 +237,10 @@ export async function fetchAutopartsSearch(params: {
   q?: string;
   barcode?: string;
   oem?: string;
+  brand?: string;
   category?: string;
   storeId?: number;
+  country?: string;
   vehicleMake?: string;
   vehicleModel?: string;
   vehicleYear?: number;
@@ -295,8 +306,29 @@ export async function fetchAutopartsListings(params?: {
 
 export async function fetchAutopartsListing(id: number | string): Promise<AutopartsListing> {
   const res = await fetch(`/api/autoparts/listings/${id}`, { headers: authHeaders() });
-  const data = await parseJson<{ listing?: any }>(res, "Failed to load product");
-  return normalizeListing(data.listing ?? data);
+  const data = await parseJson<{ listing?: any; store?: any }>(res, "Failed to load product");
+  const listing = normalizeListing(data.listing ?? data);
+  if (data.store) listing.store = normalizeStore(data.store);
+  return listing;
+}
+
+/** Start / reuse Auto Parts Market chat and ensure a durable product card is present. */
+export async function startAutopartsChat(input: {
+  listingId: number;
+  sellerId?: number;
+}): Promise<{ id: number; cardInserted?: boolean; sourceLabel?: string }> {
+  const res = await fetch("/api/autoparts/conversations", {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(input),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Could not start Auto Parts chat");
+  return {
+    id: Number(data.id),
+    cardInserted: data.cardInserted,
+    sourceLabel: data.sourceLabel,
+  };
 }
 
 export async function createAutopartsListing(

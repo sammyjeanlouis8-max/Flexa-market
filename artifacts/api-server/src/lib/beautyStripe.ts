@@ -4,7 +4,7 @@ import { getStripeClient } from "./stripeClient";
 import { logger } from "./logger";
 import { canTransitionBeautyAppointment } from "./beautyAccess";
 
-/** Create a Stripe PaymentIntent for a beauty appointment (0% commission until SA configures). */
+/** Create or reuse a Stripe PaymentIntent for a beauty appointment (0% commission until SA configures). */
 export async function createBeautyPaymentIntent(input: {
   appointmentId: number;
   amountMinor: number;
@@ -14,13 +14,48 @@ export async function createBeautyPaymentIntent(input: {
   mode: "full" | "deposit";
   idempotencyKey?: string | null;
 }): Promise<{ clientSecret: string | null; paymentIntentId: string | null }> {
-  await db.update(beautyAppointmentsTable).set({
-    paymentStatus: "unpaid",
-    updatedAt: new Date(),
-  }).where(eq(beautyAppointmentsTable.id, input.appointmentId));
+  const [existingAppt] = await db.select({
+    id: beautyAppointmentsTable.id,
+    stripePaymentIntentId: beautyAppointmentsTable.stripePaymentIntentId,
+    paymentStatus: beautyAppointmentsTable.paymentStatus,
+  }).from(beautyAppointmentsTable)
+    .where(eq(beautyAppointmentsTable.id, input.appointmentId))
+    .limit(1);
+
+  if (existingAppt?.paymentStatus === "paid" || existingAppt?.paymentStatus === "deposit_paid") {
+    return {
+      clientSecret: null,
+      paymentIntentId: existingAppt.stripePaymentIntentId,
+    };
+  }
 
   try {
     const stripe = await getStripeClient();
+
+    // Reuse an open PaymentIntent to prevent duplicate charges on retries.
+    if (existingAppt?.stripePaymentIntentId) {
+      try {
+        const existing = await stripe.paymentIntents.retrieve(existingAppt.stripePaymentIntentId);
+        if (
+          existing
+          && ["requires_payment_method", "requires_confirmation", "requires_action"].includes(existing.status)
+          && existing.amount === input.amountMinor
+          && existing.currency === input.currency.toLowerCase()
+        ) {
+          return { clientSecret: existing.client_secret, paymentIntentId: existing.id };
+        }
+      } catch (retrieveErr) {
+        logger.warn({ err: retrieveErr, appointmentId: input.appointmentId }, "Beauty PI retrieve failed; creating new");
+      }
+    }
+
+    if (!existingAppt || !["paid", "deposit_paid", "pay_at_location"].includes(String(existingAppt.paymentStatus))) {
+      await db.update(beautyAppointmentsTable).set({
+        paymentStatus: "unpaid",
+        updatedAt: new Date(),
+      }).where(eq(beautyAppointmentsTable.id, input.appointmentId));
+    }
+
     const pi = await stripe.paymentIntents.create(
       {
         amount: input.amountMinor,
@@ -46,6 +81,22 @@ export async function createBeautyPaymentIntent(input: {
   } catch (err) {
     logger.warn({ err, appointmentId: input.appointmentId }, "Beauty PaymentIntent unavailable");
     return { clientSecret: null, paymentIntentId: null };
+  }
+}
+
+/** Retrieve client_secret for an existing unpaid beauty PaymentIntent. */
+export async function retrieveBeautyPaymentClientSecret(
+  paymentIntentId: string | null | undefined,
+): Promise<string | null> {
+  if (!paymentIntentId) return null;
+  try {
+    const stripe = await getStripeClient();
+    const pi = await stripe.paymentIntents.retrieve(paymentIntentId);
+    if (["succeeded", "canceled"].includes(pi.status)) return null;
+    return pi.client_secret;
+  } catch (err) {
+    logger.warn({ err, paymentIntentId }, "Beauty PI client_secret retrieve failed");
+    return null;
   }
 }
 

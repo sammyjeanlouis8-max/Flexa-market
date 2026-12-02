@@ -79,9 +79,18 @@ function Body() {
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted-foreground">{t("services.myBookingsSubtitle")}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">{t("services.myBookingsSubtitle")}</p>
+        <Link
+          href="/services/safety"
+          className="text-xs font-bold text-[hsl(152,45%,35%)]"
+        >
+          {t("services.safetyCenter", { defaultValue: "Safety Center" })}
+        </Link>
+      </div>
       {rows.map((a) => {
-        const cancellable = !["cancelled", "completed", "no_show"].includes(a.status);
+        const cancellable = !["cancelled", "completed", "no_show", "disputed"].includes(a.status);
+        const pinStatuses = ["confirmed", "on_the_way", "arrived", "in_progress"];
         return (
           <article
             key={a.id}
@@ -97,12 +106,12 @@ function Body() {
               <span
                 className={cn(
                   "rounded-full px-2 py-0.5 text-[10px] font-bold uppercase",
-                  a.status === "confirmed" || a.status === "completed"
+                  a.status === "confirmed" || a.status === "completed" || a.status === "in_progress"
                     ? "bg-[hsl(152,40%,94%)] text-[hsl(152,45%,35%)]"
                     : "bg-neutral-100 text-neutral-600",
                 )}
               >
-                {a.status}
+                {a.status.replace(/_/g, " ")}
               </span>
             </div>
             <p className="mt-2 text-sm font-bold text-[hsl(152,45%,35%)]">
@@ -115,6 +124,14 @@ function Body() {
               >
                 Details
               </Link>
+              {pinStatuses.includes(a.status) && (
+                <Link
+                  href={`/services/bookings/${a.id}/pins`}
+                  className="rounded-lg bg-[hsl(25,95%,48%)] px-2.5 py-1.5 text-xs font-semibold text-white"
+                >
+                  {t("services.safetyEnterPins", { defaultValue: "Enter PINs" })}
+                </Link>
+              )}
               {cancellable && (
                 <button
                   type="button"

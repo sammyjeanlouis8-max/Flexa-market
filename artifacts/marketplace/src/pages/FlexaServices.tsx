@@ -136,6 +136,26 @@ function HubBody() {
     <div className="space-y-6">
       <ServicesNotice>{t("services.privacyNotice")}</ServicesNotice>
 
+      <Link
+        href="/services/safety"
+        className="flex items-center justify-between gap-3 rounded-2xl border border-orange-200 bg-gradient-to-r from-orange-50 to-emerald-50 px-4 py-3 shadow-sm"
+        data-testid="services-hub-safety"
+      >
+        <span>
+          <span className="block text-sm font-extrabold text-[hsl(152,30%,18%)]">
+            {t("services.safetyCenter", { defaultValue: "Safety Center" })}
+          </span>
+          <span className="block text-xs text-muted-foreground">
+            {t("services.safetyHubHint", {
+              defaultValue: "PINs, trusted contacts, incidents & emergency help",
+            })}
+          </span>
+        </span>
+        <span className="rounded-full bg-orange-500 px-3 py-1 text-[11px] font-bold text-white">
+          {t("services.tabSafety", { defaultValue: "Safety" })}
+        </span>
+      </Link>
+
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-[hsl(152,20%,88%)] bg-white px-3 py-2.5 text-sm shadow-sm">

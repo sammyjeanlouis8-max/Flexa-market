@@ -9,6 +9,7 @@ import { servicesTheme as T } from "@/lib/servicesTheme";
 const TABS = [
   { key: "hub", labelKey: "services_tabHome", href: "/services", icon: "home" as const },
   { key: "bookings", labelKey: "services_tabBookings", href: "/services/my-bookings", icon: "calendar" as const },
+  { key: "safety", labelKey: "services_tabSafety", href: "/services/safety", icon: "shield" as const },
   { key: "center", labelKey: "services_tabCenter", href: "/services/center", icon: "briefcase" as const },
   { key: "favorites", labelKey: "services_tabFavorites", href: "/services/favorites", icon: "heart" as const },
 ];
@@ -96,7 +97,11 @@ export function ServicesShell({
                   ? pathname === "/services/center"
                     || pathname.startsWith("/services/center/")
                     || pathname.startsWith("/services/center-")
-                  : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
+                  : tab.href === "/services/safety"
+                    ? pathname.startsWith("/services/safety")
+                      || pathname.startsWith("/services/pins")
+                      || pathname.startsWith("/services/incident")
+                    : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
             return (
               <Pressable
                 key={tab.key}

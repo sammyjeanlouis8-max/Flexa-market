@@ -1,7 +1,7 @@
 import { useEffect, type CSSProperties, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, CalendarHeart, Heart, Home, LayoutGrid, Wrench, Store } from "lucide-react";
+import { ArrowLeft, CalendarHeart, Heart, Home, LayoutGrid, Shield, Wrench, Store } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const TABS = [
@@ -31,7 +31,15 @@ const TABS = [
     icon: CalendarHeart,
     match: (p: string) =>
       p.startsWith("/services/my-bookings")
-      || p.startsWith("/services/booking/"),
+      || p.startsWith("/services/booking/")
+      || p.startsWith("/services/bookings/"),
+  },
+  {
+    href: "/services/safety",
+    labelKey: "services.tabSafety",
+    fallback: "Safety",
+    icon: Shield,
+    match: (p: string) => p.startsWith("/services/safety"),
   },
   {
     href: "/services/center",

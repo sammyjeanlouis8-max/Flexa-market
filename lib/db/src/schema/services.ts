@@ -262,22 +262,27 @@ export const servicesAvailabilityExceptionsTable = pgTable("services_availabilit
 
 export const servicesBookingsTable = pgTable("services_bookings", {
   id: serial("id").primaryKey(),
+  /** Public human-readable reference (unique). */
+  bookingRef: text("booking_ref"),
   businessId: integer("business_id").notNull().references(() => servicesBusinessesTable.id),
   customerId: integer("customer_id").notNull().references(() => usersTable.id),
   staffId: integer("staff_id").references(() => servicesStaffTable.id),
   offeringId: integer("offering_id").notNull().references(() => servicesOfferingsTable.id),
   quoteId: integer("quote_id"),
   /**
-   * pending_confirmation | confirmed | checked_in | in_progress | completed
-   * | cancelled_by_customer | cancelled_by_business | rescheduled | no_show | expired
+   * Canonical: requested → confirmed → on_the_way → arrived → in_progress → completed
+   * Also: cancelled | disputed | rescheduled | no_show | expired
+   * Legacy aliases still accepted by transition helper:
+   * pending_confirmation→requested, checked_in→arrived, cancelled_by_*→cancelled
    */
-  status: text("status").notNull().default("pending_confirmation"),
+  status: text("status").notNull().default("requested"),
   /** unpaid | deposit_paid | paid | refunded | partial_refund | pay_at_location | failed */
   paymentStatus: text("payment_status").notNull().default("unpaid"),
   /** at_business | at_customer */
   serviceLocation: text("service_location").notNull().default("at_customer"),
   startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
   endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+  expectedEndAt: timestamp("expected_end_at", { withTimezone: true }),
   timezone: text("timezone").notNull().default("America/Port-au-Prince"),
   /** Snapshotted offering details (immutable after booking). */
   serviceNameSnapshot: text("service_name_snapshot").notNull(),
@@ -303,6 +308,12 @@ export const servicesBookingsTable = pgTable("services_bookings", {
   cancellationFeeMinor: integer("cancellation_fee_minor").notNull().default(0),
   completedAt: timestamp("completed_at", { withTimezone: true }),
   arrivedAt: timestamp("arrived_at", { withTimezone: true }),
+  onTheWayAt: timestamp("on_the_way_at", { withTimezone: true }),
+  actualStartAt: timestamp("actual_start_at", { withTimezone: true }),
+  disputeOpenedAt: timestamp("dispute_opened_at", { withTimezone: true }),
+  customerKycRequired: boolean("customer_kyc_required").notNull().default(false),
+  customerVerifiedAtBooking: timestamp("customer_verified_at_booking", { withTimezone: true }),
+  professionalVerifiedAtBooking: timestamp("professional_verified_at_booking", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 }, (t) => ({
@@ -313,6 +324,7 @@ export const servicesBookingsTable = pgTable("services_bookings", {
   startsIdx: index("services_bookings_starts_idx").on(t.startsAt),
   paymentIdx: index("services_bookings_payment_idx").on(t.paymentStatus),
   idempotencyUniq: uniqueIndex("services_bookings_idempotency_uniq").on(t.idempotencyKey),
+  bookingRefUniq: uniqueIndex("services_bookings_booking_ref_uniq").on(t.bookingRef),
 }));
 
 export const servicesBookingHistoryTable = pgTable("services_booking_history", {

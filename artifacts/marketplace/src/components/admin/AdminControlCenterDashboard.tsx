@@ -12,6 +12,7 @@ import {
   YAxis,
 } from "recharts";
 import {
+  Activity,
   ArrowUpRight,
   Banknote,
   BellRing,
@@ -493,6 +494,7 @@ export default function AdminControlCenterDashboard() {
           {t("adminControl.modules", { defaultValue: "Modules" })}
         </h3>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <ModuleCard href="/admin/services/live" title="Live Service Monitoring" desc="Bookings, PINs & safety alerts" icon={Activity} color="bg-orange-600" />
           <ModuleCard href="/admin/push-notifications" title="Push Notifications" desc="Campaigns & alerts" icon={BellRing} color="bg-emerald-600" />
           <ModuleCard href="/admin/stripe-transactions" title="Stripe Payments" desc="Charges & payouts" icon={CreditCard} color="bg-slate-800" />
           <ModuleCard href="/admin?tab=payments" title="Refunds & Disputes" desc="Payment recovery" icon={RotateCcw} color="bg-violet-600" />

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "wouter";
 import { useTranslation } from "react-i18next";
-import { Star } from "lucide-react";
+import { BadgeCheck, Star } from "lucide-react";
 import { ServicesPageGate } from "@/components/services/ServicesPageGate";
 import { ServicesEmpty, ServicesShell } from "@/components/services/ServicesShell";
 import {
@@ -66,7 +66,15 @@ function Body({ id }: { id: number }) {
           {pro.photoUrl ? <img src={pro.photoUrl} alt="" className="h-full w-full object-cover" /> : null}
         </div>
         <div className="min-w-0">
-          <h1 className="text-xl font-extrabold tracking-tight">{pro.fullName}</h1>
+          <div className="flex items-center gap-1.5">
+            <h1 className="truncate text-xl font-extrabold tracking-tight">{pro.fullName}</h1>
+            {(business.identityVerifiedBadge || business.identityStatus === "verified") && (
+              <BadgeCheck
+                className="h-5 w-5 shrink-0 text-sky-500"
+                aria-label={t("services.identityVerified")}
+              />
+            )}
+          </div>
           <p className="text-sm text-muted-foreground">{pro.role}</p>
           {(pro.avgRating > 0 || pro.ratingCount > 0) && (
             <p className="mt-1 inline-flex items-center gap-1 text-sm font-semibold">

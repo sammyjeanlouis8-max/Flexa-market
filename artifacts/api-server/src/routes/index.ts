@@ -89,6 +89,7 @@ import wholesaleRouter from "./wholesale";
 import restaurantsRouter from "./restaurants";
 import beautyRouter from "./beauty";
 import servicesRouter from "./services";
+import servicesSafetyRouter from "./servicesSafety";
 import { extractToken, verifyToken } from "../lib/auth";
 import { loadAuthUser } from "../middlewares/auth";
 
@@ -98,6 +99,7 @@ router.use(wholesaleRouter);
 router.use(restaurantsRouter);
 router.use(beautyRouter);
 router.use(servicesRouter);
+router.use(servicesSafetyRouter);
 
 // ─── Rate Limiters ────────────────────────────────────────────────────────────
 

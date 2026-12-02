@@ -27,6 +27,7 @@ import { startAfterShipPollingWorker } from "./lib/shipmentTracking";
 import { startSettlementRecoveryWorker } from "./lib/settlementRecovery";
 import { startPromaxRotationWorker } from "./lib/promaxRotation";
 import { sweepMediaReviews } from "./lib/mediaReviewService";
+import { startServicesSafetyMonitor } from "./lib/servicesSafetyMonitor";
 
 registerProcessErrorHandlers();
 validateEmailConfig();
@@ -141,6 +142,7 @@ httpServer.listen(port, () => {
     logger.info("API server ready");
       startAfterShipPollingWorker();
       startSettlementRecoveryWorker();
+      startServicesSafetyMonitor();
 
     // ── Graceful shutdown ──────────────────────────────────────────────────
     // When Render deploys a new version it sends SIGTERM to the old instance.

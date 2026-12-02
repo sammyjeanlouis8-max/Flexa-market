@@ -73,12 +73,26 @@ function Body({ id }: { id: number }) {
         <p className="text-xs uppercase tracking-wide text-muted-foreground">{appt.status}</p>
       </div>
 
-      <Link
-        href="/services/my-bookings"
-        className="inline-flex rounded-xl bg-[hsl(152,45%,38%)] px-4 py-2.5 text-sm font-bold text-white"
-      >
-        {t("services.viewBookings")}
-      </Link>
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        <Link
+          href="/services/my-bookings"
+          className="inline-flex rounded-xl bg-[hsl(152,45%,38%)] px-4 py-2.5 text-sm font-bold text-white"
+        >
+          {t("services.viewBookings")}
+        </Link>
+        <Link
+          href={`/services/bookings/${appt.id}/pins`}
+          className="inline-flex rounded-xl bg-[hsl(25,95%,48%)] px-4 py-2.5 text-sm font-bold text-white"
+        >
+          {t("services.safetyEnterPins", { defaultValue: "Enter PINs" })}
+        </Link>
+        <Link
+          href="/services/safety"
+          className="inline-flex rounded-xl border border-[hsl(152,20%,88%)] bg-white px-4 py-2.5 text-sm font-bold text-[hsl(152,40%,30%)]"
+        >
+          {t("services.safetyCenter", { defaultValue: "Safety Center" })}
+        </Link>
+      </div>
     </div>
   );
 }

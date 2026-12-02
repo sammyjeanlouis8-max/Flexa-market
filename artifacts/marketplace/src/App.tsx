@@ -283,6 +283,8 @@ const ServicesBookingConfirmation    = lazy(() => import("@/pages/services/Booki
 const ServicesMyBookings             = lazy(() => import("@/pages/services/MyBookings"));
 const ServicesFavorites              = lazy(() => import("@/pages/services/Favorites"));
 const ServicesOnboarding             = lazy(() => import("@/pages/services/Onboarding"));
+const ServicesSafetyCenter           = lazy(() => import("@/pages/services/SafetyCenter"));
+const ServicesBookingPins            = lazy(() => import("@/pages/services/BookingPins"));
 const ServicesCenterDashboard        = lazy(() => import("@/pages/services/center/Dashboard"));
 const ServicesCenterServices         = lazy(() => import("@/pages/services/center/Services"));
 const ServicesCenterStaff            = lazy(() => import("@/pages/services/center/Staff"));
@@ -292,6 +294,7 @@ const ServicesCenterRevenue          = lazy(() => import("@/pages/services/cente
 const ServicesCenterReviews          = lazy(() => import("@/pages/services/center/Reviews"));
 const ServicesCenterSettings         = lazy(() => import("@/pages/services/center/Settings"));
 const AdminServices                  = lazy(() => import("@/pages/AdminServices"));
+const AdminServicesLive              = lazy(() => import("@/pages/AdminServicesLive"));
 const AdminTransactions              = lazy(() => import("@/pages/AdminTransactions"));
 const AdminStripeTransactions        = lazy(() => import("@/pages/AdminStripeTransactions"));
 const AdminHaitiTransactions         = lazy(() => import("@/pages/AdminHaitiTransactions"));
@@ -633,6 +636,8 @@ function LayoutRoutes() {
           <Route path="/services/onboarding" component={ServicesOnboarding} />
           <Route path="/services/my-bookings" component={ServicesMyBookings} />
           <Route path="/services/favorites" component={ServicesFavorites} />
+          <Route path="/services/safety" component={ServicesSafetyCenter} />
+          <Route path="/services/bookings/:id/pins" component={ServicesBookingPins} />
           <Route path="/services/booking/:id" component={ServicesBookingConfirmation} />
           <Route path="/services/book/:id" component={ServicesBook} />
           <Route path="/services/service/:id" component={ServicesServiceDetail} />
@@ -654,6 +659,7 @@ function LayoutRoutes() {
           <Route path="/admin/restaurants/countries" component={AdminRestaurantCountries} />
           <Route path="/admin/restaurants" component={AdminRestaurants} />
           <Route path="/admin/beauty" component={AdminBeauty} />
+          <Route path="/admin/services/live" component={AdminServicesLive} />
           <Route path="/admin/services" component={AdminServices} />
           <Route path="/admin/transactions" component={AdminTransactions} />
           <Route path="/admin/stripe-transactions" component={AdminStripeTransactions} />

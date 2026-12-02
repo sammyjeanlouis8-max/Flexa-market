@@ -15,6 +15,10 @@ import {
   type ServicesOffering,
   type ServicesSlot,
 } from "@/lib/servicesApi";
+import {
+  fetchServicesSafetyEligibility,
+  type ServicesSafetyEligibility,
+} from "@/lib/servicesSafetyApi";
 import { cn } from "@/lib/utils";
 
 const STEPS = [
@@ -72,6 +76,7 @@ function BookBody({ businessId }: { businessId: number }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [doneId, setDoneId] = useState<number | null>(null);
+  const [eligibility, setEligibility] = useState<ServicesSafetyEligibility | null>(null);
 
   useEffect(() => {
     if (!Number.isFinite(businessId)) return;
@@ -95,6 +100,20 @@ function BookBody({ businessId }: { businessId: number }) {
       cancelled = true;
     };
   }, [businessId, serviceId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchServicesSafetyEligibility()
+      .then((e) => {
+        if (!cancelled) setEligibility(e);
+      })
+      .catch(() => {
+        if (!cancelled) setEligibility(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const services: ServicesOffering[] = biz?.services ?? [];
   const professionals: ServicesProfessional[] = biz?.professionals ?? [];
@@ -197,8 +216,49 @@ function BookBody({ businessId }: { businessId: number }) {
   };
   const stepLabel = t(stepKeys[step], { defaultValue: step });
 
+  const eligibilityBlocked = eligibility != null && eligibility.eligible === false;
+
   return (
     <div className="space-y-4">
+      {eligibilityBlocked && (
+        <div
+          className="rounded-2xl border border-orange-200 bg-orange-50 px-3 py-3 text-sm text-orange-950"
+          data-testid="services-eligibility-gate"
+        >
+          <p className="font-semibold">
+            {eligibility?.message
+              || t("services.safetyEligibilityGate", {
+                defaultValue: "Complete identity and phone verification to book services.",
+              })}
+          </p>
+          <p className="mt-1 text-xs opacity-90">
+            {t("services.safetyVerifiedBadgeNote", {
+              defaultValue: "Verified badges show identity status only — documents stay private.",
+            })}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Link
+              href="/kyc"
+              className="rounded-lg bg-[hsl(152,45%,38%)] px-3 py-1.5 text-xs font-bold text-white"
+            >
+              {t("services.safetyGoKyc", { defaultValue: "Verify identity (KYC)" })}
+            </Link>
+            <Link
+              href="/settings/identity"
+              className="rounded-lg border border-orange-300 bg-white px-3 py-1.5 text-xs font-bold text-orange-950"
+            >
+              {t("services.safetyGoPhone", { defaultValue: "Verify phone" })}
+            </Link>
+            <Link
+              href="/services/safety"
+              className="rounded-lg border border-orange-300 bg-white px-3 py-1.5 text-xs font-bold text-orange-950"
+            >
+              {t("services.safetyCenter", { defaultValue: "Safety Center" })}
+            </Link>
+          </div>
+        </div>
+      )}
+
       <div className="flex items-center justify-between text-xs">
         <p className="font-semibold text-[hsl(152,30%,35%)]">
           {t("services.stepOf", { current: STEPS.indexOf(step) + 1, total: STEPS.length })} · {stepLabel}

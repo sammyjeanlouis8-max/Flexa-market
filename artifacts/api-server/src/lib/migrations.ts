@@ -5310,6 +5310,150 @@ CREATE INDEX IF NOT EXISTS conversations_services_business_id_idx ON conversatio
 `,
   });
 
+  /* ── Flexa Services SAFETY ─────────────────────────────────────────────── */
+  migrations.push({
+    name: "services_bookings.safety_columns.v1",
+    sql: `
+ALTER TABLE services_bookings ADD COLUMN IF NOT EXISTS booking_ref TEXT;
+ALTER TABLE services_bookings ADD COLUMN IF NOT EXISTS expected_end_at TIMESTAMPTZ;
+ALTER TABLE services_bookings ADD COLUMN IF NOT EXISTS actual_start_at TIMESTAMPTZ;
+ALTER TABLE services_bookings ADD COLUMN IF NOT EXISTS on_the_way_at TIMESTAMPTZ;
+ALTER TABLE services_bookings ADD COLUMN IF NOT EXISTS dispute_opened_at TIMESTAMPTZ;
+ALTER TABLE services_bookings ADD COLUMN IF NOT EXISTS customer_kyc_required BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE services_bookings ADD COLUMN IF NOT EXISTS customer_verified_at_booking TIMESTAMPTZ;
+ALTER TABLE services_bookings ADD COLUMN IF NOT EXISTS professional_verified_at_booking TIMESTAMPTZ;
+CREATE UNIQUE INDEX IF NOT EXISTS services_bookings_booking_ref_uniq ON services_bookings(booking_ref) WHERE booking_ref IS NOT NULL;
+`,
+  });
+
+  migrations.push({
+    name: "services_bookings.status_rename_backfill.v1",
+    sql: `
+UPDATE services_bookings SET status = 'requested' WHERE status = 'pending_confirmation';
+UPDATE services_bookings SET status = 'arrived' WHERE status = 'checked_in';
+UPDATE services_bookings SET status = 'cancelled' WHERE status IN ('cancelled_by_customer', 'cancelled_by_business');
+UPDATE services_bookings SET expected_end_at = ends_at WHERE expected_end_at IS NULL AND ends_at IS NOT NULL;
+`,
+  });
+
+  migrations.push({
+    name: "services_booking_pins.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_booking_pins (
+      id SERIAL PRIMARY KEY,
+      booking_id INTEGER NOT NULL REFERENCES services_bookings(id) ON DELETE CASCADE,
+      pin_type TEXT NOT NULL,
+      pin_hash TEXT NOT NULL,
+      salt TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      max_attempts INTEGER NOT NULL DEFAULT 5,
+      expires_at TIMESTAMPTZ NOT NULL,
+      used_at TIMESTAMPTZ,
+      used_by INTEGER REFERENCES users(id),
+      invalidated_at TIMESTAMPTZ,
+      recovery_requested_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE UNIQUE INDEX IF NOT EXISTS services_booking_pins_booking_type_uniq ON services_booking_pins(booking_id, pin_type);
+CREATE INDEX IF NOT EXISTS services_booking_pins_booking_idx ON services_booking_pins(booking_id)`,
+  });
+
+  migrations.push({
+    name: "services_safety_alerts.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_safety_alerts (
+      id SERIAL PRIMARY KEY,
+      booking_id INTEGER REFERENCES services_bookings(id) ON DELETE SET NULL,
+      type TEXT NOT NULL,
+      severity TEXT NOT NULL DEFAULT 'medium',
+      title TEXT NOT NULL,
+      body TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'open',
+      assigned_to INTEGER REFERENCES users(id),
+      acknowledged_by INTEGER REFERENCES users(id),
+      acknowledged_at TIMESTAMPTZ,
+      resolved_by INTEGER REFERENCES users(id),
+      resolved_at TIMESTAMPTZ,
+      meta JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS services_safety_alerts_booking_idx ON services_safety_alerts(booking_id);
+CREATE INDEX IF NOT EXISTS services_safety_alerts_status_idx ON services_safety_alerts(status);
+CREATE INDEX IF NOT EXISTS services_safety_alerts_type_idx ON services_safety_alerts(type);
+CREATE INDEX IF NOT EXISTS services_safety_alerts_severity_idx ON services_safety_alerts(severity)`,
+  });
+
+  migrations.push({
+    name: "services_incidents.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_incidents (
+      id SERIAL PRIMARY KEY,
+      booking_id INTEGER REFERENCES services_bookings(id) ON DELETE SET NULL,
+      reporter_id INTEGER NOT NULL REFERENCES users(id),
+      reporter_role TEXT NOT NULL,
+      type TEXT NOT NULL,
+      severity TEXT NOT NULL DEFAULT 'medium',
+      description TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'open',
+      assigned_to INTEGER REFERENCES users(id),
+      resolution TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      resolved_at TIMESTAMPTZ
+    );
+CREATE INDEX IF NOT EXISTS services_incidents_booking_idx ON services_incidents(booking_id);
+CREATE INDEX IF NOT EXISTS services_incidents_status_idx ON services_incidents(status);
+CREATE INDEX IF NOT EXISTS services_incidents_reporter_idx ON services_incidents(reporter_id)`,
+  });
+
+  migrations.push({
+    name: "services_trusted_contacts.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_trusted_contacts (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      phone TEXT,
+      email TEXT,
+      relationship TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS services_trusted_contacts_user_idx ON services_trusted_contacts(user_id)`,
+  });
+
+  migrations.push({
+    name: "services_live_location_sessions.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_live_location_sessions (
+      id SERIAL PRIMARY KEY,
+      booking_id INTEGER NOT NULL REFERENCES services_bookings(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      consent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      ended_at TIMESTAMPTZ,
+      last_lat REAL,
+      last_lng REAL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE UNIQUE INDEX IF NOT EXISTS services_live_loc_booking_user_uniq ON services_live_location_sessions(booking_id, user_id);
+CREATE INDEX IF NOT EXISTS services_live_loc_booking_idx ON services_live_location_sessions(booking_id);
+CREATE INDEX IF NOT EXISTS services_live_loc_user_idx ON services_live_location_sessions(user_id)`,
+  });
+
+  migrations.push({
+    name: "services_safety_audit_logs.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_safety_audit_logs (
+      id SERIAL PRIMARY KEY,
+      actor_id INTEGER REFERENCES users(id),
+      action TEXT NOT NULL,
+      entity_type TEXT,
+      entity_id INTEGER,
+      meta JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS services_safety_audit_actor_idx ON services_safety_audit_logs(actor_id);
+CREATE INDEX IF NOT EXISTS services_safety_audit_action_idx ON services_safety_audit_logs(action);
+CREATE INDEX IF NOT EXISTS services_safety_audit_entity_idx ON services_safety_audit_logs(entity_type, entity_id)`,
+  });
+
   for (const m of migrations) {
     try {
       await db.execute(sql.raw(m.sql));

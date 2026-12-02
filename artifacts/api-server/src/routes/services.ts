@@ -47,6 +47,7 @@ import {
   canTransitionServicesQuote,
   canCreateServicesCatalog,
   isServicesBusinessPubliclyVisible,
+  normalizeServicesBookingStatus,
 } from "../lib/servicesAccess";
 import {
   generateDaySlots,
@@ -61,6 +62,14 @@ import {
 } from "../lib/servicesCategoriesCatalog";
 import { fromMinorUnits } from "../lib/servicesMoney";
 import { createServicesPaymentIntent } from "../lib/servicesStripe";
+import {
+  canCustomerConfirmInPerson,
+  canProfessionalAccept,
+  generateBookingRef,
+  isInPersonServiceLocation,
+  issueServicesBookingPins,
+  notifyCustomerPins,
+} from "../lib/servicesSafety";
 
 const router = Router();
 
@@ -338,6 +347,7 @@ function shapeBooking(
 ) {
   return {
     id: row.id,
+    bookingRef: row.bookingRef ?? null,
     businessId: row.businessId,
     customerId: row.customerId,
     staffId: row.staffId,
@@ -347,6 +357,7 @@ function shapeBooking(
     serviceLocation: row.serviceLocation,
     startsAt: row.startsAt.toISOString(),
     endsAt: row.endsAt.toISOString(),
+    expectedEndAt: row.expectedEndAt?.toISOString() ?? null,
     timezone: row.timezone,
     serviceNameSnapshot: row.serviceNameSnapshot,
     durationMinutesSnapshot: row.durationMinutesSnapshot,
@@ -368,6 +379,13 @@ function shapeBooking(
     cancelledAt: row.cancelledAt?.toISOString() ?? null,
     cancellationReason: row.cancellationReason,
     completedAt: row.completedAt?.toISOString() ?? null,
+    arrivedAt: row.arrivedAt?.toISOString() ?? null,
+    onTheWayAt: row.onTheWayAt?.toISOString() ?? null,
+    actualStartAt: row.actualStartAt?.toISOString() ?? null,
+    disputeOpenedAt: row.disputeOpenedAt?.toISOString() ?? null,
+    customerKycRequired: row.customerKycRequired,
+    customerVerifiedAtBooking: row.customerVerifiedAtBooking?.toISOString() ?? null,
+    professionalVerifiedAtBooking: row.professionalVerifiedAtBooking?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -1642,10 +1660,13 @@ async function createBookingCore(input: {
   idempotencyKey?: string | null;
   actorId: number;
   manual?: boolean;
+  customerVerifiedAt?: Date | null;
+  professionalVerifiedAt?: Date | null;
 }): Promise<{
   booking: typeof servicesBookingsTable.$inferSelect;
   payment: { clientSecret: string | null; paymentIntentId: string | null; mode: string };
   deduped?: boolean;
+  clearPins?: { startPin: string; endPin: string; expiresAt: string } | null;
 }> {
   if (input.idempotencyKey) {
     const [existing] = await db.select().from(servicesBookingsTable)
@@ -1790,7 +1811,7 @@ async function createBookingCore(input: {
     }
 
     let paymentStatus = "unpaid";
-    let status = "pending_confirmation";
+    let status = "requested";
     if (input.paymentMode === "pay_at_location") {
       paymentStatus = "pay_at_location";
       status = "confirmed";
@@ -1800,7 +1821,9 @@ async function createBookingCore(input: {
       ? null
       : new Date(Date.now() + 15 * 60_000);
 
+    const customerKycRequired = isInPersonServiceLocation(loc);
     const [created] = await tx.insert(servicesBookingsTable).values({
+      bookingRef: generateBookingRef(),
       businessId: input.businessId,
       customerId: input.customerId,
       staffId,
@@ -1810,6 +1833,7 @@ async function createBookingCore(input: {
       serviceLocation: loc,
       startsAt: input.startsAt,
       endsAt,
+      expectedEndAt: endsAt,
       timezone: biz.timezone,
       serviceNameSnapshot: service.name,
       durationMinutesSnapshot: service.durationMinutes,
@@ -1828,6 +1852,9 @@ async function createBookingCore(input: {
       estimatedTravelMinutes: travelMinutes || null,
       idempotencyKey: input.idempotencyKey ?? null,
       reservationExpiresAt,
+      customerKycRequired,
+      customerVerifiedAtBooking: input.customerVerifiedAt ?? null,
+      professionalVerifiedAtBooking: input.professionalVerifiedAt ?? null,
     }).returning();
 
     await tx.insert(servicesBookingHistoryTable).values({
@@ -1880,9 +1907,27 @@ async function createBookingCore(input: {
     href: "/services/my-bookings",
   });
 
+  let clearPins: { startPin: string; endPin: string; expiresAt: string } | null = null;
+  if (booking.status === "confirmed" && isInPersonServiceLocation(booking.serviceLocation)) {
+    const pins = await issueServicesBookingPins(booking.id, input.actorId);
+    clearPins = {
+      startPin: pins.startPin,
+      endPin: pins.endPin,
+      expiresAt: pins.expiresAt.toISOString(),
+    };
+    await notifyCustomerPins({
+      customerId: input.customerId,
+      businessId: biz.id,
+      bookingId: booking.id,
+      startPin: pins.startPin,
+      endPin: pins.endPin,
+      expiresAt: pins.expiresAt,
+    });
+  }
+
   const [fresh] = await db.select().from(servicesBookingsTable)
     .where(eq(servicesBookingsTable.id, booking.id)).limit(1);
-  return { booking: fresh ?? booking, payment };
+  return { booking: fresh ?? booking, payment, clearPins };
 }
 
 router.post("/services/bookings", requireServicesAuthAccess, requireNotRestricted, async (req, res): Promise<void> => {
@@ -1903,13 +1948,29 @@ router.post("/services/bookings", requireServicesAuthAccess, requireNotRestricte
     res.status(400).json({ error: "Invalid customer phone" }); return;
   }
 
+  const requestedLocation = String(body.serviceLocation || "at_business");
+  let customerVerifiedAt: Date | null = null;
+  if (isInPersonServiceLocation(requestedLocation)) {
+    const elig = await canCustomerConfirmInPerson(req.userId!);
+    if (!elig.ok) {
+      res.status(403).json({
+        error: "Phone verification and approved KYC are required for in-person bookings",
+        code: "CUSTOMER_INPERSON_ELIGIBILITY",
+        reasons: elig.reasons,
+        browseWithoutKyc: true,
+      });
+      return;
+    }
+    customerVerifiedAt = new Date();
+  }
+
   try {
     const result = await createBookingCore({
       customerId: req.userId!,
       businessId,
       offeringId,
       staffId: body.staffId != null ? Number(body.staffId) : null,
-      serviceLocation: String(body.serviceLocation || "at_business"),
+      serviceLocation: requestedLocation,
       startsAt,
       customerName: body.customerName != null ? String(body.customerName).slice(0, 120) : null,
       customerPhone: phone ? normalizeDialablePhone(phone).slice(0, 40) : null,
@@ -1926,12 +1987,20 @@ router.post("/services/bookings", requireServicesAuthAccess, requireNotRestricte
       paymentMode,
       idempotencyKey: body.idempotencyKey ? String(body.idempotencyKey).slice(0, 80) : null,
       actorId: req.userId!,
+      customerVerifiedAt,
     });
-    res.status(result.deduped ? 200 : 201).json({
+    const payload: Record<string, unknown> = {
       booking: shapeBooking(result.booking, { includePrivateAddress: true }),
       payment: result.payment,
       deduped: result.deduped ?? false,
-    });
+    };
+    // Clear PINs returned ONLY to the customer on confirm — never again / never to pros.
+    if (result.clearPins) {
+      payload.startPin = result.clearPins.startPin;
+      payload.endPin = result.clearPins.endPin;
+      payload.pinExpiresAt = result.clearPins.expiresAt;
+    }
+    res.status(result.deduped ? 200 : 201).json(payload);
   } catch (err: any) {
     const code = String(err?.message || err);
     const map: Record<string, [number, string]> = {
@@ -1977,7 +2046,7 @@ router.get("/services/bookings/:id", requireServicesAuthAccess, async (req, res)
   // Private customer address only for owner/assigned pro on confirmed+ bookings, or customer.
   let showAddress = isCustomer;
   if (!showAddress && access.ok) {
-    const confirmedLike = ["confirmed", "checked_in", "in_progress", "completed"].includes(appt.status);
+    const confirmedLike = ["confirmed", "on_the_way", "arrived", "checked_in", "in_progress", "completed"].includes(appt.status);
     if (confirmedLike) {
       if (access.business?.ownerId === req.userId || isStaff(req.user)) {
         showAddress = true;
@@ -2008,31 +2077,90 @@ router.patch("/services/bookings/:id/status", requireServicesAuthAccess, async (
     res.status(403).json({ error: "Forbidden" }); return;
   }
 
-  const toStatus = String(req.body?.status || "").trim();
+  let toStatus = String(req.body?.status || "").trim();
+  // Normalize legacy cancel/arrive names to canonical.
+  if (toStatus === "cancelled_by_customer" || toStatus === "cancelled_by_business") toStatus = "cancelled";
+  if (toStatus === "checked_in") toStatus = "arrived";
+  if (toStatus === "pending_confirmation") toStatus = "requested";
+
   if (!canTransitionServicesBooking(appt.status, toStatus)) {
     res.status(400).json({ error: `Cannot transition from ${appt.status} to ${toStatus}` }); return;
   }
 
-  // Customer may only cancel; business may do other transitions.
-  const customerAllowed = new Set(["cancelled_by_customer"]);
+  // Customer may only cancel or dispute; business may do other transitions.
+  // in_progress/completed require PIN endpoints (except staff override).
+  const customerAllowed = new Set(["cancelled", "disputed"]);
   if (isCustomer && !access.ok && !customerAllowed.has(toStatus)) {
-    res.status(403).json({ error: "Customers can only cancel bookings via this endpoint" }); return;
+    res.status(403).json({ error: "Customers can only cancel or dispute bookings via this endpoint" }); return;
   }
-  if (toStatus === "cancelled_by_business" && !access.ok) {
+  if ((toStatus === "cancelled" || toStatus === "disputed") && !isCustomer && !access.ok) {
     res.status(403).json({ error: "Forbidden" }); return;
   }
+  if (toStatus === "in_progress" || toStatus === "completed") {
+    if (!isStaff(req.user)) {
+      res.status(400).json({
+        error: toStatus === "in_progress"
+          ? "Use verify-start-pin to begin the service"
+          : "Use verify-end-pin to complete the service",
+        code: "PIN_REQUIRED",
+      });
+      return;
+    }
+  }
 
+  // Professional must be verified before accepting (requested → confirmed).
+  if (normalizeServicesBookingStatus(appt.status) === "requested" && toStatus === "confirmed" && access.ok) {
+    const proElig = await canProfessionalAccept(appt.businessId);
+    if (!proElig.ok && !isStaff(req.user)) {
+      res.status(403).json({
+        error: "Identity verification, phone verification, and required licenses must be approved before accepting",
+        code: "PROFESSIONAL_ACCEPT_ELIGIBILITY",
+        reasons: proElig.reasons,
+      });
+      return;
+    }
+  }
+
+  // In-person customer eligibility when confirming
+  if (toStatus === "confirmed" && isInPersonServiceLocation(appt.serviceLocation) && isCustomer) {
+    const elig = await canCustomerConfirmInPerson(req.userId!);
+    if (!elig.ok) {
+      res.status(403).json({
+        error: "Phone verification and approved KYC are required to confirm in-person bookings",
+        code: "CUSTOMER_INPERSON_ELIGIBILITY",
+        reasons: elig.reasons,
+      });
+      return;
+    }
+  }
+
+  const now = new Date();
   const patch: Partial<typeof servicesBookingsTable.$inferInsert> = {
     status: toStatus,
-    updatedAt: new Date(),
+    updatedAt: now,
   };
-  if (toStatus.startsWith("cancelled")) {
-    patch.cancelledAt = new Date();
+  if (toStatus === "cancelled") {
+    patch.cancelledAt = now;
     patch.cancellationReason = String(req.body?.reason || "").slice(0, 500);
   }
-  if (toStatus === "completed") patch.completedAt = new Date();
-  if (toStatus === "checked_in" || toStatus === "in_progress") {
-    if (!appt.arrivedAt) patch.arrivedAt = new Date();
+  if (toStatus === "disputed") {
+    patch.disputeOpenedAt = now;
+  }
+  if (toStatus === "completed") patch.completedAt = now;
+  if (toStatus === "on_the_way") patch.onTheWayAt = now;
+  if (toStatus === "arrived") {
+    if (!appt.arrivedAt) patch.arrivedAt = now;
+  }
+  if (toStatus === "in_progress") {
+    if (!appt.arrivedAt) patch.arrivedAt = now;
+    if (!appt.actualStartAt) patch.actualStartAt = now;
+  }
+  if (toStatus === "confirmed" && access.ok) {
+    patch.professionalVerifiedAtBooking = now;
+  }
+  if (toStatus === "confirmed" && isInPersonServiceLocation(appt.serviceLocation) && !appt.customerVerifiedAtBooking) {
+    const elig = await canCustomerConfirmInPerson(appt.customerId);
+    if (elig.ok) patch.customerVerifiedAtBooking = now;
   }
 
   const [updated] = await db.update(servicesBookingsTable).set(patch)
@@ -2046,6 +2174,28 @@ router.patch("/services/bookings/:id/status", requireServicesAuthAccess, async (
     note: String(req.body?.note || req.body?.reason || ""),
   });
 
+  let clearPins: { startPin: string; endPin: string; expiresAt: string } | null = null;
+  if (
+    toStatus === "confirmed"
+    && isInPersonServiceLocation(appt.serviceLocation)
+    && normalizeServicesBookingStatus(appt.status) === "requested"
+  ) {
+    const pins = await issueServicesBookingPins(id, req.userId);
+    clearPins = {
+      startPin: pins.startPin,
+      endPin: pins.endPin,
+      expiresAt: pins.expiresAt.toISOString(),
+    };
+    await notifyCustomerPins({
+      customerId: appt.customerId,
+      businessId: appt.businessId,
+      bookingId: id,
+      startPin: pins.startPin,
+      endPin: pins.endPin,
+      expiresAt: pins.expiresAt,
+    });
+  }
+
   const notifyUserId = isCustomer ? (access.business?.ownerId ?? appt.customerId) : appt.customerId;
   await notify(notifyUserId, {
     businessId: appt.businessId,
@@ -2056,7 +2206,16 @@ router.patch("/services/bookings/:id/status", requireServicesAuthAccess, async (
     href: isCustomer ? `/services/center/${appt.businessId}/bookings` : "/services/my-bookings",
   });
 
-  res.json({ booking: shapeBooking(updated, { includePrivateAddress: access.ok || isCustomer }) });
+  const payload: Record<string, unknown> = {
+    booking: shapeBooking(updated, { includePrivateAddress: access.ok || isCustomer }),
+  };
+  // Clear PINs only to the customer (never to professionals).
+  if (clearPins && isCustomer) {
+    payload.startPin = clearPins.startPin;
+    payload.endPin = clearPins.endPin;
+    payload.pinExpiresAt = clearPins.expiresAt;
+  }
+  res.json(payload);
 });
 
 router.post("/services/bookings/:id/reschedule", requireServicesAuthAccess, async (req, res): Promise<void> => {
@@ -2071,7 +2230,7 @@ router.post("/services/bookings/:id/reschedule", requireServicesAuthAccess, asyn
     res.status(403).json({ error: "Forbidden" }); return;
   }
   if (!canTransitionServicesBooking(appt.status, "rescheduled")
-    && !["confirmed", "pending_confirmation", "rescheduled"].includes(appt.status)) {
+    && !["confirmed", "requested", "pending_confirmation", "rescheduled"].includes(appt.status)) {
     res.status(400).json({ error: "Booking cannot be rescheduled" }); return;
   }
 
@@ -2159,19 +2318,19 @@ router.post("/services/bookings/:id/cancel", requireServicesAuthAccess, async (r
     res.status(403).json({ error: "Forbidden" }); return;
   }
 
-  const toStatus = isCustomer && !access.ok ? "cancelled_by_customer" : (
-    access.ok && !isCustomer ? "cancelled_by_business" : (
-      String(req.body?.by || "") === "business" ? "cancelled_by_business" : "cancelled_by_customer"
-    )
-  );
+  const toStatus = "cancelled";
   if (!canTransitionServicesBooking(appt.status, toStatus)) {
     res.status(400).json({ error: `Cannot cancel from status ${appt.status}` }); return;
   }
 
+  const cancelNote = isCustomer && !access.ok
+    ? "cancelled_by_customer"
+    : (access.ok && !isCustomer ? "cancelled_by_business" : String(req.body?.by || "customer"));
+
   const [updated] = await db.update(servicesBookingsTable).set({
     status: toStatus,
     cancelledAt: new Date(),
-    cancellationReason: String(req.body?.reason || "").slice(0, 500),
+    cancellationReason: String(req.body?.reason || cancelNote).slice(0, 500),
     updatedAt: new Date(),
   }).where(eq(servicesBookingsTable.id, id)).returning();
 
@@ -2180,7 +2339,7 @@ router.post("/services/bookings/:id/cancel", requireServicesAuthAccess, async (r
     fromStatus: appt.status,
     toStatus,
     actorId: req.userId!,
-    note: String(req.body?.reason || ""),
+    note: String(req.body?.reason || cancelNote),
   });
 
   await notify(isCustomer ? (access.business?.ownerId ?? appt.customerId) : appt.customerId, {
@@ -2256,7 +2415,7 @@ router.get("/services/center/:businessId/overview", requireServicesAuthAccess, a
   const [pendingCount] = await db.select({ c: sql<number>`count(*)::int` })
     .from(servicesBookingsTable).where(and(
       eq(servicesBookingsTable.businessId, businessId),
-      eq(servicesBookingsTable.status, "pending_confirmation"),
+      inArray(servicesBookingsTable.status, ["requested", "pending_confirmation"]),
     ));
   const [completedCount] = await db.select({ c: sql<number>`count(*)::int` })
     .from(servicesBookingsTable).where(and(
@@ -2792,7 +2951,7 @@ router.get("/services/admin/overview", requireAuth, requireSuperAdmin, async (_r
   const [apptCounts] = await db.select({
     total: sql<number>`count(*)::int`,
     completed: sql<number>`count(*) FILTER (WHERE status = 'completed')::int`,
-    pending: sql<number>`count(*) FILTER (WHERE status = 'pending_confirmation')::int`,
+    pending: sql<number>`count(*) FILTER (WHERE status IN ('requested','pending_confirmation'))::int`,
   }).from(servicesBookingsTable);
 
   const [reportCounts] = await db.select({

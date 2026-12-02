@@ -3,6 +3,11 @@ import { db, servicesBookingsTable, servicesNotificationsTable } from "@workspac
 import { getStripeClient } from "./stripeClient";
 import { logger } from "./logger";
 import { canTransitionServicesBooking } from "./servicesAccess";
+import {
+  isInPersonServiceLocation,
+  issueServicesBookingPins,
+  notifyCustomerPins,
+} from "./servicesSafety";
 
 /** Create a Stripe PaymentIntent for a services booking (0% commission until SA configures). */
 export async function createServicesPaymentIntent(input: {
@@ -84,9 +89,14 @@ export async function markServicesBookingPaidFromStripe(
   }
 
   let nextStatus = booking.status;
-  if (booking.status === "pending_confirmation" && canTransitionServicesBooking(booking.status, "confirmed")) {
+  if (
+    (booking.status === "pending_confirmation" || booking.status === "requested")
+    && canTransitionServicesBooking(booking.status, "confirmed")
+  ) {
     nextStatus = "confirmed";
   }
+
+  const becameConfirmed = nextStatus === "confirmed" && booking.status !== "confirmed";
 
   await db.update(servicesBookingsTable).set({
     paymentStatus: nextPayment,
@@ -105,6 +115,22 @@ export async function markServicesBookingPaidFromStripe(
       : "Payment received. Your booking is confirmed.",
     href: "/services/my-bookings",
   });
+
+  if (becameConfirmed && isInPersonServiceLocation(booking.serviceLocation)) {
+    try {
+      const pins = await issueServicesBookingPins(booking.id, null);
+      await notifyCustomerPins({
+        customerId: booking.customerId,
+        businessId: booking.businessId,
+        bookingId: booking.id,
+        startPin: pins.startPin,
+        endPin: pins.endPin,
+        expiresAt: pins.expiresAt,
+      });
+    } catch (err) {
+      logger.warn({ err, bookingId: booking.id }, "Failed to issue services safety PINs after payment");
+    }
+  }
 }
 
 export async function markServicesBookingPaymentFailed(piId: string): Promise<void> {

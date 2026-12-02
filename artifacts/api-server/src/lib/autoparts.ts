@@ -4,12 +4,58 @@ import {
   AUTOPARTS_IDENTIFIER_TYPES,
 } from "./autopartsAccess";
 import { AUTOPARTS_CATEGORIES } from "./autopartsCategoriesCatalog";
+import { isDisplayableListingImageUrl } from "./listingImageUrls";
 export {
   allowedAutopartsCurrencies,
   canPublishListing,
   currencyForAutopartsCountry,
   isValidCondition,
 } from "./autopartsPublishGate";
+
+/** Public store media must be a real displayable image URL/path (Wasabi/CDN), never placeholders. */
+export function sanitizeAutopartsMediaUrl(url: unknown): string | null {
+  if (typeof url !== "string") return null;
+  const trimmed = url.trim().slice(0, 500);
+  if (!trimmed) return null;
+  if (/^(data|javascript|file):/i.test(trimmed)) return null;
+  if (!isDisplayableListingImageUrl(trimmed)) return null;
+  // Prefer Flexa storage / https CDN — reject random opaque strings.
+  const ok =
+    /^https?:\/\//i.test(trimmed) ||
+    /^\/api\/storage\//i.test(trimmed) ||
+    /^\/objects\//i.test(trimmed);
+  return ok ? trimmed : null;
+}
+
+export function sanitizeAutopartsMediaList(urls: unknown, max = 20): string[] {
+  if (!Array.isArray(urls)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of urls) {
+    const clean = sanitizeAutopartsMediaUrl(raw);
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/** Optional private document keys (business license, etc.) — never exposed publicly. */
+export function sanitizeAutopartsPrivateKeys(keys: unknown, max = 20): string[] {
+  if (!Array.isArray(keys)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of keys) {
+    const key = String(raw || "").trim().slice(0, 500);
+    if (!key || key.includes("..") || /^(javascript|data):/i.test(key)) continue;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(key);
+    if (out.length >= max) break;
+  }
+  return out;
+}
 
 export function slugify(input: string): string {
   return String(input || "")

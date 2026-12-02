@@ -143,6 +143,16 @@ describe("autoparts smoke", () => {
     expect(routes).toContain("status = 'approved'");
   });
 
+  it("validates store media URLs on create/update", () => {
+    expect(helpers).toContain("sanitizeAutopartsMediaUrl");
+    expect(helpers).toContain("sanitizeAutopartsMediaList");
+    expect(helpers).toContain("sanitizeAutopartsPrivateKeys");
+    expect(routes).toContain("sanitizeAutopartsMediaUrl");
+    expect(routes).toContain("logoUrl");
+    expect(routes).toContain("coverUrl");
+    expect(routes).toContain("photos");
+  });
+
   it("gates publish on approved store via canPublishListing", () => {
     expect(helpers).toContain("canPublishListing");
     expect(helpers).toContain("Store must be approved before publishing listings");

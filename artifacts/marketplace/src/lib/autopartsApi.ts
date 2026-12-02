@@ -30,6 +30,7 @@ export type AutopartsStore = {
   description: string;
   logoUrl: string | null;
   coverUrl: string | null;
+  photos?: string[];
   phone: string | null;
   email?: string | null;
   whatsapp: string | null;
@@ -39,6 +40,7 @@ export type AutopartsStore = {
   streetAddress: string | null;
   latitude: number | null;
   longitude: number | null;
+  hours?: Record<string, unknown>;
   currency: string;
   status: string;
   identityStatus: string;
@@ -143,6 +145,7 @@ async function parseJson<T>(res: Response, fallbackMsg: string): Promise<T> {
 }
 
 function normalizeStore(raw: any): AutopartsStore {
+  const photos = Array.isArray(raw.photos) ? raw.photos.filter((p: unknown) => typeof p === "string") : [];
   return {
     ...raw,
     identityVerifiedBadge: raw.identityVerifiedBadge ?? raw.verified ?? false,
@@ -151,12 +154,15 @@ function normalizeStore(raw: any): AutopartsStore {
     description: raw.description ?? "",
     logoUrl: raw.logoUrl ?? null,
     coverUrl: raw.coverUrl ?? null,
+    photos,
     phone: raw.phone ?? null,
+    email: raw.email ?? null,
     whatsapp: raw.whatsapp ?? null,
     region: raw.region ?? null,
     streetAddress: raw.streetAddress ?? null,
     latitude: raw.latitude ?? null,
     longitude: raw.longitude ?? null,
+    hours: raw.hours && typeof raw.hours === "object" ? raw.hours : {},
     currency: raw.currency ?? "USD",
     identityStatus: raw.identityStatus ?? raw.status ?? "",
     slug: raw.slug ?? null,
@@ -269,6 +275,25 @@ export async function registerAutopartsStore(body: Record<string, unknown>): Pro
     body: JSON.stringify(body),
   });
   const data = await parseJson<{ store?: any }>(res, "Registration failed");
+  return normalizeStore(data.store ?? data);
+}
+
+export async function updateMyAutopartsStore(body: Record<string, unknown>): Promise<AutopartsStore> {
+  const res = await fetch("/api/autoparts/stores/me", {
+    method: "PATCH",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  const data = await parseJson<{ store?: any }>(res, "Failed to update store");
+  return normalizeStore(data.store ?? data);
+}
+
+export async function submitMyAutopartsStore(storeId: number): Promise<AutopartsStore> {
+  const res = await fetch(`/api/autoparts/stores/${storeId}/submit`, {
+    method: "POST",
+    headers: authHeaders(),
+  });
+  const data = await parseJson<{ store?: any }>(res, "Failed to submit store");
   return normalizeStore(data.store ?? data);
 }
 

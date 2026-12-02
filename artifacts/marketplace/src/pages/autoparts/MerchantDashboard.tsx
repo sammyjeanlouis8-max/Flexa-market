@@ -75,7 +75,14 @@ export default function AutopartsMerchantDashboardPage() {
                 {active.status} · {active.city}, {active.country}
               </p>
             </div>
-            <div className="grid gap-2 sm:grid-cols-3">
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              <Link
+                href="/autoparts/merchant/edit"
+                className="flex items-center gap-2 rounded-xl border border-[hsl(152,20%,88%)] bg-white px-3 py-3 text-sm font-bold"
+              >
+                <Settings className="h-4 w-4 text-[hsl(152,45%,35%)]" />
+                {t("autoparts.editStore", { defaultValue: "Edit store profile" })}
+              </Link>
               <Link
                 href={`/autoparts/merchant/add-product?storeId=${active.id}`}
                 className="flex items-center gap-2 rounded-xl border border-[hsl(152,20%,88%)] bg-white px-3 py-3 text-sm font-bold"

@@ -305,6 +305,7 @@ const AutopartsStoresPage            = lazy(() => import("@/pages/autoparts/Stor
 const AutopartsStoreDetailPage       = lazy(() => import("@/pages/autoparts/StoreDetail"));
 const AutopartsRegisterPage          = lazy(() => import("@/pages/autoparts/Register"));
 const AutopartsRegisterStatusPage    = lazy(() => import("@/pages/autoparts/RegisterStatus"));
+const AutopartsEditStorePage         = lazy(() => import("@/pages/autoparts/EditStore"));
 const AutopartsMerchantDashboardPage = lazy(() => import("@/pages/autoparts/MerchantDashboard"));
 const AutopartsAddProductPage        = lazy(() => import("@/pages/autoparts/AddProduct"));
 const AutopartsEditProductPage       = lazy(() => import("@/pages/autoparts/EditProduct"));
@@ -679,6 +680,7 @@ function LayoutRoutes() {
           <Route path="/autoparts/merchant/add-product" component={AutopartsAddProductPage} />
           <Route path="/autoparts/add-product" component={AutopartsAddProductPage} />
           <Route path="/autoparts/merchant/inventory" component={AutopartsInventoryPage} />
+          <Route path="/autoparts/merchant/edit" component={AutopartsEditStorePage} />
           <Route path="/autoparts/merchant" component={AutopartsMerchantDashboardPage} />
           <Route path="/autoparts/register/status" component={AutopartsRegisterStatusPage} />
           <Route path="/autoparts/register" component={AutopartsRegisterPage} />

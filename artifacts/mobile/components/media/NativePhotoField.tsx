@@ -43,6 +43,8 @@ type Props = {
   helpText?: string;
   allowsEditing?: boolean;
   aspect?: [number, number];
+  /** default = square thumb; circle = logo preview; wide = 16:9 cover preview */
+  variant?: "default" | "circle" | "wide";
   multiple?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -63,10 +65,23 @@ export function NativePhotoField({
   helpText,
   allowsEditing = false,
   aspect,
+  variant = "default",
   multiple = false,
   style,
   testID,
 }: Props) {
+  const thumbStyle =
+    variant === "circle"
+      ? styles.thumbCircle
+      : variant === "wide"
+        ? styles.thumbWide
+        : styles.thumbWrap;
+  const addStyle =
+    variant === "circle"
+      ? styles.addCircle
+      : variant === "wide"
+        ? styles.addWide
+        : styles.addThumb;
   const { t } = useLanguage();
   const [items, setItems] = useState<NativePhotoItem[]>(() =>
     (value || []).filter(Boolean).map((url) => ({
@@ -250,7 +265,7 @@ export function NativePhotoField({
 
       <View style={styles.row}>
         {items.map((item) => (
-          <View key={item.key} style={styles.thumbWrap}>
+          <View key={item.key} style={thumbStyle}>
             <Image
               source={{ uri: item.url || item.localUri || undefined }}
               style={styles.thumb}
@@ -282,7 +297,7 @@ export function NativePhotoField({
 
         {items.length < max ? (
           <Pressable
-            style={[styles.addThumb, invalid && styles.addThumbError, busy && { opacity: 0.7 }]}
+            style={[addStyle, invalid && styles.addThumbError, busy && { opacity: 0.7 }]}
             onPress={() => void addPhotos()}
             disabled={busy && max === 1}
             testID={testID ? `${testID}-add` : undefined}
@@ -326,6 +341,21 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: "#E5E7EB",
   },
+  thumbCircle: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    overflow: "hidden",
+    backgroundColor: "#E5E7EB",
+  },
+  thumbWide: {
+    width: "100%",
+    maxWidth: 320,
+    aspectRatio: 16 / 9,
+    borderRadius: 12,
+    overflow: "hidden",
+    backgroundColor: "#E5E7EB",
+  },
   thumb: { width: "100%", height: "100%" },
   overlay: {
     ...StyleSheet.absoluteFillObject,
@@ -359,6 +389,31 @@ const styles = StyleSheet.create({
   addThumb: {
     width: 92,
     height: 92,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    borderColor: "#9CA3AF",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 2,
+    backgroundColor: "#F9FAFB",
+  },
+  addCircle: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    borderColor: "#9CA3AF",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 2,
+    backgroundColor: "#F9FAFB",
+  },
+  addWide: {
+    width: "100%",
+    maxWidth: 320,
+    aspectRatio: 16 / 9,
     borderRadius: 12,
     borderWidth: 1.5,
     borderStyle: "dashed",

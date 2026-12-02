@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -30,18 +30,48 @@ export default function AutopartsStoresScreen() {
         <Text style={styles.empty}>{t("autoparts_emptyStoresBody") || "Aucune boutique."}</Text>
       ) : rows.map((s) => (
         <Pressable key={s.id} style={styles.row} onPress={() => router.push(`/autoparts/${s.id}` as any)}>
-          <Text style={styles.title}>{s.name}{s.identityVerifiedBadge ? " ✓" : ""}</Text>
-          <Text style={styles.meta}>{[s.city, s.country].filter(Boolean).join(", ")}</Text>
-          {(s.ratingCount || 0) > 0 && (s.avgRating || 0) > 0 ? (
-            <Text style={styles.meta}>★ {(s.avgRating || 0).toFixed(1)} ({s.ratingCount})</Text>
-          ) : null}
+          <View style={styles.logoWrap}>
+            {s.logoUrl ? (
+              <Image source={{ uri: s.logoUrl }} style={styles.logo} resizeMode="cover" />
+            ) : (
+              <Text style={styles.logoFallback}>{s.name.slice(0, 1).toUpperCase()}</Text>
+            )}
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.title}>{s.name}{s.identityVerifiedBadge ? " ✓" : ""}</Text>
+            <Text style={styles.meta}>{[s.city, s.country].filter(Boolean).join(", ")}</Text>
+            {(s.ratingCount || 0) > 0 && (s.avgRating || 0) > 0 ? (
+              <Text style={styles.meta}>★ {(s.avgRating || 0).toFixed(1)} ({s.ratingCount})</Text>
+            ) : null}
+          </View>
         </Pressable>
       ))}
     </AutopartsShell>
   );
 }
 const styles = StyleSheet.create({
-  row: { backgroundColor: T.white, borderRadius: 12, borderWidth: 1, borderColor: T.border, padding: 12, marginBottom: 8 },
+  row: {
+    backgroundColor: T.white,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: T.border,
+    padding: 12,
+    marginBottom: 8,
+    flexDirection: "row",
+    gap: 12,
+    alignItems: "center",
+  },
+  logoWrap: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    overflow: "hidden",
+    backgroundColor: "hsl(152,30%,94%)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  logo: { width: "100%", height: "100%" },
+  logoFallback: { fontWeight: "900", color: T.greenSoft, fontSize: 18 },
   title: { fontSize: 14, fontWeight: "800", color: T.ink },
   meta: { marginTop: 4, fontSize: 12, color: T.muted },
   empty: { color: T.muted, fontSize: 13, textAlign: "center", marginTop: 24 },

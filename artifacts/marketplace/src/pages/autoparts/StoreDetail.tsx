@@ -49,6 +49,8 @@ export default function AutopartsStoreDetailPage() {
     };
   }, [id]);
 
+  const gallery = store?.photos?.filter(Boolean) || [];
+
   return (
     <AutopartsPageGate>
       <AutopartsShell title={store?.name || t("autoparts.storeDetail", { defaultValue: "Boutique" })}>
@@ -61,45 +63,67 @@ export default function AutopartsStoreDetailPage() {
           />
         ) : (
           <div className="space-y-5">
-            <div className="rounded-2xl border border-[hsl(152,20%,88%)] bg-white p-4">
-              <div className="flex gap-3">
-                <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[hsl(152,30%,94%)]">
+            <div className="overflow-hidden rounded-2xl border border-[hsl(152,20%,88%)] bg-white">
+              <div className="relative aspect-video w-full bg-[hsl(152,20%,22%)]">
+                {store.coverUrl ? (
+                  <img src={store.coverUrl} alt="" className="h-full w-full object-cover" data-testid="autoparts-store-cover" />
+                ) : (
+                  <div className="flex h-full items-center justify-center text-sm text-white/60">
+                    {t("autoparts.noCover", { defaultValue: "No cover photo" })}
+                  </div>
+                )}
+                <div className="absolute -bottom-8 left-4 h-16 w-16 overflow-hidden rounded-full border-4 border-white bg-[hsl(152,30%,94%)] shadow">
                   {store.logoUrl ? (
-                    <img src={store.logoUrl} alt="" className="h-full w-full object-cover" />
+                    <img src={store.logoUrl} alt="" className="h-full w-full object-cover" data-testid="autoparts-store-logo" />
                   ) : (
-                    <span className="text-xl font-black text-[hsl(152,45%,30%)]">
+                    <span className="flex h-full w-full items-center justify-center text-xl font-black text-[hsl(152,45%,30%)]">
                       {store.name.slice(0, 1).toUpperCase()}
                     </span>
                   )}
                 </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <h2 className="text-lg font-black">{store.name}</h2>
-                    {store.identityVerifiedBadge && (
-                      <BadgeCheck className="h-5 w-5 text-[hsl(152,55%,35%)]" />
-                    )}
-                  </div>
-                  <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
-                    <MapPin className="h-3.5 w-3.5" />
-                    {[store.city, store.region, store.country].filter(Boolean).join(", ")}
-                  </p>
-                  {store.ratingCount > 0 && store.avgRating > 0 && (
-                    <p className="mt-1 flex items-center gap-1 text-sm font-semibold">
-                      <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
-                      {store.avgRating.toFixed(1)} ({store.ratingCount})
-                    </p>
-                  )}
-                  {store.phone && (
-                    <a href={`tel:${store.phone}`} className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-[hsl(152,45%,35%)]">
-                      <Phone className="h-3.5 w-3.5" /> {store.phone}
-                    </a>
+              </div>
+              <div className="space-y-2 px-4 pb-4 pt-10">
+                <div className="flex items-center gap-1.5">
+                  <h2 className="text-lg font-black">{store.name}</h2>
+                  {store.identityVerifiedBadge && (
+                    <BadgeCheck className="h-5 w-5 text-[hsl(152,55%,35%)]" />
                   )}
                 </div>
+                <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                  <MapPin className="h-3.5 w-3.5" />
+                  {[store.streetAddress, store.city, store.region, store.country].filter(Boolean).join(", ")}
+                </p>
+                {store.ratingCount > 0 && store.avgRating > 0 && (
+                  <p className="flex items-center gap-1 text-sm font-semibold">
+                    <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+                    {store.avgRating.toFixed(1)} ({store.ratingCount})
+                  </p>
+                )}
+                {store.phone && (
+                  <a href={`tel:${store.phone}`} className="inline-flex items-center gap-1 text-xs font-bold text-[hsl(152,45%,35%)]">
+                    <Phone className="h-3.5 w-3.5" /> {store.phone}
+                  </a>
+                )}
+                {store.description && (
+                  <p className="text-sm text-muted-foreground">{store.description}</p>
+                )}
               </div>
-              {store.description && (
-                <p className="mt-3 text-sm text-muted-foreground">{store.description}</p>
-              )}
             </div>
+
+            {gallery.length > 0 && (
+              <section className="space-y-3" data-testid="autoparts-store-gallery">
+                <h3 className="text-base font-extrabold">
+                  {t("autoparts.storeGallery", { defaultValue: "Gallery" })}
+                </h3>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {gallery.map((url) => (
+                    <div key={url} className="aspect-square overflow-hidden rounded-xl bg-muted">
+                      <img src={url} alt="" className="h-full w-full object-cover" />
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
 
             <section className="space-y-3">
               <h3 className="text-base font-extrabold">

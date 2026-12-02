@@ -29,7 +29,13 @@ export type AutopartsStore = {
   description?: string;
   logoUrl?: string | null;
   coverUrl?: string | null;
+  photos?: string[];
   phone?: string | null;
+  email?: string | null;
+  streetAddress?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  hours?: Record<string, unknown>;
   country: string;
   region?: string | null;
   city: string;
@@ -174,6 +180,27 @@ export async function registerAutopartsStore(body: Record<string, unknown>, opts
     signal: opts.signal,
   });
   const data = await parseJson<{ store?: AutopartsStore } | AutopartsStore>(res, "Registration failed");
+  return (data as { store?: AutopartsStore }).store ?? (data as AutopartsStore);
+}
+
+export async function updateMyAutopartsStore(body: Record<string, unknown>, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/stores/me`, {
+    method: "PATCH",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ store?: AutopartsStore } | AutopartsStore>(res, "Failed to update store");
+  return (data as { store?: AutopartsStore }).store ?? (data as AutopartsStore);
+}
+
+export async function submitMyAutopartsStore(storeId: number, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/stores/${storeId}/submit`, {
+    method: "POST",
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ store?: AutopartsStore } | AutopartsStore>(res, "Failed to submit store");
   return (data as { store?: AutopartsStore }).store ?? (data as AutopartsStore);
 }
 

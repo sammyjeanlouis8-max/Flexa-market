@@ -69,9 +69,9 @@ export default function AutopartsStoresPage() {
                   href={`/autoparts/store/${store.id}`}
                   className="flex gap-3 rounded-xl border border-[hsl(152,20%,88%)] bg-white p-3"
                 >
-                  <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[hsl(152,30%,94%)]">
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[hsl(152,30%,94%)]">
                     {store.logoUrl ? (
-                      <img src={store.logoUrl} alt="" className="h-full w-full object-cover" />
+                      <img src={store.logoUrl} alt="" className="h-full w-full object-cover" data-testid="autoparts-store-card-logo" />
                     ) : (
                       <span className="font-black text-[hsl(152,45%,30%)]">
                         {store.name.slice(0, 1).toUpperCase()}

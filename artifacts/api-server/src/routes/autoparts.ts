@@ -42,6 +42,9 @@ import {
   isValidCondition,
   isValidIdentifierType,
   normalizeIdentifier,
+  sanitizeAutopartsMediaList,
+  sanitizeAutopartsMediaUrl,
+  sanitizeAutopartsPrivateKeys,
   slugify,
   stripPrivateStoreFields,
   toMinorUnits,
@@ -365,9 +368,22 @@ router.post("/autoparts/stores/me", requireAutopartsAuthAccess, requireNotRestri
     slug = `${baseSlug}-${Math.floor(Math.random() * 9000 + 1000)}`;
   }
 
-  const docsPrivateKeys = Array.isArray(body.docsPrivateKeys)
-    ? body.docsPrivateKeys.map((k: unknown) => String(k).slice(0, 500)).filter(Boolean).slice(0, 20)
-    : [];
+  const docsPrivateKeys = sanitizeAutopartsPrivateKeys(body.docsPrivateKeys);
+  const logoUrl = sanitizeAutopartsMediaUrl(body.logoUrl);
+  const coverUrl = sanitizeAutopartsMediaUrl(body.coverUrl);
+  const photos = sanitizeAutopartsMediaList(body.photos, 20);
+  if (body.logoUrl && !logoUrl) {
+    res.status(400).json({ error: "Invalid logo image URL" });
+    return;
+  }
+  if (body.coverUrl && !coverUrl) {
+    res.status(400).json({ error: "Invalid cover image URL" });
+    return;
+  }
+  if (Array.isArray(body.photos) && body.photos.length && photos.length === 0) {
+    res.status(400).json({ error: "Invalid gallery image URLs" });
+    return;
+  }
 
   const [store] = await db
     .insert(autopartsStoresTable)
@@ -389,9 +405,9 @@ router.post("/autoparts/stores/me", requireAutopartsAuthAccess, requireNotRestri
       postalCode: body.postalCode ? String(body.postalCode).slice(0, 30) : null,
       latitude: body.latitude != null ? Number(body.latitude) : null,
       longitude: body.longitude != null ? Number(body.longitude) : null,
-      logoUrl: body.logoUrl ? String(body.logoUrl).slice(0, 500) : null,
-      coverUrl: body.coverUrl ? String(body.coverUrl).slice(0, 500) : null,
-      photos: Array.isArray(body.photos) ? body.photos.map(String).slice(0, 20) : [],
+      logoUrl,
+      coverUrl,
+      photos,
       docsPrivateKeys,
       hours: typeof body.hours === "object" && body.hours ? body.hours : {},
       offersDelivery: Boolean(body.offersDelivery),
@@ -457,15 +473,44 @@ router.patch("/autoparts/stores/me", requireAutopartsAuthAccess, requireNotRestr
   if (body.postalCode != null) patch.postalCode = String(body.postalCode).slice(0, 30);
   if (body.latitude != null) patch.latitude = Number(body.latitude);
   if (body.longitude != null) patch.longitude = Number(body.longitude);
-  if (body.logoUrl != null) patch.logoUrl = String(body.logoUrl).slice(0, 500);
-  if (body.coverUrl != null) patch.coverUrl = String(body.coverUrl).slice(0, 500);
-  if (Array.isArray(body.photos)) patch.photos = body.photos.map(String).slice(0, 20);
+  if (body.logoUrl !== undefined) {
+    if (body.logoUrl === null || body.logoUrl === "") {
+      patch.logoUrl = null;
+    } else {
+      const logoUrl = sanitizeAutopartsMediaUrl(body.logoUrl);
+      if (!logoUrl) {
+        res.status(400).json({ error: "Invalid logo image URL" });
+        return;
+      }
+      patch.logoUrl = logoUrl;
+    }
+  }
+  if (body.coverUrl !== undefined) {
+    if (body.coverUrl === null || body.coverUrl === "") {
+      patch.coverUrl = null;
+    } else {
+      const coverUrl = sanitizeAutopartsMediaUrl(body.coverUrl);
+      if (!coverUrl) {
+        res.status(400).json({ error: "Invalid cover image URL" });
+        return;
+      }
+      patch.coverUrl = coverUrl;
+    }
+  }
+  if (Array.isArray(body.photos)) {
+    const photos = sanitizeAutopartsMediaList(body.photos, 20);
+    if (body.photos.length && photos.length === 0) {
+      res.status(400).json({ error: "Invalid gallery image URLs" });
+      return;
+    }
+    patch.photos = photos;
+  }
   if (typeof body.hours === "object" && body.hours) patch.hours = body.hours;
   if (body.offersDelivery != null) patch.offersDelivery = Boolean(body.offersDelivery);
   if (body.offersPickup != null) patch.offersPickup = Boolean(body.offersPickup);
   if (Array.isArray(body.paymentMethods)) patch.paymentMethods = body.paymentMethods.map(String).slice(0, 20);
   if (Array.isArray(body.docsPrivateKeys)) {
-    patch.docsPrivateKeys = body.docsPrivateKeys.map((k: unknown) => String(k).slice(0, 500)).filter(Boolean).slice(0, 20);
+    patch.docsPrivateKeys = sanitizeAutopartsPrivateKeys(body.docsPrivateKeys);
   }
   if (body.termsAccepted === true && !store.termsAcceptedAt) {
     patch.termsAcceptedAt = new Date();

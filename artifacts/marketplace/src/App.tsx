@@ -305,6 +305,7 @@ const AdminTV                        = lazy(() => import("@/pages/AdminTV"));
 const AdminTVProgramForm             = lazy(() => import("@/pages/AdminTVProgramForm"));
 const AdminActivityPage              = lazy(() => import("@/pages/AdminActivityPage"));
 const AdminActionsPage               = lazy(() => import("@/pages/AdminActionsPage"));
+const AdminSearchIntelligence        = lazy(() => import("@/pages/AdminSearchIntelligence"));
 
 
 // ── Query client ──────────────────────────────────────────────────────────────
@@ -674,6 +675,7 @@ function LayoutRoutes() {
           <Route path="/admin/push-notifications" component={AdminPushNotificationsPage} />
           <Route path="/admin/activity" component={AdminActivityPage} />
           <Route path="/admin/actions" component={AdminActionsPage} />
+          <Route path="/admin/search-intelligence" component={AdminSearchIntelligence} />
           <Route component={NotFound} />
         </Switch>
     </Suspense>

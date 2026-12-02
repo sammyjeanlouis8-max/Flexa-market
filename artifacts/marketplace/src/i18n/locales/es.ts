@@ -3262,6 +3262,7 @@ export default {
     moderation: "Moderation",
     reports: "Reports",
     views: "Listing views",
+    searchIntelligence: "Inteligencia de búsqueda",
     orders: "Orders",
     deliveries: "Deliveries",
     drivers: "Driver applications",

@@ -26,6 +26,7 @@ import {
   ShieldCheck,
   KeyRound,
   Headphones,
+  Search,
 } from "lucide-react";
 
 export type AdminNavItem = {
@@ -73,6 +74,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
       { titleKey: "adminNav.moderation", href: "/admin/moderation", icon: Flag },
       { titleKey: "adminNav.reports", href: "/admin/reports", icon: FileWarning },
       { titleKey: "adminNav.views", href: "/admin?tab=views", icon: Eye, superAdminOnly: true },
+      { titleKey: "adminNav.searchIntelligence", href: "/admin/search-intelligence", icon: Search, hideFromModerator: true },
     ],
   },
   {

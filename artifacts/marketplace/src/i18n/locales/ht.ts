@@ -4827,6 +4827,7 @@ export default {
     moderation: "Moderasyon",
     reports: "Rapò",
     views: "Vè anons",
+    searchIntelligence: "Entèlijans rechèch",
     orders: "Kòmand",
     deliveries: "Livrezon",
     drivers: "Aplikasyon chofe",

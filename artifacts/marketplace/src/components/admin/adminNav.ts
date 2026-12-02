@@ -27,6 +27,7 @@ import {
   KeyRound,
   Headphones,
   Search,
+  Laptop,
 } from "lucide-react";
 
 export type AdminNavItem = {
@@ -85,6 +86,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
       { titleKey: "adminNav.drivers", href: "/admin/driver-applications", icon: Truck, hideFromModerator: true },
       { titleKey: "adminNav.agents", href: "/admin/agent-applications", icon: Briefcase, hideFromModerator: true },
       { titleKey: "adminNav.servicesLive", href: "/admin/services/live", icon: Activity },
+      { titleKey: "adminNav.digitalServices", href: "/admin/digital-services", icon: Laptop, hideFromModerator: true },
       { titleKey: "adminNav.subscriptions", href: "/admin/vip-subscriptions", icon: Crown, hideFromModerator: true },
     ],
   },

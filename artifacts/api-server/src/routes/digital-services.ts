@@ -6,6 +6,7 @@
 import { Router } from "express";
 import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm";
 import {
+  aiScanEventsTable,
   db,
   digitalServiceCategoriesTable,
   digitalFreelancerProfilesTable,
@@ -17,6 +18,9 @@ import {
   digitalDisputesTable,
 } from "@workspace/db";
 import { requireAuth, requireAdmin } from "../middlewares/auth";
+import { logAdminAction } from "../lib/auditLogger";
+import { getAiScanCostStats } from "../lib/aiScanCache";
+import { isUndefinedTableError } from "../lib/promaxBoostGating";
 import {
   DIGITAL_SERVICES_CHECKOUT_ENABLED,
   DIGITAL_SERVICES_PUBLIC_LAUNCH,
@@ -27,6 +31,9 @@ import {
   canActorTransitionDigitalOrder,
   canTransitionDigitalOrder,
 } from "../lib/digitalServicesAccess";
+
+/** Blended Haiku ops estimate for scan workloads (~USD per 1M approx tokens). */
+const AI_SCAN_USD_PER_MTOK = 0.8;
 
 const router = Router();
 
@@ -978,6 +985,27 @@ router.post("/digital-services/orders/:id/transition", requireAuth, async (req, 
     }
   }
 
+  // Mirror services admin audit lightly for privileged admin transitions.
+  if (admin) {
+    const risk =
+      toStatus === "refunded" || toStatus === "cancelled"
+        ? "high"
+        : toStatus === "disputed" || toStatus === "completed"
+          ? "medium"
+          : "low";
+    await logAdminAction(req, {
+      actionType: `digital_order_${toStatus}`,
+      actionCategory: toStatus === "refunded" ? "escrow" : "system",
+      description: `Digital order #${order.id}: ${order.status} → ${toStatus}`,
+      targetType: "digital_order",
+      targetId: order.id,
+      beforeState: { status: order.status },
+      afterState: { status: toStatus },
+      metadata: { note: note || null },
+      riskLevel: risk,
+    });
+  }
+
   res.json({ order: shapeOrder(updated) });
 });
 
@@ -1011,6 +1039,11 @@ router.get("/digital-services/orders/mine", requireAuth, async (req, res): Promi
 /* ─── ADMIN ──────────────────────────────────────────────────────────────── */
 
 router.get("/digital-services/admin/overview", requireAuth, requireAdmin, async (_req, res) => {
+  const asInt = (n: unknown) => {
+    const v = Number(n);
+    return Number.isFinite(v) ? v : 0;
+  };
+
   const [listingCounts] = await db.select({
     total: sql<number>`count(*)::int`,
     published: sql<number>`count(*) FILTER (WHERE status = 'published')::int`,
@@ -1019,31 +1052,161 @@ router.get("/digital-services/admin/overview", requireAuth, requireAdmin, async 
     rejected: sql<number>`count(*) FILTER (WHERE status = 'rejected')::int`,
   }).from(digitalServiceListingsTable);
 
-  const [orderCounts] = await db.select({
+  const [orderByStatus] = await db.select({
     total: sql<number>`count(*)::int`,
     awaitingPayment: sql<number>`count(*) FILTER (WHERE status = 'awaiting_payment')::int`,
-    inProgress: sql<number>`count(*) FILTER (WHERE status IN ('confirmed','in_progress','delivered','revision_requested','awaiting_requirements'))::int`,
+    awaitingRequirements: sql<number>`count(*) FILTER (WHERE status = 'awaiting_requirements')::int`,
+    confirmed: sql<number>`count(*) FILTER (WHERE status = 'confirmed')::int`,
+    inProgress: sql<number>`count(*) FILTER (WHERE status = 'in_progress')::int`,
+    delivered: sql<number>`count(*) FILTER (WHERE status = 'delivered')::int`,
+    revisionRequested: sql<number>`count(*) FILTER (WHERE status = 'revision_requested')::int`,
     completed: sql<number>`count(*) FILTER (WHERE status = 'completed')::int`,
+    cancelled: sql<number>`count(*) FILTER (WHERE status = 'cancelled')::int`,
     disputed: sql<number>`count(*) FILTER (WHERE status = 'disputed')::int`,
+    refunded: sql<number>`count(*) FILTER (WHERE status = 'refunded')::int`,
   }).from(digitalOrdersTable);
+
+  const inProgressActive = asInt(orderByStatus?.confirmed)
+    + asInt(orderByStatus?.inProgress)
+    + asInt(orderByStatus?.awaitingRequirements)
+    + asInt(orderByStatus?.revisionRequested);
+  /** Digital file deliveries awaiting buyer accept / revision. */
+  const pendingDeliveries = asInt(orderByStatus?.delivered);
 
   const [freelancerCounts] = await db.select({
     total: sql<number>`count(*)::int`,
     active: sql<number>`count(*) FILTER (WHERE status = 'active')::int`,
+    draft: sql<number>`count(*) FILTER (WHERE status = 'draft')::int`,
+    paused: sql<number>`count(*) FILTER (WHERE status = 'paused')::int`,
+    suspended: sql<number>`count(*) FILTER (WHERE status = 'suspended')::int`,
+  }).from(digitalFreelancerProfilesTable);
+
+  const [identityCounts] = await db.select({
+    unverified: sql<number>`count(*) FILTER (WHERE identity_status = 'unverified')::int`,
+    pendingReview: sql<number>`count(*) FILTER (WHERE identity_status = 'pending_review')::int`,
+    verified: sql<number>`count(*) FILTER (WHERE identity_status = 'verified')::int`,
+    rejected: sql<number>`count(*) FILTER (WHERE identity_status = 'rejected')::int`,
+    suspended: sql<number>`count(*) FILTER (WHERE identity_status = 'suspended')::int`,
   }).from(digitalFreelancerProfilesTable);
 
   const [disputeCounts] = await db.select({
     open: sql<number>`count(*) FILTER (WHERE status = 'open')::int`,
+    underReview: sql<number>`count(*) FILTER (WHERE status = 'under_review')::int`,
+    resolvedBuyer: sql<number>`count(*) FILTER (WHERE status = 'resolved_buyer')::int`,
+    resolvedSeller: sql<number>`count(*) FILTER (WHERE status = 'resolved_seller')::int`,
+    refunded: sql<number>`count(*) FILTER (WHERE status = 'refunded')::int`,
+    dismissed: sql<number>`count(*) FILTER (WHERE status = 'dismissed')::int`,
+    total: sql<number>`count(*)::int`,
   }).from(digitalDisputesTable);
+
+  let aiUsage = {
+    totalEvents: 0,
+    successEvents: 0,
+    approxTokens: 0,
+    estimatedCostUsd: 0,
+    uniqueContentHashes: 0,
+    byMode: [] as Array<{ mode: string; count: number; successCount: number; approxTokens: number }>,
+    processLocal: getAiScanCostStats(),
+    tablesReady: true,
+  };
+
+  try {
+    const [aiTotals] = await db
+      .select({
+        total: sql<number>`count(*)::int`,
+        success: sql<number>`count(*) FILTER (WHERE ${aiScanEventsTable.success} = true)::int`,
+        approxTokens: sql<number>`coalesce(sum(${aiScanEventsTable.approxTokens}), 0)::int`,
+        uniqueHashes: sql<number>`count(distinct ${aiScanEventsTable.contentHash})::int`,
+      })
+      .from(aiScanEventsTable);
+
+    const aiByMode = await db
+      .select({
+        mode: aiScanEventsTable.mode,
+        count: sql<number>`count(*)::int`,
+        successCount: sql<number>`count(*) FILTER (WHERE ${aiScanEventsTable.success} = true)::int`,
+        approxTokens: sql<number>`coalesce(sum(${aiScanEventsTable.approxTokens}), 0)::int`,
+      })
+      .from(aiScanEventsTable)
+      .groupBy(aiScanEventsTable.mode);
+
+    const approxTokens = asInt(aiTotals?.approxTokens);
+    aiUsage = {
+      totalEvents: asInt(aiTotals?.total),
+      successEvents: asInt(aiTotals?.success),
+      approxTokens,
+      estimatedCostUsd: Math.round((approxTokens / 1_000_000) * AI_SCAN_USD_PER_MTOK * 10000) / 10000,
+      uniqueContentHashes: asInt(aiTotals?.uniqueHashes),
+      byMode: aiByMode.map((r) => ({
+        mode: String(r.mode ?? ""),
+        count: asInt(r.count),
+        successCount: asInt(r.successCount),
+        approxTokens: asInt(r.approxTokens),
+      })),
+      processLocal: getAiScanCostStats(),
+      tablesReady: true,
+    };
+  } catch (err) {
+    if (!isUndefinedTableError(err)) throw err;
+    aiUsage = { ...aiUsage, tablesReady: false, processLocal: getAiScanCostStats() };
+  }
 
   res.json({
     listings: listingCounts,
-    orders: orderCounts,
+    orders: {
+      total: asInt(orderByStatus?.total),
+      byStatus: {
+        awaiting_payment: asInt(orderByStatus?.awaitingPayment),
+        awaiting_requirements: asInt(orderByStatus?.awaitingRequirements),
+        confirmed: asInt(orderByStatus?.confirmed),
+        in_progress: asInt(orderByStatus?.inProgress),
+        delivered: asInt(orderByStatus?.delivered),
+        revision_requested: asInt(orderByStatus?.revisionRequested),
+        completed: asInt(orderByStatus?.completed),
+        cancelled: asInt(orderByStatus?.cancelled),
+        disputed: asInt(orderByStatus?.disputed),
+        refunded: asInt(orderByStatus?.refunded),
+      },
+      /** Backward-compatible rollups used by older clients. */
+      awaitingPayment: asInt(orderByStatus?.awaitingPayment),
+      inProgress: inProgressActive,
+      pendingDeliveries,
+      completed: asInt(orderByStatus?.completed),
+      disputed: asInt(orderByStatus?.disputed),
+      refunded: asInt(orderByStatus?.refunded),
+      cancelled: asInt(orderByStatus?.cancelled),
+    },
     freelancers: freelancerCounts,
-    openDisputes: disputeCounts?.open ?? 0,
+    identity: {
+      ...identityCounts,
+      pending: asInt(identityCounts?.pendingReview),
+    },
+    disputes: {
+      open: asInt(disputeCounts?.open),
+      underReview: asInt(disputeCounts?.underReview),
+      resolvedBuyer: asInt(disputeCounts?.resolvedBuyer),
+      resolvedSeller: asInt(disputeCounts?.resolvedSeller),
+      refunded: asInt(disputeCounts?.refunded),
+      dismissed: asInt(disputeCounts?.dismissed),
+      total: asInt(disputeCounts?.total),
+    },
+    openDisputes: asInt(disputeCounts?.open) + asInt(disputeCounts?.underReview),
+    refunds: {
+      ordersRefunded: asInt(orderByStatus?.refunded),
+      disputesRefunded: asInt(disputeCounts?.refunded),
+    },
+    commissions: {
+      status: "placeholder",
+      note: "Platform commission reporting for digital services is not enabled yet.",
+      rateBps: null,
+      earnedMinor: 0,
+      currency: "USD",
+    },
+    aiUsage,
     checkoutEnabled: DIGITAL_SERVICES_CHECKOUT_ENABLED,
     publicLaunch: DIGITAL_SERVICES_PUBLIC_LAUNCH,
     shippingAddressRequired: false,
+    generatedAt: new Date().toISOString(),
   });
 });
 

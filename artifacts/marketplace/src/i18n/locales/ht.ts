@@ -4832,6 +4832,7 @@ export default {
     deliveries: "Livrezon",
     drivers: "Aplikasyon chofe",
     agents: "Aplikasyon ajan",
+    digitalServices: "Sèvis dijital",
     subscriptions: "Abònman VIP",
     wallet: "Wallet",
     transactions: "Tranzaksyon",

@@ -4969,6 +4969,7 @@ export default {
     drivers: "Driver applications",
     agents: "Agent applications",
     servicesLive: "Live Service Monitoring",
+    digitalServices: "Digital Services",
     subscriptions: "VIP subscriptions",
     wallet: "Wallets",
     transactions: "Transactions",

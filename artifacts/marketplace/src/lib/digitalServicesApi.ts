@@ -205,3 +205,87 @@ export async function registerDigitalFreelancer(body: {
   });
   return parseJson(res, "Failed to register freelancer");
 }
+
+export type DigitalAdminOverview = {
+  listings: {
+    total: number;
+    published: number;
+    draft: number;
+    paused: number;
+    rejected: number;
+  };
+  orders: {
+    total: number;
+    byStatus: Record<string, number>;
+    awaitingPayment: number;
+    inProgress: number;
+    pendingDeliveries: number;
+    completed: number;
+    disputed: number;
+    refunded: number;
+    cancelled: number;
+  };
+  freelancers: {
+    total: number;
+    active: number;
+    draft?: number;
+    paused?: number;
+    suspended?: number;
+  };
+  identity: {
+    unverified: number;
+    pendingReview: number;
+    verified: number;
+    rejected: number;
+    suspended: number;
+    pending: number;
+  };
+  disputes: {
+    open: number;
+    underReview: number;
+    resolvedBuyer: number;
+    resolvedSeller: number;
+    refunded: number;
+    dismissed: number;
+    total: number;
+  };
+  openDisputes: number;
+  refunds: {
+    ordersRefunded: number;
+    disputesRefunded: number;
+  };
+  commissions: {
+    status: string;
+    note: string;
+    rateBps: number | null;
+    earnedMinor: number;
+    currency: string;
+  };
+  aiUsage: {
+    totalEvents: number;
+    successEvents: number;
+    approxTokens: number;
+    estimatedCostUsd: number;
+    uniqueContentHashes: number;
+    byMode: Array<{
+      mode: string;
+      count: number;
+      successCount: number;
+      approxTokens: number;
+    }>;
+    processLocal?: { approxTokens: number; calls: number; cacheSize: number };
+    tablesReady?: boolean;
+  };
+  checkoutEnabled: boolean;
+  publicLaunch: boolean;
+  shippingAddressRequired: boolean;
+  generatedAt?: string;
+};
+
+export async function fetchDigitalAdminOverview(): Promise<DigitalAdminOverview> {
+  const res = await fetch("/api/digital-services/admin/overview", {
+    headers: authHeaders(),
+    credentials: "include",
+  });
+  return parseJson(res, "Failed to load digital services admin overview");
+}

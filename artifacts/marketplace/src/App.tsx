@@ -299,6 +299,7 @@ const ServicesCenterReviews          = lazy(() => import("@/pages/services/cente
 const ServicesCenterSettings         = lazy(() => import("@/pages/services/center/Settings"));
 const AdminServices                  = lazy(() => import("@/pages/AdminServices"));
 const AdminServicesLive              = lazy(() => import("@/pages/AdminServicesLive"));
+const AdminDigitalServices           = lazy(() => import("@/pages/AdminDigitalServices"));
 const AdminTransactions              = lazy(() => import("@/pages/AdminTransactions"));
 const AdminStripeTransactions        = lazy(() => import("@/pages/AdminStripeTransactions"));
 const AdminHaitiTransactions         = lazy(() => import("@/pages/AdminHaitiTransactions"));
@@ -670,6 +671,7 @@ function LayoutRoutes() {
           <Route path="/admin/restaurants" component={AdminRestaurants} />
           <Route path="/admin/beauty" component={AdminBeauty} />
           <Route path="/admin/services/live" component={AdminServicesLive} />
+          <Route path="/admin/digital-services" component={AdminDigitalServices} />
           <Route path="/admin/services" component={AdminServices} />
           <Route path="/admin/transactions" component={AdminTransactions} />
           <Route path="/admin/stripe-transactions" component={AdminStripeTransactions} />

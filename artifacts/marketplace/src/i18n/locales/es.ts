@@ -3267,6 +3267,7 @@ export default {
     deliveries: "Deliveries",
     drivers: "Driver applications",
     agents: "Agent applications",
+    digitalServices: "Servicios digitales",
     subscriptions: "VIP subscriptions",
     wallet: "Wallets",
     transactions: "Transactions",

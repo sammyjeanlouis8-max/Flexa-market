@@ -161,6 +161,18 @@ describe("digital services foundation wiring", () => {
     expect(routes).toContain("idempotencyKey");
   });
 
+  it("admin overview aggregates orders, identity, refunds, and AI costs", () => {
+    expect(routes).toContain('"/digital-services/admin/overview"');
+    expect(routes).toContain("requireAdmin");
+    expect(routes).toContain("pendingDeliveries");
+    expect(routes).toContain("pendingReview");
+    expect(routes).toContain("estimatedCostUsd");
+    expect(routes).toContain("aiScanEventsTable");
+    expect(routes).toContain("commissions");
+    expect(routes).toContain("logAdminAction");
+    expect(routes).toContain("digital_order_");
+  });
+
   it("registers non-destructive CREATE TABLE migrations before the apply loop", () => {
     const names = [
       "digital_service_categories.create",

@@ -26,7 +26,7 @@
 ## Verdict
 
 **HOLD RELEASE.** P0s found in this audit are corrected on the branch, but store builds, device E2E, and residual P1 items remain blockers.
-**Final commit SHA:** `787b309933252d749751d7d6622b9296bcea702d`
+**Final commit SHA:** `07b6f3a73c9e0073af42622c482276cbb5ef7cac`
 
 ### Payment race follow-up (branch)
 - [x] Atomic delivery PIN claim

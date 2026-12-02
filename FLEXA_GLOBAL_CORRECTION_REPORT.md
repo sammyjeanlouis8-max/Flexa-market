@@ -55,3 +55,5 @@ Baseline tip before this follow-up: `16e8c31be777fb6be6cde692b38cbebf086dc456`
 ### Remaining release posture
 
 Still **HOLD RELEASE** until remaining checklist items (staging E2E, signed store builds, production credential rotation verification) are explicitly authorized and completed. These payment races are closed in code on this branch.
+
+Follow-up final commit SHA: `07b6f3a73c9e0073af42622c482276cbb5ef7cac`

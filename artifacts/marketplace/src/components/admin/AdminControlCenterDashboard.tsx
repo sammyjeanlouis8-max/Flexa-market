@@ -28,15 +28,44 @@ import {
   ShoppingBag,
   Truck,
   Users,
+  UserCheck,
+  UserX,
   Wifi,
 } from "lucide-react";
-import { useAdminGetStats } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/auth";
 import { useAdminCountry } from "@/contexts/admin-country";
 import { COUNTRY_FLAGS } from "@/lib/countries";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { MobileSelect } from "@/components/ui/mobile-select";
+
+type UserCountryRow = { country: string; count: number; percent: number };
+
+type AdminStatsPayload = {
+  globalTotalRegisteredUsers?: number;
+  totalUsers?: number;
+  onlineUsers?: number;
+  activeUsers?: number;
+  newRegistrations?: number;
+  newRegistrationsToday?: number;
+  newRegistrationsThisWeek?: number;
+  newRegistrationsThisMonth?: number;
+  registeredBuyers?: number;
+  registeredSellers?: number;
+  verifiedUsers?: number;
+  verifiedSellers?: number;
+  suspendedAccounts?: number;
+  bannedUsers?: number;
+  usersByCountry?: UserCountryRow[];
+  countryFilter?: string | null;
+  filteredActive?: boolean;
+  totalOrders?: number;
+  netPlatformRevenue?: number;
+  promotionalRevenue?: number;
+  gmv?: number;
+  visitsToday?: number | null;
+  metricDefinitions?: Record<string, string>;
+};
 
 type TrafficResponse = {
   summary: {
@@ -197,9 +226,28 @@ export default function AdminControlCenterDashboard() {
   const [period, setPeriod] = useState<PeriodKey>("today");
 
   const periodDays = period === "today" ? 1 : period === "7d" ? 7 : period === "30d" ? 30 : 365;
+  const statsCountry = selectedCountry && selectedCountry !== "all" ? selectedCountry : null;
 
-  const { data: stats } = useAdminGetStats();
-  const s = stats as Record<string, number | string | null | undefined> | undefined;
+  const statsQ = useQuery({
+    queryKey: ["admin-control-stats", statsCountry],
+    queryFn: () => adminGet<AdminStatsPayload>(
+      statsCountry ? `/api/admin/stats?country=${encodeURIComponent(statsCountry)}` : "/api/admin/stats",
+    ),
+    staleTime: 60_000,
+    refetchInterval: 120_000,
+    enabled: !isModerator,
+  });
+  const s = statsQ.data ?? undefined;
+
+  // Online presence only — 30s poll without reloading full dashboard aggregates.
+  const onlineQ = useQuery({
+    queryKey: ["admin-control-online"],
+    queryFn: () => adminGet<{ onlineUsers: number }>("/api/admin/stats/online"),
+    staleTime: 15_000,
+    refetchInterval: 30_000,
+    enabled: !isModerator,
+  });
+  const onlineUsersLive = onlineQ.data?.onlineUsers ?? s?.onlineUsers;
 
   const trafficQ = useQuery({
     queryKey: ["admin-control-traffic", period],
@@ -314,7 +362,115 @@ export default function AdminControlCenterDashboard() {
         </Badge>
       </div>
 
-      {/* Time filters */}
+      {/* Hero — Total Registered Users (always global for Super Admin; clickable → Users) */}
+      <Link
+        href="/admin/users"
+        className="block rounded-3xl border border-[hsl(152,65%,18%)]/25 bg-gradient-to-br from-[hsl(152,65%,18%)] via-[hsl(152,55%,22%)] to-[hsl(152,45%,28%)] p-5 text-white shadow-md transition hover:brightness-105 sm:p-6"
+        data-testid="admin-global-registered-users-card"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/70">
+              {isSuperAdmin
+                ? t("adminControl.globalRegistered", { defaultValue: "Total registered users · all countries & modules" })
+                : t("adminControl.scopedRegistered", { defaultValue: "Registered users · your scope" })}
+            </p>
+            <p className="mt-2 text-4xl font-black tabular-nums tracking-tight sm:text-5xl" data-testid="admin-global-registered-users-value">
+              {fmtInt(s?.globalTotalRegisteredUsers ?? s?.totalUsers)}
+            </p>
+            <p className="mt-2 max-w-xl text-xs text-white/75">
+              {t("adminControl.uniqueAccountsHint", {
+                defaultValue: "Unique accounts only — a user in multiple Flexa modules is counted once. Excludes anonymized deleted accounts.",
+              })}
+            </p>
+            {statsCountry && (
+              <p className="mt-2 text-xs font-semibold text-emerald-100">
+                {t("adminControl.filteredNote", { defaultValue: "Country filter active below" })}: {COUNTRY_FLAGS[statsCountry] ?? ""} {statsCountry}
+                {" · "}
+                {t("adminControl.filteredCount", { defaultValue: "Filtered registered" })}: {fmtInt(s?.totalUsers)}
+              </p>
+            )}
+          </div>
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15">
+            <Users className="h-6 w-6" />
+          </span>
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-3 text-xs font-semibold text-white/90">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1">
+            <Wifi className="h-3.5 w-3.5" />
+            {fmtInt(onlineUsersLive)} {t("adminControl.onlineNow", { defaultValue: "online now" })}
+          </span>
+          <span className="inline-flex items-center gap-1 text-white/80">
+            {t("adminControl.openUsers", { defaultValue: "Open Users" })}
+            <ChevronRight className="h-3.5 w-3.5" />
+          </span>
+        </div>
+      </Link>
+
+      {/* User metrics — DB-backed; no fabricated growth % */}
+      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4" data-testid="admin-user-metrics-grid">
+        <KpiTile label={t("adminControl.onlineUsers", { defaultValue: "Online users" })} value={fmtInt(onlineUsersLive)} tone="blue" icon={Wifi} />
+        <KpiTile label={t("adminControl.activeUsers", { defaultValue: "Active users (30d)" })} value={fmtInt(s?.activeUsers)} tone="green" icon={Activity} />
+        <KpiTile label={t("adminControl.newToday", { defaultValue: "New today" })} value={fmtInt(s?.newRegistrationsToday)} tone="orange" icon={Users} />
+        <KpiTile label={t("adminControl.newWeek", { defaultValue: "New this week" })} value={fmtInt(s?.newRegistrationsThisWeek)} tone="purple" icon={Users} />
+        <KpiTile label={t("adminControl.newMonth", { defaultValue: "New this month" })} value={fmtInt(s?.newRegistrationsThisMonth)} tone="green" icon={Users} />
+        <KpiTile label={t("adminControl.buyers", { defaultValue: "Registered buyers" })} value={fmtInt(s?.registeredBuyers)} tone="blue" icon={ShoppingBag} />
+        <KpiTile label={t("adminControl.sellers", { defaultValue: "Registered sellers" })} value={fmtInt(s?.registeredSellers)} tone="orange" icon={Package} />
+        <KpiTile label={t("adminControl.verifiedUsers", { defaultValue: "Verified users" })} value={fmtInt(s?.verifiedUsers ?? s?.verifiedSellers)} tone="purple" icon={UserCheck} />
+        <KpiTile label={t("adminControl.suspended", { defaultValue: "Suspended accounts" })} value={fmtInt(s?.suspendedAccounts)} tone="orange" icon={UserX} />
+        <KpiTile
+          label={t("adminControl.anonVisitors", { defaultValue: "Anonymous visitors (today)" })}
+          value={fmtInt(traffic?.guestVisitors ?? traffic?.visitsToday)}
+          tone="blue"
+          icon={Users}
+        />
+        <KpiTile
+          label={t("adminControl.orders", { defaultValue: "Orders" })}
+          value={fmtInt(s?.totalOrders ?? revenueQ.data?.summary?.orderCount)}
+          tone="green"
+          icon={ShoppingBag}
+        />
+        <KpiTile
+          label={t("adminControl.gmv", { defaultValue: "GMV (confirmed)" })}
+          value={isSuperAdmin ? fmtMoney(s?.gmv) : "—"}
+          tone="purple"
+          icon={CreditCard}
+        />
+      </div>
+
+      {/* Country distribution */}
+      {(s?.usersByCountry?.length ?? 0) > 0 && (
+        <section className="rounded-2xl border border-border bg-card p-3 shadow-sm sm:p-4" data-testid="admin-users-by-country">
+          <h3 className="mb-1 text-sm font-black text-foreground">
+            {t("adminControl.usersByCountry", { defaultValue: "User distribution by country" })}
+          </h3>
+          <p className="mb-3 text-[11px] text-muted-foreground">
+            {t("adminControl.usersByCountryHint", {
+              defaultValue: "Registered accounts only. Percentages are of visible registered users, not visitors.",
+            })}
+          </p>
+          <div className="space-y-2">
+            {s!.usersByCountry!.slice(0, 12).map((row) => (
+              <div key={row.country} className="flex items-center gap-3">
+                <span className="w-36 shrink-0 truncate text-sm font-semibold text-foreground">
+                  {COUNTRY_FLAGS[row.country] ?? "🏳️"} {row.country}
+                </span>
+                <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full rounded-full bg-[hsl(152,65%,28%)]"
+                    style={{ width: `${Math.min(100, Math.max(0, row.percent))}%` }}
+                  />
+                </div>
+                <span className="w-24 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
+                  {fmtInt(row.count)} · {row.percent}%
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Time filters for traffic / revenue panels */}
       <div className="flex gap-1.5 overflow-x-auto scrollbar-none" data-testid="admin-period-tabs">
         {([
           ["today", t("adminControl.periodToday", { defaultValue: "Today" })],
@@ -339,60 +495,34 @@ export default function AdminControlCenterDashboard() {
         ))}
       </div>
 
-      {/* KPI row — live DB-backed stats (never invent missing values) */}
+      {/* Traffic / commerce KPIs (separate from registered-user hero) */}
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <KpiTile
-          label={t("adminControl.visitors", { defaultValue: "Visitors" })}
+          label={t("adminControl.visitors", { defaultValue: "Visitors (traffic)" })}
           value={fmtInt(visitors)}
           delta={pctDelta(Number(visitors), Number(visitorsPrev))}
           tone="green"
           icon={Users}
         />
         <KpiTile
-          label={t("adminControl.activeNow", { defaultValue: "Active Now" })}
-          value={fmtInt(traffic?.activeNow ?? traffic?.activeSessions ?? traffic?.onlineUsers ?? s?.onlineUsers as number)}
+          label={t("adminControl.activeNow", { defaultValue: "Traffic active now" })}
+          value={fmtInt(traffic?.activeNow ?? traffic?.activeSessions ?? onlineUsersLive)}
           tone="blue"
           icon={Wifi}
         />
         <KpiTile
-          label={t("adminControl.orders", { defaultValue: "Orders" })}
-          value={fmtInt((s?.totalOrders as number | undefined) ?? revenueQ.data?.summary?.orderCount)}
-          tone="orange"
-          icon={ShoppingBag}
-        />
-        <KpiTile
           label={t("adminControl.revenue", { defaultValue: "Net platform revenue" })}
           value={isSuperAdmin
-            ? fmtMoney((s?.netPlatformRevenue as number | undefined) ?? (s?.promotionalRevenue as number | undefined) ?? revenueQ.data?.summary?.totalRevenue)
+            ? fmtMoney(s?.netPlatformRevenue ?? s?.promotionalRevenue ?? revenueQ.data?.summary?.totalRevenue)
             : "—"}
           tone="purple"
           icon={Banknote}
         />
-      </div>
-      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <KpiTile
-          label={t("adminControl.registeredUsers", { defaultValue: "Registered users" })}
-          value={fmtInt(s?.totalUsers as number | undefined)}
-          tone="green"
-          icon={Users}
-        />
-        <KpiTile
-          label={t("adminControl.newRegistrations", { defaultValue: "New (7d)" })}
-          value={fmtInt(s?.newRegistrations as number | undefined)}
-          tone="blue"
-          icon={Activity}
-        />
-        <KpiTile
-          label={t("adminControl.verifiedSellers", { defaultValue: "Verified sellers" })}
-          value={fmtInt(s?.verifiedSellers as number | undefined)}
+          label={t("adminControl.new7d", { defaultValue: "New registrations (7d)" })}
+          value={fmtInt(s?.newRegistrations)}
           tone="orange"
-          icon={Shield}
-        />
-        <KpiTile
-          label={t("adminControl.gmv", { defaultValue: "GMV (confirmed)" })}
-          value={isSuperAdmin ? fmtMoney(s?.gmv as number | undefined) : "—"}
-          tone="purple"
-          icon={CreditCard}
+          icon={Activity}
         />
       </div>
 

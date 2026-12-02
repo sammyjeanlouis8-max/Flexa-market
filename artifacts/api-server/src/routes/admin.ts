@@ -282,6 +282,18 @@ function assertListingInScope(admin: AdminUser, listing: typeof listingsTable.$i
 
 // ─── Stats ────────────────────────────────────────────────────────────────────
 
+/** Exclude soft-deleted / anonymized tombstone accounts from registered-user totals. */
+const LIVE_USER_EMAIL = sql`${usersTable.email} NOT LIKE '%@anonymized.flexamarket.invalid'`;
+
+router.get("/admin/stats/online", requireRole("moderator"), async (_req, res): Promise<void> => {
+  // Lightweight presence-only endpoint for 30s dashboard refresh — no heavy aggregates.
+  res.json({
+    onlineUsers: getOnlineUserCount(),
+    definition: "Authenticated users with an active presence heartbeat (not anonymous visitors)",
+    refreshedAt: new Date().toISOString(),
+  });
+});
+
 router.get("/admin/stats", requireRole("moderator"), async (req, res): Promise<void> => {
   const admin = req.user!;
   const lScope = getListingScopeConditions(admin);
@@ -289,14 +301,28 @@ router.get("/admin/stats", requireRole("moderator"), async (req, res): Promise<v
   const role = getRole(admin);
   const canSeeFinance = hasFinanceAdminAccess(admin) || role === "superadmin";
   const canSeeGlobalTraffic = role === "superadmin" || (role === "admin" && !admin.adminScopeCountry && parseAdminCountries(admin).length === 0);
+  const isSuperAdmin = role === "superadmin" || !!admin.isSuperAdmin;
+
+  // Optional country filter for secondary (filtered) stats — never replaces global registered total for Super Admin.
+  const countryFilterRaw = typeof req.query.country === "string" ? req.query.country.trim() : "";
+  const countryFilter = countryFilterRaw && countryFilterRaw !== "all" ? countryFilterRaw : null;
+  if (countryFilter && !isSuperAdmin && !isCountryInAdminScope(admin, countryFilter)) {
+    res.status(403).json({ error: `Access denied: country "${countryFilter}" is outside your scope` });
+    return;
+  }
 
   const listingWhere = (extra?: any) => {
-    const all = [...lScope, ...(extra ? [extra] : [])];
+    const all = [...lScope, ...(extra ? [extra] : []), ...(countryFilter ? [eq(listingsTable.country!, countryFilter)] : [])];
     return all.length ? and(...all) : undefined;
   };
   const userWhere = (extra?: any) => {
-    const all = [...uScope, ...(extra ? [extra] : [])];
-    return all.length ? and(...all) : undefined;
+    const all = [
+      LIVE_USER_EMAIL as any,
+      ...uScope,
+      ...(countryFilter ? [eq(usersTable.country!, countryFilter)] : []),
+      ...(extra ? [extra] : []),
+    ];
+    return and(...all);
   };
   const scopedReporterIds = db
     .select({ id: usersTable.id })
@@ -307,6 +333,15 @@ router.get("/admin/stats", requireRole("moderator"), async (req, res): Promise<v
   const monthPrefix = today.slice(0, 7); // YYYY-MM
   const yearPrefix = today.slice(0, 4);  // YYYY
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const startOfTodayUtc = new Date();
+  startOfTodayUtc.setUTCHours(0, 0, 0, 0);
+  // ISO week start (Monday UTC)
+  const startOfWeekUtc = new Date(startOfTodayUtc);
+  const day = startOfWeekUtc.getUTCDay(); // 0=Sun
+  const diffToMonday = day === 0 ? 6 : day - 1;
+  startOfWeekUtc.setUTCDate(startOfWeekUtc.getUTCDate() - diffToMonday);
+  const startOfMonthUtc = new Date(Date.UTC(startOfTodayUtc.getUTCFullYear(), startOfTodayUtc.getUTCMonth(), 1));
+  const activeSince = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
   // Paid promotional revenue only — never SUM(boosts.price) without payment_status filter.
   // Scoped admins only see boost revenue tied to listings in their geography.
@@ -315,6 +350,12 @@ router.get("/admin/stats", requireRole("moderator"), async (req, res): Promise<v
   if (!admin.isSuperAdmin && lScope.length > 0) {
     // Restrict via listing join countries already encoded in listingWhere scope.
   }
+
+  // Global registered users (unique accounts) — Super Admin always sees unscoped platform total.
+  // Scoped admins see the maximum their geographic scope allows (never invent broader totals).
+  const globalUserWhere = isSuperAdmin
+    ? and(LIVE_USER_EMAIL as any)
+    : and(LIVE_USER_EMAIL as any, ...uScope);
 
   const [
     [totalUsers], [totalListings], [activeListings],
@@ -326,6 +367,10 @@ router.get("/admin/stats", requireRole("moderator"), async (req, res): Promise<v
     [verifiedSellers], [pendingListings], [newRegistrations],
     [totalOrders], [completedOrders], [cancelledOrders],
     gmvResult, commissionResult, refundResult,
+    [globalTotalRegisteredUsers],
+    [newRegistrationsToday], [newRegistrationsThisWeek], [newRegistrationsThisMonth],
+    [activeUsers], [registeredSellers], [registeredBuyers], [suspendedAccounts],
+    usersByCountryRows,
   ] = await Promise.all([
     db.select({ count: count() }).from(usersTable).where(userWhere()),
     db.select({ count: count() }).from(listingsTable).where(listingWhere()),
@@ -369,17 +414,17 @@ router.get("/admin/stats", requireRole("moderator"), async (req, res): Promise<v
     db.select({ count: count() }).from(usersTable).where(userWhere(gte(usersTable.createdAt, sevenDaysAgo))),
     db.select({ count: count() }).from(transactionsTable).where(and(
       eq(transactionsTable.type, "purchase"),
-      ...(uScope.length ? [inArray(transactionsTable.userId, scopedReporterIds)] : []),
+      ...(uScope.length || countryFilter ? [inArray(transactionsTable.userId, scopedReporterIds)] : []),
     )),
     db.select({ count: count() }).from(transactionsTable).where(and(
       eq(transactionsTable.type, "purchase"),
       inArray(transactionsTable.paymentStatus, ["completed", "paid", "released"]),
-      ...(uScope.length ? [inArray(transactionsTable.userId, scopedReporterIds)] : []),
+      ...(uScope.length || countryFilter ? [inArray(transactionsTable.userId, scopedReporterIds)] : []),
     )),
     db.select({ count: count() }).from(transactionsTable).where(and(
       eq(transactionsTable.type, "purchase"),
       inArray(transactionsTable.paymentStatus, ["cancelled", "canceled", "refunded"]),
-      ...(uScope.length ? [inArray(transactionsTable.userId, scopedReporterIds)] : []),
+      ...(uScope.length || countryFilter ? [inArray(transactionsTable.userId, scopedReporterIds)] : []),
     )),
     db.select({
       total: sql<number>`COALESCE(SUM(${transactionsTable.amount}), 0)`,
@@ -387,21 +432,60 @@ router.get("/admin/stats", requireRole("moderator"), async (req, res): Promise<v
     }).from(transactionsTable).where(and(
       eq(transactionsTable.type, "purchase"),
       inArray(transactionsTable.paymentStatus, ["completed", "paid", "released"]),
-      ...(uScope.length ? [inArray(transactionsTable.userId, scopedReporterIds)] : []),
+      ...(uScope.length || countryFilter ? [inArray(transactionsTable.userId, scopedReporterIds)] : []),
     )),
     db.select({
       total: sql<number>`COALESCE(SUM(${transactionsTable.commissionAmount}), 0)`,
     }).from(transactionsTable).where(and(
       eq(transactionsTable.type, "purchase"),
       inArray(transactionsTable.paymentStatus, ["completed", "paid", "released"]),
-      ...(uScope.length ? [inArray(transactionsTable.userId, scopedReporterIds)] : []),
+      ...(uScope.length || countryFilter ? [inArray(transactionsTable.userId, scopedReporterIds)] : []),
     )),
     db.select({
       total: sql<number>`COALESCE(SUM(${transactionsTable.amount}), 0)`,
     }).from(transactionsTable).where(and(
       eq(transactionsTable.paymentStatus, "refunded"),
-      ...(uScope.length ? [inArray(transactionsTable.userId, scopedReporterIds)] : []),
+      ...(uScope.length || countryFilter ? [inArray(transactionsTable.userId, scopedReporterIds)] : []),
     )),
+    // Unique registered accounts (one row per user across all modules)
+    db.select({ count: count() }).from(usersTable).where(globalUserWhere),
+    db.select({ count: count() }).from(usersTable).where(userWhere(gte(usersTable.createdAt, startOfTodayUtc))),
+    db.select({ count: count() }).from(usersTable).where(userWhere(gte(usersTable.createdAt, startOfWeekUtc))),
+    db.select({ count: count() }).from(usersTable).where(userWhere(gte(usersTable.createdAt, startOfMonthUtc))),
+    // Active = seen in last 30 days and not banned
+    db.select({ count: count() }).from(usersTable).where(userWhere(and(
+      gte(usersTable.lastSeenAt, activeSince),
+      eq(usersTable.isBanned, false),
+    ))),
+    // Sellers = users with listing_count > 0 (unique accounts, not per-module)
+    db.select({ count: count() }).from(usersTable).where(userWhere(sql`${usersTable.listingCount} > 0`)),
+    // Buyers = distinct users with at least one purchase transaction
+    db.select({ count: sql<number>`COUNT(DISTINCT ${transactionsTable.userId})` })
+      .from(transactionsTable)
+      .innerJoin(usersTable, eq(transactionsTable.userId, usersTable.id))
+      .where(and(
+        eq(transactionsTable.type, "purchase"),
+        LIVE_USER_EMAIL as any,
+        ...uScope,
+        ...(countryFilter ? [eq(usersTable.country!, countryFilter)] : []),
+      )),
+    // Suspended = banned or restricted
+    db.select({ count: count() }).from(usersTable).where(userWhere(or(
+      eq(usersTable.isBanned, true),
+      eq(usersTable.isRestricted, true),
+    ))),
+    // Country distribution — scoped for non-SA; platform-wide for Super Admin (ignores countryFilter so breakdown stays complete)
+    db.select({
+      country: usersTable.country,
+      count: count(),
+    })
+      .from(usersTable)
+      .where(and(
+        LIVE_USER_EMAIL as any,
+        ...(isSuperAdmin ? [] : uScope),
+      ))
+      .groupBy(usersTable.country)
+      .orderBy(sql`COUNT(*) DESC`),
   ]);
 
   const visitStats = {
@@ -419,11 +503,36 @@ router.get("/admin/stats", requireRole("moderator"), async (req, res): Promise<v
   // Currencies are reported separately; amounts are not FX-converted.
   const netPlatformRevenue = platformCommissions + promotionalRevenueUsd - refunds;
 
+  const globalRegistered = Number(globalTotalRegisteredUsers.count);
+  const scopedRegistered = Number(totalUsers.count);
+  const countryTotal = usersByCountryRows.reduce((sum, row) => sum + Number(row.count), 0);
+  const usersByCountry = usersByCountryRows.map((row) => {
+    const n = Number(row.count);
+    const country = row.country?.trim() || "Unknown";
+    return {
+      country,
+      count: n,
+      percent: countryTotal > 0 ? Math.round((n / countryTotal) * 1000) / 10 : 0,
+    };
+  });
+
   const metricDefinitions = {
-    totalUsers: "Count of registered users in administrator geographic scope",
-    onlineUsers: "Authenticated users with an active socket session (live presence)",
-    newRegistrations: "Users created in the last 7 days within scope",
-    verifiedSellers: "Users with is_verified=true within scope (KYC-backed verification)",
+    globalTotalRegisteredUsers: isSuperAdmin
+      ? "Unique registered user accounts across all countries and modules (excludes anonymized deleted accounts). Not module registrations."
+      : "Unique registered user accounts within administrator geographic scope (excludes anonymized deleted accounts)",
+    totalUsers: "Registered users in current filter/scope (filtered when country query applied)",
+    onlineUsers: "Authenticated users with an active presence heartbeat — not anonymous visitors",
+    activeUsers: "Registered users with lastSeenAt within the last 30 days and not banned",
+    newRegistrations: "Users created in the last 7 days (rolling) within current filter/scope",
+    newRegistrationsToday: "Users created since 00:00 UTC today within current filter/scope",
+    newRegistrationsThisWeek: "Users created since Monday 00:00 UTC within current filter/scope",
+    newRegistrationsThisMonth: "Users created since the 1st of the current UTC month within current filter/scope",
+    registeredBuyers: "Distinct users with at least one purchase transaction",
+    registeredSellers: "Users with listing_count > 0 (unique accounts)",
+    verifiedUsers: "Users with is_verified=true (KYC-backed)",
+    verifiedSellers: "Alias of verifiedUsers for backward compatibility",
+    suspendedAccounts: "Users with is_banned=true OR is_restricted=true",
+    anonymousVisitors: "Not counted in registered/online user metrics — see traffic visits* fields",
     activeListings: "Listings with status=available within scope",
     pendingListings: "Listings with moderation_status in (pending, flagged)",
     totalOrders: "Purchase transactions within scope",
@@ -437,16 +546,33 @@ router.get("/admin/stats", requireRole("moderator"), async (req, res): Promise<v
     totalRevenue: "Deprecated alias of promotionalRevenue for backward compatibility — paid boosts only",
   };
 
+  const userStatsBlock = {
+    globalTotalRegisteredUsers: globalRegistered,
+    totalUsers: scopedRegistered,
+    onlineUsers: getOnlineUserCount(),
+    activeUsers: Number(activeUsers.count),
+    newRegistrations: Number(newRegistrations.count),
+    newRegistrationsToday: Number(newRegistrationsToday.count),
+    newRegistrationsThisWeek: Number(newRegistrationsThisWeek.count),
+    newRegistrationsThisMonth: Number(newRegistrationsThisMonth.count),
+    registeredBuyers: Number(registeredBuyers.count),
+    registeredSellers: Number(registeredSellers.count),
+    verifiedUsers: Number(verifiedSellers.count),
+    verifiedSellers: Number(verifiedSellers.count),
+    suspendedAccounts: Number(suspendedAccounts.count),
+    bannedUsers: Number(bannedUsers.count),
+    usersByCountry,
+    countryFilter: countryFilter,
+    filteredActive: !!countryFilter,
+  };
+
   const safeStats = {
-    totalUsers: Number(totalUsers.count),
+    ...userStatsBlock,
     totalListings: Number(totalListings.count),
     activeListings: Number(activeListings.count),
     pendingListings: Number(pendingListings.count),
     pendingReports: Number(pendingReports.count),
     flaggedUsers: Number(flaggedUsers.count),
-    bannedUsers: Number(bannedUsers.count),
-    verifiedSellers: Number(verifiedSellers.count),
-    newRegistrations: Number(newRegistrations.count),
     // Scope metadata for the frontend to display
     scopeLevel: getScopeLevel(admin),
     scopeCountry: admin.adminScopeCountry ?? null,
@@ -461,7 +587,6 @@ router.get("/admin/stats", requireRole("moderator"), async (req, res): Promise<v
 
   const payload: Record<string, unknown> = {
     ...safeStats,
-    onlineUsers: getOnlineUserCount(),
     boostedListings: Number(boostedListings.count),
     featuredListings: Number(featuredListings.count),
     totalBoosts: Number(totalBoosts.count),

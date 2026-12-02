@@ -11,8 +11,26 @@ async function readJson(res: Response): Promise<any> {
   }
 }
 
+export type UserCountryRow = {
+  country: string;
+  count: number;
+  percent: number;
+};
+
 export type AdminStats = {
+  globalTotalRegisteredUsers: number;
   totalUsers: number;
+  onlineUsers?: number;
+  activeUsers?: number;
+  newRegistrations?: number;
+  newRegistrationsToday?: number;
+  newRegistrationsThisWeek?: number;
+  newRegistrationsThisMonth?: number;
+  registeredBuyers?: number;
+  registeredSellers?: number;
+  verifiedUsers?: number;
+  verifiedSellers?: number;
+  suspendedAccounts?: number;
   totalListings: number;
   activeListings: number;
   pendingReports: number;
@@ -23,8 +41,11 @@ export type AdminStats = {
   activeSubscriptions?: number;
   visitsToday?: number;
   visitsMonth?: number;
+  usersByCountry?: UserCountryRow[];
   scopeLevel?: string;
   scopeCountry?: string | null;
+  countryFilter?: string | null;
+  filteredActive?: boolean;
 };
 
 export type AdminReport = {
@@ -57,18 +78,33 @@ export type ModerationItem = {
   hasVideo?: boolean;
 };
 
-export async function fetchAdminStats(opts: AuthOpts): Promise<AdminStats> {
-  const res = await fetch(`${getApiBase()}/admin/stats`, {
-    headers: {
-      Accept: "application/json",
-      Authorization: `Bearer ${opts.token}`,
-    },
-    signal: opts.signal,
-  });
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(data.error || `Admin stats failed (${res.status})`);
+function mapStats(data: any): AdminStats {
   return {
+    globalTotalRegisteredUsers: Number(
+      data.globalTotalRegisteredUsers ?? data.totalUsers ?? 0,
+    ),
     totalUsers: Number(data.totalUsers ?? 0),
+    onlineUsers: data.onlineUsers != null ? Number(data.onlineUsers) : undefined,
+    activeUsers: data.activeUsers != null ? Number(data.activeUsers) : undefined,
+    newRegistrations: data.newRegistrations != null ? Number(data.newRegistrations) : undefined,
+    newRegistrationsToday:
+      data.newRegistrationsToday != null ? Number(data.newRegistrationsToday) : undefined,
+    newRegistrationsThisWeek:
+      data.newRegistrationsThisWeek != null ? Number(data.newRegistrationsThisWeek) : undefined,
+    newRegistrationsThisMonth:
+      data.newRegistrationsThisMonth != null ? Number(data.newRegistrationsThisMonth) : undefined,
+    registeredBuyers:
+      data.registeredBuyers != null ? Number(data.registeredBuyers) : undefined,
+    registeredSellers:
+      data.registeredSellers != null ? Number(data.registeredSellers) : undefined,
+    verifiedUsers: data.verifiedUsers != null
+      ? Number(data.verifiedUsers)
+      : data.verifiedSellers != null
+        ? Number(data.verifiedSellers)
+        : undefined,
+    verifiedSellers: data.verifiedSellers != null ? Number(data.verifiedSellers) : undefined,
+    suspendedAccounts:
+      data.suspendedAccounts != null ? Number(data.suspendedAccounts) : undefined,
     totalListings: Number(data.totalListings ?? 0),
     activeListings: Number(data.activeListings ?? 0),
     pendingReports: Number(data.pendingReports ?? 0),
@@ -80,9 +116,45 @@ export async function fetchAdminStats(opts: AuthOpts): Promise<AdminStats> {
       data.activeSubscriptions != null ? Number(data.activeSubscriptions) : undefined,
     visitsToday: data.visitsToday != null ? Number(data.visitsToday) : undefined,
     visitsMonth: data.visitsMonth != null ? Number(data.visitsMonth) : undefined,
+    usersByCountry: Array.isArray(data.usersByCountry)
+      ? data.usersByCountry.map((r: any) => ({
+          country: String(r.country ?? "Unknown"),
+          count: Number(r.count ?? 0),
+          percent: Number(r.percent ?? 0),
+        }))
+      : undefined,
     scopeLevel: data.scopeLevel,
     scopeCountry: data.scopeCountry ?? null,
+    countryFilter: data.countryFilter ?? null,
+    filteredActive: !!data.filteredActive,
   };
+}
+
+export async function fetchAdminStats(opts: AuthOpts): Promise<AdminStats> {
+  const res = await fetch(`${getApiBase()}/admin/stats`, {
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${opts.token}`,
+    },
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `Admin stats failed (${res.status})`);
+  return mapStats(data);
+}
+
+/** Lightweight online presence — poll every 30s without full stats reload. */
+export async function fetchAdminOnlineCount(opts: AuthOpts): Promise<number> {
+  const res = await fetch(`${getApiBase()}/admin/stats/online`, {
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${opts.token}`,
+    },
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `Online stats failed (${res.status})`);
+  return Number(data.onlineUsers ?? 0);
 }
 
 export async function fetchAdminReports(opts: AuthOpts): Promise<AdminReport[]> {
@@ -198,9 +270,9 @@ export function canAccessAdminHub(user: {
   isAdmin?: boolean;
   isSuperAdmin?: boolean;
   role?: string;
-} | null): boolean {
+} | null | undefined): boolean {
   if (!user) return false;
-  if (user.isAdmin || user.isSuperAdmin) return true;
-  const role = (user.role || "").toLowerCase();
-  return role === "admin" || role === "superadmin" || role === "moderator";
+  if (user.isSuperAdmin || user.isAdmin) return true;
+  const role = String(user.role || "").toLowerCase();
+  return role === "admin" || role === "superadmin" || role === "moderator" || role === "support";
 }

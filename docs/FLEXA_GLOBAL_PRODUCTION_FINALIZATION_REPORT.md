@@ -3,7 +3,7 @@
 **Branch:** `fix/flexa-global-production-finalization`  
 **BASE_SHA:** `aed2a6e5aff036775c484cac55afdda2b645ad0d`  
 **CODE_SHA (patch target):** `46716af5d425b99de2e5203b61cdc1fbb4dc1299`  
-**FINAL_SHA:** *(stamped in follow-up docs commit)*  
+**FINAL_SHA:** `11704acbce64b2bfe1990892a47423a668d415e1`  
 **Date:** 2026-12-01 (America/New_York)  
 **Infrastructure:** DigitalOcean App Platform + PostgreSQL `flexa-market-db` + Wasabi + Stripe + server Gemini/Anthropic — **no Neon/Firebase/Supabase**
 

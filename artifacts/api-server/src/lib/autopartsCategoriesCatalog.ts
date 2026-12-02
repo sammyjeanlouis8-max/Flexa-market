@@ -1,6 +1,7 @@
 /**
  * Canonical Flexa Auto Parts category taxonomy.
  * Seeded into autoparts_categories only — never invents stores or products.
+ * Category photos are bundled under /autoparts/categories/{slug}.jpg (marketplace public).
  */
 
 export type AutopartsCategoryDef = {
@@ -10,16 +11,23 @@ export type AutopartsCategoryDef = {
   nameHt: string;
   nameEs: string;
   sortOrder: number;
+  /** Local bundled asset path (served by marketplace / DigitalOcean static). */
+  imageUrl: string;
 };
+
+export function autopartsCategoryImagePath(slug: string): string {
+  return `/autoparts/categories/${slug}.jpg`;
+}
 
 export const AUTOPARTS_CATEGORIES: AutopartsCategoryDef[] = [
   {
     slug: "braking",
-    nameEn: "Braking",
-    nameFr: "Freinage",
-    nameHt: "Frenaj",
+    nameEn: "Brakes",
+    nameFr: "Freins",
+    nameHt: "Fren",
     nameEs: "Frenos",
     sortOrder: 1,
+    imageUrl: autopartsCategoryImagePath("braking"),
   },
   {
     slug: "suspension",
@@ -28,6 +36,7 @@ export const AUTOPARTS_CATEGORIES: AutopartsCategoryDef[] = [
     nameHt: "Sispansyon",
     nameEs: "Suspensión",
     sortOrder: 2,
+    imageUrl: autopartsCategoryImagePath("suspension"),
   },
   {
     slug: "batteries",
@@ -36,6 +45,7 @@ export const AUTOPARTS_CATEGORIES: AutopartsCategoryDef[] = [
     nameHt: "Batri",
     nameEs: "Baterías",
     sortOrder: 3,
+    imageUrl: autopartsCategoryImagePath("batteries"),
   },
   {
     slug: "lubricants",
@@ -44,6 +54,7 @@ export const AUTOPARTS_CATEGORIES: AutopartsCategoryDef[] = [
     nameHt: "Lubrifyan",
     nameEs: "Lubricantes",
     sortOrder: 4,
+    imageUrl: autopartsCategoryImagePath("lubricants"),
   },
   {
     slug: "lighting",
@@ -52,22 +63,25 @@ export const AUTOPARTS_CATEGORIES: AutopartsCategoryDef[] = [
     nameHt: "Limyè",
     nameEs: "Iluminación",
     sortOrder: 5,
+    imageUrl: autopartsCategoryImagePath("lighting"),
   },
   {
     slug: "tires",
-    nameEn: "Tires",
-    nameFr: "Pneus",
-    nameHt: "Kawotchou",
-    nameEs: "Llantas",
+    nameEn: "Tires & Wheels",
+    nameFr: "Pneus & Jantes",
+    nameHt: "Kawotchou & Jant",
+    nameEs: "Llantas y Rines",
     sortOrder: 6,
+    imageUrl: autopartsCategoryImagePath("tires"),
   },
   {
     slug: "engine",
-    nameEn: "Engine",
-    nameFr: "Moteur",
-    nameHt: "Motè",
-    nameEs: "Motor",
+    nameEn: "Engine Parts",
+    nameFr: "Pièces moteur",
+    nameHt: "Pyès motè",
+    nameEs: "Piezas de motor",
     sortOrder: 7,
+    imageUrl: autopartsCategoryImagePath("engine"),
   },
   {
     slug: "filters",
@@ -76,6 +90,7 @@ export const AUTOPARTS_CATEGORIES: AutopartsCategoryDef[] = [
     nameHt: "Filtè",
     nameEs: "Filtros",
     sortOrder: 8,
+    imageUrl: autopartsCategoryImagePath("filters"),
   },
   {
     slug: "electrical",
@@ -84,14 +99,16 @@ export const AUTOPARTS_CATEGORIES: AutopartsCategoryDef[] = [
     nameHt: "Elektrik",
     nameEs: "Eléctrico",
     sortOrder: 9,
+    imageUrl: autopartsCategoryImagePath("electrical"),
   },
   {
     slug: "body",
-    nameEn: "Body",
+    nameEn: "Body Parts",
     nameFr: "Carrosserie",
     nameHt: "Karosri",
     nameEs: "Carrocería",
     sortOrder: 10,
+    imageUrl: autopartsCategoryImagePath("body"),
   },
   {
     slug: "interior",
@@ -100,6 +117,7 @@ export const AUTOPARTS_CATEGORIES: AutopartsCategoryDef[] = [
     nameHt: "Entèryè",
     nameEs: "Interior",
     sortOrder: 11,
+    imageUrl: autopartsCategoryImagePath("interior"),
   },
   {
     slug: "tools",
@@ -108,6 +126,7 @@ export const AUTOPARTS_CATEGORIES: AutopartsCategoryDef[] = [
     nameHt: "Zouti",
     nameEs: "Herramientas",
     sortOrder: 12,
+    imageUrl: autopartsCategoryImagePath("tools"),
   },
   {
     slug: "accessories",
@@ -116,14 +135,16 @@ export const AUTOPARTS_CATEGORIES: AutopartsCategoryDef[] = [
     nameHt: "Akseswa",
     nameEs: "Accesorios",
     sortOrder: 13,
+    imageUrl: autopartsCategoryImagePath("accessories"),
   },
   {
     slug: "cooling",
-    nameEn: "Cooling",
+    nameEn: "Cooling System",
     nameFr: "Refroidissement",
     nameHt: "Refwadisman",
     nameEs: "Enfriamiento",
     sortOrder: 14,
+    imageUrl: autopartsCategoryImagePath("cooling"),
   },
   {
     slug: "transmission",
@@ -132,6 +153,7 @@ export const AUTOPARTS_CATEGORIES: AutopartsCategoryDef[] = [
     nameHt: "Transmisyon",
     nameEs: "Transmisión",
     sortOrder: 15,
+    imageUrl: autopartsCategoryImagePath("transmission"),
   },
   {
     slug: "exhaust",
@@ -140,6 +162,7 @@ export const AUTOPARTS_CATEGORIES: AutopartsCategoryDef[] = [
     nameHt: "Echapman",
     nameEs: "Escape",
     sortOrder: 16,
+    imageUrl: autopartsCategoryImagePath("exhaust"),
   },
   {
     slug: "steering",
@@ -148,14 +171,16 @@ export const AUTOPARTS_CATEGORIES: AutopartsCategoryDef[] = [
     nameHt: "Direksyon",
     nameEs: "Dirección",
     sortOrder: 17,
+    imageUrl: autopartsCategoryImagePath("steering"),
   },
   {
     slug: "fuel",
-    nameEn: "Fuel",
+    nameEn: "Fuel System",
     nameFr: "Carburant",
-    nameHt: "Gazolin",
+    nameHt: "Sistèm gazolin",
     nameEs: "Combustible",
     sortOrder: 18,
+    imageUrl: autopartsCategoryImagePath("fuel"),
   },
   {
     slug: "wipers",
@@ -164,6 +189,7 @@ export const AUTOPARTS_CATEGORIES: AutopartsCategoryDef[] = [
     nameHt: "Esuyaj",
     nameEs: "Limpiaparabrisas",
     sortOrder: 19,
+    imageUrl: autopartsCategoryImagePath("wipers"),
   },
   {
     slug: "other",
@@ -172,5 +198,6 @@ export const AUTOPARTS_CATEGORIES: AutopartsCategoryDef[] = [
     nameHt: "Lòt",
     nameEs: "Otro",
     sortOrder: 20,
+    imageUrl: autopartsCategoryImagePath("other"),
   },
 ];

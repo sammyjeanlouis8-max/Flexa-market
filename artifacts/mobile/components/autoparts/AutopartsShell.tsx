@@ -7,11 +7,11 @@ import { useLanguage } from "@/context/LanguageContext";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 
 const TABS = [
-  { key: "stores", labelKey: "autoparts_tabStores", href: "/autoparts", icon: "home" as const },
-  { key: "products", labelKey: "autoparts_tabProducts", href: "/autoparts/categories", icon: "grid" as const },
-  { key: "request", labelKey: "autoparts_tabRequest", href: "/autoparts/request", icon: "clipboard" as const },
-  { key: "orders", labelKey: "autoparts_tabOrders", href: "/orders", icon: "shopping-bag" as const },
-  { key: "garage", labelKey: "autoparts_tabFavorites", href: "/autoparts/garage", icon: "heart" as const },
+  { key: "home", labelKey: "autoparts_tabHome", fallback: "Home", href: "/autoparts", icon: "home" as const },
+  { key: "stores", labelKey: "autoparts_tabStores", fallback: "Stores", href: "/autoparts/stores", icon: "shopping-bag" as const },
+  { key: "products", labelKey: "autoparts_tabProducts", fallback: "Products", href: "/autoparts/categories", icon: "grid" as const },
+  { key: "request", labelKey: "autoparts_tabRequest", fallback: "Request a Part", href: "/autoparts/request", icon: "clipboard" as const },
+  { key: "orders", labelKey: "autoparts_tabOrders", fallback: "My Orders", href: "/orders", icon: "package" as const },
 ];
 
 export function AutopartsShell({
@@ -64,19 +64,26 @@ export function AutopartsShell({
           )}
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.brand} numberOfLines={1}>
-              {t("autoparts_hubTitle") || "Autoparts"}
+              {t("autoparts_hubTitle") || "Flexa Auto Parts"}
             </Text>
             <Text style={styles.brandLine} numberOfLines={1}>
-              {t("autoparts_brandLine") || "Pièces · Accessoires · Experts"}
+              {t("autoparts_brandLine") || "Auto Parts • Accessories • Experts"}
             </Text>
           </View>
+          <Pressable
+            onPress={() => router.push("/saved" as any)}
+            style={styles.iconBtn}
+            accessibilityRole="button"
+            accessibilityLabel={t("autoparts_tabFavorites") || "Favorites"}
+          >
+            <Feather name="heart" size={16} color={T.white} />
+          </Pressable>
           <Pressable
             onPress={() => router.replace("/")}
             style={styles.exitPill}
             accessibilityRole="button"
           >
-            <Feather name="home" size={12} color={T.green} />
-            <Text style={styles.exitText}>Flexa Market</Text>
+            <Text style={styles.exitText}>{t("autoparts_toFlexaMarket") || "Flexa Market"}</Text>
           </Pressable>
         </View>
 
@@ -102,7 +109,7 @@ export function AutopartsShell({
               >
                 <Feather name={tab.icon} size={13} color={active ? T.green : "rgba(255,255,255,0.85)"} />
                 <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>
-                  {t(tab.labelKey) || tab.key}
+                  {t(tab.labelKey) || tab.fallback}
                 </Text>
               </Pressable>
             );
@@ -123,7 +130,7 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   headerCompact: { paddingTop: 8 },
-  brandRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   backBtn: {
     width: 34,
     height: 34,
@@ -140,12 +147,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  brand: { color: T.white, fontSize: 18, fontWeight: "800" },
-  brandLine: { color: "rgba(255,255,255,0.72)", fontSize: 11, marginTop: 1 },
-  exitPill: {
-    flexDirection: "row",
+  brand: { color: T.white, fontSize: 17, fontWeight: "800" },
+  brandLine: { color: "rgba(255,255,255,0.72)", fontSize: 10, marginTop: 1 },
+  iconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "rgba(255,255,255,0.12)",
     alignItems: "center",
-    gap: 4,
+    justifyContent: "center",
+  },
+  exitPill: {
     backgroundColor: T.white,
     borderRadius: 999,
     paddingHorizontal: 10,
@@ -162,7 +174,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 7,
-    borderRadius: 10,
+    borderRadius: 999,
     marginRight: 6,
   },
   tabActive: { backgroundColor: T.white },

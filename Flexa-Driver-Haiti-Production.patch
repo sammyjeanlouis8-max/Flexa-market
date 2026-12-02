@@ -1892,14 +1892,16 @@ index 0000000000000000000000000000000000000000..3a3b1fd02a2f12af3b19e544ab7a8e61
 +Completion is **only** via `POST /verify-code` (or admin force-complete / seller-verify-code).
 diff --git a/docs/FLEXA_DRIVER_HAITI_PRODUCTION_REPORT.md b/docs/FLEXA_DRIVER_HAITI_PRODUCTION_REPORT.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..59d744400f988a3300cfad0b863ab44903fc6190
+index 0000000000000000000000000000000000000000..d7ac83960a587fb063948080bb590c8f1357b210
 --- /dev/null
 +++ b/docs/FLEXA_DRIVER_HAITI_PRODUCTION_REPORT.md
-@@ -0,0 +1,86 @@
+@@ -0,0 +1,88 @@
 +# Flexa Driver Haiti — Production Finalization Report
 +
 +**Branch:** `fix/flexa-driver-haiti-production`  
 +**BASE_SHA:** `aed2a6e5aff036775c484cac55afdda2b645ad0d`  
++**FINAL_SHA:** `e52e390445a7ada4478c6d33a65ee48d4b2316cc`  
++**PR:** https://github.com/sammyjeanlouis8-max/Flexa-market/pull/352  
 +**Date (America/New_York):** 2026-12-01
 +
 +## Summary

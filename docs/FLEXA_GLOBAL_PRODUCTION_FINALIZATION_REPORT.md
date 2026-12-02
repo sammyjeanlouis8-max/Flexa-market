@@ -2,7 +2,8 @@
 
 **Branch:** `fix/flexa-global-production-finalization`  
 **BASE_SHA:** `aed2a6e5aff036775c484cac55afdda2b645ad0d`  
-**FINAL_SHA:** `87b54b0f34dbdad93aed4959fa80168936b0e59b`  
+**CODE_SHA (patch target):** `87b54b0f34dbdad93aed4959fa80168936b0e59b`  
+**FINAL_SHA:** *(set to tip after docs commit)*  
 **Date:** 2026-12-01 (America/New_York)  
 **Infrastructure:** DigitalOcean App Platform + PostgreSQL `flexa-market-db` + Wasabi + Stripe + server Gemini/Anthropic — **no Neon/Firebase/Supabase**
 
@@ -22,11 +23,11 @@ This branch implements concrete production corrections (not audit-only): Autopar
 
 | Step | Result |
 |------|--------|
-| `git diff --binary --full-index BASE_SHA FINAL_SHA > Flexa-Market-Global-Production.patch` | Generated |
+| `git diff --binary --full-index BASE_SHA CODE_SHA > Flexa-Market-Global-Production.patch` | Generated (implementation tree; docs/report committed after) |
 | Clean checkout of `BASE_SHA` | OK |
 | `git apply --check` | **PASS** |
 | `git apply` on clean checkout | **PASS** |
-| Resulting tree matches `FINAL_SHA` tree | **PASS** (`86a3b11be117183123ead4e246be15b708478995`) |
+| Resulting tree matches `CODE_SHA` tree | **PASS** (`86a3b11be117183123ead4e246be15b708478995`) |
 
 Artifact path: `artifacts/docs-screenshots/global-production/Flexa-Market-Global-Production.patch`
 

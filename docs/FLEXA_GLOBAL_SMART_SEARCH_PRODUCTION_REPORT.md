@@ -1,7 +1,9 @@
 # Flexa Market — Global Smart Search Production Report
 
 **Branch:** `fix/flexa-global-smart-search-production`  
-**BASE_SHA:** `aed2a6e5aff036775c484cac55afdda2b645ad0d`  
+**BASE_SHA:** `aed2a6e5aff036775c484cac55afdda2b645ad0d`
+**CODE_SHA:** `aef2ff0c369dd567d51e77ecf9c31960f62baa05`  
+**FINAL_SHA:** *(docs commit)*  
 **Date:** 2026-12-01 (America/New_York)  
 
 **Do not merge or deploy without explicit authorization.**

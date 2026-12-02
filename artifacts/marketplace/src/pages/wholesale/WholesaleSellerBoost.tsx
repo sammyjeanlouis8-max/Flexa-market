@@ -5,11 +5,10 @@ export default function WholesaleSellerBoost() {
     <WholesaleSimplePage
       titleKey="wholesale.boostTitle"
       subtitleKey="wholesale.boostSubtitle"
-      items={[
-        { title: "Boost Rice 50lb", meta: "7 days · Haiti feed", href: "/wholesale/featured", badge: "Boost" },
-        { title: "Boost Cement", meta: "3 days · Construction", href: "/wholesale/featured", badge: "Boost" },
-
-      ]}
+      requireAuth
+      items={[]}
+      emptyTitle="No active boosts"
+      emptyBody="Featured boost campaigns for your depot listings will appear here. Demo boost rows are not shown."
     />
   );
 }

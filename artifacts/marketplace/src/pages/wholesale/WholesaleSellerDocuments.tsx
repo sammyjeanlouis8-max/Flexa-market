@@ -5,11 +5,10 @@ export default function WholesaleSellerDocuments() {
     <WholesaleSimplePage
       titleKey="wholesale.documentsTitle"
       subtitleKey="wholesale.documentsSubtitle"
-      items={[
-        { title: "Invoice #1042", meta: "Rice deal · Karibe", href: "/wholesale/deals", badge: "PDF" },
-        { title: "Depot lease", meta: "Delmas proof", href: "/wholesale/verification", badge: "PDF" },
-
-      ]}
+      requireAuth
+      items={[]}
+      emptyTitle="No documents yet"
+      emptyBody="Verification and depot documents you upload will appear here. Fake invoices are not shown."
     />
   );
 }

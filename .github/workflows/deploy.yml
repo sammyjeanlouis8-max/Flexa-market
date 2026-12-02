@@ -1,3 +1,4 @@
+# fe-deploy: autoparts-store-registration-fix #353 20261202T044122Z
 name: Deploy to DigitalOcean
 # fe-deploy: undeployed-good-agent-work #257 20261119T213547Z
 # fe-deploy: undeployed-good-agent-work #256,#255,#222,#213,#207,#204,#192,#167,#166,#144,#165
@@ -252,3 +253,6 @@ jobs:
 
 # Owner requested fe deploy: Video Profile experience (#219) (2026-11-10).
 # force_build_20261110T234331Z_video_profile_experience
+
+# Owner authorized deploy: tout denye chanjman yo — #346 production finalization + #350 Smart Search (2026-12-02).
+# force_build_20261202T0433Z_global_production_smart_search

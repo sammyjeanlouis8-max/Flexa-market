@@ -39,6 +39,15 @@ import {
   serveDriverDocument,
   documentBelongsToApplicant,
 } from "../lib/driverDocAccess";
+import {
+  evaluatePinGate,
+  freshPinSecurityFields,
+  freshReturnCodeSecurityFields,
+  genDeliveryCode,
+  generateTrackingNumber,
+  nextFailedPinState,
+  resolvePinMaxAttempts,
+} from "../lib/deliverySecurity";
 
 /** @deprecated Prefer haitiZonesApiPayload / HAITI_COMMUNES_BY_DEPARTMENT */
 export const HAITI_DEPARTMENT_CITIES = HAITI_COMMUNES_BY_DEPARTMENT;
@@ -70,11 +79,9 @@ function buildDriverZoneFilter(driver: {
   return undefined;
 }
 
-// ── Tracking number generator (FM-XXXXXXXXX) ──────────────────────────────────
-function generateTrackingNumber(): string {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O/I/1 to avoid confusion
-  const rand = Array.from({ length: 9 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
-  return `FM-${rand}`;
+/** @deprecated Use genDeliveryCode from deliverySecurity — kept as alias for call sites. */
+function genCode(): string {
+  return genDeliveryCode();
 }
 
 const router = Router();
@@ -248,10 +255,6 @@ function assertDriverAppInScope(admin: any, appCountry: string | null): string |
     return `Aksè refize: chofe sa a nan "${appCountry}" — pa nan zòn ou (${admin.adminScopeCountry})`;
   }
   return null;
-}
-
-function genCode(): string {
-  return Math.floor(100000 + Math.random() * 900000).toString();
 }
 
 // ── Driver Applications ────────────────────────────────────────────────────────
@@ -843,6 +846,7 @@ router.patch("/admin/delivery/applications/:id/reject", requireAdmin, async (req
 });
 
 // PATCH /api/admin/delivery/applications/:id/request-changes
+// Single canonical handler (duplicate mid-file registration removed).
 router.patch("/admin/delivery/applications/:id/request-changes", requireAdmin, async (req, res): Promise<void> => {
   const appId = parseInt(String(req.params.id), 10);
   const adminId = req.userId!;
@@ -857,10 +861,11 @@ router.patch("/admin/delivery/applications/:id/request-changes", requireAdmin, a
   await db.update(driverApplicationsTable).set({
     status: "needs_changes",
     adminNote: adminNote ?? null,
+    changesRequestedReason: changesRequestedReason ?? null,
     reviewedById: adminId,
     reviewedAt: new Date(),
     updatedAt: new Date(),
-  } as any).where(eq(driverApplicationsTable.id, appId));
+  }).where(eq(driverApplicationsTable.id, appId));
 
   await safeNotify({
       actorId: adminId,
@@ -1369,7 +1374,7 @@ router.get("/delivery/my", requireAuth, async (req, res): Promise<void> => {
       buyerRescheduleDeadline: deliveriesTable.buyerRescheduleDeadline,
       rescheduleCount: deliveriesTable.rescheduleCount,
       holdAmountUsd: deliveriesTable.holdAmountUsd,
-      returnCode: deliveriesTable.returnCode,
+      // Never select returnCode for driver list — seller provides it verbally.
       returnFeeUsd: deliveriesTable.returnFeeUsd,
       failedPickupAt: deliveriesTable.failedPickupAt,
       transactionId: deliveriesTable.transactionId,
@@ -1515,6 +1520,7 @@ router.post("/delivery/:id/accept", requireAuth, async (req, res): Promise<void>
   if (delivery.status !== "waiting") { res.status(409).json({ error: "Delivery already taken" }); return; }
 
   const code = genCode();
+  const pinSecurity = freshPinSecurityFields();
 
   const [updated] = await db
     .update(deliveriesTable)
@@ -1523,6 +1529,7 @@ router.post("/delivery/:id/accept", requireAuth, async (req, res): Promise<void>
       driverUserId: userId,
       status: "driver_assigned",
       verificationCode: code,
+      ...pinSecurity,
       acceptedAt: new Date(),
       updatedAt: new Date(),
     })
@@ -1673,6 +1680,7 @@ router.post("/delivery/:id/seller-accept", requireAuth, async (req, res): Promis
   if (delivery.status !== "waiting") { res.status(409).json({ error: "Delivery already taken" }); return; }
 
   const code = genCode();
+  const pinSecurity = freshPinSecurityFields();
 
   const [updated] = await db
     .update(deliveriesTable)
@@ -1680,6 +1688,7 @@ router.post("/delivery/:id/seller-accept", requireAuth, async (req, res): Promis
       driverUserId: userId, // seller acts as driver — used for auth on status/verify endpoints
       status: "seller_delivering",
       verificationCode: code,
+      ...pinSecurity,
       acceptedAt: new Date(),
       updatedAt: new Date(),
     })
@@ -1839,8 +1848,34 @@ router.post("/delivery/:id/seller-verify-code", requireAuth, async (req, res): P
     }); return;
   }
 
+  const pinGate = evaluatePinGate({
+    attemptCount: delivery.pinAttemptCount,
+    lockedUntil: delivery.pinLockedUntil,
+    expiresAt: delivery.verificationCodeExpiresAt,
+    codeVerifiedAt: delivery.codeVerifiedAt,
+  });
+  if (!pinGate.ok) {
+    res.status(pinGate.status).json({ error: pinGate.error, retryAfterMs: pinGate.retryAfterMs });
+    return;
+  }
+
   if (delivery.verificationCode !== String(code)) {
-    res.status(400).json({ error: "Invalid code" }); return;
+    const failed = nextFailedPinState(delivery.pinAttemptCount);
+    await db.update(deliveriesTable).set({
+      pinAttemptCount: failed.pinAttemptCount,
+      pinLockedUntil: failed.pinLockedUntil,
+      updatedAt: new Date(),
+    }).where(and(
+      eq(deliveriesTable.id, deliveryId),
+      eq(deliveriesTable.status, "seller_arrived"),
+      isNull(deliveriesTable.codeVerifiedAt),
+    ));
+    const remaining = Math.max(0, resolvePinMaxAttempts() - failed.pinAttemptCount);
+    res.status(400).json({
+      error: remaining > 0 ? "Invalid code" : "Too many failed attempts. Try again later.",
+      attemptsRemaining: remaining,
+    });
+    return;
   }
 
   const now = new Date();
@@ -1854,6 +1889,9 @@ router.post("/delivery/:id/seller-verify-code", requireAuth, async (req, res): P
     paymentHeldUntil: now,
     sellerPaymentReleased: true,
     sellerPaymentReleasedAt: now,
+    verificationCode: null,
+    pinAttemptCount: 0,
+    pinLockedUntil: null,
     updatedAt: now,
   }).where(and(
     eq(deliveriesTable.id, deliveryId),
@@ -2106,15 +2144,40 @@ router.post("/delivery/:id/verify-code", requireAuth, async (req, res): Promise<
     return;
   }
 
+  const pinGate = evaluatePinGate({
+    attemptCount: delivery.pinAttemptCount,
+    lockedUntil: delivery.pinLockedUntil,
+    expiresAt: delivery.verificationCodeExpiresAt,
+    codeVerifiedAt: delivery.codeVerifiedAt,
+  });
+  if (!pinGate.ok) {
+    res.status(pinGate.status).json({ error: pinGate.error, retryAfterMs: pinGate.retryAfterMs });
+    return;
+  }
+
   if (delivery.verificationCode !== String(code)) {
-    res.status(400).json({ error: "Invalid code" });
+    const failed = nextFailedPinState(delivery.pinAttemptCount);
+    await db.update(deliveriesTable).set({
+      pinAttemptCount: failed.pinAttemptCount,
+      pinLockedUntil: failed.pinLockedUntil,
+      updatedAt: new Date(),
+    }).where(and(
+      eq(deliveriesTable.id, deliveryId),
+      eq(deliveriesTable.status, "arrived"),
+      isNull(deliveriesTable.codeVerifiedAt),
+    ));
+    const remaining = Math.max(0, resolvePinMaxAttempts() - failed.pinAttemptCount);
+    res.status(400).json({
+      error: remaining > 0 ? "Invalid code" : "Too many failed attempts. Try again later.",
+      attemptsRemaining: remaining,
+    });
     return;
   }
 
   const now = new Date();
 
-  // Mark delivery complete — no hold, payment is immediate
-  await db
+  // Atomic PIN consumption — conditional update prevents double settlement races.
+  const [marked] = await db
     .update(deliveriesTable)
     .set({
       codeVerifiedAt: now,
@@ -2123,9 +2186,30 @@ router.post("/delivery/:id/verify-code", requireAuth, async (req, res): Promise<
       paymentHeldUntil: now,
       sellerPaymentReleased: true,
       sellerPaymentReleasedAt: now,
+      verificationCode: null,
+      pinAttemptCount: 0,
+      pinLockedUntil: null,
       updatedAt: now,
     })
-    .where(eq(deliveriesTable.id, deliveryId));
+    .where(and(
+      eq(deliveriesTable.id, deliveryId),
+      eq(deliveriesTable.driverUserId, userId),
+      eq(deliveriesTable.status, "arrived"),
+      eq(deliveriesTable.verificationCode, String(code)),
+      isNull(deliveriesTable.codeVerifiedAt),
+      eq(deliveriesTable.sellerPaymentReleased, false),
+    ))
+    .returning({
+      id: deliveriesTable.id,
+      trackingNumber: deliveriesTable.trackingNumber,
+      deliveryCity: deliveriesTable.deliveryCity,
+    });
+
+  if (!marked) {
+    res.status(409).json({ error: "Delivery already confirmed", alreadyProcessed: true });
+    return;
+  }
+  const updated = marked;
 
   // ── 1. Release escrow to seller immediately ────────────────────────────────
   if (delivery.transactionId) {
@@ -2443,21 +2527,24 @@ router.post("/delivery/:id/reschedule", requireAuth, async (req, res): Promise<v
     res.status(409).json({ error: "Ou deja itilize yon reskèd pou livrezon sa." }); return;
   }
 
-  const newCode = String(Math.floor(100000 + Math.random() * 900000));
+  // Rotate buyer PIN with crypto RNG. NEVER send the new PIN to the driver.
+  const newCode = genCode();
   const now = new Date();
+  const pinSecurity = freshPinSecurityFields(now);
 
   await db.update(deliveriesTable)
     .set({
       status: "driver_assigned",
       verificationCode: newCode,
+      ...pinSecurity,
       buyerAbsentAt: null,
       buyerRescheduleDeadline: null,
       rescheduleCount: rescheduleCount + 1,
       updatedAt: now,
-    } as any)
+    })
     .where(eq(deliveriesTable.id, deliveryId));
 
-  // Notify driver with new code
+  // Notify driver of reschedule ONLY — never include the buyer PIN.
   if (delivery.driverUserId) {
     await safeNotify({
       referenceId: deliveryId,
@@ -2465,7 +2552,7 @@ router.post("/delivery/:id/reschedule", requireAuth, async (req, res): Promise<v
       userId: delivery.driverUserId,
       type: "delivery_rescheduled",
       isRead: false,
-      message: `✅ Achtè a reskède! Retounen ba li kòmand lan. Nouvo kòd konfimasyon: ${newCode}`,
+      message: "✅ Achtè a reskède! Retounen ba li kòmand lan. Mande achtè a kòd sekrè li lè ou rive.",
     }, req.log);
 
     const [driver] = await db.select({ phone: usersTable.phone })
@@ -2473,12 +2560,19 @@ router.post("/delivery/:id/reschedule", requireAuth, async (req, res): Promise<v
     if (driver?.phone) {
       await sendSms(
         driver.phone,
-        `FLEXA MARKET — Achtè a reskède! Retounen ba li kòmand lan. Nouvo kòd: ${newCode}`,
+        "FLEXA MARKET — Achtè a reskède! Retounen ba li kòmand lan. Mande kòd sekrè achtè a lè ou rive.",
       ).catch(() => {});
     }
+
+    await pushBoth(
+      delivery.driverUserId,
+      "Flexa Market",
+      "Achtè a reskède livrezon an. Retounen ba li kòmand lan.",
+      { deliveryId, type: "delivery_rescheduled" },
+    );
   }
 
-  // Send buyer the new code too
+  // Buyer-only channels receive the rotated PIN.
   const [buyer] = await db.select({ phone: usersTable.phone })
     .from(usersTable).where(eq(usersTable.id, userId)).limit(1);
   if (buyer?.phone) {
@@ -2512,7 +2606,7 @@ router.post("/delivery/:id/reschedule", requireAuth, async (req, res): Promise<v
     }).catch(() => {});
   }
 
-  req.log.info({ deliveryId, buyerId: userId, newCode }, "Delivery rescheduled by buyer");
+  req.log.info({ deliveryId, buyerId: userId }, "Delivery rescheduled by buyer");
   res.json({ ok: true, message: "Reskèd konfime. Chofè a ap retounen ba ou." });
 });
 
@@ -2550,12 +2644,19 @@ router.post("/delivery/:id/driver-return", requireAuth, async (req, res): Promis
     return;
   }
 
-  // Generate a 6-digit return confirmation code for the seller
-  const sellerReturnCode = String(Math.floor(100000 + Math.random() * 900000));
+  // Generate a 6-digit return confirmation code for the seller (crypto-secure).
+  // Separate from the buyer delivery PIN.
+  const sellerReturnCode = genCode();
+  const returnSecurity = freshReturnCodeSecurityFields();
 
   // Change status to "returning" — money not processed yet
   await db.update(deliveriesTable)
-    .set({ status: "returning", returnCode: sellerReturnCode, updatedAt: now } as any)
+    .set({
+      status: "returning",
+      returnCode: sellerReturnCode,
+      ...returnSecurity,
+      updatedAt: now,
+    })
     .where(eq(deliveriesTable.id, deliveryId));
 
   // Notify seller: they need to give the driver this code when he arrives
@@ -2615,8 +2716,33 @@ router.post("/delivery/:id/confirm-buyer-return", requireAuth, async (req, res):
   if (delivery.status !== "returning") {
     res.status(400).json({ error: "Konfirmasyon retou sèlman posib si status = returning." }); return;
   }
+
+  const returnGate = evaluatePinGate({
+    attemptCount: delivery.returnCodeAttemptCount,
+    lockedUntil: delivery.returnCodeLockedUntil,
+    expiresAt: null,
+    codeVerifiedAt: delivery.returnConfirmedAt,
+  });
+  if (!returnGate.ok) {
+    res.status(returnGate.status).json({ error: returnGate.error, retryAfterMs: returnGate.retryAfterMs });
+    return;
+  }
+
   if (delivery.returnCode !== String(code)) {
-    res.status(400).json({ error: "Kòd retou pa kòrèk. Mande machann nan pou bay kòd la ankò." }); return;
+    const failed = nextFailedPinState(delivery.returnCodeAttemptCount);
+    await db.update(deliveriesTable).set({
+      returnCodeAttemptCount: failed.pinAttemptCount,
+      returnCodeLockedUntil: failed.pinLockedUntil,
+      updatedAt: new Date(),
+    }).where(eq(deliveriesTable.id, deliveryId));
+    const remaining = Math.max(0, resolvePinMaxAttempts() - failed.pinAttemptCount);
+    res.status(400).json({
+      error: remaining > 0
+        ? "Kòd retou pa kòrèk. Mande machann nan pou bay kòd la ankò."
+        : "Twòp tantativ echwe. Eseye ankò pita.",
+      attemptsRemaining: remaining,
+    });
+    return;
   }
 
   const now = new Date();
@@ -2625,10 +2751,29 @@ router.post("/delivery/:id/confirm-buyer-return", requireAuth, async (req, res):
   const driverTotal = Math.round(driverFeePerTrip * 2 * 100) / 100;
   const feeUsd = delivery.feeUsd ?? (driverFeePerTrip > 0 ? Math.round(driverFeePerTrip / 0.80 * 100) / 100 : 0);
 
-  // Mark delivery returned + record confirmation time
-  await db.update(deliveriesTable)
-    .set({ status: "returned", returnConfirmedAt: now, updatedAt: now } as any)
-    .where(eq(deliveriesTable.id, deliveryId));
+  // Atomic return confirmation — prevent duplicate refunds / driver credits
+  const [markedBuyerReturn] = await db.update(deliveriesTable)
+    .set({
+      status: "returned",
+      returnConfirmedAt: now,
+      returnCode: null,
+      returnCodeAttemptCount: 0,
+      returnCodeLockedUntil: null,
+      updatedAt: now,
+    })
+    .where(and(
+      eq(deliveriesTable.id, deliveryId),
+      eq(deliveriesTable.status, "returning"),
+      eq(deliveriesTable.driverUserId, userId),
+      eq(deliveriesTable.returnCode, String(code)),
+      isNull(deliveriesTable.returnConfirmedAt),
+    ))
+    .returning({ id: deliveriesTable.id });
+
+  if (!markedBuyerReturn) {
+    res.status(409).json({ error: "Return already confirmed", alreadyProcessed: true });
+    return;
+  }
 
   // Restore listing to available
   if (delivery.listingId) {
@@ -2826,7 +2971,8 @@ router.post("/delivery/:id/report-failed", requireAuth, async (req, res): Promis
   }
 
   const now = new Date();
-  const returnCode = String(Math.floor(100000 + Math.random() * 900000));
+  const returnCode = genCode();
+  const returnSecurity = freshReturnCodeSecurityFields();
   const returnFeeUsd = delivery.feeUsd ?? 0;
   const holdAmt = delivery.holdAmountUsd ?? 10;
 
@@ -2837,6 +2983,7 @@ router.post("/delivery/:id/report-failed", requireAuth, async (req, res): Promis
       status: "failed_pickup",
       failedPickupAt: now,
       returnCode,
+      ...returnSecurity,
       returnFeeUsd,
       updatedAt: now,
     })
@@ -2905,7 +3052,7 @@ router.post("/delivery/:id/report-failed", requireAuth, async (req, res): Promis
     }, req.log);
   }
 
-  req.log.info({ deliveryId, driverUserId: userId, returnCode }, "Delivery failed pickup reported");
+  req.log.info({ deliveryId, driverUserId: userId }, "Delivery failed pickup reported");
   res.json({ success: true });
 });
 
@@ -2925,8 +3072,30 @@ router.post("/delivery/:id/confirm-return", requireAuth, async (req, res): Promi
     res.status(400).json({ error: "Delivery is not in failed_pickup status" });
     return;
   }
+
+  const returnGate = evaluatePinGate({
+    attemptCount: delivery.returnCodeAttemptCount,
+    lockedUntil: delivery.returnCodeLockedUntil,
+    expiresAt: null,
+    codeVerifiedAt: delivery.returnConfirmedAt,
+  });
+  if (!returnGate.ok) {
+    res.status(returnGate.status).json({ error: returnGate.error, retryAfterMs: returnGate.retryAfterMs });
+    return;
+  }
+
   if (delivery.returnCode !== String(code)) {
-    res.status(400).json({ error: "Invalid return code" });
+    const failed = nextFailedPinState(delivery.returnCodeAttemptCount);
+    await db.update(deliveriesTable).set({
+      returnCodeAttemptCount: failed.pinAttemptCount,
+      returnCodeLockedUntil: failed.pinLockedUntil,
+      updatedAt: new Date(),
+    }).where(eq(deliveriesTable.id, deliveryId));
+    const remaining = Math.max(0, resolvePinMaxAttempts() - failed.pinAttemptCount);
+    res.status(400).json({
+      error: remaining > 0 ? "Invalid return code" : "Too many failed attempts. Try again later.",
+      attemptsRemaining: remaining,
+    });
     return;
   }
 
@@ -2934,10 +3103,30 @@ router.post("/delivery/:id/confirm-return", requireAuth, async (req, res): Promi
   const returnFeeUsd = delivery.returnFeeUsd ?? delivery.feeUsd ?? 0;
   const driverReturnEarnings = Math.round(returnFeeUsd * DRIVER_COMMISSION_PCT * 100) / 100;
 
-  await db
+  // Atomic consumption — prevent duplicate return settlements
+  const [markedReturn] = await db
     .update(deliveriesTable)
-    .set({ status: "returned", returnConfirmedAt: now, updatedAt: now })
-    .where(eq(deliveriesTable.id, deliveryId));
+    .set({
+      status: "returned",
+      returnConfirmedAt: now,
+      returnCode: null,
+      returnCodeAttemptCount: 0,
+      returnCodeLockedUntil: null,
+      updatedAt: now,
+    })
+    .where(and(
+      eq(deliveriesTable.id, deliveryId),
+      eq(deliveriesTable.status, "failed_pickup"),
+      eq(deliveriesTable.driverUserId, userId),
+      eq(deliveriesTable.returnCode, String(code)),
+      isNull(deliveriesTable.returnConfirmedAt),
+    ))
+    .returning({ id: deliveriesTable.id });
+
+  if (!markedReturn) {
+    res.status(409).json({ error: "Return already confirmed", alreadyProcessed: true });
+    return;
+  }
 
   // Credit driver with 80% of return fee
   if (driverReturnEarnings > 0) {
@@ -3068,10 +3257,11 @@ router.get("/delivery/tracking/:id", requireAuth, async (req, res): Promise<void
     driverInfo = drv ?? null;
   }
 
-  // Only share verification code with buyer
+  // Buyer-only PIN; seller-only return code. Drivers never receive either via API.
   const responseDelivery = {
     ...delivery,
     verificationCode: userId === delivery.buyerId ? delivery.verificationCode : undefined,
+    returnCode: userId === delivery.sellerId ? delivery.returnCode : undefined,
   };
 
   res.json({ delivery: responseDelivery, driver: driverInfo });
@@ -3564,37 +3754,6 @@ router.get("/delivery/driver/stats", requireAuth, async (req, res): Promise<void
       exchangeRate: htgRate,
     },
   });
-});
-
-// PATCH /api/admin/delivery/applications/:id/request-changes
-router.patch("/admin/delivery/applications/:id/request-changes", requireAdmin, async (req, res): Promise<void> => {
-  const appId = parseInt(String(req.params.id), 10);
-  const { adminNote, changesRequestedReason } = req.body;
-  const adminId = req.userId!;
-  const admin = req.user as any;
-
-  const [app] = await db.select().from(driverApplicationsTable).where(eq(driverApplicationsTable.id, appId)).limit(1);
-  if (!app) { res.status(404).json({ error: "Application not found" }); return; }
-  const scopeErr = assertDriverAppInScope(admin, app.country ?? null);
-  if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
-
-  await db.update(driverApplicationsTable).set({
-    status: "needs_changes",
-    adminNote: adminNote ?? null,
-    changesRequestedReason: changesRequestedReason ?? null,
-    reviewedById: adminId,
-    reviewedAt: new Date(),
-    updatedAt: new Date(),
-  } as any).where(eq(driverApplicationsTable.id, appId));
-
-  await safeNotify({
-      actorId: adminId,
-      userId: app.userId,
-    type: "driver_needs_changes",
-    isRead: false,
-    }, req.log);
-
-  res.json({ success: true });
 });
 
 // PATCH /api/admin/delivery/applications/:id/reactivate — re-approve suspended

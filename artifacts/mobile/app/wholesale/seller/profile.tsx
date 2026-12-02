@@ -13,12 +13,9 @@ export default function WholesaleSellerProfileScreen() {
     <WholesaleSimplePage
       title={t("wholesale_profileTitle")}
       subtitle={t("wholesale_profileSubtitle")}
-      items={[
-        { title: "Company", meta: "Caribbean Bulk Co", href: "/wholesale/stores/1", badge: "Public" },
-        { title: "Countries", meta: "Haiti", href: "/wholesale/country/Haiti", badge: "Public" },
-        { title: "Depot city", meta: "Delmas", href: "/wholesale/seller/warehouse", badge: "Public" },
-        { title: "Response time", meta: "Usually within 2 hours", badge: "Preview" },
-      ]}
+      items={[]}
+      empty="Seller profile incomplete"
+      emptyBody="Public company details come from your seller settings — sample company names are not shown."
       actions={
         <View style={styles.wrap}>
           <Text style={styles.note}>

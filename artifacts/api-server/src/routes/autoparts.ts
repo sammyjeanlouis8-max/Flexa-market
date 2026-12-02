@@ -60,6 +60,12 @@ import {
 } from "../lib/autopartsChatCard";
 import { emitConvUpdate, emitNewMessage } from "../lib/socketServer";
 import { publicDisplayName } from "../lib/publicDisplayName";
+import {
+  fetchVehicleMakes,
+  fetchVehicleModels,
+  fetchVehicleTrims,
+  getVehicleYears,
+} from "../lib/nhtsaVpic";
 
 const router = Router();
 
@@ -180,6 +186,104 @@ router.get("/autoparts/categories", requireAutopartsAccess, async (_req, res): P
     .where(eq(autopartsCategoriesTable.isActive, true))
     .orderBy(asc(autopartsCategoriesTable.sortOrder), asc(autopartsCategoriesTable.id));
   res.json({ categories: rows });
+});
+
+/* ─── Vehicle make / model / year / trim (NHTSA vPIC proxy) ───────────────── */
+/* Proxies public NHTSA data with in-memory TTL cache. Never invents OEM/fitment. */
+
+router.get("/autoparts/vehicles/makes", requireAutopartsAccess, async (_req, res): Promise<void> => {
+  try {
+    const makes = await fetchVehicleMakes();
+    res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
+    res.json({
+      makes,
+      source: "nhtsa_vpic",
+      note: "Make list from NHTSA vPIC. Does not include OEM part numbers or fitment.",
+    });
+  } catch (err) {
+    console.warn("autoparts vehicles/makes failed", err);
+    res.status(502).json({
+      error: "Vehicle makes unavailable",
+      makes: [],
+      note: "Enter make manually. OEM part numbers are never invented.",
+    });
+  }
+});
+
+router.get("/autoparts/vehicles/models", requireAutopartsAccess, async (req, res): Promise<void> => {
+  const make = String(req.query.make ?? "").trim().slice(0, 80);
+  if (!make) {
+    res.status(400).json({ error: "make is required", models: [] });
+    return;
+  }
+  try {
+    const models = await fetchVehicleModels(make);
+    res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
+    res.json({
+      make,
+      models,
+      source: "nhtsa_vpic",
+      note: "Model list from NHTSA vPIC. Does not include OEM part numbers or fitment.",
+    });
+  } catch (err) {
+    console.warn("autoparts vehicles/models failed", err);
+    res.status(502).json({
+      error: "Vehicle models unavailable",
+      make,
+      models: [],
+      note: "Enter model manually. OEM part numbers are never invented.",
+    });
+  }
+});
+
+router.get("/autoparts/vehicles/years", requireAutopartsAccess, async (_req, res): Promise<void> => {
+  const years = getVehicleYears();
+  res.setHeader("Cache-Control", "public, max-age=3600, stale-while-revalidate=86400");
+  res.json({
+    years,
+    source: "flexa_year_range",
+    note: "Reasonable model-year list for garage pickers. Not OEM or fitment data.",
+  });
+});
+
+router.get("/autoparts/vehicles/trims", requireAutopartsAccess, async (req, res): Promise<void> => {
+  const make = String(req.query.make ?? "").trim().slice(0, 80);
+  const model = String(req.query.model ?? "").trim().slice(0, 80);
+  const year = Number(req.query.year);
+  if (!make || !model || !Number.isFinite(year)) {
+    res.status(400).json({
+      error: "make, model, and year are required",
+      trims: [],
+      note: "Trim is free-text when NHTSA options are unavailable.",
+    });
+    return;
+  }
+  try {
+    const result = await fetchVehicleTrims({ make, model, year });
+    res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
+    res.json({
+      make,
+      model,
+      year,
+      trims: result.trims,
+      source: result.source,
+      note:
+        result.note ||
+        "Trim suggestions from NHTSA when available; otherwise enter trim as free-text. No OEM part numbers.",
+      freeText: result.trims.length === 0,
+    });
+  } catch (err) {
+    console.warn("autoparts vehicles/trims failed", err);
+    res.json({
+      make,
+      model,
+      year,
+      trims: [],
+      source: "none",
+      freeText: true,
+      note: "Trim is free-text — NHTSA trim lookup failed. OEM part numbers are never invented.",
+    });
+  }
 });
 
 /* ─── Public stores ──────────────────────────────────────────────────────── */
@@ -815,6 +919,10 @@ router.get("/autoparts/products/search", requireAutopartsAccess, async (req, res
   const vehicleYearRaw = Number(req.query.vehicleYear ?? req.query.year ?? NaN);
   const vehicleYear = Number.isFinite(vehicleYearRaw) ? Math.floor(vehicleYearRaw) : null;
   const storeId = Number(req.query.storeId ?? NaN);
+  const categoryIdRaw = Number(req.query.categoryId ?? req.query.category ?? NaN);
+  const categoryId = Number.isFinite(categoryIdRaw) && categoryIdRaw > 0
+    ? Math.floor(categoryIdRaw)
+    : null;
   const country = trustedAutopartsCountry(req);
   const limit = Math.min(40, Math.max(1, Number(req.query.limit) || 20));
 
@@ -830,6 +938,9 @@ router.get("/autoparts/products/search", requireAutopartsAccess, async (req, res
   }
   if (brand) {
     catalogConds.push(ilike(autopartsCatalogProductsTable.brand, `%${brand}%`));
+  }
+  if (categoryId != null) {
+    catalogConds.push(eq(autopartsCatalogProductsTable.categoryId, categoryId));
   }
 
   let catalogHits: (typeof autopartsCatalogProductsTable.$inferSelect)[] = [];
@@ -915,6 +1026,9 @@ router.get("/autoparts/products/search", requireAutopartsAccess, async (req, res
   if (Number.isFinite(storeId) && storeId > 0) {
     listingConds.push(eq(autopartsListingsTable.storeId, storeId));
   }
+  if (categoryId != null) {
+    listingConds.push(eq(autopartsListingsTable.categoryId, categoryId));
+  }
   if (fitmentCatalogIds.length) {
     listingConds.push(
       sql`${autopartsListingsTable.catalogProductId} IN (${sql.join(
@@ -925,7 +1039,15 @@ router.get("/autoparts/products/search", requireAutopartsAccess, async (req, res
   }
 
   const hasQuery =
-    !!(q || oem || barcode || brand || fitmentCatalogIds.length || (Number.isFinite(storeId) && storeId > 0));
+    !!(
+      q
+      || oem
+      || barcode
+      || brand
+      || categoryId != null
+      || fitmentCatalogIds.length
+      || (Number.isFinite(storeId) && storeId > 0)
+    );
 
   const listings = hasQuery
     ? await db

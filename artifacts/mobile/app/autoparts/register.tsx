@@ -15,6 +15,7 @@ import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { NativePhotoField } from "@/components/media/NativePhotoField";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import {
   fetchMyAutopartsStores,
   registerAutopartsStore,
@@ -90,12 +91,14 @@ function emptyForm(country = "Haiti"): FormState {
 export default function AutopartsRegisterScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
+  const { country } = useMarketplace();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draftNote, setDraftNote] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
-  const [form, setForm] = useState<FormState>(() => emptyForm(user?.country || "Haiti"));
+  const initialCountry = (user?.country || country || "Haiti").trim() || "Haiti";
+  const [form, setForm] = useState<FormState>(() => emptyForm(initialCountry));
 
   useEffect(() => {
     void (async () => {

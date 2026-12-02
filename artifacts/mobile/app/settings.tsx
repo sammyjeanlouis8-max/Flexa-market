@@ -69,6 +69,17 @@ export default function SettingsScreen() {
         <Feather name="chevron-right" size={18} color="#94A3B8" />
       </Pressable>
 
+      <Pressable
+        style={[styles.row, { marginTop: 10 }]}
+        onPress={() => router.push("/delete-account")}
+      >
+        <View>
+          <Text style={[styles.label, { color: "#DC2626" }]}>Delete my account</Text>
+          <Text style={styles.value}>Permanent deactivation</Text>
+        </View>
+        <Feather name="chevron-right" size={18} color="#F87171" />
+      </Pressable>
+
       <Text style={styles.hint}>
         Guests browse listings for the selected country. Signed-in shoppers use
         their account country from the DigitalOcean backend.

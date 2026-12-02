@@ -5,10 +5,10 @@ export default function WholesaleBlocked() {
     <WholesaleSimplePage
       titleKey="wholesale.blockedTitle"
       subtitleKey="wholesale.blockedSubtitle"
-      items={[
-        { title: "Spam Bulk LLC", meta: "Blocked 3d ago", href: "/wholesale/inquiries", badge: "Blocked" },
-
-      ]}
+      requireAuth
+      items={[]}
+      emptyTitle="No blocked sellers"
+      emptyBody="Sellers you block from wholesale chat appear here. Demo block lists are not shown."
     />
   );
 }

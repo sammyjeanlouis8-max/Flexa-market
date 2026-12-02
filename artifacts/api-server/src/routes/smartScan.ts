@@ -27,10 +27,13 @@ import {
   checkSmartScanRateLimit,
   isAllowedFlexaQrPayload,
   listEnabledBarcodeProviders,
+  isWalletOrPaymentQrPayload,
   lookupExternalProviders,
   lookupInternal,
   normalizeBarcode,
   parseFlexaQrPayload,
+  validateBarcodeChecksum,
+  verifySignedFlexaQr,
 } from "../lib/smartScanProviders";
 import { resolveBuyerCountry, countriesMatch } from "../lib/wholesaleCountry";
 import { validateAiImageUpload, compressImageForAi } from "../lib/aiImageSecurity";
@@ -158,16 +161,19 @@ async function findPublishedListingsForCatalog(catalogProductId: number, country
   const conds = [
     eq(autopartsListingsTable.catalogProductId, catalogProductId),
     eq(autopartsListingsTable.status, "published"),
+    eq(autopartsStoresTable.status, "approved"),
   ];
   if (country) {
     conds.push(sql`lower(${autopartsListingsTable.country}) = lower(${country})`);
   }
-  return db
-    .select()
+  const rows = await db
+    .select({ listing: autopartsListingsTable })
     .from(autopartsListingsTable)
+    .innerJoin(autopartsStoresTable, eq(autopartsListingsTable.storeId, autopartsStoresTable.id))
     .where(and(...conds))
     .orderBy(desc(autopartsListingsTable.updatedAt))
     .limit(20);
+  return rows.map((r) => r.listing);
 }
 
 async function searchAutopartsByText(q: string, country?: string | null) {
@@ -176,6 +182,7 @@ async function searchAutopartsByText(q: string, country?: string | null) {
   const pat = `%${escapeIlike(needle)}%`;
   const conds = [
     eq(autopartsListingsTable.status, "published"),
+    eq(autopartsStoresTable.status, "approved"),
     or(
       ilike(autopartsListingsTable.title, pat),
       ilike(autopartsListingsTable.brand, pat),
@@ -186,12 +193,14 @@ async function searchAutopartsByText(q: string, country?: string | null) {
   if (country) {
     conds.push(sql`lower(${autopartsListingsTable.country}) = lower(${country})`);
   }
-  return db
-    .select()
+  const rows = await db
+    .select({ listing: autopartsListingsTable })
     .from(autopartsListingsTable)
+    .innerJoin(autopartsStoresTable, eq(autopartsListingsTable.storeId, autopartsStoresTable.id))
     .where(and(...conds))
     .orderBy(desc(autopartsListingsTable.updatedAt))
     .limit(20);
+  return rows.map((r) => r.listing);
 }
 
 /** Market listings search — reuses production catalog, never invents products. */
@@ -270,6 +279,17 @@ router.post("/smart-scan/barcode", optionalAuth, requireSmartScanAccess, async (
   const code = normalizeBarcode(String(req.body?.code || req.body?.barcode || ""));
   if (!code) {
     res.status(400).json({ error: "code is required" });
+    return;
+  }
+  const checksum = validateBarcodeChecksum(code);
+  if (!checksum.ok) {
+    res.status(400).json({
+      error: "Invalid barcode checksum",
+      code: "INVALID_BARCODE",
+      reason: checksum.reason,
+      listings: [],
+      matches: [],
+    });
     return;
   }
 
@@ -370,6 +390,17 @@ router.post("/smart-scan/qr", optionalAuth, requireSmartScanAccess, async (req, 
     return;
   }
 
+  if (isWalletOrPaymentQrPayload(payload)) {
+    res.status(400).json({
+      allowed: false,
+      matchType: "rejected",
+      reason: "Wallet or payment QR codes are not product codes.",
+      openUrl: null,
+      matches: [],
+    });
+    return;
+  }
+
   // Security: never auto-open external URLs
   if (!isAllowedFlexaQrPayload(payload)) {
     const result = {
@@ -412,20 +443,22 @@ router.post("/smart-scan/qr", optionalAuth, requireSmartScanAccess, async (req, 
         .from(autopartsStoresTable)
         .where(eq(autopartsStoresTable.id, listing.storeId))
         .limit(1);
+      // Align with global search: only surface listings from approved stores.
+      if (!store || store.status !== "approved") {
+        // Fall through to catalog / market / 404 paths below.
+      } else {
       const result = {
         allowed: true,
         matchType: "qr_product",
         listing,
-        store: store
-          ? {
+        store: {
               id: store.id,
               name: store.name,
               slug: store.slug,
               city: store.city,
               country: store.country,
               status: store.status,
-            }
-          : null,
+            },
         openUrl: null,
       };
       const eventId = await recordEvent({
@@ -438,6 +471,7 @@ router.post("/smart-scan/qr", optionalAuth, requireSmartScanAccess, async (req, 
       });
       res.json({ ...result, eventId });
       return;
+      }
     }
 
     // Also try marketplace listing id for global Smart Scan QR product payloads
@@ -549,13 +583,15 @@ router.post("/smart-scan/qr", optionalAuth, requireSmartScanAccess, async (req, 
   }
 
   if (parsed.kind === "signed") {
-    // Signed tokens reserved for future HMAC verification — do not open external URLs.
+    const verified = verifySignedFlexaQr(parsed.token);
     const result = {
       allowed: true,
       matchType: "signed",
       tokenPresent: !!parsed.token,
-      verified: false,
-      note: "Signed QR verification is server-side only; external URLs are never opened.",
+      verified: verified.verified,
+      note: verified.verified
+        ? "Signed QR verified server-side; external URLs are never opened."
+        : `Signed QR not verified (${verified.reason}). External URLs are never opened.`,
       openUrl: null,
     };
     const eventId = await recordEvent({
@@ -819,7 +855,10 @@ router.post("/smart-scan/manual", optionalAuth, requireSmartScanAccess, async (r
     return;
   }
 
-  const listingConds = [eq(autopartsListingsTable.status, "published")];
+  const listingConds = [
+    eq(autopartsListingsTable.status, "published"),
+    eq(autopartsStoresTable.status, "approved"),
+  ];
   if (country) listingConds.push(sql`lower(${autopartsListingsTable.country}) = lower(${country})`);
   if (q) {
     const pat = `%${escapeIlike(q)}%`;
@@ -833,12 +872,14 @@ router.post("/smart-scan/manual", optionalAuth, requireSmartScanAccess, async (r
   if (oem) listingConds.push(eq(autopartsListingsTable.oem, oem));
   if (brand) listingConds.push(ilike(autopartsListingsTable.brand, `%${escapeIlike(brand)}%`));
 
-  const listings = await db
-    .select()
+  const listingRows = await db
+    .select({ listing: autopartsListingsTable })
     .from(autopartsListingsTable)
+    .innerJoin(autopartsStoresTable, eq(autopartsListingsTable.storeId, autopartsStoresTable.id))
     .where(and(...listingConds))
     .orderBy(desc(autopartsListingsTable.updatedAt))
     .limit(40);
+  const listings = listingRows.map((r) => r.listing);
 
   const catalogConds = [];
   if (q) {

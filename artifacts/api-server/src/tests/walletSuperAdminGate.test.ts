@@ -22,9 +22,9 @@ describe("Wallet Super Admin authorization (visual redesign)", () => {
     expect(src).toMatch(/useEffect\(\(\) => \{ loadPlatformRev\(\); \}, \[isSuperAdmin\]\)/);
   });
 
-  it("renders KAT FM FLEXAMARKET only inside isSuperAdmin conditional", () => {
+  it("renders platform revenue card only inside isSuperAdmin conditional", () => {
     expect(src).toMatch(
-      /\{\/\* ═+ PLATFORM REVENUE CARD \(super admin only\)[\s\S]*?\{isSuperAdmin && \([\s\S]*?KAT FM FLEXAMARKET/
+      /\{\/\* ═+ PLATFORM REVENUE CARD \(super admin only\)[\s\S]*?\{isSuperAdmin && \([\s\S]*?(?:wallet\.platformCardTitle|FM FLEXAMARKET|KAT FM)/,
     );
   });
 

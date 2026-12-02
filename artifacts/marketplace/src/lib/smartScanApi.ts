@@ -101,6 +101,10 @@ function normalizeResult(data: any, mode: SmartScanMode, query?: string): SmartS
   if (Array.isArray(data.matches)) {
     matches.push(...data.matches);
   }
+  // Singular QR product listing must not be dropped
+  if (data.listing && data.listing.id) {
+    matches.push(listingToMatch(data.listing));
+  }
   if (Array.isArray(data.listings)) {
     matches.push(...data.listings.map(listingToMatch));
   }

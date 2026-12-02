@@ -7,11 +7,11 @@ import { useLanguage } from "@/context/LanguageContext";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 
 const TABS = [
-  { key: "stores", labelKey: "autoparts_tabStores", href: "/autoparts", icon: "home" as const },
+  { key: "home", labelKey: "autoparts_tabHome", href: "/autoparts", icon: "home" as const },
   { key: "products", labelKey: "autoparts_tabProducts", href: "/autoparts/categories", icon: "grid" as const },
   { key: "request", labelKey: "autoparts_tabRequest", href: "/autoparts/request", icon: "clipboard" as const },
   { key: "orders", labelKey: "autoparts_tabOrders", href: "/orders", icon: "shopping-bag" as const },
-  { key: "garage", labelKey: "autoparts_tabFavorites", href: "/autoparts/garage", icon: "heart" as const },
+  { key: "garage", labelKey: "autoparts_tabGarage", href: "/autoparts/garage", icon: "truck" as const },
 ];
 
 export function AutopartsShell({

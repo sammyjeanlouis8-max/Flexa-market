@@ -135,4 +135,17 @@ describe("services SAFETY smoke", () => {
     expect(routes).toContain("New PINs issued to customer via notification");
     expect(routes).toContain("notifyCustomerPins");
   });
+
+  it("avoids unnecessary plaintext PIN persistence on booking confirm", () => {
+    expect(safety).toContain("redactPersistedServicesPinNotifications");
+    expect(safety).toContain("redactServicesPinNotificationBody");
+    expect(safety).toContain("persistClearPins");
+    expect(safety).toContain("containsClearServicesPinDigits");
+    expect(safety).toContain("delivered once and cleared from storage");
+    expect(servicesRoutes).toContain("persistClearPins: false");
+    expect(servicesRoutes).toContain("redactPersistedServicesPinNotifications");
+    expect(servicesRoutes).toContain('"/services/my-notifications"');
+    // Default notify path must not unconditionally embed clear digits
+    expect(safety).toContain("persistClearPins === true");
+  });
 });

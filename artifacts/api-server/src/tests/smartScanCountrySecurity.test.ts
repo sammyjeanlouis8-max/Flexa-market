@@ -23,6 +23,11 @@ describe("smart scan country + wasabi security", () => {
     expect(routes).toContain("countriesMatch(store.country, country)");
   });
 
+  it("requires approved autoparts stores for listing search results", () => {
+    expect(routes).toContain('eq(autopartsStoresTable.status, "approved")');
+    expect(routes).toContain("innerJoin(autopartsStoresTable");
+  });
+
   it("manual route uses authoritative country resolver (not body.country spoof)", () => {
     expect(routes).toContain("requireMarketplaceCountry");
     expect(routes).not.toMatch(

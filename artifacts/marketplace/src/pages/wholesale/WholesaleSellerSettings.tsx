@@ -22,7 +22,8 @@ function SettingsForm({ userId }: { userId: number }) {
     try {
       await wholesaleSellerSettings({
         company: String(data.get("company")).trim(),
-        chatAuto: data.has("chatAuto"),
+        // chatAuto is persisted but not implemented — always store false so the UI is not misleading.
+        chatAuto: false,
         showStock: data.has("showStock"),
       });
       setNotice("wholesale.changesSaved");
@@ -41,12 +42,20 @@ function SettingsForm({ userId }: { userId: number }) {
             <label className="block">{t("wholesale.companyLabel")}
               <input name="company" maxLength={160} defaultValue={values.company} className="mt-1 h-11 w-full rounded-xl border px-3" />
             </label>
-            <label className="flex justify-between">{t("wholesale.chatAutoLabel")}
-              <input type="checkbox" name="chatAuto" defaultChecked={values.chatAuto} />
-            </label>
+            <p className="rounded-xl border border-dashed border-border/80 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+              {t("wholesale.chatAutoUnavailable", {
+                defaultValue:
+                  "Auto-reply is not available yet. New buyer chats stay in your Flexa inbox for manual reply.",
+              })}
+            </p>
             <label className="flex justify-between">{t("wholesale.showStockLabel")}
               <input type="checkbox" name="showStock" defaultChecked={values.showStock} />
             </label>
+            <p className="text-xs text-muted-foreground">
+              {t("wholesale.showStockHint", {
+                defaultValue: "When off, stock quantity is hidden from buyer API responses — not only on screen.",
+              })}
+            </p>
             <button className="h-11 w-full rounded-xl bg-[hsl(152,55%,28%)] font-bold text-white">{t("wholesale.saveChanges")}</button>
           </fieldset>
         </form>

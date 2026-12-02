@@ -17,7 +17,7 @@ import { SERVICES_PRIMARY_CATEGORIES } from "@/lib/servicesCategoriesCatalog";
 import { SUPPORTED_COUNTRIES } from "@/lib/countries";
 import { cn } from "@/lib/utils";
 
-const DRAFT_KEY = "seduire_services_onboarding_draft";
+const DRAFT_KEY = "flexa_services_onboarding_draft";
 const TOTAL_STEPS = 6;
 
 type Draft = {
@@ -46,7 +46,7 @@ type Draft = {
 const emptyDraft = (country = ""): Draft => ({
   step: 1,
   name: "",
-  businessType: "services_studio",
+  businessType: "independent",
   description: "",
   phone: "",
   whatsapp: "",
@@ -306,12 +306,10 @@ function OnboardingBody() {
               onChange={(e) => patch({ businessType: e.target.value })}
               className="w-full rounded-xl border border-[hsl(152,20%,88%)] px-3 py-2.5"
             >
-              <option value="services_studio">{t("services.catServicesStudio")}</option>
-              <option value="barbershop">{t("services.catBarbershop")}</option>
-              <option value="independent_beauty">{t("services.catIndependent")}</option>
-              <option value="independent_barber">{t("services.catIndependentBarber", { defaultValue: "Independent Barber" })}</option>
-              <option value="mobile_beauty">{t("services.catMobileServices", { defaultValue: "Mobile Services" })}</option>
-              <option value="mobile_barber">{t("services.catMobileBarber", { defaultValue: "Mobile Barber" })}</option>
+              <option value="independent">{t("services.catIndependent", { defaultValue: "Independent" })}</option>
+              <option value="company">{t("services.catCompany", { defaultValue: "Company" })}</option>
+              <option value="franchise">{t("services.catFranchise", { defaultValue: "Franchise" })}</option>
+              <option value="mobile">{t("services.catMobile", { defaultValue: "Mobile" })}</option>
             </select>
           </label>
           <div className="space-y-2">

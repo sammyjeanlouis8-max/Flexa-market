@@ -119,10 +119,10 @@ export type AutopartsAdminOverview = {
   publicLaunch: boolean;
 };
 
-function authHeaders(): HeadersInit {
+function authHeaders(json = true): HeadersInit {
   const token = localStorage.getItem("flexamarket_token") ?? localStorage.getItem("token");
   return {
-    "Content-Type": "application/json",
+    ...(json ? { "Content-Type": "application/json" } : {}),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 }
@@ -165,6 +165,11 @@ function normalizeStore(raw: any): AutopartsStore {
 }
 
 function normalizeListing(raw: any): AutopartsListing {
+  const photos = Array.isArray(raw.photos) ? raw.photos : null;
+  const imageUrls =
+    raw.imageUrls ??
+    photos ??
+    (raw.imageUrl ? [raw.imageUrl] : []);
   const price =
     raw.price != null
       ? Number(raw.price)
@@ -176,8 +181,12 @@ function normalizeListing(raw: any): AutopartsListing {
     price,
     currency: raw.currency ?? "USD",
     description: raw.description ?? "",
-    imageUrl: raw.imageUrl ?? raw.imageUrls?.[0] ?? null,
-    imageUrls: raw.imageUrls ?? (raw.imageUrl ? [raw.imageUrl] : []),
+    oemNumber: raw.oemNumber ?? raw.oem ?? null,
+    brand: raw.brand ?? null,
+    stockQuantity: raw.stockQuantity ?? raw.quantity ?? null,
+    imageUrl: raw.imageUrl ?? imageUrls?.[0] ?? null,
+    imageUrls,
+    store: raw.store ? normalizeStore(raw.store) : raw.store === null ? null : undefined,
   } as AutopartsListing;
 }
 
@@ -228,8 +237,10 @@ export async function fetchAutopartsSearch(params: {
   q?: string;
   barcode?: string;
   oem?: string;
+  brand?: string;
   category?: string;
   storeId?: number;
+  country?: string;
   vehicleMake?: string;
   vehicleModel?: string;
   vehicleYear?: number;
@@ -295,8 +306,44 @@ export async function fetchAutopartsListings(params?: {
 
 export async function fetchAutopartsListing(id: number | string): Promise<AutopartsListing> {
   const res = await fetch(`/api/autoparts/listings/${id}`, { headers: authHeaders() });
-  const data = await parseJson<{ listing?: any }>(res, "Failed to load product");
-  return normalizeListing(data.listing ?? data);
+  const data = await parseJson<{ listing?: any; store?: any }>(res, "Failed to load product");
+  const listing = normalizeListing(data.listing ?? data);
+  if (data.store) listing.store = normalizeStore(data.store);
+  return listing;
+}
+
+/** Start / reuse Auto Parts Market chat and ensure a durable product card is present. */
+export async function startAutopartsChat(input: {
+  listingId: number;
+  sellerId?: number;
+}): Promise<{ id: number; cardInserted?: boolean; sourceLabel?: string }> {
+  const res = await fetch("/api/autoparts/conversations", {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(input),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Could not start Auto Parts chat");
+  return {
+    id: Number(data.id),
+    cardInserted: data.cardInserted,
+    sourceLabel: data.sourceLabel,
+  };
+}
+
+export function currencyForAutopartsCountry(country: string | null | undefined): string {
+  const c = String(country || "").trim().toLowerCase();
+  if (!c) return "USD";
+  if (c === "ht" || c.includes("haiti") || c.includes("haïti")) return "HTG";
+  if (c === "do" || c.includes("dominican") || c.includes("dominicaine") || c.includes("dominicana")) {
+    return "DOP";
+  }
+  return "USD";
+}
+
+export function allowedAutopartsCurrencies(country: string | null | undefined): string[] {
+  const primary = currencyForAutopartsCountry(country);
+  return primary === "USD" ? ["USD"] : [primary, "USD"];
 }
 
 export async function createAutopartsListing(
@@ -322,6 +369,60 @@ export async function updateAutopartsListing(
   });
   const data = await parseJson<{ listing?: any }>(res, "Failed to update product");
   return normalizeListing(data.listing ?? data);
+}
+
+export async function publishAutopartsListing(id: number | string): Promise<AutopartsListing> {
+  const res = await fetch(`/api/autoparts/listings/${id}/publish`, {
+    method: "POST",
+    headers: authHeaders(),
+  });
+  const data = await parseJson<{ listing?: any }>(res, "Failed to publish product");
+  return normalizeListing(data.listing ?? data);
+}
+
+/** Gemini-backed Auto Parts suggestions — never auto-applied. */
+export async function scanAutopartsProductImage(
+  file: Blob,
+  opts?: { language?: string; notes?: string; title?: string; description?: string; filename?: string },
+): Promise<{
+  suggestion: {
+    title?: string | null;
+    description?: string | null;
+    category?: string | null;
+    partCategory?: string | null;
+    brand?: string | null;
+    manufacturer?: string | null;
+    oemNumber?: string | null;
+    barcodeOrQr?: string | null;
+    confidence?: string | null;
+    notes?: string[] | null;
+  };
+  provider?: string;
+  note?: string;
+}> {
+  const form = new FormData();
+  form.append("image", file, opts?.filename || "part.jpg");
+  form.append("module", "auto-parts");
+  if (opts?.language) form.append("language", opts.language);
+  if (opts?.notes) form.append("notes", opts.notes);
+  if (opts?.title) form.append("title", opts.title);
+  if (opts?.description) form.append("description", opts.description);
+  const res = await fetch("/api/flexa-ai/autoparts-scan", {
+    method: "POST",
+    headers: authHeaders(false),
+    body: form,
+  });
+  const data = await parseJson<{
+    suggestion?: any;
+    provider?: string;
+    note?: string;
+    error?: string;
+  }>(res, "AI identification unavailable");
+  return {
+    suggestion: data.suggestion || {},
+    provider: data.provider,
+    note: data.note,
+  };
 }
 
 export async function deleteAutopartsListing(id: number | string): Promise<void> {

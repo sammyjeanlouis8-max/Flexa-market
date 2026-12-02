@@ -8,7 +8,7 @@ import { useToast } from "@/hooks/use-toast";
 import {
   Send, MessageCircle, ArrowLeft, Check, CheckCheck,
   Plus, Camera, Image, Smile, X, Play, Mic, Sun, Moon, Copy, Trash2, Globe, Loader2,
-  MoreVertical, UserRound, Flag, Ban, ShoppingBag, ChevronRight, BadgeCheck,
+  MoreVertical, UserRound, Flag, Ban, ShoppingBag, ChevronRight, BadgeCheck, Scissors,
 } from "lucide-react";
 import { insertEmojiAtCursor } from "@/components/EmojiPickerButton";
 import TikTokEmojiPanel from "@/components/TikTokEmojiPanel";
@@ -57,6 +57,25 @@ import {
   consumeWholesaleChatReturn,
   peekWholesaleChatReturn,
 } from "@/lib/wholesaleNavContext";
+import {
+  SERVICES_CARD_MESSAGE_TYPE,
+  SERVICES_INBOX_LABEL,
+  parseServicesCard,
+} from "@/lib/servicesChatCard";
+import { consumeServicesChatReturn } from "@/lib/servicesNavContext";
+import {
+  AUTOPARTS_CARD_MESSAGE_TYPE,
+  parseAutopartsCard,
+} from "@/lib/autopartsChatCard";
+import { formatAutopartsPrice } from "@/lib/autopartsApi";
+import { consumeAutopartsChatReturn } from "@/lib/autopartsNavContext";
+import {
+  BEAUTY_CARD_MESSAGE_TYPE,
+  BEAUTY_SOURCE_LABEL,
+  parseBeautyCard,
+} from "@/lib/beautyChatCard";
+import { consumeBeautyChatReturn } from "@/lib/beautyNavContext";
+import { formatBeautyPrice } from "@/lib/beautyApi";
 
 let _animInjected = false;
 function injectChatAnimations() {
@@ -870,6 +889,277 @@ function MsgBubble({
   }
 
   const msgTypeRaw = String(msg.messageType || "");
+  const servicesCard =
+    msgTypeRaw === SERVICES_CARD_MESSAGE_TYPE || msgTypeRaw === "services_card"
+      ? parseServicesCard(msg.content)
+      : null;
+
+  if (servicesCard) {
+    const img = servicesCard.image || msg.imageUrl || msg.mediaUrl || "";
+    const priceLabel =
+      servicesCard.price != null && servicesCard.price > 0 && servicesCard.currency
+        ? `${formatMoney(servicesCard.price, servicesCard.currency)}${
+            servicesCard.priceType === "hourly" ? " / hr" : ""
+          }`
+        : servicesCard.priceType === "quote"
+          ? "Quote"
+          : null;
+    const locationLabel =
+      servicesCard.serviceLocation === "at_customer"
+        ? "At customer"
+        : servicesCard.serviceLocation === "at_business"
+          ? "At business"
+          : servicesCard.serviceLocation === "both"
+            ? "At business or customer"
+            : null;
+    const viewHref = servicesCard.offeringId
+      ? `/services/service/${servicesCard.offeringId}`
+      : `/services/${servicesCard.businessId}`;
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="services-offering-card"
+      >
+        <div
+          style={{
+            width: "min(280px, 86%)",
+            borderRadius: 14,
+            overflow: "hidden",
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            boxShadow: !c.isDark ? "0 4px 14px rgba(15,23,42,0.06)" : undefined,
+          }}
+        >
+          <div style={{ height: 132, background: c.isDark ? "#0f172a" : "#F1F5F4" }}>
+            {img ? (
+              <img src={img} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+            ) : (
+              <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: c.listSub }}>
+                <ShoppingBag style={{ width: 28, height: 28 }} />
+              </div>
+            )}
+          </div>
+          <div style={{ padding: "10px 12px 12px" }}>
+            <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: FLEXA.greenMid }}>
+              {SERVICES_INBOX_LABEL}
+            </p>
+            <p style={{ margin: "4px 0 0", fontSize: 15, fontWeight: 800, color: c.isDark ? "#F8FAFC" : "#0F172A", lineHeight: 1.25 }}>
+              {servicesCard.title}
+            </p>
+            <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+              {servicesCard.businessName}
+            </p>
+            {priceLabel && (
+              <p style={{ margin: "6px 0 0", fontSize: 14, fontWeight: 800, color: FLEXA.orange }}>
+                {priceLabel}
+                {servicesCard.priceType && servicesCard.priceType !== "quote" && servicesCard.priceType !== "hourly"
+                  ? ` · ${servicesCard.priceType}`
+                  : ""}
+              </p>
+            )}
+            {locationLabel && (
+              <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>{locationLabel}</p>
+            )}
+            <Link href={viewHref} style={{ textDecoration: "none" }}>
+              <span
+                style={{
+                  marginTop: 10,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 2,
+                  minHeight: 36,
+                  padding: "0 12px",
+                  borderRadius: 999,
+                  border: `1.5px solid ${FLEXA.orange}`,
+                  color: FLEXA.orange,
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                View Service
+                <ChevronRight style={{ width: 14, height: 14 }} />
+              </span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const beautyCard =
+    msgTypeRaw === BEAUTY_CARD_MESSAGE_TYPE || msgTypeRaw === "beauty_card"
+      ? parseBeautyCard(msg.content)
+      : parseBeautyCard(
+          msgTypeRaw === "text" && msg.content?.includes("[beauty-service:")
+            ? msg.content
+            : null,
+        );
+
+  if (beautyCard) {
+    const img = beautyCard.image || msg.imageUrl || msg.mediaUrl || "";
+    const priceLabel =
+      beautyCard.priceMinor > 0
+        ? formatBeautyPrice(beautyCard.priceMinor / 100, beautyCard.currency)
+        : null;
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="beauty-service-card"
+      >
+        <div
+          style={{
+            width: "min(280px, 86%)",
+            borderRadius: 14,
+            overflow: "hidden",
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            boxShadow: !c.isDark ? "0 4px 14px rgba(15,23,42,0.06)" : undefined,
+          }}
+        >
+          <div style={{ height: 132, background: c.isDark ? "#0f172a" : "#FDF2F8" }}>
+            {img ? (
+              <img src={img} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+            ) : (
+              <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#9D174D" }}>
+                <Scissors style={{ width: 28, height: 28 }} />
+              </div>
+            )}
+          </div>
+          <div style={{ padding: "10px 12px 12px" }}>
+            <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "#9D174D" }}>
+              {BEAUTY_SOURCE_LABEL}
+            </p>
+            <p style={{ margin: "4px 0 0", fontSize: 15, fontWeight: 800, color: c.isDark ? "#F8FAFC" : "#0F172A", lineHeight: 1.25 }}>
+              {beautyCard.title}
+            </p>
+            <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+              {beautyCard.businessName}
+              {beautyCard.professionalName ? ` · ${beautyCard.professionalName}` : ""}
+            </p>
+            {priceLabel && (
+              <p style={{ margin: "6px 0 0", fontSize: 14, fontWeight: 800, color: "#9D174D" }}>
+                {priceLabel}
+              </p>
+            )}
+            <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+              {beautyCard.durationMinutes} min
+            </p>
+            <Link href={`/beauty/service/${beautyCard.serviceId}`} style={{ textDecoration: "none" }}>
+              <span
+                style={{
+                  marginTop: 10,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 2,
+                  minHeight: 36,
+                  padding: "0 12px",
+                  borderRadius: 999,
+                  border: "1.5px solid #9D174D",
+                  color: "#9D174D",
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                {t("beauty.viewService", { defaultValue: "View Service" })}
+                <ChevronRight style={{ width: 14, height: 14 }} />
+              </span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const autopartsCard =
+    msgTypeRaw === AUTOPARTS_CARD_MESSAGE_TYPE || msgTypeRaw === "autoparts_card"
+      ? parseAutopartsCard(msg.content)
+      : null;
+
+  if (autopartsCard) {
+    const img = autopartsCard.image || msg.imageUrl || msg.mediaUrl || "";
+    const priceLabel =
+      autopartsCard.price > 0
+        ? formatAutopartsPrice(autopartsCard.price, autopartsCard.currency)
+        : null;
+    const metaBits = [
+      autopartsCard.brand,
+      autopartsCard.oem ? `OEM ${autopartsCard.oem}` : null,
+      autopartsCard.condition,
+      autopartsCard.storeName,
+    ].filter(Boolean);
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="autoparts-product-card"
+      >
+        <div
+          style={{
+            width: "min(280px, 86%)",
+            borderRadius: 14,
+            overflow: "hidden",
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            boxShadow: !c.isDark ? "0 4px 14px rgba(15,23,42,0.06)" : undefined,
+          }}
+        >
+          <div style={{ height: 132, background: c.isDark ? "#0f172a" : "#F1F5F4" }}>
+            {img ? (
+              <img src={img} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+            ) : (
+              <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: c.listSub }}>
+                <ShoppingBag style={{ width: 28, height: 28 }} />
+              </div>
+            )}
+          </div>
+          <div style={{ padding: "10px 12px 12px" }}>
+            <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: FLEXA.greenMid }}>
+              {t("autoparts.fromAutoParts", { defaultValue: "From Auto Parts" })}
+            </p>
+            <p style={{ margin: "4px 0 0", fontSize: 15, fontWeight: 800, color: c.isDark ? "#F8FAFC" : "#0F172A", lineHeight: 1.25 }}>
+              {autopartsCard.title}
+            </p>
+            {priceLabel && (
+              <p style={{ margin: "6px 0 0", fontSize: 14, fontWeight: 800, color: FLEXA.orange }}>
+                {priceLabel}
+              </p>
+            )}
+            {metaBits.length > 0 && (
+              <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+                {metaBits.join(" · ")}
+              </p>
+            )}
+            <Link
+              href={`/autoparts/product/${autopartsCard.listingId}`}
+              style={{ textDecoration: "none" }}
+            >
+              <span
+                style={{
+                  marginTop: 10,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 2,
+                  minHeight: 36,
+                  padding: "0 12px",
+                  borderRadius: 999,
+                  border: `1.5px solid ${FLEXA.orange}`,
+                  color: FLEXA.orange,
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                {t("autoparts.viewProduct", { defaultValue: "View Product" })}
+                <ChevronRight style={{ width: 14, height: 14 }} />
+              </span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const wholesaleCard =
     msgTypeRaw === WHOLESALE_CARD_MESSAGE_TYPE || msgTypeRaw === "wholesale_card"
       ? parseWholesaleCard(msg.content)
@@ -935,6 +1225,21 @@ function MsgBubble({
                   })}`
                 : ""}
             </p>
+            {(wholesaleCard.supplierName || wholesaleCard.warehouseCity || wholesaleCard.warehouseCountry) && (
+              <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+                {[wholesaleCard.supplierName, wholesaleCard.warehouseCity, wholesaleCard.warehouseCountry]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            )}
+            {wholesaleCard.stockQuantity != null ? (
+              <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+                {t("wholesale.stockLabel", {
+                  qty: wholesaleCard.stockQuantity,
+                  defaultValue: `Stock ${wholesaleCard.stockQuantity}`,
+                })}
+              </p>
+            ) : null}
             <Link
               href={`/wholesale/products/${wholesaleCard.productId}`}
               style={{ textDecoration: "none" }}
@@ -1332,8 +1637,27 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     const onPop = () => {
       if (handled) return;
       handled = true;
+      const beautyReturn = consumeBeautyChatReturn();
+      if (beautyReturn) {
+        setLocation(beautyReturn);
+        return;
+      }
+      const autopartsReturn = consumeAutopartsChatReturn();
+      if (autopartsReturn) {
+        setLocation(autopartsReturn);
+        return;
+      }
       const wholesaleReturn = consumeWholesaleChatReturn();
-      setLocation(wholesaleReturn || "/messages");
+      if (wholesaleReturn) {
+        setLocation(wholesaleReturn);
+        return;
+      }
+      const servicesReturn = consumeServicesChatReturn();
+      if (servicesReturn?.href) {
+        setLocation(servicesReturn.href);
+        return;
+      }
+      setLocation("/messages");
     };
 
     window.addEventListener("popstate", onPop);
@@ -2494,17 +2818,49 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
                 />
               )}
             </p>
-            <p style={{
-              margin: "2px 0 0", fontSize: 11, lineHeight: 1.2,
-              color: otherOnline ? "#86EFAC" : "rgba(255,255,255,0.55)",
-              overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-            }}>
-              {otherOnline
-                ? t("messages.online")
-                : otherLastSeen
-                  ? formatLastSeen(otherLastSeen, t)
-                  : ""}
-            </p>
+            {(conv.conversationType === "services" || conv.servicesBusinessId) ? (
+              <p
+                data-testid="services-chat-header-label"
+                style={{
+                  margin: "2px 0 0", fontSize: 11, lineHeight: 1.2, fontWeight: 600,
+                  color: "#86EFAC",
+                  overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+                }}
+              >
+                {SERVICES_INBOX_LABEL}
+              </p>
+            ) : (conv.conversationType === "beauty" || conv.beautyBusinessId != null) ? (
+              <p
+                style={{
+                  margin: "2px 0 0", fontSize: 11, lineHeight: 1.2, fontWeight: 600,
+                  color: "#F9A8D4",
+                  overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+                }}
+              >
+                {conv.sourceLabel || conv.listingTitle || BEAUTY_SOURCE_LABEL}
+              </p>
+            ) : (
+              <p style={{
+                margin: "2px 0 0", fontSize: 11, lineHeight: 1.2,
+                color:
+                  conv.conversationType === "autoparts" || conv.conversationType === "wholesale"
+                    ? "#A7F3D0"
+                    : otherOnline
+                      ? "#86EFAC"
+                      : "rgba(255,255,255,0.55)",
+                overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+              }}>
+                {conv.conversationType === "autoparts"
+                  ? t("autoparts.fromAutoParts", { defaultValue: "From Auto Parts" })
+                  : conv.conversationType === "wholesale"
+                    ? (conv.listingTitle || "From Flexa Wholesale")
+                    : otherOnline
+                      ? t("messages.online")
+                      : otherLastSeen
+                        ? formatLastSeen(otherLastSeen, t)
+                        : ""}
+              </p>
+            )}
           </Link>
 
           {/* Actions — theme + overflow menu (no fake call buttons) */}
@@ -2636,8 +2992,8 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
         </div>
       </div>
 
-      {/* Compact product / promo-video context */}
-      {conv?.listingId && (
+      {/* Compact product / promo-video / services context */}
+      {(conv?.listingId || conv?.servicesBusinessId || conv?.conversationType === "services") && (
         <div style={{
           flexShrink: 0,
           padding: "6px 10px",
@@ -2676,9 +3032,17 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
                     margin: 0, fontSize: 14, fontWeight: 700,
                     overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
                   }}>
-                    {promoDraft?.videoTitle || conv.listingTitle}
+                    {promoDraft?.videoTitle
+                      || (conv.conversationType === "services" || conv.servicesBusinessId
+                        ? SERVICES_INBOX_LABEL
+                        : conv.listingTitle)}
                   </p>
-                  {Number(conv.listingPrice) > 0 && (
+                  {(conv.conversationType === "services" || conv.servicesBusinessId) && conv.servicesBusinessName && (
+                    <p style={{ margin: "2px 0 0", fontSize: 12, color: c.listSub }}>
+                      {conv.servicesBusinessName}
+                    </p>
+                  )}
+                  {Number(conv.listingPrice) > 0 && !(conv.conversationType === "services" || conv.servicesBusinessId) && (
                     <p style={{ margin: "2px 0 0", fontSize: 14, fontWeight: 800, color: FLEXA.orange }}>
                       ${Number(conv.listingPrice).toFixed(2)}
                     </p>
@@ -2690,7 +3054,9 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
               href={
                 conv.listingIsVideoOnly || promoDraft
                   ? `/videos/watch?video=${promoDraft?.videoId ?? conv.listingId}`
-                  : `/listings/${conv.listingId}`
+                  : (conv.conversationType === "services" || conv.servicesBusinessId)
+                    ? `/services/${conv.servicesBusinessId}`
+                    : `/listings/${conv.listingId}`
               }
               style={{ textDecoration: "none", flexShrink: 0 }}
             >
@@ -2704,7 +3070,9 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
               }}>
                 {conv.listingIsVideoOnly || promoDraft
                   ? t("messages.viewVideo", { defaultValue: "View video" })
-                  : t("messages.viewProduct", { defaultValue: "View product" })}
+                  : (conv.conversationType === "services" || conv.servicesBusinessId)
+                    ? "View Service"
+                    : t("messages.viewProduct", { defaultValue: "View product" })}
                 <ChevronRight style={{ width: 14, height: 14 }} />
               </span>
             </Link>

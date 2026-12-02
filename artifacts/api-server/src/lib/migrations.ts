@@ -5463,6 +5463,178 @@ CREATE INDEX IF NOT EXISTS services_safety_audit_action_idx ON services_safety_a
 CREATE INDEX IF NOT EXISTS services_safety_audit_entity_idx ON services_safety_audit_logs(entity_type, entity_id)`,
   });
 
+  // ── Gemini AI production: usage columns, search intelligence, digital services ─
+  migrations.push({
+    name: "flexa_ai_usage.gemini_columns_v1",
+    sql: `ALTER TABLE flexa_ai_usage ADD COLUMN IF NOT EXISTS input_tokens INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE flexa_ai_usage ADD COLUMN IF NOT EXISTS output_tokens INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE flexa_ai_usage ADD COLUMN IF NOT EXISTS success BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE flexa_ai_usage ADD COLUMN IF NOT EXISTS feature TEXT;
+ALTER TABLE flexa_ai_usage ADD COLUMN IF NOT EXISTS estimated_cost_usd REAL NOT NULL DEFAULT 0`,
+  });
+  migrations.push({
+    name: "search_analytics.create_v1",
+    sql: `CREATE TABLE IF NOT EXISTS search_analytics (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER,
+      query TEXT NOT NULL,
+      module TEXT,
+      country TEXT,
+      result_count INTEGER NOT NULL DEFAULT 0,
+      source TEXT NOT NULL DEFAULT 'search',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS search_analytics_query_idx ON search_analytics(query);
+CREATE INDEX IF NOT EXISTS search_analytics_module_idx ON search_analytics(module);
+CREATE INDEX IF NOT EXISTS search_analytics_created_idx ON search_analytics(created_at DESC);
+CREATE INDEX IF NOT EXISTS search_analytics_zero_idx ON search_analytics(result_count) WHERE result_count = 0`,
+  });
+  migrations.push({
+    name: "ai_runtime_settings.create_v1",
+    sql: `CREATE TABLE IF NOT EXISTS ai_runtime_settings (
+      id INTEGER PRIMARY KEY DEFAULT 1,
+      ai_enabled BOOLEAN,
+      notes TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_by INTEGER
+    )`,
+  });
+  migrations.push({
+    name: "digital_freelancer_profiles.create_v1",
+    sql: `CREATE TABLE IF NOT EXISTS digital_freelancer_profiles (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+      display_name TEXT NOT NULL,
+      headline TEXT,
+      bio TEXT NOT NULL DEFAULT '',
+      skills TEXT[] NOT NULL DEFAULT '{}',
+      languages TEXT[] NOT NULL DEFAULT '{}',
+      country TEXT,
+      portfolio_urls TEXT[] NOT NULL DEFAULT '{}',
+      avatar_url TEXT,
+      is_public BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+  });
+  migrations.push({
+    name: "digital_service_listings.create_v1",
+    sql: `CREATE TABLE IF NOT EXISTS digital_service_listings (
+      id SERIAL PRIMARY KEY,
+      seller_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      category TEXT,
+      subcategory TEXT,
+      keywords TEXT[] NOT NULL DEFAULT '{}',
+      cover_image TEXT,
+      gallery TEXT[] NOT NULL DEFAULT '{}',
+      country TEXT,
+      language TEXT NOT NULL DEFAULT 'en',
+      status TEXT NOT NULL DEFAULT 'draft',
+      checkout_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS digital_service_listings_seller_idx ON digital_service_listings(seller_id);
+CREATE INDEX IF NOT EXISTS digital_service_listings_status_idx ON digital_service_listings(status)`,
+  });
+  migrations.push({
+    name: "digital_service_packages.create_v1",
+    sql: `CREATE TABLE IF NOT EXISTS digital_service_packages (
+      id SERIAL PRIMARY KEY,
+      listing_id INTEGER NOT NULL REFERENCES digital_service_listings(id) ON DELETE CASCADE,
+      tier TEXT NOT NULL,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      price_cents INTEGER NOT NULL DEFAULT 0,
+      currency TEXT NOT NULL DEFAULT 'USD',
+      delivery_days INTEGER NOT NULL DEFAULT 3,
+      revisions INTEGER NOT NULL DEFAULT 1,
+      features TEXT[] NOT NULL DEFAULT '{}',
+      UNIQUE(listing_id, tier)
+    )`,
+  });
+  migrations.push({
+    name: "digital_custom_offers.create_v1",
+    sql: `CREATE TABLE IF NOT EXISTS digital_custom_offers (
+      id SERIAL PRIMARY KEY,
+      listing_id INTEGER REFERENCES digital_service_listings(id) ON DELETE SET NULL,
+      seller_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      buyer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      price_cents INTEGER NOT NULL DEFAULT 0,
+      currency TEXT NOT NULL DEFAULT 'USD',
+      delivery_days INTEGER NOT NULL DEFAULT 7,
+      revisions INTEGER NOT NULL DEFAULT 1,
+      status TEXT NOT NULL DEFAULT 'pending',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+  });
+  migrations.push({
+    name: "digital_service_orders.create_v1",
+    sql: `CREATE TABLE IF NOT EXISTS digital_service_orders (
+      id SERIAL PRIMARY KEY,
+      listing_id INTEGER REFERENCES digital_service_listings(id) ON DELETE SET NULL,
+      package_id INTEGER REFERENCES digital_service_packages(id) ON DELETE SET NULL,
+      offer_id INTEGER REFERENCES digital_custom_offers(id) ON DELETE SET NULL,
+      seller_id INTEGER NOT NULL REFERENCES users(id),
+      buyer_id INTEGER NOT NULL REFERENCES users(id),
+      status TEXT NOT NULL DEFAULT 'pending_payment',
+      amount_cents INTEGER NOT NULL DEFAULT 0,
+      currency TEXT NOT NULL DEFAULT 'USD',
+      delivery_deadline TIMESTAMPTZ,
+      revisions_remaining INTEGER NOT NULL DEFAULT 0,
+      requirements TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS digital_service_orders_buyer_idx ON digital_service_orders(buyer_id);
+CREATE INDEX IF NOT EXISTS digital_service_orders_seller_idx ON digital_service_orders(seller_id)`,
+  });
+  migrations.push({
+    name: "digital_service_reviews.create_v1",
+    sql: `CREATE TABLE IF NOT EXISTS digital_service_reviews (
+      id SERIAL PRIMARY KEY,
+      order_id INTEGER NOT NULL REFERENCES digital_service_orders(id) ON DELETE CASCADE,
+      listing_id INTEGER REFERENCES digital_service_listings(id) ON DELETE SET NULL,
+      reviewer_id INTEGER NOT NULL REFERENCES users(id),
+      rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+      comment TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE(order_id, reviewer_id)
+    )`,
+  });
+  migrations.push({
+    name: "digital_service_disputes.create_v1",
+    sql: `CREATE TABLE IF NOT EXISTS digital_service_disputes (
+      id SERIAL PRIMARY KEY,
+      order_id INTEGER NOT NULL REFERENCES digital_service_orders(id) ON DELETE CASCADE,
+      opened_by INTEGER NOT NULL REFERENCES users(id),
+      reason TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open',
+      resolution TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      resolved_at TIMESTAMPTZ
+    )`,
+  });
+  migrations.push({
+    name: "digital_service_files.create_v1",
+    sql: `CREATE TABLE IF NOT EXISTS digital_service_files (
+      id SERIAL PRIMARY KEY,
+      order_id INTEGER NOT NULL REFERENCES digital_service_orders(id) ON DELETE CASCADE,
+      uploaded_by INTEGER NOT NULL REFERENCES users(id),
+      object_path TEXT NOT NULL,
+      file_name TEXT NOT NULL,
+      mime_type TEXT,
+      byte_size INTEGER,
+      kind TEXT NOT NULL DEFAULT 'delivery',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS digital_service_files_order_idx ON digital_service_files(order_id)`
+  });
+
   /* ── Flexa Auto Parts + Smart Scan ─────────────────────────────────────── */
   migrations.push({
     name: "autoparts_categories.create",
@@ -5750,7 +5922,19 @@ CREATE INDEX IF NOT EXISTS smart_scan_ext_cache_expires_idx ON smart_scan_extern
     );
 CREATE INDEX IF NOT EXISTS autoparts_admin_audit_actor_idx ON autoparts_admin_audit_logs(actor_id);
 CREATE INDEX IF NOT EXISTS autoparts_admin_audit_action_idx ON autoparts_admin_audit_logs(action);
-CREATE INDEX IF NOT EXISTS autoparts_admin_audit_entity_idx ON autoparts_admin_audit_logs(entity_type, entity_id)`,
+CREATE INDEX IF NOT EXISTS autoparts_admin_audit_entity_idx ON autoparts_admin_audit_logs(entity_type, entity_id)`
+  });
+
+  // Auto Parts Market chat — nullable refs on conversations (never reuse marketplace listing_id).
+  migrations.push({
+    name: "conversations.autoparts_refs.v1",
+    sql: `ALTER TABLE conversations ADD COLUMN IF NOT EXISTS autoparts_listing_id INTEGER;
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS autoparts_store_id INTEGER;
+CREATE INDEX IF NOT EXISTS conversations_autoparts_listing_id_idx ON conversations(autoparts_listing_id);
+CREATE INDEX IF NOT EXISTS conversations_autoparts_store_id_idx ON conversations(autoparts_store_id);
+CREATE UNIQUE INDEX IF NOT EXISTS conversations_autoparts_buyer_seller_listing_uniq
+  ON conversations (buyer_id, seller_id, autoparts_listing_id)
+  WHERE conversation_type = 'autoparts' AND autoparts_listing_id IS NOT NULL`,
   });
 
   for (const m of migrations) {
@@ -5957,6 +6141,60 @@ CREATE INDEX IF NOT EXISTS autoparts_admin_audit_entity_idx ON autoparts_admin_a
     logger.warn({ err: err?.message }, "Migration: vacuum listing category fix failed (non-fatal)");
   }
 
+  // Super Admin Control Center — secure password reset tokens + soft MFA enrollment.
+  // Backward-compatible; does not lock out existing administrators.
+  try {
+    await db.execute(sql.raw(`
+      CREATE TABLE IF NOT EXISTS admin_password_reset_tokens (
+        id serial PRIMARY KEY,
+        user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        admin_id integer NOT NULL REFERENCES users(id),
+        token_hash text NOT NULL UNIQUE,
+        request_id text NOT NULL,
+        expires_at timestamptz NOT NULL,
+        used_at timestamptz,
+        revoked_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS admin_password_reset_tokens_user_idx
+        ON admin_password_reset_tokens(user_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS admin_password_reset_tokens_hash_idx
+        ON admin_password_reset_tokens(token_hash);
+
+      CREATE TABLE IF NOT EXISTS admin_mfa_secrets (
+        user_id integer PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        secret_encrypted text NOT NULL,
+        enabled boolean NOT NULL DEFAULT false,
+        enrolled_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT NOW(),
+        updated_at timestamptz NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS admin_mfa_recovery_codes (
+        id serial PRIMARY KEY,
+        user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        code_hash text NOT NULL,
+        used_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS admin_mfa_recovery_codes_user_idx
+        ON admin_mfa_recovery_codes(user_id);
+
+      CREATE INDEX IF NOT EXISTS boosts_payment_status_idx
+        ON boosts(payment_status);
+      CREATE INDEX IF NOT EXISTS transactions_payment_status_created_idx
+        ON transactions(payment_status, created_at DESC);
+      CREATE INDEX IF NOT EXISTS listings_moderation_status_created_idx
+        ON listings(moderation_status, created_at DESC)
+        WHERE moderation_status IN ('pending', 'flagged');
+      CREATE INDEX IF NOT EXISTS users_is_flagged_created_idx
+        ON users(created_at DESC)
+        WHERE is_flagged = true;
+    `));
+    logger.info("Migration: admin password-reset tokens + MFA tables + admin query indexes");
+  } catch (err: any) {
+    logger.warn({ err: err?.message }, "Migration: admin security tables failed (non-fatal)");
+  }
 
   logger.info({ applied, failed }, "Startup migrations complete");
 }

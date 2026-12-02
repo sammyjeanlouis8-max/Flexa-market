@@ -17,6 +17,9 @@ import {
   autopartsPartRequestsTable,
   autopartsPartOffersTable,
   autopartsAdminAuditLogsTable,
+  conversationsTable,
+  messagesTable,
+  usersTable,
 } from "@workspace/db";
 import { requireAuth, requireNotRestricted, requireSuperAdmin, hasRole } from "../middlewares/auth";
 import {
@@ -29,8 +32,10 @@ import {
   canTransitionAutopartsListing,
 } from "../lib/autopartsAccess";
 import {
+  allowedAutopartsCurrencies,
   assertStoreOwner,
   canPublishListing,
+  currencyForAutopartsCountry,
   ensureAutopartsCategories,
   fromMinorUnits,
   getOwnedStore,
@@ -41,8 +46,29 @@ import {
   stripPrivateStoreFields,
   toMinorUnits,
 } from "../lib/autoparts";
+import { resolveBuyerCountry } from "../lib/wholesaleCountry";
+import {
+  AUTOPARTS_CARD_MESSAGE_TYPE,
+  AUTOPARTS_SOURCE_LABEL_EN,
+  autopartsCardClientMessageId,
+  autopartsCardPreview,
+  buildAutopartsCardPayload,
+  serializeAutopartsCard,
+} from "../lib/autopartsChatCard";
+import { emitConvUpdate, emitNewMessage } from "../lib/socketServer";
+import { publicDisplayName } from "../lib/publicDisplayName";
 
 const router = Router();
+
+/** Trusted buyer country — authenticated profile wins over query/body spoofing. */
+function trustedAutopartsCountry(req: { user?: { country?: string | null; isSuperAdmin?: boolean; isAdmin?: boolean } | null; query?: any; body?: any }): string {
+  const resolved = resolveBuyerCountry({
+    queryCountry: (req.body?.country ?? req.query?.country ?? null) as string | null,
+    profileCountry: req.user?.country ?? null,
+    admin: Boolean(req.user?.isSuperAdmin || req.user?.isAdmin),
+  });
+  return normalizeCountry(resolved.country);
+}
 
 /* ─── Access middleware ──────────────────────────────────────────────────── */
 
@@ -119,9 +145,14 @@ function shapePublicStore(store: typeof autopartsStoresTable.$inferSelect) {
 }
 
 function shapeListing(row: typeof autopartsListingsTable.$inferSelect) {
+  const photos = Array.isArray(row.photos) ? (row.photos as string[]) : [];
   return {
     ...row,
     price: fromMinorUnits(row.priceMinor, row.currency),
+    imageUrl: photos[0] ?? null,
+    imageUrls: photos,
+    oemNumber: row.oem ?? null,
+    stockQuantity: row.quantity,
   };
 }
 
@@ -151,7 +182,7 @@ router.get("/autoparts/categories", requireAutopartsAccess, async (_req, res): P
 /* ─── Public stores ──────────────────────────────────────────────────────── */
 
 router.get("/autoparts/stores", requireAutopartsAccess, async (req, res): Promise<void> => {
-  const country = normalizeCountry(String(req.query.country ?? req.user?.country ?? ""));
+  const country = trustedAutopartsCountry(req);
   const city = String(req.query.city ?? "").trim().slice(0, 80);
   const q = String(req.query.q ?? "").trim().slice(0, 120);
 
@@ -458,13 +489,21 @@ router.get("/autoparts/listings/me", requireAutopartsAuthAccess, async (req, res
 });
 
 router.post("/autoparts/listings/me", requireAutopartsAuthAccess, requireNotRestricted, async (req, res): Promise<void> => {
-  const store = await getOwnedStore(req.userId!);
+  const body = req.body || {};
+  let store = await getOwnedStore(req.userId!);
+  if (body.storeId != null) {
+    const owned = await assertStoreOwner(Number(body.storeId), req.userId!);
+    if (!owned) {
+      res.status(403).json({ error: "Not authorized for this store" });
+      return;
+    }
+    store = owned;
+  }
   if (!store) {
     res.status(400).json({ error: "Register a store before creating listings" });
     return;
   }
 
-  const body = req.body || {};
   const title = String(body.title || "").trim().slice(0, 200);
   if (!title) {
     res.status(400).json({ error: "title is required" });
@@ -476,11 +515,18 @@ router.post("/autoparts/listings/me", requireAutopartsAuthAccess, requireNotRest
     return;
   }
 
-  const currency = String(body.currency || "USD").toUpperCase().slice(0, 8);
+  const allowed = allowedAutopartsCurrencies(store.country);
+  const requestedCurrency = String(body.currency || currencyForAutopartsCountry(store.country) || "USD")
+    .toUpperCase()
+    .slice(0, 8);
+  const currency = allowed.includes(requestedCurrency) ? requestedCurrency : allowed[0];
   const priceMinor =
     body.priceMinor != null
       ? Math.round(Number(body.priceMinor))
       : toMinorUnits(Number(body.price ?? 0), currency);
+  const quantityRaw = body.quantity ?? body.stockQuantity ?? 0;
+  const oemRaw = body.oem ?? body.oemNumber ?? null;
+  const photos = Array.isArray(body.photos) ? body.photos.map(String).filter(Boolean).slice(0, 20) : [];
 
   const [listing] = await db
     .insert(autopartsListingsTable)
@@ -490,14 +536,14 @@ router.post("/autoparts/listings/me", requireAutopartsAuthAccess, requireNotRest
       title,
       description: String(body.description || "").slice(0, 4000),
       brand: body.brand ? String(body.brand).slice(0, 120) : null,
-      oem: body.oem ? normalizeIdentifier(String(body.oem)).slice(0, 80) : null,
+      oem: oemRaw ? normalizeIdentifier(String(oemRaw)).slice(0, 80) : null,
       categoryId: body.categoryId ? Number(body.categoryId) : null,
       priceMinor: Math.max(0, priceMinor),
       currency,
-      quantity: Math.max(0, Math.round(Number(body.quantity ?? 0))),
+      quantity: Math.max(0, Math.round(Number(quantityRaw))),
       condition,
       warranty: body.warranty ? String(body.warranty).slice(0, 240) : null,
-      photos: Array.isArray(body.photos) ? body.photos.map(String).slice(0, 20) : [],
+      photos,
       status: "draft",
       offersDelivery: body.offersDelivery != null ? Boolean(body.offersDelivery) : store.offersDelivery,
       offersPickup: body.offersPickup != null ? Boolean(body.offersPickup) : store.offersPickup,
@@ -528,18 +574,18 @@ router.post("/autoparts/listings/me", requireAutopartsAuthAccess, requireNotRest
 
 router.patch("/autoparts/listings/me/:id", requireAutopartsAuthAccess, requireNotRestricted, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
-  const store = await getOwnedStore(req.userId!);
-  if (!store) {
-    res.status(404).json({ error: "No store found" });
-    return;
-  }
   const [listing] = await db
     .select()
     .from(autopartsListingsTable)
-    .where(and(eq(autopartsListingsTable.id, id), eq(autopartsListingsTable.storeId, store.id)))
+    .where(eq(autopartsListingsTable.id, id))
     .limit(1);
   if (!listing) {
     res.status(404).json({ error: "Listing not found" });
+    return;
+  }
+  const store = await assertStoreOwner(listing.storeId, req.userId!);
+  if (!store) {
+    res.status(403).json({ error: "Not authorized for this listing" });
     return;
   }
 
@@ -548,7 +594,10 @@ router.patch("/autoparts/listings/me/:id", requireAutopartsAuthAccess, requireNo
   if (body.title != null) patch.title = String(body.title).trim().slice(0, 200);
   if (body.description != null) patch.description = String(body.description).slice(0, 4000);
   if (body.brand != null) patch.brand = String(body.brand).slice(0, 120);
-  if (body.oem != null) patch.oem = normalizeIdentifier(String(body.oem)).slice(0, 80);
+  if (body.oem != null || body.oemNumber != null) {
+    const oemRaw = body.oem ?? body.oemNumber;
+    patch.oem = oemRaw ? normalizeIdentifier(String(oemRaw)).slice(0, 80) : null;
+  }
   if (body.categoryId != null) patch.categoryId = Number(body.categoryId) || null;
   if (body.catalogProductId != null) patch.catalogProductId = Number(body.catalogProductId) || null;
   if (body.condition != null) {
@@ -560,12 +609,17 @@ router.patch("/autoparts/listings/me/:id", requireAutopartsAuthAccess, requireNo
     patch.condition = c;
   }
   if (body.warranty != null) patch.warranty = String(body.warranty).slice(0, 240);
-  if (Array.isArray(body.photos)) patch.photos = body.photos.map(String).slice(0, 20);
+  if (Array.isArray(body.photos)) patch.photos = body.photos.map(String).filter(Boolean).slice(0, 20);
   if (body.offersDelivery != null) patch.offersDelivery = Boolean(body.offersDelivery);
   if (body.offersPickup != null) patch.offersPickup = Boolean(body.offersPickup);
-  if (body.quantity != null) patch.quantity = Math.max(0, Math.round(Number(body.quantity)));
+  if (body.quantity != null || body.stockQuantity != null) {
+    patch.quantity = Math.max(0, Math.round(Number(body.quantity ?? body.stockQuantity)));
+  }
   if (body.priceMinor != null || body.price != null) {
-    const currency = String(body.currency || listing.currency || "USD").toUpperCase();
+    const allowed = allowedAutopartsCurrencies(store.country);
+    const requested = String(body.currency || listing.currency || currencyForAutopartsCountry(store.country) || "USD")
+      .toUpperCase();
+    const currency = allowed.includes(requested) ? requested : allowed[0];
     patch.currency = currency;
     patch.priceMinor =
       body.priceMinor != null
@@ -589,18 +643,18 @@ router.patch("/autoparts/listings/me/:id", requireAutopartsAuthAccess, requireNo
 
 router.post("/autoparts/listings/:id/publish", requireAutopartsAuthAccess, requireNotRestricted, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
-  const store = await getOwnedStore(req.userId!);
-  if (!store) {
-    res.status(404).json({ error: "No store found" });
-    return;
-  }
   const [listing] = await db
     .select()
     .from(autopartsListingsTable)
-    .where(and(eq(autopartsListingsTable.id, id), eq(autopartsListingsTable.storeId, store.id)))
+    .where(eq(autopartsListingsTable.id, id))
     .limit(1);
   if (!listing) {
     res.status(404).json({ error: "Listing not found" });
+    return;
+  }
+  const store = await assertStoreOwner(listing.storeId, req.userId!);
+  if (!store) {
+    res.status(403).json({ error: "Not authorized for this listing" });
     return;
   }
 
@@ -610,6 +664,8 @@ router.post("/autoparts/listings/:id/publish", requireAutopartsAuthAccess, requi
     priceMinor: listing.priceMinor,
     quantity: listing.quantity,
     photos: listing.photos as string[],
+    categoryId: listing.categoryId,
+    condition: listing.condition,
     currentStatus: listing.status,
   });
   if (!gate.ok) {
@@ -690,7 +746,14 @@ router.get("/autoparts/products/search", requireAutopartsAccess, async (req, res
   const q = String(req.query.q ?? "").trim().slice(0, 120);
   const oem = normalizeIdentifier(String(req.query.oem ?? ""));
   const barcode = normalizeIdentifier(String(req.query.barcode ?? ""));
-  const country = normalizeCountry(String(req.query.country ?? req.user?.country ?? ""));
+  const brand = String(req.query.brand ?? "").trim().slice(0, 80);
+  const vehicleMake = String(req.query.vehicleMake ?? req.query.make ?? "").trim().slice(0, 80);
+  const vehicleModel = String(req.query.vehicleModel ?? req.query.model ?? "").trim().slice(0, 80);
+  const vehicleYearRaw = Number(req.query.vehicleYear ?? req.query.year ?? NaN);
+  const vehicleYear = Number.isFinite(vehicleYearRaw) ? Math.floor(vehicleYearRaw) : null;
+  const storeId = Number(req.query.storeId ?? NaN);
+  const country = trustedAutopartsCountry(req);
+  const limit = Math.min(40, Math.max(1, Number(req.query.limit) || 20));
 
   const catalogConds = [];
   if (q) {
@@ -701,6 +764,9 @@ router.get("/autoparts/products/search", requireAutopartsAccess, async (req, res
         ilike(autopartsCatalogProductsTable.description, `%${q}%`),
       )!,
     );
+  }
+  if (brand) {
+    catalogConds.push(ilike(autopartsCatalogProductsTable.brand, `%${brand}%`));
   }
 
   let catalogHits: (typeof autopartsCatalogProductsTable.$inferSelect)[] = [];
@@ -738,7 +804,32 @@ router.get("/autoparts/products/search", requireAutopartsAccess, async (req, res
       .limit(40);
   }
 
-  const listingConds = [eq(autopartsListingsTable.status, "published")];
+  // Vehicle fitment → catalog IDs (make / model / year)
+  let fitmentCatalogIds: number[] = [];
+  if (vehicleMake || vehicleModel || vehicleYear != null) {
+    const fitConds = [];
+    if (vehicleMake) fitConds.push(ilike(autopartsFitmentTable.make, `%${vehicleMake}%`));
+    if (vehicleModel) fitConds.push(ilike(autopartsFitmentTable.model, `%${vehicleModel}%`));
+    if (vehicleYear != null) {
+      fitConds.push(
+        and(
+          sql`(${autopartsFitmentTable.yearFrom} IS NULL OR ${autopartsFitmentTable.yearFrom} <= ${vehicleYear})`,
+          sql`(${autopartsFitmentTable.yearTo} IS NULL OR ${autopartsFitmentTable.yearTo} >= ${vehicleYear})`,
+        )!,
+      );
+    }
+    const fitRows = await db
+      .select({ catalogProductId: autopartsFitmentTable.catalogProductId })
+      .from(autopartsFitmentTable)
+      .where(and(...fitConds))
+      .limit(80);
+    fitmentCatalogIds = [...new Set(fitRows.map((r) => r.catalogProductId).filter(Boolean))];
+  }
+
+  const listingConds = [
+    eq(autopartsListingsTable.status, "published"),
+    sql`lower(${autopartsStoresTable.status}) = 'approved'`,
+  ];
   if (country) {
     listingConds.push(sql`lower(${autopartsListingsTable.country}) = lower(${country})`);
   }
@@ -755,20 +846,40 @@ router.get("/autoparts/products/search", requireAutopartsAccess, async (req, res
   if (oem) {
     listingConds.push(eq(autopartsListingsTable.oem, oem));
   }
+  if (brand) {
+    listingConds.push(ilike(autopartsListingsTable.brand, `%${brand}%`));
+  }
+  if (Number.isFinite(storeId) && storeId > 0) {
+    listingConds.push(eq(autopartsListingsTable.storeId, storeId));
+  }
+  if (fitmentCatalogIds.length) {
+    listingConds.push(
+      sql`${autopartsListingsTable.catalogProductId} IN (${sql.join(
+        fitmentCatalogIds.map((id) => sql`${id}`),
+        sql`, `,
+      )})`,
+    );
+  }
 
-  const listings =
-    q || oem || barcode
-      ? await db
-          .select()
-          .from(autopartsListingsTable)
-          .where(and(...listingConds))
-          .orderBy(desc(autopartsListingsTable.updatedAt))
-          .limit(40)
-      : [];
+  const hasQuery =
+    !!(q || oem || barcode || brand || fitmentCatalogIds.length || (Number.isFinite(storeId) && storeId > 0));
+
+  const listings = hasQuery
+    ? await db
+        .select({ listing: autopartsListingsTable, store: autopartsStoresTable })
+        .from(autopartsListingsTable)
+        .innerJoin(autopartsStoresTable, eq(autopartsStoresTable.id, autopartsListingsTable.storeId))
+        .where(and(...listingConds))
+        .orderBy(desc(autopartsListingsTable.updatedAt))
+        .limit(limit)
+    : [];
 
   res.json({
     catalog: catalogHits,
-    listings: listings.map(shapeListing),
+    listings: listings.map((r) => ({
+      ...shapeListing(r.listing),
+      store: shapePublicStore(r.store),
+    })),
     // Empty results are expected until merchants register — never fabricate.
     empty: catalogHits.length === 0 && listings.length === 0,
   });
@@ -1214,5 +1325,293 @@ router.post("/autoparts/admin/seed-categories", requireAuth, requireSuperAdmin, 
   const rows = await db.select().from(autopartsCategoriesTable).orderBy(asc(autopartsCategoriesTable.sortOrder));
   res.json({ categories: rows, seeded: true });
 });
+
+/**
+ * Create / reuse Auto Parts Market chat (conversationType=autoparts).
+ * Resolves seller from the Autoparts store owner — never marketplace listing IDs.
+ * Seeds a durable product card once per listing in the conversation.
+ */
+router.post(
+  "/autoparts/conversations",
+  requireAutopartsAuthAccess,
+  requireNotRestricted,
+  async (req, res): Promise<void> => {
+    const buyerId = req.userId!;
+    const listingId = Number(req.body?.listingId);
+    const claimedSellerId = req.body?.sellerId != null ? Number(req.body.sellerId) : null;
+
+    if (!Number.isFinite(listingId) || listingId <= 0) {
+      res.status(400).json({ error: "listingId is required" });
+      return;
+    }
+
+    const [listing] = await db
+      .select()
+      .from(autopartsListingsTable)
+      .where(eq(autopartsListingsTable.id, listingId))
+      .limit(1);
+    if (!listing) {
+      res.status(404).json({ error: "Product not found" });
+      return;
+    }
+
+    const [store] = await db
+      .select()
+      .from(autopartsStoresTable)
+      .where(eq(autopartsStoresTable.id, listing.storeId))
+      .limit(1);
+    if (!store) {
+      res.status(404).json({ error: "Store not found" });
+      return;
+    }
+
+    const sellerId = store.ownerId;
+    if (!Number.isFinite(sellerId) || sellerId <= 0) {
+      res.status(400).json({ error: "Invalid seller" });
+      return;
+    }
+    if (claimedSellerId != null && claimedSellerId !== sellerId) {
+      res.status(400).json({ error: "Seller does not own this product" });
+      return;
+    }
+
+    const isStaff = canAccessAutopartsStaff(req.user) || hasRole(req.user, "moderator");
+    if (buyerId === sellerId && !isStaff) {
+      res.status(400).json({ error: "Cannot chat with yourself" });
+      return;
+    }
+
+    if (store.status === "suspended") {
+      res.status(400).json({ error: "This store is suspended and cannot receive messages" });
+      return;
+    }
+    if (store.status !== "approved" && !isStaff) {
+      res.status(400).json({ error: "Store is not eligible for messaging" });
+      return;
+    }
+    if (listing.status !== "published" && listing.storeId !== store.id) {
+      res.status(404).json({ error: "Product not found" });
+      return;
+    }
+    if (listing.status !== "published" && !isStaff && store.ownerId !== buyerId) {
+      res.status(404).json({ error: "Product not found" });
+      return;
+    }
+    if (listing.status !== "published" && !isStaff) {
+      res.status(400).json({ error: "This product is not available for messaging" });
+      return;
+    }
+
+    const buyerCountry = normalizeCountry(req.user?.country ?? null);
+    const listingCountry = normalizeCountry(listing.country || store.country);
+    if (
+      !isStaff &&
+      buyerCountry &&
+      listingCountry &&
+      buyerCountry.toLowerCase() !== listingCountry.toLowerCase()
+    ) {
+      res.status(400).json({
+        error: "Chat blocked: product is not available in your account country",
+      });
+      return;
+    }
+
+    const photos = Array.isArray(listing.photos) ? (listing.photos as string[]) : [];
+    const card = buildAutopartsCardPayload({
+      listingId: listing.id,
+      storeId: store.id,
+      title: listing.title,
+      image: photos[0] ?? null,
+      price: fromMinorUnits(listing.priceMinor, listing.currency),
+      currency: listing.currency,
+      brand: listing.brand,
+      oem: listing.oem,
+      condition: listing.condition,
+      storeName: store.name,
+    });
+    const cardContent = serializeAutopartsCard(card);
+    const preview = autopartsCardPreview(card);
+    const clientMessageId = autopartsCardClientMessageId(listing.id);
+
+    // Prefer exact listing match; fall back to unique index race handling.
+    const [open] = await db
+      .select()
+      .from(conversationsTable)
+      .where(
+        and(
+          eq(conversationsTable.buyerId, buyerId),
+          eq(conversationsTable.sellerId, sellerId),
+          eq(conversationsTable.conversationType, "autoparts"),
+          eq(conversationsTable.autopartsListingId, listing.id),
+        ),
+      )
+      .orderBy(desc(conversationsTable.lastMessageAt))
+      .limit(1);
+
+    let conversationId = open?.id ?? 0;
+    let createdConversation = false;
+
+    if (!conversationId) {
+      try {
+        const [conv] = await db
+          .insert(conversationsTable)
+          .values({
+            listingId: null,
+            autopartsListingId: listing.id,
+            autopartsStoreId: store.id,
+            buyerId,
+            sellerId,
+            conversationType: "autoparts",
+            lastMessage: preview,
+            lastMessageAt: new Date(),
+          } as any)
+          .returning();
+        conversationId = conv.id;
+        createdConversation = true;
+      } catch (err: any) {
+        // Concurrent create — unique index on (buyer, seller, listing).
+        const [again] = await db
+          .select()
+          .from(conversationsTable)
+          .where(
+            and(
+              eq(conversationsTable.buyerId, buyerId),
+              eq(conversationsTable.sellerId, sellerId),
+              eq(conversationsTable.conversationType, "autoparts"),
+              eq(conversationsTable.autopartsListingId, listing.id),
+            ),
+          )
+          .limit(1);
+        if (!again) {
+          res.status(500).json({ error: err?.message || "Could not create conversation" });
+          return;
+        }
+        conversationId = again.id;
+      }
+    } else if (!open.autopartsStoreId) {
+      await db
+        .update(conversationsTable)
+        .set({ autopartsStoreId: store.id } as any)
+        .where(eq(conversationsTable.id, conversationId));
+    }
+
+    const [existingCard] = await db
+      .select({ id: messagesTable.id })
+      .from(messagesTable)
+      .where(
+        and(
+          eq(messagesTable.conversationId, conversationId),
+          eq(messagesTable.isDeleted, false),
+          sql`(
+            ${messagesTable.clientMessageId} = ${clientMessageId}
+            OR (
+              ${messagesTable.messageType} = ${AUTOPARTS_CARD_MESSAGE_TYPE}
+              AND ${messagesTable.content} ILIKE ${`%"listingId":${listing.id}%`}
+            )
+          )`,
+        ),
+      )
+      .limit(1);
+
+    if (existingCard) {
+      res.json({
+        id: conversationId,
+        conversationType: "autoparts",
+        listingId: listing.id,
+        storeId: store.id,
+        sourceLabel: AUTOPARTS_SOURCE_LABEL_EN,
+        cardInserted: false,
+      });
+      return;
+    }
+
+    const [msg] = await db
+      .insert(messagesTable)
+      .values({
+        conversationId,
+        senderId: buyerId,
+        content: cardContent,
+        messageType: AUTOPARTS_CARD_MESSAGE_TYPE,
+        imageUrl: card.image,
+        mediaUrl: card.image,
+        clientMessageId,
+      })
+      .onConflictDoNothing()
+      .returning();
+
+    if (!msg) {
+      res.json({
+        id: conversationId,
+        conversationType: "autoparts",
+        listingId: listing.id,
+        storeId: store.id,
+        sourceLabel: AUTOPARTS_SOURCE_LABEL_EN,
+        cardInserted: false,
+      });
+      return;
+    }
+
+    await db
+      .update(conversationsTable)
+      .set({ lastMessage: preview, lastMessageAt: msg.createdAt })
+      .where(eq(conversationsTable.id, conversationId));
+
+    const [sender] = await db
+      .select({
+        id: usersTable.id,
+        name: usersTable.name,
+        avatar: usersTable.avatar,
+        isAdmin: usersTable.isAdmin,
+        isSuperAdmin: usersTable.isSuperAdmin,
+      })
+      .from(usersTable)
+      .where(eq(usersTable.id, buyerId))
+      .limit(1);
+
+    const msgPayload = {
+      id: msg.id,
+      conversationId,
+      senderId: buyerId,
+      senderName: publicDisplayName(sender?.name),
+      senderAvatar: sender?.avatar ?? null,
+      senderIsAdmin: !!(sender?.isAdmin || sender?.isSuperAdmin),
+      content: msg.content,
+      messageType: msg.messageType,
+      mediaUrl: msg.mediaUrl ?? null,
+      imageUrl: msg.imageUrl ?? null,
+      isRead: false,
+      isListened: false,
+      isDeleted: false,
+      clientMessageId: msg.clientMessageId ?? null,
+      createdAt: msg.createdAt.toISOString(),
+    };
+    try {
+      emitNewMessage(conversationId, msgPayload);
+      emitConvUpdate(conversationId, {
+        lastMessage: preview,
+        lastMessageAt: msg.createdAt.toISOString(),
+      });
+    } catch {
+      /* socket optional */
+    }
+
+    await writeAudit({
+      actorId: buyerId,
+      action: "conversation_started",
+      entityType: "listing",
+      entityId: listing.id,
+      meta: { conversationId, sellerId, storeId: store.id },
+    });
+
+    res.status(createdConversation ? 201 : 200).json({
+      id: conversationId,
+      conversationType: "autoparts",
+      listingId: listing.id,
+      storeId: store.id,
+      sourceLabel: AUTOPARTS_SOURCE_LABEL_EN,
+      cardInserted: true,
+    });
+  },
+);
 
 export default router;

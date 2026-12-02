@@ -85,7 +85,8 @@ export default function WholesaleSellerSettingsScreen() {
     setNotice(null);
     const payload: WholesaleSellerSettings = {
       company: values.company.trim().slice(0, 160),
-      chatAuto: values.chatAuto,
+      // chatAuto is persisted but not implemented — always store false.
+      chatAuto: false,
       showStock: values.showStock,
     };
     try {
@@ -135,19 +136,9 @@ export default function WholesaleSellerSettingsScreen() {
               testID="wholesale-settings-company"
             />
 
-            <View style={styles.switchRow}>
-              <Text style={styles.switchLabel}>Auto-reply in chat</Text>
-              <Switch
-                value={values.chatAuto}
-                onValueChange={(chatAuto) => {
-                  setValues((v) => (v ? { ...v, chatAuto } : v));
-                  setNotice(null);
-                }}
-                disabled={saving}
-                trackColor={{ false: T.line, true: T.accentSoft }}
-                thumbColor={values.chatAuto ? T.accent : T.muted}
-              />
-            </View>
+            <Text style={styles.hint}>
+              Auto-reply is not available yet. New buyer chats stay in your Flexa inbox for manual reply.
+            </Text>
 
             <View style={styles.switchRow}>
               <Text style={styles.switchLabel}>Show stock to buyers</Text>
@@ -162,6 +153,9 @@ export default function WholesaleSellerSettingsScreen() {
                 thumbColor={values.showStock ? T.accent : T.muted}
               />
             </View>
+            <Text style={styles.hint}>
+              When off, stock quantity is hidden from buyer API responses — not only on screen.
+            </Text>
 
             {usedLocal ? (
               <Text style={styles.hint}>Using device prefs until the server syncs.</Text>

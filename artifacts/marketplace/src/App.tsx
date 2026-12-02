@@ -295,6 +295,10 @@ const ServicesCenterReviews          = lazy(() => import("@/pages/services/cente
 const ServicesCenterSettings         = lazy(() => import("@/pages/services/center/Settings"));
 const AdminServices                  = lazy(() => import("@/pages/AdminServices"));
 const AdminServicesLive              = lazy(() => import("@/pages/AdminServicesLive"));
+const AdminAiControl                 = lazy(() => import("@/pages/AdminAiControl"));
+const DigitalServicesHome            = lazy(() => import("@/pages/services/digital/DigitalServicesHome"));
+const DigitalServiceDetail           = lazy(() => import("@/pages/services/digital/DigitalServiceDetail"));
+const DigitalServiceSell             = lazy(() => import("@/pages/services/digital/DigitalServiceSell"));
 const FlexaAutoparts                 = lazy(() => import("@/pages/FlexaAutoparts"));
 const AutopartsCategoriesPage        = lazy(() => import("@/pages/autoparts/Categories"));
 const AutopartsStoresPage            = lazy(() => import("@/pages/autoparts/Stores"));
@@ -666,10 +670,14 @@ function LayoutRoutes() {
           <Route path="/services/c/:slug" component={ServicesCategoryBySlugPage} />
           <Route path="/services/studio" component={ServicesStudioRedirectPage} />
           <Route path="/services/barbershop" component={ServicesBarbershopRedirectPage} />
+          <Route path="/services/digital/sell" component={DigitalServiceSell} />
+          <Route path="/services/digital/:id" component={DigitalServiceDetail} />
+          <Route path="/services/digital" component={DigitalServicesHome} />
           <Route path="/services/:id" component={ServicesBusinessDetail} />
           <Route path="/services" component={FlexaServices} />
           <Route path="/autoparts/merchant/edit-product/:id" component={AutopartsEditProductPage} />
           <Route path="/autoparts/merchant/add-product" component={AutopartsAddProductPage} />
+          <Route path="/autoparts/add-product" component={AutopartsAddProductPage} />
           <Route path="/autoparts/merchant/inventory" component={AutopartsInventoryPage} />
           <Route path="/autoparts/merchant" component={AutopartsMerchantDashboardPage} />
           <Route path="/autoparts/register/status" component={AutopartsRegisterStatusPage} />
@@ -696,6 +704,7 @@ function LayoutRoutes() {
           <Route path="/admin/beauty" component={AdminBeauty} />
           <Route path="/admin/services/live" component={AdminServicesLive} />
           <Route path="/admin/services" component={AdminServices} />
+          <Route path="/admin/ai" component={AdminAiControl} />
           <Route path="/admin/autoparts" component={AdminAutoparts} />
           <Route path="/admin/transactions" component={AdminTransactions} />
           <Route path="/admin/stripe-transactions" component={AdminStripeTransactions} />

@@ -7,7 +7,10 @@ const root = resolve(__dirname, "..");
 describe("autoparts smoke", () => {
   const migrations = readFileSync(resolve(root, "lib/migrations.ts"), "utf8");
   const access = readFileSync(resolve(root, "lib/autopartsAccess.ts"), "utf8");
-  const helpers = readFileSync(resolve(root, "lib/autoparts.ts"), "utf8");
+  const helpers = [
+    readFileSync(resolve(root, "lib/autoparts.ts"), "utf8"),
+    readFileSync(resolve(root, "lib/autopartsPublishGate.ts"), "utf8"),
+  ].join("\n");
   const catalog = readFileSync(resolve(root, "lib/autopartsCategoriesCatalog.ts"), "utf8");
   const routes = readFileSync(resolve(root, "routes/autoparts.ts"), "utf8");
   const indexRoutes = readFileSync(resolve(root, "routes/index.ts"), "utf8");
@@ -52,6 +55,7 @@ describe("autoparts smoke", () => {
       "smart_scan_events.create",
       "smart_scan_external_cache.create",
       "autoparts_admin_audit_logs.create",
+      "conversations.autoparts_refs.v1",
     ];
     const loopPos = migrations.indexOf("for (const m of migrations)");
     expect(loopPos).toBeGreaterThan(-1);
@@ -60,6 +64,8 @@ describe("autoparts smoke", () => {
       expect(pos).toBeGreaterThan(-1);
       expect(pos).toBeLessThan(loopPos);
     }
+    expect(migrations).toContain("autoparts_listing_id");
+    expect(migrations).toContain("conversations_autoparts_buyer_seller_listing_uniq");
   });
 
   it("mounts autopartsRouter", () => {
@@ -78,6 +84,7 @@ describe("autoparts smoke", () => {
       '"/autoparts/listings/:id/publish"',
       '"/autoparts/products/search"',
       '"/autoparts/listings/:id"',
+      '"/autoparts/conversations"',
       '"/autoparts/garage"',
       '"/autoparts/part-requests"',
       '"/autoparts/admin/stores"',
@@ -88,6 +95,9 @@ describe("autoparts smoke", () => {
     ]) {
       expect(routes).toContain(path);
     }
+    expect(routes).toContain('conversationType: "autoparts"');
+    expect(routes).toContain("AUTOPARTS_CARD_MESSAGE_TYPE");
+    expect(routes).toContain("Cannot chat with yourself");
   });
 
   it("seeds multilingual categories without inventing stores or products", () => {
@@ -136,9 +146,12 @@ describe("autoparts smoke", () => {
   it("gates publish on approved store via canPublishListing", () => {
     expect(helpers).toContain("canPublishListing");
     expect(helpers).toContain("Store must be approved before publishing listings");
+    expect(helpers).toContain("At least one product image is required before publication");
+    expect(helpers).toContain("Category is required");
     expect(routes).toContain("canPublishListing");
     expect(helpers).toContain("assertStoreOwner");
     expect(helpers).toContain("normalizeIdentifier");
     expect(helpers).toContain("slugify");
+    expect(helpers).toContain("currencyForAutopartsCountry");
   });
 });

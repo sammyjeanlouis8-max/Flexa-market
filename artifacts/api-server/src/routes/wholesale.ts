@@ -160,7 +160,9 @@ function shapeProduct(
   seller: { id: number; name: string; avatar: string | null } | null,
   tiers: Array<typeof wholesalePriceTiersTable.$inferSelect> = [],
   warehouse: typeof wholesaleWarehousesTable.$inferSelect | null = null,
+  opts?: { hideStock?: boolean },
 ) {
+  const hideStock = !!opts?.hideStock;
   return {
     id: row.id,
     title: row.title,
@@ -177,7 +179,9 @@ function shapeProduct(
     warehouse: warehouse ? shapeWarehouse(warehouse) : null,
     minOrderQty: row.minOrderQty,
     wholesaleUnitType: row.wholesaleUnitType,
-    stockQuantity: row.stockQuantity,
+    // showStock=false must hide stock from non-owners in API responses, not only UI.
+    stockQuantity: hideStock ? null : row.stockQuantity,
+    stockVisible: !hideStock,
     sku: row.sku,
     status: row.status,
     contactOnly: row.contactOnly,
@@ -198,6 +202,22 @@ function shapeProduct(
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
+}
+
+async function loadShowStockBySellerIds(sellerIds: number[]): Promise<Map<number, boolean>> {
+  const unique = [...new Set(sellerIds.filter((id) => Number.isFinite(id) && id > 0))];
+  const map = new Map<number, boolean>();
+  for (const id of unique) map.set(id, true);
+  if (!unique.length) return map;
+  const rows = await db
+    .select({
+      sellerId: wholesaleSellerSettingsTable.sellerId,
+      showStock: wholesaleSellerSettingsTable.showStock,
+    })
+    .from(wholesaleSellerSettingsTable)
+    .where(inArray(wholesaleSellerSettingsTable.sellerId, unique));
+  for (const row of rows) map.set(row.sellerId, row.showStock !== false);
+  return map;
 }
 
 /** Keep public launch metadata for menu / hub. */
@@ -527,15 +547,20 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
     tiersByProduct.set(tier.productId, list);
   }
 
+  const showStockBySeller = await loadShowStockBySellerIds(rows.map((r) => r.product.sellerId));
+
   res.json({
-    products: rows.map((r) =>
-      shapeProduct(
+    products: rows.map((r) => {
+      const isOwner = r.product.sellerId === userId;
+      const hideStock = !mine && !isOwner && !isAdmin && showStockBySeller.get(r.product.sellerId) === false;
+      return shapeProduct(
         r.product,
         r.sellerId ? { id: r.sellerId, name: r.sellerName ?? "", avatar: r.sellerAvatar } : null,
         tiersByProduct.get(r.product.id) ?? [],
         r.warehouse,
-      ),
-    ),
+        { hideStock },
+      );
+    }),
     pagination: { limit, offset, total, hasMore: offset + rows.length < total },
     countryFilter: country,
   });
@@ -592,12 +617,17 @@ router.get("/wholesale/products/:id", requireWholesaleAccess, async (req, res): 
     .from(wholesalePriceTiersTable)
     .where(eq(wholesalePriceTiersTable.productId, id));
 
+  const showStockBySeller = await loadShowStockBySellerIds([row.product.sellerId]);
+  const hideStock =
+    !isOwner && !isAdmin && showStockBySeller.get(row.product.sellerId) === false;
+
   res.json({
     product: shapeProduct(
       row.product,
       row.sellerId ? { id: row.sellerId, name: row.sellerName ?? "", avatar: row.sellerAvatar } : null,
       tiers,
       row.warehouse,
+      { hideStock },
     ),
   });
 });
@@ -1026,17 +1056,24 @@ router.get("/wholesale/favorites", requireWholesaleAuthAccess, async (req, res):
     tiersByProduct.set(tier.productId, list);
   }
 
+  const showStockBySeller = await loadShowStockBySellerIds(rows.map((r) => r.product.sellerId));
+
   res.json({
-    favorites: rows.map((r) => ({
-      id: r.favorite.id,
-      createdAt: r.favorite.createdAt.toISOString(),
-      product: shapeProduct(
-        r.product,
-        r.sellerId ? { id: r.sellerId, name: r.sellerName ?? "", avatar: r.sellerAvatar } : null,
-        tiersByProduct.get(r.product.id) ?? [],
-        r.warehouse,
-      ),
-    })),
+    favorites: rows.map((r) => {
+      const isOwner = r.product.sellerId === userId;
+      const hideStock = !isOwner && !isAdmin && showStockBySeller.get(r.product.sellerId) === false;
+      return {
+        id: r.favorite.id,
+        createdAt: r.favorite.createdAt.toISOString(),
+        product: shapeProduct(
+          r.product,
+          r.sellerId ? { id: r.sellerId, name: r.sellerName ?? "", avatar: r.sellerAvatar } : null,
+          tiersByProduct.get(r.product.id) ?? [],
+          r.warehouse,
+          { hideStock },
+        ),
+      };
+    }),
     pagination: { limit, offset, total, hasMore: offset + rows.length < total },
     countryFilter: country,
   });
@@ -1320,6 +1357,13 @@ router.post("/wholesale/conversations", requireWholesaleAuthAccess, async (req, 
   }
 
   const product = loaded.product;
+  const showStockBySeller = await loadShowStockBySellerIds([product.sellerId]);
+  const includeStock = showStockBySeller.get(product.sellerId) !== false;
+  const [sellerRow] = await db
+    .select({ name: usersTable.name })
+    .from(usersTable)
+    .where(eq(usersTable.id, product.sellerId))
+    .limit(1);
   const card = buildWholesaleCardPayload({
     productId: product.id,
     title: product.title || productTitle,
@@ -1328,6 +1372,10 @@ router.post("/wholesale/conversations", requireWholesaleAuthAccess, async (req, 
     currency: product.currency,
     minOrderQty: product.minOrderQty,
     wholesaleUnitType: product.wholesaleUnitType,
+    supplierName: sellerRow?.name ?? null,
+    warehouseCity: loaded.warehouse?.city ?? product.warehouseCity ?? product.city ?? null,
+    warehouseCountry: loaded.warehouse?.country ?? product.country ?? null,
+    stockQuantity: includeStock ? product.stockQuantity : null,
     qty,
   });
   const cardContent = serializeWholesaleCard(card);

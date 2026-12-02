@@ -29,6 +29,7 @@ import {
   type Category,
   type CreateListingInput,
 } from "@/lib/sellerApi";
+import { getApiBase } from "@/lib/api";
 
 const CONDITIONS: CreateListingInput["condition"][] = [
   "new",
@@ -293,8 +294,130 @@ export default function SellTab() {
         </ScrollView>
 
         <Field label="Title" value={title} onChangeText={setTitle} placeholder="What are you selling?" />
+        <View style={styles.aiRow}>
+          <Pressable
+            style={styles.aiBtn}
+            disabled={!token || images.length < 1}
+            onPress={async () => {
+              if (!token || !images[0]) {
+                Alert.alert("Photo required", "Add a photo before scanning.");
+                return;
+              }
+              try {
+                const form = new FormData();
+                form.append("image", {
+                  uri: images[0].uri,
+                  name: "product.jpg",
+                  type: "image/jpeg",
+                } as any);
+                form.append("language", "en");
+                form.append("module", "market");
+                form.append("title", title);
+                form.append("description", description);
+                const res = await fetch(`${getApiBase()}/flexa-ai/scan-product`, {
+                  method: "POST",
+                  headers: { Authorization: `Bearer ${token}` },
+                  body: form,
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                  throw new Error(data.error || "Scan unavailable — continue manually");
+                }
+                const s = data.suggestion || {};
+                const preview = [
+                  s.title && `Title: ${s.title}`,
+                  s.brand && `Brand: ${s.brand}`,
+                  s.model && `Model: ${s.model}`,
+                  s.category && `Category: ${s.category}`,
+                  s.subcategory && `Subcategory: ${s.subcategory}`,
+                  s.barcodeOrQr && `Barcode: ${s.barcodeOrQr}`,
+                  s.description && `Description: ${String(s.description).slice(0, 160)}`,
+                ]
+                  .filter(Boolean)
+                  .join("\n");
+                Alert.alert(
+                  "AI suggestions",
+                  preview || "No clear match — you can continue manually.",
+                  [
+                    { text: "Reject", style: "cancel" },
+                    {
+                      text: "Apply editable",
+                      onPress: () => {
+                        // Never silently overwrite — only fill empty fields; seller can edit after.
+                        if (s.title && !title.trim()) setTitle(String(s.title));
+                        if (s.description && !description.trim()) {
+                          setDescription(String(s.description));
+                        }
+                      },
+                    },
+                  ],
+                );
+              } catch (e) {
+                Alert.alert("Scan skipped", e instanceof Error ? e.message : "Continue manually");
+              }
+            }}
+          >
+            <Feather name="camera" size={14} color="#0F766E" />
+            <Text style={styles.aiBtnText}>Scan Image</Text>
+          </Pressable>
+          <Pressable
+            style={styles.aiBtn}
+            disabled={!token || (!title.trim() && images.length < 1)}
+            onPress={async () => {
+              if (!token) return;
+              try {
+                const res = await fetch(`${getApiBase()}/flexa-ai/product-description`, {
+                  method: "POST",
+                  headers: {
+                    Authorization: `Bearer ${token}`,
+                    "Content-Type": "application/json",
+                    Accept: "application/json",
+                  },
+                  body: JSON.stringify({
+                    title: title.trim() || undefined,
+                    language: "en",
+                    imageUrl: images[0]?.uri || undefined,
+                  }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                  throw new Error(data.error || "Description assist unavailable");
+                }
+                const text = String(data.description || data.suggestion?.description || "").trim();
+                if (!text) {
+                  Alert.alert("No suggestion", "Continue with a blank optional description.");
+                  return;
+                }
+                Alert.alert("Suggested description", text.slice(0, 400), [
+                  { text: "Reject", style: "cancel" },
+                  {
+                    text: "Use",
+                    onPress: () => setDescription(text),
+                  },
+                  {
+                    text: "Append",
+                    onPress: () =>
+                      setDescription((prev) =>
+                        prev.trim() ? `${prev.trim()}\n\n${text}` : text,
+                      ),
+                  },
+                ]);
+              } catch (e) {
+                Alert.alert(
+                  "AI unavailable",
+                  e instanceof Error
+                    ? e.message
+                    : "You can still publish with a blank description.",
+                );
+              }
+            }}
+          >
+            <Feather name="edit-3" size={14} color="#0F766E" />
+            <Text style={styles.aiBtnText}>Suggest description</Text>
+          </Pressable>
+        </View>
         <Field
-          label="Description"
+          label="Description (optional)"
           value={description}
           onChangeText={setDescription}
           placeholder="Condition, details, delivery notes…"
@@ -449,6 +572,19 @@ const styles = StyleSheet.create({
   },
   linkText: { fontWeight: "700", color: "#0F172A", fontSize: 12 },
   section: { fontSize: 14, fontWeight: "800", color: "#0F172A", marginBottom: 8 },
+  aiRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 10 },
+  aiBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "#99F6E4",
+    backgroundColor: "#F0FDFA",
+  },
+  aiBtnText: { fontSize: 12, fontWeight: "700", color: "#0F766E" },
   label: { fontSize: 12, fontWeight: "700", color: "#94A3B8", marginBottom: 6, marginTop: 4 },
   input: {
     minHeight: 48,

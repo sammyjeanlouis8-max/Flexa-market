@@ -317,10 +317,10 @@ function DiscoverBody({
                   className="rounded-lg border border-[hsl(152,20%,88%)] px-2 py-1.5"
                 >
                   <option value="all">All</option>
-                  <option value="services_studio">{t("services.catServicesStudio")}</option>
-                  <option value="barbershop">{t("services.catBarbershop")}</option>
-                  <option value="independent_beauty">{t("services.catIndependent")}</option>
-                  <option value="mobile_beauty">{t("services.catMobile")}</option>
+                  <option value="independent">{t("services.catIndependent", { defaultValue: "Independent" })}</option>
+                  <option value="company">{t("services.catCompany", { defaultValue: "Company" })}</option>
+                  <option value="franchise">{t("services.catFranchise", { defaultValue: "Franchise" })}</option>
+                  <option value="mobile">{t("services.catMobile", { defaultValue: "Mobile" })}</option>
                 </select>
               </label>
             )}

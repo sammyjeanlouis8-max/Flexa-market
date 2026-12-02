@@ -1,16 +1,18 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "wouter";
 import { useTranslation } from "react-i18next";
-import { BadgeCheck, Star } from "lucide-react";
+import { BadgeCheck, MessageCircle, Star } from "lucide-react";
 import { ServicesPageGate } from "@/components/services/ServicesPageGate";
 import { ServicesEmpty, ServicesShell } from "@/components/services/ServicesShell";
 import {
   fetchServicesProfessional,
   formatServicesPrice,
+  startServicesConversation,
   type ServicesBusiness,
   type ServicesProfessional,
   type ServicesOffering,
 } from "@/lib/servicesApi";
+import { stashServicesChatReturn } from "@/lib/servicesNavContext";
 
 export default function ServicesProfessionalDetail() {
   const { id } = useParams<{ id: string }>();
@@ -30,6 +32,7 @@ function Body({ id }: { id: number }) {
   const [services, setServices] = useState<ServicesOffering[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!Number.isFinite(id)) return;
@@ -101,6 +104,28 @@ function Body({ id }: { id: number }) {
           ))}
         </div>
       )}
+
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          stashServicesChatReturn({
+            href: `/services/pro/${pro.id}`,
+            scrollY: window.scrollY || 0,
+          });
+          void startServicesConversation({ businessId: business.id })
+            .then((conv) => {
+              window.location.assign(`/messages/${conv.id}`);
+            })
+            .catch(() => undefined)
+            .finally(() => setBusy(false));
+        }}
+        className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-[hsl(152,45%,38%)] bg-white py-3.5 text-sm font-extrabold text-[hsl(152,45%,32%)]"
+      >
+        <MessageCircle className="h-4 w-4" />
+        {t("services.message", { defaultValue: "Message" })}
+      </button>
 
       <section className="space-y-2">
         <h2 className="text-sm font-extrabold">{t("services.services")}</h2>

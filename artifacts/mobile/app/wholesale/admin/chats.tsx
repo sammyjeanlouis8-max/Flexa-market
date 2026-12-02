@@ -8,30 +8,12 @@ export default function WholesaleAdminChatsScreen() {
     <WholesaleSimplePage
       title={t("wholesale_adminChats")}
       subtitle={t("wholesale_adminSubtitle")}
-      stats={[
-        { label: t("wholesale_openLabel"), value: 23 },
-        { label: t("wholesale_flagged"), value: 2 },
-      ]}
-      items={[
-        {
-          title: "Flagged chat #88",
-          meta: "Possible spam",
-          href: "/wholesale/inquiries",
-          badge: "Flag",
-        },
-        {
-          title: "Open · Cement",
-          meta: "Construct SA",
-          href: "/wholesale/inquiries",
-          badge: "Open",
-        },
-        {
-          title: "Open · Rice pallets",
-          meta: "Hotel Karibe",
-          href: "/wholesale/inquiries",
-          badge: "Open",
-        },
-      ]}
+      items={[]}
+      empty={t("wholesale_adminChatsEmpty") || "No flagged wholesale chats"}
+      emptyBody={
+        t("wholesale_adminChatsEmptyBody") ||
+        "Moderation queues will list reported wholesale conversations here. Fake chat samples are not shown."
+      }
     />
   );
 }

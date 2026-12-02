@@ -126,7 +126,7 @@ export default function ServicesCenterPortfolioScreen() {
   return (
     <ServicesShell
       title={t("services_portfolio") || "Portfolio"}
-      subtitle={t("services_portfolioManage") || "Hairstyle & haircut models"}
+      subtitle={t("services_portfolioManage") || "Service portfolio models"}
       scroll={false}
     >
       <ScrollView

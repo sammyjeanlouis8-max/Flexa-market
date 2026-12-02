@@ -1,8 +1,9 @@
 /**
- * Flexa AI capability endpoints — reuses FlexaBot Anthropic/Groq infrastructure.
+ * Flexa AI capability endpoints — Gemini preferred when configured; Anthropic/Groq optional.
  * Credentials never leave the server. Each capability is feature-flagged and quota-limited.
  */
 import { Router, type IRouter } from "express";
+import multer from "multer";
 import rateLimit from "express-rate-limit";
 import { and, desc, eq, gte, inArray, notInArray, sql } from "drizzle-orm";
 import {
@@ -17,11 +18,14 @@ import {
   completeChat,
   completeText,
   isCapabilityEnabled,
+  isFlexaAiMasterEnabled,
   publicAiStatus,
   type FlexaAiCapability,
   type ChatTurn,
 } from "../lib/flexaAi";
 import { assertWithinDailyQuota, recordAiUsage } from "../lib/flexaAiUsage";
+import { validateAiImageUpload, compressImageForAi } from "../lib/aiImageSecurity";
+import { suggestProductFromImage } from "../lib/aiProductSuggest";
 import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
@@ -32,6 +36,15 @@ const flexaAiLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Too many Flexa AI requests. Please wait a minute." },
+});
+
+const scanUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 8 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (!file.mimetype.startsWith("image/")) return cb(new Error("Only image files are allowed"));
+    cb(null, true);
+  },
 });
 
 const SUPPORT_SYSTEM = `You are Flexa AI Support for FLEXA MARKET (same product family as FlexaBot).
@@ -551,5 +564,105 @@ router.post("/flexa-ai/admin-assist", requireAdmin, flexaAiLimiter, async (req, 
     isAdmin: true,
   });
 });
+
+async function handleProductScan(
+  req: import("express").Request,
+  res: import("express").Response,
+  module: "market" | "auto-parts" | "wholesale",
+): Promise<void> {
+  if (!req.file) {
+    res.status(400).json({ error: "No image provided (multipart field 'image')" });
+    return;
+  }
+  const capability: FlexaAiCapability = module === "auto-parts" ? "autoparts" : "image_recognition";
+  if (!isFlexaAiMasterEnabled() || !isCapabilityEnabled(capability)) {
+    res.status(503).json({ error: "AI product scan is disabled", code: "AI_CAPABILITY_DISABLED" });
+    return;
+  }
+  const validated = validateAiImageUpload({ buffer: req.file.buffer, declaredMime: req.file.mimetype });
+  if (!validated.ok) {
+    res.status(400).json({ error: validated.error, code: validated.code });
+    return;
+  }
+  try {
+    await assertWithinDailyQuota({ userId: req.userId!, capability });
+  } catch (err: any) {
+    res.status(429).json({ error: err?.message || "Quota exceeded", code: err?.code || "AI_QUOTA_EXCEEDED" });
+    return;
+  }
+
+  const compressed = compressImageForAi(validated.buffer, validated.mimeType);
+  const language = clampText(req.body?.language || "en", 16) || "en";
+  try {
+    const result = await suggestProductFromImage({
+      image: { mimeType: compressed.mimeType, data: compressed.buffer },
+      language,
+      module,
+      sellerNotes: clampText(req.body?.notes, 800),
+      existingTitle: clampText(req.body?.title, 200),
+      existingDescription: clampText(req.body?.description, 2000),
+    });
+    await recordAiUsage({
+      userId: req.userId!,
+      capability,
+      model: result.model,
+      provider: result.provider,
+      inputChars: validated.byteLength,
+      outputChars: JSON.stringify(result.suggestion).length,
+      feature: `scan_${module}`,
+      success: true,
+    });
+    res.json({
+      ok: true,
+      suggestion: result.suggestion,
+      model: result.model,
+      provider: result.provider,
+      cached: result.cached,
+      applied: false,
+      note: "Suggestions are optional. Nothing was saved — use Apply Suggestions in the client.",
+    });
+  } catch (err: any) {
+    await recordAiUsage({
+      userId: req.userId!,
+      capability,
+      model: "unknown",
+      provider: "gemini",
+      inputChars: validated.byteLength,
+      outputChars: 0,
+      feature: `scan_${module}`,
+      success: false,
+    }).catch(() => undefined);
+    logger.warn({ err: err?.message, module }, "product scan failed");
+    const status = err?.status === 429 ? 429 : err?.code === "AI_NOT_CONFIGURED" ? 503 : 500;
+    res.status(status).json({
+      error: "Image analysis unavailable. Continue manually.",
+      code: err?.code || "AI_ERROR",
+    });
+  }
+}
+
+/** Scan product image for Market / Wholesale listing assist. Never auto-applies. */
+router.post(
+  "/flexa-ai/scan-product",
+  requireAuth,
+  flexaAiLimiter,
+  scanUpload.single("image"),
+  async (req, res): Promise<void> => {
+    const moduleRaw = String(req.body?.module || "market").toLowerCase();
+    const module = moduleRaw === "wholesale" ? "wholesale" : moduleRaw === "auto-parts" ? "auto-parts" : "market";
+    await handleProductScan(req, res, module);
+  },
+);
+
+/** Flexa Auto Parts image / barcode / part-number assist. Never infers vehicle fitment from image alone. */
+router.post(
+  "/flexa-ai/autoparts-scan",
+  requireAuth,
+  flexaAiLimiter,
+  scanUpload.single("image"),
+  async (req, res): Promise<void> => {
+    await handleProductScan(req, res, "auto-parts");
+  },
+);
 
 export default router;

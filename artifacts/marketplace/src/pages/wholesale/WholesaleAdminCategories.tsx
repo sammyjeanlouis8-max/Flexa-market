@@ -5,14 +5,10 @@ export default function WholesaleAdminCategories() {
     <WholesaleSimplePage
       titleKey="wholesale.adminCategories"
       subtitleKey="wholesale.adminSubtitle"
-      stats={[
-        { label: "Categories", labelKey: "wholesale.categoriesTitle", value: "6" },
-      ]}
-      items={[
-        { title: "Food & Grocery", meta: "48 listings", href: "/wholesale/categories/food-grocery", badge: "Edit" },
-        { title: "Construction", meta: "31 listings", href: "/wholesale/categories/construction", badge: "Edit" },
-
-      ]}
+      requireAuth={true}
+      items={[]}
+      emptyTitle="No admin category stats"
+      emptyBody="Category administration uses live catalog data. Fake category counts are removed."
     />
   );
 }

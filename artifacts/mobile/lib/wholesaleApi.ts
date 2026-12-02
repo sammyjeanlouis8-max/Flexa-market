@@ -380,6 +380,8 @@ export async function fetchInquiries(
   opts: AuthOpts,
 ): Promise<Array<{
   id: number;
+  buyerId: number;
+  sellerId: number;
   productId: number | null;
   productTitle: string | null;
   qty: number;

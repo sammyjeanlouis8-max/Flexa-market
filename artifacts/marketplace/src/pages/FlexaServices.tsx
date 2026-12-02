@@ -108,7 +108,6 @@ function HubBody() {
   const [nearby, setNearby] = useState<ServicesBusiness[]>([]);
   const [featured, setFeatured] = useState<ServicesBusiness[]>([]);
   const [topRated, setTopRated] = useState<ServicesBusiness[]>([]);
-  const [digitalPros, setDigitalPros] = useState<ServicesBusiness[]>([]);
   const [recent, setRecent] = useState<ServicesBusiness[]>([]);
   const [favorites, setFavorites] = useState<ServicesBusiness[]>([]);
   const [loading, setLoading] = useState(true);
@@ -151,20 +150,18 @@ function HubBody() {
       limit: 8,
     };
     Promise.all([
+      // Local trades only — digital freelance gigs live under /services/digital.
       fetchServicesBusinesses({ ...base, domain: "local", sortBy: lat != null ? "distance" : "rating" }),
       fetchServicesBusinesses({ ...base, domain: "local", featured: true, sortBy: "rating" }),
       fetchServicesBusinesses({ ...base, domain: "local", minRating: 4, sortBy: "rating" }),
-      // Digital: remote discovery — no distance radius restriction.
-      fetchServicesBusinesses({ country: country || undefined, domain: "digital", sortBy: "rating", limit: 8 }),
       user ? fetchServicesRecentlyViewed().catch(() => []) : Promise.resolve([]),
       user ? fetchServicesFavorites().catch(() => []) : Promise.resolve([]),
     ])
-      .then(([nearRes, featRes, topRes, digitalRes, recentRows, favRows]) => {
+      .then(([nearRes, featRes, topRes, recentRows, favRows]) => {
         if (cancelled) return;
         setNearby(nearRes.businesses);
         setFeatured(featRes.businesses);
         setTopRated(topRes.businesses);
-        setDigitalPros(digitalRes.businesses);
         setRecent(recentRows);
         setFavorites(favRows);
         setError(null);
@@ -174,7 +171,6 @@ function HubBody() {
         setNearby([]);
         setFeatured([]);
         setTopRated([]);
-        setDigitalPros([]);
         const raw = String(err?.message || "");
         if (/401|unauthorized/i.test(raw)) setError("auth");
         else if (/403|restricted|preview|country/i.test(raw)) setError("restricted");
@@ -341,7 +337,7 @@ function HubBody() {
           testId="services-domain-local"
         />
         <DomainCard
-          href="/services/categories?domain=digital"
+          href="/services/digital"
           title={t("services.digitalServices", { defaultValue: "Digital Services" })}
           subtitle={t("services.digitalServicesSubtitle", {
             defaultValue: "Design, programming, marketing, video.",
@@ -376,7 +372,7 @@ function HubBody() {
 
       <Section
         title={t("services.popularDigitalServices", { defaultValue: "Popular Digital Services" })}
-        href="/services/categories?domain=digital"
+        href="/services/digital"
         seeAllLabel={t("services.seeAllCount", {
           defaultValue: "See all ({{count}})",
           count: SERVICES_DIGITAL_CATEGORIES.length,
@@ -386,7 +382,7 @@ function HubBody() {
           {SERVICES_HOME_DIGITAL_CATEGORIES.map((tile) => (
             <ServicesCategoryCard
               key={tile.slug}
-              href={tile.href}
+              href={`/services/digital?q=${encodeURIComponent(tile.slug.replace(/-/g, " "))}`}
               labelKey={tile.labelKey}
               fallback={tile.slug}
               photo={tile.photo}
@@ -436,19 +432,6 @@ function HubBody() {
               </div>
             )}
           </Section>
-
-          {digitalPros.length > 0 && (
-            <Section
-              title={t("services.remoteProfessionals", { defaultValue: "Remote professionals" })}
-              href="/services/discover?domain=digital"
-            >
-              <div className="space-y-3">
-                {digitalPros.map((b) => (
-                  <ServicesCard key={b.id} business={b} />
-                ))}
-              </div>
-            </Section>
-          )}
 
           {featured.length > 0 && (
             <Section title={t("services.featured")} href="/services/discover?featured=1&domain=local">

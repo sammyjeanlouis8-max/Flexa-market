@@ -379,10 +379,24 @@ export async function fetchServicesBusinesses(params?: {
   return { businesses: data.businesses ?? [], total: data.total ?? 0 };
 }
 
+function normalizeServicesBusiness(raw: ServicesBusiness & {
+  offerings?: ServicesOffering[];
+  staff?: ServicesProfessional[];
+}): ServicesBusiness {
+  return {
+    ...raw,
+    services: raw.services ?? raw.offerings ?? [],
+    professionals: raw.professionals ?? raw.staff ?? [],
+  };
+}
+
 export async function fetchServicesBusiness(id: number): Promise<ServicesBusiness> {
   const res = await fetch(`/api/services/businesses/${id}`, { headers: authHeaders() });
-  const data = await parseJson<{ business: ServicesBusiness }>(res, "Business not found");
-  return data.business;
+  const data = await parseJson<{ business: ServicesBusiness & {
+    offerings?: ServicesOffering[];
+    staff?: ServicesProfessional[];
+  } }>(res, "Business not found");
+  return normalizeServicesBusiness(data.business);
 }
 
 export async function fetchServicesPortfolio(businessId: number): Promise<ServicesPortfolioItem[]> {
@@ -408,7 +422,18 @@ export async function fetchServicesProfessional(id: number): Promise<{
   services: ServicesOffering[];
 }> {
   const res = await fetch(`/api/services/professionals/${id}`, { headers: authHeaders() });
-  return parseJson(res, "Professional not found");
+  const data = await parseJson<{
+    professional?: ServicesProfessional;
+    staff?: ServicesProfessional;
+    business: ServicesBusiness;
+    services?: ServicesOffering[];
+    offerings?: ServicesOffering[];
+  }>(res, "Professional not found");
+  return {
+    professional: data.professional ?? data.staff!,
+    business: normalizeServicesBusiness(data.business as any),
+    services: data.services ?? data.offerings ?? [],
+  };
 }
 
 export async function fetchServicesOffering(id: number): Promise<{
@@ -417,7 +442,18 @@ export async function fetchServicesOffering(id: number): Promise<{
   professionals: ServicesProfessional[];
 }> {
   const res = await fetch(`/api/services/services/${id}`, { headers: authHeaders() });
-  return parseJson(res, "Service not found");
+  const data = await parseJson<{
+    service?: ServicesOffering;
+    offering?: ServicesOffering;
+    business: ServicesBusiness;
+    professionals?: ServicesProfessional[];
+    staff?: ServicesProfessional[];
+  }>(res, "Service not found");
+  return {
+    service: data.service ?? data.offering!,
+    business: normalizeServicesBusiness(data.business as any),
+    professionals: data.professionals ?? data.staff ?? [],
+  };
 }
 
 export async function fetchServicesAvailability(params: {
@@ -482,7 +518,22 @@ export async function fetchMyServicesBusiness(id: number): Promise<{
   portfolio: ServicesPortfolioItem[];
 }> {
   const res = await fetch(`/api/services/my-businesses/${id}`, { headers: authHeaders() });
-  return parseJson(res, "Business not found");
+  const data = await parseJson<{
+    business: ServicesBusiness;
+    hours: ServicesHour[];
+    services?: ServicesOffering[];
+    offerings?: ServicesOffering[];
+    professionals?: ServicesProfessional[];
+    staff?: ServicesProfessional[];
+    portfolio: ServicesPortfolioItem[];
+  }>(res, "Business not found");
+  return {
+    business: normalizeServicesBusiness(data.business as any),
+    hours: data.hours,
+    services: data.services ?? data.offerings ?? [],
+    professionals: data.professionals ?? data.staff ?? [],
+    portfolio: data.portfolio ?? [],
+  };
 }
 
 export async function updateMyServicesBusiness(
@@ -809,12 +860,20 @@ export async function replyToServicesReview(
 
 export async function startServicesConversation(body: {
   businessId: number;
+  offeringId?: number | null;
+  serviceId?: number | null;
+  bookingId?: number | null;
   message?: string;
-}): Promise<{ id: number }> {
+}): Promise<{ id: number; conversationType?: string; servicesBusinessId?: number }> {
   const res = await fetch("/api/services/conversations", {
     method: "POST",
     headers: authHeaders(),
-    body: JSON.stringify(body),
+    body: JSON.stringify({
+      businessId: body.businessId,
+      offeringId: body.offeringId ?? body.serviceId ?? undefined,
+      bookingId: body.bookingId ?? undefined,
+      message: body.message,
+    }),
   });
   return parseJson(res, "Could not start conversation");
 }

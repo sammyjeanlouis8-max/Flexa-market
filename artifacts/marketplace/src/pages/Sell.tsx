@@ -93,7 +93,8 @@ function buildSellSchema(messages: SellValidationMessages) {
     description: z
       .string()
       .trim()
-      .min(1, messages.descriptionRequired),
+      .max(5000)
+      .default(""),
     price: z.preprocess(
       (val) => {
         if (val === "" || val === null || val === undefined) return undefined;
@@ -663,6 +664,7 @@ export default function Sell() {
     }
     const payload = {
       ...values,
+      description: values.description ?? "",
       currency,
       images: imageUrls,
       subcategoryId: values.subcategoryId ?? undefined,
@@ -1158,7 +1160,7 @@ export default function Sell() {
   const checklist = {
     title: (watchedVals.title ?? "").trim().length >= 3,
     category: Number(watchedVals.categoryId) > 0,
-    description: (watchedVals.description ?? "").trim().length >= 1,
+    description: true, // optional — AI or manual; empty description may publish
     photos: uploadedImages.length >= requiredPhotoCount,
     price: Number(watchedVals.price) > 0,
     stock: true, // optional
@@ -1614,11 +1616,99 @@ export default function Sell() {
 
           <FormField control={form.control} name="description" render={({ field, fieldState }) => (
             <FormItem>
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <FormLabel className={cn("mb-0", fieldState.error && "text-red-600")}>
-                  {t("sell.description")} *
-                  <ReqDot filled={(field.value ?? "").trim().length >= 1} />
+                  {t("sell.description")}
+                  <span className="ml-1 text-xs font-normal text-muted-foreground">
+                    ({t("sell.optional", { defaultValue: "optional" })})
+                  </span>
                 </FormLabel>
+                <div className="flex flex-wrap gap-1.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs"
+                  disabled={aiDescLoading || !token || uploadedImages.length < 1}
+                  data-testid="button-ai-scan-image"
+                  onClick={async () => {
+                    if (!token || !uploadedImages[0]) {
+                      toast({
+                        title: t("sell.aiScanNeedPhoto", { defaultValue: "Add a photo first" }),
+                        variant: "destructive",
+                      });
+                      return;
+                    }
+                    setAiDescLoading(true);
+                    try {
+                      // Fetch first image blob and send to Gemini scan (suggestions only)
+                      const imgUrl = uploadedImages[0].previewUrl;
+                      const blobRes = await fetch(imgUrl);
+                      const blob = await blobRes.blob();
+                      const formData = new FormData();
+                      formData.append("image", blob, uploadedImages[0].fileName || "product.jpg");
+                      formData.append("language", (i18n.language || "en").slice(0, 2));
+                      formData.append("module", "market");
+                      formData.append("title", form.getValues("title") || "");
+                      formData.append("description", field.value || "");
+                      const res = await fetch("/api/flexa-ai/scan-product", {
+                        method: "POST",
+                        headers: { Authorization: `Bearer ${token}` },
+                        body: formData,
+                      });
+                      const data = await res.json();
+                      if (!res.ok) throw new Error(data.error || "Scan failed");
+                      (window as any).__flexaAiSuggestion = data.suggestion;
+                      toast({
+                        title: t("sell.aiScanReady", { defaultValue: "Suggestions ready — review then Apply" }),
+                        description: data.suggestion?.title || data.suggestion?.description || undefined,
+                      });
+                      setAssistSuggestions((prev) => [
+                        {
+                          type: "general",
+                          message: t("sell.aiScanHint", { defaultValue: "AI suggestions ready. Use Apply Suggestions to fill fields." }),
+                          optional: true,
+                        },
+                        ...prev,
+                      ]);
+                    } catch (err: any) {
+                      toast({
+                        title: t("sell.aiScanFailed", { defaultValue: "Scan unavailable — continue manually" }),
+                        description: err?.message,
+                        variant: "destructive",
+                      });
+                    } finally {
+                      setAiDescLoading(false);
+                    }
+                  }}
+                >
+                  {aiDescLoading ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <Sparkles className="h-3.5 w-3.5 mr-1" />}
+                  {t("sell.scanImage", { defaultValue: "Scan Image" })}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs"
+                  disabled={aiDescLoading || !token}
+                  data-testid="button-ai-apply-suggestions"
+                  onClick={() => {
+                    const suggestion = (window as any).__flexaAiSuggestion;
+                    if (!suggestion) {
+                      toast({ title: t("sell.aiNoSuggestion", { defaultValue: "No suggestions yet — Scan Image first" }) });
+                      return;
+                    }
+                    if (suggestion.title && !(form.getValues("title") || "").trim()) {
+                      form.setValue("title", String(suggestion.title).trim(), { shouldDirty: true, shouldValidate: true });
+                    }
+                    if (suggestion.description) {
+                      form.setValue("description", String(suggestion.description).trim(), { shouldDirty: true, shouldValidate: true });
+                    }
+                    toast({ title: t("sell.aiApplied", { defaultValue: "Suggestions applied — review before publishing" }) });
+                  }}
+                >
+                  {t("sell.applySuggestions", { defaultValue: "Apply Suggestions" })}
+                </Button>
                 <Button
                   type="button"
                   variant="outline"
@@ -1654,6 +1744,11 @@ export default function Sell() {
                       if (!data?.content) {
                         throw new Error(t("sell.aiDescriptionFailed", { defaultValue: "Could not generate description" }));
                       }
+                      // Generate Description — stage only; seller confirms via Apply if they want
+                      (window as any).__flexaAiSuggestion = {
+                        ...((window as any).__flexaAiSuggestion || {}),
+                        description: String(data.content).trim(),
+                      };
                       form.setValue("description", String(data.content).trim(), { shouldDirty: true, shouldValidate: true });
                       toast({ title: t("sell.aiDescriptionDone", { defaultValue: "Description drafted with Flexa AI" }) });
                     } catch (err: any) {
@@ -1670,8 +1765,23 @@ export default function Sell() {
                   {aiDescLoading
                     ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
                     : <Sparkles className="h-3.5 w-3.5 mr-1" />}
-                  {t("sell.aiDescription", { defaultValue: "Flexa AI" })}
+                  {t("sell.generateDescription", { defaultValue: "Generate Description" })}
                 </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 text-xs"
+                  data-testid="button-ai-skip"
+                  onClick={() => {
+                    (window as any).__flexaAiSuggestion = null;
+                    setAssistSuggestions([]);
+                    toast({ title: t("sell.continueManually", { defaultValue: "Continuing manually" }) });
+                  }}
+                >
+                  {t("sell.skipAi", { defaultValue: "Skip" })}
+                </Button>
+                </div>
               </div>
               <FormControl>
                 <Textarea

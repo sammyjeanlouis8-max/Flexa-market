@@ -5,9 +5,10 @@
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Linking,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -20,7 +21,19 @@ import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { friendlyApiError, tr } from "@/i18n/nativeScreens";
-import { canAccessAdminHub, fetchAdminStats, type AdminStats } from "@/lib/adminApi";
+import {
+  canAccessAdminHub,
+  fetchAdminOnlineCount,
+  fetchAdminStats,
+  type AdminStats,
+} from "@/lib/adminApi";
+
+const COUNTRY_FLAGS: Record<string, string> = {
+  Haiti: "🇭🇹",
+  USA: "🇺🇸",
+  "Dominican Republic": "🇩🇴",
+  Canada: "🇨🇦",
+};
 
 type IconName = React.ComponentProps<typeof Feather>["name"];
 
@@ -52,8 +65,10 @@ export default function AdminScreen() {
   const { token, user, isLoading: authLoading } = useAuth();
   const { t } = useLanguage();
   const [stats, setStats] = useState<AdminStats | null>(null);
+  const [onlineUsers, setOnlineUsers] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const onlineTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const c = colors.light;
 
   const isAdmin = canAccessAdminHub(user);
@@ -129,6 +144,7 @@ export default function AdminScreen() {
       try {
         const s = await fetchAdminStats({ token });
         setStats(s);
+        if (s.onlineUsers != null) setOnlineUsers(s.onlineUsers);
         setError(null);
       } catch (e) {
         setError(
@@ -141,14 +157,37 @@ export default function AdminScreen() {
     [token, isAdmin, t],
   );
 
+  const refreshOnline = useCallback(async () => {
+    if (!token || !isAdmin) return;
+    try {
+      const n = await fetchAdminOnlineCount({ token });
+      setOnlineUsers(n);
+    } catch {
+      // Keep last known online count — do not wipe dashboard on presence poll failure.
+    }
+  }, [token, isAdmin]);
+
   useFocusEffect(
     useCallback(() => {
       if (!authLoading && !token) {
         router.replace("/auth/login");
         return;
       }
-      if (token && isAdmin) void load("initial");
-    }, [authLoading, token, isAdmin, router, load]),
+      if (token && isAdmin) {
+        void load("initial");
+        void refreshOnline();
+        if (onlineTimer.current) clearInterval(onlineTimer.current);
+        onlineTimer.current = setInterval(() => {
+          void refreshOnline();
+        }, 30_000);
+      }
+      return () => {
+        if (onlineTimer.current) {
+          clearInterval(onlineTimer.current);
+          onlineTimer.current = null;
+        }
+      };
+    }, [authLoading, token, isAdmin, router, load, refreshOnline]),
   );
 
   if (!authLoading && token && !isAdmin) {
@@ -230,14 +269,119 @@ export default function AdminScreen() {
         ) : null}
 
         {stats ? (
-          <View style={styles.statsGrid}>
-            <StatCard label={t("admin_users")} value={stats.totalUsers} accent="#0F172A" icon="users" />
-            <StatCard label={t("admin_listings")} value={stats.totalListings} accent="#146C43" icon="package" />
-            <StatCard label={t("admin_active")} value={stats.activeListings} accent="#2A9B5C" icon="check-circle" />
-            <StatCard label={t("admin_reports")} value={stats.pendingReports} accent="#F97316" icon="flag" />
-            <StatCard label={t("admin_flagged")} value={stats.flaggedUsers} accent="#EA580C" icon="alert-triangle" />
-            <StatCard label={t("admin_banned")} value={stats.bannedUsers} accent="#EF4444" icon="slash" />
-          </View>
+          <>
+            <Pressable
+              onPress={() => void Linking.openURL("https://flexamarket.com/admin/users")}
+              style={styles.heroCard}
+              accessibilityRole="button"
+              testID="admin-global-registered-users-card"
+            >
+              <LinearGradient
+                colors={["#146C43", "#0F5434"]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.heroGrad}
+              >
+                <Text style={styles.heroEyebrow}>Total registered users</Text>
+                <Text style={styles.heroValue} testID="admin-global-registered-users-value">
+                  {Number(stats.globalTotalRegisteredUsers ?? stats.totalUsers).toLocaleString()}
+                </Text>
+                <Text style={styles.heroHint}>
+                  Unique accounts across modules · tap to open Users
+                </Text>
+                <View style={styles.heroOnlineRow}>
+                  <Feather name="wifi" size={14} color="#D1FAE5" />
+                  <Text style={styles.heroOnline}>
+                    {(onlineUsers ?? stats.onlineUsers ?? 0).toLocaleString()} online now
+                  </Text>
+                </View>
+              </LinearGradient>
+            </Pressable>
+
+            <View style={styles.statsGrid}>
+              <StatCard
+                label="Online"
+                value={onlineUsers ?? stats.onlineUsers ?? "—"}
+                accent="#0EA5E9"
+                icon="wifi"
+              />
+              <StatCard
+                label="Active (30d)"
+                value={stats.activeUsers ?? "—"}
+                accent="#146C43"
+                icon="activity"
+              />
+              <StatCard
+                label="New today"
+                value={stats.newRegistrationsToday ?? "—"}
+                accent="#F97316"
+                icon="user-plus"
+              />
+              <StatCard
+                label="New week"
+                value={stats.newRegistrationsThisWeek ?? "—"}
+                accent="#7C3AED"
+                icon="users"
+              />
+              <StatCard
+                label="New month"
+                value={stats.newRegistrationsThisMonth ?? "—"}
+                accent="#0F766E"
+                icon="users"
+              />
+              <StatCard
+                label="Buyers"
+                value={stats.registeredBuyers ?? "—"}
+                accent="#2563EB"
+                icon="shopping-bag"
+              />
+              <StatCard
+                label="Sellers"
+                value={stats.registeredSellers ?? "—"}
+                accent="#146C43"
+                icon="package"
+              />
+              <StatCard
+                label="Verified"
+                value={stats.verifiedUsers ?? stats.verifiedSellers ?? "—"}
+                accent="#2A9B5C"
+                icon="check-circle"
+              />
+              <StatCard
+                label="Suspended"
+                value={stats.suspendedAccounts ?? stats.bannedUsers}
+                accent="#EF4444"
+                icon="slash"
+              />
+              <StatCard label={t("admin_listings")} value={stats.totalListings} accent="#146C43" icon="package" />
+              <StatCard label={t("admin_reports")} value={stats.pendingReports} accent="#F97316" icon="flag" />
+              <StatCard label={t("admin_flagged")} value={stats.flaggedUsers} accent="#EA580C" icon="alert-triangle" />
+            </View>
+
+            {(stats.usersByCountry?.length ?? 0) > 0 ? (
+              <View style={styles.countryCard}>
+                <Text style={styles.countryTitle}>Users by country</Text>
+                {stats.usersByCountry!.slice(0, 8).map((row) => (
+                  <View key={row.country} style={styles.countryRow}>
+                    <Text style={styles.countryName} numberOfLines={1}>
+                      {COUNTRY_FLAGS[row.country] ?? "🏳️"} {row.country}
+                    </Text>
+                    <View style={styles.countryBarTrack}>
+                      <View
+                        style={[
+                          styles.countryBarFill,
+                          { width: `${Math.min(100, Math.max(0, row.percent))}%` },
+                        ]}
+                      />
+                    </View>
+                    <Text style={styles.countryCount}>
+                      {row.count.toLocaleString()} · {row.percent}%
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+          </>
         ) : null}
 
         <Text style={styles.sectionHeading}>{t("admin_sections")}</Text>
@@ -321,6 +465,39 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   scopeText: { fontSize: 12, fontWeight: "700", color: "#146C43" },
+  heroCard: { borderRadius: 20, overflow: "hidden" },
+  heroGrad: { padding: 18, gap: 6 },
+  heroEyebrow: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "rgba(255,255,255,0.72)",
+    textTransform: "uppercase",
+    letterSpacing: 0.8,
+  },
+  heroValue: { fontSize: 40, fontWeight: "900", color: "#fff", letterSpacing: -0.5 },
+  heroHint: { fontSize: 12, color: "rgba(255,255,255,0.78)", lineHeight: 17 },
+  heroOnlineRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8 },
+  heroOnline: { fontSize: 13, fontWeight: "700", color: "#D1FAE5" },
+  countryCard: {
+    backgroundColor: "#fff",
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    padding: 14,
+    gap: 10,
+  },
+  countryTitle: { fontSize: 14, fontWeight: "800", color: "#0F172A" },
+  countryRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  countryName: { width: 110, fontSize: 12, fontWeight: "700", color: "#0F172A" },
+  countryBarTrack: {
+    flex: 1,
+    height: 6,
+    borderRadius: 999,
+    backgroundColor: "#E2E8F0",
+    overflow: "hidden",
+  },
+  countryBarFill: { height: "100%", backgroundColor: "#146C43", borderRadius: 999 },
+  countryCount: { width: 88, textAlign: "right", fontSize: 11, fontWeight: "700", color: "#64748B" },
   statsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   statCard: {
     width: "31%",

@@ -5,14 +5,10 @@ export default function WholesaleSellerMedia() {
     <WholesaleSimplePage
       titleKey="wholesale.mediaTitle"
       subtitleKey="wholesale.mediaSubtitle"
-      stats={[
-        { label: "Images", labelKey: "wholesale.images", value: "18" },
-      ]}
-      items={[
-        { title: "rice-main.jpg", meta: "Used on 2 listings", href: "/wholesale/seller", badge: "Image" },
-        { title: "depot-door.jpg", meta: "Warehouse proof", href: "/wholesale/seller/warehouse", badge: "Image" },
-
-      ]}
+      requireAuth={true}
+      items={[]}
+      emptyTitle="No media library yet"
+      emptyBody="Product photos from your listings will appear here. Fabricated image counts are removed."
     />
   );
 }

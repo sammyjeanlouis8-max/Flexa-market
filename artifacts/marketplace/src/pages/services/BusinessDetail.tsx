@@ -30,6 +30,7 @@ import {
   type ServicesPortfolioItem,
   type ServicesReview,
 } from "@/lib/servicesApi";
+import { stashServicesChatReturn } from "@/lib/servicesNavContext";
 import { cn } from "@/lib/utils";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -119,6 +120,10 @@ function BusinessDetailBody({ id }: { id: number }) {
   async function onMessage() {
     setBusy("msg");
     try {
+      stashServicesChatReturn({
+        href: `/services/${biz!.id}`,
+        scrollY: window.scrollY || 0,
+      });
       const conv = await startServicesConversation({ businessId: biz!.id });
       window.location.assign(`/messages/${conv.id}`);
     } catch {

@@ -478,7 +478,8 @@ export default function Admin() {
   const [stripeCommission, setStripeCommission] = useState<number>(8);
   const [stripeCommissionInput, setStripeCommissionInput] = useState<string>("8");
   const [stripeLoading, setStripeLoading] = useState(false);
-  const [resetPwResult, setResetPwResult] = useState<{ name: string; tempPassword: string } | null>(null);
+  const [resetPwResult, setResetPwResult] = useState<{ name: string; message: string; expiresAt?: string; requestId?: string } | null>(null);
+  const [deleteReason, setDeleteReason] = useState("");
   const [refundTarget, setRefundTarget] = useState<any | null>(null);
   const [refundReason, setRefundReason] = useState("");
 
@@ -1980,10 +1981,22 @@ export default function Admin() {
     if (!deleteTarget) return;
     const key = `del-${deleteTarget.id}`;
     const path = deleteTarget.type === "user" ? `/api/admin/users/${deleteTarget.id}` : undefined;
+    if (deleteTarget.type === "user") {
+      if (!deleteReason.trim() || deleteReason.trim().length < 5) {
+        toast({ title: "Deletion reason required", description: "Provide at least 5 characters.", variant: "destructive" });
+        return;
+      }
+      if (!confirm(`Confirm soft-delete for ${deleteTarget.name}? Personal data will be anonymized. Financial records are retained.`)) return;
+    }
+    const reason = deleteReason.trim();
     setDeleteTarget(null);
+    setDeleteReason("");
     await act(key, async () => {
-      if (deleteTarget.type === "user") await adminFetch(path!, "DELETE");
-      else await adminFetch(`/api/listings/${deleteTarget.id}`, "DELETE");
+      if (deleteTarget.type === "user") {
+        await adminFetch(path!, "DELETE", { confirm: true, reason });
+      } else {
+        await adminFetch(`/api/listings/${deleteTarget.id}`, "DELETE");
+      }
       toast({ title: t("admin.deleted", { type: deleteTarget.type === "user" ? t("admin.tabUsers") : t("admin.tabListings") }) });
     });
   };
@@ -2160,20 +2173,36 @@ export default function Admin() {
   };
 
   const handleVerify = (id: number) => act(`verify-${id}`, async () => {
-    await adminFetch(`/api/admin/users/${id}/verify`, "POST", {});
-    toast({ title: "User identity verified" });
+    try {
+      await adminFetch(`/api/admin/users/${id}/verify`, "POST", { decision: "approve" });
+      toast({ title: "Identity verified via KYC review" });
+    } catch (e: any) {
+      toast({
+        title: "Verification blocked",
+        description: e?.message ?? "A pending KYC application with documents is required.",
+        variant: "destructive",
+      });
+      throw e;
+    }
   });
 
   const handleUnverify = (id: number) => act(`unverify-${id}`, async () => {
-    await adminFetch(`/api/admin/users/${id}/unverify`, "POST", {});
+    const reason = prompt("Reason for removing verification:");
+    if (!reason?.trim()) return;
+    await adminFetch(`/api/admin/users/${id}/unverify`, "POST", { reason: reason.trim() });
     toast({ title: "Verification removed" });
   });
 
   const handleResetPassword = async (u: any) => {
-    if (!confirm(`Reset password for ${u.name}? They will be notified and you'll receive a temporary password to share securely.`)) return;
+    if (!confirm(`Send a secure password reset link to ${u.name}? You will NOT receive a password. Their sessions will be signed out.`)) return;
     await act(`resetpw-${u.id}`, async () => {
       const r = await adminFetch(`/api/admin/users/${u.id}/reset-password`, "POST", {});
-      setResetPwResult({ name: u.name, tempPassword: r.tempPassword });
+      setResetPwResult({
+        name: u.name,
+        message: r.message ?? "Reset link sent to the user's verified email.",
+        expiresAt: r.expiresAt,
+        requestId: r.requestId,
+      });
     });
   };
 
@@ -2539,9 +2568,28 @@ export default function Admin() {
   };
 
   const handleMarkVerified = (id: number) => act(`mverify-${id}`, async () => {
-    await adminFetch(`/api/admin/payments/${id}/mark-verified`, "POST", {});
-    toast({ title: "Payment marked verified" });
-    await loadPayments();
+    try {
+      const payment = payments.find((p: any) => p.id === id);
+      const method = String(payment?.paymentMethod ?? "").toLowerCase();
+      const looksStripe = method.includes("stripe") || method.includes("card") || !!payment?.stripePaymentIntentId;
+      const body: Record<string, string> = {};
+      if (!looksStripe) {
+        const evidenceReason = prompt("Offline verification reason (required):") ?? "";
+        const evidenceRef = prompt("Evidence / receipt reference (required):") ?? "";
+        if (evidenceReason.trim().length < 10 || !evidenceRef.trim()) {
+          toast({ title: "Evidence required", description: "Offline payments need reason + reference.", variant: "destructive" });
+          return;
+        }
+        body.evidenceReason = evidenceReason.trim();
+        body.evidenceRef = evidenceRef.trim();
+      }
+      await adminFetch(`/api/admin/payments/${id}/mark-verified`, "POST", body);
+      toast({ title: looksStripe ? "Payment reconciled with Stripe" : "Offline payment verified with evidence" });
+      await loadPayments();
+    } catch (e: any) {
+      toast({ title: "Verification failed", description: e?.message ?? "Payment was not marked completed.", variant: "destructive" });
+      throw e;
+    }
   });
 
   const handleRefund = async () => {
@@ -9281,20 +9329,20 @@ export default function Admin() {
         </DialogContent>
       </Dialog>
 
-      {/* ── Delete Confirm Dialog ── */}
       {/* ── Reset Password Result ── */}
       <Dialog open={!!resetPwResult} onOpenChange={v => !v && setResetPwResult(null)}>
         <DialogContent className="max-w-sm">
-          <DialogHeader><DialogTitle className="flex items-center gap-2"><KeyRound className="h-5 w-5 text-purple-600" />Temporary Password</DialogTitle></DialogHeader>
-          <p className="text-sm text-muted-foreground">Share this password with <strong className="text-foreground">{resetPwResult?.name}</strong> through a secure channel. It will <strong>not be shown again</strong>.</p>
-          <div className="flex items-center gap-2 mt-2 p-3 rounded-lg bg-secondary border border-border">
-            <code className="flex-1 font-mono text-sm text-foreground break-all" data-testid="text-temp-password">{resetPwResult?.tempPassword}</code>
-            <Button
-              size="sm" variant="outline"
-              onClick={() => { if (resetPwResult) { navigator.clipboard.writeText(resetPwResult.tempPassword); toast({ title: "Copied to clipboard" }); } }}
-              data-testid="button-copy-temp-password"
-            ><Copy className="h-3 w-3" /></Button>
-          </div>
+          <DialogHeader><DialogTitle className="flex items-center gap-2"><KeyRound className="h-5 w-5 text-emerald-700" />Secure password reset</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            A single-use reset link was sent to <strong className="text-foreground">{resetPwResult?.name}</strong>. Administrators never receive user passwords.
+          </p>
+          <p className="text-sm text-foreground mt-2" data-testid="text-reset-password-result">{resetPwResult?.message}</p>
+          {resetPwResult?.expiresAt && (
+            <p className="text-xs text-muted-foreground mt-1">Expires: {new Date(resetPwResult.expiresAt).toLocaleString()}</p>
+          )}
+          {resetPwResult?.requestId && (
+            <p className="text-xs text-muted-foreground">Request ID: {resetPwResult.requestId}</p>
+          )}
           <DialogFooter className="mt-2">
             <Button onClick={() => setResetPwResult(null)} data-testid="button-close-temp-password">Done</Button>
           </DialogFooter>
@@ -9349,17 +9397,29 @@ export default function Admin() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!deleteTarget} onOpenChange={v => !v && setDeleteTarget(null)}>
+      <Dialog open={!!deleteTarget} onOpenChange={v => { if (!v) { setDeleteTarget(null); setDeleteReason(""); } }}>
         <DialogContent className="max-w-sm">
-          <DialogHeader><DialogTitle className="text-destructive">Efase pou tout tan?</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle className="text-destructive">{deleteTarget?.type === "user" ? "Soft-delete account?" : "Efase pou tout tan?"}</DialogTitle></DialogHeader>
           <p className="text-sm text-muted-foreground">
             {deleteTarget?.type === "listing"
               ? <>Sa pral efase <strong className="text-foreground">{deleteTarget?.name}</strong> nèt nan sistèm nan. Aksyon sa a pa ka defèt.</>
-              : <>This will permanently delete <strong className="text-foreground">{deleteTarget?.name}</strong> and all their listings. This cannot be undone.</>}
+              : <>This will anonymize <strong className="text-foreground">{deleteTarget?.name}</strong>, remove listings, and revoke sessions. Financial records are retained. Unresolved orders block deletion.</>}
           </p>
+          {deleteTarget?.type === "user" && (
+            <div className="mt-2">
+              <label className="text-xs font-medium text-muted-foreground">Deletion reason (required)</label>
+              <Input
+                value={deleteReason}
+                onChange={e => setDeleteReason(e.target.value)}
+                placeholder="Legal / operational reason…"
+                className="mt-1"
+                data-testid="input-delete-reason"
+              />
+            </div>
+          )}
           <DialogFooter className="gap-2 mt-2">
-            <Button variant="outline" onClick={() => setDeleteTarget(null)}>Cancel</Button>
-            <Button variant="destructive" onClick={handleDelete} disabled={!!actioning} data-testid="button-confirm-delete"><Trash2 className="h-4 w-4 mr-1" />Efase</Button>
+            <Button variant="outline" onClick={() => { setDeleteTarget(null); setDeleteReason(""); }}>Cancel</Button>
+            <Button variant="destructive" onClick={handleDelete} disabled={!!actioning} data-testid="button-confirm-delete"><Trash2 className="h-4 w-4 mr-1" />{deleteTarget?.type === "user" ? "Confirm soft-delete" : "Efase"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -222,26 +222,54 @@ router.post("/services/bookings/:id/verify-start-pin", requireServicesAuthAccess
   }
 
   const now = new Date();
-  await db.update(servicesBookingPinsTable).set({
-    usedAt: now,
-    usedBy: req.userId!,
-    updatedAt: now,
-  }).where(eq(servicesBookingPinsTable.id, pinRow.id));
-
-  const [updated] = await db.update(servicesBookingsTable).set({
-    status: "in_progress",
-    actualStartAt: now,
-    arrivedAt: access.booking.arrivedAt ?? now,
-    updatedAt: now,
-  }).where(eq(servicesBookingsTable.id, id)).returning();
-
-  await db.insert(servicesBookingHistoryTable).values({
-    bookingId: id,
-    fromStatus: access.booking.status,
-    toStatus: "in_progress",
-    actorId: req.userId!,
-    note: "Start PIN verified",
+  // Atomic consume: PIN use + booking status in one transaction; reject if already used.
+  const updated = await db.transaction(async (tx) => {
+    const [consumed] = await tx.update(servicesBookingPinsTable).set({
+      usedAt: now,
+      usedBy: req.userId!,
+      updatedAt: now,
+    }).where(and(
+      eq(servicesBookingPinsTable.id, pinRow.id),
+      isNull(servicesBookingPinsTable.usedAt),
+      isNull(servicesBookingPinsTable.invalidatedAt),
+    )).returning();
+    if (!consumed) {
+      throw new Error("PIN_ALREADY_USED");
+    }
+    const [booking] = await tx.update(servicesBookingsTable).set({
+      status: "in_progress",
+      actualStartAt: now,
+      arrivedAt: access.booking.arrivedAt ?? now,
+      updatedAt: now,
+    }).where(and(
+      eq(servicesBookingsTable.id, id),
+      eq(servicesBookingsTable.status, access.booking.status),
+    )).returning();
+    if (!booking) {
+      throw new Error("BOOKING_STATUS_RACE");
+    }
+    await tx.insert(servicesBookingHistoryTable).values({
+      bookingId: id,
+      fromStatus: access.booking.status,
+      toStatus: "in_progress",
+      actorId: req.userId!,
+      note: "Start PIN verified",
+    });
+    return booking;
+  }).catch((err: any) => {
+    const code = String(err?.message || err);
+    if (code === "PIN_ALREADY_USED") {
+      res.status(409).json({ error: "Start PIN already used" });
+      return null;
+    }
+    if (code === "BOOKING_STATUS_RACE") {
+      res.status(409).json({ error: "Booking status changed; retry" });
+      return null;
+    }
+    throw err;
   });
+  if (!updated) return;
+
   await audit(req.userId, "verify_start_pin", "booking", id);
 
   res.json({
@@ -304,34 +332,58 @@ router.post("/services/bookings/:id/verify-end-pin", requireServicesAuthAccess, 
   }
 
   const now = new Date();
-  await db.update(servicesBookingPinsTable).set({
-    usedAt: now,
-    usedBy: req.userId!,
-    updatedAt: now,
-  }).where(eq(servicesBookingPinsTable.id, pinRow.id));
+  const updated = await db.transaction(async (tx) => {
+    const [consumed] = await tx.update(servicesBookingPinsTable).set({
+      usedAt: now,
+      usedBy: req.userId!,
+      updatedAt: now,
+    }).where(and(
+      eq(servicesBookingPinsTable.id, pinRow.id),
+      isNull(servicesBookingPinsTable.usedAt),
+      isNull(servicesBookingPinsTable.invalidatedAt),
+    )).returning();
+    if (!consumed) throw new Error("PIN_ALREADY_USED");
 
-  const [updated] = await db.update(servicesBookingsTable).set({
-    status: "completed",
-    completedAt: now,
-    updatedAt: now,
-  }).where(eq(servicesBookingsTable.id, id)).returning();
+    const [booking] = await tx.update(servicesBookingsTable).set({
+      status: "completed",
+      completedAt: now,
+      updatedAt: now,
+    }).where(and(
+      eq(servicesBookingsTable.id, id),
+      eq(servicesBookingsTable.status, access.booking.status),
+    )).returning();
+    if (!booking) throw new Error("BOOKING_STATUS_RACE");
 
-  // End any live location sessions
-  await db.update(servicesLiveLocationSessionsTable).set({
-    endedAt: now,
-    updatedAt: now,
-  }).where(and(
-    eq(servicesLiveLocationSessionsTable.bookingId, id),
-    isNull(servicesLiveLocationSessionsTable.endedAt),
-  ));
+    await tx.update(servicesLiveLocationSessionsTable).set({
+      endedAt: now,
+      updatedAt: now,
+    }).where(and(
+      eq(servicesLiveLocationSessionsTable.bookingId, id),
+      isNull(servicesLiveLocationSessionsTable.endedAt),
+    ));
 
-  await db.insert(servicesBookingHistoryTable).values({
-    bookingId: id,
-    fromStatus: access.booking.status,
-    toStatus: "completed",
-    actorId: req.userId!,
-    note: "End PIN verified",
+    await tx.insert(servicesBookingHistoryTable).values({
+      bookingId: id,
+      fromStatus: access.booking.status,
+      toStatus: "completed",
+      actorId: req.userId!,
+      note: "End PIN verified",
+    });
+    return booking;
+  }).catch((err: any) => {
+    const code = String(err?.message || err);
+    if (code === "PIN_ALREADY_USED") {
+      res.status(409).json({ error: "End PIN already used" });
+      return null;
+    }
+    if (code === "BOOKING_STATUS_RACE") {
+      res.status(409).json({ error: "Booking status changed; retry" });
+      return null;
+    }
+    throw err;
   });
+  if (!updated) return;
+
   await audit(req.userId, "verify_end_pin", "booking", id);
 
   res.json({

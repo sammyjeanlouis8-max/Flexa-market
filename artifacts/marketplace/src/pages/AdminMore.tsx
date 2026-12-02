@@ -1,6 +1,6 @@
 import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
-import { ChevronRight, Users, ClipboardList, Crown, AlertTriangle, Shield, UtensilsCrossed, Scissors, Car } from "lucide-react";
+import { ChevronRight, Users, ClipboardList, Crown, AlertTriangle, Shield, UtensilsCrossed, Scissors, Brain, Car } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
 import { isAdminUser, isSuperAdminUser } from "@/lib/adminCountryAccess";
 
@@ -68,6 +68,13 @@ export default function AdminMore() {
       title: t("adminNav.beauty", { defaultValue: "Séduire Beauty" }),
       desc: t("adminUsers.beautyDesc", { defaultValue: "Applications, categories, and country rollout" }),
       icon: Scissors,
+      superAdminOnly: true,
+    },
+    {
+      href: "/admin/ai",
+      title: t("adminNav.aiControl", { defaultValue: "AI Control Center" }),
+      desc: t("adminUsers.aiControlDesc", { defaultValue: "Gemini status, usage, and search intelligence" }),
+      icon: Brain,
       superAdminOnly: true,
     },
     {

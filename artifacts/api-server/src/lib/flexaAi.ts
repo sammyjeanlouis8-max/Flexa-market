@@ -1,11 +1,21 @@
 /**
- * Shared Flexa AI client — reuses the existing Anthropic / OpenAI / Groq
- * credentials already used by FlexaBot and related features.
+ * Shared Flexa AI client — Gemini (preferred when configured) + Anthropic / OpenAI / Groq.
  *
  * Credentials are server-side only. Never import this module from the browser.
+ * Never fall back to a paid provider automatically when Gemini is unavailable
+ * for billing reasons — Anthropic/Groq/OpenAI remain optional existing keys only.
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { logger } from "./logger";
+import {
+  completeWithGemini,
+  getConfiguredGeminiModel,
+  isAiMasterEnabled,
+  isGeminiConfigured,
+  resolvePreferredProvider,
+  shouldPreferGemini,
+  geminiPublicStatus,
+} from "./geminiProvider";
 
 export const FLEXA_AI_HAIKU = "claude-haiku-4-5";
 export const FLEXA_AI_OPUS = "claude-opus-4-5";
@@ -18,7 +28,13 @@ export type FlexaAiCapability =
   | "translation"
   | "boost"
   | "analytics"
-  | "admin";
+  | "admin"
+  | "visual_search"
+  | "image_recognition"
+  | "chatbot"
+  | "product_assist"
+  | "autoparts"
+  | "services_assist";
 
 export type ChatTurn = { role: "user" | "assistant"; content: string };
 
@@ -75,10 +91,9 @@ export function isOpenAiConfigured(): boolean {
   );
 }
 
-/** Master switch — default enabled so existing Anthropic keys keep working. */
+/** Master switch — honors AI_ENABLED and legacy FLEXA_AI_ENABLED. */
 export function isFlexaAiMasterEnabled(): boolean {
-  const raw = (process.env.FLEXA_AI_ENABLED ?? "1").trim().toLowerCase();
-  return raw !== "0" && raw !== "false" && raw !== "off";
+  return isAiMasterEnabled();
 }
 
 export function isOpusAllowed(): boolean {
@@ -93,6 +108,12 @@ const DEFAULT_CAPABILITIES: FlexaAiCapability[] = [
   "boost",
   "analytics",
   "admin",
+  "visual_search",
+  "image_recognition",
+  "chatbot",
+  "product_assist",
+  "autoparts",
+  "services_assist",
 ];
 
 export function getEnabledCapabilities(): FlexaAiCapability[] {
@@ -109,22 +130,35 @@ export function isCapabilityEnabled(cap: FlexaAiCapability): boolean {
   return isFlexaAiMasterEnabled() && getEnabledCapabilities().includes(cap);
 }
 
+function resolvePrimaryProvider(): "gemini" | "anthropic" | "groq" | "openai" | null {
+  const pref = resolvePreferredProvider();
+  if (pref === "gemini" && isGeminiConfigured()) return "gemini";
+  if (pref === "anthropic" && isAnthropicConfigured()) return "anthropic";
+  if (pref === "groq" && isGroqConfigured()) return "groq";
+  if (pref === "openai" && isOpenAiConfigured()) return "openai";
+  // auto
+  if (shouldPreferGemini()) return "gemini";
+  if (isAnthropicConfigured()) return "anthropic";
+  if (isGroqConfigured()) return "groq";
+  if (isOpenAiConfigured()) return "openai";
+  return null;
+}
+
 export function getProviderStatus() {
+  const primary = resolvePrimaryProvider();
   return {
     masterEnabled: isFlexaAiMasterEnabled(),
+    gemini: isGeminiConfigured(),
     anthropic: isAnthropicConfigured(),
     groq: isGroqConfigured(),
     openai: isOpenAiConfigured(),
     opusAllowed: isOpusAllowed(),
-    defaultModel: FLEXA_AI_HAIKU,
+    preferredProvider: resolvePreferredProvider(),
+    defaultModel: primary === "gemini" ? getConfiguredGeminiModel() : FLEXA_AI_HAIKU,
+    geminiModel: getConfiguredGeminiModel(),
     capabilities: getEnabledCapabilities(),
-    primaryProvider: isAnthropicConfigured()
-      ? "anthropic"
-      : isGroqConfigured()
-        ? "groq"
-        : isOpenAiConfigured()
-          ? "openai"
-          : null,
+    primaryProvider: primary,
+    geminiStatus: geminiPublicStatus(),
   };
 }
 
@@ -220,16 +254,44 @@ async function completeWithOpenAi(opts: CompleteOptions): Promise<{ text: string
 }
 
 /**
- * Complete a chat using Anthropic Haiku → Groq → OpenAI (same integration keys).
+ * Complete a chat using Gemini (preferred) → Anthropic → Groq → OpenAI.
  * Does not invent credentials; fails with AI_NOT_CONFIGURED when none exist.
+ * Does not activate paid billing. Existing Anthropic/Groq/OpenAI keys remain optional backups.
  */
 export async function completeChat(opts: CompleteOptions): Promise<{
   text: string;
   model: string;
-  provider: "anthropic" | "groq" | "openai";
+  provider: "gemini" | "anthropic" | "groq" | "openai";
 }> {
   const errors: string[] = [];
-  if (isAnthropicConfigured()) {
+  const pref = resolvePreferredProvider();
+  const tryGemini = shouldPreferGemini() || pref === "gemini";
+
+  if (tryGemini && isGeminiConfigured()) {
+    try {
+      const result = await completeWithGemini({
+        system: opts.system,
+        prompt: opts.messages.map((m) => `${m.role.toUpperCase()}: ${m.content}`).join("\n\n"),
+        maxTokens: opts.maxTokens,
+        temperature: opts.temperature,
+        timeoutMs: opts.timeoutMs,
+      });
+      return { text: result.text, model: result.model, provider: "gemini" };
+    } catch (err) {
+      const msg = (err as Error)?.message ?? "gemini failed";
+      errors.push(msg);
+      logger.warn({ err: msg }, "Flexa AI Gemini call failed");
+      // If AI_PROVIDER is explicitly gemini, do NOT silently fall through to paid providers.
+      if (pref === "gemini") {
+        throw Object.assign(new Error(`Gemini unavailable: ${msg}`), {
+          code: (err as any)?.code ?? "AI_ERROR",
+          status: (err as any)?.status ?? 503,
+        });
+      }
+    }
+  }
+
+  if (pref !== "gemini" && isAnthropicConfigured()) {
     try {
       return await completeWithAnthropic(opts);
     } catch (err) {
@@ -238,7 +300,7 @@ export async function completeChat(opts: CompleteOptions): Promise<{
       logger.warn({ err: msg }, "Flexa AI Anthropic call failed");
     }
   }
-  if (isGroqConfigured()) {
+  if (pref !== "gemini" && isGroqConfigured()) {
     try {
       return await completeWithGroq(opts);
     } catch (err) {
@@ -247,7 +309,7 @@ export async function completeChat(opts: CompleteOptions): Promise<{
       logger.warn({ err: msg }, "Flexa AI Groq call failed");
     }
   }
-  if (isOpenAiConfigured()) {
+  if (pref !== "gemini" && isOpenAiConfigured()) {
     try {
       return await completeWithOpenAi(opts);
     } catch (err) {
@@ -277,6 +339,9 @@ export function publicAiStatus() {
     available: Boolean(status.primaryProvider) && status.masterEnabled,
     provider: status.primaryProvider,
     model: status.defaultModel,
+    geminiModel: status.geminiModel,
+    geminiConfigured: status.gemini,
+    preferredProvider: status.preferredProvider,
     capabilities: status.capabilities,
     opusAllowed: status.opusAllowed,
   };

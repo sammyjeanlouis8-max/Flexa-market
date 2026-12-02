@@ -24,7 +24,8 @@ import {
 } from "./messages/chatTheme";
 import { publicDisplayName } from "@/lib/publicDisplayName";
 import { consumeWholesaleChatReturn, peekWholesaleChatReturn } from "@/lib/wholesaleNavContext";
-
+import { consumeAutopartsChatReturn, peekAutopartsChatReturn } from "@/lib/autopartsNavContext";
+import { consumeBeautyChatReturn, peekBeautyChatReturn } from "@/lib/beautyNavContext";
 const MessageThread = lazy(() =>
   import("./messages/MessageThread").then((m) => ({ default: m.MessageThread }))
 );
@@ -216,7 +217,28 @@ function ConvList({
         const online = !isSystem && !!onlineMap[conv.otherUserId];
         const preview = localizeConversationPreview(conv.lastMessage, conv.listingTitle, t);
         const voice = isVoicePreview(conv.lastMessage);
-        const hasProduct = !isSystem && !!conv.listingId && !!conv.listingTitle;
+        const hasProduct = !isSystem && (
+          (!!conv.listingId && !!conv.listingTitle)
+          || !!conv.sourceLabel
+          || !!conv.beautyBusinessId
+          || !!conv.autopartsListingId
+          || ["wholesale", "restaurant", "beauty", "services", "digital-services", "auto-parts", "autoparts"].includes(
+            String((conv as { conversationType?: string }).conversationType || ""),
+          )
+        );
+        const sourceLabel =
+          conv.sourceLabel
+          || (conv.conversationType === "beauty" || conv.beautyBusinessId != null
+            ? (conv.listingTitle || "From Séduire Beauty")
+            : conv.conversationType === "autoparts" || conv.autopartsListingId != null
+              ? (conv.listingTitle || t("autoparts.fromAutoParts", { defaultValue: "From Auto Parts" }))
+              : conv.conversationType === "wholesale"
+                ? (conv.listingTitle || "From Flexa Wholesale")
+                : conv.conversationType === "services"
+                  ? (conv.listingTitle || "From Flexa Services")
+                  : hasProduct && conv.conversationType !== "listing"
+                    ? conv.listingTitle
+                    : null);
         return (
           <div
             key={conv.id}
@@ -237,8 +259,8 @@ function ConvList({
               alignItems: "center",
               gap: 10,
               /* Compact row: ~76px without product, ~92px with product */
-              minHeight: hasProduct ? 88 : 76,
-              maxHeight: hasProduct ? 100 : 88,
+              minHeight: sourceLabel ? 88 : 76,
+              maxHeight: sourceLabel ? 100 : 88,
               padding: "8px 12px",
               borderBottom: `1px solid ${c.listBorder}`,
               background: activeId === conv.id
@@ -351,7 +373,7 @@ function ConvList({
                 )}
               </div>
 
-              {hasProduct && (
+              {sourceLabel && (
                 <div style={{
                   display: "inline-flex", alignItems: "center", gap: 3,
                   maxWidth: "100%", fontSize: 11, lineHeight: 1.2,
@@ -359,7 +381,7 @@ function ConvList({
                 }}>
                   <ShoppingBag style={{ width: 10, height: 10, flexShrink: 0 }} />
                   <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {conv.listingTitle}
+                    {sourceLabel}
                   </span>
                 </div>
               )}
@@ -569,8 +591,14 @@ export default function Messages({ embedded = false, onClose, initialConversatio
                 onClose?.();
                 return;
               }
+              const beautyReturn = consumeBeautyChatReturn();
+              if (beautyReturn) {
+                setLocation(beautyReturn);
+                return;
+              }
+              const autopartsReturn = consumeAutopartsChatReturn();
               const wholesaleReturn = consumeWholesaleChatReturn();
-              setLocation(wholesaleReturn || "/");
+              setLocation(autopartsReturn || wholesaleReturn || "/");
             }}
             aria-label={t("messages.back")}
             style={{
@@ -801,10 +829,16 @@ export default function Messages({ embedded = false, onClose, initialConversatio
                 onBack={
                   embedded
                     ? () => setEmbeddedConvId(null)
-                    : peekWholesaleChatReturn()
+                    : peekBeautyChatReturn() || peekAutopartsChatReturn() || peekWholesaleChatReturn()
                       ? () => {
+                          const beautyReturn = consumeBeautyChatReturn();
+                          if (beautyReturn) {
+                            setLocation(beautyReturn);
+                            return;
+                          }
+                          const autopartsReturn = consumeAutopartsChatReturn();
                           const wholesaleReturn = consumeWholesaleChatReturn();
-                          setLocation(wholesaleReturn || "/messages");
+                          setLocation(autopartsReturn || wholesaleReturn || "/messages");
                         }
                       : undefined
                 }

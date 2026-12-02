@@ -8,6 +8,8 @@ export type AutopartsCategory = {
   slug: string;
   nameEn: string;
   nameFr?: string | null;
+  nameHt?: string | null;
+  nameEs?: string | null;
   imageUrl?: string | null;
 };
 
@@ -56,6 +58,7 @@ export type AutopartsListing = {
   brand?: string | null;
   stockQuantity?: number | null;
   status: string;
+  store?: AutopartsStore | null;
 };
 
 export type AutopartsPartRequest = {
@@ -199,16 +202,75 @@ export async function fetchAutopartsListings(
   return Array.isArray(data) ? data : data.listings ?? [];
 }
 
+function normalizeListing(raw: any): AutopartsListing {
+  const photos = Array.isArray(raw?.photos) ? raw.photos : null;
+  const imageUrls = raw?.imageUrls ?? photos ?? (raw?.imageUrl ? [raw.imageUrl] : []);
+  const price =
+    raw?.price != null
+      ? Number(raw.price)
+      : raw?.priceMinor != null
+        ? Number(raw.priceMinor) / 100
+        : 0;
+  return {
+    ...raw,
+    price,
+    currency: raw?.currency ?? "USD",
+    oemNumber: raw?.oemNumber ?? raw?.oem ?? null,
+    imageUrl: raw?.imageUrl ?? imageUrls?.[0] ?? null,
+    imageUrls,
+    store: raw?.store ?? null,
+  } as AutopartsListing;
+}
+
 export async function fetchAutopartsListing(id: number | string, opts: AuthOpts = {}) {
   const res = await fetch(`${getApiBase()}/autoparts/listings/${id}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
-  const data = await parseJson<{ listing?: AutopartsListing } | AutopartsListing>(
+  const data = await parseJson<{ listing?: any; store?: any } | AutopartsListing>(
     res,
     "Failed to load product",
   );
-  return (data as { listing?: AutopartsListing }).listing ?? (data as AutopartsListing);
+  const listing = normalizeListing(
+    (data as { listing?: any }).listing ?? data,
+  );
+  if ((data as { store?: any }).store) {
+    listing.store = (data as { store: AutopartsStore }).store;
+  }
+  return listing;
+}
+
+/** Start / reuse Auto Parts chat (conversationType=autoparts). Seeds product card. */
+export async function startAutopartsChat(
+  input: { listingId: number; sellerId?: number },
+  opts: AuthOpts,
+): Promise<{ id: number; cardInserted?: boolean }> {
+  const res = await fetch(`${getApiBase()}/autoparts/conversations`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(input),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ id?: number; cardInserted?: boolean; error?: string }>(
+    res,
+    "Could not start Auto Parts chat",
+  );
+  return { id: Number(data.id), cardInserted: data.cardInserted };
+}
+
+export function currencyForAutopartsCountry(country: string | null | undefined): string {
+  const c = String(country || "").trim().toLowerCase();
+  if (!c) return "USD";
+  if (c === "ht" || c.includes("haiti") || c.includes("haïti")) return "HTG";
+  if (c === "do" || c.includes("dominican") || c.includes("dominicaine") || c.includes("dominicana")) {
+    return "DOP";
+  }
+  return "USD";
+}
+
+export function allowedAutopartsCurrencies(country: string | null | undefined): string[] {
+  const primary = currencyForAutopartsCountry(country);
+  return primary === "USD" ? ["USD"] : [primary, "USD"];
 }
 
 export async function createAutopartsListing(body: Record<string, unknown>, opts: AuthOpts = {}) {
@@ -222,7 +284,77 @@ export async function createAutopartsListing(body: Record<string, unknown>, opts
     res,
     "Failed to create product",
   );
-  return (data as { listing?: AutopartsListing }).listing ?? (data as AutopartsListing);
+  return normalizeListing((data as { listing?: AutopartsListing }).listing ?? (data as AutopartsListing));
+}
+
+export async function updateAutopartsListing(
+  id: number | string,
+  body: Record<string, unknown>,
+  opts: AuthOpts = {},
+) {
+  const res = await fetch(`${getApiBase()}/autoparts/listings/me/${id}`, {
+    method: "PATCH",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ listing?: AutopartsListing } | AutopartsListing>(
+    res,
+    "Failed to update product",
+  );
+  return normalizeListing((data as { listing?: AutopartsListing }).listing ?? (data as AutopartsListing));
+}
+
+export async function publishAutopartsListing(id: number | string, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/listings/${id}/publish`, {
+    method: "POST",
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ listing?: AutopartsListing } | AutopartsListing>(
+    res,
+    "Failed to publish product",
+  );
+  return normalizeListing((data as { listing?: AutopartsListing }).listing ?? (data as AutopartsListing));
+}
+
+export async function scanAutopartsProductImageUri(
+  uri: string,
+  opts: AuthOpts & {
+    language?: string;
+    notes?: string;
+    title?: string;
+    description?: string;
+    filename?: string;
+    mimeType?: string;
+  } = {},
+) {
+  const form = new FormData();
+  form.append("image", {
+    uri,
+    name: opts.filename || "part.jpg",
+    type: opts.mimeType || "image/jpeg",
+  } as any);
+  form.append("module", "auto-parts");
+  if (opts.language) form.append("language", opts.language);
+  if (opts.notes) form.append("notes", opts.notes);
+  if (opts.title) form.append("title", opts.title);
+  if (opts.description) form.append("description", opts.description);
+  const res = await fetch(`${getApiBase()}/flexa-ai/autoparts-scan`, {
+    method: "POST",
+    headers: headers(opts.token, false),
+    body: form,
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ suggestion?: any; provider?: string; note?: string }>(
+    res,
+    "AI identification unavailable",
+  );
+  return {
+    suggestion: data.suggestion || {},
+    provider: data.provider,
+    note: data.note,
+  };
 }
 
 export async function fetchAutopartsGarage(opts: AuthOpts = {}) {

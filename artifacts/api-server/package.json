@@ -16,6 +16,7 @@
     "@aws-sdk/client-s3": "^3.1037.0",
     "@aws-sdk/s3-request-presigner": "^3.1037.0",
     "@google-cloud/storage": "^7.19.0",
+    "@google/genai": "^1.52.0",
     "@sendgrid/mail": "^8.1.6",
     "@types/multer": "^2.1.0",
     "@workspace/api-zod": "workspace:*",

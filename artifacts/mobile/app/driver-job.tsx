@@ -121,7 +121,7 @@ export default function DriverJobScreen() {
   }
 
   async function onVerifyPin() {
-    if (!token || !job || pin.trim().length < 4) return;
+    if (!token || !job || pin.trim().length < 6) return;
     setBusy(true);
     try {
       await verifyDeliveryCode(job.id, pin.trim(), { token });
@@ -362,8 +362,8 @@ export default function DriverJobScreen() {
                   testID="delivery-pin-input"
                 />
                 <Pressable
-                  style={[styles.primaryBtn, (busy || pin.length < 4) && { opacity: 0.5 }]}
-                  disabled={busy || pin.length < 4}
+                  style={[styles.primaryBtn, (busy || pin.length < 6) && { opacity: 0.5 }]}
+                  disabled={busy || pin.length < 6}
                   onPress={() => void onVerifyPin()}
                 >
                   {busy ? (

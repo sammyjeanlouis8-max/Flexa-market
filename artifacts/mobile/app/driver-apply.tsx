@@ -34,8 +34,10 @@ import {
 } from "@/lib/driverApi";
 import { uploadLocalFile } from "@/lib/mediaUpload";
 
-type WizardStep = 0 | 1 | 2 | 3 | 4 | 5;
+/** 0 welcome · 1 personal · 2 vehicle · 3 docs · 4 work zones · 5 review · 6 submitted */
+type WizardStep = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 type VehicleType = "moto" | "car" | "other" | "";
+type DocKey = "photoId" | "photoSelfieWithId" | "photoLicense" | "photoVehicleDoc";
 
 type FormState = {
   fullName: string;
@@ -52,6 +54,7 @@ type FormState = {
   workDepartment: string;
   workCommunes: string[];
   photoId: string | null;
+  photoSelfieWithId: string | null;
   photoLicense: string | null;
   photoVehicleDoc: string | null;
   acceptedTerms: boolean;
@@ -72,6 +75,7 @@ const EMPTY: FormState = {
   workDepartment: "",
   workCommunes: [],
   photoId: null,
+  photoSelfieWithId: null,
   photoLicense: null,
   photoVehicleDoc: null,
   acceptedTerms: false,
@@ -101,7 +105,7 @@ function ageFromDob(dob: string): number | null {
 function StepProgress({ step }: { step: number }) {
   return (
     <View style={styles.progressRow}>
-      {[1, 2, 3, 4].map((n) => {
+      {[1, 2, 3, 4, 5].map((n) => {
         const done = step > n;
         const current = step === n;
         return (
@@ -116,12 +120,12 @@ function StepProgress({ step }: { step: number }) {
               ]}
             >
               {done ? (
-                <Feather name="check" size={14} color="#fff" />
+                <Feather name="check" size={12} color="#fff" />
               ) : (
                 <Text style={[styles.progressNum, (done || current) && { color: "#fff" }]}>{n}</Text>
               )}
             </View>
-            {n < 4 ? (
+            {n < 5 ? (
               <View
                 style={[
                   styles.progressLine,
@@ -177,7 +181,7 @@ export default function DriverApplyScreen() {
                 at: application.updatedAt || application.createdAt || new Date().toISOString(),
                 status: application.status,
               });
-              setStep(5);
+              setStep(6);
               return;
             }
             const zones = parseWorkZones(application.workZones);
@@ -208,7 +212,12 @@ export default function DriverApplyScreen() {
               vehicleModel: application.vehicleModel || prev.vehicleModel,
               licensePlate: application.licensePlateNumber || prev.licensePlate,
               workCommunes: zones.length ? zones : prev.workCommunes,
-              photoId: application.photoIdSelfie || application.facePhotoHoldingId || prev.photoId,
+              // Keep national ID and selfie-holding-ID in separate slots
+              photoId: application.photoNationalId || prev.photoId,
+              photoSelfieWithId:
+                application.facePhotoHoldingId ||
+                application.photoIdSelfie ||
+                prev.photoSelfieWithId,
               photoLicense: application.photoLicenseFront || prev.photoLicense,
               photoVehicleDoc: application.photoVehicleRegistration || prev.photoVehicleDoc,
             }));
@@ -258,8 +267,11 @@ export default function DriverApplyScreen() {
       vehicleModel: form.vehicleModel || null,
       licensePlateNumber: form.licensePlate || null,
       workZones: form.workCommunes,
-      photoIdSelfie: form.photoId,
-      facePhotoHoldingId: form.photoId,
+      photoNationalId: form.photoId,
+      facePhotoHoldingId: form.photoSelfieWithId,
+      // Never dual-write national ID into selfie slots
+      photoIdSelfie: null,
+      selfiePhotoUrl: form.photoSelfieWithId,
       photoLicenseFront: form.photoLicense,
       photoVehicleRegistration: form.photoVehicleDoc,
       hasSmartphone: true,
@@ -276,21 +288,25 @@ export default function DriverApplyScreen() {
       if (age == null || age < 18) return t("driver_apply_errAge");
       if (!normalizePhone(form.phone)) return t("driver_apply_errPhone");
       if (form.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) return t("driver_apply_errEmail");
+      if (!form.address.trim()) return t("driver_apply_errAddress");
       if (!form.residentialDepartment || !form.residentialCommune) {
         return t("driver_apply_errResidence");
       }
     }
     if (s === 2) {
       if (!form.vehicleType) return t("driver_apply_errVehicle");
-      if (!form.workDepartment || form.workCommunes.length === 0) {
-        return t("driver_apply_errZones");
-      }
     }
     if (s === 3) {
       if (!form.photoId) return t("driver_apply_errId");
+      if (!form.photoSelfieWithId) return t("driver_apply_errSelfie");
       if (form.vehicleType === "car" && !form.photoLicense) return t("driver_apply_errLicense");
       if ((form.vehicleType === "moto" || form.vehicleType === "car") && !form.photoVehicleDoc) {
         return t("driver_apply_errVehicleDoc");
+      }
+    }
+    if (s === 4) {
+      if (!form.workDepartment || form.workCommunes.length === 0) {
+        return t("driver_apply_errZones");
       }
     }
     return null;
@@ -311,7 +327,7 @@ export default function DriverApplyScreen() {
     } finally {
       setSaving(false);
     }
-    if (step === 4) {
+    if (step === 5) {
       await submit();
       return;
     }
@@ -332,7 +348,7 @@ export default function DriverApplyScreen() {
         at: data.application?.updatedAt || new Date().toISOString(),
         status: data.application?.status || "pending",
       });
-      setStep(5);
+      setStep(6);
     } catch (e) {
       Alert.alert(t("common_error"), friendlyApiError(e instanceof Error ? e.message : undefined, t));
     } finally {
@@ -340,19 +356,8 @@ export default function DriverApplyScreen() {
     }
   }
 
-  async function pickDoc(key: "photoId" | "photoLicense" | "photoVehicleDoc") {
+  async function uploadPickedAsset(key: DocKey, asset: ImagePicker.ImagePickerAsset) {
     if (!token) return;
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert(t("common_error"), t("driver_apply_permPhotos"));
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      quality: 0.85,
-    });
-    if (result.canceled || !result.assets[0]) return;
-    const asset = result.assets[0];
     setUploading(key);
     try {
       const uploaded = await uploadLocalFile(asset.uri, {
@@ -366,6 +371,42 @@ export default function DriverApplyScreen() {
     } finally {
       setUploading(null);
     }
+  }
+
+  async function pickFromLibrary(key: DocKey) {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert(t("common_error"), t("driver_apply_permPhotos"));
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      quality: 0.85,
+    });
+    if (result.canceled || !result.assets[0]) return;
+    await uploadPickedAsset(key, result.assets[0]);
+  }
+
+  async function pickFromCamera(key: DocKey) {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert(t("common_error"), t("driver_apply_permCamera"));
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ["images"],
+      quality: 0.85,
+    });
+    if (result.canceled || !result.assets[0]) return;
+    await uploadPickedAsset(key, result.assets[0]);
+  }
+
+  function pickDoc(key: DocKey) {
+    Alert.alert(t("driver_apply_pickTitle"), t("driver_apply_pickBody"), [
+      { text: t("driver_apply_pickCamera"), onPress: () => void pickFromCamera(key) },
+      { text: t("driver_apply_pickLibrary"), onPress: () => void pickFromLibrary(key) },
+      { text: t("common_cancel"), style: "cancel" },
+    ]);
   }
 
   if (loadingGate || authLoading) {
@@ -415,7 +456,7 @@ export default function DriverApplyScreen() {
     );
   }
 
-  if (step === 5 && submitted) {
+  if (step === 6 && submitted) {
     return (
       <ScrollView
         style={{ flex: 1, backgroundColor: "#F8FAFC" }}
@@ -455,7 +496,8 @@ export default function DriverApplyScreen() {
     1: t("driver_apply_stepPersonal"),
     2: t("driver_apply_stepTransport"),
     3: t("driver_apply_stepDocs"),
-    4: t("driver_apply_stepReview"),
+    4: t("driver_apply_stepZones"),
+    5: t("driver_apply_stepReview"),
   };
 
   const residentialCommunes = form.residentialDepartment
@@ -582,7 +624,56 @@ export default function DriverApplyScreen() {
               onChange={(v) => setForm({ ...form, licensePlate: v })}
               autoCapitalize="characters"
             />
+          </>
+        ) : null}
+
+        {step === 3 ? (
+          <>
+            <DocSlot
+              label={t("driver_apply_docId")}
+              hint={t("driver_apply_docIdHint")}
+              uploadLabel={t("driver_apply_upload")}
+              url={form.photoId}
+              uploading={uploading === "photoId"}
+              onUpload={() => pickDoc("photoId")}
+              onClear={() => setForm({ ...form, photoId: null })}
+            />
+            <DocSlot
+              label={t("driver_apply_docSelfie")}
+              hint={t("driver_apply_docSelfieHint")}
+              uploadLabel={t("driver_apply_upload")}
+              url={form.photoSelfieWithId}
+              uploading={uploading === "photoSelfieWithId"}
+              onUpload={() => pickDoc("photoSelfieWithId")}
+              onClear={() => setForm({ ...form, photoSelfieWithId: null })}
+            />
+            <DocSlot
+              label={t("driver_apply_docLicense")}
+              hint={form.vehicleType === "car" ? t("driver_apply_docLicenseHint") : t("driver_apply_docLicenseOpt")}
+              uploadLabel={t("driver_apply_upload")}
+              url={form.photoLicense}
+              uploading={uploading === "photoLicense"}
+              onUpload={() => pickDoc("photoLicense")}
+              onClear={() => setForm({ ...form, photoLicense: null })}
+            />
+            {(form.vehicleType === "moto" || form.vehicleType === "car") ? (
+              <DocSlot
+                label={t("driver_apply_docVehicle")}
+                hint={t("driver_apply_docVehicleHint")}
+                uploadLabel={t("driver_apply_upload")}
+                url={form.photoVehicleDoc}
+                uploading={uploading === "photoVehicleDoc"}
+                onUpload={() => pickDoc("photoVehicleDoc")}
+                onClear={() => setForm({ ...form, photoVehicleDoc: null })}
+              />
+            ) : null}
+          </>
+        ) : null}
+
+        {step === 4 ? (
+          <>
             <Text style={styles.fieldLabel}>{t("driver_apply_workDept")}</Text>
+            <Text style={styles.docHint}>{t("driver_apply_workZonesHint")}</Text>
             <ChipRow
               options={[...HAITI_DEPARTMENTS]}
               value={form.workDepartment}
@@ -613,51 +704,23 @@ export default function DriverApplyScreen() {
           </>
         ) : null}
 
-        {step === 3 ? (
-          <>
-            <DocSlot
-              label={t("driver_apply_docId")}
-              hint={t("driver_apply_docIdHint")}
-              uploadLabel={t("driver_apply_upload")}
-              url={form.photoId}
-              uploading={uploading === "photoId"}
-              onUpload={() => void pickDoc("photoId")}
-              onClear={() => setForm({ ...form, photoId: null })}
-            />
-            <DocSlot
-              label={t("driver_apply_docLicense")}
-              hint={form.vehicleType === "car" ? t("driver_apply_docLicenseHint") : t("driver_apply_docLicenseOpt")}
-              uploadLabel={t("driver_apply_upload")}
-              url={form.photoLicense}
-              uploading={uploading === "photoLicense"}
-              onUpload={() => void pickDoc("photoLicense")}
-              onClear={() => setForm({ ...form, photoLicense: null })}
-            />
-            <DocSlot
-              label={t("driver_apply_docVehicle")}
-              hint={t("driver_apply_docVehicleHint")}
-              uploadLabel={t("driver_apply_upload")}
-              url={form.photoVehicleDoc}
-              uploading={uploading === "photoVehicleDoc"}
-              onUpload={() => void pickDoc("photoVehicleDoc")}
-              onClear={() => setForm({ ...form, photoVehicleDoc: null })}
-            />
-          </>
-        ) : null}
-
-        {step === 4 ? (
+        {step === 5 ? (
           <View style={styles.card}>
             <Text style={styles.reviewTitle}>{t("driver_apply_review")}</Text>
             <ReviewLine label={t("driver_apply_fullName")} value={form.fullName} />
             <ReviewLine label={t("driver_apply_phone")} value={normalizePhone(form.phone)} />
             <ReviewLine
               label={t("driver_apply_address")}
-              value={`${form.residentialCommune}, ${form.residentialDepartment}`}
+              value={`${form.address || form.residentialCommune}, ${form.residentialDepartment}`}
             />
             <ReviewLine label={t("driver_apply_vehicleType")} value={form.vehicleType || "—"} />
             <ReviewLine
               label={t("driver_apply_workCommunes")}
               value={`${form.workDepartment}: ${form.workCommunes.join(", ")}`}
+            />
+            <ReviewLine
+              label={t("driver_apply_docSelfie")}
+              value={form.photoSelfieWithId ? t("driver_apply_docReady") : "—"}
             />
             <View style={styles.termsRow}>
               <Switch
@@ -681,7 +744,7 @@ export default function DriverApplyScreen() {
             <ActivityIndicator color="#fff" />
           ) : (
             <Text style={styles.primaryBtnText}>
-              {step === 4 ? t("driver_apply_submit") : t("driver_apply_continue")}
+              {step === 5 ? t("driver_apply_submit") : t("driver_apply_continue")}
             </Text>
           )}
         </Pressable>
@@ -896,7 +959,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff",
   },
   progressNum: { fontSize: 12, fontWeight: "900", color: "#64748B" },
-  progressLine: { width: 24, height: 2, backgroundColor: "#E2E8F0", marginHorizontal: 4 },
+  progressLine: { width: 14, height: 2, backgroundColor: "#E2E8F0", marginHorizontal: 3 },
   needsChanges: { color: "#B45309", fontSize: 12, marginBottom: 8 },
   fieldLabel: {
     fontSize: 12,

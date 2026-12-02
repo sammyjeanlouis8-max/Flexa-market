@@ -29,6 +29,7 @@ export type DriverApplication = {
   vehicleModel?: string | null;
   licensePlateNumber?: string | null;
   workZones?: string | string[] | null;
+  photoNationalId?: string | null;
   photoIdSelfie?: string | null;
   facePhotoHoldingId?: string | null;
   photoLicenseFront?: string | null;
@@ -412,7 +413,11 @@ export async function verifyDeliveryCode(
     signal: opts.signal,
   });
   const data = await readJson(res);
-  if (!res.ok) throw new Error(data.error || `Verify failed (${res.status})`);
+  if (!res.ok) {
+    const remaining =
+      typeof data.attemptsRemaining === "number" ? ` (${data.attemptsRemaining} left)` : "";
+    throw new Error(`${data.error || `Verify failed (${res.status})`}${remaining}`);
+  }
   return {
     success: Boolean(data.success ?? true),
     driverEarnings: data.driverEarnings != null ? Number(data.driverEarnings) : undefined,

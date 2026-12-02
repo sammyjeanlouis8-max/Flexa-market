@@ -719,11 +719,12 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 10,
     minHeight: 108,
-    justifyContent: "flex-start",
+    justifyContent: "center",
+    alignItems: "center",
     gap: 6,
   },
-  scanTitle: { fontSize: 12, fontWeight: "800", color: T.ink, marginTop: 4 },
-  scanSub: { fontSize: 10, color: T.muted, lineHeight: 13 },
+  scanTitle: { fontSize: 12, fontWeight: "800", color: T.ink, marginTop: 4, textAlign: "center" },
+  scanSub: { fontSize: 10, color: T.muted, lineHeight: 13, textAlign: "center" },
 
   vehicleCard: {
     backgroundColor: T.vehicleCard,

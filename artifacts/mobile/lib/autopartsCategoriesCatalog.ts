@@ -20,7 +20,7 @@ export const AUTOPARTS_CATEGORY_VISUALS: AutopartsCategoryVisual[] = [
   { slug: "braking", homeOrder: 1, labelEn: "Brakes", photo: u("photo-1486262715619-67b85e0b08d3") },
   { slug: "suspension", homeOrder: 2, labelEn: "Suspension", photo: u("photo-1619642751034-765dfdf7c58e") },
   { slug: "batteries", homeOrder: 3, labelEn: "Batteries", photo: u("photo-1625047509168-a7026f36de04") },
-  { slug: "lubricants", homeOrder: 4, labelEn: "Lubricants", photo: u("photo-1565043589221-1a6fd9ae45c7") },
+  { slug: "lubricants", homeOrder: 4, labelEn: "Lubricants", photo: u("photo-1617531653332-bd46c24f2068") },
   { slug: "tires", homeOrder: 5, labelEn: "Tires & Wheels", photo: u("photo-1558618666-fcd25c85cd64") },
   { slug: "filters", homeOrder: 6, labelEn: "Filters", photo: u("photo-1487754180451-c456f719a1fc") },
   { slug: "lighting", homeOrder: 7, labelEn: "Lighting", photo: u("photo-1492144534655-ae79c964c9d7") },
@@ -93,7 +93,7 @@ export const AUTOPARTS_BANNER_SLIDES = [
   },
   {
     id: "oils",
-    image: u("photo-1565043589221-1a6fd9ae45c7", 1200),
+    image: u("photo-1617531653332-bd46c24f2068", 1200),
     headlineKey: "autoparts_bannerHeadlineOil",
     headlineFallback: "Oils, Filters & Fluids",
     highlightFallback: "Fluids",

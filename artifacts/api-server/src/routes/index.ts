@@ -91,6 +91,7 @@ import beautyRouter from "./beauty";
 import servicesRouter from "./services";
 import servicesSafetyRouter from "./servicesSafety";
 import globalSearchRouter from "./global-search";
+import digitalServicesRouter from "./digital-services";
 import { extractToken, verifyToken } from "../lib/auth";
 import { loadAuthUser } from "../middlewares/auth";
 
@@ -102,6 +103,7 @@ router.use(beautyRouter);
 router.use(servicesRouter);
 router.use(servicesSafetyRouter);
 router.use(globalSearchRouter);
+router.use(digitalServicesRouter);
 
 // ─── Rate Limiters ────────────────────────────────────────────────────────────
 

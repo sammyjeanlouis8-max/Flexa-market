@@ -47,11 +47,12 @@ function categoryLabel(
   slug: string,
   lang: string,
 ): string {
-  if (!cat) return labelForAutopartsCategory(slug);
-  if (lang === "fr" && cat.nameFr) return cat.nameFr;
-  if (lang === "ht" && cat.nameHt) return cat.nameHt;
-  if (lang === "es" && cat.nameEs) return cat.nameEs;
-  return cat.nameEn || labelForAutopartsCategory(slug);
+  // Prefer curated home labels (e.g. Brakes vs API "Braking") for English.
+  if (lang === "en" || !lang) return labelForAutopartsCategory(slug);
+  if (lang === "fr" && cat?.nameFr) return cat.nameFr;
+  if (lang === "ht" && cat?.nameHt) return cat.nameHt;
+  if (lang === "es" && cat?.nameEs) return cat.nameEs;
+  return cat?.nameEn || labelForAutopartsCategory(slug);
 }
 
 export default function AutopartsHubScreen() {

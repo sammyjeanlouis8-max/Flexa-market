@@ -11,6 +11,8 @@ export type Conversation = {
   listingImage: string | null;
   listingPrice: number;
   listingIsVideoOnly?: boolean;
+  servicesBusinessId?: number | null;
+  servicesBusinessName?: string | null;
   otherUserId: number | null;
   otherUserName: string;
   otherUserAvatar: string | null;

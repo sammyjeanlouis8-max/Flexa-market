@@ -3,13 +3,16 @@ import { Link, useParams } from "wouter";
 import { useTranslation } from "react-i18next";
 import { ServicesPageGate } from "@/components/services/ServicesPageGate";
 import { ServicesEmpty, ServicesShell } from "@/components/services/ServicesShell";
+import { MessageCircle } from "lucide-react";
 import {
   fetchServicesOffering,
   formatServicesPrice,
+  startServicesConversation,
   type ServicesBusiness,
   type ServicesProfessional,
   type ServicesOffering,
 } from "@/lib/servicesApi";
+import { stashServicesChatReturn } from "@/lib/servicesNavContext";
 
 export default function ServicesOfferingDetail() {
   const { id } = useParams<{ id: string }>();
@@ -29,6 +32,7 @@ function Body({ id }: { id: number }) {
   const [professionals, setProfessionals] = useState<ServicesProfessional[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!Number.isFinite(id)) return;
@@ -114,12 +118,38 @@ function Body({ id }: { id: number }) {
         </section>
       )}
 
-      <Link
-        href={`/services/book/${business.id}?serviceId=${service.id}`}
-        className="flex w-full items-center justify-center rounded-2xl bg-[hsl(152,45%,38%)] py-3.5 text-sm font-extrabold text-white"
-      >
-        {t("services.bookNow")}
-      </Link>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            stashServicesChatReturn({
+              href: `/services/service/${service.id}`,
+              scrollY: window.scrollY || 0,
+            });
+            void startServicesConversation({
+              businessId: business.id,
+              offeringId: service.id,
+            })
+              .then((conv) => {
+                window.location.assign(`/messages/${conv.id}`);
+              })
+              .catch(() => undefined)
+              .finally(() => setBusy(false));
+          }}
+          className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-[hsl(152,45%,38%)] bg-white py-3.5 text-sm font-extrabold text-[hsl(152,45%,32%)]"
+        >
+          <MessageCircle className="h-4 w-4" />
+          {t("services.message", { defaultValue: "Message" })}
+        </button>
+        <Link
+          href={`/services/book/${business.id}?serviceId=${service.id}`}
+          className="flex w-full items-center justify-center rounded-2xl bg-[hsl(152,45%,38%)] py-3.5 text-sm font-extrabold text-white"
+        >
+          {t("services.bookNow")}
+        </Link>
+      </div>
     </div>
   );
 }

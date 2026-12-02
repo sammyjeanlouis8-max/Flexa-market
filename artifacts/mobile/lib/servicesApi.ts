@@ -240,13 +240,42 @@ export async function fetchServicesBusinesses(
   return data.businesses ?? [];
 }
 
+function normalizeServicesBusiness(raw: ServicesBusiness & {
+  offerings?: ServicesOffering[];
+  staff?: ServicesProfessional[];
+}): ServicesBusiness {
+  return {
+    ...raw,
+    services: raw.services ?? raw.offerings ?? [],
+    professionals: raw.professionals ?? raw.staff ?? [],
+  };
+}
+
 export async function fetchServicesBusiness(id: number, opts: AuthOpts): Promise<ServicesBusiness> {
   const res = await fetch(`${getApiBase()}/services/businesses/${id}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
-  const data = await parseJson<{ business: ServicesBusiness }>(res, "Business not found");
-  return data.business;
+  const data = await parseJson<{ business: ServicesBusiness & {
+    offerings?: ServicesOffering[];
+    staff?: ServicesProfessional[];
+  } }>(res, "Business not found");
+  return normalizeServicesBusiness(data.business);
+}
+
+export async function startServicesConversation(
+  body: { businessId: number; offeringId?: number | null; serviceId?: number | null },
+  opts: AuthOpts,
+): Promise<{ id: number }> {
+  const res = await fetch(`${getApiBase()}/services/conversations`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify({
+      businessId: body.businessId,
+      offeringId: body.offeringId ?? body.serviceId ?? undefined,
+    }),
+  });
+  return parseJson(res, "Could not start conversation");
 }
 
 export async function fetchServicesAvailability(

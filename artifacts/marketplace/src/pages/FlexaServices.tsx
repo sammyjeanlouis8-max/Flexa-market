@@ -13,7 +13,7 @@ import {
   fetchServicesRecentlyViewed,
   type ServicesBusiness,
 } from "@/lib/servicesApi";
-import { SERVICES_HOME_CATEGORIES, SERVICES_PRIMARY_CATEGORIES } from "@/lib/servicesCategoriesCatalog";
+import { SERVICES_PRIMARY_CATEGORIES } from "@/lib/servicesCategoriesCatalog";
 import { SUPPORTED_COUNTRIES } from "@/lib/countries";
 
 function Section({
@@ -276,8 +276,8 @@ function HubBody() {
             })}
           </Link>
         </div>
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3">
-          {SERVICES_HOME_CATEGORIES.map((tile) => (
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
+          {SERVICES_PRIMARY_CATEGORIES.map((tile) => (
             <ServicesCategoryCard
               key={tile.slug}
               href={tile.href}
@@ -289,14 +289,12 @@ function HubBody() {
             />
           ))}
         </div>
-        <Link
-          href="/services/categories"
-          className="flex w-full items-center justify-center gap-2 rounded-full border-2 border-[hsl(152,45%,38%)] bg-white px-4 py-3 text-sm font-bold text-[hsl(152,45%,32%)]"
-          data-testid="services-view-all-categories"
-        >
-          {t("services.viewAllCategories", { defaultValue: "View All Categories" })}
-          <span aria-hidden>→</span>
-        </Link>
+        <p className="text-[11px] leading-snug text-muted-foreground">
+          {t("services.categoryIllustrationNote", {
+            defaultValue:
+              "Category photos are illustrative only and do not depict registered Flexa Services professionals.",
+          })}
+        </p>
       </section>
 
       {friendlyError && (

@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Pressable,
   RefreshControl,
@@ -16,6 +17,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import {
   fetchServicesBusiness,
   formatServicesMoney,
+  startServicesConversation,
   type ServicesBusiness,
   type ServicesOffering,
 } from "@/lib/servicesApi";
@@ -32,6 +34,7 @@ export default function ServicesBusinessProfileScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [messaging, setMessaging] = useState(false);
 
   const load = useCallback(async () => {
     if (!Number.isFinite(businessId)) return;
@@ -55,6 +58,25 @@ export default function ServicesBusinessProfileScreen() {
         serviceId: String(service.id),
       },
     } as any);
+  }
+
+  async function onMessage(offeringId?: number) {
+    if (!token) {
+      Alert.alert(t("services_hubTitle"), t("services_loginRequired") || "Sign in to message");
+      return;
+    }
+    setMessaging(true);
+    try {
+      const conv = await startServicesConversation(
+        { businessId, offeringId: offeringId ?? null },
+        { token },
+      );
+      router.push(`/chat/${conv.id}` as any);
+    } catch (e: any) {
+      Alert.alert("Message", e?.message || "Could not start conversation");
+    } finally {
+      setMessaging(false);
+    }
   }
 
   return (
@@ -106,6 +128,14 @@ export default function ServicesBusinessProfileScreen() {
               </Text>
             ) : null}
 
+            <Pressable
+              style={[styles.messageBtn, messaging && { opacity: 0.7 }]}
+              disabled={messaging}
+              onPress={() => void onMessage()}
+            >
+              <Text style={styles.messageBtnText}>{t("services_message") || "Message"}</Text>
+            </Pressable>
+
             <Text style={styles.section}>{t("services_services")}</Text>
             {(row.services || []).length === 0 ? (
               <Text style={styles.muted}>{t("services_noServices")}</Text>
@@ -122,9 +152,14 @@ export default function ServicesBusinessProfileScreen() {
                         <Text style={styles.svcDesc} numberOfLines={2}>{svc.description}</Text>
                       ) : null}
                     </View>
-                    <Pressable style={styles.bookBtn} onPress={() => bookService(svc)}>
-                      <Text style={styles.bookBtnText}>{t("services_book")}</Text>
-                    </Pressable>
+                    <View style={{ gap: 6 }}>
+                      <Pressable style={styles.messageBtnSmall} onPress={() => void onMessage(svc.id)}>
+                        <Text style={styles.messageBtnSmallText}>{t("services_message") || "Message"}</Text>
+                      </Pressable>
+                      <Pressable style={styles.bookBtn} onPress={() => bookService(svc)}>
+                        <Text style={styles.bookBtnText}>{t("services_book")}</Text>
+                      </Pressable>
+                    </View>
                   </View>
                 </View>
               ))
@@ -172,6 +207,28 @@ const styles = StyleSheet.create({
   svcName: { fontWeight: "800", color: T.ink, fontSize: 15 },
   svcDesc: { color: T.muted, fontSize: 12, marginTop: 4 },
   muted: { color: T.muted, fontSize: 12, marginTop: 2 },
+  messageBtn: {
+    marginTop: 14,
+    backgroundColor: "#fff",
+    borderWidth: 2,
+    borderColor: T.accent,
+    borderRadius: 14,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  messageBtnText: { color: T.accent, fontWeight: "800", fontSize: 14 },
+  messageBtnSmall: {
+    backgroundColor: "#fff",
+    borderWidth: 1.5,
+    borderColor: T.accent,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    minHeight: 36,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  messageBtnSmallText: { color: T.accent, fontWeight: "800", fontSize: 12 },
   bookBtn: {
     backgroundColor: T.accent,
     paddingHorizontal: 14,

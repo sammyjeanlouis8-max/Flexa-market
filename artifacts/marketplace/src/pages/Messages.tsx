@@ -216,7 +216,12 @@ function ConvList({
         const online = !isSystem && !!onlineMap[conv.otherUserId];
         const preview = localizeConversationPreview(conv.lastMessage, conv.listingTitle, t);
         const voice = isVoicePreview(conv.lastMessage);
-        const hasProduct = !isSystem && !!conv.listingId && !!conv.listingTitle;
+        const isServices = conv.conversationType === "services" || !!conv.servicesBusinessId;
+        const hasProduct = !isSystem && (
+          (!!conv.listingId && !!conv.listingTitle)
+          || isServices
+          || conv.conversationType === "wholesale"
+        );
         return (
           <div
             key={conv.id}
@@ -352,7 +357,9 @@ function ConvList({
               </div>
 
               {hasProduct && (
-                <div style={{
+                <div
+                  data-testid={isServices ? "services-inbox-label" : undefined}
+                  style={{
                   display: "inline-flex", alignItems: "center", gap: 3,
                   maxWidth: "100%", fontSize: 11, lineHeight: 1.2,
                   color: FLEXA.greenMid, fontWeight: 600,

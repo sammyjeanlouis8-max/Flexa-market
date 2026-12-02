@@ -43,6 +43,11 @@ import {
 import { consumeWholesaleChatReturn } from "@/lib/wholesaleNavContext";
 import { formatMoney } from "@/lib/wholesaleApi";
 import {
+  SERVICES_CARD_MESSAGE_TYPE,
+  SERVICES_INBOX_LABEL,
+  parseServicesCard,
+} from "@/lib/servicesChatCard";
+import {
   emitStopTyping,
   emitTyping,
   getChatSocket,
@@ -584,7 +589,10 @@ export default function ChatThreadScreen() {
 
   const myId = user?.id;
   const title = meta?.otherUserName || "Chat";
-  const subtitle = meta?.listingTitle;
+  const subtitle =
+    meta?.conversationType === "services" || meta?.servicesBusinessId
+      ? SERVICES_INBOX_LABEL
+      : meta?.listingTitle;
 
   const rows: Row[] = useMemo(() => {
     const server = (messages ?? []).map((message) => ({
@@ -753,6 +761,59 @@ export default function ChatThreadScreen() {
                     ? copy.delivered
                     : copy.sent
                 : "";
+
+            const servicesCard =
+              !deleted &&
+              (msg.messageType === SERVICES_CARD_MESSAGE_TYPE || msg.messageType === "services_card")
+                ? parseServicesCard(msg.content)
+                : null;
+
+            if (servicesCard) {
+              const cardImg = servicesCard.image || media || null;
+              const priceLabel =
+                servicesCard.price != null && servicesCard.price > 0 && servicesCard.currency
+                  ? `${formatMoney(servicesCard.price, servicesCard.currency)}${
+                      servicesCard.priceType === "hourly" ? " / hr" : ""
+                    }`
+                  : servicesCard.priceType === "quote"
+                    ? "Quote"
+                    : null;
+              return (
+                <View
+                  style={[styles.bubbleWrap, mine ? styles.mine : styles.theirs]}
+                  testID="services-offering-card"
+                >
+                  <View style={styles.wholesaleCard}>
+                    {cardImg ? (
+                      <Image source={{ uri: cardImg }} style={styles.wholesaleCardImage} contentFit="cover" />
+                    ) : (
+                      <View style={[styles.wholesaleCardImage, styles.wholesaleCardImageEmpty]}>
+                        <Feather name="tool" size={28} color="#64748B" />
+                      </View>
+                    )}
+                    <Text style={styles.wholesaleCardEyebrow}>{SERVICES_INBOX_LABEL}</Text>
+                    <Text style={styles.wholesaleCardTitle} numberOfLines={2}>
+                      {servicesCard.title}
+                    </Text>
+                    <Text style={styles.wholesaleCardMeta}>{servicesCard.businessName}</Text>
+                    {priceLabel ? <Text style={styles.wholesaleCardPrice}>{priceLabel}</Text> : null}
+                    <Pressable
+                      style={styles.wholesaleCardCta}
+                      onPress={() =>
+                        router.push(
+                          servicesCard.offeringId
+                            ? (`/services/service/${servicesCard.offeringId}` as any)
+                            : (`/services/${servicesCard.businessId}` as any),
+                        )
+                      }
+                    >
+                      <Text style={styles.wholesaleCardCtaText}>View Service</Text>
+                      <Feather name="chevron-right" size={14} color="#F97316" />
+                    </Pressable>
+                  </View>
+                </View>
+              );
+            }
 
             const wholesaleCard =
               !deleted &&

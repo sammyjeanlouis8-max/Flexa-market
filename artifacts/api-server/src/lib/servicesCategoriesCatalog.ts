@@ -147,7 +147,7 @@ export const SERVICES_PRIMARY_CATEGORIES: ServicesPrimaryCategoryDef[] = [
     nameEs: "Limpieza",
     descriptionEn: "Home, office, and deep-cleaning services.",
     imageUrl:
-      "https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=900&q=80",
+      "https://images.unsplash.com/photo-1585421514284-efb74c2b69ba?auto=format&fit=crop&w=900&q=80",
     glyph: "sparkles",
     color: "#14B8A6",
     requiresLicense: false,
@@ -179,7 +179,7 @@ export const SERVICES_PRIMARY_CATEGORIES: ServicesPrimaryCategoryDef[] = [
     nameEs: "Aire acondicionado",
     descriptionEn: "AC install, service, and refrigerant work.",
     imageUrl:
-      "https://images.unsplash.com/photo-1631545806609-1c6c0f0e0f0e?auto=format&fit=crop&w=900&q=80",
+      "https://images.unsplash.com/photo-1621905252507-b35492cc74b4?auto=format&fit=crop&w=900&q=80",
     glyph: "wind",
     color: "#06B6D4",
     requiresLicense: true,
@@ -277,7 +277,7 @@ export const SERVICES_PRIMARY_CATEGORIES: ServicesPrimaryCategoryDef[] = [
     nameEs: "Manitas",
     descriptionEn: "General home repairs and odd jobs.",
     imageUrl:
-      "https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=900&q=80",
+      "https://images.unsplash.com/photo-1504148455328-c376907d081c?auto=format&fit=crop&w=900&q=80",
     glyph: "wrench",
     color: "#0D9488",
     requiresLicense: false,

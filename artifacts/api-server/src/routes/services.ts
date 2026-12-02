@@ -8,9 +8,11 @@ import {
   db,
   usersTable,
   conversationsTable,
+  messagesTable,
   servicesCategoriesTable,
   servicesBusinessesTable,
   servicesBusinessCategoriesTable,
+  servicesIdentityVerificationsTable,
   servicesStaffTable,
   servicesOfferingsTable,
   servicesOfferingAssignmentsTable,
@@ -70,6 +72,15 @@ import {
   issueServicesBookingPins,
   notifyCustomerPins,
 } from "../lib/servicesSafety";
+import {
+  SERVICES_CARD_MESSAGE_TYPE,
+  SERVICES_INBOX_LABEL,
+  buildServicesCardPayload,
+  serializeServicesCard,
+  servicesCardClientMessageId,
+  servicesCardPreview,
+} from "../lib/servicesChatCard";
+import { emitNewMessage, emitConvUpdate } from "../lib/socketServer";
 
 const router = Router();
 
@@ -185,6 +196,11 @@ function normalizeBusinessType(raw: string | null | undefined): string {
     corp: "company",
     corporation: "company",
     llc: "company",
+    // Legacy beauty-era onboarding values still sent by some clients.
+    independent_beauty: "independent",
+    mobile_beauty: "mobile",
+    services_studio: "independent",
+    barbershop: "company",
   };
   return aliases[v] || v;
 }
@@ -267,9 +283,13 @@ function shapePublicBusiness(
       breakStart: h.breakStart,
       breakEnd: h.breakEnd,
       staffId: h.staffId,
+      professionalId: h.staffId,
     })),
+    // Canonical + client aliases (web/mobile still use services/professionals).
     offerings: extras?.offerings,
+    services: extras?.offerings,
     staff: extras?.staff,
+    professionals: extras?.staff,
     categories: extras?.categories,
     reviewsSummary: extras?.reviewsSummary ?? {
       avgRating: row.avgRating,
@@ -351,7 +371,9 @@ function shapeBooking(
     businessId: row.businessId,
     customerId: row.customerId,
     staffId: row.staffId,
+    professionalId: row.staffId,
     offeringId: row.offeringId,
+    serviceId: row.offeringId,
     status: row.status,
     paymentStatus: row.paymentStatus,
     serviceLocation: row.serviceLocation,
@@ -968,10 +990,44 @@ router.get("/services/staff/:id", requireServicesAccess, async (req, res): Promi
     ));
     offerings = svc.map(shapePublicOffering);
   }
+  const staff = shapePublicStaff(pro);
   res.json({
-    staff: shapePublicStaff(pro),
+    staff,
+    professional: staff,
     business: shapePublicBusiness(biz),
     offerings,
+    services: offerings,
+  });
+});
+
+router.get("/services/professionals/:id", requireServicesAccess, async (req, res): Promise<void> => {
+  // Alias of /services/staff/:id for legacy web/mobile clients.
+  const id = Number(req.params.id);
+  const [pro] = await db.select().from(servicesStaffTable)
+    .where(eq(servicesStaffTable.id, id)).limit(1);
+  if (!pro || !pro.isActive) { res.status(404).json({ error: "Professional not found" }); return; }
+  const [biz] = await db.select().from(servicesBusinessesTable)
+    .where(eq(servicesBusinessesTable.id, pro.businessId)).limit(1);
+  if (!biz || (!SERVICES_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && req.userId !== biz.ownerId)) {
+    res.status(404).json({ error: "Professional not found" }); return;
+  }
+  const assignments = await db.select().from(servicesOfferingAssignmentsTable)
+    .where(eq(servicesOfferingAssignmentsTable.staffId, id));
+  let offerings: Array<ReturnType<typeof shapePublicOffering>> = [];
+  if (assignments.length) {
+    const svc = await db.select().from(servicesOfferingsTable).where(and(
+      inArray(servicesOfferingsTable.id, assignments.map((a) => a.offeringId)),
+      eq(servicesOfferingsTable.status, "active"),
+    ));
+    offerings = svc.map(shapePublicOffering);
+  }
+  const staff = shapePublicStaff(pro);
+  res.json({
+    staff,
+    professional: staff,
+    business: shapePublicBusiness(biz),
+    offerings,
+    services: offerings,
   });
 });
 
@@ -995,18 +1051,53 @@ router.get("/services/offerings/:id", requireServicesAccess, async (req, res): P
     ));
     staffMembers = pros.map(shapePublicStaff);
   }
+  const offering = shapePublicOffering(svc);
   res.json({
-    offering: shapePublicOffering(svc),
+    offering,
+    service: offering,
     business: shapePublicBusiness(biz),
     staff: staffMembers,
+    professionals: staffMembers,
+  });
+});
+
+router.get("/services/services/:id", requireServicesAccess, async (req, res): Promise<void> => {
+  // Alias of /services/offerings/:id for legacy web/mobile clients.
+  const id = Number(req.params.id);
+  const [svc] = await db.select().from(servicesOfferingsTable)
+    .where(eq(servicesOfferingsTable.id, id)).limit(1);
+  if (!svc || svc.status !== "active") { res.status(404).json({ error: "Service not found" }); return; }
+  const [biz] = await db.select().from(servicesBusinessesTable)
+    .where(eq(servicesBusinessesTable.id, svc.businessId)).limit(1);
+  if (!biz || (!SERVICES_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && req.userId !== biz.ownerId)) {
+    res.status(404).json({ error: "Service not found" }); return;
+  }
+  const assignments = await db.select().from(servicesOfferingAssignmentsTable)
+    .where(eq(servicesOfferingAssignmentsTable.offeringId, id));
+  let staffMembers: Array<ReturnType<typeof shapePublicStaff>> = [];
+  if (assignments.length) {
+    const pros = await db.select().from(servicesStaffTable).where(and(
+      inArray(servicesStaffTable.id, assignments.map((a) => a.staffId)),
+      eq(servicesStaffTable.isActive, true),
+    ));
+    staffMembers = pros.map(shapePublicStaff);
+  }
+  const offering = shapePublicOffering(svc);
+  res.json({
+    offering,
+    service: offering,
+    business: shapePublicBusiness(biz),
+    staff: staffMembers,
+    professionals: staffMembers,
   });
 });
 
 router.get("/services/availability", requireServicesAccess, async (req, res): Promise<void> => {
   const businessId = Number(req.query.businessId);
   const offeringId = Number(req.query.offeringId ?? req.query.serviceId);
-  const staffId = req.query.staffId != null && req.query.staffId !== ""
-    ? Number(req.query.staffId)
+  const staffRaw = req.query.staffId ?? req.query.professionalId;
+  const staffId = staffRaw != null && staffRaw !== ""
+    ? Number(staffRaw)
     : null;
   const date = String(req.query.date || "").trim();
   const serviceLocation = String(req.query.serviceLocation || "").trim() || undefined;
@@ -1085,11 +1176,17 @@ router.get("/services/availability", requireServicesAccess, async (req, res): Pr
   }
 
   const allSlots = [...new Set(byPro.flatMap((p) => p.slots))].sort();
+  const byProfessional = byPro.map((p) => ({
+    staffId: p.staffId,
+    professionalId: p.staffId,
+    slots: p.slots,
+  }));
   res.json({
     date,
     timezone: biz.timezone,
     slots: allSlots,
-    byStaff: byPro,
+    byStaff: byProfessional,
+    byProfessional,
     service: shapePublicOffering(service),
   });
 });
@@ -1245,11 +1342,15 @@ router.get("/services/my-businesses/:id", requireServicesAuthAccess, async (req,
     db.select().from(servicesPortfolioItemsTable).where(eq(servicesPortfolioItemsTable.businessId, id))
       .orderBy(desc(servicesPortfolioItemsTable.createdAt)),
   ]);
+  const shapedOfferings = offerings.map(shapePublicOffering);
+  const shapedStaff = staffMembers.map(shapePublicStaff);
   res.json({
     business: shapeOwnerBusiness(biz),
     hours,
-    offerings: offerings.map(shapePublicOffering),
-    staff: staffMembers,
+    offerings: shapedOfferings,
+    services: shapedOfferings,
+    staff: shapedStaff,
+    professionals: shapedStaff,
     portfolio,
   });
 });
@@ -1459,8 +1560,13 @@ router.post("/services/my-businesses/:id/offerings", requireServicesAuthAccess, 
     sortOrder: Math.floor(Number(body.sortOrder) || 0),
   }).returning();
 
-  if (Array.isArray(body.staffIds) && body.staffIds.length) {
-    const proIds = body.staffIds.map(Number).filter(Number.isFinite);
+  const assignIds = Array.isArray(body.staffIds)
+    ? body.staffIds
+    : Array.isArray(body.professionalIds)
+      ? body.professionalIds
+      : [];
+  if (assignIds.length) {
+    const proIds = assignIds.map(Number).filter(Number.isFinite);
     if (proIds.length) {
       await db.insert(servicesOfferingAssignmentsTable).values(
         proIds.map((staffId: number) => ({ offeringId: created.id, staffId })),
@@ -1468,7 +1574,8 @@ router.post("/services/my-businesses/:id/offerings", requireServicesAuthAccess, 
     }
   }
 
-  res.status(201).json({ offering: shapePublicOffering(created) });
+  const shaped = shapePublicOffering(created);
+  res.status(201).json({ offering: shaped, service: shaped });
 });
 
 router.patch("/services/my-businesses/:id/offerings/:offeringId", requireServicesAuthAccess, async (req, res): Promise<void> => {
@@ -1521,10 +1628,15 @@ router.patch("/services/my-businesses/:id/offerings/:offeringId", requireService
   const [updated] = await db.update(servicesOfferingsTable).set(patch)
     .where(eq(servicesOfferingsTable.id, offeringId)).returning();
 
-  if (Array.isArray(body.staffIds)) {
+  const assignIds = Array.isArray(body.staffIds)
+    ? body.staffIds
+    : Array.isArray(body.professionalIds)
+      ? body.professionalIds
+      : null;
+  if (assignIds) {
     await db.delete(servicesOfferingAssignmentsTable)
       .where(eq(servicesOfferingAssignmentsTable.offeringId, offeringId));
-    const proIds = body.staffIds.map(Number).filter(Number.isFinite);
+    const proIds = assignIds.map(Number).filter(Number.isFinite);
     if (proIds.length) {
       await db.insert(servicesOfferingAssignmentsTable).values(
         proIds.map((staffId: number) => ({ offeringId, staffId })),
@@ -1532,7 +1644,8 @@ router.patch("/services/my-businesses/:id/offerings/:offeringId", requireService
     }
   }
 
-  res.json({ offering: shapePublicOffering(updated) });
+  const shaped = shapePublicOffering(updated);
+  res.json({ offering: shaped, service: shaped });
 });
 
 router.post("/services/my-businesses/:id/staff", requireServicesAuthAccess, async (req, res): Promise<void> => {
@@ -1562,7 +1675,8 @@ router.post("/services/my-businesses/:id/staff", requireServicesAuthAccess, asyn
     isActive: body.isActive !== false,
   }).returning();
 
-  res.status(201).json({ staff: created });
+  const shaped = shapePublicStaff(created);
+  res.status(201).json({ staff: shaped, professional: shaped });
 });
 
 router.patch("/services/my-businesses/:id/staff/:staffId", requireServicesAuthAccess, async (req, res): Promise<void> => {
@@ -1591,7 +1705,169 @@ router.patch("/services/my-businesses/:id/staff/:staffId", requireServicesAuthAc
 
   const [updated] = await db.update(servicesStaffTable).set(patch)
     .where(eq(servicesStaffTable.id, proId)).returning();
-  res.json({ staff: updated });
+  const shaped = shapePublicStaff(updated);
+  res.json({ staff: shaped, professional: shaped });
+});
+
+/** Client aliases for offering/staff CRUD (web/mobile still call /services and /professionals). */
+router.post("/services/my-businesses/:id/services", requireServicesAuthAccess, async (req, res): Promise<void> => {
+  req.url = req.url.replace(/\/services(\?|$)/, "/offerings$1");
+  // Delegate by manually invoking offerings create logic through a shared call is complex;
+  // instead rewrite body and reuse by calling the offerings handler path via app — use inline proxy:
+  const id = Number(req.params.id);
+  const business = await loadOwnerBusiness(req.userId!, id);
+  if (!business) { res.status(404).json({ error: "Not found" }); return; }
+  const body = req.body ?? {};
+  const name = String(body.name || "").trim().slice(0, 160);
+  const priceType = String(body.priceType || "fixed");
+  if (!["fixed", "hourly", "quote", "starting"].includes(priceType)) {
+    res.status(400).json({ error: "Invalid priceType", allowed: ["fixed", "hourly", "quote", "starting"] });
+    return;
+  }
+  const priceMinor = body.priceMinor != null
+    ? Math.max(0, Math.floor(Number(body.priceMinor)))
+    : body.price != null
+      ? Math.max(0, Math.round(Number(body.price) * 100))
+      : 0;
+  if (!name || !Number.isFinite(priceMinor)) {
+    res.status(400).json({ error: "name is required" }); return;
+  }
+  const status = String(body.status || "active");
+  const imageUrl = body.imageUrl ? String(body.imageUrl).trim() : "";
+  if (status === "active" && !isValidPublicImageUrl(imageUrl)) {
+    res.status(400).json({ error: "A valid service image is required before publishing" });
+    return;
+  }
+  const [created] = await db.insert(servicesOfferingsTable).values({
+    businessId: id,
+    categoryId: body.categoryId != null ? Number(body.categoryId) : null,
+    name,
+    description: String(body.description || "").slice(0, 4000),
+    imageUrl: imageUrl || null,
+    priceType,
+    priceMinor,
+    currency: String(body.currency || business.currency || "USD").toUpperCase().slice(0, 3),
+    durationMinutes: Math.max(5, Math.floor(Number(body.durationMinutes) || 60)),
+    prepMinutes: Math.max(0, Math.floor(Number(body.prepMinutes) || 0)),
+    cleanupMinutes: Math.max(0, Math.floor(Number(body.cleanupMinutes) || 0)),
+    serviceLocation: String(body.serviceLocation || "at_customer"),
+    travelFeeMinor: Math.max(0, Math.floor(Number(body.travelFeeMinor) || 0)),
+    depositRequired: !!body.depositRequired,
+    depositMinor: Math.max(0, Math.floor(Number(body.depositMinor) || 0)),
+    depositType: String(body.depositType || "fixed"),
+    preparationInstructions: String(body.preparationInstructions || ""),
+    cancellationPolicy: String(body.cancellationPolicy || ""),
+    status,
+    sortOrder: Math.floor(Number(body.sortOrder) || 0),
+  }).returning();
+  const assignIds = Array.isArray(body.staffIds)
+    ? body.staffIds
+    : Array.isArray(body.professionalIds)
+      ? body.professionalIds
+      : [];
+  if (assignIds.length) {
+    const proIds = assignIds.map(Number).filter(Number.isFinite);
+    if (proIds.length) {
+      await db.insert(servicesOfferingAssignmentsTable).values(
+        proIds.map((staffId: number) => ({ offeringId: created.id, staffId })),
+      );
+    }
+  }
+  const shaped = shapePublicOffering(created);
+  res.status(201).json({ offering: shaped, service: shaped });
+});
+
+router.patch("/services/my-businesses/:id/services/:serviceId", requireServicesAuthAccess, async (req, res): Promise<void> => {
+  req.params.offeringId = req.params.serviceId;
+  const id = Number(req.params.id);
+  const offeringId = Number(req.params.serviceId);
+  const business = await loadOwnerBusiness(req.userId!, id);
+  if (!business) { res.status(404).json({ error: "Not found" }); return; }
+  const [svc] = await db.select().from(servicesOfferingsTable).where(and(
+    eq(servicesOfferingsTable.id, offeringId),
+    eq(servicesOfferingsTable.businessId, id),
+  )).limit(1);
+  if (!svc) { res.status(404).json({ error: "Service not found" }); return; }
+  const body = req.body ?? {};
+  const patch: Partial<typeof servicesOfferingsTable.$inferInsert> = { updatedAt: new Date() };
+  if (body.name != null) patch.name = String(body.name).slice(0, 160);
+  if (body.description != null) patch.description = String(body.description).slice(0, 4000);
+  if (body.imageUrl !== undefined) {
+    const nextImage = body.imageUrl ? String(body.imageUrl).trim() : "";
+    if (nextImage && !isValidPublicImageUrl(nextImage)) {
+      res.status(400).json({ error: "Invalid service image URL" });
+      return;
+    }
+    patch.imageUrl = nextImage || null;
+  }
+  if (body.priceType != null) patch.priceType = String(body.priceType);
+  if (body.priceMinor != null) patch.priceMinor = Math.max(0, Math.floor(Number(body.priceMinor)));
+  else if (body.price != null) patch.priceMinor = Math.max(0, Math.round(Number(body.price) * 100));
+  if (body.currency != null) patch.currency = String(body.currency).toUpperCase().slice(0, 3);
+  if (body.durationMinutes != null) patch.durationMinutes = Math.max(5, Math.floor(Number(body.durationMinutes)));
+  if (body.serviceLocation != null) patch.serviceLocation = String(body.serviceLocation);
+  if (body.status != null) patch.status = String(body.status);
+  const nextStatus = patch.status ?? svc.status;
+  const nextImage = patch.imageUrl !== undefined ? patch.imageUrl : svc.imageUrl;
+  if (nextStatus === "active" && !isValidPublicImageUrl(nextImage)) {
+    res.status(400).json({ error: "A valid service image is required before activating" });
+    return;
+  }
+  const [updated] = await db.update(servicesOfferingsTable).set(patch)
+    .where(eq(servicesOfferingsTable.id, offeringId)).returning();
+  const shaped = shapePublicOffering(updated);
+  res.json({ offering: shaped, service: shaped });
+});
+
+router.post("/services/my-businesses/:id/professionals", requireServicesAuthAccess, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const business = await loadOwnerBusiness(req.userId!, id);
+  if (!business) { res.status(404).json({ error: "Not found" }); return; }
+  const body = req.body ?? {};
+  const fullName = String(body.fullName || "").trim().slice(0, 120);
+  if (!fullName) { res.status(400).json({ error: "fullName is required" }); return; }
+  const [created] = await db.insert(servicesStaffTable).values({
+    businessId: id,
+    userId: body.userId != null ? Number(body.userId) : null,
+    fullName,
+    photoUrl: body.photoUrl ? String(body.photoUrl) : null,
+    biography: String(body.biography || "").slice(0, 4000),
+    yearsExperience: Math.max(0, Math.floor(Number(body.yearsExperience) || 0)),
+    specializations: Array.isArray(body.specializations) ? body.specializations.map(String).slice(0, 20) : [],
+    certifications: Array.isArray(body.certifications) ? body.certifications.map(String).slice(0, 20) : [],
+    role: String(body.role || "staff"),
+    inviteStatus: body.userId ? "pending" : "active",
+    inviteEmail: body.inviteEmail ? String(body.inviteEmail).slice(0, 160) : null,
+    isActive: body.isActive !== false,
+  }).returning();
+  const shaped = shapePublicStaff(created);
+  res.status(201).json({ staff: shaped, professional: shaped });
+});
+
+router.patch("/services/my-businesses/:id/professionals/:proId", requireServicesAuthAccess, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const proId = Number(req.params.proId);
+  const business = await loadOwnerBusiness(req.userId!, id);
+  if (!business) { res.status(404).json({ error: "Not found" }); return; }
+  const [pro] = await db.select().from(servicesStaffTable).where(and(
+    eq(servicesStaffTable.id, proId),
+    eq(servicesStaffTable.businessId, id),
+  )).limit(1);
+  if (!pro) { res.status(404).json({ error: "Professional not found" }); return; }
+  const body = req.body ?? {};
+  const patch: Partial<typeof servicesStaffTable.$inferInsert> = { updatedAt: new Date() };
+  if (body.fullName != null) patch.fullName = String(body.fullName).slice(0, 120);
+  if (body.photoUrl !== undefined) patch.photoUrl = body.photoUrl ? String(body.photoUrl) : null;
+  if (body.biography != null) patch.biography = String(body.biography).slice(0, 4000);
+  if (body.yearsExperience != null) patch.yearsExperience = Math.max(0, Math.floor(Number(body.yearsExperience)));
+  if (Array.isArray(body.specializations)) patch.specializations = body.specializations.map(String).slice(0, 20);
+  if (Array.isArray(body.certifications)) patch.certifications = body.certifications.map(String).slice(0, 20);
+  if (body.role != null) patch.role = String(body.role);
+  if (typeof body.isActive === "boolean") patch.isActive = body.isActive;
+  const [updated] = await db.update(servicesStaffTable).set(patch)
+    .where(eq(servicesStaffTable.id, proId)).returning();
+  const shaped = shapePublicStaff(updated);
+  res.json({ staff: shaped, professional: shaped });
 });
 
 router.post("/services/my-businesses/:id/portfolio", requireServicesAuthAccess, async (req, res): Promise<void> => {
@@ -1608,7 +1884,11 @@ router.post("/services/my-businesses/:id/portfolio", requireServicesAuthAccess, 
 
   const [created] = await db.insert(servicesPortfolioItemsTable).values({
     businessId: id,
-    staffId: body.staffId != null ? Number(body.staffId) : null,
+    staffId: body.staffId != null
+      ? Number(body.staffId)
+      : body.professionalId != null
+        ? Number(body.professionalId)
+        : null,
     categoryId: body.categoryId != null ? Number(body.categoryId) : null,
     title: String(body.title || "").slice(0, 200),
     description: String(body.description || "").slice(0, 2000),
@@ -1969,7 +2249,11 @@ router.post("/services/bookings", requireServicesAuthAccess, requireNotRestricte
       customerId: req.userId!,
       businessId,
       offeringId,
-      staffId: body.staffId != null ? Number(body.staffId) : null,
+      staffId: body.staffId != null
+        ? Number(body.staffId)
+        : body.professionalId != null
+          ? Number(body.professionalId)
+          : null,
       serviceLocation: requestedLocation,
       startsAt,
       customerName: body.customerName != null ? String(body.customerName).slice(0, 120) : null,
@@ -2857,6 +3141,22 @@ router.post("/services/conversations", requireServicesAuthAccess, requireNotRest
 
   const sellerId = business.ownerId;
   const bookingId = body.bookingId != null ? Number(body.bookingId) : null;
+  const offeringIdRaw = body.offeringId ?? body.serviceId;
+  const offeringId = offeringIdRaw != null && offeringIdRaw !== ""
+    ? Number(offeringIdRaw)
+    : null;
+
+  let offering: typeof servicesOfferingsTable.$inferSelect | null = null;
+  if (offeringId != null && Number.isFinite(offeringId)) {
+    const [row] = await db.select().from(servicesOfferingsTable).where(and(
+      eq(servicesOfferingsTable.id, offeringId),
+      eq(servicesOfferingsTable.businessId, businessId),
+    )).limit(1);
+    if (!row || (row.status !== "active" && !isOwner && !isStaff(req.user))) {
+      res.status(404).json({ error: "Service offering not found" }); return;
+    }
+    offering = row;
+  }
 
   const [existing] = await db.select().from(conversationsTable).where(and(
     eq(conversationsTable.servicesBusinessId, businessId),
@@ -2865,53 +3165,141 @@ router.post("/services/conversations", requireServicesAuthAccess, requireNotRest
     eq(conversationsTable.conversationType, "services"),
   )).limit(1);
 
-  const [otherUser] = await db.select().from(usersTable).where(eq(usersTable.id, sellerId)).limit(1);
-  const preview = {
-    listingTitle: business.name,
-    listingImage: business.logoUrl || business.coverUrl || null,
-    listingPrice: 0,
-    listingIsVideoOnly: false,
-    servicesBusinessId: business.id,
-    conversationType: "services" as const,
-  };
-
-  if (existing) {
-    res.json({
-      id: existing.id,
+  let conversationId = existing?.id ?? 0;
+  let createdConversation = false;
+  if (!conversationId) {
+    const [conv] = await db.insert(conversationsTable).values({
       listingId: null,
       restaurantId: null,
-      bookingId,
-      ...preview,
-      otherUserId: sellerId,
-      otherUserName: publicDisplayName(otherUser?.name, ""),
-      otherUserAvatar: otherUser?.avatar ?? null,
-      lastMessage: existing.lastMessage ?? null,
-      lastMessageAt: existing.lastMessageAt?.toISOString() ?? null,
-      unreadCount: 0,
-    });
-    return;
+      servicesBusinessId: businessId,
+      buyerId: req.userId!,
+      sellerId,
+      conversationType: "services",
+    }).returning();
+    conversationId = conv.id;
+    createdConversation = true;
   }
 
-  const [conv] = await db.insert(conversationsTable).values({
-    listingId: null,
-    restaurantId: null,
-    servicesBusinessId: businessId,
-    buyerId: req.userId!,
-    sellerId,
-    conversationType: "services",
-  }).returning();
+  // Seed a durable service reference card once per offering (or business-only card).
+  let cardInserted = false;
+  const card = buildServicesCardPayload({
+    businessId: business.id,
+    offeringId: offering?.id ?? null,
+    title: offering?.name || business.name,
+    image: offering?.imageUrl || business.logoUrl || business.coverUrl || null,
+    businessName: business.name,
+    // Only emit a real price — never invent one for quote-only offerings.
+    price: offering && offering.priceType !== "quote" && offering.priceMinor > 0
+      ? fromMinorUnits(offering.priceMinor, offering.currency || business.currency)
+      : null,
+    currency: offering?.currency || business.currency || null,
+    priceType: offering?.priceType || null,
+    serviceLocation: offering?.serviceLocation || business.serviceLocationMode || null,
+  });
+  const cardContent = serializeServicesCard(card);
+  const cardPreview = servicesCardPreview(card);
+  const clientMessageId = servicesCardClientMessageId(business.id, offering?.id ?? null);
+  const legacyMarker = `[services:${business.id}${offering ? `:${offering.id}` : ""}]`;
 
-  res.status(201).json({
-    id: conv.id,
+  const [existingCard] = await db
+    .select({ id: messagesTable.id })
+    .from(messagesTable)
+    .where(and(
+      eq(messagesTable.conversationId, conversationId),
+      eq(messagesTable.isDeleted, false),
+      sql`(
+        ${messagesTable.clientMessageId} = ${clientMessageId}
+        OR ${messagesTable.content} ILIKE ${`%${legacyMarker}%`}
+        OR (
+          ${messagesTable.messageType} = ${SERVICES_CARD_MESSAGE_TYPE}
+          AND ${messagesTable.content} ILIKE ${`%"businessId":${business.id}%`}
+          AND (
+            ${offering?.id != null
+              ? sql`${messagesTable.content} ILIKE ${`%"offeringId":${offering.id}%`}`
+              : sql`${messagesTable.content} ILIKE ${'%"offeringId":null%'}`}
+          )
+        )
+      )`,
+    ))
+    .limit(1);
+
+  if (!existingCard) {
+    const [msg] = await db.insert(messagesTable).values({
+      conversationId,
+      senderId: req.userId!,
+      content: cardContent,
+      messageType: SERVICES_CARD_MESSAGE_TYPE,
+      imageUrl: card.image,
+      mediaUrl: card.image,
+      clientMessageId,
+    }).onConflictDoNothing().returning();
+
+    if (msg) {
+      cardInserted = true;
+      await db.update(conversationsTable).set({
+        lastMessage: cardPreview,
+        lastMessageAt: msg.createdAt,
+      }).where(eq(conversationsTable.id, conversationId));
+
+      const [sender] = await db.select({
+        id: usersTable.id,
+        name: usersTable.name,
+        avatar: usersTable.avatar,
+        isAdmin: usersTable.isAdmin,
+        isSuperAdmin: usersTable.isSuperAdmin,
+      }).from(usersTable).where(eq(usersTable.id, req.userId!)).limit(1);
+
+      try {
+        emitNewMessage(conversationId, {
+          id: msg.id,
+          conversationId,
+          senderId: req.userId!,
+          senderName: publicDisplayName(sender?.name),
+          senderAvatar: sender?.avatar ?? null,
+          senderIsAdmin: !!(sender?.isAdmin || sender?.isSuperAdmin),
+          content: msg.content,
+          messageType: msg.messageType,
+          mediaUrl: msg.mediaUrl ?? null,
+          imageUrl: msg.imageUrl ?? null,
+          isRead: false,
+          isListened: false,
+          isDeleted: false,
+          clientMessageId: msg.clientMessageId ?? null,
+          createdAt: msg.createdAt.toISOString(),
+        });
+        emitConvUpdate(conversationId, {
+          lastMessage: cardPreview,
+          lastMessageAt: msg.createdAt.toISOString(),
+        });
+      } catch {
+        /* socket optional */
+      }
+    }
+  }
+
+  const [otherUser] = await db.select().from(usersTable).where(eq(usersTable.id, sellerId)).limit(1);
+  const [fresh] = await db.select().from(conversationsTable)
+    .where(eq(conversationsTable.id, conversationId)).limit(1);
+
+  res.status(createdConversation ? 201 : 200).json({
+    id: conversationId,
     listingId: null,
     restaurantId: null,
     bookingId,
-    ...preview,
+    listingTitle: SERVICES_INBOX_LABEL,
+    listingImage: business.logoUrl || business.coverUrl || null,
+    listingPrice: card.price ?? 0,
+    listingIsVideoOnly: false,
+    servicesBusinessId: business.id,
+    servicesBusinessName: business.name,
+    conversationType: "services" as const,
+    offeringId: offering?.id ?? null,
+    cardInserted,
     otherUserId: sellerId,
     otherUserName: publicDisplayName(otherUser?.name, ""),
     otherUserAvatar: otherUser?.avatar ?? null,
-    lastMessage: null,
-    lastMessageAt: null,
+    lastMessage: fresh?.lastMessage ?? null,
+    lastMessageAt: fresh?.lastMessageAt?.toISOString() ?? null,
     unreadCount: 0,
   });
 });
@@ -3353,6 +3741,73 @@ router.post("/services/quotes/:id/accept", requireServicesAuthAccess, async (req
   res.json({ quote: shapeQuote(updated) });
 });
 
+/** Convert an accepted quote into a booking (requires startsAt). */
+router.post("/services/quotes/:id/convert-to-booking", requireServicesAuthAccess, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const [quote] = await db.select().from(servicesQuotesTable)
+    .where(eq(servicesQuotesTable.id, id)).limit(1);
+  if (!quote) { res.status(404).json({ error: "Not found" }); return; }
+  if (quote.customerId !== req.userId && !isStaff(req.user)) {
+    res.status(403).json({ error: "Forbidden" }); return;
+  }
+  if (!canTransitionServicesQuote(quote.status, "converted_to_booking")) {
+    res.status(400).json({ error: `Cannot convert from status ${quote.status}` }); return;
+  }
+  const startsAtRaw = String(req.body?.startsAt || "");
+  const startsAt = new Date(startsAtRaw);
+  if (Number.isNaN(startsAt.getTime())) {
+    res.status(400).json({ error: "startsAt is required" }); return;
+  }
+  if (!quote.offeringId) {
+    res.status(400).json({ error: "Quote has no linked service offering" }); return;
+  }
+
+  try {
+    const result = await createBookingCore({
+      customerId: quote.customerId,
+      businessId: quote.businessId,
+      offeringId: quote.offeringId,
+      staffId: quote.staffId,
+      serviceLocation: quote.serviceLocation || "at_customer",
+      startsAt,
+      customerName: null,
+      customerPhone: null,
+      customerNotes: quote.customerNotes || quote.description || "",
+      customerAddress: quote.customerAddress,
+      customerAddressInstructions: null,
+      customerLatitude: quote.customerLatitude,
+      customerLongitude: quote.customerLongitude,
+      estimatedTravelMinutes: null,
+      paymentMode: "pay_at_location",
+      idempotencyKey: `quote-${quote.id}`,
+      actorId: req.userId!,
+      customerVerifiedAt: null,
+    });
+
+    const [converted] = await db.update(servicesQuotesTable).set({
+      status: "converted_to_booking",
+      bookingId: result.booking.id,
+      updatedAt: new Date(),
+    }).where(and(
+      eq(servicesQuotesTable.id, id),
+      eq(servicesQuotesTable.status, "accepted"),
+    )).returning();
+
+    if (!converted) {
+      res.status(409).json({ error: "Quote was already converted" }); return;
+    }
+
+    res.status(201).json({
+      quote: shapeQuote(converted),
+      booking: shapeBooking(result.booking, { includePrivateAddress: true }),
+      payment: result.payment,
+    });
+  } catch (err: any) {
+    const code = String(err?.message || err);
+    res.status(409).json({ error: code === "SLOT_TAKEN" ? "That time slot is no longer available" : "Could not convert quote" });
+  }
+});
+
 router.post("/services/quotes/:id/reject", requireServicesAuthAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const [quote] = await db.select().from(servicesQuotesTable)
@@ -3471,6 +3926,148 @@ router.patch("/services/my-businesses/:id/licenses/:licenseId", requireServicesA
   const [updated] = await db.update(servicesLicensesTable).set(patch)
     .where(eq(servicesLicensesTable.id, licenseId)).returning();
   res.json({ license: updated });
+});
+
+/* ─── IDENTITY VERIFICATION (sensitive docs — staff review only) ─────────── */
+
+const SERVICES_IDV_PRIVACY_NOTICE =
+  "Identity documents and selfies are confidential. Only authorized Flexa security personnel may access them for verification. Documents are never shown on public profiles.";
+
+router.get("/services/my-businesses/:id/identity", requireServicesAuthAccess, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const business = await requireOwnedBusiness(req, res, id);
+  if (!business) return;
+  const rows = await db.select({
+    id: servicesIdentityVerificationsTable.id,
+    status: servicesIdentityVerificationsTable.status,
+    legalName: servicesIdentityVerificationsTable.legalName,
+    documentType: servicesIdentityVerificationsTable.documentType,
+    rejectionReason: servicesIdentityVerificationsTable.rejectionReason,
+    privacyNoticeAcceptedAt: servicesIdentityVerificationsTable.privacyNoticeAcceptedAt,
+    createdAt: servicesIdentityVerificationsTable.createdAt,
+    reviewedAt: servicesIdentityVerificationsTable.reviewedAt,
+  }).from(servicesIdentityVerificationsTable)
+    .where(eq(servicesIdentityVerificationsTable.businessId, id))
+    .orderBy(desc(servicesIdentityVerificationsTable.createdAt))
+    .limit(10);
+  res.json({
+    identityStatus: business.identityStatus,
+    privacyNotice: SERVICES_IDV_PRIVACY_NOTICE,
+    submissions: rows.map((r) => ({
+      ...r,
+      privacyNoticeAcceptedAt: r.privacyNoticeAcceptedAt?.toISOString() ?? null,
+      createdAt: r.createdAt.toISOString(),
+      reviewedAt: r.reviewedAt?.toISOString() ?? null,
+      // Never return document keys to owners after submit — storage refs stay server-side.
+    })),
+  });
+});
+
+router.post("/services/my-businesses/:id/identity", requireServicesAuthAccess, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const business = await requireOwnedBusiness(req, res, id);
+  if (!business) return;
+  const body = req.body ?? {};
+  if (!body.privacyNoticeAccepted) {
+    res.status(400).json({
+      error: "You must accept the confidentiality notice before submitting identity documents",
+      privacyNotice: SERVICES_IDV_PRIVACY_NOTICE,
+    });
+    return;
+  }
+  const legalName = String(body.legalName || "").trim().slice(0, 160);
+  const documentType = String(body.documentType || "").trim().slice(0, 80);
+  const documentFrontKey = String(body.documentFrontKey || "").trim().slice(0, 500);
+  const selfieKey = String(body.selfieKey || "").trim().slice(0, 500);
+  if (!legalName || !documentType || !documentFrontKey || !selfieKey) {
+    res.status(400).json({ error: "legalName, documentType, documentFrontKey, and selfieKey are required" });
+    return;
+  }
+
+  const [created] = await db.insert(servicesIdentityVerificationsTable).values({
+    businessId: id,
+    userId: req.userId!,
+    legalName,
+    countryOfResidence: String(body.countryOfResidence || business.country || "").slice(0, 80),
+    documentIssuingCountry: String(body.documentIssuingCountry || business.country || "").slice(0, 80),
+    documentType,
+    documentFrontKey,
+    documentBackKey: body.documentBackKey ? String(body.documentBackKey).slice(0, 500) : null,
+    selfieKey,
+    businessDocKey: body.businessDocKey ? String(body.businessDocKey).slice(0, 500) : null,
+    privacyNoticeAcceptedAt: new Date(),
+    status: "pending_review",
+    reusedMarketKyc: !!body.reusedMarketKyc,
+  }).returning();
+
+  await db.update(servicesBusinessesTable).set({
+    identityStatus: "pending_review",
+    updatedAt: new Date(),
+  }).where(eq(servicesBusinessesTable.id, id));
+
+  await writeAudit({
+    actorId: req.userId!,
+    businessId: id,
+    action: "identity_submitted",
+    entityType: "identity_verification",
+    entityId: created.id,
+  });
+
+  res.status(201).json({
+    id: created.id,
+    status: created.status,
+    identityStatus: "pending_review",
+    privacyNotice: SERVICES_IDV_PRIVACY_NOTICE,
+  });
+});
+
+router.post("/services/admin/identity/:id/decide", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const decision = String(req.body?.decision || "").trim().toLowerCase();
+  if (!["approve", "reject"].includes(decision)) {
+    res.status(400).json({ error: "decision must be approve or reject" }); return;
+  }
+  const [row] = await db.select().from(servicesIdentityVerificationsTable)
+    .where(eq(servicesIdentityVerificationsTable.id, id)).limit(1);
+  if (!row) { res.status(404).json({ error: "Not found" }); return; }
+
+  const status = decision === "approve" ? "verified" : "rejected";
+  const rejectionReason = decision === "reject"
+    ? String(req.body?.rejectionReason || "").trim().slice(0, 500)
+    : null;
+  if (decision === "reject" && !rejectionReason) {
+    res.status(400).json({ error: "rejectionReason is required" }); return;
+  }
+
+  const [updated] = await db.update(servicesIdentityVerificationsTable).set({
+    status,
+    rejectionReason,
+    reviewedBy: req.userId!,
+    reviewedAt: new Date(),
+    updatedAt: new Date(),
+  }).where(eq(servicesIdentityVerificationsTable.id, id)).returning();
+
+  await db.update(servicesBusinessesTable).set({
+    identityStatus: status,
+    identityRejectionReason: rejectionReason,
+    updatedAt: new Date(),
+  }).where(eq(servicesBusinessesTable.id, row.businessId));
+
+  await writeAudit({
+    actorId: req.userId!,
+    businessId: row.businessId,
+    action: decision === "approve" ? "identity_approved" : "identity_rejected",
+    entityType: "identity_verification",
+    entityId: id,
+  });
+
+  // Never include document keys in admin decide response body dumps beyond id/status.
+  res.json({
+    id: updated.id,
+    status: updated.status,
+    businessId: row.businessId,
+    identityStatus: status,
+  });
 });
 
 export default router;

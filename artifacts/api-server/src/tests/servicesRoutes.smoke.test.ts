@@ -39,16 +39,31 @@ describe("services routes smoke", () => {
       '"/services/center/:businessId/quotes"',
       '"/services/quotes/:id/respond"',
       '"/services/quotes/:id/accept"',
+      '"/services/quotes/:id/convert-to-booking"',
       '"/services/quotes/:id/reject"',
       '"/services/my-businesses/:id/licenses"',
+      '"/services/my-businesses/:id/identity"',
+      '"/services/conversations"',
+      '"/services/professionals/:id"',
+      '"/services/services/:id"',
       '"/services/center/:businessId/overview"',
       '"/services/admin/overview"',
       '"/services/admin/businesses/:id/decide"',
+      '"/services/admin/identity/:id/decide"',
       '"/services/admin/categories"',
       '"/services/admin/countries"',
     ]) {
       expect(routes).toContain(path);
     }
+  });
+
+  it("aliases client professional/service fields and inbox label for messaging", () => {
+    expect(routes).toContain("SERVICES_INBOX_LABEL");
+    expect(routes).toContain("SERVICES_CARD_MESSAGE_TYPE");
+    expect(routes).toContain("professionals: extras?.staff");
+    expect(routes).toContain("services: extras?.offerings");
+    expect(routes).toContain("professionalId: row.staffId");
+    expect(routes).toContain('independent_beauty: "independent"');
   });
 
   it("returns soft empty discovery when country is missing", () => {

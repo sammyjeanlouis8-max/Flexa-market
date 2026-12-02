@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { db, conversationsTable, messagesTable, usersTable, listingsTable, notificationsTable, restaurantsTable } from "@workspace/db";
+import { db, conversationsTable, messagesTable, usersTable, listingsTable, notificationsTable, restaurantsTable, servicesBusinessesTable, beautyBusinessesTable } from "@workspace/db";
 import { eq, and, or, desc, ne, sql, inArray, count } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { requireAuth, requireNotRestricted } from "../middlewares/auth";
@@ -8,6 +8,7 @@ import { sendPushToUser } from "../lib/push";
 import { sendExpoPushToUser } from "../lib/expo-push";
 import { emitNewMessage, emitConvUpdate, emitAudioListened, emitMsgDeleted } from "../lib/socketServer";
 import { publicDisplayName } from "../lib/publicDisplayName";
+import { SERVICES_INBOX_LABEL } from "../lib/servicesChatCard";
 import { z } from "zod";
 
 const SITE_BASE_URL = process.env["PUBLIC_BASE_URL"] ?? "https://flexamarket.com";
@@ -110,6 +111,18 @@ router.get("/conversations", requireAuth, async (req, res): Promise<void> => {
         logoUrl: restaurantsTable.logoUrl,
         coverUrl: restaurantsTable.coverUrl,
       },
+      servicesBusiness: {
+        id: servicesBusinessesTable.id,
+        name: servicesBusinessesTable.name,
+        logoUrl: servicesBusinessesTable.logoUrl,
+        coverUrl: servicesBusinessesTable.coverUrl,
+      },
+      beautyBusiness: {
+        id: beautyBusinessesTable.id,
+        name: beautyBusinessesTable.name,
+        logoUrl: beautyBusinessesTable.logoUrl,
+        coverUrl: beautyBusinessesTable.coverUrl,
+      },
       buyer: {
         id: buyerUser.id,
         name: buyerUser.name,
@@ -131,6 +144,8 @@ router.get("/conversations", requireAuth, async (req, res): Promise<void> => {
     .from(conversationsTable)
     .leftJoin(listingsTable, eq(conversationsTable.listingId, listingsTable.id))
     .leftJoin(restaurantsTable, eq(conversationsTable.restaurantId, restaurantsTable.id))
+    .leftJoin(servicesBusinessesTable, eq(conversationsTable.servicesBusinessId, servicesBusinessesTable.id))
+    .leftJoin(beautyBusinessesTable, eq(conversationsTable.beautyBusinessId, beautyBusinessesTable.id))
     .leftJoin(buyerUser, eq(conversationsTable.buyerId, buyerUser.id))
     .leftJoin(sellerUser, eq(conversationsTable.sellerId, sellerUser.id))
     .leftJoin(unreadSubquery, eq(conversationsTable.id, unreadSubquery.conversationId))
@@ -143,22 +158,37 @@ router.get("/conversations", requireAuth, async (req, res): Promise<void> => {
     const otherUser = isBuyer ? r.seller : r.buyer;
     const isSystemNotifications = r.conv.conversationType === "system_notifications";
     const isRestaurant = r.conv.conversationType === "restaurant" || r.conv.restaurantId != null;
+    const isServices = r.conv.conversationType === "services" || r.conv.servicesBusinessId != null;
+    const isBeauty = r.conv.conversationType === "beauty" || r.conv.beautyBusinessId != null;
+    const listingTitle = r.conv.conversationType === "agent_recharge"
+      ? "💼 Agent Recharge"
+      : r.conv.conversationType === "wholesale"
+        ? "From Flexa Wholesale"
+        : isServices
+          ? SERVICES_INBOX_LABEL
+          : isBeauty
+            ? (r.beautyBusiness?.name ?? "From Flexa Beauty")
+            : isRestaurant
+              ? (r.restaurant?.name ?? "Flexa Restaurant")
+              : isSystemNotifications
+                ? "Message System"
+                : (r.listing?.title ?? "Deleted listing");
+    const listingImage = isServices
+      ? (r.servicesBusiness?.logoUrl ?? r.servicesBusiness?.coverUrl ?? null)
+      : isBeauty
+        ? (r.beautyBusiness?.logoUrl ?? r.beautyBusiness?.coverUrl ?? null)
+        : isRestaurant
+          ? (r.restaurant?.logoUrl ?? r.restaurant?.coverUrl ?? null)
+          : (r.listing?.images?.[0] ?? r.listing?.boostImageUrl ?? null);
     return {
       id: r.conv.id,
       listingId: r.conv.listingId,
-      listingTitle: r.conv.conversationType === "agent_recharge"
-        ? "💼 Agent Recharge"
-        : r.conv.conversationType === "wholesale"
-          ? "From Flexa Wholesale"
-          : isRestaurant
-            ? (r.restaurant?.name ?? "Flexa Restaurant")
-            : isSystemNotifications
-            ? "Message System"
-            : (r.listing?.title ?? "Deleted listing"),
-      listingImage: isRestaurant
-        ? (r.restaurant?.logoUrl ?? r.restaurant?.coverUrl ?? null)
-        : (r.listing?.images?.[0] ?? r.listing?.boostImageUrl ?? null),
+      listingTitle,
+      listingImage,
       restaurantId: r.conv.restaurantId ?? null,
+      servicesBusinessId: r.conv.servicesBusinessId ?? null,
+      beautyBusinessId: r.conv.beautyBusinessId ?? null,
+      servicesBusinessName: r.servicesBusiness?.name ?? null,
       listingPrice: r.listing?.price ?? 0,
       listingIsVideoOnly: r.listing?.status === "hidden",
       otherUserId,

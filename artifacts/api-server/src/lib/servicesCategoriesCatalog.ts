@@ -135,7 +135,7 @@ export const SERVICES_PRIMARY_CATEGORIES: ServicesPrimaryCategoryDef[] = [
     glyph: "paintbrush",
     color: "#8B5CF6",
     requiresLicense: false,
-    featuredOnHome: false,
+    featuredOnHome: true,
     sortOrder: 7,
   },
   {
@@ -151,7 +151,7 @@ export const SERVICES_PRIMARY_CATEGORIES: ServicesPrimaryCategoryDef[] = [
     glyph: "sparkles",
     color: "#14B8A6",
     requiresLicense: false,
-    featuredOnHome: false,
+    featuredOnHome: true,
     sortOrder: 8,
   },
   {
@@ -167,7 +167,7 @@ export const SERVICES_PRIMARY_CATEGORIES: ServicesPrimaryCategoryDef[] = [
     glyph: "settings",
     color: "#64748B",
     requiresLicense: false,
-    featuredOnHome: false,
+    featuredOnHome: true,
     sortOrder: 9,
   },
   {
@@ -183,7 +183,7 @@ export const SERVICES_PRIMARY_CATEGORIES: ServicesPrimaryCategoryDef[] = [
     glyph: "wind",
     color: "#06B6D4",
     requiresLicense: true,
-    featuredOnHome: false,
+    featuredOnHome: true,
     sortOrder: 10,
   },
   {
@@ -199,7 +199,7 @@ export const SERVICES_PRIMARY_CATEGORIES: ServicesPrimaryCategoryDef[] = [
     glyph: "leaf",
     color: "#22C55E",
     requiresLicense: false,
-    featuredOnHome: false,
+    featuredOnHome: true,
     sortOrder: 11,
   },
   {
@@ -215,7 +215,7 @@ export const SERVICES_PRIMARY_CATEGORIES: ServicesPrimaryCategoryDef[] = [
     glyph: "truck",
     color: "#3B82F6",
     requiresLicense: false,
-    featuredOnHome: false,
+    featuredOnHome: true,
     sortOrder: 12,
     businessTypes: ["mobile"],
     mobileDelivery: true,

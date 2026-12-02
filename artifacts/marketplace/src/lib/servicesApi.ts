@@ -236,6 +236,12 @@ export type ServicesAdminOverview = {
   publicLaunch: boolean;
 };
 
+import {
+  SERVICES_PRIMARY_CATEGORIES as _SERVICES_PRIMARY_CATEGORIES,
+  SERVICES_HOME_CATEGORIES as _SERVICES_HOME_CATEGORIES,
+  servicesCategoryBySlug as _servicesCategoryBySlug,
+} from "./servicesCategoriesCatalog";
+
 export {
   SERVICES_PRIMARY_CATEGORIES,
   SERVICES_HOME_CATEGORIES,
@@ -243,7 +249,7 @@ export {
 } from "./servicesCategoriesCatalog";
 
 /** @deprecated Prefer SERVICES_HOME_CATEGORIES — kept for older imports. */
-export const SERVICES_CATEGORY_TILES = SERVICES_HOME_CATEGORIES.map((c) => ({
+export const SERVICES_CATEGORY_TILES = _SERVICES_HOME_CATEGORIES.map((c) => ({
   id: c.id,
   labelKey: c.labelKey,
   href: c.href,

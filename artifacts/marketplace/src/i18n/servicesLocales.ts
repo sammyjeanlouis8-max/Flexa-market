@@ -109,7 +109,6 @@ export const servicesEn: ServicesLocale = {
   share: "Share",
   report: "Report",
   book: "Book",
-  bookNow: "Book now",
   services: "Services",
   professionals: "Professionals",
   portfolio: "Portfolio",

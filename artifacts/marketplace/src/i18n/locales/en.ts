@@ -1,6 +1,7 @@
 import { wholesaleEn } from "../wholesaleLocales";
 import { restaurantEn } from "../restaurantLocales";
 import { beautyEn } from "../beautyLocales";
+import { servicesEn } from "../servicesLocales";
 
 export default {
   cardCancellation: {
@@ -162,6 +163,7 @@ export default {
     flexaServicesSection: "Flexa Services",
     flexaWholesale: "Flexa Wholesale",
     flexaRestaurant: "Flexa Restaurant",
+    flexaServices: "Flexa Services",
     seduireBeauty: "Séduire Beauty",
     preferencesSection: "Preferences",
     offersPromos: "Offers & Promotions",
@@ -192,6 +194,7 @@ export default {
   wholesale: wholesaleEn,
   restaurant: restaurantEn,
   beauty: beautyEn,
+  services: servicesEn,
   videoFeed: {
     title: "Promotional Videos",
     filterAll: "All",

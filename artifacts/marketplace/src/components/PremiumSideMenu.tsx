@@ -9,6 +9,7 @@ import {
   Warehouse,
   UtensilsCrossed,
   Scissors,
+  Wrench,
   type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
@@ -21,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { canAccessWholesale } from "@/lib/wholesaleAccess";
 import { canAccessRestaurant } from "@/lib/restaurantAccess";
 import { canAccessBeauty } from "@/lib/beautyAccess";
+import { canAccessServices } from "@/lib/servicesAccess";
 import { useQueryClient } from "@tanstack/react-query";
 
 export function DarkModeToggle({ className }: { className?: string }) {
@@ -119,6 +121,7 @@ type NavItem = {
   href: string;
   testId?: string;
   accent?: "emerald" | "primary" | "amber" | "violet";
+  badge?: string;
 };
 
 type NavSection = {
@@ -181,6 +184,11 @@ function NavRow({
       <span className={cn("flex-1 min-w-0 text-[13px] leading-snug", active ? "font-semibold" : "font-medium")}>
         {item.label}
       </span>
+      {item.badge ? (
+        <span className="shrink-0 rounded-full bg-[#F97316] px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">
+          {item.badge}
+        </span>
+      ) : null}
       <ChevronRight
         className={cn(
           "h-3.5 w-3.5 shrink-0 transition-opacity",
@@ -250,6 +258,7 @@ export default function PremiumSideMenu({ open, onClose, onNavigate, showDeliver
   const canSeeWholesale = canAccessWholesale(user);
   const canSeeRestaurant = canAccessRestaurant(user);
   const canSeeBeauty = canAccessBeauty(user);
+  const canSeeServices = canAccessServices(user);
 
   const applyLabel =
     driverStatus === "approved" ? t("nav.driverApproved") :
@@ -290,6 +299,16 @@ export default function PremiumSideMenu({ open, onClose, onNavigate, showDeliver
               href: "/beauty",
               testId: "drawer-seduire-beauty",
               accent: "emerald" as const,
+            } as NavItem]
+          : []),
+        ...(canSeeServices
+          ? [{
+              icon: Wrench,
+              label: t("nav.flexaServices", { defaultValue: "Flexa Services" }),
+              href: "/services",
+              testId: "drawer-flexa-services",
+              accent: "emerald" as const,
+              badge: "New",
             } as NavItem]
           : []),
         { icon: LayoutGrid, label: t("nav.categories", { defaultValue: "Categories" }), href: "/search", testId: "drawer-categories" },

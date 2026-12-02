@@ -1,6 +1,7 @@
 import { wholesaleHt } from "../wholesaleLocales";
 import { restaurantHt } from "../restaurantLocales";
 import { beautyHt } from "../beautyLocales";
+import { servicesHt } from "../servicesLocales";
 
 export default {
   cardCancellation: {
@@ -122,6 +123,7 @@ export default {
     flexaServicesSection: "Sèvis Flexa",
     flexaWholesale: "Flexa Wholesale",
     flexaRestaurant: "Flexa Restaurant",
+    flexaServices: "Flexa Services",
     seduireBeauty: "Séduire Beauty",
     preferencesSection: "Preferans",
     offersPromos: "Ofri & Pwomosyon",
@@ -152,6 +154,7 @@ export default {
   wholesale: wholesaleHt,
   restaurant: restaurantHt,
   beauty: beautyHt,
+  services: servicesHt,
   videoFeed: {
     title: "Videyo Pwomosyon",
     filterAll: "Tout",

@@ -16,6 +16,7 @@ import { useNavigationChrome } from "@/context/NavigationContext";
 import { canAccessWholesale } from "@/lib/wholesaleAccess";
 import { canAccessRestaurant } from "@/lib/restaurantAccess";
 import { canAccessBeauty } from "@/lib/beautyAccess";
+import { canAccessServices } from "@/lib/servicesAccess";
 import { fetchWalletBalance } from "@/lib/walletApi";
 
 type IconName = React.ComponentProps<typeof Feather>["name"];
@@ -25,6 +26,7 @@ type DrawerItem = {
   label: string;
   href: string;
   testID?: string;
+  badge?: string;
 };
 
 type DrawerSection = {
@@ -79,6 +81,9 @@ export function AppDrawer() {
           : []),
         ...(canAccessBeauty(user)
           ? [{ icon: "scissors" as const, label: "Séduire Beauty", href: "/beauty", testID: "drawer-seduire-beauty" }]
+          : []),
+        ...(canAccessServices(user)
+          ? [{ icon: "tool" as const, label: "Flexa Services", href: "/services", testID: "drawer-flexa-services", badge: "New" }]
           : []),
         { icon: "grid", label: "Categories", href: "/search", testID: "drawer-categories" },
         { icon: "tag", label: "Offers & Promotions", href: "/offers", testID: "drawer-offers" },
@@ -258,6 +263,11 @@ export function AppDrawer() {
                   >
                     <Feather name={item.icon} size={18} color={colors.flexaGreen} />
                     <Text style={styles.rowLabel}>{item.label}</Text>
+                    {item.badge ? (
+                      <View style={styles.badge}>
+                        <Text style={styles.badgeText}>{item.badge}</Text>
+                      </View>
+                    ) : null}
                     <Feather name="chevron-right" size={16} color="#94A3B8" />
                   </Pressable>
                 ))}
@@ -373,6 +383,13 @@ const styles = StyleSheet.create({
   },
   rowActive: { backgroundColor: "rgba(20,108,67,0.1)" },
   rowLabel: { flex: 1, fontSize: 14, color: "#0F172A", fontWeight: "600" },
+  badge: {
+    backgroundColor: "#F97316",
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  badgeText: { color: "#FFFFFF", fontSize: 10, fontWeight: "800" },
   langRow: {
     flexDirection: "row",
     alignItems: "center",

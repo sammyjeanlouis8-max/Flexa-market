@@ -268,6 +268,30 @@ const BeautyCenterRevenue            = lazy(() => import("@/pages/beauty/center/
 const BeautyCenterReviews            = lazy(() => import("@/pages/beauty/center/Reviews"));
 const BeautyCenterSettings           = lazy(() => import("@/pages/beauty/center/Settings"));
 const AdminBeauty                    = lazy(() => import("@/pages/AdminBeauty"));
+const FlexaServices                  = lazy(() => import("@/pages/FlexaServices"));
+const ServicesDiscover               = lazy(() => import("@/pages/services/Discover").then((m) => ({ default: m.ServicesDiscoverPage })));
+const ServicesCategoryBySlugPage     = lazy(() => import("@/pages/services/CategoryDiscover").then((m) => ({ default: m.ServicesCategoryBySlugPage })));
+const ServicesStudioRedirectPage     = lazy(() => import("@/pages/services/CategoryDiscover").then((m) => ({ default: m.ServicesStudioRedirectPage })));
+const ServicesBarbershopRedirectPage = lazy(() => import("@/pages/services/CategoryDiscover").then((m) => ({ default: m.ServicesBarbershopRedirectPage })));
+const ServicesCategoriesPage         = lazy(() => import("@/pages/services/Categories"));
+const ServicesMapPage                = lazy(() => import("@/pages/services/Map"));
+const ServicesBusinessDetail         = lazy(() => import("@/pages/services/BusinessDetail"));
+const ServicesProfessionalDetail     = lazy(() => import("@/pages/services/ProfessionalDetail"));
+const ServicesServiceDetail          = lazy(() => import("@/pages/services/ServiceDetail"));
+const ServicesBook                   = lazy(() => import("@/pages/services/Book"));
+const ServicesBookingConfirmation    = lazy(() => import("@/pages/services/BookingConfirmation"));
+const ServicesMyBookings             = lazy(() => import("@/pages/services/MyBookings"));
+const ServicesFavorites              = lazy(() => import("@/pages/services/Favorites"));
+const ServicesOnboarding             = lazy(() => import("@/pages/services/Onboarding"));
+const ServicesCenterDashboard        = lazy(() => import("@/pages/services/center/Dashboard"));
+const ServicesCenterServices         = lazy(() => import("@/pages/services/center/Services"));
+const ServicesCenterStaff            = lazy(() => import("@/pages/services/center/Staff"));
+const ServicesCenterCalendar         = lazy(() => import("@/pages/services/center/Calendar"));
+const ServicesCenterPortfolio        = lazy(() => import("@/pages/services/center/Portfolio"));
+const ServicesCenterRevenue          = lazy(() => import("@/pages/services/center/Revenue"));
+const ServicesCenterReviews          = lazy(() => import("@/pages/services/center/Reviews"));
+const ServicesCenterSettings         = lazy(() => import("@/pages/services/center/Settings"));
+const AdminServices                  = lazy(() => import("@/pages/AdminServices"));
 const AdminTransactions              = lazy(() => import("@/pages/AdminTransactions"));
 const AdminStripeTransactions        = lazy(() => import("@/pages/AdminStripeTransactions"));
 const AdminHaitiTransactions         = lazy(() => import("@/pages/AdminHaitiTransactions"));
@@ -597,6 +621,30 @@ function LayoutRoutes() {
           <Route path="/beauty/barbershop" component={BarbershopCategoryPage} />
           <Route path="/beauty/:id" component={BeautyBusinessDetail} />
           <Route path="/beauty" component={SedureBeauty} />
+          <Route path="/services/center/:businessId/services" component={ServicesCenterServices} />
+          <Route path="/services/center/:businessId/staff" component={ServicesCenterStaff} />
+          <Route path="/services/center/:businessId/calendar" component={ServicesCenterCalendar} />
+          <Route path="/services/center/:businessId/portfolio" component={ServicesCenterPortfolio} />
+          <Route path="/services/center/:businessId/revenue" component={ServicesCenterRevenue} />
+          <Route path="/services/center/:businessId/reviews" component={ServicesCenterReviews} />
+          <Route path="/services/center/:businessId/settings" component={ServicesCenterSettings} />
+          <Route path="/services/center/:businessId" component={ServicesCenterDashboard} />
+          <Route path="/services/center" component={ServicesCenterDashboard} />
+          <Route path="/services/onboarding" component={ServicesOnboarding} />
+          <Route path="/services/my-bookings" component={ServicesMyBookings} />
+          <Route path="/services/favorites" component={ServicesFavorites} />
+          <Route path="/services/booking/:id" component={ServicesBookingConfirmation} />
+          <Route path="/services/book/:id" component={ServicesBook} />
+          <Route path="/services/service/:id" component={ServicesServiceDetail} />
+          <Route path="/services/pro/:id" component={ServicesProfessionalDetail} />
+          <Route path="/services/discover" component={ServicesDiscover} />
+          <Route path="/services/map" component={ServicesMapPage} />
+          <Route path="/services/categories" component={ServicesCategoriesPage} />
+          <Route path="/services/c/:slug" component={ServicesCategoryBySlugPage} />
+          <Route path="/services/studio" component={ServicesStudioRedirectPage} />
+          <Route path="/services/barbershop" component={ServicesBarbershopRedirectPage} />
+          <Route path="/services/:id" component={ServicesBusinessDetail} />
+          <Route path="/services" component={FlexaServices} />
           <Route path="/tv" component={FlexaTV} />
           <Route path="/music" component={FlexaMusic} />
           <Route path="/music/sponsored-ads" component={MusicSponsoredAds} />
@@ -606,6 +654,7 @@ function LayoutRoutes() {
           <Route path="/admin/restaurants/countries" component={AdminRestaurantCountries} />
           <Route path="/admin/restaurants" component={AdminRestaurants} />
           <Route path="/admin/beauty" component={AdminBeauty} />
+          <Route path="/admin/services" component={AdminServices} />
           <Route path="/admin/transactions" component={AdminTransactions} />
           <Route path="/admin/stripe-transactions" component={AdminStripeTransactions} />
           <Route path="/admin/moncash-transactions" component={AdminHaitiTransactions} />

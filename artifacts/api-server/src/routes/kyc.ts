@@ -16,11 +16,12 @@ import { Router } from "express";
 import multer from "multer";
 import { db, usersTable } from "@workspace/db";
 import { eq, desc, sql } from "drizzle-orm";
-import { requireAuth, requireAdmin } from "../middlewares/auth";
+import { requireAuth, requireAdmin, requireSuperAdmin, getRole } from "../middlewares/auth";
 import { logger } from "../lib/logger";
 import { uploadToStorage } from "../lib/storage";
 import { sendEmail } from "../lib/email";
 import { kycStatusEmail } from "../lib/emailTemplates";
+import { logAdminAction } from "../lib/auditLogger";
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
@@ -146,7 +147,54 @@ router.get("/admin/kyc", requireAdmin, async (req, res): Promise<void> => {
     LIMIT 100
   `) as unknown as any[];
 
-  res.json({ applications: rows, count: rows.length });
+  const list = ((rows as any).rows ?? rows) as any[];
+  // Identity documents are restricted to Super Admin / security personnel.
+  // Ordinary admins see application metadata only — never raw document URLs.
+  const canViewDocuments = req.user?.isSuperAdmin === true || getRole(req.user) === "superadmin";
+  const applications = list.map((row) => {
+    const hasDocument = !!row.kyc_document_url;
+    const hasSelfie = !!row.kyc_selfie_url;
+    if (canViewDocuments) return { ...row, hasDocument, hasSelfie };
+    return {
+      ...row,
+      kyc_document_url: null,
+      kyc_selfie_url: null,
+      hasDocument,
+      hasSelfie,
+      documentsRestricted: true,
+    };
+  });
+
+  res.json({ applications, count: applications.length, documentsVisible: canViewDocuments });
+});
+
+/** Explicit document access — Super Admin only, audited. */
+router.get("/admin/kyc/:userId/documents", requireSuperAdmin, async (req, res): Promise<void> => {
+  const userId = parseInt(String(req.params.userId), 10);
+  if (!userId) { res.status(400).json({ error: "Invalid userId" }); return; }
+  const result = await db.execute(sql`
+    SELECT id, name, kyc_status, kyc_document_type, kyc_document_url, kyc_selfie_url, kyc_submitted_at
+    FROM users WHERE id = ${userId} LIMIT 1
+  `);
+  const row = ((result as any).rows ?? result)?.[0];
+  if (!row) { res.status(404).json({ error: "User not found" }); return; }
+  await logAdminAction(req, {
+    actionType: "kyc_document_access",
+    actionCategory: "security",
+    description: `Accessed KYC documents for user ${userId}`,
+    targetType: "user",
+    targetId: userId,
+    targetName: row.name,
+    riskLevel: "critical",
+  });
+  res.json({
+    userId: row.id,
+    status: row.kyc_status,
+    documentType: row.kyc_document_type,
+    documentUrl: row.kyc_document_url,
+    selfieUrl: row.kyc_selfie_url,
+    submittedAt: row.kyc_submitted_at,
+  });
 });
 
 // ─── PATCH /api/admin/kyc/:userId/decide ─────────────────────────────────────
@@ -182,7 +230,8 @@ router.patch("/admin/kyc/:userId/decide", requireAdmin, async (req, res): Promis
     SET kyc_status           = ${newStatus},
         kyc_rejection_reason = ${reasonVal},
         kyc_reviewed_at      = NOW(),
-        kyc_reviewed_by      = ${req.userId!}
+        kyc_reviewed_by      = ${req.userId!},
+        is_verified          = ${decision === "approve"}
     WHERE id = ${userId}
   `);
 
@@ -194,7 +243,7 @@ router.patch("/admin/kyc/:userId/decide", requireAdmin, async (req, res): Promis
     await sendEmail({ to: user.email, ...tpl });
   })();
 
-  res.json({ ok: true, status: newStatus });
+  res.json({ ok: true, status: newStatus, isVerified: decision === "approve" });
 });
 
 export default router;

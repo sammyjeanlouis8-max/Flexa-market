@@ -22,6 +22,11 @@ type SearchIntel = {
   searchDemandByCountry?: Array<{ country: string; searches: number }>;
   trendingSearches?: Array<{ query: string; searches: number }>;
   note?: string;
+  noData?: boolean;
+  empty?: boolean;
+  code?: string;
+  error?: string;
+  detail?: string;
 };
 
 function Stat({ label, value }: { label: string; value: string | number | undefined }) {
@@ -69,12 +74,20 @@ export default function AdminAiControl() {
     setLoading(true);
     setError(null);
     try {
-      const [c, s] = await Promise.all([
-        apiFetch<ControlPayload>("/api/admin/ai/control"),
-        apiFetch<SearchIntel>("/api/admin/ai/search-intelligence?days=30"),
-      ]);
+      const c = await apiFetch<ControlPayload>("/api/admin/ai/control");
       setControl(c);
-      setIntel(s);
+      try {
+        const s = await apiFetch<SearchIntel>("/api/admin/ai/search-intelligence?days=30");
+        setIntel(s);
+      } catch (intelErr: any) {
+        // Distinguish analytics failure from empty data — never treat 503 as “no searches”.
+        setIntel({
+          error: intelErr?.message || "Search intelligence unavailable",
+          code: intelErr?.code || "database_failure",
+          noData: false,
+          empty: false,
+        });
+      }
     } catch (err: any) {
       setError(err?.message || "Failed to load AI control data");
     } finally {
@@ -220,6 +233,14 @@ export default function AdminAiControl() {
             <h2 className="flex items-center gap-2 text-sm font-bold">
               <Search className="h-4 w-4" /> Search Intelligence
             </h2>
+            {intel?.error && (
+              <p className="rounded-xl border border-amber-300/50 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+                {intel.error}{intel.code ? ` (${intel.code})` : ""}. This is a service failure, not an empty search dataset.
+              </p>
+            )}
+            {intel?.noData && !intel?.error && (
+              <p className="text-xs text-muted-foreground">No search analytics recorded for this window.</p>
+            )}
             {intel?.note && <p className="text-xs text-muted-foreground">{intel.note}</p>}
             <div className="grid gap-3 sm:grid-cols-2">
               <ListBlock title="Most searched products" rows={intel?.mostSearchedProducts} />

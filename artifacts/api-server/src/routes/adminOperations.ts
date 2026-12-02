@@ -4,7 +4,15 @@ import { db, adminAppealsTable, adminLogsTable, listingsTable, notificationsTabl
 import { getRole, hasRole, isAdminAccessSuspended, requireRole } from "../middlewares/auth";
 import { userInAdminScope } from "../lib/adminScope";
 import { logAdminAction } from "../lib/auditLogger";
-import { cleanAuditSnapshot, queuePriority, uniquePositiveIds, validReportTransition } from "../lib/adminOperationsHelpers";
+import { cleanAuditSnapshot, uniquePositiveIds, validReportTransition } from "../lib/adminOperationsHelpers";
+import {
+  countPendingByType,
+  loadScopedFlaggedUsers,
+  loadScopedListings,
+  loadScopedReports,
+  loadScopedSupport,
+  sortQueueItems,
+} from "../lib/adminActionQueue";
 
 const router = Router();
 type Staff = typeof usersTable.$inferSelect;
@@ -53,22 +61,71 @@ async function validateAssignee(actor: Staff, report: typeof reportsTable.$infer
 router.get("/admin/action-queue", requireRole("moderator"), async (req, res): Promise<void> => {
   const q = req.query as Record<string, string | undefined>;
   const enumFilter = (v: string | undefined, allowed: string[]) => !v || allowed.includes(v);
-  if (!enumFilter(q.type, ["report", "listing", "user", "support"]) || !enumFilter(q.priority, ["urgent", "high", "normal", "low"]) || !enumFilter(q.risk, ["low", "medium", "high"]) || !enumFilter(q.assignment, ["me", "unassigned", "assigned"]) || (q.page && (!/^\d+$/.test(q.page) || Number(q.page) < 1)) || (q.limit && (!/^\d+$/.test(q.limit) || Number(q.limit) < 1 || Number(q.limit) > 100)) || (q.dateFrom && Number.isNaN(Date.parse(q.dateFrom))) || (q.dateTo && Number.isNaN(Date.parse(q.dateTo)))) { res.status(400).json({ error: "Invalid queue filters" }); return; }
-  const page = Number(q.page ?? 1), limit = Number(q.limit ?? 25);
-  const [reports, listings, users, threads] = await Promise.all([
-    db.select().from(reportsTable).where(eq(reportsTable.status, "pending")).orderBy(desc(reportsTable.createdAt)).limit(500),
-    db.select().from(listingsTable).where(inArray(listingsTable.moderationStatus, ["pending", "flagged"])).orderBy(desc(listingsTable.createdAt)).limit(500),
-    db.select().from(usersTable).where(eq(usersTable.isFlagged, true)).orderBy(desc(usersTable.createdAt)).limit(500),
-    db.select().from(supportThreadsTable).where(eq(supportThreadsTable.status, "open")).orderBy(desc(supportThreadsTable.lastMessageAt)).limit(500),
-  ]);
-  const items: any[] = [];
-  for (const r of reports) if (await reportTargetInScope(req.user!, r)) { let target: any; if (r.targetType === "listing") [target] = await db.select({ title: listingsTable.title, country: listingsTable.country, city: listingsTable.city, risk: listingsTable.moderationRiskLevel }).from(listingsTable).where(eq(listingsTable.id, r.targetId)); else if (r.targetType === "user") [target] = await db.select({ name: usersTable.name, country: usersTable.country, city: usersTable.location }).from(usersTable).where(eq(usersTable.id, r.targetId)); items.push({ id: r.id, type: "report", priority: r.priority, assignment: r.assignedAdminId, country: target?.country ?? null, city: target?.city ?? null, risk: target?.risk ?? null, createdAt: r.createdAt, data: { reason: r.reason, targetType: r.targetType, targetId: r.targetId, target: target ? { label: target.title ?? target.name ?? "Target" } : { label: "Historical report" } } }); }
-  for (const l of listings) if (listingInScope(req.user!, l)) items.push({ id: l.id, type: "listing", priority: l.moderationRiskLevel === "high" ? "high" : "normal", assignment: null, country: l.country, city: l.city, risk: l.moderationRiskLevel, createdAt: l.createdAt, data: { title: l.title, moderationReason: l.moderationReason } });
-  for (const u of users) if (userInAdminScope(req.user!, u)) items.push({ id: u.id, type: "user", priority: "high", assignment: null, country: u.country, city: u.location, risk: "high", createdAt: u.createdAt, data: { name: u.name, flagReason: u.flagReason } });
-  for (const t of threads) { const [owner] = await db.select().from(usersTable).where(eq(usersTable.id, t.userId)); if (owner && userInAdminScope(req.user!, owner)) items.push({ id: t.id, type: "support", priority: "normal", assignment: t.assignedAdminId, country: t.country, city: owner.location, risk: null, createdAt: t.lastMessageAt ?? t.createdAt, data: { subject: t.subject, lastMessage: t.lastMessage?.slice(0, 280) } }); }
-  const filtered = items.filter(i => (!q.type || i.type === q.type) && (!q.priority || i.priority === q.priority) && (!q.assignment || (q.assignment === "me" ? i.assignment === req.userId : q.assignment === "unassigned" ? !i.assignment : !!i.assignment)) && (!q.country || i.country === q.country) && (!q.city || i.city === q.city) && (!q.risk || i.risk === q.risk) && (!q.q || Object.values(i.data).join(" ").toLowerCase().includes(q.q.toLowerCase())) && (!q.dateFrom || i.createdAt >= new Date(q.dateFrom)) && (!q.dateTo || i.createdAt <= new Date(q.dateTo)));
-  filtered.sort((a, b) => queuePriority(a.priority) - queuePriority(b.priority) || a.createdAt.getTime() - b.createdAt.getTime() || a.type.localeCompare(b.type) || a.id - b.id);
-  res.json({ counts: { total: filtered.length, reports: filtered.filter(i => i.type === "report").length, listings: filtered.filter(i => i.type === "listing").length, users: filtered.filter(i => i.type === "user").length, support: filtered.filter(i => i.type === "support").length }, page, limit, total: filtered.length, items: filtered.slice((page - 1) * limit, page * limit) });
+  if (
+    !enumFilter(q.type, ["report", "listing", "user", "support"]) ||
+    !enumFilter(q.priority, ["urgent", "high", "normal", "low"]) ||
+    !enumFilter(q.risk, ["low", "medium", "high"]) ||
+    !enumFilter(q.assignment, ["me", "unassigned", "assigned"]) ||
+    (q.page && (!/^\d+$/.test(q.page) || Number(q.page) < 1)) ||
+    (q.limit && (!/^\d+$/.test(q.limit) || Number(q.limit) < 1 || Number(q.limit) > 100)) ||
+    (q.dateFrom && Number.isNaN(Date.parse(q.dateFrom))) ||
+    (q.dateTo && Number.isNaN(Date.parse(q.dateTo)))
+  ) {
+    res.status(400).json({ error: "Invalid queue filters" });
+    return;
+  }
+
+  const page = Number(q.page ?? 1);
+  const limit = Number(q.limit ?? 25);
+  // Pull enough scoped rows from each source for merge-sort + accurate page window.
+  // SQL applies geographic scope and filters first — no fixed global 500×4 blind fetch.
+  const perSourceLimit = Math.min(2000, Math.max(limit * page + limit, 200));
+  const filterOpts = {
+    country: q.country,
+    city: q.city,
+    risk: q.risk,
+    assignment: q.assignment,
+    actorId: req.userId!,
+    q: q.q,
+    dateFrom: q.dateFrom ? new Date(q.dateFrom) : undefined,
+    dateTo: q.dateTo ? new Date(q.dateTo) : undefined,
+    limit: perSourceLimit,
+  };
+
+  const type = q.type;
+  const loaders: Promise<any[]>[] = [];
+  if (!type || type === "report") loaders.push(loadScopedReports(req.user!, filterOpts));
+  else loaders.push(Promise.resolve([]));
+  if (!type || type === "listing") loaders.push(loadScopedListings(req.user!, filterOpts));
+  else loaders.push(Promise.resolve([]));
+  if (!type || type === "user") loaders.push(loadScopedFlaggedUsers(req.user!, filterOpts));
+  else loaders.push(Promise.resolve([]));
+  if (!type || type === "support") loaders.push(loadScopedSupport(req.user!, filterOpts));
+  else loaders.push(Promise.resolve([]));
+
+  const [reports, listings, users, support] = await Promise.all(loaders);
+  let items = sortQueueItems([...reports, ...listings, ...users, ...support]);
+  if (q.priority) items = items.filter((i) => i.priority === q.priority);
+
+  const counts = await countPendingByType(req.user!);
+  const filteredTotal = items.length;
+  const pageItems = items.slice((page - 1) * limit, page * limit);
+
+  res.json({
+    counts: {
+      total: counts.reports + counts.listings + counts.users + counts.support,
+      reports: counts.reports,
+      listings: counts.listings,
+      users: counts.users,
+      support: counts.support,
+      filtered: filteredTotal,
+    },
+    page,
+    limit,
+    total: filteredTotal,
+    truncated: filteredTotal >= perSourceLimit,
+    items: pageItems,
+  });
 });
 
 router.post("/admin/:kind/bulk", requireRole("moderator"), async (req, res): Promise<void> => {

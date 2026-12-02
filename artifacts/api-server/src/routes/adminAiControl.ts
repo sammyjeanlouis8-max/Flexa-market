@@ -214,10 +214,13 @@ router.get("/admin/ai/search-intelligence", requireSuperAdmin, async (req, res):
     const pick = (r: unknown) =>
       (r as { rows?: any[] }).rows ?? (r as any[]) ?? [];
 
+    const keywords = pick(mostProducts);
+    const noData = keywords.length === 0 && pick(byModule).length === 0 && pick(trendsOverTime).length === 0;
+
     res.json({
       windowDays: days,
-      mostSearchedKeywords: pick(mostProducts),
-      mostSearchedProducts: pick(mostProducts),
+      mostSearchedKeywords: keywords,
+      mostSearchedProducts: keywords,
       mostSearchedCategories: pick(mostCategories),
       mostSearchedServices: pick(mostServices),
       mostSearchedAutoParts: pick(mostAutoParts),
@@ -230,27 +233,33 @@ router.get("/admin/ai/search-intelligence", requireSuperAdmin, async (req, res):
       trendingSearches: pick(trending),
       searchTrendsOverTime: pick(trendsOverTime),
       mock: false,
+      empty: noData,
+      noData,
+      code: noData ? "no_data" : "ok",
       privacy: "Aggregated only — no personally identifying searcher fields returned.",
     });
   } catch (err: any) {
-    logger.warn({ err: err?.message }, "search intelligence failed");
-    res.json({
-      windowDays: days,
-      mostSearchedKeywords: [],
-      mostSearchedProducts: [],
-      mostSearchedCategories: [],
-      mostSearchedServices: [],
-      mostSearchedAutoParts: [],
-      searchesWithoutResults: [],
-      searchDemandByCountry: [],
-      searchesByModule: [],
-      textSearches: [],
-      imageSearches: [],
-      searchesBySource: [],
-      trendingSearches: [],
-      searchTrendsOverTime: [],
+    const message = String(err?.message ?? err);
+    logger.warn({ err: message }, "search intelligence failed");
+    const missingMigration =
+      /search_analytics/i.test(message) &&
+      (/does not exist|relation|undefined_table|42P01/i.test(message));
+    const code = missingMigration
+      ? "missing_migration"
+      : /timeout|ECONNREFUSED|connection/i.test(message)
+        ? "temporary_service_failure"
+        : "database_failure";
+    // Never mask analytics failures as successful empty data.
+    res.status(503).json({
+      error: "Search intelligence unavailable",
+      code,
+      empty: false,
+      noData: false,
       mock: false,
-      note: "search_analytics unavailable until migration applies",
+      windowDays: days,
+      detail: missingMigration
+        ? "search_analytics table is missing — apply migrations"
+        : "Analytics query failed",
     });
   }
 });

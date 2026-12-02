@@ -674,7 +674,8 @@ router.get("/beauty/businesses", requireBeautyAccess, async (req, res): Promise<
     const queryCountry = String(req.query.country || "").trim();
     const profileCountry = String(req.user?.country || "").trim();
     const staff = isStaff(req.user);
-    const country = queryCountry || profileCountry;
+    // Authenticated buyers: profile country wins (query cannot spoof).
+    const country = profileCountry || queryCountry;
     // Guests without a country: empty success so the UI can prompt for location
     // instead of treating discovery as a hard failure.
     if (!country && !staff) {
@@ -837,6 +838,28 @@ router.get("/beauty/businesses/:id", requireBeautyAccess, async (req, res): Prom
   const isOwner = req.userId === row.ownerId;
   if (!BEAUTY_PUBLIC_LISTING_STATUSES.has(row.status) && !isOwner && !isStaff(req.user)) {
     res.status(404).json({ error: "Business not found" }); return;
+  }
+  if (!isOwner && !isStaff(req.user)) {
+    const profileCountry = String(req.user?.country || "").trim();
+    const queryCountry = String(req.query.country || "").trim();
+    const effective = profileCountry || queryCountry;
+    if (!effective) {
+      res.status(400).json({
+        code: "COUNTRY_REQUIRED",
+        error: req.userId
+          ? "Your account country is required to view this business."
+          : "Select a marketplace country.",
+      });
+      return;
+    }
+    if (profileCountry && queryCountry && profileCountry.toLowerCase() !== queryCountry.toLowerCase()) {
+      res.status(403).json({ error: "Cannot browse beauty businesses outside your selected country" });
+      return;
+    }
+    if (row.country && String(row.country).toLowerCase() !== effective.toLowerCase()) {
+      res.status(404).json({ error: "Business not found" });
+      return;
+    }
   }
 
   const [hours, services, professionals, catLinks] = await Promise.all([

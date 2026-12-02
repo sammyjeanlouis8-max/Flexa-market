@@ -66,6 +66,14 @@ describe("smart scan smoke", () => {
     expect(access).toContain('SMART_SCAN_MODES = ["photo", "barcode", "qr", "manual"]');
   });
 
+  it("requires country and supports marketplace + autoparts modules", () => {
+    expect(routes).toContain("COUNTRY_REQUIRED");
+    expect(routes).toContain("resolveBuyerCountry");
+    expect(routes).toContain("searchMarketByText");
+    expect(routes).toContain("fetchSmartScanWasabiImage");
+    expect(routes).toContain("analyzeVisualSearchImage");
+  });
+
   it("restricts QR generate to merchant published listings", () => {
     expect(routes).toContain("Only published listings can get a Flexa product QR");
     expect(routes).toContain("Approved store required to generate Flexa QR");

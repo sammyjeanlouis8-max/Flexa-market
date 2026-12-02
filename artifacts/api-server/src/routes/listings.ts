@@ -1503,9 +1503,25 @@ router.get("/listings/:id", optionalAuth, async (req, res): Promise<void> => {
     return;
   }
 
-  if (req.userId && req.user?.country && !isAdminD && !isOwnerD &&
-      row.listings.country && row.listings.country !== req.user.country) {
-    res.status(404).json({ error: "Listing not found" }); return;
+  // Country isolation: authenticated buyers locked to profile country; guests must
+  // select a marketplace country via query when browsing by direct ID.
+  if (!isAdminD && !isOwnerD && row.listings.country) {
+    const profileCountry = req.user?.country ? String(req.user.country).trim() : "";
+    const guestCountry = typeof req.query.country === "string" ? req.query.country.trim() : "";
+    const effectiveCountry = profileCountry || guestCountry;
+    if (!effectiveCountry) {
+      res.status(400).json({
+        error: req.userId
+          ? "Your account country is required to view this listing. Update your profile country."
+          : "Select a marketplace country.",
+        code: "COUNTRY_REQUIRED",
+      });
+      return;
+    }
+    if (String(row.listings.country).toLowerCase() !== effectiveCountry.toLowerCase()) {
+      res.status(404).json({ error: "Listing not found" });
+      return;
+    }
   }
   if (row.listings.moderationStatus !== "approved" && !isAdminD && !isOwnerD) {
     res.status(404).json({ error: "Listing not found" }); return;

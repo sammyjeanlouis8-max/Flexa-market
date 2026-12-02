@@ -33,10 +33,23 @@ vi.mock("../middlewares/auth", () => {
     next();
   };
   return {
+    requireAuth: asAdmin,
+    optionalAuth: asAdmin,
     requireAdmin: asAdmin,
     requireSuperAdmin: asAdmin,
+    requireFinanceAdmin: asAdmin,
+    requireNotRestricted: asAdmin,
+    requireCardNotBlocked: asAdmin,
+    requireSupport: asAdmin,
+    requireModerator: asAdmin,
     requireRole: () => asAdmin,
     getRole: () => "super_admin",
+    hasRole: () => true,
+    hasFinanceAdminAccess: () => true,
+    isAdminAccessSuspended: () => false,
+    invalidateAuthUserCache: () => {},
+    loadAuthUser: async () => ({ id: 42, role: "super_admin" }),
+    markSeen: () => {},
     getOnlineUserCount: () => 0,
   };
 });

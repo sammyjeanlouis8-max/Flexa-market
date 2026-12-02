@@ -1,13 +1,26 @@
+/**
+ * Visual search — Gemini multimodal identification → real DB listings search.
+ * Never invents marketplace products. Distinguishes exact vs similar keyword matches.
+ * Does NOT claim embedding-based visual similarity unless an embedding index exists.
+ */
 import { Router, type Request, type Response } from "express";
 import multer from "multer";
-import Anthropic from "@anthropic-ai/sdk";
-import { requireAuth } from "../middlewares/auth";
+import rateLimit from "express-rate-limit";
+import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { db, listingsTable, categoriesTable, usersTable } from "@workspace/db";
+import { requireAuth, optionalAuth } from "../middlewares/auth";
+import { validateAiImageUpload, compressImageForAi } from "../lib/aiImageSecurity";
+import { analyzeVisualSearchImage } from "../lib/aiProductSuggest";
+import { assertWithinDailyQuota, recordAiUsage } from "../lib/flexaAiUsage";
+import { isCapabilityEnabled, isFlexaAiMasterEnabled, publicAiStatus } from "../lib/flexaAi";
+import { isPubliclyDiscoverable } from "../lib/productEligibility";
+import { logger } from "../lib/logger";
 
 const router = Router();
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB max
+  limits: { fileSize: 8 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (!file.mimetype.startsWith("image/")) {
       return cb(new Error("Only image files are allowed"));
@@ -16,98 +29,257 @@ const upload = multer({
   },
 });
 
-const baseURL = process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL;
-const apiKey = process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY;
+const visualLimiter = rateLimit({
+  windowMs: 60_000,
+  max: 12,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many visual search requests. Please wait a minute." },
+});
 
-const client = baseURL && apiKey ? new Anthropic({ baseURL, apiKey }) : null;
+function escapeIlike(term: string): string {
+  return term.replace(/[%_\\]/g, "\\$&");
+}
+
+async function searchListingsByQueries(opts: {
+  queries: string[];
+  country?: string | null;
+  limit?: number;
+}) {
+  const queries = opts.queries.map((q) => q.trim()).filter((q) => q.length >= 2).slice(0, 6);
+  if (!queries.length) return { exact: [] as any[], similar: [] as any[] };
+
+  const termConditions = queries.flatMap((term) => {
+    const pat = `%${escapeIlike(term)}%`;
+    return [
+      ilike(listingsTable.title, pat),
+      ilike(listingsTable.description, pat),
+    ];
+  });
+
+  const conditions = [
+    eq(listingsTable.status, "available"),
+    or(...termConditions)!,
+  ];
+  if (opts.country) {
+    conditions.push(sql`lower(${listingsTable.country}) = lower(${opts.country})`);
+  }
+
+  const rows = await db
+    .select({
+      listing: listingsTable,
+      categorySlug: categoriesTable.slug,
+      categoryName: categoriesTable.name,
+      sellerName: usersTable.name,
+    })
+    .from(listingsTable)
+    .leftJoin(categoriesTable, eq(listingsTable.categoryId, categoriesTable.id))
+    .leftJoin(usersTable, eq(listingsTable.sellerId, usersTable.id))
+    .where(and(...conditions))
+    .orderBy(desc(listingsTable.isBoosted), desc(listingsTable.createdAt))
+    .limit(opts.limit ?? 40);
+
+  const primary = queries[0].toLowerCase();
+  const exact: any[] = [];
+  const similar: any[] = [];
+
+  for (const row of rows) {
+    if (!isPubliclyDiscoverable(row.listing as any)) continue;
+    const title = String(row.listing.title || "").toLowerCase();
+    const desc = String(row.listing.description || "").toLowerCase();
+    const isExact =
+      title.includes(primary) ||
+      queries.some((q) => title === q.toLowerCase() || title.includes(q.toLowerCase()));
+    const item = {
+      id: row.listing.id,
+      module: row.categorySlug === "auto-parts" || String(row.categorySlug || "").includes("auto")
+        ? "auto-parts"
+        : "market",
+      title: row.listing.title,
+      description: row.listing.description,
+      price: row.listing.price,
+      currency: row.listing.currency,
+      images: row.listing.images,
+      country: row.listing.country,
+      city: row.listing.city,
+      category: row.categoryName,
+      categorySlug: row.categorySlug,
+      sellerId: row.listing.sellerId,
+      sellerName: row.sellerName,
+      matchType: isExact ? "exact" : "similar",
+      canonicalRoute: `/listings/${row.listing.id}`,
+      // Honest labeling: keyword/text match from AI-derived queries — not embedding similarity.
+      similarityMethod: "ai_keywords_db_text",
+    };
+    if (isExact) exact.push(item);
+    else if (desc.includes(primary) || queries.some((q) => desc.includes(q.toLowerCase()))) similar.push(item);
+    else similar.push(item);
+  }
+
+  return { exact, similar };
+}
+
+async function recordSearchAnalytics(params: {
+  userId?: number | null;
+  query: string;
+  module?: string;
+  country?: string | null;
+  resultCount: number;
+  source: string;
+}) {
+  try {
+    await db.execute(sql`
+      INSERT INTO search_analytics
+        (user_id, query, module, country, result_count, source)
+      VALUES
+        (${params.userId ?? null}, ${params.query.slice(0, 300)}, ${params.module ?? "market"},
+         ${params.country ?? null}, ${params.resultCount}, ${params.source})
+    `);
+  } catch (err) {
+    logger.warn({ err: (err as Error)?.message }, "search_analytics insert skipped");
+  }
+}
 
 /**
  * POST /listings/visual-search
+ * multipart field: image
+ * optional: language, country
  *
- * Accepts a multipart image, uses Claude Vision to identify the product,
- * and returns search keywords + a short description for the marketplace search.
- *
- * Body (multipart/form-data):
- *   image — the photo taken from camera or picked from gallery
- *
- * Response:
- *   { keywords: string, description: string, confidence: "high"|"medium"|"low" }
+ * Response preserves backward-compatible keywords/description/confidence/category
+ * and adds structured DB matches.
  */
-router.post("/listings/visual-search", requireAuth, upload.single("image"), async (req: Request, res: Response) => {
-  if (!req.file) {
-    res.status(400).json({ error: "No image provided. Send the image in a multipart field named 'image'." });
-    return;
-  }
-
-  if (!client) {
-    // Fallback: return empty keywords when AI is not configured
-    res.status(503).json({ error: "Visual search is not configured" });
-    return;
-  }
-
-  const { buffer, mimetype } = req.file;
-  const base64Image = buffer.toString("base64");
-
-  try {
-    const response = await client.messages.create({
-      model: "claude-haiku-4-5",
-      max_tokens: 256,
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "image",
-              source: {
-                type: "base64",
-                media_type: mimetype as "image/jpeg" | "image/png" | "image/gif" | "image/webp",
-                data: base64Image,
-              },
-            },
-            {
-              type: "text",
-              text: `You are a product identification assistant for a buy & sell marketplace (like eBay/Facebook Marketplace). 
-
-Look at this image and identify what product or item it shows.
-
-Respond ONLY with a valid JSON object in this exact format (no markdown, no explanation):
-{
-  "keywords": "short search phrase (2-5 words, in the same language as the item label if visible, otherwise English)",
-  "description": "one sentence describing what you see (in English)",
-  "confidence": "high" | "medium" | "low",
-  "category": "one of: electronics, clothing, furniture, vehicles, sports, books, toys, jewelry, tools, food, other"
-}
-
-Focus on the main product. If it's a person holding something, describe the thing. If you cannot identify any product, return confidence: "low" and keywords: "".`,
-            },
-          ],
-        },
-      ],
-    });
-
-    const text = response.content[0].type === "text" ? response.content[0].text.trim() : "";
-
-    // Parse JSON from Claude's response
-    let parsed: { keywords: string; description: string; confidence: string; category: string };
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      // Claude sometimes wraps in markdown code blocks
-      const match = text.match(/\{[\s\S]*\}/);
-      if (!match) throw new Error("Could not parse AI response");
-      parsed = JSON.parse(match[0]);
+router.post(
+  "/listings/visual-search",
+  optionalAuth,
+  visualLimiter,
+  upload.single("image"),
+  async (req: Request, res: Response) => {
+    if (!req.file) {
+      res.status(400).json({ error: "No image provided. Send the image in a multipart field named 'image'." });
+      return;
     }
 
-    res.json({
-      keywords: (parsed.keywords ?? "").trim(),
-      description: (parsed.description ?? "").trim(),
-      confidence: parsed.confidence ?? "medium",
-      category: parsed.category ?? "other",
+    if (!isFlexaAiMasterEnabled() || !isCapabilityEnabled("visual_search")) {
+      res.status(503).json({ error: "Visual search is disabled", code: "AI_DISABLED" });
+      return;
+    }
+
+    const validated = validateAiImageUpload({
+      buffer: req.file.buffer,
+      declaredMime: req.file.mimetype,
     });
-  } catch (err) {
-    req.log?.error({ err }, "Visual search AI error");
-    res.status(500).json({ error: "Failed to analyze image. Please try again." });
-  }
-});
+    if (!validated.ok) {
+      res.status(400).json({ error: validated.error, code: validated.code });
+      return;
+    }
+
+    const userId = req.userId;
+    if (userId) {
+      try {
+        await assertWithinDailyQuota({ userId, capability: "visual_search" });
+      } catch (err: any) {
+        res.status(429).json({ error: err?.message || "Rate limit exceeded", code: err?.code || "AI_QUOTA_EXCEEDED" });
+        return;
+      }
+    }
+
+    const compressed = compressImageForAi(validated.buffer, validated.mimeType);
+    const language = String(req.body?.language || req.query?.lang || "en").slice(0, 8);
+    const country = (req.body?.country || req.query?.country || req.user?.country || null) as string | null;
+
+    try {
+      const { suggestion, model, provider, cached } = await analyzeVisualSearchImage({
+        image: { mimeType: compressed.mimeType, data: compressed.buffer },
+        language,
+      });
+
+      if (userId) {
+        await recordAiUsage({
+          userId,
+          capability: "visual_search",
+          model,
+          provider,
+          inputChars: validated.byteLength,
+          outputChars: JSON.stringify(suggestion).length,
+          feature: "visual_search",
+          success: true,
+        });
+      }
+
+      const queries = [
+        suggestion.keywords,
+        suggestion.searchQuery as any,
+        ...(suggestion.searchQueries || []),
+        suggestion.brand,
+        suggestion.barcodeOrQr,
+        ...(suggestion.partNumbers || []),
+      ]
+        .map((q) => String(q || "").trim())
+        .filter(Boolean);
+
+      const uniqueQueries = Array.from(new Set(queries));
+      const { exact, similar } = await searchListingsByQueries({
+        queries: uniqueQueries,
+        country,
+        limit: 36,
+      });
+
+      const primaryKeywords = String(suggestion.keywords || uniqueQueries[0] || "").trim();
+      await recordSearchAnalytics({
+        userId,
+        query: primaryKeywords || "[visual]",
+        module: suggestion.category || "market",
+        country,
+        resultCount: exact.length + similar.length,
+        source: "visual_search",
+      });
+
+      res.json({
+        // backward compatible
+        keywords: primaryKeywords,
+        description: suggestion.description ?? "",
+        confidence: suggestion.confidence ?? "medium",
+        category: suggestion.category ?? "other",
+        // extended
+        brand: suggestion.brand ?? null,
+        color: suggestion.color ?? null,
+        barcodeOrQr: suggestion.barcodeOrQr ?? null,
+        partNumbers: suggestion.partNumbers ?? [],
+        searchQueries: uniqueQueries,
+        matchMethod: "ai_keywords_db_text",
+        visualEmbeddingSearch: false,
+        note: "Matches are from AI-derived keywords searched against live listings — not embedding visual similarity.",
+        exactMatches: exact,
+        similarMatches: similar,
+        results: [...exact, ...similar],
+        provider,
+        model,
+        cached,
+        ai: publicAiStatus(),
+      });
+    } catch (err: any) {
+      if (userId) {
+        await recordAiUsage({
+          userId,
+          capability: "visual_search",
+          model: "unknown",
+          provider: "gemini",
+          inputChars: validated.byteLength,
+          outputChars: 0,
+          feature: "visual_search",
+          success: false,
+        }).catch(() => undefined);
+      }
+      logger.warn({ err: err?.message }, "Visual search AI error");
+      const status = err?.status === 429 ? 429 : err?.code === "AI_NOT_CONFIGURED" ? 503 : 500;
+      res.status(status).json({
+        error: status === 503
+          ? "Visual search is not configured"
+          : "Failed to analyze image. Please try text search instead.",
+        code: err?.code || "AI_ERROR",
+      });
+    }
+  },
+);
 
 export default router;

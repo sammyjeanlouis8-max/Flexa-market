@@ -21,12 +21,6 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { useTranslation } from "react-i18next";
 import { apiFetch } from "@/lib/api";
-import {
-  fetchAutopartsSearch,
-  formatAutopartsPrice,
-  type AutopartsListing,
-} from "@/lib/autopartsApi";
-import { Link } from "wouter";
 
 import { COUNTRY_FLAGS } from "@/lib/countries";
 import { parseAdminScopeCountriesList } from "@/lib/adminCountryAccess";
@@ -359,8 +353,16 @@ export default function SearchPage() {
   const debouncedQ = useDebounce(q, 300);
   const debouncedCity = useDebounce(city, 300);
 
-  const [autopartsHits, setAutopartsHits] = useState<AutopartsListing[]>([]);
-  const [autopartsLoading, setAutopartsLoading] = useState(false);
+  // Global cross-module hits (Auto Parts, Wholesale, Services, etc.) — preserves canonical routes
+  const [globalGroups, setGlobalGroups] = useState<Record<string, Array<{
+    id: number | string;
+    module: string;
+    title: string;
+    price?: number | null;
+    currency?: string | null;
+    canonicalRoute: string;
+    image?: string | null;
+  }>>>({});
 
   // ── Silently persist search history so the home page can personalise results ──
   useEffect(() => {
@@ -384,33 +386,44 @@ export default function SearchPage() {
     : (adminScopeCountriesListSearch[0] ?? (user as any)?.adminScopeCountry ?? user?.country ?? null);
   const summaryCountry: string | null | undefined = isAdmin ? effectiveAdminCountry : userCountry;
 
-  // Flexa Auto Parts — dedicated section in global search (never mixed into Marketplace listings).
   useEffect(() => {
-    const term = debouncedQ.trim();
-    if (term.length < 2) {
-      setAutopartsHits([]);
+    if (debouncedQ.trim().length < 2) {
+      setGlobalGroups({});
       return;
     }
     let cancelled = false;
-    setAutopartsLoading(true);
-    fetchAutopartsSearch({
-      q: term,
-      country: (isAdmin ? effectiveAdminCountry : userCountry) || undefined,
-      limit: 8,
-    })
-      .then((res) => {
-        if (!cancelled) setAutopartsHits(res.listings ?? []);
+    const params = new URLSearchParams({ q: debouncedQ.trim(), limit: "12" });
+    if (summaryCountry) params.set("country", summaryCountry);
+    fetch(`/api/search/global?${params}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled) return;
+        setGlobalGroups(data?.groups && typeof data.groups === "object" ? data.groups : {});
+        if (data?.restoreToken) {
+          try {
+            sessionStorage.setItem(
+              "flexa_search_restore",
+              JSON.stringify({ token: data.restoreToken, q: debouncedQ, scrollY: window.scrollY }),
+            );
+          } catch { /* ignore */ }
+        }
       })
       .catch(() => {
-        if (!cancelled) setAutopartsHits([]);
-      })
-      .finally(() => {
-        if (!cancelled) setAutopartsLoading(false);
+        if (!cancelled) setGlobalGroups({});
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [debouncedQ, isAdmin, effectiveAdminCountry, userCountry]);
+    return () => { cancelled = true; };
+  }, [debouncedQ, summaryCountry]);
+
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem("flexa_search_restore");
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed?.scrollY != null && typeof parsed.scrollY === "number") {
+        requestAnimationFrame(() => window.scrollTo(0, parsed.scrollY));
+      }
+    } catch { /* ignore */ }
+  }, []);
 
   const selectedParent = useMemo(
     () => categories?.find((c: Category) => c.slug === category),
@@ -755,51 +768,52 @@ export default function SearchPage() {
             </p>
           </div>
 
-          {(autopartsLoading || autopartsHits.length > 0) && debouncedQ.trim().length >= 2 ? (
-            <section className="mb-6 rounded-xl border border-[hsl(152,22%,86%)] bg-[hsl(152,30%,97%)] p-4" data-testid="search-autoparts-section">
-              <div className="mb-3 flex items-center justify-between gap-3">
-                <h2 className="text-sm font-extrabold tracking-wide text-[hsl(152,45%,28%)] uppercase">
-                  {t("autoparts.searchSectionTitle", { defaultValue: "Auto Parts" })}
-                </h2>
-                <Link
-                  href={`/autoparts?q=${encodeURIComponent(debouncedQ.trim())}`}
-                  className="text-xs font-bold text-[hsl(152,45%,32%)]"
-                >
-                  {t("autoparts.searchOpenAutoparts", { defaultValue: "Open Auto Parts" })} →
-                </Link>
-              </div>
-              {autopartsLoading && autopartsHits.length === 0 ? (
-                <p className="text-xs text-muted-foreground">{t("search.searching")}</p>
-              ) : (
-                <ul className="space-y-2">
-                  {autopartsHits.map((hit) => {
-                    const img = hit.imageUrl || hit.imageUrls?.[0];
-                    return (
-                      <li key={hit.id} className="flex items-center gap-3 rounded-lg bg-white/80 px-2 py-2">
-                        <div className="h-12 w-12 flex-shrink-0 overflow-hidden rounded-md bg-muted">
-                          {img ? <img src={img} alt="" className="h-full w-full object-cover" /> : null}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-bold text-foreground">{hit.title}</p>
-                          <p className="text-xs font-semibold text-[hsl(152,45%,30%)]">
-                            {formatAutopartsPrice(hit.price, hit.currency)}
-                            {hit.brand ? ` · ${hit.brand}` : ""}
-                            {hit.oemNumber ? ` · OEM ${hit.oemNumber}` : ""}
-                          </p>
-                        </div>
-                        <Link
-                          href={`/autoparts/product/${hit.id}`}
-                          className="flex-shrink-0 rounded-full border border-[hsl(152,35%,40%)] px-3 py-1.5 text-[11px] font-bold text-[hsl(152,45%,28%)]"
-                        >
-                          {t("autoparts.searchViewProduct", { defaultValue: "View Product" })}
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </section>
-          ) : null}
+          {Object.keys(globalGroups).filter((k) => k !== "market" && (globalGroups[k]?.length ?? 0) > 0).length > 0 && (
+            <div className="mb-6 space-y-4" data-testid="global-search-groups">
+              {Object.entries(globalGroups)
+                .filter(([mod, items]) => mod !== "market" && items.length > 0)
+                .map(([mod, items]) => (
+                  <section key={mod}>
+                    <h2 className="mb-2 text-sm font-bold capitalize text-foreground">
+                      {mod === "auto-parts"
+                        ? t("search.moduleAutoParts", { defaultValue: "Flexa Auto Parts" })
+                        : mod === "wholesale"
+                          ? t("search.moduleWholesale", { defaultValue: "Flexa Wholesale" })
+                          : mod === "digital-services"
+                            ? t("search.moduleDigital", { defaultValue: "Digital Services" })
+                            : mod === "beauty"
+                              ? t("search.moduleBeauty", { defaultValue: "Séduire Beauty" })
+                              : mod}
+                    </h2>
+                    <ul className="space-y-2">
+                      {items.slice(0, 6).map((hit) => (
+                        <li key={`${mod}-${hit.id}`}>
+                          <a
+                            href={hit.canonicalRoute}
+                            className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2.5 text-sm hover:border-primary/40"
+                            onClick={() => {
+                              try {
+                                sessionStorage.setItem(
+                                  "flexa_search_restore",
+                                  JSON.stringify({ q: debouncedQ, scrollY: window.scrollY }),
+                                );
+                              } catch { /* ignore */ }
+                            }}
+                          >
+                            <span className="truncate font-medium">{hit.title}</span>
+                            {hit.price != null && (
+                              <span className="shrink-0 tabular-nums text-muted-foreground">
+                                {hit.currency || "USD"} {Number(hit.price).toFixed(2)}
+                              </span>
+                            )}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+            </div>
+          )}
 
           {isLoading ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2 sm:gap-3">

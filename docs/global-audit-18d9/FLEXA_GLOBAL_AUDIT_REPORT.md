@@ -59,3 +59,4 @@ No Neon/Firebase DB/Supabase introduced. NEON_DATABASE_URL retained only as obso
 ## Release verdict
 
 **Not production-ready.** Hold merge/deploy without explicit authorization.
+**Final commit SHA:** `bd956d44bc13d89a4de7e0203e7d82d5c9d86fa3`

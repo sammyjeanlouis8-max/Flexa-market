@@ -138,12 +138,19 @@ export default function InboxTab() {
                 <Text style={styles.wholesaleBadgeText}>Services</Text>
               </View>
             ) : null}
+            {item.conversationType === "autoparts" ? (
+              <View style={styles.wholesaleBadge}>
+                <Text style={styles.wholesaleBadgeText}>Auto Parts</Text>
+              </View>
+            ) : null}
             <Text style={styles.listing} numberOfLines={1}>
               {item.conversationType === "wholesale"
                 ? item.listingTitle || "From Flexa Wholesale"
                 : item.conversationType === "services" || item.servicesBusinessId
                   ? item.listingTitle || "From Flexa Services"
-                  : item.listingTitle}
+                  : item.conversationType === "autoparts"
+                    ? item.listingTitle || "From Auto Parts"
+                    : item.listingTitle}
             </Text>
           </View>
           <Text style={[styles.preview, unread && styles.previewUnread]} numberOfLines={1}>

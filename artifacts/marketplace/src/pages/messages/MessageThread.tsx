@@ -62,9 +62,13 @@ import {
   SERVICES_INBOX_LABEL,
   parseServicesCard,
 } from "@/lib/servicesChatCard";
+import { consumeServicesChatReturn } from "@/lib/servicesNavContext";
 import {
-  consumeServicesChatReturn,
-} from "@/lib/servicesNavContext";
+  AUTOPARTS_CARD_MESSAGE_TYPE,
+  parseAutopartsCard,
+} from "@/lib/autopartsChatCard";
+import { formatAutopartsPrice } from "@/lib/autopartsApi";
+import { consumeAutopartsChatReturn } from "@/lib/autopartsNavContext";
 
 let _animInjected = false;
 function injectChatAnimations() {
@@ -976,6 +980,94 @@ function MsgBubble({
     );
   }
 
+  const autopartsCard =
+    msgTypeRaw === AUTOPARTS_CARD_MESSAGE_TYPE || msgTypeRaw === "autoparts_card"
+      ? parseAutopartsCard(msg.content)
+      : null;
+
+  if (autopartsCard) {
+    const img = autopartsCard.image || msg.imageUrl || msg.mediaUrl || "";
+    const priceLabel =
+      autopartsCard.price > 0
+        ? formatAutopartsPrice(autopartsCard.price, autopartsCard.currency)
+        : null;
+    const metaBits = [
+      autopartsCard.brand,
+      autopartsCard.oem ? `OEM ${autopartsCard.oem}` : null,
+      autopartsCard.condition,
+      autopartsCard.storeName,
+    ].filter(Boolean);
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="autoparts-product-card"
+      >
+        <div
+          style={{
+            width: "min(280px, 86%)",
+            borderRadius: 14,
+            overflow: "hidden",
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            boxShadow: !c.isDark ? "0 4px 14px rgba(15,23,42,0.06)" : undefined,
+          }}
+        >
+          <div style={{ height: 132, background: c.isDark ? "#0f172a" : "#F1F5F4" }}>
+            {img ? (
+              <img src={img} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+            ) : (
+              <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: c.listSub }}>
+                <ShoppingBag style={{ width: 28, height: 28 }} />
+              </div>
+            )}
+          </div>
+          <div style={{ padding: "10px 12px 12px" }}>
+            <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: FLEXA.greenMid }}>
+              {t("autoparts.fromAutoParts", { defaultValue: "From Auto Parts" })}
+            </p>
+            <p style={{ margin: "4px 0 0", fontSize: 15, fontWeight: 800, color: c.isDark ? "#F8FAFC" : "#0F172A", lineHeight: 1.25 }}>
+              {autopartsCard.title}
+            </p>
+            {priceLabel && (
+              <p style={{ margin: "6px 0 0", fontSize: 14, fontWeight: 800, color: FLEXA.orange }}>
+                {priceLabel}
+              </p>
+            )}
+            {metaBits.length > 0 && (
+              <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+                {metaBits.join(" · ")}
+              </p>
+            )}
+            <Link
+              href={`/autoparts/product/${autopartsCard.listingId}`}
+              style={{ textDecoration: "none" }}
+            >
+              <span
+                style={{
+                  marginTop: 10,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 2,
+                  minHeight: 36,
+                  padding: "0 12px",
+                  borderRadius: 999,
+                  border: `1.5px solid ${FLEXA.orange}`,
+                  color: FLEXA.orange,
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                {t("autoparts.viewProduct", { defaultValue: "View Product" })}
+                <ChevronRight style={{ width: 14, height: 14 }} />
+              </span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const wholesaleCard =
     msgTypeRaw === WHOLESALE_CARD_MESSAGE_TYPE || msgTypeRaw === "wholesale_card"
       ? parseWholesaleCard(msg.content)
@@ -1438,6 +1530,11 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     const onPop = () => {
       if (handled) return;
       handled = true;
+      const autopartsReturn = consumeAutopartsChatReturn();
+      if (autopartsReturn) {
+        setLocation(autopartsReturn);
+        return;
+      }
       const wholesaleReturn = consumeWholesaleChatReturn();
       if (wholesaleReturn) {
         setLocation(wholesaleReturn);
@@ -2623,14 +2720,23 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
             ) : (
               <p style={{
                 margin: "2px 0 0", fontSize: 11, lineHeight: 1.2,
-                color: otherOnline ? "#86EFAC" : "rgba(255,255,255,0.55)",
+                color:
+                  conv.conversationType === "autoparts" || conv.conversationType === "wholesale"
+                    ? "#A7F3D0"
+                    : otherOnline
+                      ? "#86EFAC"
+                      : "rgba(255,255,255,0.55)",
                 overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
               }}>
-                {otherOnline
-                  ? t("messages.online")
-                  : otherLastSeen
-                    ? formatLastSeen(otherLastSeen, t)
-                    : ""}
+                {conv.conversationType === "autoparts"
+                  ? t("autoparts.fromAutoParts", { defaultValue: "From Auto Parts" })
+                  : conv.conversationType === "wholesale"
+                    ? (conv.listingTitle || "From Flexa Wholesale")
+                    : otherOnline
+                      ? t("messages.online")
+                      : otherLastSeen
+                        ? formatLastSeen(otherLastSeen, t)
+                        : ""}
               </p>
             )}
           </Link>

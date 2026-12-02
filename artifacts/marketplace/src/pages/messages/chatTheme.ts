@@ -10,6 +10,8 @@ export type Conversation = {
   restaurantId?: number | null;
   servicesBusinessId?: number | null;
   servicesBusinessName?: string | null;
+  autopartsListingId?: number | null;
+  autopartsStoreId?: number | null;
   otherUserId: number;
   otherUserName: string;
   otherUserAvatar?: string | null;
@@ -24,7 +26,14 @@ export type Conversation = {
   unreadCount: number;
 };
 
-export type MsgType = "text" | "image" | "video" | "audio" | "wholesale_card" | "services_card";
+export type MsgType =
+  | "text"
+  | "image"
+  | "video"
+  | "audio"
+  | "wholesale_card"
+  | "services_card"
+  | "autoparts_card";
 
 export type ChatMessage = {
   id: number;

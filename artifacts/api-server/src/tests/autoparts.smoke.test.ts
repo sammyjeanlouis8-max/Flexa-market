@@ -52,6 +52,7 @@ describe("autoparts smoke", () => {
       "smart_scan_events.create",
       "smart_scan_external_cache.create",
       "autoparts_admin_audit_logs.create",
+      "conversations.autoparts_refs.v1",
     ];
     const loopPos = migrations.indexOf("for (const m of migrations)");
     expect(loopPos).toBeGreaterThan(-1);
@@ -60,6 +61,8 @@ describe("autoparts smoke", () => {
       expect(pos).toBeGreaterThan(-1);
       expect(pos).toBeLessThan(loopPos);
     }
+    expect(migrations).toContain("autoparts_listing_id");
+    expect(migrations).toContain("conversations_autoparts_buyer_seller_listing_uniq");
   });
 
   it("mounts autopartsRouter", () => {
@@ -78,6 +81,7 @@ describe("autoparts smoke", () => {
       '"/autoparts/listings/:id/publish"',
       '"/autoparts/products/search"',
       '"/autoparts/listings/:id"',
+      '"/autoparts/conversations"',
       '"/autoparts/garage"',
       '"/autoparts/part-requests"',
       '"/autoparts/admin/stores"',
@@ -88,6 +92,9 @@ describe("autoparts smoke", () => {
     ]) {
       expect(routes).toContain(path);
     }
+    expect(routes).toContain('conversationType: "autoparts"');
+    expect(routes).toContain("AUTOPARTS_CARD_MESSAGE_TYPE");
+    expect(routes).toContain("Cannot chat with yourself");
   });
 
   it("seeds multilingual categories without inventing stores or products", () => {

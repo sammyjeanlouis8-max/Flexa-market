@@ -21,6 +21,12 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { useTranslation } from "react-i18next";
 import { apiFetch } from "@/lib/api";
+import {
+  fetchAutopartsSearch,
+  formatAutopartsPrice,
+  type AutopartsListing,
+} from "@/lib/autopartsApi";
+import { Link } from "wouter";
 
 import { COUNTRY_FLAGS } from "@/lib/countries";
 import { parseAdminScopeCountriesList } from "@/lib/adminCountryAccess";
@@ -353,6 +359,9 @@ export default function SearchPage() {
   const debouncedQ = useDebounce(q, 300);
   const debouncedCity = useDebounce(city, 300);
 
+  const [autopartsHits, setAutopartsHits] = useState<AutopartsListing[]>([]);
+  const [autopartsLoading, setAutopartsLoading] = useState(false);
+
   // ── Silently persist search history so the home page can personalise results ──
   useEffect(() => {
     if (!user?.id || debouncedQ.trim().length < 2) return;
@@ -374,6 +383,34 @@ export default function SearchPage() {
     ? null
     : (adminScopeCountriesListSearch[0] ?? (user as any)?.adminScopeCountry ?? user?.country ?? null);
   const summaryCountry: string | null | undefined = isAdmin ? effectiveAdminCountry : userCountry;
+
+  // Flexa Auto Parts — dedicated section in global search (never mixed into Marketplace listings).
+  useEffect(() => {
+    const term = debouncedQ.trim();
+    if (term.length < 2) {
+      setAutopartsHits([]);
+      return;
+    }
+    let cancelled = false;
+    setAutopartsLoading(true);
+    fetchAutopartsSearch({
+      q: term,
+      country: (isAdmin ? effectiveAdminCountry : userCountry) || undefined,
+      limit: 8,
+    })
+      .then((res) => {
+        if (!cancelled) setAutopartsHits(res.listings ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setAutopartsHits([]);
+      })
+      .finally(() => {
+        if (!cancelled) setAutopartsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [debouncedQ, isAdmin, effectiveAdminCountry, userCountry]);
 
   const selectedParent = useMemo(
     () => categories?.find((c: Category) => c.slug === category),
@@ -717,6 +754,52 @@ export default function SearchPage() {
                 : t("search.listingsFound", { count: data?.total ?? 0 })}
             </p>
           </div>
+
+          {(autopartsLoading || autopartsHits.length > 0) && debouncedQ.trim().length >= 2 ? (
+            <section className="mb-6 rounded-xl border border-[hsl(152,22%,86%)] bg-[hsl(152,30%,97%)] p-4" data-testid="search-autoparts-section">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <h2 className="text-sm font-extrabold tracking-wide text-[hsl(152,45%,28%)] uppercase">
+                  {t("autoparts.searchSectionTitle", { defaultValue: "Auto Parts" })}
+                </h2>
+                <Link
+                  href={`/autoparts?q=${encodeURIComponent(debouncedQ.trim())}`}
+                  className="text-xs font-bold text-[hsl(152,45%,32%)]"
+                >
+                  {t("autoparts.searchOpenAutoparts", { defaultValue: "Open Auto Parts" })} →
+                </Link>
+              </div>
+              {autopartsLoading && autopartsHits.length === 0 ? (
+                <p className="text-xs text-muted-foreground">{t("search.searching")}</p>
+              ) : (
+                <ul className="space-y-2">
+                  {autopartsHits.map((hit) => {
+                    const img = hit.imageUrl || hit.imageUrls?.[0];
+                    return (
+                      <li key={hit.id} className="flex items-center gap-3 rounded-lg bg-white/80 px-2 py-2">
+                        <div className="h-12 w-12 flex-shrink-0 overflow-hidden rounded-md bg-muted">
+                          {img ? <img src={img} alt="" className="h-full w-full object-cover" /> : null}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-bold text-foreground">{hit.title}</p>
+                          <p className="text-xs font-semibold text-[hsl(152,45%,30%)]">
+                            {formatAutopartsPrice(hit.price, hit.currency)}
+                            {hit.brand ? ` · ${hit.brand}` : ""}
+                            {hit.oemNumber ? ` · OEM ${hit.oemNumber}` : ""}
+                          </p>
+                        </div>
+                        <Link
+                          href={`/autoparts/product/${hit.id}`}
+                          className="flex-shrink-0 rounded-full border border-[hsl(152,35%,40%)] px-3 py-1.5 text-[11px] font-bold text-[hsl(152,45%,28%)]"
+                        >
+                          {t("autoparts.searchViewProduct", { defaultValue: "View Product" })}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          ) : null}
 
           {isLoading ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2 sm:gap-3">

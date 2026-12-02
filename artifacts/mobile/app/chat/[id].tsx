@@ -43,6 +43,12 @@ import {
 import { consumeWholesaleChatReturn } from "@/lib/wholesaleNavContext";
 import { formatMoney } from "@/lib/wholesaleApi";
 import {
+  AUTOPARTS_CARD_MESSAGE_TYPE,
+  parseAutopartsCard,
+} from "@/lib/autopartsChatCard";
+import { consumeAutopartsChatReturn } from "@/lib/autopartsNavContext";
+import { formatAutopartsMoney } from "@/lib/autopartsApi";
+import {
   emitStopTyping,
   emitTyping,
   getChatSocket,
@@ -619,6 +625,11 @@ export default function ChatThreadScreen() {
           style={styles.back}
           onPress={() => {
             void (async () => {
+              const autopartsReturn = await consumeAutopartsChatReturn();
+              if (autopartsReturn) {
+                router.replace(autopartsReturn as any);
+                return;
+              }
               const wholesaleReturn = await consumeWholesaleChatReturn();
               if (wholesaleReturn) {
                 router.replace(wholesaleReturn as any);
@@ -753,6 +764,62 @@ export default function ChatThreadScreen() {
                     ? copy.delivered
                     : copy.sent
                 : "";
+
+            const autopartsCard =
+              !deleted &&
+              (msg.messageType === AUTOPARTS_CARD_MESSAGE_TYPE ||
+                msg.messageType === "autoparts_card")
+                ? parseAutopartsCard(msg.content)
+                : null;
+
+            if (autopartsCard) {
+              const cardImg = autopartsCard.image || media || null;
+              const priceLabel =
+                autopartsCard.price > 0
+                  ? formatAutopartsMoney(autopartsCard.price, autopartsCard.currency)
+                  : null;
+              const metaBits = [
+                autopartsCard.brand,
+                autopartsCard.oem ? `OEM ${autopartsCard.oem}` : null,
+                autopartsCard.condition,
+                autopartsCard.storeName,
+              ].filter(Boolean);
+              return (
+                <View
+                  style={[styles.bubbleWrap, mine ? styles.mine : styles.theirs]}
+                  testID="autoparts-product-card"
+                >
+                  <View style={styles.wholesaleCard}>
+                    {cardImg ? (
+                      <Image source={{ uri: cardImg }} style={styles.wholesaleCardImage} contentFit="cover" />
+                    ) : (
+                      <View style={[styles.wholesaleCardImage, styles.wholesaleCardImageEmpty]}>
+                        <Feather name="tool" size={28} color="#64748B" />
+                      </View>
+                    )}
+                    <Text style={styles.wholesaleCardEyebrow}>
+                      {t("autoparts_fromAutoParts") || "From Auto Parts"}
+                    </Text>
+                    <Text style={styles.wholesaleCardTitle} numberOfLines={2}>
+                      {autopartsCard.title}
+                    </Text>
+                    {priceLabel ? <Text style={styles.wholesaleCardPrice}>{priceLabel}</Text> : null}
+                    {metaBits.length ? (
+                      <Text style={styles.wholesaleCardMeta}>{metaBits.join(" · ")}</Text>
+                    ) : null}
+                    <Pressable
+                      style={styles.wholesaleCardCta}
+                      onPress={() => router.push(`/autoparts/product/${autopartsCard.listingId}` as any)}
+                    >
+                      <Text style={styles.wholesaleCardCtaText}>
+                        {t("autoparts_viewProduct") || "View Product"}
+                      </Text>
+                      <Feather name="chevron-right" size={14} color="#F97316" />
+                    </Pressable>
+                  </View>
+                </View>
+              );
+            }
 
             const wholesaleCard =
               !deleted &&

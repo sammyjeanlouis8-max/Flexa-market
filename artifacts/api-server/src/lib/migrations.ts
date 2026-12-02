@@ -5744,6 +5744,18 @@ CREATE INDEX IF NOT EXISTS autoparts_admin_audit_action_idx ON autoparts_admin_a
 CREATE INDEX IF NOT EXISTS autoparts_admin_audit_entity_idx ON autoparts_admin_audit_logs(entity_type, entity_id)`,
   });
 
+  // Auto Parts Market chat — nullable refs on conversations (never reuse marketplace listing_id).
+  migrations.push({
+    name: "conversations.autoparts_refs.v1",
+    sql: `ALTER TABLE conversations ADD COLUMN IF NOT EXISTS autoparts_listing_id INTEGER;
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS autoparts_store_id INTEGER;
+CREATE INDEX IF NOT EXISTS conversations_autoparts_listing_id_idx ON conversations(autoparts_listing_id);
+CREATE INDEX IF NOT EXISTS conversations_autoparts_store_id_idx ON conversations(autoparts_store_id);
+CREATE UNIQUE INDEX IF NOT EXISTS conversations_autoparts_buyer_seller_listing_uniq
+  ON conversations (buyer_id, seller_id, autoparts_listing_id)
+  WHERE conversation_type = 'autoparts' AND autoparts_listing_id IS NOT NULL`,
+  });
+
   for (const m of migrations) {
     try {
       await db.execute(sql.raw(m.sql));

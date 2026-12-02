@@ -876,6 +876,27 @@ export default function ChatThreadScreen() {
                         ? ` · ${t("wholesale_quoteQtyLabel").replace("{{qty}}", String(wholesaleCard.qty))}`
                         : ""}
                     </Text>
+                    {wholesaleCard.supplierName ||
+                    wholesaleCard.warehouseCity ||
+                    wholesaleCard.warehouseCountry ? (
+                      <Text style={styles.wholesaleCardMeta} numberOfLines={2}>
+                        {[
+                          wholesaleCard.supplierName,
+                          wholesaleCard.warehouseCity,
+                          wholesaleCard.warehouseCountry,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </Text>
+                    ) : null}
+                    {wholesaleCard.stockQuantity != null ? (
+                      <Text style={styles.wholesaleCardMeta}>
+                        {(t("wholesale_stockLabel") || "Stock {{qty}}").replace(
+                          "{{qty}}",
+                          String(wholesaleCard.stockQuantity),
+                        )}
+                      </Text>
+                    ) : null}
                     <Pressable
                       style={styles.wholesaleCardCta}
                       onPress={() => router.push(`/wholesale/products/${wholesaleCard.productId}`)}

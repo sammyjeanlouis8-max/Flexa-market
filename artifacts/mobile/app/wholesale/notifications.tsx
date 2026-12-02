@@ -8,26 +8,12 @@ export default function WholesaleNotificationsScreen() {
     <WholesaleSimplePage
       title={t("wholesale_notificationsTitle")}
       subtitle={t("wholesale_notificationsSubtitle")}
-      items={[
-        {
-          title: "New chat on Rice 50lb bags",
-          meta: "Hotel Karibe · 2h ago",
-          href: "/wholesale/inquiries",
-          badge: "New",
-        },
-        {
-          title: "Depot Delmas stock reminder",
-          meta: "Update stock for weekend · 1d",
-          href: "/wholesale/seller/warehouse",
-          badge: "New",
-        },
-        {
-          title: "Quote accepted · Cement",
-          meta: "Construct SA · 2d ago",
-          href: "/wholesale/deals",
-          badge: "Deal",
-        },
-      ]}
+      items={[]}
+      empty={t("wholesale_noAlerts") || "No wholesale alerts"}
+      emptyBody={
+        t("wholesale_noAlertsBody") ||
+        "Live notifications from chats and depot activity appear in your Flexa inbox when available."
+      }
     />
   );
 }

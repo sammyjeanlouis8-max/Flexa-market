@@ -2,7 +2,12 @@ import type { ReactNode } from "react";
 import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
 import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
-import { WholesaleListCard, WholesaleShell, WholesaleStat } from "@/components/wholesale/WholesaleShell";
+import {
+  WholesaleEmpty,
+  WholesaleListCard,
+  WholesaleShell,
+  WholesaleStat,
+} from "@/components/wholesale/WholesaleShell";
 
 export type SimpleItem = { title: string; meta: string; href?: string; badge?: string };
 
@@ -15,6 +20,9 @@ export function WholesaleSimplePage({
   items,
   actions,
   children,
+  emptyTitle,
+  emptyBody,
+  requireAuth = false,
 }: {
   title?: string;
   titleKey?: string;
@@ -24,15 +32,20 @@ export function WholesaleSimplePage({
   items?: SimpleItem[];
   actions?: ReactNode;
   children?: ReactNode;
+  emptyTitle?: string;
+  emptyBody?: string;
+  requireAuth?: boolean;
 }) {
   const { t } = useTranslation();
   const resolvedTitle = titleKey ? t(titleKey, { defaultValue: title || titleKey }) : title || "";
   const resolvedSubtitle = subtitleKey
     ? t(subtitleKey, { defaultValue: subtitle || "" })
     : subtitle;
+  const hasItems = (items?.length ?? 0) > 0;
+  const showEmpty = !hasItems && !children;
 
   return (
-    <WholesalePageGate>
+    <WholesalePageGate requireAuth={requireAuth}>
       <WholesaleShell title={resolvedTitle} subtitle={resolvedSubtitle} actions={actions}>
         {stats && stats.length > 0 && (
           <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -46,9 +59,9 @@ export function WholesaleSimplePage({
           </div>
         )}
         {children}
-        {items && items.length > 0 && (
+        {hasItems ? (
           <div className="space-y-2">
-            {items.map((item) => (
+            {items!.map((item) => (
               <WholesaleListCard
                 key={`${item.title}-${item.meta}`}
                 href={item.href ?? "/wholesale"}
@@ -58,7 +71,27 @@ export function WholesaleSimplePage({
               />
             ))}
           </div>
-        )}
+        ) : null}
+        {showEmpty ? (
+          <WholesaleEmpty
+            title={
+              emptyTitle ||
+              t("wholesale.emptyTitle", { defaultValue: "Nothing here yet" })
+            }
+            body={
+              emptyBody ||
+              t("wholesale.emptyChatOnlyBody", {
+                defaultValue:
+                  "Flexa Wholesale is chat-only. Negotiate depot pickup with suppliers — no Buy Now, cart, or fabricated deals.",
+              })
+            }
+            action={
+              <Link href="/wholesale" className="text-sm font-semibold underline">
+                {t("wholesale.backCatalog", { defaultValue: "Back to catalog" })}
+              </Link>
+            }
+          />
+        ) : null}
       </WholesaleShell>
     </WholesalePageGate>
   );

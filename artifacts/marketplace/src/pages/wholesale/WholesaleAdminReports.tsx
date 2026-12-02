@@ -5,15 +5,10 @@ export default function WholesaleAdminReports() {
     <WholesaleSimplePage
       titleKey="wholesale.adminReports"
       subtitleKey="wholesale.adminReportsSub"
-      stats={[
-        { label: "Chats", labelKey: "wholesale.chats", value: "410" },
-        { label: "Closed", labelKey: "wholesale.closed", value: "92" },
-      ]}
-      items={[
-        { title: "Haiti report", meta: "Download CSV", href: "/wholesale/admin", badge: "CSV" },
-        { title: "Depot report", meta: "Download CSV", href: "/wholesale/admin/warehouses", badge: "CSV" },
-
-      ]}
+      requireAuth={true}
+      items={[]}
+      emptyTitle="No admin reports yet"
+      emptyBody="Live moderation metrics appear when available. Fabricated chat totals are not shown."
     />
   );
 }

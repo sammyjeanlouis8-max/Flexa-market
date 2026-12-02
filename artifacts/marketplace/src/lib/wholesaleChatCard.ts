@@ -13,6 +13,10 @@ export type WholesaleProductCardPayload = {
   currency: string;
   minOrderQty: number;
   wholesaleUnitType: string;
+  supplierName?: string | null;
+  warehouseCity?: string | null;
+  warehouseCountry?: string | null;
+  stockQuantity?: number | null;
   qty?: number;
 };
 
@@ -28,6 +32,10 @@ export function buildWholesaleCardPayload(input: {
   currency?: string | null;
   minOrderQty: number;
   wholesaleUnitType?: string | null;
+  supplierName?: string | null;
+  warehouseCity?: string | null;
+  warehouseCountry?: string | null;
+  stockQuantity?: number | null;
   qty?: number;
 }): WholesaleProductCardPayload {
   return {
@@ -40,6 +48,12 @@ export function buildWholesaleCardPayload(input: {
     currency: String(input.currency || "USD").slice(0, 8),
     minOrderQty: Math.max(1, Math.floor(Number(input.minOrderQty) || 1)),
     wholesaleUnitType: String(input.wholesaleUnitType || "unit").slice(0, 40),
+    supplierName: input.supplierName ? String(input.supplierName).slice(0, 120) : null,
+    warehouseCity: input.warehouseCity ? String(input.warehouseCity).slice(0, 80) : null,
+    warehouseCountry: input.warehouseCountry ? String(input.warehouseCountry).slice(0, 80) : null,
+    ...(input.stockQuantity != null
+      ? { stockQuantity: Math.max(0, Math.floor(Number(input.stockQuantity) || 0)) }
+      : {}),
     ...(input.qty != null ? { qty: Math.max(1, Math.floor(Number(input.qty) || 1)) } : {}),
   };
 }
@@ -68,6 +82,9 @@ export function parseWholesaleCard(content: string | null | undefined): Wholesal
       currency: "USD",
       minOrderQty: 1,
       wholesaleUnitType: "unit",
+      supplierName: null,
+      warehouseCity: null,
+      warehouseCountry: null,
     };
   }
   try {
@@ -85,6 +102,12 @@ export function parseWholesaleCard(content: string | null | undefined): Wholesal
       currency: String(data.currency || "USD"),
       minOrderQty: Math.max(1, Math.floor(Number(data.minOrderQty) || 1)),
       wholesaleUnitType: String(data.wholesaleUnitType || "unit"),
+      supplierName: data.supplierName ? String(data.supplierName) : null,
+      warehouseCity: data.warehouseCity ? String(data.warehouseCity) : null,
+      warehouseCountry: data.warehouseCountry ? String(data.warehouseCountry) : null,
+      ...(data.stockQuantity != null
+        ? { stockQuantity: Math.max(0, Math.floor(Number(data.stockQuantity) || 0)) }
+        : {}),
       ...(data.qty != null ? { qty: Math.max(1, Math.floor(Number(data.qty) || 1)) } : {}),
     };
   } catch {

@@ -1121,6 +1121,21 @@ function MsgBubble({
                   })}`
                 : ""}
             </p>
+            {(wholesaleCard.supplierName || wholesaleCard.warehouseCity || wholesaleCard.warehouseCountry) && (
+              <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+                {[wholesaleCard.supplierName, wholesaleCard.warehouseCity, wholesaleCard.warehouseCountry]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            )}
+            {wholesaleCard.stockQuantity != null ? (
+              <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+                {t("wholesale.stockLabel", {
+                  qty: wholesaleCard.stockQuantity,
+                  defaultValue: `Stock ${wholesaleCard.stockQuantity}`,
+                })}
+              </p>
+            ) : null}
             <Link
               href={`/wholesale/products/${wholesaleCard.productId}`}
               style={{ textDecoration: "none" }}

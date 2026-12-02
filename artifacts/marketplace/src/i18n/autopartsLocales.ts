@@ -15,7 +15,7 @@ export const autopartsEn: AutopartsLocale = {
   registerHint: "Sell parts and accessories to Flexa drivers.",
   register: "Register",
   registerTitle: "Register your Autoparts store",
-  registerSubtitle: "Submit your store for Flexa review.",
+  registerSubtitle: "Add cover, logo, gallery, and location — then submit for Flexa review.",
   categoriesTitle: "Categories",
   storesDirectory: "Autoparts stores",
   storesSubtitle: "Directory of approved stores.",

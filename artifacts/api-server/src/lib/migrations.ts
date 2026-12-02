@@ -5527,6 +5527,225 @@ CREATE INDEX IF NOT EXISTS services_safety_audit_entity_idx ON services_safety_a
     `,
   });
 
+  // ── Digital Services module (second Services section; no shipping) ──────
+  migrations.push({
+    name: "digital_service_categories.create",
+    sql: `CREATE TABLE IF NOT EXISTS digital_service_categories (
+      id SERIAL PRIMARY KEY,
+      slug TEXT NOT NULL,
+      name_en TEXT NOT NULL,
+      name_fr TEXT,
+      name_ht TEXT,
+      name_es TEXT,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE UNIQUE INDEX IF NOT EXISTS digital_service_categories_slug_uniq ON digital_service_categories(slug);
+CREATE INDEX IF NOT EXISTS digital_service_categories_active_idx ON digital_service_categories(is_active);
+CREATE INDEX IF NOT EXISTS digital_service_categories_sort_idx ON digital_service_categories(sort_order)`,
+  });
+
+  migrations.push({
+    name: "digital_freelancer_profiles.create",
+    sql: `CREATE TABLE IF NOT EXISTS digital_freelancer_profiles (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      display_name TEXT NOT NULL,
+      headline TEXT NOT NULL DEFAULT '',
+      bio TEXT NOT NULL DEFAULT '',
+      skills JSONB NOT NULL DEFAULT '[]'::jsonb,
+      languages JSONB NOT NULL DEFAULT '[]'::jsonb,
+      portfolio JSONB NOT NULL DEFAULT '[]'::jsonb,
+      identity_status TEXT NOT NULL DEFAULT 'unverified',
+      country TEXT,
+      status TEXT NOT NULL DEFAULT 'draft',
+      avg_rating REAL NOT NULL DEFAULT 0,
+      rating_count INTEGER NOT NULL DEFAULT 0,
+      completed_orders INTEGER NOT NULL DEFAULT 0,
+      response_time_hours REAL,
+      admin_notes TEXT,
+      terms_accepted_at TIMESTAMPTZ,
+      published_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE UNIQUE INDEX IF NOT EXISTS digital_freelancer_profiles_user_uniq ON digital_freelancer_profiles(user_id);
+CREATE INDEX IF NOT EXISTS digital_freelancer_profiles_status_idx ON digital_freelancer_profiles(status);
+CREATE INDEX IF NOT EXISTS digital_freelancer_profiles_identity_idx ON digital_freelancer_profiles(identity_status);
+CREATE INDEX IF NOT EXISTS digital_freelancer_profiles_country_idx ON digital_freelancer_profiles(country)`,
+  });
+
+  migrations.push({
+    name: "digital_service_listings.create",
+    sql: `CREATE TABLE IF NOT EXISTS digital_service_listings (
+      id SERIAL PRIMARY KEY,
+      freelancer_id INTEGER NOT NULL REFERENCES digital_freelancer_profiles(id) ON DELETE CASCADE,
+      category_id INTEGER NOT NULL REFERENCES digital_service_categories(id),
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      tags TEXT[] NOT NULL DEFAULT '{}',
+      status TEXT NOT NULL DEFAULT 'draft',
+      is_single_price BOOLEAN NOT NULL DEFAULT FALSE,
+      currency TEXT NOT NULL DEFAULT 'USD',
+      cover_image_url TEXT,
+      gallery_urls TEXT[] NOT NULL DEFAULT '{}',
+      avg_rating REAL NOT NULL DEFAULT 0,
+      rating_count INTEGER NOT NULL DEFAULT 0,
+      order_count INTEGER NOT NULL DEFAULT 0,
+      rejection_reason TEXT,
+      published_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS digital_service_listings_freelancer_idx ON digital_service_listings(freelancer_id);
+CREATE INDEX IF NOT EXISTS digital_service_listings_category_idx ON digital_service_listings(category_id);
+CREATE INDEX IF NOT EXISTS digital_service_listings_status_idx ON digital_service_listings(status)`,
+  });
+
+  migrations.push({
+    name: "digital_service_packages.create",
+    sql: `CREATE TABLE IF NOT EXISTS digital_service_packages (
+      id SERIAL PRIMARY KEY,
+      listing_id INTEGER NOT NULL REFERENCES digital_service_listings(id) ON DELETE CASCADE,
+      tier TEXT NOT NULL,
+      price_minor INTEGER NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      deliverables JSONB NOT NULL DEFAULT '[]'::jsonb,
+      delivery_days INTEGER NOT NULL DEFAULT 3,
+      revisions INTEGER NOT NULL DEFAULT 1,
+      features JSONB NOT NULL DEFAULT '{}'::jsonb,
+      extras JSONB NOT NULL DEFAULT '[]'::jsonb,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS digital_service_packages_listing_idx ON digital_service_packages(listing_id);
+CREATE UNIQUE INDEX IF NOT EXISTS digital_service_packages_listing_tier_uniq ON digital_service_packages(listing_id, tier)`,
+  });
+
+  migrations.push({
+    name: "digital_orders.create",
+    sql: `CREATE TABLE IF NOT EXISTS digital_orders (
+      id SERIAL PRIMARY KEY,
+      listing_id INTEGER NOT NULL REFERENCES digital_service_listings(id),
+      package_id INTEGER NOT NULL REFERENCES digital_service_packages(id),
+      buyer_id INTEGER NOT NULL REFERENCES users(id),
+      seller_id INTEGER NOT NULL REFERENCES users(id),
+      status TEXT NOT NULL DEFAULT 'awaiting_payment',
+      requirements TEXT NOT NULL DEFAULT '',
+      requirements_attachments JSONB NOT NULL DEFAULT '[]'::jsonb,
+      delivery_files JSONB NOT NULL DEFAULT '[]'::jsonb,
+      delivery_note TEXT NOT NULL DEFAULT '',
+      deadline_at TIMESTAMPTZ,
+      price_minor INTEGER NOT NULL,
+      currency TEXT NOT NULL DEFAULT 'USD',
+      stripe_payment_intent_id TEXT,
+      idempotency_key TEXT,
+      revision_count INTEGER NOT NULL DEFAULT 0,
+      max_revisions INTEGER NOT NULL DEFAULT 1,
+      title_snapshot TEXT NOT NULL DEFAULT '',
+      package_tier_snapshot TEXT NOT NULL DEFAULT 'basic',
+      cancelled_at TIMESTAMPTZ,
+      cancellation_reason TEXT,
+      completed_at TIMESTAMPTZ,
+      delivered_at TIMESTAMPTZ,
+      disputed_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS digital_orders_listing_idx ON digital_orders(listing_id);
+CREATE INDEX IF NOT EXISTS digital_orders_buyer_idx ON digital_orders(buyer_id);
+CREATE INDEX IF NOT EXISTS digital_orders_seller_idx ON digital_orders(seller_id);
+CREATE INDEX IF NOT EXISTS digital_orders_status_idx ON digital_orders(status);
+CREATE UNIQUE INDEX IF NOT EXISTS digital_orders_idempotency_uniq ON digital_orders(idempotency_key)`,
+  });
+
+  migrations.push({
+    name: "digital_order_events.create",
+    sql: `CREATE TABLE IF NOT EXISTS digital_order_events (
+      id SERIAL PRIMARY KEY,
+      order_id INTEGER NOT NULL REFERENCES digital_orders(id) ON DELETE CASCADE,
+      actor_id INTEGER REFERENCES users(id),
+      from_status TEXT,
+      to_status TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS digital_order_events_order_idx ON digital_order_events(order_id)`,
+  });
+
+  migrations.push({
+    name: "digital_order_reviews.create",
+    sql: `CREATE TABLE IF NOT EXISTS digital_order_reviews (
+      id SERIAL PRIMARY KEY,
+      order_id INTEGER NOT NULL REFERENCES digital_orders(id),
+      listing_id INTEGER NOT NULL REFERENCES digital_service_listings(id),
+      freelancer_id INTEGER NOT NULL REFERENCES digital_freelancer_profiles(id),
+      reviewer_id INTEGER NOT NULL REFERENCES users(id),
+      rating INTEGER NOT NULL,
+      comment TEXT NOT NULL DEFAULT '',
+      seller_reply TEXT,
+      seller_replied_at TIMESTAMPTZ,
+      status TEXT NOT NULL DEFAULT 'published',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE UNIQUE INDEX IF NOT EXISTS digital_order_reviews_order_uniq ON digital_order_reviews(order_id);
+CREATE INDEX IF NOT EXISTS digital_order_reviews_listing_idx ON digital_order_reviews(listing_id);
+CREATE INDEX IF NOT EXISTS digital_order_reviews_freelancer_idx ON digital_order_reviews(freelancer_id);
+CREATE INDEX IF NOT EXISTS digital_order_reviews_reviewer_idx ON digital_order_reviews(reviewer_id)`,
+  });
+
+  migrations.push({
+    name: "digital_disputes.create",
+    sql: `CREATE TABLE IF NOT EXISTS digital_disputes (
+      id SERIAL PRIMARY KEY,
+      order_id INTEGER NOT NULL REFERENCES digital_orders(id),
+      opened_by_id INTEGER NOT NULL REFERENCES users(id),
+      reason TEXT NOT NULL,
+      details TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'open',
+      resolution TEXT,
+      resolved_by INTEGER REFERENCES users(id),
+      resolved_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS digital_disputes_order_idx ON digital_disputes(order_id);
+CREATE INDEX IF NOT EXISTS digital_disputes_status_idx ON digital_disputes(status);
+CREATE INDEX IF NOT EXISTS digital_disputes_opened_by_idx ON digital_disputes(opened_by_id)`,
+  });
+
+  migrations.push({
+    name: "digital_service_categories.seed.v1",
+    sql: `
+INSERT INTO digital_service_categories (slug, name_en, name_fr, name_ht, name_es, sort_order, is_active)
+VALUES
+  ('graphics-design', 'Graphics & Design', 'Graphisme & Design', 'Grafik & Design', 'Gráficos y Diseño', 1, TRUE),
+  ('programming-tech', 'Programming & Tech', 'Programmation & Tech', 'Pwogramasyon & Tech', 'Programación y Tecnología', 2, TRUE),
+  ('digital-marketing', 'Digital Marketing', 'Marketing digital', 'Maketing dijital', 'Marketing digital', 3, TRUE),
+  ('video-animation', 'Video & Animation', 'Vidéo & Animation', 'Videyo & Animasyon', 'Video y Animación', 4, TRUE),
+  ('music-audio', 'Music & Audio', 'Musique & Audio', 'Mizik & Odio', 'Música y Audio', 5, TRUE),
+  ('writing-translation', 'Writing & Translation', 'Rédaction & Traduction', 'Ekriti & Tradiksyon', 'Escritura y Traducción', 6, TRUE),
+  ('ai-services', 'AI Services', 'Services IA', 'Sèvis IA', 'Servicios de IA', 7, TRUE),
+  ('business-services', 'Business Services', 'Services aux entreprises', 'Sèvis biznis', 'Servicios empresariales', 8, TRUE),
+  ('virtual-assistance', 'Virtual Assistance', 'Assistance virtuelle', 'Asistans vityèl', 'Asistencia virtual', 9, TRUE),
+  ('website-development', 'Website Development', 'Développement web', 'Devlopman sitwèb', 'Desarrollo web', 10, TRUE),
+  ('mobile-app-development', 'Mobile App Development', 'Développement d''apps mobiles', 'Devlopman app mobil', 'Desarrollo de apps móviles', 11, TRUE),
+  ('social-media-management', 'Social Media Management', 'Gestion des réseaux sociaux', 'Jesyon rezo sosyal', 'Gestión de redes sociales', 12, TRUE)
+ON CONFLICT (slug) DO UPDATE SET
+  name_en = EXCLUDED.name_en,
+  name_fr = EXCLUDED.name_fr,
+  name_ht = EXCLUDED.name_ht,
+  name_es = EXCLUDED.name_es,
+  sort_order = EXCLUDED.sort_order,
+  is_active = TRUE,
+  updated_at = NOW();
+`,
+  });
+
   for (const m of migrations) {
     try {
       await db.execute(sql.raw(m.sql));

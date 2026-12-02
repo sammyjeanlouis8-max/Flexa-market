@@ -56,3 +56,4 @@ export * from "./services";
 export * from "./servicesSafety";
 export * from "./ai_scan_events";
 export * from "./search_events";
+export * from "./digitalServices";

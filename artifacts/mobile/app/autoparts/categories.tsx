@@ -132,7 +132,7 @@ export default function AutopartsCategoriesScreen() {
       return {
         slug,
         label: localizedName(cat, slug, lang),
-        photo: cat?.imageUrl || photoForAutopartsCategory(slug),
+        photo: photoForAutopartsCategory(slug),
       };
     });
   }, [categories, lang]);

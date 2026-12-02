@@ -89,12 +89,12 @@ export default function AutopartsHubScreen() {
   }, [categories]);
 
   const homeCats = useMemo(() => {
-    const fromApi = AUTOPARTS_HOME_CATEGORY_SLUGS.map((slug) => ({
+    // Always use curated unique imagery for the home grid (API taxonomy has no photos).
+    return AUTOPARTS_HOME_CATEGORY_SLUGS.map((slug) => ({
       slug,
       label: categoryLabel(catBySlug.get(slug), slug, lang),
-      photo: catBySlug.get(slug)?.imageUrl || photoForAutopartsCategory(slug),
+      photo: photoForAutopartsCategory(slug),
     }));
-    return fromApi;
   }, [catBySlug, lang]);
 
   const models = make ? modelsByMake[make] || [] : [];

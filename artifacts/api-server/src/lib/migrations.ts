@@ -5454,6 +5454,296 @@ CREATE INDEX IF NOT EXISTS services_safety_audit_action_idx ON services_safety_a
 CREATE INDEX IF NOT EXISTS services_safety_audit_entity_idx ON services_safety_audit_logs(entity_type, entity_id)`,
   });
 
+  /* ── Flexa Auto Parts + Smart Scan ─────────────────────────────────────── */
+  migrations.push({
+    name: "autoparts_categories.create",
+    sql: `CREATE TABLE IF NOT EXISTS autoparts_categories (
+      id SERIAL PRIMARY KEY,
+      slug TEXT NOT NULL,
+      name_en TEXT NOT NULL,
+      name_fr TEXT,
+      name_ht TEXT,
+      name_es TEXT,
+      image_url TEXT,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE UNIQUE INDEX IF NOT EXISTS autoparts_categories_slug_uniq ON autoparts_categories(slug);
+CREATE INDEX IF NOT EXISTS autoparts_categories_active_idx ON autoparts_categories(is_active)`,
+  });
+
+  migrations.push({
+    name: "autoparts_stores.create",
+    sql: `CREATE TABLE IF NOT EXISTS autoparts_stores (
+      id SERIAL PRIMARY KEY,
+      owner_id INTEGER NOT NULL REFERENCES users(id),
+      name TEXT NOT NULL,
+      slug TEXT,
+      description TEXT NOT NULL DEFAULT '',
+      business_type TEXT NOT NULL DEFAULT 'parts_shop',
+      legal_name TEXT,
+      tax_id TEXT,
+      phone TEXT,
+      email TEXT,
+      whatsapp TEXT,
+      country TEXT NOT NULL,
+      region TEXT,
+      city TEXT NOT NULL,
+      street_address TEXT NOT NULL DEFAULT '',
+      postal_code TEXT,
+      latitude REAL,
+      longitude REAL,
+      logo_url TEXT,
+      cover_url TEXT,
+      photos JSONB NOT NULL DEFAULT '[]'::jsonb,
+      docs_private_keys JSONB NOT NULL DEFAULT '[]'::jsonb,
+      hours JSONB NOT NULL DEFAULT '{}'::jsonb,
+      offers_delivery BOOLEAN NOT NULL DEFAULT FALSE,
+      offers_pickup BOOLEAN NOT NULL DEFAULT TRUE,
+      payment_methods JSONB NOT NULL DEFAULT '[]'::jsonb,
+      status TEXT NOT NULL DEFAULT 'draft',
+      verified BOOLEAN NOT NULL DEFAULT FALSE,
+      verified_at TIMESTAMPTZ,
+      admin_notes TEXT,
+      rejection_reason TEXT,
+      terms_accepted_at TIMESTAMPTZ,
+      avg_rating REAL NOT NULL DEFAULT 0,
+      rating_count INTEGER NOT NULL DEFAULT 0,
+      profile_views INTEGER NOT NULL DEFAULT 0,
+      published_at TIMESTAMPTZ,
+      suspended_at TIMESTAMPTZ,
+      suspension_reason TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS autoparts_stores_owner_idx ON autoparts_stores(owner_id);
+CREATE INDEX IF NOT EXISTS autoparts_stores_country_idx ON autoparts_stores(country);
+CREATE INDEX IF NOT EXISTS autoparts_stores_status_idx ON autoparts_stores(status);
+CREATE INDEX IF NOT EXISTS autoparts_stores_city_idx ON autoparts_stores(city);
+CREATE INDEX IF NOT EXISTS autoparts_stores_slug_idx ON autoparts_stores(slug)`,
+  });
+
+  migrations.push({
+    name: "autoparts_store_documents.create",
+    sql: `CREATE TABLE IF NOT EXISTS autoparts_store_documents (
+      id SERIAL PRIMARY KEY,
+      store_id INTEGER NOT NULL REFERENCES autoparts_stores(id) ON DELETE CASCADE,
+      doc_type TEXT NOT NULL,
+      private_key TEXT NOT NULL,
+      file_name TEXT,
+      mime_type TEXT,
+      uploaded_by INTEGER REFERENCES users(id),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS autoparts_store_docs_store_idx ON autoparts_store_documents(store_id);
+CREATE INDEX IF NOT EXISTS autoparts_store_docs_type_idx ON autoparts_store_documents(doc_type)`,
+  });
+
+  migrations.push({
+    name: "autoparts_catalog_products.create",
+    sql: `CREATE TABLE IF NOT EXISTS autoparts_catalog_products (
+      id SERIAL PRIMARY KEY,
+      canonical_name TEXT NOT NULL,
+      brand TEXT,
+      description TEXT NOT NULL DEFAULT '',
+      category_id INTEGER REFERENCES autoparts_categories(id) ON DELETE SET NULL,
+      specs JSONB NOT NULL DEFAULT '{}'::jsonb,
+      image_url TEXT,
+      verification_status TEXT NOT NULL DEFAULT 'unverified',
+      provenance TEXT NOT NULL DEFAULT 'merchant',
+      created_by INTEGER REFERENCES users(id),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS autoparts_catalog_products_category_idx ON autoparts_catalog_products(category_id);
+CREATE INDEX IF NOT EXISTS autoparts_catalog_products_brand_idx ON autoparts_catalog_products(brand);
+CREATE INDEX IF NOT EXISTS autoparts_catalog_products_verification_idx ON autoparts_catalog_products(verification_status);
+CREATE INDEX IF NOT EXISTS autoparts_catalog_products_name_idx ON autoparts_catalog_products(canonical_name)`,
+  });
+
+  migrations.push({
+    name: "autoparts_catalog_identifiers.create",
+    sql: `CREATE TABLE IF NOT EXISTS autoparts_catalog_identifiers (
+      id SERIAL PRIMARY KEY,
+      catalog_product_id INTEGER NOT NULL REFERENCES autoparts_catalog_products(id) ON DELETE CASCADE,
+      id_type TEXT NOT NULL,
+      value TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS autoparts_catalog_ids_product_idx ON autoparts_catalog_identifiers(catalog_product_id);
+CREATE UNIQUE INDEX IF NOT EXISTS autoparts_catalog_ids_type_value_uniq ON autoparts_catalog_identifiers(id_type, value)`,
+  });
+
+  migrations.push({
+    name: "autoparts_listings.create",
+    sql: `CREATE TABLE IF NOT EXISTS autoparts_listings (
+      id SERIAL PRIMARY KEY,
+      store_id INTEGER NOT NULL REFERENCES autoparts_stores(id) ON DELETE CASCADE,
+      catalog_product_id INTEGER REFERENCES autoparts_catalog_products(id) ON DELETE SET NULL,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      brand TEXT,
+      oem TEXT,
+      category_id INTEGER REFERENCES autoparts_categories(id) ON DELETE SET NULL,
+      price_minor INTEGER NOT NULL DEFAULT 0,
+      currency TEXT NOT NULL DEFAULT 'USD',
+      quantity INTEGER NOT NULL DEFAULT 0,
+      condition TEXT NOT NULL DEFAULT 'new',
+      warranty TEXT,
+      photos JSONB NOT NULL DEFAULT '[]'::jsonb,
+      status TEXT NOT NULL DEFAULT 'draft',
+      offers_delivery BOOLEAN NOT NULL DEFAULT FALSE,
+      offers_pickup BOOLEAN NOT NULL DEFAULT TRUE,
+      country TEXT,
+      city TEXT,
+      published_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS autoparts_listings_store_idx ON autoparts_listings(store_id);
+CREATE INDEX IF NOT EXISTS autoparts_listings_catalog_idx ON autoparts_listings(catalog_product_id);
+CREATE INDEX IF NOT EXISTS autoparts_listings_status_idx ON autoparts_listings(status);
+CREATE INDEX IF NOT EXISTS autoparts_listings_country_idx ON autoparts_listings(country);
+CREATE INDEX IF NOT EXISTS autoparts_listings_oem_idx ON autoparts_listings(oem)`,
+  });
+
+  migrations.push({
+    name: "autoparts_fitment.create",
+    sql: `CREATE TABLE IF NOT EXISTS autoparts_fitment (
+      id SERIAL PRIMARY KEY,
+      catalog_product_id INTEGER NOT NULL REFERENCES autoparts_catalog_products(id) ON DELETE CASCADE,
+      make TEXT NOT NULL,
+      model TEXT NOT NULL,
+      year_from INTEGER,
+      year_to INTEGER,
+      engine TEXT,
+      trim TEXT,
+      transmission TEXT,
+      drivetrain TEXT,
+      status TEXT NOT NULL DEFAULT 'unknown',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS autoparts_fitment_product_idx ON autoparts_fitment(catalog_product_id);
+CREATE INDEX IF NOT EXISTS autoparts_fitment_make_model_idx ON autoparts_fitment(make, model);
+CREATE INDEX IF NOT EXISTS autoparts_fitment_status_idx ON autoparts_fitment(status)`,
+  });
+
+  migrations.push({
+    name: "autoparts_garage_vehicles.create",
+    sql: `CREATE TABLE IF NOT EXISTS autoparts_garage_vehicles (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      make TEXT NOT NULL,
+      model TEXT NOT NULL,
+      year INTEGER,
+      engine TEXT,
+      trim TEXT,
+      transmission TEXT,
+      drivetrain TEXT,
+      nickname TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS autoparts_garage_user_idx ON autoparts_garage_vehicles(user_id);
+CREATE INDEX IF NOT EXISTS autoparts_garage_make_model_idx ON autoparts_garage_vehicles(make, model)`,
+  });
+
+  migrations.push({
+    name: "autoparts_part_requests.create",
+    sql: `CREATE TABLE IF NOT EXISTS autoparts_part_requests (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      garage_vehicle_id INTEGER REFERENCES autoparts_garage_vehicles(id) ON DELETE SET NULL,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      oem TEXT,
+      brand TEXT,
+      category_id INTEGER REFERENCES autoparts_categories(id) ON DELETE SET NULL,
+      make TEXT,
+      model TEXT,
+      year INTEGER,
+      country TEXT,
+      city TEXT,
+      photos JSONB NOT NULL DEFAULT '[]'::jsonb,
+      status TEXT NOT NULL DEFAULT 'open',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS autoparts_part_requests_user_idx ON autoparts_part_requests(user_id);
+CREATE INDEX IF NOT EXISTS autoparts_part_requests_status_idx ON autoparts_part_requests(status);
+CREATE INDEX IF NOT EXISTS autoparts_part_requests_country_idx ON autoparts_part_requests(country)`,
+  });
+
+  migrations.push({
+    name: "autoparts_part_offers.create",
+    sql: `CREATE TABLE IF NOT EXISTS autoparts_part_offers (
+      id SERIAL PRIMARY KEY,
+      request_id INTEGER NOT NULL REFERENCES autoparts_part_requests(id) ON DELETE CASCADE,
+      store_id INTEGER NOT NULL REFERENCES autoparts_stores(id) ON DELETE CASCADE,
+      merchant_id INTEGER NOT NULL REFERENCES users(id),
+      listing_id INTEGER REFERENCES autoparts_listings(id) ON DELETE SET NULL,
+      message TEXT NOT NULL DEFAULT '',
+      price_minor INTEGER,
+      currency TEXT NOT NULL DEFAULT 'USD',
+      status TEXT NOT NULL DEFAULT 'pending',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS autoparts_part_offers_request_idx ON autoparts_part_offers(request_id);
+CREATE INDEX IF NOT EXISTS autoparts_part_offers_store_idx ON autoparts_part_offers(store_id);
+CREATE INDEX IF NOT EXISTS autoparts_part_offers_status_idx ON autoparts_part_offers(status)`,
+  });
+
+  migrations.push({
+    name: "smart_scan_events.create",
+    sql: `CREATE TABLE IF NOT EXISTS smart_scan_events (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      mode TEXT NOT NULL,
+      raw_payload TEXT,
+      result JSONB NOT NULL DEFAULT '{}'::jsonb,
+      match_type TEXT,
+      country TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS smart_scan_events_user_idx ON smart_scan_events(user_id);
+CREATE INDEX IF NOT EXISTS smart_scan_events_mode_idx ON smart_scan_events(mode);
+CREATE INDEX IF NOT EXISTS smart_scan_events_created_idx ON smart_scan_events(created_at)`,
+  });
+
+  migrations.push({
+    name: "smart_scan_external_cache.create",
+    sql: `CREATE TABLE IF NOT EXISTS smart_scan_external_cache (
+      id SERIAL PRIMARY KEY,
+      provider TEXT NOT NULL,
+      query_key TEXT NOT NULL,
+      payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+      expires_at TIMESTAMPTZ NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE UNIQUE INDEX IF NOT EXISTS smart_scan_ext_cache_provider_key_uniq ON smart_scan_external_cache(provider, query_key);
+CREATE INDEX IF NOT EXISTS smart_scan_ext_cache_expires_idx ON smart_scan_external_cache(expires_at)`,
+  });
+
+  migrations.push({
+    name: "autoparts_admin_audit_logs.create",
+    sql: `CREATE TABLE IF NOT EXISTS autoparts_admin_audit_logs (
+      id SERIAL PRIMARY KEY,
+      actor_id INTEGER REFERENCES users(id),
+      action TEXT NOT NULL,
+      entity_type TEXT,
+      entity_id INTEGER,
+      meta JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS autoparts_admin_audit_actor_idx ON autoparts_admin_audit_logs(actor_id);
+CREATE INDEX IF NOT EXISTS autoparts_admin_audit_action_idx ON autoparts_admin_audit_logs(action);
+CREATE INDEX IF NOT EXISTS autoparts_admin_audit_entity_idx ON autoparts_admin_audit_logs(entity_type, entity_id)`,
+  });
+
   for (const m of migrations) {
     try {
       await db.execute(sql.raw(m.sql));

@@ -90,6 +90,8 @@ import restaurantsRouter from "./restaurants";
 import beautyRouter from "./beauty";
 import servicesRouter from "./services";
 import servicesSafetyRouter from "./servicesSafety";
+import autopartsRouter from "./autoparts";
+import smartScanRouter from "./smartScan";
 import { extractToken, verifyToken } from "../lib/auth";
 import { loadAuthUser } from "../middlewares/auth";
 
@@ -100,6 +102,8 @@ router.use(restaurantsRouter);
 router.use(beautyRouter);
 router.use(servicesRouter);
 router.use(servicesSafetyRouter);
+router.use(autopartsRouter);
+router.use(smartScanRouter);
 
 // ─── Rate Limiters ────────────────────────────────────────────────────────────
 

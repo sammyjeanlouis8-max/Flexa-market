@@ -72,7 +72,7 @@ export default function DigitalServiceDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  hero: { width: "100%", height: 200, borderRadius: 16, backgroundColor: T.soft, marginBottom: 12 },
+  hero: { width: "100%", height: 200, borderRadius: 16, backgroundColor: T.blushSoft, marginBottom: 12 },
   title: { fontSize: 22, fontWeight: "900", color: T.ink },
   meta: { marginTop: 6, color: T.muted, fontWeight: "600" },
   banner: {
@@ -86,7 +86,7 @@ const styles = StyleSheet.create({
   },
   bannerText: { flex: 1, color: "#92400E", fontSize: 12, fontWeight: "600" },
   body: { marginTop: 14, color: T.ink, lineHeight: 20 },
-  thumb: { width: 96, height: 96, borderRadius: 12, marginRight: 8, backgroundColor: T.soft },
+  thumb: { width: 96, height: 96, borderRadius: 12, marginRight: 8, backgroundColor: T.blushSoft },
   back: { marginTop: 20, alignSelf: "flex-start" },
   backText: { color: T.accent, fontWeight: "800" },
   err: { color: "#B91C1C", fontWeight: "700" },

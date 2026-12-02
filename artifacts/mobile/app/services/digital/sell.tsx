@@ -193,7 +193,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 12, fontWeight: "800", color: T.muted, marginTop: 8, marginBottom: 4 },
   input: {
     borderWidth: 1,
-    borderColor: T.border,
+    borderColor: T.line,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,

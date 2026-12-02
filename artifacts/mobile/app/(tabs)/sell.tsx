@@ -31,7 +31,7 @@ import {
   type Category,
   type CreateListingInput,
 } from "@/lib/sellerApi";
-import { fetchListing, getApiBase } from "@/lib/api";
+import { fetchListing, getApiBase, type Listing } from "@/lib/api";
 
 const SELL_DRAFT_KEY = "flexa_market_sell_draft_v1";
 
@@ -105,12 +105,18 @@ export default function SellTab() {
         if (listing.condition) {
           setCondition(listing.condition as CreateListingInput["condition"]);
         }
-        if (listing.categoryId) setCategoryId(Number(listing.categoryId));
-        if ((listing as any).subcategoryId) setSubcategoryId(Number((listing as any).subcategoryId));
+        const raw = listing as Listing & {
+          categoryId?: number | null;
+          subcategoryId?: number | null;
+          city?: string | null;
+          stockQuantity?: number | null;
+        };
+        if (raw.categoryId) setCategoryId(Number(raw.categoryId));
+        if (raw.subcategoryId) setSubcategoryId(Number(raw.subcategoryId));
         setLocation(listing.location || "");
-        setCity((listing as any).city || "");
-        if ((listing as any).stockQuantity != null) {
-          setStock(String((listing as any).stockQuantity));
+        setCity(raw.city || "");
+        if (raw.stockQuantity != null) {
+          setStock(String(raw.stockQuantity));
         }
         const urls = (listing.images || []).map(String).filter(Boolean);
         setImages(

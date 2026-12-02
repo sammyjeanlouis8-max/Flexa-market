@@ -7,7 +7,8 @@ import { getAdminScopeCountries, hasGlobalCountryAdminScope } from "../lib/admin
 import {
   VALID_PLANS, VALID_PAY_METHODS, PLAN_META, HAITI_DEPARTMENTS, VALID_RADIUS_KM,
   getAllowedMethods, validateAudience, validateBudget, estimateReach,
-  dailyBudgetFromTotal, LARGE_BOOST_BUDGET_USD,
+  dailyBudgetFromTotal, LARGE_BOOST_BUDGET_USD, boostActivationWindow,
+  IMPRESSIONS_PER_USD,
   type Plan, type PayMethod,
 } from "../lib/boostTargeting";
 import { getStripeClient } from "../lib/stripeClient";
@@ -337,11 +338,13 @@ router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, r
     }
 
     const paymentRef = `WBOOST-${boost.id}-${Date.now()}`;
+    const window = boostActivationWindow(planMeta.days);
     await db.update(boostsTable).set({
       paymentStatus: "paid",
       paymentRef,
       campaignStatus: "active",
-      startsAt: new Date(),
+      startsAt: window.startsAt,
+      expiresAt: window.expiresAt,
     }).where(eq(boostsTable.id, boost.id));
     const activatedAudience = listingAudienceFieldsForActivation({
       audienceType: audience.audienceType,
@@ -354,8 +357,8 @@ router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, r
     });
     await db.update(listingsTable).set({
       isBoosted: true,
-      boostStartAt: new Date(),
-      boostExpiresAt: expiresAt,
+      boostStartAt: window.startsAt,
+      boostExpiresAt: window.expiresAt,
       ...activatedAudience,
       boostAudienceInterests: audience.interests ?? null,
       boostAudienceAgeMin: audience.ageMin ?? null,
@@ -386,7 +389,7 @@ router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, r
       paymentRef,
       promoUsed: result.promoUsed,
       realUsed: result.realUsed,
-      expiresAt: expiresAt.toISOString(),
+      expiresAt: window.expiresAt.toISOString(),
     });
     return;
   }
@@ -680,6 +683,27 @@ router.get("/boost/random-video", optionalAuth, async (req, res): Promise<void> 
             OR btrim(${listingsTable.boostAudienceState}) = ''
           )`]
         : []),
+      // Daily + lifetime budget pacing (same 200 impressions/$ model as PROMAX).
+      sql`NOT EXISTS (
+        SELECT 1 FROM boosts b
+        WHERE b.listing_id = ${listingsTable.id}
+          AND b.payment_status = 'paid'
+          AND b.expires_at > now()
+          AND COALESCE(b.campaign_status, 'active') <> 'paused'
+          AND (
+            (b.budget IS NOT NULL AND b.budget > 0
+              AND COALESCE(b.impressions, 0) >= floor(b.budget * ${IMPRESSIONS_PER_USD}))
+            OR (
+              ${listingsTable.boostDailyBudget} IS NOT NULL
+              AND EXISTS (
+                SELECT 1 FROM boost_daily_impressions d
+                WHERE d.boost_id = b.id
+                  AND d.date = to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD')
+                  AND d.impression_count >= floor(${listingsTable.boostDailyBudget} * ${IMPRESSIONS_PER_USD})
+              )
+            )
+          )
+      )`,
     ];
   };
 
@@ -852,7 +876,7 @@ router.post("/boost/video-only", requireAuth, requireNotRestricted, requireCardN
     return;
   }
 
-  const VALID_CTA = ["link", "whatsapp", "none"] as const;
+  const VALID_CTA = ["link", "whatsapp", "message", "none"] as const;
   type CtaType = typeof VALID_CTA[number];
   const rawCta = req.body.ctaType as string | undefined;
   const ctaType: CtaType = VALID_CTA.includes(rawCta as CtaType) ? (rawCta as CtaType) : "none";
@@ -867,10 +891,9 @@ router.post("/boost/video-only", requireAuth, requireNotRestricted, requireCardN
   // Super-admins may target ALL countries globally.
   const isAllCountries = !!(req.user?.isSuperAdmin) && rawCountry === "ALL";
   const country = rawCountry;
-  const state = (!isAllCountries && country === "Haiti") ? (req.user!.state ?? "Ouest") : null;
-  const city  = (!isAllCountries && typeof req.body.audienceCity === "string" && req.body.audienceCity.trim())
-    ? req.body.audienceCity.trim()
-    : (!isAllCountries ? (req.user!.location ?? null) : null);
+  // Advantage+ (video-only default) is country-wide — never pin seller home dept/city.
+  const state = null;
+  const city = null;
   const gender = ["all", "male", "female"].includes(req.body.audienceGender) ? req.body.audienceGender : "all";
   const ageMin = Number.isFinite(Number(req.body.audienceAgeMin)) ? Math.max(13, Math.min(79, Number(req.body.audienceAgeMin))) : 18;
   const ageMax = Number.isFinite(Number(req.body.audienceAgeMax)) ? Math.max(ageMin + 1, Math.min(80, Number(req.body.audienceAgeMax))) : 65;
@@ -880,7 +903,8 @@ router.post("/boost/video-only", requireAuth, requireNotRestricted, requireCardN
   const budgetCheck = validateBudget(rawBudget ?? planMeta.basePrice, plan);
   const budget = budgetCheck.ok ? budgetCheck.budget : planMeta.basePrice;
   const dailyBudget = dailyBudgetFromTotal(budget, plan);
-  const expiresAt = new Date(Date.now() + planMeta.days * 24 * 60 * 60 * 1000);
+  // Provisional expiry until payment; rewritten atomically on activation.
+  const provisionalExpiresAt = new Date(Date.now() + planMeta.days * 24 * 60 * 60 * 1000);
   const reach = estimateReach(budget, plan, {
     country, state, city, audienceType: "advantage_plus", ageMin, ageMax, gender, objective: "auto",
   });
@@ -910,7 +934,8 @@ router.post("/boost/video-only", requireAuth, requireNotRestricted, requireCardN
   }).returning();
   await enqueueBoostVideo(req.userId!, listing.id, videoUrl);
 
-  // Create boost record
+  // Create boost record as pending, then claim processing before debit
+  // (prevents concurrent retries from double-charging).
   const [boost] = await db.insert(boostsTable).values({
     listingId: listing.id,
     userId: req.userId!,
@@ -925,7 +950,7 @@ router.post("/boost/video-only", requireAuth, requireNotRestricted, requireCardN
     audienceCountry: country,
     audienceState: state,
     audienceCity: city,
-    audienceCities: city ? [city] : null,
+    audienceCities: null,
     audienceNeighborhood: null,
     audienceRadiusKm: null,
     audienceAgeMin: ageMin,
@@ -934,13 +959,23 @@ router.post("/boost/video-only", requireAuth, requireNotRestricted, requireCardN
     objective: "auto",
     paymentMethod: "wallet",
     paymentStatus: "pending",
-    expiresAt,
+    expiresAt: provisionalExpiresAt,
   }).returning();
 
-  // Attempt wallet deduction (promo-first, then real balance)
+  const [claimed] = await db
+    .update(boostsTable)
+    .set({ paymentStatus: "processing" })
+    .where(and(eq(boostsTable.id, boost.id), eq(boostsTable.paymentStatus, "pending")))
+    .returning({ id: boostsTable.id });
+  if (!claimed) {
+    res.status(429).json({ error: "Boost deja an tren tretman" });
+    return;
+  }
+
   const result = await deductWalletHybrid(req.userId!, budget, `Video-only boost #${listing.id}`, "boost_debit", req.userId!);
 
   if (!result.ok) {
+    await db.update(boostsTable).set({ paymentStatus: "pending" }).where(eq(boostsTable.id, boost.id)).catch(() => {});
     const total = result.promoBalance + result.realBalance;
     res.status(402).json({
       error: "Balans pa ase (promo + reyèl)",
@@ -955,22 +990,23 @@ router.post("/boost/video-only", requireAuth, requireNotRestricted, requireCardN
     return;
   }
 
-  // Activate boost
+  const window = boostActivationWindow(planMeta.days);
   const paymentRef = `WBOOST-${boost.id}-${Date.now()}`;
   await db.update(boostsTable).set({
     paymentStatus: "paid",
     paymentRef,
     campaignStatus: "active",
-    startsAt: new Date(),
+    startsAt: window.startsAt,
+    expiresAt: window.expiresAt,
   }).where(eq(boostsTable.id, boost.id));
   await db.update(listingsTable).set({
     isBoosted: true,
-    boostStartAt: new Date(),
-    boostExpiresAt: expiresAt,
+    boostStartAt: window.startsAt,
+    boostExpiresAt: window.expiresAt,
     boostAudienceCountry: country,
-    boostAudienceState: state,
-    boostAudienceCities: city ? [city] : null,
-    boostAudienceCity: city,
+    boostAudienceState: null,
+    boostAudienceCities: null,
+    boostAudienceCity: null,
     boostAudienceAgeMin: ageMin,
     boostAudienceAgeMax: ageMax,
     boostAudienceGender: gender,
@@ -989,7 +1025,7 @@ router.post("/boost/video-only", requireAuth, requireNotRestricted, requireCardN
     activated: true,
     plan,
     price: budget,
-    expiresAt: expiresAt.toISOString(),
+    expiresAt: window.expiresAt.toISOString(),
     promoUsed: result.promoUsed,
     realUsed: result.realUsed,
   });
@@ -1106,6 +1142,7 @@ router.get("/boost/my-active", requireAuth, async (req, res): Promise<void> => {
       title: listingsTable.title,
       price: listingsTable.price,
       images: listingsTable.images,
+      status: listingsTable.status,
       boostVideoUrl: listingsTable.boostVideoUrl,
       boostStartAt: listingsTable.boostStartAt,
       boostExpiresAt: listingsTable.boostExpiresAt,
@@ -1173,6 +1210,8 @@ router.get("/boost/my-active", requireAuth, async (req, res): Promise<void> => {
       estimatedSpentUsd,
       remainingBudgetUsd,
       isExpired: !r.boostExpiresAt || r.boostExpiresAt <= now,
+      isVideoOnly: r.status === "hidden",
+      status: r.status,
     };
   });
   res.json({ boosts });

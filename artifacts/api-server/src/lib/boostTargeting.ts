@@ -289,6 +289,20 @@ export function dailyBudgetFromTotal(totalBudget: number, plan: Plan): number {
   return roundUsdCents(totalBudget / days);
 }
 
+/**
+ * Campaign clock starts at successful payment / activation — not at initiate.
+ * Late MonCash/Stripe payment must still receive the full purchased duration.
+ */
+export function boostActivationWindow(
+  durationDays: number | null | undefined,
+  from: Date = new Date(),
+): { startsAt: Date; expiresAt: Date } {
+  const days = Math.max(1, Number(durationDays) || 1);
+  const startsAt = from;
+  const expiresAt = new Date(from.getTime() + days * 24 * 60 * 60 * 1000);
+  return { startsAt, expiresAt };
+}
+
 export function validateBudget(
   raw: unknown,
   _plan: Plan,

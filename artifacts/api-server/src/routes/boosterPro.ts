@@ -16,6 +16,7 @@ import {
   validateBudget,
   estimateReach,
   dailyBudgetFromTotal,
+  boostActivationWindow,
   PLAN_META,
   type Plan,
 } from "../lib/boostTargeting";
@@ -441,22 +442,10 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
     return;
   }
 
-  // Launch — wallet deduct
+  // Launch — insert pending campaign, claim, then debit (no charge without a row).
   const paymentRef = `booster-pro-${userId}-${Date.now()}`;
   try {
-    const result = await deductWalletHybrid(userId, budget, `Booster Pro: ${adTitle}`, "boost_debit", userId);
-    if (!result.ok) {
-      res.status(402).json({
-        error: "Insufficient wallet balance",
-        code: "INSUFFICIENT_WALLET",
-        listingId,
-        amountNeeded: budget,
-        promoBalance: result.promoBalance,
-        realBalance: result.realBalance,
-      });
-      return;
-    }
-
+    const window = boostActivationWindow(days);
     const [boost] = await db
       .insert(boostsTable)
       .values({
@@ -481,24 +470,60 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
         dailyBudget,
         durationDays: days,
         paymentMethod: "wallet",
-        paymentStatus: "paid",
-        paymentRef,
-        campaignStatus: "active",
+        paymentStatus: "pending",
+        paymentRef: null,
+        campaignStatus: "pending",
         adFormat,
         adTitle,
         adDescription: adDescription || null,
-        startsAt,
-        expiresAt,
+        startsAt: window.startsAt,
+        expiresAt: window.expiresAt,
       })
       .returning();
+
+    const [claimed] = await db
+      .update(boostsTable)
+      .set({ paymentStatus: "processing" })
+      .where(and(eq(boostsTable.id, boost.id), eq(boostsTable.paymentStatus, "pending")))
+      .returning({ id: boostsTable.id });
+    if (!claimed) {
+      res.status(429).json({ error: "Boost already being processed" });
+      return;
+    }
+
+    const result = await deductWalletHybrid(userId, budget, `Booster Pro: ${adTitle}`, "boost_debit", userId);
+    if (!result.ok) {
+      await db.update(boostsTable).set({ paymentStatus: "pending" }).where(eq(boostsTable.id, boost.id)).catch(() => {});
+      res.status(402).json({
+        error: "Insufficient wallet balance",
+        code: "INSUFFICIENT_WALLET",
+        listingId,
+        amountNeeded: budget,
+        promoBalance: result.promoBalance,
+        realBalance: result.realBalance,
+      });
+      return;
+    }
+
+    const paidWindow = boostActivationWindow(days);
+    await db
+      .update(boostsTable)
+      .set({
+        paymentStatus: "paid",
+        paymentRef,
+        campaignStatus: "active",
+        startsAt: paidWindow.startsAt,
+        expiresAt: paidWindow.expiresAt,
+      })
+      .where(eq(boostsTable.id, boost.id));
 
     await db
       .update(listingsTable)
       .set({
         ...(listingIdIn ? {} : { title: adTitle, description: adDescription || adTitle }),
         isBoosted: true,
-        boostStartAt: startsAt,
-        boostExpiresAt: expiresAt,
+        boostStartAt: paidWindow.startsAt,
+        boostExpiresAt: paidWindow.expiresAt,
         boostVideoUrl: videoUrl,
         boostImageUrl: imageUrl,
         boostAdFormat: adFormat,
@@ -527,7 +552,7 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
       boostId: boost.id,
       listingId,
       status: "active",
-      expiresAt: expiresAt.toISOString(),
+      expiresAt: paidWindow.expiresAt.toISOString(),
       estimatedReach: reach,
       promoUsed: result.promoUsed,
       realUsed: result.realUsed,

@@ -1,3 +1,6 @@
+process.env.DATABASE_URL ??= "postgres://localhost:5432/flexa_test";
+process.env.SESSION_SECRET ??= "admin-boost-video-test-secret";
+
 import { createServer, type Server } from "node:http";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -23,18 +26,20 @@ vi.mock("@workspace/db", async (importOriginal) => {
   };
 });
 
-vi.mock("../middlewares/auth", () => {
+vi.mock("../middlewares/auth", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../middlewares/auth")>();
   const asAdmin = (req: Request, _res: Response, next: NextFunction) => {
     req.userId = 42;
-    req.user = { id: 42, role: "super_admin", country: "Haiti" } as any;
+    req.user = { id: 42, role: "super_admin", country: "Haiti", isSuperAdmin: true } as any;
     next();
   };
   return {
+    ...actual,
     requireAdmin: asAdmin,
     requireSuperAdmin: asAdmin,
     requireRole: () => asAdmin,
-    getRole: () => "super_admin",
-    getOnlineUserCount: () => 0,
+    requireFinanceAdmin: asAdmin,
+    getRole: () => "superadmin",
   };
 });
 

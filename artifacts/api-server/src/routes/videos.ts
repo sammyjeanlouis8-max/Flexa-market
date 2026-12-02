@@ -9,6 +9,7 @@ import {
   hasGlobalCountryAdminScope,
   SCOPE_OPTIONS,
 } from "../lib/adminScope";
+import { isMediaPubliclyAllowed } from "../lib/mediaReviewService";
 
 const router = Router();
 
@@ -272,10 +273,20 @@ function buildVideoListingEligibility(alias: string, scope: VideoViewerScope): R
         )`
       : sql`false`
     : sql`true`;
-  // Multi-department: boost_audience_state may be comma-separated ("Ouest,Nord").
-  const regularStateCondition = !scope.isAdmin && !scope.isSuperAdmin && scope.state
+  // Regional geo applies only to Custom campaigns. Advantage+ is country-wide.
+  // Fail closed: custom regional pins with unknown viewer location are excluded.
+  const isCustomerViewer = !scope.isAdmin && !scope.isSuperAdmin;
+  const customOnly = sql`coalesce(${l("boost_audience_type")}, 'advantage_plus') = 'custom'`;
+  const hasRegionalPin = sql`(
+    (${l("boost_audience_state")} IS NOT NULL AND btrim(${l("boost_audience_state")}) <> '')
+    OR ${l("boost_audience_city")} IS NOT NULL
+    OR COALESCE(cardinality(${l("boost_audience_cities")}), 0) > 0
+  )`;
+  const regularStateCondition = isCustomerViewer && scope.state
     ? sql`(
-        ${l("boost_audience_state")} IS NULL
+        NOT (${customOnly})
+        OR ${l("boost_audience_state")} IS NULL
+        OR btrim(${l("boost_audience_state")}) = ''
         OR lower(btrim(${l("boost_audience_state")})) = ${scope.state.toLowerCase()}
         OR EXISTS (
           SELECT 1
@@ -283,18 +294,30 @@ function buildVideoListingEligibility(alias: string, scope: VideoViewerScope): R
           WHERE lower(btrim(s.val)) = ${scope.state.toLowerCase()}
         )
       )`
-    : sql`true`;
-  const regularCityCondition = !scope.isAdmin && !scope.isSuperAdmin && scope.city
+    : isCustomerViewer && !scope.state
+      ? sql`(NOT (${customOnly}) OR NOT (${hasRegionalPin}) OR (
+          ${l("boost_audience_state")} IS NULL OR btrim(${l("boost_audience_state")}) = ''
+        ))`
+      : sql`true`;
+  const regularCityCondition = isCustomerViewer && scope.city
     ? sql`(
-        (lower(${l("boost_audience_city")}) = ${scope.city.toLowerCase()})
-        OR EXISTS (
-          SELECT 1 FROM unnest(${l("boost_audience_cities")}) AS target_city
-          WHERE lower(target_city) = ${scope.city.toLowerCase()}
+        NOT (${customOnly})
+        OR (
+          (lower(${l("boost_audience_city")}) = ${scope.city.toLowerCase()})
+          OR EXISTS (
+            SELECT 1 FROM unnest(${l("boost_audience_cities")}) AS target_city
+            WHERE lower(target_city) = ${scope.city.toLowerCase()}
+          )
+          OR (${l("boost_audience_city")} IS NULL
+            AND COALESCE(cardinality(${l("boost_audience_cities")}), 0) = 0)
         )
-        OR (${l("boost_audience_city")} IS NULL
-          AND COALESCE(cardinality(${l("boost_audience_cities")}), 0) = 0)
       )`
-    : sql`true`;
+    : isCustomerViewer && !scope.city
+      ? sql`(NOT (${customOnly}) OR NOT (${hasRegionalPin}) OR (
+          ${l("boost_audience_city")} IS NULL
+          AND COALESCE(cardinality(${l("boost_audience_cities")}), 0) = 0
+        ))`
+      : sql`true`;
 
   // Hidden "ghost" promo listings come from two creators:
   //   1. Legacy /boost/video-only → description = 'Video promotion boost'
@@ -381,11 +404,16 @@ function buildActivePaidBoostEligibility(
  *   2. Cloudinary URL    → inject H.264/AAC transcoding transform.
  *   3. Anything else     → return as-is.
  */
-function resolveVideoUrl(raw: string): string | null {
+async function resolveVideoUrl(raw: string): Promise<string | null> {
   // Unresolvable objectPath session IDs (e.g. /objects/uploads/<uploadId>) — the
   // Wasabi key is NOT embedded in these paths; the mapping was never persisted, so
   // we return null rather than a 404 URL that produces a black video player.
   if (raw.startsWith("/objects/") || raw.startsWith("/api/storage/objects/")) {
+    return null;
+  }
+  // Same media-review gate as interstitial delivery — unreviewed boost video
+  // must not play in Discover / Home promo surfaces.
+  if (!(await isMediaPubliclyAllowed(raw))) {
     return null;
   }
   // Wasabi proxy URL — always use the dedicated same-origin, Range-capable stream.
@@ -705,10 +733,10 @@ router.get("/videos/feed", optionalAuth, async (req, res): Promise<void> => {
       saveCounts.forEach(c => saveCountByListing.set(c.listingId, c.count));
     }
 
-    const videos = items.flatMap(r => {
-      const videoUrl = r.boostVideoUrl ? resolveVideoUrl(r.boostVideoUrl) : null;
-      if (!videoUrl) return [];
-      return [{
+    const videos = (await Promise.all(items.map(async (r) => {
+      const videoUrl = r.boostVideoUrl ? await resolveVideoUrl(r.boostVideoUrl) : null;
+      if (!videoUrl) return null;
+      return {
         id:               r.id,
         videoUrl,
         thumbnailUrl:     (() => {
@@ -745,8 +773,8 @@ router.get("/videos/feed", optionalAuth, async (req, res): Promise<void> => {
         boostStartAt:     r.boostStartAt?.toISOString() ?? null,
         boostEndAt:       r.boostExpiresAt?.toISOString() ?? null,
         createdAt:        r.createdAt,
-      }];
-    });
+      };
+    }))).filter((v): v is NonNullable<typeof v> => v != null);
 
     res.set("Cache-Control", "no-store");
     res.json({

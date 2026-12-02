@@ -22,10 +22,13 @@ Critical delivery, pricing, payment-state, geo fail-open, analytics forgery, and
 | ID | Area | Defect | Fix |
 |----|------|--------|-----|
 | VB-P0-1 | Pricing / delivery | `estimateReach` used `budget × 667 × days` while pacing/analytics used `200 impressions / $` | Single authoritative `IMPRESSIONS_PER_USD = 200` in `boostTargeting.ts`; estimate = budget × 200 (geo dampening only) |
-| VB-P0-2 | Targeting | Custom regional campaigns became country-wide when viewer city/state missing (`audienceCityMatchesViewer` returned true) | Fail-closed helpers + SQL on `/boost/random-video` |
+| VB-P0-2 | Targeting | Custom regional campaigns became country-wide when viewer city/state missing (`audienceCityMatchesViewer` returned true) | Fail-closed helpers + SQL on `/boost/random-video` and Discover feed |
 | VB-P0-3 | Frequency | 3/24h + 30-min gap relied on client `localStorage` only | Server ledger `boost_auto_exposures` + delivery selection filter |
 | VB-P0-4 | Analytics | `/booster/events` and optional-auth `/boost-analytics/events` accepted forged impressions without delivery proof | Delivery tokens + paid/active/expiry checks + rate limit + watchMs clamp |
 | VB-P0-5 | Lifecycle | Wallet/Stripe activation set `paymentStatus=paid` but left `campaignStatus` inconsistent | Set `campaignStatus=active` + `startsAt` on wallet, video-only, and Stripe activation |
+| VB-P0-6 | Discover media | Feed returned boost video URLs without media-review gate | `isMediaPubliclyAllowed` in `videos.ts` resolveVideoUrl |
+| VB-P0-7 | Wallet races | video-only / Booster Pro debited before atomic claim | pending → processing claim before debit |
+| VB-P0-8 | Campaign clock | `expiresAt` stamped at initiate; late pay shortened delivery | `boostActivationWindow()` resets clock on payment |
 
 ### P1 — corrected or partially corrected
 

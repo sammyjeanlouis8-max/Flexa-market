@@ -152,6 +152,33 @@ export async function fetchWholesaleSellerStats(): Promise<WholesaleSellerStats>
   return data as WholesaleSellerStats;
 }
 
+export async function fetchWholesaleFavorites(params?: {
+  country?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<WholesaleProduct[]> {
+  const qs = new URLSearchParams();
+  if (params?.country) qs.set("country", params.country);
+  if (params?.limit != null) qs.set("limit", String(params.limit));
+  if (params?.offset != null) qs.set("offset", String(params.offset));
+  const res = await fetch(`/api/wholesale/favorites?${qs.toString()}`, { headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Failed to load favorites");
+  return (data.favorites ?? []).map((f: { product: WholesaleProduct }) => f.product);
+}
+
+export async function fetchWholesaleAdminOverview(): Promise<{
+  products: { active: number; draft: number; total: number };
+  warehouses: { pending: number; verified: number; total: number };
+  sellers: number;
+  publicLaunch: boolean;
+}> {
+  const res = await fetch("/api/wholesale/admin/overview", { headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Failed to load admin overview");
+  return data;
+}
+
 export async function createWholesaleProduct(body: Record<string, unknown>): Promise<WholesaleProduct> {
   const res = await fetch("/api/wholesale/products", {
     method: "POST",

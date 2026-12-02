@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useRoute } from "wouter";
+import { Link, useLocation, useRoute } from "wouter";
 import { useTranslation } from "react-i18next";
 import { MessageCircle, Warehouse } from "lucide-react";
 import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
@@ -13,18 +13,25 @@ import {
   fetchWarehouses,
   fetchWholesaleProducts,
   formatMoney,
+  startWholesaleChat,
   type WholesaleProduct,
   type WholesaleWarehouse,
 } from "@/lib/wholesaleApi";
+import { captureWholesalePageForChat } from "@/lib/wholesaleNavContext";
+import { useAuth } from "@/contexts/auth";
 
 export default function WholesaleStore() {
   const { t } = useTranslation();
+  const { user } = useAuth();
+  const [, setLocation] = useLocation();
   const [, params] = useRoute("/wholesale/stores/:id");
   const id = Number(params?.id);
   const [depot, setDepot] = useState<WholesaleWarehouse | null>(null);
   const [products, setProducts] = useState<WholesaleProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [chatBusy, setChatBusy] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!Number.isFinite(id) || id <= 0) {
@@ -56,6 +63,41 @@ export default function WholesaleStore() {
     };
   }, [id, t]);
 
+  async function onChat() {
+    if (!depot || !products.length) {
+      setChatError(
+        t("wholesale.depotChatNeedProduct", {
+          defaultValue: "Open a product from this depot to start chat.",
+        }),
+      );
+      return;
+    }
+    if (!user) {
+      setLocation("/login");
+      return;
+    }
+    if (user.id === depot.sellerId) {
+      setChatError(t("wholesale.cannotChatSelf", { defaultValue: "You cannot chat with yourself." }));
+      return;
+    }
+    const product = products[0];
+    setChatBusy(true);
+    setChatError(null);
+    try {
+      captureWholesalePageForChat({ path: `/wholesale/stores/${id}` });
+      const conv = await startWholesaleChat({
+        sellerId: depot.sellerId,
+        productId: product.id,
+        productTitle: product.title,
+      });
+      setLocation(`/messages/${conv.id}`);
+    } catch (err: any) {
+      setChatError(err?.message || t("wholesale.chatFailed", { defaultValue: "Could not start chat" }));
+    } finally {
+      setChatBusy(false);
+    }
+  }
+
   return (
     <WholesalePageGate>
       <WholesaleShell
@@ -67,16 +109,23 @@ export default function WholesaleStore() {
         }
         actions={
           depot ? (
-            <Link
-              href={`/messages?userId=${depot.sellerId}`}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-[12px] font-bold text-[hsl(152,65%,18%)]"
+            <button
+              type="button"
+              onClick={() => void onChat()}
+              disabled={chatBusy || products.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-[12px] font-bold text-[hsl(152,65%,18%)] disabled:opacity-60"
             >
               <MessageCircle className="h-3.5 w-3.5" />
-              Chat
-            </Link>
+              {chatBusy ? "…" : "Chat"}
+            </button>
           ) : undefined
         }
       >
+        {chatError ? (
+          <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            {chatError}
+          </p>
+        ) : null}
         {error && !loading && (
           <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             {error}

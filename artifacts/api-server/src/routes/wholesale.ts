@@ -812,8 +812,13 @@ router.patch("/wholesale/products/:id", requireWholesaleAuthAccess, async (req, 
         return;
       }
       const [wh] = await db.select().from(wholesaleWarehousesTable).where(eq(wholesaleWarehousesTable.id, whId)).limit(1);
-      if (!wh || wh.sellerId !== existing.sellerId || wh.verificationStatus !== "verified") {
-        res.status(400).json({ error: "Warehouse must be verified in the selling country before publishing" });
+      if (
+        !wh ||
+        wh.sellerId !== existing.sellerId ||
+        wh.verificationStatus !== "verified" ||
+        !wh.isActive
+      ) {
+        res.status(400).json({ error: "Warehouse must be verified and active before publishing" });
         return;
       }
       patch.warehouseId = wh.id;
@@ -839,6 +844,13 @@ router.patch("/wholesale/products/:id", requireWholesaleAuthAccess, async (req, 
     const [wh] = await db.select().from(wholesaleWarehousesTable).where(eq(wholesaleWarehousesTable.id, whId)).limit(1);
     if (!wh || wh.sellerId !== existing.sellerId) {
       res.status(400).json({ error: "Invalid warehouse" });
+      return;
+    }
+    const nextStatus = patch.status ?? existing.status;
+    if (nextStatus === "active" && (wh.verificationStatus !== "verified" || !wh.isActive)) {
+      res.status(400).json({
+        error: "Active products require a verified, active warehouse",
+      });
       return;
     }
     patch.warehouseId = wh.id;
@@ -1340,9 +1352,13 @@ router.post("/wholesale/conversations", requireWholesaleAuthAccess, async (req, 
     res.status(400).json({ error: "Seller does not own this product" });
     return;
   }
+  if (loaded.product.status !== "active" && !isWholesaleSuperAdmin(req.user)) {
+    res.status(400).json({ error: "Product is not active" });
+    return;
+  }
   const buyerCountry = normalizeWholesaleCountry(req.user?.country ?? null);
   if (
-    !req.user?.isSuperAdmin &&
+    !isWholesaleSuperAdmin(req.user) &&
     (!buyerCountry ||
       !isWarehouseBuyerVisible({
         warehouse: loaded.warehouse,
@@ -1415,7 +1431,8 @@ router.post("/wholesale/conversations", requireWholesaleAuthAccess, async (req, 
     createdConversation = true;
   }
 
-  // Deduplicate: same product card already in this conversation (or legacy opener).
+  // Deduplicate via exact clientMessageId or legacy [wholesale:ID] marker only.
+  // Avoid substring ILIKE on "productId":N (matches 1 inside 12).
   const [existingCard] = await db
     .select({ id: messagesTable.id })
     .from(messagesTable)
@@ -1426,10 +1443,6 @@ router.post("/wholesale/conversations", requireWholesaleAuthAccess, async (req, 
         sql`(
           ${messagesTable.clientMessageId} = ${clientMessageId}
           OR ${messagesTable.content} ILIKE ${`%${legacyMarker}%`}
-          OR (
-            ${messagesTable.messageType} = ${WHOLESALE_CARD_MESSAGE_TYPE}
-            AND ${messagesTable.content} ILIKE ${`%"productId":${productId}%`}
-          )
         )`,
       ),
     )

@@ -51,12 +51,22 @@
 - `wholesaleApi` helpers (web inquiries + seller stats)
 - Audit + smoke tests under `artifacts/api-server/src/tests/`
 
+## Follow-up corrections (post-#335)
+Addressed findings from messaging/security audits that remained after the first deploy:
+- Card dedupe no longer substring-matches `productId` (false positives across 1 vs 12).
+- Conversation create rejects non-`active` products (SA exception).
+- Web depot Chat uses `startWholesaleChat` + nav capture (not `/messages?userId=`).
+- Web Search / Favorites / Admin hub wired to live APIs.
+- Product PATCH cannot keep an active listing on an unverified/inactive warehouse.
+- Push notifications for wholesale chats include **From Flexa Wholesale**.
+
 ## Remaining blockers
 - Live Stripe/payment N/A for Wholesale (by design).
 - DB integration tests need reachable Postgres (`DATABASE_URL`).
 - Screenshots / Android APK / EAS device runs not fabricated — require credentials & devices.
 - Some seller-center modules (team, media library, disputes, map) are empty shells pending real APIs — intentionally empty rather than fake.
-- Explore audits may still surface additional BOLA / country edge cases; treat follow-ups as additive.
+- Unique DB constraint for wholesale buyer↔seller threads still recommended (race window remains).
+- Web “New product” create form still needs full parity with native warehouse picker (separate task).
 
 ## Do not merge/deploy without explicit authorization
-This audit branch must not be merged to `main` until Sammy authorizes deploy.
+Follow-up PRs must not be merged to `main` until Sammy authorizes deploy.

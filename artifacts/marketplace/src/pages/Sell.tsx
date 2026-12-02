@@ -664,6 +664,7 @@ export default function Sell() {
     }
     const payload = {
       ...values,
+      description: values.description ?? "",
       currency,
       images: imageUrls,
       subcategoryId: values.subcategoryId ?? undefined,

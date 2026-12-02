@@ -2,7 +2,7 @@
 
 **Branch:** `fix/flexa-global-production-finalization`  
 **BASE_SHA:** `aed2a6e5aff036775c484cac55afdda2b645ad0d`  
-**CODE_SHA (patch target):** `87b54b0f34dbdad93aed4959fa80168936b0e59b`  
+**CODE_SHA (patch target):** `3674ebb7898d68654675a503e04d30508dc69929`  
 **FINAL_SHA:** `65897753484f811101cfa427b54f0b09bbd01b0b`  
 **Date:** 2026-12-01 (America/New_York)  
 **Infrastructure:** DigitalOcean App Platform + PostgreSQL `flexa-market-db` + Wasabi + Stripe + server Gemini/Anthropic — **no Neon/Firebase/Supabase**
@@ -13,7 +13,7 @@
 
 ## 1. Executive verdict
 
-This branch implements concrete production corrections (not audit-only): Autoparts Home/Garage tabs, NHTSA vehicle catalog pickers, unique local images for all 20 Autoparts categories, removal of silent Haiti country defaults for marketplace browsing, messaging smoke-test alignment, and repair of the previously failing API assertion suites.
+This branch implements concrete production corrections (not audit-only): Autoparts Home/Garage tabs, NHTSA vehicle catalog pickers, unique local images for all 20 Autoparts categories, removal of silent Haiti country defaults for marketplace browsing, messaging smoke-test alignment, Services PIN non-persistence, and repair of the previously failing API assertion suites.
 
 **Not production-ready.** Device E2E, store-signed APK/AAB/iOS, live Stripe/webhook E2E, and Postgres-backed integration tests remain **BLOCKED** in this environment. Do not report 100% completion.
 

@@ -21,3 +21,5 @@
 
 ## Conclusion
 This report documents **code inventory + targeted parity implementations**. It does **not** certify full native feature parity.
+
+**Final commit:** `959bb2bb3215030cc20ea1d748bfeedb1b3ec73c`

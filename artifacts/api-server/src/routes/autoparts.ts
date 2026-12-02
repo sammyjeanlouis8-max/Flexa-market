@@ -914,17 +914,35 @@ router.get("/autoparts/products/search", requireAutopartsAccess, async (req, res
   const oem = normalizeIdentifier(String(req.query.oem ?? ""));
   const barcode = normalizeIdentifier(String(req.query.barcode ?? ""));
   const brand = String(req.query.brand ?? "").trim().slice(0, 80);
+  const categorySlug = String(
+    req.query.category ?? req.query.c ?? req.query.categorySlug ?? "",
+  )
+    .trim()
+    .slice(0, 80)
+    .toLowerCase();
+  const categoryIdRaw = Number(req.query.categoryId ?? NaN);
   const vehicleMake = String(req.query.vehicleMake ?? req.query.make ?? "").trim().slice(0, 80);
   const vehicleModel = String(req.query.vehicleModel ?? req.query.model ?? "").trim().slice(0, 80);
   const vehicleYearRaw = Number(req.query.vehicleYear ?? req.query.year ?? NaN);
   const vehicleYear = Number.isFinite(vehicleYearRaw) ? Math.floor(vehicleYearRaw) : null;
   const storeId = Number(req.query.storeId ?? NaN);
-  const categoryIdRaw = Number(req.query.categoryId ?? req.query.category ?? NaN);
-  const categoryId = Number.isFinite(categoryIdRaw) && categoryIdRaw > 0
-    ? Math.floor(categoryIdRaw)
-    : null;
+  const categoryIdNumeric = Number(req.query.categoryId ?? NaN);
   const country = trustedAutopartsCountry(req);
   const limit = Math.min(40, Math.max(1, Number(req.query.limit) || 20));
+
+  await ensureAutopartsCategories();
+  let categoryId: number | null =
+    Number.isFinite(categoryIdNumeric) && categoryIdNumeric > 0
+      ? Math.floor(categoryIdNumeric)
+      : null;
+  if (categoryId == null && categorySlug) {
+    const [cat] = await db
+      .select({ id: autopartsCategoriesTable.id })
+      .from(autopartsCategoriesTable)
+      .where(sql`lower(${autopartsCategoriesTable.slug}) = ${categorySlug}`)
+      .limit(1);
+    categoryId = cat?.id ?? null;
+  }
 
   const catalogConds = [];
   if (q) {
@@ -1040,13 +1058,16 @@ router.get("/autoparts/products/search", requireAutopartsAccess, async (req, res
 
   const hasQuery =
     !!(
-      q
-      || oem
-      || barcode
-      || brand
-      || categoryId != null
-      || fitmentCatalogIds.length
-      || (Number.isFinite(storeId) && storeId > 0)
+      q ||
+      oem ||
+      barcode ||
+      brand ||
+      categoryId != null ||
+      fitmentCatalogIds.length ||
+      vehicleMake ||
+      vehicleModel ||
+      vehicleYear != null ||
+      (Number.isFinite(storeId) && storeId > 0)
     );
 
   const listings = hasQuery
@@ -1065,6 +1086,8 @@ router.get("/autoparts/products/search", requireAutopartsAccess, async (req, res
       ...shapeListing(r.listing),
       store: shapePublicStore(r.store),
     })),
+    categoryId,
+    categorySlug: categorySlug || null,
     // Empty results are expected until merchants register — never fabricate.
     empty: catalogHits.length === 0 && listings.length === 0,
   });

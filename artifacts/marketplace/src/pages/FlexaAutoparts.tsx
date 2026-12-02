@@ -1,81 +1,93 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
-import { Camera, MapPin, Search, Star, BadgeCheck } from "lucide-react";
+import {
+  BadgeCheck,
+  Barcode,
+  Camera,
+  Car,
+  MapPin,
+  QrCode,
+  Search,
+  Star,
+} from "lucide-react";
 import { useAuth } from "@/contexts/auth";
 import { AutopartsPageGate } from "@/components/autoparts/AutopartsPageGate";
 import { AutopartsEmpty, AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import {
   fetchAutopartsCategories,
+  fetchAutopartsGarage,
   fetchAutopartsStores,
   type AutopartsCategory,
+  type AutopartsGarageVehicle,
   type AutopartsStore,
 } from "@/lib/autopartsApi";
 import {
-  AUTOPARTS_HOME_CATEGORIES,
+  AUTOPARTS_HERO_BANNER,
   AUTOPARTS_PRIMARY_CATEGORIES,
+  AUTOPARTS_VEHICLE_PHOTO,
+  autopartsCategoryImagePath,
 } from "@/lib/autopartsCategoriesCatalog";
+
+function localizedCategoryName(cat: AutopartsCategory, lang: string): string {
+  const l = (lang || "en").slice(0, 2).toLowerCase();
+  if (l === "fr" && cat.nameFr) return cat.nameFr;
+  if (l === "ht" && cat.nameHt) return cat.nameHt;
+  if (l === "es" && cat.nameEs) return cat.nameEs;
+  return cat.nameEn || cat.nameFr || cat.slug;
+}
 
 function StoreCard({ store }: { store: AutopartsStore }) {
   const { t } = useTranslation();
   const locationLabel = [store.city, store.region || store.country].filter(Boolean).join(", ");
-  const thumbs = (store.productThumbs ?? []).slice(0, 4);
   const hasRating = store.ratingCount > 0 && store.avgRating > 0;
 
   return (
     <article
-      className="overflow-hidden rounded-2xl border border-[hsl(152,20%,88%)] bg-white shadow-sm"
+      className="min-w-[240px] max-w-[280px] shrink-0 overflow-hidden rounded-2xl border border-[rgba(11,57,41,0.12)] bg-white shadow-[0_4px_16px_rgba(15,23,42,0.06)]"
       data-testid={`autoparts-store-${store.id}`}
     >
-      <div className="flex gap-3 p-3">
-        <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[hsl(152,30%,94%)]">
-          {store.logoUrl ? (
-            <img src={store.logoUrl} alt="" className="h-full w-full object-cover" />
-          ) : (
-            <span className="text-lg font-black text-[hsl(152,45%,30%)]">
-              {store.name.slice(0, 1).toUpperCase()}
-            </span>
-          )}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-start gap-1.5">
-            <h3 className="truncate text-sm font-extrabold text-[hsl(152,20%,14%)]">{store.name}</h3>
-            {store.identityVerifiedBadge && (
-              <BadgeCheck className="h-4 w-4 shrink-0 text-[hsl(152,55%,35%)]" aria-label="Verified" />
-            )}
+      <div className="relative h-28 bg-[#E8F3EC]">
+        {store.coverUrl || store.logoUrl ? (
+          <img
+            src={(store.coverUrl || store.logoUrl) as string}
+            alt=""
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <div className="flex h-full items-center justify-center text-3xl font-black text-[#287A55]/70">
+            {store.name.slice(0, 1).toUpperCase()}
           </div>
-          {locationLabel && (
-            <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
-              <MapPin className="h-3 w-3 shrink-0" />
-              <span className="truncate">{locationLabel}</span>
-            </p>
-          )}
-          {hasRating ? (
-            <p className="mt-1 flex items-center gap-1 text-[12px] font-semibold text-[hsl(152,30%,28%)]">
-              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-              {store.avgRating.toFixed(1)}
-              <span className="font-normal text-muted-foreground">({store.ratingCount})</span>
-            </p>
-          ) : null}
-        </div>
+        )}
+        <span className="absolute left-2 top-2 rounded-md bg-[#287A55] px-2 py-0.5 text-[10px] font-bold text-white">
+          {store.name.slice(0, 18)}
+        </span>
       </div>
-      {thumbs.length > 0 && (
-        <div className="flex gap-1.5 overflow-x-auto px-3 pb-2">
-          {thumbs.map((thumb) => (
-            <div key={thumb.id} className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-muted">
-              {thumb.imageUrl ? (
-                <img src={thumb.imageUrl} alt="" className="h-full w-full object-cover" />
-              ) : null}
-            </div>
-          ))}
+      <div className="space-y-1.5 p-3">
+        <div className="flex items-center gap-1.5">
+          <h3 className="truncate text-sm font-extrabold text-[#0F172A]">{store.name}</h3>
+          {store.identityVerifiedBadge && (
+            <BadgeCheck className="h-4 w-4 shrink-0 text-[#287A55]" aria-label="Verified" />
+          )}
         </div>
-      )}
-      <div className="border-t border-[hsl(152,20%,92%)] px-3 py-2.5">
+        {hasRating ? (
+          <p className="flex items-center gap-1 text-[12px] font-semibold text-[#0F172A]">
+            <Star className="h-3.5 w-3.5 fill-[#FF7518] text-[#FF7518]" />
+            {store.avgRating.toFixed(1)}
+            <span className="font-normal text-muted-foreground">({store.ratingCount})</span>
+          </p>
+        ) : null}
+        {locationLabel && (
+          <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
+            <MapPin className="h-3 w-3 shrink-0 text-[#287A55]" />
+            <span className="truncate">{locationLabel}</span>
+          </p>
+        )}
         <Link
           href={`/autoparts/store/${store.id}`}
-          className="inline-flex text-xs font-bold text-[hsl(152,45%,35%)]"
+          className="mt-1 inline-flex text-xs font-bold text-[#287A55]"
         >
-          {t("autoparts.viewStore", { defaultValue: "Voir la boutique" })} →
+          {t("autoparts.viewStore", { defaultValue: "View Store" })} →
         </Link>
       </div>
     </article>
@@ -83,11 +95,15 @@ function StoreCard({ store }: { store: AutopartsStore }) {
 }
 
 function HubBody() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { user } = useAuth();
   const [q, setQ] = useState("");
   const [stores, setStores] = useState<AutopartsStore[]>([]);
   const [apiCategories, setApiCategories] = useState<AutopartsCategory[]>([]);
+  const [garage, setGarage] = useState<AutopartsGarageVehicle[]>([]);
+  const [make, setMake] = useState("");
+  const [model, setModel] = useState("");
+  const [year, setYear] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -96,15 +112,21 @@ function HubBody() {
     setLoading(true);
     Promise.all([
       fetchAutopartsStores({
-        country: user?.country || "Haiti",
+        country: user?.country || undefined,
         limit: 12,
       }).catch(() => ({ stores: [] as AutopartsStore[] })),
       fetchAutopartsCategories().catch(() => [] as AutopartsCategory[]),
+      fetchAutopartsGarage().catch(() => [] as AutopartsGarageVehicle[]),
     ])
-      .then(([storeRes, cats]) => {
+      .then(([storeRes, cats, vehicles]) => {
         if (cancelled) return;
-        setStores(storeRes.stores.filter((s) => s.status === "approved" || !s.status || s.status === "active"));
+        setStores(
+          storeRes.stores.filter(
+            (s) => s.status === "approved" || !s.status || s.status === "active",
+          ),
+        );
         setApiCategories(cats);
+        setGarage(vehicles);
         setError(null);
       })
       .catch((err: Error) => {
@@ -123,46 +145,97 @@ function HubBody() {
     };
   }, [user?.country]);
 
+  const makes = useMemo(
+    () => [...new Set(garage.map((v) => v.make).filter(Boolean))].sort(),
+    [garage],
+  );
+  const models = useMemo(
+    () =>
+      [...new Set(garage.filter((v) => !make || v.make === make).map((v) => v.model).filter(Boolean))].sort(),
+    [garage, make],
+  );
+  const years = useMemo(
+    () =>
+      [
+        ...new Set(
+          garage
+            .filter((v) => (!make || v.make === make) && (!model || v.model === model))
+            .map((v) => String(v.year))
+            .filter(Boolean),
+        ),
+      ].sort((a, b) => Number(b) - Number(a)),
+    [garage, make, model],
+  );
+
   const searchHref = q.trim()
     ? `/autoparts/categories?q=${encodeURIComponent(q.trim())}`
     : "/autoparts/categories";
 
+  const vehicleHref = (() => {
+    const params = new URLSearchParams();
+    if (make) params.set("make", make);
+    if (model) params.set("model", model);
+    if (year) params.set("year", year);
+    const qs = params.toString();
+    return qs ? `/autoparts/compatibility?${qs}` : "/autoparts/garage";
+  })();
+
   const categoryTiles =
     apiCategories.length > 0
-      ? apiCategories.slice(0, 8).map((c) => ({
+      ? apiCategories.map((c) => ({
           slug: c.slug,
-          label: c.nameFr || c.nameEn,
+          label: localizedCategoryName(c, i18n.language),
           href: `/autoparts/categories?c=${encodeURIComponent(c.slug)}`,
-          photo: c.imageUrl || AUTOPARTS_HOME_CATEGORIES[0]?.photo,
+          photo: c.imageUrl || autopartsCategoryImagePath(c.slug),
         }))
-      : AUTOPARTS_HOME_CATEGORIES.map((c) => ({
+      : AUTOPARTS_PRIMARY_CATEGORIES.map((c) => ({
           slug: c.slug,
           label: t(c.labelKey, { defaultValue: c.fallback }),
           href: c.href,
           photo: c.photo,
         }));
 
+  const popularTiles = categoryTiles.slice(0, 10);
+  const categoryCount = categoryTiles.length || AUTOPARTS_PRIMARY_CATEGORIES.length;
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {/* Hero */}
       <section
-        className="relative overflow-hidden rounded-2xl bg-[#0A3D28] px-5 py-7 text-white shadow-[0_12px_32px_rgba(10,61,40,0.28)]"
+        className="relative overflow-hidden rounded-2xl shadow-[0_10px_28px_rgba(11,57,41,0.22)]"
         data-testid="autoparts-hero"
       >
-        <span className="pointer-events-none absolute -right-8 -top-10 h-44 w-44 rounded-full bg-[#F97316] opacity-25" />
-        <span className="pointer-events-none absolute -bottom-12 left-1/3 h-36 w-36 rounded-full bg-white/10" />
-        <p className="text-[11px] font-bold uppercase tracking-wide text-white/75">
-          {t("nav.flexaAutoparts", { defaultValue: "Autoparts" })}
-        </p>
-        <h2 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">
-          {t("autoparts.heroTitle", { defaultValue: "Pièces auto près de chez vous" })}
-        </h2>
-        <p className="mt-2 max-w-md text-sm text-white/85">
-          {t("autoparts.heroSubtitle", {
-            defaultValue: "Boutiques vérifiées, Smart Scan, et demandes de pièces — en un seul endroit.",
-          })}
-        </p>
+        <div className="relative min-h-[168px] sm:min-h-[200px]">
+          <img
+            src={AUTOPARTS_HERO_BANNER}
+            alt=""
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#0B3929]/92 via-[#0B3929]/70 to-[#0B3929]/35" />
+          <div className="relative z-10 flex h-full flex-col justify-center px-5 py-7 sm:px-7">
+            <h2 className="max-w-md text-2xl font-black tracking-tight text-white sm:text-3xl">
+              {t("autoparts.heroTitle", { defaultValue: "Find the Right Part" })}{" "}
+              <span className="text-[#A7F3D0]">
+                {t("autoparts.heroTitleAccent", { defaultValue: "for Your Vehicle" })}
+              </span>
+            </h2>
+            <p className="mt-2 max-w-sm text-sm text-white/85">
+              {t("autoparts.heroSubtitle", {
+                defaultValue: "Quality auto parts for your vehicle.",
+              })}
+            </p>
+            <Link
+              href="/autoparts/categories"
+              className="mt-4 inline-flex w-fit items-center rounded-full bg-[#FF7518] px-4 py-2.5 text-sm font-extrabold text-white shadow-md"
+              data-testid="autoparts-explore-parts"
+            >
+              {t("autoparts.exploreParts", { defaultValue: "Explore Parts" })} →
+            </Link>
+          </div>
+        </div>
       </section>
 
+      {/* Search */}
       <form
         className="flex gap-2"
         onSubmit={(e) => {
@@ -170,80 +243,188 @@ function HubBody() {
           window.location.assign(searchHref);
         }}
       >
-        <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-[hsl(152,20%,88%)] bg-white px-3 py-2.5 shadow-sm">
-          <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+        <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-[rgba(11,57,41,0.14)] bg-white px-3 py-2.5 shadow-sm">
+          <Search className="h-4 w-4 shrink-0 text-[#64748B]" />
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder={t("autoparts.searchPlaceholder", {
-              defaultValue: "Rechercher une pièce, OEM, marque…",
+              defaultValue: "Search parts, OEM, brand…",
             })}
             className="min-w-0 flex-1 bg-transparent text-sm outline-none"
             data-testid="autoparts-search-input"
           />
-          <Link
-            href="/smart-scan"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[hsl(152,40%,94%)] text-[hsl(152,45%,30%)]"
-            aria-label={t("autoparts.smartScan", { defaultValue: "Smart Scan" })}
-            data-testid="autoparts-search-camera"
-          >
-            <Camera className="h-4 w-4" />
-          </Link>
         </label>
         <Link
           href={searchHref}
-          className="inline-flex items-center rounded-xl bg-[hsl(152,45%,32%)] px-4 py-2.5 text-sm font-bold text-white"
+          className="inline-flex items-center rounded-xl bg-[#287A55] px-4 py-2.5 text-sm font-bold text-white"
         >
           {t("buttons.search", { defaultValue: "Search" })}
         </Link>
       </form>
 
-      <Link
-        href="/autoparts/register"
-        className="flex items-center justify-between gap-3 rounded-2xl border border-[hsl(152,30%,82%)] bg-gradient-to-r from-[hsl(152,40%,96%)] to-white px-4 py-3.5 shadow-sm"
-        data-testid="autoparts-register-cta"
-      >
-        <span>
-          <span className="block text-sm font-extrabold text-[hsl(152,30%,18%)]">
-            {t("autoparts.registerCta", { defaultValue: "Register your Autoparts store" })}
-          </span>
-          <span className="block text-xs text-muted-foreground">
-            {t("autoparts.registerHint", {
-              defaultValue: "Vendez pièces et accessoires aux conducteurs Flexa.",
-            })}
-          </span>
-        </span>
-        <span className="rounded-full bg-[#F97316] px-3 py-1 text-[11px] font-bold text-white">
-          {t("autoparts.register", { defaultValue: "S'inscrire" })}
-        </span>
-      </Link>
+      {/* Scan actions */}
+      <div className="grid grid-cols-3 gap-2" data-testid="autoparts-scan-actions">
+        <Link
+          href="/smart-scan?mode=photo"
+          className="rounded-xl border border-[rgba(11,57,41,0.1)] bg-[#E8F5EE] px-2.5 py-3 text-center shadow-sm"
+        >
+          <Camera className="mx-auto h-5 w-5 text-[#287A55]" />
+          <p className="mt-1.5 text-[11px] font-extrabold leading-tight text-[#0B3929]">
+            {t("autoparts.searchByPhoto", { defaultValue: "Search by Photo" })}
+          </p>
+          <p className="mt-0.5 text-[10px] leading-snug text-[#64748B]">
+            {t("autoparts.searchByPhotoSub", { defaultValue: "Take or upload a part photo." })}
+          </p>
+        </Link>
+        <Link
+          href="/smart-scan?mode=barcode"
+          className="rounded-xl border border-[rgba(11,57,41,0.1)] bg-[#FFF3E8] px-2.5 py-3 text-center shadow-sm"
+        >
+          <Barcode className="mx-auto h-5 w-5 text-[#FF7518]" />
+          <p className="mt-1.5 text-[11px] font-extrabold leading-tight text-[#0B3929]">
+            {t("autoparts.scanBarcode", { defaultValue: "Scan Barcode" })}
+          </p>
+          <p className="mt-0.5 text-[10px] leading-snug text-[#64748B]">
+            {t("autoparts.scanBarcodeSub", { defaultValue: "Find by product barcode." })}
+          </p>
+        </Link>
+        <Link
+          href="/smart-scan?mode=qr"
+          className="rounded-xl border border-[rgba(11,57,41,0.1)] bg-[#EEF0FF] px-2.5 py-3 text-center shadow-sm"
+        >
+          <QrCode className="mx-auto h-5 w-5 text-[#4F46E5]" />
+          <p className="mt-1.5 text-[11px] font-extrabold leading-tight text-[#0B3929]">
+            {t("autoparts.scanQr", { defaultValue: "Scan QR Code" })}
+          </p>
+          <p className="mt-0.5 text-[10px] leading-snug text-[#64748B]">
+            {t("autoparts.scanQrSub", { defaultValue: "Quick product search." })}
+          </p>
+        </Link>
+      </div>
 
+      {/* Shop by vehicle */}
+      <section
+        className="overflow-hidden rounded-2xl border border-[rgba(11,57,41,0.12)] bg-white shadow-sm"
+        data-testid="autoparts-shop-by-vehicle"
+      >
+        <div className="flex items-start justify-between gap-3 px-4 pt-4">
+          <div>
+            <h2 className="flex items-center gap-1.5 text-base font-extrabold text-[#0F172A]">
+              <Car className="h-4 w-4 text-[#287A55]" />
+              {t("autoparts.shopByVehicle", { defaultValue: "Shop by Vehicle" })}
+            </h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {t("autoparts.shopByVehicleSub", {
+                defaultValue: "Find compatible parts for your car.",
+              })}
+            </p>
+          </div>
+          <img
+            src={AUTOPARTS_VEHICLE_PHOTO}
+            alt=""
+            className="hidden h-16 w-24 rounded-xl object-cover sm:block"
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-2 p-4 sm:grid-cols-4">
+          <select
+            value={make}
+            onChange={(e) => {
+              setMake(e.target.value);
+              setModel("");
+              setYear("");
+            }}
+            className="rounded-xl border border-[rgba(11,57,41,0.14)] bg-[#F7FAF8] px-3 py-2.5 text-sm"
+            aria-label={t("autoparts.make", { defaultValue: "Make" })}
+          >
+            <option value="">{t("autoparts.make", { defaultValue: "Make" })}</option>
+            {makes.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </select>
+          <select
+            value={model}
+            onChange={(e) => {
+              setModel(e.target.value);
+              setYear("");
+            }}
+            className="rounded-xl border border-[rgba(11,57,41,0.14)] bg-[#F7FAF8] px-3 py-2.5 text-sm"
+            aria-label={t("autoparts.model", { defaultValue: "Model" })}
+          >
+            <option value="">{t("autoparts.model", { defaultValue: "Model" })}</option>
+            {models.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </select>
+          <select
+            value={year}
+            onChange={(e) => setYear(e.target.value)}
+            className="rounded-xl border border-[rgba(11,57,41,0.14)] bg-[#F7FAF8] px-3 py-2.5 text-sm"
+            aria-label={t("autoparts.year", { defaultValue: "Year" })}
+          >
+            <option value="">{t("autoparts.year", { defaultValue: "Year" })}</option>
+            {years.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+          <Link
+            href={vehicleHref}
+            className="inline-flex items-center justify-center rounded-xl bg-[#0B3929] px-3 py-2.5 text-sm font-bold text-white"
+          >
+            {t("autoparts.findParts", { defaultValue: "Find Parts" })}
+          </Link>
+        </div>
+        {garage.length === 0 && (
+          <p className="border-t border-[rgba(11,57,41,0.08)] px-4 py-2.5 text-[11px] text-muted-foreground">
+            <Link href="/autoparts/garage" className="font-semibold text-[#287A55]">
+              {t("autoparts.addVehicle", { defaultValue: "Add" })}
+            </Link>
+            {" — "}
+            {t("autoparts.emptyGarageBody", {
+              defaultValue: "Add a vehicle to filter compatible parts.",
+            })}
+          </p>
+        )}
+      </section>
+
+      {/* Categories */}
       <section className="space-y-3">
         <div className="flex items-end justify-between gap-2">
-          <h2 className="text-base font-extrabold tracking-tight text-[hsl(152,20%,14%)]">
-            {t("autoparts.categoriesTitle", { defaultValue: "Catégories" })}
+          <h2 className="text-base font-extrabold tracking-tight text-[#0F172A]">
+            {t("autoparts.categoriesTitle", { defaultValue: "Popular Categories" })}
           </h2>
-          <Link href="/autoparts/categories" className="text-xs font-semibold text-[#F97316]">
+          <Link href="/autoparts/categories" className="text-xs font-semibold text-[#287A55]">
             {t("autoparts.seeAllCount", {
-              defaultValue: "Voir tout ({{count}})",
-              count: apiCategories.length || AUTOPARTS_PRIMARY_CATEGORIES.length,
+              defaultValue: "See All ({{count}})",
+              count: categoryCount,
             })}
           </Link>
         </div>
-        <div className="flex gap-2.5 overflow-x-auto pb-1">
-          {categoryTiles.map((tile) => (
+        <div className="grid grid-cols-4 gap-2 sm:gap-3" data-testid="autoparts-category-grid">
+          {popularTiles.map((tile) => (
             <Link
               key={tile.slug}
               href={tile.href}
-              className="w-[5.5rem] shrink-0 text-center"
+              className="overflow-hidden rounded-xl border border-[rgba(11,57,41,0.1)] bg-white shadow-sm"
               data-testid={`autoparts-cat-${tile.slug}`}
             >
-              <div className="mx-auto h-16 w-16 overflow-hidden rounded-2xl bg-[hsl(152,25%,92%)]">
+              <div className="aspect-square overflow-hidden bg-[#E8F3EC]">
                 {tile.photo ? (
-                  <img src={tile.photo} alt="" className="h-full w-full object-cover" />
+                  <img
+                    src={tile.photo}
+                    alt=""
+                    className="h-full w-full object-cover"
+                    loading="lazy"
+                  />
                 ) : null}
               </div>
-              <p className="mt-1.5 truncate text-[11px] font-semibold text-[hsl(152,20%,20%)]">
+              <p className="truncate px-1.5 py-1.5 text-center text-[10px] font-bold leading-tight text-[#0B3929] sm:text-[11px]">
                 {tile.label}
               </p>
             </Link>
@@ -251,24 +432,54 @@ function HubBody() {
         </div>
       </section>
 
+      {/* Seller invite */}
+      <Link
+        href="/autoparts/register"
+        className="flex items-center justify-between gap-3 rounded-2xl border border-[rgba(11,57,41,0.14)] bg-white px-4 py-3.5 shadow-sm"
+        data-testid="autoparts-register-cta"
+      >
+        <span>
+          <span className="block text-sm font-extrabold text-[#0B3929]">
+            {t("autoparts.registerCta", { defaultValue: "Become an Auto Parts Seller" })}
+          </span>
+          <span className="block text-xs text-muted-foreground">
+            {t("autoparts.registerHint", {
+              defaultValue: "Reach customers looking for automotive parts and accessories.",
+            })}
+          </span>
+        </span>
+        <span className="shrink-0 rounded-full bg-[#FF7518] px-3 py-1.5 text-[11px] font-bold text-white">
+          {t("autoparts.register", { defaultValue: "Register Store" })}
+        </span>
+      </Link>
+
+      {/* Nearby stores */}
       <section className="space-y-3">
         <div className="flex items-end justify-between gap-2">
-          <h2 className="text-base font-extrabold tracking-tight text-[hsl(152,20%,14%)]">
-            {t("autoparts.storesDirectory", { defaultValue: "Boutiques Autoparts" })}
-          </h2>
-          <Link href="/autoparts/stores" className="text-xs font-semibold text-[hsl(152,45%,40%)]">
-            {t("autoparts.seeAll", { defaultValue: "Voir tout" })}
+          <div>
+            <h2 className="flex items-center gap-1.5 text-base font-extrabold tracking-tight text-[#0F172A]">
+              <MapPin className="h-4 w-4 text-[#287A55]" />
+              {t("autoparts.storesDirectory", { defaultValue: "Nearby Auto Parts Stores" })}
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              {t("autoparts.storesSubtitle", { defaultValue: "Stores near your location." })}
+            </p>
+          </div>
+          <Link href="/autoparts/stores" className="text-xs font-semibold text-[#287A55]">
+            {t("autoparts.seeAll", { defaultValue: "See all" })}
           </Link>
         </div>
 
         {loading ? (
-          <p className="text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>
+          <p className="text-sm text-muted-foreground">
+            {t("common.loading", { defaultValue: "Loading…" })}
+          </p>
         ) : error === "auth" ? (
           <AutopartsEmpty
             title={t("autoparts.authRequired", { defaultValue: "Sign in required" })}
-            body={t("autoparts.authRequiredBody", { defaultValue: "Connectez-vous pour continuer." })}
+            body={t("autoparts.authRequiredBody", { defaultValue: "Sign in to continue." })}
             action={
-              <Link href="/auth/login" className="text-sm font-bold text-[hsl(152,45%,35%)]">
+              <Link href="/auth/login" className="text-sm font-bold text-[#287A55]">
                 {t("auth.login", { defaultValue: "Login" })}
               </Link>
             }
@@ -277,26 +488,20 @@ function HubBody() {
           <AutopartsEmpty
             title={t("autoparts.loadError", { defaultValue: "Could not load stores" })}
             body={t("autoparts.loadErrorBody", {
-              defaultValue: "Les boutiques apparaîtront ici dès que l'API est disponible.",
+              defaultValue: "Stores will appear here once the API is available.",
             })}
           />
         ) : stores.length === 0 ? (
           <AutopartsEmpty
-            title={t("autoparts.emptyStoresTitle", { defaultValue: "Aucune boutique pour le moment" })}
-            body={t("autoparts.emptyStoresBody", {
-              defaultValue: "Les boutiques Autoparts approuvées apparaîtront ici.",
+            title={t("autoparts.emptyStoresTitle", {
+              defaultValue: "No stores available in your area yet.",
             })}
-            action={
-              <Link
-                href="/autoparts/register"
-                className="rounded-full bg-[hsl(152,45%,32%)] px-4 py-2 text-xs font-bold text-white"
-              >
-                {t("autoparts.registerCta", { defaultValue: "Register your Autoparts store" })}
-              </Link>
-            }
+            body={t("autoparts.emptyStoresBody", {
+              defaultValue: "Approved Auto Parts stores will appear here when available.",
+            })}
           />
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="flex gap-3 overflow-x-auto pb-1">
             {stores.map((store) => (
               <StoreCard key={store.id} store={store} />
             ))}

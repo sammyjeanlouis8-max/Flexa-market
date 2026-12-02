@@ -73,7 +73,7 @@ export function AppDrawer() {
           ? [{ icon: "tool" as const, label: "Flexa Services", href: "/services", testID: "drawer-flexa-services", badge: "New" }]
           : []),
         ...(canAccessAutoparts(user)
-          ? [{ icon: "truck" as const, label: "Autoparts", href: "/autoparts", testID: "drawer-flexa-autoparts", badge: "New" }]
+          ? [{ icon: "truck" as const, label: "Flexa Auto Parts", href: "/autoparts", testID: "drawer-flexa-autoparts", badge: "New" }]
           : []),
         { icon: "grid", label: "Categories", href: "/search", testID: "drawer-categories" },
         { icon: "tag", label: "Offers & Promotions", href: "/offers", testID: "drawer-offers" },

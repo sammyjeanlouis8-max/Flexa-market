@@ -132,7 +132,10 @@ describe("autoparts smoke", () => {
     expect(catalog).toContain("nameFr");
     expect(catalog).toContain("nameHt");
     expect(catalog).toContain("nameEs");
+    expect(catalog).toContain('imageUrl: autopartsCategoryImagePath("braking")');
+    expect(catalog).not.toContain("unsplash.com");
     expect(helpers).toContain("ensureAutopartsCategories");
+    expect(helpers).toContain("imageUrl: cat.imageUrl");
     expect(boot).toContain("ensureAutopartsCategories");
     expect(routes).not.toContain("Fake Auto Parts");
     expect(catalog).not.toContain("demo store");

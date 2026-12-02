@@ -3,15 +3,20 @@ import { Link, useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
 import { Plus, Warehouse } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
+import { WasabiPhotoField } from "@/components/media/WasabiPhotoField";
 import { WholesaleEmpty, WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { canAccessWholesale } from "@/lib/wholesaleAccess";
 import { SUPPORTED_COUNTRIES, COUNTRY_FLAGS, citiesFor } from "@/lib/countries";
 import {
   createWholesaleProduct,
+  fetchWarehouses,
   fetchWholesaleProducts,
   formatMoney,
   type WholesaleProduct,
+  type WholesaleWarehouse,
 } from "@/lib/wholesaleApi";
+
+const DRAFT_KEY = "flexa_wholesale_web_product_draft_v1";
 
 export default function WholesaleSeller() {
   const { t } = useTranslation();
@@ -19,33 +24,43 @@ export default function WholesaleSeller() {
   const [, setLocation] = useLocation();
   const allowed = canAccessWholesale(user);
   const [mine, setMine] = useState<WholesaleProduct[]>([]);
+  const [warehouses, setWarehouses] = useState<WholesaleWarehouse[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [category, setCategory] = useState("");
   const [unitPrice, setUnitPrice] = useState("");
   const [minOrderQty, setMinOrderQty] = useState("10");
-  const [stockQuantity, setStockQuantity] = useState("100");
+  const [stockQuantity, setStockQuantity] = useState("");
   const [wholesaleUnitType, setWholesaleUnitType] = useState("unit");
   const [country, setCountry] = useState(user?.country ?? "Haiti");
   const [city, setCity] = useState("");
-  const [warehouseName, setWarehouseName] = useState("");
-  const [warehouseCity, setWarehouseCity] = useState("");
+  const [warehouseId, setWarehouseId] = useState<number | null>(null);
+  const [photos, setPhotos] = useState<string[]>([]);
   const [tier2Qty, setTier2Qty] = useState("50");
   const [tier2Price, setTier2Price] = useState("");
   const [tier3Qty, setTier3Qty] = useState("100");
   const [tier3Price, setTier3Price] = useState("");
 
   const cities = citiesFor(country);
+  const verifiedWarehouses = warehouses.filter(
+    (w) => w.verificationStatus === "verified" && w.isActive,
+  );
 
   const reload = () => {
     setLoading(true);
-    fetchWholesaleProducts({ mine: true })
-      .then((list) => {
+    Promise.all([
+      fetchWholesaleProducts({ mine: true }),
+      fetchWarehouses({ mine: true, verified: false }).catch(() => [] as WholesaleWarehouse[]),
+    ])
+      .then(([list, wh]) => {
         setMine(list);
+        setWarehouses(wh);
         setError(null);
+        if (wh.length === 1) setWarehouseId(wh[0].id);
       })
       .catch((err: Error) => setError(err.message))
       .finally(() => setLoading(false));
@@ -65,12 +80,91 @@ export default function WholesaleSeller() {
     if (user?.country) setCountry(user.country);
   }, [user?.country]);
 
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw) as Record<string, unknown>;
+      if (typeof d.title === "string") setTitle(d.title);
+      if (typeof d.description === "string") setDescription(d.description);
+      if (typeof d.category === "string") setCategory(d.category);
+      if (typeof d.unitPrice === "string") setUnitPrice(d.unitPrice);
+      if (typeof d.minOrderQty === "string") setMinOrderQty(d.minOrderQty);
+      if (typeof d.stockQuantity === "string") setStockQuantity(d.stockQuantity);
+      if (typeof d.wholesaleUnitType === "string") setWholesaleUnitType(d.wholesaleUnitType);
+      if (typeof d.country === "string") setCountry(d.country);
+      if (typeof d.city === "string") setCity(d.city);
+      if (typeof d.warehouseId === "number") setWarehouseId(d.warehouseId);
+      if (Array.isArray(d.photos)) setPhotos(d.photos.map(String));
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(
+          DRAFT_KEY,
+          JSON.stringify({
+            title,
+            description,
+            category,
+            unitPrice,
+            minOrderQty,
+            stockQuantity,
+            wholesaleUnitType,
+            country,
+            city,
+            warehouseId,
+            photos,
+          }),
+        );
+      } catch {
+        /* ignore */
+      }
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [
+    title,
+    description,
+    category,
+    unitPrice,
+    minOrderQty,
+    stockQuantity,
+    wholesaleUnitType,
+    country,
+    city,
+    warehouseId,
+    photos,
+  ]);
+
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!country.trim() || !warehouseName.trim()) {
+    if (!photos.length) {
+      setError(
+        t("wholesale.photoRequired", {
+          defaultValue: "At least one product image is required to publish.",
+        }),
+      );
+      return;
+    }
+    if (!category.trim()) {
+      setError(t("wholesale.categoryRequired", { defaultValue: "Category is required." }));
+      return;
+    }
+    if (!warehouseId) {
       setError(
         t("wholesale.warehouseRequired", {
-          defaultValue: "Country and warehouse / depot name are required.",
+          defaultValue: "Select a verified warehouse before publishing.",
+        }),
+      );
+      return;
+    }
+    if (stockQuantity === "" || Number(stockQuantity) < 0 || !Number.isFinite(Number(stockQuantity))) {
+      setError(
+        t("wholesale.stockRequired", {
+          defaultValue: "Enter the actual stock quantity (do not guess).",
         }),
       );
       return;
@@ -97,27 +191,32 @@ export default function WholesaleSeller() {
         });
       }
 
+      const selected = warehouses.find((w) => w.id === warehouseId);
       const created = await createWholesaleProduct({
         title,
         description,
+        category: category.trim(),
         unitPrice: price,
         minOrderQty: Number(minOrderQty) || 1,
-        stockQuantity: Number(stockQuantity) || 0,
+        stockQuantity: Math.max(0, Math.floor(Number(stockQuantity))),
         wholesaleUnitType,
-        country,
-        city: city || null,
-        warehouseName: warehouseName.trim(),
-        warehouseCity: warehouseCity.trim() || city || null,
+        country: selected?.country || country,
+        city: city || selected?.city || null,
+        warehouseId,
+        images: photos,
         contactOnly: true,
         offersWarehousePickup: true,
+        status: "active",
         tiers,
       });
+      localStorage.removeItem(DRAFT_KEY);
       setShowForm(false);
       setTitle("");
       setDescription("");
+      setCategory("");
       setUnitPrice("");
-      setWarehouseName("");
-      setWarehouseCity("");
+      setStockQuantity("");
+      setPhotos([]);
       setTier2Price("");
       setTier3Price("");
       setLocation(`/wholesale/products/${created.id}`);
@@ -172,6 +271,16 @@ export default function WholesaleSeller() {
           className="mb-5 space-y-3 rounded-2xl border border-border/70 bg-white p-4 dark:bg-[hsl(152,16%,12%)]"
           data-testid="wholesale-create-form"
         >
+          <WasabiPhotoField
+            value={photos}
+            onChange={setPhotos}
+            max={8}
+            required
+            label={t("wholesale.productPhotos", { defaultValue: "Product photos" })}
+            primaryClassName="bg-[hsl(152,55%,28%)] text-white"
+            outlineClassName="border border-[hsl(152,30%,80%)] bg-white text-[hsl(152,45%,24%)]"
+          />
+
           <div>
             <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               {t("wholesale.formTitle", { defaultValue: "Product title" })}
@@ -181,6 +290,18 @@ export default function WholesaleSeller() {
               minLength={3}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
+              className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              {t("wholesale.category", { defaultValue: "Category" })} *
+            </label>
+            <input
+              required
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              placeholder={t("wholesale.categoryPlaceholder", { defaultValue: "e.g. Food, Building materials" })}
               className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
             />
           </div>
@@ -199,9 +320,42 @@ export default function WholesaleSeller() {
           <div className="rounded-xl border border-[hsl(152,30%,80%)] bg-[hsl(152,30%,96%)] p-3 dark:border-[hsl(152,20%,28%)] dark:bg-[hsl(152,20%,14%)]">
             <p className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[hsl(152,45%,28%)]">
               <Warehouse className="h-3.5 w-3.5" />
-              {t("wholesale.depotSection", { defaultValue: "Country & warehouse" })}
+              {t("wholesale.depotSection", { defaultValue: "Verified warehouse" })}
             </p>
-            <div className="grid gap-3 sm:grid-cols-2">
+            {warehouses.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                {t("wholesale.noWarehouse", {
+                  defaultValue: "Register and verify a warehouse before publishing wholesale stock.",
+                })}
+              </p>
+            ) : (
+              <select
+                required
+                value={warehouseId ?? ""}
+                onChange={(e) => {
+                  const id = Number(e.target.value) || null;
+                  setWarehouseId(id);
+                  const wh = warehouses.find((w) => w.id === id);
+                  if (wh) {
+                    setCountry(wh.country);
+                    setCity(wh.city || "");
+                  }
+                }}
+                className="h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
+                data-testid="wholesale-warehouse-select"
+              >
+                <option value="">
+                  {t("wholesale.selectWarehouse", { defaultValue: "Select warehouse" })}
+                </option>
+                {warehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name} · {w.city}, {w.country} ({w.verificationStatus})
+                    {verifiedWarehouses.some((v) => v.id === w.id) ? "" : " — not verified"}
+                  </option>
+                ))}
+              </select>
+            )}
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="text-xs font-semibold text-muted-foreground">
                   {t("wholesale.country", { defaultValue: "Country" })}
@@ -241,30 +395,6 @@ export default function WholesaleSeller() {
                   ))}
                 </select>
               </div>
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground">
-                  {t("wholesale.warehouseName", { defaultValue: "Warehouse / depot name" })}
-                </label>
-                <input
-                  required
-                  value={warehouseName}
-                  onChange={(e) => setWarehouseName(e.target.value)}
-                  placeholder={t("wholesale.warehousePlaceholder", { defaultValue: "e.g. Delmas Depot" })}
-                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
-                  data-testid="wholesale-warehouse-name"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground">
-                  {t("wholesale.warehouseCity", { defaultValue: "Depot city" })}
-                </label>
-                <input
-                  value={warehouseCity}
-                  onChange={(e) => setWarehouseCity(e.target.value)}
-                  placeholder={city || t("wholesale.warehouseCityHint", { defaultValue: "City of the warehouse" })}
-                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
-                />
-              </div>
             </div>
           </div>
 
@@ -297,13 +427,15 @@ export default function WholesaleSeller() {
             </div>
             <div>
               <label className="text-xs font-semibold text-muted-foreground">
-                {t("wholesale.stock", { defaultValue: "Stock" })}
+                {t("wholesale.stock", { defaultValue: "Stock" })} *
               </label>
               <input
+                required
                 type="number"
                 min="0"
                 value={stockQuantity}
                 onChange={(e) => setStockQuantity(e.target.value)}
+                placeholder={t("wholesale.stockPlaceholder", { defaultValue: "Actual quantity" })}
                 className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
               />
             </div>
@@ -377,47 +509,30 @@ export default function WholesaleSeller() {
         </div>
       ) : mine.length === 0 && !showForm ? (
         <WholesaleEmpty
-          title={t("wholesale.sellerEmptyTitle", { defaultValue: "No wholesale listings yet" })}
-          body={t("wholesale.sellerEmptyBody", {
+          title={t("wholesale.emptySellerTitle", { defaultValue: "No wholesale listings yet" })}
+          body={t("wholesale.emptySellerBody", {
             defaultValue: "Add warehouse stock with volume pricing. Buyers reach you in Market chat only.",
           })}
-          action={
-            <button
-              type="button"
-              onClick={() => setShowForm(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[hsl(152,55%,28%)] px-4 py-2.5 text-sm font-semibold text-white"
-            >
-              <Plus className="h-4 w-4" />
-              {t("wholesale.createFirst", { defaultValue: "Create wholesale product" })}
-            </button>
-          }
         />
       ) : (
-        <ul className="space-y-2">
+        <div className="space-y-2">
           {mine.map((p) => (
-            <li key={p.id}>
-              <Link
-                href={`/wholesale/products/${p.id}`}
-                className="flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-white px-3 py-3 dark:bg-[hsl(152,16%,12%)]"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold">{p.title}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {formatMoney(p.unitPrice, p.currency)} · min {p.minOrderQty} · stock {p.stockQuantity}
-                    {p.warehouseName ? ` · ${p.warehouseName}` : ""}
-                    {p.country ? ` · ${p.country}` : ""}
-                  </p>
-                </div>
-                <span className="shrink-0 rounded-md bg-[hsl(152,40%,92%)] px-2 py-0.5 text-[10px] font-bold uppercase text-[hsl(152,50%,28%)] dark:bg-[hsl(152,30%,20%)] dark:text-[hsl(152,50%,75%)]">
-                  {p.status}
-                </span>
-              </Link>
-              <Link className="inline-block px-3 py-2 text-sm underline" href={`/wholesale/seller/products/${p.id}/edit`}>
-                {t("wholesale.editTitle")}
-              </Link>
-            </li>
+            <Link
+              key={p.id}
+              href={`/wholesale/products/${p.id}`}
+              className="flex items-center justify-between rounded-xl border border-border/70 bg-white px-3 py-3 dark:bg-[hsl(152,16%,12%)]"
+            >
+              <div>
+                <p className="text-sm font-bold">{p.title}</p>
+                <p className="text-xs text-muted-foreground">
+                  {formatMoney(p.unitPrice, p.currency)} · min {p.minOrderQty} · stock {p.stockQuantity}
+                  {p.warehouseName ? ` · ${p.warehouseName}` : ""}
+                </p>
+              </div>
+              <span className="text-[11px] font-semibold uppercase text-[hsl(152,45%,32%)]">{p.status}</span>
+            </Link>
           ))}
-        </ul>
+        </div>
       )}
     </WholesaleShell>
   );

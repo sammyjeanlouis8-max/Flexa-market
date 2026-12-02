@@ -59,7 +59,7 @@ const emptyForm = (): DraftForm => ({
   qrCode: "",
   oemNumber: "",
   brand: "",
-  stockQuantity: "1",
+  stockQuantity: "",
   categoryId: "",
   compatibilityNotes: "",
   photos: [],

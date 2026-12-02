@@ -61,7 +61,7 @@ function emptyDraft(): WholesaleProductDraft {
     unitPrice: "",
     currency: "USD",
     minOrderQty: "10",
-    stockQuantity: "100",
+    stockQuantity: "",
     wholesaleUnitType: "unit",
     category: "",
     country: "",

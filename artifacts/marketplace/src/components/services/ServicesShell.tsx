@@ -90,6 +90,7 @@ export function ServicesShell({
   const [location] = useLocation();
   const brand = t("nav.flexaServices", { defaultValue: "Flexa Services" });
   const marketLabel = t("services.toFlexaMarket", { defaultValue: "Flexa Market" });
+  const brandLine = t("services.brandLine", { defaultValue: "Local & Digital Professionals" });
   const atHome = location === "/services" || location === "/services/";
 
   useEffect(() => {
@@ -126,7 +127,7 @@ export function ServicesShell({
                 {brand}
               </h1>
               <p className="truncate text-[11px] font-medium text-white/70">
-                {t("services.brandLine", { defaultValue: "Home · Trade · Pro services" })}
+                {brandLine}
               </p>
             </div>
           </Link>

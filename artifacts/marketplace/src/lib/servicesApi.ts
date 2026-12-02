@@ -334,6 +334,8 @@ export async function fetchServicesBusinesses(params?: {
   region?: string;
   businessType?: string;
   categorySlug?: string;
+  /** local | digital — filters by business service_domain */
+  domain?: "local" | "digital";
   openNow?: boolean;
   homeService?: boolean;
   featured?: boolean;
@@ -355,6 +357,7 @@ export async function fetchServicesBusinesses(params?: {
   if (params?.region) qs.set("region", params.region);
   if (params?.businessType && params.businessType !== "all") qs.set("businessType", params.businessType);
   if (params?.categorySlug) qs.set("categorySlug", params.categorySlug);
+  if (params?.domain) qs.set("domain", params.domain);
   if (params?.openNow) qs.set("openNow", "1");
   if (params?.homeService) qs.set("homeService", "1");
   if (params?.featured) qs.set("featured", "1");

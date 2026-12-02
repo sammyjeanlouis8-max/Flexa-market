@@ -199,6 +199,7 @@ export async function fetchServicesBusinesses(
     city?: string;
     businessType?: string;
     categorySlug?: string;
+    domain?: "local" | "digital";
     openNow?: boolean;
     homeService?: boolean;
     featured?: boolean;
@@ -220,6 +221,7 @@ export async function fetchServicesBusinesses(
   if (params.city) qs.set("city", params.city);
   if (params.businessType) qs.set("businessType", params.businessType);
   if (params.categorySlug) qs.set("categorySlug", params.categorySlug);
+  if (params.domain) qs.set("domain", params.domain);
   if (params.openNow) qs.set("openNow", "1");
   if (params.homeService) qs.set("homeService", "1");
   if (params.featured) qs.set("featured", "1");

@@ -68,7 +68,7 @@ export function ServicesShell({
               {t("services_hubTitle") || "Flexa Services"}
             </Text>
             <Text style={styles.brandLine} numberOfLines={1}>
-              {t("services_brandLine") || "Home · Trade · Pro services"}
+              {t("services_brandLine") || "Local & Digital Professionals"}
             </Text>
           </View>
           <Pressable

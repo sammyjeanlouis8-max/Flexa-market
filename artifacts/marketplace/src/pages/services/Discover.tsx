@@ -61,10 +61,11 @@ function DiscoverBody({
   const [country, setCountry] = useState(qs.get("country") || user?.country || "Haiti");
   const [businessType, setBusinessType] = useState(initialType);
   const [categorySlug] = useState(initialCategorySlug || qs.get("categorySlug") || "");
+  const domainParam = qs.get("domain");
+  const domain =
+    domainParam === "local" || domainParam === "digital" ? domainParam : undefined;
   const [openNow, setOpenNow] = useState(false);
-  const [homeService, setHomeService] = useState(
-    !!initialCategorySlug && initialCategorySlug === "mobile-beauty",
-  );
+  const [homeService, setHomeService] = useState(false);
   const [minRating, setMinRating] = useState(qs.get("minRating") ? Number(qs.get("minRating")) : 0);
   const [maxPrice, setMaxPrice] = useState("");
   const [radiusKm, setRadiusKm] = useState(40);
@@ -120,16 +121,17 @@ function DiscoverBody({
           ? undefined
           : businessType,
       categorySlug: categorySlug || undefined,
+      domain,
       openNow: openNow || undefined,
       homeService: homeService || undefined,
       featured: featuredOnly || undefined,
       minRating: minRating > 0 ? minRating : undefined,
       maxPriceMinor: maxPriceMinor != null && Number.isFinite(maxPriceMinor) ? maxPriceMinor : undefined,
-      nearby: lat != null && lng != null,
-      radiusKm: lat != null && lng != null ? radiusKm : undefined,
-      lat: lat ?? undefined,
-      lng: lng ?? undefined,
-      sortBy: effectiveSort,
+      nearby: domain === "digital" ? false : (lat != null && lng != null),
+      radiusKm: domain === "digital" ? undefined : (lat != null && lng != null ? radiusKm : undefined),
+      lat: domain === "digital" ? undefined : (lat ?? undefined),
+      lng: domain === "digital" ? undefined : (lng ?? undefined),
+      sortBy: domain === "digital" ? (sortBy === "distance" ? "rating" : effectiveSort) : effectiveSort,
       limit: 48,
     })
       .then((res) => {
@@ -163,6 +165,7 @@ function DiscoverBody({
     country,
     businessType,
     categorySlug,
+    domain,
     openNow,
     homeService,
     minRating,

@@ -48,6 +48,8 @@ export const servicesBusinessesTable = pgTable("services_businesses", {
   ownerId: integer("owner_id").notNull().references(() => usersTable.id),
   /** independent | company | franchise | mobile */
   businessType: text("business_type").notNull(),
+  /** local (on-site / in-person) | digital (remote freelance) */
+  serviceDomain: text("service_domain").notNull().default("local"),
   name: text("name").notNull(),
   slug: text("slug"),
   description: text("description").notNull().default(""),

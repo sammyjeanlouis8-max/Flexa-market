@@ -1,4 +1,4 @@
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Location from "expo-location";
 import React, { useCallback, useEffect, useState } from "react";
 import {
@@ -18,20 +18,17 @@ import { useLanguage } from "@/context/LanguageContext";
 import { fetchServicesBusinesses, type ServicesBusiness } from "@/lib/servicesApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
 
-const TYPES = [
-  { id: "all", labelKey: "services_catAll" },
-  { id: "services_studio", labelKey: "services_catStudio" },
-  { id: "barbershop", labelKey: "services_catBarbershop" },
-  { id: "independent_beauty", labelKey: "services_catIndependent" },
-  { id: "mobile_beauty", labelKey: "services_catMobile" },
-] as const;
+type DomainFilter = "all" | "local" | "digital";
 
 export default function ServicesDiscoverScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
-  const [q, setQ] = useState("");
-  const [businessType, setBusinessType] = useState("all");
+  const params = useLocalSearchParams<{ q?: string; domain?: string }>();
+  const [q, setQ] = useState(typeof params.q === "string" ? params.q : "");
+  const [domain, setDomain] = useState<DomainFilter>(
+    params.domain === "local" || params.domain === "digital" ? params.domain : "all",
+  );
   const [openNow, setOpenNow] = useState(false);
   const [rows, setRows] = useState<ServicesBusiness[]>([]);
   const [loading, setLoading] = useState(true);
@@ -39,20 +36,25 @@ export default function ServicesDiscoverScreen() {
   const [error, setError] = useState<"auth" | "restricted" | "load" | null>(null);
   const [lat, setLat] = useState<number | null>(null);
   const [lng, setLng] = useState<number | null>(null);
+  const [geoDenied, setGeoDenied] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
         const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status !== "granted" || cancelled) return;
+        if (status !== "granted" || cancelled) {
+          if (!cancelled) setGeoDenied(true);
+          return;
+        }
         const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
         if (!cancelled) {
           setLat(pos.coords.latitude);
           setLng(pos.coords.longitude);
+          setGeoDenied(false);
         }
       } catch {
-        /* country browse still works */
+        if (!cancelled) setGeoDenied(true);
       }
     })();
     return () => {
@@ -64,18 +66,19 @@ export default function ServicesDiscoverScreen() {
     setLoading(true);
     setError(null);
     try {
+      const isDigital = domain === "digital";
       setRows(
         await fetchServicesBusinesses(
           {
             q: q.trim() || undefined,
             country: user?.country,
-            businessType: businessType === "all" ? undefined : businessType,
+            domain: domain === "all" ? undefined : domain,
             openNow: openNow || undefined,
-            nearby: lat != null && lng != null,
-            radiusKm: lat != null && lng != null ? 40 : undefined,
-            lat: lat ?? undefined,
-            lng: lng ?? undefined,
-            sortBy: lat != null && lng != null ? "distance" : "rating",
+            nearby: !isDigital && lat != null && lng != null,
+            radiusKm: !isDigital && lat != null && lng != null ? 40 : undefined,
+            lat: !isDigital ? (lat ?? undefined) : undefined,
+            lng: !isDigital ? (lng ?? undefined) : undefined,
+            sortBy: !isDigital && lat != null && lng != null ? "distance" : "rating",
           },
           { token },
         ),
@@ -89,7 +92,7 @@ export default function ServicesDiscoverScreen() {
     } finally {
       setLoading(false);
     }
-  }, [token, user?.country, q, businessType, openNow, lat, lng]);
+  }, [token, user?.country, q, domain, openNow, lat, lng]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -97,6 +100,12 @@ export default function ServicesDiscoverScreen() {
     }, 200);
     return () => clearTimeout(id);
   }, [load]);
+
+  const chips: Array<{ id: DomainFilter; label: string }> = [
+    { id: "all", label: t("services_allDomains") || "All" },
+    { id: "local", label: t("services_localServices") || "Local" },
+    { id: "digital", label: t("services_digitalServices") || "Digital" },
+  ];
 
   return (
     <ServicesShell title={t("services_discoverTitle")} subtitle={t("services_discoverSubtitle")} scroll={false}>
@@ -122,16 +131,22 @@ export default function ServicesDiscoverScreen() {
           onChangeText={setQ}
           autoCorrect={false}
         />
+        {geoDenied ? (
+          <Text style={styles.hint}>
+            {t("services_locationPermissionHint")
+              || "Location is optional. Browse by country or enable location for nearby local pros."}
+          </Text>
+        ) : null}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips}>
-          {TYPES.map((type) => {
-            const active = businessType === type.id;
+          {chips.map((chip) => {
+            const active = domain === chip.id;
             return (
               <Pressable
-                key={type.id}
+                key={chip.id}
                 style={[styles.chip, active && styles.chipActive]}
-                onPress={() => setBusinessType(type.id)}
+                onPress={() => setDomain(chip.id)}
               >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>{t(type.labelKey)}</Text>
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>{chip.label}</Text>
               </Pressable>
             );
           })}
@@ -193,6 +208,7 @@ const styles = StyleSheet.create({
     color: T.ink,
     marginBottom: 10,
   },
+  hint: { fontSize: 11, color: T.muted, marginBottom: 8, lineHeight: 15 },
   chips: { marginBottom: 10, maxHeight: 44 },
   chip: {
     paddingHorizontal: 14,
@@ -217,7 +233,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: 12 },
   thumb: { width: 64, height: 64, borderRadius: 12, backgroundColor: "rgba(15,92,58,0.08)", overflow: "hidden" },
   thumbImg: { width: "100%", height: "100%" },
-  title: { fontWeight: "800", color: T.ink, fontSize: 15 },
+  title: { fontWeight: "800", color: T.ink },
   muted: { color: T.muted, fontSize: 12, marginTop: 2 },
-  err: { color: "#b91c1c", marginTop: 12 },
+  err: { color: "#b91c1c", marginTop: 16 },
 });

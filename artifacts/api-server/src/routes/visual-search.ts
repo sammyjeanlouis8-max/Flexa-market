@@ -9,8 +9,8 @@ const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB max
   fileFilter: (_req, file, cb) => {
-    if (!file.mimetype.startsWith("image/")) {
-      return cb(new Error("Only image files are allowed"));
+    if (!["image/jpeg", "image/png", "image/gif", "image/webp"].includes(file.mimetype)) {
+      return cb(new Error("Only JPEG, PNG, GIF and WebP images are allowed"));
     }
     cb(null, true);
   },
@@ -46,6 +46,9 @@ router.post("/listings/visual-search", requireAuth, upload.single("image"), asyn
   }
 
   const { buffer, mimetype } = req.file;
+  const languages: Record<string, string> = { en: "English", fr: "French", ht: "Haitian Creole", es: "Spanish" };
+  const locale = typeof req.body?.language === "string" ? req.body.language : "en";
+  const language = Object.prototype.hasOwnProperty.call(languages, locale) ? languages[locale] : "English";
   const base64Image = buffer.toString("base64");
 
   try {
@@ -73,7 +76,7 @@ Look at this image and identify what product or item it shows.
 Respond ONLY with a valid JSON object in this exact format (no markdown, no explanation):
 {
   "keywords": "short search phrase (2-5 words, in the same language as the item label if visible, otherwise English)",
-  "description": "one sentence describing what you see (in English)",
+  "description": "one factual sentence in ${language}, based only on visible evidence",
   "confidence": "high" | "medium" | "low",
   "category": "one of: electronics, clothing, furniture, vehicles, sports, books, toys, jewelry, tools, food, other"
 }
@@ -98,11 +101,13 @@ Focus on the main product. If it's a person holding something, describe the thin
       parsed = JSON.parse(match[0]);
     }
 
+    const clean = (value: unknown, limit: number) => typeof value === "string" ? value.trim().slice(0, limit) : "";
+    const confidence = ["high", "medium", "low"].includes(parsed.confidence) ? parsed.confidence : "low";
     res.json({
-      keywords: (parsed.keywords ?? "").trim(),
-      description: (parsed.description ?? "").trim(),
-      confidence: parsed.confidence ?? "medium",
-      category: parsed.category ?? "other",
+      keywords: confidence === "low" ? "" : clean(parsed.keywords, 160),
+      description: confidence === "low" ? "" : clean(parsed.description, 1000),
+      confidence,
+      category: clean(parsed.category, 40) || "other",
     });
   } catch (err) {
     req.log?.error({ err }, "Visual search AI error");

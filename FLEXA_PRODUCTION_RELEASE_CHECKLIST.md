@@ -26,4 +26,4 @@
 ## Verdict
 
 **HOLD RELEASE.** P0s found in this audit are corrected on the branch, but store builds, device E2E, and residual P1 items remain blockers.
-**Final commit SHA:** `bd956d44bc13d89a4de7e0203e7d82d5c9d86fa3`
+**Final commit SHA:** `9cdfd2dec4dbd809d0aebc434a8df290423d0ed3`

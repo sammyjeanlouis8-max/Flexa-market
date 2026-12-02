@@ -46,4 +46,34 @@ describe("native parity corrections smoke", () => {
     expect(profile).toContain("addBeautyFavorite");
     expect(profile).toContain("beauty-favorite-toggle");
   });
+
+  it("Market Sell supports edit mode via updateListing", () => {
+    const sell = read("app/(tabs)/sell.tsx");
+    expect(sell).toContain("updateListing");
+    expect(sell).toContain("params.edit");
+    expect(sell).toContain("Save changes");
+    const mine = read("app/my-listings.tsx");
+    expect(mine).toContain("my-listings-edit-");
+    expect(mine).toContain("edit:");
+  });
+
+  it("Autoparts Add Product supports editId and inventory Edit CTA", () => {
+    const add = read("app/autoparts/add-product.tsx");
+    expect(add).toContain("editId");
+    expect(add).toContain("fetchAutopartsListing");
+    expect(add).toContain("isEditing");
+    const inv = read("app/autoparts/inventory.tsx");
+    expect(inv).toContain("autoparts-inventory-edit-");
+  });
+
+  it("ships driver status and beauty center reviews/settings/revenue", () => {
+    expect(existsSync(resolve(mobile, "app/driver-status.tsx"))).toBe(true);
+    expect(existsSync(resolve(mobile, "app/beauty/center-reviews.tsx"))).toBe(true);
+    expect(existsSync(resolve(mobile, "app/beauty/center-settings.tsx"))).toBe(true);
+    expect(existsSync(resolve(mobile, "app/beauty/center-revenue.tsx"))).toBe(true);
+    const center = read("app/beauty/center.tsx");
+    expect(center).toContain("/beauty/center-reviews");
+    expect(center).toContain("/beauty/center-settings");
+    expect(center).toContain("/beauty/center-revenue");
+  });
 });

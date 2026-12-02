@@ -8,6 +8,7 @@ Status codes: PASS | FAIL | PARTIAL | BLOCKED | NOT TESTED | NOT APPLICABLE
 
 | Screen ID | Module | Screen | Website | Android/iOS route | Backend | Result | Evidence |
 |---|---|---|---|---|---|---|---|
+| MKT-EDIT | Market | Edit listing | `/sell?edit=:id` | `/(tabs)/sell?edit=` | PUT `/api/listings/:id` | PARTIAL | Edit mode + my-listings CTA |
 | MKT-SELL | Market | Add Product | `/sell` | `/sell` | POST `/api/listings` | PARTIAL→improved | Camera + draft + empty stock (code) |
 | DIG-HOME | Digital | Digital home | `/services/digital` | `/services/digital` | GET listings | PARTIAL | New native screen (NOT TESTED on device) |
 | DIG-SELL | Digital | Create Gig | `/services/digital/sell` | `/services/digital/sell` | POST listings draft | PARTIAL | NativePhotoField + draft (NOT TESTED on device) |
@@ -32,3 +33,9 @@ Status codes: PASS | FAIL | PARTIAL | BLOCKED | NOT TESTED | NOT APPLICABLE
 | iOS | Inventory only this run | Code-level corrections only | **NOT CLAIMED** |
 
 Do not treat inventory existence as PASS. Device/emulator interactive matrices remain **NOT TESTED** for most rows in this environment.
+
+| DRV-STATUS | Driver | Application status | `/driver/status` | `/driver-status` | GET `/delivery/application` | PARTIAL | New native screen |
+| BEA-REV | Beauty | Center reviews | `/beauty/center/:id/reviews` | `/beauty/center-reviews` | GET reviews | PARTIAL | New native screen |
+| BEA-SET | Beauty | Center settings | `/beauty/center/:id/settings` | `/beauty/center-settings` | PATCH my-business | PARTIAL | New native screen |
+| BEA-REVN | Beauty | Center revenue | `/beauty/center/:id/revenue` | `/beauty/center-revenue` | GET revenue | PARTIAL | New native screen |
+| AP-EDIT | Auto Parts | Edit Product | `/autoparts/merchant/edit-product/:id` | `/autoparts/add-product?editId=` | PATCH listings/me | PARTIAL | Edit mode + inventory CTA |

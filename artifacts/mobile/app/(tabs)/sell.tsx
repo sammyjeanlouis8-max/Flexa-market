@@ -6,7 +6,7 @@ import { Feather } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -26,11 +26,12 @@ import { cleanListingImageUrls } from "@/lib/listingImages";
 import {
   createListing,
   fetchCategories,
+  updateListing,
   validateListingDraft,
   type Category,
   type CreateListingInput,
 } from "@/lib/sellerApi";
-import { getApiBase } from "@/lib/api";
+import { fetchListing, getApiBase } from "@/lib/api";
 
 const SELL_DRAFT_KEY = "flexa_market_sell_draft_v1";
 
@@ -57,6 +58,9 @@ export default function SellTab() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { token, user, isLoading: authLoading } = useAuth();
+  const params = useLocalSearchParams<{ edit?: string }>();
+  const editId = Number(params.edit) || 0;
+  const isEditing = editId > 0;
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [title, setTitle] = useState("");
@@ -72,8 +76,10 @@ export default function SellTab() {
   const [stock, setStock] = useState("");
   const [images, setImages] = useState<LocalImage[]>([]);
   const [publishing, setPublishing] = useState(false);
+  const [loadingEdit, setLoadingEdit] = useState(false);
   const [draftNotice, setDraftNotice] = useState<string | null>(null);
   const mounted = useRef(true);
+  const editLoaded = useRef<number | null>(null);
 
   useEffect(() => {
     mounted.current = true;
@@ -83,6 +89,52 @@ export default function SellTab() {
   }, []);
 
   useEffect(() => {
+    if (!isEditing || !token || !editId) return;
+    if (editLoaded.current === editId) return;
+    editLoaded.current = editId;
+    setLoadingEdit(true);
+    fetchListing(editId, { token })
+      .then((listing) => {
+        if (!mounted.current) return;
+        setTitle(listing.title || "");
+        setDescription(listing.description || "");
+        setPrice(listing.price != null ? String(listing.price) : "");
+        if (listing.currency === "USD" || listing.currency === "HTG" || listing.currency === "DOP") {
+          setCurrency(listing.currency);
+        }
+        if (listing.condition) {
+          setCondition(listing.condition as CreateListingInput["condition"]);
+        }
+        if (listing.categoryId) setCategoryId(Number(listing.categoryId));
+        if ((listing as any).subcategoryId) setSubcategoryId(Number((listing as any).subcategoryId));
+        setLocation(listing.location || "");
+        setCity((listing as any).city || "");
+        if ((listing as any).stockQuantity != null) {
+          setStock(String((listing as any).stockQuantity));
+        }
+        const urls = (listing.images || []).map(String).filter(Boolean);
+        setImages(
+          urls.map((url, i) => ({
+            key: `edit-${editId}-${i}`,
+            uri: url,
+            remoteUrl: url,
+            progress: 100,
+            status: "done" as const,
+          })),
+        );
+        setDraftNotice(`Editing listing #${editId}`);
+      })
+      .catch((e) => {
+        if (!mounted.current) return;
+        Alert.alert("Could not load listing", e instanceof Error ? e.message : "Error");
+      })
+      .finally(() => {
+        if (mounted.current) setLoadingEdit(false);
+      });
+  }, [isEditing, editId, token]);
+
+  useEffect(() => {
+    if (isEditing) return;
     if (!token || !user?.id) return;
     const key = `${SELL_DRAFT_KEY}_${user.id}`;
     AsyncStorage.getItem(key)
@@ -123,6 +175,7 @@ export default function SellTab() {
   }, [token, user?.id]);
 
   useEffect(() => {
+    if (isEditing) return;
     if (!token || !user?.id) return;
     const key = `${SELL_DRAFT_KEY}_${user.id}`;
     const timer = setTimeout(() => {
@@ -145,6 +198,7 @@ export default function SellTab() {
     }, 450);
     return () => clearTimeout(timer);
   }, [
+    isEditing,
     token,
     user?.id,
     title,
@@ -321,28 +375,39 @@ export default function SellTab() {
     }
     setPublishing(true);
     try {
-      const listing = await createListing(draft, { token });
-      if (user?.id) {
-        await AsyncStorage.removeItem(`${SELL_DRAFT_KEY}_${user.id}`).catch(() => undefined);
-      }
-      setDraftNotice(null);
-      Alert.alert("Published", "Your listing was submitted for moderation.", [
-        {
-          text: "View my listings",
-          onPress: () => router.push("/my-listings"),
-        },
-        { text: "OK" },
-      ]);
-      setTitle("");
-      setDescription("");
-      setPrice("");
-      setStock("");
-      setImages([]);
-      if (listing?.id) {
-        /* keep form clear */
+      if (isEditing) {
+        await updateListing(editId, draft, { token });
+        Alert.alert("Saved", "Your listing was updated.", [
+          {
+            text: "View my listings",
+            onPress: () => router.push("/my-listings"),
+          },
+          { text: "OK" },
+        ]);
+      } else {
+        await createListing(draft, { token });
+        if (user?.id) {
+          await AsyncStorage.removeItem(`${SELL_DRAFT_KEY}_${user.id}`).catch(() => undefined);
+        }
+        setDraftNotice(null);
+        Alert.alert("Published", "Your listing was submitted for moderation.", [
+          {
+            text: "View my listings",
+            onPress: () => router.push("/my-listings"),
+          },
+          { text: "OK" },
+        ]);
+        setTitle("");
+        setDescription("");
+        setPrice("");
+        setStock("");
+        setImages([]);
       }
     } catch (e) {
-      Alert.alert("Publish failed", e instanceof Error ? e.message : "Could not publish");
+      Alert.alert(
+        isEditing ? "Update failed" : "Publish failed",
+        e instanceof Error ? e.message : "Could not save listing",
+      );
     } finally {
       setPublishing(false);
     }
@@ -351,7 +416,7 @@ export default function SellTab() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
       <View style={styles.header}>
-        <Text style={styles.title}>Sell</Text>
+        <Text style={styles.title}>{isEditing ? "Edit listing" : "Sell"}</Text>
         <View style={styles.headerActions}>
           <Pressable style={styles.linkBtn} onPress={() => router.push("/my-listings")}>
             <Text style={styles.linkText}>My listings</Text>
@@ -366,6 +431,7 @@ export default function SellTab() {
         contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
         keyboardShouldPersistTaps="handled"
       >
+        {loadingEdit ? <ActivityIndicator color="#F97316" style={{ marginVertical: 12 }} /> : null}
         {draftNotice ? <Text style={styles.draftNotice}>{draftNotice}</Text> : null}
         <Text style={styles.section}>Photos (required · max 5)</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
@@ -624,17 +690,19 @@ export default function SellTab() {
         <Pressable
           style={[styles.publish, publishing && { opacity: 0.7 }]}
           onPress={() => void onPublish()}
-          disabled={publishing}
+          disabled={publishing || loadingEdit}
+          testID={isEditing ? "sell-save-edit" : "sell-publish"}
         >
           {publishing ? (
             <ActivityIndicator color="#fff" />
           ) : (
-            <Text style={styles.publishText}>Publish listing</Text>
+            <Text style={styles.publishText}>{isEditing ? "Save changes" : "Publish listing"}</Text>
           )}
         </Pressable>
         <Text style={styles.hint}>
-          Listings go through moderation. At least one uploaded image is required. Prohibited
-          items are rejected by the server.
+          {isEditing
+            ? "Updates keep your existing listing ID. Images must remain Wasabi HTTPS URLs."
+            : "Listings go through moderation. At least one uploaded image is required. Prohibited items are rejected by the server."}
         </Text>
       </ScrollView>
     </View>

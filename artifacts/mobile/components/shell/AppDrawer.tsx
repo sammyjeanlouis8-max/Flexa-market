@@ -120,6 +120,7 @@ export function AppDrawer() {
         items: [
           { icon: "truck", label: "Available deliveries", href: "/driver-dashboard", testID: "drawer-deliveries" },
           { icon: "user-plus", label: "Apply as driver", href: "/driver-apply", testID: "drawer-driver-apply" },
+          { icon: "clipboard", label: "Driver status", href: "/driver-status", testID: "drawer-driver-status" },
           { icon: "map-pin", label: "Order tracking", href: "/delivery-tracking", testID: "drawer-tracking" },
         ],
       });

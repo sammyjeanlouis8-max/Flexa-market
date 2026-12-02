@@ -29,3 +29,9 @@ Reused `NativePhotoField`, `uploadLocalFile`, existing `/api/services/digital/*`
    - Native `/beauty/favorites` wired to `/api/beauty/favorites`
    - Shell tab no longer misroutes to Discover
    - Profile favorite toggle (add/remove)
+
+## Follow-up from gap exploration
+5. **Market Edit Listing** — Sell supports `?edit=:id` via `updateListing`; My Listings Edit CTA
+6. **Autoparts Edit Product** — `add-product` `editId` load/update; inventory Edit CTA
+7. **Beauty Center** — native `center-reviews`, `center-settings`, `center-revenue` + center hub links
+8. **Driver status** — `/driver-status` using `/delivery/application`; apply success + drawer links

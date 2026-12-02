@@ -871,6 +871,17 @@ router.get("/services/businesses/:id", requireServicesAccess, async (req, res): 
   if (!isServicesBusinessPubliclyVisible(row) && !isOwner && !isStaff(req.user)) {
     res.status(404).json({ error: "Business not found" }); return;
   }
+  if (!isOwner && !isStaff(req.user)) {
+    const profileCountry = String(req.user?.country || "").trim();
+    const queryCountry = String(req.query.country || "").trim();
+    const viewerCountry = profileCountry || queryCountry;
+    if (!viewerCountry) {
+      res.status(400).json({ error: "COUNTRY_REQUIRED", code: "COUNTRY_REQUIRED" }); return;
+    }
+    if (row.country && row.country.toLowerCase() !== viewerCountry.toLowerCase()) {
+      res.status(404).json({ error: "Business not found" }); return;
+    }
+  }
 
   const [hours, offerings, staffMembers, catLinks] = await Promise.all([
     db.select().from(servicesWorkingHoursTable).where(and(
@@ -2065,6 +2076,11 @@ async function createBookingCore(input: {
   }
 
   const booking = await db.transaction(async (tx) => {
+    const lockKey = staffId != null
+      ? `services_staff_${input.businessId}_${staffId}`
+      : `services_biz_${input.businessId}`;
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
+
     // Re-check conflicts inside transaction.
     if (staffId != null) {
       const blocking = [...SERVICES_BLOCKING_BOOKING_STATUSES];

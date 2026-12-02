@@ -8,15 +8,25 @@
  * booster view counters.
  */
 
+/** Global pause between any automatic interstitial (different creatives may rotate sooner). */
 export const BOOST_AD_INTERVAL_MS = 5 * 60_000;
+/** Minimum gap before the same video may auto-repeat for one viewer. */
+export const BOOST_AD_SAME_VIDEO_COOLDOWN_MS = 30 * 60_000;
+/** Rolling window for per-video automatic impression caps. */
+export const BOOST_AD_ROLLING_WINDOW_MS = 24 * 60 * 60_000;
+/** Max automatic impressions per viewer per video per rolling 24h. */
+export const BOOST_AD_MAX_IMPRESSIONS_PER_VIDEO_24H = 3;
 export const BOOST_AD_COOLDOWN_KEY_PREFIX = "flexamarket_boost_last_shown_";
 /** Legacy global cooldown key — cleared on country switch for older clients. */
 export const BOOST_AD_COOLDOWN_KEY = "flexamarket_boost_last_shown";
 export const BOOST_AD_ROTATION_KEY_PREFIX = "flexamarket_boost_rotation_";
+/** Full exposure log (allows duplicate video ids) for frequency caps. */
+export const BOOST_AD_EXPOSURE_LOG_KEY_PREFIX = "flexamarket_boost_exposure_log_";
 export const BOOST_AD_GUEST_ID_KEY = "flexamarket_boost_guest_id";
 /** Reuse the registration fingerprint id when present. */
 export const BOOST_AD_LEGACY_DEVICE_ID_KEY = "bh_device_id";
 export const BOOST_AD_MAX_HISTORY = 20;
+export const BOOST_AD_MAX_EXPOSURE_LOG = 80;
 
 export type BoostExposure = { id: number; at: number };
 
@@ -92,6 +102,10 @@ export function boostCooldownStorageKey(scopeKey: string): string {
   return `${BOOST_AD_COOLDOWN_KEY_PREFIX}${scopeKey}`;
 }
 
+export function boostExposureLogStorageKey(scopeKey: string): string {
+  return `${BOOST_AD_EXPOSURE_LOG_KEY_PREFIX}${scopeKey}`;
+}
+
 /** Parse and normalize persisted exposure history (most recent first). */
 export function parseBoostRotationHistory(raw: string | null): BoostExposure[] {
   if (!raw) return [];
@@ -121,6 +135,78 @@ export function getBoostRotationHistory(scopeKey: string): BoostExposure[] {
   return parseBoostRotationHistory(safeGet(boostRotationStorageKey(scopeKey)));
 }
 
+/** Parse exposure log preserving duplicate video ids (most recent first). */
+export function parseBoostExposureLog(raw: string | null): BoostExposure[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const out: BoostExposure[] = [];
+    for (const entry of parsed) {
+      if (!entry || typeof entry !== "object") continue;
+      const id = Number((entry as BoostExposure).id);
+      const at = Number((entry as BoostExposure).at);
+      if (!Number.isFinite(id) || id <= 0 || !Number.isFinite(at)) continue;
+      out.push({ id, at });
+    }
+    return out
+      .sort((a, b) => b.at - a.at || b.id - a.id)
+      .slice(0, BOOST_AD_MAX_EXPOSURE_LOG);
+  } catch {
+    return [];
+  }
+}
+
+export function getBoostExposureLog(scopeKey: string): BoostExposure[] {
+  return parseBoostExposureLog(safeGet(boostExposureLogStorageKey(scopeKey)));
+}
+
+/** Count automatic exposures of one video inside a rolling window. */
+export function countBoostVideoExposuresInWindow(
+  scopeKey: string,
+  listingId: number,
+  windowMs: number = BOOST_AD_ROLLING_WINDOW_MS,
+  nowMs: number = Date.now(),
+): number {
+  if (!Number.isFinite(listingId) || listingId <= 0) return 0;
+  const cutoff = nowMs - windowMs;
+  return getBoostExposureLog(scopeKey).filter(
+    (e) => e.id === listingId && e.at >= cutoff,
+  ).length;
+}
+
+/**
+ * True when this video must not auto-play again yet for this viewer:
+ * already at the 24h cap, or last auto exposure was within 30 minutes.
+ */
+export function isBoostVideoFrequencyBlocked(
+  scopeKey: string,
+  listingId: number,
+  nowMs: number = Date.now(),
+): boolean {
+  if (!Number.isFinite(listingId) || listingId <= 0) return false;
+  const recent = getBoostExposureLog(scopeKey).filter((e) => e.id === listingId);
+  if (recent.length === 0) return false;
+  if (nowMs - recent[0]!.at < BOOST_AD_SAME_VIDEO_COOLDOWN_MS) return true;
+  return (
+    countBoostVideoExposuresInWindow(scopeKey, listingId, BOOST_AD_ROLLING_WINDOW_MS, nowMs)
+    >= BOOST_AD_MAX_IMPRESSIONS_PER_VIDEO_24H
+  );
+}
+
+/** Videos that must be hard-excluded from automatic delivery right now. */
+export function getBoostHardExcludeIds(
+  scopeKey: string,
+  nowMs: number = Date.now(),
+): number[] {
+  const ids = new Set<number>();
+  for (const e of getBoostExposureLog(scopeKey)) {
+    if (ids.has(e.id)) continue;
+    if (isBoostVideoFrequencyBlocked(scopeKey, e.id, nowMs)) ids.add(e.id);
+  }
+  return [...ids];
+}
+
 /**
  * Record that listingId actually began playback on screen.
  * Updates last-shown cooldown and rotation history for this viewer+country scope.
@@ -136,6 +222,9 @@ export function recordBoostPlaybackExposure(
   const prev = getBoostRotationHistory(scopeKey).filter((e) => e.id !== listingId);
   const next = [{ id: listingId, at: atMs }, ...prev].slice(0, BOOST_AD_MAX_HISTORY);
   safeSet(boostRotationStorageKey(scopeKey), JSON.stringify(next));
+  const log = [{ id: listingId, at: atMs }, ...getBoostExposureLog(scopeKey)]
+    .slice(0, BOOST_AD_MAX_EXPOSURE_LOG);
+  safeSet(boostExposureLogStorageKey(scopeKey), JSON.stringify(log));
   markBoostAdShown(scopeKey, atMs);
   return next;
 }

@@ -18,6 +18,7 @@ import BoostVideoOverlay from "@/components/BoostVideoOverlay";
 import {
   clearBoostAdCooldown,
   getBoostExcludeIds,
+  getBoostHardExcludeIds,
   getBoostViewerScopeKey,
   shouldShowBoostAd,
 } from "@/lib/boostAdRotation";
@@ -211,6 +212,9 @@ function useBoostAdTrigger(): {
       // history — playback start on the overlay does.
       const excludeIds = getBoostExcludeIds(scopeKey);
       if (excludeIds.length > 0) params.set("exclude", excludeIds.join(","));
+      // Hard-exclude videos that hit the 3/24h or 30-minute same-video caps.
+      const hardExcludeIds = getBoostHardExcludeIds(scopeKey);
+      if (hardExcludeIds.length > 0) params.set("hardExclude", hardExcludeIds.join(","));
       const qs = params.toString();
       const res = await fetch(`/api/boost/random-video${qs ? `?${qs}` : ""}`, {
         headers: {

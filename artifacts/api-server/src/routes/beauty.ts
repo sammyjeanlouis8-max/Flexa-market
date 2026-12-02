@@ -838,6 +838,18 @@ router.get("/beauty/businesses/:id", requireBeautyAccess, async (req, res): Prom
   if (!BEAUTY_PUBLIC_LISTING_STATUSES.has(row.status) && !isOwner && !isStaff(req.user)) {
     res.status(404).json({ error: "Business not found" }); return;
   }
+  // Country lock for public detail (prevents deep-link / IDOR geo bypass).
+  if (!isOwner && !isStaff(req.user)) {
+    const profileCountry = String(req.user?.country || "").trim();
+    const queryCountry = String(req.query.country || "").trim();
+    const viewerCountry = profileCountry || queryCountry;
+    if (!viewerCountry) {
+      res.status(400).json({ error: "COUNTRY_REQUIRED", code: "COUNTRY_REQUIRED" }); return;
+    }
+    if (row.country && row.country.toLowerCase() !== viewerCountry.toLowerCase()) {
+      res.status(404).json({ error: "Business not found" }); return;
+    }
+  }
 
   const [hours, services, professionals, catLinks] = await Promise.all([
     db.select().from(beautyWorkingHoursTable).where(and(
@@ -1785,6 +1797,13 @@ async function createAppointmentCore(input: {
   }
 
   const appointment = await db.transaction(async (tx) => {
+    // Serialize concurrent bookings for the same professional (or business when
+    // unassigned) so overlap checks cannot race without FOR UPDATE locks.
+    const lockKey = professionalId != null
+      ? `beauty_pro_${input.businessId}_${professionalId}`
+      : `beauty_biz_${input.businessId}`;
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
+
     // Re-check conflicts inside transaction.
     if (professionalId != null) {
       const blocking = [...BEAUTY_BLOCKING_APPOINTMENT_STATUSES];
@@ -2111,6 +2130,11 @@ router.post("/beauty/appointments/:id/reschedule", requireBeautyAuthAccess, asyn
 
   try {
     const updated = await db.transaction(async (tx) => {
+      const lockKey = professionalId != null
+        ? `beauty_pro_${appt.businessId}_${professionalId}`
+        : `beauty_biz_${appt.businessId}`;
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
+
       if (professionalId != null) {
         const blocking = [...BEAUTY_BLOCKING_APPOINTMENT_STATUSES];
         const conflicts = await tx.select({ id: beautyAppointmentsTable.id })

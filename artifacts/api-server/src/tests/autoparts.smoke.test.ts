@@ -143,6 +143,7 @@ describe("autoparts smoke", () => {
   it("gates publish on approved store via canPublishListing", () => {
     expect(helpers).toContain("canPublishListing");
     expect(helpers).toContain("Store must be approved before publishing listings");
+    expect(helpers).toContain("At least one product photo is required before publishing");
     expect(routes).toContain("canPublishListing");
     expect(helpers).toContain("assertStoreOwner");
     expect(helpers).toContain("normalizeIdentifier");

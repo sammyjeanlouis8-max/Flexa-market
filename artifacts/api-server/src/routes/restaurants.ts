@@ -733,6 +733,17 @@ router.get("/restaurants/:id", requireRestaurantAccess, async (req, res): Promis
   if (!RESTAURANT_PUBLIC_LISTING_STATUSES.has(row.status) && !isOwner && !isStaff(req.user)) {
     res.status(404).json({ error: "Restaurant not found" }); return;
   }
+  if (!isOwner && !isStaff(req.user)) {
+    const profileCountry = String(req.user?.country || "").trim();
+    const queryCountry = String(req.query.country || "").trim();
+    const viewerCountry = profileCountry || queryCountry;
+    if (!viewerCountry) {
+      res.status(400).json({ error: "COUNTRY_REQUIRED", code: "COUNTRY_REQUIRED" }); return;
+    }
+    if (row.country && row.country.toLowerCase() !== viewerCountry.toLowerCase()) {
+      res.status(404).json({ error: "Restaurant not found" }); return;
+    }
+  }
   await db.update(restaurantsTable).set({ profileViews: sql`${restaurantsTable.profileViews} + 1` }).where(eq(restaurantsTable.id, id));
   const hours = await db.select().from(restaurantOpeningHoursTable).where(eq(restaurantOpeningHoursTable.restaurantId, id));
   const [delivery] = await db.select().from(restaurantDeliverySettingsTable).where(eq(restaurantDeliverySettingsTable.restaurantId, id)).limit(1);

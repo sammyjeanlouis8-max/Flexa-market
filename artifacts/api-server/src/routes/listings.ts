@@ -1503,9 +1503,16 @@ router.get("/listings/:id", optionalAuth, async (req, res): Promise<void> => {
     return;
   }
 
-  if (req.userId && req.user?.country && !isAdminD && !isOwnerD &&
-      row.listings.country && row.listings.country !== req.user.country) {
-    res.status(404).json({ error: "Listing not found" }); return;
+  if (!isAdminD && !isOwnerD && row.listings.country) {
+    const viewerCountry = (req.user?.country
+      || (typeof req.query.country === "string" ? req.query.country : "")
+      || "").trim();
+    if (!viewerCountry) {
+      res.status(400).json({ error: "COUNTRY_REQUIRED", code: "COUNTRY_REQUIRED" }); return;
+    }
+    if (row.listings.country !== viewerCountry) {
+      res.status(404).json({ error: "Listing not found" }); return;
+    }
   }
   if (row.listings.moderationStatus !== "approved" && !isAdminD && !isOwnerD) {
     res.status(404).json({ error: "Listing not found" }); return;

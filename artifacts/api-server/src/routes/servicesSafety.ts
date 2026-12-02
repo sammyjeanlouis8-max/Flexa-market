@@ -210,13 +210,23 @@ router.post("/services/bookings/:id/verify-start-pin", requireServicesAuthAccess
 
   const ok = verifyPin(pin, pinRow.pinHash, pinRow.salt);
   if (!ok) {
-    await db.update(servicesBookingPinsTable).set({
-      attempts: pinRow.attempts + 1,
+    const [bumped] = await db.update(servicesBookingPinsTable).set({
+      attempts: sql`${servicesBookingPinsTable.attempts} + 1`,
       updatedAt: new Date(),
-    }).where(eq(servicesBookingPinsTable.id, pinRow.id));
+    }).where(and(
+      eq(servicesBookingPinsTable.id, pinRow.id),
+      isNull(servicesBookingPinsTable.usedAt),
+      isNull(servicesBookingPinsTable.invalidatedAt),
+      sql`${servicesBookingPinsTable.attempts} < ${servicesBookingPinsTable.maxAttempts}`,
+    )).returning({
+      attempts: servicesBookingPinsTable.attempts,
+      maxAttempts: servicesBookingPinsTable.maxAttempts,
+    });
+    const attempts = bumped?.attempts ?? pinRow.attempts + 1;
+    const maxAttempts = bumped?.maxAttempts ?? pinRow.maxAttempts;
     res.status(401).json({
       error: "Invalid PIN",
-      attemptsRemaining: Math.max(0, pinRow.maxAttempts - pinRow.attempts - 1),
+      attemptsRemaining: Math.max(0, maxAttempts - attempts),
     });
     return;
   }
@@ -320,13 +330,23 @@ router.post("/services/bookings/:id/verify-end-pin", requireServicesAuthAccess, 
 
   const ok = verifyPin(pin, pinRow.pinHash, pinRow.salt);
   if (!ok) {
-    await db.update(servicesBookingPinsTable).set({
-      attempts: pinRow.attempts + 1,
+    const [bumped] = await db.update(servicesBookingPinsTable).set({
+      attempts: sql`${servicesBookingPinsTable.attempts} + 1`,
       updatedAt: new Date(),
-    }).where(eq(servicesBookingPinsTable.id, pinRow.id));
+    }).where(and(
+      eq(servicesBookingPinsTable.id, pinRow.id),
+      isNull(servicesBookingPinsTable.usedAt),
+      isNull(servicesBookingPinsTable.invalidatedAt),
+      sql`${servicesBookingPinsTable.attempts} < ${servicesBookingPinsTable.maxAttempts}`,
+    )).returning({
+      attempts: servicesBookingPinsTable.attempts,
+      maxAttempts: servicesBookingPinsTable.maxAttempts,
+    });
+    const attempts = bumped?.attempts ?? pinRow.attempts + 1;
+    const maxAttempts = bumped?.maxAttempts ?? pinRow.maxAttempts;
     res.status(401).json({
       error: "Invalid PIN",
-      attemptsRemaining: Math.max(0, pinRow.maxAttempts - pinRow.attempts - 1),
+      attemptsRemaining: Math.max(0, maxAttempts - attempts),
     });
     return;
   }

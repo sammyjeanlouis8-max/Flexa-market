@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "wouter";
 import { useTranslation } from "react-i18next";
 import { BeautyPageGate } from "@/components/beauty/BeautyPageGate";
@@ -9,6 +9,7 @@ import {
   fetchMyBeautyBusiness,
   type BeautyPortfolioItem,
 } from "@/lib/beautyApi";
+import { uploadMarketImage } from "@/lib/mediaUpload";
 import { CenterNav } from "./CenterNav";
 
 export default function BeautyCenterPortfolio() {
@@ -24,11 +25,13 @@ export default function BeautyCenterPortfolio() {
 
 function Body({ id }: { id: number }) {
   const { t } = useTranslation();
+  const fileRef = useRef<HTMLInputElement>(null);
   const [items, setItems] = useState<BeautyPortfolioItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [imageUrl, setImageUrl] = useState("");
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [caption, setCaption] = useState("");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   function load() {
     setLoading(true);
@@ -42,18 +45,40 @@ function Body({ id }: { id: number }) {
     load();
   }, [id]);
 
-  async function onAdd() {
-    if (!imageUrl.trim()) return;
+  async function onFileChange(file: File | null) {
+    if (!file) return;
+    setError(null);
     setBusy(true);
     try {
+      const url = await uploadMarketImage(file, { fallbackName: "beauty-portfolio.jpg" });
+      setPreviewUrl(url);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Upload failed");
+      setPreviewUrl(null);
+    } finally {
+      setBusy(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
+  async function onAdd() {
+    if (!previewUrl) {
+      setError(t("beauty.photoRequired", { defaultValue: "Upload a photo before saving" }));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
       await createBeautyPortfolioItem(id, {
-        mediaUrl: imageUrl.trim(),
+        mediaUrl: previewUrl,
         title: caption.trim(),
         status: "published",
       });
-      setImageUrl("");
+      setPreviewUrl(null);
       setCaption("");
       load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Save failed");
     } finally {
       setBusy(false);
     }
@@ -91,22 +116,47 @@ function Body({ id }: { id: number }) {
       <div className="mt-4 space-y-2 rounded-2xl border border-[hsl(350,20%,88%)] bg-white p-3">
         <p className="text-sm font-extrabold">{t("beauty.addPortfolio")}</p>
         <input
-          value={imageUrl}
-          onChange={(e) => setImageUrl(e.target.value)}
-          placeholder="Image URL"
-          className="w-full rounded-lg border border-[hsl(350,20%,88%)] px-3 py-2 text-sm"
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          onChange={(e) => void onFileChange(e.target.files?.[0] ?? null)}
         />
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => fileRef.current?.click()}
+          className="w-full rounded-lg border border-dashed border-[hsl(350,20%,75%)] px-3 py-3 text-sm font-semibold text-[hsl(350,40%,30%)] disabled:opacity-60"
+        >
+          {busy
+            ? t("beauty.uploading", { defaultValue: "Uploading…" })
+            : t("beauty.choosePhoto", { defaultValue: "Choose or take a photo" })}
+        </button>
+        {previewUrl ? (
+          <div className="relative overflow-hidden rounded-xl bg-[hsl(350,25%,92%)]">
+            <img src={previewUrl} alt="" className="max-h-48 w-full object-cover" />
+            <button
+              type="button"
+              onClick={() => setPreviewUrl(null)}
+              className="absolute right-1.5 top-1.5 rounded-md bg-black/60 px-1.5 py-0.5 text-[10px] font-bold text-white"
+            >
+              {t("beauty.remove", { defaultValue: "Remove" })}
+            </button>
+          </div>
+        ) : null}
         <input
           value={caption}
           onChange={(e) => setCaption(e.target.value)}
           placeholder="Caption"
           className="w-full rounded-lg border border-[hsl(350,20%,88%)] px-3 py-2 text-sm"
         />
+        {error ? <p className="text-xs font-semibold text-red-600">{error}</p> : null}
         <button
           type="button"
-          disabled={busy}
+          disabled={busy || !previewUrl}
           onClick={() => void onAdd()}
-          className="rounded-xl bg-[hsl(350,45%,38%)] px-4 py-2.5 text-sm font-bold text-white"
+          className="rounded-xl bg-[hsl(350,45%,38%)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
         >
           {t("beauty.save")}
         </button>

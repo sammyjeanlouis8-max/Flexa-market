@@ -25,11 +25,12 @@ router.get("/favorites", requireAuth, async (req, res): Promise<void> => {
   const conditions: Parameters<typeof and>[0][] = [eq(favoritesTable.userId, req.userId!)];
 
   // Country lock: only return favorites whose listing is in the user's country.
-  // This prevents cross-country data leakage even if a favorite was saved before
-  // the lock was introduced or via API manipulation.
-  if (userCountry) {
-    conditions.push(eq(listingsTable.country!, userCountry));
+  // Fail closed when the account has no country (do not leak global favorites).
+  if (!userCountry) {
+    res.json([]);
+    return;
   }
+  conditions.push(eq(listingsTable.country!, userCountry));
   conditions.push(listingHasUsableImageSql());
 
   const rows = await db.select().from(favoritesTable)
@@ -93,25 +94,8 @@ router.post("/favorites/:listingId", requireAuth, async (req, res): Promise<void
     return;
   }
 
-  // No country on user account yet (onboarding edge case) — allow save without country check
-  const [existing] = await db.select().from(favoritesTable)
-    .where(and(eq(favoritesTable.userId, req.userId!), eq(favoritesTable.listingId, listingId)));
-  if (!existing) {
-    await db.insert(favoritesTable).values({ userId: req.userId!, listingId });
-    await db.update(listingsTable)
-      .set({ favoriteCount: sql`${listingsTable.favoriteCount} + 1` })
-      .where(eq(listingsTable.id, listingId));
-
-    const [listing] = await db
-      .select({ sellerId: listingsTable.sellerId })
-      .from(listingsTable).where(eq(listingsTable.id, listingId));
-    if (listing && listing.sellerId !== req.userId) {
-      await db.insert(notificationsTable).values({
-        userId: listing.sellerId, actorId: req.userId!, type: "like", listingId,
-      }).catch(() => {});
-    }
-  }
-  res.json({ message: "Saved" });
+  // No country on user account yet — fail closed (set profile country first).
+  res.status(400).json({ error: "COUNTRY_REQUIRED", code: "COUNTRY_REQUIRED" });
 });
 
 router.delete("/favorites/:listingId", requireAuth, async (req, res): Promise<void> => {

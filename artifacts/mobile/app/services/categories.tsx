@@ -1,52 +1,99 @@
-import { useRouter } from "expo-router";
-import React from "react";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import React, { useMemo } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { ServicesCategoryTile } from "@/components/services/ServicesCategoryTile";
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { useLanguage } from "@/context/LanguageContext";
-import { SERVICES_PRIMARY_CATEGORIES } from "@/lib/servicesCategoriesCatalog";
+import {
+  SERVICES_DIGITAL_CATEGORIES,
+  SERVICES_LOCAL_CATEGORIES,
+  SERVICES_PRIMARY_CATEGORIES,
+  type ServicesDomain,
+} from "@/lib/servicesCategoriesCatalog";
+import { SERVICES_DIGITAL_COVER, SERVICES_LOCAL_COVER } from "@/lib/servicesCategoryImages";
 import { servicesTheme as T } from "@/lib/servicesTheme";
 
 export default function ServicesCategoriesScreen() {
   const { t } = useLanguage();
   const router = useRouter();
+  const params = useLocalSearchParams<{ domain?: string }>();
+  const domain: ServicesDomain | "all" =
+    params.domain === "local" || params.domain === "digital" ? params.domain : "all";
+
+  const tiles = useMemo(() => {
+    if (domain === "local") return SERVICES_LOCAL_CATEGORIES;
+    if (domain === "digital") return SERVICES_DIGITAL_CATEGORIES;
+    return SERVICES_PRIMARY_CATEGORIES;
+  }, [domain]);
+
+  const title =
+    domain === "local"
+      ? t("services_localServices") || "Local Services"
+      : domain === "digital"
+        ? t("services_digitalServices") || "Digital Services"
+        : t("services_allCategoriesTitle") || "All Services Categories";
+
+  const subtitle =
+    domain === "local"
+      ? t("services_localServicesSubtitle") || "Home, repair, installation, maintenance."
+      : domain === "digital"
+        ? t("services_digitalServicesSubtitle") || "Design, programming, marketing, video."
+        : t("services_allCategoriesSubtitle") || "Explore local trades and remote digital services.";
+
+  const cover = domain === "digital" ? SERVICES_DIGITAL_COVER : SERVICES_LOCAL_COVER;
 
   return (
-    <ServicesShell
-      title={t("services_allCategoriesTitle") || "All Services Categories"}
-      subtitle={t("services_allCategoriesSubtitle") || "Explore all local trades and pro services."}
-      scroll={false}
-    >
+    <ServicesShell title={title} subtitle={subtitle} scroll={false}>
       <ScrollView contentContainerStyle={{ paddingBottom: 28 }}>
         <View style={styles.hero}>
+          <Image source={cover} style={StyleSheet.absoluteFillObject as any} resizeMode="cover" />
+          <View style={styles.heroScrim} />
           <View style={{ flex: 1, paddingRight: 8 }}>
-            <Text style={styles.heroTitle}>
-              {t("services_allCategoriesTitle") || "All Service Categories"}
-            </Text>
-            <Text style={styles.heroSub}>
-              {t("services_allCategoriesSubtitle") || "Explore all local trades and pro services."}
-            </Text>
+            <Text style={styles.heroTitle}>{title}</Text>
+            <Text style={styles.heroSub}>{subtitle}</Text>
           </View>
-          <Image
-            source={{
-              uri: "https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=400&q=80",
-            }}
-            style={styles.heroImg}
-          />
+        </View>
+
+        <View style={styles.chips}>
+          {(
+            [
+              ["all", t("services_allDomains") || "All"],
+              ["local", t("services_localServices") || "Local"],
+              ["digital", t("services_digitalServices") || "Digital"],
+            ] as const
+          ).map(([key, label]) => (
+            <Pressable
+              key={key}
+              style={[styles.chip, domain === key && styles.chipActive]}
+              onPress={() =>
+                router.replace(
+                  (key === "all" ? "/services/categories" : `/services/categories?domain=${key}`) as any,
+                )
+              }
+            >
+              <Text style={[styles.chipText, domain === key && styles.chipTextActive]}>{label}</Text>
+            </Pressable>
+          ))}
         </View>
 
         <View style={styles.grid}>
-          {SERVICES_PRIMARY_CATEGORIES.map((c) => (
+          {tiles.map((c) => (
             <ServicesCategoryTile
               key={c.slug}
               href={c.href}
               labelKey={c.labelKey}
+              photoSlug={c.photoSlug}
               glyph={c.glyph}
               color={c.color}
               testID={`services-all-cat-${c.slug}`}
             />
           ))}
         </View>
+
+        <Text style={styles.notice}>
+          {t("services_illustrativePhotosNotice")
+            || "Category photographs are illustrative and do not depict registered providers."}
+        </Text>
 
         <Pressable style={styles.back} onPress={() => router.push("/services" as any)}>
           <Text style={styles.backText}>{t("services_backHome") || "Back to Flexa Services"}</Text>
@@ -61,15 +108,31 @@ const styles = StyleSheet.create({
     backgroundColor: T.roseDark,
     borderRadius: 16,
     padding: 14,
-    flexDirection: "row",
-    alignItems: "center",
+    minHeight: 110,
+    justifyContent: "center",
     marginBottom: 14,
     overflow: "hidden",
   },
+  heroScrim: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(10,61,40,0.55)",
+  },
   heroTitle: { color: T.white, fontSize: 18, fontWeight: "900" },
-  heroSub: { color: "rgba(255,255,255,0.75)", fontSize: 12, marginTop: 4, lineHeight: 16 },
-  heroImg: { width: 72, height: 72, borderRadius: 14 },
+  heroSub: { color: "rgba(255,255,255,0.85)", fontSize: 12, marginTop: 4, lineHeight: 16 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
+  chip: {
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    backgroundColor: T.white,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+  },
+  chipActive: { backgroundColor: T.green, borderColor: T.green },
+  chipText: { fontSize: 12, fontWeight: "800", color: T.ink },
+  chipTextActive: { color: T.white },
   grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" },
+  notice: { marginTop: 8, fontSize: 11, color: T.muted, lineHeight: 15 },
   back: { marginTop: 18, alignItems: "center", paddingVertical: 10 },
   backText: { color: T.accent, fontWeight: "800", fontSize: 13 },
 });

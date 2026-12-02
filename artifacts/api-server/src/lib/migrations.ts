@@ -4749,6 +4749,7 @@ CREATE INDEX IF NOT EXISTS services_categories_parent_idx ON services_categories
       id SERIAL PRIMARY KEY,
       owner_id INTEGER NOT NULL REFERENCES users(id),
       business_type TEXT NOT NULL,
+      service_domain TEXT NOT NULL DEFAULT 'local',
       name TEXT NOT NULL,
       slug TEXT,
       description TEXT NOT NULL DEFAULT '',
@@ -5307,6 +5308,14 @@ CREATE INDEX IF NOT EXISTS services_recent_user_idx ON services_recently_viewed(
     sql: `
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS services_business_id INTEGER;
 CREATE INDEX IF NOT EXISTS conversations_services_business_id_idx ON conversations(services_business_id);
+`,
+  });
+
+  migrations.push({
+    name: "services_businesses.service_domain.v1",
+    sql: `
+ALTER TABLE services_businesses ADD COLUMN IF NOT EXISTS service_domain TEXT NOT NULL DEFAULT 'local';
+CREATE INDEX IF NOT EXISTS services_businesses_service_domain_idx ON services_businesses(service_domain);
 `,
   });
 

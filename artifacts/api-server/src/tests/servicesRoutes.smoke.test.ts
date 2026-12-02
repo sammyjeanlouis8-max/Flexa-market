@@ -112,7 +112,7 @@ describe("services routes smoke", () => {
     expect(routes).toContain('"/services/my-businesses/:id/portfolio"');
   });
 
-  it("seeds and discovers the 20 primary services categories", () => {
+  it("seeds and discovers local + digital services categories", () => {
     const catalog = readFileSync(
       resolve(__dirname, "../lib/servicesCategoriesCatalog.ts"),
       "utf8",
@@ -138,14 +138,42 @@ describe("services routes smoke", () => {
       "roofing",
       "pest-control",
       "other-services",
+      "graphic-design",
+      "logo-design",
+      "website-development",
+      "mobile-app-development",
+      "video-editing",
+      "digital-marketing",
+      "social-media-management",
+      "translation",
+      "voice-over",
+      "music-production",
+      "writing",
+      "virtual-assistant",
+      "seo",
+      "ai-services",
+      "it-support",
     ]) {
       expect(catalog).toContain(`slug: "${slug}"`);
     }
+    expect(catalog).toContain('kind: "local"');
+    expect(catalog).toContain('kind: "digital"');
+    expect(catalog).toContain("paymentPolicyClass");
     expect(catalog).toContain("requiresLicense");
     expect(catalog).toContain("glyph");
+    expect(catalog).toContain("/images/services/categories/");
     expect(routes).toContain("SERVICES_PRIMARY_CATEGORIES");
+    expect(routes).toContain('domains: ["local", "digital"]');
+    expect(routes).toContain("digital_goods_review_required");
     expect(routes).not.toContain("STUDIO_SERVICES");
     expect(routes).not.toContain("BARBER_SERVICES");
+    expect(routes).not.toContain("images.unsplash.com");
+  });
+
+  it("registers service_domain migration for local vs digital businesses", () => {
+    const migrations = readFileSync(resolve(__dirname, "../lib/migrations.ts"), "utf8");
+    expect(migrations).toContain('name: "services_businesses.service_domain.v1"');
+    expect(migrations).toContain("service_domain");
   });
 });
 

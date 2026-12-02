@@ -17,7 +17,18 @@ import { ServicesCategoryTile } from "@/components/services/ServicesCategoryTile
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { SERVICES_HOME_CATEGORIES, SERVICES_PRIMARY_CATEGORIES } from "@/lib/servicesCategoriesCatalog";
+import {
+  SERVICES_DIGITAL_CATEGORIES,
+  SERVICES_HOME_CATEGORIES,
+  SERVICES_HOME_DIGITAL_CATEGORIES,
+  SERVICES_LOCAL_CATEGORIES,
+  SERVICES_PRIMARY_CATEGORIES,
+} from "@/lib/servicesCategoriesCatalog";
+import {
+  SERVICES_DIGITAL_COVER,
+  SERVICES_HERO_IMAGE,
+  SERVICES_LOCAL_COVER,
+} from "@/lib/servicesCategoryImages";
 import { fetchServicesBusinesses, fetchServicesLaunch, type ServicesBusiness } from "@/lib/servicesApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
 
@@ -26,6 +37,7 @@ export default function ServicesHubScreen() {
   const { token, user } = useAuth();
   const router = useRouter();
   const [rows, setRows] = useState<ServicesBusiness[]>([]);
+  const [digitalRows, setDigitalRows] = useState<ServicesBusiness[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,15 +48,22 @@ export default function ServicesHubScreen() {
     setError(null);
     try {
       await fetchServicesLaunch({ token }).catch(() => null);
-      setRows(
-        await fetchServicesBusinesses(
-          { country, sortBy: "rating", limit: 12 },
+      const [local, digital] = await Promise.all([
+        fetchServicesBusinesses(
+          { country, domain: "local", sortBy: "rating", limit: 12 },
           { token },
         ),
-      );
+        fetchServicesBusinesses(
+          { country, domain: "digital", sortBy: "rating", limit: 8 },
+          { token },
+        ),
+      ]);
+      setRows(local);
+      setDigitalRows(digital);
     } catch (e: any) {
       setError(e?.message || t("services_loadError"));
       setRows([]);
+      setDigitalRows([]);
     }
   }, [token, country, t]);
 
@@ -53,8 +72,11 @@ export default function ServicesHubScreen() {
     void load().finally(() => setLoading(false));
   }, [load]);
 
-  function goDiscover() {
-    const qs = q.trim() ? `?q=${encodeURIComponent(q.trim())}` : "";
+  function goDiscover(domain?: "local" | "digital") {
+    const parts: string[] = [];
+    if (q.trim()) parts.push(`q=${encodeURIComponent(q.trim())}`);
+    if (domain) parts.push(`domain=${domain}`);
+    const qs = parts.length ? `?${parts.join("&")}` : "";
     router.push(`/services/discover${qs}` as any);
   }
 
@@ -79,6 +101,11 @@ export default function ServicesHubScreen() {
         contentContainerStyle={{ paddingBottom: 28 }}
         keyboardShouldPersistTaps="handled"
       >
+        <Text style={styles.notice}>
+          {t("services_illustrativePhotosNotice")
+            || "Category photographs are illustrative and do not depict registered providers."}
+        </Text>
+
         <View style={styles.searchRow}>
           <Feather name="search" size={16} color={T.muted} style={{ marginLeft: 12 }} />
           <TextInput
@@ -88,9 +115,9 @@ export default function ServicesHubScreen() {
             placeholder={t("services_searchPlaceholder") || "Search plumbing, electrical, cleaning…"}
             placeholderTextColor={T.muted}
             returnKeyType="search"
-            onSubmitEditing={goDiscover}
+            onSubmitEditing={() => goDiscover()}
           />
-          <Pressable style={styles.discoverBtn} onPress={goDiscover}>
+          <Pressable style={styles.discoverBtn} onPress={() => goDiscover()}>
             <Text style={styles.discoverBtnText}>{t("services_tabDiscover") || "Search"}</Text>
           </Pressable>
         </View>
@@ -113,28 +140,71 @@ export default function ServicesHubScreen() {
 
         <Pressable
           style={styles.hero}
-          onPress={() => router.push("/services/discover" as any)}
+          onPress={() => goDiscover("local")}
           testID="services-hero-book"
         >
-          <View style={styles.heroGlow} />
-          <Text style={styles.heroEyebrow}>{t("services_hubTitle") || "Flexa Services"}</Text>
-          <Text style={styles.heroTitle}>{t("services_bookAService") || "Book a Service"}</Text>
-          <Text style={styles.heroBody}>
-            {t("services_hubSubtitle") || "Local pros & trades near you — book or call in minutes."}
-          </Text>
-          <View style={styles.heroCta}>
-            <Text style={styles.heroCtaText}>{t("services_bookNow") || "Book now"}</Text>
-            <Feather name="arrow-right" size={16} color={T.white} />
+          <Image source={SERVICES_HERO_IMAGE} style={styles.heroImg} resizeMode="cover" />
+          <View style={styles.heroScrim} />
+          <View style={styles.heroCopy}>
+            <Text style={styles.heroTitle}>
+              {t("services_findLocalProfessionals") || "Find Local Professionals"}
+            </Text>
+            <Text style={styles.heroBody}>
+              {t("services_heroSubtitle") || "Home · Repair · Installation · Maintenance"}
+            </Text>
+            <View style={styles.heroCta}>
+              <Text style={styles.heroCtaText}>{t("services_bookNow") || "Book now"}</Text>
+              <Feather name="arrow-right" size={16} color={T.white} />
+            </View>
           </View>
         </Pressable>
 
+        <View style={styles.domainRow}>
+          <Pressable
+            style={styles.domainCard}
+            onPress={() => router.push("/services/categories?domain=local" as any)}
+            testID="services-domain-local"
+          >
+            <Image source={SERVICES_LOCAL_COVER} style={styles.domainImg} />
+            <View style={styles.domainMeta}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.domainTitle}>{t("services_localServices") || "Local Services"}</Text>
+                <Text style={styles.domainSub}>
+                  {t("services_localServicesSubtitle") || "Home, repair, installation, maintenance."}
+                </Text>
+              </View>
+              <View style={styles.domainArrow}>
+                <Feather name="arrow-right" size={14} color={T.white} />
+              </View>
+            </View>
+          </Pressable>
+          <Pressable
+            style={styles.domainCard}
+            onPress={() => router.push("/services/categories?domain=digital" as any)}
+            testID="services-domain-digital"
+          >
+            <Image source={SERVICES_DIGITAL_COVER} style={styles.domainImg} />
+            <View style={styles.domainMeta}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.domainTitle}>{t("services_digitalServices") || "Digital Services"}</Text>
+                <Text style={styles.domainSub}>
+                  {t("services_digitalServicesSubtitle") || "Design, programming, marketing, video."}
+                </Text>
+              </View>
+              <View style={styles.domainArrow}>
+                <Feather name="arrow-right" size={14} color={T.white} />
+              </View>
+            </View>
+          </Pressable>
+        </View>
+
         <View style={styles.sectionHead}>
           <Text style={styles.sectionTitle}>
-            {t("services_categoriesTitle") || "Service Categories"}
+            {t("services_popularLocalServices") || "Popular Local Services"}
           </Text>
-          <Pressable onPress={() => router.push("/services/categories" as any)}>
+          <Pressable onPress={() => router.push("/services/categories?domain=local" as any)}>
             <Text style={styles.seeAll}>
-              {(t("services_seeAll") || "See all") + ` (${SERVICES_PRIMARY_CATEGORIES.length})`}
+              {(t("services_seeAll") || "See all") + ` (${SERVICES_LOCAL_CATEGORIES.length})`}
             </Text>
           </Pressable>
         </View>
@@ -145,12 +215,43 @@ export default function ServicesHubScreen() {
               key={c.slug}
               href={c.href}
               labelKey={c.labelKey}
+              photoSlug={c.photoSlug}
               glyph={c.glyph}
               color={c.color}
               testID={`services-cat-${c.slug}`}
             />
           ))}
         </View>
+
+        <View style={[styles.sectionHead, { marginTop: 8 }]}>
+          <Text style={styles.sectionTitle}>
+            {t("services_popularDigitalServices") || "Popular Digital Services"}
+          </Text>
+          <Pressable onPress={() => router.push("/services/categories?domain=digital" as any)}>
+            <Text style={styles.seeAll}>
+              {(t("services_seeAll") || "See all") + ` (${SERVICES_DIGITAL_CATEGORIES.length})`}
+            </Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.grid}>
+          {SERVICES_HOME_DIGITAL_CATEGORIES.map((c) => (
+            <ServicesCategoryTile
+              key={c.slug}
+              href={c.href}
+              labelKey={c.labelKey}
+              photoSlug={c.photoSlug}
+              glyph={c.glyph}
+              color={c.color}
+              testID={`services-digital-cat-${c.slug}`}
+            />
+          ))}
+        </View>
+
+        <Text style={styles.policyNote}>
+          {t("services_digitalPaymentPolicyNote")
+            || "Digital service checkout on iOS/Android may require in-app purchase or website checkout per store policy."}
+        </Text>
 
         <Pressable
           style={styles.viewAll}
@@ -165,7 +266,7 @@ export default function ServicesHubScreen() {
 
         <View style={[styles.sectionHead, { marginTop: 18 }]}>
           <Text style={styles.sectionTitle}>{t("services_topRated") || "Top rated"}</Text>
-          <Pressable onPress={() => router.push("/services/discover" as any)}>
+          <Pressable onPress={() => goDiscover("local")}>
             <Text style={styles.seeAll}>{t("services_seeAll") || "See all"}</Text>
           </Pressable>
         </View>
@@ -232,12 +333,41 @@ export default function ServicesHubScreen() {
             </View>
           ))
         )}
+
+        {digitalRows.length > 0 ? (
+          <>
+            <View style={[styles.sectionHead, { marginTop: 18 }]}>
+              <Text style={styles.sectionTitle}>
+                {t("services_remoteProfessionals") || "Remote professionals"}
+              </Text>
+              <Pressable onPress={() => goDiscover("digital")}>
+                <Text style={styles.seeAll}>{t("services_seeAll") || "See all"}</Text>
+              </Pressable>
+            </View>
+            {digitalRows.slice(0, 4).map((r) => (
+              <Pressable
+                key={`d-${r.id}`}
+                style={styles.card}
+                onPress={() => router.push(`/services/${r.id}` as any)}
+              >
+                <Text style={styles.cardTitle}>{r.name}</Text>
+                <Text style={styles.muted}>
+                  {(r.avgRating ?? 0) > 0 ? `★ ${(r.avgRating ?? 0).toFixed(1)} · ` : ""}
+                  {r.city}, {r.country}
+                </Text>
+              </Pressable>
+            ))}
+          </>
+        ) : null}
+
+        <Text style={styles.srOnly}>{SERVICES_PRIMARY_CATEGORIES.length} categories</Text>
       </ScrollView>
     </ServicesShell>
   );
 }
 
 const styles = StyleSheet.create({
+  notice: { fontSize: 11, color: T.muted, marginBottom: 10, lineHeight: 15 },
   searchRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -285,24 +415,19 @@ const styles = StyleSheet.create({
   safetyPillText: { color: T.white, fontWeight: "800", fontSize: 11 },
   hero: {
     borderRadius: 18,
-    padding: 18,
-    marginBottom: 18,
-    backgroundColor: T.green,
+    marginBottom: 14,
     overflow: "hidden",
+    minHeight: 188,
+    backgroundColor: T.green,
   },
-  heroGlow: {
-    position: "absolute",
-    right: -40,
-    top: -40,
-    width: 160,
-    height: 160,
-    borderRadius: 80,
-    backgroundColor: T.orange,
-    opacity: 0.28,
+  heroImg: { ...StyleSheet.absoluteFillObject, width: "100%", height: "100%" },
+  heroScrim: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(10,61,40,0.55)",
   },
-  heroEyebrow: { color: "rgba(255,255,255,0.75)", fontSize: 11, fontWeight: "700", letterSpacing: 0.4 },
-  heroTitle: { color: T.white, fontSize: 24, fontWeight: "900", marginTop: 4 },
-  heroBody: { color: "rgba(255,255,255,0.85)", fontSize: 13, marginTop: 6, lineHeight: 18, maxWidth: "90%" },
+  heroCopy: { padding: 18, justifyContent: "flex-end", flex: 1, minHeight: 188 },
+  heroTitle: { color: T.white, fontSize: 24, fontWeight: "900" },
+  heroBody: { color: "rgba(255,255,255,0.9)", fontSize: 13, marginTop: 6, lineHeight: 18 },
   heroCta: {
     marginTop: 14,
     alignSelf: "flex-start",
@@ -315,15 +440,42 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   heroCtaText: { color: T.white, fontWeight: "800", fontSize: 13 },
+  domainRow: { gap: 10, marginBottom: 16 },
+  domainCard: {
+    borderRadius: 16,
+    overflow: "hidden",
+    backgroundColor: T.white,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+  },
+  domainImg: { width: "100%", height: 110 },
+  domainMeta: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+  },
+  domainTitle: { fontSize: 14, fontWeight: "900", color: T.ink },
+  domainSub: { fontSize: 11, color: T.muted, marginTop: 2, lineHeight: 15 },
+  domainArrow: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: T.green,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   sectionHead: {
     flexDirection: "row",
     alignItems: "flex-end",
     justifyContent: "space-between",
     marginBottom: 10,
   },
-  sectionTitle: { fontSize: 16, fontWeight: "900", color: T.ink },
-  seeAll: { fontSize: 12, fontWeight: "700", color: T.accent },
+  sectionTitle: { fontSize: 16, fontWeight: "900", color: T.ink, flex: 1, paddingRight: 8 },
+  seeAll: { fontSize: 12, fontWeight: "700", color: T.orange },
   grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" },
+  policyNote: { fontSize: 11, color: T.muted, marginTop: 4, marginBottom: 10, lineHeight: 15 },
   viewAll: {
     marginTop: 4,
     flexDirection: "row",
@@ -388,4 +540,5 @@ const styles = StyleSheet.create({
   err: { color: "#b91c1c", marginTop: 12 },
   retry: { marginTop: 8, alignSelf: "flex-start", paddingVertical: 8, paddingHorizontal: 12 },
   retryText: { color: T.accent, fontWeight: "800" },
+  srOnly: { height: 0, width: 0, opacity: 0 },
 });

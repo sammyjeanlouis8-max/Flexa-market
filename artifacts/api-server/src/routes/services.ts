@@ -61,9 +61,11 @@ import {
 import {
   SERVICES_PRIMARY_CATEGORIES,
   servicesCategoryBySlug,
+  isDigitalServicesCategory,
 } from "../lib/servicesCategoriesCatalog";
 import { fromMinorUnits } from "../lib/servicesMoney";
 import { createServicesPaymentIntent } from "../lib/servicesStripe";
+import { ANDROID_DIGITAL_PURCHASE_UNAVAILABLE, isStoreNativeApp } from "../middlewares/androidDigitalPurchaseGuard";
 import {
   canCustomerConfirmInPerson,
   canProfessionalAccept,
@@ -234,6 +236,7 @@ function shapePublicBusiness(
     id: row.id,
     ownerId: row.ownerId,
     businessType: row.businessType,
+    serviceDomain: (row as { serviceDomain?: string }).serviceDomain || "local",
     name: row.name,
     slug: row.slug,
     description: row.description,
@@ -636,6 +639,11 @@ router.get("/services/launch", async (_req, res) => {
     privacyNotice: SERVICES_PRIVACY_NOTICE,
     defaultRadiusKm: SERVICES_DEFAULT_RADIUS_KM,
     defaultRadiusMi: SERVICES_DEFAULT_RADIUS_MI,
+    domains: ["local", "digital"],
+    illustrativePhotosNotice:
+      "Category photographs are illustrative and do not depict registered providers.",
+    digitalPaymentPolicy:
+      "Digital freelance transactions on iOS/Android require per-type store policy review before native checkout.",
     platformFees: { commission: 0, registrationFee: 0, monthlySubscription: 0 },
   });
 });
@@ -674,6 +682,8 @@ router.get("/services/businesses", requireServicesAccess, async (req, res): Prom
     const businessTypeRaw = String(req.query.businessType || "").trim();
     const businessType = businessTypeRaw ? normalizeBusinessType(businessTypeRaw) : "";
     const categorySlug = String(req.query.categorySlug || "").trim();
+    const domainRaw = String(req.query.domain || "").trim().toLowerCase();
+    const domain = domainRaw === "digital" || domainRaw === "local" ? domainRaw : "";
     const openNowOnly = req.query.openNow === "1" || req.query.openNow === "true";
     const homeService = req.query.homeService === "1" || req.query.homeService === "true";
     const featuredOnly = req.query.featured === "1" || req.query.featured === "true";
@@ -688,13 +698,18 @@ router.get("/services/businesses", requireServicesAccess, async (req, res): Prom
     if (radiusKmRaw == null && radiusMiRaw != null && Number.isFinite(radiusMiRaw)) {
       radiusKmRaw = radiusMiRaw * 1.60934;
     }
-    if (radiusKmRaw == null && (nearby || (lat != null && lng != null))) {
+    if (radiusKmRaw == null && domain !== "digital" && (nearby || (lat != null && lng != null))) {
       radiusKmRaw = SERVICES_DEFAULT_RADIUS_KM;
     }
-    const radiusKm = radiusKmRaw != null && Number.isFinite(radiusKmRaw)
-      ? Math.min(200, Math.max(0.5, radiusKmRaw))
-      : null;
-    const sortBy = String(req.query.sortBy || ((nearby || (lat != null && lng != null)) ? "distance" : "rating"));
+    // Digital / remote freelance discovery must not be geo-radius restricted.
+    let radiusKm = domain === "digital"
+      ? null
+      : (radiusKmRaw != null && Number.isFinite(radiusKmRaw)
+        ? Math.min(200, Math.max(0.5, radiusKmRaw))
+        : null);
+    const sortBy = String(req.query.sortBy || (
+      domain === "digital" ? "rating" : ((nearby || (lat != null && lng != null)) ? "distance" : "rating")
+    ));
     const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 24));
     const offset = Math.max(0, Number(req.query.offset) || 0);
 
@@ -731,6 +746,9 @@ router.get("/services/businesses", requireServicesAccess, async (req, res): Prom
     if (postalCode) conds.push(ilike(servicesBusinessesTable.postalCode, postalCode));
     if (businessType && businessType !== "all") {
       conds.push(sql`lower(replace(${servicesBusinessesTable.businessType}, '-', '_')) = ${businessType}`);
+    }
+    if (domain === "digital" || domain === "local") {
+      conds.push(sql`lower(coalesce(${servicesBusinessesTable.serviceDomain}, 'local')) = ${domain}`);
     }
     if (homeService) conds.push(eq(servicesBusinessesTable.homeServiceAvailable, true));
     if (featuredOnly) {
@@ -827,7 +845,7 @@ router.get("/services/businesses", requireServicesAccess, async (req, res): Prom
           && row.latitude != null && row.longitude != null) {
           distanceKm = Math.round(haversineKm(lat, lng, row.latitude, row.longitude) * 10) / 10;
         }
-        if (radiusKm != null && lat != null && lng != null && distanceKm != null && distanceKm > radiusKm) {
+        if (domain !== "digital" && radiusKm != null && lat != null && lng != null && distanceKm != null && distanceKm > radiusKm) {
           continue;
         }
 
@@ -1230,9 +1248,14 @@ router.post("/services/businesses", requireServicesAuthAccess, requireNotRestric
     slug = `${baseSlug}-${Math.floor(Math.random() * 9000 + 1000)}`;
   }
 
+  const serviceDomain = String(body.serviceDomain || body.domain || "local").toLowerCase() === "digital"
+    ? "digital"
+    : "local";
+
   const [created] = await db.insert(servicesBusinessesTable).values({
     ownerId: req.userId!,
     businessType,
+    serviceDomain,
     name,
     slug,
     description: String(body.description || "").trim().slice(0, 4000),
@@ -2662,6 +2685,27 @@ router.post("/services/bookings/:id/pay", requireServicesAuthAccess, async (req,
 
   if (amountMinor <= 0) {
     res.status(400).json({ error: "Nothing left to pay" }); return;
+  }
+
+  const [payBiz] = await db.select().from(servicesBusinessesTable)
+    .where(eq(servicesBusinessesTable.id, appt.businessId)).limit(1);
+  const payDomain = payBiz?.serviceDomain === "digital" ? "digital" : "local";
+  // Also treat bookings tied only to digital categories as digital goods.
+  const linkedCats = await db.select({ slug: servicesCategoriesTable.slug })
+    .from(servicesBusinessCategoriesTable)
+    .innerJoin(
+      servicesCategoriesTable,
+      eq(servicesCategoriesTable.id, servicesBusinessCategoriesTable.categoryId),
+    )
+    .where(eq(servicesBusinessCategoriesTable.businessId, appt.businessId));
+  const linkedDigital = linkedCats.some((c) => isDigitalServicesCategory(c.slug));
+  if ((payDomain === "digital" || linkedDigital) && isStoreNativeApp(req.get("user-agent"))) {
+    res.status(403).json({
+      error: "Digital service payments are unavailable in the store app. Complete payment on the website when eligible.",
+      code: ANDROID_DIGITAL_PURCHASE_UNAVAILABLE,
+      paymentPolicy: "digital_goods_review_required",
+    });
+    return;
   }
 
   const payment = await createServicesPaymentIntent({

@@ -295,6 +295,24 @@ const ServicesCenterReviews          = lazy(() => import("@/pages/services/cente
 const ServicesCenterSettings         = lazy(() => import("@/pages/services/center/Settings"));
 const AdminServices                  = lazy(() => import("@/pages/AdminServices"));
 const AdminServicesLive              = lazy(() => import("@/pages/AdminServicesLive"));
+const FlexaAutoparts                 = lazy(() => import("@/pages/FlexaAutoparts"));
+const AutopartsCategoriesPage        = lazy(() => import("@/pages/autoparts/Categories"));
+const AutopartsStoresPage            = lazy(() => import("@/pages/autoparts/Stores"));
+const AutopartsStoreDetailPage       = lazy(() => import("@/pages/autoparts/StoreDetail"));
+const AutopartsRegisterPage          = lazy(() => import("@/pages/autoparts/Register"));
+const AutopartsRegisterStatusPage    = lazy(() => import("@/pages/autoparts/RegisterStatus"));
+const AutopartsMerchantDashboardPage = lazy(() => import("@/pages/autoparts/MerchantDashboard"));
+const AutopartsAddProductPage        = lazy(() => import("@/pages/autoparts/AddProduct"));
+const AutopartsEditProductPage       = lazy(() => import("@/pages/autoparts/EditProduct"));
+const AutopartsInventoryPage         = lazy(() => import("@/pages/autoparts/Inventory"));
+const AutopartsProductDetailPage     = lazy(() => import("@/pages/autoparts/ProductDetail"));
+const AutopartsRequestPartPage       = lazy(() => import("@/pages/autoparts/RequestPart"));
+const AutopartsRequestsPage          = lazy(() => import("@/pages/autoparts/Requests"));
+const AutopartsGaragePage            = lazy(() => import("@/pages/autoparts/Garage"));
+const AutopartsCompatibilityPage     = lazy(() => import("@/pages/autoparts/Compatibility"));
+const AutopartsScanResultsPage       = lazy(() => import("@/pages/autoparts/ScanResults"));
+const SmartScanPage                  = lazy(() => import("@/pages/smart-scan/SmartScan"));
+const AdminAutoparts                 = lazy(() => import("@/pages/AdminAutoparts"));
 const AdminTransactions              = lazy(() => import("@/pages/AdminTransactions"));
 const AdminStripeTransactions        = lazy(() => import("@/pages/AdminStripeTransactions"));
 const AdminHaitiTransactions         = lazy(() => import("@/pages/AdminHaitiTransactions"));
@@ -650,6 +668,23 @@ function LayoutRoutes() {
           <Route path="/services/barbershop" component={ServicesBarbershopRedirectPage} />
           <Route path="/services/:id" component={ServicesBusinessDetail} />
           <Route path="/services" component={FlexaServices} />
+          <Route path="/autoparts/merchant/edit-product/:id" component={AutopartsEditProductPage} />
+          <Route path="/autoparts/merchant/add-product" component={AutopartsAddProductPage} />
+          <Route path="/autoparts/merchant/inventory" component={AutopartsInventoryPage} />
+          <Route path="/autoparts/merchant" component={AutopartsMerchantDashboardPage} />
+          <Route path="/autoparts/register/status" component={AutopartsRegisterStatusPage} />
+          <Route path="/autoparts/register" component={AutopartsRegisterPage} />
+          <Route path="/autoparts/product/:id" component={AutopartsProductDetailPage} />
+          <Route path="/autoparts/store/:id" component={AutopartsStoreDetailPage} />
+          <Route path="/autoparts/stores" component={AutopartsStoresPage} />
+          <Route path="/autoparts/categories" component={AutopartsCategoriesPage} />
+          <Route path="/autoparts/request" component={AutopartsRequestPartPage} />
+          <Route path="/autoparts/requests" component={AutopartsRequestsPage} />
+          <Route path="/autoparts/garage" component={AutopartsGaragePage} />
+          <Route path="/autoparts/compatibility" component={AutopartsCompatibilityPage} />
+          <Route path="/autoparts/scan-results" component={AutopartsScanResultsPage} />
+          <Route path="/autoparts" component={FlexaAutoparts} />
+          <Route path="/smart-scan" component={SmartScanPage} />
           <Route path="/tv" component={FlexaTV} />
           <Route path="/music" component={FlexaMusic} />
           <Route path="/music/sponsored-ads" component={MusicSponsoredAds} />
@@ -661,6 +696,7 @@ function LayoutRoutes() {
           <Route path="/admin/beauty" component={AdminBeauty} />
           <Route path="/admin/services/live" component={AdminServicesLive} />
           <Route path="/admin/services" component={AdminServices} />
+          <Route path="/admin/autoparts" component={AdminAutoparts} />
           <Route path="/admin/transactions" component={AdminTransactions} />
           <Route path="/admin/stripe-transactions" component={AdminStripeTransactions} />
           <Route path="/admin/moncash-transactions" component={AdminHaitiTransactions} />

@@ -4,7 +4,7 @@ import { useBroadcast } from "@/contexts/broadcast";
 import {
   Home, Search, Plus, MessageCircle, User,
   MoreHorizontal, Heart, ShoppingBag, Tag, Briefcase, Menu, LayoutGrid,
-  HelpCircle, Settings, Wallet, ArrowLeft, Crown, TrendingUp, LogOut, ShieldCheck, Film, FileVideo, Zap, Truck, ShoppingCart, Landmark, Calculator, Sparkles, Tv, Music2, Gift, Coins, MapPin, Package, Store, Bell, Lock, MapPinned, Award, Warehouse, UtensilsCrossed, Scissors, Wrench,
+  HelpCircle, Settings, Wallet, ArrowLeft, Crown, TrendingUp, LogOut, ShieldCheck, Film, FileVideo, Zap, Truck, ShoppingCart, Landmark, Calculator, Sparkles, Tv, Music2, Gift, Coins, MapPin, Package, Store, Bell, Lock, MapPinned, Award, Warehouse, UtensilsCrossed, Scissors, Wrench, Car, Camera,
 } from "lucide-react";
 import { useCart } from "@/contexts/cart";
 import LanguagePickerModal from "@/components/LanguagePickerModal";
@@ -45,6 +45,7 @@ import { canAccessWholesale } from "@/lib/wholesaleAccess";
 import { canAccessRestaurant } from "@/lib/restaurantAccess";
 import { canAccessBeauty } from "@/lib/beautyAccess";
 import { canAccessServices } from "@/lib/servicesAccess";
+import { canAccessAutoparts } from "@/lib/autopartsAccess";
 import { useGetCategories } from "@workspace/api-client-react";
 
 const InlineSell = lazy(() => import("@/pages/Sell"));
@@ -319,9 +320,17 @@ function HeaderSearch({ marketStyle = false }: { marketStyle?: boolean }) {
             value={q}
             onChange={e => setQ(e.target.value)}
             placeholder={t("home.searchPlaceholder", { defaultValue: "Search for products, brands, and more..." })}
-            className="w-full h-10 bg-white text-foreground rounded-l-md rounded-r-none pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-[#F97316]/50"
+            className="w-full h-10 bg-white text-foreground rounded-l-md rounded-r-none pl-9 pr-11 text-sm outline-none focus:ring-2 focus:ring-[#F97316]/50"
             data-testid="input-header-search"
           />
+          <Link
+            href="/smart-scan"
+            className="absolute right-2 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-md text-[hsl(152,45%,28%)] hover:bg-[hsl(152,40%,94%)]"
+            aria-label={t("autoparts.smartScan", { defaultValue: "Smart Scan" })}
+            data-testid="header-smart-scan"
+          >
+            <Camera className="h-4 w-4" />
+          </Link>
         </div>
         <button
           type="submit"
@@ -346,9 +355,17 @@ function HeaderSearch({ marketStyle = false }: { marketStyle?: boolean }) {
           onChange={e => setQ(e.target.value)}
           onFocus={() => { if (!q.trim()) navigate("/search"); }}
           placeholder={t("search.placeholder")}
-          className="w-full bg-muted/60 rounded-full pl-9 pr-4 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/40 transition-shadow"
+          className="w-full bg-muted/60 rounded-full pl-9 pr-11 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/40 transition-shadow"
           data-testid="input-header-search"
         />
+        <Link
+          href="/smart-scan"
+          className="absolute right-2 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+          aria-label={t("autoparts.smartScan", { defaultValue: "Smart Scan" })}
+          data-testid="header-smart-scan"
+        >
+          <Camera className="h-4 w-4" />
+        </Link>
       </div>
     </form>
   );
@@ -520,6 +537,7 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
   const canSeeRestaurant = canAccessRestaurant(user);
   const canSeeBeauty = canAccessBeauty(user);
   const canSeeServices = canAccessServices(user);
+  const canSeeAutoparts = canAccessAutoparts(user);
 
   type SidebarItem = { href: string; icon: React.ComponentType<{ className?: string }>; label: string; key: string; highlight?: boolean; adminHighlight?: boolean; badge?: number; tag?: string };
   type SidebarSection = { heading?: string; highlight?: boolean; items: SidebarItem[] };
@@ -569,6 +587,16 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
               icon: Wrench,
               label: t("nav.flexaServices", { defaultValue: "Flexa Services" }),
               key: "flexa-services",
+              highlight: true,
+              tag: "New",
+            }]
+          : []),
+        ...(canSeeAutoparts
+          ? [{
+              href: "/autoparts",
+              icon: Car,
+              label: t("nav.flexaAutoparts", { defaultValue: "Autoparts" }),
+              key: "flexa-autoparts",
               highlight: true,
               tag: "New",
             }]
@@ -874,6 +902,25 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
             paddingBottom: "env(safe-area-inset-bottom, 0px)",
           }}
           data-testid="services-immersive-shell"
+        >
+          <div className="flex-1 min-h-0 overflow-y-auto">{children}</div>
+        </div>
+      </DeliveryMenuCountryContext.Provider>
+    );
+  }
+
+  // Flexa Autoparts + Smart Scan — immersive shell.
+  const isAutopartsImmersive = /^\/(?:autoparts|smart-scan)(?:\/|$)/.test(location);
+  if (isAutopartsImmersive) {
+    return (
+      <DeliveryMenuCountryContext.Provider value={setDeliveryMenuCountry}>
+        <div
+          className="app-shell autoparts-immersive-shell w-full min-w-0 max-w-full overflow-x-hidden flex flex-col h-dvh overflow-clip bg-[hsl(152,35%,97%)] dark:bg-[hsl(152,14%,8%)]"
+          style={{
+            paddingTop: "env(safe-area-inset-top, 0px)",
+            paddingBottom: "env(safe-area-inset-bottom, 0px)",
+          }}
+          data-testid="autoparts-immersive-shell"
         >
           <div className="flex-1 min-h-0 overflow-y-auto">{children}</div>
         </div>

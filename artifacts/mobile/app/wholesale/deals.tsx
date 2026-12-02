@@ -13,33 +13,15 @@ export default function WholesaleDealsScreen() {
     <WholesaleSimplePage
       title={t("wholesale_dealsTitle")}
       subtitle={t("wholesale_dealsSubtitle")}
-      stats={[
-        { label: t("wholesale_thisMonth"), value: "12" },
-        { label: t("wholesale_value"), value: "$8.4k" },
-      ]}
-      items={[
-        {
-          title: "Rice · Hotel Karibe",
-          meta: "Closed chat · Delmas Depot · $1,040",
-          href: "/wholesale/inquiries",
-          badge: t("wholesale_paid"),
-        },
-        {
-          title: "Cement · Construct SA",
-          meta: "Closed chat · Yard 3 · $1,680",
-          href: "/wholesale/inquiries",
-          badge: t("wholesale_paid"),
-        },
-        {
-          title: "Oil cartons · SuperMax",
-          meta: "Closed chat · Cap Haitien · $762",
-          href: "/wholesale/inquiries",
-          badge: t("wholesale_paid"),
-        },
-      ]}
+      items={[]}
+      empty={t("wholesale_noTrackedDeals") || "No tracked deals"}
+      emptyBody={
+        t("wholesale_noTrackedDealsBody") ||
+        "Wholesale deals close in chat. Flexa does not invent paid deal histories from conversations."
+      }
       actions={
         <Pressable style={styles.cta} onPress={() => router.push("/wholesale/inquiries")}>
-          <Text style={styles.ctaText}>Open inquiries</Text>
+          <Text style={styles.ctaText}>{t("wholesale_openInquiries") || "Open inquiries"}</Text>
         </Pressable>
       }
     />

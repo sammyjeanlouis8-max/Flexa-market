@@ -40,7 +40,8 @@ export type WholesaleProduct = {
   warehouse?: WholesaleWarehouse | null;
   minOrderQty: number;
   wholesaleUnitType: string;
-  stockQuantity: number;
+  stockQuantity: number | null;
+  stockVisible?: boolean;
   sku: string | null;
   status: string;
   contactOnly: boolean;
@@ -114,6 +115,41 @@ export async function wholesaleSellerSettings(values?: SellerSettings): Promise<
   });
   if (!res.ok) throw new Error("Seller settings request failed");
   return (await res.json()).settings;
+}
+
+export type WholesaleInquiry = {
+  id: number;
+  buyerId: number;
+  sellerId: number;
+  productId: number | null;
+  productTitle: string | null;
+  productCountry?: string | null;
+  qty: number;
+  message: string;
+  status: string;
+  conversationId: number | null;
+  createdAt: string;
+};
+
+export async function fetchWholesaleInquiries(role: "buyer" | "seller" = "buyer"): Promise<WholesaleInquiry[]> {
+  const res = await fetch(`/api/wholesale/inquiries?role=${role}`, { headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Failed to load inquiries");
+  return data.inquiries ?? [];
+}
+
+export type WholesaleSellerStats = {
+  listings: { active: number; draft: number; archived: number };
+  warehouses: { total: number; verified: number };
+  openInquiries: number;
+  sellableCountries: string[];
+};
+
+export async function fetchWholesaleSellerStats(): Promise<WholesaleSellerStats> {
+  const res = await fetch("/api/wholesale/seller/stats", { headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Failed to load seller stats");
+  return data as WholesaleSellerStats;
 }
 
 export async function createWholesaleProduct(body: Record<string, unknown>): Promise<WholesaleProduct> {

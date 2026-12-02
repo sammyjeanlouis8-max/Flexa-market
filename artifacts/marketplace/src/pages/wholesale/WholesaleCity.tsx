@@ -5,14 +5,10 @@ export default function WholesaleCity() {
     <WholesaleSimplePage
       titleKey="wholesale.cityTitle"
       subtitleKey="wholesale.citySubtitle"
-      stats={[
-        { label: "Depots", labelKey: "wholesale.depots", value: "2" },
-      ]}
-      items={[
-        { title: "Flexa Delmas Depot", meta: "12 products", href: "/wholesale/stores/1", badge: "Delmas" },
-        { title: "Industrial Yard 3", meta: "15 products", href: "/wholesale/stores/4", badge: "Carrefour" },
-
-      ]}
+      requireAuth={false}
+      items={[]}
+      emptyTitle="No depots in this city yet"
+      emptyBody="City pages only list verified warehouses and live products from the catalog API."
     />
   );
 }

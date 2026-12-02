@@ -13,6 +13,11 @@ export type WholesaleProductCardPayload = {
   currency: string;
   minOrderQty: number;
   wholesaleUnitType: string;
+  supplierName?: string | null;
+  warehouseCity?: string | null;
+  warehouseCountry?: string | null;
+  /** Only present when seller showStock=true. */
+  stockQuantity?: number | null;
   qty?: number;
 };
 
@@ -28,6 +33,10 @@ export function buildWholesaleCardPayload(input: {
   currency?: string | null;
   minOrderQty: number;
   wholesaleUnitType?: string | null;
+  supplierName?: string | null;
+  warehouseCity?: string | null;
+  warehouseCountry?: string | null;
+  stockQuantity?: number | null;
   qty?: number;
 }): WholesaleProductCardPayload {
   return {
@@ -40,6 +49,12 @@ export function buildWholesaleCardPayload(input: {
     currency: String(input.currency || "USD").slice(0, 8),
     minOrderQty: Math.max(1, Math.floor(Number(input.minOrderQty) || 1)),
     wholesaleUnitType: String(input.wholesaleUnitType || "unit").slice(0, 40),
+    supplierName: input.supplierName ? String(input.supplierName).slice(0, 120) : null,
+    warehouseCity: input.warehouseCity ? String(input.warehouseCity).slice(0, 80) : null,
+    warehouseCountry: input.warehouseCountry ? String(input.warehouseCountry).slice(0, 80) : null,
+    ...(input.stockQuantity != null
+      ? { stockQuantity: Math.max(0, Math.floor(Number(input.stockQuantity) || 0)) }
+      : {}),
     ...(input.qty != null ? { qty: Math.max(1, Math.floor(Number(input.qty) || 1)) } : {}),
   };
 }

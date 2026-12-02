@@ -8,27 +8,9 @@ export default function WholesaleSellerTeamScreen() {
     <WholesaleSimplePage
       title={t("wholesale_teamTitle")}
       subtitle={t("wholesale_teamSubtitle")}
-      stats={[{ label: t("wholesale_members"), value: "3" }]}
-      items={[
-        {
-          title: "Sammy · Owner",
-          meta: "All depots",
-          href: "/wholesale/seller/settings",
-          badge: "Owner",
-        },
-        {
-          title: "Marie · Chat agent",
-          meta: "Delmas Depot",
-          href: "/wholesale/inquiries",
-          badge: "Agent",
-        },
-        {
-          title: "Jean · Depot lead",
-          meta: "Yard 3 pickup windows",
-          href: "/wholesale/seller/hours",
-          badge: "Staff",
-        },
-      ]}
+      items={[]}
+      empty={"No team members yet"}
+      emptyBody={"Team management will list real staff accounts when enabled. Placeholder members are removed."}
     />
   );
 }

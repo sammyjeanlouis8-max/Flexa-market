@@ -8,21 +8,12 @@ export default function WholesaleSellerReviewsScreen() {
     <WholesaleSimplePage
       title={t("wholesale_reviewsTitle")}
       subtitle={t("wholesale_reviewsSubtitle")}
-      stats={[{ label: t("wholesale_rating"), value: "4.8" }]}
-      items={[
-        {
-          title: "Hotel Karibe",
-          meta: "Fast depot pickup",
-          href: "/wholesale/seller/customers",
-          badge: "★★★★★",
-        },
-        {
-          title: "Construct SA",
-          meta: "Good cement stock",
-          href: "/wholesale/seller/customers",
-          badge: "★★★★☆",
-        },
-      ]}
+      items={[]}
+      empty={t("wholesale_noReviews") || "No reviews yet"}
+      emptyBody={
+        t("wholesale_noReviewsBody") ||
+        "Buyer reviews will appear here when available. Placeholder ratings are not shown."
+      }
     />
   );
 }

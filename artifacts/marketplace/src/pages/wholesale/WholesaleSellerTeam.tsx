@@ -5,14 +5,10 @@ export default function WholesaleSellerTeam() {
     <WholesaleSimplePage
       titleKey="wholesale.teamTitle"
       subtitleKey="wholesale.teamSubtitle"
-      stats={[
-        { label: "Members", labelKey: "wholesale.members", value: "3" },
-      ]}
-      items={[
-        { title: "Sammy · Owner", meta: "All depots", href: "/wholesale/seller/settings", badge: "Owner" },
-        { title: "Marie · Chat agent", meta: "Delmas Depot", href: "/messages", badge: "Agent" },
-
-      ]}
+      requireAuth={true}
+      items={[]}
+      emptyTitle="No team members yet"
+      emptyBody="Team management will list real staff accounts when enabled. Placeholder members are removed."
     />
   );
 }

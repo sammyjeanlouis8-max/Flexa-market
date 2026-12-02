@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, useLocation } from "wouter";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Link, useLocation, useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
 import { Camera, ImagePlus, QrCode, ScanBarcode, Keyboard } from "lucide-react";
 import { AutopartsPageGate } from "@/components/autoparts/AutopartsPageGate";
@@ -19,17 +19,30 @@ const MODES: Array<{ id: SmartScanMode; labelKey: string; fallback: string; icon
   { id: "photo", labelKey: "autoparts.scanPhoto", fallback: "Photo", icon: Camera },
   { id: "barcode", labelKey: "autoparts.scanBarcode", fallback: "Barcode", icon: ScanBarcode },
   { id: "qr", labelKey: "autoparts.scanQr", fallback: "QR", icon: QrCode },
-  { id: "manual", labelKey: "autoparts.scanManual", fallback: "Manuel", icon: Keyboard },
+  { id: "manual", labelKey: "autoparts.scanManual", fallback: "Manual", icon: Keyboard },
 ];
+
+function parseScanMode(raw: string | null): SmartScanMode {
+  if (raw === "photo" || raw === "barcode" || raw === "qr" || raw === "manual") return raw;
+  return "photo";
+}
 
 export default function SmartScanPage() {
   const { t } = useTranslation();
   const [, setLocation] = useLocation();
+  const search = useSearch();
+  const initialMode = useMemo(
+    () => parseScanMode(new URLSearchParams(search).get("mode")),
+    [search],
+  );
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
-  const [mode, setMode] = useState<SmartScanMode>("photo");
+  const [mode, setMode] = useState<SmartScanMode>(initialMode);
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
   const [manual, setManual] = useState({ q: "", barcode: "", oem: "" });
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);

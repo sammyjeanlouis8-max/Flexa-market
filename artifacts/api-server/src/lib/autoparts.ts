@@ -129,6 +129,7 @@ export async function ensureAutopartsCategories() {
           nameHt: cat.nameHt,
           nameEs: cat.nameEs,
           sortOrder: cat.sortOrder,
+          imageUrl: cat.imageUrl,
           isActive: true,
           updatedAt: new Date(),
         })
@@ -141,6 +142,7 @@ export async function ensureAutopartsCategories() {
         nameHt: cat.nameHt,
         nameEs: cat.nameEs,
         sortOrder: cat.sortOrder,
+        imageUrl: cat.imageUrl,
         isActive: true,
       });
     }

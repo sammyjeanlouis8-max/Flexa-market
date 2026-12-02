@@ -89,10 +89,14 @@ export default function AutopartsHubScreen() {
   }, [categories]);
 
   const homeCats = useMemo(() => {
-    // Always use curated unique imagery for the home grid (API taxonomy has no photos).
+    // Curated home labels + photos match the approved reference (EN defaults).
+    // Localized API names are used for non-English when available.
     return AUTOPARTS_HOME_CATEGORY_SLUGS.map((slug) => ({
       slug,
-      label: categoryLabel(catBySlug.get(slug), slug, lang),
+      label:
+        lang && lang !== "en"
+          ? categoryLabel(catBySlug.get(slug), slug, lang)
+          : labelForAutopartsCategory(slug),
       photo: photoForAutopartsCategory(slug),
     }));
   }, [catBySlug, lang]);

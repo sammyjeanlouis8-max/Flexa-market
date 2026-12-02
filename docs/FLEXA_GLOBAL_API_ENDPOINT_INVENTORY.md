@@ -1,6 +1,7 @@
 # Flexa Market — API Endpoint Inventory (Global Production Fix)
 
 **BASE_SHA:** `aed2a6e5aff036775c484cac55afdda2b645ad0d`  
+**FINAL_SHA:** `cd7e2ac628a0d601ca50272428f9f7c700c1938f`  
 **Branch:** `cursor/flexa-global-api-production-490c`  
 **Counted route registrations:** **1054** (Express `router.get|post|put|patch|delete` across `artifacts/api-server/src/routes`)  
 **Status basis:** code review + targeted Vitest; not full live staging matrix.

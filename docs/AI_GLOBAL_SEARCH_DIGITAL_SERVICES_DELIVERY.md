@@ -4,9 +4,13 @@
 **Base:** `main`  
 **Status:** Implementation complete for merge review. Digital checkout remains feature-flagged OFF. Do not merge/deploy until product approval.
 
+## Pull request
+
+https://github.com/sammyjeanlouis8-max/Flexa-market/pull/328
+
 ## Commit SHA
 
-See latest commit on the feature branch after push (recorded in the PR).
+`0198ff43bc4fff1477d445978f0dd3a26b55eb8e`
 
 ## Phase summary
 

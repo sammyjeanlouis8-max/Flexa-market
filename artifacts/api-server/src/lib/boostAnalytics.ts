@@ -1,9 +1,10 @@
 import { db, boostsTable, boostDailyImpressionsTable, boostAnalyticsEventsTable } from "@workspace/db";
 import { and, eq, sql } from "drizzle-orm";
 import { logger } from "./logger";
+import { IMPRESSIONS_PER_USD as AUTHORITATIVE_IMPRESSIONS_PER_USD } from "./boostTargeting";
 
-/** Delivery pacing used across Flexa Boost (~200 impressions per $1). */
-export const IMPRESSIONS_PER_USD = 200;
+/** Re-export the single authoritative delivery model (see boostTargeting). */
+export const IMPRESSIONS_PER_USD = AUTHORITATIVE_IMPRESSIONS_PER_USD;
 
 export const BOOST_EVENT_TYPES = [
   "impression",

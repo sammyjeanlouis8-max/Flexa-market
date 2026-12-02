@@ -6132,6 +6132,32 @@ CREATE UNIQUE INDEX IF NOT EXISTS conversations_autoparts_buyer_seller_listing_u
     logger.warn({ err: err?.message }, "Migration: vacuum listing category fix failed (non-fatal)");
   }
 
+  // Boost automatic frequency-cap ledger (3 / 24h, 30-minute gap).
+  try {
+    await db.execute(sql.raw(`
+      CREATE TABLE IF NOT EXISTS boost_auto_exposures (
+        id serial PRIMARY KEY,
+        viewer_key text NOT NULL,
+        listing_id integer NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+        boost_id integer REFERENCES boosts(id) ON DELETE SET NULL,
+        viewer_user_id integer REFERENCES users(id) ON DELETE SET NULL,
+        delivery_token text,
+        source text NOT NULL DEFAULT 'homepage',
+        exposed_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS bae_auto_viewer_listing_time_idx
+        ON boost_auto_exposures(viewer_key, listing_id, exposed_at DESC);
+      CREATE INDEX IF NOT EXISTS bae_auto_listing_time_idx
+        ON boost_auto_exposures(listing_id, exposed_at DESC);
+      CREATE UNIQUE INDEX IF NOT EXISTS bae_auto_delivery_token_uniq
+        ON boost_auto_exposures(delivery_token)
+        WHERE delivery_token IS NOT NULL;
+    `));
+    logger.info("Migration: boost_auto_exposures frequency-cap ledger");
+  } catch (err: any) {
+    logger.warn({ err: err?.message }, "Migration: boost_auto_exposures failed (non-fatal)");
+  }
+
   // Super Admin Control Center — secure password reset tokens + soft MFA enrollment.
   // Backward-compatible; does not lock out existing administrators.
   try {

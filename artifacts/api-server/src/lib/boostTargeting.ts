@@ -19,6 +19,14 @@ export const PLAN_META: Record<Plan, { days: number; basePrice: number }> = {
   "7day": { days: 7, basePrice: 10.00 },
 };
 
+/**
+ * Authoritative delivery / pacing model for Flexa Boost.
+ * $1 of campaign budget authorizes ~200 automatic impressions over the
+ * campaign lifetime. Estimates, pacing, analytics spend, and refunds MUST
+ * use this constant — never a parallel 667×days formula.
+ */
+export const IMPRESSIONS_PER_USD = 200;
+
 export const VALID_RADIUS_KM = [5, 10, 20, 25, 50, 100] as const;
 
 export const EUROPE_COUNTRIES = new Set<string>([
@@ -231,10 +239,14 @@ export function validateAudience(
   };
 }
 
-export function estimateReach(budget: number, plan: Plan, audience: Audience): number {
-  const { days } = PLAN_META[plan];
-  // ~667 impressions per dollar per day → $5 × 3 days ≈ 10 000 views (no geo filter)
-  let base = Math.max(50, Math.floor(budget * 667 * days));
+/**
+ * Estimated automatic impressions for a campaign budget.
+ * Uses the same IMPRESSIONS_PER_USD model as delivery pacing. Geo filters
+ * reduce the estimate; they never invent inventory. Not a delivery guarantee.
+ */
+export function estimateReach(budget: number, _plan: Plan, audience: Audience): number {
+  // Budget is already the campaign total — do NOT multiply by plan days again.
+  let base = Math.max(50, Math.floor(budget * IMPRESSIONS_PER_USD));
   const effectivePlaces = audience.places?.length
     ? dedupeOverlappingPlaces(audience.places)
     : [];

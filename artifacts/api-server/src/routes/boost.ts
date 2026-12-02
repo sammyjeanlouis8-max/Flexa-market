@@ -24,6 +24,12 @@ import {
   enqueueMediaReview,
   isMediaPubliclyAllowed,
 } from "../lib/mediaReviewService";
+import {
+  createBoostDeliveryToken,
+  canServeAutomaticBoost,
+  normalizeBoostViewerKey,
+} from "../lib/boostFrequency";
+import { findActiveBoostForListing } from "../lib/boostAnalytics";
 
 /**
  * Resolve a stored boostVideoUrl to a playable URL.
@@ -331,7 +337,12 @@ router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, r
     }
 
     const paymentRef = `WBOOST-${boost.id}-${Date.now()}`;
-    await db.update(boostsTable).set({ paymentStatus: "paid", paymentRef }).where(eq(boostsTable.id, boost.id));
+    await db.update(boostsTable).set({
+      paymentStatus: "paid",
+      paymentRef,
+      campaignStatus: "active",
+      startsAt: new Date(),
+    }).where(eq(boostsTable.id, boost.id));
     const activatedAudience = listingAudienceFieldsForActivation({
       audienceType: audience.audienceType,
       audienceCountry: audience.country,
@@ -617,10 +628,23 @@ router.get("/boost/random-video", optionalAuth, async (req, res): Promise<void> 
       // Regional geo: only for Custom campaigns. Advantage+ / null type = country-wide
       // (also heals older merchant campaigns that were wrongly pinned to seller home).
       // Department + commune (city) targeting is respected when configured.
+      // Fail closed: custom campaigns with regional pins are excluded when the
+      // viewer location is unknown — never treat them as country-wide.
+      ...(applyRegionalFilters && !viewerState && !viewerCity
+        ? [sql`(
+            coalesce(${listingsTable.boostAudienceType}, 'advantage_plus') <> 'custom'
+            OR (
+              (${listingsTable.boostAudienceState} IS NULL OR btrim(${listingsTable.boostAudienceState}) = '')
+              AND ${listingsTable.boostAudienceCity} IS NULL
+              AND COALESCE(cardinality(${listingsTable.boostAudienceCities}), 0) = 0
+            )
+          )`]
+        : []),
       ...(applyRegionalFilters && viewerState
         ? [sql`(
             coalesce(${listingsTable.boostAudienceType}, 'advantage_plus') <> 'custom'
             OR ${listingsTable.boostAudienceState} IS NULL
+            OR btrim(${listingsTable.boostAudienceState}) = ''
             OR lower(btrim(${listingsTable.boostAudienceState})) = ${viewerState.toLowerCase()}
             OR EXISTS (
               SELECT 1
@@ -645,6 +669,17 @@ router.get("/boost/random-video", optionalAuth, async (req, res): Promise<void> 
             )
           )`]
         : []),
+      // When only state is known (no city), still exclude city-pinned customs
+      // that don't match — already handled above when viewerCity is set.
+      // When only city is known (no state), department-pinned customs still
+      // require a state match when a state pin exists → fail closed without state.
+      ...(applyRegionalFilters && viewerCity && !viewerState
+        ? [sql`(
+            coalesce(${listingsTable.boostAudienceType}, 'advantage_plus') <> 'custom'
+            OR ${listingsTable.boostAudienceState} IS NULL
+            OR btrim(${listingsTable.boostAudienceState}) = ''
+          )`]
+        : []),
     ];
   };
 
@@ -662,6 +697,14 @@ router.get("/boost/random-video", optionalAuth, async (req, res): Promise<void> 
           sql` `,
         )} ELSE 0 END`
       : null;
+
+  const clientViewerKey =
+    typeof req.query.viewerKey === "string"
+      ? req.query.viewerKey
+      : typeof req.headers["x-boost-viewer-key"] === "string"
+        ? req.headers["x-boost-viewer-key"]
+        : null;
+  const viewerKey = normalizeBoostViewerKey(clientViewerKey, req.userId);
 
   try {
     const pickRow = async (extraExclude: number[] = []) => {
@@ -693,8 +736,14 @@ router.get("/boost/random-video", optionalAuth, async (req, res): Promise<void> 
         ? base.orderBy(rotationPreferSql, sql`random()`)
         : base.orderBy(sql`random()`);
 
-      const [row] = await ordered.limit(1);
-      return row ?? null;
+      // Fetch a small pool so we can apply server-side frequency caps without
+      // another full table scan when the first random pick is capped.
+      const pool = await ordered.limit(12);
+      for (const candidate of pool) {
+        const freq = await canServeAutomaticBoost(viewerKey, candidate.id);
+        if (freq.allowed) return candidate;
+      }
+      return null;
     };
 
     let row = await pickRow();
@@ -736,6 +785,18 @@ router.get("/boost/random-video", optionalAuth, async (req, res): Promise<void> 
       return;
     }
 
+    const activeBoost = await findActiveBoostForListing(row.id).catch(() => null);
+    let deliveryToken: string | null = null;
+    try {
+      deliveryToken = createBoostDeliveryToken({
+        listingId: row.id,
+        boostId: activeBoost?.id ?? null,
+        viewerKey,
+      });
+    } catch (tokenErr) {
+      logger.warn({ err: tokenErr, listingId: row.id }, "boost delivery token unavailable");
+    }
+
     res.json({
       listing: {
         id: row.id,
@@ -753,6 +814,9 @@ router.get("/boost/random-video", optionalAuth, async (req, res): Promise<void> 
         boostCtaText: row.boostCtaText ?? null,
         status: row.status,
         isVideoOnly: row.status === "hidden",
+        boostId: activeBoost?.id ?? null,
+        deliveryToken,
+        viewerKey,
       },
     });
   } catch (err) {
@@ -893,7 +957,12 @@ router.post("/boost/video-only", requireAuth, requireNotRestricted, requireCardN
 
   // Activate boost
   const paymentRef = `WBOOST-${boost.id}-${Date.now()}`;
-  await db.update(boostsTable).set({ paymentStatus: "paid", paymentRef }).where(eq(boostsTable.id, boost.id));
+  await db.update(boostsTable).set({
+    paymentStatus: "paid",
+    paymentRef,
+    campaignStatus: "active",
+    startsAt: new Date(),
+  }).where(eq(boostsTable.id, boost.id));
   await db.update(listingsTable).set({
     isBoosted: true,
     boostStartAt: new Date(),

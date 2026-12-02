@@ -2,8 +2,10 @@ import {
   isBoostAudienceCountryCompatible,
   isListingEligibleForMarketplaceCountry,
 } from "./marketplaceCountryEligibility";
+import { IMPRESSIONS_PER_USD } from "./boostTargeting";
 
-export const BOOST_IMPRESSIONS_PER_USD = 200;
+/** @deprecated Prefer IMPRESSIONS_PER_USD from boostTargeting — kept for callers. */
+export const BOOST_IMPRESSIONS_PER_USD = IMPRESSIONS_PER_USD;
 
 export type PromaxViewer = {
   country?: string | null;

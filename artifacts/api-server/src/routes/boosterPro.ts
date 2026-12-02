@@ -572,7 +572,7 @@ router.post("/booster/campaigns/:id/resume", requireAuth, async (req, res): Prom
   res.json({ ok: true, status: "active" });
 });
 
-/** Track view / click / skip events */
+/** Track view / click / skip events (legacy interstitial intake). */
 router.post("/booster/events", optionalAuth, async (req, res): Promise<void> => {
   const listingId = parseInt(String(req.body?.listingId ?? ""), 10);
   const type = String(req.body?.type ?? "");
@@ -581,19 +581,80 @@ router.post("/booster/events", optionalAuth, async (req, res): Promise<void> => 
   }
 
   try {
-    if (type === "click") {
-      await db.execute(sql`UPDATE boosts SET clicks = clicks + 1 WHERE listing_id = ${listingId} AND payment_status = 'paid' AND expires_at > now()`);
-    } else if (type === "skip") {
-      await db.execute(sql`UPDATE boosts SET skips = skips + 1 WHERE listing_id = ${listingId} AND payment_status = 'paid' AND expires_at > now()`);
-    } else if (type === "video_view") {
-      await db.execute(sql`UPDATE boosts SET video_views = video_views + 1 WHERE listing_id = ${listingId} AND payment_status = 'paid' AND expires_at > now()`);
-    } else {
-      await db.execute(sql`UPDATE boosts SET impressions = impressions + 1 WHERE listing_id = ${listingId} AND payment_status = 'paid' AND expires_at > now()`);
+    const { findActiveBoostForListing, recordBoostEvent, normalizeEventType } = await import("../lib/boostAnalytics");
+    const {
+      normalizeBoostViewerKey,
+      tryRecordAutomaticBoostExposure,
+      verifyBoostDeliveryToken,
+    } = await import("../lib/boostFrequency");
+
+    const active = await findActiveBoostForListing(listingId);
+    if (!active) {
+      res.status(404).json({ error: "No active paid boost", code: "NO_ACTIVE_BOOST" });
+      return;
     }
-    if (type === "view" || type === "video_view") {
+
+    const eventType = normalizeEventType(type === "view" ? "impression" : type) ?? "impression";
+    const viewerKey = normalizeBoostViewerKey(
+      typeof req.body?.viewerKey === "string" ? req.body.viewerKey : null,
+      req.userId,
+    );
+    const deliveryToken =
+      typeof req.body?.deliveryToken === "string" ? req.body.deliveryToken.trim() : "";
+    const isAutomaticImpression = eventType === "impression" || eventType === "video_view";
+
+    if (isAutomaticImpression) {
+      if (!deliveryToken) {
+        res.status(400).json({
+          error: "deliveryToken required for automatic impressions",
+          code: "DELIVERY_TOKEN_REQUIRED",
+        });
+        return;
+      }
+      const verified = verifyBoostDeliveryToken(deliveryToken, { listingId, viewerKey });
+      if (!verified.ok) {
+        res.status(403).json({
+          error: "Invalid delivery token",
+          code: "DELIVERY_TOKEN_INVALID",
+          reason: verified.reason,
+        });
+        return;
+      }
+      if (eventType === "impression") {
+        const recorded = await tryRecordAutomaticBoostExposure({
+          viewerKey,
+          listingId,
+          boostId: active.id,
+          deliveryToken,
+          viewerUserId: req.userId ?? null,
+          source: "homepage",
+        });
+        if (!recorded.recorded && recorded.reason !== "idempotent") {
+          res.status(409).json({
+            error: "Frequency cap reached",
+            code: "FREQUENCY_CAP",
+            reason: recorded.reason,
+          });
+          return;
+        }
+      }
+    }
+
+    const { inserted } = await recordBoostEvent({
+      boostId: active.id,
+      listingId,
+      eventType,
+      source: "homepage",
+      viewerKey,
+      viewerUserId: req.userId ?? null,
+      dedupeKey: deliveryToken ? `booster:${deliveryToken}:${eventType}` : null,
+      bumpCounters: true,
+    });
+
+    if (inserted && (eventType === "impression" || eventType === "video_view")) {
       await db.execute(sql`UPDATE listings SET view_count = view_count + 1 WHERE id = ${listingId}`);
     }
-    res.json({ ok: true });
+    res.json({ ok: true, counted: inserted });
   } catch (err) {
     logger.warn({ err }, "booster event failed");
     res.status(500).json({ error: "Failed to record event" });

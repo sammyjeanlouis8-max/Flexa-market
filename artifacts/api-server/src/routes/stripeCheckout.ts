@@ -1193,9 +1193,25 @@ export async function handleCheckoutCompleted(session: Stripe.Checkout.Session):
       return;
     }
 
+    const { listingAudienceFieldsForActivation } = await import("../lib/boostDelivery");
+    const activatedAudience = listingAudienceFieldsForActivation({
+      audienceType: boost.audienceType,
+      audienceCountry: boost.audienceCountry,
+      audienceState: boost.audienceState,
+      audienceCity: boost.audienceCity,
+      audienceCities: boost.audienceCities,
+      audienceNeighborhood: boost.audienceNeighborhood,
+      audienceRadiusKm: boost.audienceRadiusKm,
+    });
+
     await db.transaction(async (tx) => {
       await tx.update(boostsTable)
-        .set({ paymentStatus: "paid", paymentRef })
+        .set({
+          paymentStatus: "paid",
+          paymentRef,
+          campaignStatus: "active",
+          startsAt: new Date(),
+        })
         .where(eq(boostsTable.id, boostId));
 
       await tx.update(listingsTable)
@@ -1203,12 +1219,7 @@ export async function handleCheckoutCompleted(session: Stripe.Checkout.Session):
           isBoosted:                 true,
           boostStartAt:              new Date(),
           boostExpiresAt:            boost.expiresAt,
-          boostAudienceCountry:      boost.audienceCountry,
-          boostAudienceState:        boost.audienceState,
-          boostAudienceCity:         boost.audienceCity,
-          boostAudienceCities:       boost.audienceCities,
-          boostAudienceNeighborhood: boost.audienceNeighborhood,
-          boostAudienceRadiusKm:     boost.audienceRadiusKm,
+          ...activatedAudience,
         })
         .where(eq(listingsTable.id, listingId));
 

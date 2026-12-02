@@ -95,6 +95,12 @@ describe("audienceCityMatchesViewer", () => {
     expect(audienceCityMatchesViewer("Cap-Haitien", null, null)).toBe(true);
     expect(audienceCityMatchesViewer("Cap-Haitien", "Port-au-Prince", ["Delmas"])).toBe(false);
   });
+
+  it("fails closed when city targeting is set but viewer city is missing", () => {
+    expect(audienceCityMatchesViewer(null, "Cap-Haitien", null)).toBe(false);
+    expect(audienceCityMatchesViewer("", null, ["Delmas"])).toBe(false);
+    expect(audienceCityMatchesViewer(null, null, null)).toBe(true);
+  });
 });
 
 describe("resolveInterstitialViewerScope", () => {
@@ -232,6 +238,14 @@ describe("Haiti / Dominican Republic interstitial country + commune gates", () =
         viewerCity: "Port-au-Prince",
       }),
     ).toBe(false);
+    // Missing viewer geo must not unlock custom regional campaigns.
+    expect(
+      isInterstitialEligibleForRegionalGeo({
+        ...capHaitienOnly,
+        viewerState: null,
+        viewerCity: null,
+      }),
+    ).toBe(false);
     // Advantage+ ignores commune pins (country-wide within the country gate).
     expect(
       isInterstitialEligibleForRegionalGeo({
@@ -267,6 +281,11 @@ describe("automatic promo delivery contract (source)", () => {
     expect(boostSrc).toMatch(/resolveInterstitialViewerScope/);
     expect(boostSrc).toMatch(/coalesce\(\$\{listingsTable\.boostAudienceType\}, 'advantage_plus'\) <> 'custom'/);
     expect(boostSrc).toMatch(/resolveBoostInitiateGeo/);
+    expect(boostSrc).toMatch(/createBoostDeliveryToken/);
+    expect(boostSrc).toMatch(/canServeAutomaticBoost/);
+    expect(boostSrc).toMatch(/normalizeBoostViewerKey/);
+    // Fail-closed custom regional when viewer geo is unknown.
+    expect(boostSrc).toMatch(/!viewerState && !viewerCity/);
     expect(boostSrc).not.toMatch(/req\.user\?\.state \|\| bodyState/);
     // Seller / Admin / Super Admin creatives share one rotation — no role demotion.
     expect(boostSrc).not.toMatch(/THEN 1 ELSE 0 END/);
@@ -278,6 +297,8 @@ describe("automatic promo delivery contract (source)", () => {
     expect(layoutSrc).toMatch(/getBoostExcludeIds/);
     expect(layoutSrc).toMatch(/params\.set\("exclude"/);
     expect(layoutSrc).toMatch(/params\.set\("country"/);
+    expect(layoutSrc).toMatch(/viewerKey/);
+    expect(layoutSrc).toMatch(/getOrCreateBoostGuestId/);
     expect(layoutSrc).toMatch(/browsingCountry/);
     expect(layoutSrc).toMatch(/videoFeedParams/);
     expect(layoutSrc).toMatch(/allCountries/);
@@ -289,6 +310,7 @@ describe("automatic promo delivery contract (source)", () => {
     expect(layoutSrc).not.toMatch(/markBoostAdShown\(/);
     expect(overlaySrc).toMatch(/recordBoostPlaybackExposure/);
     expect(overlaySrc).toMatch(/recordOnScreenExposure/);
+    expect(overlaySrc).toMatch(/deliveryToken/);
     expect(overlaySrc).toMatch(/browsingCountry/);
     expect(rotationSrc).toMatch(/getBoostViewerScopeKey/);
     expect(rotationSrc).toMatch(/recordBoostPlaybackExposure/);

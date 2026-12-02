@@ -13,7 +13,7 @@ Base: `main` @ `7373d99e`
 - [x] Website PremiumSideMenu + Layout featured Autoparts entry
 - [x] Mobile AppDrawer featured Autoparts entry
 - [x] Command palette / global search entry
-- [ ] Tests + screenshots
+- [x] Tests + screenshots (web; native device matrix blocked)
 
 ## Phase 3 — Homepage
 - [x] Web homepage matching design (search, camera, categories, stores, request, register)

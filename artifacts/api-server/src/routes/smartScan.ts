@@ -27,10 +27,13 @@ import {
   checkSmartScanRateLimit,
   isAllowedFlexaQrPayload,
   listEnabledBarcodeProviders,
+  isWalletOrPaymentQrPayload,
   lookupExternalProviders,
   lookupInternal,
   normalizeBarcode,
   parseFlexaQrPayload,
+  validateBarcodeChecksum,
+  verifySignedFlexaQr,
 } from "../lib/smartScanProviders";
 import { resolveBuyerCountry, countriesMatch } from "../lib/wholesaleCountry";
 import { validateAiImageUpload, compressImageForAi } from "../lib/aiImageSecurity";
@@ -272,6 +275,17 @@ router.post("/smart-scan/barcode", optionalAuth, requireSmartScanAccess, async (
     res.status(400).json({ error: "code is required" });
     return;
   }
+  const checksum = validateBarcodeChecksum(code);
+  if (!checksum.ok) {
+    res.status(400).json({
+      error: "Invalid barcode checksum",
+      code: "INVALID_BARCODE",
+      reason: checksum.reason,
+      listings: [],
+      matches: [],
+    });
+    return;
+  }
 
   const country = requireMarketplaceCountry(req, res);
   if (country === null && !(req.user?.isSuperAdmin || req.user?.isAdmin)) return;
@@ -367,6 +381,17 @@ router.post("/smart-scan/qr", optionalAuth, requireSmartScanAccess, async (req, 
   const payload = String(req.body?.payload || req.body?.qr || req.body?.data || "").trim();
   if (!payload) {
     res.status(400).json({ error: "payload is required" });
+    return;
+  }
+
+  if (isWalletOrPaymentQrPayload(payload)) {
+    res.status(400).json({
+      allowed: false,
+      matchType: "rejected",
+      reason: "Wallet or payment QR codes are not product codes.",
+      openUrl: null,
+      matches: [],
+    });
     return;
   }
 
@@ -549,13 +574,15 @@ router.post("/smart-scan/qr", optionalAuth, requireSmartScanAccess, async (req, 
   }
 
   if (parsed.kind === "signed") {
-    // Signed tokens reserved for future HMAC verification — do not open external URLs.
+    const verified = verifySignedFlexaQr(parsed.token);
     const result = {
       allowed: true,
       matchType: "signed",
       tokenPresent: !!parsed.token,
-      verified: false,
-      note: "Signed QR verification is server-side only; external URLs are never opened.",
+      verified: verified.verified,
+      note: verified.verified
+        ? "Signed QR verified server-side; external URLs are never opened."
+        : `Signed QR not verified (${verified.reason}). External URLs are never opened.`,
       openUrl: null,
     };
     const eventId = await recordEvent({

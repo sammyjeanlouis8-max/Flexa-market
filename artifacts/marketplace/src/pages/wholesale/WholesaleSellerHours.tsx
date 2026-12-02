@@ -5,11 +5,10 @@ export default function WholesaleSellerHours() {
     <WholesaleSimplePage
       titleKey="wholesale.hoursTitle"
       subtitleKey="wholesale.hoursSubtitle"
-      items={[
-        { title: "Mon–Fri", meta: "8:00–17:00", href: "/wholesale/seller/warehouse", badge: "Open" },
-        { title: "Sat", meta: "9:00–13:00", href: "/wholesale/seller/warehouse", badge: "Open" },
-
-      ]}
+      requireAuth
+      items={[]}
+      emptyTitle="Depot hours not set"
+      emptyBody="Set pickup windows from warehouse settings. Sample schedules are not shown."
     />
   );
 }

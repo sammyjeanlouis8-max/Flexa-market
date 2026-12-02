@@ -119,6 +119,8 @@ export async function markServicesBookingPaidFromStripe(
   if (becameConfirmed && isInPersonServiceLocation(booking.serviceLocation)) {
     try {
       const pins = await issueServicesBookingPins(booking.id, null);
+      // Webhook has no customer HTTP response — persist clear PINs briefly for first delivery,
+      // then customer my-notifications / reveal path must redact.
       await notifyCustomerPins({
         customerId: booking.customerId,
         businessId: booking.businessId,
@@ -126,6 +128,7 @@ export async function markServicesBookingPaidFromStripe(
         startPin: pins.startPin,
         endPin: pins.endPin,
         expiresAt: pins.expiresAt,
+        persistClearPins: true,
       });
     } catch (err) {
       logger.warn({ err, bookingId: booking.id }, "Failed to issue services safety PINs after payment");

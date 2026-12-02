@@ -85,13 +85,21 @@ export default function AutopartsCategoriesPage() {
             <Link
               key={tile.slug}
               href={tile.href}
-              className={`rounded-xl border px-2 py-3 text-center text-[11px] font-semibold ${
+              className={`overflow-hidden rounded-xl border text-center text-[11px] font-semibold ${
                 c === tile.slug
                   ? "border-[hsl(152,45%,40%)] bg-[hsl(152,40%,95%)] text-[hsl(152,45%,28%)]"
                   : "border-[hsl(152,20%,88%)] bg-white text-foreground"
               }`}
             >
-              {tile.label}
+              {tile.photo ? (
+                <img
+                  src={tile.photo}
+                  alt=""
+                  className="aspect-[4/3] w-full object-cover"
+                  loading="lazy"
+                />
+              ) : null}
+              <span className="block px-2 py-2">{tile.label}</span>
             </Link>
           ))}
         </div>

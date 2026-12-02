@@ -73,6 +73,8 @@ import {
   isInPersonServiceLocation,
   issueServicesBookingPins,
   notifyCustomerPins,
+  redactPersistedServicesPinNotifications,
+  containsClearServicesPinDigits,
 } from "../lib/servicesSafety";
 import {
   SERVICES_CARD_MESSAGE_TYPE,
@@ -1232,6 +1234,201 @@ router.get("/services/availability", requireServicesAccess, async (req, res): Pr
   });
 });
 
+const SERVICES_SOFT_HOLD_TTL_MS = 10 * 60_000;
+
+/**
+ * Temporary soft-hold on a slot (quote→booking / checkout hold path).
+ * Uses services_booking_reservations with expiry; availability + booking create already honor unexpired rows.
+ */
+router.post("/services/reservations", requireServicesAuthAccess, requireNotRestricted, async (req, res): Promise<void> => {
+  const body = req.body ?? {};
+  const businessId = Number(body.businessId);
+  const offeringId = Number(body.offeringId ?? body.serviceId);
+  const staffRaw = body.staffId ?? body.professionalId;
+  const staffId = staffRaw != null && staffRaw !== "" ? Number(staffRaw) : null;
+  const startsAt = new Date(String(body.startsAt || ""));
+  const idempotencyKey = body.idempotencyKey ? String(body.idempotencyKey).slice(0, 80) : null;
+
+  if (!Number.isFinite(businessId) || !Number.isFinite(offeringId) || Number.isNaN(startsAt.getTime())) {
+    res.status(400).json({ error: "businessId, offeringId, and startsAt are required" });
+    return;
+  }
+
+  if (idempotencyKey) {
+    const [existing] = await db.select().from(servicesBookingReservationsTable)
+      .where(eq(servicesBookingReservationsTable.idempotencyKey, idempotencyKey)).limit(1);
+    if (existing && existing.expiresAt > new Date()) {
+      res.json({
+        reservation: {
+          id: existing.id,
+          businessId: existing.businessId,
+          offeringId: existing.offeringId,
+          staffId: existing.staffId,
+          startsAt: existing.startsAt.toISOString(),
+          endsAt: existing.endsAt.toISOString(),
+          expiresAt: existing.expiresAt.toISOString(),
+        },
+        deduped: true,
+      });
+      return;
+    }
+  }
+
+  const [biz] = await db.select().from(servicesBusinessesTable)
+    .where(eq(servicesBusinessesTable.id, businessId)).limit(1);
+  if (!biz || !SERVICES_PUBLIC_LISTING_STATUSES.has(biz.status)) {
+    res.status(404).json({ error: "Business not found" }); return;
+  }
+  if (biz.vacationMode || biz.temporarilyClosed) {
+    res.status(409).json({ error: "Business is not accepting bookings right now" }); return;
+  }
+
+  const [service] = await db.select().from(servicesOfferingsTable).where(and(
+    eq(servicesOfferingsTable.id, offeringId),
+    eq(servicesOfferingsTable.businessId, businessId),
+    eq(servicesOfferingsTable.status, "active"),
+  )).limit(1);
+  if (!service) { res.status(404).json({ error: "Service not found" }); return; }
+
+  if (staffId != null) {
+    const [pro] = await db.select().from(servicesStaffTable).where(and(
+      eq(servicesStaffTable.id, staffId),
+      eq(servicesStaffTable.businessId, businessId),
+      eq(servicesStaffTable.isActive, true),
+    )).limit(1);
+    if (!pro) { res.status(404).json({ error: "Staff not found" }); return; }
+  }
+
+  const travelMinutes = Number(body.travelMinutes) > 0 ? Math.floor(Number(body.travelMinutes)) : 0;
+  const totalBlock = service.durationMinutes + service.prepMinutes + service.cleanupMinutes + travelMinutes;
+  const endsAt = new Date(startsAt.getTime() + totalBlock * 60_000);
+  const expiresAt = new Date(Date.now() + SERVICES_SOFT_HOLD_TTL_MS);
+  const now = new Date();
+
+  // Conflict against confirmed/requested bookings and other unexpired soft-holds.
+  if (staffId != null) {
+    const blocking = [...SERVICES_BLOCKING_BOOKING_STATUSES];
+    const bookingConflicts = await db.select({ id: servicesBookingsTable.id })
+      .from(servicesBookingsTable).where(and(
+        eq(servicesBookingsTable.businessId, businessId),
+        eq(servicesBookingsTable.staffId, staffId),
+        inArray(servicesBookingsTable.status, blocking),
+        sql`${servicesBookingsTable.startsAt} < ${endsAt}`,
+        sql`${servicesBookingsTable.endsAt} > ${startsAt}`,
+      )).limit(1);
+    if (bookingConflicts.length) {
+      res.status(409).json({ error: "That time slot is no longer available", code: "SLOT_TAKEN" });
+      return;
+    }
+    const resConflicts = await db.select({ id: servicesBookingReservationsTable.id })
+      .from(servicesBookingReservationsTable).where(and(
+        eq(servicesBookingReservationsTable.businessId, businessId),
+        eq(servicesBookingReservationsTable.staffId, staffId),
+        gte(servicesBookingReservationsTable.expiresAt, now),
+        sql`${servicesBookingReservationsTable.startsAt} < ${endsAt}`,
+        sql`${servicesBookingReservationsTable.endsAt} > ${startsAt}`,
+      )).limit(1);
+    if (resConflicts.length) {
+      res.status(409).json({ error: "That time slot is temporarily held", code: "SLOT_HELD" });
+      return;
+    }
+  }
+
+  try {
+    const [created] = await db.insert(servicesBookingReservationsTable).values({
+      businessId,
+      staffId,
+      offeringId,
+      customerId: req.userId!,
+      startsAt,
+      endsAt,
+      expiresAt,
+      idempotencyKey,
+    }).returning();
+
+    res.status(201).json({
+      reservation: {
+        id: created.id,
+        businessId: created.businessId,
+        offeringId: created.offeringId,
+        staffId: created.staffId,
+        startsAt: created.startsAt.toISOString(),
+        endsAt: created.endsAt.toISOString(),
+        expiresAt: created.expiresAt.toISOString(),
+      },
+      ttlSeconds: Math.round(SERVICES_SOFT_HOLD_TTL_MS / 1000),
+    });
+  } catch (err: any) {
+    if (idempotencyKey && String(err?.message || err).toLowerCase().includes("unique")) {
+      const [existing] = await db.select().from(servicesBookingReservationsTable)
+        .where(eq(servicesBookingReservationsTable.idempotencyKey, idempotencyKey)).limit(1);
+      if (existing) {
+        res.json({
+          reservation: {
+            id: existing.id,
+            businessId: existing.businessId,
+            offeringId: existing.offeringId,
+            staffId: existing.staffId,
+            startsAt: existing.startsAt.toISOString(),
+            endsAt: existing.endsAt.toISOString(),
+            expiresAt: existing.expiresAt.toISOString(),
+          },
+          deduped: true,
+        });
+        return;
+      }
+    }
+    throw err;
+  }
+});
+
+router.delete("/services/reservations/:id", requireServicesAuthAccess, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const [row] = await db.select().from(servicesBookingReservationsTable)
+    .where(eq(servicesBookingReservationsTable.id, id)).limit(1);
+  if (!row) { res.status(404).json({ error: "Not found" }); return; }
+  if (row.customerId !== req.userId && !isStaff(req.user)) {
+    res.status(403).json({ error: "Forbidden" }); return;
+  }
+  await db.delete(servicesBookingReservationsTable)
+    .where(eq(servicesBookingReservationsTable.id, id));
+  res.json({ ok: true });
+});
+
+/** Customer services inbox — redacts clear PIN digits after first delivery. */
+router.get("/services/my-notifications", requireServicesAuthAccess, async (req, res): Promise<void> => {
+  const rows = await db.select().from(servicesNotificationsTable)
+    .where(eq(servicesNotificationsTable.userId, req.userId!))
+    .orderBy(desc(servicesNotificationsTable.createdAt))
+    .limit(100);
+
+  const payload = rows.map((r) => ({
+    id: r.id,
+    businessId: r.businessId,
+    bookingId: r.bookingId,
+    quoteId: r.quoteId,
+    type: r.type,
+    title: r.title,
+    body: r.body,
+    href: r.href,
+    isRead: r.isRead,
+    createdAt: r.createdAt.toISOString(),
+  }));
+
+  // First delivery of clear PINs to the customer, then scrub persisted digits.
+  const redactIds = new Set<number>();
+  for (const row of rows) {
+    if (row.type === "booking_pins" && containsClearServicesPinDigits(row.body) && row.bookingId != null) {
+      redactIds.add(row.bookingId);
+    }
+  }
+  for (const bookingId of redactIds) {
+    await redactPersistedServicesPinNotifications(bookingId);
+  }
+
+  res.json({ notifications: payload });
+});
+
 /* ─── ONBOARDING ─────────────────────────────────────────────────────────── */
 
 router.post("/services/businesses", requireServicesAuthAccess, requireNotRestricted, async (req, res): Promise<void> => {
@@ -2241,6 +2438,7 @@ async function createBookingCore(input: {
       endPin: pins.endPin,
       expiresAt: pins.expiresAt.toISOString(),
     };
+    // Clear PINs go to the customer only in the HTTP response — do not retain digits in DB.
     await notifyCustomerPins({
       customerId: input.customerId,
       businessId: biz.id,
@@ -2248,8 +2446,19 @@ async function createBookingCore(input: {
       startPin: pins.startPin,
       endPin: pins.endPin,
       expiresAt: pins.expiresAt,
+      persistClearPins: false,
     });
+    await redactPersistedServicesPinNotifications(booking.id);
   }
+
+  // Consume any soft-hold reservation for this slot once the booking exists.
+  await db.delete(servicesBookingReservationsTable).where(and(
+    eq(servicesBookingReservationsTable.customerId, input.customerId),
+    eq(servicesBookingReservationsTable.businessId, input.businessId),
+    eq(servicesBookingReservationsTable.offeringId, service.id),
+    sql`${servicesBookingReservationsTable.startsAt} < ${endsAt}`,
+    sql`${servicesBookingReservationsTable.endsAt} > ${input.startsAt}`,
+  ));
 
   const [fresh] = await db.select().from(servicesBookingsTable)
     .where(eq(servicesBookingsTable.id, booking.id)).limit(1);
@@ -2516,6 +2725,7 @@ router.patch("/services/bookings/:id/status", requireServicesAuthAccess, async (
       endPin: pins.endPin,
       expiresAt: pins.expiresAt.toISOString(),
     };
+    // Customer on the wire → ephemeral API delivery. Pro/staff confirm → temporary persist for customer read.
     await notifyCustomerPins({
       customerId: appt.customerId,
       businessId: appt.businessId,
@@ -2523,7 +2733,11 @@ router.patch("/services/bookings/:id/status", requireServicesAuthAccess, async (
       startPin: pins.startPin,
       endPin: pins.endPin,
       expiresAt: pins.expiresAt,
+      persistClearPins: !isCustomer,
     });
+    if (isCustomer) {
+      await redactPersistedServicesPinNotifications(id);
+    }
   }
 
   const notifyUserId = isCustomer ? (access.business?.ownerId ?? appt.customerId) : appt.customerId;
@@ -3805,7 +4019,63 @@ router.post("/services/quotes/:id/accept", requireServicesAuthAccess, async (req
     });
   }
 
-  res.json({ quote: shapeQuote(updated) });
+  // Optional soft-hold when the customer already picked a startsAt on accept (quote→booking bridge).
+  let reservation: {
+    id: number;
+    startsAt: string;
+    endsAt: string;
+    expiresAt: string;
+  } | null = null;
+  const startsAtRaw = String(req.body?.startsAt || "");
+  const startsAt = startsAtRaw ? new Date(startsAtRaw) : null;
+  if (
+    startsAt
+    && !Number.isNaN(startsAt.getTime())
+    && quote.offeringId
+    && quote.customerId === req.userId
+  ) {
+    const [offering] = await db.select().from(servicesOfferingsTable)
+      .where(eq(servicesOfferingsTable.id, quote.offeringId)).limit(1);
+    if (offering) {
+      const duration = quote.estimatedDurationMinutes
+        || offering.durationMinutes
+        || 60;
+      const endsAt = new Date(startsAt.getTime() + duration * 60_000);
+      const expiresAt = new Date(Date.now() + SERVICES_SOFT_HOLD_TTL_MS);
+      const holdKey = `quote-hold-${quote.id}`;
+      try {
+        const [held] = await db.insert(servicesBookingReservationsTable).values({
+          businessId: quote.businessId,
+          staffId: quote.staffId,
+          offeringId: quote.offeringId,
+          customerId: quote.customerId,
+          startsAt,
+          endsAt,
+          expiresAt,
+          idempotencyKey: holdKey,
+        }).returning();
+        reservation = {
+          id: held.id,
+          startsAt: held.startsAt.toISOString(),
+          endsAt: held.endsAt.toISOString(),
+          expiresAt: held.expiresAt.toISOString(),
+        };
+      } catch {
+        const [existing] = await db.select().from(servicesBookingReservationsTable)
+          .where(eq(servicesBookingReservationsTable.idempotencyKey, holdKey)).limit(1);
+        if (existing && existing.expiresAt > new Date()) {
+          reservation = {
+            id: existing.id,
+            startsAt: existing.startsAt.toISOString(),
+            endsAt: existing.endsAt.toISOString(),
+            expiresAt: existing.expiresAt.toISOString(),
+          };
+        }
+      }
+    }
+  }
+
+  res.json({ quote: shapeQuote(updated), reservation });
 });
 
 /** Convert an accepted quote into a booking (requires startsAt). */

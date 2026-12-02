@@ -1,0 +1,274 @@
+
+ RUN  v4.1.10 /agent/repos/Flexa-market/artifacts/api-server
+
+ ❯ src/tests/wholesaleSellerSettingsEdit.test.ts (4 tests | 4 skipped) 11ms
+     ↓ persists title, price, and stock 0 across save and reload
+     ↓ saves per seller and does not leak across accounts
+     ↓ shows free wholesale copy and drops paid plan onboarding step
+     ↓ shows Creole empty-search copy only after a finished search
+ ❯ src/tests/wholesaleShowStockRedaction.test.ts (1 test | 1 skipped) 10ms
+     ↓ hides stockQuantity from buyers when showStock=false
+ ❯ src/tests/sellerSalesReport.test.ts (18 tests | 18 skipped) 9ms
+     ↓ uses stored commission and net, without charging buyer or delivery fees to seller
+     ↓ does not count failed, unpaid or cancelled records as earnings
+     ↓ supports full and multiple partial refunds; ignores failed or unconfirmed refunds
+     ↓ does not double-count a Stripe refund also recorded as an order return
+     ↓ does not override an unconfirmed provider refund with a premature local refunded status
+     ↓ distinguishes an authoritative full-refund status from a partial refund with missing amount
+     ↓ keeps transferred proof separate from paid/escrow flags and post-payout refund adjustments
+     ↓ shows pending, processing, failed, MonCash-confirmed and returned states independently
+     ↓ never sums currencies and blocks unverifiable cross-currency payout attribution
+     ↓ uses half-open month boundaries with DST and a consistent selected timezone
+     ↓ handles empty histories without fabricated amounts
+     ↓ paginates large histories with stable ordering and totals over the entire filtered month
+     ↓ enforces seller snapshots, legacy ownership, deleted listings, and all-country access
+     ↓ exposes rather than hides excessive, wrong-currency, or inconsistent historical amounts
+     ↓ retains exact decimal cents and reconciles rounding without negative phantom fees
+     ↓ rejects identity overrides, invalid limits, timezone and SQL-injection filters
+     ↓ contains no financial writes, provider operations, balances, or payout preferences
+     ↓ does not perform per-row requests (bounded query count regardless of history)
+ ✓ src/tests/geoPlaces.test.ts (9 tests) 1015ms
+     ✓ finds Haiti communes and departments from local index  759ms
+ ✓ src/tests/wholesaleLaunch.test.ts (3 tests) 622ms
+ ✓ src/tests/videoIngestion.test.ts (5 tests) 978ms
+     ✓ converts an iPhone-style HEVC MOV to a decodable H.264/AAC MP4 before Wasabi  346ms
+ ✓ src/tests/mediaReviewAppeals.test.ts (6 tests) 175ms
+ ✓ src/tests/adminSecurityP0.test.ts (12 tests) 602ms
+ ✓ src/tests/videoUploadQueue.test.ts (10 tests) 146ms
+ ✓ src/tests/sellerSalesDashboard.test.ts (7 tests) 65ms
+ ✓ src/tests/sellerSalesReportRoute.test.ts (4 tests) 59ms
+ ✓ src/tests/androidDigitalPurchaseGuard.test.ts (151 tests) 46ms
+stdout | src/tests/videoConversionSpeed.test.ts > real ffmpeg conversion > preserves packets on fast path, faststart, duration and audio; compares old transcode time
+{"benchmark":"12s 640x360 H264/AAC","fastMs":94.01219100000003,"transcodeMs":1581.2341660000002}
+
+ ✓ src/tests/videos.test.ts (7 tests) 38ms
+ ✓ src/tests/videoStreamRoute.test.ts (4 tests) 38ms
+ ✓ src/tests/bazik.test.ts (12 tests) 25ms
+ ✓ src/tests/haitiCheckout.test.ts (8 tests) 28ms
+ ✓ src/tests/videoConversionSpeed.test.ts (4 tests) 4463ms
+     ✓ preserves packets on fast path, faststart, duration and audio; compares old transcode time  3292ms
+     ✓ still transcodes silent non-H264 input and creates AAC audio  487ms
+     ✓ normalizes interlaced H264 rather than copying it  677ms
+ ✓ src/tests/checkoutDeadline.test.ts (14 tests) 31ms
+ ✓ src/tests/mediaModeration.test.ts (9 tests) 26ms
+ ✓ src/tests/boostAdControls.test.ts (13 tests) 26ms
+ ✓ src/tests/beautySchedule.test.ts (5 tests) 24ms
+ ✓ src/tests/adminBoostVideo.test.ts (1 test) 38ms
+ ✓ src/tests/flexCardConcurrency.test.ts (7 tests) 24ms
+ ✓ src/tests/seoPublicHtml.test.ts (9 tests) 16ms
+4:24:04 AM [vite] (ssr) warning: Duplicate key "directions" in object literal
+58 |    save: "Save",
+59 |    saved: "Saved",
+60 |    directions: "Directions",
+   |    ^
+61 |    viewMenuOrder: "View Menu & Order",
+62 |    reserveTable: "Reserve a Table",
+
+  Plugin: vite:esbuild
+  File: /agent/repos/Flexa-market/artifacts/marketplace/src/i18n/restaurantLocales.ts
+ ✓ src/tests/usSellerPayoutPolicy.test.ts (118 tests) 21ms
+ ✓ src/tests/productEligibility.test.ts (18 tests) 14ms
+ ✓ src/tests/englishRetryCopy.test.ts (4 tests) 29ms
+ ✓ src/tests/adminUserPresence.test.ts (9 tests) 19ms
+ ✓ src/tests/probeVideoDuration.test.ts (10 tests) 15ms
+ ✓ src/tests/usSellerPayoutRoute.test.ts (23 tests) 21ms
+ ✓ src/tests/productVerification.test.ts (20 tests) 15ms
+ ✓ src/tests/adminUserSearch.test.ts (10 tests) 13ms
+ ✓ src/tests/restaurantSchedule.test.ts (4 tests) 15ms
+ ✓ src/tests/chatbotSupport.test.ts (23 tests) 12ms
+ ✓ src/tests/smartSupport.test.ts (13 tests) 12ms
+ ✓ src/tests/newSalePayoutPolicy.test.ts (25 tests) 13ms
+ ✓ src/tests/listingPublicationAccess.test.ts (17 tests) 11ms
+ ✓ src/tests/servicesRoutes.smoke.test.ts (17 tests) 16ms
+ ✓ src/tests/videoProfile.test.ts (10 tests) 12ms
+ ✓ src/tests/haitiGeography.test.ts (5 tests) 11ms
+ ✓ src/tests/startupRecovery.test.ts (5 tests) 13ms
+ ✓ src/tests/boostDelivery.test.ts (17 tests) 10ms
+ ✓ src/tests/moderation.test.ts (9 tests) 9ms
+ ✓ src/tests/restaurantsRoutes.smoke.test.ts (11 tests) 7ms
+ ✓ src/tests/financialFlows.test.ts (43 tests) 8ms
+ ✓ src/tests/emailTemplates.test.ts (16 tests) 14ms
+ ✓ src/tests/wholesaleMockData.smoke.test.ts (2 tests) 9ms
+ ✓ src/tests/servicesSafety.smoke.test.ts (8 tests) 7ms
+ ✓ src/tests/boostedDealCardLayout.test.ts (10 tests) 9ms
+ ✓ src/tests/criticalNotifWalletFixes.test.ts (4 tests) 6ms
+ ✓ src/tests/smartAddressManagement.test.ts (19 tests) 10ms
+ ✓ src/tests/promoVideoPlayerController.test.ts (9 tests) 7ms
+ ✓ src/tests/aiImageSecurity.test.ts (5 tests) 5ms
+ ✓ src/tests/promaxRotation.test.ts (22 tests) 9ms
+ ✓ src/tests/stripeSellerPrefill.test.ts (11 tests) 7ms
+ ✓ src/tests/beautyRoutes.smoke.test.ts (13 tests) 7ms
+ ✓ src/tests/listingDeliveryPolicy.test.ts (13 tests) 7ms
+ ✓ src/tests/boostMultiGeo.test.ts (8 tests) 5ms
+ ✓ src/tests/artistPlan.test.ts (14 tests) 7ms
+ ✓ src/tests/geminiProvider.test.ts (4 tests) 4ms
+ ✓ src/tests/adminUserProfile.test.ts (6 tests) 6ms
+ ✓ src/tests/aftership.test.ts (6 tests) 6ms
+ ✓ src/tests/videoConversionFallback.test.ts (3 tests) 5ms
+ ✓ src/tests/adminUsersCountryReadOnly.test.ts (7 tests) 5ms
+ ✓ src/tests/boosterPro.test.ts (5 tests) 4ms
+ ✓ src/tests/sellPublishValidation.test.ts (8 tests) 6ms
+ ✓ src/tests/visitorAnalyticsContracts.test.ts (5 tests) 5ms
+ ✓ src/tests/deliveryConfirmationPolicy.test.ts (9 tests) 6ms
+ ✓ src/tests/promoVideoScrollContracts.test.ts (5 tests) 6ms
+ ✓ src/tests/autoparts.smoke.test.ts (8 tests) 6ms
+ ✓ src/tests/dominicanFulfillment.test.ts (20 tests) 6ms
+ ✓ src/tests/uploadProxyTokens.test.ts (3 tests) 5ms
+ ✓ src/tests/dominicanListingCarriers.test.ts (5 tests) 6ms
+ ✓ src/tests/videoCopyPolicy.test.ts (25 tests) 5ms
+ ✓ src/tests/wholesalePaginationCountry.test.ts (11 tests) 7ms
+ ✓ src/tests/criticalAuditFixes.test.ts (5 tests) 8ms
+ ✓ src/tests/notificationNavigationContract.test.ts (5 tests) 7ms
+ ✓ src/tests/agentChatBootstrap.test.ts (8 tests) 5ms
+ ✓ src/tests/haitiMoney.test.ts (4 tests) 5ms
+ ✓ src/tests/criticalSecurityHardening.test.ts (4 tests) 5ms
+ ✓ src/tests/listingImageContract.test.ts (2 tests) 5ms
+ ✓ src/tests/listingMedia.test.ts (5 tests) 5ms
+ ✓ src/tests/boostVideoAsset.test.ts (4 tests) 5ms
+ ✓ src/tests/boostVideoUploadCleanup.test.ts (3 tests) 5ms
+ ✓ src/tests/beautyMessaging.smoke.test.ts (5 tests) 4ms
+ ✓ src/tests/todaysDealsFallback.test.ts (6 tests) 5ms
+ ✓ src/tests/settlementEligibility.test.ts (8 tests) 8ms
+ ✓ src/tests/wholesaleLocalesParity.test.ts (2 tests) 5ms
+ ✓ src/tests/adminGlobalUsers.test.ts (5 tests) 3ms
+ ✓ src/tests/voiceDeliveryMessageThread.test.ts (7 tests) 5ms
+ ✓ src/tests/productSuggestionSchema.test.ts (4 tests) 5ms
+ ✓ src/tests/stripePaymentCapabilities.test.ts (5 tests) 4ms
+ ✓ src/tests/publicListingsPhotoFilter.test.ts (2 tests) 5ms
+ ✓ src/tests/autopartsVehicles.smoke.test.ts (4 tests) 5ms
+ ✓ src/tests/wholesaleMenuSuperAdmin.test.ts (4 tests) 4ms
+ ✓ src/tests/promoVideoContact.test.ts (5 tests) 4ms
+ ✓ src/tests/adminCountryAccess.test.ts (5 tests) 7ms
+ ✓ src/tests/publicationPhotoForms.smoke.test.ts (4 tests) 4ms
+ ✓ src/tests/autopartsPublishGate.test.ts (5 tests) 5ms
+ ✓ src/tests/rbacGuards.test.ts (12 tests) 10ms
+ ✓ src/tests/marketplaceCountryEligibility.test.ts (9 tests) 4ms
+ ✓ src/tests/personalizedFeed.test.ts (6 tests) 4ms
+ ✓ src/tests/idempotency.test.ts (1 test) 3ms
+ ✓ src/tests/premiumSideMenu.test.ts (5 tests) 4ms
+ ✓ src/tests/restaurantCountryPolicy.test.ts (4 tests) 4ms
+ ✓ src/tests/nativeWalletCheckoutGuard.test.ts (3 tests) 4ms
+ ✓ src/tests/restrictionSupportAccess.test.ts (3 tests) 4ms
+ ✓ src/tests/restaurantDelivery.test.ts (6 tests) 4ms
+ ✓ src/tests/restaurantOnboardingValidation.test.ts (6 tests) 4ms
+ ✓ src/tests/flexaControlSupportUi.test.ts (4 tests) 4ms
+ ✓ src/tests/orderLabelDelivery.test.ts (5 tests) 4ms
+ ✓ src/tests/restaurantAccess.test.ts (4 tests) 4ms
+ ✓ src/tests/adminOperationsHelpers.test.ts (4 tests) 4ms
+ ✓ src/tests/bridgeHmac.test.ts (3 tests) 3ms
+ ✓ src/tests/orderTrackingUi.test.ts (5 tests) 3ms
+ ✓ src/tests/walletSuperAdminGate.test.ts (4 tests) 3ms
+ ✓ src/tests/haitiDriverDocs.test.ts (3 tests) 4ms
+ ✓ src/tests/videoDelivery.test.ts (5 tests) 3ms
+ ✓ src/tests/smartScan.smoke.test.ts (6 tests) 9ms
+ ✓ src/tests/stripeMarketplaceFees.test.ts (4 tests) 4ms
+ ✓ src/tests/boostRandomVideo.test.ts (3 tests) 4ms
+ ✓ src/tests/orderNotificationPush.test.ts (1 test) 3ms
+ ✓ src/tests/contactOnlyListing.test.ts (4 tests) 4ms
+ ✓ src/tests/boostAnalyticsRoutes.test.ts (5 tests) 4ms
+ ✓ src/tests/restaurantMoney.test.ts (2 tests) 3ms
+ ✓ src/tests/videoSaves.test.ts (2 tests) 3ms
+ ✓ src/tests/userAddressValidation.test.ts (4 tests) 3ms
+ ✓ src/tests/messagesServicesInbox.smoke.test.ts (2 tests) 3ms
+ ✓ src/tests/mobileBottomNavSafeArea.test.ts (4 tests) 3ms
+ ✓ src/tests/haitiDeliveryPinNotify.test.ts (3 tests) 3ms
+ ✓ src/tests/musicAdBreak.test.ts (4 tests) 4ms
+ ✓ src/tests/stripeCheckoutExtras.test.ts (2 tests) 3ms
+ ✓ src/tests/money.test.ts (2 tests) 3ms
+ ✓ src/tests/driverApplicationDraft.test.ts (2 tests) 3ms
+ ✓ src/tests/conversationSourceLabels.test.ts (3 tests) 3ms
+ ✓ src/tests/publicDisplayName.test.ts (3 tests) 3ms
+ ✓ src/tests/autopartsChatCard.test.ts (2 tests) 3ms
+ ✓ src/tests/promoVideosBottomNavSafeArea.test.ts (2 tests) 2ms
+ ✓ src/tests/musicPlaylistsPublic.test.ts (2 tests) 3ms
+ ✓ src/tests/restaurantPhone.test.ts (2 tests) 3ms
+ ✓ src/tests/supportCustomerRedesign.test.ts (3 tests) 3ms
+ ✓ src/tests/videoFeedSort.test.ts (2 tests) 3ms
+ ✓ src/tests/listingCheckoutOrder.test.ts (2 tests) 3ms
+ ✓ src/tests/stripeConnectStatus.test.ts (3 tests) 2ms
+ ✓ src/tests/flexabotBackAndKb.test.ts (2 tests) 3ms
+ ✓ src/tests/videoReadyBellOnly.test.ts (2 tests) 3ms
+ ✓ src/tests/deliveryProofPhotos.test.ts (2 tests) 2ms
+ ✓ src/tests/myBoostsHideFooter.test.ts (1 test) 3ms
+ ✓ src/tests/wholesaleChatCard.test.ts (1 test) 3ms
+ ✓ src/tests/musicCommerce.test.ts (1 test) 2ms
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/tests/sellerSalesReport.test.ts [ src/tests/sellerSalesReport.test.ts ]
+Error: connect ECONNREFUSED 127.0.0.1:5432
+ ❯ ../../node_modules/.pnpm/pg-pool@3.14.0_pg@8.22.0/node_modules/pg-pool/index.js:45:11
+ ❯ src/tests/sellerSalesReport.test.ts:54:12
+     52| }
+     53| beforeAll(async () => {
+     54|   client = await pool.connect();
+       |            ^
+     55|   await client.query(fixtures);
+     56| }, 20_000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  src/tests/wholesaleSellerSettingsEdit.test.ts [ src/tests/wholesaleSellerSettingsEdit.test.ts ]
+Error: Failed query: 
+    CREATE TABLE IF NOT EXISTS wholesale_seller_settings (
+      seller_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      company TEXT NOT NULL,
+      chat_auto BOOLEAN NOT NULL,
+      show_stock BOOLEAN NOT NULL
+    )
+  
+params: 
+ ❯ NodePgPreparedQuery.queryWithCache ../../node_modules/.pnpm/drizzle-orm@0.45.2_@neondatabase+serverless@1.1.0_@types+pg@8.20.0_pg@8.22.0/node_modules/src/pg-core/session.ts:73:10
+ ❯ src/tests/wholesaleSellerSettingsEdit.test.ts:56:3
+     54|
+     55| beforeAll(async () => {
+     56|   await db.execute(sql`
+       |   ^
+     57|     CREATE TABLE IF NOT EXISTS wholesale_seller_settings (
+     58|       seller_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CAS…
+
+Caused by: Error: connect ECONNREFUSED 127.0.0.1:5432
+ ❯ ../../node_modules/.pnpm/pg-pool@3.14.0_pg@8.22.0/node_modules/pg-pool/index.js:45:11
+ ❯ ../../node_modules/.pnpm/drizzle-orm@0.45.2_@neondatabase+serverless@1.1.0_@types+pg@8.20.0_pg@8.22.0/node_modules/drizzle-orm/node-postgres/session.js:113:20
+ ❯ NodePgPreparedQuery.queryWithCache ../../node_modules/.pnpm/drizzle-orm@0.45.2_@neondatabase+serverless@1.1.0_@types+pg@8.20.0_pg@8.22.0/node_modules/drizzle-orm/pg-core/session.js:39:16
+ ❯ src/tests/wholesaleSellerSettingsEdit.test.ts:56:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { errno: -111, code: 'ECONNREFUSED', syscall: 'connect', address: '127.0.0.1', port: 5432 }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  src/tests/wholesaleShowStockRedaction.test.ts [ src/tests/wholesaleShowStockRedaction.test.ts ]
+Error: Failed query: 
+    CREATE TABLE IF NOT EXISTS wholesale_seller_settings (
+      seller_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      company TEXT NOT NULL,
+      chat_auto BOOLEAN NOT NULL,
+      show_stock BOOLEAN NOT NULL
+    )
+  
+params: 
+ ❯ NodePgPreparedQuery.queryWithCache ../../node_modules/.pnpm/drizzle-orm@0.45.2_@neondatabase+serverless@1.1.0_@types+pg@8.20.0_pg@8.22.0/node_modules/src/pg-core/session.ts:73:10
+ ❯ src/tests/wholesaleShowStockRedaction.test.ts:72:3
+     70|
+     71| beforeAll(async () => {
+     72|   await db.execute(sql`
+       |   ^
+     73|     CREATE TABLE IF NOT EXISTS wholesale_seller_settings (
+     74|       seller_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CAS…
+
+Caused by: Error: connect ECONNREFUSED 127.0.0.1:5432
+ ❯ ../../node_modules/.pnpm/pg-pool@3.14.0_pg@8.22.0/node_modules/pg-pool/index.js:45:11
+ ❯ ../../node_modules/.pnpm/drizzle-orm@0.45.2_@neondatabase+serverless@1.1.0_@types+pg@8.20.0_pg@8.22.0/node_modules/drizzle-orm/node-postgres/session.js:113:20
+ ❯ NodePgPreparedQuery.queryWithCache ../../node_modules/.pnpm/drizzle-orm@0.45.2_@neondatabase+serverless@1.1.0_@types+pg@8.20.0_pg@8.22.0/node_modules/drizzle-orm/pg-core/session.js:39:16
+ ❯ src/tests/wholesaleShowStockRedaction.test.ts:72:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { errno: -111, code: 'ECONNREFUSED', syscall: 'connect', address: '127.0.0.1', port: 5432 }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  3 failed | 147 passed (150)
+      Tests  1281 passed | 23 skipped (1304)
+   Start at  04:23:58
+   Duration  13.26s (transform 4.20s, setup 583ms, import 14.39s, tests 9.30s, environment 11ms)
+

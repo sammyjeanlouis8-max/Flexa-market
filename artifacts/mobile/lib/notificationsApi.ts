@@ -178,7 +178,7 @@ export function notificationNativeHref(n: AppNotification): string {
     case "delivery_paid":
     case "delivery_earnings":
     case "delivery_hold_release":
-      return "/wallet";
+      return "/orders";
     case "message":
       // Kominike: conversation thread when referenceId is conversation id
       return n.referenceId ? `/chat/${n.referenceId}` : "/inbox";
@@ -207,7 +207,7 @@ export function notificationNativeHref(n: AppNotification): string {
     case "transfer_sent":
     case "wallet_recharged":
     case "payment_refunded":
-      return "/wallet";
+      return "/orders";
     case "identity_verified":
       return "/kyc";
     case "subscription_payment_failed":

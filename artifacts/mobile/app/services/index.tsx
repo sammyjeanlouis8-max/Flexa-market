@@ -95,6 +95,33 @@ export default function ServicesHubScreen() {
           </Pressable>
         </View>
 
+        <View style={styles.splitRow} testID="services-local-digital-split">
+          <Pressable
+            style={[styles.splitCard, styles.splitLocal]}
+            onPress={goDiscover}
+            testID="services-section-local"
+          >
+            <Feather name="map-pin" size={18} color={T.green} />
+            <Text style={styles.splitTitle}>{t("services_sectionLocal") || "Local"}</Text>
+            <Text style={styles.splitBody}>
+              {t("services_sectionLocalHint") || "Pros & trades near you"}
+            </Text>
+          </Pressable>
+          <Pressable
+            style={[styles.splitCard, styles.splitDigital]}
+            onPress={() => router.push("/digital-services" as any)}
+            testID="services-section-digital"
+          >
+            <Feather name="monitor" size={18} color="#1D4ED8" />
+            <Text style={[styles.splitTitle, { color: "#1E3A8A" }]}>
+              {t("services_sectionDigital") || "Digital"}
+            </Text>
+            <Text style={styles.splitBody}>
+              {t("services_sectionDigitalHint") || "Remote freelancers & gigs"}
+            </Text>
+          </Pressable>
+        </View>
+
         <Pressable
           style={styles.safetyBanner}
           onPress={() => router.push("/services/safety" as any)}
@@ -130,7 +157,9 @@ export default function ServicesHubScreen() {
 
         <View style={styles.sectionHead}>
           <Text style={styles.sectionTitle}>
-            {t("services_categoriesTitle") || "Service Categories"}
+            {t("services_localCategoriesTitle") ||
+              t("services_categoriesTitle") ||
+              "Local categories"}
           </Text>
           <Pressable onPress={() => router.push("/services/categories" as any)}>
             <Text style={styles.seeAll}>
@@ -263,6 +292,24 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   discoverBtnText: { color: T.white, fontWeight: "800", fontSize: 13 },
+  splitRow: { flexDirection: "row", gap: 10, marginBottom: 12 },
+  splitCard: {
+    flex: 1,
+    borderRadius: 14,
+    padding: 14,
+    gap: 4,
+    borderWidth: 1,
+  },
+  splitLocal: {
+    backgroundColor: "#F3FAF6",
+    borderColor: "rgba(15,92,58,0.2)",
+  },
+  splitDigital: {
+    backgroundColor: "#EFF6FF",
+    borderColor: "#BFDBFE",
+  },
+  splitTitle: { fontSize: 14, fontWeight: "900", color: T.green, marginTop: 4 },
+  splitBody: { fontSize: 11, color: T.muted, lineHeight: 15 },
   safetyBanner: {
     flexDirection: "row",
     alignItems: "center",

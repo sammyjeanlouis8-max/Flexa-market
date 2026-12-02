@@ -20,7 +20,18 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { useTranslation } from "react-i18next";
+import { Link } from "wouter";
 import { apiFetch } from "@/lib/api";
+import {
+  mapVisualSearchLanguage,
+  postVisualSearch,
+} from "@/lib/visualSearchApi";
+import {
+  fetchGlobalSearch,
+  globalSearchModuleLabel,
+  type GlobalSearchSection,
+  GLOBAL_SEARCH_CROSS_MODULES,
+} from "@/lib/globalSearchApi";
 
 import { COUNTRY_FLAGS } from "@/lib/countries";
 import { parseAdminScopeCountriesList } from "@/lib/adminCountryAccess";
@@ -231,7 +242,7 @@ type VisualSearchStatus = "idle" | "analyzing" | "done" | "error";
 // ── SearchPage ─────────────────────────────────────────────────────────────────
 export default function SearchPage() {
   const { user } = useAuth();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const initialUrl = getInitialSearchUrlState();
   const pathCategory = categorySlugFromPath();
 
@@ -291,6 +302,10 @@ export default function SearchPage() {
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
 
+  // Cross-module global search (below marketplace listings; excludes market module)
+  const [globalSections, setGlobalSections] = useState<GlobalSearchSection[]>([]);
+  const [globalLoading, setGlobalLoading] = useState(false);
+
   const runVisualSearch = useCallback(async (file: File) => {
     setVsStatus("analyzing");
     setVsResult(null);
@@ -302,29 +317,28 @@ export default function SearchPage() {
     reader.readAsDataURL(file);
 
     try {
-      const token = localStorage.getItem("flexamarket_token");
-      const form = new FormData();
-      form.append("image", file);
-      const res = await fetch("/api/listings/visual-search", {
-        method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        body: form,
+      const data = await postVisualSearch({
+        file,
+        mode: "search",
+        language: mapVisualSearchLanguage(i18n.language),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Failed");
 
       if (data.confidence === "low" || !data.keywords) {
         setVsStatus("done");
         setVsResult({ keywords: "", description: data.description ?? "", confidence: "low" });
       } else {
         setVsStatus("done");
-        setVsResult(data);
+        setVsResult({
+          keywords: data.keywords ?? "",
+          description: data.description ?? "",
+          confidence: String(data.confidence ?? "medium"),
+        });
       }
     } catch (err: any) {
       setVsStatus("error");
       setVsError(err.message ?? t("search.visualSearchError"));
     }
-  }, [t]);
+  }, [t, i18n.language]);
 
   const handleFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -374,6 +388,45 @@ export default function SearchPage() {
     ? null
     : (adminScopeCountriesListSearch[0] ?? (user as any)?.adminScopeCountry ?? user?.country ?? null);
   const summaryCountry: string | null | undefined = isAdmin ? effectiveAdminCountry : userCountry;
+
+  // Cross-module results after visual keywords applied OR text search length >= 2.
+  // Market module intentionally omitted — marketplace listings already render above.
+  useEffect(() => {
+    const query = debouncedQ.trim();
+    if (query.length < 2) {
+      setGlobalSections([]);
+      setGlobalLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setGlobalLoading(true);
+    const countryForSearch = isAdmin
+      ? effectiveAdminCountry
+      : userCountry;
+    fetchGlobalSearch({
+      q: query,
+      country: countryForSearch || null,
+      modules: GLOBAL_SEARCH_CROSS_MODULES,
+      limit: 6,
+    })
+      .then((res) => {
+        if (cancelled) return;
+        setGlobalSections(
+          (res.sections ?? []).filter(
+            (s) => s.module !== "market" && (s.results?.length ?? 0) > 0,
+          ),
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setGlobalSections([]);
+      })
+      .finally(() => {
+        if (!cancelled) setGlobalLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [debouncedQ, isAdmin, effectiveAdminCountry, userCountry]);
 
   const selectedParent = useMemo(
     () => categories?.find((c: Category) => c.slug === category),
@@ -561,25 +614,38 @@ export default function SearchPage() {
                   </div>
                 )}
 
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    className="flex-1"
-                    onClick={() => { resetVisualSearch(); galleryInputRef.current?.click(); }}
-                  >
-                    <ImageIcon className="h-4 w-4 mr-1.5" />
-                    {t("search.visualSearchGallery")}
-                  </Button>
+                <div className="flex flex-col gap-2">
                   {vsResult.keywords && (
                     <Button
-                      className="flex-[1.5] bg-primary hover:bg-primary/90"
+                      className="w-full bg-primary hover:bg-primary/90"
                       onClick={applyVisualKeywords}
                       data-testid="btn-visual-apply"
                     >
                       <SearchIcon className="h-4 w-4 mr-1.5" />
-                      {t("search.visualSearchFound", { keywords: vsResult.keywords })}
+                      {t("search.visualSearchApply", {
+                        defaultValue: "Apply “{{keywords}}”",
+                        keywords: vsResult.keywords,
+                      })}
                     </Button>
                   )}
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      className="flex-1"
+                      onClick={() => { resetVisualSearch(); galleryInputRef.current?.click(); }}
+                    >
+                      <ImageIcon className="h-4 w-4 mr-1.5" />
+                      {t("search.visualSearchGallery")}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      className="flex-1"
+                      onClick={() => { setVsOpen(false); resetVisualSearch(); }}
+                      data-testid="btn-visual-skip"
+                    >
+                      {t("search.visualSearchSkip", { defaultValue: "Skip" })}
+                    </Button>
+                  </div>
                 </div>
               </div>
             )}
@@ -758,6 +824,80 @@ export default function SearchPage() {
               <SearchIcon className="h-12 w-12 text-muted-foreground mx-auto mb-3" />
               <p className="font-semibold text-foreground">{t("search.noListingsTitle")}</p>
               <p className="text-sm text-muted-foreground mt-1">{t("search.noListingsDesc")}</p>
+            </div>
+          )}
+
+          {/* Cross-module global search — below marketplace listings */}
+          {(globalLoading || globalSections.length > 0) && debouncedQ.trim().length >= 2 && (
+            <div className="mt-10 space-y-8" data-testid="global-search-sections">
+              <div>
+                <h2 className="text-lg font-bold text-foreground tracking-tight">
+                  {t("search.globalResultsTitle", { defaultValue: "More across Flexa" })}
+                </h2>
+                <p className="text-sm text-muted-foreground mt-1">
+                  {t("search.globalResultsDesc", {
+                    defaultValue: "Matching results from other Flexa modules",
+                  })}
+                </p>
+              </div>
+
+              {globalLoading && globalSections.length === 0 ? (
+                <div className="space-y-3">
+                  {Array.from({ length: 3 }).map((_, i) => (
+                    <Skeleton key={i} className="h-16 w-full rounded-xl" />
+                  ))}
+                </div>
+              ) : (
+                globalSections.map((section) => (
+                  <section key={section.module} className="space-y-3">
+                    <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
+                      {t(`search.module.${section.module}`, {
+                        defaultValue: globalSearchModuleLabel(section.module, section.label),
+                      })}
+                    </h3>
+                    <ul className="divide-y divide-border rounded-xl border border-border bg-card overflow-hidden">
+                      {section.results.map((item) => (
+                        <li key={item.id}>
+                          <Link
+                            href={item.href}
+                            className="flex items-center gap-3 px-3 py-3 hover:bg-muted/50 transition-colors"
+                            data-testid={`global-result-${section.module}-${item.recordId}`}
+                          >
+                            <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-muted">
+                              {item.imageUrl ? (
+                                <img
+                                  src={item.imageUrl}
+                                  alt=""
+                                  className="h-full w-full object-cover"
+                                  loading="lazy"
+                                />
+                              ) : (
+                                <div className="h-full w-full flex items-center justify-center text-muted-foreground">
+                                  <Globe className="h-4 w-4" />
+                                </div>
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-semibold text-foreground truncate">{item.title}</p>
+                              <p className="text-xs text-muted-foreground truncate">
+                                {[item.seller, item.country].filter(Boolean).join(" · ")}
+                              </p>
+                            </div>
+                            {item.price != null && (
+                              <span className="text-sm font-bold text-foreground tabular-nums shrink-0">
+                                {item.currency === "HTG"
+                                  ? `G ${Number(item.price).toLocaleString()}`
+                                  : `${item.currency || "USD"} ${Number(item.price).toLocaleString()}`}
+                              </span>
+                            )}
+                            <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))
+              )}
             </div>
           )}
         </div>

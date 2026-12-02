@@ -23,12 +23,21 @@ import { useAuth } from "@/context/AuthContext";
 import { uploadLocalFile } from "@/lib/mediaUpload";
 import { cleanListingImageUrls } from "@/lib/listingImages";
 import {
+  captureFromCamera,
+  pickFromGallery,
+  type NativePickedPhoto,
+} from "@/lib/nativePhotoPicker";
+import {
   createListing,
   fetchCategories,
   validateListingDraft,
   type Category,
   type CreateListingInput,
 } from "@/lib/sellerApi";
+import {
+  postVisualSearch,
+  type ProductSuggestResult,
+} from "@/lib/visualSearchApi";
 
 const CONDITIONS: CreateListingInput["condition"][] = [
   "new",
@@ -49,7 +58,7 @@ type LocalImage = {
 };
 
 export default function SellTab() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { token, user, isLoading: authLoading } = useAuth();
@@ -68,7 +77,116 @@ export default function SellTab() {
   const [stock, setStock] = useState("1");
   const [images, setImages] = useState<LocalImage[]>([]);
   const [publishing, setPublishing] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiSuggest, setAiSuggest] = useState<ProductSuggestResult | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiDismissed, setAiDismissed] = useState(false);
   const mounted = useRef(true);
+
+  const matchCategoryId = useCallback(
+    (slugOrName: string | undefined): number | null => {
+      const key = String(slugOrName || "")
+        .trim()
+        .toLowerCase()
+        .replace(/[\s_]+/g, "-");
+      if (!key) return null;
+      const hit = categories.find((c) => {
+        const slug = String(c.slug || "").toLowerCase();
+        const name = String(c.name || "").toLowerCase();
+        return slug === key || name.includes(key.replace(/-/g, " ")) || slug.includes(key);
+      });
+      return hit?.id ?? null;
+    },
+    [categories],
+  );
+
+  const runProductSuggest = useCallback(
+    async (photo: NativePickedPhoto) => {
+      if (!token) return;
+      setAiBusy(true);
+      setAiError(null);
+      setAiDismissed(false);
+      try {
+        const data = (await postVisualSearch(
+          { photo, language: lang, mode: "product_suggest" },
+          { token },
+        )) as ProductSuggestResult;
+        if (!mounted.current) return;
+        setAiSuggest(data);
+      } catch (e) {
+        if (!mounted.current) return;
+        setAiSuggest(null);
+        setAiError(e instanceof Error ? e.message : t("aiSuggest_error"));
+      } finally {
+        if (mounted.current) setAiBusy(false);
+      }
+    },
+    [lang, t, token],
+  );
+
+  const openAiSuggestPicker = useCallback(async () => {
+    if (!token) {
+      router.replace("/auth/login");
+      return;
+    }
+    Alert.alert(t("aiSuggest_title"), t("aiSuggest_hint"), [
+      {
+        text: t("nativePhoto_gallery"),
+        onPress: () => {
+          void pickFromGallery({
+            copy: {
+              title: t("aiSuggest_title"),
+              gallery: t("nativePhoto_gallery"),
+              camera: t("nativePhoto_camera"),
+              cancel: t("nativePhoto_cancel"),
+              permPhotos: t("nativePhoto_permPhotos"),
+              permCamera: t("nativePhoto_permCamera"),
+            },
+          }).then((photos) => {
+            if (photos[0]) void runProductSuggest(photos[0]);
+          });
+        },
+      },
+      {
+        text: t("nativePhoto_camera"),
+        onPress: () => {
+          void captureFromCamera({
+            copy: {
+              title: t("aiSuggest_title"),
+              gallery: t("nativePhoto_gallery"),
+              camera: t("nativePhoto_camera"),
+              cancel: t("nativePhoto_cancel"),
+              permPhotos: t("nativePhoto_permPhotos"),
+              permCamera: t("nativePhoto_permCamera"),
+            },
+          }).then((photos) => {
+            if (photos[0]) void runProductSuggest(photos[0]);
+          });
+        },
+      },
+      { text: t("nativePhoto_cancel"), style: "cancel" },
+    ]);
+  }, [router, runProductSuggest, t, token]);
+
+  const applyAiSuggest = useCallback(() => {
+    if (!aiSuggest) return;
+    const nextTitle = (aiSuggest.title || aiSuggest.keywords || "").trim();
+    if (nextTitle) setTitle(nextTitle);
+    if (aiSuggest.description?.trim()) setDescription(aiSuggest.description.trim());
+    const matched = matchCategoryId(aiSuggest.category);
+    if (matched != null) {
+      setCategoryId(matched);
+      setSubcategoryId(null);
+    }
+    setAiSuggest(null);
+    setAiDismissed(true);
+  }, [aiSuggest, matchCategoryId]);
+
+  const skipAiSuggest = useCallback(() => {
+    setAiSuggest(null);
+    setAiError(null);
+    setAiDismissed(true);
+  }, []);
 
   useEffect(() => {
     mounted.current = true;
@@ -291,6 +409,62 @@ export default function SellTab() {
             </Pressable>
           ) : null}
         </ScrollView>
+
+        <View style={styles.aiCard}>
+          <Text style={styles.aiTitle}>{t("aiSuggest_title")}</Text>
+          <Text style={styles.aiHint}>{t("aiSuggest_hint")}</Text>
+          <Pressable
+            style={[styles.aiBtn, aiBusy && { opacity: 0.7 }]}
+            onPress={() => void openAiSuggestPicker()}
+            disabled={aiBusy}
+            testID="btn-ai-product-suggest"
+          >
+            {aiBusy ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <>
+                <Feather name="zap" size={16} color="#fff" />
+                <Text style={styles.aiBtnText}>{t("aiSuggest_cta")}</Text>
+              </>
+            )}
+          </Pressable>
+          {aiError ? <Text style={styles.aiError}>{aiError}</Text> : null}
+          {aiSuggest ? (
+            <View style={styles.aiResult} testID="ai-suggest-panel">
+              {aiSuggest.confidence === "low" ? (
+                <Text style={styles.aiWarn}>{t("aiSuggest_lowConfidence")}</Text>
+              ) : (
+                <Text style={styles.aiResultTitle}>
+                  {(aiSuggest.title || aiSuggest.keywords || "").trim() || t("aiSuggest_ready")}
+                </Text>
+              )}
+              {aiSuggest.description ? (
+                <Text style={styles.aiHint} numberOfLines={4}>
+                  {aiSuggest.description}
+                </Text>
+              ) : null}
+              {aiSuggest.category ? (
+                <Text style={styles.aiMeta}>
+                  {t("aiSuggest_category")}: {aiSuggest.category}
+                </Text>
+              ) : null}
+              <View style={styles.aiActions}>
+                <Pressable style={styles.aiApply} onPress={applyAiSuggest}>
+                  <Text style={styles.aiApplyText}>{t("aiSuggest_apply")}</Text>
+                </Pressable>
+                <Pressable style={styles.aiSkip} onPress={skipAiSuggest}>
+                  <Text style={styles.aiSkipText}>{t("aiSuggest_skip")}</Text>
+                </Pressable>
+              </View>
+              <Pressable onPress={skipAiSuggest}>
+                <Text style={styles.aiManual}>{t("aiSuggest_continueManual")}</Text>
+              </Pressable>
+            </View>
+          ) : null}
+          {aiDismissed && !aiSuggest ? (
+            <Text style={styles.aiHint}>{t("aiSuggest_manualOk")}</Text>
+          ) : null}
+        </View>
 
         <Field label="Title" value={title} onChangeText={setTitle} placeholder="What are you selling?" />
         <Field
@@ -520,4 +694,65 @@ const styles = StyleSheet.create({
   },
   publishText: { color: "#fff", fontWeight: "800", fontSize: 16 },
   hint: { marginTop: 12, fontSize: 12, lineHeight: 17, color: "#64748B" },
+  aiCard: {
+    marginBottom: 14,
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#FED7AA",
+    backgroundColor: "#FFF7ED",
+    gap: 8,
+  },
+  aiTitle: { fontSize: 14, fontWeight: "800", color: "#9A3412" },
+  aiHint: { fontSize: 12, color: "#9A3412", lineHeight: 17 },
+  aiBtn: {
+    marginTop: 4,
+    height: 44,
+    borderRadius: 999,
+    backgroundColor: "#EA580C",
+    alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
+    gap: 8,
+  },
+  aiBtnText: { color: "#fff", fontWeight: "800", fontSize: 14 },
+  aiError: { color: "#B91C1C", fontSize: 12, fontWeight: "600" },
+  aiResult: {
+    marginTop: 4,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#FED7AA",
+    gap: 6,
+  },
+  aiResultTitle: { fontSize: 14, fontWeight: "800", color: "#0F172A" },
+  aiWarn: { fontSize: 13, fontWeight: "600", color: "#B45309" },
+  aiMeta: { fontSize: 12, color: "#64748B", fontWeight: "600" },
+  aiActions: { flexDirection: "row", gap: 8, marginTop: 6 },
+  aiApply: {
+    flex: 1,
+    backgroundColor: "#16A34A",
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: "center",
+  },
+  aiApplyText: { color: "#fff", fontWeight: "800", fontSize: 13 },
+  aiSkip: {
+    flex: 1,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    paddingVertical: 10,
+    alignItems: "center",
+    backgroundColor: "#F8FAFC",
+  },
+  aiSkipText: { color: "#475569", fontWeight: "700", fontSize: 13 },
+  aiManual: {
+    marginTop: 4,
+    textAlign: "center",
+    color: "#9A3412",
+    fontWeight: "700",
+    fontSize: 12,
+  },
 });

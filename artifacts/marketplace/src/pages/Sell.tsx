@@ -13,7 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth";
 import { useRestriction } from "@/hooks/useRestriction";
 import { Children, type ReactNode, useEffect, useRef, useState, useMemo, useCallback } from "react";
-import { X, Globe, Loader2, ChevronRight, ArrowLeft, Check, Images, ImagePlus, Video, AlertTriangle, Package, Tag, Truck, Eye, Sparkles, FileText, Send, CircleAlert, Lock } from "lucide-react";
+import { X, Globe, Loader2, ChevronRight, ArrowLeft, Check, Images, ImagePlus, Video, AlertTriangle, Package, Tag, Truck, Eye, Sparkles, FileText, Send, CircleAlert, Lock, Camera, ImageIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { COUNTRY_FLAGS, SUPPORTED_COUNTRIES, citiesFor, stateForCity, statesFor } from "@/lib/countries";
@@ -42,6 +42,11 @@ import {
   type SellValidationMessages,
 } from "@/lib/sellValidation";
 import { cleanListingImageUrls } from "@/lib/listingImages";
+import {
+  mapVisualSearchLanguage,
+  postVisualSearch,
+  type VisualSearchResult,
+} from "@/lib/visualSearchApi";
 
 const MAX_IMAGES = 5;
 /** Align with OpenAPI CreateListingBody (minItems: 1) and product UX. */
@@ -177,6 +182,30 @@ export default function Sell() {
   const [categoryChallengePending, setCategoryChallengePending] = useState(false);
   const categoryChallengeAckRef = useRef(false);
   const assistAbortRef = useRef(0);
+
+  // Optional Flexa AI product suggest (never required to publish)
+  type AiSuggestStatus = "idle" | "analyzing" | "done" | "error";
+  const [aiSuggestOpen, setAiSuggestOpen] = useState(false);
+  const [aiSuggestStatus, setAiSuggestStatus] = useState<AiSuggestStatus>("idle");
+  const [aiSuggestPreview, setAiSuggestPreview] = useState<string | null>(null);
+  const [aiSuggest, setAiSuggest] = useState<VisualSearchResult | null>(null);
+  const [aiSuggestEdit, setAiSuggestEdit] = useState(false);
+  const [aiSuggestDraft, setAiSuggestDraft] = useState<{
+    title: string;
+    description: string;
+    category: string;
+    brand: string;
+    model: string;
+    keywords: string;
+  } | null>(null);
+  const [aiSuggestError, setAiSuggestError] = useState<string | null>(null);
+  const [aiSuggestConfirm, setAiSuggestConfirm] = useState<{
+    title?: boolean;
+    description?: boolean;
+    category?: boolean;
+  }>({});
+  const aiCameraInputRef = useRef<HTMLInputElement>(null);
+  const aiGalleryInputRef = useRef<HTMLInputElement>(null);
 
   // ── Edit mode detection ────────────────────────────────────────────────────
   const editId = (() => {
@@ -545,6 +574,125 @@ export default function Sell() {
     setAssistSuggestions((prev) => prev.filter((s) => s.recommendedCategorySlug !== slug));
     toast({ title: t("sell.moderation.acceptCategory", { name: name || slug }) });
   }, [categories, form, t, toast]);
+
+  const resetAiSuggest = useCallback(() => {
+    setAiSuggestStatus("idle");
+    setAiSuggestPreview(null);
+    setAiSuggest(null);
+    setAiSuggestDraft(null);
+    setAiSuggestEdit(false);
+    setAiSuggestError(null);
+    setAiSuggestConfirm({});
+  }, []);
+
+  const mapAiCategoryToListing = useCallback((aiCategory: string | undefined) => {
+    if (!aiCategory || !categories?.length) return null;
+    const key = aiCategory.trim().toLowerCase().replace(/[\s_]+/g, "-");
+    if (!key || key === "other") return null;
+    const parent = categories.find((c: any) => {
+      const slug = String(c.slug || "").toLowerCase();
+      const name = String(c.name || "").toLowerCase();
+      return slug === key || slug.includes(key) || name.includes(key.replace(/-/g, " ")) || key.includes(slug);
+    });
+    return parent ?? null;
+  }, [categories]);
+
+  const runAiProductSuggest = useCallback(async (file: File) => {
+    if (!token) {
+      toast({
+        title: t("sell.aiScanNeedAuth", { defaultValue: "Sign in to use Flexa AI scan" }),
+        variant: "destructive",
+      });
+      return;
+    }
+    setAiSuggestOpen(true);
+    setAiSuggestStatus("analyzing");
+    setAiSuggestError(null);
+    setAiSuggest(null);
+    setAiSuggestDraft(null);
+    setAiSuggestEdit(false);
+    setAiSuggestConfirm({});
+    const reader = new FileReader();
+    reader.onload = (e) => setAiSuggestPreview(e.target?.result as string);
+    reader.readAsDataURL(file);
+    try {
+      const data = await postVisualSearch({
+        file,
+        mode: "product_suggest",
+        language: mapVisualSearchLanguage(i18n.language),
+      });
+      setAiSuggest(data);
+      setAiSuggestDraft({
+        title: String(data.title || data.keywords || "").trim(),
+        description: String(data.description || "").trim(),
+        category: String(data.category || "").trim(),
+        brand: String(data.brand || "").trim(),
+        model: String(data.model || "").trim(),
+        keywords: String(data.keywords || "").trim(),
+      });
+      setAiSuggestStatus("done");
+    } catch (err: any) {
+      setAiSuggestStatus("error");
+      setAiSuggestError(err?.message || t("sell.aiScanFailed", { defaultValue: "Could not analyze image" }));
+    }
+  }, [token, toast, t, i18n.language]);
+
+  const handleAiSuggestFile = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    void runAiProductSuggest(file);
+  }, [runAiProductSuggest]);
+
+  const applyAiSuggestions = useCallback((opts?: { descriptionOnly?: boolean }) => {
+    const draft = aiSuggestDraft;
+    if (!draft) return;
+    const titleEmpty = !(form.getValues("title") || "").trim();
+    const descEmpty = !(form.getValues("description") || "").trim();
+    const catEmpty = !(Number(form.getValues("categoryId")) > 0);
+
+    let applied = 0;
+
+    if (!opts?.descriptionOnly) {
+      const titleValue = draft.title || draft.keywords;
+      if (titleValue && (titleEmpty || aiSuggestConfirm.title)) {
+        form.setValue("title", titleValue, { shouldDirty: true, shouldValidate: true });
+        applied += 1;
+      }
+      if (draft.category && (catEmpty || aiSuggestConfirm.category)) {
+        const matched = mapAiCategoryToListing(draft.category);
+        if (matched) {
+          form.setValue("categoryId", matched.id, { shouldDirty: true, shouldValidate: true });
+          form.setValue("subcategoryId", null);
+          setSelectedCategoryId(matched.id);
+          applied += 1;
+        }
+      }
+    }
+
+    if (draft.description && (descEmpty || aiSuggestConfirm.description || opts?.descriptionOnly)) {
+      let desc = draft.description;
+      // Brand / model are informational only — fold into empty description, never invent condition/year.
+      const extras = [draft.brand && `Brand: ${draft.brand}`, draft.model && `Model: ${draft.model}`]
+        .filter(Boolean)
+        .join(" · ");
+      if (extras && descEmpty) desc = `${desc}\n\n${extras}`.trim();
+      form.setValue("description", desc, { shouldDirty: true, shouldValidate: true });
+      applied += 1;
+    }
+
+    toast({
+      title: applied
+        ? t("sell.aiScanApplied", { defaultValue: "Suggestions applied to empty fields" })
+        : t("sell.aiScanNothingApplied", {
+          defaultValue: "No empty fields to fill — confirm overwrite or edit first",
+        }),
+    });
+    if (applied) {
+      setAiSuggestOpen(false);
+      resetAiSuggest();
+    }
+  }, [aiSuggestDraft, aiSuggestConfirm, form, mapAiCategoryToListing, toast, t, resetAiSuggest]);
 
   const handleFiles = async (files: FileList | File[]) => {
     setUploadErrorMessage(null);
@@ -1398,6 +1546,273 @@ export default function Sell() {
             missingLabel={formatSectionMissingLabel(sectionErrorCounts.info, validationMessages)}
             completedLabel={validationMessages.completed}
           >
+          {/* Optional Flexa AI product suggest — never required to publish */}
+          <input
+            ref={aiCameraInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="hidden"
+            onChange={handleAiSuggestFile}
+            aria-label={t("sell.aiScanCamera", { defaultValue: "Scan with camera" })}
+          />
+          <input
+            ref={aiGalleryInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={handleAiSuggestFile}
+            aria-label={t("sell.aiScanGallery", { defaultValue: "Scan from gallery" })}
+          />
+          <div
+            className="rounded-xl border border-dashed border-primary/30 bg-primary/5 p-3 space-y-3"
+            data-testid="sell-ai-scan-panel"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-foreground flex items-center gap-1.5">
+                  <Sparkles className="h-4 w-4 text-primary shrink-0" />
+                  {t("sell.aiScanTitle", { defaultValue: "Scan with Flexa AI" })}
+                </p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {t("sell.aiScanDesc", {
+                    defaultValue: "Optional — suggest title, description, and category from a photo. You can publish without AI.",
+                  })}
+                </p>
+              </div>
+              {!aiSuggestOpen && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0 h-8 text-xs"
+                  onClick={() => { resetAiSuggest(); setAiSuggestOpen(true); }}
+                  data-testid="btn-sell-ai-scan-open"
+                >
+                  <Camera className="h-3.5 w-3.5 mr-1" />
+                  {t("sell.aiScanOpen", { defaultValue: "Scan" })}
+                </Button>
+              )}
+            </div>
+
+            {aiSuggestOpen && (
+              <div className="space-y-3">
+                {aiSuggestPreview && (
+                  <div className="relative w-full max-h-40 overflow-hidden rounded-lg bg-muted flex items-center justify-center">
+                    <img src={aiSuggestPreview} alt="" className="object-contain max-h-40 w-full" />
+                    {aiSuggestStatus === "analyzing" && (
+                      <div className="absolute inset-0 bg-black/50 flex flex-col items-center justify-center gap-2 rounded-lg">
+                        <Loader2 className="h-6 w-6 text-white animate-spin" />
+                        <p className="text-white text-xs font-medium">
+                          {t("sell.aiScanAnalyzing", { defaultValue: "Analyzing product…" })}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {aiSuggestStatus === "idle" && !aiSuggestPreview && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => aiCameraInputRef.current?.click()}
+                      className="flex flex-col items-center gap-1.5 py-3 rounded-xl border border-dashed border-primary/40 hover:bg-primary/5 transition-colors"
+                      data-testid="btn-sell-ai-camera"
+                    >
+                      <Camera className="h-5 w-5 text-primary" />
+                      <span className="text-xs font-semibold">{t("sell.aiScanCamera", { defaultValue: "Camera" })}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => aiGalleryInputRef.current?.click()}
+                      className="flex flex-col items-center gap-1.5 py-3 rounded-xl border border-dashed border-border hover:bg-muted/50 transition-colors"
+                      data-testid="btn-sell-ai-gallery"
+                    >
+                      <ImageIcon className="h-5 w-5 text-muted-foreground" />
+                      <span className="text-xs font-semibold">{t("sell.aiScanGallery", { defaultValue: "Gallery" })}</span>
+                    </button>
+                  </div>
+                )}
+
+                {aiSuggestStatus === "error" && (
+                  <div className="space-y-2">
+                    <p className="text-xs text-destructive">{aiSuggestError}</p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="w-full"
+                      onClick={() => { resetAiSuggest(); aiGalleryInputRef.current?.click(); }}
+                    >
+                      {t("sell.aiScanRetry", { defaultValue: "Try another photo" })}
+                    </Button>
+                  </div>
+                )}
+
+                {aiSuggestStatus === "done" && aiSuggestDraft && (
+                  <div className="space-y-2.5">
+                    {aiSuggest?.confidence === "low" ? (
+                      <p className="text-xs text-amber-700 dark:text-amber-300">
+                        {t("sell.aiScanLowConfidence", {
+                          defaultValue: "Low confidence — review carefully before applying.",
+                        })}
+                      </p>
+                    ) : null}
+
+                    {aiSuggestEdit ? (
+                      <div className="space-y-2">
+                        {(["title", "description", "category", "brand", "model", "keywords"] as const).map((key) => (
+                          <label key={key} className="block space-y-1">
+                            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                              {key}
+                            </span>
+                            {key === "description" ? (
+                              <Textarea
+                                rows={3}
+                                value={aiSuggestDraft[key]}
+                                onChange={(e) => setAiSuggestDraft((d) => d ? { ...d, [key]: e.target.value } : d)}
+                                className="text-sm"
+                              />
+                            ) : (
+                              <Input
+                                value={aiSuggestDraft[key]}
+                                onChange={(e) => setAiSuggestDraft((d) => d ? { ...d, [key]: e.target.value } : d)}
+                                className="text-sm h-9"
+                              />
+                            )}
+                          </label>
+                        ))}
+                      </div>
+                    ) : (
+                      <dl className="space-y-1.5 text-sm">
+                        {aiSuggestDraft.title && (
+                          <div><dt className="text-[11px] font-semibold text-muted-foreground uppercase">Title</dt><dd className="text-foreground">{aiSuggestDraft.title}</dd></div>
+                        )}
+                        {aiSuggestDraft.description && (
+                          <div><dt className="text-[11px] font-semibold text-muted-foreground uppercase">Description</dt><dd className="text-foreground text-xs whitespace-pre-wrap">{aiSuggestDraft.description}</dd></div>
+                        )}
+                        {aiSuggestDraft.category && (
+                          <div><dt className="text-[11px] font-semibold text-muted-foreground uppercase">Category</dt><dd className="text-foreground">{aiSuggestDraft.category}</dd></div>
+                        )}
+                        {(aiSuggestDraft.brand || aiSuggestDraft.model) && (
+                          <div><dt className="text-[11px] font-semibold text-muted-foreground uppercase">Brand / Model</dt><dd className="text-foreground">{[aiSuggestDraft.brand, aiSuggestDraft.model].filter(Boolean).join(" · ")}</dd></div>
+                        )}
+                        {aiSuggestDraft.keywords && (
+                          <div><dt className="text-[11px] font-semibold text-muted-foreground uppercase">Keywords</dt><dd className="text-foreground">{aiSuggestDraft.keywords}</dd></div>
+                        )}
+                      </dl>
+                    )}
+
+                    {/* Confirm overwrite for already-filled fields */}
+                    {(!!(form.getValues("title") || "").trim() || !!(form.getValues("description") || "").trim() || Number(form.getValues("categoryId")) > 0) && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {!!(form.getValues("title") || "").trim() && (
+                          <label className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                            <input
+                              type="checkbox"
+                              checked={!!aiSuggestConfirm.title}
+                              onChange={(e) => setAiSuggestConfirm((c) => ({ ...c, title: e.target.checked }))}
+                            />
+                            {t("sell.aiScanOverwriteTitle", { defaultValue: "Overwrite title" })}
+                          </label>
+                        )}
+                        {!!(form.getValues("description") || "").trim() && (
+                          <label className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                            <input
+                              type="checkbox"
+                              checked={!!aiSuggestConfirm.description}
+                              onChange={(e) => setAiSuggestConfirm((c) => ({ ...c, description: e.target.checked }))}
+                            />
+                            {t("sell.aiScanOverwriteDesc", { defaultValue: "Overwrite description" })}
+                          </label>
+                        )}
+                        {Number(form.getValues("categoryId")) > 0 && (
+                          <label className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                            <input
+                              type="checkbox"
+                              checked={!!aiSuggestConfirm.category}
+                              onChange={(e) => setAiSuggestConfirm((c) => ({ ...c, category: e.target.checked }))}
+                            />
+                            {t("sell.aiScanOverwriteCategory", { defaultValue: "Overwrite category" })}
+                          </label>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-8 text-xs"
+                        onClick={() => applyAiSuggestions({ descriptionOnly: true })}
+                        data-testid="btn-sell-ai-generate-desc"
+                      >
+                        {t("sell.aiScanGenerateDesc", { defaultValue: "Generate Description" })}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="default"
+                        className="h-8 text-xs"
+                        onClick={() => applyAiSuggestions()}
+                        data-testid="btn-sell-ai-apply"
+                      >
+                        {t("sell.aiScanApply", { defaultValue: "Apply Suggestions" })}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-xs"
+                        onClick={() => setAiSuggestEdit((v) => !v)}
+                        data-testid="btn-sell-ai-edit"
+                      >
+                        {aiSuggestEdit
+                          ? t("sell.aiScanDoneEditing", { defaultValue: "Done editing" })
+                          : t("sell.aiScanEdit", { defaultValue: "Edit" })}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-8 text-xs"
+                        onClick={() => { setAiSuggestOpen(false); resetAiSuggest(); }}
+                        data-testid="btn-sell-ai-skip"
+                      >
+                        {t("sell.aiScanSkip", { defaultValue: "Skip" })}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-8 text-xs"
+                        onClick={() => { setAiSuggestOpen(false); resetAiSuggest(); }}
+                        data-testid="btn-sell-ai-manual"
+                      >
+                        {t("sell.aiScanManual", { defaultValue: "Continue Manually" })}
+                      </Button>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      {t("sell.aiScanSafety", {
+                        defaultValue: "AI never invents condition, year, or authenticity. Review before publishing.",
+                      })}
+                    </p>
+                  </div>
+                )}
+
+                {aiSuggestStatus !== "analyzing" && (
+                  <button
+                    type="button"
+                    className="text-xs text-muted-foreground underline-offset-2 hover:underline"
+                    onClick={() => { setAiSuggestOpen(false); resetAiSuggest(); }}
+                  >
+                    {t("sell.aiScanDismiss", { defaultValue: "Hide scanner" })}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
           <FormField control={form.control} name="title" render={({ field, fieldState }) => (
             <FormItem>
               <FormLabel className={cn(fieldState.error && "text-red-600")}>

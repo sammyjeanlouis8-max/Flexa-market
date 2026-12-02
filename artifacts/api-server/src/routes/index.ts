@@ -90,6 +90,9 @@ import restaurantsRouter from "./restaurants";
 import beautyRouter from "./beauty";
 import servicesRouter from "./services";
 import servicesSafetyRouter from "./servicesSafety";
+import globalSearchRouter from "./global-search";
+import digitalServicesRouter from "./digital-services";
+import searchAnalyticsRouter from "./search-analytics";
 import { extractToken, verifyToken } from "../lib/auth";
 import { loadAuthUser } from "../middlewares/auth";
 
@@ -100,6 +103,9 @@ router.use(restaurantsRouter);
 router.use(beautyRouter);
 router.use(servicesRouter);
 router.use(servicesSafetyRouter);
+router.use(globalSearchRouter);
+router.use(digitalServicesRouter);
+router.use(searchAnalyticsRouter);
 
 // ─── Rate Limiters ────────────────────────────────────────────────────────────
 

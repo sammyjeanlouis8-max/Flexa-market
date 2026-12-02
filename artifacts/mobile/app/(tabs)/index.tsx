@@ -11,6 +11,7 @@ import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Pressable,
   RefreshControl,
@@ -25,6 +26,7 @@ import { SkeletonCard } from "@/components/SkeletonCard";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTabBarHeight, useTabContentPaddingBottom } from "@/hooks/useTabContentInsets";
 import {
@@ -34,6 +36,12 @@ import {
   type Listing,
 } from "@/lib/api";
 import { COUNTRY_FLAGS, SUPPORTED_COUNTRIES } from "@/lib/countries";
+import {
+  captureFromCamera,
+  pickFromGallery,
+  type NativePickedPhoto,
+} from "@/lib/nativePhotoPicker";
+import { postVisualSearch } from "@/lib/visualSearchApi";
 
 type Category = {
   id: number | string;
@@ -56,6 +64,7 @@ function formatPrice(listing: Listing) {
 export default function HomeTab() {
   const router = useRouter();
   const { token, user } = useAuth();
+  const { lang, t } = useLanguage();
   const { country, setCountry, isReady } = useMarketplace();
   const listPadBottom = useTabContentPaddingBottom();
   const tabBarHeight = useTabBarHeight();
@@ -72,6 +81,7 @@ export default function HomeTab() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [adminPickerOpen, setAdminPickerOpen] = useState(false);
+  const [scanning, setScanning] = useState(false);
 
   const isAdmin = !!(user?.isAdmin || user?.isSuperAdmin);
   const deliverLabel = user?.city || user?.location || country;
@@ -135,6 +145,83 @@ export default function HomeTab() {
       params: q ? { q } : {},
     } as never);
   }, [query, router]);
+
+  const runHomeVisualSearch = useCallback(
+    async (photo: NativePickedPhoto) => {
+      if (!token) {
+        router.push("/auth/login");
+        return;
+      }
+      setScanning(true);
+      try {
+        const data = await postVisualSearch(
+          { photo, language: lang, mode: "search" },
+          { token },
+        );
+        const keywords = (data.keywords || "").trim();
+        if (!keywords || data.confidence === "low") {
+          Alert.alert(
+            t("visualSearch_title"),
+            t("visualSearch_lowConfidence"),
+            [
+              { text: t("visualSearch_skip"), style: "cancel" },
+              {
+                text: t("visualSearch_openSearch"),
+                onPress: () => router.push("/search" as never),
+              },
+            ],
+          );
+          return;
+        }
+        setQuery(keywords);
+        router.push({ pathname: "/search", params: { q: keywords } } as never);
+      } catch (e) {
+        Alert.alert(
+          t("visualSearch_title"),
+          e instanceof Error ? e.message : t("visualSearch_error"),
+        );
+      } finally {
+        setScanning(false);
+      }
+    },
+    [lang, router, t, token],
+  );
+
+  const openHomeCamera = useCallback(async () => {
+    if (!token) {
+      router.push("/auth/login");
+      return;
+    }
+    const photos = await captureFromCamera({
+      copy: {
+        title: t("visualSearch_title"),
+        gallery: t("nativePhoto_gallery"),
+        camera: t("nativePhoto_camera"),
+        cancel: t("nativePhoto_cancel"),
+        permPhotos: t("nativePhoto_permPhotos"),
+        permCamera: t("nativePhoto_permCamera"),
+      },
+    });
+    if (photos[0]) void runHomeVisualSearch(photos[0]);
+  }, [router, runHomeVisualSearch, t, token]);
+
+  const openHomeGallery = useCallback(async () => {
+    if (!token) {
+      router.push("/auth/login");
+      return;
+    }
+    const photos = await pickFromGallery({
+      copy: {
+        title: t("visualSearch_title"),
+        gallery: t("nativePhoto_gallery"),
+        camera: t("nativePhoto_camera"),
+        cancel: t("nativePhoto_cancel"),
+        permPhotos: t("nativePhoto_permPhotos"),
+        permCamera: t("nativePhoto_permCamera"),
+      },
+    });
+    if (photos[0]) void runHomeVisualSearch(photos[0]);
+  }, [router, runHomeVisualSearch, t, token]);
 
   const loadMore = useCallback(async () => {
     if (loading || loadingMore || page >= totalPages) return;
@@ -213,6 +300,28 @@ export default function HomeTab() {
               testID="input-search-hero-mobile"
             />
           </View>
+          <Pressable
+            style={styles.scanIconBtn}
+            onPress={() => void openHomeCamera()}
+            accessibilityLabel={t("visualSearch_camera")}
+            testID="button-home-visual-camera"
+            disabled={scanning}
+          >
+            {scanning ? (
+              <ActivityIndicator color="#FFFFFF" size="small" />
+            ) : (
+              <Feather name="camera" size={18} color="#FFFFFF" />
+            )}
+          </Pressable>
+          <Pressable
+            style={styles.scanIconBtn}
+            onPress={() => void openHomeGallery()}
+            accessibilityLabel={t("visualSearch_gallery")}
+            testID="button-home-visual-gallery"
+            disabled={scanning}
+          >
+            <Feather name="image" size={18} color="#FFFFFF" />
+          </Pressable>
           <Pressable
             style={styles.searchBtn}
             onPress={runSearch}
@@ -561,6 +670,16 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 10,
     backgroundColor: colors.flexaOrange,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  scanIconBtn: {
+    width: 40,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.35)",
     alignItems: "center",
     justifyContent: "center",
   },

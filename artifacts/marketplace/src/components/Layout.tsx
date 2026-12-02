@@ -863,7 +863,9 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
   }
 
   // Flexa Services — immersive shell (owns services brand chrome; no Market header/footer/bottom nav).
-  const isServicesImmersive = /^\/services(?:\/|$)/.test(location);
+  // Include /digital-services/* alias used by global search API hrefs.
+  const isServicesImmersive =
+    /^\/services(?:\/|$)/.test(location) || /^\/digital-services(?:\/|$)/.test(location);
   if (isServicesImmersive) {
     return (
       <DeliveryMenuCountryContext.Provider value={setDeliveryMenuCountry}>

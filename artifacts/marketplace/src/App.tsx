@@ -269,6 +269,10 @@ const BeautyCenterReviews            = lazy(() => import("@/pages/beauty/center/
 const BeautyCenterSettings           = lazy(() => import("@/pages/beauty/center/Settings"));
 const AdminBeauty                    = lazy(() => import("@/pages/AdminBeauty"));
 const FlexaServices                  = lazy(() => import("@/pages/FlexaServices"));
+const DigitalServicesHub             = lazy(() => import("@/pages/digital-services/DigitalServicesHub"));
+const DigitalServicesBrowse          = lazy(() => import("@/pages/digital-services/DigitalServicesBrowse"));
+const DigitalServiceDetail           = lazy(() => import("@/pages/digital-services/DigitalServiceDetail"));
+const DigitalFreelancerOnboarding    = lazy(() => import("@/pages/digital-services/DigitalFreelancerOnboarding"));
 const ServicesDiscover               = lazy(() => import("@/pages/services/Discover").then((m) => ({ default: m.ServicesDiscoverPage })));
 const ServicesCategoryBySlugPage     = lazy(() => import("@/pages/services/CategoryDiscover").then((m) => ({ default: m.ServicesCategoryBySlugPage })));
 const ServicesStudioRedirectPage     = lazy(() => import("@/pages/services/CategoryDiscover").then((m) => ({ default: m.ServicesStudioRedirectPage })));
@@ -295,6 +299,7 @@ const ServicesCenterReviews          = lazy(() => import("@/pages/services/cente
 const ServicesCenterSettings         = lazy(() => import("@/pages/services/center/Settings"));
 const AdminServices                  = lazy(() => import("@/pages/AdminServices"));
 const AdminServicesLive              = lazy(() => import("@/pages/AdminServicesLive"));
+const AdminDigitalServices           = lazy(() => import("@/pages/AdminDigitalServices"));
 const AdminTransactions              = lazy(() => import("@/pages/AdminTransactions"));
 const AdminStripeTransactions        = lazy(() => import("@/pages/AdminStripeTransactions"));
 const AdminHaitiTransactions         = lazy(() => import("@/pages/AdminHaitiTransactions"));
@@ -305,6 +310,7 @@ const AdminTV                        = lazy(() => import("@/pages/AdminTV"));
 const AdminTVProgramForm             = lazy(() => import("@/pages/AdminTVProgramForm"));
 const AdminActivityPage              = lazy(() => import("@/pages/AdminActivityPage"));
 const AdminActionsPage               = lazy(() => import("@/pages/AdminActionsPage"));
+const AdminSearchIntelligence        = lazy(() => import("@/pages/AdminSearchIntelligence"));
 
 
 // ── Query client ──────────────────────────────────────────────────────────────
@@ -648,6 +654,11 @@ function LayoutRoutes() {
           <Route path="/services/c/:slug" component={ServicesCategoryBySlugPage} />
           <Route path="/services/studio" component={ServicesStudioRedirectPage} />
           <Route path="/services/barbershop" component={ServicesBarbershopRedirectPage} />
+          <Route path="/services/digital/onboarding" component={DigitalFreelancerOnboarding} />
+          <Route path="/services/digital/browse" component={DigitalServicesBrowse} />
+          <Route path="/services/digital/:id" component={DigitalServiceDetail} />
+          <Route path="/services/digital" component={DigitalServicesHub} />
+          <Route path="/digital-services/:id" component={DigitalServiceDetail} />
           <Route path="/services/:id" component={ServicesBusinessDetail} />
           <Route path="/services" component={FlexaServices} />
           <Route path="/tv" component={FlexaTV} />
@@ -660,6 +671,7 @@ function LayoutRoutes() {
           <Route path="/admin/restaurants" component={AdminRestaurants} />
           <Route path="/admin/beauty" component={AdminBeauty} />
           <Route path="/admin/services/live" component={AdminServicesLive} />
+          <Route path="/admin/digital-services" component={AdminDigitalServices} />
           <Route path="/admin/services" component={AdminServices} />
           <Route path="/admin/transactions" component={AdminTransactions} />
           <Route path="/admin/stripe-transactions" component={AdminStripeTransactions} />
@@ -674,6 +686,7 @@ function LayoutRoutes() {
           <Route path="/admin/push-notifications" component={AdminPushNotificationsPage} />
           <Route path="/admin/activity" component={AdminActivityPage} />
           <Route path="/admin/actions" component={AdminActionsPage} />
+          <Route path="/admin/search-intelligence" component={AdminSearchIntelligence} />
           <Route component={NotFound} />
         </Switch>
     </Suspense>

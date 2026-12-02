@@ -1551,6 +1551,12 @@ async function handlePaymentIntentSucceeded(pi: Stripe.PaymentIntent): Promise<v
     await markBeautyAppointmentPaidFromStripe(pi.id, pi.amount_received || pi.amount, pi.currency);
     return;
   }
+  // Flexa Services bookings
+  if (pi.metadata?.flexaModule === "services") {
+    const { markServicesBookingPaidFromStripe } = await import("../lib/servicesStripe");
+    await markServicesBookingPaidFromStripe(pi.id, pi.amount_received || pi.amount, pi.currency);
+    return;
+  }
   await db.transaction(async tx => {
     const [locked] = await tx.select().from(transactionsTable)
       .where(eq(transactionsTable.stripePaymentIntentId, pi.id))
@@ -1586,6 +1592,11 @@ async function handlePaymentIntentFailed(pi: Stripe.PaymentIntent): Promise<void
   if (pi.metadata?.flexaModule === "beauty") {
     const { markBeautyAppointmentPaymentFailed } = await import("../lib/beautyStripe");
     await markBeautyAppointmentPaymentFailed(pi.id);
+    return;
+  }
+  if (pi.metadata?.flexaModule === "services") {
+    const { markServicesBookingPaymentFailed } = await import("../lib/servicesStripe");
+    await markServicesBookingPaymentFailed(pi.id);
     return;
   }
   await db.transaction(async tx => {

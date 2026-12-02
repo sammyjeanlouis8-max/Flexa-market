@@ -52,3 +52,4 @@ export * from "./user_addresses";
 export * from "./wholesale";
 export * from "./restaurants";
 export * from "./beauty";
+export * from "./services";

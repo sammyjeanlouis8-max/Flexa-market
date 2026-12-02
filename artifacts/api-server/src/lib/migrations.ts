@@ -4715,6 +4715,601 @@ CREATE INDEX IF NOT EXISTS conversations_beauty_business_id_idx ON conversations
 `,
   });
 
+
+  // ── Flexa Services module ───────────────────────────────────────────────
+  migrations.push({
+    name: "services_categories.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_categories (
+      id SERIAL PRIMARY KEY,
+      kind TEXT NOT NULL,
+      slug TEXT NOT NULL,
+      name_en TEXT NOT NULL,
+      name_fr TEXT,
+      name_ht TEXT,
+      name_es TEXT,
+      description_en TEXT NOT NULL DEFAULT '',
+      image_url TEXT,
+      glyph TEXT,
+      color TEXT,
+      requires_license BOOLEAN NOT NULL DEFAULT FALSE,
+      parent_id INTEGER,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE UNIQUE INDEX IF NOT EXISTS services_categories_slug_uniq ON services_categories(slug);
+CREATE INDEX IF NOT EXISTS services_categories_kind_idx ON services_categories(kind);
+CREATE INDEX IF NOT EXISTS services_categories_parent_idx ON services_categories(parent_id)`,
+  });
+
+  migrations.push({
+    name: "services_businesses.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_businesses (
+      id SERIAL PRIMARY KEY,
+      owner_id INTEGER NOT NULL REFERENCES users(id),
+      business_type TEXT NOT NULL,
+      name TEXT NOT NULL,
+      slug TEXT,
+      description TEXT NOT NULL DEFAULT '',
+      logo_url TEXT,
+      cover_url TEXT,
+      phone TEXT,
+      email TEXT,
+      whatsapp TEXT,
+      country TEXT NOT NULL,
+      region TEXT,
+      city TEXT NOT NULL,
+      commune TEXT,
+      street_address TEXT NOT NULL DEFAULT '',
+      postal_code TEXT,
+      latitude REAL,
+      longitude REAL,
+      timezone TEXT NOT NULL DEFAULT 'America/Port-au-Prince',
+      private_residential_address TEXT,
+      public_address TEXT,
+      show_public_address BOOLEAN NOT NULL DEFAULT TRUE,
+      service_location_mode TEXT NOT NULL DEFAULT 'at_customer',
+      home_service_available BOOLEAN NOT NULL DEFAULT TRUE,
+      service_radius_km REAL NOT NULL DEFAULT 16.1,
+      travel_fee_minor INTEGER NOT NULL DEFAULT 0,
+      currency TEXT NOT NULL DEFAULT 'USD',
+      license_number TEXT,
+      license_authority TEXT,
+      license_expires_at TIMESTAMPTZ,
+      license_verified BOOLEAN NOT NULL DEFAULT FALSE,
+      catalog_only BOOLEAN NOT NULL DEFAULT FALSE,
+      advertising_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+      status TEXT NOT NULL DEFAULT 'draft',
+      identity_status TEXT NOT NULL DEFAULT 'unverified',
+      identity_rejection_reason TEXT,
+      admin_notes TEXT,
+      terms_accepted_at TIMESTAMPTZ,
+      onboarding_step INTEGER NOT NULL DEFAULT 1,
+      featured BOOLEAN NOT NULL DEFAULT FALSE,
+      featured_until TIMESTAMPTZ,
+      subscription_plan TEXT NOT NULL DEFAULT 'free',
+      subscription_enforced BOOLEAN NOT NULL DEFAULT FALSE,
+      vacation_mode BOOLEAN NOT NULL DEFAULT FALSE,
+      temporarily_closed BOOLEAN NOT NULL DEFAULT FALSE,
+      booking_lead_minutes INTEGER NOT NULL DEFAULT 60,
+      avg_rating REAL NOT NULL DEFAULT 0,
+      rating_count INTEGER NOT NULL DEFAULT 0,
+      profile_views INTEGER NOT NULL DEFAULT 0,
+      published_at TIMESTAMPTZ,
+      suspended_at TIMESTAMPTZ,
+      suspension_reason TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS services_businesses_owner_idx ON services_businesses(owner_id);
+CREATE INDEX IF NOT EXISTS services_businesses_country_idx ON services_businesses(country);
+CREATE INDEX IF NOT EXISTS services_businesses_status_idx ON services_businesses(status);
+CREATE INDEX IF NOT EXISTS services_businesses_city_idx ON services_businesses(city);
+CREATE INDEX IF NOT EXISTS services_businesses_commune_idx ON services_businesses(commune);
+CREATE INDEX IF NOT EXISTS services_businesses_type_idx ON services_businesses(business_type);
+CREATE INDEX IF NOT EXISTS services_businesses_identity_idx ON services_businesses(identity_status);
+CREATE INDEX IF NOT EXISTS services_businesses_featured_idx ON services_businesses(featured);
+CREATE INDEX IF NOT EXISTS services_businesses_catalog_idx ON services_businesses(catalog_only)`,
+  });
+
+  migrations.push({
+    name: "services_business_categories.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_business_categories (
+      id SERIAL PRIMARY KEY,
+      business_id INTEGER NOT NULL REFERENCES services_businesses(id) ON DELETE CASCADE,
+      category_id INTEGER NOT NULL REFERENCES services_categories(id) ON DELETE CASCADE
+    );
+CREATE UNIQUE INDEX IF NOT EXISTS services_biz_cat_uniq ON services_business_categories(business_id, category_id)`,
+  });
+
+  migrations.push({
+    name: "services_identity_verifications.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_identity_verifications (
+      id SERIAL PRIMARY KEY,
+      business_id INTEGER NOT NULL REFERENCES services_businesses(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      legal_name TEXT NOT NULL,
+      country_of_residence TEXT NOT NULL,
+      document_issuing_country TEXT NOT NULL,
+      document_type TEXT NOT NULL,
+      document_front_key TEXT NOT NULL,
+      document_back_key TEXT,
+      selfie_key TEXT NOT NULL,
+      business_doc_key TEXT,
+      privacy_notice_accepted_at TIMESTAMPTZ NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending_review',
+      rejection_reason TEXT,
+      reviewed_by INTEGER REFERENCES users(id),
+      reviewed_at TIMESTAMPTZ,
+      reused_market_kyc BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS services_idv_business_idx ON services_identity_verifications(business_id);
+CREATE INDEX IF NOT EXISTS services_idv_user_idx ON services_identity_verifications(user_id);
+CREATE INDEX IF NOT EXISTS services_idv_status_idx ON services_identity_verifications(status)`,
+  });
+
+  migrations.push({
+    name: "services_staff.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_staff (
+      id SERIAL PRIMARY KEY,
+      business_id INTEGER NOT NULL REFERENCES services_businesses(id) ON DELETE CASCADE,
+      user_id INTEGER REFERENCES users(id),
+      full_name TEXT NOT NULL,
+      photo_url TEXT,
+      biography TEXT NOT NULL DEFAULT '',
+      years_experience INTEGER NOT NULL DEFAULT 0,
+      specializations TEXT[] NOT NULL DEFAULT '{}',
+      certifications TEXT[] NOT NULL DEFAULT '{}',
+      role TEXT NOT NULL DEFAULT 'owner',
+      invite_status TEXT NOT NULL DEFAULT 'active',
+      invite_token TEXT,
+      invite_email TEXT,
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      avg_rating REAL NOT NULL DEFAULT 0,
+      rating_count INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS services_staff_business_idx ON services_staff(business_id);
+CREATE INDEX IF NOT EXISTS services_staff_user_idx ON services_staff(user_id);
+CREATE INDEX IF NOT EXISTS services_staff_active_idx ON services_staff(is_active)`,
+  });
+
+  migrations.push({
+    name: "services_offerings.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_offerings (
+      id SERIAL PRIMARY KEY,
+      business_id INTEGER NOT NULL REFERENCES services_businesses(id) ON DELETE CASCADE,
+      category_id INTEGER REFERENCES services_categories(id),
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      image_url TEXT,
+      price_type TEXT NOT NULL DEFAULT 'fixed',
+      price_minor INTEGER NOT NULL DEFAULT 0,
+      currency TEXT NOT NULL DEFAULT 'USD',
+      duration_minutes INTEGER NOT NULL DEFAULT 60,
+      prep_minutes INTEGER NOT NULL DEFAULT 0,
+      cleanup_minutes INTEGER NOT NULL DEFAULT 0,
+      service_location TEXT NOT NULL DEFAULT 'at_customer',
+      travel_fee_minor INTEGER NOT NULL DEFAULT 0,
+      deposit_required BOOLEAN NOT NULL DEFAULT FALSE,
+      deposit_minor INTEGER NOT NULL DEFAULT 0,
+      deposit_type TEXT NOT NULL DEFAULT 'fixed',
+      preparation_instructions TEXT NOT NULL DEFAULT '',
+      cancellation_policy TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'active',
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS services_offerings_business_idx ON services_offerings(business_id);
+CREATE INDEX IF NOT EXISTS services_offerings_category_idx ON services_offerings(category_id);
+CREATE INDEX IF NOT EXISTS services_offerings_status_idx ON services_offerings(status)`,
+  });
+
+  migrations.push({
+    name: "services_offering_assignments.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_offering_assignments (
+      id SERIAL PRIMARY KEY,
+      offering_id INTEGER NOT NULL REFERENCES services_offerings(id) ON DELETE CASCADE,
+      staff_id INTEGER NOT NULL REFERENCES services_staff(id) ON DELETE CASCADE
+    );
+CREATE UNIQUE INDEX IF NOT EXISTS services_offering_assign_uniq ON services_offering_assignments(offering_id, staff_id)`,
+  });
+
+  migrations.push({
+    name: "services_working_hours.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_working_hours (
+      id SERIAL PRIMARY KEY,
+      business_id INTEGER NOT NULL REFERENCES services_businesses(id) ON DELETE CASCADE,
+      staff_id INTEGER REFERENCES services_staff(id) ON DELETE CASCADE,
+      weekday INTEGER NOT NULL,
+      is_closed BOOLEAN NOT NULL DEFAULT FALSE,
+      open_time TEXT,
+      close_time TEXT,
+      break_start TEXT,
+      break_end TEXT
+    );
+CREATE INDEX IF NOT EXISTS services_hours_biz_weekday_idx ON services_working_hours(business_id, weekday);
+CREATE INDEX IF NOT EXISTS services_hours_staff_weekday_idx ON services_working_hours(staff_id, weekday)`,
+  });
+
+  migrations.push({
+    name: "services_availability_exceptions.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_availability_exceptions (
+      id SERIAL PRIMARY KEY,
+      business_id INTEGER NOT NULL REFERENCES services_businesses(id) ON DELETE CASCADE,
+      staff_id INTEGER REFERENCES services_staff(id) ON DELETE CASCADE,
+      exception_type TEXT NOT NULL,
+      start_at TIMESTAMPTZ NOT NULL,
+      end_at TIMESTAMPTZ NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      created_by INTEGER REFERENCES users(id),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS services_avail_exc_biz_idx ON services_availability_exceptions(business_id);
+CREATE INDEX IF NOT EXISTS services_avail_exc_staff_idx ON services_availability_exceptions(staff_id);
+CREATE INDEX IF NOT EXISTS services_avail_exc_range_idx ON services_availability_exceptions(start_at, end_at)`,
+  });
+
+  migrations.push({
+    name: "services_bookings.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_bookings (
+      id SERIAL PRIMARY KEY,
+      business_id INTEGER NOT NULL REFERENCES services_businesses(id),
+      customer_id INTEGER NOT NULL REFERENCES users(id),
+      staff_id INTEGER REFERENCES services_staff(id),
+      offering_id INTEGER NOT NULL REFERENCES services_offerings(id),
+      quote_id INTEGER,
+      status TEXT NOT NULL DEFAULT 'pending_confirmation',
+      payment_status TEXT NOT NULL DEFAULT 'unpaid',
+      service_location TEXT NOT NULL DEFAULT 'at_customer',
+      starts_at TIMESTAMPTZ NOT NULL,
+      ends_at TIMESTAMPTZ NOT NULL,
+      timezone TEXT NOT NULL DEFAULT 'America/Port-au-Prince',
+      service_name_snapshot TEXT NOT NULL,
+      duration_minutes_snapshot INTEGER NOT NULL,
+      price_minor_snapshot INTEGER NOT NULL,
+      travel_fee_minor_snapshot INTEGER NOT NULL DEFAULT 0,
+      deposit_minor_snapshot INTEGER NOT NULL DEFAULT 0,
+      currency TEXT NOT NULL DEFAULT 'USD',
+      total_minor INTEGER NOT NULL,
+      customer_name TEXT,
+      customer_phone TEXT,
+      customer_notes TEXT NOT NULL DEFAULT '',
+      customer_address TEXT,
+      customer_address_instructions TEXT,
+      customer_latitude REAL,
+      customer_longitude REAL,
+      estimated_travel_minutes INTEGER,
+      stripe_payment_intent_id TEXT,
+      idempotency_key TEXT,
+      reservation_expires_at TIMESTAMPTZ,
+      cancelled_at TIMESTAMPTZ,
+      cancellation_reason TEXT,
+      cancellation_fee_minor INTEGER NOT NULL DEFAULT 0,
+      completed_at TIMESTAMPTZ,
+      arrived_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS services_bookings_business_idx ON services_bookings(business_id);
+CREATE INDEX IF NOT EXISTS services_bookings_customer_idx ON services_bookings(customer_id);
+CREATE INDEX IF NOT EXISTS services_bookings_staff_idx ON services_bookings(staff_id);
+CREATE INDEX IF NOT EXISTS services_bookings_status_idx ON services_bookings(status);
+CREATE INDEX IF NOT EXISTS services_bookings_starts_idx ON services_bookings(starts_at);
+CREATE INDEX IF NOT EXISTS services_bookings_payment_idx ON services_bookings(payment_status);
+CREATE UNIQUE INDEX IF NOT EXISTS services_bookings_idempotency_uniq ON services_bookings(idempotency_key) WHERE idempotency_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS services_bookings_staff_starts_idx ON services_bookings(staff_id, starts_at)`,
+  });
+
+  migrations.push({
+    name: "services_booking_history.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_booking_history (
+      id SERIAL PRIMARY KEY,
+      booking_id INTEGER NOT NULL REFERENCES services_bookings(id) ON DELETE CASCADE,
+      from_status TEXT,
+      to_status TEXT NOT NULL,
+      actor_id INTEGER REFERENCES users(id),
+      note TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS services_booking_history_booking_idx ON services_booking_history(booking_id)`,
+  });
+
+  migrations.push({
+    name: "services_booking_reservations.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_booking_reservations (
+      id SERIAL PRIMARY KEY,
+      business_id INTEGER NOT NULL REFERENCES services_businesses(id) ON DELETE CASCADE,
+      staff_id INTEGER REFERENCES services_staff(id) ON DELETE CASCADE,
+      offering_id INTEGER NOT NULL REFERENCES services_offerings(id) ON DELETE CASCADE,
+      customer_id INTEGER NOT NULL REFERENCES users(id),
+      starts_at TIMESTAMPTZ NOT NULL,
+      ends_at TIMESTAMPTZ NOT NULL,
+      expires_at TIMESTAMPTZ NOT NULL,
+      idempotency_key TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS services_booking_res_range_idx ON services_booking_reservations(starts_at, ends_at);
+CREATE INDEX IF NOT EXISTS services_booking_res_expires_idx ON services_booking_reservations(expires_at);
+CREATE UNIQUE INDEX IF NOT EXISTS services_booking_res_idempotency_uniq ON services_booking_reservations(idempotency_key) WHERE idempotency_key IS NOT NULL`,
+  });
+
+  migrations.push({
+    name: "services_quotes.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_quotes (
+      id SERIAL PRIMARY KEY,
+      business_id INTEGER NOT NULL REFERENCES services_businesses(id),
+      customer_id INTEGER NOT NULL REFERENCES users(id),
+      offering_id INTEGER REFERENCES services_offerings(id),
+      staff_id INTEGER REFERENCES services_staff(id),
+      booking_id INTEGER REFERENCES services_bookings(id) ON DELETE SET NULL,
+      status TEXT NOT NULL DEFAULT 'requested',
+      title TEXT NOT NULL DEFAULT '',
+      description TEXT NOT NULL DEFAULT '',
+      customer_notes TEXT NOT NULL DEFAULT '',
+      business_notes TEXT NOT NULL DEFAULT '',
+      service_location TEXT NOT NULL DEFAULT 'at_customer',
+      customer_address TEXT,
+      customer_latitude REAL,
+      customer_longitude REAL,
+      proposed_price_minor INTEGER,
+      currency TEXT NOT NULL DEFAULT 'USD',
+      estimated_duration_minutes INTEGER,
+      price_type TEXT NOT NULL DEFAULT 'quote',
+      deposit_minor INTEGER NOT NULL DEFAULT 0,
+      expires_at TIMESTAMPTZ,
+      responded_at TIMESTAMPTZ,
+      accepted_at TIMESTAMPTZ,
+      rejected_at TIMESTAMPTZ,
+      rejection_reason TEXT,
+      idempotency_key TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS services_quotes_business_idx ON services_quotes(business_id);
+CREATE INDEX IF NOT EXISTS services_quotes_customer_idx ON services_quotes(customer_id);
+CREATE INDEX IF NOT EXISTS services_quotes_status_idx ON services_quotes(status);
+CREATE UNIQUE INDEX IF NOT EXISTS services_quotes_idempotency_uniq ON services_quotes(idempotency_key) WHERE idempotency_key IS NOT NULL`,
+  });
+
+  migrations.push({
+    name: "services_licenses.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_licenses (
+      id SERIAL PRIMARY KEY,
+      business_id INTEGER NOT NULL REFERENCES services_businesses(id) ON DELETE CASCADE,
+      category_id INTEGER REFERENCES services_categories(id) ON DELETE SET NULL,
+      license_type TEXT NOT NULL DEFAULT 'general',
+      license_number TEXT NOT NULL,
+      issuing_authority TEXT NOT NULL DEFAULT '',
+      issuing_country TEXT NOT NULL DEFAULT '',
+      document_key TEXT,
+      expires_at TIMESTAMPTZ,
+      status TEXT NOT NULL DEFAULT 'pending_review',
+      rejection_reason TEXT,
+      reviewed_by INTEGER REFERENCES users(id),
+      reviewed_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS services_licenses_business_idx ON services_licenses(business_id);
+CREATE INDEX IF NOT EXISTS services_licenses_status_idx ON services_licenses(status)`,
+  });
+
+  migrations.push({
+    name: "services_portfolio_items.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_portfolio_items (
+      id SERIAL PRIMARY KEY,
+      business_id INTEGER NOT NULL REFERENCES services_businesses(id) ON DELETE CASCADE,
+      staff_id INTEGER REFERENCES services_staff(id) ON DELETE SET NULL,
+      category_id INTEGER REFERENCES services_categories(id),
+      title TEXT NOT NULL DEFAULT '',
+      description TEXT NOT NULL DEFAULT '',
+      media_type TEXT NOT NULL DEFAULT 'photo',
+      media_url TEXT NOT NULL,
+      thumbnail_url TEXT,
+      before_url TEXT,
+      after_url TEXT,
+      price_reference_minor INTEGER,
+      currency TEXT NOT NULL DEFAULT 'USD',
+      like_count INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'published',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS services_portfolio_business_idx ON services_portfolio_items(business_id);
+CREATE INDEX IF NOT EXISTS services_portfolio_staff_idx ON services_portfolio_items(staff_id);
+CREATE INDEX IF NOT EXISTS services_portfolio_status_idx ON services_portfolio_items(status)`,
+  });
+
+  migrations.push({
+    name: "services_favorites.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_favorites (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      business_id INTEGER REFERENCES services_businesses(id) ON DELETE CASCADE,
+      staff_id INTEGER REFERENCES services_staff(id) ON DELETE CASCADE,
+      portfolio_item_id INTEGER REFERENCES services_portfolio_items(id) ON DELETE CASCADE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE UNIQUE INDEX IF NOT EXISTS services_fav_user_biz_uniq ON services_favorites(user_id, business_id);
+CREATE UNIQUE INDEX IF NOT EXISTS services_fav_user_staff_uniq ON services_favorites(user_id, staff_id);
+CREATE UNIQUE INDEX IF NOT EXISTS services_fav_user_portfolio_uniq ON services_favorites(user_id, portfolio_item_id);
+CREATE INDEX IF NOT EXISTS services_fav_user_idx ON services_favorites(user_id)`,
+  });
+
+  migrations.push({
+    name: "services_reviews.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_reviews (
+      id SERIAL PRIMARY KEY,
+      booking_id INTEGER NOT NULL REFERENCES services_bookings(id),
+      business_id INTEGER NOT NULL REFERENCES services_businesses(id),
+      staff_id INTEGER REFERENCES services_staff(id),
+      customer_id INTEGER NOT NULL REFERENCES users(id),
+      overall_rating INTEGER NOT NULL,
+      service_quality INTEGER,
+      professionalism INTEGER,
+      punctuality INTEGER,
+      cleanliness INTEGER,
+      comment TEXT NOT NULL DEFAULT '',
+      photos TEXT[] NOT NULL DEFAULT '{}',
+      owner_reply TEXT,
+      owner_replied_at TIMESTAMPTZ,
+      status TEXT NOT NULL DEFAULT 'published',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE UNIQUE INDEX IF NOT EXISTS services_reviews_booking_uniq ON services_reviews(booking_id);
+CREATE INDEX IF NOT EXISTS services_reviews_business_idx ON services_reviews(business_id);
+CREATE INDEX IF NOT EXISTS services_reviews_customer_idx ON services_reviews(customer_id);
+CREATE INDEX IF NOT EXISTS services_reviews_status_idx ON services_reviews(status)`,
+  });
+
+  migrations.push({
+    name: "services_reports.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_reports (
+      id SERIAL PRIMARY KEY,
+      reporter_id INTEGER NOT NULL REFERENCES users(id),
+      business_id INTEGER REFERENCES services_businesses(id),
+      staff_id INTEGER REFERENCES services_staff(id),
+      review_id INTEGER REFERENCES services_reviews(id),
+      portfolio_item_id INTEGER REFERENCES services_portfolio_items(id),
+      booking_id INTEGER REFERENCES services_bookings(id),
+      reason TEXT NOT NULL,
+      details TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'open',
+      resolved_by INTEGER REFERENCES users(id),
+      resolved_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS services_reports_status_idx ON services_reports(status);
+CREATE INDEX IF NOT EXISTS services_reports_reporter_idx ON services_reports(reporter_id)`,
+  });
+
+  migrations.push({
+    name: "services_promotions.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_promotions (
+      id SERIAL PRIMARY KEY,
+      business_id INTEGER REFERENCES services_businesses(id) ON DELETE CASCADE,
+      promo_type TEXT NOT NULL,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      discount_percent INTEGER,
+      discount_minor INTEGER,
+      currency TEXT NOT NULL DEFAULT 'USD',
+      starts_at TIMESTAMPTZ,
+      ends_at TIMESTAMPTZ,
+      status TEXT NOT NULL DEFAULT 'disabled',
+      is_sponsored BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS services_promotions_business_idx ON services_promotions(business_id);
+CREATE INDEX IF NOT EXISTS services_promotions_status_idx ON services_promotions(status)`,
+  });
+
+  migrations.push({
+    name: "services_country_availability.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_country_availability (
+      id SERIAL PRIMARY KEY,
+      country_code TEXT NOT NULL,
+      enabled BOOLEAN NOT NULL DEFAULT FALSE,
+      status TEXT NOT NULL DEFAULT 'under_review',
+      notes TEXT NOT NULL DEFAULT '',
+      updated_by INTEGER REFERENCES users(id),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE UNIQUE INDEX IF NOT EXISTS services_country_avail_uniq ON services_country_availability(country_code)`,
+  });
+
+  migrations.push({
+    name: "services_country_ht_us_public_launch.v1",
+    sql: `
+INSERT INTO services_country_availability (country_code, enabled, status, notes)
+VALUES
+  ('HT', TRUE, 'approved', 'Public launch market for Flexa Services'),
+  ('US', TRUE, 'approved', 'Public launch market for Flexa Services')
+ON CONFLICT (country_code) DO UPDATE SET
+  enabled = TRUE,
+  status = 'approved',
+  notes = COALESCE(NULLIF(services_country_availability.notes, ''), EXCLUDED.notes),
+  updated_at = NOW();
+`,
+  });
+
+  migrations.push({
+    name: "services_settings.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_settings (
+      id SERIAL PRIMARY KEY,
+      business_id INTEGER NOT NULL REFERENCES services_businesses(id) ON DELETE CASCADE,
+      key TEXT NOT NULL,
+      value JSONB NOT NULL DEFAULT '{}'::jsonb,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE UNIQUE INDEX IF NOT EXISTS services_settings_biz_key_uniq ON services_settings(business_id, key)`,
+  });
+
+  migrations.push({
+    name: "services_audit_logs.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_audit_logs (
+      id SERIAL PRIMARY KEY,
+      actor_id INTEGER REFERENCES users(id),
+      business_id INTEGER REFERENCES services_businesses(id),
+      action TEXT NOT NULL,
+      entity_type TEXT,
+      entity_id INTEGER,
+      meta JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS services_audit_actor_idx ON services_audit_logs(actor_id);
+CREATE INDEX IF NOT EXISTS services_audit_business_idx ON services_audit_logs(business_id);
+CREATE INDEX IF NOT EXISTS services_audit_action_idx ON services_audit_logs(action)`,
+  });
+
+  migrations.push({
+    name: "services_notifications.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_notifications (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      business_id INTEGER REFERENCES services_businesses(id) ON DELETE SET NULL,
+      booking_id INTEGER REFERENCES services_bookings(id) ON DELETE SET NULL,
+      quote_id INTEGER REFERENCES services_quotes(id) ON DELETE SET NULL,
+      type TEXT NOT NULL,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL DEFAULT '',
+      href TEXT,
+      is_read BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS services_notif_user_idx ON services_notifications(user_id);
+CREATE INDEX IF NOT EXISTS services_notif_unread_idx ON services_notifications(user_id, is_read)`,
+  });
+
+  migrations.push({
+    name: "services_recently_viewed.create",
+    sql: `CREATE TABLE IF NOT EXISTS services_recently_viewed (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      business_id INTEGER NOT NULL REFERENCES services_businesses(id) ON DELETE CASCADE,
+      viewed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE UNIQUE INDEX IF NOT EXISTS services_recent_user_biz_uniq ON services_recently_viewed(user_id, business_id);
+CREATE INDEX IF NOT EXISTS services_recent_user_idx ON services_recently_viewed(user_id)`,
+  });
+
+  migrations.push({
+    name: "conversations.services_business_id.v1",
+    sql: `
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS services_business_id INTEGER;
+CREATE INDEX IF NOT EXISTS conversations_services_business_id_idx ON conversations(services_business_id);
+`,
+  });
+
   for (const m of migrations) {
     try {
       await db.execute(sql.raw(m.sql));

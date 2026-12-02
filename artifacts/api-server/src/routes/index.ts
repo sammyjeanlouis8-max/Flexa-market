@@ -88,6 +88,7 @@ import bridgeRouter from "./bridge";
 import wholesaleRouter from "./wholesale";
 import restaurantsRouter from "./restaurants";
 import beautyRouter from "./beauty";
+import servicesRouter from "./services";
 import { extractToken, verifyToken } from "../lib/auth";
 import { loadAuthUser } from "../middlewares/auth";
 
@@ -96,6 +97,7 @@ router.use(bridgeRouter);
 router.use(wholesaleRouter);
 router.use(restaurantsRouter);
 router.use(beautyRouter);
+router.use(servicesRouter);
 
 // ─── Rate Limiters ────────────────────────────────────────────────────────────
 

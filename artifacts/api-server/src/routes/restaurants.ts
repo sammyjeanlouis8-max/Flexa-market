@@ -2012,14 +2012,16 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
         if (item.soldOut) throw new Error("SOLD_OUT");
         if (!(item.photos ?? []).length) throw new Error("NO_PHOTO");
         if (item.availablePortions != null) {
-          const left = item.availablePortions - item.soldCount;
-          if (left < qty) throw new Error("INSUFFICIENT");
-          const nextSold = item.soldCount + qty;
-          await tx.update(restaurantDailyMenuItemsTable).set({
-            soldCount: nextSold,
-            soldOut: nextSold >= item.availablePortions,
+          const [claimed] = await tx.update(restaurantDailyMenuItemsTable).set({
+            soldCount: sql`${restaurantDailyMenuItemsTable.soldCount} + ${qty}`,
+            soldOut: sql`(${restaurantDailyMenuItemsTable.soldCount} + ${qty}) >= ${restaurantDailyMenuItemsTable.availablePortions}`,
             updatedAt: new Date(),
-          }).where(eq(restaurantDailyMenuItemsTable.id, item.id));
+          }).where(and(
+            eq(restaurantDailyMenuItemsTable.id, item.id),
+            eq(restaurantDailyMenuItemsTable.soldOut, false),
+            sql`(${restaurantDailyMenuItemsTable.availablePortions} - ${restaurantDailyMenuItemsTable.soldCount}) >= ${qty}`,
+          )).returning({ id: restaurantDailyMenuItemsTable.id });
+          if (!claimed) throw new Error("INSUFFICIENT");
         }
         // Never trust client prices — always recompute from DB (+ selected option deltas).
         let unitMinor = item.priceMinor || toMinorUnits(item.price, item.currency || currency);

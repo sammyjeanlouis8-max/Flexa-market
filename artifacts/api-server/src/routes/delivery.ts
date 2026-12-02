@@ -2113,8 +2113,8 @@ router.post("/delivery/:id/verify-code", requireAuth, async (req, res): Promise<
 
   const now = new Date();
 
-  // Mark delivery complete — no hold, payment is immediate
-  await db
+  // Atomic claim — only one concurrent verify can win (mirrors seller self-delivery path).
+  const [marked] = await db
     .update(deliveriesTable)
     .set({
       codeVerifiedAt: now,
@@ -2125,7 +2125,19 @@ router.post("/delivery/:id/verify-code", requireAuth, async (req, res): Promise<
       sellerPaymentReleasedAt: now,
       updatedAt: now,
     })
-    .where(eq(deliveriesTable.id, deliveryId));
+    .where(and(
+      eq(deliveriesTable.id, deliveryId),
+      eq(deliveriesTable.driverUserId, userId),
+      eq(deliveriesTable.status, "arrived"),
+      eq(deliveriesTable.verificationCode, String(code)),
+      sql`${deliveriesTable.codeVerifiedAt} IS NULL`,
+    ))
+    .returning({ id: deliveriesTable.id });
+
+  if (!marked) {
+    res.status(409).json({ error: "Delivery already confirmed", alreadyProcessed: true });
+    return;
+  }
 
   // ── 1. Release escrow to seller immediately ────────────────────────────────
   if (delivery.transactionId) {
@@ -2165,7 +2177,7 @@ router.post("/delivery/:id/verify-code", requireAuth, async (req, res): Promise<
     }
 
     const tipNote = tipEarnings > 0 ? ` + $${tipEarnings.toFixed(2)} tip` : "";
-    // Wallet audit log for driver
+    // Wallet audit log for driver — unique paymentRef prevents double credit on retries.
     await db.insert(walletTransactionsTable).values({
       userId,
       type: "delivery_earnings",

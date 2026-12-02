@@ -43,6 +43,21 @@ const protectedRoutes: Array<[string, string]> = [
   ["POST", "/api/wallet/topup/submit-proof"],
   ["POST", "/api/wallet/topup/card/session"],
   ["POST", "/api/admin/recharge-cards/generate"],
+  ["POST", "/api/wallet/transfer"],
+  ["POST", "/api/wallet/p2p"],
+  ["POST", "/api/wallet/p2p/preview"],
+  ["POST", "/api/wallet/cross-app"],
+  ["POST", "/api/wallet/cross-app/preview"],
+  ["POST", "/api/wallet/cross-app/search"],
+  ["POST", "/api/friend-pay-request"],
+  ["POST", "/api/cashout"],
+  ["POST", "/api/cashout/request"],
+  ["POST", "/api/cashout/stripe"],
+  ["POST", "/api/bnpl/checkout"],
+  ["POST", "/api/loans/apply"],
+  ["POST", "/api/loans/42/retry-payment"],
+  ["POST", "/api/flex-card/repay"],
+  ["POST", "/api/fintech/orders"],
 ];
 
 const allowedRoutes: Array<[string, string]> = [
@@ -59,7 +74,6 @@ const allowedRoutes: Array<[string, string]> = [
   ["POST", "/api/listings/42/purchase"],
   ["GET", "/api/wallet/balance"],
   ["GET", "/api/wallet/history"],
-  ["POST", "/api/wallet/transfer"],
   ["GET", "/api/wallet/stripe/auto-retry"],
   ["POST", "/api/wallet/admin/stripe-retry"],
   ["POST", "/api/wallet/topup/confirm"],
@@ -68,8 +82,11 @@ const allowedRoutes: Array<[string, string]> = [
   ["POST", "/api/wallet/redeem-card"],
   ["POST", "/api/delivery/42/tip"],
   ["POST", "/api/transactions/42/cancel"],
-  ["POST", "/api/cashout"],
   ["POST", "/api/returns/42/refund"],
+  ["GET", "/api/bnpl/eligibility"],
+  ["GET", "/api/loans/mine"],
+  ["GET", "/api/flex-card/me"],
+  ["GET", "/api/cashout/methods"],
 ];
 
 function invokeGuard(userAgent: string, method: string, originalUrl: string) {

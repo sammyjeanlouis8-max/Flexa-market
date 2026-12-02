@@ -72,6 +72,25 @@ const PROTECTED_ROUTES: readonly ProtectedRoute[] = [
   { method: "POST", path: /^\/wallet\/topup\/submit-proof\/?$/ },
   { method: "POST", path: /^\/wallet\/topup\/card\/session\/?$/ },
   { method: "POST", path: /^\/admin\/recharge-cards\/generate\/?$/ },
+
+  // Peer transfers / fintech wallets — not authorized in store binaries.
+  { method: "POST", path: /^\/wallet\/transfer\/?$/ },
+  { method: "POST", path: /^\/wallet\/p2p\/?$/ },
+  { method: "POST", path: /^\/wallet\/p2p\/preview\/?$/ },
+  { method: "POST", path: /^\/wallet\/cross-app\/?$/ },
+  { method: "POST", path: /^\/wallet\/cross-app\/preview\/?$/ },
+  { method: "POST", path: /^\/wallet\/cross-app\/search\/?$/ },
+  { method: "POST", path: /^\/friend-pay-request\/?$/ },
+
+  // Cashout / BNPL / loans / Flex Card repay — store apps stay Stripe physical-goods only.
+  { method: "POST", path: /^\/cashout\/?$/ },
+  { method: "POST", path: /^\/cashout\/request\/?$/ },
+  { method: "POST", path: /^\/cashout\/stripe\/?$/ },
+  { method: "POST", path: /^\/bnpl\/checkout\/?$/ },
+  { method: "POST", path: /^\/loans\/apply\/?$/ },
+  { method: "POST", path: /^\/loans\/[^/]+\/retry-payment\/?$/ },
+  { method: "POST", path: /^\/flex-card\/repay\/?$/ },
+  { method: "POST", path: /^\/fintech\/orders\/?$/ },
 ];
 
 function normalizedApiPath(req: Request): string {

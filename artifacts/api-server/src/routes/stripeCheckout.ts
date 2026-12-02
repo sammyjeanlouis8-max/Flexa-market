@@ -31,6 +31,7 @@ import {
 } from "../lib/stripePaymentCapabilities";
 
 import { resolveDominicanCheckout } from "../lib/dominicanFulfillment";
+import { calculateDeliveryPrice } from "../lib/deliveryPricing";
 
 const router = Router();
 
@@ -229,12 +230,40 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
     );
     const stripe = await getStripeClient();
 
-    // Sanitise the optional delivery fee passed from the frontend
-    let safeDeliveryFee = typeof deliveryFeeUsd === "number" && deliveryFeeUsd > 0 ? deliveryFeeUsd : 0;
+    // Delivery fee is always computed server-side — never trust client amounts.
     let safeDeliveryMethod = typeof deliveryMethod === "string" ? deliveryMethod : null;
+    let safeDeliveryFee = 0;
     try {
       const shipping = resolveDominicanCheckout(listing, safeDeliveryMethod);
-      if (shipping) { safeDeliveryFee = shipping.fee; safeDeliveryMethod = shipping.method; }
+      if (shipping) {
+        safeDeliveryFee = shipping.fee;
+        safeDeliveryMethod = shipping.method;
+      } else {
+        const method = (safeDeliveryMethod || "motorcycle").toLowerCase();
+        if (method === "pickup" || method === "self_pickup" || method === "self-pickup") {
+          safeDeliveryFee = 0;
+        } else {
+          const [sellerUser] = await db.select({ location: usersTable.location })
+            .from(usersTable).where(eq(usersTable.id, listing.sellerId)).limit(1);
+          const pickupCity = (typeof deliveryPickupCity === "string" && deliveryPickupCity.trim())
+            || (listing as any).city
+            || sellerUser?.location
+            || "Port-au-Prince";
+          const dropoffCity = (typeof shippingCity === "string" && shippingCity.trim())
+            || pickupCity;
+          const priced = calculateDeliveryPrice(
+            pickupCity,
+            dropoffCity,
+            listing.country ?? "Haiti",
+            safeDeliveryMethod ?? "motorcycle",
+            exchangeRates.htg.displayRate,
+            undefined,
+            false,
+            listingPriceUsd,
+          );
+          safeDeliveryFee = priced.feeUsd;
+        }
+      }
     } catch (error) {
       res.status(400).json({ error: (error as Error).message }); return;
     }

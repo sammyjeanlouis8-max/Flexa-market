@@ -2,8 +2,8 @@
 
 **Branch:** `fix/flexa-global-production-finalization`  
 **BASE_SHA:** `aed2a6e5aff036775c484cac55afdda2b645ad0d`  
-**CODE_SHA (patch target):** `74d91a5128b322b721ab5cfd0a2d27661e56cd23`  
-**FINAL_SHA:** `5d94d4f14d87f7ecb8f56b8b2c870115933b9c6d`  
+**CODE_SHA (patch target):** `46716af5d425b99de2e5203b61cdc1fbb4dc1299`  
+**FINAL_SHA:** *(stamped in follow-up docs commit)*  
 **Date:** 2026-12-01 (America/New_York)  
 **Infrastructure:** DigitalOcean App Platform + PostgreSQL `flexa-market-db` + Wasabi + Stripe + server Gemini/Anthropic — **no Neon/Firebase/Supabase**
 
@@ -13,7 +13,7 @@
 
 ## 1. Executive verdict
 
-This branch implements concrete production corrections (not audit-only): Autoparts Home/Garage tabs, NHTSA vehicle catalog pickers, unique local images for all 20 Autoparts categories, removal of silent Haiti country defaults for marketplace browsing, messaging smoke-test alignment, Services PIN non-persistence, and repair of the previously failing API assertion suites.
+This branch implements concrete production corrections (not audit-only): Autoparts Home/Garage tabs (native + web), NHTSA vehicle catalog pickers, unique local images for all 20 Autoparts categories, categoryId filtering on product search, removal of silent Haiti country defaults for marketplace browsing, wholesale demo fixture removal (search/favorites/admin/seller stubs), native wallet entry-point removal, messaging smoke-test alignment, Services PIN non-persistence, and repair of the previously failing API assertion suites.
 
 **Not production-ready.** Device E2E, store-signed APK/AAB/iOS, live Stripe/webhook E2E, and Postgres-backed integration tests remain **BLOCKED** in this environment. Do not report 100% completion.
 
@@ -27,7 +27,7 @@ This branch implements concrete production corrections (not audit-only): Autopar
 | Clean checkout of `BASE_SHA` | OK |
 | `git apply --check` | **PASS** |
 | `git apply` on clean checkout | **PASS** |
-| Resulting tree matches `CODE_SHA` tree | **PASS** (`86a3b11be117183123ead4e246be15b708478995`) |
+| Resulting tree matches `CODE_SHA` tree | **PASS** (`a5a44bde01a7242501433df814655cd86517f7a4`; report/patch docs committed after) |
 
 Artifact path: `artifacts/docs-screenshots/global-production/Flexa-Market-Global-Production.patch`
 
@@ -65,21 +65,21 @@ Legend: **PASS** / **FAIL** / **BLOCKED** / **UNVERIFIED**
 | 2 | Infrastructure preserved (DO/Wasabi/Stripe/auth) | **PASS** | No Neon/Firebase/Supabase introduced |
 | 3 | Audit blockers / 19 API tests | **PASS** (assertions) / **BLOCKED** (DB integration) | 147/150 files green without Postgres |
 | 4 | Flexa Market core | **UNVERIFIED** | Prior audit corrections on main; no full device E2E here |
-| 5 | Flexa Wholesale | **PASS** (mock removal already on main) / **BLOCKED** (DB stock redaction test) | Source `wholesaleDemo` is taxonomy-only |
+| 5 | Flexa Wholesale | **PASS** (demo fixtures cleared; live search) / **BLOCKED** (DB stock redaction test) | Search uses `fetchWholesaleProducts`; favorites/admin empty states |
 | 6 | Flexa Restaurant | **UNVERIFIED** | Prior restaurant reports; not re-E2E’d |
 | 7 | Séduire Beauty | **PASS** (smoke) / **BLOCKED** (live Stripe PaymentSheet device) | Messaging + book payment path smokes pass |
-| 8 | Flexa Services | **PASS** (route/PIN smokes) / **UNVERIFIED** (soft-hold + PIN redact follow-up) | Atomic PIN consume already present |
-| 9 | Flexa Auto Parts | **PASS** (implemented this branch) / **BLOCKED** (device screenshots) | Tabs, garage MMYET, 20 category images, country required |
+| 8 | Flexa Services | **PASS** (route/PIN/soft-hold smokes) / **UNVERIFIED** (live booking device) | Atomic PIN consume + plaintext redact guards covered |
+| 9 | Flexa Auto Parts | **PASS** (implemented this branch) / **BLOCKED** (device screenshots) | Native+web Home/Garage, category search filter, MMYET, 20 images |
 | 10 | Flexa TV / Video Boost | **UNVERIFIED** | Existing boost tests largely green; lifecycle not fully re-validated |
 | 11 | Flexa Music | **UNVERIFIED** | Existing music tests not expanded |
 | 12 | Flexa Driver | **UNVERIFIED** | Not re-walked this run |
 | 13 | Global messaging | **PASS** (source labels / module cards smokes) / **BLOCKED** (live push devices) | Deleted listing removed from messages route |
 | 14 | Global search + GPS | **PASS** (native search uses `/api/search/global`) / **UNVERIFIED** (GPS permission UX) | Silent Haiti default removed from MarketplaceContext |
 | 15 | Flexa AI | **UNVERIFIED** | Server-side only; credentials not exposed by this branch |
-| 16 | Payments / checkout | **PASS** (native wallet guard tests) / **BLOCKED** (live Stripe) | PaymentSheet still hosted-browser fallback for Beauty |
+| 16 | Payments / checkout | **PASS** (native wallet entry points removed + guards) / **BLOCKED** (live Stripe) | Profile/driver/notif deep links no longer open `/wallet` |
 | 17 | Super Admin Control Center | **UNVERIFIED** | Existing admin tests; not full module matrix |
 | 18 | Global security | **PASS** (guards preserved) / **UNVERIFIED** (full red-team) | Country fail-closed paths retained |
-| 19 | Remove production mock data | **PASS** (Wholesale source) / **UNVERIFIED** (every screen) | Stale `dist/` bundles may still contain old strings until rebuild |
+| 19 | Remove production mock data | **PASS** (Wholesale UI fixtures + search) / **UNVERIFIED** (every screen) | Stale `dist/` bundles may still contain old strings until rebuild |
 | 20 | Localization EN/FR/HT/ES | **PASS** (Autoparts keys added) / **UNVERIFIED** (full hardcode sweep) | English default for emails validated |
 | 21 | Native parity | **PASS** (Autoparts native route via AppDrawer) / **UNVERIFIED** (full matrix) | No Autoparts WebView substitution introduced |
 | 22 | Real device screenshot evidence | **BLOCKED** | No device farm / credentials — **not fabricated** |
@@ -110,6 +110,8 @@ Legend: **PASS** / **FAIL** / **BLOCKED** / **UNVERIFIED**
 
 ### Autoparts / country / vehicle
 - `artifacts/mobile/components/autoparts/AutopartsShell.tsx` — Home + Garage tabs
+- `artifacts/marketplace/src/components/autoparts/AutopartsShell.tsx` — web Home + Garage (truck) parity
+- `artifacts/marketplace/src/i18n/autopartsLocales.ts` — `tabHome` / `tabGarage` EN/FR/HT/ES
 - `artifacts/mobile/app/autoparts/index.tsx` — country required, actions, category photos
 - `artifacts/mobile/app/autoparts/garage.tsx` — NHTSA make/model/year/trim pickers
 - `artifacts/mobile/app/autoparts/register.tsx` — no silent Haiti default
@@ -117,10 +119,14 @@ Legend: **PASS** / **FAIL** / **BLOCKED** / **UNVERIFIED**
 - `artifacts/mobile/context/LanguageContext.tsx` — EN/FR/HT/ES Autoparts keys
 - `artifacts/mobile/lib/autopartsApi.ts`, `autopartsCategoryImages.ts`
 - `artifacts/api-server/src/lib/nhtsaVpic.ts`, `autopartsCategoriesCatalog.ts`, `autoparts.ts`
-- `artifacts/api-server/src/routes/autoparts.ts` — `/autoparts/vehicles/*`
+- `artifacts/api-server/src/routes/autoparts.ts` — `/autoparts/vehicles/*` + `categoryId` search filter
 - `artifacts/marketplace/src/lib/autopartsCategoriesCatalog.ts`, `pages/autoparts/Categories.tsx`
 - `artifacts/marketplace/public/images/autoparts/categories/*.jpg` (20 unique)
 - `artifacts/mobile/assets/autoparts/categories/*.jpg` (20 unique)
+
+### Wholesale mock cleanup / wallet entry removal
+- Wholesale search → live `fetchWholesaleProducts`; favorites/admin/seller stubs → empty states
+- Native profile + driver dashboard + notification deep links no longer route to `/wallet`
 
 ### Tests / stream hardening
 - Beauty messaging smoke aligned to `resolveConversationInboxTitle`
@@ -146,8 +152,9 @@ Legend: **PASS** / **FAIL** / **BLOCKED** / **UNVERIFIED**
 | Capability | Website | Native | Gate |
 |------------|---------|--------|------|
 | Module entry (not WebView) | `/autoparts` | `/autoparts` via AppDrawer | **PASS** |
-| Home tab label | Shell home | `autoparts_tabHome` | **PASS** |
-| Garage tab (truck) | Garage routes | Garage + truck icon | **PASS** |
+| Home tab label | `autoparts.tabHome` | `autoparts_tabHome` | **PASS** |
+| Garage tab (truck) | `autoparts.tabGarage` + Truck | Garage + truck icon | **PASS** |
+| Category product search filter | Categories → search API | Same `categoryId` query | **PASS** |
 | Category images (20) | Local `/images/autoparts/categories` | Bundled assets | **PASS** |
 | Shop by vehicle / garage MMYET | Garage | NHTSA pickers + manual fallback | **PASS** |
 | Smart Scan | `/smart-scan` | `/smart-scan` | **PASS** (existing) |

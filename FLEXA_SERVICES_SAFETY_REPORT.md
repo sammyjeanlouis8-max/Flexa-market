@@ -47,16 +47,32 @@ History logged with actor + timestamp
 | `servicesRoutes.smoke.test.ts` | Pass |
 | Combined | **23/23** |
 
-## Screenshots
-Local Vite UI screenshots for Safety Center / Live Monitoring require auth + API. Capture after DigitalOcean deploy with staff login. Do not fabricate populated monitoring dashboards.
+## Screenshots (actual, this environment)
+Captured against local Vite (`http://127.0.0.1:5173`) without staff auth:
+
+| Artifact | Result |
+|---|---|
+| `services_hub_safety_entry_desktop.png` | Hub shows **Safety** nav + Safety Center banner |
+| `live_monitoring_desktop.png` | `/admin/services/live` admin shell; **“Moderator or admin access required.”** |
+| `safety_center_desktop.png` / `safety_center_mobile.png` | `/services/safety` → login wall (auth required) |
+| `booking_pins_desktop.png` | PIN route → login wall |
+| `safety_hub_to_center_to_live_walkthrough.webm` | Hub → Safety login → Live Monitoring gate |
+
+Populated PIN / live booking / alert dashboards were **not** captured (no authenticated admin/customer session + live DB).
+
+## App Store / Google Play policy check (official sources reviewed)
+- **Apple App Review Guidelines** — UGC requires filtering, reporting, blocking, published contact info (1.2); account deletion in-app (5.1.1(v)); location only when relevant with consent/alternatives (5.1.5). Sources: [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/), [Account deletion](https://developer.apple.com/help/app-review/guideline-reference/5-1-1-account-deletion/).
+- **Google Play Developer Program Policy** (eff. Apr 10, 2025) — UGC moderation + report/block; account deletion in-app **and** web; location minimum scope / not for ads-only. Sources: [Developer Program Policy](https://support.google.com/googleplay/android-developer/answer/16070163), [User Data](https://support.google.com/googleplay/android-developer/answer/10144311), [UGC](https://support.google.com/googleplay/android-developer/answer/9876937).
+- Flexa Services Safety Center + existing platform report/block/account-deletion paths align with these themes; store submission still needs legal/privacy form review. No new wallet/payment methods added.
 
 ## Deployment
-- Merge/stack after Flexa Services PR #325
-- DigitalOcean deploy via authorized workflow on `main`
+- PR: https://github.com/sammyjeanlouis8-max/Flexa-market/pull/326 (stacked on #325)
+- DigitalOcean deploy via authorized workflow only after merge to `main`
 - Monitor job starts with API boot (`startServicesSafetyMonitor`)
+- Status: **not deployed to production from this agent**
 
 ## Remaining blockers
 1. Depends on Flexa Services marketplace merge (#325)
-2. No live DB E2E PIN/monitor tick in this cloud agent
-3. App Store / Play policy review checklist documented but not a substitute for legal/store submission review
+2. No live DB E2E PIN/monitor tick / authenticated dashboard screenshots in this cloud agent
+3. Store submission legal/privacy questionnaire still required before App Store / Play release
 4. Human 24/7 emergency staffing is **not** claimed — UI/API disclaimers point to local emergency services

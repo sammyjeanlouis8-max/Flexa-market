@@ -714,6 +714,24 @@ router.get("/autoparts/listings/:id", requireAutopartsAccess, async (req, res): 
     return;
   }
 
+  // Country isolation on direct ID lookup (profile country wins; guests must select).
+  if (!isOwner && !isStaff) {
+    const country = trustedAutopartsCountry(req);
+    if (!country) {
+      res.status(400).json({
+        code: "COUNTRY_REQUIRED",
+        error: req.userId
+          ? "Your account country is required to view this listing."
+          : "Select a marketplace country.",
+      });
+      return;
+    }
+    if (listing.country && String(listing.country).toLowerCase() !== country.toLowerCase()) {
+      res.status(404).json({ error: "Listing not found" });
+      return;
+    }
+  }
+
   let catalog = null;
   if (listing.catalogProductId) {
     const [p] = await db

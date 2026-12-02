@@ -436,11 +436,11 @@ router.get("/restaurants", requireRestaurantAccess, async (req, res): Promise<vo
     const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 24));
     const offset = Math.max(0, Number(req.query.offset) || 0);
 
-    // Country: prefer query, else authenticated profile. Never cross-country leak for non-staff.
+    // Country: authenticated profile wins over query (no spoof). Guests may select via query.
     const queryCountry = String(req.query.country || "").trim();
     const profileCountry = String(req.user?.country || "").trim();
     const staff = isStaff(req.user);
-    const country = queryCountry || profileCountry;
+    const country = profileCountry || queryCountry;
     // Guests without a country: return empty success (not a hard error) so the UI
     // can show "choose location" instead of a red failure banner.
     if (!country && !staff) {
@@ -732,6 +732,28 @@ router.get("/restaurants/:id", requireRestaurantAccess, async (req, res): Promis
   const isOwner = req.userId === row.ownerId;
   if (!RESTAURANT_PUBLIC_LISTING_STATUSES.has(row.status) && !isOwner && !isStaff(req.user)) {
     res.status(404).json({ error: "Restaurant not found" }); return;
+  }
+  if (!isOwner && !isStaff(req.user)) {
+    const profileCountry = String(req.user?.country || "").trim();
+    const queryCountry = String(req.query.country || "").trim();
+    const effective = profileCountry || queryCountry;
+    if (!effective) {
+      res.status(400).json({
+        code: "COUNTRY_REQUIRED",
+        error: req.userId
+          ? "Your account country is required to view this restaurant."
+          : "Select a marketplace country.",
+      });
+      return;
+    }
+    if (profileCountry && queryCountry && profileCountry.toLowerCase() !== queryCountry.toLowerCase()) {
+      res.status(403).json({ error: "Cannot browse restaurants outside your selected country" });
+      return;
+    }
+    if (row.country && String(row.country).toLowerCase() !== effective.toLowerCase()) {
+      res.status(404).json({ error: "Restaurant not found" });
+      return;
+    }
   }
   await db.update(restaurantsTable).set({ profileViews: sql`${restaurantsTable.profileViews} + 1` }).where(eq(restaurantsTable.id, id));
   const hours = await db.select().from(restaurantOpeningHoursTable).where(eq(restaurantOpeningHoursTable.restaurantId, id));

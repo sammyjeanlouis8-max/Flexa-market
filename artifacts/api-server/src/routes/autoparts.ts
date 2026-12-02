@@ -179,6 +179,67 @@ router.get("/autoparts/categories", requireAutopartsAccess, async (_req, res): P
   res.json({ categories: rows });
 });
 
+/**
+ * Distinct vehicle options from verified fitment records only.
+ * Empty when no verified rows exist — clients must not invent makes/models.
+ */
+router.get("/autoparts/fitment/vehicles", requireAutopartsAccess, async (_req, res): Promise<void> => {
+  const rows = await db
+    .select({
+      make: autopartsFitmentTable.make,
+      model: autopartsFitmentTable.model,
+      yearFrom: autopartsFitmentTable.yearFrom,
+      yearTo: autopartsFitmentTable.yearTo,
+      status: autopartsFitmentTable.status,
+    })
+    .from(autopartsFitmentTable)
+    .where(sql`lower(${autopartsFitmentTable.status}) IN ('verified', 'approved', 'confirmed')`)
+    .limit(5000);
+
+  const makesSet = new Set<string>();
+  const modelsByMake: Record<string, Set<string>> = {};
+  const yearsByMakeModel: Record<string, Set<number>> = {};
+
+  for (const row of rows) {
+    const make = String(row.make || "").trim();
+    const model = String(row.model || "").trim();
+    if (!make || !model) continue;
+    makesSet.add(make);
+    if (!modelsByMake[make]) modelsByMake[make] = new Set();
+    modelsByMake[make].add(model);
+    const key = `${make}||${model}`;
+    if (!yearsByMakeModel[key]) yearsByMakeModel[key] = new Set();
+    const from = row.yearFrom != null ? Number(row.yearFrom) : null;
+    const to = row.yearTo != null ? Number(row.yearTo) : null;
+    if (from != null && Number.isFinite(from) && to != null && Number.isFinite(to) && to >= from) {
+      const span = Math.min(to - from, 40);
+      for (let y = from; y <= from + span; y++) yearsByMakeModel[key].add(y);
+    } else if (from != null && Number.isFinite(from)) {
+      yearsByMakeModel[key].add(from);
+    } else if (to != null && Number.isFinite(to)) {
+      yearsByMakeModel[key].add(to);
+    }
+  }
+
+  const makes = [...makesSet].sort((a, b) => a.localeCompare(b));
+  const modelsOut: Record<string, string[]> = {};
+  for (const [make, set] of Object.entries(modelsByMake)) {
+    modelsOut[make] = [...set].sort((a, b) => a.localeCompare(b));
+  }
+  const yearsOut: Record<string, number[]> = {};
+  for (const [key, set] of Object.entries(yearsByMakeModel)) {
+    yearsOut[key] = [...set].sort((a, b) => b - a);
+  }
+
+  res.json({
+    makes,
+    modelsByMake: modelsOut,
+    yearsByMakeModel: yearsOut,
+    source: "verified_fitment",
+    empty: makes.length === 0,
+  });
+});
+
 /* ─── Public stores ──────────────────────────────────────────────────────── */
 
 router.get("/autoparts/stores", requireAutopartsAccess, async (req, res): Promise<void> => {

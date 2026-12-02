@@ -1,9 +1,14 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
+import * as Location from "expo-location";
 import { useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Dimensions,
+  Modal,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -15,42 +20,235 @@ import {
 import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { fetchAutopartsStores, type AutopartsStore } from "@/lib/autopartsApi";
+import {
+  distanceKmBetween,
+  fetchAutopartsCategories,
+  fetchAutopartsFitmentVehicles,
+  fetchAutopartsGarage,
+  fetchAutopartsStores,
+  type AutopartsCategory,
+  type AutopartsStore,
+} from "@/lib/autopartsApi";
+import {
+  AUTOPARTS_BANNER_SLIDES,
+  AUTOPARTS_HOME_CATEGORY_SLUGS,
+  AUTOPARTS_VEHICLE_IMAGE,
+  labelForAutopartsCategory,
+  photoForAutopartsCategory,
+} from "@/lib/autopartsCategoriesCatalog";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 
-const HOME_CATS = [
-  { slug: "brakes", label: "Freins" },
-  { slug: "filters", label: "Filtres" },
-  { slug: "oils-fluids", label: "Huiles" },
-  { slug: "ignition", label: "Allumage" },
-  { slug: "suspension", label: "Suspension" },
-  { slug: "accessories", label: "Accessoires" },
-];
+const BANNER_WIDTH = Dimensions.get("window").width - 28;
+
+type PickerKind = "make" | "model" | "year" | null;
+
+function categoryLabel(
+  cat: AutopartsCategory | undefined,
+  slug: string,
+  lang: string,
+): string {
+  // Prefer curated home labels (e.g. Brakes vs API "Braking") for English.
+  if (lang === "en" || !lang) return labelForAutopartsCategory(slug);
+  if (lang === "fr" && cat?.nameFr) return cat.nameFr;
+  if (lang === "ht" && cat?.nameHt) return cat.nameHt;
+  if (lang === "es" && cat?.nameEs) return cat.nameEs;
+  return cat?.nameEn || labelForAutopartsCategory(slug);
+}
 
 export default function AutopartsHubScreen() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
-  const [rows, setRows] = useState<AutopartsStore[]>([]);
+  const bannerRef = useRef<ScrollView>(null);
+
+  const [stores, setStores] = useState<AutopartsStore[]>([]);
+  const [categories, setCategories] = useState<AutopartsCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
+  const [bannerIndex, setBannerIndex] = useState(0);
+  const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [locLabel, setLocLabel] = useState<string | null>(null);
+  const [manualCity, setManualCity] = useState("");
+  const [showManualLoc, setShowManualLoc] = useState(false);
+
+  const [makes, setMakes] = useState<string[]>([]);
+  const [modelsByMake, setModelsByMake] = useState<Record<string, string[]>>({});
+  const [yearsByMakeModel, setYearsByMakeModel] = useState<Record<string, number[]>>({});
+  const [make, setMake] = useState("");
+  const [model, setModel] = useState("");
+  const [year, setYear] = useState("");
+  const [picker, setPicker] = useState<PickerKind>(null);
+  const [fitmentEmpty, setFitmentEmpty] = useState(false);
+
+  const catBySlug = useMemo(() => {
+    const map = new Map<string, AutopartsCategory>();
+    for (const c of categories) map.set(c.slug, c);
+    return map;
+  }, [categories]);
+
+  const homeCats = useMemo(() => {
+    // Curated home labels + photos match the approved reference (EN defaults).
+    // Localized API names are used for non-English when available.
+    return AUTOPARTS_HOME_CATEGORY_SLUGS.map((slug) => ({
+      slug,
+      label:
+        lang && lang !== "en"
+          ? categoryLabel(catBySlug.get(slug), slug, lang)
+          : labelForAutopartsCategory(slug),
+      photo: photoForAutopartsCategory(slug),
+    }));
+  }, [catBySlug, lang]);
+
+  const models = make ? modelsByMake[make] || [] : [];
+  const years = make && model ? yearsByMakeModel[`${make}||${model}`] || [] : [];
 
   const load = useCallback(async () => {
     setError(null);
+    const country = user?.country || locLabel || "Haiti";
     try {
-      setRows(await fetchAutopartsStores({ country: user?.country || "Haiti", limit: 12 }, { token }));
+      const [storeRows, cats, fitment, garage] = await Promise.all([
+        fetchAutopartsStores(
+          { country, city: manualCity || undefined, limit: 20 },
+          { token },
+        ),
+        fetchAutopartsCategories({ token }).catch(() => [] as AutopartsCategory[]),
+        fetchAutopartsFitmentVehicles({ token }).catch(() => ({
+          makes: [] as string[],
+          modelsByMake: {} as Record<string, string[]>,
+          yearsByMakeModel: {} as Record<string, number[]>,
+        })),
+        token
+          ? fetchAutopartsGarage({ token }).catch(() => [])
+          : Promise.resolve([]),
+      ]);
+
+      let withDist = storeRows.map((s) => ({ ...s }));
+      if (coords) {
+        withDist = withDist
+          .map((s) => ({
+            ...s,
+            distanceKm: distanceKmBetween(coords, {
+              latitude: s.latitude,
+              longitude: s.longitude,
+            }),
+          }))
+          .sort((a, b) => {
+            if (a.distanceKm == null && b.distanceKm == null) return 0;
+            if (a.distanceKm == null) return 1;
+            if (b.distanceKm == null) return -1;
+            return a.distanceKm - b.distanceKm;
+          });
+      }
+      setStores(withDist);
+      setCategories(cats);
+      setMakes(fitment.makes);
+      setModelsByMake(fitment.modelsByMake);
+      setYearsByMakeModel(fitment.yearsByMakeModel);
+      setFitmentEmpty(fitment.makes.length === 0);
+
+      setMake((prev) => {
+        if (prev) return prev;
+        return garage[0]?.make || "";
+      });
+      setModel((prev) => {
+        if (prev) return prev;
+        return garage[0]?.model || "";
+      });
+      setYear((prev) => {
+        if (prev) return prev;
+        return garage[0]?.year ? String(garage[0].year) : "";
+      });
     } catch (e: any) {
       setError(e?.message || t("autoparts_loadError") || "Could not load stores");
-      setRows([]);
+      setStores([]);
     }
-  }, [token, user?.country, t]);
+  }, [token, user?.country, locLabel, manualCity, coords, t]);
 
   useEffect(() => {
     setLoading(true);
     void load().finally(() => setLoading(false));
   }, [load]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== "granted" || cancelled) {
+          if (!cancelled) setShowManualLoc(true);
+          return;
+        }
+        const pos = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+        });
+        if (cancelled) return;
+        setCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+        const places = await Location.reverseGeocodeAsync({
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+        });
+        const place = places[0];
+        if (place) {
+          const country = place.country || place.isoCountryCode || "";
+          const city = place.city || place.subregion || "";
+          if (city) setManualCity(city);
+          if (country) setLocLabel(country);
+        }
+      } catch {
+        if (!cancelled) setShowManualLoc(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      setBannerIndex((i) => {
+        const next = (i + 1) % AUTOPARTS_BANNER_SLIDES.length;
+        bannerRef.current?.scrollTo({ x: next * BANNER_WIDTH, animated: true });
+        return next;
+      });
+    }, 5000);
+    return () => clearInterval(id);
+  }, []);
+
+  function onBannerScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
+    const x = e.nativeEvent.contentOffset.x;
+    const idx = Math.round(x / BANNER_WIDTH);
+    if (idx !== bannerIndex && idx >= 0 && idx < AUTOPARTS_BANNER_SLIDES.length) {
+      setBannerIndex(idx);
+    }
+  }
+
+  function runSearch() {
+    const query = q.trim();
+    router.push(
+      `/autoparts/categories${query ? `?q=${encodeURIComponent(query)}` : ""}` as any,
+    );
+  }
+
+  function findPartsByVehicle() {
+    if (!make || !model) return;
+    const qs = new URLSearchParams({
+      vehicleMake: make,
+      vehicleModel: model,
+      ...(year ? { vehicleYear: year } : {}),
+    });
+    router.push(`/autoparts/categories?${qs.toString()}` as any);
+  }
+
+  const pickerOptions: string[] =
+    picker === "make"
+      ? makes
+      : picker === "model"
+        ? models
+        : picker === "year"
+          ? years.map(String)
+          : [];
 
   return (
     <AutopartsShell compactHeader scroll={false}>
@@ -65,146 +263,591 @@ export default function AutopartsHubScreen() {
             tintColor={T.accent}
           />
         }
-        contentContainerStyle={{ paddingBottom: 28 }}
+        contentContainerStyle={{ paddingBottom: 32 }}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
-        <View style={styles.hero}>
-          <Text style={styles.heroEyebrow}>{t("autoparts_hubTitle") || "Autoparts"}</Text>
-          <Text style={styles.heroTitle}>{t("autoparts_heroTitle") || "Pièces auto près de chez vous"}</Text>
-          <Text style={styles.heroBody}>
-            {t("autoparts_heroSubtitle") || "Boutiques vérifiées, Smart Scan, et demandes de pièces."}
-          </Text>
+        {/* Promotional banner carousel */}
+        <View style={styles.bannerWrap}>
+          <ScrollView
+            ref={bannerRef}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            onMomentumScrollEnd={onBannerScroll}
+            decelerationRate="fast"
+            snapToInterval={BANNER_WIDTH}
+          >
+            {AUTOPARTS_BANNER_SLIDES.map((slide) => {
+              const headline = t(slide.headlineKey) || slide.headlineFallback;
+              const highlight = slide.highlightFallback;
+              const parts = headline.includes(highlight)
+                ? headline.split(highlight)
+                : [headline, ""];
+              return (
+                <View key={slide.id} style={[styles.bannerSlide, { width: BANNER_WIDTH }]}>
+                  <Image
+                    source={{ uri: slide.image }}
+                    style={StyleSheet.absoluteFillObject}
+                    contentFit="cover"
+                  />
+                  <View style={styles.bannerOverlay} />
+                  <View style={styles.bannerCopy}>
+                    <Text style={styles.bannerTitle}>
+                      {parts[0]}
+                      {parts[1] !== undefined && highlight ? (
+                        <Text style={styles.bannerHighlight}>{highlight}</Text>
+                      ) : null}
+                      {parts[1] || ""}
+                    </Text>
+                    <Text style={styles.bannerBody}>
+                      {t(slide.bodyKey) || slide.bodyFallback}
+                    </Text>
+                    <Pressable
+                      style={styles.bannerCta}
+                      onPress={() => router.push("/autoparts/categories" as any)}
+                    >
+                      <Text style={styles.bannerCtaText}>
+                        {(t(slide.ctaKey) || slide.ctaFallback) + " →"}
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+              );
+            })}
+          </ScrollView>
+          <View style={styles.dots}>
+            {AUTOPARTS_BANNER_SLIDES.map((s, i) => (
+              <View key={s.id} style={[styles.dot, i === bannerIndex && styles.dotActive]} />
+            ))}
+          </View>
         </View>
 
+        {/* Search */}
         <View style={styles.searchRow}>
-          <Feather name="search" size={16} color={T.muted} style={{ marginLeft: 12 }} />
-          <TextInput
-            style={styles.searchInput}
-            value={q}
-            onChangeText={setQ}
-            placeholder={t("autoparts_searchPlaceholder") || "Rechercher une pièce…"}
-            placeholderTextColor={T.muted}
-            returnKeyType="search"
-            onSubmitEditing={() =>
-              router.push(`/autoparts/categories${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}` as any)
-            }
-          />
-          <Pressable style={styles.camBtn} onPress={() => router.push("/smart-scan" as any)} testID="autoparts-search-camera">
-            <Feather name="camera" size={16} color={T.green} />
+          <View style={styles.searchField}>
+            <Feather name="search" size={16} color={T.muted} />
+            <TextInput
+              style={styles.searchInput}
+              value={q}
+              onChangeText={setQ}
+              placeholder={
+                t("autoparts_searchPlaceholder") ||
+                "Search parts, OEM, brand, or part number..."
+              }
+              placeholderTextColor={T.muted}
+              returnKeyType="search"
+              onSubmitEditing={runSearch}
+            />
+            <Pressable
+              onPress={() => router.push("/smart-scan?mode=barcode" as any)}
+              hitSlop={8}
+              accessibilityLabel="Scan"
+            >
+              <Feather name="maximize" size={18} color={T.green} />
+            </Pressable>
+          </View>
+          <Pressable style={styles.searchBtn} onPress={runSearch}>
+            <Text style={styles.searchBtnText}>{t("autoparts_searchBtn") || "Search"}</Text>
           </Pressable>
         </View>
 
-        <Pressable style={styles.registerCta} onPress={() => router.push("/autoparts/register" as any)}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.registerTitle}>{t("autoparts_registerCta") || "Register your Autoparts store"}</Text>
-            <Text style={styles.registerBody}>{t("autoparts_registerHint") || "Vendez pièces et accessoires."}</Text>
-          </View>
-          <View style={styles.registerPill}>
-            <Text style={styles.registerPillText}>{t("autoparts_register") || "S'inscrire"}</Text>
-          </View>
-        </Pressable>
+        {/* Three scan cards */}
+        <View style={styles.scanRow}>
+          <Pressable
+            style={[styles.scanCard, { backgroundColor: T.photoCard }]}
+            onPress={() => router.push("/smart-scan?mode=photo" as any)}
+          >
+            <Feather name="camera" size={22} color={T.greenSoft} />
+            <Text style={styles.scanTitle}>{t("autoparts_searchByPhoto") || "Search by Photo"}</Text>
+            <Text style={styles.scanSub}>
+              {t("autoparts_searchByPhotoSub") || "Take or upload a part photo"}
+            </Text>
+          </Pressable>
+          <Pressable
+            style={[styles.scanCard, { backgroundColor: T.barcodeCard }]}
+            onPress={() => router.push("/smart-scan?mode=barcode" as any)}
+          >
+            <Feather name="maximize" size={22} color={T.ink} />
+            <Text style={styles.scanTitle}>{t("autoparts_scanBarcode") || "Scan Barcode"}</Text>
+            <Text style={styles.scanSub}>
+              {t("autoparts_scanBarcodeSub") || "Find by product barcode"}
+            </Text>
+          </Pressable>
+          <Pressable
+            style={[styles.scanCard, { backgroundColor: T.qrCard }]}
+            onPress={() => router.push("/smart-scan?mode=qr" as any)}
+          >
+            <Feather name="grid" size={22} color="#4338CA" />
+            <Text style={styles.scanTitle}>{t("autoparts_scanQr") || "Scan QR Code"}</Text>
+            <Text style={styles.scanSub}>
+              {t("autoparts_scanQrSub") || "Quick product search"}
+            </Text>
+          </Pressable>
+        </View>
 
-        <Text style={styles.sectionTitle}>{t("autoparts_categoriesTitle") || "Catégories"}</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingVertical: 8 }}>
-          {HOME_CATS.map((c) => (
+        {/* Shop by Vehicle */}
+        <View style={styles.vehicleCard}>
+          <View style={styles.vehicleHead}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <View style={styles.vehicleTitleRow}>
+                <Feather name="truck" size={16} color={T.green} />
+                <Text style={styles.vehicleTitle}>
+                  {t("autoparts_shopByVehicle") || "Shop by Vehicle"}
+                </Text>
+              </View>
+              <Text style={styles.vehicleSub}>
+                {t("autoparts_shopByVehicleSub") || "Find compatible parts for your car"}
+              </Text>
+            </View>
+            <Image
+              source={{ uri: AUTOPARTS_VEHICLE_IMAGE }}
+              style={styles.vehicleImg}
+              contentFit="cover"
+            />
+          </View>
+
+          {fitmentEmpty ? (
+            <Text style={styles.fitmentNote}>
+              {t("autoparts_fitmentEmpty") ||
+                "Verified vehicle fitment data is not available yet. Compatible parts appear when sellers publish verified records."}
+            </Text>
+          ) : null}
+
+          <View style={styles.selectorRow}>
+            {(
+              [
+                { kind: "make" as const, value: make, label: t("autoparts_make") || "Make", disabled: makes.length === 0 },
+                { kind: "model" as const, value: model, label: t("autoparts_model") || "Model", disabled: !make || models.length === 0 },
+                { kind: "year" as const, value: year, label: t("autoparts_year") || "Year", disabled: !model || years.length === 0 },
+              ] as const
+            ).map((sel) => (
+              <Pressable
+                key={sel.kind}
+                style={[styles.selector, sel.disabled && styles.selectorDisabled]}
+                disabled={sel.disabled}
+                onPress={() => setPicker(sel.kind)}
+              >
+                <Text style={[styles.selectorText, !sel.value && styles.selectorPlaceholder]} numberOfLines={1}>
+                  {sel.value || sel.label}
+                </Text>
+                <Feather name="chevron-down" size={14} color={T.green} />
+              </Pressable>
+            ))}
+          </View>
+
+          <Pressable
+            style={[styles.findPartsBtn, (!make || !model) && styles.findPartsDisabled]}
+            disabled={!make || !model}
+            onPress={findPartsByVehicle}
+          >
+            <Text style={styles.findPartsText}>{t("autoparts_findParts") || "Find Parts"}</Text>
+          </Pressable>
+        </View>
+
+        {/* Popular Categories */}
+        <View style={styles.sectionHead}>
+          <Text style={styles.sectionTitle}>
+            {t("autoparts_popularCategories") || "Popular Categories"}
+          </Text>
+          <Pressable onPress={() => router.push("/autoparts/categories?all=1" as any)}>
+            <Text style={styles.seeAll}>
+              {(t("autoparts_seeAllCount") || "See All ({count}) >").replace(
+                "{count}",
+                String(Math.max(categories.length, 20)),
+              )}
+            </Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.catGrid}>
+          {homeCats.map((c) => (
             <Pressable
               key={c.slug}
               style={styles.catTile}
-              onPress={() => router.push(`/autoparts/categories?c=${c.slug}` as any)}
+              onPress={() => router.push(`/autoparts/categories?c=${encodeURIComponent(c.slug)}` as any)}
             >
-              <View style={styles.catCircle}>
-                <Feather name="tool" size={16} color={T.green} />
-              </View>
-              <Text style={styles.catLabel} numberOfLines={1}>{c.label}</Text>
+              <Image source={{ uri: c.photo }} style={styles.catImg} contentFit="cover" />
+              <Text style={styles.catLabel} numberOfLines={2}>
+                {c.label}
+              </Text>
             </Pressable>
           ))}
-        </ScrollView>
+        </View>
 
-        <View style={styles.sectionHead}>
-          <Text style={styles.sectionTitle}>{t("autoparts_storesDirectory") || "Boutiques Autoparts"}</Text>
+        {/* Nearby stores */}
+        <View style={[styles.sectionHead, { marginTop: 18 }]}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <View style={styles.vehicleTitleRow}>
+              <Feather name="map-pin" size={14} color={T.green} />
+              <Text style={styles.sectionTitle}>
+                {t("autoparts_nearbyStores") || "Nearby Auto Parts Stores"}
+              </Text>
+            </View>
+            <Text style={styles.nearbySub}>
+              {t("autoparts_nearbyStoresSub") || "Stores near your location"}
+              {manualCity ? ` · ${manualCity}` : ""}
+            </Text>
+          </View>
           <Pressable onPress={() => router.push("/autoparts/stores" as any)}>
-            <Text style={styles.seeAll}>{t("autoparts_seeAll") || "Voir tout"}</Text>
+            <Text style={styles.seeAll}>{(t("autoparts_seeAll") || "See All") + " >"}</Text>
           </Pressable>
         </View>
+
+        {showManualLoc ? (
+          <View style={styles.manualLoc}>
+            <TextInput
+              style={styles.manualInput}
+              value={manualCity}
+              onChangeText={setManualCity}
+              placeholder={t("autoparts_manualCity") || "City / commune"}
+              placeholderTextColor={T.muted}
+            />
+            <Pressable
+              style={styles.manualBtn}
+              onPress={() => {
+                setRefreshing(true);
+                void load().finally(() => setRefreshing(false));
+              }}
+            >
+              <Text style={styles.manualBtnText}>{t("autoparts_applyLocation") || "Apply"}</Text>
+            </Pressable>
+          </View>
+        ) : null}
 
         {loading ? (
           <ActivityIndicator color={T.accent} style={{ marginTop: 16 }} />
         ) : error ? (
-          <Text style={styles.err}>{error}</Text>
-        ) : rows.length === 0 ? (
           <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>{t("autoparts_emptyStoresTitle") || "Aucune boutique pour le moment"}</Text>
-            <Text style={styles.emptyBody}>{t("autoparts_emptyStoresBody") || "Les boutiques approuvées apparaîtront ici."}</Text>
+            <Text style={styles.err}>{error}</Text>
+            <Pressable
+              style={styles.retryBtn}
+              onPress={() => {
+                setLoading(true);
+                void load().finally(() => setLoading(false));
+              }}
+            >
+              <Text style={styles.retryText}>{t("autoparts_retry") || "Retry"}</Text>
+            </Pressable>
+          </View>
+        ) : stores.length === 0 ? (
+          <View style={styles.empty}>
+            <Text style={styles.emptyTitle}>
+              {t("autoparts_emptyStoresTitle") || "No stores yet"}
+            </Text>
+            <Text style={styles.emptyBody}>
+              {t("autoparts_emptyStoresBody") ||
+                "Approved Auto Parts stores for your country will appear here."}
+            </Text>
           </View>
         ) : (
-          rows.map((store) => {
-            const hasRating = (store.ratingCount || 0) > 0 && (store.avgRating || 0) > 0;
-            return (
-              <Pressable
-                key={store.id}
-                style={styles.card}
-                onPress={() => router.push(`/autoparts/${store.id}` as any)}
-              >
-                <View style={styles.cardRow}>
-                  <View style={styles.thumb}>
-                    {store.logoUrl ? (
-                      <Image source={{ uri: store.logoUrl }} style={styles.thumbImg} contentFit="cover" />
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 12, paddingVertical: 8 }}
+          >
+            {stores.map((store) => {
+              const hasRating = (store.ratingCount || 0) > 0 && (store.avgRating || 0) > 0;
+              const img = store.coverUrl || store.logoUrl;
+              return (
+                <Pressable
+                  key={store.id}
+                  style={styles.storeCard}
+                  onPress={() => router.push(`/autoparts/${store.id}` as any)}
+                >
+                  <View style={styles.storeThumb}>
+                    {img ? (
+                      <Image source={{ uri: img }} style={styles.storeThumbImg} contentFit="cover" />
                     ) : (
-                      <Text style={styles.thumbLetter}>{store.name.slice(0, 1).toUpperCase()}</Text>
+                      <Text style={styles.storeLetter}>{store.name.slice(0, 1).toUpperCase()}</Text>
                     )}
                   </View>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={styles.cardTitle} numberOfLines={1}>
-                      {store.name}{store.identityVerifiedBadge ? " ✓" : ""}
+                  <View style={styles.storeNameRow}>
+                    <Text style={styles.storeName} numberOfLines={1}>
+                      {store.name}
                     </Text>
-                    <Text style={styles.cardMeta} numberOfLines={1}>
-                      {[store.city, store.country].filter(Boolean).join(", ")}
-                    </Text>
-                    {hasRating ? (
-                      <Text style={styles.rating}>★ {(store.avgRating || 0).toFixed(1)} ({store.ratingCount})</Text>
+                    {store.identityVerifiedBadge ? (
+                      <Feather name="check-circle" size={14} color={T.greenBright} />
                     ) : null}
                   </View>
-                </View>
-                <Text style={styles.viewStore}>{t("autoparts_viewStore") || "Voir la boutique"} →</Text>
-              </Pressable>
-            );
-          })
+                  {hasRating ? (
+                    <Text style={styles.storeRating}>
+                      ★ {(store.avgRating || 0).toFixed(1)} ({store.ratingCount})
+                    </Text>
+                  ) : (
+                    <Text style={styles.storeMeta}>
+                      {t("autoparts_noRatingsYet") || "No ratings yet"}
+                    </Text>
+                  )}
+                  {store.distanceKm != null ? (
+                    <Text style={styles.storeMeta}>{store.distanceKm} km</Text>
+                  ) : null}
+                  <Text style={styles.storeMeta} numberOfLines={1}>
+                    {[store.city, store.country].filter(Boolean).join(", ")}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
         )}
+
+        {/* Seller registration — preserved, below approved hierarchy */}
+        <Pressable
+          style={styles.registerCta}
+          onPress={() => router.push("/autoparts/register" as any)}
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={styles.registerTitle}>
+              {t("autoparts_registerCta") || "Register your Auto Parts store"}
+            </Text>
+            <Text style={styles.registerBody}>
+              {t("autoparts_registerHint") || "Sell parts and accessories on Flexa."}
+            </Text>
+          </View>
+          <View style={styles.registerPill}>
+            <Text style={styles.registerPillText}>{t("autoparts_register") || "Register"}</Text>
+          </View>
+        </Pressable>
       </ScrollView>
+
+      <Modal visible={picker != null} transparent animationType="fade" onRequestClose={() => setPicker(null)}>
+        <Pressable style={styles.modalBackdrop} onPress={() => setPicker(null)}>
+          <View style={styles.modalSheet}>
+            <Text style={styles.modalTitle}>
+              {picker === "make"
+                ? t("autoparts_make") || "Make"
+                : picker === "model"
+                  ? t("autoparts_model") || "Model"
+                  : t("autoparts_year") || "Year"}
+            </Text>
+            <ScrollView style={{ maxHeight: 320 }}>
+              {pickerOptions.length === 0 ? (
+                <Text style={styles.fitmentNote}>
+                  {t("autoparts_noOptions") || "No verified options"}
+                </Text>
+              ) : (
+                pickerOptions.map((opt) => (
+                  <Pressable
+                    key={opt}
+                    style={styles.modalOption}
+                    onPress={() => {
+                      if (picker === "make") {
+                        setMake(opt);
+                        setModel("");
+                        setYear("");
+                      } else if (picker === "model") {
+                        setModel(opt);
+                        setYear("");
+                      } else if (picker === "year") {
+                        setYear(opt);
+                      }
+                      setPicker(null);
+                    }}
+                  >
+                    <Text style={styles.modalOptionText}>{opt}</Text>
+                  </Pressable>
+                ))
+              )}
+            </ScrollView>
+          </View>
+        </Pressable>
+      </Modal>
     </AutopartsShell>
   );
 }
 
 const styles = StyleSheet.create({
-  hero: {
-    backgroundColor: T.green,
-    borderRadius: 18,
-    padding: 18,
-    marginBottom: 12,
+  bannerWrap: { marginBottom: 14 },
+  bannerSlide: {
+    height: 168,
+    borderRadius: 16,
     overflow: "hidden",
+    marginRight: 0,
   },
-  heroEyebrow: { color: "rgba(255,255,255,0.75)", fontSize: 11, fontWeight: "800", textTransform: "uppercase" },
-  heroTitle: { color: T.white, fontSize: 24, fontWeight: "900", marginTop: 4 },
-  heroBody: { color: "rgba(255,255,255,0.85)", fontSize: 13, marginTop: 8, lineHeight: 18 },
-  searchRow: {
+  bannerOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(6, 24, 16, 0.55)",
+  },
+  bannerCopy: {
+    flex: 1,
+    justifyContent: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    maxWidth: "72%",
+  },
+  bannerTitle: { color: T.white, fontSize: 20, fontWeight: "900", lineHeight: 26 },
+  bannerHighlight: { color: T.greenBright },
+  bannerBody: { color: "rgba(255,255,255,0.88)", fontSize: 12, marginTop: 6, lineHeight: 16 },
+  bannerCta: {
+    alignSelf: "flex-start",
+    marginTop: 12,
+    backgroundColor: T.orange,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  bannerCtaText: { color: T.white, fontSize: 12, fontWeight: "800" },
+  dots: { flexDirection: "row", justifyContent: "center", gap: 6, marginTop: 10 },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: "#CBD5E1" },
+  dotActive: { backgroundColor: T.greenBright },
+
+  searchRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12 },
+  searchField: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
+    gap: 8,
     backgroundColor: T.white,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: T.border,
-    marginBottom: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
-  searchInput: { flex: 1, paddingVertical: 12, paddingHorizontal: 8, fontSize: 14, color: T.ink },
-  camBtn: {
-    width: 40,
-    height: 40,
-    marginRight: 6,
+  searchInput: { flex: 1, fontSize: 13, color: T.ink, paddingVertical: 0 },
+  searchBtn: {
+    backgroundColor: T.green,
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  searchBtnText: { color: T.white, fontWeight: "800", fontSize: 13 },
+
+  scanRow: { flexDirection: "row", gap: 8, marginBottom: 14 },
+  scanCard: {
+    flex: 1,
+    borderRadius: 14,
+    padding: 10,
+    minHeight: 108,
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 6,
+  },
+  scanTitle: { fontSize: 12, fontWeight: "800", color: T.ink, marginTop: 4, textAlign: "center" },
+  scanSub: { fontSize: 10, color: T.muted, lineHeight: 13, textAlign: "center" },
+
+  vehicleCard: {
+    backgroundColor: T.vehicleCard,
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 16,
+  },
+  vehicleHead: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 12 },
+  vehicleTitleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  vehicleTitle: { fontSize: 15, fontWeight: "800", color: T.ink },
+  vehicleSub: { fontSize: 12, color: T.muted, marginTop: 4 },
+  vehicleImg: { width: 72, height: 48, borderRadius: 10 },
+  fitmentNote: { fontSize: 11, color: T.muted, marginBottom: 10, lineHeight: 15 },
+  selectorRow: { flexDirection: "row", gap: 8, marginBottom: 10 },
+  selector: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: T.white,
     borderRadius: 10,
+    borderWidth: 1,
+    borderColor: T.border,
+    paddingHorizontal: 10,
+    paddingVertical: 11,
+  },
+  selectorDisabled: { opacity: 0.55 },
+  selectorText: { flex: 1, fontSize: 12, fontWeight: "700", color: T.ink },
+  selectorPlaceholder: { color: T.muted, fontWeight: "600" },
+  findPartsBtn: {
+    backgroundColor: T.green,
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  findPartsDisabled: { opacity: 0.45 },
+  findPartsText: { color: T.white, fontWeight: "800", fontSize: 14 },
+
+  sectionHead: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    marginBottom: 10,
+    gap: 8,
+  },
+  sectionTitle: { fontSize: 16, fontWeight: "800", color: T.ink },
+  seeAll: { fontSize: 12, fontWeight: "700", color: T.greenSoft },
+  nearbySub: { fontSize: 11, color: T.muted, marginTop: 2 },
+
+  catGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    rowGap: 10,
+  },
+  catTile: {
+    width: "18.5%",
+    backgroundColor: T.white,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: T.border,
+    overflow: "hidden",
+    paddingBottom: 6,
+  },
+  catImg: { width: "100%", aspectRatio: 1, backgroundColor: T.blushSoft },
+  catLabel: {
+    fontSize: 9,
+    fontWeight: "700",
+    color: T.ink,
+    textAlign: "center",
+    marginTop: 4,
+    paddingHorizontal: 2,
+  },
+
+  storeCard: {
+    width: 168,
+    backgroundColor: T.white,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: T.border,
+    overflow: "hidden",
+    paddingBottom: 10,
+  },
+  storeThumb: {
+    width: "100%",
+    height: 96,
     backgroundColor: T.blushSoft,
     alignItems: "center",
     justifyContent: "center",
   },
+  storeThumbImg: { width: "100%", height: "100%" },
+  storeLetter: { fontSize: 28, fontWeight: "900", color: T.green },
+  storeNameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    marginTop: 8,
+  },
+  storeName: { flex: 1, fontSize: 13, fontWeight: "800", color: T.ink },
+  storeRating: { paddingHorizontal: 10, marginTop: 4, fontSize: 12, fontWeight: "700", color: T.ink },
+  storeMeta: { paddingHorizontal: 10, marginTop: 2, fontSize: 11, color: T.muted },
+
+  manualLoc: { flexDirection: "row", gap: 8, marginBottom: 8 },
+  manualInput: {
+    flex: 1,
+    backgroundColor: T.white,
+    borderWidth: 1,
+    borderColor: T.border,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 13,
+    color: T.ink,
+  },
+  manualBtn: {
+    backgroundColor: T.greenSoft,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    justifyContent: "center",
+  },
+  manualBtnText: { color: T.white, fontWeight: "800", fontSize: 12 },
+
   registerCta: {
     flexDirection: "row",
     alignItems: "center",
@@ -214,51 +857,43 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: T.border,
     padding: 14,
-    marginBottom: 16,
+    marginTop: 18,
   },
   registerTitle: { fontSize: 14, fontWeight: "800", color: T.ink },
   registerBody: { fontSize: 12, color: T.muted, marginTop: 2 },
-  registerPill: { backgroundColor: T.orange, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
+  registerPill: { backgroundColor: T.orange, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
   registerPillText: { color: T.white, fontSize: 11, fontWeight: "800" },
-  sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginTop: 4 },
-  sectionTitle: { fontSize: 16, fontWeight: "800", color: T.ink },
-  seeAll: { fontSize: 12, fontWeight: "700", color: T.orange },
-  catTile: { width: 72, alignItems: "center" },
-  catCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
-    backgroundColor: T.blushSoft,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  catLabel: { marginTop: 6, fontSize: 11, fontWeight: "700", color: T.ink },
-  card: {
-    backgroundColor: T.white,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: T.border,
-    padding: 12,
-    marginTop: 10,
-  },
-  cardRow: { flexDirection: "row", gap: 10, alignItems: "center" },
-  thumb: {
-    width: 52,
-    height: 52,
-    borderRadius: 12,
-    backgroundColor: T.blushSoft,
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-  thumbImg: { width: "100%", height: "100%" },
-  thumbLetter: { fontSize: 18, fontWeight: "900", color: T.green },
-  cardTitle: { fontSize: 14, fontWeight: "800", color: T.ink },
-  cardMeta: { fontSize: 11, color: T.muted, marginTop: 2 },
-  rating: { fontSize: 12, fontWeight: "700", color: T.ink, marginTop: 4 },
-  viewStore: { marginTop: 10, fontSize: 12, fontWeight: "800", color: T.greenSoft },
+
   empty: { padding: 20, alignItems: "center" },
   emptyTitle: { fontSize: 15, fontWeight: "800", color: T.ink, textAlign: "center" },
   emptyBody: { fontSize: 13, color: T.muted, textAlign: "center", marginTop: 6 },
-  err: { color: "#B91C1C", fontSize: 13, marginTop: 12 },
+  err: { color: "#B91C1C", fontSize: 13, textAlign: "center" },
+  retryBtn: {
+    marginTop: 10,
+    backgroundColor: T.green,
+    borderRadius: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  retryText: { color: T.white, fontWeight: "800", fontSize: 12 },
+
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(15,23,42,0.45)",
+    justifyContent: "flex-end",
+  },
+  modalSheet: {
+    backgroundColor: T.white,
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    padding: 16,
+    paddingBottom: 28,
+  },
+  modalTitle: { fontSize: 16, fontWeight: "800", color: T.ink, marginBottom: 10 },
+  modalOption: {
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: T.border,
+  },
+  modalOptionText: { fontSize: 14, color: T.ink, fontWeight: "600" },
 });

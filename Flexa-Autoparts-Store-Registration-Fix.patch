@@ -1,8 +1,8 @@
 From 7306f1c970023aa51088766b7310125e285ef8dc Mon Sep 17 00:00:00 2001
 From: Cursor Agent <cursoragent@cursor.com>
 Date: Wed, 2 Dec 2026 04:35:49 +0000
-Subject: [PATCH] Fix Autoparts store registration media parity across web and
- native
+Subject: [PATCH 1/3] Fix Autoparts store registration media parity across web
+ and native
 
 Add cover (16:9), circular logo, and gallery uploads with Wasabi/native
 photo picker flows; complete form fields, GPS, hours, draft persistence,
@@ -2627,6 +2627,2687 @@ index 00000000..03f44cbf
 +    assert.ok(matches.length >= 4, `${key} should appear in en/ht/fr/es (found ${matches.length})`);
 +  }
 +});
+-- 
+2.43.0
+
+
+From 6a18185491332fa1cdf523a4fe9c93ca6cdd2a64 Mon Sep 17 00:00:00 2001
+From: Cursor Agent <cursoragent@cursor.com>
+Date: Wed, 2 Dec 2026 04:35:54 +0000
+Subject: [PATCH 2/3] Add Flexa-Autoparts-Store-Registration-Fix.patch
+
+Co-authored-by: sammyjeanlouis8-max <sammyjeanlouis8-max@users.noreply.github.com>
+---
+ Flexa-Autoparts-Store-Registration-Fix.patch | 2632 ++++++++++++++++++
+ 1 file changed, 2632 insertions(+)
+ create mode 100644 Flexa-Autoparts-Store-Registration-Fix.patch
+
+diff --git a/Flexa-Autoparts-Store-Registration-Fix.patch b/Flexa-Autoparts-Store-Registration-Fix.patch
+new file mode 100644
+index 00000000..e5f5aa06
+--- /dev/null
++++ b/Flexa-Autoparts-Store-Registration-Fix.patch
+@@ -0,0 +1,2632 @@
++From 7306f1c970023aa51088766b7310125e285ef8dc Mon Sep 17 00:00:00 2001
++From: Cursor Agent <cursoragent@cursor.com>
++Date: Wed, 2 Dec 2026 04:35:49 +0000
++Subject: [PATCH] Fix Autoparts store registration media parity across web and
++ native
++
++Add cover (16:9), circular logo, and gallery uploads with Wasabi/native
++photo picker flows; complete form fields, GPS, hours, draft persistence,
++profile edit, and public cover/logo/gallery display with EN/FR/HT/ES copy.
++
++Co-authored-by: sammyjeanlouis8-max <sammyjeanlouis8-max@users.noreply.github.com>
++---
++ artifacts/api-server/src/lib/autoparts.ts     |  46 ++
++ artifacts/api-server/src/routes/autoparts.ts  |  65 +-
++ .../src/tests/autoparts.smoke.test.ts         |  10 +
++ .../src/tests/autoparts.storeMedia.test.ts    |  52 ++
++ artifacts/marketplace/src/App.tsx             |   2 +
++ .../marketplace/src/i18n/autopartsLocales.ts  | 159 ++++-
++ artifacts/marketplace/src/lib/autopartsApi.ts |  25 +
++ .../src/pages/autoparts/EditStore.tsx         |   5 +
++ .../src/pages/autoparts/MerchantDashboard.tsx |   9 +-
++ .../pages/autoparts/Register.media.test.ts    |  62 ++
++ .../src/pages/autoparts/Register.tsx          | 594 ++++++++++++++++--
++ .../src/pages/autoparts/StoreDetail.tsx       |  82 ++-
++ .../src/pages/autoparts/Stores.tsx            |   4 +-
++ artifacts/mobile/app/autoparts/[id].tsx       |  72 ++-
++ artifacts/mobile/app/autoparts/center.tsx     |   3 +
++ artifacts/mobile/app/autoparts/register.tsx   | 514 ++++++++++++++-
++ artifacts/mobile/app/autoparts/stores.tsx     |  44 +-
++ .../components/media/NativePhotoField.tsx     |  59 +-
++ artifacts/mobile/context/LanguageContext.tsx  | 130 +++-
++ artifacts/mobile/lib/autopartsApi.ts          |  27 +
++ .../tests/nativePhotoPickerAutoparts.test.js  |  63 ++
++ 21 files changed, 1902 insertions(+), 125 deletions(-)
++ create mode 100644 artifacts/api-server/src/tests/autoparts.storeMedia.test.ts
++ create mode 100644 artifacts/marketplace/src/pages/autoparts/EditStore.tsx
++ create mode 100644 artifacts/marketplace/src/pages/autoparts/Register.media.test.ts
++ create mode 100644 artifacts/mobile/tests/nativePhotoPickerAutoparts.test.js
++
++diff --git a/artifacts/api-server/src/lib/autoparts.ts b/artifacts/api-server/src/lib/autoparts.ts
++index 5de142ab..4489273a 100644
++--- a/artifacts/api-server/src/lib/autoparts.ts
+++++ b/artifacts/api-server/src/lib/autoparts.ts
++@@ -4,6 +4,7 @@ import {
++   AUTOPARTS_IDENTIFIER_TYPES,
++ } from "./autopartsAccess";
++ import { AUTOPARTS_CATEGORIES } from "./autopartsCategoriesCatalog";
+++import { isDisplayableListingImageUrl } from "./listingImageUrls";
++ export {
++   allowedAutopartsCurrencies,
++   canPublishListing,
++@@ -11,6 +12,51 @@ export {
++   isValidCondition,
++ } from "./autopartsPublishGate";
++ 
+++/** Public store media must be a real displayable image URL/path (Wasabi/CDN), never placeholders. */
+++export function sanitizeAutopartsMediaUrl(url: unknown): string | null {
+++  if (typeof url !== "string") return null;
+++  const trimmed = url.trim().slice(0, 500);
+++  if (!trimmed) return null;
+++  if (/^(data|javascript|file):/i.test(trimmed)) return null;
+++  if (!isDisplayableListingImageUrl(trimmed)) return null;
+++  // Prefer Flexa storage / https CDN — reject random opaque strings.
+++  const ok =
+++    /^https?:\/\//i.test(trimmed) ||
+++    /^\/api\/storage\//i.test(trimmed) ||
+++    /^\/objects\//i.test(trimmed);
+++  return ok ? trimmed : null;
+++}
+++
+++export function sanitizeAutopartsMediaList(urls: unknown, max = 20): string[] {
+++  if (!Array.isArray(urls)) return [];
+++  const out: string[] = [];
+++  const seen = new Set<string>();
+++  for (const raw of urls) {
+++    const clean = sanitizeAutopartsMediaUrl(raw);
+++    if (!clean || seen.has(clean)) continue;
+++    seen.add(clean);
+++    out.push(clean);
+++    if (out.length >= max) break;
+++  }
+++  return out;
+++}
+++
+++/** Optional private document keys (business license, etc.) — never exposed publicly. */
+++export function sanitizeAutopartsPrivateKeys(keys: unknown, max = 20): string[] {
+++  if (!Array.isArray(keys)) return [];
+++  const out: string[] = [];
+++  const seen = new Set<string>();
+++  for (const raw of keys) {
+++    const key = String(raw || "").trim().slice(0, 500);
+++    if (!key || key.includes("..") || /^(javascript|data):/i.test(key)) continue;
+++    if (seen.has(key)) continue;
+++    seen.add(key);
+++    out.push(key);
+++    if (out.length >= max) break;
+++  }
+++  return out;
+++}
+++
++ export function slugify(input: string): string {
++   return String(input || "")
++     .normalize("NFKD")
++diff --git a/artifacts/api-server/src/routes/autoparts.ts b/artifacts/api-server/src/routes/autoparts.ts
++index a0843613..2136fca4 100644
++--- a/artifacts/api-server/src/routes/autoparts.ts
+++++ b/artifacts/api-server/src/routes/autoparts.ts
++@@ -42,6 +42,9 @@ import {
++   isValidCondition,
++   isValidIdentifierType,
++   normalizeIdentifier,
+++  sanitizeAutopartsMediaList,
+++  sanitizeAutopartsMediaUrl,
+++  sanitizeAutopartsPrivateKeys,
++   slugify,
++   stripPrivateStoreFields,
++   toMinorUnits,
++@@ -261,9 +264,22 @@ router.post("/autoparts/stores/me", requireAutopartsAuthAccess, requireNotRestri
++     slug = `${baseSlug}-${Math.floor(Math.random() * 9000 + 1000)}`;
++   }
++ 
++-  const docsPrivateKeys = Array.isArray(body.docsPrivateKeys)
++-    ? body.docsPrivateKeys.map((k: unknown) => String(k).slice(0, 500)).filter(Boolean).slice(0, 20)
++-    : [];
+++  const docsPrivateKeys = sanitizeAutopartsPrivateKeys(body.docsPrivateKeys);
+++  const logoUrl = sanitizeAutopartsMediaUrl(body.logoUrl);
+++  const coverUrl = sanitizeAutopartsMediaUrl(body.coverUrl);
+++  const photos = sanitizeAutopartsMediaList(body.photos, 20);
+++  if (body.logoUrl && !logoUrl) {
+++    res.status(400).json({ error: "Invalid logo image URL" });
+++    return;
+++  }
+++  if (body.coverUrl && !coverUrl) {
+++    res.status(400).json({ error: "Invalid cover image URL" });
+++    return;
+++  }
+++  if (Array.isArray(body.photos) && body.photos.length && photos.length === 0) {
+++    res.status(400).json({ error: "Invalid gallery image URLs" });
+++    return;
+++  }
++ 
++   const [store] = await db
++     .insert(autopartsStoresTable)
++@@ -285,9 +301,9 @@ router.post("/autoparts/stores/me", requireAutopartsAuthAccess, requireNotRestri
++       postalCode: body.postalCode ? String(body.postalCode).slice(0, 30) : null,
++       latitude: body.latitude != null ? Number(body.latitude) : null,
++       longitude: body.longitude != null ? Number(body.longitude) : null,
++-      logoUrl: body.logoUrl ? String(body.logoUrl).slice(0, 500) : null,
++-      coverUrl: body.coverUrl ? String(body.coverUrl).slice(0, 500) : null,
++-      photos: Array.isArray(body.photos) ? body.photos.map(String).slice(0, 20) : [],
+++      logoUrl,
+++      coverUrl,
+++      photos,
++       docsPrivateKeys,
++       hours: typeof body.hours === "object" && body.hours ? body.hours : {},
++       offersDelivery: Boolean(body.offersDelivery),
++@@ -353,15 +369,44 @@ router.patch("/autoparts/stores/me", requireAutopartsAuthAccess, requireNotRestr
++   if (body.postalCode != null) patch.postalCode = String(body.postalCode).slice(0, 30);
++   if (body.latitude != null) patch.latitude = Number(body.latitude);
++   if (body.longitude != null) patch.longitude = Number(body.longitude);
++-  if (body.logoUrl != null) patch.logoUrl = String(body.logoUrl).slice(0, 500);
++-  if (body.coverUrl != null) patch.coverUrl = String(body.coverUrl).slice(0, 500);
++-  if (Array.isArray(body.photos)) patch.photos = body.photos.map(String).slice(0, 20);
+++  if (body.logoUrl !== undefined) {
+++    if (body.logoUrl === null || body.logoUrl === "") {
+++      patch.logoUrl = null;
+++    } else {
+++      const logoUrl = sanitizeAutopartsMediaUrl(body.logoUrl);
+++      if (!logoUrl) {
+++        res.status(400).json({ error: "Invalid logo image URL" });
+++        return;
+++      }
+++      patch.logoUrl = logoUrl;
+++    }
+++  }
+++  if (body.coverUrl !== undefined) {
+++    if (body.coverUrl === null || body.coverUrl === "") {
+++      patch.coverUrl = null;
+++    } else {
+++      const coverUrl = sanitizeAutopartsMediaUrl(body.coverUrl);
+++      if (!coverUrl) {
+++        res.status(400).json({ error: "Invalid cover image URL" });
+++        return;
+++      }
+++      patch.coverUrl = coverUrl;
+++    }
+++  }
+++  if (Array.isArray(body.photos)) {
+++    const photos = sanitizeAutopartsMediaList(body.photos, 20);
+++    if (body.photos.length && photos.length === 0) {
+++      res.status(400).json({ error: "Invalid gallery image URLs" });
+++      return;
+++    }
+++    patch.photos = photos;
+++  }
++   if (typeof body.hours === "object" && body.hours) patch.hours = body.hours;
++   if (body.offersDelivery != null) patch.offersDelivery = Boolean(body.offersDelivery);
++   if (body.offersPickup != null) patch.offersPickup = Boolean(body.offersPickup);
++   if (Array.isArray(body.paymentMethods)) patch.paymentMethods = body.paymentMethods.map(String).slice(0, 20);
++   if (Array.isArray(body.docsPrivateKeys)) {
++-    patch.docsPrivateKeys = body.docsPrivateKeys.map((k: unknown) => String(k).slice(0, 500)).filter(Boolean).slice(0, 20);
+++    patch.docsPrivateKeys = sanitizeAutopartsPrivateKeys(body.docsPrivateKeys);
++   }
++   if (body.termsAccepted === true && !store.termsAcceptedAt) {
++     patch.termsAcceptedAt = new Date();
++diff --git a/artifacts/api-server/src/tests/autoparts.smoke.test.ts b/artifacts/api-server/src/tests/autoparts.smoke.test.ts
++index 000837cd..997a19a6 100644
++--- a/artifacts/api-server/src/tests/autoparts.smoke.test.ts
+++++ b/artifacts/api-server/src/tests/autoparts.smoke.test.ts
++@@ -143,6 +143,16 @@ describe("autoparts smoke", () => {
++     expect(routes).toContain("status = 'approved'");
++   });
++ 
+++  it("validates store media URLs on create/update", () => {
+++    expect(helpers).toContain("sanitizeAutopartsMediaUrl");
+++    expect(helpers).toContain("sanitizeAutopartsMediaList");
+++    expect(helpers).toContain("sanitizeAutopartsPrivateKeys");
+++    expect(routes).toContain("sanitizeAutopartsMediaUrl");
+++    expect(routes).toContain("logoUrl");
+++    expect(routes).toContain("coverUrl");
+++    expect(routes).toContain("photos");
+++  });
+++
++   it("gates publish on approved store via canPublishListing", () => {
++     expect(helpers).toContain("canPublishListing");
++     expect(helpers).toContain("Store must be approved before publishing listings");
++diff --git a/artifacts/api-server/src/tests/autoparts.storeMedia.test.ts b/artifacts/api-server/src/tests/autoparts.storeMedia.test.ts
++new file mode 100644
++index 00000000..13a611c0
++--- /dev/null
+++++ b/artifacts/api-server/src/tests/autoparts.storeMedia.test.ts
++@@ -0,0 +1,52 @@
+++import { describe, expect, it } from "vitest";
+++import { readFileSync } from "node:fs";
+++import { resolve } from "node:path";
+++import {
+++  sanitizeAutopartsMediaList,
+++  sanitizeAutopartsMediaUrl,
+++  sanitizeAutopartsPrivateKeys,
+++} from "../lib/autoparts";
+++
+++describe("autoparts store media sanitization", () => {
+++  it("accepts Wasabi/CDN image URLs and rejects unsafe values", () => {
+++    expect(sanitizeAutopartsMediaUrl("/api/storage/objects/uploads/logo.jpg")).toBe(
+++      "/api/storage/objects/uploads/logo.jpg",
+++    );
+++    expect(sanitizeAutopartsMediaUrl("https://cdn.example.com/cover.jpg")).toBe(
+++      "https://cdn.example.com/cover.jpg",
+++    );
+++    expect(sanitizeAutopartsMediaUrl("javascript:alert(1)")).toBeNull();
+++    expect(sanitizeAutopartsMediaUrl("data:image/png;base64,abc")).toBeNull();
+++    expect(sanitizeAutopartsMediaUrl("https://placehold.co/600x400")).toBeNull();
+++    expect(sanitizeAutopartsMediaUrl("not-a-url")).toBeNull();
+++  });
+++
+++  it("dedupes and caps gallery lists", () => {
+++    const urls = sanitizeAutopartsMediaList(
+++      [
+++        "/api/storage/objects/a.jpg",
+++        "/api/storage/objects/a.jpg",
+++        "javascript:bad",
+++        "/api/storage/objects/b.jpg",
+++      ],
+++      2,
+++    );
+++    expect(urls).toEqual(["/api/storage/objects/a.jpg", "/api/storage/objects/b.jpg"]);
+++  });
+++
+++  it("sanitizes optional private license keys", () => {
+++    expect(sanitizeAutopartsPrivateKeys(["uploads/docs/license.pdf", "../etc/passwd", ""])).toEqual([
+++      "uploads/docs/license.pdf",
+++    ]);
+++  });
+++
+++  it("wires sanitizers into registration create/patch routes", () => {
+++    const routes = readFileSync(resolve(__dirname, "../routes/autoparts.ts"), "utf8");
+++    expect(routes).toContain("sanitizeAutopartsMediaUrl");
+++    expect(routes).toContain("sanitizeAutopartsMediaList");
+++    expect(routes).toContain("sanitizeAutopartsPrivateKeys");
+++    expect(routes).toContain("Invalid logo image URL");
+++    expect(routes).toContain("Invalid cover image URL");
+++    expect(routes).toContain("Invalid gallery image URLs");
+++  });
+++});
++diff --git a/artifacts/marketplace/src/App.tsx b/artifacts/marketplace/src/App.tsx
++index 97666079..fb1c4b91 100644
++--- a/artifacts/marketplace/src/App.tsx
+++++ b/artifacts/marketplace/src/App.tsx
++@@ -305,6 +305,7 @@ const AutopartsStoresPage            = lazy(() => import("@/pages/autoparts/Stor
++ const AutopartsStoreDetailPage       = lazy(() => import("@/pages/autoparts/StoreDetail"));
++ const AutopartsRegisterPage          = lazy(() => import("@/pages/autoparts/Register"));
++ const AutopartsRegisterStatusPage    = lazy(() => import("@/pages/autoparts/RegisterStatus"));
+++const AutopartsEditStorePage         = lazy(() => import("@/pages/autoparts/EditStore"));
++ const AutopartsMerchantDashboardPage = lazy(() => import("@/pages/autoparts/MerchantDashboard"));
++ const AutopartsAddProductPage        = lazy(() => import("@/pages/autoparts/AddProduct"));
++ const AutopartsEditProductPage       = lazy(() => import("@/pages/autoparts/EditProduct"));
++@@ -679,6 +680,7 @@ function LayoutRoutes() {
++           <Route path="/autoparts/merchant/add-product" component={AutopartsAddProductPage} />
++           <Route path="/autoparts/add-product" component={AutopartsAddProductPage} />
++           <Route path="/autoparts/merchant/inventory" component={AutopartsInventoryPage} />
+++          <Route path="/autoparts/merchant/edit" component={AutopartsEditStorePage} />
++           <Route path="/autoparts/merchant" component={AutopartsMerchantDashboardPage} />
++           <Route path="/autoparts/register/status" component={AutopartsRegisterStatusPage} />
++           <Route path="/autoparts/register" component={AutopartsRegisterPage} />
++diff --git a/artifacts/marketplace/src/i18n/autopartsLocales.ts b/artifacts/marketplace/src/i18n/autopartsLocales.ts
++index 2ae0544b..19dcb353 100644
++--- a/artifacts/marketplace/src/i18n/autopartsLocales.ts
+++++ b/artifacts/marketplace/src/i18n/autopartsLocales.ts
++@@ -48,9 +48,46 @@ export const autopartsEn: AutopartsLocale = {
++   email: "Email",
++   city: "City",
++   address: "Address",
+++  department: "Department / region",
++   country: "Country",
++   description: "Description",
++-  submitRegistration: "Submit",
+++  coverPhoto: "Cover photo",
+++  coverHint: "Landscape 16:9 recommended",
+++  storeLogo: "Store logo",
+++  logoHint: "Square 1:1 — shown as a circular badge",
+++  storeGallery: "Store photo gallery",
+++  gps: "GPS coordinates",
+++  latitude: "Latitude",
+++  longitude: "Longitude",
+++  useCurrentLocation: "Use current location",
+++  geoUnavailable: "Location is not available on this device.",
+++  geoDenied: "Could not detect location. Enter coordinates manually.",
+++  businessHours: "Business hours",
+++  closed: "Closed",
+++  open: "Open",
+++  dayMon: "Mon",
+++  dayTue: "Tue",
+++  dayWed: "Wed",
+++  dayThu: "Thu",
+++  dayFri: "Fri",
+++  daySat: "Sat",
+++  daySun: "Sun",
+++  businessLicenseOptional: "Business license (optional)",
+++  businessLicenseHint: "Private document for Flexa review — never shown on your public store.",
+++  uploadLicense: "Upload license",
+++  replaceLicense: "Replace license",
+++  remove: "Remove",
+++  acceptTerms: "I confirm this store information is accurate and accept Flexa terms.",
+++  termsRequired: "Accept the terms to submit.",
+++  requiredBasics: "Store name, country, and city are required.",
+++  phoneRequired: "Phone is required.",
+++  addressRequired: "Street address is required.",
+++  invalidImageType: "Please choose an image file.",
+++  imageTooLarge: "Image must be under 8 MB.",
+++  editStore: "Edit store profile",
+++  editStoreTitle: "Edit store profile",
+++  noCover: "No cover photo",
+++  submitRegistration: "Submit for review",
++   viewStatus: "View status",
++   registrationStatus: "Registration status",
++   registrationStatusSub: "Track your store review.",
++@@ -217,11 +254,49 @@ export const autopartsFr: AutopartsLocale = {
++   productsTitle: "Produits",
++   storeName: "Nom de la boutique",
++   phone: "Téléphone",
+++  email: "Email",
++   city: "Ville",
++   address: "Adresse",
+++  department: "Département / région",
++   country: "Pays",
++   description: "Description",
++-  submitRegistration: "Soumettre",
+++  coverPhoto: "Photo de couverture",
+++  coverHint: "Paysage 16:9 recommandé",
+++  storeLogo: "Logo de la boutique",
+++  logoHint: "Carré 1:1 — affiché en badge circulaire",
+++  storeGallery: "Galerie photos de la boutique",
+++  gps: "Coordonnées GPS",
+++  latitude: "Latitude",
+++  longitude: "Longitude",
+++  useCurrentLocation: "Utiliser ma position",
+++  geoUnavailable: "La localisation n'est pas disponible sur cet appareil.",
+++  geoDenied: "Impossible de détecter la position. Saisissez les coordonnées manuellement.",
+++  businessHours: "Horaires d'ouverture",
+++  closed: "Fermé",
+++  open: "Ouvert",
+++  dayMon: "Lun",
+++  dayTue: "Mar",
+++  dayWed: "Mer",
+++  dayThu: "Jeu",
+++  dayFri: "Ven",
+++  daySat: "Sam",
+++  daySun: "Dim",
+++  businessLicenseOptional: "Licence commerciale (optionnelle)",
+++  businessLicenseHint: "Document privé pour Flexa — jamais affiché sur la boutique publique.",
+++  uploadLicense: "Téléverser la licence",
+++  replaceLicense: "Remplacer la licence",
+++  remove: "Retirer",
+++  acceptTerms: "Je confirme que ces informations sont exactes et j'accepte les conditions Flexa.",
+++  termsRequired: "Acceptez les conditions pour soumettre.",
+++  requiredBasics: "Nom, pays et ville sont requis.",
+++  phoneRequired: "Le téléphone est requis.",
+++  addressRequired: "L'adresse est requise.",
+++  invalidImageType: "Choisissez un fichier image.",
+++  imageTooLarge: "L'image doit faire moins de 8 Mo.",
+++  editStore: "Modifier le profil boutique",
+++  editStoreTitle: "Modifier le profil boutique",
+++  noCover: "Pas de photo de couverture",
+++  submitRegistration: "Soumettre pour validation",
++   viewStatus: "Voir le statut",
++   registrationStatus: "Statut d'inscription",
++   addProduct: "Ajouter un produit",
++@@ -317,6 +392,46 @@ export const autopartsHt: AutopartsLocale = {
++   tabRequest: "Demann",
++   tabOrders: "Lòd mwen",
++   tabFavorites: "Favori",
+++  registerTitle: "Enskri boutik Autoparts ou",
+++  registerSubtitle: "Ajoute kouvèti, logo, galri ak adrès — epi soumèt pou Flexa verifye.",
+++  storeName: "Non boutik",
+++  phone: "Telefòn",
+++  email: "Imèl",
+++  city: "Vil",
+++  address: "Adrès",
+++  department: "Depatman / rejyon",
+++  country: "Peyi",
+++  description: "Deskripsyon",
+++  coverPhoto: "Foto kouvèti",
+++  coverHint: "16:9 rekòmande",
+++  storeLogo: "Logo boutik",
+++  logoHint: "Kare 1:1 — yo montre l kòm yon badj wonn",
+++  storeGallery: "Galri foto boutik",
+++  gps: "Kowòdone GPS",
+++  latitude: "Latitid",
+++  longitude: "Lonjitid",
+++  useCurrentLocation: "Itilize pozisyon aktyèl",
+++  geoUnavailable: "Lokalizasyon pa disponib sou aparèy sa a.",
+++  geoDenied: "Pa t kapab detekte pozisyon. Antre kowòdone yo manyèlman.",
+++  businessHours: "Orè biznis",
+++  closed: "Fèmen",
+++  open: "Louvri",
+++  businessLicenseOptional: "Lisans biznis (opsyonèl)",
+++  businessLicenseHint: "Dokiman prive pou Flexa — yo pa janm montre li piblikman.",
+++  uploadLicense: "Telechaje lisans",
+++  replaceLicense: "Ranplase lisans",
+++  remove: "Retire",
+++  acceptTerms: "Mwen konfime enfòmasyon sa yo kòrèk epi mwen aksepte kondisyon Flexa.",
+++  termsRequired: "Aksepte kondisyon yo pou soumèt.",
+++  requiredBasics: "Non boutik, peyi ak vil obligatwa.",
+++  phoneRequired: "Telefòn obligatwa.",
+++  addressRequired: "Adrès obligatwa.",
+++  editStore: "Modifye pwofil boutik",
+++  editStoreTitle: "Modifye pwofil boutik",
+++  noCover: "Pa gen foto kouvèti",
+++  submitRegistration: "Soumèt pou validasyon",
+++  saveDraft: "Anrejistre bouyon",
+++  draftSavedServer: "Bouyon anrejistre. Ou ka kontinye pita.",
++   addProduct: "Ajoute pwodui",
++   addProductSub: "Foto, eskàn oswa IA — verifye epi pibliye.",
++   productPhotos: "Foto pwodui",
++@@ -350,6 +465,46 @@ export const autopartsEs: AutopartsLocale = {
++   tabRequest: "Solicitud",
++   tabOrders: "Mis pedidos",
++   tabFavorites: "Favoritos",
+++  registerTitle: "Registra tu tienda Autoparts",
+++  registerSubtitle: "Añade portada, logo, galería y ubicación — luego envía a revisión Flexa.",
+++  storeName: "Nombre de la tienda",
+++  phone: "Teléfono",
+++  email: "Correo",
+++  city: "Ciudad",
+++  address: "Dirección",
+++  department: "Departamento / región",
+++  country: "País",
+++  description: "Descripción",
+++  coverPhoto: "Foto de portada",
+++  coverHint: "Paisaje 16:9 recomendado",
+++  storeLogo: "Logo de la tienda",
+++  logoHint: "Cuadrado 1:1 — se muestra como insignia circular",
+++  storeGallery: "Galería de fotos de la tienda",
+++  gps: "Coordenadas GPS",
+++  latitude: "Latitud",
+++  longitude: "Longitud",
+++  useCurrentLocation: "Usar ubicación actual",
+++  geoUnavailable: "La ubicación no está disponible en este dispositivo.",
+++  geoDenied: "No se pudo detectar la ubicación. Ingresa las coordenadas manualmente.",
+++  businessHours: "Horario comercial",
+++  closed: "Cerrado",
+++  open: "Abierto",
+++  businessLicenseOptional: "Licencia comercial (opcional)",
+++  businessLicenseHint: "Documento privado para Flexa — nunca se muestra en la tienda pública.",
+++  uploadLicense: "Subir licencia",
+++  replaceLicense: "Reemplazar licencia",
+++  remove: "Quitar",
+++  acceptTerms: "Confirmo que esta información es exacta y acepto los términos de Flexa.",
+++  termsRequired: "Acepta los términos para enviar.",
+++  requiredBasics: "Nombre, país y ciudad son obligatorios.",
+++  phoneRequired: "El teléfono es obligatorio.",
+++  addressRequired: "La dirección es obligatoria.",
+++  editStore: "Editar perfil de tienda",
+++  editStoreTitle: "Editar perfil de tienda",
+++  noCover: "Sin foto de portada",
+++  submitRegistration: "Enviar a revisión",
+++  saveDraft: "Guardar borrador",
+++  draftSavedServer: "Borrador guardado. Puedes continuar más tarde.",
++   addProduct: "Añadir producto",
++   addProductSub: "Foto, escaneo o IA — revisa y publica.",
++   productPhotos: "Fotos del producto",
++diff --git a/artifacts/marketplace/src/lib/autopartsApi.ts b/artifacts/marketplace/src/lib/autopartsApi.ts
++index 5d4b886a..75b122be 100644
++--- a/artifacts/marketplace/src/lib/autopartsApi.ts
+++++ b/artifacts/marketplace/src/lib/autopartsApi.ts
++@@ -30,6 +30,7 @@ export type AutopartsStore = {
++   description: string;
++   logoUrl: string | null;
++   coverUrl: string | null;
+++  photos?: string[];
++   phone: string | null;
++   email?: string | null;
++   whatsapp: string | null;
++@@ -39,6 +40,7 @@ export type AutopartsStore = {
++   streetAddress: string | null;
++   latitude: number | null;
++   longitude: number | null;
+++  hours?: Record<string, unknown>;
++   currency: string;
++   status: string;
++   identityStatus: string;
++@@ -143,6 +145,7 @@ async function parseJson<T>(res: Response, fallbackMsg: string): Promise<T> {
++ }
++ 
++ function normalizeStore(raw: any): AutopartsStore {
+++  const photos = Array.isArray(raw.photos) ? raw.photos.filter((p: unknown) => typeof p === "string") : [];
++   return {
++     ...raw,
++     identityVerifiedBadge: raw.identityVerifiedBadge ?? raw.verified ?? false,
++@@ -151,12 +154,15 @@ function normalizeStore(raw: any): AutopartsStore {
++     description: raw.description ?? "",
++     logoUrl: raw.logoUrl ?? null,
++     coverUrl: raw.coverUrl ?? null,
+++    photos,
++     phone: raw.phone ?? null,
+++    email: raw.email ?? null,
++     whatsapp: raw.whatsapp ?? null,
++     region: raw.region ?? null,
++     streetAddress: raw.streetAddress ?? null,
++     latitude: raw.latitude ?? null,
++     longitude: raw.longitude ?? null,
+++    hours: raw.hours && typeof raw.hours === "object" ? raw.hours : {},
++     currency: raw.currency ?? "USD",
++     identityStatus: raw.identityStatus ?? raw.status ?? "",
++     slug: raw.slug ?? null,
++@@ -272,6 +278,25 @@ export async function registerAutopartsStore(body: Record<string, unknown>): Pro
++   return normalizeStore(data.store ?? data);
++ }
++ 
+++export async function updateMyAutopartsStore(body: Record<string, unknown>): Promise<AutopartsStore> {
+++  const res = await fetch("/api/autoparts/stores/me", {
+++    method: "PATCH",
+++    headers: authHeaders(),
+++    body: JSON.stringify(body),
+++  });
+++  const data = await parseJson<{ store?: any }>(res, "Failed to update store");
+++  return normalizeStore(data.store ?? data);
+++}
+++
+++export async function submitMyAutopartsStore(storeId: number): Promise<AutopartsStore> {
+++  const res = await fetch(`/api/autoparts/stores/${storeId}/submit`, {
+++    method: "POST",
+++    headers: authHeaders(),
+++  });
+++  const data = await parseJson<{ store?: any }>(res, "Failed to submit store");
+++  return normalizeStore(data.store ?? data);
+++}
+++
++ export async function fetchMyAutopartsStores(): Promise<AutopartsStore[]> {
++   const res = await fetch("/api/autoparts/stores/me", { headers: authHeaders() });
++   const data = await parseJson<{ store?: any | null; stores?: any[] }>(
++diff --git a/artifacts/marketplace/src/pages/autoparts/EditStore.tsx b/artifacts/marketplace/src/pages/autoparts/EditStore.tsx
++new file mode 100644
++index 00000000..0e9c5a3e
++--- /dev/null
+++++ b/artifacts/marketplace/src/pages/autoparts/EditStore.tsx
++@@ -0,0 +1,5 @@
+++/**
+++ * Post-registration store profile editor — reuses the registration form fields
+++ * against PATCH /api/autoparts/stores/me (cover, logo, gallery, location, hours).
+++ */
+++export { default } from "./Register";
++diff --git a/artifacts/marketplace/src/pages/autoparts/MerchantDashboard.tsx b/artifacts/marketplace/src/pages/autoparts/MerchantDashboard.tsx
++index 23f09297..1856f1cf 100644
++--- a/artifacts/marketplace/src/pages/autoparts/MerchantDashboard.tsx
+++++ b/artifacts/marketplace/src/pages/autoparts/MerchantDashboard.tsx
++@@ -75,7 +75,14 @@ export default function AutopartsMerchantDashboardPage() {
++                 {active.status} · {active.city}, {active.country}
++               </p>
++             </div>
++-            <div className="grid gap-2 sm:grid-cols-3">
+++            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+++              <Link
+++                href="/autoparts/merchant/edit"
+++                className="flex items-center gap-2 rounded-xl border border-[hsl(152,20%,88%)] bg-white px-3 py-3 text-sm font-bold"
+++              >
+++                <Settings className="h-4 w-4 text-[hsl(152,45%,35%)]" />
+++                {t("autoparts.editStore", { defaultValue: "Edit store profile" })}
+++              </Link>
++               <Link
++                 href={`/autoparts/merchant/add-product?storeId=${active.id}`}
++                 className="flex items-center gap-2 rounded-xl border border-[hsl(152,20%,88%)] bg-white px-3 py-3 text-sm font-bold"
++diff --git a/artifacts/marketplace/src/pages/autoparts/Register.media.test.ts b/artifacts/marketplace/src/pages/autoparts/Register.media.test.ts
++new file mode 100644
++index 00000000..b79a7ce2
++--- /dev/null
+++++ b/artifacts/marketplace/src/pages/autoparts/Register.media.test.ts
++@@ -0,0 +1,62 @@
+++import assert from "node:assert/strict";
+++import { readFileSync } from "node:fs";
+++import { resolve, dirname } from "node:path";
+++import { fileURLToPath } from "node:url";
+++import { describe, it } from "node:test";
+++
+++const __dirname = dirname(fileURLToPath(import.meta.url));
+++const register = readFileSync(resolve(__dirname, "Register.tsx"), "utf8");
+++const detail = readFileSync(resolve(__dirname, "StoreDetail.tsx"), "utf8");
+++const stores = readFileSync(resolve(__dirname, "Stores.tsx"), "utf8");
+++const locales = readFileSync(resolve(__dirname, "../../i18n/autopartsLocales.ts"), "utf8");
+++const api = readFileSync(resolve(__dirname, "../../lib/autopartsApi.ts"), "utf8");
+++const app = readFileSync(resolve(__dirname, "../../App.tsx"), "utf8");
+++
+++describe("autoparts website store registration media parity", () => {
+++  it("wires cover, logo, gallery, GPS, hours, license, and draft persistence", () => {
+++    assert.match(register, /WasabiPhotoField/);
+++    assert.match(register, /autoparts-cover-upload/);
+++    assert.match(register, /autoparts-logo-upload/);
+++    assert.match(register, /aspect="wide"/);
+++    assert.match(register, /aspect="circle"/);
+++    assert.match(register, /flexa_autoparts_store_registration_draft_v1/);
+++    assert.match(register, /useCurrentLocation/);
+++    assert.match(register, /docsPrivateKeys/);
+++    assert.match(register, /businessHours/);
+++    assert.match(register, /updateMyAutopartsStore/);
+++    assert.match(register, /submitMyAutopartsStore/);
+++    assert.match(register, /streetAddress/);
+++    assert.match(register, /email/);
+++  });
+++
+++  it("shows cover, logo, and gallery on public store detail and logos on cards", () => {
+++    assert.match(detail, /coverUrl/);
+++    assert.match(detail, /logoUrl/);
+++    assert.match(detail, /photos/);
+++    assert.match(detail, /autoparts-store-cover/);
+++    assert.match(detail, /autoparts-store-gallery/);
+++    assert.match(stores, /logoUrl/);
+++    assert.match(stores, /rounded-full/);
+++  });
+++
+++  it("exposes edit-store route and client update helpers", () => {
+++    assert.match(app, /\/autoparts\/merchant\/edit/);
+++    assert.match(api, /updateMyAutopartsStore/);
+++    assert.match(api, /submitMyAutopartsStore/);
+++    assert.match(api, /photos/);
+++  });
+++
+++  it("includes EN/FR/HT/ES registration media copy", () => {
+++    for (const key of [
+++      "coverPhoto:",
+++      "storeLogo:",
+++      "storeGallery:",
+++      "useCurrentLocation:",
+++      "businessLicenseOptional:",
+++      "editStore:",
+++    ]) {
+++      const matches = locales.match(new RegExp(key.replace(":", "\\s*:"), "g")) || [];
+++      assert.ok(matches.length >= 4, `${key} expected >=4 locales, found ${matches.length}`);
+++    }
+++  });
+++});
++diff --git a/artifacts/marketplace/src/pages/autoparts/Register.tsx b/artifacts/marketplace/src/pages/autoparts/Register.tsx
++index 16912f05..eb379442 100644
++--- a/artifacts/marketplace/src/pages/autoparts/Register.tsx
+++++ b/artifacts/marketplace/src/pages/autoparts/Register.tsx
++@@ -1,33 +1,292 @@
++-import { useState, type FormEvent } from "react";
+++import { useEffect, useState, type FormEvent } from "react";
++ import { Link, useLocation } from "wouter";
++ import { useTranslation } from "react-i18next";
++ import { AutopartsPageGate } from "@/components/autoparts/AutopartsPageGate";
++ import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
++-import { registerAutopartsStore } from "@/lib/autopartsApi";
+++import { WasabiPhotoField } from "@/components/media/WasabiPhotoField";
+++import {
+++  fetchMyAutopartsStores,
+++  registerAutopartsStore,
+++  submitMyAutopartsStore,
+++  updateMyAutopartsStore,
+++} from "@/lib/autopartsApi";
++ import { SUPPORTED_COUNTRIES } from "@/lib/countries";
+++import { useUpload } from "@workspace/object-storage-web";
++ 
++-export default function AutopartsRegisterPage() {
++-  const { t } = useTranslation();
++-  const [, setLocation] = useLocation();
++-  const [busy, setBusy] = useState(false);
++-  const [error, setError] = useState<string | null>(null);
++-  const [form, setForm] = useState({
+++const DRAFT_KEY = "flexa_autoparts_store_registration_draft_v1";
+++
+++const WEEKDAYS = [
+++  { id: "mon", labelKey: "dayMon", fallback: "Mon" },
+++  { id: "tue", labelKey: "dayTue", fallback: "Tue" },
+++  { id: "wed", labelKey: "dayWed", fallback: "Wed" },
+++  { id: "thu", labelKey: "dayThu", fallback: "Thu" },
+++  { id: "fri", labelKey: "dayFri", fallback: "Fri" },
+++  { id: "sat", labelKey: "daySat", fallback: "Sat" },
+++  { id: "sun", labelKey: "daySun", fallback: "Sun" },
+++] as const;
+++
+++type DayHours = { open: string; close: string; closed: boolean };
+++
+++type FormState = {
+++  storeId: number | null;
+++  name: string;
+++  description: string;
+++  phone: string;
+++  email: string;
+++  country: string;
+++  region: string;
+++  city: string;
+++  streetAddress: string;
+++  latitude: string;
+++  longitude: string;
+++  logoUrl: string;
+++  coverUrl: string;
+++  photos: string[];
+++  hours: Record<string, DayHours>;
+++  docsPrivateKeys: string[];
+++  termsAccepted: boolean;
+++};
+++
+++function defaultHours(): Record<string, DayHours> {
+++  const hours: Record<string, DayHours> = {};
+++  for (const d of WEEKDAYS) {
+++    hours[d.id] = {
+++      open: "08:00",
+++      close: "18:00",
+++      closed: d.id === "sun",
+++    };
+++  }
+++  return hours;
+++}
+++
+++function emptyForm(country = "Haiti"): FormState {
+++  return {
+++    storeId: null,
++     name: "",
++     description: "",
++     phone: "",
++     email: "",
++-    country: "Haiti",
+++    country,
+++    region: "",
++     city: "",
++     streetAddress: "",
+++    latitude: "",
+++    longitude: "",
+++    logoUrl: "",
+++    coverUrl: "",
+++    photos: [],
+++    hours: defaultHours(),
+++    docsPrivateKeys: [],
+++    termsAccepted: false,
+++  };
+++}
+++
+++function storageUrl(objectPath: string, fallbackUrl?: string): string {
+++  if (fallbackUrl) return fallbackUrl;
+++  const raw = (objectPath || "").trim();
+++  if (!raw) return "";
+++  if (raw.startsWith("http://") || raw.startsWith("https://") || raw.startsWith("/")) return raw;
+++  return `/api/storage/objects/${raw}`;
+++}
+++
+++export default function AutopartsRegisterPage() {
+++  const { t } = useTranslation();
+++  const [, setLocation] = useLocation();
+++  const { uploadFile } = useUpload({ basePath: "/api/storage", throwOnError: true });
+++  const [busy, setBusy] = useState(false);
+++  const [uploading, setUploading] = useState<"logo" | "cover" | "license" | null>(null);
+++  const [error, setError] = useState<string | null>(null);
+++  const [draftNote, setDraftNote] = useState<string | null>(null);
+++  const [form, setForm] = useState<FormState>(() => {
+++    try {
+++      const raw = localStorage.getItem(DRAFT_KEY);
+++      if (raw) {
+++        const parsed = JSON.parse(raw);
+++        return {
+++          ...emptyForm(),
+++          ...parsed,
+++          hours: { ...defaultHours(), ...(parsed.hours || {}) },
+++          photos: Array.isArray(parsed.photos) ? parsed.photos : [],
+++          docsPrivateKeys: Array.isArray(parsed.docsPrivateKeys) ? parsed.docsPrivateKeys : [],
+++        };
+++      }
+++    } catch {
+++      /* ignore */
+++    }
+++    return emptyForm();
++   });
++ 
++-  async function submit(e: FormEvent) {
++-    e.preventDefault();
+++  useEffect(() => {
+++    let cancelled = false;
+++    fetchMyAutopartsStores()
+++      .then((rows) => {
+++        if (cancelled || !rows[0]) return;
+++        const s = rows[0];
+++        setForm((f) => ({
+++          ...f,
+++          storeId: s.id,
+++          name: s.name || f.name,
+++          description: s.description || f.description,
+++          phone: s.phone || f.phone,
+++          email: s.email || f.email,
+++          country: s.country || f.country,
+++          region: s.region || f.region,
+++          city: s.city || f.city,
+++          streetAddress: s.streetAddress || f.streetAddress,
+++          latitude: s.latitude != null ? String(s.latitude) : f.latitude,
+++          longitude: s.longitude != null ? String(s.longitude) : f.longitude,
+++          logoUrl: s.logoUrl || f.logoUrl,
+++          coverUrl: s.coverUrl || f.coverUrl,
+++          photos: Array.isArray(s.photos) && s.photos.length ? s.photos : f.photos,
+++          hours: s.hours && typeof s.hours === "object" ? { ...defaultHours(), ...(s.hours as Record<string, DayHours>) } : f.hours,
+++        }));
+++      })
+++      .catch(() => undefined);
+++    return () => {
+++      cancelled = true;
+++    };
+++  }, []);
+++
+++  useEffect(() => {
+++    const id = window.setTimeout(() => {
+++      try {
+++        localStorage.setItem(DRAFT_KEY, JSON.stringify(form));
+++      } catch {
+++        /* ignore */
+++      }
+++    }, 350);
+++    return () => window.clearTimeout(id);
+++  }, [form]);
+++
+++  async function uploadSingle(
+++    kind: "logo" | "cover" | "license",
+++    file: File | null,
+++  ): Promise<string | null> {
+++    if (!file) return null;
+++    if (!file.type.startsWith("image/") && kind !== "license") {
+++      setError(t("autoparts.invalidImageType", { defaultValue: "Please choose an image file." }));
+++      return null;
+++    }
+++    if (file.size > 8 * 1024 * 1024) {
+++      setError(t("autoparts.imageTooLarge", { defaultValue: "Image must be under 8 MB." }));
+++      return null;
+++    }
+++    setUploading(kind);
+++    setError(null);
+++    try {
+++      const result = (await uploadFile(file)) as { objectPath?: string; url?: string } | null;
+++      const url = storageUrl(result?.objectPath || "", result?.url);
+++      if (!url) throw new Error("Upload returned no URL");
+++      return url;
+++    } catch (e) {
+++      setError(e instanceof Error ? e.message : "Upload failed");
+++      return null;
+++    } finally {
+++      setUploading(null);
+++    }
+++  }
+++
+++  function useCurrentLocation() {
+++    if (!navigator.geolocation) {
+++      setError(t("autoparts.geoUnavailable", { defaultValue: "Location is not available on this device." }));
+++      return;
+++    }
+++    navigator.geolocation.getCurrentPosition(
+++      (pos) => {
+++        setForm((f) => ({
+++          ...f,
+++          latitude: pos.coords.latitude.toFixed(6),
+++          longitude: pos.coords.longitude.toFixed(6),
+++        }));
+++        setError(null);
+++      },
+++      () => {
+++        setError(
+++          t("autoparts.geoDenied", {
+++            defaultValue: "Could not detect location. Enter coordinates manually.",
+++          }),
+++        );
+++      },
+++      { enableHighAccuracy: true, timeout: 12000 },
+++    );
+++  }
+++
+++  async function persist(submitAfter = false) {
++     setBusy(true);
++     setError(null);
++     try {
++-      await registerAutopartsStore(form);
++-      setLocation("/autoparts/register/status");
+++      if (form.name.trim().length < 2 || !form.country.trim() || !form.city.trim()) {
+++        throw new Error(
+++          t("autoparts.requiredBasics", {
+++            defaultValue: "Store name, country, and city are required.",
+++          }),
+++        );
+++      }
+++      if (!form.phone.trim()) {
+++        throw new Error(t("autoparts.phoneRequired", { defaultValue: "Phone is required." }));
+++      }
+++      if (!form.streetAddress.trim()) {
+++        throw new Error(t("autoparts.addressRequired", { defaultValue: "Street address is required." }));
+++      }
+++      if (submitAfter && !form.termsAccepted) {
+++        throw new Error(t("autoparts.termsRequired", { defaultValue: "Accept the terms to submit." }));
+++      }
+++
+++      const payload = {
+++        name: form.name.trim(),
+++        description: form.description.trim(),
+++        phone: form.phone.trim(),
+++        email: form.email.trim() || undefined,
+++        country: form.country,
+++        region: form.region.trim() || undefined,
+++        city: form.city.trim(),
+++        streetAddress: form.streetAddress.trim(),
+++        latitude: form.latitude ? Number(form.latitude) : undefined,
+++        longitude: form.longitude ? Number(form.longitude) : undefined,
+++        logoUrl: form.logoUrl || undefined,
+++        coverUrl: form.coverUrl || undefined,
+++        photos: form.photos,
+++        hours: form.hours,
+++        docsPrivateKeys: form.docsPrivateKeys,
+++        termsAccepted: form.termsAccepted,
+++      };
+++
+++      let storeId = form.storeId;
+++      if (storeId) {
+++        await updateMyAutopartsStore(payload);
+++      } else {
+++        try {
+++          const created = await registerAutopartsStore(payload);
+++          storeId = created.id;
+++          setForm((f) => ({ ...f, storeId }));
+++        } catch (createErr: any) {
+++          // Already registered — update instead of failing the draft save.
+++          if (createErr?.status === 409 || /already have/i.test(String(createErr?.message || ""))) {
+++            const updated = await updateMyAutopartsStore(payload);
+++            storeId = updated.id;
+++            setForm((f) => ({ ...f, storeId }));
+++          } else {
+++            throw createErr;
+++          }
+++        }
+++      }
+++
+++      if (submitAfter && storeId) {
+++        await submitMyAutopartsStore(storeId);
+++        try {
+++          localStorage.removeItem(DRAFT_KEY);
+++        } catch {
+++          /* ignore */
+++        }
+++        setLocation("/autoparts/register/status");
+++        return;
+++      }
+++
+++      setDraftNote(
+++        t("autoparts.draftSavedServer", {
+++          defaultValue: "Draft saved. You can continue later or submit for review.",
+++        }),
+++      );
++     } catch (err) {
++       setError(err instanceof Error ? err.message : "Error");
++     } finally {
++@@ -35,37 +294,85 @@ export default function AutopartsRegisterPage() {
++     }
++   }
++ 
+++  async function submit(e: FormEvent) {
+++    e.preventDefault();
+++    await persist(true);
+++  }
+++
++   return (
++     <AutopartsPageGate requireAuth>
++       <AutopartsShell
++-        title={t("autoparts.registerTitle", { defaultValue: "Register your Autoparts store" })}
+++        title={
+++          form.storeId
+++            ? t("autoparts.editStoreTitle", { defaultValue: "Edit store profile" })
+++            : t("autoparts.registerTitle", { defaultValue: "Register your Autoparts store" })
+++        }
++         subtitle={t("autoparts.registerSubtitle", {
++-          defaultValue: "Soumettez votre boutique pour validation Flexa.",
+++          defaultValue: "Add cover, logo, gallery, and location — then submit for Flexa review.",
++         })}
++       >
++-        <form onSubmit={submit} className="space-y-3 rounded-2xl border border-[hsl(152,20%,88%)] bg-white p-4">
+++        <form onSubmit={submit} className="space-y-4 rounded-2xl border border-[hsl(152,20%,88%)] bg-white p-4" data-testid="autoparts-register-form">
+++          <ImageUploadCard
+++            label={t("autoparts.coverPhoto", { defaultValue: "Cover photo" })}
+++            hint={t("autoparts.coverHint", { defaultValue: "Landscape 16:9 recommended" })}
+++            url={form.coverUrl}
+++            uploading={uploading === "cover"}
+++            aspect="wide"
+++            onPick={async (file) => {
+++              const url = await uploadSingle("cover", file);
+++              if (url) setForm((f) => ({ ...f, coverUrl: url }));
+++            }}
+++            onRemove={() => setForm((f) => ({ ...f, coverUrl: "" }))}
+++            testId="autoparts-cover-upload"
+++          />
+++          <ImageUploadCard
+++            label={t("autoparts.storeLogo", { defaultValue: "Store logo" })}
+++            hint={t("autoparts.logoHint", { defaultValue: "Square 1:1 — shown as a circular badge" })}
+++            url={form.logoUrl}
+++            uploading={uploading === "logo"}
+++            aspect="circle"
+++            onPick={async (file) => {
+++              const url = await uploadSingle("logo", file);
+++              if (url) setForm((f) => ({ ...f, logoUrl: url }));
+++            }}
+++            onRemove={() => setForm((f) => ({ ...f, logoUrl: "" }))}
+++            testId="autoparts-logo-upload"
+++          />
+++          <WasabiPhotoField
+++            label={t("autoparts.storeGallery", { defaultValue: "Store photo gallery" })}
+++            value={form.photos}
+++            onChange={(photos) => setForm((f) => ({ ...f, photos }))}
+++            max={12}
+++            primaryClassName="bg-[hsl(152,45%,32%)] text-white"
+++          />
+++
++           {(
++             [
++-              ["name", t("autoparts.storeName", { defaultValue: "Nom de la boutique" })],
++-              ["phone", t("autoparts.phone", { defaultValue: "Téléphone" })],
++-              ["email", t("autoparts.email", { defaultValue: "Email" })],
++-              ["city", t("autoparts.city", { defaultValue: "Ville" })],
++-              ["streetAddress", t("autoparts.address", { defaultValue: "Adresse" })],
+++              ["name", t("autoparts.storeName", { defaultValue: "Store name" }), true],
+++              ["phone", t("autoparts.phone", { defaultValue: "Phone" }), true],
+++              ["email", t("autoparts.email", { defaultValue: "Email" }), false],
+++              ["region", t("autoparts.department", { defaultValue: "Department / region" }), false],
+++              ["city", t("autoparts.city", { defaultValue: "City" }), true],
+++              ["streetAddress", t("autoparts.address", { defaultValue: "Street address" }), true],
++             ] as const
++-          ).map(([key, label]) => (
+++          ).map(([key, label, required]) => (
++             <label key={key} className="block space-y-1">
++-              <span className="text-xs font-semibold text-muted-foreground">{label}</span>
+++              <span className="text-xs font-semibold text-muted-foreground">
+++                {label}
+++                {required ? " *" : ""}
+++              </span>
++               <input
++-                required={key === "name" || key === "city" || key === "phone"}
+++                required={required}
++                 value={form[key]}
++                 onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
++                 className="w-full rounded-xl border border-[hsl(152,20%,88%)] px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[hsl(152,45%,40%)]/40"
++               />
++             </label>
++           ))}
+++
++           <label className="block space-y-1">
++             <span className="text-xs font-semibold text-muted-foreground">
++-              {t("autoparts.country", { defaultValue: "Pays" })}
+++              {t("autoparts.country", { defaultValue: "Country" })} *
++             </span>
++             <select
++               value={form.country}
++@@ -79,6 +386,35 @@ export default function AutopartsRegisterPage() {
++               ))}
++             </select>
++           </label>
+++
+++          <div className="space-y-2 rounded-xl border border-dashed border-[hsl(152,30%,70%)] bg-[hsl(152,25%,97%)] p-3">
+++            <p className="text-xs font-semibold text-muted-foreground">
+++              {t("autoparts.gps", { defaultValue: "GPS coordinates" })}
+++            </p>
+++            <div className="grid gap-2 sm:grid-cols-2">
+++              <input
+++                value={form.latitude}
+++                onChange={(e) => setForm((f) => ({ ...f, latitude: e.target.value }))}
+++                placeholder={t("autoparts.latitude", { defaultValue: "Latitude" })}
+++                className="w-full rounded-xl border border-[hsl(152,20%,88%)] px-3 py-2 text-sm"
+++              />
+++              <input
+++                value={form.longitude}
+++                onChange={(e) => setForm((f) => ({ ...f, longitude: e.target.value }))}
+++                placeholder={t("autoparts.longitude", { defaultValue: "Longitude" })}
+++                className="w-full rounded-xl border border-[hsl(152,20%,88%)] px-3 py-2 text-sm"
+++              />
+++            </div>
+++            <button
+++              type="button"
+++              onClick={useCurrentLocation}
+++              className="rounded-full bg-[hsl(152,45%,32%)] px-3 py-1.5 text-[11px] font-bold text-white"
+++              data-testid="autoparts-use-location"
+++            >
+++              {t("autoparts.useCurrentLocation", { defaultValue: "Use current location" })}
+++            </button>
+++          </div>
+++
++           <label className="block space-y-1">
++             <span className="text-xs font-semibold text-muted-foreground">
++               {t("autoparts.description", { defaultValue: "Description" })}
++@@ -90,21 +426,209 @@ export default function AutopartsRegisterPage() {
++               className="w-full rounded-xl border border-[hsl(152,20%,88%)] px-3 py-2.5 text-sm outline-none"
++             />
++           </label>
+++
+++          <div className="space-y-2">
+++            <p className="text-xs font-semibold text-muted-foreground">
+++              {t("autoparts.businessHours", { defaultValue: "Business hours" })}
+++            </p>
+++            {WEEKDAYS.map((d) => {
+++              const day = form.hours[d.id] || { open: "08:00", close: "18:00", closed: false };
+++              return (
+++                <div key={d.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-[hsl(152,20%,88%)] px-3 py-2">
+++                  <span className="w-12 text-xs font-bold">
+++                    {t(`autoparts.${d.labelKey}`, { defaultValue: d.fallback })}
+++                  </span>
+++                  <label className="flex items-center gap-1 text-[11px]">
+++                    <input
+++                      type="checkbox"
+++                      checked={day.closed}
+++                      onChange={(e) =>
+++                        setForm((f) => ({
+++                          ...f,
+++                          hours: { ...f.hours, [d.id]: { ...day, closed: e.target.checked } },
+++                        }))
+++                      }
+++                    />
+++                    {t("autoparts.closed", { defaultValue: "Closed" })}
+++                  </label>
+++                  {!day.closed && (
+++                    <>
+++                      <input
+++                        type="time"
+++                        value={day.open}
+++                        onChange={(e) =>
+++                          setForm((f) => ({
+++                            ...f,
+++                            hours: { ...f.hours, [d.id]: { ...day, open: e.target.value } },
+++                          }))
+++                        }
+++                        className="rounded-lg border px-2 py-1 text-xs"
+++                      />
+++                      <span className="text-xs text-muted-foreground">–</span>
+++                      <input
+++                        type="time"
+++                        value={day.close}
+++                        onChange={(e) =>
+++                          setForm((f) => ({
+++                            ...f,
+++                            hours: { ...f.hours, [d.id]: { ...day, close: e.target.value } },
+++                          }))
+++                        }
+++                        className="rounded-lg border px-2 py-1 text-xs"
+++                      />
+++                    </>
+++                  )}
+++                </div>
+++              );
+++            })}
+++          </div>
+++
+++          <div className="rounded-xl border border-dashed border-[hsl(152,30%,70%)] p-3">
+++            <p className="text-xs font-semibold">
+++              {t("autoparts.businessLicenseOptional", {
+++                defaultValue: "Business license (optional)",
+++              })}
+++            </p>
+++            <p className="mt-1 text-[11px] text-muted-foreground">
+++              {t("autoparts.businessLicenseHint", {
+++                defaultValue: "Private document for Flexa review — never shown on your public store.",
+++              })}
+++            </p>
+++            <label className="mt-2 inline-flex cursor-pointer rounded-full bg-[hsl(152,45%,32%)] px-3 py-1.5 text-[11px] font-bold text-white">
+++              {uploading === "license"
+++                ? t("common.loading", { defaultValue: "Loading…" })
+++                : form.docsPrivateKeys.length
+++                  ? t("autoparts.replaceLicense", { defaultValue: "Replace license" })
+++                  : t("autoparts.uploadLicense", { defaultValue: "Upload license" })}
+++              <input
+++                type="file"
+++                accept="image/*,.pdf"
+++                className="hidden"
+++                disabled={uploading === "license"}
+++                onChange={async (e) => {
+++                  const url = await uploadSingle("license", e.target.files?.[0] ?? null);
+++                  if (url) setForm((f) => ({ ...f, docsPrivateKeys: [url] }));
+++                  e.target.value = "";
+++                }}
+++              />
+++            </label>
+++            {form.docsPrivateKeys.length > 0 && (
+++              <button
+++                type="button"
+++                className="ml-2 text-[11px] font-semibold text-red-600"
+++                onClick={() => setForm((f) => ({ ...f, docsPrivateKeys: [] }))}
+++              >
+++                {t("autoparts.remove", { defaultValue: "Remove" })}
+++              </button>
+++            )}
+++          </div>
+++
+++          <label className="flex items-start gap-2 text-sm">
+++            <input
+++              type="checkbox"
+++              checked={form.termsAccepted}
+++              onChange={(e) => setForm((f) => ({ ...f, termsAccepted: e.target.checked }))}
+++              className="mt-1"
+++            />
+++            <span>
+++              {t("autoparts.acceptTerms", {
+++                defaultValue: "I confirm this store information is accurate and accept Flexa terms.",
+++              })}
+++            </span>
+++          </label>
+++
+++          {draftNote && <p className="text-sm font-semibold text-emerald-700">{draftNote}</p>}
++           {error && <p className="text-sm font-semibold text-red-600">{error}</p>}
++-          <button
++-            type="submit"
++-            disabled={busy}
++-            className="w-full rounded-xl bg-[hsl(152,45%,32%)] py-3 text-sm font-bold text-white disabled:opacity-60"
++-          >
++-            {busy
++-              ? t("common.loading", { defaultValue: "Loading…" })
++-              : t("autoparts.submitRegistration", { defaultValue: "Soumettre" })}
++-          </button>
+++
+++          <div className="flex flex-col gap-2 sm:flex-row">
+++            <button
+++              type="button"
+++              disabled={busy}
+++              onClick={() => void persist(false)}
+++              className="flex-1 rounded-xl border border-[hsl(152,30%,70%)] py-3 text-sm font-bold disabled:opacity-60"
+++            >
+++              {t("autoparts.saveDraft", { defaultValue: "Save draft" })}
+++            </button>
+++            <button
+++              type="submit"
+++              disabled={busy}
+++              className="flex-1 rounded-xl bg-[hsl(152,45%,32%)] py-3 text-sm font-bold text-white disabled:opacity-60"
+++              data-testid="autoparts-submit-registration"
+++            >
+++              {busy
+++                ? t("common.loading", { defaultValue: "Loading…" })
+++                : t("autoparts.submitRegistration", { defaultValue: "Submit for review" })}
+++            </button>
+++          </div>
++           <Link href="/autoparts/register/status" className="block text-center text-xs font-semibold text-[hsl(152,45%,35%)]">
++-            {t("autoparts.viewStatus", { defaultValue: "Voir le statut" })}
+++            {t("autoparts.viewStatus", { defaultValue: "View status" })}
++           </Link>
++         </form>
++       </AutopartsShell>
++     </AutopartsPageGate>
++   );
++ }
+++
+++function ImageUploadCard({
+++  label,
+++  hint,
+++  url,
+++  uploading,
+++  onPick,
+++  onRemove,
+++  aspect,
+++  testId,
+++}: {
+++  label: string;
+++  hint: string;
+++  url: string;
+++  uploading: boolean;
+++  onPick: (file: File | null) => void;
+++  onRemove: () => void;
+++  aspect: "circle" | "wide";
+++  testId?: string;
+++}) {
+++  return (
+++    <div className="rounded-2xl border border-dashed border-[hsl(152,30%,55%)] bg-[hsl(152,25%,97%)] p-3" data-testid={testId}>
+++      <p className="text-sm font-semibold">{label}</p>
+++      <p className="text-[11px] text-muted-foreground">{hint}</p>
+++      <div
+++        className={`mt-2 overflow-hidden bg-[hsl(152,20%,22%)] ${
+++          aspect === "circle"
+++            ? "aspect-square max-w-[140px] rounded-full"
+++            : "aspect-video w-full rounded-xl"
+++        }`}
+++      >
+++        {url ? (
+++          <img src={url} alt="" className="h-full w-full object-cover" />
+++        ) : (
+++          <div className="flex h-full items-center justify-center text-[11px] text-white/70">
+++            {uploading ? "Uploading…" : "No image"}
+++          </div>
+++        )}
+++      </div>
+++      <div className="mt-2 flex flex-wrap gap-2">
+++        <label className="cursor-pointer rounded-full bg-[hsl(152,55%,28%)] px-3 py-1.5 text-[11px] font-semibold text-white">
+++          {url ? "Replace" : "Upload"}
+++          <input
+++            type="file"
+++            accept="image/*"
+++            capture="environment"
+++            className="hidden"
+++            disabled={uploading}
+++            onChange={(e) => onPick(e.target.files?.[0] ?? null)}
+++          />
+++        </label>
+++        {url ? (
+++          <button
+++            type="button"
+++            onClick={onRemove}
+++            className="rounded-full border px-3 py-1.5 text-[11px] font-semibold"
+++          >
+++            Remove
+++          </button>
+++        ) : null}
+++      </div>
+++    </div>
+++  );
+++}
++diff --git a/artifacts/marketplace/src/pages/autoparts/StoreDetail.tsx b/artifacts/marketplace/src/pages/autoparts/StoreDetail.tsx
++index f42c478d..e9864dbc 100644
++--- a/artifacts/marketplace/src/pages/autoparts/StoreDetail.tsx
+++++ b/artifacts/marketplace/src/pages/autoparts/StoreDetail.tsx
++@@ -49,6 +49,8 @@ export default function AutopartsStoreDetailPage() {
++     };
++   }, [id]);
++ 
+++  const gallery = store?.photos?.filter(Boolean) || [];
+++
++   return (
++     <AutopartsPageGate>
++       <AutopartsShell title={store?.name || t("autoparts.storeDetail", { defaultValue: "Boutique" })}>
++@@ -61,46 +63,68 @@ export default function AutopartsStoreDetailPage() {
++           />
++         ) : (
++           <div className="space-y-5">
++-            <div className="rounded-2xl border border-[hsl(152,20%,88%)] bg-white p-4">
++-              <div className="flex gap-3">
++-                <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[hsl(152,30%,94%)]">
+++            <div className="overflow-hidden rounded-2xl border border-[hsl(152,20%,88%)] bg-white">
+++              <div className="relative aspect-video w-full bg-[hsl(152,20%,22%)]">
+++                {store.coverUrl ? (
+++                  <img src={store.coverUrl} alt="" className="h-full w-full object-cover" data-testid="autoparts-store-cover" />
+++                ) : (
+++                  <div className="flex h-full items-center justify-center text-sm text-white/60">
+++                    {t("autoparts.noCover", { defaultValue: "No cover photo" })}
+++                  </div>
+++                )}
+++                <div className="absolute -bottom-8 left-4 h-16 w-16 overflow-hidden rounded-full border-4 border-white bg-[hsl(152,30%,94%)] shadow">
++                   {store.logoUrl ? (
++-                    <img src={store.logoUrl} alt="" className="h-full w-full object-cover" />
+++                    <img src={store.logoUrl} alt="" className="h-full w-full object-cover" data-testid="autoparts-store-logo" />
++                   ) : (
++-                    <span className="text-xl font-black text-[hsl(152,45%,30%)]">
+++                    <span className="flex h-full w-full items-center justify-center text-xl font-black text-[hsl(152,45%,30%)]">
++                       {store.name.slice(0, 1).toUpperCase()}
++                     </span>
++                   )}
++                 </div>
++-                <div className="min-w-0">
++-                  <div className="flex items-center gap-1.5">
++-                    <h2 className="text-lg font-black">{store.name}</h2>
++-                    {store.identityVerifiedBadge && (
++-                      <BadgeCheck className="h-5 w-5 text-[hsl(152,55%,35%)]" />
++-                    )}
++-                  </div>
++-                  <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
++-                    <MapPin className="h-3.5 w-3.5" />
++-                    {[store.city, store.region, store.country].filter(Boolean).join(", ")}
++-                  </p>
++-                  {store.ratingCount > 0 && store.avgRating > 0 && (
++-                    <p className="mt-1 flex items-center gap-1 text-sm font-semibold">
++-                      <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
++-                      {store.avgRating.toFixed(1)} ({store.ratingCount})
++-                    </p>
++-                  )}
++-                  {store.phone && (
++-                    <a href={`tel:${store.phone}`} className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-[hsl(152,45%,35%)]">
++-                      <Phone className="h-3.5 w-3.5" /> {store.phone}
++-                    </a>
+++              </div>
+++              <div className="space-y-2 px-4 pb-4 pt-10">
+++                <div className="flex items-center gap-1.5">
+++                  <h2 className="text-lg font-black">{store.name}</h2>
+++                  {store.identityVerifiedBadge && (
+++                    <BadgeCheck className="h-5 w-5 text-[hsl(152,55%,35%)]" />
++                   )}
++                 </div>
+++                <p className="flex items-center gap-1 text-xs text-muted-foreground">
+++                  <MapPin className="h-3.5 w-3.5" />
+++                  {[store.streetAddress, store.city, store.region, store.country].filter(Boolean).join(", ")}
+++                </p>
+++                {store.ratingCount > 0 && store.avgRating > 0 && (
+++                  <p className="flex items-center gap-1 text-sm font-semibold">
+++                    <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+++                    {store.avgRating.toFixed(1)} ({store.ratingCount})
+++                  </p>
+++                )}
+++                {store.phone && (
+++                  <a href={`tel:${store.phone}`} className="inline-flex items-center gap-1 text-xs font-bold text-[hsl(152,45%,35%)]">
+++                    <Phone className="h-3.5 w-3.5" /> {store.phone}
+++                  </a>
+++                )}
+++                {store.description && (
+++                  <p className="text-sm text-muted-foreground">{store.description}</p>
+++                )}
++               </div>
++-              {store.description && (
++-                <p className="mt-3 text-sm text-muted-foreground">{store.description}</p>
++-              )}
++             </div>
++ 
+++            {gallery.length > 0 && (
+++              <section className="space-y-3" data-testid="autoparts-store-gallery">
+++                <h3 className="text-base font-extrabold">
+++                  {t("autoparts.storeGallery", { defaultValue: "Gallery" })}
+++                </h3>
+++                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+++                  {gallery.map((url) => (
+++                    <div key={url} className="aspect-square overflow-hidden rounded-xl bg-muted">
+++                      <img src={url} alt="" className="h-full w-full object-cover" />
+++                    </div>
+++                  ))}
+++                </div>
+++              </section>
+++            )}
+++
++             <section className="space-y-3">
++               <h3 className="text-base font-extrabold">
++                 {t("autoparts.storeProducts", { defaultValue: "Produits" })}
++diff --git a/artifacts/marketplace/src/pages/autoparts/Stores.tsx b/artifacts/marketplace/src/pages/autoparts/Stores.tsx
++index 1736ae28..69483517 100644
++--- a/artifacts/marketplace/src/pages/autoparts/Stores.tsx
+++++ b/artifacts/marketplace/src/pages/autoparts/Stores.tsx
++@@ -69,9 +69,9 @@ export default function AutopartsStoresPage() {
++                   href={`/autoparts/store/${store.id}`}
++                   className="flex gap-3 rounded-xl border border-[hsl(152,20%,88%)] bg-white p-3"
++                 >
++-                  <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[hsl(152,30%,94%)]">
+++                  <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[hsl(152,30%,94%)]">
++                     {store.logoUrl ? (
++-                      <img src={store.logoUrl} alt="" className="h-full w-full object-cover" />
+++                      <img src={store.logoUrl} alt="" className="h-full w-full object-cover" data-testid="autoparts-store-card-logo" />
++                     ) : (
++                       <span className="font-black text-[hsl(152,45%,30%)]">
++                         {store.name.slice(0, 1).toUpperCase()}
++diff --git a/artifacts/mobile/app/autoparts/[id].tsx b/artifacts/mobile/app/autoparts/[id].tsx
++index 18a99cec..e23ae465 100644
++--- a/artifacts/mobile/app/autoparts/[id].tsx
+++++ b/artifacts/mobile/app/autoparts/[id].tsx
++@@ -1,6 +1,6 @@
++ import { useLocalSearchParams, useRouter } from "expo-router";
++ import React, { useEffect, useState } from "react";
++-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+++import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
++ import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
++ import { useAuth } from "@/context/AuthContext";
++ import { useLanguage } from "@/context/LanguageContext";
++@@ -28,16 +28,50 @@ export default function AutopartsStoreDetailScreen() {
++       .finally(() => setLoading(false));
++   }, [id, token]);
++ 
+++  const gallery = store?.photos?.filter(Boolean) || [];
+++
++   return (
++     <AutopartsShell title={store?.name || t("autoparts_storeDetail") || "Boutique"}>
++       {loading ? <ActivityIndicator color={T.accent} /> : error || !store ? (
++         <Text style={styles.err}>{error || t("autoparts_storeNotFound") || "Not found"}</Text>
++       ) : (
++-        <View>
++-          <Text style={styles.meta}>{[store.city, store.country].filter(Boolean).join(", ")}</Text>
+++        <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
+++          <View style={styles.cover} testID="autoparts-store-cover">
+++            {store.coverUrl ? (
+++              <Image source={{ uri: store.coverUrl }} style={styles.coverImg} resizeMode="cover" />
+++            ) : (
+++              <View style={styles.coverPlaceholder}>
+++                <Text style={styles.coverPlaceholderText}>{t("autoparts_noCover") || "No cover"}</Text>
+++              </View>
+++            )}
+++            <View style={styles.logoWrap} testID="autoparts-store-logo">
+++              {store.logoUrl ? (
+++                <Image source={{ uri: store.logoUrl }} style={styles.logo} resizeMode="cover" />
+++              ) : (
+++                <Text style={styles.logoFallback}>{store.name.slice(0, 1).toUpperCase()}</Text>
+++              )}
+++            </View>
+++          </View>
+++          <Text style={styles.name}>{store.name}{store.identityVerifiedBadge ? " ✓" : ""}</Text>
+++          <Text style={styles.meta}>
+++            {[store.streetAddress, store.city, store.country].filter(Boolean).join(", ")}
+++          </Text>
++           {(store.ratingCount || 0) > 0 && (store.avgRating || 0) > 0 ? (
++             <Text style={styles.meta}>★ {(store.avgRating || 0).toFixed(1)} ({store.ratingCount})</Text>
++           ) : null}
+++          {store.description ? <Text style={styles.desc}>{store.description}</Text> : null}
+++
+++          {gallery.length > 0 ? (
+++            <View testID="autoparts-store-gallery">
+++              <Text style={[styles.section, { marginTop: 16 }]}>{t("autoparts_storeGallery") || "Gallery"}</Text>
+++              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+++                {gallery.map((url) => (
+++                  <Image key={url} source={{ uri: url }} style={styles.galleryThumb} resizeMode="cover" />
+++                ))}
+++              </ScrollView>
+++            </View>
+++          ) : null}
+++
++           <Text style={[styles.section, { marginTop: 16 }]}>{t("autoparts_storeProducts") || "Produits"}</Text>
++           {listings.length === 0 ? (
++             <Text style={styles.empty}>{t("autoparts_emptyProductsBody") || "Aucun produit."}</Text>
++@@ -47,14 +81,44 @@ export default function AutopartsStoreDetailScreen() {
++               <Text style={styles.price}>{formatAutopartsMoney(item.price, item.currency)}</Text>
++             </Pressable>
++           ))}
++-        </View>
+++        </ScrollView>
++       )}
++     </AutopartsShell>
++   );
++ }
++ const styles = StyleSheet.create({
+++  cover: { marginBottom: 28, borderRadius: 16, overflow: "visible" },
+++  coverImg: { width: "100%", aspectRatio: 16 / 9, borderRadius: 16, backgroundColor: "#1f2d28" },
+++  coverPlaceholder: {
+++    width: "100%",
+++    aspectRatio: 16 / 9,
+++    borderRadius: 16,
+++    backgroundColor: "#1f2d28",
+++    alignItems: "center",
+++    justifyContent: "center",
+++  },
+++  coverPlaceholderText: { color: "rgba(255,255,255,0.55)", fontSize: 12 },
+++  logoWrap: {
+++    position: "absolute",
+++    left: 12,
+++    bottom: -24,
+++    width: 64,
+++    height: 64,
+++    borderRadius: 32,
+++    overflow: "hidden",
+++    borderWidth: 3,
+++    borderColor: "#fff",
+++    backgroundColor: "hsl(152,30%,94%)",
+++    alignItems: "center",
+++    justifyContent: "center",
+++  },
+++  logo: { width: "100%", height: "100%" },
+++  logoFallback: { fontSize: 22, fontWeight: "900", color: T.greenSoft },
+++  name: { fontSize: 18, fontWeight: "900", color: T.ink, marginTop: 4 },
++   section: { fontSize: 15, fontWeight: "800", color: T.ink, marginBottom: 8 },
++   meta: { fontSize: 12, color: T.muted, marginTop: 2 },
+++  desc: { marginTop: 8, fontSize: 13, color: T.ink, lineHeight: 18 },
+++  galleryThumb: { width: 112, height: 112, borderRadius: 12, backgroundColor: T.border },
++   row: { backgroundColor: T.white, borderRadius: 12, borderWidth: 1, borderColor: T.border, padding: 12, marginBottom: 8 },
++   title: { fontSize: 14, fontWeight: "800", color: T.ink },
++   price: { marginTop: 4, fontSize: 13, fontWeight: "800", color: T.greenSoft },
++diff --git a/artifacts/mobile/app/autoparts/center.tsx b/artifacts/mobile/app/autoparts/center.tsx
++index 00ea2d0b..317ed8b9 100644
++--- a/artifacts/mobile/app/autoparts/center.tsx
+++++ b/artifacts/mobile/app/autoparts/center.tsx
++@@ -37,6 +37,9 @@ export default function AutopartsCenterScreen() {
++         <View>
++           <Text style={styles.title}>{store.name}</Text>
++           <Text style={styles.meta}>{store.status} · {store.city}</Text>
+++          <Pressable style={styles.row} onPress={() => router.push("/autoparts/register" as any)}>
+++            <Text style={styles.rowText}>{t("autoparts_editStore") || "Edit store profile"}</Text>
+++          </Pressable>
++           <Pressable style={styles.row} onPress={() => router.push(`/autoparts/add-product?storeId=${store.id}` as any)}>
++             <Text style={styles.rowText}>{t("autoparts_addProduct") || "Ajouter un produit"}</Text>
++           </Pressable>
++diff --git a/artifacts/mobile/app/autoparts/register.tsx b/artifacts/mobile/app/autoparts/register.tsx
++index 9aa3b3f2..847fe694 100644
++--- a/artifacts/mobile/app/autoparts/register.tsx
+++++ b/artifacts/mobile/app/autoparts/register.tsx
++@@ -1,25 +1,238 @@
+++import AsyncStorage from "@react-native-async-storage/async-storage";
+++import * as Location from "expo-location";
++ import { useRouter } from "expo-router";
++-import React, { useState } from "react";
++-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+++import React, { useEffect, useState } from "react";
+++import {
+++  ActivityIndicator,
+++  Pressable,
+++  ScrollView,
+++  StyleSheet,
+++  Text,
+++  TextInput,
+++  View,
+++} from "react-native";
++ import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
+++import { NativePhotoField } from "@/components/media/NativePhotoField";
++ import { useAuth } from "@/context/AuthContext";
++ import { useLanguage } from "@/context/LanguageContext";
++-import { registerAutopartsStore } from "@/lib/autopartsApi";
+++import {
+++  fetchMyAutopartsStores,
+++  registerAutopartsStore,
+++  submitMyAutopartsStore,
+++  updateMyAutopartsStore,
+++} from "@/lib/autopartsApi";
++ import { autopartsTheme as T } from "@/lib/autopartsTheme";
++ 
+++const DRAFT_KEY = "flexa_autoparts_store_registration_draft_v1";
+++
+++const WEEKDAYS = [
+++  { id: "mon", label: "Mon" },
+++  { id: "tue", label: "Tue" },
+++  { id: "wed", label: "Wed" },
+++  { id: "thu", label: "Thu" },
+++  { id: "fri", label: "Fri" },
+++  { id: "sat", label: "Sat" },
+++  { id: "sun", label: "Sun" },
+++] as const;
+++
+++type DayHours = { open: string; close: string; closed: boolean };
+++
+++type FormState = {
+++  storeId: number | null;
+++  name: string;
+++  description: string;
+++  phone: string;
+++  email: string;
+++  country: string;
+++  region: string;
+++  city: string;
+++  streetAddress: string;
+++  latitude: string;
+++  longitude: string;
+++  logoUrl: string;
+++  coverUrl: string;
+++  photos: string[];
+++  hours: Record<string, DayHours>;
+++  docsPrivateKeys: string[];
+++  termsAccepted: boolean;
+++};
+++
+++function defaultHours(): Record<string, DayHours> {
+++  const hours: Record<string, DayHours> = {};
+++  for (const d of WEEKDAYS) {
+++    hours[d.id] = { open: "08:00", close: "18:00", closed: d.id === "sun" };
+++  }
+++  return hours;
+++}
+++
+++function emptyForm(country = "Haiti"): FormState {
+++  return {
+++    storeId: null,
+++    name: "",
+++    description: "",
+++    phone: "",
+++    email: "",
+++    country,
+++    region: "",
+++    city: "",
+++    streetAddress: "",
+++    latitude: "",
+++    longitude: "",
+++    logoUrl: "",
+++    coverUrl: "",
+++    photos: [],
+++    hours: defaultHours(),
+++    docsPrivateKeys: [],
+++    termsAccepted: false,
+++  };
+++}
+++
++ export default function AutopartsRegisterScreen() {
++   const { t } = useLanguage();
++-  const { token } = useAuth();
+++  const { token, user } = useAuth();
++   const router = useRouter();
++   const [busy, setBusy] = useState(false);
++   const [error, setError] = useState<string | null>(null);
++-  const [form, setForm] = useState({ name: "", phone: "", city: "", country: "Haiti", description: "" });
+++  const [draftNote, setDraftNote] = useState<string | null>(null);
+++  const [hydrated, setHydrated] = useState(false);
+++  const [form, setForm] = useState<FormState>(() => emptyForm(user?.country || "Haiti"));
++ 
++-  async function submit() {
++-    setBusy(true); setError(null);
+++  useEffect(() => {
+++    void (async () => {
+++      try {
+++        const raw = await AsyncStorage.getItem(DRAFT_KEY);
+++        if (raw) {
+++          const parsed = JSON.parse(raw);
+++          setForm((f) => ({
+++            ...f,
+++            ...parsed,
+++            hours: { ...defaultHours(), ...(parsed.hours || {}) },
+++            photos: Array.isArray(parsed.photos) ? parsed.photos : [],
+++            docsPrivateKeys: Array.isArray(parsed.docsPrivateKeys) ? parsed.docsPrivateKeys : [],
+++          }));
+++        }
+++      } catch {
+++        /* ignore */
+++      }
+++      setHydrated(true);
+++    })();
+++  }, []);
+++
+++  useEffect(() => {
+++    if (!token) return;
+++    fetchMyAutopartsStores({ token })
+++      .then((rows) => {
+++        const s = rows[0];
+++        if (!s) return;
+++        setForm((f) => ({
+++          ...f,
+++          storeId: s.id,
+++          name: s.name || f.name,
+++          description: s.description || f.description,
+++          phone: s.phone || f.phone,
+++          email: s.email || f.email,
+++          country: s.country || f.country,
+++          region: s.region || f.region,
+++          city: s.city || f.city,
+++          streetAddress: s.streetAddress || f.streetAddress,
+++          latitude: s.latitude != null ? String(s.latitude) : f.latitude,
+++          longitude: s.longitude != null ? String(s.longitude) : f.longitude,
+++          logoUrl: s.logoUrl || f.logoUrl,
+++          coverUrl: s.coverUrl || f.coverUrl,
+++          photos: Array.isArray(s.photos) && s.photos.length ? s.photos : f.photos,
+++          hours: s.hours && typeof s.hours === "object" ? { ...defaultHours(), ...(s.hours as Record<string, DayHours>) } : f.hours,
+++        }));
+++      })
+++      .catch(() => undefined);
+++  }, [token]);
+++
+++  useEffect(() => {
+++    if (!hydrated) return;
+++    const id = setTimeout(() => {
+++      void AsyncStorage.setItem(DRAFT_KEY, JSON.stringify(form));
+++    }, 400);
+++    return () => clearTimeout(id);
+++  }, [form, hydrated]);
+++
+++  async function useCurrentLocation() {
+++    const perm = await Location.requestForegroundPermissionsAsync();
+++    if (!perm.granted) {
+++      setError(t("autoparts_geoDenied") || "Location permission required. Enter GPS manually.");
+++      return;
+++    }
+++    const pos = await Location.getCurrentPositionAsync({});
+++    setForm((f) => ({
+++      ...f,
+++      latitude: String(pos.coords.latitude.toFixed(6)),
+++      longitude: String(pos.coords.longitude.toFixed(6)),
+++    }));
+++    setError(null);
+++  }
+++
+++  async function persist(submitAfter: boolean) {
+++    if (!token) {
+++      setError(t("autoparts_authRequired") || "Sign in required");
+++      return;
+++    }
+++    setBusy(true);
+++    setError(null);
++     try {
++-      await registerAutopartsStore(form, { token });
++-      router.push("/autoparts/status" as any);
+++      if (form.name.trim().length < 2 || !form.country.trim() || !form.city.trim()) {
+++        throw new Error(t("autoparts_requiredBasics") || "Store name, country, and city are required.");
+++      }
+++      if (!form.phone.trim()) throw new Error(t("autoparts_phoneRequired") || "Phone is required.");
+++      if (!form.streetAddress.trim()) {
+++        throw new Error(t("autoparts_addressRequired") || "Street address is required.");
+++      }
+++      if (submitAfter && !form.termsAccepted) {
+++        throw new Error(t("autoparts_termsRequired") || "Accept the terms to submit.");
+++      }
+++
+++      const payload = {
+++        name: form.name.trim(),
+++        description: form.description.trim(),
+++        phone: form.phone.trim(),
+++        email: form.email.trim() || undefined,
+++        country: form.country.trim(),
+++        region: form.region.trim() || undefined,
+++        city: form.city.trim(),
+++        streetAddress: form.streetAddress.trim(),
+++        latitude: form.latitude ? Number(form.latitude) : undefined,
+++        longitude: form.longitude ? Number(form.longitude) : undefined,
+++        logoUrl: form.logoUrl || undefined,
+++        coverUrl: form.coverUrl || undefined,
+++        photos: form.photos,
+++        hours: form.hours,
+++        docsPrivateKeys: form.docsPrivateKeys,
+++        termsAccepted: form.termsAccepted,
+++      };
+++
+++      let storeId = form.storeId;
+++      if (storeId) {
+++        await updateMyAutopartsStore(payload, { token });
+++      } else {
+++        try {
+++          const created = await registerAutopartsStore(payload, { token });
+++          storeId = created.id;
+++          setForm((f) => ({ ...f, storeId }));
+++        } catch (createErr: any) {
+++          if (/already have/i.test(String(createErr?.message || ""))) {
+++            const updated = await updateMyAutopartsStore(payload, { token });
+++            storeId = updated.id;
+++            setForm((f) => ({ ...f, storeId }));
+++          } else {
+++            throw createErr;
+++          }
+++        }
+++      }
+++
+++      if (submitAfter && storeId) {
+++        await submitMyAutopartsStore(storeId, { token });
+++        await AsyncStorage.removeItem(DRAFT_KEY);
+++        router.push("/autoparts/status" as any);
+++        return;
+++      }
+++      setDraftNote(t("autoparts_draftSavedServer") || "Draft saved.");
++     } catch (e: any) {
++       setError(e?.message || "Error");
++     } finally {
++@@ -29,34 +242,273 @@ export default function AutopartsRegisterScreen() {
++ 
++   return (
++     <AutopartsShell title={t("autoparts_registerCta") || "Register your Autoparts store"}>
++-      {(["name", "phone", "city", "country"] as const).map((key) => (
+++      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 40 }}>
+++        <Text style={styles.help}>
+++          {t("autoparts_registerSubtitle") ||
+++            "Add cover, logo, gallery, and location — then submit for Flexa review."}
+++        </Text>
+++
+++        <NativePhotoField
+++          token={token}
+++          value={form.coverUrl ? [form.coverUrl] : []}
+++          onChange={(urls) => setForm((f) => ({ ...f, coverUrl: urls[0] || "" }))}
+++          max={1}
+++          allowsEditing
+++          aspect={[16, 9]}
+++          variant="wide"
+++          label={t("autoparts_coverPhoto") || "Cover photo (16:9)"}
+++          helpText={t("nativePhoto_galleryOrCamera") || "Choose from Gallery or Take Photo"}
+++          testID="autoparts-register-cover"
+++        />
+++        <NativePhotoField
+++          token={token}
+++          value={form.logoUrl ? [form.logoUrl] : []}
+++          onChange={(urls) => setForm((f) => ({ ...f, logoUrl: urls[0] || "" }))}
+++          max={1}
+++          allowsEditing
+++          aspect={[1, 1]}
+++          variant="circle"
+++          label={t("autoparts_storeLogo") || "Store logo (circular preview)"}
+++          testID="autoparts-register-logo"
+++        />
+++        <NativePhotoField
+++          token={token}
+++          value={form.photos}
+++          onChange={(photos) => setForm((f) => ({ ...f, photos }))}
+++          max={12}
+++          multiple
+++          label={t("autoparts_storeGallery") || "Store photo gallery"}
+++          testID="autoparts-register-gallery"
+++        />
+++
+++        {(
+++          [
+++            ["name", t("autoparts_storeName") || "Store name"],
+++            ["phone", t("autoparts_phone") || "Phone"],
+++            ["email", t("autoparts_email") || "Email"],
+++            ["region", t("autoparts_department") || "Department / region"],
+++            ["city", t("autoparts_city") || "City"],
+++            ["streetAddress", t("autoparts_address") || "Street address"],
+++            ["country", t("autoparts_country") || "Country"],
+++          ] as const
+++        ).map(([key, label]) => (
+++          <View key={key}>
+++            <Text style={styles.label}>{label}</Text>
+++            <TextInput
+++              style={styles.input}
+++              value={form[key]}
+++              onChangeText={(v) => setForm((f) => ({ ...f, [key]: v }))}
+++              placeholder={label}
+++              placeholderTextColor={T.muted}
+++              keyboardType={key === "phone" ? "phone-pad" : key === "email" ? "email-address" : "default"}
+++              autoCapitalize={key === "email" ? "none" : "sentences"}
+++            />
+++          </View>
+++        ))}
+++
+++        <Text style={styles.label}>{t("autoparts_gps") || "GPS coordinates"}</Text>
+++        <View style={styles.row}>
+++          <TextInput
+++            style={[styles.input, { flex: 1 }]}
+++            value={form.latitude}
+++            onChangeText={(v) => setForm((f) => ({ ...f, latitude: v }))}
+++            placeholder={t("autoparts_latitude") || "Latitude"}
+++            placeholderTextColor={T.muted}
+++            keyboardType="decimal-pad"
+++          />
+++          <TextInput
+++            style={[styles.input, { flex: 1 }]}
+++            value={form.longitude}
+++            onChangeText={(v) => setForm((f) => ({ ...f, longitude: v }))}
+++            placeholder={t("autoparts_longitude") || "Longitude"}
+++            placeholderTextColor={T.muted}
+++            keyboardType="decimal-pad"
+++          />
+++        </View>
+++        <Pressable style={styles.secondaryBtn} onPress={() => void useCurrentLocation()} testID="autoparts-use-location">
+++          <Text style={styles.secondaryBtnText}>
+++            {t("autoparts_useCurrentLocation") || "Use current location"}
+++          </Text>
+++        </Pressable>
+++
+++        <Text style={styles.label}>{t("autoparts_description") || "Description"}</Text>
++         <TextInput
++-          key={key}
++-          style={styles.input}
++-          value={form[key]}
++-          onChangeText={(v) => setForm((f) => ({ ...f, [key]: v }))}
++-          placeholder={key}
+++          style={[styles.input, { minHeight: 80, textAlignVertical: "top" }]}
+++          value={form.description}
+++          onChangeText={(v) => setForm((f) => ({ ...f, description: v }))}
+++          placeholder={t("autoparts_description") || "Description"}
++           placeholderTextColor={T.muted}
+++          multiline
+++        />
+++
+++        <Text style={styles.label}>{t("autoparts_businessHours") || "Business hours"}</Text>
+++        {WEEKDAYS.map((d) => {
+++          const day = form.hours[d.id] || { open: "08:00", close: "18:00", closed: false };
+++          return (
+++            <View key={d.id} style={styles.dayRow}>
+++              <Text style={styles.dayLabel}>{d.label}</Text>
+++              <Pressable
+++                style={[styles.chip, day.closed && styles.chipOn]}
+++                onPress={() =>
+++                  setForm((f) => ({
+++                    ...f,
+++                    hours: { ...f.hours, [d.id]: { ...day, closed: !day.closed } },
+++                  }))
+++                }
+++              >
+++                <Text style={[styles.chipText, day.closed && styles.chipTextOn]}>
+++                  {day.closed ? (t("autoparts_closed") || "Closed") : (t("autoparts_open") || "Open")}
+++                </Text>
+++              </Pressable>
+++              {!day.closed ? (
+++                <>
+++                  <TextInput
+++                    style={styles.timeInput}
+++                    value={day.open}
+++                    onChangeText={(v) =>
+++                      setForm((f) => ({ ...f, hours: { ...f.hours, [d.id]: { ...day, open: v } } }))
+++                    }
+++                    placeholder="08:00"
+++                    placeholderTextColor={T.muted}
+++                  />
+++                  <Text style={styles.meta}>–</Text>
+++                  <TextInput
+++                    style={styles.timeInput}
+++                    value={day.close}
+++                    onChangeText={(v) =>
+++                      setForm((f) => ({ ...f, hours: { ...f.hours, [d.id]: { ...day, close: v } } }))
+++                    }
+++                    placeholder="18:00"
+++                    placeholderTextColor={T.muted}
+++                  />
+++                </>
+++              ) : null}
+++            </View>
+++          );
+++        })}
+++
+++        <NativePhotoField
+++          token={token}
+++          value={form.docsPrivateKeys}
+++          onChange={(docsPrivateKeys) => setForm((f) => ({ ...f, docsPrivateKeys: docsPrivateKeys.slice(0, 1) }))}
+++          max={1}
+++          label={t("autoparts_businessLicenseOptional") || "Business license (optional)"}
+++          helpText={
+++            t("autoparts_businessLicenseHint") ||
+++            "Private document for Flexa review — never shown publicly."
+++          }
+++          testID="autoparts-register-license"
++         />
++-      ))}
++-      <TextInput
++-        style={[styles.input, { height: 80 }]}
++-        value={form.description}
++-        onChangeText={(v) => setForm((f) => ({ ...f, description: v }))}
++-        placeholder="description"
++-        placeholderTextColor={T.muted}
++-        multiline
++-      />
++-      {error ? <Text style={styles.err}>{error}</Text> : null}
++-      <Pressable style={styles.btn} disabled={busy} onPress={() => void submit()}>
++-        <Text style={styles.btnText}>{busy ? "…" : (t("autoparts_submitRegistration") || "Soumettre")}</Text>
++-      </Pressable>
+++
+++        <Pressable
+++          style={styles.termsRow}
+++          onPress={() => setForm((f) => ({ ...f, termsAccepted: !f.termsAccepted }))}
+++        >
+++          <View style={[styles.checkbox, form.termsAccepted && styles.checkboxOn]} />
+++          <Text style={styles.termsText}>
+++            {t("autoparts_acceptTerms") ||
+++              "I confirm this store information is accurate and accept Flexa terms."}
+++          </Text>
+++        </Pressable>
+++
+++        {draftNote ? <Text style={styles.ok}>{draftNote}</Text> : null}
+++        {error ? <Text style={styles.err}>{error}</Text> : null}
+++
+++        <Pressable
+++          style={[styles.secondaryBtn, { marginTop: 8 }]}
+++          disabled={busy}
+++          onPress={() => void persist(false)}
+++        >
+++          <Text style={styles.secondaryBtnText}>{t("autoparts_saveDraft") || "Save draft"}</Text>
+++        </Pressable>
+++        <Pressable
+++          style={[styles.btn, busy && { opacity: 0.6 }]}
+++          disabled={busy}
+++          onPress={() => void persist(true)}
+++          testID="autoparts-submit-registration"
+++        >
+++          {busy ? (
+++            <ActivityIndicator color="#fff" />
+++          ) : (
+++            <Text style={styles.btnText}>
+++              {t("autoparts_submitRegistration") || "Submit for review"}
+++            </Text>
+++          )}
+++        </Pressable>
+++      </ScrollView>
++     </AutopartsShell>
++   );
++ }
+++
++ const styles = StyleSheet.create({
++-  input: { backgroundColor: T.white, borderWidth: 1, borderColor: T.border, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 12, marginBottom: 8, color: T.ink },
++-  btn: { backgroundColor: T.greenSoft, borderRadius: 12, paddingVertical: 14, alignItems: "center", marginTop: 8 },
++-  btnText: { color: T.white, fontWeight: "800" },
+++  help: { color: T.muted, fontSize: 13, marginBottom: 12, lineHeight: 18 },
+++  label: { fontWeight: "800", color: T.ink, fontSize: 13, marginTop: 10, marginBottom: 6 },
+++  input: {
+++    backgroundColor: T.white,
+++    borderWidth: 1,
+++    borderColor: T.border,
+++    borderRadius: 12,
+++    paddingHorizontal: 12,
+++    paddingVertical: 12,
+++    marginBottom: 8,
+++    color: T.ink,
+++  },
+++  row: { flexDirection: "row", gap: 8 },
+++  dayRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8, flexWrap: "wrap" },
+++  dayLabel: { width: 36, fontWeight: "800", color: T.ink, fontSize: 12 },
+++  timeInput: {
+++    backgroundColor: T.white,
+++    borderWidth: 1,
+++    borderColor: T.border,
+++    borderRadius: 10,
+++    paddingHorizontal: 8,
+++    paddingVertical: 8,
+++    minWidth: 72,
+++    color: T.ink,
+++    fontSize: 12,
+++  },
+++  chip: {
+++    paddingHorizontal: 10,
+++    paddingVertical: 8,
+++    borderRadius: 10,
+++    backgroundColor: T.white,
+++    borderWidth: 1,
+++    borderColor: T.border,
+++  },
+++  chipOn: { backgroundColor: T.greenSoft, borderColor: T.greenSoft },
+++  chipText: { color: T.ink, fontWeight: "700", fontSize: 11 },
+++  chipTextOn: { color: "#fff" },
+++  secondaryBtn: {
+++    borderRadius: 12,
+++    borderWidth: 1,
+++    borderColor: T.border,
+++    paddingVertical: 12,
+++    alignItems: "center",
+++    marginBottom: 8,
+++    backgroundColor: T.white,
+++  },
+++  secondaryBtnText: { color: T.ink, fontWeight: "800" },
+++  btn: {
+++    backgroundColor: T.greenSoft,
+++    borderRadius: 12,
+++    paddingVertical: 14,
+++    alignItems: "center",
+++    marginTop: 4,
+++  },
+++  btnText: { color: "#fff", fontWeight: "800" },
+++  termsRow: { flexDirection: "row", alignItems: "flex-start", gap: 10, marginTop: 12, marginBottom: 8 },
+++  checkbox: {
+++    width: 20,
+++    height: 20,
+++    borderRadius: 6,
+++    borderWidth: 1.5,
+++    borderColor: T.greenSoft,
+++    backgroundColor: T.white,
+++    marginTop: 2,
+++  },
+++  checkboxOn: { backgroundColor: T.greenSoft },
+++  termsText: { flex: 1, color: T.ink, fontSize: 13, lineHeight: 18 },
+++  meta: { color: T.muted },
++   err: { color: "#B91C1C", marginBottom: 8 },
+++  ok: { color: "#047857", marginBottom: 8, fontWeight: "700" },
++ });
++diff --git a/artifacts/mobile/app/autoparts/stores.tsx b/artifacts/mobile/app/autoparts/stores.tsx
++index 8838926b..1f33896d 100644
++--- a/artifacts/mobile/app/autoparts/stores.tsx
+++++ b/artifacts/mobile/app/autoparts/stores.tsx
++@@ -1,6 +1,6 @@
++ import { useRouter } from "expo-router";
++ import React, { useEffect, useState } from "react";
++-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+++import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from "react-native";
++ import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
++ import { useAuth } from "@/context/AuthContext";
++ import { useLanguage } from "@/context/LanguageContext";
++@@ -30,18 +30,48 @@ export default function AutopartsStoresScreen() {
++         <Text style={styles.empty}>{t("autoparts_emptyStoresBody") || "Aucune boutique."}</Text>
++       ) : rows.map((s) => (
++         <Pressable key={s.id} style={styles.row} onPress={() => router.push(`/autoparts/${s.id}` as any)}>
++-          <Text style={styles.title}>{s.name}{s.identityVerifiedBadge ? " ✓" : ""}</Text>
++-          <Text style={styles.meta}>{[s.city, s.country].filter(Boolean).join(", ")}</Text>
++-          {(s.ratingCount || 0) > 0 && (s.avgRating || 0) > 0 ? (
++-            <Text style={styles.meta}>★ {(s.avgRating || 0).toFixed(1)} ({s.ratingCount})</Text>
++-          ) : null}
+++          <View style={styles.logoWrap}>
+++            {s.logoUrl ? (
+++              <Image source={{ uri: s.logoUrl }} style={styles.logo} resizeMode="cover" />
+++            ) : (
+++              <Text style={styles.logoFallback}>{s.name.slice(0, 1).toUpperCase()}</Text>
+++            )}
+++          </View>
+++          <View style={{ flex: 1 }}>
+++            <Text style={styles.title}>{s.name}{s.identityVerifiedBadge ? " ✓" : ""}</Text>
+++            <Text style={styles.meta}>{[s.city, s.country].filter(Boolean).join(", ")}</Text>
+++            {(s.ratingCount || 0) > 0 && (s.avgRating || 0) > 0 ? (
+++              <Text style={styles.meta}>★ {(s.avgRating || 0).toFixed(1)} ({s.ratingCount})</Text>
+++            ) : null}
+++          </View>
++         </Pressable>
++       ))}
++     </AutopartsShell>
++   );
++ }
++ const styles = StyleSheet.create({
++-  row: { backgroundColor: T.white, borderRadius: 12, borderWidth: 1, borderColor: T.border, padding: 12, marginBottom: 8 },
+++  row: {
+++    backgroundColor: T.white,
+++    borderRadius: 12,
+++    borderWidth: 1,
+++    borderColor: T.border,
+++    padding: 12,
+++    marginBottom: 8,
+++    flexDirection: "row",
+++    gap: 12,
+++    alignItems: "center",
+++  },
+++  logoWrap: {
+++    width: 52,
+++    height: 52,
+++    borderRadius: 26,
+++    overflow: "hidden",
+++    backgroundColor: "hsl(152,30%,94%)",
+++    alignItems: "center",
+++    justifyContent: "center",
+++  },
+++  logo: { width: "100%", height: "100%" },
+++  logoFallback: { fontWeight: "900", color: T.greenSoft, fontSize: 18 },
++   title: { fontSize: 14, fontWeight: "800", color: T.ink },
++   meta: { marginTop: 4, fontSize: 12, color: T.muted },
++   empty: { color: T.muted, fontSize: 13, textAlign: "center", marginTop: 24 },
++diff --git a/artifacts/mobile/components/media/NativePhotoField.tsx b/artifacts/mobile/components/media/NativePhotoField.tsx
++index 5d4f5103..e962dbe2 100644
++--- a/artifacts/mobile/components/media/NativePhotoField.tsx
+++++ b/artifacts/mobile/components/media/NativePhotoField.tsx
++@@ -43,6 +43,8 @@ type Props = {
++   helpText?: string;
++   allowsEditing?: boolean;
++   aspect?: [number, number];
+++  /** default = square thumb; circle = logo preview; wide = 16:9 cover preview */
+++  variant?: "default" | "circle" | "wide";
++   multiple?: boolean;
++   style?: StyleProp<ViewStyle>;
++   testID?: string;
++@@ -63,10 +65,23 @@ export function NativePhotoField({
++   helpText,
++   allowsEditing = false,
++   aspect,
+++  variant = "default",
++   multiple = false,
++   style,
++   testID,
++ }: Props) {
+++  const thumbStyle =
+++    variant === "circle"
+++      ? styles.thumbCircle
+++      : variant === "wide"
+++        ? styles.thumbWide
+++        : styles.thumbWrap;
+++  const addStyle =
+++    variant === "circle"
+++      ? styles.addCircle
+++      : variant === "wide"
+++        ? styles.addWide
+++        : styles.addThumb;
++   const { t } = useLanguage();
++   const [items, setItems] = useState<NativePhotoItem[]>(() =>
++     (value || []).filter(Boolean).map((url) => ({
++@@ -250,7 +265,7 @@ export function NativePhotoField({
++ 
++       <View style={styles.row}>
++         {items.map((item) => (
++-          <View key={item.key} style={styles.thumbWrap}>
+++          <View key={item.key} style={thumbStyle}>
++             <Image
++               source={{ uri: item.url || item.localUri || undefined }}
++               style={styles.thumb}
++@@ -282,7 +297,7 @@ export function NativePhotoField({
++ 
++         {items.length < max ? (
++           <Pressable
++-            style={[styles.addThumb, invalid && styles.addThumbError, busy && { opacity: 0.7 }]}
+++            style={[addStyle, invalid && styles.addThumbError, busy && { opacity: 0.7 }]}
++             onPress={() => void addPhotos()}
++             disabled={busy && max === 1}
++             testID={testID ? `${testID}-add` : undefined}
++@@ -326,6 +341,21 @@ const styles = StyleSheet.create({
++     overflow: "hidden",
++     backgroundColor: "#E5E7EB",
++   },
+++  thumbCircle: {
+++    width: 96,
+++    height: 96,
+++    borderRadius: 48,
+++    overflow: "hidden",
+++    backgroundColor: "#E5E7EB",
+++  },
+++  thumbWide: {
+++    width: "100%",
+++    maxWidth: 320,
+++    aspectRatio: 16 / 9,
+++    borderRadius: 12,
+++    overflow: "hidden",
+++    backgroundColor: "#E5E7EB",
+++  },
++   thumb: { width: "100%", height: "100%" },
++   overlay: {
++     ...StyleSheet.absoluteFillObject,
++@@ -368,6 +398,31 @@ const styles = StyleSheet.create({
++     gap: 2,
++     backgroundColor: "#F9FAFB",
++   },
+++  addCircle: {
+++    width: 96,
+++    height: 96,
+++    borderRadius: 48,
+++    borderWidth: 1.5,
+++    borderStyle: "dashed",
+++    borderColor: "#9CA3AF",
+++    alignItems: "center",
+++    justifyContent: "center",
+++    gap: 2,
+++    backgroundColor: "#F9FAFB",
+++  },
+++  addWide: {
+++    width: "100%",
+++    maxWidth: 320,
+++    aspectRatio: 16 / 9,
+++    borderRadius: 12,
+++    borderWidth: 1.5,
+++    borderStyle: "dashed",
+++    borderColor: "#9CA3AF",
+++    alignItems: "center",
+++    justifyContent: "center",
+++    gap: 2,
+++    backgroundColor: "#F9FAFB",
+++  },
++   addThumbError: { borderColor: "#C62828" },
++   addPlus: { fontSize: 22, color: "#374151", fontWeight: "600" },
++   addLabel: { fontSize: 10, fontWeight: "700", color: "#4B5563", textAlign: "center", paddingHorizontal: 4 },
++diff --git a/artifacts/mobile/context/LanguageContext.tsx b/artifacts/mobile/context/LanguageContext.tsx
++index 6abe98f1..b1cb57f0 100644
++--- a/artifacts/mobile/context/LanguageContext.tsx
+++++ b/artifacts/mobile/context/LanguageContext.tsx
++@@ -424,6 +424,7 @@ const T: Record<Lang, Record<string, string>> = {
++     autoparts_smartScanSub: "Photo, barcode, QR, or manual lookup.",
++     autoparts_registerCta: "Register your Autoparts store",
++     autoparts_registerHint: "Sell parts and accessories to Flexa drivers.",
+++    autoparts_registerSubtitle: "Add cover, logo, gallery, and location — then submit for Flexa review.",
++     autoparts_register: "Register",
++     autoparts_categoriesTitle: "Categories",
++     autoparts_storesDirectory: "Autoparts stores",
++@@ -443,7 +444,7 @@ const T: Record<Lang, Record<string, string>> = {
++     autoparts_emptyRequestsBody: "Create a part request to receive offers.",
++     autoparts_noRegistrationBody: "You have not submitted an Autoparts store yet.",
++     autoparts_registrationStatus: "Registration status",
++-    autoparts_submitRegistration: "Submit",
+++    autoparts_submitRegistration: "Submit for review",
++     autoparts_openDashboard: "Open dashboard",
++     autoparts_merchantTitle: "Autoparts Center",
++     autoparts_addProduct: "Add Product",
++@@ -471,6 +472,8 @@ const T: Record<Lang, Record<string, string>> = {
++     autoparts_previewProduct: "Preview",
++     autoparts_previewTitle: "Product preview",
++     autoparts_draftRestored: "Unfinished draft restored.",
+++    autoparts_draftSavedServer: "Draft saved.",
+++    autoparts_saveDraft: "Save draft",
++     autoparts_uploadFailed: "Upload failed. Retry.",
++     autoparts_barcodeRequired: "Enter a barcode",
++     autoparts_qrRequired: "Enter a QR payload",
++@@ -503,6 +506,34 @@ const T: Record<Lang, Record<string, string>> = {
++     autoparts_storeDetail: "Store",
++     autoparts_storeNotFound: "Store not found",
++     autoparts_storeProducts: "Products",
+++    autoparts_storeName: "Store name",
+++    autoparts_phone: "Phone",
+++    autoparts_email: "Email",
+++    autoparts_department: "Department / region",
+++    autoparts_city: "City",
+++    autoparts_address: "Street address",
+++    autoparts_country: "Country",
+++    autoparts_coverPhoto: "Cover photo (16:9)",
+++    autoparts_storeLogo: "Store logo (circular preview)",
+++    autoparts_storeGallery: "Store photo gallery",
+++    autoparts_gps: "GPS coordinates",
+++    autoparts_latitude: "Latitude",
+++    autoparts_longitude: "Longitude",
+++    autoparts_useCurrentLocation: "Use current location",
+++    autoparts_geoDenied: "Location permission required. Enter GPS manually.",
+++    autoparts_businessHours: "Business hours",
+++    autoparts_closed: "Closed",
+++    autoparts_open: "Open",
+++    autoparts_businessLicenseOptional: "Business license (optional)",
+++    autoparts_businessLicenseHint: "Private document for Flexa review — never shown publicly.",
+++    autoparts_acceptTerms: "I confirm this store information is accurate and accept Flexa terms.",
+++    autoparts_termsRequired: "Accept the terms to submit.",
+++    autoparts_requiredBasics: "Store name, country, and city are required.",
+++    autoparts_phoneRequired: "Phone is required.",
+++    autoparts_addressRequired: "Street address is required.",
+++    autoparts_editStore: "Edit store profile",
+++    autoparts_noCover: "No cover photo",
+++    autoparts_authRequired: "Sign in required",
++     autoparts_requestPart: "Request a part",
++     autoparts_submitRequest: "Submit request",
++     autoparts_myRequests: "My requests",
++@@ -1096,6 +1127,38 @@ const T: Record<Lang, Record<string, string>> = {
++     autoparts_scanLookup: "Kòdba / QR",
++     autoparts_capturePhoto: "Pran foto",
++     autoparts_uploadPhoto: "Chaje foto",
+++    autoparts_registerSubtitle: "Ajoute kouvèti, logo, galri ak adrès — epi soumèt pou Flexa verifye.",
+++    autoparts_submitRegistration: "Soumèt pou validasyon",
+++    autoparts_saveDraft: "Anrejistre bouyon",
+++    autoparts_draftSavedServer: "Bouyon anrejistre.",
+++    autoparts_storeName: "Non boutik",
+++    autoparts_phone: "Telefòn",
+++    autoparts_email: "Imèl",
+++    autoparts_department: "Depatman / rejyon",
+++    autoparts_city: "Vil",
+++    autoparts_address: "Adrès",
+++    autoparts_country: "Peyi",
+++    autoparts_coverPhoto: "Foto kouvèti (16:9)",
+++    autoparts_storeLogo: "Logo boutik (previzyalizasyon wonn)",
+++    autoparts_storeGallery: "Galri foto boutik",
+++    autoparts_gps: "Kowòdone GPS",
+++    autoparts_latitude: "Latitid",
+++    autoparts_longitude: "Lonjitid",
+++    autoparts_useCurrentLocation: "Itilize pozisyon aktyèl",
+++    autoparts_geoDenied: "Pèmisyon lokalizasyon obligatwa. Antre GPS manyèlman.",
+++    autoparts_businessHours: "Orè biznis",
+++    autoparts_closed: "Fèmen",
+++    autoparts_open: "Louvri",
+++    autoparts_businessLicenseOptional: "Lisans biznis (opsyonèl)",
+++    autoparts_businessLicenseHint: "Dokiman prive pou Flexa — yo pa janm montre li piblikman.",
+++    autoparts_acceptTerms: "Mwen konfime enfòmasyon sa yo kòrèk epi mwen aksepte kondisyon Flexa.",
+++    autoparts_termsRequired: "Aksepte kondisyon yo pou soumèt.",
+++    autoparts_requiredBasics: "Non boutik, peyi ak vil obligatwa.",
+++    autoparts_phoneRequired: "Telefòn obligatwa.",
+++    autoparts_addressRequired: "Adrès obligatwa.",
+++    autoparts_editStore: "Modifye pwofil boutik",
+++    autoparts_noCover: "Pa gen foto kouvèti",
+++    autoparts_authRequired: "Koneksyon obligatwa",
++   },
++ 
++   fr: {
++@@ -1421,6 +1484,7 @@ const T: Record<Lang, Record<string, string>> = {
++     autoparts_smartScanSub: "Photo, code-barres, QR ou saisie manuelle.",
++     autoparts_registerCta: "Register your Autoparts store",
++     autoparts_registerHint: "Vendez pièces et accessoires aux conducteurs Flexa.",
+++    autoparts_registerSubtitle: "Ajoutez couverture, logo, galerie et adresse — puis soumettez à Flexa.",
++     autoparts_register: "S'inscrire",
++     autoparts_categoriesTitle: "Catégories",
++     autoparts_storesDirectory: "Boutiques Autoparts",
++@@ -1440,7 +1504,7 @@ const T: Record<Lang, Record<string, string>> = {
++     autoparts_emptyRequestsBody: "Créez une demande de pièce.",
++     autoparts_noRegistrationBody: "Vous n'avez pas encore soumis de boutique.",
++     autoparts_registrationStatus: "Statut d'inscription",
++-    autoparts_submitRegistration: "Soumettre",
+++    autoparts_submitRegistration: "Soumettre pour validation",
++     autoparts_openDashboard: "Ouvrir le tableau de bord",
++     autoparts_merchantTitle: "Autoparts Center",
++     autoparts_addProduct: "Ajouter un produit",
++@@ -1468,6 +1532,8 @@ const T: Record<Lang, Record<string, string>> = {
++     autoparts_previewProduct: "Aperçu",
++     autoparts_previewTitle: "Aperçu du produit",
++     autoparts_draftRestored: "Brouillon restauré.",
+++    autoparts_draftSavedServer: "Brouillon enregistré.",
+++    autoparts_saveDraft: "Enregistrer le brouillon",
++     autoparts_uploadFailed: "Échec du téléversement. Réessayez.",
++     autoparts_barcodeRequired: "Saisissez un code-barres",
++     autoparts_qrRequired: "Saisissez un code QR",
++@@ -1489,6 +1555,34 @@ const T: Record<Lang, Record<string, string>> = {
++     autoparts_storeDetail: "Boutique",
++     autoparts_storeNotFound: "Boutique introuvable",
++     autoparts_storeProducts: "Produits",
+++    autoparts_storeName: "Nom de la boutique",
+++    autoparts_phone: "Téléphone",
+++    autoparts_email: "Email",
+++    autoparts_department: "Département / région",
+++    autoparts_city: "Ville",
+++    autoparts_address: "Adresse",
+++    autoparts_country: "Pays",
+++    autoparts_coverPhoto: "Photo de couverture (16:9)",
+++    autoparts_storeLogo: "Logo boutique (aperçu circulaire)",
+++    autoparts_storeGallery: "Galerie photos de la boutique",
+++    autoparts_gps: "Coordonnées GPS",
+++    autoparts_latitude: "Latitude",
+++    autoparts_longitude: "Longitude",
+++    autoparts_useCurrentLocation: "Utiliser ma position",
+++    autoparts_geoDenied: "Permission de localisation requise. Saisissez le GPS manuellement.",
+++    autoparts_businessHours: "Horaires d'ouverture",
+++    autoparts_closed: "Fermé",
+++    autoparts_open: "Ouvert",
+++    autoparts_businessLicenseOptional: "Licence commerciale (optionnelle)",
+++    autoparts_businessLicenseHint: "Document privé pour Flexa — jamais affiché publiquement.",
+++    autoparts_acceptTerms: "Je confirme que ces informations sont exactes et j'accepte les conditions Flexa.",
+++    autoparts_termsRequired: "Acceptez les conditions pour soumettre.",
+++    autoparts_requiredBasics: "Nom, pays et ville sont requis.",
+++    autoparts_phoneRequired: "Le téléphone est requis.",
+++    autoparts_addressRequired: "L'adresse est requise.",
+++    autoparts_editStore: "Modifier le profil boutique",
+++    autoparts_noCover: "Pas de photo de couverture",
+++    autoparts_authRequired: "Connexion requise",
++     autoparts_requestPart: "Demande de pièce",
++     autoparts_submitRequest: "Envoyer la demande",
++     autoparts_myRequests: "Mes demandes",
++@@ -1996,6 +2090,38 @@ const T: Record<Lang, Record<string, string>> = {
++     autoparts_capturePhoto: "Capturar",
++     autoparts_uploadPhoto: "Subir foto",
++     autoparts_aiSuggestionsReady: "Sugerencias de IA listas. Revisa antes de publicar.",
+++    autoparts_registerSubtitle: "Añade portada, logo, galería y ubicación — luego envía a revisión Flexa.",
+++    autoparts_submitRegistration: "Enviar a revisión",
+++    autoparts_saveDraft: "Guardar borrador",
+++    autoparts_draftSavedServer: "Borrador guardado.",
+++    autoparts_storeName: "Nombre de la tienda",
+++    autoparts_phone: "Teléfono",
+++    autoparts_email: "Correo",
+++    autoparts_department: "Departamento / región",
+++    autoparts_city: "Ciudad",
+++    autoparts_address: "Dirección",
+++    autoparts_country: "País",
+++    autoparts_coverPhoto: "Foto de portada (16:9)",
+++    autoparts_storeLogo: "Logo de la tienda (vista circular)",
+++    autoparts_storeGallery: "Galería de fotos de la tienda",
+++    autoparts_gps: "Coordenadas GPS",
+++    autoparts_latitude: "Latitud",
+++    autoparts_longitude: "Longitud",
+++    autoparts_useCurrentLocation: "Usar ubicación actual",
+++    autoparts_geoDenied: "Se requiere permiso de ubicación. Ingresa el GPS manualmente.",
+++    autoparts_businessHours: "Horario comercial",
+++    autoparts_closed: "Cerrado",
+++    autoparts_open: "Abierto",
+++    autoparts_businessLicenseOptional: "Licencia comercial (opcional)",
+++    autoparts_businessLicenseHint: "Documento privado para Flexa — nunca se muestra públicamente.",
+++    autoparts_acceptTerms: "Confirmo que esta información es exacta y acepto los términos de Flexa.",
+++    autoparts_termsRequired: "Acepta los términos para enviar.",
+++    autoparts_requiredBasics: "Nombre, país y ciudad son obligatorios.",
+++    autoparts_phoneRequired: "El teléfono es obligatorio.",
+++    autoparts_addressRequired: "La dirección es obligatoria.",
+++    autoparts_editStore: "Editar perfil de tienda",
+++    autoparts_noCover: "Sin foto de portada",
+++    autoparts_authRequired: "Inicio de sesión requerido",
++   },
++ 
++   pt: {
++diff --git a/artifacts/mobile/lib/autopartsApi.ts b/artifacts/mobile/lib/autopartsApi.ts
++index 1721622d..739f9e70 100644
++--- a/artifacts/mobile/lib/autopartsApi.ts
+++++ b/artifacts/mobile/lib/autopartsApi.ts
++@@ -29,7 +29,13 @@ export type AutopartsStore = {
++   description?: string;
++   logoUrl?: string | null;
++   coverUrl?: string | null;
+++  photos?: string[];
++   phone?: string | null;
+++  email?: string | null;
+++  streetAddress?: string | null;
+++  latitude?: number | null;
+++  longitude?: number | null;
+++  hours?: Record<string, unknown>;
++   country: string;
++   region?: string | null;
++   city: string;
++@@ -171,6 +177,27 @@ export async function registerAutopartsStore(body: Record<string, unknown>, opts
++   return (data as { store?: AutopartsStore }).store ?? (data as AutopartsStore);
++ }
++ 
+++export async function updateMyAutopartsStore(body: Record<string, unknown>, opts: AuthOpts = {}) {
+++  const res = await fetch(`${getApiBase()}/autoparts/stores/me`, {
+++    method: "PATCH",
+++    headers: headers(opts.token),
+++    body: JSON.stringify(body),
+++    signal: opts.signal,
+++  });
+++  const data = await parseJson<{ store?: AutopartsStore } | AutopartsStore>(res, "Failed to update store");
+++  return (data as { store?: AutopartsStore }).store ?? (data as AutopartsStore);
+++}
+++
+++export async function submitMyAutopartsStore(storeId: number, opts: AuthOpts = {}) {
+++  const res = await fetch(`${getApiBase()}/autoparts/stores/${storeId}/submit`, {
+++    method: "POST",
+++    headers: headers(opts.token),
+++    signal: opts.signal,
+++  });
+++  const data = await parseJson<{ store?: AutopartsStore } | AutopartsStore>(res, "Failed to submit store");
+++  return (data as { store?: AutopartsStore }).store ?? (data as AutopartsStore);
+++}
+++
++ export async function fetchMyAutopartsStores(opts: AuthOpts = {}) {
++   const res = await fetch(`${getApiBase()}/autoparts/stores/me`, {
++     headers: headers(opts.token),
++diff --git a/artifacts/mobile/tests/nativePhotoPickerAutoparts.test.js b/artifacts/mobile/tests/nativePhotoPickerAutoparts.test.js
++new file mode 100644
++index 00000000..03f44cbf
++--- /dev/null
+++++ b/artifacts/mobile/tests/nativePhotoPickerAutoparts.test.js
++@@ -0,0 +1,63 @@
+++"use strict";
+++
+++const assert = require("node:assert/strict");
+++const fs = require("node:fs");
+++const path = require("node:path");
+++const test = require("node:test");
+++
+++const root = path.join(__dirname, "..");
+++const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
+++
+++test("autoparts registration uses NativePhotoField (no WebView) for cover/logo/gallery", () => {
+++  const register = read("app/autoparts/register.tsx");
+++  assert.match(register, /NativePhotoField/);
+++  assert.match(register, /autoparts-register-cover/);
+++  assert.match(register, /autoparts-register-logo/);
+++  assert.match(register, /autoparts-register-gallery/);
+++  assert.match(register, /aspect=\{\[16,\s*9\]\}/);
+++  assert.match(register, /aspect=\{\[1,\s*1\]\}/);
+++  assert.match(register, /variant="wide"/);
+++  assert.match(register, /variant="circle"/);
+++  assert.match(register, /AsyncStorage/);
+++  assert.match(register, /DRAFT_KEY|flexa_autoparts_store_registration_draft/);
+++  assert.match(register, /useCurrentLocation|expo-location/);
+++  assert.match(register, /streetAddress|email|hours|docsPrivateKeys|termsAccepted/);
+++  assert.match(register, /updateMyAutopartsStore|submitMyAutopartsStore/);
+++  assert.equal(/from\s+["']react-native-webview["']|<\s*WebView\b/.test(register), false);
+++  assert.equal(/input\s+type=["']file["']|<input\b/.test(register), false);
+++});
+++
+++test("autoparts public store screens display cover, logo, and gallery", () => {
+++  const detail = read("app/autoparts/[id].tsx");
+++  const stores = read("app/autoparts/stores.tsx");
+++  assert.match(detail, /coverUrl/);
+++  assert.match(detail, /logoUrl/);
+++  assert.match(detail, /photos/);
+++  assert.match(detail, /autoparts-store-cover/);
+++  assert.match(detail, /autoparts-store-logo/);
+++  assert.match(detail, /autoparts-store-gallery/);
+++  assert.match(stores, /logoUrl/);
+++  assert.match(stores, /borderRadius:\s*26|circular|logoWrap/);
+++});
+++
+++test("NativePhotoField supports circle and wide variants for store branding", () => {
+++  const field = read("components/media/NativePhotoField.tsx");
+++  assert.match(field, /variant\?:\s*"default"\s*\|\s*"circle"\s*\|\s*"wide"/);
+++  assert.match(field, /thumbCircle|addCircle/);
+++  assert.match(field, /thumbWide|addWide|aspectRatio:\s*16\s*\/\s*9/);
+++});
+++
+++test("i18n includes autoparts registration media keys in en/ht/fr/es", () => {
+++  const source = read("context/LanguageContext.tsx");
+++  for (const key of [
+++    "autoparts_coverPhoto",
+++    "autoparts_storeLogo",
+++    "autoparts_storeGallery",
+++    "autoparts_useCurrentLocation",
+++    "autoparts_businessLicenseOptional",
+++    "autoparts_editStore",
+++  ]) {
+++    const matches = source.match(new RegExp(`${key}\\s*:`, "g")) || [];
+++    assert.ok(matches.length >= 4, `${key} should appear in en/ht/fr/es (found ${matches.length})`);
+++  }
+++});
++-- 
++2.43.0
++
+-- 
+2.43.0
+
+
+From 0881dbd60491ca5354d43b0e6c92e43d74332e31 Mon Sep 17 00:00:00 2001
+From: Cursor Agent <cursoragent@cursor.com>
+Date: Wed, 2 Dec 2026 04:40:19 +0000
+Subject: [PATCH 3/3] Clarify Autoparts registration subtitle for media
+ onboarding
+
+Co-authored-by: sammyjeanlouis8-max <sammyjeanlouis8-max@users.noreply.github.com>
+---
+ artifacts/marketplace/src/i18n/autopartsLocales.ts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/artifacts/marketplace/src/i18n/autopartsLocales.ts b/artifacts/marketplace/src/i18n/autopartsLocales.ts
+index 19dcb353..34e36658 100644
+--- a/artifacts/marketplace/src/i18n/autopartsLocales.ts
++++ b/artifacts/marketplace/src/i18n/autopartsLocales.ts
+@@ -15,7 +15,7 @@ export const autopartsEn: AutopartsLocale = {
+   registerHint: "Sell parts and accessories to Flexa drivers.",
+   register: "Register",
+   registerTitle: "Register your Autoparts store",
+-  registerSubtitle: "Submit your store for Flexa review.",
++  registerSubtitle: "Add cover, logo, gallery, and location — then submit for Flexa review.",
+   categoriesTitle: "Categories",
+   storesDirectory: "Autoparts stores",
+   storesSubtitle: "Directory of approved stores.",
 -- 
 2.43.0
 

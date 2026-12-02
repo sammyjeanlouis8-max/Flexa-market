@@ -9,7 +9,12 @@ import { db } from "@workspace/db";
 import { requireSuperAdmin, requireAdmin } from "../middlewares/auth";
 import { getProviderStatus, publicAiStatus, isFlexaAiMasterEnabled } from "../lib/flexaAi";
 import { getAiUsageSummary } from "../lib/flexaAiUsage";
-import { geminiPublicStatus, pingGemini, getConfiguredGeminiModel } from "../lib/geminiProvider";
+import {
+  geminiPublicStatus,
+  pingGemini,
+  getConfiguredGeminiModel,
+  setAiEnabledOverride,
+} from "../lib/geminiProvider";
 import { logger } from "../lib/logger";
 
 const router = Router();
@@ -23,7 +28,9 @@ async function getAiRuntimeFlags(): Promise<{ aiEnabled: boolean | null; notes: 
     const row = (rows as unknown as { rows?: any[] }).rows?.[0]
       ?? (rows as unknown as any[])[0];
     if (!row) return { aiEnabled: null, notes: null };
-    return { aiEnabled: row.ai_enabled == null ? null : Boolean(row.ai_enabled), notes: row.notes ?? null };
+    const aiEnabled = row.ai_enabled == null ? null : Boolean(row.ai_enabled);
+    setAiEnabledOverride(aiEnabled);
+    return { aiEnabled, notes: row.notes ?? null };
   } catch {
     return { aiEnabled: null, notes: null };
   }
@@ -91,16 +98,18 @@ router.patch("/admin/ai/control", requireSuperAdmin, async (req, res): Promise<v
     return;
   }
   try {
+    const next = enabled === undefined ? null : (enabled as boolean | null);
     await db.execute(sql`
       INSERT INTO ai_runtime_settings (id, ai_enabled, notes, updated_at, updated_by)
-      VALUES (1, ${enabled === undefined ? null : enabled}, ${notes}, NOW(), ${req.userId!})
+      VALUES (1, ${next}, ${notes}, NOW(), ${req.userId!})
       ON CONFLICT (id) DO UPDATE SET
         ai_enabled = EXCLUDED.ai_enabled,
         notes = COALESCE(EXCLUDED.notes, ai_runtime_settings.notes),
         updated_at = NOW(),
         updated_by = EXCLUDED.updated_by
     `);
-    res.json({ ok: true, aiEnabled: enabled ?? null, notes });
+    setAiEnabledOverride(next);
+    res.json({ ok: true, aiEnabled: next, notes });
   } catch (err: any) {
     logger.warn({ err: err?.message }, "ai_runtime_settings update failed");
     res.status(500).json({ error: "Could not update AI runtime settings" });

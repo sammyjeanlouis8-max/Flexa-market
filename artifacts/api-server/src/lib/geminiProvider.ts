@@ -51,7 +51,20 @@ const CACHE_MAX = Number(process.env.GEMINI_CACHE_MAX ?? 200) || 200;
 
 let clientSingleton: GoogleGenAI | null | undefined;
 
+/** In-memory Super Admin override (null = follow env). Never stores secrets. */
+let aiEnabledOverride: boolean | null = null;
+
+export function setAiEnabledOverride(value: boolean | null): void {
+  aiEnabledOverride = value;
+}
+
+export function getAiEnabledOverride(): boolean | null {
+  return aiEnabledOverride;
+}
+
 export function isAiMasterEnabled(): boolean {
+  if (aiEnabledOverride === false) return false;
+  if (aiEnabledOverride === true) return true;
   const raw = (process.env.AI_ENABLED ?? process.env.FLEXA_AI_ENABLED ?? "1").trim().toLowerCase();
   return raw !== "0" && raw !== "false" && raw !== "off";
 }
@@ -214,7 +227,7 @@ export async function completeWithGemini(opts: GeminiCompleteOptions): Promise<G
     : opts.prompt;
   parts.push({ text: promptText });
 
-  const timeoutMs = opts.timeoutMs ?? Number(process.env.GEMINI_TIMEOUT_MS ?? 25_000) || 25_000;
+  const timeoutMs = opts.timeoutMs ?? (Number(process.env.GEMINI_TIMEOUT_MS ?? 25_000) || 25_000);
   const maxAttempts = Math.min(3, Math.max(1, Number(process.env.GEMINI_MAX_RETRIES ?? 2) || 2));
 
   let lastErr: unknown;
@@ -256,7 +269,7 @@ export async function completeWithGemini(opts: GeminiCompleteOptions): Promise<G
       return result;
     } catch (err: any) {
       lastErr = err;
-      const status = Number(err?.status ?? err?.statusCode ?? err?.code === 429 ? 429 : 0) || 0;
+      const status = Number(err?.status ?? err?.statusCode ?? (err?.code === 429 ? 429 : 0)) || 0;
       const message = String(err?.message ?? err ?? "Gemini error");
       const retryable = status === 429 || status >= 500 || /429|rate|quota|unavailable|timeout/i.test(message);
       logger.warn(

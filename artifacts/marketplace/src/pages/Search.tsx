@@ -353,6 +353,17 @@ export default function SearchPage() {
   const debouncedQ = useDebounce(q, 300);
   const debouncedCity = useDebounce(city, 300);
 
+  // Global cross-module hits (Auto Parts, Wholesale, Services, etc.) — preserves canonical routes
+  const [globalGroups, setGlobalGroups] = useState<Record<string, Array<{
+    id: number | string;
+    module: string;
+    title: string;
+    price?: number | null;
+    currency?: string | null;
+    canonicalRoute: string;
+    image?: string | null;
+  }>>>({});
+
   // ── Silently persist search history so the home page can personalise results ──
   useEffect(() => {
     if (!user?.id || debouncedQ.trim().length < 2) return;
@@ -374,6 +385,45 @@ export default function SearchPage() {
     ? null
     : (adminScopeCountriesListSearch[0] ?? (user as any)?.adminScopeCountry ?? user?.country ?? null);
   const summaryCountry: string | null | undefined = isAdmin ? effectiveAdminCountry : userCountry;
+
+  useEffect(() => {
+    if (debouncedQ.trim().length < 2) {
+      setGlobalGroups({});
+      return;
+    }
+    let cancelled = false;
+    const params = new URLSearchParams({ q: debouncedQ.trim(), limit: "12" });
+    if (summaryCountry) params.set("country", summaryCountry);
+    fetch(`/api/search/global?${params}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled) return;
+        setGlobalGroups(data?.groups && typeof data.groups === "object" ? data.groups : {});
+        if (data?.restoreToken) {
+          try {
+            sessionStorage.setItem(
+              "flexa_search_restore",
+              JSON.stringify({ token: data.restoreToken, q: debouncedQ, scrollY: window.scrollY }),
+            );
+          } catch { /* ignore */ }
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setGlobalGroups({});
+      });
+    return () => { cancelled = true; };
+  }, [debouncedQ, summaryCountry]);
+
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem("flexa_search_restore");
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed?.scrollY != null && typeof parsed.scrollY === "number") {
+        requestAnimationFrame(() => window.scrollTo(0, parsed.scrollY));
+      }
+    } catch { /* ignore */ }
+  }, []);
 
   const selectedParent = useMemo(
     () => categories?.find((c: Category) => c.slug === category),
@@ -717,6 +767,53 @@ export default function SearchPage() {
                 : t("search.listingsFound", { count: data?.total ?? 0 })}
             </p>
           </div>
+
+          {Object.keys(globalGroups).filter((k) => k !== "market" && (globalGroups[k]?.length ?? 0) > 0).length > 0 && (
+            <div className="mb-6 space-y-4" data-testid="global-search-groups">
+              {Object.entries(globalGroups)
+                .filter(([mod, items]) => mod !== "market" && items.length > 0)
+                .map(([mod, items]) => (
+                  <section key={mod}>
+                    <h2 className="mb-2 text-sm font-bold capitalize text-foreground">
+                      {mod === "auto-parts"
+                        ? t("search.moduleAutoParts", { defaultValue: "Flexa Auto Parts" })
+                        : mod === "wholesale"
+                          ? t("search.moduleWholesale", { defaultValue: "Flexa Wholesale" })
+                          : mod === "digital-services"
+                            ? t("search.moduleDigital", { defaultValue: "Digital Services" })
+                            : mod === "beauty"
+                              ? t("search.moduleBeauty", { defaultValue: "Séduire Beauty" })
+                              : mod}
+                    </h2>
+                    <ul className="space-y-2">
+                      {items.slice(0, 6).map((hit) => (
+                        <li key={`${mod}-${hit.id}`}>
+                          <a
+                            href={hit.canonicalRoute}
+                            className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2.5 text-sm hover:border-primary/40"
+                            onClick={() => {
+                              try {
+                                sessionStorage.setItem(
+                                  "flexa_search_restore",
+                                  JSON.stringify({ q: debouncedQ, scrollY: window.scrollY }),
+                                );
+                              } catch { /* ignore */ }
+                            }}
+                          >
+                            <span className="truncate font-medium">{hit.title}</span>
+                            {hit.price != null && (
+                              <span className="shrink-0 tabular-nums text-muted-foreground">
+                                {hit.currency || "USD"} {Number(hit.price).toFixed(2)}
+                              </span>
+                            )}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+            </div>
+          )}
 
           {isLoading ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2 sm:gap-3">

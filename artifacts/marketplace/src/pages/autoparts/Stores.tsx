@@ -17,7 +17,7 @@ export default function AutopartsStoresPage() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    fetchAutopartsStores({ country: user?.country || "Haiti", limit: 40 })
+    fetchAutopartsStores({ country: user?.country || undefined, limit: 40 })
       .then((res) => {
         if (cancelled) return;
         setStores(res.stores);

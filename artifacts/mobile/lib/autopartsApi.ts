@@ -77,7 +77,11 @@ export type AutopartsGarageVehicle = {
   id: number;
   make: string;
   model: string;
-  year: number;
+  year: number | null;
+  engine?: string | null;
+  trim?: string | null;
+  transmission?: string | null;
+  drivetrain?: string | null;
   nickname?: string | null;
 };
 
@@ -381,6 +385,33 @@ export async function addAutopartsGarageVehicle(body: Record<string, unknown>, o
     "Failed to add vehicle",
   );
   return (data as { vehicle?: AutopartsGarageVehicle }).vehicle ?? (data as AutopartsGarageVehicle);
+}
+
+export async function updateAutopartsGarageVehicle(
+  id: number | string,
+  body: Record<string, unknown>,
+  opts: AuthOpts = {},
+) {
+  const res = await fetch(`${getApiBase()}/autoparts/garage/${id}`, {
+    method: "PATCH",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ vehicle?: AutopartsGarageVehicle } | AutopartsGarageVehicle>(
+    res,
+    "Failed to update vehicle",
+  );
+  return (data as { vehicle?: AutopartsGarageVehicle }).vehicle ?? (data as AutopartsGarageVehicle);
+}
+
+export async function deleteAutopartsGarageVehicle(id: number | string, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/garage/${id}`, {
+    method: "DELETE",
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  await parseJson<{ ok?: boolean }>(res, "Failed to delete vehicle");
 }
 
 export async function fetchAutopartsRequests(opts: AuthOpts = {}) {

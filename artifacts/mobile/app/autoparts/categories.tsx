@@ -13,14 +13,33 @@ export default function AutopartsCategoriesScreen() {
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
-  const params = useLocalSearchParams<{ q?: string; c?: string }>();
+  const params = useLocalSearchParams<{
+    q?: string;
+    c?: string;
+    make?: string;
+    model?: string;
+    year?: string;
+    engine?: string;
+    trim?: string;
+    find?: string;
+  }>();
   const [rows, setRows] = useState<AutopartsListing[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setLoading(true);
-    fetchAutopartsSearch({ q: params.q, category: params.c, limit: 40 }, { token })
+    fetchAutopartsSearch(
+      {
+        q: params.q,
+        category: params.c,
+        make: params.make,
+        model: params.model,
+        year: params.year,
+        limit: 40,
+      },
+      { token },
+    )
       .then((r) => {
         setRows(r.listings);
         setError(null);
@@ -30,14 +49,19 @@ export default function AutopartsCategoriesScreen() {
         setError(e?.message || "Error");
       })
       .finally(() => setLoading(false));
-  }, [params.q, params.c, token]);
+  }, [params.q, params.c, params.make, params.model, params.year, token]);
 
   return (
     <AutopartsShell
       title={t("autoparts_tabProducts") || "Products"}
       subtitle={
-        params.q || params.c
-          ? t("autoparts_productsFiltered") || "Search results"
+        params.q || params.c || params.make || params.model || params.year
+          ? [
+              t("autoparts_productsFiltered") || "Search results",
+              [params.make, params.model, params.year].filter(Boolean).join(" "),
+            ]
+              .filter(Boolean)
+              .join(" · ")
           : t("autoparts_productsSubtitle") || "Browse categories and parts."
       }
     >

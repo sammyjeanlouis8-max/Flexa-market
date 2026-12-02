@@ -16,7 +16,7 @@ export default function AutopartsRegisterPage() {
     description: "",
     phone: "",
     email: "",
-    country: "Haiti",
+    country: "",
     city: "",
     streetAddress: "",
   });

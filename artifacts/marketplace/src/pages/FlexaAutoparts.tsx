@@ -112,7 +112,7 @@ function HubBody() {
     setLoading(true);
     Promise.all([
       fetchAutopartsStores({
-        country: user?.country || "Haiti",
+        country: user?.country || undefined,
         limit: 12,
       }).catch(() => ({ stores: [] as AutopartsStore[] })),
       fetchAutopartsCategories().catch(() => [] as AutopartsCategory[]),

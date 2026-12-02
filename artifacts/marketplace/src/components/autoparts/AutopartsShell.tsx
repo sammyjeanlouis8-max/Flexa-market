@@ -9,6 +9,7 @@ import {
   Home,
   Package,
   ShoppingBag,
+  ShoppingCart,
   Store,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -54,6 +55,13 @@ const TABS = [
     fallback: "My Orders",
     icon: ShoppingBag,
     match: (p: string) => p.startsWith("/orders") || p.startsWith("/order/"),
+  },
+  {
+    href: "/autoparts/garage",
+    labelKey: "autoparts.tabGarage",
+    fallback: "My Garage",
+    icon: Car,
+    match: (p: string) => p.startsWith("/autoparts/garage"),
   },
 ] as const;
 
@@ -144,6 +152,14 @@ export function AutopartsShell({
             data-testid="autoparts-favorites"
           >
             <Heart className="h-4 w-4" />
+          </Link>
+          <Link
+            href="/cart"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 hover:bg-white/15"
+            aria-label={t("nav.cart", { defaultValue: "Cart" })}
+            data-testid="autoparts-cart"
+          >
+            <ShoppingCart className="h-4 w-4" />
           </Link>
           {actions}
         </div>

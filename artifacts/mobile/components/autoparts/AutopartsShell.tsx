@@ -3,6 +3,7 @@ import { usePathname, useRouter } from "expo-router";
 import React, { type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useCart } from "@/context/CartContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 
@@ -12,6 +13,7 @@ const TABS = [
   { key: "products", labelKey: "autoparts_tabProducts", fallback: "Products", href: "/autoparts/categories", icon: "grid" as const },
   { key: "request", labelKey: "autoparts_tabRequest", fallback: "Request a Part", href: "/autoparts/request", icon: "clipboard" as const },
   { key: "orders", labelKey: "autoparts_tabOrders", fallback: "My Orders", href: "/orders", icon: "package" as const },
+  { key: "garage", labelKey: "autoparts_tabGarage", fallback: "My Garage", href: "/autoparts/garage", icon: "truck" as const },
 ];
 
 export function AutopartsShell({
@@ -31,6 +33,7 @@ export function AutopartsShell({
   const router = useRouter();
   const pathname = usePathname();
   const { t } = useLanguage();
+  const { count } = useCart();
   const atHome = pathname === "/autoparts" || pathname === "/autoparts/";
 
   const body = scroll ? (
@@ -48,23 +51,26 @@ export function AutopartsShell({
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={[styles.header, compactHeader && styles.headerCompact]}>
         <View style={styles.brandRow}>
-          {!atHome ? (
-            <Pressable
-              onPress={() => router.push("/autoparts" as any)}
-              style={styles.backBtn}
-              accessibilityRole="button"
-              hitSlop={8}
-            >
-              <Feather name="arrow-left" size={18} color={T.white} />
-            </Pressable>
-          ) : (
-            <View style={styles.logoMark}>
-              <Feather name="truck" size={16} color={T.greenSoft} />
-            </View>
-          )}
+          <Pressable
+            onPress={() => {
+              if (router.canGoBack()) router.back();
+              else if (atHome) router.replace("/");
+              else router.replace("/autoparts" as any);
+            }}
+            style={styles.backBtn}
+            accessibilityRole="button"
+            accessibilityLabel={t("back") || "Back"}
+            hitSlop={8}
+            testID="autoparts-back"
+          >
+            <Feather name="arrow-left" size={18} color={T.white} />
+          </Pressable>
+          <View style={styles.logoMark} accessibilityRole="image" accessibilityLabel="Flexa Auto Parts">
+            <Feather name="truck" size={16} color={T.greenSoft} />
+          </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.brand} numberOfLines={1}>
-              {t("autoparts_hubTitle") || "Flexa Auto Parts"}
+              Flexa Auto Parts
             </Text>
             <Text style={styles.brandLine} numberOfLines={1}>
               {t("autoparts_brandLine") || "Auto Parts • Accessories • Experts"}
@@ -75,15 +81,23 @@ export function AutopartsShell({
             style={styles.iconBtn}
             accessibilityRole="button"
             accessibilityLabel={t("autoparts_tabFavorites") || "Favorites"}
+            testID="autoparts-favorites"
           >
             <Feather name="heart" size={16} color={T.white} />
           </Pressable>
           <Pressable
-            onPress={() => router.replace("/")}
-            style={styles.exitPill}
+            onPress={() => router.push("/cart" as any)}
+            style={styles.iconBtn}
             accessibilityRole="button"
+            accessibilityLabel={t("cart") || "Cart"}
+            testID="autoparts-cart"
           >
-            <Text style={styles.exitText}>{t("autoparts_toFlexaMarket") || "Flexa Market"}</Text>
+            <Feather name="shopping-cart" size={16} color={T.white} />
+            {count > 0 ? (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{count > 99 ? "99+" : String(count)}</Text>
+              </View>
+            ) : null}
           </Pressable>
         </View>
 
@@ -94,7 +108,12 @@ export function AutopartsShell({
           </View>
         ) : null}
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabs}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.tabs}
+          contentContainerStyle={styles.tabsContent}
+        >
           {TABS.map((tab) => {
             const active =
               tab.href === "/autoparts"
@@ -106,6 +125,7 @@ export function AutopartsShell({
                 onPress={() => router.push(tab.href as any)}
                 style={[styles.tab, active && styles.tabActive]}
                 accessibilityRole="button"
+                testID={`autoparts-tab-${tab.key}`}
               >
                 <Feather name={tab.icon} size={13} color={active ? T.green : "rgba(255,255,255,0.85)"} />
                 <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>
@@ -157,17 +177,24 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  exitPill: {
-    backgroundColor: T.white,
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
+  badge: {
+    position: "absolute",
+    top: -2,
+    right: -2,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: T.orange,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 3,
   },
-  exitText: { color: T.green, fontSize: 11, fontWeight: "800" },
+  badgeText: { color: T.white, fontSize: 9, fontWeight: "800" },
   titleBlock: { marginTop: 10 },
   pageTitle: { color: T.white, fontSize: 18, fontWeight: "800" },
   pageSub: { color: "rgba(255,255,255,0.75)", fontSize: 12, marginTop: 2 },
-  tabs: { marginTop: 10 },
+  tabs: { marginTop: 10, flexGrow: 0, flexShrink: 0 },
+  tabsContent: { alignItems: "center", paddingRight: 8 },
   tab: {
     flexDirection: "row",
     alignItems: "center",

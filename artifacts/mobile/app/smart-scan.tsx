@@ -1,8 +1,8 @@
 import { Feather } from "@expo/vector-icons";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as ImagePicker from "expo-image-picker";
-import { useRouter } from "expo-router";
-import React, { useState } from "react";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -24,20 +24,28 @@ import {
   type SmartScanResult,
 } from "@/lib/smartScanApi";
 
-const MODES: Array<{ id: SmartScanMode; label: string; icon: React.ComponentProps<typeof Feather>["name"] }> = [
-  { id: "photo", label: "Photo", icon: "camera" },
-  { id: "barcode", label: "Barcode", icon: "maximize" },
-  { id: "qr", label: "QR", icon: "grid" },
-  { id: "manual", label: "Manuel", icon: "edit-3" },
-];
+const VALID_MODES: SmartScanMode[] = ["photo", "barcode", "qr", "manual"];
+
+function isSafeInternalHref(href: string | null | undefined): boolean {
+  if (!href) return false;
+  return href.startsWith("/autoparts/") || href.startsWith("/smart-scan");
+}
+
+function isUnsafeExternalUrl(value: string): boolean {
+  return /^(https?:|javascript:|data:|file:)/i.test(value.trim());
+}
 
 export default function SmartScanScreen() {
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
+  const params = useLocalSearchParams<{ mode?: string }>();
   const [permission, requestPermission] = useCameraPermissions();
-  const [mode, setMode] = useState<SmartScanMode>("photo");
+  const initialMode = VALID_MODES.includes(params.mode as SmartScanMode)
+    ? (params.mode as SmartScanMode)
+    : "photo";
+  const [mode, setMode] = useState<SmartScanMode>(initialMode);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<SmartScanResult | null>(null);
@@ -45,14 +53,46 @@ export default function SmartScanScreen() {
   const [code, setCode] = useState("");
   const [scannedOnce, setScannedOnce] = useState(false);
 
+  const modes = useMemo(
+    () =>
+      [
+        { id: "photo" as const, label: t("autoparts_scanPhoto") || "Photo", icon: "camera" as const },
+        { id: "barcode" as const, label: t("autoparts_scanBarcode") || "Barcode", icon: "maximize" as const },
+        { id: "qr" as const, label: t("autoparts_scanQr") || "QR", icon: "grid" as const },
+        { id: "manual" as const, label: t("autoparts_scanManual") || "Manual", icon: "edit-3" as const },
+      ],
+    [t],
+  );
+
+  useEffect(() => {
+    if (VALID_MODES.includes(params.mode as SmartScanMode)) {
+      setMode(params.mode as SmartScanMode);
+      setScannedOnce(false);
+      setResult(null);
+      setError(null);
+    }
+  }, [params.mode]);
+
   async function handleResult(scan: SmartScanResult) {
     setResult(scan);
-    if (scan.matches[0]?.listingId) {
-      router.push(`/autoparts/product/${scan.matches[0].listingId}` as any);
+    const first = scan.matches[0];
+    if (first?.listingId) {
+      router.push(`/autoparts/product/${first.listingId}` as any);
       return;
     }
-    if (scan.matches[0]?.storeId) {
-      router.push(`/autoparts/${scan.matches[0].storeId}` as any);
+    if (first?.storeId) {
+      router.push(`/autoparts/${first.storeId}` as any);
+      return;
+    }
+    if (first?.href && isSafeInternalHref(first.href)) {
+      router.push(first.href as any);
+      return;
+    }
+    if (scan.decodedValue && isUnsafeExternalUrl(scan.decodedValue)) {
+      setError(
+        t("autoparts_qrUnsafe") ||
+          "QR payload looks like an external URL and was not opened. Enter a catalog code manually.",
+      );
     }
   }
 
@@ -97,6 +137,13 @@ export default function SmartScanScreen() {
 
   async function runCodeLookup() {
     if (!code.trim()) return;
+    if (mode === "qr" && isUnsafeExternalUrl(code)) {
+      setError(
+        t("autoparts_qrUnsafe") ||
+          "QR payload looks like an external URL and was not opened. Enter a catalog code manually.",
+      );
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -137,11 +184,12 @@ export default function SmartScanScreen() {
       </View>
 
       <View style={styles.modes}>
-        {MODES.map((m) => (
+        {modes.map((m) => (
           <Pressable
             key={m.id}
-            onPress={() => { setMode(m.id); setScannedOnce(false); setResult(null); }}
+            onPress={() => { setMode(m.id); setScannedOnce(false); setResult(null); setError(null); }}
             style={[styles.mode, mode === m.id && styles.modeActive]}
+            testID={`smart-scan-mode-${m.id}`}
           >
             <Feather name={m.icon} size={14} color={mode === m.id ? T.white : T.green} />
             <Text style={[styles.modeText, mode === m.id && styles.modeTextActive]}>{m.label}</Text>
@@ -175,6 +223,13 @@ export default function SmartScanScreen() {
                     ? ({ data }) => {
                         setScannedOnce(true);
                         setCode(data);
+                        if (mode === "qr" && isUnsafeExternalUrl(data)) {
+                          setError(
+                            t("autoparts_qrUnsafe") ||
+                              "QR payload looks like an external URL and was not opened. Enter a catalog code manually.",
+                          );
+                          return;
+                        }
                         void (async () => {
                           setBusy(true);
                           try {

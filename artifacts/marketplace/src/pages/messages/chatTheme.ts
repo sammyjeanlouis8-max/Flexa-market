@@ -7,6 +7,8 @@ export type Conversation = {
   listingPrice?: number | null;
   /** Video-only / hidden promo ghost — open watch URL instead of PDP. */
   listingIsVideoOnly?: boolean | null;
+  restaurantId?: number | null;
+  beautyBusinessId?: number | null;
   otherUserId: number;
   otherUserName: string;
   otherUserAvatar?: string | null;
@@ -14,6 +16,8 @@ export type Conversation = {
   otherUserIsVerified?: boolean;
   /** listing | agent_recharge | system_notifications | … */
   conversationType?: string;
+  /** Server-persisted module source label (e.g. From Séduire Beauty). */
+  sourceLabel?: string | null;
   /** Current user's role in this conversation */
   myRole?: "buyer" | "seller";
   lastMessage?: string | null;
@@ -21,7 +25,7 @@ export type Conversation = {
   unreadCount: number;
 };
 
-export type MsgType = "text" | "image" | "video" | "audio" | "wholesale_card" | "autoparts_card";
+export type MsgType = "text" | "image" | "video" | "audio" | "wholesale_card" | "beauty_card" | "autoparts_card";
 
 export type ChatMessage = {
   id: number;

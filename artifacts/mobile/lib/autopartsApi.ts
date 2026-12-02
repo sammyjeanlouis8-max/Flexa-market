@@ -56,6 +56,7 @@ export type AutopartsListing = {
   brand?: string | null;
   stockQuantity?: number | null;
   status: string;
+  store?: AutopartsStore | null;
 };
 
 export type AutopartsPartRequest = {
@@ -199,16 +200,60 @@ export async function fetchAutopartsListings(
   return Array.isArray(data) ? data : data.listings ?? [];
 }
 
+function normalizeListing(raw: any): AutopartsListing {
+  const photos = Array.isArray(raw?.photos) ? raw.photos : null;
+  const imageUrls = raw?.imageUrls ?? photos ?? (raw?.imageUrl ? [raw.imageUrl] : []);
+  const price =
+    raw?.price != null
+      ? Number(raw.price)
+      : raw?.priceMinor != null
+        ? Number(raw.priceMinor) / 100
+        : 0;
+  return {
+    ...raw,
+    price,
+    currency: raw?.currency ?? "USD",
+    oemNumber: raw?.oemNumber ?? raw?.oem ?? null,
+    imageUrl: raw?.imageUrl ?? imageUrls?.[0] ?? null,
+    imageUrls,
+    store: raw?.store ?? null,
+  } as AutopartsListing;
+}
+
 export async function fetchAutopartsListing(id: number | string, opts: AuthOpts = {}) {
   const res = await fetch(`${getApiBase()}/autoparts/listings/${id}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
-  const data = await parseJson<{ listing?: AutopartsListing } | AutopartsListing>(
+  const data = await parseJson<{ listing?: any; store?: any } | AutopartsListing>(
     res,
     "Failed to load product",
   );
-  return (data as { listing?: AutopartsListing }).listing ?? (data as AutopartsListing);
+  const listing = normalizeListing(
+    (data as { listing?: any }).listing ?? data,
+  );
+  if ((data as { store?: any }).store) {
+    listing.store = (data as { store: AutopartsStore }).store;
+  }
+  return listing;
+}
+
+/** Start / reuse Auto Parts chat (conversationType=autoparts). Seeds product card. */
+export async function startAutopartsChat(
+  input: { listingId: number; sellerId?: number },
+  opts: AuthOpts,
+): Promise<{ id: number; cardInserted?: boolean }> {
+  const res = await fetch(`${getApiBase()}/autoparts/conversations`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(input),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ id?: number; cardInserted?: boolean; error?: string }>(
+    res,
+    "Could not start Auto Parts chat",
+  );
+  return { id: Number(data.id), cardInserted: data.cardInserted };
 }
 
 export async function createAutopartsListing(body: Record<string, unknown>, opts: AuthOpts = {}) {

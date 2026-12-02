@@ -17,11 +17,14 @@ import {
   wholesaleWarehousesTable,
   restaurantsTable,
   beautyBusinessesTable,
+  autopartsListingsTable,
+  autopartsStoresTable,
 } from "@workspace/db";
 import { optionalAuth } from "../middlewares/auth";
 import { isPubliclyDiscoverable } from "../lib/productEligibility";
 import { logger } from "../lib/logger";
 import { resolveBuyerCountry } from "../lib/wholesaleCountry";
+import { fromMinorUnits } from "../lib/autoparts";
 
 const router = Router();
 
@@ -149,6 +152,60 @@ async function searchMarketAndAutoParts(q: string, country: string | null, limit
     else market.push(hit);
   }
   return { market, autoParts };
+}
+
+/** True Flexa Auto Parts listings (autoparts_listings) — never marketplace listing IDs. */
+async function searchAutopartsModule(q: string, country: string | null, limit: number): Promise<GlobalHit[]> {
+  try {
+    const pat = `%${escapeIlike(q)}%`;
+    const conditions = [
+      eq(autopartsListingsTable.status, "published"),
+      sql`lower(${autopartsStoresTable.status}) = 'approved'`,
+      or(
+        ilike(autopartsListingsTable.title, pat),
+        ilike(autopartsListingsTable.brand, pat),
+        ilike(autopartsListingsTable.oem, pat),
+        ilike(autopartsListingsTable.description, pat),
+      )!,
+    ];
+    if (country) {
+      conditions.push(sql`lower(coalesce(${autopartsListingsTable.country}, ${autopartsStoresTable.country}, '')) = lower(${country})`);
+    }
+    const rows = await db
+      .select({
+        listing: autopartsListingsTable,
+        store: autopartsStoresTable,
+      })
+      .from(autopartsListingsTable)
+      .innerJoin(autopartsStoresTable, eq(autopartsStoresTable.id, autopartsListingsTable.storeId))
+      .where(and(...conditions))
+      .orderBy(desc(autopartsListingsTable.updatedAt))
+      .limit(limit);
+
+    return rows.map((row): GlobalHit => {
+      const photos = Array.isArray(row.listing.photos) ? (row.listing.photos as string[]) : [];
+      return {
+        id: row.listing.id,
+        module: "auto-parts",
+        title: row.listing.title,
+        description: row.listing.description,
+        price: fromMinorUnits(row.listing.priceMinor, row.listing.currency),
+        currency: row.listing.currency ?? "USD",
+        image: photos[0] ?? null,
+        country: row.listing.country || row.store.country,
+        city: row.listing.city || row.store.city,
+        sellerId: row.store.ownerId,
+        sellerName: row.store.name,
+        inventory: row.listing.quantity ?? null,
+        category: row.listing.brand ?? null,
+        canonicalRoute: `/autoparts/product/${row.listing.id}`,
+        matchReason: "autoparts_title_brand_oem",
+      };
+    });
+  } catch (err) {
+    logger.warn({ err: (err as Error)?.message }, "autoparts global search skipped");
+    return [];
+  }
 }
 
 async function searchWholesale(q: string, country: string | null, limit: number) {
@@ -362,13 +419,22 @@ async function handleGlobalSearch(req: Request, res: Response): Promise<void> {
 
   if (want("market") || want("auto-parts") || !modules) {
     tasks.push(
-      searchMarketAndAutoParts(q, country, limit).then(({ market, autoParts }) => {
+      (async () => {
+        const [{ market, autoParts }, dedicated] = await Promise.all([
+          searchMarketAndAutoParts(q, country, limit),
+          searchAutopartsModule(q, country, limit),
+        ]);
         if (want("market") || !modules) results.market = market;
-        // Always surface Auto Parts under its own module when hits exist
-        if (autoParts.length && (want("auto-parts") || want("market") || !modules)) {
-          results["auto-parts"] = autoParts;
+        // Dedicated Autoparts listings first (correct /autoparts/product/:id routes).
+        const seen = new Set(dedicated.map((r) => Number(r.id)));
+        const merged = [
+          ...dedicated,
+          ...autoParts.filter((h) => !seen.has(Number(h.id))),
+        ];
+        if (merged.length && (want("auto-parts") || want("market") || !modules)) {
+          results["auto-parts"] = merged;
         }
-      }),
+      })(),
     );
   }
 

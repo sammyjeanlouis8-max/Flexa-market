@@ -24,6 +24,7 @@ import {
 } from "./messages/chatTheme";
 import { publicDisplayName } from "@/lib/publicDisplayName";
 import { consumeWholesaleChatReturn, peekWholesaleChatReturn } from "@/lib/wholesaleNavContext";
+import { consumeAutopartsChatReturn, peekAutopartsChatReturn } from "@/lib/autopartsNavContext";
 
 const MessageThread = lazy(() =>
   import("./messages/MessageThread").then((m) => ({ default: m.MessageThread }))
@@ -217,6 +218,14 @@ function ConvList({
         const preview = localizeConversationPreview(conv.lastMessage, conv.listingTitle, t);
         const voice = isVoicePreview(conv.lastMessage);
         const hasProduct = !isSystem && !!conv.listingId && !!conv.listingTitle;
+        const sourceLabel =
+          conv.conversationType === "autoparts"
+            ? (conv.listingTitle || t("autoparts.fromAutoParts", { defaultValue: "From Auto Parts" }))
+            : conv.conversationType === "wholesale"
+              ? (conv.listingTitle || "From Flexa Wholesale")
+              : hasProduct
+                ? conv.listingTitle
+                : null;
         return (
           <div
             key={conv.id}
@@ -237,8 +246,8 @@ function ConvList({
               alignItems: "center",
               gap: 10,
               /* Compact row: ~76px without product, ~92px with product */
-              minHeight: hasProduct ? 88 : 76,
-              maxHeight: hasProduct ? 100 : 88,
+              minHeight: sourceLabel ? 88 : 76,
+              maxHeight: sourceLabel ? 100 : 88,
               padding: "8px 12px",
               borderBottom: `1px solid ${c.listBorder}`,
               background: activeId === conv.id
@@ -351,7 +360,7 @@ function ConvList({
                 )}
               </div>
 
-              {hasProduct && (
+              {sourceLabel && (
                 <div style={{
                   display: "inline-flex", alignItems: "center", gap: 3,
                   maxWidth: "100%", fontSize: 11, lineHeight: 1.2,
@@ -359,7 +368,7 @@ function ConvList({
                 }}>
                   <ShoppingBag style={{ width: 10, height: 10, flexShrink: 0 }} />
                   <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {conv.listingTitle}
+                    {sourceLabel}
                   </span>
                 </div>
               )}
@@ -569,8 +578,9 @@ export default function Messages({ embedded = false, onClose, initialConversatio
                 onClose?.();
                 return;
               }
+              const autopartsReturn = consumeAutopartsChatReturn();
               const wholesaleReturn = consumeWholesaleChatReturn();
-              setLocation(wholesaleReturn || "/");
+              setLocation(autopartsReturn || wholesaleReturn || "/");
             }}
             aria-label={t("messages.back")}
             style={{
@@ -801,10 +811,11 @@ export default function Messages({ embedded = false, onClose, initialConversatio
                 onBack={
                   embedded
                     ? () => setEmbeddedConvId(null)
-                    : peekWholesaleChatReturn()
+                    : peekAutopartsChatReturn() || peekWholesaleChatReturn()
                       ? () => {
+                          const autopartsReturn = consumeAutopartsChatReturn();
                           const wholesaleReturn = consumeWholesaleChatReturn();
-                          setLocation(wholesaleReturn || "/messages");
+                          setLocation(autopartsReturn || wholesaleReturn || "/messages");
                         }
                       : undefined
                 }

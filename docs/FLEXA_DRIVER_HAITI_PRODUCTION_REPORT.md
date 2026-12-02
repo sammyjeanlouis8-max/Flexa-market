@@ -2,7 +2,7 @@
 
 **Branch:** `fix/flexa-driver-haiti-production`  
 **BASE_SHA:** `aed2a6e5aff036775c484cac55afdda2b645ad0d`  
-**FINAL_SHA:** `52f0de494785dcef77eb11e4d0a5bc61c47292b1`  
+**FINAL_SHA:** `5972856bd1c387d016a9eaf5b35d0f6d3bb06e2c`
 **PR:** https://github.com/sammyjeanlouis8-max/Flexa-market/pull/352  
 **Date (America/New_York):** 2026-12-01
 

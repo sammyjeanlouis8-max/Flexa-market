@@ -5454,6 +5454,79 @@ CREATE INDEX IF NOT EXISTS services_safety_audit_action_idx ON services_safety_a
 CREATE INDEX IF NOT EXISTS services_safety_audit_entity_idx ON services_safety_audit_logs(entity_type, entity_id)`,
   });
 
+  // ── AI Image Scanner + search analytics (Phase 2 / Phase 4 prep) ──────────
+  migrations.push({
+    name: "ai_scan_events.create",
+    sql: `CREATE TABLE IF NOT EXISTS ai_scan_events (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      content_hash TEXT NOT NULL,
+      mode TEXT NOT NULL,
+      language TEXT NOT NULL DEFAULT 'en',
+      confidence TEXT,
+      success BOOLEAN NOT NULL DEFAULT FALSE,
+      latency_ms INTEGER,
+      approx_tokens INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+  });
+  migrations.push({
+    name: "ai_scan_events.indexes",
+    sql: `
+      CREATE INDEX IF NOT EXISTS ai_scan_events_user_idx ON ai_scan_events(user_id);
+      CREATE INDEX IF NOT EXISTS ai_scan_events_mode_idx ON ai_scan_events(mode);
+      CREATE INDEX IF NOT EXISTS ai_scan_events_created_idx ON ai_scan_events(created_at);
+      CREATE INDEX IF NOT EXISTS ai_scan_events_hash_idx ON ai_scan_events(content_hash)
+    `,
+  });
+
+  migrations.push({
+    name: "search_events.create",
+    sql: `CREATE TABLE IF NOT EXISTS search_events (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      query TEXT NOT NULL,
+      search_type TEXT NOT NULL,
+      module_scope TEXT,
+      country TEXT,
+      result_count INTEGER NOT NULL DEFAULT 0,
+      converted BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+  });
+  migrations.push({
+    name: "search_events.indexes",
+    sql: `
+      CREATE INDEX IF NOT EXISTS search_events_query_idx ON search_events(query);
+      CREATE INDEX IF NOT EXISTS search_events_created_idx ON search_events(created_at);
+      CREATE INDEX IF NOT EXISTS search_events_type_idx ON search_events(search_type);
+      CREATE INDEX IF NOT EXISTS search_events_country_idx ON search_events(country)
+    `,
+  });
+
+  migrations.push({
+    name: "search_analytics.create",
+    sql: `CREATE TABLE IF NOT EXISTS search_analytics (
+      id SERIAL PRIMARY KEY,
+      day TEXT NOT NULL,
+      search_type TEXT NOT NULL,
+      country TEXT,
+      module_scope TEXT,
+      search_count INTEGER NOT NULL DEFAULT 0,
+      result_total INTEGER NOT NULL DEFAULT 0,
+      conversion_count INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+  });
+  migrations.push({
+    name: "search_analytics.indexes",
+    sql: `
+      CREATE INDEX IF NOT EXISTS search_analytics_day_type_idx ON search_analytics(day, search_type);
+      CREATE INDEX IF NOT EXISTS search_analytics_country_idx ON search_analytics(country)
+    `,
+  });
+
   for (const m of migrations) {
     try {
       await db.execute(sql.raw(m.sql));

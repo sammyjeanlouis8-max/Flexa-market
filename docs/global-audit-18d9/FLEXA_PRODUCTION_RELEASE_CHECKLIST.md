@@ -27,3 +27,12 @@
 
 **HOLD RELEASE.** P0s found in this audit are corrected on the branch, but store builds, device E2E, and residual P1 items remain blockers.
 **Final commit SHA:** `787b309933252d749751d7d6622b9296bcea702d`
+
+### Payment race follow-up (branch)
+- [x] Atomic delivery PIN claim
+- [x] Stripe/cart stock-safe inventory claim
+- [x] Server-only delivery fee
+- [x] Restaurant portions CAS
+- [x] Expanded native digital-purchase guard (transfers/BNPL/loans/flex-card)
+- [ ] Staging E2E revalidation of above
+- [ ] Explicit authorize merge/deploy

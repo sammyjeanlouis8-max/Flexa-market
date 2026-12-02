@@ -26,10 +26,31 @@ import {
   type BoostTrafficSource,
 } from "../lib/boostAnalytics";
 import { logger } from "../lib/logger";
+import {
+  normalizeBoostViewerKey,
+  tryRecordAutomaticBoostExposure,
+  verifyBoostDeliveryToken,
+} from "../lib/boostFrequency";
 
 const router = Router();
 
 const ATTRIBUTION_WINDOW_MS = 7 * 24 * 60 * 60 * 1000; // 7 days after last boost interaction
+const MAX_WATCH_MS = 10 * 60_000; // Clamp fabricated watch durations
+const AUTOMATIC_SOURCES = new Set(["homepage", "product_page", "search"]);
+
+/** Simple in-memory intake throttle (per process) — complements DB dedupe. */
+const intakeBuckets = new Map<string, { count: number; resetAt: number }>();
+function intakeAllowed(key: string, limit = 60, windowMs = 60_000): boolean {
+  const now = Date.now();
+  const row = intakeBuckets.get(key);
+  if (!row || row.resetAt <= now) {
+    intakeBuckets.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (row.count >= limit) return false;
+  row.count += 1;
+  return true;
+}
 
 type RangeKey = "today" | "7d" | "30d" | "90d" | "all";
 
@@ -786,6 +807,13 @@ router.get("/boost-analytics/:boostId", requireAuth, async (req, res): Promise<v
 /**
  * POST /api/boost-analytics/events
  * Optional-auth event intake for impressions, views, clicks, watch progress, etc.
+ *
+ * Integrity rules:
+ * - Events only attach to paid, non-expired, non-paused campaigns.
+ * - Automatic impressions require a server-issued deliveryToken.
+ * - Frequency caps recorded server-side for automatic placements.
+ * - watchMs / progress clamped; client amountUsd ignored for non-purchase.
+ * - Per-viewer rate limit + dedupeKey uniqueness.
  */
 router.post("/boost-analytics/events", optionalAuth, async (req, res): Promise<void> => {
   const listingId = parseInt(String(req.body?.listingId ?? ""), 10);
@@ -795,38 +823,136 @@ router.post("/boost-analytics/events", optionalAuth, async (req, res): Promise<v
     return;
   }
 
+  const rawViewerKey = typeof req.body?.viewerKey === "string" ? req.body.viewerKey : null;
+  const viewerKey = normalizeBoostViewerKey(rawViewerKey, req.userId);
+  const throttleKey = `${viewerKey}:${req.ip ?? "ip"}`;
+  if (!intakeAllowed(throttleKey)) {
+    res.status(429).json({ error: "Too many analytics events", code: "RATE_LIMITED" });
+    return;
+  }
+
   try {
     let boostId = parseInt(String(req.body?.boostId ?? ""), 10);
+    let expiresAt: Date | null = null;
+    let budget: number | null = null;
+
     if (!boostId) {
       const active = await findActiveBoostForListing(listingId);
       if (!active) { res.status(404).json({ error: "No active boost" }); return; }
       boostId = active.id;
+      expiresAt = active.expiresAt ? new Date(active.expiresAt) : null;
+      budget = active.budget ?? null;
     } else {
       const [owned] = await db
-        .select({ id: boostsTable.id, listingId: boostsTable.listingId })
+        .select({
+          id: boostsTable.id,
+          listingId: boostsTable.listingId,
+          paymentStatus: boostsTable.paymentStatus,
+          campaignStatus: boostsTable.campaignStatus,
+          expiresAt: boostsTable.expiresAt,
+          budget: boostsTable.budget,
+        })
         .from(boostsTable)
         .where(and(eq(boostsTable.id, boostId), eq(boostsTable.listingId, listingId)))
         .limit(1);
       if (!owned) { res.status(404).json({ error: "Boost not found" }); return; }
+      if (owned.paymentStatus !== "paid") {
+        res.status(409).json({ error: "Boost is not paid", code: "BOOST_NOT_PAID" });
+        return;
+      }
+      if ((owned.campaignStatus ?? "active") === "paused") {
+        res.status(409).json({ error: "Boost is paused", code: "BOOST_PAUSED" });
+        return;
+      }
+      if (owned.expiresAt && new Date(owned.expiresAt).getTime() <= Date.now()) {
+        res.status(409).json({ error: "Boost expired", code: "BOOST_EXPIRED" });
+        return;
+      }
+      expiresAt = owned.expiresAt ? new Date(owned.expiresAt) : null;
+      budget = owned.budget ?? null;
     }
+
+    void expiresAt;
+    void budget;
+
+    const source = normalizeTrafficSource(req.body?.source);
+    const isAutomatic = AUTOMATIC_SOURCES.has(source) && eventType === "impression";
+    const deliveryToken =
+      typeof req.body?.deliveryToken === "string" ? req.body.deliveryToken.trim() : "";
+
+    if (isAutomatic) {
+      if (!deliveryToken) {
+        res.status(400).json({
+          error: "deliveryToken required for automatic impressions",
+          code: "DELIVERY_TOKEN_REQUIRED",
+        });
+        return;
+      }
+      const verified = verifyBoostDeliveryToken(deliveryToken, { listingId, viewerKey });
+      if (!verified.ok) {
+        res.status(403).json({
+          error: "Invalid delivery token",
+          code: "DELIVERY_TOKEN_INVALID",
+          reason: verified.reason,
+        });
+        return;
+      }
+      const recorded = await tryRecordAutomaticBoostExposure({
+        viewerKey,
+        listingId,
+        boostId,
+        deliveryToken,
+        viewerUserId: req.userId ?? null,
+        source,
+      });
+      if (!recorded.recorded && recorded.reason !== "idempotent") {
+        res.status(409).json({
+          error: "Frequency cap reached",
+          code: "FREQUENCY_CAP",
+          reason: recorded.reason,
+        });
+        return;
+      }
+    }
+
+    let watchMs: number | null = Number.isFinite(Number(req.body?.watchMs))
+      ? Number(req.body.watchMs)
+      : null;
+    if (watchMs != null) {
+      if (watchMs < 0) watchMs = 0;
+      if (watchMs > MAX_WATCH_MS) watchMs = MAX_WATCH_MS;
+    }
+
+    let progressMarker: number | null = Number.isFinite(Number(req.body?.progressMarker))
+      ? Number(req.body.progressMarker)
+      : null;
+    if (progressMarker != null) {
+      progressMarker = Math.max(0, Math.min(100, Math.round(progressMarker)));
+    }
+
+    // Never trust client-reported revenue on non-purchase events.
+    const amountUsd =
+      eventType === "purchase" && Number.isFinite(Number(req.body?.amountUsd))
+        ? Math.max(0, Math.min(1_000_000, Number(req.body.amountUsd)))
+        : null;
 
     const { inserted } = await recordBoostEvent({
       boostId,
       listingId,
       eventType,
-      source: normalizeTrafficSource(req.body?.source),
-      viewerKey: typeof req.body?.viewerKey === "string" ? req.body.viewerKey : null,
+      source,
+      viewerKey,
       viewerUserId: req.userId ?? null,
-      country: typeof req.body?.country === "string" ? req.body.country : null,
-      region: typeof req.body?.region === "string" ? req.body.region : null,
-      device: typeof req.body?.device === "string" ? req.body.device : null,
-      progressMarker: Number.isFinite(Number(req.body?.progressMarker))
-        ? Number(req.body.progressMarker)
-        : null,
-      watchMs: Number.isFinite(Number(req.body?.watchMs)) ? Number(req.body.watchMs) : null,
-      amountUsd: Number.isFinite(Number(req.body?.amountUsd)) ? Number(req.body.amountUsd) : null,
+      country: typeof req.body?.country === "string" ? req.body.country.slice(0, 80) : null,
+      region: typeof req.body?.region === "string" ? req.body.region.slice(0, 120) : null,
+      device: typeof req.body?.device === "string" ? req.body.device.slice(0, 40) : null,
+      progressMarker,
+      watchMs,
+      amountUsd,
       searchQuery: typeof req.body?.searchQuery === "string" ? req.body.searchQuery : null,
-      dedupeKey: typeof req.body?.dedupeKey === "string" ? req.body.dedupeKey : null,
+      dedupeKey: typeof req.body?.dedupeKey === "string"
+        ? req.body.dedupeKey
+        : (isAutomatic && deliveryToken ? `auto:${deliveryToken}:${eventType}` : null),
       bumpCounters: true,
     });
 

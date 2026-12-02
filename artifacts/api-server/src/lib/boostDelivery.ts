@@ -87,23 +87,39 @@ export function listingAudienceFieldsForActivation(boost: {
   };
 }
 
+/** True when a custom campaign pins department/state or commune/city. */
+export function hasRegionalBoostTargets(opts: {
+  boostAudienceState?: string | null;
+  boostAudienceCity?: string | null;
+  boostAudienceCities?: string[] | null;
+}): boolean {
+  const state = (opts.boostAudienceState ?? "").trim();
+  const single = (opts.boostAudienceCity ?? "").trim();
+  const many = (opts.boostAudienceCities ?? []).map((c) => c.trim()).filter(Boolean);
+  return !!state || !!single || many.length > 0;
+}
+
 /** Pure check: does viewer city match listing audience city columns? */
 export function audienceCityMatchesViewer(
   viewerCity: string | null | undefined,
   boostAudienceCity: string | null | undefined,
   boostAudienceCities: string[] | null | undefined,
 ): boolean {
-  if (!viewerCity) return true;
-  const v = viewerCity.trim().toLowerCase();
-  if (!v) return true;
   const single = (boostAudienceCity ?? "").trim().toLowerCase();
-  if (single && single === v) return true;
   const many = (boostAudienceCities ?? [])
     .map((c) => c.trim().toLowerCase())
     .filter(Boolean);
+  const hasCityTarget = !!single || many.length > 0;
+
+  const v = (viewerCity ?? "").trim().toLowerCase();
+  // Fail closed: custom city targeting must not become country-wide when the
+  // viewer's city is unknown (anonymous / incomplete profile).
+  if (!v) return !hasCityTarget;
+
+  if (single && single === v) return true;
   if (many.includes(v)) return true;
   // Empty targeting = country-wide within country gate.
-  if (!single && many.length === 0) return true;
+  if (!hasCityTarget) return true;
   return false;
 }
 
@@ -165,6 +181,9 @@ export function isInterstitialEligibleForBrowsingCountry(opts: {
 /**
  * Custom campaigns may restrict to department / commune. Advantage+ is
  * country-wide. Empty regional targeting = whole country within the country gate.
+ *
+ * When a custom campaign has regional targets and the viewer location is
+ * missing, eligibility fails closed — never promote as unrestricted.
  */
 export function isInterstitialEligibleForRegionalGeo(opts: {
   audienceType?: string | null;
@@ -177,12 +196,25 @@ export function isInterstitialEligibleForRegionalGeo(opts: {
   if (!usesRegionalBoostGeo(opts.audienceType)) return true;
 
   const viewerState = (opts.viewerState ?? "").trim().toLowerCase();
-  if (viewerState) {
-    const rawState = (opts.boostAudienceState ?? "").trim();
-    if (rawState) {
-      const states = rawState.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
-      if (!states.includes(viewerState)) return false;
-    }
+  const viewerCity = (opts.viewerCity ?? "").trim().toLowerCase();
+  const rawState = (opts.boostAudienceState ?? "").trim();
+  const states = rawState
+    ? rawState.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean)
+    : [];
+  const hasStateTarget = states.length > 0;
+  const hasCityTarget = hasRegionalBoostTargets({
+    boostAudienceState: null,
+    boostAudienceCity: opts.boostAudienceCity,
+    boostAudienceCities: opts.boostAudienceCities,
+  });
+
+  if ((hasStateTarget || hasCityTarget) && !viewerState && !viewerCity) {
+    return false;
+  }
+
+  if (hasStateTarget) {
+    if (!viewerState) return false;
+    if (!states.includes(viewerState)) return false;
   }
 
   return audienceCityMatchesViewer(

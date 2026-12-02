@@ -1,3 +1,6 @@
+process.env.DATABASE_URL ??= "postgres://localhost:5432/flexa_test";
+process.env.SESSION_SECRET ??= "videos-test-session-secret";
+
 import { createServer, type Server } from "node:http";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,6 +21,11 @@ vi.mock("@workspace/db", async (importOriginal) => {
 vi.mock("../lib/boostAnalytics", () => ({
   recordBoostEvent: vi.fn(async () => ({ inserted: true })),
   normalizeTrafficSource: vi.fn(() => "other"),
+}));
+
+vi.mock("../lib/mediaReviewService", () => ({
+  isMediaPubliclyAllowed: vi.fn(async () => true),
+  enqueueMediaReview: vi.fn(async () => ({})),
 }));
 
 import videosRouter, {

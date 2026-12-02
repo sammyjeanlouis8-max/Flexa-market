@@ -95,6 +95,7 @@ export default function BoostWizard({ open, onClose }: Props) {
   const [externalLink, setExternalLink] = useState("");
   const [whatsappEnabled, setWhatsappEnabled] = useState(false);
   const [whatsappNumber, setWhatsappNumber] = useState("");
+  const [flexaMessageEnabled, setFlexaMessageEnabled] = useState(false);
   const [ctaText, setCtaText] = useState("");
 
   // Audience targeting (video-only flow).
@@ -413,7 +414,13 @@ export default function BoostWizard({ open, onClose }: Props) {
     setConfirming(true);
     try {
       if (boostType === "video_only") {
-        const ctaType = whatsappEnabled ? "whatsapp" : externalLink.trim() ? "link" : "none";
+        const ctaType = whatsappEnabled
+          ? "whatsapp"
+          : flexaMessageEnabled
+            ? "message"
+            : externalLink.trim()
+              ? "link"
+              : "none";
         const res = await fetch("/api/boost/video-only", {
           method: "POST",
           headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -1055,12 +1062,39 @@ export default function BoostWizard({ open, onClose }: Props) {
               <div className="rounded-xl border border-border bg-muted/30 p-3.5 space-y-3">
                 <div className="flex items-center justify-between">
                   <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide flex items-center gap-1.5">
+                    <MessageCircle className="h-3 w-3 text-primary" />
+                    {t("boostWizard.step2VideoMessageToggle", { defaultValue: "Message on Flexa" })}
+                  </Label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFlexaMessageEnabled((e) => !e);
+                      if (!flexaMessageEnabled) setWhatsappEnabled(false);
+                    }}
+                    className={cn(
+                      "w-9 h-5 rounded-full transition-all relative shrink-0",
+                      flexaMessageEnabled ? "bg-primary" : "bg-muted-foreground/30"
+                    )}
+                    aria-pressed={flexaMessageEnabled}
+                    data-testid="boost-wizard-cta-message"
+                  >
+                    <span className={cn(
+                      "absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform",
+                      flexaMessageEnabled && "translate-x-4"
+                    )} />
+                  </button>
+                </div>
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide flex items-center gap-1.5">
                     <MessageCircle className="h-3 w-3 text-green-500" />
                     {t("boostWizard.step2VideoWhatsappToggle")}
                   </Label>
                   <button
                     type="button"
-                    onClick={() => setWhatsappEnabled(e => !e)}
+                    onClick={() => {
+                      setWhatsappEnabled((e) => !e);
+                      if (!whatsappEnabled) setFlexaMessageEnabled(false);
+                    }}
                     className={cn(
                       "w-9 h-5 rounded-full transition-all relative shrink-0",
                       whatsappEnabled ? "bg-green-500" : "bg-muted-foreground/30"

@@ -37,6 +37,13 @@ function daysLeft(isoDate: string | null): number | null {
 }
 
 /** Prorated refund estimate shown in the confirmation dialog. */
+function watchPathForBoost(boost: ActiveBoost): string {
+  if (boost.isVideoOnly || boost.status === "hidden") {
+    return `/videos?video=${boost.listingId}`;
+  }
+  return `/listings/${boost.listingId}/video`;
+}
+
 function estimateRefund(boost: ActiveBoost): number {
   if (!boost.boostExpiresAt || !boost.budget) return 0;
   const start = boost.boostStartAt ? new Date(boost.boostStartAt).getTime() : null;
@@ -67,6 +74,8 @@ interface ActiveBoost {
   estimatedSpentUsd?: number;
   remainingBudgetUsd?: number;
   isExpired: boolean;
+  isVideoOnly?: boolean;
+  status?: string | null;
 }
 
 function StatChip({
@@ -326,7 +335,7 @@ export default function MyBoosts() {
                       {/* Thumbnail / video preview button */}
                       <button
                         type="button"
-                        onClick={() => navigate(`/listings/${boost.listingId}/video`)}
+                        onClick={() => navigate(watchPathForBoost(boost))}
                         className="relative w-20 h-20 rounded-xl overflow-hidden bg-muted shrink-0 group"
                       >
                         {boost.thumbnail ? (
@@ -415,7 +424,7 @@ export default function MyBoosts() {
                         <>
                           <button
                             type="button"
-                            onClick={() => navigate(`/listings/${boost.listingId}/video`)}
+                            onClick={() => navigate(watchPathForBoost(boost))}
                             className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-muted text-foreground text-xs font-semibold hover:bg-accent transition-colors"
                           >
                             <Play className="h-3.5 w-3.5" />

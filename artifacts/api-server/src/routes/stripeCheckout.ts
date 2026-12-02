@@ -1193,22 +1193,44 @@ export async function handleCheckoutCompleted(session: Stripe.Checkout.Session):
       return;
     }
 
+    const { listingAudienceFieldsForActivation } = await import("../lib/boostDelivery");
+    const { boostActivationWindow } = await import("../lib/boostTargeting");
+    const activatedAudience = listingAudienceFieldsForActivation({
+      audienceType: boost.audienceType,
+      audienceCountry: boost.audienceCountry,
+      audienceState: boost.audienceState,
+      audienceCity: boost.audienceCity,
+      audienceCities: boost.audienceCities,
+      audienceNeighborhood: boost.audienceNeighborhood,
+      audienceRadiusKm: boost.audienceRadiusKm,
+    });
+    const window = boostActivationWindow(boost.durationDays);
+
     await db.transaction(async (tx) => {
-      await tx.update(boostsTable)
-        .set({ paymentStatus: "paid", paymentRef })
-        .where(eq(boostsTable.id, boostId));
+      const [claimed] = await tx.update(boostsTable)
+        .set({
+          paymentStatus: "paid",
+          paymentRef,
+          campaignStatus: "active",
+          startsAt: window.startsAt,
+          expiresAt: window.expiresAt,
+        })
+        .where(and(
+          eq(boostsTable.id, boostId),
+          inArray(boostsTable.paymentStatus, ["pending", "pending_review", "processing"]),
+        ))
+        .returning({ id: boostsTable.id });
+      if (!claimed) {
+        logger.info({ boostId }, "Boost Stripe activation skipped — already claimed");
+        return;
+      }
 
       await tx.update(listingsTable)
         .set({
           isBoosted:                 true,
-          boostStartAt:              new Date(),
-          boostExpiresAt:            boost.expiresAt,
-          boostAudienceCountry:      boost.audienceCountry,
-          boostAudienceState:        boost.audienceState,
-          boostAudienceCity:         boost.audienceCity,
-          boostAudienceCities:       boost.audienceCities,
-          boostAudienceNeighborhood: boost.audienceNeighborhood,
-          boostAudienceRadiusKm:     boost.audienceRadiusKm,
+          boostStartAt:              window.startsAt,
+          boostExpiresAt:            window.expiresAt,
+          ...activatedAudience,
         })
         .where(eq(listingsTable.id, listingId));
 

@@ -19,6 +19,7 @@ import {
   clearBoostAdCooldown,
   getBoostExcludeIds,
   getBoostViewerScopeKey,
+  getOrCreateBoostGuestId,
   shouldShowBoostAd,
 } from "@/lib/boostAdRotation";
 import { isMusicAdBreakActive, subscribeMusicAdBreakActive } from "@/lib/musicAdBreak";
@@ -148,6 +149,9 @@ interface BoostAdListing {
   boostCtaText: string | null;
   status?: string | null;
   isVideoOnly?: boolean;
+  boostId?: number | null;
+  deliveryToken?: string | null;
+  viewerKey?: string | null;
 }
 
 function useBoostAdTrigger(): {
@@ -211,6 +215,10 @@ function useBoostAdTrigger(): {
       // history — playback start on the overlay does.
       const excludeIds = getBoostExcludeIds(scopeKey);
       if (excludeIds.length > 0) params.set("exclude", excludeIds.join(","));
+      // Stable anonymous viewer key so server frequency caps survive reloads.
+      if (viewerUserId == null) {
+        params.set("viewerKey", getOrCreateBoostGuestId());
+      }
       const qs = params.toString();
       const res = await fetch(`/api/boost/random-video${qs ? `?${qs}` : ""}`, {
         headers: {

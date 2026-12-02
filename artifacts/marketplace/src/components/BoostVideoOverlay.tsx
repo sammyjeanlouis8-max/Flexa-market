@@ -82,9 +82,15 @@ interface BoostListing {
   /** "hidden" for video-only ghost listings — no product page exists */
   status?: string | null;
   isVideoOnly?: boolean;
+  boostId?: number | null;
+  deliveryToken?: string | null;
+  viewerKey?: string | null;
 }
 
-function trackBoostEvent(listingId: number, type: "view" | "click" | "skip" | "video_view") {
+function trackBoostEvent(
+  listing: BoostListing,
+  type: "view" | "click" | "skip" | "video_view",
+) {
   try {
     const tk = localStorage.getItem("flexamarket_token");
     void fetch("/api/booster/events", {
@@ -93,7 +99,13 @@ function trackBoostEvent(listingId: number, type: "view" | "click" | "skip" | "v
         "Content-Type": "application/json",
         ...(tk ? { Authorization: `Bearer ${tk}` } : {}),
       },
-      body: JSON.stringify({ listingId, type }),
+      body: JSON.stringify({
+        listingId: listing.id,
+        type,
+        boostId: listing.boostId ?? undefined,
+        deliveryToken: listing.deliveryToken ?? undefined,
+        viewerKey: listing.viewerKey ?? undefined,
+      }),
       keepalive: true,
     });
   } catch { /* non-critical */ }
@@ -139,8 +151,8 @@ export default function BoostVideoOverlay({
     const scopeKey = getBoostViewerScopeKey(viewerUserId, browsingCountry);
     // Persist rotation before any navigation / force-close can wipe in-memory state.
     recordBoostPlaybackExposure(scopeKey, listing.id);
-    trackBoostEvent(listing.id, isImageAd ? "view" : "video_view");
-  }, [viewerUserId, browsingCountry, listing.id, isImageAd]);
+    trackBoostEvent(listing, isImageAd ? "view" : "video_view");
+  }, [viewerUserId, browsingCountry, listing, isImageAd]);
   const recordOnScreenExposureRef = useRef(recordOnScreenExposure);
   recordOnScreenExposureRef.current = recordOnScreenExposure;
 
@@ -273,7 +285,7 @@ export default function BoostVideoOverlay({
     if (skipHandledRef.current) return;
     skipHandledRef.current = true;
     videoRef.current?.pause();
-    trackBoostEvent(listing.id, "skip");
+    trackBoostEvent(listing, "skip");
     onClose();
   }, [onClose, listing.id]);
 
@@ -325,7 +337,7 @@ export default function BoostVideoOverlay({
     e.stopPropagation();
     e.preventDefault();
     videoRef.current?.pause();
-    trackBoostEvent(listing.id, "click");
+    trackBoostEvent(listing, "click");
     const type = listing.boostCtaType;
     if (type === "none") {
       onClose();

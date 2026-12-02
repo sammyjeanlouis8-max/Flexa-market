@@ -28,6 +28,9 @@ export function recordBoostAnalyticsEvent(input: {
   searchQuery?: string;
   dedupeKey?: string;
   amountUsd?: number;
+  boostId?: number | null;
+  deliveryToken?: string | null;
+  viewerKey?: string | null;
 }): void {
   if (!input.listingId || !input.type) return;
   const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -45,6 +48,9 @@ export function recordBoostAnalyticsEvent(input: {
       searchQuery: input.searchQuery,
       dedupeKey: input.dedupeKey,
       amountUsd: input.amountUsd,
+      boostId: input.boostId ?? undefined,
+      deliveryToken: input.deliveryToken ?? undefined,
+      viewerKey: input.viewerKey ?? undefined,
     }),
     keepalive: true,
   }).catch(() => {});

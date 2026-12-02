@@ -226,7 +226,7 @@ export default function ServicesCenterServicesScreen() {
             required
             showError={imageError}
             label={t("services_serviceImage") || "Service / model photo"}
-            helpText={t("services_serviceImageHelp") || "Hairstyle or service photo required."}
+            helpText={t("services_serviceImageHelp") || "Service photo required."}
             testID="services-service-photo"
           />
           <Pressable style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void addService()}>

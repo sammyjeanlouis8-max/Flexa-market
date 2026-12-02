@@ -1,11 +1,11 @@
 /**
- * Flexa Smart Scan — barcode, QR, photo, manual lookup for Auto Parts.
+ * Flexa Smart Scan — barcode, QR, photo, manual lookup across Marketplace modules.
  * Secure QR: only flexa:product: / flexa:store: / flexa:signed: — never auto-open external URLs.
- * AI photo matches are always marked non-verified.
+ * AI photo matches use server-side Gemini and are always marked non-verified.
+ * Never invents listings, OEM numbers, or prices.
  */
 import { Router, type Request, type Response } from "express";
 import multer from "multer";
-import Anthropic from "@anthropic-ai/sdk";
 import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 import {
   db,
@@ -13,35 +13,58 @@ import {
   autopartsListingsTable,
   autopartsStoresTable,
   smartScanEventsTable,
+  wholesaleProductsTable,
 } from "@workspace/db";
 import { requireAuth, optionalAuth } from "../middlewares/auth";
-import {
-  AUTOPARTS_PUBLIC_LAUNCH,
-  canAccessAutoparts,
-} from "../lib/autopartsAccess";
 import { getOwnedStore, normalizeIdentifier } from "../lib/autoparts";
 import {
   buildFlexaProductQr,
   buildFlexaStoreQr,
   checkSmartScanRateLimit,
   isAllowedFlexaQrPayload,
+  isWalletOrPaymentQrPayload,
   listEnabledBarcodeProviders,
   lookupExternalProviders,
   lookupInternal,
   normalizeBarcode,
   parseFlexaQrPayload,
+  validateBarcodeChecksum,
+  verifySignedFlexaQr,
 } from "../lib/smartScanProviders";
-import { resolveBuyerCountry } from "../lib/wholesaleCountry";
+import { resolveBuyerCountry, countriesMatch } from "../lib/wholesaleCountry";
+import { analyzeVisualSearchImage } from "../lib/aiProductSuggest";
+import { compressImageForAi, validateAiImageUpload } from "../lib/aiImageSecurity";
+import { assertWithinDailyQuota, recordAiUsage } from "../lib/flexaAiUsage";
+import { isCapabilityEnabled, isFlexaAiMasterEnabled } from "../lib/flexaAi";
+import { getWasabiObject } from "../lib/s3";
+import { runGlobalSearchQuery } from "./global-search";
 
 const router = Router();
 
 /** Authenticated account country wins; body/query cannot spoof non-admin buyers. */
-function resolveScanCountry(req: Request): string | null {
-  const resolved = resolveBuyerCountry({
+function resolveScanCountry(req: Request): ReturnType<typeof resolveBuyerCountry> {
+  return resolveBuyerCountry({
     queryCountry: (req.body?.country ?? req.query?.country ?? null) as string | null,
     profileCountry: req.user?.country ?? null,
     admin: Boolean(req.user?.isSuperAdmin || req.user?.isAdmin),
   });
+}
+
+function requireScanCountry(req: Request, res: Response): string | null {
+  const isAdmin = Boolean(req.user?.isSuperAdmin || req.user?.isAdmin);
+  const resolved = resolveScanCountry(req);
+  if (!isAdmin && !resolved.country) {
+    res.status(400).json({
+      error: resolved.error
+        || (req.userId
+          ? "Your account country is required for Smart Scan. Update your profile country."
+          : "Select a marketplace country before using Smart Scan."),
+      code: "COUNTRY_REQUIRED",
+      listings: [],
+      matches: [],
+    });
+    return null;
+  }
   return resolved.country;
 }
 
@@ -55,42 +78,6 @@ const upload = multer({
     cb(null, true);
   },
 });
-
-const baseURL = process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL;
-const apiKey = process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY;
-const visionClient = baseURL && apiKey ? new Anthropic({ baseURL, apiKey }) : null;
-
-async function requireSmartScanAccess(
-  req: Parameters<typeof requireAuth>[0],
-  res: Parameters<typeof requireAuth>[1],
-  next: Parameters<typeof requireAuth>[2],
-) {
-  if (AUTOPARTS_PUBLIC_LAUNCH) {
-    next();
-    return;
-  }
-  await requireAuth(req, res, async () => {
-    if (canAccessAutoparts(req.user)) {
-      next();
-      return;
-    }
-    res.status(403).json({ error: "Smart Scan preview is Super Admin only" });
-  });
-}
-
-async function requireSmartScanAuth(
-  req: Parameters<typeof requireAuth>[0],
-  res: Parameters<typeof requireAuth>[1],
-  next: Parameters<typeof requireAuth>[2],
-) {
-  await requireAuth(req, res, async () => {
-    if (canAccessAutoparts(req.user)) {
-      next();
-      return;
-    }
-    res.status(403).json({ error: "Smart Scan preview is Super Admin only" });
-  });
-}
 
 function rateLimitOrReject(req: Request, res: Response): boolean {
   const key = `smart-scan:${req.userId || req.ip || "anon"}`;
@@ -119,7 +106,8 @@ async function recordEvent(input: {
       .values({
         userId: input.userId ?? null,
         mode: input.mode,
-        rawPayload: input.rawPayload ?? null,
+        // Minimize retention of raw QR / image payloads
+        rawPayload: input.rawPayload ? String(input.rawPayload).slice(0, 120) : null,
         result: input.result,
         matchType: input.matchType ?? null,
         country: input.country ?? null,
@@ -131,48 +119,91 @@ async function recordEvent(input: {
   }
 }
 
-async function findPublishedListingsForCatalog(catalogProductId: number, country?: string | null) {
-  const conds = [
-    eq(autopartsListingsTable.catalogProductId, catalogProductId),
-    eq(autopartsListingsTable.status, "published"),
-  ];
-  if (country) {
-    conds.push(sql`lower(${autopartsListingsTable.country}) = lower(${country})`);
-  }
+function globalHitsToMatches(hits: Awaited<ReturnType<typeof runGlobalSearchQuery>>["results"]) {
+  return hits.map((hit) => ({
+    id: hit.id,
+    module: hit.module,
+    title: hit.title,
+    subtitle: hit.sellerName || hit.category || undefined,
+    imageUrl: hit.image ?? null,
+    price: hit.price ?? null,
+    currency: hit.currency ?? null,
+    sellerName: hit.sellerName ?? null,
+    listingId: hit.module === "auto-parts" || hit.module === "market" ? Number(hit.id) : null,
+    storeId: null as number | null,
+    href: hit.canonicalRoute,
+    canonicalRoute: hit.canonicalRoute,
+    matchReason: hit.matchReason,
+    verified: false,
+    availability: hit.inventory != null ? (hit.inventory > 0 ? "in_stock" : "out_of_stock") : "unknown",
+  }));
+}
+
+async function findPublishedListingsForCatalog(catalogProductId: number, country: string) {
   return db
     .select()
     .from(autopartsListingsTable)
-    .where(and(...conds))
+    .where(
+      and(
+        eq(autopartsListingsTable.catalogProductId, catalogProductId),
+        eq(autopartsListingsTable.status, "published"),
+        sql`lower(${autopartsListingsTable.country}) = lower(${country})`,
+      ),
+    )
     .orderBy(desc(autopartsListingsTable.updatedAt))
     .limit(20);
 }
 
-async function searchListingsByText(q: string, country?: string | null) {
-  const needle = q.trim().slice(0, 120);
-  if (!needle) return [];
-  const conds = [
-    eq(autopartsListingsTable.status, "published"),
-    or(
-      ilike(autopartsListingsTable.title, `%${needle}%`),
-      ilike(autopartsListingsTable.brand, `%${needle}%`),
-      ilike(autopartsListingsTable.oem, `%${needle}%`),
-      ilike(autopartsListingsTable.description, `%${needle}%`),
-    )!,
-  ];
-  if (country) {
-    conds.push(sql`lower(${autopartsListingsTable.country}) = lower(${country})`);
+async function searchWholesaleBySkuOrBarcode(code: string, country: string) {
+  try {
+    const needle = code.slice(0, 64);
+    return await db
+      .select()
+      .from(wholesaleProductsTable)
+      .where(
+        and(
+          eq(wholesaleProductsTable.status, "active"),
+          sql`lower(coalesce(${wholesaleProductsTable.country}, '')) = lower(${country})`,
+          or(
+            eq(wholesaleProductsTable.sku, needle),
+            ilike(wholesaleProductsTable.title, `%${needle}%`),
+          )!,
+        ),
+      )
+      .limit(20);
+  } catch {
+    return [];
   }
-  return db
-    .select()
-    .from(autopartsListingsTable)
-    .where(and(...conds))
-    .orderBy(desc(autopartsListingsTable.updatedAt))
-    .limit(20);
+}
+
+/** Only accept relative Wasabi keys under uploads/ that are scoped to the caller. */
+function assertOwnedWasabiKey(rawKey: string, userId: number): string | null {
+  const key = String(rawKey || "").trim().replace(/^\/+/, "");
+  if (!key || key.includes("..") || key.includes("://") || key.includes("\\")) return null;
+  if (!key.startsWith("uploads/")) return null;
+  if (!(key.includes(`/${userId}/`) || key.includes(`/user-${userId}/`) || key.includes(`uploads/${userId}/`))) {
+    return null;
+  }
+  return key;
+}
+
+async function bufferFromWasabiKey(key: string): Promise<{ buffer: Buffer; mimeType: string } | null> {
+  try {
+    const obj = await getWasabiObject(key);
+    const body = obj.Body;
+    if (!body) return null;
+    const bytes = Buffer.from(await body.transformToByteArray());
+    const mimeType = (obj.ContentType || "image/jpeg").split(";")[0].trim();
+    if (!mimeType.startsWith("image/")) return null;
+    return { buffer: bytes, mimeType };
+  } catch {
+    return null;
+  }
 }
 
 /* ─── Barcode ────────────────────────────────────────────────────────────── */
 
-router.post("/smart-scan/barcode", optionalAuth, requireSmartScanAccess, async (req, res): Promise<void> => {
+router.post("/smart-scan/barcode", optionalAuth, async (req, res): Promise<void> => {
   if (!rateLimitOrReject(req, res)) return;
 
   const code = normalizeBarcode(String(req.body?.code || req.body?.barcode || ""));
@@ -181,30 +212,79 @@ router.post("/smart-scan/barcode", optionalAuth, requireSmartScanAccess, async (
     return;
   }
 
-  const country = resolveScanCountry(req);
+  const checksum = validateBarcodeChecksum(code);
+  if (!checksum.ok) {
+    res.status(400).json({
+      error: "Invalid barcode checksum",
+      code: "INVALID_BARCODE",
+      reason: checksum.reason,
+      listings: [],
+      matches: [],
+    });
+    return;
+  }
+
+  const country = requireScanCountry(req, res);
+  if (country === null) return;
+
   const internal = await lookupInternal(code);
   if (internal) {
     const listings = await findPublishedListingsForCatalog(internal.catalogProductId, country);
+    const matches = listings.map((listing) => ({
+      id: listing.id,
+      module: "auto-parts" as const,
+      title: listing.title,
+      subtitle: listing.brand || listing.oem || undefined,
+      listingId: listing.id,
+      storeId: listing.storeId,
+      href: `/autoparts/product/${listing.id}`,
+      canonicalRoute: `/autoparts/product/${listing.id}`,
+      price: typeof listing.priceMinor === "number" ? listing.priceMinor / 100 : null,
+      currency: listing.currency,
+      verified: internal.product.verificationStatus === "verified",
+      matchReason: "exact_barcode",
+    }));
     const result = {
       verified: internal.product.verificationStatus === "verified",
       matchType: "exact",
       source: "internal",
       catalogProduct: internal.product,
-      identifier: { type: internal.identifierType, value: internal.value },
+      identifier: { type: internal.identifierType, value: internal.value, format: checksum.format },
       listings,
+      matches,
       providersEnabled: listEnabledBarcodeProviders(),
+      note: "Barcode is not a unique merchant listing id — all eligible offers are returned.",
     };
     const eventId = await recordEvent({
       userId: req.userId,
       mode: "barcode",
       rawPayload: code,
-      result,
+      result: { matchType: result.matchType, count: matches.length },
       matchType: "exact",
       country,
     });
     res.json({ ...result, eventId });
     return;
   }
+
+  // Cross-module: wholesale SKU + text global search on the barcode digits (no invented hits)
+  const wholesaleHits = await searchWholesaleBySkuOrBarcode(code, country);
+  const global = await runGlobalSearchQuery({ q: code, country, limit: 24 });
+  const matches = [
+    ...wholesaleHits.map((p) => ({
+      id: p.id,
+      module: "wholesale" as const,
+      title: p.title,
+      subtitle: p.sku || undefined,
+      href: `/wholesale/products/${p.id}`,
+      canonicalRoute: `/wholesale/products/${p.id}`,
+      price: p.unitPrice ?? null,
+      currency: p.currency ?? "USD",
+      verified: false,
+      matchReason: "wholesale_sku_or_title",
+    })),
+    ...globalHitsToMatches(global.results),
+  ];
 
   const external = await lookupExternalProviders(code);
   if (external) {
@@ -215,14 +295,15 @@ router.post("/smart-scan/barcode", optionalAuth, requireSmartScanAccess, async (
       external,
       catalogProduct: null,
       listings: [],
-      note: "External barcode hits are informational until verified in the Flexa catalog.",
+      matches,
+      note: "External barcode hits are informational until verified in the Flexa catalog. Never simulated.",
       providersEnabled: listEnabledBarcodeProviders(),
     };
     const eventId = await recordEvent({
       userId: req.userId,
       mode: "barcode",
       rawPayload: code,
-      result,
+      result: { matchType: "external", count: matches.length },
       matchType: "external",
       country,
     });
@@ -232,19 +313,20 @@ router.post("/smart-scan/barcode", optionalAuth, requireSmartScanAccess, async (
 
   const result = {
     verified: false,
-    matchType: "none",
+    matchType: matches.length ? "fuzzy" : "none",
     source: null,
     catalogProduct: null,
     listings: [],
+    matches,
     providersEnabled: listEnabledBarcodeProviders(),
-    message: "No match found. You can enter the part manually.",
+    message: matches.length ? undefined : "No match found. You can enter the product manually.",
   };
   const eventId = await recordEvent({
     userId: req.userId,
     mode: "barcode",
     rawPayload: code,
-    result,
-    matchType: "none",
+    result: { matchType: result.matchType, count: matches.length },
+    matchType: result.matchType,
     country,
   });
   res.json({ ...result, eventId });
@@ -252,12 +334,23 @@ router.post("/smart-scan/barcode", optionalAuth, requireSmartScanAccess, async (
 
 /* ─── QR ─────────────────────────────────────────────────────────────────── */
 
-router.post("/smart-scan/qr", optionalAuth, requireSmartScanAccess, async (req, res): Promise<void> => {
+router.post("/smart-scan/qr", optionalAuth, async (req, res): Promise<void> => {
   if (!rateLimitOrReject(req, res)) return;
 
   const payload = String(req.body?.payload || req.body?.qr || req.body?.data || "").trim();
   if (!payload) {
     res.status(400).json({ error: "payload is required" });
+    return;
+  }
+
+  if (isWalletOrPaymentQrPayload(payload)) {
+    res.status(400).json({
+      allowed: false,
+      matchType: "rejected",
+      reason: "Wallet or payment QR codes are not product codes.",
+      openUrl: null,
+      matches: [],
+    });
     return;
   }
 
@@ -268,11 +361,12 @@ router.post("/smart-scan/qr", optionalAuth, requireSmartScanAccess, async (req, 
       matchType: "rejected",
       reason: "External or unsupported QR payloads are not auto-opened. Only flexa:product: / flexa:store: / flexa:signed: are accepted.",
       openUrl: null,
+      matches: [],
     };
     const eventId = await recordEvent({
       userId: req.userId,
       mode: "qr",
-      rawPayload: payload.slice(0, 500),
+      rawPayload: payload.slice(0, 80),
       result,
       matchType: "rejected",
     });
@@ -280,11 +374,12 @@ router.post("/smart-scan/qr", optionalAuth, requireSmartScanAccess, async (req, 
     return;
   }
 
+  const country = requireScanCountry(req, res);
+  if (country === null) return;
+
   const parsed = parseFlexaQrPayload(payload);
-  const country = resolveScanCountry(req);
 
   if (parsed.kind === "product" && parsed.id) {
-    // Prefer listing id, fall back to catalog product id
     const [listing] = await db
       .select()
       .from(autopartsListingsTable)
@@ -292,32 +387,62 @@ router.post("/smart-scan/qr", optionalAuth, requireSmartScanAccess, async (req, 
       .limit(1);
 
     if (listing && listing.status === "published") {
+      if (!countriesMatch(listing.country, country)) {
+        res.status(404).json({
+          allowed: true,
+          matchType: "none",
+          error: "Product not available in your country",
+          code: "COUNTRY_MISMATCH",
+          openUrl: null,
+          matches: [],
+        });
+        return;
+      }
       const [store] = await db
         .select()
         .from(autopartsStoresTable)
         .where(eq(autopartsStoresTable.id, listing.storeId))
         .limit(1);
+      if (!store || String(store.status).toLowerCase() !== "approved") {
+        res.status(404).json({
+          allowed: true,
+          matchType: "none",
+          error: "Product not found",
+          openUrl: null,
+          matches: [],
+        });
+        return;
+      }
+      const match = {
+        id: listing.id,
+        module: "auto-parts" as const,
+        title: listing.title,
+        listingId: listing.id,
+        storeId: listing.storeId,
+        href: `/autoparts/product/${listing.id}`,
+        canonicalRoute: `/autoparts/product/${listing.id}`,
+        verified: false,
+      };
       const result = {
         allowed: true,
         matchType: "qr_product",
         listing,
-        store: store
-          ? {
-              id: store.id,
-              name: store.name,
-              slug: store.slug,
-              city: store.city,
-              country: store.country,
-              status: store.status,
-            }
-          : null,
+        store: {
+          id: store.id,
+          name: store.name,
+          slug: store.slug,
+          city: store.city,
+          country: store.country,
+          status: store.status,
+        },
+        matches: [match],
         openUrl: null,
       };
       const eventId = await recordEvent({
         userId: req.userId,
         mode: "qr",
-        rawPayload: payload,
-        result,
+        rawPayload: `flexa:product:${parsed.id}`,
+        result: { matchType: "qr_product", id: listing.id },
         matchType: "qr_product",
         country,
       });
@@ -332,18 +457,29 @@ router.post("/smart-scan/qr", optionalAuth, requireSmartScanAccess, async (req, 
       .limit(1);
     if (catalog) {
       const listings = await findPublishedListingsForCatalog(catalog.id, country);
+      const matches = listings.map((row) => ({
+        id: row.id,
+        module: "auto-parts" as const,
+        title: row.title,
+        listingId: row.id,
+        storeId: row.storeId,
+        href: `/autoparts/product/${row.id}`,
+        canonicalRoute: `/autoparts/product/${row.id}`,
+        verified: false,
+      }));
       const result = {
         allowed: true,
         matchType: "qr_product",
         catalogProduct: catalog,
         listings,
+        matches,
         openUrl: null,
       };
       const eventId = await recordEvent({
         userId: req.userId,
         mode: "qr",
-        rawPayload: payload,
-        result,
+        rawPayload: `flexa:product:${parsed.id}`,
+        result: { matchType: "qr_product", count: matches.length },
         matchType: "qr_product",
         country,
       });
@@ -351,7 +487,7 @@ router.post("/smart-scan/qr", optionalAuth, requireSmartScanAccess, async (req, 
       return;
     }
 
-    res.status(404).json({ allowed: true, matchType: "none", error: "Product not found", openUrl: null });
+    res.status(404).json({ allowed: true, matchType: "none", error: "Product not found", openUrl: null, matches: [] });
     return;
   }
 
@@ -362,9 +498,29 @@ router.post("/smart-scan/qr", optionalAuth, requireSmartScanAccess, async (req, 
       .where(eq(autopartsStoresTable.id, parsed.id))
       .limit(1);
     if (!store || store.status !== "approved") {
-      res.status(404).json({ allowed: true, matchType: "none", error: "Store not found", openUrl: null });
+      res.status(404).json({ allowed: true, matchType: "none", error: "Store not found", openUrl: null, matches: [] });
       return;
     }
+    if (!countriesMatch(store.country, country)) {
+      res.status(404).json({
+        allowed: true,
+        matchType: "none",
+        error: "Store not available in your country",
+        code: "COUNTRY_MISMATCH",
+        openUrl: null,
+        matches: [],
+      });
+      return;
+    }
+    const match = {
+      id: store.id,
+      module: "auto-parts" as const,
+      title: store.name,
+      storeId: store.id,
+      href: `/autoparts/${store.id}`,
+      canonicalRoute: `/autoparts/store/${store.id}`,
+      verified: false,
+    };
     const result = {
       allowed: true,
       matchType: "qr_store",
@@ -377,13 +533,14 @@ router.post("/smart-scan/qr", optionalAuth, requireSmartScanAccess, async (req, 
         status: store.status,
         logoUrl: store.logoUrl,
       },
+      matches: [match],
       openUrl: null,
     };
     const eventId = await recordEvent({
       userId: req.userId,
       mode: "qr",
-      rawPayload: payload,
-      result,
+      rawPayload: `flexa:store:${parsed.id}`,
+      result: { matchType: "qr_store", id: store.id },
       matchType: "qr_store",
       country,
     });
@@ -392,20 +549,23 @@ router.post("/smart-scan/qr", optionalAuth, requireSmartScanAccess, async (req, 
   }
 
   if (parsed.kind === "signed") {
-    // Signed tokens reserved for future HMAC verification — do not open external URLs.
+    const verified = verifySignedFlexaQr(parsed.token);
     const result = {
       allowed: true,
       matchType: "signed",
       tokenPresent: !!parsed.token,
-      verified: false,
-      note: "Signed QR verification is server-side only; external URLs are never opened.",
+      verified: verified.verified,
+      note: verified.verified
+        ? "Signed QR verified server-side; external URLs are never opened."
+        : `Signed QR not verified (${verified.reason}). External URLs are never opened.`,
       openUrl: null,
+      matches: [],
     };
     const eventId = await recordEvent({
       userId: req.userId,
       mode: "qr",
       rawPayload: "flexa:signed:*",
-      result,
+      result: { matchType: "signed", verified: verified.verified },
       matchType: "signed",
       country,
     });
@@ -418,106 +578,181 @@ router.post("/smart-scan/qr", optionalAuth, requireSmartScanAccess, async (req, 
     matchType: "rejected",
     reason: parsed.reason || "Unsupported QR",
     openUrl: null,
+    matches: [],
   });
 });
 
-/* ─── Photo (AI visual — always non-verified) ────────────────────────────── */
+/* ─── Photo (Gemini visual — always non-verified) ────────────────────────── */
 
 router.post(
   "/smart-scan/photo",
-  requireSmartScanAuth,
+  requireAuth,
   upload.single("image"),
   async (req, res): Promise<void> => {
     if (!rateLimitOrReject(req, res)) return;
 
-    const country = resolveScanCountry(req);
-    const wasabiKey = String(req.body?.wasabiKey || req.body?.imageKey || "").trim();
+    const country = requireScanCountry(req, res);
+    if (country === null) return;
 
-    if (!req.file && !wasabiKey) {
-      res.status(400).json({
-        error: "Provide multipart field 'image' or a wasabiKey for an already-uploaded photo",
+    const wasabiKeyRaw = String(req.body?.wasabiKey || req.body?.imageKey || "").trim();
+    let imageBuffer: Buffer | null = null;
+    let mimeType = "image/jpeg";
+    let wasabiKey: string | null = null;
+
+    if (req.file) {
+      const validated = validateAiImageUpload({
+        buffer: req.file.buffer,
+        declaredMime: req.file.mimetype,
       });
+      if (!validated.ok) {
+        res.status(400).json({ error: validated.error || "Invalid image", verified: false, matchType: "ai_unverified", matches: [] });
+        return;
+      }
+      const compressed = compressImageForAi(validated.buffer, validated.mimeType);
+      imageBuffer = compressed.buffer;
+      mimeType = compressed.mimeType;
+    } else if (wasabiKeyRaw) {
+      if (!req.userId) {
+        res.status(401).json({ error: "Authentication required for storage-key photo scan" });
+        return;
+      }
+      const owned = assertOwnedWasabiKey(wasabiKeyRaw, req.userId);
+      if (!owned) {
+        res.status(403).json({
+          error: "Wasabi key is not an owned upload under uploads/{userId}/",
+          code: "WASABI_KEY_FORBIDDEN",
+          matches: [],
+        });
+        return;
+      }
+      const fetched = await bufferFromWasabiKey(owned);
+      if (!fetched) {
+        res.status(404).json({ error: "Could not load image from storage", matches: [] });
+        return;
+      }
+      const validated = validateAiImageUpload({
+        buffer: fetched.buffer,
+        declaredMime: fetched.mimeType,
+      });
+      if (!validated.ok) {
+        res.status(400).json({ error: validated.error || "Invalid stored image", matches: [] });
+        return;
+      }
+      const compressed = compressImageForAi(validated.buffer, validated.mimeType);
+      imageBuffer = compressed.buffer;
+      mimeType = compressed.mimeType;
+      wasabiKey = owned;
+    } else {
+      res.status(400).json({
+        error: "Provide multipart field 'image' or an owned wasabiKey under uploads/{userId}/",
+        matches: [],
+      });
+      return;
+    }
+
+    if (!isFlexaAiMasterEnabled() || !isCapabilityEnabled("visual_search")) {
+      res.status(503).json({
+        error: "Visual Smart Scan is not configured",
+        verified: false,
+        matchType: "ai_unverified",
+        matches: [],
+      });
+      return;
+    }
+
+    try {
+      await assertWithinDailyQuota({ userId: req.userId!, capability: "visual_search" });
+    } catch (err: any) {
+      res.status(429).json({ error: err?.message || "AI quota exceeded", code: err?.code || "AI_QUOTA_EXCEEDED", matches: [] });
       return;
     }
 
     let keywords = "";
     let description = "";
     let confidence: "high" | "medium" | "low" = "low";
-    let aiAvailable = !!visionClient;
+    let brand: string | null = null;
+    let barcodeOrQr: string | null = null;
+    let searchQueries: string[] = [];
+    let model = "unknown";
+    let provider = "gemini";
 
-    if (req.file && visionClient) {
-      try {
-        const base64Image = req.file.buffer.toString("base64");
-        const response = await visionClient.messages.create({
-          model: "claude-haiku-4-5",
-          max_tokens: 256,
-          messages: [
-            {
-              role: "user",
-              content: [
-                {
-                  type: "image",
-                  source: {
-                    type: "base64",
-                    media_type: req.file.mimetype as "image/jpeg" | "image/png" | "image/gif" | "image/webp",
-                    data: base64Image,
-                  },
-                },
-                {
-                  type: "text",
-                  text: `You identify auto parts for Flexa Auto Parts marketplace.
-Respond ONLY with valid JSON (no markdown):
-{"keywords":"2-6 word search phrase","description":"one sentence","confidence":"high"|"medium"|"low","oem_guess":""}
-If unsure, use low confidence. Never invent OEM numbers you cannot read from the image.`,
-                },
-              ],
-            },
-          ],
-        });
-        const text = response.content[0].type === "text" ? response.content[0].text.trim() : "";
-        let parsed: { keywords?: string; description?: string; confidence?: string; oem_guess?: string };
-        try {
-          parsed = JSON.parse(text);
-        } catch {
-          const match = text.match(/\{[\s\S]*\}/);
-          parsed = match ? JSON.parse(match[0]) : {};
-        }
-        keywords = String(parsed.keywords || "").trim();
-        description = String(parsed.description || "").trim();
-        confidence = (["high", "medium", "low"].includes(String(parsed.confidence))
-          ? parsed.confidence
-          : "low") as "high" | "medium" | "low";
-      } catch (err) {
-        req.log?.error({ err }, "Smart Scan photo AI error");
-        aiAvailable = false;
-      }
-    } else if (wasabiKey && !req.file) {
-      // Wasabi key path: client already uploaded; without fetching the object we only record the key.
-      keywords = String(req.body?.keywords || "").trim().slice(0, 120);
-      description = "Photo provided via storage key; AI analysis pending client keywords.";
-      confidence = keywords ? "medium" : "low";
-    } else if (!visionClient) {
-      res.status(503).json({
-        error: "Visual Smart Scan is not configured",
+    try {
+      const analyzed = await analyzeVisualSearchImage({
+        image: { mimeType, data: imageBuffer! },
+        language: String(req.body?.language || "en").slice(0, 8),
+      });
+      model = analyzed.model;
+      provider = analyzed.provider;
+      keywords = String(analyzed.suggestion.keywords || "").trim();
+      description = String(analyzed.suggestion.description || "").trim();
+      confidence = (["high", "medium", "low"].includes(String(analyzed.suggestion.confidence))
+        ? analyzed.suggestion.confidence
+        : "low") as "high" | "medium" | "low";
+      brand = analyzed.suggestion.brand ?? null;
+      barcodeOrQr = analyzed.suggestion.barcodeOrQr ?? null;
+      searchQueries = Array.from(
+        new Set(
+          [
+            keywords,
+            ...(analyzed.suggestion.searchQueries || []),
+            brand,
+            barcodeOrQr,
+            ...(analyzed.suggestion.partNumbers || []),
+          ]
+            .map((q) => String(q || "").trim())
+            .filter((q) => q.length >= 2),
+        ),
+      ).slice(0, 6);
+
+      await recordAiUsage({
+        userId: req.userId!,
+        capability: "visual_search",
+        model,
+        provider,
+        inputChars: imageBuffer!.byteLength,
+        outputChars: JSON.stringify(analyzed.suggestion).length,
+        feature: "smart_scan_photo",
+        success: true,
+      }).catch(() => undefined);
+    } catch (err: any) {
+      await recordAiUsage({
+        userId: req.userId!,
+        capability: "visual_search",
+        model: "unknown",
+        provider: "gemini",
+        inputChars: imageBuffer!.byteLength,
+        outputChars: 0,
+        feature: "smart_scan_photo",
+        success: false,
+      }).catch(() => undefined);
+      const status = err?.status === 429 ? 429 : err?.code === "AI_NOT_CONFIGURED" ? 503 : 500;
+      res.status(status).json({
+        error: status === 503
+          ? "Visual Smart Scan is not configured"
+          : "Failed to analyze image. Please try text or barcode search.",
+        code: err?.code || "AI_ERROR",
         verified: false,
         matchType: "ai_unverified",
+        matches: [],
       });
       return;
     }
 
-    const listings = keywords ? await searchListingsByText(keywords, country) : [];
-    let catalog: (typeof autopartsCatalogProductsTable.$inferSelect)[] = [];
-    if (keywords) {
-      catalog = await db
-        .select()
-        .from(autopartsCatalogProductsTable)
-        .where(
-          or(
-            ilike(autopartsCatalogProductsTable.canonicalName, `%${keywords}%`),
-            ilike(autopartsCatalogProductsTable.brand, `%${keywords}%`),
-          ),
-        )
-        .limit(10);
+    // Search actual catalogs — never invent products. Keyword text match only (no embedding index).
+    const matchBuckets = await Promise.all(
+      (searchQueries.length ? searchQueries : keywords ? [keywords] : []).map((q) =>
+        runGlobalSearchQuery({ q, country, limit: 16 }),
+      ),
+    );
+    const seen = new Set<string>();
+    const matches = [];
+    for (const bucket of matchBuckets) {
+      for (const hit of globalHitsToMatches(bucket.results)) {
+        const key = `${hit.module}:${hit.id}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        matches.push(hit);
+      }
     }
 
     const result = {
@@ -527,19 +762,26 @@ If unsure, use low confidence. Never invent OEM numbers you cannot read from the
         keywords,
         description,
         confidence,
-        available: aiAvailable,
+        brand,
+        barcodeOrQr,
+        searchQueries,
+        available: true,
+        provider,
+        model,
       },
-      wasabiKey: wasabiKey || null,
-      catalog,
-      listings,
-      note: "AI visual matches are non-verified. Confirm with barcode/OEM before purchase or listing.",
+      wasabiKey,
+      listings: [],
+      matches,
+      matchMethod: "ai_keywords_db_text",
+      visualEmbeddingSearch: false,
+      note: "AI visual matches are non-verified keyword/text matches against live catalogs — not embedding visual similarity. Confirm before purchase.",
     };
 
     const eventId = await recordEvent({
       userId: req.userId,
       mode: "photo",
-      rawPayload: wasabiKey || (req.file ? `upload:${req.file.mimetype}` : null),
-      result,
+      rawPayload: wasabiKey || `upload:${mimeType}`,
+      result: { matchType: "ai_unverified", count: matches.length, keywords },
       matchType: "ai_unverified",
       country,
     });
@@ -550,72 +792,72 @@ If unsure, use low confidence. Never invent OEM numbers you cannot read from the
 
 /* ─── Manual ─────────────────────────────────────────────────────────────── */
 
-router.post("/smart-scan/manual", optionalAuth, requireSmartScanAccess, async (req, res): Promise<void> => {
+router.post("/smart-scan/manual", optionalAuth, async (req, res): Promise<void> => {
   if (!rateLimitOrReject(req, res)) return;
 
   const body = req.body || {};
   const q = String(body.q || body.query || body.title || "").trim().slice(0, 120);
   const oem = normalizeIdentifier(String(body.oem || ""));
   const brand = String(body.brand || "").trim().slice(0, 80);
-  const country = String(body.country || req.user?.country || "").trim() || null;
+  // Authoritative country — never let body.country override the buyer profile for non-admins.
+  const country = requireScanCountry(req, res);
+  if (country === null) return;
 
   if (!q && !oem && !brand) {
-    res.status(400).json({ error: "Provide q, oem, or brand" });
+    res.status(400).json({ error: "Provide q, oem, or brand", matches: [] });
     return;
   }
 
-  const listingConds = [eq(autopartsListingsTable.status, "published")];
-  if (country) listingConds.push(sql`lower(${autopartsListingsTable.country}) = lower(${country})`);
-  if (q) {
-    listingConds.push(
-      or(
-        ilike(autopartsListingsTable.title, `%${q}%`),
-        ilike(autopartsListingsTable.description, `%${q}%`),
-      )!,
-    );
+  const queryText = [q, brand, oem].filter(Boolean).join(" ").trim();
+  const global = queryText.length >= 2
+    ? await runGlobalSearchQuery({ q: queryText, country, limit: 40 })
+    : { results: [], groups: {} };
+
+  // Keep Autoparts OEM exact filter as an additive precision pass
+  let oemListings: (typeof autopartsListingsTable.$inferSelect)[] = [];
+  if (oem) {
+    oemListings = await db
+      .select()
+      .from(autopartsListingsTable)
+      .where(
+        and(
+          eq(autopartsListingsTable.status, "published"),
+          eq(autopartsListingsTable.oem, oem),
+          sql`lower(${autopartsListingsTable.country}) = lower(${country})`,
+        ),
+      )
+      .orderBy(desc(autopartsListingsTable.updatedAt))
+      .limit(40);
   }
-  if (oem) listingConds.push(eq(autopartsListingsTable.oem, oem));
-  if (brand) listingConds.push(ilike(autopartsListingsTable.brand, `%${brand}%`));
 
-  const listings = await db
-    .select()
-    .from(autopartsListingsTable)
-    .where(and(...listingConds))
-    .orderBy(desc(autopartsListingsTable.updatedAt))
-    .limit(40);
-
-  const catalogConds = [];
-  if (q) {
-    catalogConds.push(
-      or(
-        ilike(autopartsCatalogProductsTable.canonicalName, `%${q}%`),
-        ilike(autopartsCatalogProductsTable.description, `%${q}%`),
-      )!,
-    );
-  }
-  if (brand) catalogConds.push(ilike(autopartsCatalogProductsTable.brand, `%${brand}%`));
-
-  const catalog = catalogConds.length
-    ? await db
-        .select()
-        .from(autopartsCatalogProductsTable)
-        .where(and(...catalogConds))
-        .limit(40)
-    : [];
+  const matches = [
+    ...oemListings.map((listing) => ({
+      id: listing.id,
+      module: "auto-parts" as const,
+      title: listing.title,
+      listingId: listing.id,
+      storeId: listing.storeId,
+      href: `/autoparts/product/${listing.id}`,
+      canonicalRoute: `/autoparts/product/${listing.id}`,
+      verified: false,
+      matchReason: "exact_oem",
+    })),
+    ...globalHitsToMatches(global.results),
+  ];
 
   const result = {
     verified: false,
-    matchType: listings.length || catalog.length ? "fuzzy" : "none",
+    matchType: matches.length ? "fuzzy" : "none",
     query: { q, oem, brand, country },
-    catalog,
-    listings,
+    listings: oemListings,
+    matches,
   };
 
   const eventId = await recordEvent({
     userId: req.userId,
     mode: "manual",
     rawPayload: JSON.stringify({ q, oem, brand }),
-    result,
+    result: { matchType: result.matchType, count: matches.length },
     matchType: result.matchType,
     country,
   });
@@ -625,7 +867,7 @@ router.post("/smart-scan/manual", optionalAuth, requireSmartScanAccess, async (r
 
 /* ─── History ────────────────────────────────────────────────────────────── */
 
-router.get("/smart-scan/history", requireSmartScanAuth, async (req, res): Promise<void> => {
+router.get("/smart-scan/history", requireAuth, async (req, res): Promise<void> => {
   const rows = await db
     .select()
     .from(smartScanEventsTable)
@@ -637,7 +879,7 @@ router.get("/smart-scan/history", requireSmartScanAuth, async (req, res): Promis
 
 /* ─── QR generate (merchant, published listing) ──────────────────────────── */
 
-router.post("/smart-scan/qr/generate", requireSmartScanAuth, async (req, res): Promise<void> => {
+router.post("/smart-scan/qr/generate", requireAuth, async (req, res): Promise<void> => {
   const body = req.body || {};
   const listingId = Number(body.listingId);
   const storeId = body.storeId != null ? Number(body.storeId) : null;
@@ -678,7 +920,6 @@ router.post("/smart-scan/qr/generate", requireSmartScanAuth, async (req, res): P
     return;
   }
 
-  // Store QR
   const payload = buildFlexaStoreQr(store.id);
   res.json({
     payload,

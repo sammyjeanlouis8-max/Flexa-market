@@ -396,6 +396,54 @@ async function searchBeauty(q: string, country: string, limit: number): Promise<
 }
 
 /**
+ * Programmatic cross-module search for Smart Scan / visual pipelines.
+ * Requires an authoritative buyer country (fail-closed callers must enforce).
+ */
+export async function runGlobalSearchQuery(opts: {
+  q: string;
+  country: string;
+  limit?: number;
+  modules?: GlobalSearchModule[] | null;
+}): Promise<{ results: GlobalHit[]; groups: Partial<Record<GlobalSearchModule, GlobalHit[]>> }> {
+  const q = String(opts.q || "").trim().slice(0, 200);
+  const country = String(opts.country || "").trim();
+  const limit = Math.min(40, Math.max(5, Number(opts.limit ?? 20) || 20));
+  const modules = opts.modules ?? null;
+  if (q.length < 2 || !country) {
+    return { results: [], groups: {} };
+  }
+
+  const want = (m: GlobalSearchModule) => !modules || modules.includes(m);
+  const groups: Partial<Record<GlobalSearchModule, GlobalHit[]>> = {};
+  const tasks: Array<Promise<void>> = [];
+
+  if (want("market")) {
+    tasks.push(searchMarket(q, country, limit).then((rows) => { groups.market = rows; }));
+  }
+  if (want("auto-parts")) {
+    tasks.push(searchAutoParts(q, country, limit).then((rows) => { groups["auto-parts"] = rows; }));
+  }
+  if (want("wholesale")) {
+    tasks.push(searchWholesale(q, country, limit).then((rows) => { groups.wholesale = rows; }));
+  }
+  if (want("services")) {
+    tasks.push(searchServices(q, country, limit).then((rows) => { groups.services = rows; }));
+  }
+  if (want("digital-services")) {
+    tasks.push(searchDigitalServices(q, country, limit).then((rows) => { groups["digital-services"] = rows; }));
+  }
+  if (want("restaurant")) {
+    tasks.push(searchRestaurants(q, country, limit).then((rows) => { groups.restaurant = rows; }));
+  }
+  if (want("beauty")) {
+    tasks.push(searchBeauty(q, country, limit).then((rows) => { groups.beauty = rows; }));
+  }
+
+  await Promise.all(tasks);
+  return { results: Object.values(groups).flat(), groups };
+}
+
+/**
  * GET /api/search/global?q=&modules=&country=&limit=
  * POST /api/search/global { q, modules, country, limit }
  */

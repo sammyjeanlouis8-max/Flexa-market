@@ -212,6 +212,14 @@ export default function HomeTab() {
               autoCapitalize="none"
               testID="input-search-hero-mobile"
             />
+            <Pressable
+              onPress={() => router.push("/smart-scan" as any)}
+              accessibilityLabel="Smart Scan"
+              testID="button-home-smart-scan"
+              hitSlop={8}
+            >
+              <Feather name="camera" size={18} color="#0F766E" />
+            </Pressable>
           </View>
           <Pressable
             style={styles.searchBtn}

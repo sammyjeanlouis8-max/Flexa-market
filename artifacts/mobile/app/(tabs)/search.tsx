@@ -1,10 +1,11 @@
 /**
- * Categories / Search tab — web "Categories" bottom nav equivalent.
+ * Categories / Search tab — market browse + cross-module global search.
+ * Global hits open the original module detail screen (not Marketplace Home).
  */
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -23,18 +24,24 @@ import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTabContentPaddingBottom } from "@/hooks/useTabContentInsets";
 import { fetchCategories, fetchListings, type Listing } from "@/lib/api";
 import {
-  fetchAutopartsSearch,
-  formatAutopartsMoney,
-  type AutopartsListing,
-} from "@/lib/autopartsApi";
+  fetchGlobalSearch,
+  moduleLabel,
+  nativeRouteForHit,
+  type GlobalSearchHit,
+  type GlobalSearchModule,
+} from "@/lib/globalSearchApi";
 
 type Category = { id: number | string; name: string; slug: string; icon?: string };
 
+type SearchRow =
+  | { kind: "header"; module: GlobalSearchModule; title: string }
+  | { kind: "hit"; hit: GlobalSearchHit };
+
 export default function CategoriesTab() {
   const params = useLocalSearchParams<{ category?: string; q?: string; boosted?: string }>();
+  const router = useRouter();
   const { token } = useAuth();
   const { country } = useMarketplace();
-  const router = useRouter();
   const listPadBottom = useTabContentPaddingBottom();
 
   const [query, setQuery] = useState(params.q ? String(params.q) : "");
@@ -44,49 +51,63 @@ export default function CategoriesTab() {
   const [boostedOnly, setBoostedOnly] = useState(params.boosted === "true");
   const [categories, setCategories] = useState<Category[]>([]);
   const [listings, setListings] = useState<Listing[]>([]);
-  const [autopartsHits, setAutopartsHits] = useState<AutopartsListing[]>([]);
+  const [globalHits, setGlobalHits] = useState<GlobalSearchHit[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const activeQuery = query.trim();
+  const useGlobal = activeQuery.length >= 2;
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const term = query.trim();
-      const [cats, page1, ap] = await Promise.all([
-        fetchCategories({ token }).catch(() => []),
-        fetchListings(
-          {
-            country,
-            q: term || undefined,
-            category: category || undefined,
-            page: 1,
-            limit: 40,
-          },
-          { token },
-        ),
-        term.length >= 2
-          ? fetchAutopartsSearch({ q: term, country, limit: 6 }, { token }).catch(() => ({
-              listings: [] as AutopartsListing[],
-            }))
-          : Promise.resolve({ listings: [] as AutopartsListing[] }),
-      ]);
+      const cats = await fetchCategories({ token }).catch(() => []);
       const catList = Array.isArray(cats)
         ? cats
         : Array.isArray((cats as { categories?: Category[] })?.categories)
           ? (cats as { categories: Category[] }).categories
           : [];
       setCategories(catList as Category[]);
-      let rows = page1.listings ?? [];
-      if (boostedOnly) rows = rows.filter((l) => l.isBoosted);
-      setListings(rows);
-      setAutopartsHits(ap.listings ?? []);
+
+      if (activeQuery.length >= 2) {
+        const global = await fetchGlobalSearch(
+          { q: activeQuery, country, limit: 24 },
+          { token },
+        );
+        if (global.code === "COUNTRY_REQUIRED") {
+          setError(global.error || "Select a marketplace country to search.");
+          setGlobalHits([]);
+          setListings([]);
+          return;
+        }
+        if (global.error && global.total === 0) {
+          setError(global.error);
+        }
+        setGlobalHits(global.results);
+        setListings([]);
+      } else {
+        setGlobalHits([]);
+        const page1 = await fetchListings(
+          {
+            country,
+            q: undefined,
+            category: category || undefined,
+            page: 1,
+            limit: 40,
+          },
+          { token },
+        );
+        let rows = page1.listings ?? [];
+        if (boostedOnly) rows = rows.filter((l) => l.isBoosted);
+        setListings(rows);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load");
     } finally {
       setLoading(false);
     }
-  }, [boostedOnly, category, country, query, token]);
+  }, [activeQuery, boostedOnly, category, country, token]);
 
   useEffect(() => {
     void load();
@@ -98,58 +119,154 @@ export default function CategoriesTab() {
     if (params.boosted === "true") setBoostedOnly(true);
   }, [params.boosted, params.category, params.q]);
 
+  const globalRows: SearchRow[] = useMemo(() => {
+    const order: GlobalSearchModule[] = [
+      "market",
+      "auto-parts",
+      "wholesale",
+      "services",
+      "digital-services",
+      "restaurant",
+      "beauty",
+    ];
+    const byModule = new Map<GlobalSearchModule, GlobalSearchHit[]>();
+    for (const hit of globalHits) {
+      const list = byModule.get(hit.module) ?? [];
+      list.push(hit);
+      byModule.set(hit.module, list);
+    }
+    const rows: SearchRow[] = [];
+    for (const mod of order) {
+      const hits = byModule.get(mod);
+      if (!hits?.length) continue;
+      rows.push({ kind: "header", module: mod, title: moduleLabel(mod) });
+      for (const hit of hits) rows.push({ kind: "hit", hit });
+    }
+    return rows;
+  }, [globalHits]);
+
+  const openHit = (hit: GlobalSearchHit) => {
+    // Preserve originating query for back navigation via params on search tab.
+    router.push({
+      pathname: nativeRouteForHit(hit) as any,
+      params: {
+        fromSearch: "1",
+        q: activeQuery,
+        module: hit.module,
+      },
+    } as any);
+  };
+
   return (
     <View style={styles.root}>
-      <AppHeader title="Categories" showBrand={false} />
+      <AppHeader title="Search" showBrand={false} />
       <View style={styles.body}>
         <SearchBar
           value={query}
           onChangeText={setQuery}
           onSubmit={() => void load()}
-          placeholder="Search products, brands…"
+          placeholder="Search Market, Auto Parts, Services…"
         />
 
-        <FlatList
-          horizontal
-          data={[{ id: "all", name: "All", slug: "", icon: "" }, ...categories]}
-          keyExtractor={(c) => String(c.id)}
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chips}
-          renderItem={({ item }) => {
-            const selected =
-              (item.slug || null) === category || (!item.slug && !category);
-            return (
-              <Pressable
-                onPress={() => setCategory(item.slug || null)}
-                style={[styles.chip, selected && styles.chipActive]}
-              >
-                {item.icon ? <Text>{item.icon} </Text> : null}
-                <Text style={[styles.chipText, selected && styles.chipTextActive]}>
-                  {item.name}
-                </Text>
-              </Pressable>
-            );
-          }}
-        />
-
-        <Pressable
-          style={[styles.boostFilter, boostedOnly && styles.boostFilterOn]}
-          onPress={() => setBoostedOnly((v) => !v)}
-        >
-          <Feather
-            name="zap"
-            size={14}
-            color={boostedOnly ? "#FFFFFF" : colors.flexaOrange}
-          />
-          <Text style={[styles.boostText, boostedOnly && { color: "#FFFFFF" }]}>
-            Flexa Picks / Boosted
+        {!useGlobal ? (
+          <>
+            <FlatList
+              horizontal
+              data={[{ id: "all", name: "All", slug: "", icon: "" }, ...categories]}
+              keyExtractor={(c) => String(c.id)}
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chips}
+              renderItem={({ item }) => {
+                const selected =
+                  (item.slug || null) === category || (!item.slug && !category);
+                return (
+                  <Pressable
+                    onPress={() => setCategory(item.slug || null)}
+                    style={[styles.chip, selected && styles.chipActive]}
+                  >
+                    {item.icon ? <Text>{item.icon} </Text> : null}
+                    <Text style={[styles.chipText, selected && styles.chipTextActive]}>
+                      {item.name}
+                    </Text>
+                  </Pressable>
+                );
+              }}
+            />
+            <Pressable
+              style={[styles.boostFilter, boostedOnly && styles.boostFilterOn]}
+              onPress={() => setBoostedOnly((v) => !v)}
+            >
+              <Feather
+                name="zap"
+                size={14}
+                color={boostedOnly ? "#FFFFFF" : colors.flexaOrange}
+              />
+              <Text style={[styles.boostText, boostedOnly && { color: "#FFFFFF" }]}>
+                Flexa Picks / Boosted
+              </Text>
+            </Pressable>
+          </>
+        ) : (
+          <Text style={styles.hint}>
+            Cross-module results for “{activeQuery}” · {country || "select country"}
           </Text>
-        </Pressable>
+        )}
 
         {loading ? (
           <ActivityIndicator color={colors.flexaGreen} style={{ marginTop: 40 }} />
-        ) : error ? (
+        ) : error && !useGlobal ? (
           <Text style={styles.message}>{error}</Text>
+        ) : useGlobal ? (
+          <FlatList
+            data={globalRows}
+            keyExtractor={(row, idx) =>
+              row.kind === "header"
+                ? `h-${row.module}`
+                : `hit-${row.hit.module}-${row.hit.id}-${idx}`
+            }
+            contentContainerStyle={[styles.list, { paddingBottom: listPadBottom }]}
+            refreshControl={
+              <RefreshControl
+                refreshing={loading}
+                onRefresh={load}
+                tintColor={colors.flexaGreen}
+              />
+            }
+            ListEmptyComponent={
+              <Text style={styles.message}>
+                {error || `No matching products or services in ${country || "your country"}.`}
+              </Text>
+            }
+            renderItem={({ item }) => {
+              if (item.kind === "header") {
+                return <Text style={styles.section}>{item.title}</Text>;
+              }
+              const hit = item.hit;
+              return (
+                <Pressable style={styles.hitRow} onPress={() => openHit(hit)}>
+                  {hit.image ? (
+                    <Image source={{ uri: hit.image }} style={styles.thumb} />
+                  ) : (
+                    <View style={[styles.thumb, styles.thumbEmpty]}>
+                      <Feather name="package" size={18} color="#94A3B8" />
+                    </View>
+                  )}
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.hitTitle} numberOfLines={2}>
+                      {hit.title}
+                    </Text>
+                    <Text style={styles.hitMeta} numberOfLines={1}>
+                      {moduleLabel(hit.module)}
+                      {hit.price != null
+                        ? ` · ${hit.currency || "USD"} ${Number(hit.price).toFixed(2)}`
+                        : ""}
+                    </Text>
+                  </View>
+                  <Feather name="chevron-right" size={18} color="#94A3B8" />
+                </Pressable>
+              );
+            }}
+          />
         ) : (
           <FlatList
             data={listings}
@@ -163,44 +280,6 @@ export default function CategoriesTab() {
                 onRefresh={load}
                 tintColor={colors.flexaGreen}
               />
-            }
-            ListHeaderComponent={
-              autopartsHits.length > 0 ? (
-                <View style={styles.apSection} testID="search-autoparts-section">
-                  <View style={styles.apHeader}>
-                    <Text style={styles.apTitle}>Auto Parts</Text>
-                    <Pressable onPress={() => router.push("/autoparts" as any)}>
-                      <Text style={styles.apLink}>Open Auto Parts →</Text>
-                    </Pressable>
-                  </View>
-                  {autopartsHits.map((hit) => {
-                    const img = hit.imageUrl || hit.imageUrls?.[0];
-                    return (
-                      <Pressable
-                        key={hit.id}
-                        style={styles.apRow}
-                        onPress={() => router.push(`/autoparts/product/${hit.id}` as any)}
-                      >
-                        {img ? (
-                          <Image source={{ uri: img }} style={styles.apImage} contentFit="cover" />
-                        ) : (
-                          <View style={[styles.apImage, styles.apImageEmpty]} />
-                        )}
-                        <View style={{ flex: 1, minWidth: 0 }}>
-                          <Text style={styles.apName} numberOfLines={1}>
-                            {hit.title}
-                          </Text>
-                          <Text style={styles.apMeta}>
-                            {formatAutopartsMoney(hit.price, hit.currency)}
-                            {hit.brand ? ` · ${hit.brand}` : ""}
-                          </Text>
-                        </View>
-                        <Text style={styles.apCta}>View Product</Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              ) : null
             }
             ListEmptyComponent={
               <Text style={styles.message}>No products in {country}.</Text>
@@ -243,43 +322,29 @@ const styles = StyleSheet.create({
   },
   boostFilterOn: { backgroundColor: colors.flexaOrange, borderColor: colors.flexaOrange },
   boostText: { color: colors.flexaOrange, fontWeight: "700", fontSize: 12 },
+  hint: { fontSize: 12, color: "#64748B", fontWeight: "600" },
+  section: {
+    marginTop: 10,
+    marginBottom: 6,
+    fontSize: 12,
+    fontWeight: "800",
+    color: "#94A3B8",
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
+  },
+  hitRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "#E2E8F0",
+  },
+  thumb: { width: 52, height: 52, borderRadius: 10, backgroundColor: "#F1F5F9" },
+  thumbEmpty: { alignItems: "center", justifyContent: "center" },
+  hitTitle: { fontSize: 14, fontWeight: "700", color: "#0F172A" },
+  hitMeta: { fontSize: 12, color: "#64748B", marginTop: 2 },
   row: { gap: 8, marginBottom: 8 },
   list: { paddingBottom: 40, paddingTop: 4 },
   message: { textAlign: "center", color: "#64748B", marginTop: 32 },
-  apSection: {
-    marginBottom: 12,
-    padding: 12,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: "#C9E4D4",
-    backgroundColor: "#F3FAF6",
-  },
-  apHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 8,
-  },
-  apTitle: {
-    fontSize: 12,
-    fontWeight: "800",
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-    color: colors.flexaGreen,
-  },
-  apLink: { fontSize: 11, fontWeight: "700", color: colors.flexaGreen },
-  apRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 10,
-    padding: 8,
-    marginBottom: 6,
-  },
-  apImage: { width: 44, height: 44, borderRadius: 8, backgroundColor: "#E2E8F0" },
-  apImageEmpty: {},
-  apName: { fontSize: 13, fontWeight: "800", color: "#0F172A" },
-  apMeta: { marginTop: 2, fontSize: 11, fontWeight: "600", color: colors.flexaGreen },
-  apCta: { fontSize: 11, fontWeight: "800", color: colors.flexaOrange },
 });

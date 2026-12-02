@@ -36,16 +36,24 @@ test("cart context persists with website storage key", () => {
   assert.match(ctx, /itemsForCountry/);
 });
 
-test("checkout API preserves wallet-only cart contract", () => {
+test("checkout API and screens are Stripe-only (no wallet payment)", () => {
   const api = read("lib/checkoutApi.ts");
-  assert.match(api, /\/cart\/checkout/);
-  assert.match(api, /paymentMethod:\s*"wallet"/);
   assert.match(api, /\/delivery\/calculate-price/);
-  assert.match(api, /\/wallet\/balance/);
   assert.match(api, /\/me\/addresses/);
   assert.match(api, /DOMINICAN|isDominicanListingCountry/);
-  assert.match(api, /shippingName/);
-  assert.match(api, /deliveryMethod/);
+  assert.equal(api.includes('paymentMethod: "wallet"'), false);
+  assert.equal(api.includes("/wallet/balance"), false);
+  assert.equal(api.includes("/cart/checkout"), false);
+
+  const checkout = read("app/checkout.tsx");
+  assert.match(checkout, /createStripeCheckoutSession|stripeCheckoutApi/);
+  assert.match(checkout, /Pay with card \(Stripe\)|Pay with Stripe/);
+  assert.equal(checkout.includes("Flexa Wallet"), false);
+  assert.equal(checkout.includes('paymentMethod: "wallet"'), false);
+  assert.equal(checkout.includes("fetchWalletBalance"), false);
+
+  const stripeApi = read("lib/stripeCheckoutApi.ts");
+  assert.match(stripeApi, /\/stripe\/checkout/);
 });
 
 test("root layout wires CartProvider and checkout routes", () => {
@@ -74,4 +82,16 @@ test("cart screen is no longer a placeholder", () => {
   assert.equal(cart.includes("NativePlaceholder"), false);
   assert.match(cart, /Checkout/);
   assert.match(cart, /updateQuantity|Qty/);
+});
+
+test("drawer and wallet do not reintroduce native wallet checkout", () => {
+  const drawer = read("components/shell/AppDrawer.tsx");
+  assert.equal(drawer.includes('href: "/wallet"'), false);
+  assert.equal(drawer.includes("drawer-wallet"), false);
+  assert.equal(drawer.includes("fetchWalletBalance"), false);
+
+  const wallet = read("app/wallet.tsx");
+  assert.match(wallet, /Wallet unavailable in app|unavailable/);
+  assert.equal(wallet.includes("fetchWalletBalance"), false);
+  assert.equal(wallet.includes("Pay with Flexa Wallet"), false);
 });

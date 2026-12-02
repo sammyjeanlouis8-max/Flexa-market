@@ -1255,7 +1255,7 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
   const categoryChallengeAcknowledged = !!(req.body as any)?.categoryChallengeAcknowledged;
   const verification = await evaluateProductVerification({
     title: parsed.data.title,
-    description: parsed.data.description,
+    description: parsed.data.description ?? "",
     price: parsed.data.price,
     imageUrls,
     categorySlug: cat.slug,

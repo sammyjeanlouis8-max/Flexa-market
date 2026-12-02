@@ -14,6 +14,7 @@ import { analyzeVisualSearchImage } from "../lib/aiProductSuggest";
 import { assertWithinDailyQuota, recordAiUsage } from "../lib/flexaAiUsage";
 import { isCapabilityEnabled, isFlexaAiMasterEnabled, publicAiStatus } from "../lib/flexaAi";
 import { isPubliclyDiscoverable } from "../lib/productEligibility";
+import { resolveBuyerCountry } from "../lib/wholesaleCountry";
 import { logger } from "../lib/logger";
 
 const router = Router();
@@ -92,9 +93,7 @@ async function searchListingsByQueries(opts: {
       queries.some((q) => title === q.toLowerCase() || title.includes(q.toLowerCase()));
     const item = {
       id: row.listing.id,
-      module: row.categorySlug === "auto-parts" || String(row.categorySlug || "").includes("auto")
-        ? "auto-parts"
-        : "market",
+      module: "market",
       title: row.listing.title,
       description: row.listing.description,
       price: row.listing.price,
@@ -185,7 +184,26 @@ router.post(
 
     const compressed = compressImageForAi(validated.buffer, validated.mimeType);
     const language = String(req.body?.language || req.query?.lang || "en").slice(0, 8);
-    const country = (req.body?.country || req.query?.country || req.user?.country || null) as string | null;
+    const isAdmin = Boolean(req.user?.isSuperAdmin || req.user?.isAdmin);
+    const resolved = resolveBuyerCountry({
+      queryCountry: (req.body?.country ?? req.query?.country ?? null) as string | null,
+      profileCountry: req.user?.country ?? null,
+      admin: isAdmin,
+    });
+    // Authenticated buyers are locked to trusted account country (query/body cannot spoof).
+    // Guests must explicitly select a supported marketplace country.
+    // Super Admin may browse all countries when no filter is provided.
+    if (!isAdmin && !resolved.country) {
+      res.status(400).json({
+        error: resolved.error
+          || (req.userId
+            ? "Your account country is required for visual search. Update your profile country."
+            : "Select a marketplace country before using visual search."),
+        code: "COUNTRY_REQUIRED",
+      });
+      return;
+    }
+    const country = resolved.country;
 
     try {
       const { suggestion, model, provider, cached } = await analyzeVisualSearchImage({

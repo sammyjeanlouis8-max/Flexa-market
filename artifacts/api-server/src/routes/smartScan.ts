@@ -31,8 +31,19 @@ import {
   normalizeBarcode,
   parseFlexaQrPayload,
 } from "../lib/smartScanProviders";
+import { resolveBuyerCountry } from "../lib/wholesaleCountry";
 
 const router = Router();
+
+/** Authenticated account country wins; body/query cannot spoof non-admin buyers. */
+function resolveScanCountry(req: Request): string | null {
+  const resolved = resolveBuyerCountry({
+    queryCountry: (req.body?.country ?? req.query?.country ?? null) as string | null,
+    profileCountry: req.user?.country ?? null,
+    admin: Boolean(req.user?.isSuperAdmin || req.user?.isAdmin),
+  });
+  return resolved.country;
+}
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -170,7 +181,7 @@ router.post("/smart-scan/barcode", optionalAuth, requireSmartScanAccess, async (
     return;
   }
 
-  const country = String(req.body?.country || req.user?.country || "").trim() || null;
+  const country = resolveScanCountry(req);
   const internal = await lookupInternal(code);
   if (internal) {
     const listings = await findPublishedListingsForCatalog(internal.catalogProductId, country);
@@ -270,7 +281,7 @@ router.post("/smart-scan/qr", optionalAuth, requireSmartScanAccess, async (req, 
   }
 
   const parsed = parseFlexaQrPayload(payload);
-  const country = String(req.body?.country || req.user?.country || "").trim() || null;
+  const country = resolveScanCountry(req);
 
   if (parsed.kind === "product" && parsed.id) {
     // Prefer listing id, fall back to catalog product id
@@ -419,7 +430,7 @@ router.post(
   async (req, res): Promise<void> => {
     if (!rateLimitOrReject(req, res)) return;
 
-    const country = String(req.body?.country || req.user?.country || "").trim() || null;
+    const country = resolveScanCountry(req);
     const wasabiKey = String(req.body?.wasabiKey || req.body?.imageKey || "").trim();
 
     if (!req.file && !wasabiKey) {

@@ -11,7 +11,8 @@ import type { CreateListingBodyDeliveryMethod } from './createListingBodyDeliver
 
 export interface CreateListingBody {
   title: string;
-  description: string;
+  /** Optional — empty string accepted. */
+  description?: string;
   price: number;
   currency?: CreateListingBodyCurrency;
   categoryId: number;

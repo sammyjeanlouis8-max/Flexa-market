@@ -1,6 +1,6 @@
 /**
  * Native shopping cart — AsyncStorage persistence + country filtering.
- * Checkout continues on /checkout (wallet / Card FM only).
+ * Checkout continues on /checkout (Stripe-only physical goods).
  */
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
@@ -121,7 +121,7 @@ export default function CartScreen() {
     if (hasDominican) {
       Alert.alert(
         "Individual checkout required",
-        "Dominican Republic listings must be purchased on the product page so you can choose the seller’s shipping options. Cart wallet checkout is not available for those items.",
+        "Dominican Republic listings must be purchased on the product page so you can choose the seller’s shipping options. Use Stripe card checkout for those items.",
       );
       return;
     }

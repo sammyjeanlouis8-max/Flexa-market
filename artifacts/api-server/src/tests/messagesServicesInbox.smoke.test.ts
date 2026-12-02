@@ -4,18 +4,17 @@ import { resolve } from "node:path";
 
 describe("messages inbox — Flexa Services labeling", () => {
   const messages = readFileSync(resolve(__dirname, "../routes/messages.ts"), "utf8");
+  const labels = readFileSync(resolve(__dirname, "../lib/conversationSourceLabels.ts"), "utf8");
   const card = readFileSync(resolve(__dirname, "../lib/servicesChatCard.ts"), "utf8");
 
-  it("never falls back to Deleted listing for services conversations", () => {
+  it("resolves services via shared conversation source labels", () => {
     expect(messages).toContain("servicesBusinessesTable");
-    expect(messages).toContain('conversationType === "services"');
-    expect(messages).toContain("SERVICES_INBOX_LABEL");
+    expect(messages).toContain("resolveConversationInboxTitle");
     expect(messages).toContain("servicesBusinessId");
-    // Services branch must appear before Deleted listing fallback.
-    const servicesIdx = messages.indexOf('conversationType === "services"');
-    const deletedIdx = messages.indexOf('"Deleted listing"');
-    expect(servicesIdx).toBeGreaterThan(-1);
-    expect(deletedIdx).toBeGreaterThan(servicesIdx);
+    expect(labels).toContain('services: "From Flexa Services"');
+    expect(labels).toContain('if (t === "services")');
+    // Must not fall back to Deleted listing for module chats.
+    expect(messages).not.toContain('"Deleted listing"');
   });
 
   it("defines the exact From Flexa Services label and card payload", () => {

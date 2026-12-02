@@ -1079,7 +1079,7 @@ export default function Home() {
         )}
 
         {/* === SHOP BY CATEGORY === */}
-        {categories && categories.length > 0 && (
+        {Array.isArray(categories) && categories.length > 0 && (
           <section>
             <div className="flex items-center justify-between mb-2.5">
               <h2 className="text-base font-bold text-foreground">

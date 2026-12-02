@@ -136,6 +136,40 @@ function HubBody() {
     <div className="space-y-6">
       <ServicesNotice>{t("services.privacyNotice")}</ServicesNotice>
 
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="services-hub-sections">
+        <Link
+          href="/services/discover"
+          className="rounded-2xl border border-[hsl(152,25%,85%)] bg-white px-4 py-4 shadow-sm"
+        >
+          <p className="text-[11px] font-bold uppercase tracking-wide text-[hsl(152,40%,40%)]">
+            {t("services.localServices", { defaultValue: "Local Services" })}
+          </p>
+          <h3 className="mt-1 text-base font-extrabold text-[hsl(152,20%,14%)]">
+            {t("services.bookLocalPros", { defaultValue: "Book local professionals" })}
+          </h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {t("services.localServicesHint", { defaultValue: "On-site trades, beauty, and home services near you." })}
+          </p>
+        </Link>
+        <Link
+          href="/services/digital"
+          className="rounded-2xl border border-[hsl(220,30%,88%)] bg-gradient-to-br from-white to-[hsl(220,40%,97%)] px-4 py-4 shadow-sm"
+          data-testid="services-hub-digital"
+        >
+          <p className="text-[11px] font-bold uppercase tracking-wide text-[hsl(220,45%,42%)]">
+            {t("services.digitalServices", { defaultValue: "Digital Services" })}
+          </p>
+          <h3 className="mt-1 text-base font-extrabold text-[hsl(220,25%,18%)]">
+            {t("services.hireFreelancers", { defaultValue: "Hire remote freelancers" })}
+          </h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {t("services.digitalServicesHint", {
+              defaultValue: "Packages, portfolios, and digital delivery. Checkout disabled until store payments are verified.",
+            })}
+          </p>
+        </Link>
+      </div>
+
       <Link
         href="/services/safety"
         className="flex items-center justify-between gap-3 rounded-2xl border border-orange-200 bg-gradient-to-r from-orange-50 to-emerald-50 px-4 py-3 shadow-sm"

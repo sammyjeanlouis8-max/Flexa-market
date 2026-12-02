@@ -8,6 +8,8 @@ interface SearchBarProps {
   onSubmit?: () => void;
   placeholder?: string;
   autoFocus?: boolean;
+  /** Opens camera / visual search (Gemini-backed on API). */
+  onCameraPress?: () => void;
 }
 
 export function SearchBar({
@@ -16,6 +18,7 @@ export function SearchBar({
   onSubmit,
   placeholder = "Search Flexa Market…",
   autoFocus,
+  onCameraPress,
 }: SearchBarProps) {
   return (
     <View style={styles.container}>
@@ -32,6 +35,11 @@ export function SearchBar({
         autoCorrect={false}
         autoCapitalize="none"
       />
+      {onCameraPress && (
+        <TouchableOpacity onPress={onCameraPress} accessibilityLabel="Visual search" testID="search-camera-btn">
+          <Feather name="camera" size={18} color="#0F766E" />
+        </TouchableOpacity>
+      )}
       {value.length > 0 && (
         <TouchableOpacity onPress={() => onChangeText("")}>
           <Feather name="x" size={16} color="#94a3b8" />

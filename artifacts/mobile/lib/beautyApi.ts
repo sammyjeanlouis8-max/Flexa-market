@@ -444,9 +444,92 @@ export async function createBeautyAppointment(
   });
   return parseJson<{
     appointment: BeautyAppointment;
-    payment?: { clientSecret?: string | null; paymentIntentId?: string | null; message?: string };
+    payment?: { clientSecret?: string | null; paymentIntentId?: string | null; message?: string; mode?: string };
     deduped?: boolean;
   }>(res, "Could not book appointment");
+}
+
+export async function payBeautyAppointment(
+  id: number,
+  opts: AuthOpts,
+  body?: { mode?: string; idempotencyKey?: string },
+) {
+  const res = await fetch(`${getApiBase()}/beauty/appointments/${id}/pay`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body ?? {}),
+    signal: opts.signal,
+  });
+  return parseJson<{
+    payment: {
+      clientSecret?: string | null;
+      paymentIntentId?: string | null;
+      mode?: string;
+      amountMinor?: number;
+    };
+  }>(res, "Payment failed");
+}
+
+export async function fetchBeautyAppointment(id: number, opts: AuthOpts): Promise<BeautyAppointment> {
+  const res = await fetch(`${getApiBase()}/beauty/appointments/${id}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ appointment: BeautyAppointment }>(res, "Appointment not found");
+  return data.appointment;
+}
+
+export async function fetchBeautyPortfolio(
+  businessId: number,
+  opts: AuthOpts = {},
+): Promise<Array<{ id: number; mediaUrl?: string | null; title?: string | null; caption?: string | null }>> {
+  const res = await fetch(`${getApiBase()}/beauty/businesses/${businessId}/portfolio`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ items?: Array<Record<string, unknown>> }>(res, "Failed to load portfolio");
+  return (data.items ?? []).map((item) => ({
+    id: Number(item.id),
+    mediaUrl: (item.mediaUrl as string | null | undefined) ?? null,
+    title: (item.title as string | null | undefined) ?? null,
+    caption: (item.caption as string | null | undefined) ?? null,
+  }));
+}
+
+export async function fetchBeautyReviews(
+  businessId: number,
+  opts: AuthOpts = {},
+): Promise<Array<{ id: number; overallRating: number; comment?: string; ownerReply?: string | null }>> {
+  const res = await fetch(`${getApiBase()}/beauty/businesses/${businessId}/reviews?limit=20`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ reviews?: Array<Record<string, unknown>> }>(res, "Failed to load reviews");
+  return (data.reviews ?? []).map((r) => ({
+    id: Number(r.id),
+    overallRating: Number(r.overallRating) || 0,
+    comment: typeof r.comment === "string" ? r.comment : "",
+    ownerReply: (r.ownerReply as string | null | undefined) ?? null,
+  }));
+}
+
+export async function startBeautyConversation(
+  body: {
+    businessId: number;
+    serviceId?: number;
+    professionalId?: number;
+    appointmentId?: number;
+    message?: string;
+  },
+  opts: AuthOpts,
+): Promise<{ id: number; cardInserted?: boolean }> {
+  const res = await fetch(`${getApiBase()}/beauty/conversations`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Could not start conversation");
 }
 
 export async function fetchMyBeautyAppointments(opts: AuthOpts): Promise<BeautyAppointment[]> {

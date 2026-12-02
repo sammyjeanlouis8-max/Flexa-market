@@ -7,10 +7,12 @@ import { BeautyEmpty, BeautyShell } from "@/components/beauty/BeautyShell";
 import {
   fetchBeautyProfessional,
   formatBeautyPrice,
+  startBeautyConversation,
   type BeautyBusiness,
   type BeautyProfessional,
   type BeautyService,
 } from "@/lib/beautyApi";
+import { saveBeautyNavContext } from "@/lib/beautyNavContext";
 
 export default function BeautyProfessionalDetail() {
   const { id } = useParams<{ id: string }>();
@@ -78,6 +80,40 @@ function Body({ id }: { id: number }) {
             {business.name}
           </Link>
         </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {business.phone ? (
+          <a
+            href={`tel:${business.phone}`}
+            className="inline-flex items-center rounded-xl border border-[hsl(350,20%,88%)] px-3 py-2 text-xs font-bold"
+          >
+            {t("beauty.call", { defaultValue: "Call" })}
+          </a>
+        ) : null}
+        <button
+          type="button"
+          onClick={() => {
+            void (async () => {
+              try {
+                saveBeautyNavContext(
+                  { path: `/beauty/pro/${pro.id}`, businessId: business.id },
+                  { markChatReturn: true },
+                );
+                const conv = await startBeautyConversation({
+                  businessId: business.id,
+                  professionalId: pro.id,
+                });
+                window.location.assign(`/messages/${conv.id}`);
+              } catch {
+                /* ignore */
+              }
+            })();
+          }}
+          className="inline-flex items-center rounded-xl border border-[hsl(350,20%,88%)] px-3 py-2 text-xs font-bold"
+        >
+          {t("beauty.message", { defaultValue: "Message" })}
+        </button>
       </div>
 
       {pro.biography && (

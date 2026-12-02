@@ -11,11 +11,14 @@ export type Conversation = {
   listingImage: string | null;
   listingPrice: number;
   listingIsVideoOnly?: boolean;
+  restaurantId?: number | null;
+  beautyBusinessId?: number | null;
   otherUserId: number | null;
   otherUserName: string;
   otherUserAvatar: string | null;
   otherUserIsVerified?: boolean;
   conversationType?: string | null;
+  sourceLabel?: string | null;
   myRole?: "buyer" | "seller";
   lastMessage: string | null;
   lastMessageAt: string | null;

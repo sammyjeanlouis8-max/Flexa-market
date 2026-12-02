@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { db, conversationsTable, messagesTable, usersTable, listingsTable, notificationsTable, restaurantsTable } from "@workspace/db";
+import { db, conversationsTable, messagesTable, usersTable, listingsTable, notificationsTable, restaurantsTable, beautyBusinessesTable } from "@workspace/db";
 import { eq, and, or, desc, ne, sql, inArray, count } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { requireAuth, requireNotRestricted } from "../middlewares/auth";
@@ -8,6 +8,7 @@ import { sendPushToUser } from "../lib/push";
 import { sendExpoPushToUser } from "../lib/expo-push";
 import { emitNewMessage, emitConvUpdate, emitAudioListened, emitMsgDeleted } from "../lib/socketServer";
 import { publicDisplayName } from "../lib/publicDisplayName";
+import { BEAUTY_SOURCE_LABEL } from "../lib/beautyChatCard";
 import { z } from "zod";
 
 const SITE_BASE_URL = process.env["PUBLIC_BASE_URL"] ?? "https://flexamarket.com";
@@ -110,6 +111,12 @@ router.get("/conversations", requireAuth, async (req, res): Promise<void> => {
         logoUrl: restaurantsTable.logoUrl,
         coverUrl: restaurantsTable.coverUrl,
       },
+      beauty: {
+        id: beautyBusinessesTable.id,
+        name: beautyBusinessesTable.name,
+        logoUrl: beautyBusinessesTable.logoUrl,
+        coverUrl: beautyBusinessesTable.coverUrl,
+      },
       buyer: {
         id: buyerUser.id,
         name: buyerUser.name,
@@ -131,6 +138,7 @@ router.get("/conversations", requireAuth, async (req, res): Promise<void> => {
     .from(conversationsTable)
     .leftJoin(listingsTable, eq(conversationsTable.listingId, listingsTable.id))
     .leftJoin(restaurantsTable, eq(conversationsTable.restaurantId, restaurantsTable.id))
+    .leftJoin(beautyBusinessesTable, eq(conversationsTable.beautyBusinessId, beautyBusinessesTable.id))
     .leftJoin(buyerUser, eq(conversationsTable.buyerId, buyerUser.id))
     .leftJoin(sellerUser, eq(conversationsTable.sellerId, sellerUser.id))
     .leftJoin(unreadSubquery, eq(conversationsTable.id, unreadSubquery.conversationId))
@@ -143,6 +151,7 @@ router.get("/conversations", requireAuth, async (req, res): Promise<void> => {
     const otherUser = isBuyer ? r.seller : r.buyer;
     const isSystemNotifications = r.conv.conversationType === "system_notifications";
     const isRestaurant = r.conv.conversationType === "restaurant" || r.conv.restaurantId != null;
+    const isBeauty = r.conv.conversationType === "beauty" || r.conv.beautyBusinessId != null;
     return {
       id: r.conv.id,
       listingId: r.conv.listingId,
@@ -150,15 +159,20 @@ router.get("/conversations", requireAuth, async (req, res): Promise<void> => {
         ? "💼 Agent Recharge"
         : r.conv.conversationType === "wholesale"
           ? "From Flexa Wholesale"
-          : isRestaurant
+          : isBeauty
+            ? BEAUTY_SOURCE_LABEL
+            : isRestaurant
             ? (r.restaurant?.name ?? "Flexa Restaurant")
             : isSystemNotifications
             ? "Message System"
             : (r.listing?.title ?? "Deleted listing"),
-      listingImage: isRestaurant
+      listingImage: isBeauty
+        ? (r.beauty?.logoUrl ?? r.beauty?.coverUrl ?? null)
+        : isRestaurant
         ? (r.restaurant?.logoUrl ?? r.restaurant?.coverUrl ?? null)
         : (r.listing?.images?.[0] ?? r.listing?.boostImageUrl ?? null),
       restaurantId: r.conv.restaurantId ?? null,
+      beautyBusinessId: r.conv.beautyBusinessId ?? null,
       listingPrice: r.listing?.price ?? 0,
       listingIsVideoOnly: r.listing?.status === "hidden",
       otherUserId,
@@ -170,6 +184,11 @@ router.get("/conversations", requireAuth, async (req, res): Promise<void> => {
         : (otherUser?.avatar ?? null),
       otherUserIsVerified: isSystemNotifications ? true : !!otherUser?.isVerified,
       conversationType: r.conv.conversationType ?? "listing",
+      sourceLabel: isBeauty
+        ? BEAUTY_SOURCE_LABEL
+        : r.conv.conversationType === "wholesale"
+          ? "From Flexa Wholesale"
+          : null,
       /** Role of the current user in this conversation — drives Buyers/Sellers inbox tabs. */
       myRole: (isBuyer ? "buyer" : "seller") as "buyer" | "seller",
       lastMessage: r.conv.lastMessage ?? null,
@@ -427,7 +446,10 @@ router.post("/conversations/:id/messages", requireAuth, requireNotRestricted, as
     }[lang];
     const pushBody = messageType === "image" ? "📷 Photo" : messageType === "video" ? "🎥 Video" : messageType === "audio" ? L.voice : content.slice(0, 120);
     const pushSenderName = publicDisplayName(sender?.name, "");
-    const pushTitle = pushSenderName ? L.from(pushSenderName) : L.newMsg;
+    const isBeautyConv = conv.conversationType === "beauty" || conv.beautyBusinessId != null;
+    const pushTitle = isBeautyConv
+      ? (pushSenderName ? `${pushSenderName} · ${BEAUTY_SOURCE_LABEL}` : BEAUTY_SOURCE_LABEL)
+      : (pushSenderName ? L.from(pushSenderName) : L.newMsg);
 
     // Count all unread messages for the recipient across ALL conversations
     // (including the one we just inserted) so the badge reflects total unread.

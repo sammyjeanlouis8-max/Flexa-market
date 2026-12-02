@@ -24,6 +24,8 @@ import {
 } from "./messages/chatTheme";
 import { publicDisplayName } from "@/lib/publicDisplayName";
 import { consumeWholesaleChatReturn, peekWholesaleChatReturn } from "@/lib/wholesaleNavContext";
+import { consumeBeautyChatReturn, peekBeautyChatReturn } from "@/lib/beautyNavContext";
+import { BEAUTY_SOURCE_LABEL } from "@/lib/beautyChatCard";
 
 const MessageThread = lazy(() =>
   import("./messages/MessageThread").then((m) => ({ default: m.MessageThread }))
@@ -213,10 +215,16 @@ function ConvList({
       {convs.map(conv => {
         const unread = conv.unreadCount > 0;
         const isSystem = conv.conversationType === "system_notifications";
+        const isBeauty = conv.conversationType === "beauty" || conv.beautyBusinessId != null;
         const online = !isSystem && !!onlineMap[conv.otherUserId];
         const preview = localizeConversationPreview(conv.lastMessage, conv.listingTitle, t);
         const voice = isVoicePreview(conv.lastMessage);
         const hasProduct = !isSystem && !!conv.listingId && !!conv.listingTitle;
+        const sourceLine = isBeauty
+          ? (conv.sourceLabel || conv.listingTitle || BEAUTY_SOURCE_LABEL)
+          : hasProduct
+            ? conv.listingTitle
+            : null;
         return (
           <div
             key={conv.id}
@@ -351,15 +359,15 @@ function ConvList({
                 )}
               </div>
 
-              {hasProduct && (
+              {sourceLine && (
                 <div style={{
                   display: "inline-flex", alignItems: "center", gap: 3,
                   maxWidth: "100%", fontSize: 11, lineHeight: 1.2,
-                  color: FLEXA.greenMid, fontWeight: 600,
+                  color: isBeauty ? "#9D174D" : FLEXA.greenMid, fontWeight: 600,
                 }}>
-                  <ShoppingBag style={{ width: 10, height: 10, flexShrink: 0 }} />
+                  {isBeauty ? null : <ShoppingBag style={{ width: 10, height: 10, flexShrink: 0 }} />}
                   <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {conv.listingTitle}
+                    {sourceLine}
                   </span>
                 </div>
               )}
@@ -567,6 +575,11 @@ export default function Messages({ embedded = false, onClose, initialConversatio
             onClick={() => {
               if (embedded) {
                 onClose?.();
+                return;
+              }
+              const beautyReturn = consumeBeautyChatReturn();
+              if (beautyReturn) {
+                setLocation(beautyReturn);
                 return;
               }
               const wholesaleReturn = consumeWholesaleChatReturn();
@@ -801,7 +814,12 @@ export default function Messages({ embedded = false, onClose, initialConversatio
                 onBack={
                   embedded
                     ? () => setEmbeddedConvId(null)
-                    : peekWholesaleChatReturn()
+                    : peekBeautyChatReturn()
+                      ? () => {
+                          const beautyReturn = consumeBeautyChatReturn();
+                          setLocation(beautyReturn || "/messages");
+                        }
+                      : peekWholesaleChatReturn()
                       ? () => {
                           const wholesaleReturn = consumeWholesaleChatReturn();
                           setLocation(wholesaleReturn || "/messages");

@@ -41,6 +41,13 @@ import {
   parseWholesaleCard,
 } from "@/lib/wholesaleChatCard";
 import { consumeWholesaleChatReturn } from "@/lib/wholesaleNavContext";
+import {
+  BEAUTY_CARD_MESSAGE_TYPE,
+  BEAUTY_SOURCE_LABEL,
+  parseBeautyCard,
+} from "@/lib/beautyChatCard";
+import { consumeBeautyChatReturn } from "@/lib/beautyNavContext";
+import { formatBeautyMoney } from "@/lib/beautyApi";
 import { formatMoney } from "@/lib/wholesaleApi";
 import {
   emitStopTyping,
@@ -584,7 +591,10 @@ export default function ChatThreadScreen() {
 
   const myId = user?.id;
   const title = meta?.otherUserName || "Chat";
-  const subtitle = meta?.listingTitle;
+  const isBeautyChat = meta?.conversationType === "beauty" || meta?.beautyBusinessId != null;
+  const subtitle = isBeautyChat
+    ? (meta?.sourceLabel || meta?.listingTitle || BEAUTY_SOURCE_LABEL)
+    : meta?.listingTitle;
 
   const rows: Row[] = useMemo(() => {
     const server = (messages ?? []).map((message) => ({
@@ -619,6 +629,11 @@ export default function ChatThreadScreen() {
           style={styles.back}
           onPress={() => {
             void (async () => {
+              const beautyReturn = await consumeBeautyChatReturn();
+              if (beautyReturn) {
+                router.replace(beautyReturn as any);
+                return;
+              }
               const wholesaleReturn = await consumeWholesaleChatReturn();
               if (wholesaleReturn) {
                 router.replace(wholesaleReturn as any);
@@ -800,6 +815,61 @@ export default function ChatThreadScreen() {
                     >
                       <Text style={styles.wholesaleCardCtaText}>{t("wholesale_viewProduct")}</Text>
                       <Feather name="chevron-right" size={14} color="#F97316" />
+                    </Pressable>
+                  </View>
+                </View>
+              );
+            }
+
+            const beautyCard =
+              !deleted &&
+              (msg.messageType === BEAUTY_CARD_MESSAGE_TYPE ||
+                msg.messageType === "beauty_card" ||
+                (msg.messageType === "text" && msg.content?.includes("[beauty-service:")))
+                ? parseBeautyCard(msg.content)
+                : null;
+
+            if (beautyCard) {
+              const cardImg = beautyCard.image || media || null;
+              const priceLabel =
+                beautyCard.priceMinor > 0
+                  ? formatBeautyMoney(beautyCard.priceMinor / 100, beautyCard.currency)
+                  : null;
+              return (
+                <View
+                  style={[styles.bubbleWrap, mine ? styles.mine : styles.theirs]}
+                  testID="beauty-service-card"
+                >
+                  <View style={styles.wholesaleCard}>
+                    {cardImg ? (
+                      <Image source={{ uri: cardImg }} style={styles.wholesaleCardImage} contentFit="cover" />
+                    ) : (
+                      <View style={[styles.wholesaleCardImage, styles.wholesaleCardImageEmpty]}>
+                        <Feather name="scissors" size={28} color="#9D174D" />
+                      </View>
+                    )}
+                    <Text style={[styles.wholesaleCardEyebrow, { color: "#9D174D" }]}>
+                      {BEAUTY_SOURCE_LABEL}
+                    </Text>
+                    <Text style={styles.wholesaleCardTitle} numberOfLines={2}>
+                      {beautyCard.title}
+                    </Text>
+                    <Text style={styles.wholesaleCardMeta}>
+                      {beautyCard.businessName}
+                      {beautyCard.professionalName ? ` · ${beautyCard.professionalName}` : ""}
+                    </Text>
+                    {priceLabel ? <Text style={styles.wholesaleCardPrice}>{priceLabel}</Text> : null}
+                    <Text style={styles.wholesaleCardMeta}>
+                      {beautyCard.durationMinutes} min
+                    </Text>
+                    <Pressable
+                      style={[styles.wholesaleCardCta, { borderColor: "#9D174D" }]}
+                      onPress={() => router.push(`/beauty/book?businessId=${beautyCard.businessId}&serviceId=${beautyCard.serviceId}` as any)}
+                    >
+                      <Text style={[styles.wholesaleCardCtaText, { color: "#9D174D" }]}>
+                        {t("beauty_viewService") || "View Service"}
+                      </Text>
+                      <Feather name="chevron-right" size={14} color="#9D174D" />
                     </Pressable>
                   </View>
                 </View>

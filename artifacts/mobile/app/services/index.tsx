@@ -96,6 +96,22 @@ export default function ServicesHubScreen() {
         </View>
 
         <Pressable
+          style={styles.safetyBanner}
+          onPress={() => router.push("/services/safety" as any)}
+          testID="services-hub-safety"
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={styles.safetyTitle}>{t("services_safetyCenter") || "Safety Center"}</Text>
+            <Text style={styles.safetyBody}>
+              {t("services_safetyHubHint") || "PINs, trusted contacts, incidents & emergency help"}
+            </Text>
+          </View>
+          <View style={styles.safetyPill}>
+            <Text style={styles.safetyPillText}>{t("services_tabSafety") || "Safety"}</Text>
+          </View>
+        </Pressable>
+
+        <Pressable
           style={styles.hero}
           onPress={() => router.push("/services/discover" as any)}
           testID="services-hero-book"
@@ -247,6 +263,26 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   discoverBtnText: { color: T.white, fontWeight: "800", fontSize: 13 },
+  safetyBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: "#FFF7ED",
+    borderColor: "#FDBA74",
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 12,
+  },
+  safetyTitle: { fontSize: 14, fontWeight: "800", color: T.ink },
+  safetyBody: { fontSize: 12, color: T.muted, marginTop: 2, lineHeight: 16 },
+  safetyPill: {
+    backgroundColor: T.orange,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  safetyPillText: { color: T.white, fontWeight: "800", fontSize: 11 },
   hero: {
     borderRadius: 18,
     padding: 18,

@@ -20,6 +20,10 @@ import {
   type ServicesBusiness,
   type ServicesOffering,
 } from "@/lib/servicesApi";
+import {
+  fetchServicesSafetyEligibility,
+  type ServicesSafetyEligibility,
+} from "@/lib/servicesSafetyApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
 
 function todayYmd(): string {
@@ -61,6 +65,7 @@ export default function ServicesBookScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [eligibility, setEligibility] = useState<ServicesSafetyEligibility | null>(null);
 
   const services = biz?.services || [];
   const selectedService: ServicesOffering | undefined = useMemo(
@@ -85,6 +90,12 @@ export default function ServicesBookScreen() {
       .catch((e: Error) => setError(e.message || t("services_notFound")))
       .finally(() => setLoading(false));
   }, [loadBiz, t]);
+
+  useEffect(() => {
+    void fetchServicesSafetyEligibility({ token })
+      .then(setEligibility)
+      .catch(() => setEligibility(null));
+  }, [token]);
 
   const loadSlots = useCallback(async () => {
     if (!selectedService || !Number.isFinite(businessId)) return;
@@ -166,6 +177,33 @@ export default function ServicesBookScreen() {
           <Text style={styles.muted}>{t("services_notFound")}</Text>
         ) : (
           <>
+            {eligibility != null && eligibility.eligible === false ? (
+              <View style={styles.gate}>
+                <Text style={styles.gateTitle}>
+                  {eligibility.message
+                    || t("services_safetyEligibilityGate")
+                    || "Complete identity and phone verification to book services."}
+                </Text>
+                <Text style={styles.gateBody}>
+                  {t("services_safetyVerifiedBadgeNote")
+                    || "Verified badges show identity status only — documents stay private."}
+                </Text>
+                <Pressable style={styles.gateBtn} onPress={() => router.push("/kyc" as any)}>
+                  <Text style={styles.gateBtnText}>
+                    {t("services_safetyGoKyc") || "Verify identity (KYC)"}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  style={styles.gateBtnOutline}
+                  onPress={() => router.push("/services/safety" as any)}
+                >
+                  <Text style={styles.gateBtnOutlineText}>
+                    {t("services_safetyCenter") || "Safety Center"}
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
+
             <Text style={styles.label}>{t("services_services")}</Text>
             <View style={styles.wrap}>
               {services.map((svc) => {
@@ -383,4 +421,31 @@ const styles = StyleSheet.create({
   muted: { color: T.muted, fontSize: 13 },
   err: { color: "#b91c1c", marginTop: 10 },
   ok: { color: T.accent, marginTop: 10, fontWeight: "700" },
+  gate: {
+    backgroundColor: "#FFF7ED",
+    borderColor: "#FDBA74",
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 12,
+    gap: 8,
+    marginBottom: 4,
+  },
+  gateTitle: { color: "#9A3412", fontWeight: "800", fontSize: 13, lineHeight: 18 },
+  gateBody: { color: "#9A3412", fontSize: 12, opacity: 0.9 },
+  gateBtn: {
+    backgroundColor: T.green,
+    borderRadius: 12,
+    paddingVertical: 10,
+    alignItems: "center",
+  },
+  gateBtnText: { color: T.white, fontWeight: "800", fontSize: 13 },
+  gateBtnOutline: {
+    borderWidth: 1,
+    borderColor: "#FDBA74",
+    borderRadius: 12,
+    paddingVertical: 10,
+    alignItems: "center",
+    backgroundColor: T.white,
+  },
+  gateBtnOutlineText: { color: T.green, fontWeight: "800", fontSize: 13 },
 });

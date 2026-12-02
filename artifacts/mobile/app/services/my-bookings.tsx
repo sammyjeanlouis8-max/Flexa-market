@@ -98,11 +98,31 @@ export default function ServicesMyBookingsScreen() {
               {a.paymentStatus ? (
                 <Text style={styles.muted}>{servicesStatusLabel(a.paymentStatus)}</Text>
               ) : null}
-              {canCancel(a.status) ? (
-                <Pressable style={styles.cancel} onPress={() => void cancel(a.id)}>
-                  <Text style={styles.cancelText}>{t("services_cancel")}</Text>
+              <View style={styles.actions}>
+                {["confirmed", "on_the_way", "arrived", "in_progress"].includes(a.status) ? (
+                  <Pressable
+                    style={styles.pinBtn}
+                    onPress={() => router.push(`/services/pins?bookingId=${a.id}` as any)}
+                  >
+                    <Text style={styles.pinBtnText}>
+                      {t("services_safetyEnterPins") || "Enter PINs"}
+                    </Text>
+                  </Pressable>
+                ) : null}
+                <Pressable
+                  style={styles.safetyLink}
+                  onPress={() => router.push("/services/safety" as any)}
+                >
+                  <Text style={styles.safetyLinkText}>
+                    {t("services_safetyCenter") || "Safety Center"}
+                  </Text>
                 </Pressable>
-              ) : null}
+                {canCancel(a.status) ? (
+                  <Pressable style={styles.cancel} onPress={() => void cancel(a.id)}>
+                    <Text style={styles.cancelText}>{t("services_cancel")}</Text>
+                  </Pressable>
+                ) : null}
+              </View>
             </View>
           ))
         )}
@@ -135,7 +155,17 @@ const styles = StyleSheet.create({
   },
   svc: { fontWeight: "700", color: T.ink, marginTop: 8, fontSize: 14 },
   muted: { color: T.muted, fontSize: 12, marginTop: 4 },
-  cancel: { marginTop: 10, alignSelf: "flex-start", paddingVertical: 8 },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10, alignItems: "center" },
+  pinBtn: {
+    backgroundColor: T.orange,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  pinBtnText: { color: T.white, fontWeight: "800", fontSize: 12 },
+  safetyLink: { paddingVertical: 8, paddingHorizontal: 4 },
+  safetyLinkText: { color: T.green, fontWeight: "800", fontSize: 12 },
+  cancel: { paddingVertical: 8 },
   cancelText: { color: "#b91c1c", fontWeight: "800", fontSize: 13 },
   btn: {
     marginTop: 14,

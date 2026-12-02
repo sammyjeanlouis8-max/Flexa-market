@@ -4930,6 +4930,7 @@ export default {
     deliveries: "Deliveries",
     drivers: "Driver applications",
     agents: "Agent applications",
+    servicesLive: "Live Service Monitoring",
     subscriptions: "VIP subscriptions",
     wallet: "Wallets",
     transactions: "Transactions",

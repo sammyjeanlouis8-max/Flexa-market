@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { Link, useParams } from "wouter";
 import { useTranslation } from "react-i18next";
 import { KeyRound, Shield } from "lucide-react";
@@ -36,7 +36,7 @@ function PinsBody({ bookingId }: { bookingId: number }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
-  async function submit(e: React.FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
     if (!validId || pin.trim().length < 4) return;
     setBusy(true);

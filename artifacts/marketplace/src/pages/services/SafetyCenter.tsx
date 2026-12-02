@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
 import {
@@ -93,7 +93,7 @@ function SafetyBody() {
     };
   }, [t]);
 
-  async function submitIncident(e: React.FormEvent) {
+  async function submitIncident(e: FormEvent) {
     e.preventDefault();
     if (!incidentDesc.trim()) return;
     setIncidentBusy(true);
@@ -113,7 +113,7 @@ function SafetyBody() {
     }
   }
 
-  async function submitEmergency(e: React.FormEvent) {
+  async function submitEmergency(e: FormEvent) {
     e.preventDefault();
     if (!emergencyAck) return;
     setEmergencyBusy(true);
@@ -152,7 +152,7 @@ function SafetyBody() {
     }
   }
 
-  async function addContact(e: React.FormEvent) {
+  async function addContact(e: FormEvent) {
     e.preventDefault();
     if (!contactName.trim() || !contactPhone.trim()) return;
     setContactBusy(true);

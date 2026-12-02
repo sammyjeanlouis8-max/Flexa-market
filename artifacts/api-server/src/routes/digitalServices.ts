@@ -9,6 +9,7 @@ import { db } from "@workspace/db";
 import { requireAuth, optionalAuth } from "../middlewares/auth";
 import { completeChat, isCapabilityEnabled, type ChatTurn } from "../lib/flexaAi";
 import { assertWithinDailyQuota, recordAiUsage } from "../lib/flexaAiUsage";
+import { resolveBuyerCountry } from "../lib/wholesaleCountry";
 import { logger } from "../lib/logger";
 
 const router = Router();
@@ -197,10 +198,28 @@ router.put("/services/digital/profile", requireAuth, async (req, res): Promise<v
 
 router.get("/services/digital/listings", optionalAuth, async (req, res): Promise<void> => {
   const q = clampText(req.query.q, 200);
-  const country = clampText(req.query.country, 80) || null;
+  const isAdmin = Boolean(req.user?.isSuperAdmin || req.user?.isAdmin);
+  const resolved = resolveBuyerCountry({
+    queryCountry: clampText(req.query.country, 80) || null,
+    profileCountry: req.user?.country ?? null,
+    admin: isAdmin,
+  });
+  const country = resolved.country;
   const limit = Math.min(40, Math.max(1, Number(req.query.limit) || 20));
   const sellerId = Number(req.query.sellerId);
   const mine = req.query.mine === "1" && req.userId;
+
+  if (!mine && !isAdmin && !country) {
+    res.status(400).json({
+      error: resolved.error
+        || (req.userId
+          ? "Your account country is required to browse digital services."
+          : "Select a marketplace country before browsing digital services."),
+      code: "COUNTRY_REQUIRED",
+      listings: [],
+    });
+    return;
+  }
 
   try {
     const pat = q ? `%${q.replace(/[%_\\]/g, "\\$&")}%` : null;
@@ -211,7 +230,7 @@ router.get("/services/digital/listings", optionalAuth, async (req, res): Promise
       WHERE
         ${mine ? sql`l.seller_id = ${req.userId!}` : sql`l.status = 'published'`}
         ${pat ? sql`AND (l.title ILIKE ${pat} OR COALESCE(l.description, '') ILIKE ${pat})` : sql``}
-        ${country ? sql`AND lower(coalesce(l.country, '')) = lower(${country})` : sql``}
+        ${!mine && country ? sql`AND lower(coalesce(l.country, '')) = lower(${country})` : sql``}
         ${Number.isFinite(sellerId) && sellerId > 0 ? sql`AND l.seller_id = ${sellerId}` : sql``}
       ORDER BY l.updated_at DESC
       LIMIT ${limit}

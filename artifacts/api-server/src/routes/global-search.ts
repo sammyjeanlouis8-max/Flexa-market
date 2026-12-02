@@ -3,7 +3,7 @@
  * Digital Services, Restaurant, and Séduire Beauty.
  *
  * Preserves original product IDs, modules, sellers, prices, inventory, and
- * canonical routes. Does not duplicate records.
+ * canonical routes. Does not duplicate records into other tables.
  */
 import { Router, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
@@ -19,12 +19,12 @@ import {
   beautyBusinessesTable,
   autopartsListingsTable,
   autopartsStoresTable,
+  autopartsCatalogProductsTable,
 } from "@workspace/db";
 import { optionalAuth } from "../middlewares/auth";
 import { isPubliclyDiscoverable } from "../lib/productEligibility";
 import { logger } from "../lib/logger";
 import { resolveBuyerCountry } from "../lib/wholesaleCountry";
-import { fromMinorUnits } from "../lib/autoparts";
 
 const router = Router();
 
@@ -97,15 +97,14 @@ async function recordAnalytics(params: {
   }
 }
 
-async function searchMarketAndAutoParts(q: string, country: string | null, limit: number) {
+/** Flexa Market listings only — never misclassify as Auto Parts. */
+async function searchMarket(q: string, country: string, limit: number): Promise<GlobalHit[]> {
   const pat = `%${escapeIlike(q)}%`;
   const conditions = [
     eq(listingsTable.status, "available"),
     or(ilike(listingsTable.title, pat), ilike(listingsTable.description, pat))!,
+    sql`lower(coalesce(${listingsTable.country}, '')) = lower(${country})`,
   ];
-  if (country) {
-    conditions.push(sql`lower(coalesce(${listingsTable.country}, '')) = lower(${country})`);
-  }
 
   const rows = await db
     .select({
@@ -122,18 +121,11 @@ async function searchMarketAndAutoParts(q: string, country: string | null, limit
     .limit(limit);
 
   const market: GlobalHit[] = [];
-  const autoParts: GlobalHit[] = [];
-
   for (const row of rows) {
     if (!isPubliclyDiscoverable(row.listing as any)) continue;
-    const slug = String(row.categorySlug || "");
-    const isAuto =
-      slug === "auto-parts" ||
-      slug.includes("auto-part") ||
-      /auto\s*parts?/i.test(String(row.categoryName || ""));
-    const hit: GlobalHit = {
+    market.push({
       id: row.listing.id,
-      module: isAuto ? "auto-parts" : "market",
+      module: "market",
       title: row.listing.title,
       description: row.listing.description,
       price: row.listing.price,
@@ -147,57 +139,68 @@ async function searchMarketAndAutoParts(q: string, country: string | null, limit
       category: row.categoryName,
       canonicalRoute: `/listings/${row.listing.id}`,
       matchReason: "title_or_description",
-    };
-    if (isAuto) autoParts.push(hit);
-    else market.push(hit);
+    });
   }
-  return { market, autoParts };
+  return market;
 }
 
-/** True Flexa Auto Parts listings (autoparts_listings) — never marketplace listing IDs. */
-async function searchAutopartsModule(q: string, country: string | null, limit: number): Promise<GlobalHit[]> {
+/**
+ * Authoritative Auto Parts catalog — queries autoparts_listings (+ optional catalog),
+ * never the market listings table.
+ */
+async function searchAutoParts(q: string, country: string, limit: number): Promise<GlobalHit[]> {
   try {
     const pat = `%${escapeIlike(q)}%`;
     const conditions = [
       eq(autopartsListingsTable.status, "published"),
-      sql`lower(${autopartsStoresTable.status}) = 'approved'`,
+      eq(autopartsStoresTable.status, "approved"),
       or(
         ilike(autopartsListingsTable.title, pat),
+        ilike(autopartsListingsTable.description, pat),
         ilike(autopartsListingsTable.brand, pat),
         ilike(autopartsListingsTable.oem, pat),
-        ilike(autopartsListingsTable.description, pat),
+        ilike(autopartsCatalogProductsTable.canonicalName, pat),
+        ilike(autopartsCatalogProductsTable.brand, pat),
       )!,
+      sql`lower(coalesce(${autopartsListingsTable.country}, ${autopartsStoresTable.country}, '')) = lower(${country})`,
     ];
-    if (country) {
-      conditions.push(sql`lower(coalesce(${autopartsListingsTable.country}, ${autopartsStoresTable.country}, '')) = lower(${country})`);
-    }
+
     const rows = await db
       .select({
         listing: autopartsListingsTable,
         store: autopartsStoresTable,
+        catalog: autopartsCatalogProductsTable,
       })
       .from(autopartsListingsTable)
-      .innerJoin(autopartsStoresTable, eq(autopartsStoresTable.id, autopartsListingsTable.storeId))
+      .innerJoin(autopartsStoresTable, eq(autopartsListingsTable.storeId, autopartsStoresTable.id))
+      .leftJoin(
+        autopartsCatalogProductsTable,
+        eq(autopartsListingsTable.catalogProductId, autopartsCatalogProductsTable.id),
+      )
       .where(and(...conditions))
-      .orderBy(desc(autopartsListingsTable.updatedAt))
+      .orderBy(desc(autopartsListingsTable.publishedAt), desc(autopartsListingsTable.id))
       .limit(limit);
 
     return rows.map((row): GlobalHit => {
-      const photos = Array.isArray(row.listing.photos) ? (row.listing.photos as string[]) : [];
+      const photos = Array.isArray(row.listing.photos) ? row.listing.photos : [];
+      const price =
+        typeof row.listing.priceMinor === "number"
+          ? Math.round(row.listing.priceMinor) / 100
+          : null;
       return {
         id: row.listing.id,
         module: "auto-parts",
         title: row.listing.title,
         description: row.listing.description,
-        price: fromMinorUnits(row.listing.priceMinor, row.listing.currency),
+        price,
         currency: row.listing.currency ?? "USD",
-        image: photos[0] ?? null,
-        country: row.listing.country || row.store.country,
-        city: row.listing.city || row.store.city,
+        image: photos[0] ?? row.catalog?.imageUrl ?? row.store.logoUrl ?? null,
+        country: row.listing.country ?? row.store.country,
+        city: row.listing.city ?? row.store.city,
         sellerId: row.store.ownerId,
         sellerName: row.store.name,
         inventory: row.listing.quantity ?? null,
-        category: row.listing.brand ?? null,
+        category: row.listing.brand ?? row.catalog?.brand ?? null,
         canonicalRoute: `/autoparts/product/${row.listing.id}`,
         matchReason: "autoparts_title_brand_oem",
       };
@@ -208,7 +211,7 @@ async function searchAutopartsModule(q: string, country: string | null, limit: n
   }
 }
 
-async function searchWholesale(q: string, country: string | null, limit: number) {
+async function searchWholesale(q: string, country: string, limit: number) {
   try {
     const pat = `%${escapeIlike(q)}%`;
     const conditions = [
@@ -219,10 +222,8 @@ async function searchWholesale(q: string, country: string | null, limit: number)
       )!,
       eq(wholesaleWarehousesTable.verificationStatus, "verified"),
       eq(wholesaleWarehousesTable.isActive, true),
+      sql`lower(coalesce(${wholesaleProductsTable.country}, '')) = lower(${country})`,
     ];
-    if (country) {
-      conditions.push(sql`lower(coalesce(${wholesaleProductsTable.country}, '')) = lower(${country})`);
-    }
     const rows = await db
       .select({
         product: wholesaleProductsTable,
@@ -264,15 +265,17 @@ async function searchWholesale(q: string, country: string | null, limit: number)
   }
 }
 
-async function searchServices(q: string, country: string | null, limit: number): Promise<GlobalHit[]> {
+async function searchServices(q: string, country: string, limit: number): Promise<GlobalHit[]> {
   try {
     const pat = `%${escapeIlike(q)}%`;
+    // Discovery uses status='approved' and catalog_only=false — match that contract.
     const rows = await db.execute(sql`
-      SELECT id, name AS title, description, country, city, owner_id AS seller_id
+      SELECT id, name AS title, description, country, city, owner_id AS seller_id, cover_url, logo_url
       FROM services_businesses
-      WHERE status = 'active'
+      WHERE status = 'approved'
+        AND COALESCE(catalog_only, false) = false
         AND (name ILIKE ${pat} OR COALESCE(description, '') ILIKE ${pat})
-        ${country ? sql`AND lower(coalesce(country, '')) = lower(${country})` : sql``}
+        AND lower(coalesce(country, '')) = lower(${country})
       ORDER BY id DESC
       LIMIT ${limit}
     `);
@@ -285,7 +288,8 @@ async function searchServices(q: string, country: string | null, limit: number):
       country: row.country ?? null,
       city: row.city ?? null,
       sellerId: row.seller_id ?? null,
-      canonicalRoute: `/services/business/${row.id}`,
+      image: row.cover_url || row.logo_url || null,
+      canonicalRoute: `/services/${row.id}`,
       matchReason: "services_text",
     }));
   } catch (err) {
@@ -294,7 +298,7 @@ async function searchServices(q: string, country: string | null, limit: number):
   }
 }
 
-async function searchDigitalServices(q: string, country: string | null, limit: number): Promise<GlobalHit[]> {
+async function searchDigitalServices(q: string, country: string, limit: number): Promise<GlobalHit[]> {
   try {
     const pat = `%${escapeIlike(q)}%`;
     const rows = await db.execute(sql`
@@ -302,7 +306,7 @@ async function searchDigitalServices(q: string, country: string | null, limit: n
       FROM digital_service_listings
       WHERE status = 'published'
         AND (title ILIKE ${pat} OR COALESCE(description, '') ILIKE ${pat})
-        ${country ? sql`AND lower(coalesce(country, '')) = lower(${country})` : sql``}
+        AND lower(coalesce(country, '')) = lower(${country})
       ORDER BY id DESC
       LIMIT ${limit}
     `);
@@ -324,16 +328,17 @@ async function searchDigitalServices(q: string, country: string | null, limit: n
   }
 }
 
-async function searchRestaurants(q: string, country: string | null, limit: number): Promise<GlobalHit[]> {
+async function searchRestaurants(q: string, country: string, limit: number): Promise<GlobalHit[]> {
   try {
     const pat = `%${escapeIlike(q)}%`;
     const conditions = [
-      eq(restaurantsTable.status, "published"),
+      or(
+        eq(restaurantsTable.status, "published"),
+        eq(restaurantsTable.status, "approved"),
+      )!,
       or(ilike(restaurantsTable.name, pat), ilike(restaurantsTable.description, pat))!,
+      sql`lower(${restaurantsTable.country}) = lower(${country})`,
     ];
-    if (country) {
-      conditions.push(sql`lower(${restaurantsTable.country}) = lower(${country})`);
-    }
     const rows = await db
       .select()
       .from(restaurantsTable)
@@ -358,16 +363,14 @@ async function searchRestaurants(q: string, country: string | null, limit: numbe
   }
 }
 
-async function searchBeauty(q: string, country: string | null, limit: number): Promise<GlobalHit[]> {
+async function searchBeauty(q: string, country: string, limit: number): Promise<GlobalHit[]> {
   try {
     const pat = `%${escapeIlike(q)}%`;
     const conditions = [
       eq(beautyBusinessesTable.status, "approved"),
       or(ilike(beautyBusinessesTable.name, pat), ilike(beautyBusinessesTable.description, pat))!,
+      sql`lower(${beautyBusinessesTable.country}) = lower(${country})`,
     ];
-    if (country) {
-      conditions.push(sql`lower(${beautyBusinessesTable.country}) = lower(${country})`);
-    }
     const rows = await db
       .select()
       .from(beautyBusinessesTable)
@@ -383,7 +386,7 @@ async function searchBeauty(q: string, country: string | null, limit: number): P
       city: row.city,
       sellerId: row.ownerId,
       image: row.coverUrl || row.logoUrl,
-      canonicalRoute: `/beauty/business/${row.id}`,
+      canonicalRoute: `/beauty/${row.id}`,
       matchReason: "beauty_text",
     }));
   } catch (err) {
@@ -406,52 +409,156 @@ async function handleGlobalSearch(req: Request, res: Response): Promise<void> {
 
   const modules = parseModules(body.modules ?? req.query.modules);
   const limit = Math.min(40, Math.max(5, Number(body.limit ?? req.query.limit ?? 20) || 20));
+  const isAdmin = Boolean(req.user?.isSuperAdmin || req.user?.isAdmin);
   const resolved = resolveBuyerCountry({
     queryCountry: (body.country ?? req.query.country ?? null) as string | null,
     profileCountry: req.user?.country ?? null,
-    admin: Boolean(req.user?.isSuperAdmin || req.user?.isAdmin),
+    admin: isAdmin,
   });
+
+  // Fail closed: non-admin callers without a trusted country cannot browse catalogs.
+  if (!isAdmin && !resolved.country) {
+    res.status(400).json({
+      error: resolved.error
+        || (req.userId
+          ? "Your account country is required to search. Update your profile country."
+          : "Select a marketplace country before searching."),
+      code: "COUNTRY_REQUIRED",
+      query: q,
+      total: 0,
+      groups: {},
+      results: [],
+    });
+    return;
+  }
+
+  // Super Admin without a filter may search across countries; pass a sentinel only when needed.
+  // For admin all-countries mode we still require each module search to handle null carefully —
+  // use empty string skip is unsafe; run per-module without country only for admins.
   const country = resolved.country;
+  const adminAllCountries = Boolean(isAdmin && resolved.allCountries);
 
   const want = (m: GlobalSearchModule) => !modules || modules.includes(m);
   const results: Record<string, GlobalHit[]> = {};
   const tasks: Array<Promise<void>> = [];
 
-  if (want("market") || want("auto-parts") || !modules) {
+  // When admin browses all countries, use a broad SQL bypass via optional country helper.
+  const countryOrAll = adminAllCountries ? null : (country as string);
+
+  if (want("market") || !modules) {
     tasks.push(
       (async () => {
-        const [{ market, autoParts }, dedicated] = await Promise.all([
-          searchMarketAndAutoParts(q, country, limit),
-          searchAutopartsModule(q, country, limit),
-        ]);
-        if (want("market") || !modules) results.market = market;
-        // Dedicated Autoparts listings first (correct /autoparts/product/:id routes).
-        const seen = new Set(dedicated.map((r) => Number(r.id)));
-        const merged = [
-          ...dedicated,
-          ...autoParts.filter((h) => !seen.has(Number(h.id))),
-        ];
-        if (merged.length && (want("auto-parts") || want("market") || !modules)) {
-          results["auto-parts"] = merged;
+        if (countryOrAll) {
+          results.market = await searchMarket(q, countryOrAll, limit);
+        } else if (adminAllCountries) {
+          // Admin: reuse market search without country by temporarily querying via raw path
+          const pat = `%${escapeIlike(q)}%`;
+          const rows = await db
+            .select({
+              listing: listingsTable,
+              categoryName: categoriesTable.name,
+              sellerName: usersTable.name,
+            })
+            .from(listingsTable)
+            .leftJoin(categoriesTable, eq(listingsTable.categoryId, categoriesTable.id))
+            .leftJoin(usersTable, eq(listingsTable.sellerId, usersTable.id))
+            .where(and(
+              eq(listingsTable.status, "available"),
+              or(ilike(listingsTable.title, pat), ilike(listingsTable.description, pat))!,
+            ))
+            .orderBy(desc(listingsTable.isBoosted), desc(listingsTable.createdAt))
+            .limit(limit);
+          results.market = rows
+            .filter((row) => isPubliclyDiscoverable(row.listing as any))
+            .map((row): GlobalHit => ({
+              id: row.listing.id,
+              module: "market",
+              title: row.listing.title,
+              description: row.listing.description,
+              price: row.listing.price,
+              currency: row.listing.currency,
+              image: Array.isArray(row.listing.images) ? row.listing.images[0] ?? null : null,
+              country: row.listing.country,
+              city: row.listing.city,
+              sellerId: row.listing.sellerId,
+              sellerName: row.sellerName,
+              inventory: row.listing.stockQuantity ?? null,
+              category: row.categoryName,
+              canonicalRoute: `/listings/${row.listing.id}`,
+              matchReason: "title_or_description",
+            }));
         }
       })(),
     );
   }
 
-  if (want("wholesale") || !modules) {
-    tasks.push(searchWholesale(q, country, limit).then((rows) => { results.wholesale = rows; }));
+  if (want("auto-parts") || !modules) {
+    tasks.push(
+      (async () => {
+        if (countryOrAll) {
+          results["auto-parts"] = await searchAutoParts(q, countryOrAll, limit);
+          return;
+        }
+        if (!adminAllCountries) return;
+        try {
+          const pat = `%${escapeIlike(q)}%`;
+          const rows = await db
+            .select({
+              listing: autopartsListingsTable,
+              store: autopartsStoresTable,
+            })
+            .from(autopartsListingsTable)
+            .innerJoin(autopartsStoresTable, eq(autopartsListingsTable.storeId, autopartsStoresTable.id))
+            .where(and(
+              eq(autopartsListingsTable.status, "published"),
+              eq(autopartsStoresTable.status, "approved"),
+              or(
+                ilike(autopartsListingsTable.title, pat),
+                ilike(autopartsListingsTable.description, pat),
+                ilike(autopartsListingsTable.brand, pat),
+                ilike(autopartsListingsTable.oem, pat),
+              )!,
+            ))
+            .orderBy(desc(autopartsListingsTable.id))
+            .limit(limit);
+          results["auto-parts"] = rows.map((row): GlobalHit => ({
+            id: row.listing.id,
+            module: "auto-parts",
+            title: row.listing.title,
+            description: row.listing.description,
+            price: typeof row.listing.priceMinor === "number" ? row.listing.priceMinor / 100 : null,
+            currency: row.listing.currency ?? "USD",
+            image: Array.isArray(row.listing.photos) ? row.listing.photos[0] ?? null : null,
+            country: row.listing.country ?? row.store.country,
+            city: row.listing.city ?? row.store.city,
+            sellerId: row.store.ownerId,
+            sellerName: row.store.name,
+            inventory: row.listing.quantity ?? null,
+            canonicalRoute: `/autoparts/product/${row.listing.id}`,
+            matchReason: "autoparts_title_brand_oem",
+          }));
+        } catch (err) {
+          logger.warn({ err: (err as Error)?.message }, "admin autoparts search skipped");
+          results["auto-parts"] = [];
+        }
+      })(),
+    );
   }
-  if (want("services") || !modules) {
-    tasks.push(searchServices(q, country, limit).then((rows) => { results.services = rows; }));
+
+  if ((want("wholesale") || !modules) && countryOrAll) {
+    tasks.push(searchWholesale(q, countryOrAll, limit).then((rows) => { results.wholesale = rows; }));
   }
-  if (want("digital-services") || !modules) {
-    tasks.push(searchDigitalServices(q, country, limit).then((rows) => { results["digital-services"] = rows; }));
+  if ((want("services") || !modules) && countryOrAll) {
+    tasks.push(searchServices(q, countryOrAll, limit).then((rows) => { results.services = rows; }));
   }
-  if (want("restaurant") || !modules) {
-    tasks.push(searchRestaurants(q, country, limit).then((rows) => { results.restaurant = rows; }));
+  if ((want("digital-services") || !modules) && countryOrAll) {
+    tasks.push(searchDigitalServices(q, countryOrAll, limit).then((rows) => { results["digital-services"] = rows; }));
   }
-  if (want("beauty") || !modules) {
-    tasks.push(searchBeauty(q, country, limit).then((rows) => { results.beauty = rows; }));
+  if ((want("restaurant") || !modules) && countryOrAll) {
+    tasks.push(searchRestaurants(q, countryOrAll, limit).then((rows) => { results.restaurant = rows; }));
+  }
+  if ((want("beauty") || !modules) && countryOrAll) {
+    tasks.push(searchBeauty(q, countryOrAll, limit).then((rows) => { results.beauty = rows; }));
   }
 
   await Promise.all(tasks);
@@ -462,17 +569,17 @@ async function handleGlobalSearch(req: Request, res: Response): Promise<void> {
     userId: req.userId ?? null,
     query: q,
     module: modules?.join(",") || "all",
-    country,
+    country: countryOrAll || (adminAllCountries ? "ALL" : null),
     resultCount: flat.length,
   });
 
   const restoreToken = Buffer.from(
-    JSON.stringify({ q, modules, country, ts: Date.now() }),
+    JSON.stringify({ q, modules, country: countryOrAll, ts: Date.now() }),
   ).toString("base64url");
 
   res.json({
     query: q,
-    country,
+    country: countryOrAll || (adminAllCountries ? null : country),
     modules: modules || "all",
     total: flat.length,
     groups: results,

@@ -178,30 +178,77 @@ router.get("/admin/ai/search-intelligence", requireSuperAdmin, async (req, res):
       ORDER BY searches DESC
       LIMIT 25
     `);
+    const byModule = await db.execute(sql`
+      SELECT COALESCE(module, 'unknown') AS module, COUNT(*)::int AS searches
+      FROM search_analytics
+      WHERE created_at >= NOW() - (${days} || ' days')::interval
+      GROUP BY COALESCE(module, 'unknown')
+      ORDER BY searches DESC
+      LIMIT 40
+    `);
+    const bySource = await db.execute(sql`
+      SELECT COALESCE(source, 'unknown') AS source, COUNT(*)::int AS searches
+      FROM search_analytics
+      WHERE created_at >= NOW() - (${days} || ' days')::interval
+      GROUP BY COALESCE(source, 'unknown')
+      ORDER BY searches DESC
+      LIMIT 20
+    `);
+    const mostCategories = await db.execute(sql`
+      SELECT COALESCE(module, 'unknown') AS category, COUNT(*)::int AS searches
+      FROM search_analytics
+      WHERE created_at >= NOW() - (${days} || ' days')::interval
+        AND module IS NOT NULL AND module <> '' AND module <> 'all'
+      GROUP BY COALESCE(module, 'unknown')
+      ORDER BY searches DESC
+      LIMIT 25
+    `);
+    const trendsOverTime = await db.execute(sql`
+      SELECT date_trunc('day', created_at)::date AS day, COUNT(*)::int AS searches
+      FROM search_analytics
+      WHERE created_at >= NOW() - (${days} || ' days')::interval
+      GROUP BY date_trunc('day', created_at)::date
+      ORDER BY day ASC
+    `);
 
     const pick = (r: unknown) =>
       (r as { rows?: any[] }).rows ?? (r as any[]) ?? [];
 
     res.json({
       windowDays: days,
+      mostSearchedKeywords: pick(mostProducts),
       mostSearchedProducts: pick(mostProducts),
+      mostSearchedCategories: pick(mostCategories),
       mostSearchedServices: pick(mostServices),
       mostSearchedAutoParts: pick(mostAutoParts),
       searchesWithoutResults: pick(zeroResults),
       searchDemandByCountry: pick(byCountry),
+      searchesByModule: pick(byModule),
+      textSearches: pick(bySource).filter((r: any) => String(r.source || "").includes("global") || String(r.source || "") === "text" || String(r.source || "") === "search"),
+      imageSearches: pick(bySource).filter((r: any) => String(r.source || "").includes("visual")),
+      searchesBySource: pick(bySource),
       trendingSearches: pick(trending),
+      searchTrendsOverTime: pick(trendsOverTime),
       mock: false,
+      privacy: "Aggregated only — no personally identifying searcher fields returned.",
     });
   } catch (err: any) {
     logger.warn({ err: err?.message }, "search intelligence failed");
     res.json({
       windowDays: days,
+      mostSearchedKeywords: [],
       mostSearchedProducts: [],
+      mostSearchedCategories: [],
       mostSearchedServices: [],
       mostSearchedAutoParts: [],
       searchesWithoutResults: [],
       searchDemandByCountry: [],
+      searchesByModule: [],
+      textSearches: [],
+      imageSearches: [],
+      searchesBySource: [],
       trendingSearches: [],
+      searchTrendsOverTime: [],
       mock: false,
       note: "search_analytics unavailable until migration applies",
     });

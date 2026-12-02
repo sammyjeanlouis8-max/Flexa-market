@@ -1873,6 +1873,8 @@ components:
           type: string
         description:
           type: string
+          minLength: 0
+          description: Optional product description. Empty string is accepted; never invent placeholder text.
         price:
           type: number
         currency:
@@ -1936,7 +1938,7 @@ components:
           minItems: 1
           items:
             type: string
-      required: [title, description, price, categoryId, condition, location, images]
+      required: [title, price, categoryId, condition, location, images]
 
     UpdateListingBody:
       type: object

@@ -44,6 +44,7 @@ import {
   stripPrivateStoreFields,
   toMinorUnits,
 } from "../lib/autoparts";
+import { resolveBuyerCountry } from "../lib/wholesaleCountry";
 import {
   AUTOPARTS_CARD_MESSAGE_TYPE,
   AUTOPARTS_SOURCE_LABEL_EN,
@@ -56,6 +57,16 @@ import { emitConvUpdate, emitNewMessage } from "../lib/socketServer";
 import { publicDisplayName } from "../lib/publicDisplayName";
 
 const router = Router();
+
+/** Trusted buyer country — authenticated profile wins over query/body spoofing. */
+function trustedAutopartsCountry(req: { user?: { country?: string | null; isSuperAdmin?: boolean; isAdmin?: boolean } | null; query?: any; body?: any }): string {
+  const resolved = resolveBuyerCountry({
+    queryCountry: (req.body?.country ?? req.query?.country ?? null) as string | null,
+    profileCountry: req.user?.country ?? null,
+    admin: Boolean(req.user?.isSuperAdmin || req.user?.isAdmin),
+  });
+  return normalizeCountry(resolved.country);
+}
 
 /* ─── Access middleware ──────────────────────────────────────────────────── */
 
@@ -169,7 +180,7 @@ router.get("/autoparts/categories", requireAutopartsAccess, async (_req, res): P
 /* ─── Public stores ──────────────────────────────────────────────────────── */
 
 router.get("/autoparts/stores", requireAutopartsAccess, async (req, res): Promise<void> => {
-  const country = normalizeCountry(String(req.query.country ?? req.user?.country ?? ""));
+  const country = trustedAutopartsCountry(req);
   const city = String(req.query.city ?? "").trim().slice(0, 80);
   const q = String(req.query.q ?? "").trim().slice(0, 120);
 
@@ -714,7 +725,7 @@ router.get("/autoparts/products/search", requireAutopartsAccess, async (req, res
   const vehicleYearRaw = Number(req.query.vehicleYear ?? req.query.year ?? NaN);
   const vehicleYear = Number.isFinite(vehicleYearRaw) ? Math.floor(vehicleYearRaw) : null;
   const storeId = Number(req.query.storeId ?? NaN);
-  const country = normalizeCountry(String(req.query.country ?? req.user?.country ?? ""));
+  const country = trustedAutopartsCountry(req);
   const limit = Math.min(40, Math.max(1, Number(req.query.limit) || 20));
 
   const catalogConds = [];

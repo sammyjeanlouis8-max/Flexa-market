@@ -26,8 +26,6 @@ import { publicDisplayName } from "@/lib/publicDisplayName";
 import { consumeWholesaleChatReturn, peekWholesaleChatReturn } from "@/lib/wholesaleNavContext";
 import { consumeAutopartsChatReturn, peekAutopartsChatReturn } from "@/lib/autopartsNavContext";
 import { consumeBeautyChatReturn, peekBeautyChatReturn } from "@/lib/beautyNavContext";
-import { BEAUTY_SOURCE_LABEL } from "@/lib/beautyChatCard";
-
 const MessageThread = lazy(() =>
   import("./messages/MessageThread").then((m) => ({ default: m.MessageThread }))
 );
@@ -219,18 +217,28 @@ function ConvList({
         const online = !isSystem && !!onlineMap[conv.otherUserId];
         const preview = localizeConversationPreview(conv.lastMessage, conv.listingTitle, t);
         const voice = isVoicePreview(conv.lastMessage);
-        const hasProduct = !isSystem && !!conv.listingId && !!conv.listingTitle;
-        const isBeauty = conv.conversationType === "beauty" || conv.beautyBusinessId != null;
+        const hasProduct = !isSystem && (
+          (!!conv.listingId && !!conv.listingTitle)
+          || !!conv.sourceLabel
+          || !!conv.beautyBusinessId
+          || !!conv.autopartsListingId
+          || ["wholesale", "restaurant", "beauty", "services", "digital-services", "auto-parts", "autoparts"].includes(
+            String((conv as { conversationType?: string }).conversationType || ""),
+          )
+        );
         const sourceLabel =
-          isBeauty
-            ? (conv.sourceLabel || conv.listingTitle || BEAUTY_SOURCE_LABEL)
-            : conv.conversationType === "autoparts"
-            ? (conv.listingTitle || t("autoparts.fromAutoParts", { defaultValue: "From Auto Parts" }))
-            : conv.conversationType === "wholesale"
-              ? (conv.listingTitle || "From Flexa Wholesale")
-              : hasProduct
-                ? conv.listingTitle
-                : null;
+          conv.sourceLabel
+          || (conv.conversationType === "beauty" || conv.beautyBusinessId != null
+            ? (conv.listingTitle || "From Séduire Beauty")
+            : conv.conversationType === "autoparts" || conv.autopartsListingId != null
+              ? (conv.listingTitle || t("autoparts.fromAutoParts", { defaultValue: "From Auto Parts" }))
+              : conv.conversationType === "wholesale"
+                ? (conv.listingTitle || "From Flexa Wholesale")
+                : conv.conversationType === "services"
+                  ? (conv.listingTitle || "From Flexa Services")
+                  : hasProduct && conv.conversationType !== "listing"
+                    ? conv.listingTitle
+                    : null);
         return (
           <div
             key={conv.id}

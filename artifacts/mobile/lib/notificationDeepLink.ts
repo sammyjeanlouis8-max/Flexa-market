@@ -48,7 +48,8 @@ export function pathFromNotificationData(
     const profileId = pick("userId", "actorId", "profileId", "id");
     return profileId ? `/profile/${profileId}` : "/notifications";
   }
-  if (screen === "wallet" || screen === "transaction") return "/wallet";
+  // Wallet / Card FM screens are not offered in store builds — route to orders.
+  if (screen === "wallet" || screen === "transaction") return "/orders";
   if (screen === "sales" || screen === "seller") return "/sales";
   if (screen === "notifications") return "/notifications";
   if (screen === "videos" || screen === "promo") {
@@ -78,7 +79,7 @@ export function pathFromNotificationData(
     return orderId ? `/orders/${orderId}` : "/orders";
   }
   if (type.includes("wallet") || type.includes("transfer") || type.includes("payment")) {
-    return "/wallet";
+    return "/orders";
   }
   if (type.includes("delivery") || type.includes("driver")) {
     const deliveryId = pick("deliveryId", "referenceId");
@@ -103,7 +104,7 @@ export function pathFromNotificationData(
       const listing = path.match(/\/listings\/(\d+)/);
       if (listing) return `/listing/${listing[1]}`;
       if (/\/offers/.test(path)) return "/offers";
-      if (/\/wallet/.test(path)) return "/wallet";
+      if (/\/wallet/.test(path)) return "/orders";
       if (/\/sales/.test(path)) return "/sales";
       if (/\/saved|\/favorites/.test(path)) return "/favorites";
       if (/\/notifications/.test(path)) return "/notifications";

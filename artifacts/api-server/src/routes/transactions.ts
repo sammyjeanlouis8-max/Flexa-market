@@ -3,6 +3,7 @@ import { Router } from "express";
 import { db, transactionsTable, usersTable, listingsTable, offersTable, notificationsTable, promoWalletTable, walletTransactionsTable, walletTransfersTable, sellerPayoutAccountsTable, marketplaceSellerPayoutsTable, deliveriesTable, driversTable, stripeRefundLedgerTable, shipmentsTable } from "@workspace/db";
 import { eq, desc, and, or, sql, notInArray, inArray, aliasedTable } from "drizzle-orm";
 import { requireAuth, requireAdmin, requireSuperAdmin, requireFinanceAdmin, requireCardNotBlocked, hasFinanceAdminAccess } from "../middlewares/auth";
+import { isStoreNativeApp } from "../middlewares/androidDigitalPurchaseGuard";
 import { handleSellerSalesReport } from "./sellerSalesReport";
 import { sendPushToUser } from "../lib/push";
 import { sendOrderPush } from "../lib/orderNotificationPush";
@@ -2743,6 +2744,8 @@ router.post("/orders/:id/seller-reject", requireAuth, async (req, res): Promise<
 });
 
 // ─── Multi-seller cart checkout ────────────────────────────────────────────────
+// Website-only wallet / Card FM cart payment. Native store apps must use Stripe
+// hosted checkout (POST /stripe/checkout) for physical goods.
 router.post("/cart/checkout", requireAuth, requireCardNotBlocked, async (req, res): Promise<void> => {
   const userId = req.userId!;
   const {
@@ -2752,6 +2755,14 @@ router.post("/cart/checkout", requireAuth, requireCardNotBlocked, async (req, re
     paymentMethod = "wallet",
     deliveryMethod = "motorcycle",
   } = req.body;
+
+  if (isStoreNativeApp(req.get("user-agent"))) {
+    res.status(403).json({
+      error: "Wallet cart checkout is unavailable in the mobile app. Use Stripe card checkout for physical products.",
+      code: "NATIVE_WALLET_CHECKOUT_DISABLED",
+    });
+    return;
+  }
 
   if (!Array.isArray(rawItems) || rawItems.length === 0) {
     res.status(400).json({ error: "Panye a vid" }); return;

@@ -1,5 +1,5 @@
 /**
- * Order confirmation after successful POST /api/cart/checkout.
+ * Order confirmation after Stripe hosted checkout (native physical goods).
  */
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -11,10 +11,18 @@ import type { CheckoutOrder } from "@/lib/checkoutApi";
 export default function CheckoutSuccessScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { orders: ordersRaw, deliveryTotal: deliveryRaw } = useLocalSearchParams<{
+  const {
+    orders: ordersRaw,
+    deliveryTotal: deliveryRaw,
+    paymentMethod: paymentMethodRaw,
+    sessionId,
+  } = useLocalSearchParams<{
     orders?: string;
     deliveryTotal?: string;
+    paymentMethod?: string;
+    sessionId?: string;
   }>();
+  const paymentMethod = String(paymentMethodRaw || "stripe").toLowerCase();
 
   const orders: CheckoutOrder[] = useMemo(() => {
     try {
@@ -42,10 +50,17 @@ export default function CheckoutSuccessScreen() {
         <View style={styles.iconWrap}>
           <Feather name="check-circle" size={40} color="#059669" />
         </View>
-        <Text style={styles.title}>Order confirmed</Text>
-        <Text style={styles.sub}>
-          {orders.length || 0} item(s) paid with Flexa Wallet
+        <Text style={styles.title}>
+          {paymentMethod === "stripe" ? "Payment submitted" : "Order confirmed"}
         </Text>
+        <Text style={styles.sub}>
+          {paymentMethod === "stripe"
+            ? `${orders.length || 1} item(s) checked out with Stripe. Final confirmation arrives after payment is verified by the server.`
+            : `${orders.length || 0} item(s) confirmed`}
+        </Text>
+        {sessionId ? (
+          <Text style={styles.shipBadge}>Session {String(sessionId).slice(0, 18)}…</Text>
+        ) : null}
         {deliveryTotal > 0 ? (
           <Text style={styles.shipBadge}>
             Shipping ${deliveryTotal.toFixed(2)}

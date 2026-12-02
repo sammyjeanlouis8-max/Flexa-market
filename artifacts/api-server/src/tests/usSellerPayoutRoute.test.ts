@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+process.env.DATABASE_URL ??= "postgres://localhost:5432/flexa_test";
+process.env.SESSION_SECRET ??= "us-seller-payout-route-test-secret";
+
 const { select, insert, update, rows, retrieveAccount, createAccount, createLink, getClient } = vi.hoisted(() => ({
   select: vi.fn(), insert: vi.fn(), update: vi.fn(), rows: vi.fn(),
   retrieveAccount: vi.fn(), createAccount: vi.fn(), createLink: vi.fn(), getClient: vi.fn(),

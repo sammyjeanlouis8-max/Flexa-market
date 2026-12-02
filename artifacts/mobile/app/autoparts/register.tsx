@@ -4,16 +4,25 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import { registerAutopartsStore } from "@/lib/autopartsApi";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 
 export default function AutopartsRegisterScreen() {
   const { t } = useLanguage();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const { country } = useMarketplace();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState({ name: "", phone: "", city: "", country: "Haiti", description: "" });
+  const initialCountry = (user?.country || country || "").trim();
+  const [form, setForm] = useState({
+    name: "",
+    phone: "",
+    city: "",
+    country: initialCountry,
+    description: "",
+  });
 
   async function submit() {
     setBusy(true); setError(null);

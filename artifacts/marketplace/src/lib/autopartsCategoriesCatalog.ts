@@ -1,6 +1,7 @@
 /**
- * Autoparts home category tiles (navigation only).
+ * Autoparts category tiles — navigation only.
  * Store / product / rating data always comes from the API — never invent listings here.
+ * Slugs MUST match api-server AUTOPARTS_CATEGORIES (production ID stability).
  */
 
 export type AutopartsCategoryTile = {
@@ -12,37 +13,33 @@ export type AutopartsCategoryTile = {
   featuredOnHome: boolean;
 };
 
+export function autopartsCategoryPhoto(slug: string): string {
+  return `/images/autoparts/categories/${slug}.jpg`;
+}
+
 export const AUTOPARTS_PRIMARY_CATEGORIES: AutopartsCategoryTile[] = [
   {
-    slug: "brakes",
-    labelKey: "autoparts.catBrakes",
-    fallback: "Freins",
-    href: "/autoparts/categories?c=brakes",
-    photo: "https://images.unsplash.com/photo-1486262715619-67b85e0b08d3?auto=format&fit=crop&w=600&q=80",
+    slug: "braking",
+    labelKey: "autoparts.catBraking",
+    fallback: "Braking",
+    href: "/autoparts/categories?c=braking",
+    photo: autopartsCategoryPhoto("braking"),
     featuredOnHome: true,
   },
   {
     slug: "filters",
     labelKey: "autoparts.catFilters",
-    fallback: "Filtres",
+    fallback: "Filters",
     href: "/autoparts/categories?c=filters",
-    photo: "https://images.unsplash.com/photo-1635784182410-5f5f1a1c1f8f?auto=format&fit=crop&w=600&q=80",
+    photo: autopartsCategoryPhoto("filters"),
     featuredOnHome: true,
   },
   {
-    slug: "oils-fluids",
-    labelKey: "autoparts.catOils",
-    fallback: "Huiles",
-    href: "/autoparts/categories?c=oils-fluids",
-    photo: "https://images.unsplash.com/photo-1635784182410-5f5f1a1c1f8f?auto=format&fit=crop&w=600&q=80",
-    featuredOnHome: true,
-  },
-  {
-    slug: "ignition",
-    labelKey: "autoparts.catIgnition",
-    fallback: "Allumage",
-    href: "/autoparts/categories?c=ignition",
-    photo: "https://images.unsplash.com/photo-1619642751034-765dfdf7c58e?auto=format&fit=crop&w=600&q=80",
+    slug: "lubricants",
+    labelKey: "autoparts.catLubricants",
+    fallback: "Lubricants",
+    href: "/autoparts/categories?c=lubricants",
+    photo: autopartsCategoryPhoto("lubricants"),
     featuredOnHome: true,
   },
   {
@@ -50,41 +47,145 @@ export const AUTOPARTS_PRIMARY_CATEGORIES: AutopartsCategoryTile[] = [
     labelKey: "autoparts.catSuspension",
     fallback: "Suspension",
     href: "/autoparts/categories?c=suspension",
-    photo: "https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?auto=format&fit=crop&w=600&q=80",
+    photo: autopartsCategoryPhoto("suspension"),
     featuredOnHome: true,
   },
   {
-    slug: "electrical",
-    labelKey: "autoparts.catElectrical",
-    fallback: "Électricité",
-    href: "/autoparts/categories?c=electrical",
-    photo: "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?auto=format&fit=crop&w=600&q=80",
+    slug: "batteries",
+    labelKey: "autoparts.catBatteries",
+    fallback: "Batteries",
+    href: "/autoparts/categories?c=batteries",
+    photo: autopartsCategoryPhoto("batteries"),
     featuredOnHome: true,
   },
   {
-    slug: "body",
-    labelKey: "autoparts.catBody",
-    fallback: "Carrosserie",
-    href: "/autoparts/categories?c=body",
-    photo: "https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=600&q=80",
+    slug: "lighting",
+    labelKey: "autoparts.catLighting",
+    fallback: "Lighting",
+    href: "/autoparts/categories?c=lighting",
+    photo: autopartsCategoryPhoto("lighting"),
+    featuredOnHome: true,
+  },
+  {
+    slug: "tires",
+    labelKey: "autoparts.catTires",
+    fallback: "Tires",
+    href: "/autoparts/categories?c=tires",
+    photo: autopartsCategoryPhoto("tires"),
     featuredOnHome: true,
   },
   {
     slug: "accessories",
     labelKey: "autoparts.catAccessories",
-    fallback: "Accessoires",
+    fallback: "Accessories",
     href: "/autoparts/categories?c=accessories",
-    photo: "https://images.unsplash.com/photo-1511919884226-fd3cad34687c?auto=format&fit=crop&w=600&q=80",
+    photo: autopartsCategoryPhoto("accessories"),
     featuredOnHome: true,
+  },
+  {
+    slug: "engine",
+    labelKey: "autoparts.catEngine",
+    fallback: "Engine",
+    href: "/autoparts/categories?c=engine",
+    photo: autopartsCategoryPhoto("engine"),
+    featuredOnHome: false,
+  },
+  {
+    slug: "electrical",
+    labelKey: "autoparts.catElectrical",
+    fallback: "Electrical",
+    href: "/autoparts/categories?c=electrical",
+    photo: autopartsCategoryPhoto("electrical"),
+    featuredOnHome: false,
+  },
+  {
+    slug: "body",
+    labelKey: "autoparts.catBody",
+    fallback: "Body",
+    href: "/autoparts/categories?c=body",
+    photo: autopartsCategoryPhoto("body"),
+    featuredOnHome: false,
+  },
+  {
+    slug: "interior",
+    labelKey: "autoparts.catInterior",
+    fallback: "Interior",
+    href: "/autoparts/categories?c=interior",
+    photo: autopartsCategoryPhoto("interior"),
+    featuredOnHome: false,
+  },
+  {
+    slug: "tools",
+    labelKey: "autoparts.catTools",
+    fallback: "Tools",
+    href: "/autoparts/categories?c=tools",
+    photo: autopartsCategoryPhoto("tools"),
+    featuredOnHome: false,
+  },
+  {
+    slug: "cooling",
+    labelKey: "autoparts.catCooling",
+    fallback: "Cooling",
+    href: "/autoparts/categories?c=cooling",
+    photo: autopartsCategoryPhoto("cooling"),
+    featuredOnHome: false,
+  },
+  {
+    slug: "transmission",
+    labelKey: "autoparts.catTransmission",
+    fallback: "Transmission",
+    href: "/autoparts/categories?c=transmission",
+    photo: autopartsCategoryPhoto("transmission"),
+    featuredOnHome: false,
+  },
+  {
+    slug: "exhaust",
+    labelKey: "autoparts.catExhaust",
+    fallback: "Exhaust",
+    href: "/autoparts/categories?c=exhaust",
+    photo: autopartsCategoryPhoto("exhaust"),
+    featuredOnHome: false,
+  },
+  {
+    slug: "steering",
+    labelKey: "autoparts.catSteering",
+    fallback: "Steering",
+    href: "/autoparts/categories?c=steering",
+    photo: autopartsCategoryPhoto("steering"),
+    featuredOnHome: false,
+  },
+  {
+    slug: "fuel",
+    labelKey: "autoparts.catFuel",
+    fallback: "Fuel",
+    href: "/autoparts/categories?c=fuel",
+    photo: autopartsCategoryPhoto("fuel"),
+    featuredOnHome: false,
+  },
+  {
+    slug: "wipers",
+    labelKey: "autoparts.catWipers",
+    fallback: "Wipers",
+    href: "/autoparts/categories?c=wipers",
+    photo: autopartsCategoryPhoto("wipers"),
+    featuredOnHome: false,
+  },
+  {
+    slug: "other",
+    labelKey: "autoparts.catOther",
+    fallback: "Other",
+    href: "/autoparts/categories?c=other",
+    photo: autopartsCategoryPhoto("other"),
+    featuredOnHome: false,
   },
 ];
 
 export const AUTOPARTS_HOME_CATEGORIES = AUTOPARTS_PRIMARY_CATEGORIES.filter((c) => c.featuredOnHome);
 
-/** Featured drawer collage — brake disc / oil filter / oil / spark plug. */
+/** Featured drawer collage — unique local assets (no remote Unsplash). */
 export const AUTOPARTS_DRAWER_COLLAGE = [
-  "https://images.unsplash.com/photo-1486262715619-67b85e0b08d3?auto=format&fit=crop&w=200&q=80",
-  "https://images.unsplash.com/photo-1635784182410-5f5f1a1c1f8f?auto=format&fit=crop&w=200&q=80",
-  "https://images.unsplash.com/photo-1625047509168-a7026f36de04?auto=format&fit=crop&w=200&q=80",
-  "https://images.unsplash.com/photo-1619642751034-765dfdf7c58e?auto=format&fit=crop&w=200&q=80",
+  autopartsCategoryPhoto("braking"),
+  autopartsCategoryPhoto("filters"),
+  autopartsCategoryPhoto("lubricants"),
+  autopartsCategoryPhoto("electrical"),
 ] as const;

@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 
+process.env.DATABASE_URL ??= "postgres://localhost:5432/flexa_test";
+process.env.SESSION_SECRET ??= "new-sale-payout-policy-test-secret";
+
 const { select, rows, activeDestination } = vi.hoisted(() => ({
   select: vi.fn(), rows: vi.fn(), activeDestination: vi.fn(),
 }));

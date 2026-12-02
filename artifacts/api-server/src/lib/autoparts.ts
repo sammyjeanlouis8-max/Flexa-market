@@ -1,11 +1,15 @@
 import { eq } from "drizzle-orm";
 import { db, autopartsStoresTable, autopartsCategoriesTable } from "@workspace/db";
 import {
-  AUTOPARTS_CONDITIONS,
   AUTOPARTS_IDENTIFIER_TYPES,
-  canTransitionAutopartsListing,
 } from "./autopartsAccess";
 import { AUTOPARTS_CATEGORIES } from "./autopartsCategoriesCatalog";
+export {
+  allowedAutopartsCurrencies,
+  canPublishListing,
+  currencyForAutopartsCountry,
+  isValidCondition,
+} from "./autopartsPublishGate";
 
 export function slugify(input: string): string {
   return String(input || "")
@@ -26,10 +30,6 @@ export function normalizeIdentifier(raw: string | null | undefined): string {
 
 export function isValidIdentifierType(type: string): boolean {
   return (AUTOPARTS_IDENTIFIER_TYPES as readonly string[]).includes(type);
-}
-
-export function isValidCondition(condition: string): boolean {
-  return (AUTOPARTS_CONDITIONS as readonly string[]).includes(condition);
 }
 
 export async function assertStoreOwner(
@@ -54,36 +54,6 @@ export async function getOwnedStore(
     .where(eq(autopartsStoresTable.ownerId, userId))
     .limit(1);
   return store ?? null;
-}
-
-/**
- * A listing may publish only when the store is approved and required fields exist.
- */
-export function canPublishListing(input: {
-  storeStatus: string;
-  title?: string | null;
-  priceMinor?: number | null;
-  quantity?: number | null;
-  photos?: string[] | null;
-  currentStatus?: string | null;
-}): { ok: boolean; reason?: string } {
-  if (input.storeStatus !== "approved") {
-    return { ok: false, reason: "Store must be approved before publishing listings" };
-  }
-  if (!String(input.title || "").trim()) {
-    return { ok: false, reason: "Title is required" };
-  }
-  if (input.priceMinor == null || Number(input.priceMinor) < 0) {
-    return { ok: false, reason: "Valid price is required" };
-  }
-  if (input.quantity == null || Number(input.quantity) < 0) {
-    return { ok: false, reason: "Valid quantity is required" };
-  }
-  const from = String(input.currentStatus || "draft");
-  if (from !== "published" && !canTransitionAutopartsListing(from, "published")) {
-    return { ok: false, reason: `Cannot publish from status ${from}` };
-  }
-  return { ok: true };
 }
 
 export function stripPrivateStoreFields<T extends Record<string, unknown>>(store: T): Omit<T, "docsPrivateKeys" | "taxId" | "adminNotes"> {

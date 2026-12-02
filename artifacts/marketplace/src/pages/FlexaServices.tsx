@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
-import { MapPin, Search } from "lucide-react";
+import { Laptop, MapPin, Search, Wrench } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
 import { ServicesPageGate } from "@/components/services/ServicesPageGate";
 import { ServicesEmpty, ServicesNotice, ServicesShell } from "@/components/services/ServicesShell";
@@ -15,6 +15,7 @@ import {
 } from "@/lib/servicesApi";
 import { SERVICES_HOME_CATEGORIES, SERVICES_PRIMARY_CATEGORIES } from "@/lib/servicesCategoriesCatalog";
 import { SUPPORTED_COUNTRIES } from "@/lib/countries";
+import { DIGITAL_SERVICES_CHECKOUT_ENABLED } from "@/lib/digitalServicesAccess";
 
 function Section({
   title,
@@ -135,6 +136,65 @@ function HubBody() {
   return (
     <div className="space-y-6">
       <ServicesNotice>{t("services.privacyNotice")}</ServicesNotice>
+
+      {/* Hub split: Local Services vs Digital Services (single Services menu entry) */}
+      <div className="grid gap-3 sm:grid-cols-2" data-testid="services-hub-split">
+        <div className="rounded-2xl border border-[hsl(152,25%,88%)] bg-white p-4 shadow-sm">
+          <div className="flex items-center gap-2">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[hsl(152,40%,94%)] text-[hsl(152,45%,35%)]">
+              <Wrench className="h-4 w-4" />
+            </span>
+            <div>
+              <p className="text-sm font-extrabold text-[hsl(152,20%,14%)]">
+                {t("services.localServicesTitle", { defaultValue: "Local Services" })}
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                {t("services.localServicesDesc", {
+                  defaultValue: "Book nearby pros, trades & studios",
+                })}
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/services/discover"
+            className="mt-3 inline-flex w-full items-center justify-center rounded-xl bg-[hsl(152,45%,38%)] px-3 py-2.5 text-sm font-bold text-white"
+            data-testid="services-hub-local"
+          >
+            {t("services.exploreLocal", { defaultValue: "Explore local" })}
+          </Link>
+        </div>
+        <div className="rounded-2xl border border-[hsl(152,25%,88%)] bg-white p-4 shadow-sm">
+          <div className="flex items-center gap-2">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-50 text-[#F97316]">
+              <Laptop className="h-4 w-4" />
+            </span>
+            <div>
+              <p className="text-sm font-extrabold text-[hsl(152,20%,14%)]">
+                {t("digitalServices.sectionLabel", { defaultValue: "Digital Services" })}
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                {t("services.digitalServicesDesc", {
+                  defaultValue: "Remote freelance gigs — design, code & more",
+                })}
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/services/digital"
+            className="mt-3 inline-flex w-full items-center justify-center rounded-xl border-2 border-[#F97316] bg-white px-3 py-2.5 text-sm font-bold text-[#EA580C]"
+            data-testid="services-hub-digital"
+          >
+            {t("services.exploreDigital", { defaultValue: "Explore digital" })}
+          </Link>
+          {!DIGITAL_SERVICES_CHECKOUT_ENABLED && (
+            <p className="mt-2 text-[10px] font-medium text-amber-700">
+              {t("digitalServices.checkoutDisabledShort", {
+                defaultValue: "Purchases temporarily disabled",
+              })}
+            </p>
+          )}
+        </div>
+      </div>
 
       <Link
         href="/services/safety"

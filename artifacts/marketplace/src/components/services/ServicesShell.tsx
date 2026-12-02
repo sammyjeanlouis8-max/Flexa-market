@@ -14,6 +14,7 @@ const TABS = [
       p === "/services"
       || p === "/services/"
       || p.startsWith("/services/discover")
+      || p.startsWith("/services/digital")
       || p.startsWith("/services/studio")
       || p.startsWith("/services/barbershop")
       || p.startsWith("/services/categories")

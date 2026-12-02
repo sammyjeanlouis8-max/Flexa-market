@@ -269,6 +269,10 @@ const BeautyCenterReviews            = lazy(() => import("@/pages/beauty/center/
 const BeautyCenterSettings           = lazy(() => import("@/pages/beauty/center/Settings"));
 const AdminBeauty                    = lazy(() => import("@/pages/AdminBeauty"));
 const FlexaServices                  = lazy(() => import("@/pages/FlexaServices"));
+const DigitalServicesHub             = lazy(() => import("@/pages/digital-services/DigitalServicesHub"));
+const DigitalServicesBrowse          = lazy(() => import("@/pages/digital-services/DigitalServicesBrowse"));
+const DigitalServiceDetail           = lazy(() => import("@/pages/digital-services/DigitalServiceDetail"));
+const DigitalFreelancerOnboarding    = lazy(() => import("@/pages/digital-services/DigitalFreelancerOnboarding"));
 const ServicesDiscover               = lazy(() => import("@/pages/services/Discover").then((m) => ({ default: m.ServicesDiscoverPage })));
 const ServicesCategoryBySlugPage     = lazy(() => import("@/pages/services/CategoryDiscover").then((m) => ({ default: m.ServicesCategoryBySlugPage })));
 const ServicesStudioRedirectPage     = lazy(() => import("@/pages/services/CategoryDiscover").then((m) => ({ default: m.ServicesStudioRedirectPage })));
@@ -649,6 +653,11 @@ function LayoutRoutes() {
           <Route path="/services/c/:slug" component={ServicesCategoryBySlugPage} />
           <Route path="/services/studio" component={ServicesStudioRedirectPage} />
           <Route path="/services/barbershop" component={ServicesBarbershopRedirectPage} />
+          <Route path="/services/digital/onboarding" component={DigitalFreelancerOnboarding} />
+          <Route path="/services/digital/browse" component={DigitalServicesBrowse} />
+          <Route path="/services/digital/:id" component={DigitalServiceDetail} />
+          <Route path="/services/digital" component={DigitalServicesHub} />
+          <Route path="/digital-services/:id" component={DigitalServiceDetail} />
           <Route path="/services/:id" component={ServicesBusinessDetail} />
           <Route path="/services" component={FlexaServices} />
           <Route path="/tv" component={FlexaTV} />

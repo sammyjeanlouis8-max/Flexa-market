@@ -5,10 +5,10 @@ export default function WholesaleSellerArchived() {
     <WholesaleSimplePage
       titleKey="wholesale.archivedTitle"
       subtitleKey="wholesale.archivedSubtitle"
-      items={[
-        { title: "Old rice lot", meta: "Archived · Haiti", href: "/wholesale/seller", badge: "Archived" },
-
-      ]}
+      requireAuth
+      items={[]}
+      emptyTitle="No archived listings"
+      emptyBody="Archived depot stock will appear here when you archive a live listing."
     />
   );
 }

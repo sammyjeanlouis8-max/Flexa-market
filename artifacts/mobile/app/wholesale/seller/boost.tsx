@@ -13,20 +13,9 @@ export default function WholesaleSellerBoostScreen() {
     <WholesaleSimplePage
       title={t("wholesale_boostTitle")}
       subtitle={t("wholesale_boostSubtitle")}
-      items={[
-        {
-          title: "Boost Rice 50lb",
-          meta: "7 days · Haiti feed",
-          href: "/wholesale/featured",
-          badge: "Boost",
-        },
-        {
-          title: "Boost Cement",
-          meta: "3 days · Construction",
-          href: "/wholesale/featured",
-          badge: "Boost",
-        },
-      ]}
+      items={[]}
+      empty="No active boosts"
+      emptyBody="Featured boost campaigns for your depot listings will appear here. Demo boost rows are not shown."
       actions={
         <View style={styles.wrap}>
           <View style={styles.tip}>

@@ -18,13 +18,7 @@ const CHECKLIST = [
     title: "Depot lease / ownership",
     meta: "Proof of warehouse control",
     href: "/wholesale/seller/warehouse",
-    done: true,
-  },
-  {
-    title: "Invoice #1042",
-    meta: "Rice deal · Karibe",
-    href: "/wholesale/deals",
-    done: true,
+    done: false,
   },
   {
     title: "Pickup confirmation form",

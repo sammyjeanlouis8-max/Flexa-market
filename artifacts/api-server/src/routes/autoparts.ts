@@ -856,6 +856,10 @@ router.get("/autoparts/products/search", requireAutopartsAccess, async (req, res
   const vehicleYearRaw = Number(req.query.vehicleYear ?? req.query.year ?? NaN);
   const vehicleYear = Number.isFinite(vehicleYearRaw) ? Math.floor(vehicleYearRaw) : null;
   const storeId = Number(req.query.storeId ?? NaN);
+  const categoryIdRaw = Number(req.query.categoryId ?? req.query.category ?? NaN);
+  const categoryId = Number.isFinite(categoryIdRaw) && categoryIdRaw > 0
+    ? Math.floor(categoryIdRaw)
+    : null;
   const country = trustedAutopartsCountry(req);
   const limit = Math.min(40, Math.max(1, Number(req.query.limit) || 20));
 
@@ -871,6 +875,9 @@ router.get("/autoparts/products/search", requireAutopartsAccess, async (req, res
   }
   if (brand) {
     catalogConds.push(ilike(autopartsCatalogProductsTable.brand, `%${brand}%`));
+  }
+  if (categoryId != null) {
+    catalogConds.push(eq(autopartsCatalogProductsTable.categoryId, categoryId));
   }
 
   let catalogHits: (typeof autopartsCatalogProductsTable.$inferSelect)[] = [];
@@ -956,6 +963,9 @@ router.get("/autoparts/products/search", requireAutopartsAccess, async (req, res
   if (Number.isFinite(storeId) && storeId > 0) {
     listingConds.push(eq(autopartsListingsTable.storeId, storeId));
   }
+  if (categoryId != null) {
+    listingConds.push(eq(autopartsListingsTable.categoryId, categoryId));
+  }
   if (fitmentCatalogIds.length) {
     listingConds.push(
       sql`${autopartsListingsTable.catalogProductId} IN (${sql.join(
@@ -966,7 +976,15 @@ router.get("/autoparts/products/search", requireAutopartsAccess, async (req, res
   }
 
   const hasQuery =
-    !!(q || oem || barcode || brand || fitmentCatalogIds.length || (Number.isFinite(storeId) && storeId > 0));
+    !!(
+      q
+      || oem
+      || barcode
+      || brand
+      || categoryId != null
+      || fitmentCatalogIds.length
+      || (Number.isFinite(storeId) && storeId > 0)
+    );
 
   const listings = hasQuery
     ? await db

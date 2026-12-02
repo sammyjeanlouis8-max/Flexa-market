@@ -4,11 +4,10 @@ import { useTranslation } from "react-i18next";
 import {
   ArrowLeft,
   Car,
-  Heart,
   Home,
   Package,
   ShoppingBag,
-  Store,
+  Truck,
   ClipboardList,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -16,9 +15,9 @@ import { cn } from "@/lib/utils";
 const TABS = [
   {
     href: "/autoparts",
-    labelKey: "autoparts.tabStores",
-    fallback: "Boutiques",
-    icon: Store,
+    labelKey: "autoparts.tabHome",
+    fallback: "Home",
+    icon: Home,
     match: (p: string) =>
       p === "/autoparts"
       || p === "/autoparts/"
@@ -28,7 +27,7 @@ const TABS = [
   {
     href: "/autoparts/categories",
     labelKey: "autoparts.tabProducts",
-    fallback: "Produits",
+    fallback: "Products",
     icon: Package,
     match: (p: string) =>
       p.startsWith("/autoparts/categories")
@@ -39,7 +38,7 @@ const TABS = [
   {
     href: "/autoparts/request",
     labelKey: "autoparts.tabRequest",
-    fallback: "Demande",
+    fallback: "Request",
     icon: ClipboardList,
     match: (p: string) =>
       p.startsWith("/autoparts/request")
@@ -48,18 +47,16 @@ const TABS = [
   {
     href: "/orders",
     labelKey: "autoparts.tabOrders",
-    fallback: "Mes commandes",
+    fallback: "My orders",
     icon: ShoppingBag,
     match: (p: string) => p.startsWith("/orders") || p.startsWith("/order/"),
   },
   {
     href: "/autoparts/garage",
-    labelKey: "autoparts.tabFavorites",
-    fallback: "Favoris",
-    icon: Heart,
-    match: (p: string) =>
-      p.startsWith("/autoparts/garage")
-      || p.startsWith("/saved"),
+    labelKey: "autoparts.tabGarage",
+    fallback: "Garage",
+    icon: Truck,
+    match: (p: string) => p.startsWith("/autoparts/garage"),
   },
 ] as const;
 

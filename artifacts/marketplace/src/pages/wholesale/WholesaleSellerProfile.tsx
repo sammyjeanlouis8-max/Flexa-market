@@ -5,11 +5,10 @@ export default function WholesaleSellerProfile() {
     <WholesaleSimplePage
       titleKey="wholesale.profileTitle"
       subtitleKey="wholesale.profileSubtitle"
-      items={[
-        { title: "Company", meta: "Caribbean Bulk Co", href: "/wholesale/stores/1", badge: "Public" },
-        { title: "Countries", meta: "Haiti", href: "/wholesale/country/Haiti", badge: "Public" },
-
-      ]}
+      requireAuth
+      items={[]}
+      emptyTitle="Seller profile incomplete"
+      emptyBody="Public company details come from your seller settings — sample company names are not shown."
     />
   );
 }

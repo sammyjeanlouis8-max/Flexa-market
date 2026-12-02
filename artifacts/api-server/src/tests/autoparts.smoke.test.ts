@@ -98,6 +98,10 @@ describe("autoparts smoke", () => {
     expect(routes).toContain('conversationType: "autoparts"');
     expect(routes).toContain("AUTOPARTS_CARD_MESSAGE_TYPE");
     expect(routes).toContain("Cannot chat with yourself");
+    // Category browse must filter catalog + listings (not ignore categoryId)
+    expect(routes).toContain("req.query.categoryId");
+    expect(routes).toContain("eq(autopartsListingsTable.categoryId, categoryId)");
+    expect(routes).toContain("eq(autopartsCatalogProductsTable.categoryId, categoryId)");
   });
 
   it("seeds multilingual categories without inventing stores or products", () => {

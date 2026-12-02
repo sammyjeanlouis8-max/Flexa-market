@@ -94,4 +94,14 @@ test("drawer and wallet do not reintroduce native wallet checkout", () => {
   assert.match(wallet, /Wallet unavailable in app|unavailable/);
   assert.equal(wallet.includes("fetchWalletBalance"), false);
   assert.equal(wallet.includes("Pay with Flexa Wallet"), false);
+
+  const profile = read("app/(tabs)/profile.tsx");
+  assert.equal(profile.includes('href: "/wallet"'), false);
+  assert.equal(profile.includes('label: "Wallet"'), false);
+
+  const driverDash = read("app/driver-dashboard.tsx");
+  assert.equal(driverDash.includes('href: "/wallet"'), false);
+
+  const notifApi = read("lib/notificationsApi.ts");
+  assert.equal(notifApi.includes('return "/wallet"'), false);
 });

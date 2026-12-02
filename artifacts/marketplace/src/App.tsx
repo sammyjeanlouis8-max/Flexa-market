@@ -677,6 +677,7 @@ function LayoutRoutes() {
           <Route path="/services" component={FlexaServices} />
           <Route path="/autoparts/merchant/edit-product/:id" component={AutopartsEditProductPage} />
           <Route path="/autoparts/merchant/add-product" component={AutopartsAddProductPage} />
+          <Route path="/autoparts/add-product" component={AutopartsAddProductPage} />
           <Route path="/autoparts/merchant/inventory" component={AutopartsInventoryPage} />
           <Route path="/autoparts/merchant" component={AutopartsMerchantDashboardPage} />
           <Route path="/autoparts/register/status" component={AutopartsRegisterStatusPage} />

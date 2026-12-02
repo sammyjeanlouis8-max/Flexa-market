@@ -21,6 +21,8 @@ import { sendExpoPushToUser } from "../lib/expo-push";
 import { emitNewMessage, emitConvUpdate, emitAudioListened, emitMsgDeleted } from "../lib/socketServer";
 import { publicDisplayName } from "../lib/publicDisplayName";
 import { resolveConversationInboxTitle } from "../lib/conversationSourceLabels";
+import { autopartsSourceLabel } from "../lib/autopartsChatCard";
+import { BEAUTY_SOURCE_LABEL } from "../lib/beautyChatCard";
 import { z } from "zod";
 
 const SITE_BASE_URL = process.env["PUBLIC_BASE_URL"] ?? "https://flexamarket.com";

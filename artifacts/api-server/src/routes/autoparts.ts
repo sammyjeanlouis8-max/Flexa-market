@@ -32,8 +32,10 @@ import {
   canTransitionAutopartsListing,
 } from "../lib/autopartsAccess";
 import {
+  allowedAutopartsCurrencies,
   assertStoreOwner,
   canPublishListing,
+  currencyForAutopartsCountry,
   ensureAutopartsCategories,
   fromMinorUnits,
   getOwnedStore,
@@ -487,13 +489,21 @@ router.get("/autoparts/listings/me", requireAutopartsAuthAccess, async (req, res
 });
 
 router.post("/autoparts/listings/me", requireAutopartsAuthAccess, requireNotRestricted, async (req, res): Promise<void> => {
-  const store = await getOwnedStore(req.userId!);
+  const body = req.body || {};
+  let store = await getOwnedStore(req.userId!);
+  if (body.storeId != null) {
+    const owned = await assertStoreOwner(Number(body.storeId), req.userId!);
+    if (!owned) {
+      res.status(403).json({ error: "Not authorized for this store" });
+      return;
+    }
+    store = owned;
+  }
   if (!store) {
     res.status(400).json({ error: "Register a store before creating listings" });
     return;
   }
 
-  const body = req.body || {};
   const title = String(body.title || "").trim().slice(0, 200);
   if (!title) {
     res.status(400).json({ error: "title is required" });
@@ -505,11 +515,18 @@ router.post("/autoparts/listings/me", requireAutopartsAuthAccess, requireNotRest
     return;
   }
 
-  const currency = String(body.currency || "USD").toUpperCase().slice(0, 8);
+  const allowed = allowedAutopartsCurrencies(store.country);
+  const requestedCurrency = String(body.currency || currencyForAutopartsCountry(store.country) || "USD")
+    .toUpperCase()
+    .slice(0, 8);
+  const currency = allowed.includes(requestedCurrency) ? requestedCurrency : allowed[0];
   const priceMinor =
     body.priceMinor != null
       ? Math.round(Number(body.priceMinor))
       : toMinorUnits(Number(body.price ?? 0), currency);
+  const quantityRaw = body.quantity ?? body.stockQuantity ?? 0;
+  const oemRaw = body.oem ?? body.oemNumber ?? null;
+  const photos = Array.isArray(body.photos) ? body.photos.map(String).filter(Boolean).slice(0, 20) : [];
 
   const [listing] = await db
     .insert(autopartsListingsTable)
@@ -519,14 +536,14 @@ router.post("/autoparts/listings/me", requireAutopartsAuthAccess, requireNotRest
       title,
       description: String(body.description || "").slice(0, 4000),
       brand: body.brand ? String(body.brand).slice(0, 120) : null,
-      oem: body.oem ? normalizeIdentifier(String(body.oem)).slice(0, 80) : null,
+      oem: oemRaw ? normalizeIdentifier(String(oemRaw)).slice(0, 80) : null,
       categoryId: body.categoryId ? Number(body.categoryId) : null,
       priceMinor: Math.max(0, priceMinor),
       currency,
-      quantity: Math.max(0, Math.round(Number(body.quantity ?? 0))),
+      quantity: Math.max(0, Math.round(Number(quantityRaw))),
       condition,
       warranty: body.warranty ? String(body.warranty).slice(0, 240) : null,
-      photos: Array.isArray(body.photos) ? body.photos.map(String).slice(0, 20) : [],
+      photos,
       status: "draft",
       offersDelivery: body.offersDelivery != null ? Boolean(body.offersDelivery) : store.offersDelivery,
       offersPickup: body.offersPickup != null ? Boolean(body.offersPickup) : store.offersPickup,
@@ -557,18 +574,18 @@ router.post("/autoparts/listings/me", requireAutopartsAuthAccess, requireNotRest
 
 router.patch("/autoparts/listings/me/:id", requireAutopartsAuthAccess, requireNotRestricted, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
-  const store = await getOwnedStore(req.userId!);
-  if (!store) {
-    res.status(404).json({ error: "No store found" });
-    return;
-  }
   const [listing] = await db
     .select()
     .from(autopartsListingsTable)
-    .where(and(eq(autopartsListingsTable.id, id), eq(autopartsListingsTable.storeId, store.id)))
+    .where(eq(autopartsListingsTable.id, id))
     .limit(1);
   if (!listing) {
     res.status(404).json({ error: "Listing not found" });
+    return;
+  }
+  const store = await assertStoreOwner(listing.storeId, req.userId!);
+  if (!store) {
+    res.status(403).json({ error: "Not authorized for this listing" });
     return;
   }
 
@@ -577,7 +594,10 @@ router.patch("/autoparts/listings/me/:id", requireAutopartsAuthAccess, requireNo
   if (body.title != null) patch.title = String(body.title).trim().slice(0, 200);
   if (body.description != null) patch.description = String(body.description).slice(0, 4000);
   if (body.brand != null) patch.brand = String(body.brand).slice(0, 120);
-  if (body.oem != null) patch.oem = normalizeIdentifier(String(body.oem)).slice(0, 80);
+  if (body.oem != null || body.oemNumber != null) {
+    const oemRaw = body.oem ?? body.oemNumber;
+    patch.oem = oemRaw ? normalizeIdentifier(String(oemRaw)).slice(0, 80) : null;
+  }
   if (body.categoryId != null) patch.categoryId = Number(body.categoryId) || null;
   if (body.catalogProductId != null) patch.catalogProductId = Number(body.catalogProductId) || null;
   if (body.condition != null) {
@@ -589,12 +609,17 @@ router.patch("/autoparts/listings/me/:id", requireAutopartsAuthAccess, requireNo
     patch.condition = c;
   }
   if (body.warranty != null) patch.warranty = String(body.warranty).slice(0, 240);
-  if (Array.isArray(body.photos)) patch.photos = body.photos.map(String).slice(0, 20);
+  if (Array.isArray(body.photos)) patch.photos = body.photos.map(String).filter(Boolean).slice(0, 20);
   if (body.offersDelivery != null) patch.offersDelivery = Boolean(body.offersDelivery);
   if (body.offersPickup != null) patch.offersPickup = Boolean(body.offersPickup);
-  if (body.quantity != null) patch.quantity = Math.max(0, Math.round(Number(body.quantity)));
+  if (body.quantity != null || body.stockQuantity != null) {
+    patch.quantity = Math.max(0, Math.round(Number(body.quantity ?? body.stockQuantity)));
+  }
   if (body.priceMinor != null || body.price != null) {
-    const currency = String(body.currency || listing.currency || "USD").toUpperCase();
+    const allowed = allowedAutopartsCurrencies(store.country);
+    const requested = String(body.currency || listing.currency || currencyForAutopartsCountry(store.country) || "USD")
+      .toUpperCase();
+    const currency = allowed.includes(requested) ? requested : allowed[0];
     patch.currency = currency;
     patch.priceMinor =
       body.priceMinor != null
@@ -618,18 +643,18 @@ router.patch("/autoparts/listings/me/:id", requireAutopartsAuthAccess, requireNo
 
 router.post("/autoparts/listings/:id/publish", requireAutopartsAuthAccess, requireNotRestricted, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
-  const store = await getOwnedStore(req.userId!);
-  if (!store) {
-    res.status(404).json({ error: "No store found" });
-    return;
-  }
   const [listing] = await db
     .select()
     .from(autopartsListingsTable)
-    .where(and(eq(autopartsListingsTable.id, id), eq(autopartsListingsTable.storeId, store.id)))
+    .where(eq(autopartsListingsTable.id, id))
     .limit(1);
   if (!listing) {
     res.status(404).json({ error: "Listing not found" });
+    return;
+  }
+  const store = await assertStoreOwner(listing.storeId, req.userId!);
+  if (!store) {
+    res.status(403).json({ error: "Not authorized for this listing" });
     return;
   }
 
@@ -639,6 +664,8 @@ router.post("/autoparts/listings/:id/publish", requireAutopartsAuthAccess, requi
     priceMinor: listing.priceMinor,
     quantity: listing.quantity,
     photos: listing.photos as string[],
+    categoryId: listing.categoryId,
+    condition: listing.condition,
     currentStatus: listing.status,
   });
   if (!gate.ok) {

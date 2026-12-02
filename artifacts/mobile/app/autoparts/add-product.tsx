@@ -23,6 +23,7 @@ import {
   createAutopartsListing,
   currencyForAutopartsCountry,
   fetchAutopartsCategories,
+  fetchAutopartsListing,
   fetchMyAutopartsStores,
   publishAutopartsListing,
   scanAutopartsProductImageUri,
@@ -77,7 +78,12 @@ export default function AutopartsAddProductScreen() {
   const { t, lang } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
-  const { storeId: storeIdParam } = useLocalSearchParams<{ storeId?: string }>();
+  const { storeId: storeIdParam, editId: editIdParam } = useLocalSearchParams<{
+    storeId?: string;
+    editId?: string;
+  }>();
+  const editId = Number(editIdParam) || 0;
+  const isEditing = editId > 0;
   const [permission, requestPermission] = useCameraPermissions();
 
   const [stores, setStores] = useState<AutopartsStore[]>([]);
@@ -134,6 +140,37 @@ export default function AutopartsAddProductScreen() {
   }, [loadMeta]);
 
   useEffect(() => {
+    if (!isEditing || !editId) return;
+    fetchAutopartsListing(editId, { token })
+      .then((listing) => {
+        setForm({
+          title: listing.title || "",
+          description: listing.description || "",
+          price: listing.price != null ? String(listing.price) : "",
+          currency: listing.currency || "USD",
+          condition: listing.condition || "new",
+          barcode: listing.barcode || "",
+          qrCode: (listing as any).qrCode || "",
+          oemNumber: listing.oemNumber || "",
+          brand: listing.brand || "",
+          stockQuantity:
+            listing.stockQuantity != null ? String(listing.stockQuantity) : "",
+          categoryId:
+            (listing as { categoryId?: number | null }).categoryId != null
+              ? String((listing as { categoryId?: number | null }).categoryId)
+              : "",
+          compatibilityNotes: "",
+          photos: (listing.imageUrls || []).map(String).filter(Boolean),
+          catalogProductId: (listing as { catalogProductId?: number | null }).catalogProductId ?? null,
+          storeId: listing.storeId || listing.store?.id || null,
+        });
+        setNotice(t("autoparts_editingProduct") || `Editing product #${editId}`);
+      })
+      .catch((e: any) => setError(e?.message || "Could not load product"));
+  }, [isEditing, editId, token, t]);
+
+  useEffect(() => {
+    if (isEditing) return;
     AsyncStorage.getItem(DRAFT_KEY)
       .then((raw) => {
         if (!raw) return;
@@ -144,14 +181,15 @@ export default function AutopartsAddProductScreen() {
         }
       })
       .catch(() => undefined);
-  }, [t]);
+  }, [t, isEditing]);
 
   useEffect(() => {
+    if (isEditing) return;
     const timer = setTimeout(() => {
       AsyncStorage.setItem(DRAFT_KEY, JSON.stringify(form)).catch(() => undefined);
     }, 450);
     return () => clearTimeout(timer);
-  }, [form]);
+  }, [form, isEditing]);
 
   async function pickImages(fromCamera: boolean) {
     setError(null);
@@ -326,10 +364,18 @@ export default function AutopartsAddProductScreen() {
         photos: form.photos,
         catalogProductId: form.catalogProductId ?? undefined,
       };
-      let listing = await createAutopartsListing(payload, { token });
-      listing = await updateAutopartsListing(listing.id, payload, { token });
-      listing = await publishAutopartsListing(listing.id, { token });
-      await AsyncStorage.removeItem(DRAFT_KEY).catch(() => undefined);
+      let listing;
+      if (isEditing) {
+        listing = await updateAutopartsListing(editId, payload, { token });
+        if (String(listing.status || "").toLowerCase() !== "active") {
+          listing = await publishAutopartsListing(listing.id, { token });
+        }
+      } else {
+        listing = await createAutopartsListing(payload, { token });
+        listing = await updateAutopartsListing(listing.id, payload, { token });
+        listing = await publishAutopartsListing(listing.id, { token });
+        await AsyncStorage.removeItem(DRAFT_KEY).catch(() => undefined);
+      }
       router.replace(`/autoparts/product/${listing.id}` as any);
     } catch (e: any) {
       setError(e?.message || "Publish failed");
@@ -347,7 +393,14 @@ export default function AutopartsAddProductScreen() {
   };
 
   return (
-    <AutopartsShell title={t("autoparts_addProduct") || "Add Product"} scroll={false}>
+    <AutopartsShell
+      title={
+        isEditing
+          ? t("autoparts_editProduct") || "Edit Product"
+          : t("autoparts_addProduct") || "Add Product"
+      }
+      scroll={false}
+    >
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         {notice ? <Text style={styles.notice}>{notice}</Text> : null}
 

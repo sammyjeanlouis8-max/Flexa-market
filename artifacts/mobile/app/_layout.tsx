@@ -63,6 +63,7 @@ export default function RootLayout() {
                       <Stack.Screen name="settings" />
                       <Stack.Screen name="delivery-tracking" />
                       <Stack.Screen name="driver-apply" />
+                      <Stack.Screen name="driver-status" />
                       <Stack.Screen name="driver-dashboard" />
                       <Stack.Screen name="driver-job" />
                       <Stack.Screen name="my-boosts" />

@@ -33,6 +33,18 @@ export default function AutopartsInventoryScreen() {
         <Pressable key={item.id} style={styles.row} onPress={() => router.push(`/autoparts/product/${item.id}` as any)}>
           <Text style={styles.title}>{item.title}</Text>
           <Text style={styles.meta}>{formatAutopartsMoney(item.price, item.currency)} · {item.status}</Text>
+          <Pressable
+            style={styles.editBtn}
+            onPress={() =>
+              router.push({
+                pathname: "/autoparts/add-product",
+                params: { editId: String(item.id), storeId: storeId ? String(storeId) : undefined },
+              } as any)
+            }
+            testID={`autoparts-inventory-edit-${item.id}`}
+          >
+            <Text style={styles.editText}>{t("common_edit") || "Edit"}</Text>
+          </Pressable>
         </Pressable>
       ))}
     </AutopartsShell>
@@ -42,6 +54,15 @@ const styles = StyleSheet.create({
   row: { backgroundColor: T.white, borderRadius: 12, borderWidth: 1, borderColor: T.border, padding: 12, marginBottom: 8 },
   title: { fontWeight: "800", color: T.ink },
   meta: { marginTop: 4, color: T.muted, fontSize: 12 },
+  editBtn: {
+    alignSelf: "flex-start",
+    marginTop: 10,
+    backgroundColor: T.ink,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  editText: { color: "#fff", fontWeight: "800", fontSize: 12 },
   empty: { color: T.muted, textAlign: "center", marginTop: 24 },
   err: { color: "#B91C1C" },
 });

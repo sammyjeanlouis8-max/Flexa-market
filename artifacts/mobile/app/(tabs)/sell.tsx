@@ -3,9 +3,10 @@
  * Requires ≥1 image. Uses POST /api/listings.
  */
 import { Feather } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -25,11 +26,14 @@ import { cleanListingImageUrls } from "@/lib/listingImages";
 import {
   createListing,
   fetchCategories,
+  updateListing,
   validateListingDraft,
   type Category,
   type CreateListingInput,
 } from "@/lib/sellerApi";
-import { getApiBase } from "@/lib/api";
+import { fetchListing, getApiBase, type Listing } from "@/lib/api";
+
+const SELL_DRAFT_KEY = "flexa_market_sell_draft_v1";
 
 const CONDITIONS: CreateListingInput["condition"][] = [
   "new",
@@ -54,6 +58,9 @@ export default function SellTab() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { token, user, isLoading: authLoading } = useAuth();
+  const params = useLocalSearchParams<{ edit?: string }>();
+  const editId = Number(params.edit) || 0;
+  const isEditing = editId > 0;
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [title, setTitle] = useState("");
@@ -66,10 +73,13 @@ export default function SellTab() {
   const children = categories.find((category) => category.id === categoryId)?.children ?? [];
   const [location, setLocation] = useState(user?.city || user?.location || "");
   const [city, setCity] = useState(user?.city || "");
-  const [stock, setStock] = useState("1");
+  const [stock, setStock] = useState("");
   const [images, setImages] = useState<LocalImage[]>([]);
   const [publishing, setPublishing] = useState(false);
+  const [loadingEdit, setLoadingEdit] = useState(false);
+  const [draftNotice, setDraftNotice] = useState<string | null>(null);
   const mounted = useRef(true);
+  const editLoaded = useRef<number | null>(null);
 
   useEffect(() => {
     mounted.current = true;
@@ -77,6 +87,138 @@ export default function SellTab() {
       mounted.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!isEditing || !token || !editId) return;
+    if (editLoaded.current === editId) return;
+    editLoaded.current = editId;
+    setLoadingEdit(true);
+    fetchListing(editId, { token })
+      .then((listing) => {
+        if (!mounted.current) return;
+        setTitle(listing.title || "");
+        setDescription(listing.description || "");
+        setPrice(listing.price != null ? String(listing.price) : "");
+        if (listing.currency === "USD" || listing.currency === "HTG" || listing.currency === "DOP") {
+          setCurrency(listing.currency);
+        }
+        if (listing.condition) {
+          setCondition(listing.condition as CreateListingInput["condition"]);
+        }
+        const raw = listing as Listing & {
+          categoryId?: number | null;
+          subcategoryId?: number | null;
+          city?: string | null;
+          stockQuantity?: number | null;
+        };
+        if (raw.categoryId) setCategoryId(Number(raw.categoryId));
+        if (raw.subcategoryId) setSubcategoryId(Number(raw.subcategoryId));
+        setLocation(listing.location || "");
+        setCity(raw.city || "");
+        if (raw.stockQuantity != null) {
+          setStock(String(raw.stockQuantity));
+        }
+        const urls = (listing.images || []).map(String).filter(Boolean);
+        setImages(
+          urls.map((url, i) => ({
+            key: `edit-${editId}-${i}`,
+            uri: url,
+            remoteUrl: url,
+            progress: 100,
+            status: "done" as const,
+          })),
+        );
+        setDraftNotice(`Editing listing #${editId}`);
+      })
+      .catch((e) => {
+        if (!mounted.current) return;
+        Alert.alert("Could not load listing", e instanceof Error ? e.message : "Error");
+      })
+      .finally(() => {
+        if (mounted.current) setLoadingEdit(false);
+      });
+  }, [isEditing, editId, token]);
+
+  useEffect(() => {
+    if (isEditing) return;
+    if (!token || !user?.id) return;
+    const key = `${SELL_DRAFT_KEY}_${user.id}`;
+    AsyncStorage.getItem(key)
+      .then((raw) => {
+        if (!raw || !mounted.current) return;
+        const d = JSON.parse(raw) as Record<string, unknown>;
+        if (typeof d.title === "string") setTitle(d.title);
+        if (typeof d.description === "string") setDescription(d.description);
+        if (typeof d.price === "string") setPrice(d.price);
+        if (d.currency === "USD" || d.currency === "HTG" || d.currency === "DOP") {
+          setCurrency(d.currency);
+        }
+        if (typeof d.condition === "string") {
+          setCondition(d.condition as CreateListingInput["condition"]);
+        }
+        if (typeof d.categoryId === "number") setCategoryId(d.categoryId);
+        if (typeof d.subcategoryId === "number") setSubcategoryId(d.subcategoryId);
+        if (typeof d.location === "string") setLocation(d.location);
+        if (typeof d.city === "string") setCity(d.city);
+        if (typeof d.stock === "string") setStock(d.stock);
+        if (Array.isArray(d.imageUrls)) {
+          const urls = d.imageUrls.map(String).filter(Boolean);
+          if (urls.length) {
+            setImages(
+              urls.map((url, i) => ({
+                key: `draft-${i}`,
+                uri: url,
+                remoteUrl: url,
+                progress: 100,
+                status: "done" as const,
+              })),
+            );
+          }
+        }
+        setDraftNotice("Unfinished draft restored.");
+      })
+      .catch(() => undefined);
+  }, [token, user?.id]);
+
+  useEffect(() => {
+    if (isEditing) return;
+    if (!token || !user?.id) return;
+    const key = `${SELL_DRAFT_KEY}_${user.id}`;
+    const timer = setTimeout(() => {
+      const payload = {
+        title,
+        description,
+        price,
+        currency,
+        condition,
+        categoryId,
+        subcategoryId,
+        location,
+        city,
+        stock,
+        imageUrls: images
+          .filter((i) => i.status === "done" && i.remoteUrl)
+          .map((i) => i.remoteUrl!),
+      };
+      AsyncStorage.setItem(key, JSON.stringify(payload)).catch(() => undefined);
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [
+    isEditing,
+    token,
+    user?.id,
+    title,
+    description,
+    price,
+    currency,
+    condition,
+    categoryId,
+    subcategoryId,
+    location,
+    city,
+    stock,
+    images,
+  ]);
 
   useFocusEffect(
     useCallback(() => {
@@ -101,6 +243,22 @@ export default function SellTab() {
     [images],
   );
 
+  const enqueueAssets = (
+    assets: ImagePicker.ImagePickerAsset[],
+  ) => {
+    const next: LocalImage[] = assets.slice(0, 5 - images.length).map((a, idx) => ({
+      key: `${Date.now()}-${idx}`,
+      uri: a.uri,
+      progress: 0,
+      status: "pending" as const,
+    }));
+    setImages((prev) => [...prev, ...next].slice(0, 5));
+    for (const item of next) {
+      const asset = assets.find((a) => a.uri === item.uri);
+      void uploadOne(item.key, item.uri, asset?.mimeType || "image/jpeg", asset?.fileName || "product.jpg");
+    }
+  };
+
   const pickImages = async () => {
     if (!token) return;
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -115,19 +273,22 @@ export default function SellTab() {
       quality: 0.7,
     });
     if (result.canceled || !result.assets?.length) return;
+    enqueueAssets(result.assets);
+  };
 
-    const next: LocalImage[] = result.assets.slice(0, 5 - images.length).map((a, idx) => ({
-      key: `${Date.now()}-${idx}`,
-      uri: a.uri,
-      progress: 0,
-      status: "pending" as const,
-    }));
-    setImages((prev) => [...prev, ...next].slice(0, 5));
-
-    for (const item of next) {
-      const asset = result.assets.find((a) => a.uri === item.uri);
-      void uploadOne(item.key, item.uri, asset?.mimeType || "image/jpeg", asset?.fileName || "product.jpg");
+  const captureImage = async () => {
+    if (!token) return;
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert("Permission needed", "Allow camera access to photograph your product.");
+      return;
     }
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ["images"],
+      quality: 0.7,
+    });
+    if (result.canceled || !result.assets?.length) return;
+    enqueueAssets(result.assets);
   };
 
   const uploadOne = async (
@@ -206,7 +367,7 @@ export default function SellTab() {
       location: location.trim() || city.trim() || user.country || "Unknown",
       city: city.trim() || undefined,
       country: user.country || undefined,
-      stockQuantity: stock.trim() ? Number(stock) : 1,
+      stockQuantity: stock.trim() === "" ? undefined : Number(stock),
       images: doneUrls,
     };
     const err = validateListingDraft(draft);
@@ -220,23 +381,39 @@ export default function SellTab() {
     }
     setPublishing(true);
     try {
-      const listing = await createListing(draft, { token });
-      Alert.alert("Published", "Your listing was submitted for moderation.", [
-        {
-          text: "View my listings",
-          onPress: () => router.push("/my-listings"),
-        },
-        { text: "OK" },
-      ]);
-      setTitle("");
-      setDescription("");
-      setPrice("");
-      setImages([]);
-      if (listing?.id) {
-        /* keep form clear */
+      if (isEditing) {
+        await updateListing(editId, draft, { token });
+        Alert.alert("Saved", "Your listing was updated.", [
+          {
+            text: "View my listings",
+            onPress: () => router.push("/my-listings"),
+          },
+          { text: "OK" },
+        ]);
+      } else {
+        await createListing(draft, { token });
+        if (user?.id) {
+          await AsyncStorage.removeItem(`${SELL_DRAFT_KEY}_${user.id}`).catch(() => undefined);
+        }
+        setDraftNotice(null);
+        Alert.alert("Published", "Your listing was submitted for moderation.", [
+          {
+            text: "View my listings",
+            onPress: () => router.push("/my-listings"),
+          },
+          { text: "OK" },
+        ]);
+        setTitle("");
+        setDescription("");
+        setPrice("");
+        setStock("");
+        setImages([]);
       }
     } catch (e) {
-      Alert.alert("Publish failed", e instanceof Error ? e.message : "Could not publish");
+      Alert.alert(
+        isEditing ? "Update failed" : "Publish failed",
+        e instanceof Error ? e.message : "Could not save listing",
+      );
     } finally {
       setPublishing(false);
     }
@@ -245,7 +422,7 @@ export default function SellTab() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
       <View style={styles.header}>
-        <Text style={styles.title}>Sell</Text>
+        <Text style={styles.title}>{isEditing ? "Edit listing" : "Sell"}</Text>
         <View style={styles.headerActions}>
           <Pressable style={styles.linkBtn} onPress={() => router.push("/my-listings")}>
             <Text style={styles.linkText}>My listings</Text>
@@ -260,6 +437,8 @@ export default function SellTab() {
         contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
         keyboardShouldPersistTaps="handled"
       >
+        {loadingEdit ? <ActivityIndicator color="#F97316" style={{ marginVertical: 12 }} /> : null}
+        {draftNotice ? <Text style={styles.draftNotice}>{draftNotice}</Text> : null}
         <Text style={styles.section}>Photos (required · max 5)</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
           {images.map((img) => (
@@ -286,10 +465,16 @@ export default function SellTab() {
             </View>
           ))}
           {images.length < 5 ? (
-            <Pressable style={styles.addThumb} onPress={() => void pickImages()}>
-              <Feather name="camera" size={22} color="#F97316" />
-              <Text style={styles.addThumbText}>Add</Text>
-            </Pressable>
+            <>
+              <Pressable style={styles.addThumb} onPress={() => void captureImage()} testID="sell-capture-photo">
+                <Feather name="camera" size={22} color="#F97316" />
+                <Text style={styles.addThumbText}>Camera</Text>
+              </Pressable>
+              <Pressable style={styles.addThumb} onPress={() => void pickImages()} testID="sell-pick-photo">
+                <Feather name="image" size={22} color="#F97316" />
+                <Text style={styles.addThumbText}>Gallery</Text>
+              </Pressable>
+            </>
           ) : null}
         </ScrollView>
 
@@ -511,17 +696,19 @@ export default function SellTab() {
         <Pressable
           style={[styles.publish, publishing && { opacity: 0.7 }]}
           onPress={() => void onPublish()}
-          disabled={publishing}
+          disabled={publishing || loadingEdit}
+          testID={isEditing ? "sell-save-edit" : "sell-publish"}
         >
           {publishing ? (
             <ActivityIndicator color="#fff" />
           ) : (
-            <Text style={styles.publishText}>Publish listing</Text>
+            <Text style={styles.publishText}>{isEditing ? "Save changes" : "Publish listing"}</Text>
           )}
         </Pressable>
         <Text style={styles.hint}>
-          Listings go through moderation. At least one uploaded image is required. Prohibited
-          items are rejected by the server.
+          {isEditing
+            ? "Updates keep your existing listing ID. Images must remain Wasabi HTTPS URLs."
+            : "Listings go through moderation. At least one uploaded image is required. Prohibited items are rejected by the server."}
         </Text>
       </ScrollView>
     </View>
@@ -571,6 +758,15 @@ const styles = StyleSheet.create({
     borderColor: "#E2E8F0",
   },
   linkText: { fontWeight: "700", color: "#0F172A", fontSize: 12 },
+  draftNotice: {
+    backgroundColor: "#FFEDD5",
+    color: "#9A3412",
+    padding: 10,
+    borderRadius: 10,
+    fontSize: 12,
+    fontWeight: "700",
+    marginBottom: 10,
+  },
   section: { fontSize: 14, fontWeight: "800", color: "#0F172A", marginBottom: 8 },
   aiRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 10 },
   aiBtn: {

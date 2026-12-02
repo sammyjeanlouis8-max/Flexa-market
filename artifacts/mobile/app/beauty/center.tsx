@@ -31,6 +31,9 @@ const LINKS = [
   { path: "/beauty/center-staff", titleKey: "beauty_staff", bodyKey: "beauty_staffManage" },
   { path: "/beauty/center-portfolio", titleKey: "beauty_portfolio", bodyKey: "beauty_portfolioManage" },
   { path: "/beauty/center-calendar", titleKey: "beauty_calendar", bodyKey: "beauty_calendarSubtitle" },
+  { path: "/beauty/center-reviews", titleKey: "beauty_reviews", bodyKey: "beauty_reviewsManage" },
+  { path: "/beauty/center-revenue", titleKey: "beauty_revenue", bodyKey: "beauty_revenueManage" },
+  { path: "/beauty/center-settings", titleKey: "beauty_settings", bodyKey: "beauty_settingsManage" },
 ] as const;
 
 export default function BeautyCenterScreen() {

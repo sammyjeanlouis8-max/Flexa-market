@@ -443,9 +443,15 @@ export default function DriverApplyScreen() {
             {t("driver_apply_ref")}: <Text style={styles.refId}>{submitted.id}</Text>
           </Text>
         </View>
-        <Pressable style={styles.primaryBtn} onPress={() => router.replace("/")}>
-          <Feather name="home" size={16} color="#fff" />
-          <Text style={styles.primaryBtnText}>{t("driver_apply_backHome")}</Text>
+        <Pressable style={styles.primaryBtn} onPress={() => router.replace("/driver-status" as any)}>
+          <Feather name="clipboard" size={16} color="#fff" />
+          <Text style={styles.primaryBtnText}>
+            {t("driver_apply_trackStatus") || "Track application status"}
+          </Text>
+        </Pressable>
+        <Pressable style={styles.secondaryBtn} onPress={() => router.replace("/")}>
+          <Feather name="home" size={16} color="#166534" />
+          <Text style={styles.secondaryBtnText}>{t("driver_apply_backHome")}</Text>
         </Pressable>
       </ScrollView>
     );
@@ -871,6 +877,18 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   primaryBtnText: { color: "#fff", fontWeight: "800", fontSize: 16 },
+  secondaryBtn: {
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#166534",
+    alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
+    gap: 8,
+  },
+  secondaryBtnText: { color: "#166534", fontWeight: "800", fontSize: 15 },
   topBar: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 8 },
   back: {
     width: 40,

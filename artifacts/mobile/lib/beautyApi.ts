@@ -616,3 +616,32 @@ export async function patchBeautyAppointmentStatus(
   const data = await parseJson<{ appointment: BeautyAppointment }>(res, "Could not update appointment");
   return data.appointment;
 }
+
+/* ─── Favorites (same DO endpoints as website) ──────────────────────────── */
+
+export async function fetchBeautyFavorites(opts: AuthOpts = {}): Promise<BeautyBusiness[]> {
+  const res = await fetch(`${getApiBase()}/beauty/favorites`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ businesses?: BeautyBusiness[] }>(res, "Failed to load favorites");
+  return data.businesses ?? [];
+}
+
+export async function addBeautyFavorite(businessId: number, opts: AuthOpts = {}): Promise<void> {
+  const res = await fetch(`${getApiBase()}/beauty/favorites/businesses/${businessId}`, {
+    method: "POST",
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  await parseJson(res, "Could not save favorite");
+}
+
+export async function removeBeautyFavorite(businessId: number, opts: AuthOpts = {}): Promise<void> {
+  const res = await fetch(`${getApiBase()}/beauty/favorites/businesses/${businessId}`, {
+    method: "DELETE",
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  await parseJson(res, "Could not remove favorite");
+}

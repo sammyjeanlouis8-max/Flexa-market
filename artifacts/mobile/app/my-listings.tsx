@@ -133,7 +133,17 @@ export default function MyListingsScreen() {
                     {(item as any).moderationStatus || item.status || "listed"}
                   </Text>
                 </View>
-                <Pressable onPress={() => onDelete(item)} hitSlop={8}>
+                <Pressable
+                  onPress={() =>
+                    router.push({ pathname: "/(tabs)/sell", params: { edit: String(item.id) } } as any)
+                  }
+                  hitSlop={8}
+                  style={styles.iconBtn}
+                  testID={`my-listings-edit-${item.id}`}
+                >
+                  <Feather name="edit-2" size={18} color="#0F172A" />
+                </Pressable>
+                <Pressable onPress={() => onDelete(item)} hitSlop={8} style={styles.iconBtn}>
                   <Feather name="trash-2" size={18} color="#B91C1C" />
                 </Pressable>
               </Pressable>
@@ -195,4 +205,5 @@ const styles = StyleSheet.create({
   cardTitle: { fontWeight: "700", color: "#0F172A" },
   price: { fontWeight: "800", color: "#F97316", marginTop: 2 },
   status: { fontSize: 12, color: "#64748B", marginTop: 2, textTransform: "capitalize" },
+  iconBtn: { padding: 6 },
 });

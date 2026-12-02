@@ -193,4 +193,20 @@ describe("services nav placement", () => {
     expect(servicesLabelPos).toBeGreaterThan(-1);
     expect(menu).toContain("drawer-flexa-services");
   });
+
+  it("places Flexa Services in Layout desktop sidebar with immersive shell", () => {
+    const layoutPath = resolve(__dirname, "../../../marketplace/src/components/Layout.tsx");
+    expect(existsSync(layoutPath)).toBe(true);
+    const layout = readFileSync(layoutPath, "utf8");
+    expect(layout).toContain("canAccessServices");
+    expect(layout).toContain('href: "/services"');
+    expect(layout).toContain("flexa-services");
+    expect(layout).toContain("services-immersive-shell");
+    const beautyKey = layout.indexOf("seduire-beauty");
+    const servicesKey = layout.indexOf("flexa-services");
+    const categoriesKey = layout.indexOf('key: "search"');
+    expect(beautyKey).toBeGreaterThan(-1);
+    expect(servicesKey).toBeGreaterThan(beautyKey);
+    expect(categoriesKey).toBeGreaterThan(servicesKey);
+  });
 });

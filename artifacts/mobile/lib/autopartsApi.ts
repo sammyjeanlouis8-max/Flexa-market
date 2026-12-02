@@ -11,6 +11,7 @@ export type AutopartsCategory = {
   nameHt?: string | null;
   nameEs?: string | null;
   imageUrl?: string | null;
+  sortOrder?: number | null;
 };
 
 export type AutopartsProductThumb = {
@@ -33,6 +34,9 @@ export type AutopartsStore = {
   country: string;
   region?: string | null;
   city: string;
+  address?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   status: string;
   identityStatus?: string;
   identityVerifiedBadge?: boolean;
@@ -41,6 +45,8 @@ export type AutopartsStore = {
   ratingCount?: number;
   productThumbs?: AutopartsProductThumb[];
   currency?: string;
+  /** Client-computed when GPS available — never invented. */
+  distanceKm?: number | null;
 };
 
 export type AutopartsListing = {
@@ -118,11 +124,12 @@ export async function fetchAutopartsCategories(opts: AuthOpts = {}) {
 }
 
 export async function fetchAutopartsStores(
-  params: { country?: string; q?: string; limit?: number } = {},
+  params: { country?: string; city?: string; q?: string; limit?: number } = {},
   opts: AuthOpts = {},
 ) {
   const qs = new URLSearchParams();
   if (params.country) qs.set("country", params.country);
+  if (params.city) qs.set("city", params.city);
   if (params.q) qs.set("q", params.q);
   if (params.limit != null) qs.set("limit", String(params.limit));
   const res = await fetch(`${getApiBase()}/autoparts/stores?${qs}`, {
@@ -355,6 +362,44 @@ export async function scanAutopartsProductImageUri(
     provider: data.provider,
     note: data.note,
   };
+}
+
+/** Distinct make/model/year options from verified fitment rows only — never invented. */
+export async function fetchAutopartsFitmentVehicles(opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/fitment/vehicles`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{
+    makes?: string[];
+    modelsByMake?: Record<string, string[]>;
+    yearsByMakeModel?: Record<string, number[]>;
+  }>(res, "Failed to load vehicle fitment options");
+  return {
+    makes: data.makes ?? [],
+    modelsByMake: data.modelsByMake ?? {},
+    yearsByMakeModel: data.yearsByMakeModel ?? {},
+  };
+}
+
+/** Haversine distance in km; returns null if coords missing. */
+export function distanceKmBetween(
+  a: { latitude?: number | null; longitude?: number | null },
+  b: { latitude?: number | null; longitude?: number | null },
+): number | null {
+  const lat1 = Number(a.latitude);
+  const lon1 = Number(a.longitude);
+  const lat2 = Number(b.latitude);
+  const lon2 = Number(b.longitude);
+  if (![lat1, lon1, lat2, lon2].every((n) => Number.isFinite(n))) return null;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const x =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return Math.round(R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x)) * 10) / 10;
 }
 
 export async function fetchAutopartsGarage(opts: AuthOpts = {}) {

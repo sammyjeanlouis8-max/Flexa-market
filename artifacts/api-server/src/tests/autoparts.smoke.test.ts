@@ -76,6 +76,7 @@ describe("autoparts smoke", () => {
   it("exposes core autoparts endpoints", () => {
     for (const path of [
       '"/autoparts/categories"',
+      '"/autoparts/fitment/vehicles"',
       '"/autoparts/stores"',
       '"/autoparts/stores/:idOrSlug"',
       '"/autoparts/stores/me"',
@@ -95,6 +96,8 @@ describe("autoparts smoke", () => {
     ]) {
       expect(routes).toContain(path);
     }
+    expect(routes).toContain("verified_fitment");
+    expect(routes).toContain("modelsByMake");
     expect(routes).toContain('conversationType: "autoparts"');
     expect(routes).toContain("AUTOPARTS_CARD_MESSAGE_TYPE");
     expect(routes).toContain("Cannot chat with yourself");

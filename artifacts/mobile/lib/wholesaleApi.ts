@@ -22,6 +22,7 @@ export type WholesaleWarehouse = {
   address: string;
   latitude: number | null;
   longitude: number | null;
+  photos?: string[];
   verificationStatus: "pending" | "verified" | "rejected" | string;
   verifiedAt: string | null;
   rejectionReason?: string | null;
@@ -315,6 +316,8 @@ export type WholesaleSellerSettings = {
   company: string;
   chatAuto: boolean;
   showStock: boolean;
+  logoUrl?: string | null;
+  coverUrl?: string | null;
 };
 
 export async function wholesaleSellerSettings(
@@ -329,7 +332,13 @@ export async function wholesaleSellerSettings(
   });
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || "Seller settings request failed");
-  return (data.settings ?? { company: "", chatAuto: true, showStock: true }) as WholesaleSellerSettings;
+  return (data.settings ?? {
+    company: "",
+    chatAuto: true,
+    showStock: true,
+    logoUrl: null,
+    coverUrl: null,
+  }) as WholesaleSellerSettings;
 }
 
 export async function fetchFavorites(

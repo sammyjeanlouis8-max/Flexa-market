@@ -9,6 +9,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { NativePhotoField } from "@/components/media/NativePhotoField";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
@@ -29,6 +30,7 @@ export default function WholesaleSellerEditScreen() {
   const [title, setTitle] = useState("");
   const [unitPrice, setUnitPrice] = useState("");
   const [stockQuantity, setStockQuantity] = useState("");
+  const [images, setImages] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -50,6 +52,7 @@ export default function WholesaleSellerEditScreen() {
         setTitle(p.title);
         setUnitPrice(String(p.unitPrice));
         setStockQuantity(String(p.stockQuantity));
+        setImages(Array.isArray(p.images) ? p.images.filter(Boolean).slice(0, 8) : []);
       })
       .catch((e: any) => {
         if (alive) setError(e?.message || t("wholesale_failedLoad"));
@@ -79,18 +82,23 @@ export default function WholesaleSellerEditScreen() {
       setNotice("Enter a valid stock quantity.");
       return;
     }
+    if (images.length < 1) {
+      setNotice("At least one product image is required.");
+      return;
+    }
     setSaving(true);
     setNotice(null);
     try {
       const updated = await patchWholesaleProduct(
         id,
-        { title: trimmed, unitPrice: price, stockQuantity: stock },
+        { title: trimmed, unitPrice: price, stockQuantity: stock, images },
         { token },
       );
       setProduct(updated);
       setTitle(updated.title);
       setUnitPrice(String(updated.unitPrice));
       setStockQuantity(String(updated.stockQuantity));
+      setImages(Array.isArray(updated.images) ? updated.images.filter(Boolean).slice(0, 8) : images);
       setNotice("Changes saved.");
     } catch (e: any) {
       setNotice(e?.message || "Could not save changes.");
@@ -150,6 +158,21 @@ export default function WholesaleSellerEditScreen() {
               keyboardType="number-pad"
               editable={!saving}
               testID="wholesale-edit-stock"
+            />
+
+            <NativePhotoField
+              token={token}
+              value={images}
+              onChange={(next) => {
+                setImages(next);
+                setNotice(null);
+              }}
+              max={8}
+              multiple
+              required
+              label="Product photos"
+              addLabel="Add Photos"
+              testID="wholesale-edit-photos"
             />
 
             <Text style={styles.depot}>

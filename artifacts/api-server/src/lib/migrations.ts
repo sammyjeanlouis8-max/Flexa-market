@@ -6251,6 +6251,20 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
     logger.warn({ err: err?.message }, "Migration: deliveries PIN security fields failed (non-fatal)");
   }
 
+  // Wholesale native photo branding — additive only (preserves existing rows).
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE wholesale_warehouses ADD COLUMN IF NOT EXISTS photos TEXT[] NOT NULL DEFAULT '{}';
+      ALTER TABLE wholesale_seller_settings ADD COLUMN IF NOT EXISTS logo_url TEXT;
+      ALTER TABLE wholesale_seller_settings ADD COLUMN IF NOT EXISTS cover_url TEXT;
+    `));
+    applied += 1;
+    logger.info("Migration: wholesale warehouse photos + seller logo/cover");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: wholesale media branding failed (non-fatal)");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

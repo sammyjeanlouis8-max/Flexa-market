@@ -8,6 +8,8 @@ export const wholesaleSellerSettingsTable = pgTable("wholesale_seller_settings",
   company: text("company").notNull(),
   chatAuto: boolean("chat_auto").notNull(),
   showStock: boolean("show_stock").notNull(),
+  logoUrl: text("logo_url"),
+  coverUrl: text("cover_url"),
 });
 
 /**
@@ -24,6 +26,8 @@ export const wholesaleWarehousesTable = pgTable("wholesale_warehouses", {
   address: text("address").notNull().default(""),
   latitude: real("latitude"),
   longitude: real("longitude"),
+  /** Public depot gallery (Wasabi HTTPS URLs). Max 12 on write. */
+  photos: text("photos").array().notNull().default([]),
   /** pending | verified | rejected */
   verificationStatus: text("verification_status").notNull().default("pending"),
   verifiedAt: timestamp("verified_at", { withTimezone: true }),

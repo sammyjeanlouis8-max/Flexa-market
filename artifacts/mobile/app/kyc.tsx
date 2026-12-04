@@ -3,7 +3,6 @@
  * Matches marketplace web KYCVerification layout; copy via useLanguage().
  */
 import { Feather } from "@expo/vector-icons";
-import * as ImagePicker from "expo-image-picker";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {
@@ -27,6 +26,7 @@ import {
   type KycInfo,
   type KycImageAsset,
 } from "@/lib/kycApi";
+import { presentPhotoSourceMenu } from "@/lib/nativePhotoPicker";
 
 type PickedImage = KycImageAsset & { previewUri: string };
 
@@ -92,23 +92,27 @@ export default function KycScreen() {
   );
 
   const pickImage = async (kind: "document" | "selfie") => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      setError(t("driver_apply_permPhotos"));
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      allowsEditing: true,
-      quality: 0.85,
+    // Selfie / liveness is camera-only so gallery cannot bypass live verification.
+    const photos = await presentPhotoSourceMenu({
+      cameraOnly: kind === "selfie",
+      allowsEditing: kind === "document",
+      selectionLimit: 1,
+      copy: {
+        title: kind === "selfie" ? t("kycSelfie") : t("kycDocFront"),
+        gallery: t("nativePhoto_gallery") || "Choose from Photos",
+        camera: t("nativePhoto_camera") || "Take Photo",
+        cancel: t("nativePhoto_cancel") || "Cancel",
+        permPhotos: t("driver_apply_permPhotos"),
+        permCamera: t("nativePhoto_permCamera") || "Camera access is required to take a photo.",
+      },
     });
-    if (result.canceled || !result.assets?.[0]) return;
-    const asset = result.assets[0];
+    if (!photos[0]) return;
+    const photo = photos[0];
     const picked: PickedImage = {
-      uri: asset.uri,
-      previewUri: asset.uri,
-      name: asset.fileName || (kind === "document" ? "document.jpg" : "selfie.jpg"),
-      type: asset.mimeType || "image/jpeg",
+      uri: photo.localUri,
+      previewUri: photo.localUri,
+      name: photo.fileName || (kind === "document" ? "document.jpg" : "selfie.jpg"),
+      type: photo.mimeType || "image/jpeg",
     };
     if (kind === "document") setDocImage(picked);
     else setSelfieImage(picked);

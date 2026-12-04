@@ -1,6 +1,5 @@
 import { Feather } from "@expo/vector-icons";
 import { CameraView, useCameraPermissions } from "expo-camera";
-import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
 import {
@@ -15,6 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
+import { captureFromCamera, pickFromGallery } from "@/lib/nativePhotoPicker";
 import {
   smartScanBarcode,
   smartScanManual,
@@ -98,16 +98,13 @@ export default function SmartScanScreen() {
 
   async function pickAndUpload() {
     setError(null);
-    const picked = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      quality: 0.85,
-    });
-    if (picked.canceled || !picked.assets?.[0]?.uri) return;
+    const picked = await pickFromGallery({ selectionLimit: 1, quality: 0.85 });
+    if (!picked[0]) return;
     setBusy(true);
     try {
-      const scan = await smartScanPhotoUri(picked.assets[0].uri, {
+      const scan = await smartScanPhotoUri(picked[0].localUri, {
         token,
-        mimeType: picked.assets[0].mimeType || "image/jpeg",
+        mimeType: picked[0].mimeType || "image/jpeg",
       });
       await handleResult(scan);
     } catch (e: any) {
@@ -119,13 +116,13 @@ export default function SmartScanScreen() {
 
   async function captureAndUpload() {
     setError(null);
-    const cam = await ImagePicker.launchCameraAsync({ quality: 0.85 });
-    if (cam.canceled || !cam.assets?.[0]?.uri) return;
+    const cam = await captureFromCamera({ quality: 0.85 });
+    if (!cam[0]) return;
     setBusy(true);
     try {
-      const scan = await smartScanPhotoUri(cam.assets[0].uri, {
+      const scan = await smartScanPhotoUri(cam[0].localUri, {
         token,
-        mimeType: cam.assets[0].mimeType || "image/jpeg",
+        mimeType: cam[0].mimeType || "image/jpeg",
       });
       await handleResult(scan);
     } catch (e: any) {

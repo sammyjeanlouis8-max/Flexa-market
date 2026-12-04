@@ -262,7 +262,7 @@ export function AppDrawer() {
         { icon: "coffee", label: "Flexa Restaurant", href: "/restaurant", testID: "drawer-mod-restaurant" },
         { icon: "heart", label: "Séduire Beauty", href: "/beauty", testID: "drawer-mod-beauty" },
         { icon: "briefcase", label: "Flexa Services", href: "/services", testID: "drawer-mod-services" },
-        { icon: "settings", label: "Flexa Auto Parts", href: "/auto-parts", testID: "drawer-mod-autoparts" },
+        { icon: "settings", label: "Flexa Auto Parts", href: "/autoparts", testID: "drawer-mod-autoparts" },
       ],
     });
 

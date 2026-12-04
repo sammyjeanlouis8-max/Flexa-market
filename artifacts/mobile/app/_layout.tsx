@@ -64,7 +64,8 @@ export default function RootLayout() {
                     <Stack.Screen name="restaurant" />
                     <Stack.Screen name="beauty" />
                     <Stack.Screen name="services" />
-                    <Stack.Screen name="auto-parts" />
+                    <Stack.Screen name="autoparts" />
+                    <Stack.Screen name="smart-scan" />
                     <Stack.Screen name="chat/[id]" />
                     <Stack.Screen name="addresses" />
                     <Stack.Screen name="edit-profile" />

@@ -7,7 +7,7 @@ assert.equal(mapWebPathToNative("/wallet/transfer"), "/wallet");
 assert.equal(mapWebPathToNative("/bnpl"), "/wallet");
 assert.equal(mapWebPathToNative("/wholesale"), "/wholesale");
 assert.equal(mapWebPathToNative("/restaurant"), "/restaurant");
-assert.equal(mapWebPathToNative("/auto-parts"), "/auto-parts");
+assert.equal(mapWebPathToNative("/auto-parts"), "/autoparts");
 assert.equal(mapWebPathToNative("/messages"), "/inbox");
 assert.equal(mapWebPathToNative("/messages/42"), "/chat/42");
 assert.equal(mapWebPathToNative("/listings/152"), "/listing/152");

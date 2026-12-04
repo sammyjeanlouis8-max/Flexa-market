@@ -1,0 +1,284 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useRouter } from "expo-router";
+import React, { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { NativePhotoField } from "@/components/media/NativePhotoField";
+import { ServicesShell } from "@/components/services/ServicesShell";
+import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
+import { assistDigitalListing, createDigitalListing } from "@/lib/digitalServicesApi";
+import { servicesTheme as T } from "@/lib/servicesTheme";
+
+const DRAFT_KEY = "flexa_digital_gig_draft_v1";
+
+export default function DigitalServiceSellScreen() {
+  const { t, lang } = useLanguage();
+  const { token } = useAuth();
+  const router = useRouter();
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [category, setCategory] = useState("");
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [draftReady, setDraftReady] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const raw = await AsyncStorage.getItem(DRAFT_KEY);
+        if (!raw || cancelled) return;
+        const d = JSON.parse(raw) as {
+          title?: string;
+          description?: string;
+          category?: string;
+          photos?: string[];
+        };
+        if (d.title) setTitle(d.title);
+        if (d.description) setDescription(d.description);
+        if (d.category) setCategory(d.category);
+        if (d.photos?.length) setPhotos(d.photos);
+      } catch {
+        /* ignore */
+      } finally {
+        if (!cancelled) setDraftReady(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!draftReady) return;
+    const timer = setTimeout(() => {
+      void AsyncStorage.setItem(
+        DRAFT_KEY,
+        JSON.stringify({ title, description, category, photos }),
+      ).catch(() => undefined);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [title, description, category, photos, draftReady]);
+
+  const gated = !token;
+
+  return (
+    <ServicesShell title={t("services_createGig") || "Create gig"}>
+      <View testID="digital-service-sell">
+      <Pressable onPress={() => router.push("/services/digital" as any)} style={{ marginBottom: 10 }}>
+        <Text style={styles.back}>← {t("services_digitalServices") || "Digital Services"}</Text>
+      </Pressable>
+
+      <Text style={styles.banner}>
+        {t("services_digitalCheckoutDisabled") ||
+          "Digital checkout is disabled. Saving creates a draft for discovery review — not an online payment listing."}
+      </Text>
+
+      <NativePhotoField
+        token={token}
+        value={photos}
+        onChange={setPhotos}
+        max={6}
+        required
+        multiple
+        label={t("services_coverImage") || "Cover & portfolio photos"}
+        testID="digital-sell-photos"
+      />
+
+      <Pressable
+        style={[styles.aiBtn, (aiLoading || !title.trim()) && styles.disabled]}
+        disabled={aiLoading || !title.trim() || !token}
+        onPress={async () => {
+          if (!token) return;
+          setAiLoading(true);
+          setError(null);
+          try {
+            const data = await assistDigitalListing(
+              {
+                language: (lang || "en").slice(0, 2),
+                notes: `Title: ${title}\nCategory: ${category}\nNotes: ${description}`,
+              },
+              { token },
+            );
+            const s = data.suggestion || data;
+            if (s.title) setTitle((prev) => prev || String(s.title));
+            if (s.description && !description.trim()) setDescription(String(s.description));
+            if (s.category && !category.trim()) setCategory(String(s.category));
+            setNotice(
+              t("services_aiEditableNote") ||
+                "AI suggestions filled empty fields only. Review before saving.",
+            );
+          } catch (err: any) {
+            setError(err?.message || "AI assist unavailable — continue manually.");
+          } finally {
+            setAiLoading(false);
+          }
+        }}
+      >
+        {aiLoading ? (
+          <ActivityIndicator color={T.accent} />
+        ) : (
+          <Text style={styles.aiText}>AI assist</Text>
+        )}
+      </Pressable>
+
+      <TextInput
+        style={styles.input}
+        value={title}
+        onChangeText={setTitle}
+        placeholder={t("services_serviceTitle") || "Service title"}
+        placeholderTextColor={T.muted}
+      />
+      <TextInput
+        style={styles.input}
+        value={category}
+        onChangeText={setCategory}
+        placeholder={t("services_categoryOptional") || "Category (optional)"}
+        placeholderTextColor={T.muted}
+      />
+      <TextInput
+        style={[styles.input, styles.textarea]}
+        value={description}
+        onChangeText={setDescription}
+        placeholder={t("services_descriptionOptional") || "Description (optional)"}
+        placeholderTextColor={T.muted}
+        multiline
+        textAlignVertical="top"
+      />
+
+      {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+
+      {gated ? (
+        <View style={styles.gate}>
+          <Text style={styles.muted}>
+            {t("services_signInToSaveGig") || "Sign in to save this digital service draft."}
+          </Text>
+          <Pressable style={styles.btn} onPress={() => router.push("/auth/login" as any)}>
+            <Text style={styles.btnText}>Log in</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <Pressable
+          style={[styles.btn, (saving || !title.trim()) && styles.disabled]}
+          disabled={saving || !title.trim()}
+          onPress={async () => {
+            if (!photos.length) {
+              setError(
+                t("services_coverRequired") ||
+                  "Upload at least one cover or portfolio photo.",
+              );
+              return;
+            }
+            setSaving(true);
+            setError(null);
+            try {
+              const data = await createDigitalListing(
+                {
+                  title,
+                  description,
+                  category,
+                  language: (lang || "en").slice(0, 2),
+                  coverImage: photos[0],
+                  gallery: photos.slice(1),
+                  status: "draft",
+                },
+                { token },
+              );
+              await AsyncStorage.removeItem(DRAFT_KEY);
+              const id = data.id;
+              const status = data.status ?? "draft";
+              setNotice(
+                t("services_digitalDraftSaved") ||
+                  `Saved as ${status}. Checkout remains disabled.`,
+              );
+              if (id) router.replace(`/services/digital/${id}` as any);
+            } catch (err: any) {
+              setError(err?.message || "Could not create listing");
+            } finally {
+              setSaving(false);
+            }
+          }}
+          testID="digital-save-draft"
+        >
+          {saving ? (
+            <ActivityIndicator color={T.white} />
+          ) : (
+            <Text style={styles.btnText}>
+              {t("services_saveDigitalDraft") || "Save draft listing"}
+            </Text>
+          )}
+        </Pressable>
+      )}
+      </View>
+    </ServicesShell>
+  );
+}
+
+const styles = StyleSheet.create({
+  back: { color: T.muted, fontSize: 13, fontWeight: "600" },
+  banner: {
+    backgroundColor: "rgba(245, 158, 11, 0.12)",
+    borderColor: "rgba(245, 158, 11, 0.35)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 12,
+    padding: 12,
+    color: T.ink,
+    fontSize: 12,
+    lineHeight: 17,
+    marginBottom: 14,
+  },
+  aiBtn: {
+    alignSelf: "flex-start",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    marginBottom: 12,
+    backgroundColor: T.white,
+  },
+  aiText: { color: T.accent, fontWeight: "800", fontSize: 12 },
+  input: {
+    backgroundColor: T.white,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    marginBottom: 10,
+    color: T.ink,
+    fontSize: 14,
+  },
+  textarea: { minHeight: 110 },
+  notice: { color: "#047857", fontSize: 12, fontWeight: "600", marginBottom: 8 },
+  error: { color: "#b91c1c", fontSize: 13, marginBottom: 8 },
+  gate: {
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    backgroundColor: T.blushSoft,
+    padding: 14,
+    gap: 10,
+  },
+  muted: { color: T.muted, fontSize: 13, lineHeight: 18 },
+  btn: {
+    backgroundColor: T.accent,
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: "center",
+    marginTop: 4,
+  },
+  btnText: { color: T.white, fontWeight: "800", fontSize: 14 },
+  disabled: { opacity: 0.5 },
+});

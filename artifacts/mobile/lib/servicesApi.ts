@@ -1,0 +1,623 @@
+/**
+ * Mobile REST client for Flexa Services — DigitalOcean API (same as website).
+ */
+import { getApiBase } from "./api";
+
+export type ServicesOffering = {
+  id: number;
+  businessId: number;
+  categoryId?: number | null;
+  name: string;
+  description: string;
+  imageUrl?: string | null;
+  priceType: string;
+  priceMinor: number;
+  price: number;
+  currency: string;
+  durationMinutes: number;
+  prepMinutes?: number;
+  cleanupMinutes?: number;
+  serviceLocation: string;
+  travelFeeMinor?: number;
+  travelFee?: number;
+  depositRequired?: boolean;
+  depositMinor?: number;
+  depositType?: string;
+  preparationInstructions?: string;
+  cancellationPolicy?: string;
+  status: string;
+  sortOrder?: number;
+};
+
+export type ServicesProfessional = {
+  id: number;
+  businessId: number;
+  fullName: string;
+  photoUrl?: string | null;
+  biography?: string;
+  yearsExperience?: number;
+  specializations?: string[];
+  certifications?: string[];
+  role?: string;
+  isActive?: boolean;
+  avgRating?: number;
+  ratingCount?: number;
+  userId?: number | null;
+};
+
+export type ServicesBusiness = {
+  id: number;
+  ownerId?: number;
+  businessType: string;
+  name: string;
+  slug?: string;
+  description: string;
+  logoUrl?: string | null;
+  coverUrl?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  whatsapp?: string | null;
+  country: string;
+  region?: string | null;
+  city: string;
+  streetAddress?: string | null;
+  publicAddress?: string | null;
+  showPublicAddress?: boolean;
+  latitude?: number | null;
+  longitude?: number | null;
+  timezone?: string;
+  serviceLocationMode?: string;
+  homeServiceAvailable?: boolean;
+  serviceRadiusKm?: number;
+  travelFee?: number;
+  currency: string;
+  status: string;
+  identityStatus?: string;
+  identityVerifiedBadge?: boolean;
+  featured?: boolean;
+  vacationMode?: boolean;
+  temporarilyClosed?: boolean;
+  bookingLeadMinutes?: number;
+  avgRating?: number;
+  ratingCount?: number;
+  profileViews?: number;
+  openNow?: boolean;
+  distanceKm?: number | null;
+  hours?: Array<{
+    weekday: number;
+    isClosed: boolean;
+    openTime: string;
+    closeTime: string;
+    breakStart?: string | null;
+    breakEnd?: string | null;
+  }>;
+  services?: ServicesOffering[];
+  professionals?: ServicesProfessional[];
+  categories?: Array<{ id: number; slug: string; nameEn: string; kind: string }>;
+  onboardingStep?: number;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type ServicesBooking = {
+  id: number;
+  businessId: number;
+  customerId: number;
+  professionalId?: number | null;
+  serviceId: number;
+  status: string;
+  paymentStatus?: string;
+  serviceLocation?: string;
+  startsAt: string;
+  endsAt: string;
+  timezone?: string;
+  serviceNameSnapshot?: string;
+  durationMinutesSnapshot?: number;
+  priceMinorSnapshot?: number;
+  currency: string;
+  totalMinor?: number;
+  total: number;
+  customerName?: string | null;
+  customerPhone?: string | null;
+  customerNotes?: string;
+  customerAddress?: string | null;
+  cancelledAt?: string | null;
+  cancellationReason?: string | null;
+  completedAt?: string | null;
+  createdAt: string;
+  updatedAt?: string;
+};
+
+export type ServicesCenterStats = {
+  todayBookings?: number;
+  pendingConfirmation?: number;
+  completedAllTime?: number;
+  revenueMinor?: number;
+  revenue?: number;
+  activeServices?: number;
+  activeProfessionals?: number;
+  avgRating?: number;
+  ratingCount?: number;
+  profileViews?: number;
+};
+
+type AuthOpts = { token?: string | null; signal?: AbortSignal };
+
+function headers(token?: string | null): Record<string, string> {
+  return {
+    Accept: "application/json",
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+async function parseJson<T>(res: Response, fallback: string): Promise<T> {
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((data as { error?: string }).error || fallback);
+  return data as T;
+}
+
+export function formatServicesMoney(amount: number, currency = "USD"): string {
+  try {
+    return new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: 2 }).format(amount);
+  } catch {
+    return `$${Number(amount).toFixed(2)}`;
+  }
+}
+
+export function servicesStatusLabel(status: string): string {
+  return String(status || "").replace(/_/g, " ");
+}
+
+export async function fetchServicesLaunch(opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/services/launch`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson<{
+    native: boolean;
+    publicLaunch: boolean;
+    access: string;
+    privacyNotice?: string;
+    platformFees?: { commission: number; registrationFee?: number; monthlySubscription?: number };
+  }>(res, "Launch config failed");
+}
+
+export async function fetchServicesCategories(opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/services/categories`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ categories?: Array<Record<string, unknown>> }>(res, "Failed to load categories");
+  return data.categories ?? [];
+}
+
+export async function fetchServicesBusinesses(
+  params: {
+    q?: string;
+    country?: string;
+    city?: string;
+    businessType?: string;
+    categorySlug?: string;
+    domain?: "local" | "digital";
+    openNow?: boolean;
+    homeService?: boolean;
+    featured?: boolean;
+    minRating?: number;
+    maxPriceMinor?: number;
+    nearby?: boolean;
+    radiusKm?: number;
+    lat?: number;
+    lng?: number;
+    sortBy?: "rating" | "distance" | "name" | "newest" | "price";
+    limit?: number;
+    offset?: number;
+  },
+  opts: AuthOpts,
+): Promise<ServicesBusiness[]> {
+  const qs = new URLSearchParams();
+  if (params.q) qs.set("q", params.q);
+  if (params.country) qs.set("country", params.country);
+  if (params.city) qs.set("city", params.city);
+  if (params.businessType) qs.set("businessType", params.businessType);
+  if (params.categorySlug) qs.set("categorySlug", params.categorySlug);
+  if (params.domain) qs.set("domain", params.domain);
+  if (params.openNow) qs.set("openNow", "1");
+  if (params.homeService) qs.set("homeService", "1");
+  if (params.featured) qs.set("featured", "1");
+  if (params.minRating != null) qs.set("minRating", String(params.minRating));
+  if (params.maxPriceMinor != null) qs.set("maxPriceMinor", String(params.maxPriceMinor));
+  if (params.nearby) qs.set("nearby", "1");
+  if (params.radiusKm != null) qs.set("radiusKm", String(params.radiusKm));
+  if (params.lat != null) qs.set("lat", String(params.lat));
+  if (params.lng != null) qs.set("lng", String(params.lng));
+  if (params.sortBy) qs.set("sortBy", params.sortBy);
+  if (params.limit != null) qs.set("limit", String(params.limit));
+  if (params.offset != null) qs.set("offset", String(params.offset));
+  const res = await fetch(`${getApiBase()}/services/businesses?${qs.toString()}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ businesses?: ServicesBusiness[] }>(res, "Failed to load service providers");
+  return data.businesses ?? [];
+}
+
+function normalizeServicesBusiness(raw: ServicesBusiness & {
+  offerings?: ServicesOffering[];
+  staff?: ServicesProfessional[];
+}): ServicesBusiness {
+  return {
+    ...raw,
+    services: raw.services ?? raw.offerings ?? [],
+    professionals: raw.professionals ?? raw.staff ?? [],
+  };
+}
+
+export async function fetchServicesBusiness(id: number, opts: AuthOpts): Promise<ServicesBusiness> {
+  const res = await fetch(`${getApiBase()}/services/businesses/${id}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ business: ServicesBusiness & {
+    offerings?: ServicesOffering[];
+    staff?: ServicesProfessional[];
+  } }>(res, "Business not found");
+  return normalizeServicesBusiness(data.business);
+}
+
+export async function startServicesConversation(
+  body: { businessId: number; offeringId?: number | null; serviceId?: number | null },
+  opts: AuthOpts,
+): Promise<{ id: number }> {
+  const res = await fetch(`${getApiBase()}/services/conversations`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify({
+      businessId: body.businessId,
+      offeringId: body.offeringId ?? body.serviceId ?? undefined,
+    }),
+  });
+  return parseJson(res, "Could not start conversation");
+}
+
+export async function fetchServicesAvailability(
+  params: {
+    businessId: number;
+    serviceId: number;
+    date: string;
+    professionalId?: number | null;
+    serviceLocation?: string;
+    travelMinutes?: number;
+  },
+  opts: AuthOpts,
+) {
+  const qs = new URLSearchParams();
+  qs.set("businessId", String(params.businessId));
+  qs.set("serviceId", String(params.serviceId));
+  qs.set("date", params.date);
+  if (params.professionalId != null) qs.set("professionalId", String(params.professionalId));
+  if (params.serviceLocation) qs.set("serviceLocation", params.serviceLocation);
+  if (params.travelMinutes != null) qs.set("travelMinutes", String(params.travelMinutes));
+  const res = await fetch(`${getApiBase()}/services/availability?${qs.toString()}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson<{
+    date: string;
+    timezone: string;
+    slots: string[];
+    byProfessional?: Array<{ professionalId: number | null; slots: string[] }>;
+    service?: ServicesOffering;
+    reason?: string;
+  }>(res, "Failed to load availability");
+}
+
+export async function createServicesBusiness(body: Record<string, unknown>, opts: AuthOpts): Promise<ServicesBusiness> {
+  const res = await fetch(`${getApiBase()}/services/businesses`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ business: ServicesBusiness }>(res, "Could not create business");
+  return data.business;
+}
+
+export async function fetchMyServicesBusinesses(opts: AuthOpts): Promise<ServicesBusiness[]> {
+  const res = await fetch(`${getApiBase()}/services/my-businesses`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ businesses?: ServicesBusiness[] }>(res, "Failed to load your businesses");
+  return data.businesses ?? [];
+}
+
+export async function fetchMyServicesBusiness(id: number, opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/services/my-businesses/${id}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson<{
+    business: ServicesBusiness;
+    hours?: Array<Record<string, unknown>>;
+    services?: ServicesOffering[];
+    professionals?: ServicesProfessional[];
+    portfolio?: Array<Record<string, unknown>>;
+  }>(res, "Business not found");
+}
+
+export async function updateMyServicesBusiness(
+  id: number,
+  body: Record<string, unknown>,
+  opts: AuthOpts,
+): Promise<ServicesBusiness> {
+  const res = await fetch(`${getApiBase()}/services/my-businesses/${id}`, {
+    method: "PATCH",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ business: ServicesBusiness }>(res, "Could not update business");
+  return data.business;
+}
+
+export async function createServicesOffering(
+  businessId: number,
+  body: Record<string, unknown>,
+  opts: AuthOpts,
+): Promise<ServicesOffering> {
+  const res = await fetch(`${getApiBase()}/services/my-businesses/${businessId}/services`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ service: ServicesOffering }>(res, "Could not create service");
+  return data.service;
+}
+
+export async function updateServicesOffering(
+  businessId: number,
+  serviceId: number,
+  body: Record<string, unknown>,
+  opts: AuthOpts,
+): Promise<ServicesOffering> {
+  const res = await fetch(`${getApiBase()}/services/my-businesses/${businessId}/services/${serviceId}`, {
+    method: "PATCH",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ service: ServicesOffering }>(res, "Could not update service");
+  return data.service;
+}
+
+export async function createServicesProfessional(
+  businessId: number,
+  body: Record<string, unknown>,
+  opts: AuthOpts,
+): Promise<ServicesProfessional> {
+  const res = await fetch(`${getApiBase()}/services/my-businesses/${businessId}/professionals`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ professional: ServicesProfessional }>(res, "Could not add professional");
+  return data.professional;
+}
+
+export async function updateServicesProfessional(
+  businessId: number,
+  proId: number,
+  body: Record<string, unknown>,
+  opts: AuthOpts,
+): Promise<ServicesProfessional> {
+  const res = await fetch(`${getApiBase()}/services/my-businesses/${businessId}/professionals/${proId}`, {
+    method: "PATCH",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ professional: ServicesProfessional }>(res, "Could not update professional");
+  return data.professional;
+}
+
+export async function createServicesPortfolioItem(
+  businessId: number,
+  body: Record<string, unknown>,
+  opts: AuthOpts,
+) {
+  const res = await fetch(`${getApiBase()}/services/my-businesses/${businessId}/portfolio`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  return parseJson<{ item: Record<string, unknown> }>(res, "Could not publish portfolio item");
+}
+
+export async function deleteServicesPortfolioItem(
+  businessId: number,
+  itemId: number,
+  opts: AuthOpts,
+) {
+  const res = await fetch(`${getApiBase()}/services/my-businesses/${businessId}/portfolio/${itemId}`, {
+    method: "DELETE",
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson<{ ok: boolean }>(res, "Could not delete portfolio item");
+}
+
+export async function createServicesBooking(
+  body: {
+    businessId: number;
+    serviceId: number;
+    startsAt: string;
+    professionalId?: number | null;
+    serviceLocation?: string;
+    customerName?: string;
+    customerPhone?: string;
+    customerNotes?: string;
+    customerAddress?: string;
+    customerAddressInstructions?: string;
+    paymentMode?: "full" | "deposit" | "pay_at_location";
+    idempotencyKey?: string;
+  },
+  opts: AuthOpts,
+) {
+  const res = await fetch(`${getApiBase()}/services/bookings`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  return parseJson<{
+    booking: ServicesBooking;
+    payment?: { clientSecret?: string | null; paymentIntentId?: string | null; message?: string };
+    deduped?: boolean;
+  }>(res, "Could not book booking");
+}
+
+export async function fetchMyServicesBookings(opts: AuthOpts): Promise<ServicesBooking[]> {
+  const res = await fetch(`${getApiBase()}/services/my-bookings`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ bookings?: ServicesBooking[] }>(res, "Failed to load bookings");
+  return data.bookings ?? [];
+}
+
+export async function cancelServicesBooking(
+  id: number,
+  opts: AuthOpts,
+  reason?: string,
+): Promise<ServicesBooking> {
+  const res = await fetch(`${getApiBase()}/services/bookings/${id}/cancel`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify({ reason }),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ booking: ServicesBooking }>(res, "Could not cancel booking");
+  return data.booking;
+}
+
+export async function fetchServicesCenterOverview(businessId: number, opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/services/center/${businessId}/overview`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson<{ business: ServicesBusiness; stats: ServicesCenterStats }>(res, "Center not found");
+}
+
+export async function fetchServicesCenterBookings(
+  businessId: number,
+  opts: AuthOpts,
+  params?: { status?: string; professionalId?: number; limit?: number },
+): Promise<ServicesBooking[]> {
+  const qs = new URLSearchParams();
+  if (params?.status) qs.set("status", params.status);
+  if (params?.professionalId != null) qs.set("professionalId", String(params.professionalId));
+  if (params?.limit != null) qs.set("limit", String(params.limit));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  const res = await fetch(`${getApiBase()}/services/center/${businessId}/bookings${suffix}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ bookings?: ServicesBooking[] }>(res, "Failed to load bookings");
+  return data.bookings ?? [];
+}
+
+export async function fetchServicesCenterCalendar(
+  businessId: number,
+  from: string,
+  to: string,
+  opts: AuthOpts,
+  professionalId?: number,
+) {
+  const qs = new URLSearchParams({ from, to });
+  if (professionalId != null) qs.set("professionalId", String(professionalId));
+  const res = await fetch(`${getApiBase()}/services/center/${businessId}/calendar?${qs.toString()}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson<{
+    bookings: ServicesBooking[];
+    blocks: Array<Record<string, unknown>>;
+  }>(res, "Failed to load calendar");
+}
+
+export async function patchServicesBookingStatus(
+  id: number,
+  status: string,
+  opts: AuthOpts,
+  extra?: { reason?: string; note?: string },
+): Promise<ServicesBooking> {
+  const res = await fetch(`${getApiBase()}/services/bookings/${id}/status`, {
+    method: "PATCH",
+    headers: headers(opts.token),
+    body: JSON.stringify({ status, ...extra }),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ booking: ServicesBooking }>(res, "Could not update booking");
+  return data.booking;
+}
+
+export async function fetchServicesFavorites(opts: AuthOpts): Promise<ServicesBusiness[]> {
+  const res = await fetch(`${getApiBase()}/services/favorites`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ businesses?: ServicesBusiness[] }>(res, "Failed to load favorites");
+  return data.businesses ?? [];
+}
+
+export async function addServicesFavorite(businessId: number, opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/services/favorites/businesses/${businessId}`, {
+    method: "POST",
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson<{ ok?: boolean }>(res, "Could not save favorite");
+}
+
+export async function removeServicesFavorite(businessId: number, opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/services/favorites/businesses/${businessId}`, {
+    method: "DELETE",
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson<{ ok?: boolean }>(res, "Could not remove favorite");
+}
+
+
+export async function fetchServicesCenterRevenue(businessId: number, opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/services/center/${businessId}/revenue`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson<{
+    currency: string;
+    from: string;
+    to: string;
+    totalMinor: number;
+    total: number;
+    series: Array<{ day: string; totalMinor: number; total: number; count: number }>;
+  }>(res, "Failed to load revenue");
+}
+
+export async function fetchServicesBusinessReviews(businessId: number, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/services/businesses/${businessId}/reviews?limit=40`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ reviews?: Array<Record<string, unknown>> }>(res, "Failed to load reviews");
+  return (data.reviews ?? []).map((r) => ({
+    id: Number(r.id),
+    overallRating: Number(r.overallRating ?? r.rating) || 0,
+    comment: typeof r.comment === "string" ? r.comment : "",
+    ownerReply: (r.ownerReply as string | null | undefined) ?? null,
+  }));
+}

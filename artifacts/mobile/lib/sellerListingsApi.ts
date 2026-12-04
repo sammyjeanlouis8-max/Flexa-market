@@ -26,6 +26,7 @@ export type CreateListingInput = {
   images: string[];
   stockQuantity?: number | null;
   deliveryMethod?: "motorcycle" | "car" | "bus" | "self_delivery" | null;
+  listingVideoUrl?: string | null;
 };
 
 export type SellerListing = Listing & {

@@ -40,7 +40,7 @@ import {
   type SellSectionId,
 } from "@/lib/sellValidation";
 
-const MAX_IMAGES = 5;
+const MAX_IMAGES = 10;
 /** Align with OpenAPI CreateListingBody (minItems: 1) and product UX. */
 const MIN_IMAGES = 1;
 const OTHER_CITY = "__other__";
@@ -242,12 +242,12 @@ export default function Sell() {
       price: undefined as unknown as number,
       categoryId: 0,
       subcategoryId: null as number | null,
-      condition: "good" as const,
+      condition: "new" as const,
       country: user?.country ?? "",
       city: "",
       state: "",
       location: user?.location ?? "",
-      stockQuantity: null as number | null,
+      stockQuantity: 1 as number | null,
     },
     mode: "onSubmit",
     reValidateMode: "onChange",
@@ -1035,7 +1035,7 @@ export default function Sell() {
         size="sm"
         variant="outline"
         onClick={handleSaveDraftClick}
-        className="flex-1 h-8 min-h-8 max-h-8 px-2 text-[12px] leading-none border-[hsl(152,65%,28%)] text-[hsl(152,65%,28%)] font-semibold rounded-full gap-1"
+        className="flex-1 h-10 min-h-10 px-3 text-[13px] leading-none border-[#3B0764] text-[#3B0764] font-semibold rounded-xl gap-1.5 bg-white"
         data-testid="button-save-draft-mobile"
       >
         <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden />
@@ -1046,7 +1046,7 @@ export default function Sell() {
         size="sm"
         onClick={handlePublishClick}
         disabled={isPublishBusy}
-        className="flex-[1.15] h-8 min-h-8 max-h-8 px-2 text-[12px] leading-none bg-gradient-to-r from-[#F97316] to-[#FBBF24] hover:from-[#ea6a0c] hover:to-[#f59e0b] text-white font-semibold rounded-full gap-1 shadow-sm"
+        className="flex-[1.35] h-10 min-h-10 px-3 text-[13px] leading-none bg-gradient-to-r from-[#FF7A00] to-[#F97316] hover:from-[#ea6a0c] hover:to-[#ea580c] text-white font-bold rounded-xl gap-1.5 shadow-sm"
         data-testid="button-publish-mobile"
       >
         {isPublishBusy ? (
@@ -1068,8 +1068,8 @@ export default function Sell() {
   return (
     <SellerCenterShell
       onBack={handleSilentBack}
-      heroTitle={isEditMode ? t("sell.editTitle") : t("sell.addNewProduct", { defaultValue: "Add New Product" })}
-      heroSubtitle={t("sell.addNewProductDesc", { defaultValue: "Create a new product listing for your store." })}
+      heroTitle={isEditMode ? t("sell.editTitle") : t("sell.createListing", { defaultValue: "Create Listing" })}
+      heroSubtitle={t("sell.createListingDesc", { defaultValue: "Sell your product on Flexa Market" })}
       footer={actionFooter}
     >
       <div className="px-3 md:px-6 py-3 md:py-5 pb-4">
@@ -1250,10 +1250,13 @@ export default function Sell() {
               <FormControl>
                 <div className="relative">
                   <Input
-                    placeholder={t("sell.titlePlaceholder", { defaultValue: "Enter a product title" })}
+                    placeholder={t("sell.titlePlaceholder", {
+                      defaultValue: "Enter product title (e.g. Bluetooth Headphones)",
+                    })}
                     {...field}
                     aria-invalid={!!fieldState.error}
                     className={cn(
+                      "rounded-xl",
                       fieldState.error && "border-red-500 bg-red-50/60 focus-visible:ring-red-500 pr-10",
                     )}
                     data-testid="input-title"
@@ -1355,6 +1358,55 @@ export default function Sell() {
                 </FormControl>
 
                 <FormMessage className="text-red-600 font-medium" />
+
+                {/* Quick category chips — Create Listing reference */}
+                <div className="mt-3 flex gap-2 overflow-x-auto pb-1 scrollbar-none">
+                  {([
+                    { slug: /electronic|phone|comput|tech/i, label: "Electronics", icon: "🎧" },
+                    { slug: /fashion|cloth|apparel|shoe/i, label: "Fashion", icon: "👕" },
+                    { slug: /home|furniture|garden|decor/i, label: "Home", icon: "🛋️" },
+                    { slug: /auto|vehicle|car|part/i, label: "Auto Parts", icon: "🚗" },
+                    { slug: /beauty|cosmetic|hair/i, label: "Beauty", icon: "🌸" },
+                    { slug: /service|digital|freelance/i, label: "Services", icon: "🛠️" },
+                  ] as const).map((chip) => {
+                    const hit = (categories || []).find((c: any) =>
+                      chip.slug.test(`${c.name || ""} ${c.slug || ""}`),
+                    );
+                    const on = hit && Number(field.value) === Number(hit.id);
+                    return (
+                      <button
+                        key={chip.label}
+                        type="button"
+                        onClick={() => {
+                          if (hit) {
+                            field.onChange(hit.id);
+                            setSelectedCategoryId(hit.id);
+                            form.setValue("subcategoryId", null);
+                          } else {
+                            openSheet();
+                          }
+                        }}
+                        className={cn(
+                          "shrink-0 w-[72px] rounded-xl border-2 px-1.5 py-2 flex flex-col items-center gap-1 text-center",
+                          on
+                            ? "border-[#FF7A00] bg-orange-50 text-[#FF7A00]"
+                            : "border-slate-200 bg-white text-slate-600",
+                        )}
+                      >
+                        <span className="text-lg leading-none">{chip.icon}</span>
+                        <span className="text-[10px] font-bold leading-tight">{chip.label}</span>
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={openSheet}
+                    className="shrink-0 w-[72px] rounded-xl border-2 border-slate-200 bg-white px-1.5 py-2 flex flex-col items-center gap-1 text-slate-600"
+                  >
+                    <span className="text-lg leading-none">⋯</span>
+                    <span className="text-[10px] font-bold">More</span>
+                  </button>
+                </div>
 
                 {/* Sheet */}
                 <Sheet open={catSheetOpen} onOpenChange={(open) => {
@@ -1517,18 +1569,92 @@ export default function Sell() {
                 </Button>
               </div>
               <FormControl>
-                <Textarea
-                  placeholder={t("sell.descriptionPlaceholder")}
-                  rows={4}
-                  {...field}
-                  aria-invalid={!!fieldState.error}
-                  className={cn(fieldState.error && "border-red-500 bg-red-50/60 focus-visible:ring-red-500")}
-                  data-testid="input-description"
-                />
+                <div className="relative">
+                  <Textarea
+                    placeholder={t("sell.descriptionPlaceholder", {
+                      defaultValue: "Describe your product (brand, model, features, etc.)",
+                    })}
+                    rows={4}
+                    maxLength={1000}
+                    {...field}
+                    onChange={(e) => field.onChange(e.target.value.slice(0, 1000))}
+                    aria-invalid={!!fieldState.error}
+                    className={cn(
+                      "rounded-xl pb-8",
+                      fieldState.error && "border-red-500 bg-red-50/60 focus-visible:ring-red-500",
+                    )}
+                    data-testid="input-description"
+                  />
+                  <span className="absolute right-3 bottom-2 text-[11px] font-semibold text-slate-400">
+                    {(field.value || "").length} / 1000
+                  </span>
+                </div>
               </FormControl>
               <FormMessage className="text-red-600 font-medium" />
             </FormItem>
           )} />
+
+          {/* Optional barcode assist — Create Listing reference */}
+          <div className="mt-3 flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3">
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-extrabold text-slate-900">
+                {t("sell.scanBarcode", { defaultValue: "Scan Barcode" })}
+              </p>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                {t("sell.scanBarcodeHint", { defaultValue: "Auto fill brand, model and details" })}
+              </p>
+            </div>
+            <Button
+              type="button"
+              className="rounded-xl bg-[#FF7A00] hover:bg-[#ea6a0c] text-white font-bold gap-1.5"
+              onClick={() => {
+                const code = window.prompt(
+                  t("sell.enterBarcode", { defaultValue: "Enter barcode / UPC (optional)" }) || "",
+                );
+                if (!code?.trim()) return;
+                void (async () => {
+                  try {
+                    const res = await apiFetch("/smart-scan/barcode", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ code: code.trim() }),
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) throw new Error(data.error || "Lookup failed");
+                    const match = (data.matches || data.results || [])[0] || data.catalogProduct;
+                    if (!match) {
+                      toast({
+                        title: t("sell.barcodeNoMatch", { defaultValue: "No product match" }),
+                        description: t("sell.barcodeEnterManual", {
+                          defaultValue: "Enter product details manually.",
+                        }),
+                      });
+                      return;
+                    }
+                    const nextTitle = match.title || match.name;
+                    if (nextTitle && window.confirm(`Use detected title?\n\n${nextTitle}`)) {
+                      form.setValue("title", String(nextTitle).slice(0, 160));
+                      const bits = [match.brand, match.subtitle || match.oemNumber]
+                        .filter(Boolean)
+                        .join(" · ");
+                      if (bits && !(form.getValues("description") || "").trim()) {
+                        form.setValue("description", bits.slice(0, 1000));
+                      }
+                    }
+                  } catch (e: any) {
+                    toast({
+                      title: t("sell.barcodeFailed", { defaultValue: "Barcode lookup failed" }),
+                      description: e?.message,
+                      variant: "destructive",
+                    });
+                  }
+                })();
+              }}
+            >
+              <Tag className="h-3.5 w-3.5" />
+              {t("sell.scan", { defaultValue: "Scan" })}
+            </Button>
+          </div>
 
           </SellAccordionSection>
 
@@ -1894,44 +2020,74 @@ export default function Sell() {
           )} />
 
 
-          <FormField control={form.control} name="stockQuantity" render={({ field }) => (
-            <FormItem data-form-field="country">
-              <FormLabel>{t("sell.stockQuantity", "Kantite an stock")}</FormLabel>
+          <FormField control={form.control} name="condition" render={({ field }) => (
+            <FormItem>
+              <FormLabel className="inline-flex items-center gap-1.5">
+                {t("sell.condition")}
+                <ReqDot filled={!!field.value} />
+              </FormLabel>
               <FormControl>
-                <Input
-                  type="number"
-                  min="1"
-                  step="1"
-                  placeholder={t("sell.stockQuantityPlaceholder", "Kite vid si ou gen yon sèl atik")}
-                  value={field.value ?? ""}
-                  onChange={e => field.onChange(e.target.value === "" ? null : Number(e.target.value))}
-                  data-testid="input-stock-quantity"
-                />
+                <div className="flex flex-wrap gap-2" data-testid="select-condition">
+                  {([
+                    ["new", t("listing.conditions.new")],
+                    ["like_new", t("listing.conditions.like_new")],
+                    ["good", t("listing.conditions.good")],
+                    ["fair", t("listing.conditions.fair")],
+                    ["poor", t("listing.conditions.for_parts")],
+                  ] as const).map(([value, label]) => {
+                    const on = field.value === value;
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        onClick={() => field.onChange(value)}
+                        className={cn(
+                          "inline-flex items-center gap-1 rounded-full border px-3 py-2 text-[12px] font-bold transition-colors",
+                          on
+                            ? "bg-[#FF7A00] border-[#FF7A00] text-white"
+                            : "bg-white border-slate-200 text-slate-600 hover:border-[#FF7A00]/50",
+                        )}
+                      >
+                        {on ? <span aria-hidden>✓</span> : null}
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
               </FormControl>
-              <p className="text-xs text-muted-foreground">{t("sell.stockQuantityHint", "Ekri kantite si ou gen plizyè. Sistèm nan pral diminye otomatikman chak fwa ou vann youn.")}</p>
               <FormMessage />
             </FormItem>
           )} />
 
-          <FormField control={form.control} name="condition" render={({ field }) => (
-            <FormItem>
-              <FormLabel>{t("sell.condition")}<ReqDot filled={!!field.value} /></FormLabel>
+          <FormField control={form.control} name="stockQuantity" render={({ field }) => (
+            <FormItem data-form-field="country">
+              <FormLabel>{t("sell.stockQuantity", { defaultValue: "Stock Quantity" })}</FormLabel>
               <FormControl>
-                <select
-                  value={field.value}
-                  onChange={(e) => field.onChange(e.target.value)}
-                  data-testid="select-condition"
-                  className="h-9 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
-                  style={{ fontSize: "16px" }}
-                >
-                  <option value="" disabled>{t("sell.selectCondition")}</option>
-                  <option value="new">{t("listing.conditions.new")}</option>
-                  <option value="like_new">{t("listing.conditions.like_new")}</option>
-                  <option value="good">{t("listing.conditions.good")}</option>
-                  <option value="fair">{t("listing.conditions.fair")}</option>
-                  <option value="poor">{t("listing.conditions.for_parts")}</option>
-                </select>
+                <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-2 py-1.5 max-w-[220px]">
+                  <button
+                    type="button"
+                    className="h-9 w-9 rounded-lg bg-slate-100 text-slate-600 font-bold"
+                    onClick={() => field.onChange(Math.max(1, Number(field.value || 1) - 1))}
+                    aria-label="Decrease stock"
+                  >
+                    −
+                  </button>
+                  <span className="min-w-[2.5rem] text-center text-[16px] font-extrabold" data-testid="input-stock-quantity">
+                    {field.value ?? 1}
+                  </span>
+                  <button
+                    type="button"
+                    className="h-9 w-9 rounded-lg bg-[#FF7A00] text-white font-bold"
+                    onClick={() => field.onChange(Math.min(9999, Number(field.value || 1) + 1))}
+                    aria-label="Increase stock"
+                  >
+                    +
+                  </button>
+                </div>
               </FormControl>
+              <p className="text-xs text-muted-foreground">
+                {t("sell.stockQuantityHint", { defaultValue: "Inventory decreases automatically when items sell." })}
+              </p>
               <FormMessage />
             </FormItem>
           )} />

@@ -616,3 +616,92 @@ export async function patchBeautyAppointmentStatus(
   const data = await parseJson<{ appointment: BeautyAppointment }>(res, "Could not update appointment");
   return data.appointment;
 }
+
+/* ─── Owner soft-delete / lifecycle ─────────────────────────────────────── */
+
+export async function deleteBeautyService(
+  businessId: number,
+  serviceId: number,
+  opts: AuthOpts,
+): Promise<BeautyService> {
+  return updateBeautyService(businessId, serviceId, { status: "deleted" }, opts);
+}
+
+export async function publishBeautyService(
+  businessId: number,
+  serviceId: number,
+  opts: AuthOpts,
+): Promise<BeautyService> {
+  return updateBeautyService(businessId, serviceId, { status: "active" }, opts);
+}
+
+export async function unpublishBeautyService(
+  businessId: number,
+  serviceId: number,
+  opts: AuthOpts,
+): Promise<BeautyService> {
+  return updateBeautyService(businessId, serviceId, { status: "inactive" }, opts);
+}
+
+export async function deleteBeautyProfessional(
+  businessId: number,
+  proId: number,
+  opts: AuthOpts,
+): Promise<BeautyProfessional> {
+  return updateBeautyProfessional(businessId, proId, { isActive: false, status: "deleted" }, opts);
+}
+
+/* ─── Admin ─────────────────────────────────────────────────────────────── */
+
+export async function fetchBeautyAdminOverview(opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/beauty/admin/overview`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Failed to load beauty admin overview");
+}
+
+export async function fetchBeautyAdminBusinesses(opts: AuthOpts, status?: string) {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  const res = await fetch(`${getApiBase()}/beauty/admin/businesses${qs}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ businesses?: BeautyBusiness[] }>(res, "Failed to load businesses");
+  return data.businesses ?? [];
+}
+
+export async function decideBeautyBusiness(
+  id: number,
+  body: { decision: string; notes?: string },
+  opts: AuthOpts,
+): Promise<BeautyBusiness> {
+  const res = await fetch(`${getApiBase()}/beauty/admin/businesses/${id}/decide`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ business: BeautyBusiness }>(res, "Decision failed");
+  return data.business;
+}
+
+export async function fetchBeautyAdminReports(opts: AuthOpts, status?: string) {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  const res = await fetch(`${getApiBase()}/beauty/admin/reports${qs}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ reports?: unknown[] }>(res, "Failed to load reports");
+  return data.reports ?? [];
+}
+
+export async function fetchBeautyAdminAudit(opts: AuthOpts, businessId?: number) {
+  const qs = businessId != null ? `?businessId=${businessId}` : "";
+  const res = await fetch(`${getApiBase()}/beauty/admin/audit${qs}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ logs?: unknown[] }>(res, "Failed to load audit");
+  return data.logs ?? [];
+}

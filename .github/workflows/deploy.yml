@@ -265,3 +265,5 @@ jobs:
 # Owner requested redeploy: Flexa Wholesale premium UI (#360) (2026-12-04).
 # fe-deploy: flexa-wholesale-premium-ui-redeploy #360 20261204T1734Z
 # force_build_20261204T1734Z_wholesale_premium_ui_redeploy
+
+# Owner requested deploy 2026-12-04T18:40:09Z (P0 native listing country + App Platform redeploy)

@@ -250,6 +250,23 @@ export async function patchWholesaleProduct(
   return data.product;
 }
 
+
+export async function publishWholesaleProduct(id: number, opts: AuthOpts): Promise<WholesaleProduct> {
+  return patchWholesaleProduct(id, { status: "active" }, opts);
+}
+
+export async function unpublishWholesaleProduct(id: number, opts: AuthOpts): Promise<WholesaleProduct> {
+  return patchWholesaleProduct(id, { status: "draft" }, opts);
+}
+
+export async function archiveWholesaleProduct(id: number, opts: AuthOpts): Promise<WholesaleProduct> {
+  return patchWholesaleProduct(id, { status: "archived" }, opts);
+}
+
+export async function restoreWholesaleProduct(id: number, opts: AuthOpts): Promise<WholesaleProduct> {
+  return patchWholesaleProduct(id, { status: "draft" }, opts);
+}
+
 export async function fetchWarehouses(
   params: {
     mine?: boolean;

@@ -2,6 +2,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Pressable,
   RefreshControl,
@@ -13,10 +14,12 @@ import {
 } from "react-native";
 import { BeautyShell } from "@/components/beauty/BeautyShell";
 import { NativePhotoField } from "@/components/media/NativePhotoField";
+import { OwnerManageBar } from "@/components/owner/OwnerManageBar";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   createBeautyProfessional,
+  deleteBeautyProfessional,
   fetchMyBeautyBusiness,
   updateBeautyProfessional,
   type BeautyProfessional,
@@ -183,12 +186,47 @@ export default function BeautyCenterStaffScreen() {
                     </Text>
                   </View>
                 </View>
-                <Pressable style={styles.outlineBtn} onPress={() => void toggleActive(pro)}>
-                  <Text style={styles.outlineBtnText}>
-                    {pro.isActive === false ? t("beauty_activate") : t("beauty_deactivate")}
-                  </Text>
-                </Pressable>
               </View>
+              <OwnerManageBar
+                accent={T.accent}
+                actions={[
+                  {
+                    key: pro.isActive === false ? "activate" : "deactivate",
+                    onPress: () => void toggleActive(pro),
+                  },
+                  {
+                    key: "photos",
+                    onPress: () => {
+                      // Re-open form with existing photo for replace via update
+                      setFullName(pro.fullName);
+                      setRole(pro.role || "staff");
+                      setPhotoUrls(pro.photoUrl ? [pro.photoUrl] : []);
+                    },
+                  },
+                  {
+                    key: "delete",
+                    onPress: () =>
+                      Alert.alert(t("beauty_deleteModel") || "Delete model?", pro.fullName, [
+                        { text: "Cancel", style: "cancel" },
+                        {
+                          text: "Delete",
+                          style: "destructive",
+                          onPress: () => {
+                            void (async () => {
+                              if (!token) return;
+                              try {
+                                await deleteBeautyProfessional(businessId, pro.id, { token });
+                                setStaff((prev) => prev.filter((p) => p.id !== pro.id));
+                              } catch (e: any) {
+                                setError(e?.message || t("beauty_saveFailed"));
+                              }
+                            })();
+                          },
+                        },
+                      ]),
+                  },
+                ]}
+              />
             </View>
           ))
         )}

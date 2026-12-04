@@ -37,6 +37,11 @@ const KIND_BY_SLUG: Record<string, ModuleKind> = {
   reports: "reports",
   flagged: "flagged",
   "live-support": "live-support",
+  wholesale: "wholesale",
+  beauty: "beauty",
+  services: "services",
+  autoparts: "autoparts",
+  restaurants: "restaurants",
 };
 
 export default function AdminModuleRoute() {

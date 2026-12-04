@@ -1,12 +1,15 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { OwnerManageBar } from "@/components/owner/OwnerManageBar";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import {
   fetchWholesaleProducts,
   formatMoney,
+  publishWholesaleProduct,
+  restoreWholesaleProduct,
   type WholesaleProduct,
 } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
@@ -17,6 +20,7 @@ export default function WholesaleArchivedScreen() {
   const [rows, setRows] = useState<WholesaleProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -37,6 +41,20 @@ export default function WholesaleArchivedScreen() {
     }, [load]),
   );
 
+  async function restore(p: WholesaleProduct, publish = false) {
+    if (!token) return;
+    setBusyId(p.id);
+    try {
+      if (publish) await publishWholesaleProduct(p.id, { token });
+      else await restoreWholesaleProduct(p.id, { token });
+      await load();
+    } catch (e: any) {
+      setError(e?.message || "Restore failed");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   return (
     <WholesaleGate>
       <WholesaleShell title="Archived products" subtitle="Hidden from the wholesale catalog">
@@ -49,16 +67,27 @@ export default function WholesaleArchivedScreen() {
         ) : (
           <View style={styles.list}>
             {rows.map((p) => (
-              <Pressable
-                key={p.id}
-                style={styles.row}
-                onPress={() => router.push(`/wholesale/products/${p.id}`)}
-              >
-                <Text style={styles.title}>{p.title}</Text>
-                <Text style={styles.meta}>
-                  {formatMoney(p.unitPrice, p.currency)} · {p.country || "—"}
-                </Text>
-              </Pressable>
+              <View key={p.id} style={styles.row}>
+                <Pressable onPress={() => router.push(`/wholesale/seller/products/${p.id}/edit` as any)}>
+                  <Text style={styles.title}>{p.title}</Text>
+                  <Text style={styles.meta}>
+                    {formatMoney(p.unitPrice, p.currency)} · {p.country || "—"}
+                  </Text>
+                </Pressable>
+                <OwnerManageBar
+                  busy={busyId === p.id}
+                  accent={T.accent}
+                  actions={[
+                    { key: "edit", onPress: () => router.push(`/wholesale/seller/products/${p.id}/edit` as any) },
+                    { key: "restore", onPress: () => void restore(p, false) },
+                    { key: "publish", onPress: () => void restore(p, true) },
+                    {
+                      key: "preview",
+                      onPress: () => router.push(`/wholesale/products/${p.id}` as any),
+                    },
+                  ]}
+                />
+              </View>
             ))}
           </View>
         )}

@@ -591,3 +591,33 @@ export async function removeServicesFavorite(businessId: number, opts: AuthOpts)
   });
   return parseJson<{ ok?: boolean }>(res, "Could not remove favorite");
 }
+
+
+export async function fetchServicesCenterRevenue(businessId: number, opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/services/center/${businessId}/revenue`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson<{
+    currency: string;
+    from: string;
+    to: string;
+    totalMinor: number;
+    total: number;
+    series: Array<{ day: string; totalMinor: number; total: number; count: number }>;
+  }>(res, "Failed to load revenue");
+}
+
+export async function fetchServicesBusinessReviews(businessId: number, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/services/businesses/${businessId}/reviews?limit=40`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ reviews?: Array<Record<string, unknown>> }>(res, "Failed to load reviews");
+  return (data.reviews ?? []).map((r) => ({
+    id: Number(r.id),
+    overallRating: Number(r.overallRating ?? r.rating) || 0,
+    comment: typeof r.comment === "string" ? r.comment : "",
+    ownerReply: (r.ownerReply as string | null | undefined) ?? null,
+  }));
+}

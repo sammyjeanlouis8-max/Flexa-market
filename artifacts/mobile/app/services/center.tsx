@@ -31,6 +31,9 @@ const LINKS = [
   { path: "/services/center-staff", titleKey: "services_staff", bodyKey: "services_staffManage" },
   { path: "/services/center-portfolio", titleKey: "services_portfolio", bodyKey: "services_portfolioManage" },
   { path: "/services/center-calendar", titleKey: "services_calendar", bodyKey: "services_calendarSubtitle" },
+  { path: "/services/center-revenue", titleKey: "services_revenue", bodyKey: "services_revenueManage" },
+  { path: "/services/center-reviews", titleKey: "services_reviews", bodyKey: "services_reviewsManage" },
+  { path: "/services/center-settings", titleKey: "services_settings", bodyKey: "services_settingsManage" },
 ] as const;
 
 export default function ServicesCenterScreen() {

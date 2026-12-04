@@ -69,6 +69,10 @@ router.post("/favorites/:listingId", requireAuth, async (req, res): Promise<void
       res.status(404).json({ error: "Listing not found" });
       return;
     }
+    if (listing.sellerId === req.userId) {
+      res.status(400).json({ error: "Cannot favorite your own listing" });
+      return;
+    }
     if (listing.country && listing.country !== userCountry) {
       res.status(403).json({ error: "Access denied: country restriction" });
       return;
@@ -97,6 +101,14 @@ router.post("/favorites/:listingId", requireAuth, async (req, res): Promise<void
   const [existing] = await db.select().from(favoritesTable)
     .where(and(eq(favoritesTable.userId, req.userId!), eq(favoritesTable.listingId, listingId)));
   if (!existing) {
+    const [listingOwner] = await db
+      .select({ sellerId: listingsTable.sellerId })
+      .from(listingsTable)
+      .where(eq(listingsTable.id, listingId));
+    if (listingOwner?.sellerId === req.userId) {
+      res.status(400).json({ error: "Cannot favorite your own listing" });
+      return;
+    }
     await db.insert(favoritesTable).values({ userId: req.userId!, listingId });
     await db.update(listingsTable)
       .set({ favoriteCount: sql`${listingsTable.favoriteCount} + 1` })

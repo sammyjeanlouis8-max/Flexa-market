@@ -1,0 +1,1373 @@
+{
+  "count": 228,
+  "screens": [
+    {
+      "route": "/(tabs)/cart",
+      "file": "artifacts/mobile/app/(tabs)/cart.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/(tabs)/inbox",
+      "file": "artifacts/mobile/app/(tabs)/inbox.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/(tabs)",
+      "file": "artifacts/mobile/app/(tabs)/index.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/(tabs)/profile",
+      "file": "artifacts/mobile/app/(tabs)/profile.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/(tabs)/search",
+      "file": "artifacts/mobile/app/(tabs)/search.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/addresses",
+      "file": "artifacts/mobile/app/addresses.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/admin/:module",
+      "file": "artifacts/mobile/app/admin/[module].tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/admin/analytics",
+      "file": "artifacts/mobile/app/admin/analytics.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/admin",
+      "file": "artifacts/mobile/app/admin/index.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/admin/more",
+      "file": "artifacts/mobile/app/admin/more.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/admin/orders",
+      "file": "artifacts/mobile/app/admin/orders.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/admin/payments",
+      "file": "artifacts/mobile/app/admin/payments.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/agents",
+      "file": "artifacts/mobile/app/agents.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/analytics",
+      "file": "artifacts/mobile/app/analytics.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/auth/forgot-password",
+      "file": "artifacts/mobile/app/auth/forgot-password.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/auth/login-phone",
+      "file": "artifacts/mobile/app/auth/login-phone.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/auth/login",
+      "file": "artifacts/mobile/app/auth/login.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/auth/register",
+      "file": "artifacts/mobile/app/auth/register.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/autoparts/:id",
+      "file": "artifacts/mobile/app/autoparts/[id].tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/autoparts/add-product",
+      "file": "artifacts/mobile/app/autoparts/add-product.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/autoparts/categories",
+      "file": "artifacts/mobile/app/autoparts/categories.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/autoparts/center",
+      "file": "artifacts/mobile/app/autoparts/center.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/autoparts/garage",
+      "file": "artifacts/mobile/app/autoparts/garage.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/autoparts",
+      "file": "artifacts/mobile/app/autoparts/index.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/autoparts/inventory",
+      "file": "artifacts/mobile/app/autoparts/inventory.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/autoparts/offers",
+      "file": "artifacts/mobile/app/autoparts/offers.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/autoparts/product/:id",
+      "file": "artifacts/mobile/app/autoparts/product/[id].tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/autoparts/register",
+      "file": "artifacts/mobile/app/autoparts/register.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/autoparts/request",
+      "file": "artifacts/mobile/app/autoparts/request.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/autoparts/status",
+      "file": "artifacts/mobile/app/autoparts/status.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/autoparts/stores",
+      "file": "artifacts/mobile/app/autoparts/stores.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/beauty/:id",
+      "file": "artifacts/mobile/app/beauty/[id].tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/beauty/barbershop",
+      "file": "artifacts/mobile/app/beauty/barbershop.tsx",
+      "kind": "Hybrid (redirect)",
+      "recent_focus": true
+    },
+    {
+      "route": "/beauty/book",
+      "file": "artifacts/mobile/app/beauty/book.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/beauty/c/:slug",
+      "file": "artifacts/mobile/app/beauty/c/[slug].tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/beauty/categories",
+      "file": "artifacts/mobile/app/beauty/categories.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/beauty/center-calendar",
+      "file": "artifacts/mobile/app/beauty/center-calendar.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/beauty/center-portfolio",
+      "file": "artifacts/mobile/app/beauty/center-portfolio.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/beauty/center-services",
+      "file": "artifacts/mobile/app/beauty/center-services.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/beauty/center-settings",
+      "file": "artifacts/mobile/app/beauty/center-settings.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/beauty/center-staff",
+      "file": "artifacts/mobile/app/beauty/center-staff.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/beauty/center",
+      "file": "artifacts/mobile/app/beauty/center.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/beauty/discover",
+      "file": "artifacts/mobile/app/beauty/discover.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/beauty",
+      "file": "artifacts/mobile/app/beauty/index.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/beauty/my-appointments",
+      "file": "artifacts/mobile/app/beauty/my-appointments.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/beauty/onboarding",
+      "file": "artifacts/mobile/app/beauty/onboarding.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/beauty/studio",
+      "file": "artifacts/mobile/app/beauty/studio.tsx",
+      "kind": "Hybrid (redirect)",
+      "recent_focus": true
+    },
+    {
+      "route": "/bnpl",
+      "file": "artifacts/mobile/app/bnpl.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/boost-analytics",
+      "file": "artifacts/mobile/app/boost-analytics.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/boost-video",
+      "file": "artifacts/mobile/app/boost-video.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/boost",
+      "file": "artifacts/mobile/app/boost.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/booster",
+      "file": "artifacts/mobile/app/booster.tsx",
+      "kind": "Hybrid (redirect)",
+      "recent_focus": true
+    },
+    {
+      "route": "/calculator",
+      "file": "artifacts/mobile/app/calculator.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/cart",
+      "file": "artifacts/mobile/app/cart.tsx",
+      "kind": "Hybrid (redirect)",
+      "recent_focus": false
+    },
+    {
+      "route": "/chat/:id",
+      "file": "artifacts/mobile/app/chat/[id].tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/chatbot",
+      "file": "artifacts/mobile/app/chatbot.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/checkout-success",
+      "file": "artifacts/mobile/app/checkout-success.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/checkout",
+      "file": "artifacts/mobile/app/checkout.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/commission-promo",
+      "file": "artifacts/mobile/app/commission-promo.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/credit-score",
+      "file": "artifacts/mobile/app/credit-score.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/delete-account",
+      "file": "artifacts/mobile/app/delete-account.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/delivery/apply",
+      "file": "artifacts/mobile/app/delivery/apply.tsx",
+      "kind": "Hybrid (redirect)",
+      "recent_focus": false
+    },
+    {
+      "route": "/delivery/deliveries",
+      "file": "artifacts/mobile/app/delivery/deliveries.tsx",
+      "kind": "Hybrid (redirect)",
+      "recent_focus": false
+    },
+    {
+      "route": "/delivery/job/:id",
+      "file": "artifacts/mobile/app/delivery/job/[id].tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/delivery-tracking",
+      "file": "artifacts/mobile/app/delivery-tracking.tsx",
+      "kind": "WebView",
+      "recent_focus": false
+    },
+    {
+      "route": "/driver/dashboard",
+      "file": "artifacts/mobile/app/driver/dashboard.tsx",
+      "kind": "Hybrid (redirect)",
+      "recent_focus": false
+    },
+    {
+      "route": "/driver-apply",
+      "file": "artifacts/mobile/app/driver-apply.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/driver-dashboard",
+      "file": "artifacts/mobile/app/driver-dashboard.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/edit-profile",
+      "file": "artifacts/mobile/app/edit-profile.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/esim",
+      "file": "artifacts/mobile/app/esim.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/favorites",
+      "file": "artifacts/mobile/app/favorites.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/flex-card-repay",
+      "file": "artifacts/mobile/app/flex-card-repay.tsx",
+      "kind": "Native (wallet blocked)",
+      "recent_focus": false
+    },
+    {
+      "route": "/help-center",
+      "file": "artifacts/mobile/app/help-center.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/jobs",
+      "file": "artifacts/mobile/app/jobs.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/kyc",
+      "file": "artifacts/mobile/app/kyc.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/language-picker",
+      "file": "artifacts/mobile/app/language-picker.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/leaderboard",
+      "file": "artifacts/mobile/app/leaderboard.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/legal/:slug",
+      "file": "artifacts/mobile/app/legal/[slug].tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/listing/:id",
+      "file": "artifacts/mobile/app/listing/[id].tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/listings/:id",
+      "file": "artifacts/mobile/app/listings/[id].tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/loans",
+      "file": "artifacts/mobile/app/loans.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/manager",
+      "file": "artifacts/mobile/app/manager.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/music",
+      "file": "artifacts/mobile/app/music.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/my-boosts",
+      "file": "artifacts/mobile/app/my-boosts.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/my-drafts",
+      "file": "artifacts/mobile/app/my-drafts.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/my-listings",
+      "file": "artifacts/mobile/app/my-listings.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/my-videos",
+      "file": "artifacts/mobile/app/my-videos.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/notifications",
+      "file": "artifacts/mobile/app/notifications.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/offers",
+      "file": "artifacts/mobile/app/offers.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/orders/:id",
+      "file": "artifacts/mobile/app/orders/[id].tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/orders",
+      "file": "artifacts/mobile/app/orders.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/profile/:id",
+      "file": "artifacts/mobile/app/profile/[id].tsx",
+      "kind": "Hybrid (redirect)",
+      "recent_focus": false
+    },
+    {
+      "route": "/restaurant/:id",
+      "file": "artifacts/mobile/app/restaurant/[id].tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/restaurant/add",
+      "file": "artifacts/mobile/app/restaurant/add.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/restaurant/admin/countries",
+      "file": "artifacts/mobile/app/restaurant/admin/countries.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/restaurant/cart",
+      "file": "artifacts/mobile/app/restaurant/cart.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/restaurant/category/:type",
+      "file": "artifacts/mobile/app/restaurant/category/[type].tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/restaurant/checkout",
+      "file": "artifacts/mobile/app/restaurant/checkout.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/restaurant/discover",
+      "file": "artifacts/mobile/app/restaurant/discover.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/restaurant/favorites",
+      "file": "artifacts/mobile/app/restaurant/favorites.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/restaurant/food-trucks",
+      "file": "artifacts/mobile/app/restaurant/food-trucks.tsx",
+      "kind": "Hybrid (redirect)",
+      "recent_focus": true
+    },
+    {
+      "route": "/restaurant/home-kitchens",
+      "file": "artifacts/mobile/app/restaurant/home-kitchens.tsx",
+      "kind": "Hybrid (redirect)",
+      "recent_focus": true
+    },
+    {
+      "route": "/restaurant",
+      "file": "artifacts/mobile/app/restaurant/index.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/restaurant/my-orders",
+      "file": "artifacts/mobile/app/restaurant/my-orders.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/restaurant/my-reservations",
+      "file": "artifacts/mobile/app/restaurant/my-reservations.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/restaurant/owner/dishes",
+      "file": "artifacts/mobile/app/restaurant/owner/dishes.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/restaurant/owner/food-safety",
+      "file": "artifacts/mobile/app/restaurant/owner/food-safety.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/restaurant/owner/identity",
+      "file": "artifacts/mobile/app/restaurant/owner/identity.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/restaurant/owner/menu",
+      "file": "artifacts/mobile/app/restaurant/owner/menu.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/restaurant/owner/orders",
+      "file": "artifacts/mobile/app/restaurant/owner/orders.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/restaurant/owner/reservations",
+      "file": "artifacts/mobile/app/restaurant/owner/reservations.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/restaurant/owner/settings",
+      "file": "artifacts/mobile/app/restaurant/owner/settings.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/restaurant/owner",
+      "file": "artifacts/mobile/app/restaurant/owner.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/restaurant/restaurants",
+      "file": "artifacts/mobile/app/restaurant/restaurants.tsx",
+      "kind": "Hybrid (redirect)",
+      "recent_focus": true
+    },
+    {
+      "route": "/sales",
+      "file": "artifacts/mobile/app/sales.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/saved",
+      "file": "artifacts/mobile/app/saved.tsx",
+      "kind": "Hybrid (redirect)",
+      "recent_focus": false
+    },
+    {
+      "route": "/sell-edit/:id",
+      "file": "artifacts/mobile/app/sell-edit/[id].tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/sell",
+      "file": "artifacts/mobile/app/sell.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/services/:id",
+      "file": "artifacts/mobile/app/services/[id].tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/services/barbershop",
+      "file": "artifacts/mobile/app/services/barbershop.tsx",
+      "kind": "Hybrid (redirect)",
+      "recent_focus": true
+    },
+    {
+      "route": "/services/book",
+      "file": "artifacts/mobile/app/services/book.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/services/c/:slug",
+      "file": "artifacts/mobile/app/services/c/[slug].tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/services/categories",
+      "file": "artifacts/mobile/app/services/categories.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/services/center-calendar",
+      "file": "artifacts/mobile/app/services/center-calendar.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/services/center-portfolio",
+      "file": "artifacts/mobile/app/services/center-portfolio.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/services/center-revenue",
+      "file": "artifacts/mobile/app/services/center-revenue.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/services/center-reviews",
+      "file": "artifacts/mobile/app/services/center-reviews.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/services/center-services",
+      "file": "artifacts/mobile/app/services/center-services.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/services/center-settings",
+      "file": "artifacts/mobile/app/services/center-settings.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/services/center-staff",
+      "file": "artifacts/mobile/app/services/center-staff.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/services/center",
+      "file": "artifacts/mobile/app/services/center.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/services/digital/:id",
+      "file": "artifacts/mobile/app/services/digital/[id].tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/services/digital",
+      "file": "artifacts/mobile/app/services/digital/index.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/services/digital/sell",
+      "file": "artifacts/mobile/app/services/digital/sell.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/services/discover",
+      "file": "artifacts/mobile/app/services/discover.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/services/favorites",
+      "file": "artifacts/mobile/app/services/favorites.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/services/incident",
+      "file": "artifacts/mobile/app/services/incident.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/services",
+      "file": "artifacts/mobile/app/services/index.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/services/map",
+      "file": "artifacts/mobile/app/services/map.tsx",
+      "kind": "Hybrid (redirect)",
+      "recent_focus": true
+    },
+    {
+      "route": "/services/my-bookings",
+      "file": "artifacts/mobile/app/services/my-bookings.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/services/onboarding",
+      "file": "artifacts/mobile/app/services/onboarding.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/services/pins",
+      "file": "artifacts/mobile/app/services/pins.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/services/quote",
+      "file": "artifacts/mobile/app/services/quote.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/services/safety",
+      "file": "artifacts/mobile/app/services/safety.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/services/studio",
+      "file": "artifacts/mobile/app/services/studio.tsx",
+      "kind": "Hybrid (redirect)",
+      "recent_focus": true
+    },
+    {
+      "route": "/services/verification",
+      "file": "artifacts/mobile/app/services/verification.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/settings/help",
+      "file": "artifacts/mobile/app/settings/help.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/settings/identity",
+      "file": "artifacts/mobile/app/settings/identity.tsx",
+      "kind": "Hybrid (redirect)",
+      "recent_focus": false
+    },
+    {
+      "route": "/settings/notifications",
+      "file": "artifacts/mobile/app/settings/notifications.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/settings/payments",
+      "file": "artifacts/mobile/app/settings/payments.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/settings/privacy",
+      "file": "artifacts/mobile/app/settings/privacy.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/settings/security",
+      "file": "artifacts/mobile/app/settings/security.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/settings/videos",
+      "file": "artifacts/mobile/app/settings/videos.tsx",
+      "kind": "Hybrid (redirect)",
+      "recent_focus": true
+    },
+    {
+      "route": "/settings",
+      "file": "artifacts/mobile/app/settings.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/shop/:id",
+      "file": "artifacts/mobile/app/shop/[id].tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/smart-scan",
+      "file": "artifacts/mobile/app/smart-scan.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/stripe-checkout",
+      "file": "artifacts/mobile/app/stripe-checkout.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/subscription",
+      "file": "artifacts/mobile/app/subscription.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/support/:id",
+      "file": "artifacts/mobile/app/support/[id].tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/support",
+      "file": "artifacts/mobile/app/support.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/track/:trackingNumber",
+      "file": "artifacts/mobile/app/track/[trackingNumber].tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/track",
+      "file": "artifacts/mobile/app/track.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/tv",
+      "file": "artifacts/mobile/app/tv.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/videos/watch",
+      "file": "artifacts/mobile/app/videos/watch.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/videos",
+      "file": "artifacts/mobile/app/videos.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wallet-card",
+      "file": "artifacts/mobile/app/wallet-card.tsx",
+      "kind": "Native (wallet blocked)",
+      "recent_focus": false
+    },
+    {
+      "route": "/wallet-cashout",
+      "file": "artifacts/mobile/app/wallet-cashout.tsx",
+      "kind": "Native (wallet blocked)",
+      "recent_focus": false
+    },
+    {
+      "route": "/wallet-history",
+      "file": "artifacts/mobile/app/wallet-history.tsx",
+      "kind": "Native (wallet blocked)",
+      "recent_focus": false
+    },
+    {
+      "route": "/wallet-transfer",
+      "file": "artifacts/mobile/app/wallet-transfer.tsx",
+      "kind": "Native (wallet blocked)",
+      "recent_focus": false
+    },
+    {
+      "route": "/wallet",
+      "file": "artifacts/mobile/app/wallet.tsx",
+      "kind": "Native (wallet blocked)",
+      "recent_focus": false
+    },
+    {
+      "route": "/website",
+      "file": "artifacts/mobile/app/website.tsx",
+      "kind": "Native",
+      "recent_focus": false
+    },
+    {
+      "route": "/wholesale/admin/categories",
+      "file": "artifacts/mobile/app/wholesale/admin/categories.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/admin/chats",
+      "file": "artifacts/mobile/app/wholesale/admin/chats.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/admin/countries",
+      "file": "artifacts/mobile/app/wholesale/admin/countries.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/admin/flags",
+      "file": "artifacts/mobile/app/wholesale/admin/flags.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/admin",
+      "file": "artifacts/mobile/app/wholesale/admin/index.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/admin/products",
+      "file": "artifacts/mobile/app/wholesale/admin/products.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/admin/reports",
+      "file": "artifacts/mobile/app/wholesale/admin/reports.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/admin/sellers",
+      "file": "artifacts/mobile/app/wholesale/admin/sellers.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/admin/warehouses",
+      "file": "artifacts/mobile/app/wholesale/admin/warehouses.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/blocked",
+      "file": "artifacts/mobile/app/wholesale/blocked.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/categories/:slug",
+      "file": "artifacts/mobile/app/wholesale/categories/[slug].tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/categories",
+      "file": "artifacts/mobile/app/wholesale/categories/index.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/city/:city",
+      "file": "artifacts/mobile/app/wholesale/city/[city].tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/compare",
+      "file": "artifacts/mobile/app/wholesale/compare.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/country/:code",
+      "file": "artifacts/mobile/app/wholesale/country/[code].tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/deals",
+      "file": "artifacts/mobile/app/wholesale/deals.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/disputes",
+      "file": "artifacts/mobile/app/wholesale/disputes.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/favorites",
+      "file": "artifacts/mobile/app/wholesale/favorites.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/featured",
+      "file": "artifacts/mobile/app/wholesale/featured.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/help",
+      "file": "artifacts/mobile/app/wholesale/help.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale",
+      "file": "artifacts/mobile/app/wholesale/index.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/inquiries/:id",
+      "file": "artifacts/mobile/app/wholesale/inquiries/[id].tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/inquiries",
+      "file": "artifacts/mobile/app/wholesale/inquiries/index.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/map",
+      "file": "artifacts/mobile/app/wholesale/map.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/notifications",
+      "file": "artifacts/mobile/app/wholesale/notifications.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/pickup",
+      "file": "artifacts/mobile/app/wholesale/pickup.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/products/:id",
+      "file": "artifacts/mobile/app/wholesale/products/[id].tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/quotes/:id",
+      "file": "artifacts/mobile/app/wholesale/quotes/[id].tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/recent",
+      "file": "artifacts/mobile/app/wholesale/recent.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/search",
+      "file": "artifacts/mobile/app/wholesale/search.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/seller/analytics",
+      "file": "artifacts/mobile/app/wholesale/seller/analytics.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/seller/archived",
+      "file": "artifacts/mobile/app/wholesale/seller/archived.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/seller/availability",
+      "file": "artifacts/mobile/app/wholesale/seller/availability.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/seller/boost",
+      "file": "artifacts/mobile/app/wholesale/seller/boost.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/seller/customers",
+      "file": "artifacts/mobile/app/wholesale/seller/customers.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/seller/dashboard",
+      "file": "artifacts/mobile/app/wholesale/seller/dashboard.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/seller/documents",
+      "file": "artifacts/mobile/app/wholesale/seller/documents.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/seller/drafts",
+      "file": "artifacts/mobile/app/wholesale/seller/drafts.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/seller/earnings",
+      "file": "artifacts/mobile/app/wholesale/seller/earnings.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/seller/hours",
+      "file": "artifacts/mobile/app/wholesale/seller/hours.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/seller",
+      "file": "artifacts/mobile/app/wholesale/seller/index.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/seller/inquiries",
+      "file": "artifacts/mobile/app/wholesale/seller/inquiries.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/seller/inventory",
+      "file": "artifacts/mobile/app/wholesale/seller/inventory.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/seller/media",
+      "file": "artifacts/mobile/app/wholesale/seller/media.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/seller/new",
+      "file": "artifacts/mobile/app/wholesale/seller/new.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/seller/onboarding",
+      "file": "artifacts/mobile/app/wholesale/seller/onboarding.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/seller/plans",
+      "file": "artifacts/mobile/app/wholesale/seller/plans.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/seller/products/:id/edit",
+      "file": "artifacts/mobile/app/wholesale/seller/products/[id]/edit.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/seller/profile",
+      "file": "artifacts/mobile/app/wholesale/seller/profile.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/seller/reviews",
+      "file": "artifacts/mobile/app/wholesale/seller/reviews.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/seller/settings",
+      "file": "artifacts/mobile/app/wholesale/seller/settings.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/seller/team",
+      "file": "artifacts/mobile/app/wholesale/seller/team.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/seller/tiers",
+      "file": "artifacts/mobile/app/wholesale/seller/tiers.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/seller/warehouse",
+      "file": "artifacts/mobile/app/wholesale/seller/warehouse.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/stores/:id",
+      "file": "artifacts/mobile/app/wholesale/stores/[id].tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/verification",
+      "file": "artifacts/mobile/app/wholesale/verification.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    },
+    {
+      "route": "/wholesale/warehouses",
+      "file": "artifacts/mobile/app/wholesale/warehouses.tsx",
+      "kind": "Native",
+      "recent_focus": true
+    }
+  ]
+}

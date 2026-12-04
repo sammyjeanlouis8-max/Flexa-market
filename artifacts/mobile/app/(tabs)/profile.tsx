@@ -10,7 +10,7 @@ const LINKS: { label: string; href: string; icon: keyof typeof Feather.glyphMap 
   { label: "Edit profile", href: "/edit-profile", icon: "edit-2" },
   { label: "My orders", href: "/orders", icon: "package" },
   { label: "Favorites", href: "/favorites", icon: "heart" },
-  { label: "Wallet", href: "/wallet", icon: "credit-card" },
+  { label: "Flexa Wholesale", href: "/wholesale", icon: "package" },
   { label: "Addresses", href: "/addresses", icon: "map-pin" },
   { label: "Notifications", href: "/notifications", icon: "bell" },
   { label: "Settings", href: "/settings", icon: "settings" },

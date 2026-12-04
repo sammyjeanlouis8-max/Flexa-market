@@ -1,0 +1,119 @@
+import type { Request, Response } from "express";
+import multer from "multer";
+import { uploadToStorage } from "./storage";
+import { getSignedStreamUrl, getPublicUrl, isConfigured as wasabiConfigured } from "./wasabi";
+import { hasRole } from "../middlewares/auth";
+
+const PREFIX = "seller-idv";
+
+export const sellerDocUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 12 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    const ok = ["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(file.mimetype);
+    if (ok) cb(null, true);
+    else cb(new Error("Unsupported file type"));
+  },
+});
+
+export async function uploadSellerPrivateDoc(userId: number, buffer: Buffer, mimetype: string, kind: string) {
+  const prefix = `${PREFIX}/${userId}/${kind}`;
+  const result = await uploadToStorage(buffer, mimetype, prefix);
+  const key =
+    (result.key && result.key.startsWith(`${PREFIX}/${userId}/`) && result.key) ||
+    (typeof result.url === "string" && result.url.includes(`${PREFIX}/${userId}/`)
+      ? `${PREFIX}/${userId}/` + result.url.split(`${PREFIX}/${userId}/`).pop()!.split("?")[0]
+      : null);
+  if (key) {
+    return {
+      key,
+      url: `/api/seller-verification/documents/file?key=${encodeURIComponent(key)}`,
+      backend: result.backend,
+    };
+  }
+  return { key: null as string | null, url: result.url, backend: result.backend };
+}
+
+export async function userCanAccessSellerDocKey(req: Request, key: string): Promise<boolean> {
+  if (!key.startsWith(`${PREFIX}/`)) return false;
+  const ownerId = Number(key.split("/")[1]);
+  if (!Number.isFinite(ownerId) || ownerId <= 0) return false;
+  const userId = req.userId;
+  if (!userId) return false;
+  if (userId === ownerId) return true;
+  return hasRole(req.user, "moderator") || !!(req.user as any)?.isAdmin || !!(req.user as any)?.isSuperAdmin;
+}
+
+export async function serveSellerPrivateDocument(req: Request, res: Response): Promise<void> {
+  const key = String(req.query.key || "").trim();
+  if (!key || key.includes("..") || !key.startsWith(`${PREFIX}/`)) {
+    res.status(400).json({ error: "Invalid document key" });
+    return;
+  }
+  if (!(await userCanAccessSellerDocKey(req, key))) {
+    res.status(403).json({ error: "Forbidden" });
+    return;
+  }
+  try {
+    if (wasabiConfigured()) {
+      const signed = await getSignedStreamUrl(key, 60 * 15);
+      res.redirect(302, signed);
+      return;
+    }
+    res.redirect(302, getPublicUrl(key));
+  } catch (err: any) {
+    req.log?.error?.({ err }, "seller verification document serve failed");
+    res.status(500).json({ error: "Could not open document" });
+  }
+}
+
+export function publicSellerProfile(row: any) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    userId: row.userId,
+    entityType: row.entityType,
+    legalFullName: row.legalFullName,
+    dateOfBirth: row.dateOfBirth,
+    phone: row.phone,
+    email: row.email,
+    countryOfResidence: row.countryOfResidence,
+    countryCode: row.countryCode,
+    tradeName: row.tradeName,
+    businessAddress: row.businessAddress,
+    latitude: row.latitude,
+    longitude: row.longitude,
+    idDocumentType: row.idDocumentType,
+    hasIdDocument: !!row.idDocumentKey,
+    hasSelfie: !!row.selfieKey,
+    reusedMarketKyc: !!row.reusedMarketKyc,
+    termsAcceptedAt: row.termsAcceptedAt?.toISOString?.() ?? row.termsAcceptedAt ?? null,
+    commercialActivityConfirmedAt:
+      row.commercialActivityConfirmedAt?.toISOString?.() ?? row.commercialActivityConfirmedAt ?? null,
+    identityStatus: row.identityStatus,
+    identityRejectionReason: row.identityRejectionReason,
+    businessStatus: row.businessStatus,
+    businessSkippedAt: row.businessSkippedAt?.toISOString?.() ?? row.businessSkippedAt ?? null,
+    badges: {
+      identityVerified: row.identityStatus === "verified",
+      businessVerified: row.businessStatus === "verified",
+    },
+    createdAt: row.createdAt?.toISOString?.() ?? row.createdAt,
+    updatedAt: row.updatedAt?.toISOString?.() ?? row.updatedAt,
+  };
+}
+
+export function yearsOld(dob: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dob || "").trim());
+  if (!m) return null;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  if (!y || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  const birth = new Date(Date.UTC(y, mo - 1, d));
+  const now = new Date();
+  let age = now.getUTCFullYear() - birth.getUTCFullYear();
+  const md = now.getUTCMonth() - birth.getUTCMonth();
+  if (md < 0 || (md === 0 && now.getUTCDate() < birth.getUTCDate())) age -= 1;
+  return age;
+}

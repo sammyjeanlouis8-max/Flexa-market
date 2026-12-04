@@ -20,6 +20,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import { listAddresses, type UserAddress } from "@/lib/addressesApi";
 import { calculateDeliveryPrice, isDominicanListingCountry } from "@/lib/checkoutApi";
 import { fetchListing, type Listing } from "@/lib/api";
@@ -34,6 +35,7 @@ export default function StripeCheckoutScreen() {
   }>();
   const listingId = Number(listingIdParam);
   const { token, user, isLoading: authLoading } = useAuth();
+  const { country: marketplaceCountry } = useMarketplace();
 
   const [listing, setListing] = useState<Listing | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -70,7 +72,10 @@ export default function StripeCheckoutScreen() {
     let cancelled = false;
     (async () => {
       try {
-        const row = await fetchListing(listingId);
+        const row = await fetchListing(listingId, {
+          // Prefer shopper marketplace country (guest/local) over account country
+          country: marketplaceCountry || user?.country || "Haiti",
+        });
         if (!cancelled) {
           setListing(row);
           setLoadError(null);
@@ -84,7 +89,7 @@ export default function StripeCheckoutScreen() {
     return () => {
       cancelled = true;
     };
-  }, [listingId]);
+  }, [listingId, marketplaceCountry, user?.country]);
 
   useEffect(() => {
     if (!token) return;

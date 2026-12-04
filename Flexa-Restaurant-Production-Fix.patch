@@ -1,7 +1,7 @@
 From ec9e5de941b3d8bde4cf3784e700de40616e34c0 Mon Sep 17 00:00:00 2001
 From: Cursor Agent <cursoragent@cursor.com>
 Date: Fri, 4 Dec 2026 14:38:08 +0000
-Subject: [PATCH 1/6] fix(restaurant): schema schedule stripe and API
+Subject: [PATCH 1/8] fix(restaurant): schema schedule stripe and API
  production fixes
 
 Co-authored-by: sammyjeanlouis8-max <sammyjeanlouis8-max@users.noreply.github.com>
@@ -763,7 +763,7 @@ index c335de54..b267a479 100644
 From f714117f36911a35fc67833f6ef3361ba0b9997e Mon Sep 17 00:00:00 2001
 From: Cursor Agent <cursoragent@cursor.com>
 Date: Fri, 4 Dec 2026 14:39:49 +0000
-Subject: [PATCH 2/6] fix(restaurant): native menu availability, Stripe pay,
+Subject: [PATCH 2/8] fix(restaurant): native menu availability, Stripe pay,
  registration
 
 Co-authored-by: sammyjeanlouis8-max <sammyjeanlouis8-max@users.noreply.github.com>
@@ -1568,7 +1568,7 @@ index 00000000..66770619
 From 40ca282fd1b589dad8e5b592f58cf42541a4fda8 Mon Sep 17 00:00:00 2001
 From: Cursor Agent <cursoragent@cursor.com>
 Date: Fri, 4 Dec 2026 14:39:57 +0000
-Subject: [PATCH 3/6] fix(restaurant): web daily menu, checkout cart,
+Subject: [PATCH 3/8] fix(restaurant): web daily menu, checkout cart,
  registration, dishes
 
 Co-authored-by: sammyjeanlouis8-max <sammyjeanlouis8-max@users.noreply.github.com>
@@ -2403,7 +2403,7 @@ index 9de9eb03..f572bf04 100644
 From d78c31bed151b902a6d3925ae8e6170e4384d730 Mon Sep 17 00:00:00 2001
 From: Cursor Agent <cursoragent@cursor.com>
 Date: Fri, 4 Dec 2026 14:40:29 +0000
-Subject: [PATCH 4/6] docs(restaurant): production final fix report
+Subject: [PATCH 4/8] docs(restaurant): production final fix report
 
 Record base SHA, defect table, test results, and rollback notes for
 the Flexa Restaurant production fix branch.
@@ -2485,7 +2485,7 @@ index 00000000..dc99d5a6
 From 80923069c00a18899fe62ebc9759d4ae2878e26a Mon Sep 17 00:00:00 2001
 From: Cursor Agent <cursoragent@cursor.com>
 Date: Fri, 4 Dec 2026 14:40:35 +0000
-Subject: [PATCH 5/6] docs(restaurant): add
+Subject: [PATCH 5/8] docs(restaurant): add
  Flexa-Restaurant-Production-Fix.patch
 
 Co-authored-by: sammyjeanlouis8-max <sammyjeanlouis8-max@users.noreply.github.com>
@@ -4990,7 +4990,7 @@ index 00000000..3f579a20
 From f259c4b140a2bbde72faa2b6aaf7d54918caabd7 Mon Sep 17 00:00:00 2001
 From: Cursor Agent <cursoragent@cursor.com>
 Date: Fri, 4 Dec 2026 14:40:35 +0000
-Subject: [PATCH 6/6] docs(restaurant): record FINAL_SHA at tip
+Subject: [PATCH 6/8] docs(restaurant): record FINAL_SHA at tip
 
 Co-authored-by: sammyjeanlouis8-max <sammyjeanlouis8-max@users.noreply.github.com>
 ---
@@ -5007,6 +5007,2623 @@ index dc99d5a6..717ea39a 100644
  **Base SHA:** `bea70d9df0542888cbdbe4095f1911bf8db355bb` (`main`)  
 -**Final SHA:** *(set at tip after patch commit)*  
 +**Final SHA:** `80923069c00a18899fe62ebc9759d4ae2878e26a`
+ **Date:** 2026-04-04 (America/New_York)  
+ 
+ **Infrastructure preserved:** DigitalOcean App Platform, DigitalOcean PostgreSQL, Wasabi, Stripe, auth/messaging/notifications, Gemini. **No Neon.** No duplicate systems introduced.
+-- 
+2.43.0
+
+
+From f61ae2bc4f8b57cfcf446646d179c43a0b54e87d Mon Sep 17 00:00:00 2001
+From: Cursor Agent <cursoragent@cursor.com>
+Date: Fri, 4 Dec 2026 14:40:35 +0000
+Subject: [PATCH 7/8] docs(restaurant): refresh production patch through tip
+
+Co-authored-by: sammyjeanlouis8-max <sammyjeanlouis8-max@users.noreply.github.com>
+---
+ Flexa-Restaurant-Production-Fix.patch | 2540 ++++++++++++++++++++++++-
+ 1 file changed, 2536 insertions(+), 4 deletions(-)
+
+diff --git a/Flexa-Restaurant-Production-Fix.patch b/Flexa-Restaurant-Production-Fix.patch
+index 3f579a20..13ab196f 100644
+--- a/Flexa-Restaurant-Production-Fix.patch
++++ b/Flexa-Restaurant-Production-Fix.patch
+@@ -1,7 +1,7 @@
+ From ec9e5de941b3d8bde4cf3784e700de40616e34c0 Mon Sep 17 00:00:00 2001
+ From: Cursor Agent <cursoragent@cursor.com>
+ Date: Fri, 4 Dec 2026 14:38:08 +0000
+-Subject: [PATCH 1/4] fix(restaurant): schema schedule stripe and API
++Subject: [PATCH 1/6] fix(restaurant): schema schedule stripe and API
+  production fixes
+ 
+ Co-authored-by: sammyjeanlouis8-max <sammyjeanlouis8-max@users.noreply.github.com>
+@@ -763,7 +763,7 @@ index c335de54..b267a479 100644
+ From f714117f36911a35fc67833f6ef3361ba0b9997e Mon Sep 17 00:00:00 2001
+ From: Cursor Agent <cursoragent@cursor.com>
+ Date: Fri, 4 Dec 2026 14:39:49 +0000
+-Subject: [PATCH 2/4] fix(restaurant): native menu availability, Stripe pay,
++Subject: [PATCH 2/6] fix(restaurant): native menu availability, Stripe pay,
+  registration
+ 
+ Co-authored-by: sammyjeanlouis8-max <sammyjeanlouis8-max@users.noreply.github.com>
+@@ -1568,7 +1568,7 @@ index 00000000..66770619
+ From 40ca282fd1b589dad8e5b592f58cf42541a4fda8 Mon Sep 17 00:00:00 2001
+ From: Cursor Agent <cursoragent@cursor.com>
+ Date: Fri, 4 Dec 2026 14:39:57 +0000
+-Subject: [PATCH 3/4] fix(restaurant): web daily menu, checkout cart,
++Subject: [PATCH 3/6] fix(restaurant): web daily menu, checkout cart,
+  registration, dishes
+ 
+ Co-authored-by: sammyjeanlouis8-max <sammyjeanlouis8-max@users.noreply.github.com>
+@@ -2403,7 +2403,7 @@ index 9de9eb03..f572bf04 100644
+ From d78c31bed151b902a6d3925ae8e6170e4384d730 Mon Sep 17 00:00:00 2001
+ From: Cursor Agent <cursoragent@cursor.com>
+ Date: Fri, 4 Dec 2026 14:40:29 +0000
+-Subject: [PATCH 4/4] docs(restaurant): production final fix report
++Subject: [PATCH 4/6] docs(restaurant): production final fix report
+ 
+ Record base SHA, defect table, test results, and rollback notes for
+ the Flexa Restaurant production fix branch.
+@@ -2481,3 +2481,2535 @@ index 00000000..dc99d5a6
+ -- 
+ 2.43.0
+ 
++
++From 80923069c00a18899fe62ebc9759d4ae2878e26a Mon Sep 17 00:00:00 2001
++From: Cursor Agent <cursoragent@cursor.com>
++Date: Fri, 4 Dec 2026 14:40:35 +0000
++Subject: [PATCH 5/6] docs(restaurant): add
++ Flexa-Restaurant-Production-Fix.patch
++
++Co-authored-by: sammyjeanlouis8-max <sammyjeanlouis8-max@users.noreply.github.com>
++---
++ Flexa-Restaurant-Production-Fix.patch | 2483 +++++++++++++++++++++++++
++ 1 file changed, 2483 insertions(+)
++ create mode 100644 Flexa-Restaurant-Production-Fix.patch
++
++diff --git a/Flexa-Restaurant-Production-Fix.patch b/Flexa-Restaurant-Production-Fix.patch
++new file mode 100644
++index 00000000..3f579a20
++--- /dev/null
+++++ b/Flexa-Restaurant-Production-Fix.patch
++@@ -0,0 +1,2483 @@
+++From ec9e5de941b3d8bde4cf3784e700de40616e34c0 Mon Sep 17 00:00:00 2001
+++From: Cursor Agent <cursoragent@cursor.com>
+++Date: Fri, 4 Dec 2026 14:38:08 +0000
+++Subject: [PATCH 1/4] fix(restaurant): schema schedule stripe and API
+++ production fixes
+++
+++Co-authored-by: sammyjeanlouis8-max <sammyjeanlouis8-max@users.noreply.github.com>
+++---
+++ artifacts/api-server/src/lib/migrations.ts    |   8 +
+++ .../api-server/src/lib/restaurantSchedule.ts  |  12 +-
+++ .../api-server/src/lib/restaurantStripe.ts    |  76 +++++++-
+++ .../api-server/src/routes/restaurants.ts      | 182 ++++++++++++++++--
+++ .../api-server/src/routes/stripeCheckout.ts   |  52 +++++
+++ .../tests/restaurantDishAvailability.test.ts  |  71 +++++++
+++ .../tests/restaurantStripeLifecycle.test.ts   |  51 +++++
+++ lib/db/src/schema/restaurants.ts              |   7 +-
+++ 8 files changed, 442 insertions(+), 17 deletions(-)
+++ create mode 100644 artifacts/api-server/src/tests/restaurantDishAvailability.test.ts
+++ create mode 100644 artifacts/api-server/src/tests/restaurantStripeLifecycle.test.ts
+++
+++diff --git a/artifacts/api-server/src/lib/migrations.ts b/artifacts/api-server/src/lib/migrations.ts
+++index cfb563ee..058a0341 100644
+++--- a/artifacts/api-server/src/lib/migrations.ts
++++++ b/artifacts/api-server/src/lib/migrations.ts
+++@@ -4186,6 +4186,14 @@ UPDATE restaurant_orders
+++ `,
+++   });
+++ 
++++  migrations.push({
++++    name: "restaurant_production_fix.v1",
++++    sql: `
++++ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS gallery_photos TEXT[] NOT NULL DEFAULT '{}';
++++ALTER TABLE restaurant_daily_menu_items ADD COLUMN IF NOT EXISTS paused BOOLEAN NOT NULL DEFAULT FALSE;
++++`,
++++  });
++++
+++   // ── Séduire Beauty module ───────────────────────────────────────────────
+++   migrations.push({
+++     name: "beauty_categories.create",
+++diff --git a/artifacts/api-server/src/lib/restaurantSchedule.ts b/artifacts/api-server/src/lib/restaurantSchedule.ts
+++index 40d00f75..2d89b4f2 100644
+++--- a/artifacts/api-server/src/lib/restaurantSchedule.ts
++++++ b/artifacts/api-server/src/lib/restaurantSchedule.ts
+++@@ -15,6 +15,8 @@ export type DishAvailability = {
+++   availableFrom: string;
+++   availableUntil: string;
+++   soldOut: boolean;
++++  /** Temporary owner pause — not orderable now; may still accept future reservations. */
++++  paused?: boolean;
+++   availablePortions: number | null;
+++   soldCount: number;
+++   recurringWeekdays: number[];
+++@@ -24,6 +26,7 @@ export type DishAvailabilityLabel =
+++   | "available_now"
+++   | "available_later_today"
+++   | "sold_out"
++++  | "paused"
+++   | "finished_today"
+++   | "reserve_tomorrow";
+++ 
+++@@ -158,6 +161,9 @@ export function dishAvailabilityLabel(
+++   const portionsLeft =
+++     dish.availablePortions == null ? Infinity : Math.max(0, dish.availablePortions - dish.soldCount);
+++   if (dish.soldOut || portionsLeft <= 0) return "sold_out";
++++  if (dish.paused) {
++++    return opts?.acceptsReservations ? "reserve_tomorrow" : "paused";
++++  }
+++ 
+++   const { weekday, minutes, ymd } = partsInTz(now, timeZone);
+++   if (dish.recurringWeekdays?.length && !dish.recurringWeekdays.includes(weekday)) {
+++@@ -169,8 +175,10 @@ export function dishAvailabilityLabel(
+++     return "finished_today";
+++   }
+++ 
+++-  const from = parseHm(dish.availableFrom) ?? 0;
+++-  const until = parseHm(dish.availableUntil) ?? 24 * 60;
++++  const from = parseHm(dish.availableFrom);
++++  const until = parseHm(dish.availableUntil);
++++  // Invalid windows are never orderable — do not silently treat as all-day.
++++  if (from == null || until == null) return "finished_today";
+++   if (minutes < from) return "available_later_today";
+++   if (minutes >= until) {
+++     return opts?.acceptsReservations ? "reserve_tomorrow" : "finished_today";
+++diff --git a/artifacts/api-server/src/lib/restaurantStripe.ts b/artifacts/api-server/src/lib/restaurantStripe.ts
+++index f22f5461..fc9e1396 100644
+++--- a/artifacts/api-server/src/lib/restaurantStripe.ts
++++++ b/artifacts/api-server/src/lib/restaurantStripe.ts
+++@@ -7,6 +7,8 @@ function randomPin(): string {
+++   return String(Math.floor(100000 + Math.random() * 900000));
+++ }
+++ 
++++const TERMINAL_PAID = new Set(["paid", "refunded", "partially_refunded"]);
++++
+++ /** Create a Stripe PaymentIntent for a restaurant order (platform charge; 0% commission at launch). */
+++ export async function createRestaurantPaymentIntent(input: {
+++   orderId: number;
+++@@ -46,6 +48,7 @@ export async function createRestaurantPaymentIntent(input: {
+++     );
+++     await db.update(restaurantOrdersTable).set({
+++       stripePaymentIntentId: pi.id,
++++      paymentStatus: pi.status === "processing" ? "processing" : "requires_payment",
+++       updatedAt: new Date(),
+++     }).where(eq(restaurantOrdersTable.id, input.orderId));
+++     return {
+++@@ -59,13 +62,14 @@ export async function createRestaurantPaymentIntent(input: {
+++   }
+++ }
+++ 
+++-/** Mark restaurant order paid when Stripe PaymentIntent succeeds (webhook). */
++++/** Mark restaurant order paid when Stripe PaymentIntent succeeds (webhook). Idempotent. */
+++ export async function markRestaurantOrderPaidFromStripe(piId: string, amountReceived: number, currency: string): Promise<void> {
+++   const [order] = await db.select().from(restaurantOrdersTable)
+++     .where(eq(restaurantOrdersTable.stripePaymentIntentId, piId))
+++     .limit(1);
+++   if (!order) return;
+++   if (order.paymentStatus === "paid") return;
++++  if (TERMINAL_PAID.has(order.paymentStatus) && order.paymentStatus !== "paid") return;
+++   if (order.totalMinor > 0 && amountReceived !== order.totalMinor) {
+++     logger.error({
+++       orderId: order.id,
+++@@ -107,13 +111,81 @@ export async function markRestaurantOrderPaymentFailed(piId: string): Promise<vo
+++   const [order] = await db.select().from(restaurantOrdersTable)
+++     .where(eq(restaurantOrdersTable.stripePaymentIntentId, piId))
+++     .limit(1);
+++-  if (!order || order.paymentStatus === "paid") return;
++++  if (!order || TERMINAL_PAID.has(order.paymentStatus)) return;
+++   await db.update(restaurantOrdersTable).set({
+++     paymentStatus: "failed",
+++     updatedAt: new Date(),
+++   }).where(eq(restaurantOrdersTable.id, order.id));
+++ }
+++ 
++++export async function markRestaurantOrderPaymentCanceled(piId: string): Promise<void> {
++++  const [order] = await db.select().from(restaurantOrdersTable)
++++    .where(eq(restaurantOrdersTable.stripePaymentIntentId, piId))
++++    .limit(1);
++++  if (!order || TERMINAL_PAID.has(order.paymentStatus)) return;
++++  await db.update(restaurantOrdersTable).set({
++++    paymentStatus: "canceled",
++++    status: "canceled",
++++    updatedAt: new Date(),
++++  }).where(eq(restaurantOrdersTable.id, order.id));
++++}
++++
++++export async function markRestaurantOrderPaymentExpired(piId: string): Promise<void> {
++++  const [order] = await db.select().from(restaurantOrdersTable)
++++    .where(eq(restaurantOrdersTable.stripePaymentIntentId, piId))
++++    .limit(1);
++++  if (!order || TERMINAL_PAID.has(order.paymentStatus)) return;
++++  await db.update(restaurantOrdersTable).set({
++++    paymentStatus: "expired",
++++    status: "canceled",
++++    updatedAt: new Date(),
++++  }).where(eq(restaurantOrdersTable.id, order.id));
++++}
++++
++++export async function markRestaurantOrderPaymentProcessing(piId: string): Promise<void> {
++++  const [order] = await db.select().from(restaurantOrdersTable)
++++    .where(eq(restaurantOrdersTable.stripePaymentIntentId, piId))
++++    .limit(1);
++++  if (!order || TERMINAL_PAID.has(order.paymentStatus) || order.paymentStatus === "processing") return;
++++  await db.update(restaurantOrdersTable).set({
++++    paymentStatus: "processing",
++++    updatedAt: new Date(),
++++  }).where(eq(restaurantOrdersTable.id, order.id));
++++}
++++
++++/** Apply Stripe refund / partial refund to a restaurant order (idempotent). */
++++export async function markRestaurantOrderRefundedFromStripe(
++++  piId: string,
++++  opts?: { amountRefunded?: number; fullyRefunded?: boolean },
++++): Promise<void> {
++++  const [order] = await db.select().from(restaurantOrdersTable)
++++    .where(eq(restaurantOrdersTable.stripePaymentIntentId, piId))
++++    .limit(1);
++++  if (!order) return;
++++  if (order.paymentStatus === "refunded") return;
++++
++++  const fully =
++++    opts?.fullyRefunded
++++    ?? (opts?.amountRefunded != null && order.totalMinor > 0 && opts.amountRefunded >= order.totalMinor);
++++
++++  await db.update(restaurantOrdersTable).set({
++++    paymentStatus: fully ? "refunded" : "partially_refunded",
++++    status: fully ? "refunded" : order.status,
++++    updatedAt: new Date(),
++++  }).where(eq(restaurantOrdersTable.id, order.id));
++++
++++  if (fully) {
++++    await db.insert(restaurantNotificationsTable).values({
++++      userId: order.customerId,
++++      restaurantId: order.restaurantId,
++++      type: "refunded",
++++      title: `Order #${order.id} refunded`,
++++      body: "Your payment was refunded.",
++++      href: "/restaurant/my-orders",
++++    });
++++  }
++++}
++++
+++ /** Full refund of a paid restaurant order via Stripe. */
+++ export async function refundRestaurantOrder(orderId: number, actorId: number, reason?: string): Promise<{ ok: boolean; error?: string }> {
+++   const [order] = await db.select().from(restaurantOrdersTable)
+++diff --git a/artifacts/api-server/src/routes/restaurants.ts b/artifacts/api-server/src/routes/restaurants.ts
+++index 6d079f0c..9c427326 100644
+++--- a/artifacts/api-server/src/routes/restaurants.ts
++++++ b/artifacts/api-server/src/routes/restaurants.ts
+++@@ -57,6 +57,7 @@ import {
+++   getRestaurantAvailabilityStatus,
+++   isRestaurantOpenNow,
+++   localYmd,
++++  parseHm,
+++ } from "../lib/restaurantSchedule";
+++ import {
+++   restaurantDocUpload,
+++@@ -237,6 +238,7 @@ function shapePublicRestaurant(
+++     description: row.description,
+++     logoUrl: row.logoUrl,
+++     coverUrl: row.coverUrl,
++++    galleryPhotos: row.galleryPhotos ?? [],
+++     cuisineTags: row.cuisineTags ?? [],
+++     phone: row.phone,
+++     whatsapp: row.whatsapp,
+++@@ -358,6 +360,7 @@ function shapeMenuItem(
+++     availablePortions: item.availablePortions,
+++     soldCount: item.soldCount,
+++     soldOut: item.soldOut,
++++    paused: !!item.paused,
+++     availableFrom: item.availableFrom,
+++     availableUntil: item.availableUntil,
+++     recurringWeekdays: item.recurringWeekdays ?? [],
+++@@ -863,13 +866,22 @@ router.get("/restaurants/:id/daily-menu", requireRestaurantAccess, async (req, r
+++     .filter((i: typeof restaurantDailyMenuItemsTable.$inferSelect) => {
+++       if (isOwner || isStaff(req.user)) return true;
+++       const photos = i.photos ?? [];
+++-      return Array.isArray(photos) && photos.length > 0 && !i.soldOut;
++++      if (!Array.isArray(photos) || photos.length < 1 || i.soldOut) return false;
++++      const shapedItem = shapeMenuItem(i, restaurant, date);
++++      // Currently-available browse hides paused / finished windows; reservation-capable
++++      // dishes remain visible when they can still be reserved for another slot.
++++      if (shapedItem.orderableNow) return true;
++++      if (shapedItem.availability === "available_later_today") return true;
++++      if (shapedItem.availability === "reserve_tomorrow" && shapedItem.acceptsReservations) return true;
++++      return false;
+++     })
+++     .map((i: typeof restaurantDailyMenuItemsTable.$inferSelect) => shapeMenuItem(i, restaurant, date));
+++   res.json({
+++     menuDate: date,
+++     title: menu.title,
+++     items: shaped,
++++    serverTime: new Date().toISOString(),
++++    restaurantTimezone: restaurant.timezone,
+++   });
+++ });
+++ 
+++@@ -978,6 +990,13 @@ router.post("/restaurants", requireRestaurantAuthAccess, async (req, res): Promi
+++     description,
+++     logoUrl: body.logoUrl ? String(body.logoUrl) : null,
+++     coverUrl: body.coverUrl ? String(body.coverUrl) : null,
++++    galleryPhotos: Array.isArray(body.galleryPhotos)
++++      ? body.galleryPhotos
++++          .map(String)
++++          .map((u: string) => u.trim())
++++          .filter((u: string) => /^https?:\/\//i.test(u) && !/^(data:|blob:|file:)/i.test(u))
++++          .slice(0, 20)
++++      : [],
+++     cuisineTags,
+++     phone: normalizeDialablePhone(phone).slice(0, 40) || null,
+++     whatsapp: whatsappRaw ? normalizeDialablePhone(whatsappRaw).slice(0, 40) : null,
+++@@ -1041,6 +1060,13 @@ router.patch("/restaurants/:id", requireRestaurantAuthAccess, async (req, res):
+++   ] as const) {
+++     if (body[key] != null) (patch as any)[key] = String(body[key]);
+++   }
++++  if (Array.isArray(body.galleryPhotos)) {
++++    (patch as any).galleryPhotos = body.galleryPhotos
++++      .map(String)
++++      .map((u: string) => u.trim())
++++      .filter((u: string) => /^https?:\/\//i.test(u) && !/^(data:|blob:|file:)/i.test(u))
++++      .slice(0, 20);
++++  }
+++   if (Object.prototype.hasOwnProperty.call(body, "phone")) {
+++     const phone = body.phone == null ? "" : String(body.phone).trim();
+++     if (phone && !isValidBusinessPhone(phone)) {
+++@@ -1716,8 +1742,15 @@ router.post("/restaurants/:id/dish-models", requireRestaurantAuthAccess, async (
+++         .slice(0, 8)
+++     : [];
+++   const defaultAvailable = body.defaultAvailable !== false;
+++-  if (name.length < 2 || !Number.isFinite(price) || price < 0) {
+++-    res.status(400).json({ error: "Invalid dish" }); return;
++++  if (name.length < 2) {
++++    res.status(400).json({ error: "Dish name is required", code: "INVALID_NAME" }); return;
++++  }
++++  if (!Number.isFinite(price) || price < 0) {
++++    res.status(400).json({
++++      error: "Price must be a valid non-negative number",
++++      code: "INVALID_PRICE",
++++    });
++++    return;
+++   }
+++   // Publicly orderable dishes require at least one food image.
+++   if (defaultAvailable && photos.length < 1) {
+++@@ -1772,8 +1805,23 @@ router.patch("/restaurants/:id/dish-models/:dishId", requireAuth, async (req, re
+++   for (const k of ["name", "description", "category", "ingredients", "allergens", "portionInfo", "currency"] as const) {
+++     if (body[k] != null) patch[k] = String(body[k]);
+++   }
+++-  if (body.price != null) patch.price = Number(body.price);
+++-  if (body.prepMinutes != null) patch.prepMinutes = Number(body.prepMinutes);
++++  if (body.price != null) {
++++    const nextPrice = Number(body.price);
++++    if (!Number.isFinite(nextPrice) || nextPrice < 0) {
++++      res.status(400).json({ error: "Price must be a valid non-negative number", code: "INVALID_PRICE" });
++++      return;
++++    }
++++    patch.price = nextPrice;
++++    patch.priceMinor = toMinorUnits(nextPrice, String(body.currency || "USD"));
++++  }
++++  if (body.prepMinutes != null) {
++++    const prep = Number(body.prepMinutes);
++++    if (!Number.isFinite(prep) || prep < 1) {
++++      res.status(400).json({ error: "Invalid preparation time", code: "INVALID_PREP" });
++++      return;
++++    }
++++    patch.prepMinutes = Math.floor(prep);
++++  }
+++   if (Array.isArray(body.photos)) {
+++     const photos = body.photos
+++       .map(String)
+++@@ -1825,6 +1873,9 @@ router.post("/restaurants/:id/daily-menu/items", requireAuth, async (req, res):
+++   const itemsIn = Array.isArray(body.items)
+++     ? body.items
+++     : (body.name || body.dishModelId != null ? [body] : []);
++++  if (!itemsIn.length) {
++++    res.status(400).json({ error: "No menu items provided" }); return;
++++  }
+++   const createdItems = [];
+++   for (const raw of itemsIn.slice(0, 40)) {
+++     let name = String(raw.name || "").trim();
+++@@ -1842,13 +1893,18 @@ router.post("/restaurants/:id/daily-menu/items", requireAuth, async (req, res):
+++         name = name || model.name;
+++         description = description || model.description;
+++         photos = photos.length ? photos : (model.photos ?? []);
+++-        price = Number.isFinite(price) ? price : model.price;
++++        if (!Number.isFinite(price)) price = model.price;
+++         ingredients = ingredients || model.ingredients;
+++         allergens = allergens || model.allergens;
+++         category = category || model.category;
+++       }
+++     }
+++-    if (!name || !Number.isFinite(price)) continue;
++++    if (!name) {
++++      res.status(400).json({ error: "Menu item name is required", code: "INVALID_NAME" }); return;
++++    }
++++    if (!Number.isFinite(price) || price < 0) {
++++      res.status(400).json({ error: "Price must be a valid non-negative number", code: "INVALID_PRICE" }); return;
++++    }
+++     if (photos.length < 1) {
+++       res.status(400).json({
+++         error: "FOOD_PHOTO_REQUIRED",
+++@@ -1856,6 +1912,20 @@ router.post("/restaurants/:id/daily-menu/items", requireAuth, async (req, res):
+++       });
+++       return;
+++     }
++++    const availableFrom = String(raw.availableFrom || "").trim();
++++    const availableUntil = String(raw.availableUntil || "").trim();
++++    if (parseHm(availableFrom) == null || parseHm(availableUntil) == null) {
++++      res.status(400).json({
++++        error: "availableFrom and availableUntil are required as HH:mm in the restaurant timezone",
++++        code: "INVALID_AVAILABILITY_WINDOW",
++++      });
++++      return;
++++    }
++++    const portionsRaw = raw.availablePortions != null ? Number(raw.availablePortions) : null;
++++    if (portionsRaw != null && (!Number.isFinite(portionsRaw) || portionsRaw < 0)) {
++++      res.status(400).json({ error: "Invalid available quantity", code: "INVALID_QUANTITY" }); return;
++++    }
++++    const currency = String(raw.currency || "USD");
+++     const [item] = await db.insert(restaurantDailyMenuItemsTable).values({
+++       dailyMenuId: menu.id,
+++       restaurantId: id,
+++@@ -1864,14 +1934,19 @@ router.post("/restaurants/:id/daily-menu/items", requireAuth, async (req, res):
+++       description,
+++       photos,
+++       price,
+++-      currency: String(raw.currency || "USD"),
++++      priceMinor: toMinorUnits(price, currency),
++++      currency,
+++       category,
+++       ingredients,
+++       allergens,
+++-      availablePortions: raw.availablePortions != null ? Number(raw.availablePortions) : null,
+++-      availableFrom: String(raw.availableFrom || "00:00"),
+++-      availableUntil: String(raw.availableUntil || "23:59"),
+++-      recurringWeekdays: Array.isArray(raw.recurringWeekdays) ? raw.recurringWeekdays.map(Number) : [],
++++      availablePortions: portionsRaw != null ? Math.floor(portionsRaw) : null,
++++      soldOut: raw.soldOut === true,
++++      paused: raw.paused === true,
++++      availableFrom,
++++      availableUntil,
++++      recurringWeekdays: Array.isArray(raw.recurringWeekdays)
++++        ? raw.recurringWeekdays.map(Number).filter((n: number) => n >= 0 && n <= 6)
++++        : [],
+++       acceptsReservations: raw.acceptsReservations !== false,
+++     }).returning();
+++     createdItems.push(shapeMenuItem(item, restaurant, menuDate));
+++@@ -1883,6 +1958,87 @@ router.post("/restaurants/:id/daily-menu/items", requireAuth, async (req, res):
+++   });
+++ });
+++ 
++++router.patch("/restaurants/:id/daily-menu/items/:itemId", requireAuth, async (req, res): Promise<void> => {
++++  const id = Number(req.params.id);
++++  const itemId = Number(req.params.itemId);
++++  const restaurant = await loadOwnerRestaurant(req.userId!, id);
++++  if (!restaurant) { res.status(404).json({ error: "Not found" }); return; }
++++  const [existing] = await db.select().from(restaurantDailyMenuItemsTable)
++++    .where(and(
++++      eq(restaurantDailyMenuItemsTable.id, itemId),
++++      eq(restaurantDailyMenuItemsTable.restaurantId, id),
++++    ))
++++    .limit(1);
++++  if (!existing) { res.status(404).json({ error: "Menu item not found" }); return; }
++++
++++  const body = req.body ?? {};
++++  if (body.delete === true) {
++++    await db.delete(restaurantDailyMenuItemsTable)
++++      .where(eq(restaurantDailyMenuItemsTable.id, itemId));
++++    res.json({ ok: true, deleted: true });
++++    return;
++++  }
++++
++++  const patch: Record<string, unknown> = { updatedAt: new Date() };
++++  if (body.availableFrom != null || body.availableUntil != null) {
++++    const from = String(body.availableFrom ?? existing.availableFrom).trim();
++++    const until = String(body.availableUntil ?? existing.availableUntil).trim();
++++    if (parseHm(from) == null || parseHm(until) == null) {
++++      res.status(400).json({ error: "Invalid availability window", code: "INVALID_AVAILABILITY_WINDOW" });
++++      return;
++++    }
++++    patch.availableFrom = from;
++++    patch.availableUntil = until;
++++  }
++++  if (body.price != null) {
++++    const price = Number(body.price);
++++    if (!Number.isFinite(price) || price < 0) {
++++      res.status(400).json({ error: "Price must be a valid non-negative number", code: "INVALID_PRICE" });
++++      return;
++++    }
++++    patch.price = price;
++++    patch.priceMinor = toMinorUnits(price, existing.currency || "USD");
++++  }
++++  if (typeof body.soldOut === "boolean") patch.soldOut = body.soldOut;
++++  if (typeof body.paused === "boolean") patch.paused = body.paused;
++++  if (typeof body.acceptsReservations === "boolean") patch.acceptsReservations = body.acceptsReservations;
++++  if (body.availablePortions != null) {
++++    const portions = Number(body.availablePortions);
++++    if (!Number.isFinite(portions) || portions < 0) {
++++      res.status(400).json({ error: "Invalid available quantity", code: "INVALID_QUANTITY" });
++++      return;
++++    }
++++    patch.availablePortions = Math.floor(portions);
++++  }
++++  if (Array.isArray(body.recurringWeekdays)) {
++++    patch.recurringWeekdays = body.recurringWeekdays.map(Number).filter((n: number) => n >= 0 && n <= 6);
++++  }
++++  if (Array.isArray(body.photos)) {
++++    const photos = body.photos
++++      .map(String)
++++      .map((u: string) => u.trim())
++++      .filter((u: string) => /^https?:\/\//i.test(u) && !/^(data:|blob:|file:)/i.test(u))
++++      .slice(0, 8);
++++    if (photos.length < 1) {
++++      res.status(400).json({ error: "FOOD_PHOTO_REQUIRED", message: "At least one food photo is required." });
++++      return;
++++    }
++++    patch.photos = photos;
++++  }
++++  for (const k of ["name", "description", "ingredients", "allergens", "category"] as const) {
++++    if (body[k] != null) patch[k] = String(body[k]);
++++  }
++++
++++  const [item] = await db.update(restaurantDailyMenuItemsTable)
++++    .set(patch as any)
++++    .where(eq(restaurantDailyMenuItemsTable.id, itemId))
++++    .returning();
++++  const [menu] = await db.select().from(restaurantDailyMenusTable)
++++    .where(eq(restaurantDailyMenusTable.id, item.dailyMenuId))
++++    .limit(1);
++++  res.json({ item: shapeMenuItem(item, restaurant, menu?.menuDate || localYmd(restaurant.timezone)) });
++++});
++++
+++ /* ─── Orders (business-managed delivery; Stripe optional; never Flexa Driver) ─ */
+++ 
+++ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, res): Promise<void> => {
+++@@ -2021,6 +2177,7 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req,
+++           throw new Error("NOT_AVAILABLE");
+++         }
+++         if (item.soldOut) throw new Error("SOLD_OUT");
++++        if (item.paused) throw new Error("PAUSED");
+++         if (!(item.photos ?? []).length) throw new Error("NO_PHOTO");
+++         if (item.availablePortions != null) {
+++           const left = item.availablePortions - item.soldCount;
+++@@ -2170,6 +2327,7 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req,
+++       INVALID_ITEM: [400, "Invalid menu item"],
+++       NOT_AVAILABLE: [409, "Dish is not available now"],
+++       SOLD_OUT: [409, "Dish is sold out"],
++++      PAUSED: [409, "Dish is temporarily paused by the restaurant"],
+++       INSUFFICIENT: [409, "Not enough portions left"],
+++       MIN_ORDER: [400, "Below minimum order for delivery"],
+++       NO_PHOTO: [409, "Dish is missing a required food photo"],
+++diff --git a/artifacts/api-server/src/routes/stripeCheckout.ts b/artifacts/api-server/src/routes/stripeCheckout.ts
+++index 1a8cba6e..493a7dc6 100644
+++--- a/artifacts/api-server/src/routes/stripeCheckout.ts
++++++ b/artifacts/api-server/src/routes/stripeCheckout.ts
+++@@ -771,6 +771,16 @@ async function handleStripeEvent(event: Stripe.Event): Promise<void> {
+++       await handlePaymentIntentFailed(pi);
+++       break;
+++     }
++++    case "payment_intent.canceled": {
++++      const pi = event.data.object as Stripe.PaymentIntent;
++++      await handlePaymentIntentCanceled(pi);
++++      break;
++++    }
++++    case "payment_intent.processing": {
++++      const pi = event.data.object as Stripe.PaymentIntent;
++++      await handlePaymentIntentProcessing(pi);
++++      break;
++++    }
+++     case "account.updated": {
+++       const account = event.data.object as Stripe.Account;
+++       await handleAccountUpdated(account);
+++@@ -790,6 +800,7 @@ async function handleStripeEvent(event: Stripe.Event): Promise<void> {
+++       const charge = event.data.object as Stripe.Charge;
+++       const refunds = charge.refunds?.data ?? [];
+++       for (const refund of refunds) await reconcileStripeRefund(refund);
++++      await reconcileRestaurantRefundFromCharge(charge);
+++       break;
+++     }
+++     case "refund.created":
+++@@ -800,6 +811,9 @@ async function handleStripeEvent(event: Stripe.Event): Promise<void> {
+++       // refund ledger and aggregate payment status. It never changes wallets,
+++       // escrow, transfers, or seller balances.
+++       await reconcileStripeRefund(refund);
++++      if (event.type !== "refund.failed") {
++++        await reconcileRestaurantRefundFromRefund(refund);
++++      }
+++       break;
+++     }
+++     case "invoice.paid": {
+++@@ -1614,6 +1628,44 @@ async function handlePaymentIntentFailed(pi: Stripe.PaymentIntent): Promise<void
+++   });
+++ }
+++ 
++++async function handlePaymentIntentCanceled(pi: Stripe.PaymentIntent): Promise<void> {
++++  if (pi.metadata?.flexaModule === "restaurant") {
++++    const { markRestaurantOrderPaymentCanceled } = await import("../lib/restaurantStripe");
++++    await markRestaurantOrderPaymentCanceled(pi.id);
++++  }
++++}
++++
++++async function handlePaymentIntentProcessing(pi: Stripe.PaymentIntent): Promise<void> {
++++  if (pi.metadata?.flexaModule === "restaurant") {
++++    const { markRestaurantOrderPaymentProcessing } = await import("../lib/restaurantStripe");
++++    await markRestaurantOrderPaymentProcessing(pi.id);
++++  }
++++}
++++
++++async function reconcileRestaurantRefundFromCharge(charge: Stripe.Charge): Promise<void> {
++++  const piId = typeof charge.payment_intent === "string"
++++    ? charge.payment_intent
++++    : charge.payment_intent?.id ?? null;
++++  if (!piId) return;
++++  const amountRefunded = Number(charge.amount_refunded || 0);
++++  const fullyRefunded = !!charge.refunded;
++++  const { markRestaurantOrderRefundedFromStripe } = await import("../lib/restaurantStripe");
++++  await markRestaurantOrderRefundedFromStripe(piId, { amountRefunded, fullyRefunded });
++++}
++++
++++async function reconcileRestaurantRefundFromRefund(refund: Stripe.Refund): Promise<void> {
++++  if (refund.status && refund.status !== "succeeded") return;
++++  const piId = typeof refund.payment_intent === "string"
++++    ? refund.payment_intent
++++    : refund.payment_intent?.id ?? null;
++++  if (!piId) return;
++++  const { markRestaurantOrderRefundedFromStripe } = await import("../lib/restaurantStripe");
++++  await markRestaurantOrderRefundedFromStripe(piId, {
++++    amountRefunded: Number(refund.amount || 0),
++++    fullyRefunded: false,
++++  });
++++}
++++
+++ async function handleAccountUpdated(account: Stripe.Account): Promise<void> {
+++   const status = deriveStripeConnectStatus(account);
+++ 
+++diff --git a/artifacts/api-server/src/tests/restaurantDishAvailability.test.ts b/artifacts/api-server/src/tests/restaurantDishAvailability.test.ts
+++new file mode 100644
+++index 00000000..e429d15c
+++--- /dev/null
++++++ b/artifacts/api-server/src/tests/restaurantDishAvailability.test.ts
+++@@ -0,0 +1,71 @@
++++import { describe, expect, it } from "vitest";
++++import {
++++  dishAvailabilityLabel,
++++  dishIsOrderableNow,
++++  parseHm,
++++} from "../lib/restaurantSchedule";
++++
++++const TZ = "America/Port-au-Prince";
++++
++++describe("restaurant dish availability windows", () => {
++++  it("rejects invalid HH:mm", () => {
++++    expect(parseHm("12:00")).toBe(12 * 60);
++++    expect(parseHm("24:00")).toBeNull();
++++    expect(parseHm("")).toBeNull();
++++    expect(parseHm("11")).toBeNull();
++++  });
++++
++++  it("marks lunch window available only inside the range (12:00–14:00)", () => {
++++    const dish = {
++++      availableFrom: "12:00",
++++      availableUntil: "14:00",
++++      soldOut: false,
++++      paused: false,
++++      availablePortions: 10,
++++      soldCount: 0,
++++      recurringWeekdays: [] as number[],
++++    };
++++    // 2026-03-02 17:30 UTC ≈ 12:30 AST
++++    const noonish = new Date("2026-03-02T17:30:00Z");
++++    expect(dishAvailabilityLabel(dish, TZ, { menuDate: "2026-03-02" }, noonish)).toBe("available_now");
++++    expect(dishIsOrderableNow(dish, TZ, "2026-03-02", noonish)).toBe(true);
++++
++++    // 15:00 AST ≈ 20:00 UTC
++++    const after = new Date("2026-03-02T20:00:00Z");
++++    expect(dishAvailabilityLabel(dish, TZ, { menuDate: "2026-03-02" }, after)).toBe("finished_today");
++++    expect(dishIsOrderableNow(dish, TZ, "2026-03-02", after)).toBe(false);
++++
++++    // Still reservable when acceptsReservations
++++    expect(
++++      dishAvailabilityLabel(dish, TZ, { menuDate: "2026-03-02", acceptsReservations: true }, after),
++++    ).toBe("reserve_tomorrow");
++++  });
++++
++++  it("treats paused dishes as not orderable now", () => {
++++    const dish = {
++++      availableFrom: "11:00",
++++      availableUntil: "20:00",
++++      soldOut: false,
++++      paused: true,
++++      availablePortions: null,
++++      soldCount: 0,
++++      recurringWeekdays: [] as number[],
++++    };
++++    const now = new Date("2026-03-02T17:30:00Z");
++++    expect(dishAvailabilityLabel(dish, TZ, { menuDate: "2026-03-02" }, now)).toBe("paused");
++++    expect(dishIsOrderableNow(dish, TZ, "2026-03-02", now)).toBe(false);
++++  });
++++
++++  it("does not silently treat invalid windows as all-day", () => {
++++    const dish = {
++++      availableFrom: "bad",
++++      availableUntil: "xx",
++++      soldOut: false,
++++      availablePortions: null,
++++      soldCount: 0,
++++      recurringWeekdays: [] as number[],
++++    };
++++    const now = new Date("2026-03-02T17:30:00Z");
++++    expect(dishIsOrderableNow(dish, TZ, "2026-03-02", now)).toBe(false);
++++  });
++++});
+++diff --git a/artifacts/api-server/src/tests/restaurantStripeLifecycle.test.ts b/artifacts/api-server/src/tests/restaurantStripeLifecycle.test.ts
+++new file mode 100644
+++index 00000000..9553a0bb
+++--- /dev/null
++++++ b/artifacts/api-server/src/tests/restaurantStripeLifecycle.test.ts
+++@@ -0,0 +1,51 @@
++++import { describe, expect, it } from "vitest";
++++import { readFileSync } from "node:fs";
++++import { join } from "node:path";
++++
++++describe("restaurant Stripe payment lifecycle wiring", () => {
++++  const stripeLib = readFileSync(
++++    join(__dirname, "../lib/restaurantStripe.ts"),
++++    "utf8",
++++  );
++++  const checkout = readFileSync(
++++    join(__dirname, "../routes/stripeCheckout.ts"),
++++    "utf8",
++++  );
++++  const restaurants = readFileSync(
++++    join(__dirname, "../routes/restaurants.ts"),
++++    "utf8",
++++  );
++++
++++  it("exposes paid / failed / canceled / expired / processing / refunded handlers", () => {
++++    expect(stripeLib).toMatch(/markRestaurantOrderPaidFromStripe/);
++++    expect(stripeLib).toMatch(/markRestaurantOrderPaymentFailed/);
++++    expect(stripeLib).toMatch(/markRestaurantOrderPaymentCanceled/);
++++    expect(stripeLib).toMatch(/markRestaurantOrderPaymentExpired/);
++++    expect(stripeLib).toMatch(/markRestaurantOrderPaymentProcessing/);
++++    expect(stripeLib).toMatch(/markRestaurantOrderRefundedFromStripe/);
++++    expect(stripeLib).toMatch(/paymentStatus:\s*"requires_payment"/);
++++  });
++++
++++  it("wires PaymentIntent succeeded/failed/canceled/processing webhooks", () => {
++++    expect(checkout).toMatch(/payment_intent\.canceled/);
++++    expect(checkout).toMatch(/payment_intent\.processing/);
++++    expect(checkout).toMatch(/markRestaurantOrderPaidFromStripe/);
++++    expect(checkout).toMatch(/markRestaurantOrderPaymentFailed/);
++++    expect(checkout).toMatch(/markRestaurantOrderPaymentCanceled/);
++++    expect(checkout).toMatch(/markRestaurantOrderPaymentProcessing/);
++++    expect(checkout).toMatch(/reconcileRestaurantRefundFromCharge/);
++++  });
++++
++++  it("never attaches Flexa Driver to restaurant food orders", () => {
++++    expect(restaurants).toMatch(/usesFlexaDrivers:\s*false/);
++++    expect(restaurants).toMatch(/Flexa Driver cannot transport Flexa Restaurant food orders/);
++++    expect(restaurants).toMatch(/deliveryMethod === "flexa"/);
++++  });
++++
++++  it("requires explicit availability windows and rejects invalid prices", () => {
++++    expect(restaurants).toMatch(/INVALID_AVAILABILITY_WINDOW/);
++++    expect(restaurants).toMatch(/INVALID_PRICE/);
++++    expect(restaurants).toMatch(/FOOD_PHOTO_REQUIRED/);
++++    expect(restaurants).toMatch(/PAUSED/);
++++  });
++++});
+++diff --git a/lib/db/src/schema/restaurants.ts b/lib/db/src/schema/restaurants.ts
+++index c335de54..b267a479 100644
+++--- a/lib/db/src/schema/restaurants.ts
++++++ b/lib/db/src/schema/restaurants.ts
+++@@ -27,6 +27,7 @@ export const restaurantsTable = pgTable("restaurants", {
+++   description: text("description").notNull().default(""),
+++   logoUrl: text("logo_url"),
+++   coverUrl: text("cover_url"),
++++  galleryPhotos: text("gallery_photos").array().notNull().default([]),
+++   cuisineTags: text("cuisine_tags").array().notNull().default([]),
+++   phone: text("phone"),
+++   whatsapp: text("whatsapp"),
+++@@ -270,6 +271,7 @@ export const restaurantDailyMenuItemsTable = pgTable("restaurant_daily_menu_item
+++   availablePortions: integer("available_portions"),
+++   soldCount: integer("sold_count").notNull().default(0),
+++   soldOut: boolean("sold_out").notNull().default(false),
++++  paused: boolean("paused").notNull().default(false),
+++   acceptsReservations: boolean("accepts_reservations").notNull().default(true),
+++   /** HH:mm local */
+++   availableFrom: text("available_from").notNull(),
+++@@ -312,7 +314,10 @@ export const restaurantOrdersTable = pgTable("restaurant_orders", {
+++   idempotencyKey: text("idempotency_key"),
+++   /** Stripe PaymentIntent id when checkout is used. */
+++   stripePaymentIntentId: text("stripe_payment_intent_id"),
+++-  /** pending | requires_payment | paid | failed | refunded | partially_refunded */
++++  /**
++++   * pending | requires_payment | processing | paid | failed | canceled |
++++   * expired | refunded | partially_refunded
++++   */
+++   paymentStatus: text("payment_status").notNull().default("pending"),
+++   /** Customer confirmation PIN for pickup / business-managed delivery (never Flexa Driver). */
+++   confirmationPin: text("confirmation_pin"),
+++-- 
+++2.43.0
+++
+++
+++From f714117f36911a35fc67833f6ef3361ba0b9997e Mon Sep 17 00:00:00 2001
+++From: Cursor Agent <cursoragent@cursor.com>
+++Date: Fri, 4 Dec 2026 14:39:49 +0000
+++Subject: [PATCH 2/4] fix(restaurant): native menu availability, Stripe pay,
+++ registration
+++
+++Co-authored-by: sammyjeanlouis8-max <sammyjeanlouis8-max@users.noreply.github.com>
+++---
+++ artifacts/mobile/app/restaurant/add.tsx       |  25 ++-
+++ artifacts/mobile/app/restaurant/checkout.tsx  |  65 ++++++-
+++ .../mobile/app/restaurant/owner/dishes.tsx    |   8 +-
+++ .../mobile/app/restaurant/owner/menu.tsx      | 179 +++++++++++++++++-
+++ artifacts/mobile/i18n/nativeScreens.ts        |  19 +-
+++ artifacts/mobile/lib/restaurantApi.ts         |  24 +++
+++ artifacts/mobile/lib/restaurantStripePay.ts   | 111 +++++++++++
+++ .../tests/restaurantCheckoutCart.test.js      |  72 +++++++
+++ 8 files changed, 490 insertions(+), 13 deletions(-)
+++ create mode 100644 artifacts/mobile/lib/restaurantStripePay.ts
+++ create mode 100644 artifacts/mobile/tests/restaurantCheckoutCart.test.js
+++
+++diff --git a/artifacts/mobile/app/restaurant/add.tsx b/artifacts/mobile/app/restaurant/add.tsx
+++index a263a6fb..241f69ea 100644
+++--- a/artifacts/mobile/app/restaurant/add.tsx
++++++ b/artifacts/mobile/app/restaurant/add.tsx
+++@@ -79,6 +79,7 @@ type FormState = {
+++   whatsapp: string;
+++   logoUrl: string;
+++   coverUrl: string;
++++  galleryPhotos: string[];
+++   latitude: string;
+++   longitude: string;
+++   fulfillment: "pickup" | "delivery" | "both";
+++@@ -105,8 +106,8 @@ export default function RestaurantAddScreen() {
+++   const { token, user } = useAuth();
+++   const router = useRouter();
+++   const insets = useSafeAreaInsets();
+++-  const defaultCountry =
+++-    user?.country && !isRestaurantCountryHardDisabled(user.country) ? user.country : "Haiti";
++++  const suggestedCountry =
++++    user?.country && !isRestaurantCountryHardDisabled(user.country) ? user.country : "";
+++ 
+++   const [step, setStep] = useState(0);
+++   const [attempted, setAttempted] = useState(false);
+++@@ -117,7 +118,7 @@ export default function RestaurantAddScreen() {
+++     name: "",
+++     businessType: "traditional",
+++     description: "",
+++-    country: defaultCountry,
++++    country: suggestedCountry,
+++     region: "",
+++     city: "",
+++     streetAddress: "",
+++@@ -128,6 +129,7 @@ export default function RestaurantAddScreen() {
+++     whatsapp: "",
+++     logoUrl: "",
+++     coverUrl: "",
++++    galleryPhotos: [],
+++     latitude: "",
+++     longitude: "",
+++     fulfillment: "pickup",
+++@@ -149,6 +151,9 @@ export default function RestaurantAddScreen() {
+++           ...f,
+++           ...parsed.form,
+++           dayHours: Array.isArray(parsed.form?.dayHours) ? parsed.form.dayHours : f.dayHours,
++++          galleryPhotos: Array.isArray(parsed.form?.galleryPhotos)
++++            ? parsed.form.galleryPhotos
++++            : f.galleryPhotos,
+++         }));
+++         if (typeof parsed.step === "number") setStep(Math.min(5, Math.max(0, parsed.step)));
+++       } catch {
+++@@ -238,6 +243,7 @@ export default function RestaurantAddScreen() {
+++         contactEmail: form.email.trim() || undefined,
+++         logoUrl: form.logoUrl || undefined,
+++         coverUrl: form.coverUrl || undefined,
++++        galleryPhotos: form.galleryPhotos.filter(Boolean).slice(0, 12),
+++         latitude: form.latitude ? Number(form.latitude) : undefined,
+++         longitude: form.longitude ? Number(form.longitude) : undefined,
+++         fulfillment: form.fulfillment,
+++@@ -391,6 +397,19 @@ export default function RestaurantAddScreen() {
+++             label={t("restaurant_cover") || "Cover photo (16:9)"}
+++             testID="restaurant-add-cover"
+++           />
++++          <NativePhotoField
++++            token={token}
++++            value={form.galleryPhotos}
++++            onChange={(urls) => setForm((f) => ({ ...f, galleryPhotos: urls.slice(0, 12) }))}
++++            max={12}
++++            multiple
++++            label={t("restaurant_businessPhotos") || "Business photos"}
++++            helpText={
++++              t("restaurant_businessPhotosHelp")
++++              || "Optional gallery of your space, kitchen, or storefront (up to 12)."
++++            }
++++            testID="restaurant-add-gallery"
++++          />
+++         </View>
+++       )}
+++ 
+++diff --git a/artifacts/mobile/app/restaurant/checkout.tsx b/artifacts/mobile/app/restaurant/checkout.tsx
+++index 17f14ffa..0341eb35 100644
+++--- a/artifacts/mobile/app/restaurant/checkout.tsx
++++++ b/artifacts/mobile/app/restaurant/checkout.tsx
+++@@ -1,3 +1,7 @@
++++/**
++++ * Restaurant checkout — cart clears only after successful payment.
++++ * Place order → presentRestaurantPayment (PaymentSheet or hosted) → clear cart on completed.
++++ */
+++ import { useRouter } from "expo-router";
+++ import React, { useEffect, useRef, useState } from "react";
+++ import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+++@@ -17,6 +21,7 @@ import {
+++   setCartMeta,
+++   type RestaurantCartState,
+++ } from "@/lib/restaurantCart";
++++import { presentRestaurantPayment } from "@/lib/restaurantStripePay";
+++ import { restaurantTheme as T } from "@/lib/restaurantTheme";
+++ 
+++ function newKey() {
+++@@ -73,10 +78,12 @@ export default function RestaurantCheckoutScreen() {
+++     setSubmitting(true);
+++     setError(null);
+++     try {
++++      const deliveryMethod = cart.fulfillment === "delivery" ? "merchant" : "pickup";
+++       const result = await placeRestaurantOrder(
+++         cart.restaurantId,
+++         {
+++           fulfillment: cart.fulfillment,
++++          deliveryMethod,
+++           items: cart.lines
+++             .filter((l) => l.mode === "order")
+++             .map((l) => ({
+++@@ -91,12 +98,48 @@ export default function RestaurantCheckoutScreen() {
+++         },
+++         { token },
+++       );
++++
++++      const clientSecret = result.payment?.clientSecret;
++++      if (!clientSecret) {
++++        // Keep cart — payment was not started; order may be pending_payment.
++++        setError(
++++          `${t("restaurant_paymentRequiredKeepCart")
++++            || "Order created but payment is still required. Your cart was kept."} (${t("restaurant_pendingPayment") || "Pending payment"} · ${t("restaurant_pendingOrderRef") || "Order"} #${result.order.id})`,
++++        );
++++        return;
++++      }
++++
++++      const payResult = await presentRestaurantPayment({
++++        clientSecret,
++++        orderId: result.order.id,
++++        token,
++++        country: restaurant?.country || user.country,
++++        merchantDisplayName: restaurant?.name || cart.restaurantName || "Flexa Restaurant",
++++      });
++++
++++      if (payResult.status === "canceled") {
++++        setError(
++++          t("restaurant_paymentCanceledKeepCart")
++++            || "Payment canceled. Your cart was kept so you can try again.",
++++        );
++++        return;
++++      }
++++      if (payResult.status === "failed" || payResult.status === "unavailable") {
++++        setError(
++++          payResult.status === "failed"
++++            ? payResult.message
++++            : (t("restaurant_paymentCanceledKeepCart")
++++              || "Payment unavailable. Your cart was kept so you can try again."),
++++        );
++++        return;
++++      }
++++
++++      // Cart clears only after payment status completed.
+++       await clearRestaurantCart();
+++       setCart(null);
+++-      const payNote = result.payment?.clientSecret
+++-        ? t("restaurant_completePayment") || "Complete payment to confirm (Stripe test mode)."
+++-        : t("restaurant_orderPlaced") || "Order placed";
+++-      setDone(`#${result.order.id} · ${payNote}`);
++++      setDone(
++++        `${t("restaurant_paymentReceived") || "Payment received"} · #${result.order.id}`,
++++      );
+++     } catch (e: any) {
+++       setError(e?.message || "Checkout failed");
+++     } finally {
+++@@ -107,12 +150,16 @@ export default function RestaurantCheckoutScreen() {
+++   if (done) {
+++     return (
+++       <RestaurantShell title={t("restaurant_checkout") || "Checkout"}>
+++-        <Text style={styles.doneTitle}>{t("restaurant_orderPlaced") || "Request sent"}</Text>
++++        <Text style={styles.doneTitle}>
++++          {done.includes("Pending") || done.includes(t("restaurant_pendingPayment") || "Pending")
++++            ? (t("restaurant_pendingPayment") || "Pending payment")
++++            : (t("restaurant_paymentReceived") || "Payment received")}
++++        </Text>
+++         <Text style={styles.muted}>{done}</Text>
+++         <Text style={styles.note}>{t("restaurant_deliveryManagedByBusiness")}</Text>
+++         <Text style={styles.note}>
+++-          {t("restaurant_paymentSheetNote")
+++-            || "Native PaymentSheet requires @stripe/stripe-react-native. Order is pending_payment until Stripe confirms via webhook."}
++++          {t("restaurant_paymentBeforeClearCart")
++++            || "Your cart clears only after payment succeeds."}
+++         </Text>
+++         <Pressable style={styles.btn} onPress={() => router.replace("/restaurant/my-orders" as any)}>
+++           <Text style={styles.btnText}>{t("restaurant_myOrdersTitle")}</Text>
+++@@ -133,6 +180,10 @@ export default function RestaurantCheckoutScreen() {
+++     <RestaurantShell title={t("restaurant_placeOrderTitle") || "Place order"} subtitle={cart.restaurantName}>
+++       <Text style={styles.note}>{t("restaurant_deliveryManagedByBusiness")}</Text>
+++       <Text style={styles.note}>{t("restaurant_driverPolicyNote")}</Text>
++++      <Text style={styles.note}>
++++        {t("restaurant_paymentBeforeClearCart")
++++          || "Your cart clears only after payment succeeds."}
++++      </Text>
+++ 
+++       <View style={styles.row}>
+++         <Pressable
+++diff --git a/artifacts/mobile/app/restaurant/owner/dishes.tsx b/artifacts/mobile/app/restaurant/owner/dishes.tsx
+++index 86e7bd4e..37cb8071 100644
+++--- a/artifacts/mobile/app/restaurant/owner/dishes.tsx
++++++ b/artifacts/mobile/app/restaurant/owner/dishes.tsx
+++@@ -84,6 +84,12 @@ export default function OwnerDishesScreen() {
+++       setError(t("restaurant_dishNameRequired") || "Dish name is required.");
+++       return;
+++     }
++++    const trimmedPrice = String(price || "").trim();
++++    const parsedPrice = Number(trimmedPrice);
++++    if (!trimmedPrice || !Number.isFinite(parsedPrice) || parsedPrice < 0) {
++++      setError(t("restaurant_invalidPrice") || "Enter a valid price.");
++++      return;
++++    }
+++     setSaving(true);
+++     setError(null);
+++     setPhotoError(false);
+++@@ -93,7 +99,7 @@ export default function OwnerDishesScreen() {
+++         {
+++           name: name.trim(),
+++           description: description.trim(),
+++-          price: Number(price) || 0,
++++          price: parsedPrice,
+++           photos: validPhotos.slice(0, 8),
+++           allergens: allergens.trim(),
+++           defaultAvailable: true,
+++diff --git a/artifacts/mobile/app/restaurant/owner/menu.tsx b/artifacts/mobile/app/restaurant/owner/menu.tsx
+++index 60677a6c..df89583d 100644
+++--- a/artifacts/mobile/app/restaurant/owner/menu.tsx
++++++ b/artifacts/mobile/app/restaurant/owner/menu.tsx
+++@@ -19,11 +19,34 @@ import {
+++   fetchDailyMenu,
+++   fetchDishModels,
+++   formatMoney,
++++  patchDailyMenuItem,
+++   type DailyMenuItem,
+++   type DishModel,
+++ } from "@/lib/restaurantApi";
+++ import { restaurantTheme as T } from "@/lib/restaurantTheme";
+++ 
++++const WEEKDAY_CHIPS = [
++++  { id: 1, label: "Mon" },
++++  { id: 2, label: "Tue" },
++++  { id: 3, label: "Wed" },
++++  { id: 4, label: "Thu" },
++++  { id: 5, label: "Fri" },
++++  { id: 6, label: "Sat" },
++++  { id: 0, label: "Sun" },
++++];
++++
++++function isValidHm(value: string): boolean {
++++  return /^([01]\d|2[0-3]):([0-5]\d)$/.test(String(value || "").trim());
++++}
++++
++++function parseValidPrice(raw: string): number | null {
++++  const trimmed = String(raw || "").trim();
++++  if (!trimmed) return null;
++++  const n = Number(trimmed);
++++  if (!Number.isFinite(n) || n < 0) return null;
++++  return n;
++++}
++++
+++ export default function OwnerMenuScreen() {
+++   const { t } = useLanguage();
+++   const { token } = useAuth();
+++@@ -37,7 +60,13 @@ export default function OwnerMenuScreen() {
+++   const [error, setError] = useState<string | null>(null);
+++   const [selectedDish, setSelectedDish] = useState<number | null>(null);
+++   const [price, setPrice] = useState("");
++++  const [availableFrom, setAvailableFrom] = useState("12:00");
++++  const [availableUntil, setAvailableUntil] = useState("14:00");
++++  const [portions, setPortions] = useState("");
++++  const [acceptsReservations, setAcceptsReservations] = useState(true);
++++  const [recurringWeekdays, setRecurringWeekdays] = useState<number[]>([]);
+++   const [saving, setSaving] = useState(false);
++++  const [patchingId, setPatchingId] = useState<number | null>(null);
+++ 
+++   const load = useCallback(async () => {
+++     if (!restaurantId) return;
+++@@ -62,6 +91,12 @@ export default function OwnerMenuScreen() {
+++     }, [load]),
+++   );
+++ 
++++  function toggleWeekday(id: number) {
++++    setRecurringWeekdays((prev) =>
++++      prev.includes(id) ? prev.filter((d) => d !== id) : [...prev, id].sort((a, b) => a - b),
++++    );
++++  }
++++
+++   async function addItem() {
+++     if (!selectedDish || !token) return;
+++     const dish = dishes.find((d) => d.id === selectedDish);
+++@@ -70,9 +105,19 @@ export default function OwnerMenuScreen() {
+++       setError(t("restaurant_foodImageRequired") || "Food image required before publishing to daily menu.");
+++       return;
+++     }
++++    const parsedPrice = parseValidPrice(price);
++++    if (parsedPrice == null) {
++++      setError(t("restaurant_invalidPrice") || "Enter a valid price.");
++++      return;
++++    }
++++    if (!isValidHm(availableFrom) || !isValidHm(availableUntil)) {
++++      setError(t("restaurant_availabilityRequired") || "Availability times (HH:mm) are required.");
++++      return;
++++    }
+++     setSaving(true);
+++     setError(null);
+++     try {
++++      const portionsNum = portions.trim() ? Number(portions) : null;
+++       await addDailyMenuItem(
+++         restaurantId,
+++         {
+++@@ -80,14 +125,27 @@ export default function OwnerMenuScreen() {
+++           name: dish.name,
+++           description: dish.description,
+++           photos: dish.photos,
+++-          price: Number(price) || dish.price,
++++          price: parsedPrice,
+++           currency: dish.currency || "USD",
+++           allergens: dish.allergens,
++++          availableFrom: availableFrom.trim(),
++++          availableUntil: availableUntil.trim(),
++++          availablePortions:
++++            portionsNum != null && Number.isFinite(portionsNum) && portionsNum >= 0
++++              ? Math.floor(portionsNum)
++++              : undefined,
++++          acceptsReservations,
++++          recurringWeekdays,
+++         },
+++         { token },
+++       );
+++       setSelectedDish(null);
+++       setPrice("");
++++      setAvailableFrom("12:00");
++++      setAvailableUntil("14:00");
++++      setPortions("");
++++      setAcceptsReservations(true);
++++      setRecurringWeekdays([]);
+++       await load();
+++     } catch (e: any) {
+++       setError(e?.message || "Could not add item");
+++@@ -96,6 +154,20 @@ export default function OwnerMenuScreen() {
+++     }
+++   }
+++ 
++++  async function patchItem(itemId: number, body: Record<string, unknown>) {
++++    if (!token) return;
++++    setPatchingId(itemId);
++++    setError(null);
++++    try {
++++      await patchDailyMenuItem(restaurantId, itemId, body, { token });
++++      await load();
++++    } catch (e: any) {
++++      setError(e?.message || "Could not update item");
++++    } finally {
++++      setPatchingId(null);
++++    }
++++  }
++++
+++   return (
+++     <RestaurantShell title={t("restaurant_dailyMenu") || "Daily menu"} subtitle={t("restaurant_dailyMenuSubtitle") || menuDate} scroll={false}>
+++       <ScrollView
+++@@ -133,6 +205,10 @@ export default function OwnerMenuScreen() {
+++             ))}
+++             {selectedDish ? (
+++               <View style={styles.card}>
++++                <Text style={styles.note}>
++++                  {t("restaurant_availabilityWindowNote")
++++                    || "Set today's availability window (restaurant timezone)."}
++++                </Text>
+++                 <TextInput
+++                   value={price}
+++                   onChangeText={setPrice}
+++@@ -141,6 +217,53 @@ export default function OwnerMenuScreen() {
+++                   keyboardType="decimal-pad"
+++                   style={styles.input}
+++                 />
++++                <View style={styles.timeRow}>
++++                  <TextInput
++++                    value={availableFrom}
++++                    onChangeText={setAvailableFrom}
++++                    placeholder="From HH:mm"
++++                    placeholderTextColor={T.muted}
++++                    style={[styles.input, { flex: 1, marginBottom: 0 }]}
++++                  />
++++                  <TextInput
++++                    value={availableUntil}
++++                    onChangeText={setAvailableUntil}
++++                    placeholder="Until HH:mm"
++++                    placeholderTextColor={T.muted}
++++                    style={[styles.input, { flex: 1, marginBottom: 0 }]}
++++                  />
++++                </View>
++++                <TextInput
++++                  value={portions}
++++                  onChangeText={setPortions}
++++                  placeholder={t("restaurant_availableQuantity") || "Available quantity (optional)"}
++++                  placeholderTextColor={T.muted}
++++                  keyboardType="number-pad"
++++                  style={styles.input}
++++                />
++++                <Pressable
++++                  style={styles.checkRow}
++++                  onPress={() => setAcceptsReservations((v) => !v)}
++++                >
++++                  <Text style={{ fontSize: 18 }}>{acceptsReservations ? "☑" : "☐"}</Text>
++++                  <Text style={styles.checkLabel}>
++++                    {t("restaurant_acceptsReservations") || "Accepts reservations"}
++++                  </Text>
++++                </Pressable>
++++                <Text style={styles.label}>Recurring weekdays (optional)</Text>
++++                <View style={styles.row}>
++++                  {WEEKDAY_CHIPS.map((wd) => (
++++                    <Pressable
++++                      key={wd.id}
++++                      style={[styles.chip, recurringWeekdays.includes(wd.id) && styles.chipOn]}
++++                      onPress={() => toggleWeekday(wd.id)}
++++                    >
++++                      <Text style={[styles.chipText, recurringWeekdays.includes(wd.id) && styles.chipTextOn]}>
++++                        {wd.label}
++++                      </Text>
++++                    </Pressable>
++++                  ))}
++++                </View>
+++                 <Pressable style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void addItem()}>
+++                   <Text style={styles.btnText}>{t("restaurant_addToDailyMenu") || "Add to today's menu"}</Text>
+++                 </Pressable>
+++@@ -158,8 +281,35 @@ export default function OwnerMenuScreen() {
+++                   <Text style={styles.title}>{it.name}</Text>
+++                   <Text style={styles.muted}>
+++                     {formatMoney(it.price, it.currency)}
++++                    {` · ${it.availableFrom}–${it.availableUntil}`}
++++                    {it.availablePortions != null ? ` · qty ${it.availablePortions}` : ""}
++++                    {it.paused ? " · paused" : ""}
+++                     {it.soldOut ? " · sold out" : ""}
+++                   </Text>
++++                  <View style={styles.actionRow}>
++++                    <Pressable
++++                      style={[styles.secondary, patchingId === it.id && { opacity: 0.6 }]}
++++                      disabled={patchingId === it.id}
++++                      onPress={() => void patchItem(it.id, { paused: !it.paused })}
++++                    >
++++                      <Text style={styles.secondaryText}>
++++                        {it.paused
++++                          ? (t("restaurant_resume") || "Resume")
++++                          : (t("restaurant_pause") || "Pause")}
++++                      </Text>
++++                    </Pressable>
++++                    <Pressable
++++                      style={[styles.secondary, patchingId === it.id && { opacity: 0.6 }]}
++++                      disabled={patchingId === it.id}
++++                      onPress={() => void patchItem(it.id, { soldOut: !it.soldOut })}
++++                    >
++++                      <Text style={styles.secondaryText}>
++++                        {it.soldOut
++++                          ? (t("restaurant_markAvailable") || "Mark available")
++++                          : (t("restaurant_markSoldOut") || "Mark sold out")}
++++                      </Text>
++++                    </Pressable>
++++                  </View>
+++                 </View>
+++               ))
+++             )}
+++@@ -184,6 +334,8 @@ const styles = StyleSheet.create({
+++   cardOn: { borderColor: T.accent, backgroundColor: "rgba(26,107,71,0.06)" },
+++   title: { fontWeight: "800", color: T.ink },
+++   muted: { marginTop: 4, fontSize: 12, color: T.muted },
++++  note: { fontSize: 12, color: T.accent, marginBottom: 8, lineHeight: 17 },
++++  label: { fontSize: 12, fontWeight: "800", color: T.muted, marginBottom: 6, marginTop: 4 },
+++   input: {
+++     backgroundColor: T.mintSoft,
+++     borderRadius: 12,
+++@@ -193,6 +345,21 @@ const styles = StyleSheet.create({
+++     borderColor: T.line,
+++     marginBottom: 8,
+++   },
++++  timeRow: { flexDirection: "row", gap: 8, marginBottom: 8 },
++++  row: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 10 },
++++  checkRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 },
++++  checkLabel: { flex: 1, fontWeight: "700", color: T.ink, fontSize: 13 },
++++  chip: {
++++    backgroundColor: T.mintSoft,
++++    borderRadius: 12,
++++    paddingHorizontal: 10,
++++    paddingVertical: 6,
++++    borderWidth: StyleSheet.hairlineWidth,
++++    borderColor: T.line,
++++  },
++++  chipOn: { backgroundColor: T.accent, borderColor: T.accent },
++++  chipText: { fontSize: 12, fontWeight: "800", color: T.ink },
++++  chipTextOn: { color: T.white },
+++   btn: {
+++     backgroundColor: T.accent,
+++     borderRadius: 14,
+++@@ -200,5 +367,15 @@ const styles = StyleSheet.create({
+++     alignItems: "center",
+++   },
+++   btnText: { color: T.white, fontWeight: "900" },
++++  actionRow: { flexDirection: "row", gap: 8, marginTop: 10 },
++++  secondary: {
++++    flex: 1,
++++    borderRadius: 12,
++++    paddingVertical: 10,
++++    alignItems: "center",
++++    borderWidth: StyleSheet.hairlineWidth,
++++    borderColor: T.line,
++++  },
++++  secondaryText: { fontWeight: "800", color: T.ink, fontSize: 12 },
+++   err: { color: "#b91c1c", marginTop: 8 },
+++ });
+++diff --git a/artifacts/mobile/i18n/nativeScreens.ts b/artifacts/mobile/i18n/nativeScreens.ts
+++index 804e6c9d..8d5921d5 100644
+++--- a/artifacts/mobile/i18n/nativeScreens.ts
++++++ b/artifacts/mobile/i18n/nativeScreens.ts
+++@@ -333,6 +333,23 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
+++     restaurant_noReservations: "No reservations yet.",
+++     restaurant_dailyMenu: "Daily menu",
+++     restaurant_dailyMenuSubtitle: "What customers can order today.",
++++    restaurant_invalidPrice: "Enter a valid price.",
++++    restaurant_availabilityRequired: "Availability times (HH:mm) are required.",
++++    restaurant_availabilityWindowNote: "Set today's availability window (restaurant timezone).",
++++    restaurant_availableQuantity: "Available quantity (optional)",
++++    restaurant_acceptsReservations: "Accepts reservations",
++++    restaurant_pause: "Pause",
++++    restaurant_resume: "Resume",
++++    restaurant_markSoldOut: "Mark sold out",
++++    restaurant_markAvailable: "Mark available",
++++    restaurant_businessPhotos: "Business photos",
++++    restaurant_businessPhotosHelp: "Optional gallery of your space, kitchen, or storefront (up to 12).",
++++    restaurant_paymentBeforeClearCart: "Your cart clears only after payment succeeds.",
++++    restaurant_paymentCanceledKeepCart: "Payment canceled. Your cart was kept so you can try again.",
++++    restaurant_paymentRequiredKeepCart: "Order created but payment is still required. Your cart was kept.",
++++    restaurant_paymentReceived: "Payment received",
++++    restaurant_pendingPayment: "Pending payment",
++++    restaurant_pendingOrderRef: "Order",
+++     restaurant_dishModels: "Dish models",
+++     restaurant_dishModelsSubtitle: "Reusable dishes, photos, variants, and toppings.",
+++     restaurant_businessHours: "Business hours",
+++@@ -388,7 +405,7 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
+++       "Upload private documents via secure Wasabi keys. Keys never appear on your public profile.",
+++     restaurant_submitIdentity: "Submit identity",
+++     restaurant_paymentSheetBlocked:
+++-      "Native Stripe PaymentSheet requires @stripe/stripe-react-native. Orders use server PaymentIntent; complete payment via hosted Stripe flow when configured.",
++++      "PaymentSheet opens when the Stripe SDK is linked; otherwise the hosted payment page is used. Cart clears only after payment succeeds.",
+++ 
+++     beauty_bookingNote: "Book services at studios and barbershops — pay at location or online when offered.",
+++     beauty_studioSubtitle: "Beauty studios near you.",
+++diff --git a/artifacts/mobile/lib/restaurantApi.ts b/artifacts/mobile/lib/restaurantApi.ts
+++index 406ef08d..b27edec7 100644
+++--- a/artifacts/mobile/lib/restaurantApi.ts
++++++ b/artifacts/mobile/lib/restaurantApi.ts
+++@@ -74,8 +74,11 @@ export type DailyMenuItem = {
+++   category: string | null;
+++   allergens?: string;
+++   soldOut: boolean;
++++  paused?: boolean;
+++   availableFrom: string;
+++   availableUntil: string;
++++  availablePortions?: number | null;
++++  recurringWeekdays?: number[];
+++   orderableNow?: boolean;
+++   acceptsReservations?: boolean;
+++   availability?: string;
+++@@ -319,6 +322,27 @@ export async function addDailyMenuItem(
+++   return parseJson(res, "Could not add menu item");
+++ }
+++ 
++++export async function patchDailyMenuItem(
++++  restaurantId: number,
++++  itemId: number,
++++  body: Record<string, unknown>,
++++  opts: AuthOpts,
++++) {
++++  const res = await fetch(
++++    `${getApiBase()}/restaurants/${restaurantId}/daily-menu/items/${itemId}`,
++++    {
++++      method: "PATCH",
++++      headers: headers(opts.token),
++++      body: JSON.stringify(body),
++++      signal: opts.signal,
++++    },
++++  );
++++  return parseJson<{ item?: DailyMenuItem; ok?: boolean; deleted?: boolean }>(
++++    res,
++++    "Could not update menu item",
++++  );
++++}
++++
+++ export async function fetchMyReservations(opts: AuthOpts) {
+++   const res = await fetch(`${getApiBase()}/restaurants/me/reservations`, {
+++     headers: headers(opts.token),
+++diff --git a/artifacts/mobile/lib/restaurantStripePay.ts b/artifacts/mobile/lib/restaurantStripePay.ts
+++new file mode 100644
+++index 00000000..cbb853b9
+++--- /dev/null
++++++ b/artifacts/mobile/lib/restaurantStripePay.ts
+++@@ -0,0 +1,111 @@
++++/**
++++ * Flexa Restaurant online payment presenter.
++++ * Prefers native Stripe PaymentSheet when @stripe/stripe-react-native is linked
++++ * (EAS production / dev client). Falls back to opening the hosted my-orders page
++++ * so Payment Element can complete the same PaymentIntent.
++++ */
++++import * as WebBrowser from "expo-web-browser";
++++import { getApiBase } from "./api";
++++
++++export type RestaurantPaymentPresentResult =
++++  | { status: "completed" }
++++  | { status: "canceled" }
++++  | { status: "failed"; message: string }
++++  | { status: "unavailable"; message: string };
++++
++++async function fetchPublishableKey(token: string, country?: string | null): Promise<string | null> {
++++  try {
++++    const qs = country ? `?country=${encodeURIComponent(country)}` : "";
++++    const res = await fetch(`${getApiBase()}/stripe/config${qs}`, {
++++      headers: {
++++        Accept: "application/json",
++++        Authorization: `Bearer ${token}`,
++++      },
++++    });
++++    if (!res.ok) return null;
++++    const data = await res.json();
++++    return typeof data.publishableKey === "string" ? data.publishableKey : null;
++++  } catch {
++++    return null;
++++  }
++++}
++++
++++async function presentNativePaymentSheet(input: {
++++  clientSecret: string;
++++  publishableKey: string;
++++  merchantDisplayName?: string;
++++}): Promise<RestaurantPaymentPresentResult | null> {
++++  try {
++++    // Dynamic require so Expo Go / web bundles still load without the native module.
++++    // eslint-disable-next-line @typescript-eslint/no-require-imports
++++    const Stripe = require("@stripe/stripe-react-native") as {
++++      initPaymentSheet: (params: Record<string, unknown>) => Promise<{ error?: { message?: string } }>;
++++      presentPaymentSheet: () => Promise<{ error?: { code?: string; message?: string } }>;
++++      initStripe?: (params: { publishableKey: string }) => Promise<void>;
++++    };
++++
++++    if (typeof Stripe.initStripe === "function") {
++++      await Stripe.initStripe({ publishableKey: input.publishableKey });
++++    }
++++
++++    const init = await Stripe.initPaymentSheet({
++++      paymentIntentClientSecret: input.clientSecret,
++++      merchantDisplayName: input.merchantDisplayName || "Flexa Restaurant",
++++      allowsDelayedPaymentMethods: false,
++++    });
++++    if (init.error) {
++++      return { status: "failed", message: init.error.message || "Could not initialize PaymentSheet" };
++++    }
++++
++++    const presented = await Stripe.presentPaymentSheet();
++++    if (presented.error) {
++++      if (presented.error.code === "Canceled") return { status: "canceled" };
++++      return { status: "failed", message: presented.error.message || "Payment failed" };
++++    }
++++    return { status: "completed" };
++++  } catch {
++++    return null;
++++  }
++++}
++++
++++export async function presentRestaurantPayment(input: {
++++  clientSecret: string;
++++  orderId: number;
++++  token: string;
++++  country?: string | null;
++++  merchantDisplayName?: string;
++++}): Promise<RestaurantPaymentPresentResult> {
++++  if (!input.clientSecret) {
++++    return { status: "unavailable", message: "PaymentIntent client secret missing" };
++++  }
++++
++++  const publishableKey = await fetchPublishableKey(input.token, input.country);
++++  if (publishableKey) {
++++    const native = await presentNativePaymentSheet({
++++      clientSecret: input.clientSecret,
++++      publishableKey,
++++      merchantDisplayName: input.merchantDisplayName,
++++    });
++++    if (native) return native;
++++  }
++++
++++  // Hosted fallback: same PaymentIntent reconciled by Stripe webhooks.
++++  const base = (process.env.EXPO_PUBLIC_WEB_ORIGIN || "https://flexamarket.com").replace(/\/$/, "");
++++  const url = `${base}/restaurant/my-orders?payOrder=${input.orderId}`;
++++  try {
++++    const result = await WebBrowser.openBrowserAsync(url, {
++++      enableDefaultShareMenuItem: false,
++++      showInRecents: true,
++++    });
++++    if (result.type === "cancel" || result.type === "dismiss") {
++++      return { status: "canceled" };
++++    }
++++    // User may have completed payment in browser; caller should refresh order status.
++++    return { status: "completed" };
++++  } catch (e: any) {
++++    return {
++++      status: "failed",
++++      message: e?.message || "Could not open payment page",
++++    };
++++  }
++++}
+++diff --git a/artifacts/mobile/tests/restaurantCheckoutCart.test.js b/artifacts/mobile/tests/restaurantCheckoutCart.test.js
+++new file mode 100644
+++index 00000000..66770619
+++--- /dev/null
++++++ b/artifacts/mobile/tests/restaurantCheckoutCart.test.js
+++@@ -0,0 +1,72 @@
++++"use strict";
++++
++++const assert = require("node:assert/strict");
++++const fs = require("node:fs");
++++const path = require("node:path");
++++const test = require("node:test");
++++
++++const root = path.join(__dirname, "..");
++++
++++function read(rel) {
++++  return fs.readFileSync(path.join(root, rel), "utf8");
++++}
++++
++++test("restaurant checkout uses presentRestaurantPayment and clears cart only after payment success", () => {
++++  const checkout = read("app/restaurant/checkout.tsx");
++++  const pay = read("lib/restaurantStripePay.ts");
++++
++++  assert.match(checkout, /presentRestaurantPayment/);
++++  assert.match(checkout, /from ["']@\/lib\/restaurantStripePay["']/);
++++  assert.match(checkout, /clearRestaurantCart/);
++++  assert.match(checkout, /deliveryMethod/);
++++  assert.match(checkout, /merchant|pickup/);
++++
++++  // Payment presenter must exist with PaymentSheet + hosted fallback.
++++  assert.match(pay, /export async function presentRestaurantPayment/);
++++  assert.match(pay, /@stripe\/stripe-react-native/);
++++  assert.match(pay, /PaymentSheet|initPaymentSheet|presentPaymentSheet/);
++++  assert.match(pay, /restaurant\/my-orders\?payOrder=/);
++++  assert.match(pay, /completed/);
++++  assert.match(pay, /canceled/);
++++  assert.match(pay, /failed/);
++++  assert.match(pay, /unavailable/);
++++
++++  // Cart must not be cleared immediately after placeRestaurantOrder.
++++  const placeIdx = checkout.indexOf("placeRestaurantOrder");
++++  const clearIdx = checkout.indexOf("clearRestaurantCart");
++++  assert.ok(placeIdx >= 0, "placeRestaurantOrder must be called");
++++  assert.ok(clearIdx >= 0, "clearRestaurantCart must appear");
++++  assert.ok(clearIdx > placeIdx, "clearRestaurantCart must come after placeRestaurantOrder");
++++
++++  // clearRestaurantCart only after payment completed path.
++++  const payCallIdx = checkout.indexOf("presentRestaurantPayment");
++++  assert.ok(payCallIdx >= 0);
++++  assert.ok(clearIdx > payCallIdx, "clearRestaurantCart must come after presentRestaurantPayment");
++++
++++  const completedBlock = checkout.slice(checkout.lastIndexOf("status === \"completed\"") >= 0
++++    ? checkout.indexOf('payResult.status === "canceled"')
++++    : payCallIdx);
++++  assert.match(completedBlock, /clearRestaurantCart/);
++++  assert.match(checkout, /payResult\.status === "canceled"/);
++++  assert.match(checkout, /payResult\.status === "failed"/);
++++
++++  // Must not treat order placement alone as success that clears cart.
++++  assert.equal(
++++    /await placeRestaurantOrder[\s\S]{0,400}?await clearRestaurantCart/.test(checkout),
++++    false,
++++    "must not clear cart immediately after placeRestaurantOrder without payment",
++++  );
++++
++++  // Old PaymentSheet-blocked done note removed.
++++  assert.equal(checkout.includes("Native PaymentSheet requires"), false);
++++  assert.equal(checkout.includes("restaurant_paymentSheetNote"), false);
++++});
++++
++++test("restaurantStripePay mirrors beauty payment result statuses", () => {
++++  const pay = read("lib/restaurantStripePay.ts");
++++  for (const status of ["completed", "canceled", "failed", "unavailable"]) {
++++    assert.match(pay, new RegExp(`status: "${status}"`));
++++  }
++++  assert.match(pay, /EXPO_PUBLIC_WEB_ORIGIN/);
++++  assert.match(pay, /flexamarket\.com/);
++++});
+++-- 
+++2.43.0
+++
+++
+++From 40ca282fd1b589dad8e5b592f58cf42541a4fda8 Mon Sep 17 00:00:00 2001
+++From: Cursor Agent <cursoragent@cursor.com>
+++Date: Fri, 4 Dec 2026 14:39:57 +0000
+++Subject: [PATCH 3/4] fix(restaurant): web daily menu, checkout cart,
+++ registration, dishes
+++
+++Co-authored-by: sammyjeanlouis8-max <sammyjeanlouis8-max@users.noreply.github.com>
+++---
+++ .../restaurant/RestaurantStripePay.tsx        |  16 +-
+++ .../marketplace/src/i18n/restaurantLocales.ts |  21 ++
+++ .../marketplace/src/lib/restaurantApi.ts      |  16 ++
+++ .../src/pages/restaurant/AddRestaurant.tsx    |  80 +++++-
+++ .../Checkout.cartRetention.test.cjs           |  58 ++++
+++ .../src/pages/restaurant/Checkout.tsx         |  43 ++-
+++ .../src/pages/restaurant/DailyMenu.tsx        | 252 +++++++++++++++---
+++ .../src/pages/restaurant/DishModels.tsx       |   7 +-
+++ 8 files changed, 442 insertions(+), 51 deletions(-)
+++ create mode 100644 artifacts/marketplace/src/pages/restaurant/Checkout.cartRetention.test.cjs
+++
+++diff --git a/artifacts/marketplace/src/components/restaurant/RestaurantStripePay.tsx b/artifacts/marketplace/src/components/restaurant/RestaurantStripePay.tsx
+++index 9c408a21..9b57382b 100644
+++--- a/artifacts/marketplace/src/components/restaurant/RestaurantStripePay.tsx
++++++ b/artifacts/marketplace/src/components/restaurant/RestaurantStripePay.tsx
+++@@ -3,7 +3,13 @@ import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-
+++ import { useTranslation } from "react-i18next";
+++ import { getStripePromise } from "@/lib/stripeBrowser";
+++ 
+++-function PayForm({ onPaid }: { onPaid: () => void }) {
++++function PayForm({
++++  onPaid,
++++  onFailed,
++++}: {
++++  onPaid: () => void;
++++  onFailed?: (message: string) => void;
++++}) {
+++   const { t } = useTranslation();
+++   const stripe = useStripe();
+++   const elements = useElements();
+++@@ -24,7 +30,9 @@ function PayForm({ onPaid }: { onPaid: () => void }) {
+++     });
+++     setBusy(false);
+++     if (err) {
+++-      setError(err.message || "Payment failed");
++++      const message = err.message || "Payment failed";
++++      setError(message);
++++      onFailed?.(message);
+++       return;
+++     }
+++     onPaid();
+++@@ -52,10 +60,12 @@ export function RestaurantStripePay({
+++   clientSecret,
+++   publishableKey,
+++   onPaid,
++++  onFailed,
+++ }: {
+++   clientSecret: string;
+++   publishableKey: string;
+++   onPaid: () => void;
++++  onFailed?: (message: string) => void;
+++ }) {
+++   const stripePromise = useMemo(() => getStripePromise(publishableKey), [publishableKey]);
+++   const options = useMemo(() => ({ clientSecret }), [clientSecret]);
+++@@ -63,7 +73,7 @@ export function RestaurantStripePay({
+++   return (
+++     <div className="rounded-2xl border border-black/5 bg-white p-4 shadow-sm">
+++       <Elements stripe={stripePromise} options={options}>
+++-        <PayForm onPaid={onPaid} />
++++        <PayForm onPaid={onPaid} onFailed={onFailed} />
+++       </Elements>
+++     </div>
+++   );
+++diff --git a/artifacts/marketplace/src/i18n/restaurantLocales.ts b/artifacts/marketplace/src/i18n/restaurantLocales.ts
+++index 477ec4aa..cea3a23d 100644
+++--- a/artifacts/marketplace/src/i18n/restaurantLocales.ts
++++++ b/artifacts/marketplace/src/i18n/restaurantLocales.ts
+++@@ -182,6 +182,26 @@ export const restaurantEn: RestaurantLocale = {
+++   confirmPin: "Customer PIN",
+++   completePayment: "Complete payment",
+++   paymentReceived: "Payment received",
++++  invalidPrice: "Enter a valid non-negative price.",
++++  availabilityRequired: "Set available from and until times before saving.",
++++  availabilityWindowNote: "Availability times use the restaurant timezone (HH:mm).",
++++  availableFrom: "Available from",
++++  availableUntil: "Available until",
++++  availableQuantity: "Available quantity",
++++  unlimited: "Unlimited",
++++  pause: "Pause",
++++  resume: "Resume",
++++  paused: "Paused",
++++  markSoldOut: "Mark sold out",
++++  markAvailable: "Mark available",
++++  soldOut: "Sold out",
++++  businessPhotos: "Business photos",
++++  businessPhotosHint: "Add extra photos of your kitchen, dining area, or food.",
++++  selectCountry: "Select country…",
++++  cartKeptUntilPaid: "Your cart is kept until payment succeeds.",
++++  paymentFailedKeepCart: "Payment failed. Your cart was kept — you can try again.",
++++  paymentRequiredKeepCart: "Payment could not be started. Your cart was kept — try again.",
++++  serverOrderId: "Order ID",
+++   customize: "Sizes & toppings",
+++   allergens: "Allergens",
+++ 
+++@@ -237,6 +257,7 @@ export const restaurantEn: RestaurantLocale = {
+++   deliveryZones: "Delivery zones",
+++   dineIn: "Dine-in available",
+++   acceptsReservations: "Accept reservations",
++++  recurringDays: "Recurring weekdays",
+++   legalName: "Owner’s legal name",
+++   foodSafetyByCountry: "Licensing and permits depend on your country and business type. Identity verification is not food safety certification.",
+++   usCaDisabledNote: "United States and Canada are unavailable for public registration.",
+++diff --git a/artifacts/marketplace/src/lib/restaurantApi.ts b/artifacts/marketplace/src/lib/restaurantApi.ts
+++index 5cea9981..a0c064a8 100644
+++--- a/artifacts/marketplace/src/lib/restaurantApi.ts
++++++ b/artifacts/marketplace/src/lib/restaurantApi.ts
+++@@ -105,9 +105,11 @@ export type DailyMenuItem = {
+++   availablePortions: number | null;
+++   soldCount?: number;
+++   soldOut: boolean;
++++  paused?: boolean;
+++   acceptsReservations: boolean;
+++   availableFrom: string;
+++   availableUntil: string;
++++  recurringWeekdays?: number[];
+++   availability?: string;
+++   orderableNow?: boolean;
+++ };
+++@@ -392,6 +394,20 @@ export async function saveDailyMenuItem(
+++   return data.item;
+++ }
+++ 
++++export async function patchDailyMenuItem(
++++  restaurantId: number,
++++  itemId: number,
++++  body: Record<string, unknown>,
++++): Promise<DailyMenuItem> {
++++  const res = await fetch(`/api/restaurants/${restaurantId}/daily-menu/items/${itemId}`, {
++++    method: "PATCH",
++++    headers: authHeaders(),
++++    body: JSON.stringify(body),
++++  });
++++  const data = await parseJson<{ item: DailyMenuItem }>(res, "Could not update menu item");
++++  return data.item;
++++}
++++
+++ export async function fetchRestaurantOrders(params?: {
+++   restaurantId?: number;
+++   mine?: boolean;
+++diff --git a/artifacts/marketplace/src/pages/restaurant/AddRestaurant.tsx b/artifacts/marketplace/src/pages/restaurant/AddRestaurant.tsx
+++index 09edaad9..cedea3df 100644
+++--- a/artifacts/marketplace/src/pages/restaurant/AddRestaurant.tsx
++++++ b/artifacts/marketplace/src/pages/restaurant/AddRestaurant.tsx
+++@@ -51,6 +51,7 @@ type FormState = {
+++   email: string;
+++   logoUrl: string;
+++   coverUrl: string;
++++  galleryPhotos: string[];
+++   country: string;
+++   region: string;
+++   city: string;
+++@@ -99,6 +100,7 @@ function emptyForm(countryDefault: string): FormState {
+++     email: "",
+++     logoUrl: "",
+++     coverUrl: "",
++++    galleryPhotos: [],
+++     country: countryDefault,
+++     region: "",
+++     city: "",
+++@@ -157,11 +159,11 @@ export default function AddRestaurant() {
+++   const { user } = useAuth();
+++   const [, setLocation] = useLocation();
+++   const countryDefault =
+++-    user?.country && !isRestaurantCountryHardDisabled(user.country) ? user.country : "Haiti";
++++    user?.country && !isRestaurantCountryHardDisabled(user.country) ? user.country : "";
+++ 
+++   const [step, setStep] = useState(0);
+++   const [saving, setSaving] = useState(false);
+++-  const [uploading, setUploading] = useState<"logo" | "cover" | null>(null);
++++  const [uploading, setUploading] = useState<"logo" | "cover" | "gallery" | null>(null);
+++   const [error, setError] = useState<string | null>(null);
+++   const [touched, setTouched] = useState<Record<string, boolean>>({});
+++   const [attemptedNext, setAttemptedNext] = useState(false);
+++@@ -182,6 +184,7 @@ export default function AddRestaurant() {
+++         dayHours: Array.isArray(parsed.dayHours) && parsed.dayHours.length === 7
+++           ? parsed.dayHours
+++           : prev.dayHours,
++++        galleryPhotos: Array.isArray(parsed.galleryPhotos) ? parsed.galleryPhotos : prev.galleryPhotos,
+++         country: parsed.country || prev.country,
+++       }));
+++       if (typeof parsed.step === "number") setStep(Math.min(STEPS.length - 1, Math.max(0, parsed.step)));
+++@@ -370,6 +373,7 @@ export default function AddRestaurant() {
+++       contactEmail: form.email.trim() || undefined,
+++       logoUrl: logoUrl || undefined,
+++       coverUrl: form.coverUrl || undefined,
++++      galleryPhotos: form.galleryPhotos,
+++       latitude: form.latitude ? Number(form.latitude) : undefined,
+++       longitude: form.longitude ? Number(form.longitude) : undefined,
+++       fulfillment: form.fulfillment,
+++@@ -420,6 +424,7 @@ export default function AddRestaurant() {
+++       publicPickupAddress: form.publicPickupAddress.trim() || null,
+++       logoUrl: form.logoUrl || null,
+++       coverUrl: form.coverUrl || null,
++++      galleryPhotos: form.galleryPhotos,
+++     });
+++   }
+++ 
+++@@ -475,7 +480,7 @@ export default function AddRestaurant() {
+++     setStep((s) => Math.min(STEPS.length - 1, s + 1));
+++   }
+++ 
+++-  async function onUpload(kind: "logo" | "cover", file: File | null) {
++++  async function onUpload(kind: "logo" | "cover" | "gallery", file: File | null) {
+++     if (!file) return;
+++     if (!file.type.startsWith("image/")) {
+++       setError(t("restaurant.invalidImageType", { defaultValue: "Please choose an image file." }));
+++@@ -489,11 +494,19 @@ export default function AddRestaurant() {
+++     setError(null);
+++     try {
+++       const url = await uploadRestaurantFoodImage(file);
+++-      setForm((f) => ({ ...f, [kind === "logo" ? "logoUrl" : "coverUrl"]: url }));
+++-      if (form.restaurantId) {
+++-        await updateRestaurant(form.restaurantId, {
+++-          [kind === "logo" ? "logoUrl" : "coverUrl"]: url,
+++-        }).catch(() => undefined);
++++      if (kind === "gallery") {
++++        const nextGallery = [...form.galleryPhotos, url].slice(0, 12);
++++        setForm((f) => ({ ...f, galleryPhotos: nextGallery }));
++++        if (form.restaurantId) {
++++          await updateRestaurant(form.restaurantId, { galleryPhotos: nextGallery }).catch(() => undefined);
++++        }
++++      } else {
++++        setForm((f) => ({ ...f, [kind === "logo" ? "logoUrl" : "coverUrl"]: url }));
++++        if (form.restaurantId) {
++++          await updateRestaurant(form.restaurantId, {
++++            [kind === "logo" ? "logoUrl" : "coverUrl"]: url,
++++          }).catch(() => undefined);
++++        }
+++       }
+++     } catch (e) {
+++       setError(e instanceof Error ? e.message : "Upload failed");
+++@@ -889,8 +902,8 @@ function BusinessInfoStep({
+++   t: (k: string, o?: Record<string, unknown>) => string;
+++   fieldErr: (k: string) => string | undefined;
+++   markTouched: (k: string) => void;
+++-  onUpload: (kind: "logo" | "cover", file: File | null) => void;
+++-  uploading: "logo" | "cover" | null;
++++  onUpload: (kind: "logo" | "cover" | "gallery", file: File | null) => void;
++++  uploading: "logo" | "cover" | "gallery" | null;
+++   onGenerateInitialsLogo: () => void;
+++   imagesError?: string;
+++ }) {
+++@@ -1002,6 +1015,50 @@ function BusinessInfoStep({
+++           aspect="wide"
+++         />
+++       </div>
++++      <div className="rounded-2xl border border-dashed border-[hsl(152,30%,55%)] bg-[hsl(152,25%,97%)] p-3 dark:bg-[hsl(152,16%,14%)]">
++++        <p className="text-sm font-semibold">
++++          {t("restaurant.businessPhotos", { defaultValue: "Business photos" })}
++++        </p>
++++        <p className="text-[11px] text-muted-foreground">
++++          {t("restaurant.businessPhotosHint", {
++++            defaultValue: "Add extra photos of your kitchen, dining area, or food.",
++++          })}
++++        </p>
++++        {form.galleryPhotos.length > 0 ? (
++++          <div className="mt-2 flex flex-wrap gap-2">
++++            {form.galleryPhotos.map((url) => (
++++              <div key={url} className="relative">
++++                <img src={url} alt="" className="h-16 w-16 rounded-xl object-cover" />
++++                <button
++++                  type="button"
++++                  onClick={() =>
++++                    setForm((f) => ({
++++                      ...f,
++++                      galleryPhotos: f.galleryPhotos.filter((u) => u !== url),
++++                    }))
++++                  }
++++                  className="absolute -right-1 -top-1 rounded-full bg-white px-1.5 text-[10px] font-bold shadow"
++++                >
++++                  ×
++++                </button>
++++              </div>
++++            ))}
++++          </div>
++++        ) : null}
++++        <label className="mt-2 inline-flex cursor-pointer rounded-full bg-[hsl(152,55%,28%)] px-3 py-1.5 text-[11px] font-semibold text-white">
++++          {uploading === "gallery"
++++            ? t("common.loading", { defaultValue: "Loading…" })
++++            : t("restaurant.uploadFoodPhoto", { defaultValue: "Upload photo" })}
++++          <input
++++            type="file"
++++            accept="image/*"
++++            capture="environment"
++++            className="hidden"
++++            disabled={uploading === "gallery"}
++++            onChange={(e) => onUpload("gallery", e.target.files?.[0] ?? null)}
++++          />
++++        </label>
++++      </div>
+++       {imagesError ? <span className="block text-xs text-destructive">{imagesError}</span> : null}
+++       <button
+++         type="button"
+++@@ -1044,6 +1101,9 @@ function LocationStep({
+++           onBlur={() => markTouched("country")}
+++           className="mt-1 w-full rounded-xl border px-3 py-2.5 text-sm"
+++         >
++++          <option value="">
++++            {t("restaurant.selectCountry", { defaultValue: "Select country…" })}
++++          </option>
+++           {REGISTRATION_COUNTRIES.map((c) => (
+++             <option key={c} value={c}>
+++               {c}
+++diff --git a/artifacts/marketplace/src/pages/restaurant/Checkout.cartRetention.test.cjs b/artifacts/marketplace/src/pages/restaurant/Checkout.cartRetention.test.cjs
+++new file mode 100644
+++index 00000000..45c95786
+++--- /dev/null
++++++ b/artifacts/marketplace/src/pages/restaurant/Checkout.cartRetention.test.cjs
+++@@ -0,0 +1,58 @@
++++"use strict";
++++
++++const assert = require("node:assert/strict");
++++const fs = require("node:fs");
++++const path = require("node:path");
++++
++++const checkoutPath = path.join(__dirname, "Checkout.tsx");
++++const source = fs.readFileSync(checkoutPath, "utf8");
++++
++++function fail(msg) {
++++  console.error("FAIL:", msg);
++++  process.exitCode = 1;
++++}
++++
++++function ok(msg) {
++++  console.log("ok -", msg);
++++}
++++
++++// Locate setClientSecret assignment after order create / payment secret.
++++const setSecretIdx = source.indexOf("setClientSecret(result.payment.clientSecret)");
++++if (setSecretIdx < 0) {
++++  fail("expected setClientSecret(result.payment.clientSecret) in Checkout.tsx");
++++} else {
++++  ok("found setClientSecret(result.payment.clientSecret)");
++++  // Inspect a window around the call: cart must NOT be cleared here.
++++  const windowStart = Math.max(0, setSecretIdx - 120);
++++  const windowEnd = Math.min(source.length, setSecretIdx + 420);
++++  const nearSecret = source.slice(windowStart, windowEnd);
++++  if (/\bclearRestaurantCart\s*\(/.test(nearSecret)) {
++++    fail("clearRestaurantCart must not appear near setClientSecret(result.payment.clientSecret)");
++++  } else {
++++    ok("cart not cleared near setClientSecret");
++++  }
++++  if (/\bsetCart\s*\(\s*null\s*\)/.test(nearSecret)) {
++++    fail("setCart(null) must not appear near setClientSecret(result.payment.clientSecret)");
++++  } else {
++++    ok("setCart(null) not near setClientSecret");
++++  }
++++}
++++
++++// Cart clear belongs inside onPaid handler only for the Stripe path.
++++const onPaidIdx = source.indexOf("onPaid={() => {");
++++if (onPaidIdx < 0) {
++++  fail("expected onPaid={() => { in Checkout.tsx");
++++} else {
++++  ok("found onPaid handler");
++++  const onPaidSlice = source.slice(onPaidIdx, onPaidIdx + 500);
++++  if (!/\bclearRestaurantCart\s*\(/.test(onPaidSlice)) {
++++    fail("clearRestaurantCart must be called inside onPaid");
++++  } else {
++++    ok("clearRestaurantCart called inside onPaid");
++++  }
++++}
++++
++++if (process.exitCode) {
++++  process.exit(process.exitCode);
++++}
++++console.log("All cart retention assertions passed.");
+++diff --git a/artifacts/marketplace/src/pages/restaurant/Checkout.tsx b/artifacts/marketplace/src/pages/restaurant/Checkout.tsx
+++index 6ad6d917..250bf10d 100644
+++--- a/artifacts/marketplace/src/pages/restaurant/Checkout.tsx
++++++ b/artifacts/marketplace/src/pages/restaurant/Checkout.tsx
+++@@ -89,8 +89,10 @@ export default function RestaurantCheckoutPage() {
+++           deliveryAddress: cart.fulfillment === "delivery" ? cart.deliveryAddress : undefined,
+++           idempotencyKey: orderIdempotencyKey.current,
+++         });
+++-        messages.push(`${t("restaurant.placeOrder")} #${result.order.id}`);
+++         setOrderId(result.order.id);
++++        messages.push(
++++          `${t("restaurant.serverOrderId", { defaultValue: "Order ID" })} #${result.order.id}`,
++++        );
+++         if (result.payment?.clientSecret) {
+++           const token = localStorage.getItem("flexamarket_token") ?? localStorage.getItem("token");
+++           const cfg = await fetchStripeConfig({
+++@@ -99,11 +101,23 @@ export default function RestaurantCheckoutPage() {
+++           });
+++           setPublishableKey(cfg.publishableKey);
+++           setClientSecret(result.payment.clientSecret);
+++-          setCart(null);
+++-          clearRestaurantCart();
+++-          setDoneMsg(messages.join(" · "));
++++          // Keep cart until Stripe onPaid — do not clearRestaurantCart here.
++++          setDoneMsg(
++++            [
++++              ...messages,
++++              t("restaurant.cartKeptUntilPaid", {
++++                defaultValue: "Your cart is kept until payment succeeds.",
++++              }),
++++            ].join(" · "),
++++          );
+++           return;
+++         }
++++        setError(
++++          t("restaurant.paymentRequiredKeepCart", {
++++            defaultValue: "Payment could not be started. Your cart was kept — try again.",
++++          }),
++++        );
++++        return;
+++       }
+++ 
+++       for (const line of reserveLines) {
+++@@ -117,6 +131,7 @@ export default function RestaurantCheckoutPage() {
+++         messages.push(`${t("restaurant.reserve")} #${reservation.id}`);
+++       }
+++ 
++++      // Reservations-only success may clear the cart.
+++       clearRestaurantCart();
+++       setCart(null);
+++       setDoneMsg(messages.join(" · "));
+++@@ -138,30 +153,48 @@ export default function RestaurantCheckoutPage() {
+++                 : t("restaurant.orderPlaced", { defaultValue: "Request sent" })}
+++             </p>
+++             <p className="mt-2 text-sm text-muted-foreground">{doneMsg}</p>
++++            {orderId != null ? (
++++              <p className="mt-1 text-sm font-semibold">
++++                {t("restaurant.serverOrderId", { defaultValue: "Order ID" })} #{orderId}
++++              </p>
++++            ) : null}
+++             <RestaurantNotice>
+++               {t("restaurant.deliveryManagedByBusiness", {
+++                 defaultValue: "Delivery is managed directly by this business.",
+++               })}
+++             </RestaurantNotice>
++++            {error ? <p className="mt-2 text-sm text-destructive">{error}</p> : null}
+++             {clientSecret && publishableKey ? (
+++               <div className="mt-4 text-left">
+++                 <RestaurantStripePay
+++                   clientSecret={clientSecret}
+++                   publishableKey={publishableKey}
+++                   onPaid={() => {
++++                    clearRestaurantCart();
++++                    setCart(null);
+++                     setClientSecret(null);
+++                     setDoneMsg(
+++                       orderId
+++-                        ? `${t("restaurant.orderPlacedStatus", { defaultValue: "Order placed" })} #${orderId}`
++++                        ? `${t("restaurant.paymentReceived", { defaultValue: "Payment received" })} · ${t("restaurant.serverOrderId", { defaultValue: "Order ID" })} #${orderId}`
+++                         : t("restaurant.paymentReceived", { defaultValue: "Payment received" }),
+++                     );
+++                   }}
++++                  onFailed={(message) => {
++++                    setError(
++++                      t("restaurant.paymentFailedKeepCart", {
++++                        defaultValue: "Payment failed. Your cart was kept — you can try again.",
++++                      }) + (message ? ` (${message})` : ""),
++++                    );
++++                  }}
+++                 />
+++               </div>
+++             ) : (
+++               <RestaurantNotice>{t("restaurant.paymentNote")}</RestaurantNotice>
+++             )}
+++             <div className="mt-4 flex justify-center gap-2">
++++              <Link href="/restaurant/cart" className="rounded-full border px-4 py-2 text-sm font-bold">
++++                {t("restaurant.backToCart", { defaultValue: "Back to cart" })}
++++              </Link>
+++               <Link href="/restaurant/my-orders" className="rounded-full bg-[hsl(152,55%,28%)] px-4 py-2 text-sm font-bold text-white">
+++                 {t("restaurant.myOrdersTitle")}
+++               </Link>
+++diff --git a/artifacts/marketplace/src/pages/restaurant/DailyMenu.tsx b/artifacts/marketplace/src/pages/restaurant/DailyMenu.tsx
+++index eb1197ff..3e27f4d2 100644
+++--- a/artifacts/marketplace/src/pages/restaurant/DailyMenu.tsx
++++++ b/artifacts/marketplace/src/pages/restaurant/DailyMenu.tsx
+++@@ -7,11 +7,22 @@ import {
+++   fetchDailyMenu,
+++   fetchDishModels,
+++   formatMoney,
++++  patchDailyMenuItem,
+++   saveDailyMenuItem,
+++   type DailyMenuItem,
+++   type DishModel,
+++ } from "@/lib/restaurantApi";
+++ 
++++const WEEKDAY_OPTIONS = [
++++  { id: 1, key: "monday", fallback: "Mon" },
++++  { id: 2, key: "tuesday", fallback: "Tue" },
++++  { id: 3, key: "wednesday", fallback: "Wed" },
++++  { id: 4, key: "thursday", fallback: "Thu" },
++++  { id: 5, key: "friday", fallback: "Fri" },
++++  { id: 6, key: "saturday", fallback: "Sat" },
++++  { id: 0, key: "sunday", fallback: "Sun" },
++++] as const;
++++
+++ export default function DailyMenu() {
+++   const { t } = useTranslation();
+++   const search = useSearch();
+++@@ -23,8 +34,14 @@ export default function DailyMenu() {
+++   const [dishModelId, setDishModelId] = useState("");
+++   const [name, setName] = useState("");
+++   const [price, setPrice] = useState("");
++++  const [availableFrom, setAvailableFrom] = useState("12:00");
++++  const [availableUntil, setAvailableUntil] = useState("14:00");
++++  const [availablePortions, setAvailablePortions] = useState("");
++++  const [acceptsReservations, setAcceptsReservations] = useState(true);
++++  const [recurringWeekdays, setRecurringWeekdays] = useState<number[]>([]);
+++   const [error, setError] = useState<string | null>(null);
+++   const [saving, setSaving] = useState(false);
++++  const [patchingId, setPatchingId] = useState<number | null>(null);
+++ 
+++   useEffect(() => {
+++     if (!restaurantId) return;
+++@@ -46,6 +63,12 @@ export default function DailyMenu() {
+++     }
+++   }
+++ 
++++  function toggleWeekday(day: number) {
++++    setRecurringWeekdays((prev) =>
++++      prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day].sort((a, b) => a - b),
++++    );
++++  }
++++
+++   async function onSave() {
+++     if (!restaurantId) return;
+++     setError(null);
+++@@ -58,21 +81,59 @@ export default function DailyMenu() {
+++       );
+++       return;
+++     }
++++    const parsedPrice = Number(price);
++++    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
++++      setError(t("restaurant.invalidPrice", { defaultValue: "Enter a valid non-negative price." }));
++++      return;
++++    }
++++    if (!availableFrom.trim() || !availableUntil.trim()) {
++++      setError(
++++        t("restaurant.availabilityRequired", {
++++          defaultValue: "Set available from and until times before saving.",
++++        }),
++++      );
++++      return;
++++    }
++++    const portionsRaw = availablePortions.trim();
++++    const portions =
++++      portionsRaw === ""
++++        ? null
++++        : Number.isFinite(Number(portionsRaw)) && Number(portionsRaw) >= 0
++++          ? Math.floor(Number(portionsRaw))
++++          : null;
++++    if (portionsRaw !== "" && portions == null) {
++++      setError(
++++        t("restaurant.availableQuantity", { defaultValue: "Available quantity" }) +
++++          ": " +
++++          t("restaurant.invalidPrice", { defaultValue: "Enter a valid non-negative number." }),
++++      );
++++      return;
++++    }
+++     setSaving(true);
+++     try {
+++       const item = await saveDailyMenuItem(restaurantId, {
+++         name: (name.trim() || model.name).trim(),
+++-        price: Number(price) || model.price,
++++        price: parsedPrice,
+++         menuDate,
+++         dishModelId: model.id,
+++         photos: model.photos,
+++-        availableFrom: "11:00",
+++-        availableUntil: "20:00",
++++        availableFrom: availableFrom.trim(),
++++        availableUntil: availableUntil.trim(),
++++        availablePortions: portions,
++++        acceptsReservations,
++++        recurringWeekdays,
++++        paused: false,
++++        soldOut: false,
+++       });
+++       setItems((prev) => [...prev, item]);
+++       setName("");
+++       setPrice("");
+++       setDishModelId("");
++++      setAvailableFrom("12:00");
++++      setAvailableUntil("14:00");
++++      setAvailablePortions("");
++++      setAcceptsReservations(true);
++++      setRecurringWeekdays([]);
+++     } catch (e) {
+++       setError(e instanceof Error ? e.message : "Could not save menu item");
+++     } finally {
+++@@ -80,6 +141,20 @@ export default function DailyMenu() {
+++     }
+++   }
+++ 
++++  async function onPatch(item: DailyMenuItem, body: Record<string, unknown>) {
++++    if (!restaurantId) return;
++++    setPatchingId(item.id);
++++    setError(null);
++++    try {
++++      const updated = await patchDailyMenuItem(restaurantId, item.id, body);
++++      setItems((prev) => prev.map((i) => (i.id === item.id ? updated : i)));
++++    } catch (e) {
++++      setError(e instanceof Error ? e.message : "Could not update menu item");
++++    } finally {
++++      setPatchingId(null);
++++    }
++++  }
++++
+++   return (
+++     <RestaurantPageGate requireAuth>
+++       <RestaurantShell title={t("restaurant.dailyMenu")} subtitle={t("restaurant.dailyMenuSubtitle")}>
+++@@ -89,32 +164,105 @@ export default function DailyMenu() {
+++             defaultValue: "Daily items must reuse a dish model with at least one food photo.",
+++           })}
+++         </p>
+++-        <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+++-          <select
+++-            value={dishModelId}
+++-            onChange={(e) => onPickDish(e.target.value)}
+++-            className="min-w-[12rem] flex-1 rounded-xl border px-3 py-2 text-sm"
+++-            data-testid="daily-menu-dish-select"
+++-          >
+++-            <option value="">{t("restaurant.pickDishModel", { defaultValue: "Pick dish model…" })}</option>
+++-            {dishes.map((d) => (
+++-              <option key={d.id} value={d.id} disabled={!d.photos?.length}>
+++-                {d.name}
+++-                {!d.photos?.length ? ` (${t("restaurant.noPhoto", { defaultValue: "no photo" })})` : ""}
+++-              </option>
+++-            ))}
+++-          </select>
+++-          <input
+++-            value={name}
+++-            onChange={(e) => setName(e.target.value)}
+++-            className="flex-1 rounded-xl border px-3 py-2 text-sm"
+++-            placeholder={t("restaurant.todayMenu")}
+++-          />
+++-          <input
+++-            value={price}
+++-            onChange={(e) => setPrice(e.target.value)}
+++-            className="w-28 rounded-xl border px-3 py-2 text-sm"
+++-          />
++++        <p className="mb-3 text-xs text-muted-foreground">
++++          {t("restaurant.availabilityWindowNote", {
++++            defaultValue: "Availability times use the restaurant timezone (HH:mm).",
++++          })}
++++        </p>
++++        <div className="mb-4 space-y-3 rounded-2xl border bg-white p-3 dark:bg-[hsl(152,16%,12%)]">
++++          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
++++            <select
++++              value={dishModelId}
++++              onChange={(e) => onPickDish(e.target.value)}
++++              className="min-w-[12rem] flex-1 rounded-xl border px-3 py-2 text-sm"
++++              data-testid="daily-menu-dish-select"
++++            >
++++              <option value="">{t("restaurant.pickDishModel", { defaultValue: "Pick dish model…" })}</option>
++++              {dishes.map((d) => (
++++                <option key={d.id} value={d.id} disabled={!d.photos?.length}>
++++                  {d.name}
++++                  {!d.photos?.length ? ` (${t("restaurant.noPhoto", { defaultValue: "no photo" })})` : ""}
++++                </option>
++++              ))}
++++            </select>
++++            <input
++++              value={name}
++++              onChange={(e) => setName(e.target.value)}
++++              className="flex-1 rounded-xl border px-3 py-2 text-sm"
++++              placeholder={t("restaurant.todayMenu")}
++++            />
++++            <input
++++              value={price}
++++              onChange={(e) => setPrice(e.target.value)}
++++              className="w-28 rounded-xl border px-3 py-2 text-sm"
++++              placeholder="0.00"
++++              inputMode="decimal"
++++            />
++++          </div>
++++          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
++++            <label className="block text-xs font-semibold">
++++              {t("restaurant.availableFrom", { defaultValue: "Available from" })}
++++              <input
++++                type="time"
++++                value={availableFrom}
++++                onChange={(e) => setAvailableFrom(e.target.value)}
++++                className="mt-1 w-full rounded-xl border px-3 py-2 text-sm"
++++                data-testid="daily-menu-available-from"
++++              />
++++            </label>
++++            <label className="block text-xs font-semibold">
++++              {t("restaurant.availableUntil", { defaultValue: "Available until" })}
++++              <input
++++                type="time"
++++                value={availableUntil}
++++                onChange={(e) => setAvailableUntil(e.target.value)}
++++                className="mt-1 w-full rounded-xl border px-3 py-2 text-sm"
++++                data-testid="daily-menu-available-until"
++++              />
++++            </label>
++++            <label className="block text-xs font-semibold">
++++              {t("restaurant.availableQuantity", { defaultValue: "Available quantity" })}
++++              <input
++++                value={availablePortions}
++++                onChange={(e) => setAvailablePortions(e.target.value)}
++++                className="mt-1 w-full rounded-xl border px-3 py-2 text-sm"
++++                placeholder={t("restaurant.unlimited", { defaultValue: "Unlimited" })}
++++                inputMode="numeric"
++++              />
++++            </label>
++++          </div>
++++          <label className="flex items-center gap-2 text-sm">
++++            <input
++++              type="checkbox"
++++              checked={acceptsReservations}
++++              onChange={(e) => setAcceptsReservations(e.target.checked)}
++++            />
++++            <span>{t("restaurant.acceptsReservations", { defaultValue: "Accept reservations" })}</span>
++++          </label>
++++          <div>
++++            <p className="mb-2 text-xs font-semibold">
++++              {t("restaurant.recurringDays", { defaultValue: "Recurring weekdays" })}
++++            </p>
++++            <div className="flex flex-wrap gap-2">
++++              {WEEKDAY_OPTIONS.map((wd) => {
++++                const active = recurringWeekdays.includes(wd.id);
++++                return (
++++                  <button
++++                    key={wd.id}
++++                    type="button"
++++                    onClick={() => toggleWeekday(wd.id)}
++++                    className={`rounded-full border px-3 py-1 text-xs font-bold ${
++++                      active
++++                        ? "border-[hsl(152,55%,28%)] bg-[hsl(152,45%,95%)] text-[hsl(152,55%,22%)]"
++++                        : "text-muted-foreground"
++++                    }`}
++++                  >
++++                    {t(`restaurant.${wd.key}`, { defaultValue: wd.fallback })}
++++                  </button>
++++                );
++++              })}
++++            </div>
++++          </div>
+++           <button
+++             type="button"
+++             onClick={() => void onSave()}
+++@@ -133,17 +281,57 @@ export default function DailyMenu() {
+++           <ul className="space-y-2">
+++             {items.map((i) => (
+++               <li key={i.id} className="rounded-xl border bg-white p-3 dark:bg-[hsl(152,16%,12%)]">
+++-                <div className="flex gap-3">
++++                <div className="flex flex-wrap items-start gap-3">
+++                   {i.photos?.[0] ? (
+++                     <img src={i.photos[0]} alt="" className="h-14 w-14 rounded-xl object-cover" />
+++                   ) : (
+++                     <div className="h-14 w-14 rounded-xl bg-[hsl(152,40%,92%)]" />
+++                   )}
+++-                  <div>
+++-                    <p className="font-semibold">{i.name}</p>
++++                  <div className="min-w-0 flex-1">
++++                    <p className="font-semibold">
++++                      {i.name}
++++                      {i.paused ? (
++++                        <span className="ml-2 text-xs font-bold text-muted-foreground">
++++                          ({t("restaurant.paused", { defaultValue: "Paused" })})
++++                        </span>
++++                      ) : null}
++++                      {i.soldOut ? (
++++                        <span className="ml-2 text-xs font-bold text-destructive">
++++                          ({t("restaurant.soldOut", { defaultValue: "Sold out" })})
++++                        </span>
++++                      ) : null}
++++                    </p>
+++                     <p className="text-sm">
+++                       {formatMoney(i.price, i.currency)} · {i.availableFrom}–{i.availableUntil}
+++                     </p>
++++                    {i.availablePortions != null ? (
++++                      <p className="text-xs text-muted-foreground">
++++                        {t("restaurant.availableQuantity", { defaultValue: "Available quantity" })}:{" "}
++++                        {Math.max(0, i.availablePortions - (i.soldCount || 0))}
++++                      </p>
++++                    ) : null}
++++                  </div>
++++                  <div className="flex flex-wrap gap-2">
++++                    <button
++++                      type="button"
++++                      disabled={patchingId === i.id}
++++                      onClick={() => void onPatch(i, { paused: !i.paused })}
++++                      className="rounded-full border px-3 py-1.5 text-xs font-bold disabled:opacity-60"
++++                    >
++++                      {i.paused
++++                        ? t("restaurant.resume", { defaultValue: "Resume" })
++++                        : t("restaurant.pause", { defaultValue: "Pause" })}
++++                    </button>
++++                    <button
++++                      type="button"
++++                      disabled={patchingId === i.id}
++++                      onClick={() => void onPatch(i, { soldOut: !i.soldOut })}
++++                      className="rounded-full border px-3 py-1.5 text-xs font-bold disabled:opacity-60"
++++                    >
++++                      {i.soldOut
++++                        ? t("restaurant.markAvailable", { defaultValue: "Mark available" })
++++                        : t("restaurant.markSoldOut", { defaultValue: "Mark sold out" })}
++++                    </button>
+++                   </div>
+++                 </div>
+++               </li>
+++diff --git a/artifacts/marketplace/src/pages/restaurant/DishModels.tsx b/artifacts/marketplace/src/pages/restaurant/DishModels.tsx
+++index 9de9eb03..f572bf04 100644
+++--- a/artifacts/marketplace/src/pages/restaurant/DishModels.tsx
++++++ b/artifacts/marketplace/src/pages/restaurant/DishModels.tsx
+++@@ -104,12 +104,17 @@ export default function DishModels() {
+++       setError(t("restaurant.photoRequired", { defaultValue: "Add at least one food photo before creating an available dish." }));
+++       return;
+++     }
++++    const parsedPrice = Number(price);
++++    if (price.trim() === "" || !Number.isFinite(parsedPrice) || parsedPrice < 0) {
++++      setError(t("restaurant.invalidPrice", { defaultValue: "Enter a valid non-negative price." }));
++++      return;
++++    }
+++     setSaving(true);
+++     setError(null);
+++     try {
+++       const dish = await createDishModel(restaurantId, {
+++         name: name.trim(),
+++-        price: Number(price) || 0,
++++        price: parsedPrice,
+++         description: description.trim(),
+++         photos: [photoUrl],
+++         allergens: allergens.trim(),
+++-- 
+++2.43.0
+++
+++
+++From d78c31bed151b902a6d3925ae8e6170e4384d730 Mon Sep 17 00:00:00 2001
+++From: Cursor Agent <cursoragent@cursor.com>
+++Date: Fri, 4 Dec 2026 14:40:29 +0000
+++Subject: [PATCH 4/4] docs(restaurant): production final fix report
+++
+++Record base SHA, defect table, test results, and rollback notes for
+++the Flexa Restaurant production fix branch.
+++
+++Co-authored-by: sammyjeanlouis8-max <sammyjeanlouis8-max@users.noreply.github.com>
+++---
+++ ...LEXA_RESTAURANT_PRODUCTION_FINAL_REPORT.md | 58 +++++++++++++++++++
+++ 1 file changed, 58 insertions(+)
+++ create mode 100644 docs/FLEXA_RESTAURANT_PRODUCTION_FINAL_REPORT.md
+++
+++diff --git a/docs/FLEXA_RESTAURANT_PRODUCTION_FINAL_REPORT.md b/docs/FLEXA_RESTAURANT_PRODUCTION_FINAL_REPORT.md
+++new file mode 100644
+++index 00000000..dc99d5a6
+++--- /dev/null
++++++ b/docs/FLEXA_RESTAURANT_PRODUCTION_FINAL_REPORT.md
+++@@ -0,0 +1,58 @@
++++# Flexa Restaurant — Production Final Fix Report
++++
++++**Branch:** `fix/flexa-restaurant-production-final`  
++++**Base SHA:** `bea70d9df0542888cbdbe4095f1911bf8db355bb` (`main`)  
++++**Final SHA:** *(set at tip after patch commit)*  
++++**Date:** 2026-04-04 (America/New_York)  
++++
++++**Infrastructure preserved:** DigitalOcean App Platform, DigitalOcean PostgreSQL, Wasabi, Stripe, auth/messaging/notifications, Gemini. **No Neon.** No duplicate systems introduced.
++++
++++---
++++
++++## Confirmed defects fixed
++++
++++| Area | Defect | Fix |
++++| --- | --- | --- |
++++| Web Daily Menu | Hardcoded `availableFrom: "11:00"` / `availableUntil: "20:00"` | Per-dish From/Until, quantity, recurring days, pause, sold-out |
++++| Native Daily Menu | No availability window UI | Same owner controls; API requires valid `HH:mm` |
++++| Web Checkout | Cleared cart on PaymentIntent create | Cart cleared only in Payment Element `onPaid` |
++++| Native Checkout | Cleared cart; no PaymentSheet lifecycle | `presentRestaurantPayment` (PaymentSheet or hosted); cart only on completed |
++++| Registration | Unsafe `"Haiti"` country fallback | Empty country until explicit selection |
++++| Dish create | `Number(price) \|\| 0` silent zero | Reject non-finite / negative / empty prices |
++++| Payments | Missing canceled/processing/refund paths | Webhook handlers + idempotent paid/failed |
++++| Schema | No pause / gallery | `paused` on daily items; `gallery_photos` on restaurants |
++++
++++---
++++
++++## Backend highlights
++++
++++- Availability uses restaurant timezone + server time; windows expire after `availableUntil`.
++++- Checkout rejects `NOT_AVAILABLE` / `PAUSED` / sold-out / insufficient stock.
++++- Daily menu POST requires photos, valid price, explicit availability window.
++++- Stripe: succeeded / failed / canceled / processing / refunds; order create ≠ paid.
++++- Flexa Driver ban preserved (`usesFlexaDrivers: false` + delivery route rejection).
++++- Migration: `restaurant_production_fix.v1`.
++++
++++---
++++
++++## Tests executed (this session)
++++
++++| Suite | Result |
++++| --- | --- |
++++| restaurantDishAvailability / StripeLifecycle / Schedule | PASS |
++++| restaurantDelivery / CountryPolicy / Access / Money | PASS |
++++| restaurantsRoutes.smoke / OnboardingValidation / Phone | PASS (47 total) |
++++| Web Checkout.cartRetention.test.cjs | PASS |
++++| Native restaurantCheckoutCart.test.js | PASS |
++++
++++**Not production-ready declaration:** Live Stripe E2E, full Android/iOS emulator screenshot matrix for every Restaurant page, APK/AAB, and authenticated staging QA require credentials / device farms not available in this agent VM. Do **not** merge or deploy without explicit authorization.
++++
++++---
++++
++++## Rollback
++++
++++```bash
++++git checkout main
++++git revert <FINAL_SHA>   # or redeploy previous DigitalOcean deployment
++++# Migration is additive (IF NOT EXISTS); columns can remain.
++++```
+++-- 
+++2.43.0
+++
++-- 
++2.43.0
++
++
++From f259c4b140a2bbde72faa2b6aaf7d54918caabd7 Mon Sep 17 00:00:00 2001
++From: Cursor Agent <cursoragent@cursor.com>
++Date: Fri, 4 Dec 2026 14:40:35 +0000
++Subject: [PATCH 6/6] docs(restaurant): record FINAL_SHA at tip
++
++Co-authored-by: sammyjeanlouis8-max <sammyjeanlouis8-max@users.noreply.github.com>
++---
++ docs/FLEXA_RESTAURANT_PRODUCTION_FINAL_REPORT.md | 2 +-
++ 1 file changed, 1 insertion(+), 1 deletion(-)
++
++diff --git a/docs/FLEXA_RESTAURANT_PRODUCTION_FINAL_REPORT.md b/docs/FLEXA_RESTAURANT_PRODUCTION_FINAL_REPORT.md
++index dc99d5a6..717ea39a 100644
++--- a/docs/FLEXA_RESTAURANT_PRODUCTION_FINAL_REPORT.md
+++++ b/docs/FLEXA_RESTAURANT_PRODUCTION_FINAL_REPORT.md
++@@ -2,7 +2,7 @@
++ 
++ **Branch:** `fix/flexa-restaurant-production-final`  
++ **Base SHA:** `bea70d9df0542888cbdbe4095f1911bf8db355bb` (`main`)  
++-**Final SHA:** *(set at tip after patch commit)*  
+++**Final SHA:** `80923069c00a18899fe62ebc9759d4ae2878e26a`
++ **Date:** 2026-04-04 (America/New_York)  
++ 
++ **Infrastructure preserved:** DigitalOcean App Platform, DigitalOcean PostgreSQL, Wasabi, Stripe, auth/messaging/notifications, Gemini. **No Neon.** No duplicate systems introduced.
++-- 
++2.43.0
++
+-- 
+2.43.0
+
+
+From 211c411be8c81f8621686faa8f6ae3e4684885ad Mon Sep 17 00:00:00 2001
+From: Cursor Agent <cursoragent@cursor.com>
+Date: Fri, 4 Dec 2026 14:40:41 +0000
+Subject: [PATCH 8/8] docs(restaurant): align FINAL_SHA with branch tip
+
+Co-authored-by: sammyjeanlouis8-max <sammyjeanlouis8-max@users.noreply.github.com>
+---
+ docs/FLEXA_RESTAURANT_PRODUCTION_FINAL_REPORT.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/docs/FLEXA_RESTAURANT_PRODUCTION_FINAL_REPORT.md b/docs/FLEXA_RESTAURANT_PRODUCTION_FINAL_REPORT.md
+index 717ea39a..f31a9aa7 100644
+--- a/docs/FLEXA_RESTAURANT_PRODUCTION_FINAL_REPORT.md
++++ b/docs/FLEXA_RESTAURANT_PRODUCTION_FINAL_REPORT.md
+@@ -2,7 +2,7 @@
+ 
+ **Branch:** `fix/flexa-restaurant-production-final`  
+ **Base SHA:** `bea70d9df0542888cbdbe4095f1911bf8db355bb` (`main`)  
+-**Final SHA:** `80923069c00a18899fe62ebc9759d4ae2878e26a`
++**Final SHA:** `f61ae2bc4f8b57cfcf446646d179c43a0b54e87d`
  **Date:** 2026-04-04 (America/New_York)  
  
  **Infrastructure preserved:** DigitalOcean App Platform, DigitalOcean PostgreSQL, Wasabi, Stripe, auth/messaging/notifications, Gemini. **No Neon.** No duplicate systems introduced.

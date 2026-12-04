@@ -263,7 +263,7 @@ export function AppDrawer() {
           { icon: "heart", label: "Saved", href: "/favorites", testID: "drawer-saved" },
           { icon: "file-text", label: "My Drafts", href: "/my-drafts", testID: "drawer-my-drafts" },
           { icon: "credit-card", label: "Wallet", href: "/wallet", testID: "drawer-wallet" },
-          { icon: "gift", label: "Promo Account", href: "/wallet", testID: "drawer-promo-account" },
+          { icon: "gift", label: "Promo Account", href: "/wallet?tab=promo", testID: "drawer-promo-account" },
           { icon: "award", label: "Subscription", href: "/subscription", testID: "drawer-subscription" },
           { icon: "settings", label: "Settings", href: "/settings", testID: "drawer-settings" },
           { icon: "lock", label: "Security & Login", href: "/settings/security", testID: "drawer-security" },
@@ -336,7 +336,7 @@ export function AppDrawer() {
               ? ([
                   {
                     icon: "flag",
-                    label: "Moderation",
+                    label: "Moderator Panel",
                     href: "/admin/moderation",
                     testID: "drawer-moderator",
                   },
@@ -421,7 +421,7 @@ export function AppDrawer() {
               </Text>
               <Pressable
                 style={styles.promoBtn}
-                onPress={() => onNavigate("/wallet")}
+                onPress={() => onNavigate("/wallet?tab=promo")}
                 testID="drawer-promo-balance"
               >
                 <Feather name="gift" size={14} color="#6EE7B7" />

@@ -15,7 +15,9 @@ export function currencyDecimals(currency: string): number {
 }
 
 export function toMinorUnits(amount: number, currency = "USD"): number {
-  if (!Number.isFinite(amount)) return 0;
+  if (!Number.isFinite(amount)) {
+    throw new Error("INVALID_AMOUNT");
+  }
   const d = currencyDecimals(currency);
   const factor = 10 ** d;
   return Math.round(amount * factor);

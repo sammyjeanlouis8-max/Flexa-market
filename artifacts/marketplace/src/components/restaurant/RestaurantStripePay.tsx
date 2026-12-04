@@ -21,7 +21,7 @@ function PayForm({
     if (!stripe || !elements) return;
     setBusy(true);
     setError(null);
-    const { error: err } = await stripe.confirmPayment({
+    const { error: err, paymentIntent } = await stripe.confirmPayment({
       elements,
       confirmParams: {
         return_url: `${window.location.origin}/restaurant/my-orders?paid=1`,
@@ -35,7 +35,16 @@ function PayForm({
       onFailed?.(message);
       return;
     }
-    onPaid();
+    const status = paymentIntent?.status;
+    if (status === "succeeded" || status === "processing") {
+      onPaid();
+      return;
+    }
+    const message = t("restaurant.paymentIncomplete", {
+      defaultValue: "Payment was not confirmed. Your cart is preserved.",
+    });
+    setError(message);
+    onFailed?.(message);
   }
 
   return (

@@ -13,4 +13,19 @@ describe("restaurantMoney", () => {
     expect(toMinorUnits(19.99, "USD")).toBe(1999);
     expect(toMinorUnits(100, "JPY")).toBe(100);
   });
+
+  it("rejects non-finite amounts instead of silently converting to zero", () => {
+    expect(() => toMinorUnits(Number.NaN, "USD")).toThrow(/INVALID_AMOUNT/);
+    expect(() => toMinorUnits(Number.POSITIVE_INFINITY, "USD")).toThrow(/INVALID_AMOUNT/);
+  });
+});
+
+describe("restaurant identity document privacy", () => {
+  it("never falls back to durable public Wasabi URLs for IDV docs", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const src = readFileSync(join(__dirname, "../lib/restaurantDocAccess.ts"), "utf8");
+    expect(src).toMatch(/IDV_PRIVATE_STORAGE_UNAVAILABLE/);
+    expect(src).not.toMatch(/getPublicUrl\(key\)/);
+  });
 });

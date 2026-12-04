@@ -98,6 +98,20 @@ const router = Router();
 const PRIVACY_NOTICE =
   "Your identification documents and selfie are strictly confidential. They are used to verify your identity and protect the Flexa Market community. Only authorized Flexa Market security and verification personnel can access this information. Your documents and selfie will never appear on your public restaurant profile.";
 
+/** Accept absolute https(s) or same-origin Wasabi proxy paths; reject data/blob/file. */
+function sanitizeRestaurantMediaUrls(raw: unknown, max = 8): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map(String)
+    .map((u) => u.trim())
+    .filter((u) => {
+      if (!u || /^(data:|blob:|file:)/i.test(u)) return false;
+      if (/^https?:\/\//i.test(u)) return true;
+      return /^\/api\/storage\//i.test(u);
+    })
+    .slice(0, max);
+}
+
 function isStaff(user: { isSuperAdmin?: boolean; isAdmin?: boolean; role?: string | null } | null | undefined) {
   return canAccessRestaurantStaff(user);
 }
@@ -990,13 +1004,7 @@ router.post("/restaurants", requireRestaurantAuthAccess, async (req, res): Promi
     description,
     logoUrl: body.logoUrl ? String(body.logoUrl) : null,
     coverUrl: body.coverUrl ? String(body.coverUrl) : null,
-    galleryPhotos: Array.isArray(body.galleryPhotos)
-      ? body.galleryPhotos
-          .map(String)
-          .map((u: string) => u.trim())
-          .filter((u: string) => /^https?:\/\//i.test(u) && !/^(data:|blob:|file:)/i.test(u))
-          .slice(0, 20)
-      : [],
+    galleryPhotos: sanitizeRestaurantMediaUrls(body.galleryPhotos, 20),
     cuisineTags,
     phone: normalizeDialablePhone(phone).slice(0, 40) || null,
     whatsapp: whatsappRaw ? normalizeDialablePhone(whatsappRaw).slice(0, 40) : null,
@@ -1061,11 +1069,7 @@ router.patch("/restaurants/:id", requireRestaurantAuthAccess, async (req, res): 
     if (body[key] != null) (patch as any)[key] = String(body[key]);
   }
   if (Array.isArray(body.galleryPhotos)) {
-    (patch as any).galleryPhotos = body.galleryPhotos
-      .map(String)
-      .map((u: string) => u.trim())
-      .filter((u: string) => /^https?:\/\//i.test(u) && !/^(data:|blob:|file:)/i.test(u))
-      .slice(0, 20);
+    (patch as any).galleryPhotos = sanitizeRestaurantMediaUrls(body.galleryPhotos, 20);
   }
   if (Object.prototype.hasOwnProperty.call(body, "phone")) {
     const phone = body.phone == null ? "" : String(body.phone).trim();
@@ -1734,13 +1738,7 @@ router.post("/restaurants/:id/dish-models", requireRestaurantAuthAccess, async (
   const body = req.body ?? {};
   const name = String(body.name || "").trim();
   const price = Number(body.price);
-  const photos = Array.isArray(body.photos)
-    ? body.photos
-        .map(String)
-        .map((u: string) => u.trim())
-        .filter((u: string) => /^https?:\/\//i.test(u) && !/^(data:|blob:|file:)/i.test(u))
-        .slice(0, 8)
-    : [];
+  const photos = sanitizeRestaurantMediaUrls(body.photos, 8);
   const defaultAvailable = body.defaultAvailable !== false;
   if (name.length < 2) {
     res.status(400).json({ error: "Dish name is required", code: "INVALID_NAME" }); return;
@@ -1823,12 +1821,7 @@ router.patch("/restaurants/:id/dish-models/:dishId", requireAuth, async (req, re
     patch.prepMinutes = Math.floor(prep);
   }
   if (Array.isArray(body.photos)) {
-    const photos = body.photos
-      .map(String)
-      .map((u: string) => u.trim())
-      .filter((u: string) => /^https?:\/\//i.test(u) && !/^(data:|blob:|file:)/i.test(u))
-      .slice(0, 8);
-    patch.photos = photos;
+    patch.photos = sanitizeRestaurantMediaUrls(body.photos, 8);
   }
   if (Array.isArray(body.dietaryTags)) patch.dietaryTags = body.dietaryTags.map(String);
   if (typeof body.defaultAvailable === "boolean") {
@@ -2014,11 +2007,7 @@ router.patch("/restaurants/:id/daily-menu/items/:itemId", requireAuth, async (re
     patch.recurringWeekdays = body.recurringWeekdays.map(Number).filter((n: number) => n >= 0 && n <= 6);
   }
   if (Array.isArray(body.photos)) {
-    const photos = body.photos
-      .map(String)
-      .map((u: string) => u.trim())
-      .filter((u: string) => /^https?:\/\//i.test(u) && !/^(data:|blob:|file:)/i.test(u))
-      .slice(0, 8);
+    const photos = sanitizeRestaurantMediaUrls(body.photos, 8);
     if (photos.length < 1) {
       res.status(400).json({ error: "FOOD_PHOTO_REQUIRED", message: "At least one food photo is required." });
       return;
@@ -2049,6 +2038,22 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
   }
   if (restaurant.vacationMode || restaurant.temporarilyClosed) {
     res.status(409).json({ error: "Restaurant is not accepting orders right now" }); return;
+  }
+  {
+    const hours = await db.select().from(restaurantOpeningHoursTable)
+      .where(eq(restaurantOpeningHoursTable.restaurantId, id));
+    const openStatus = getRestaurantAvailabilityStatus(hours, restaurant.timezone || "America/Port-au-Prince", new Date(), {
+      vacationMode: restaurant.vacationMode,
+      temporarilyClosed: restaurant.temporarilyClosed,
+    });
+    if (openStatus !== "open" && openStatus !== "closing_soon") {
+      res.status(409).json({
+        error: "Restaurant is closed right now",
+        code: "RESTAURANT_CLOSED",
+        availabilityStatus: openStatus,
+      });
+      return;
+    }
   }
   if (restaurant.ownerId === req.userId) {
     res.status(400).json({ error: "Owners cannot order from their own restaurant" }); return;
@@ -2180,14 +2185,20 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
         if (item.paused) throw new Error("PAUSED");
         if (!(item.photos ?? []).length) throw new Error("NO_PHOTO");
         if (item.availablePortions != null) {
-          const left = item.availablePortions - item.soldCount;
-          if (left < qty) throw new Error("INSUFFICIENT");
-          const nextSold = item.soldCount + qty;
-          await tx.update(restaurantDailyMenuItemsTable).set({
-            soldCount: nextSold,
-            soldOut: nextSold >= item.availablePortions,
-            updatedAt: new Date(),
-          }).where(eq(restaurantDailyMenuItemsTable.id, item.id));
+          // Atomic stock check — prevents concurrent oversell.
+          const { rows: stockRows } = await tx.execute(sql`
+            UPDATE restaurant_daily_menu_items
+               SET sold_count = sold_count + ${qty},
+                   sold_out = (sold_count + ${qty}) >= available_portions,
+                   updated_at = NOW()
+             WHERE id = ${item.id}
+               AND restaurant_id = ${id}
+               AND sold_out = FALSE
+               AND available_portions IS NOT NULL
+               AND sold_count + ${qty} <= available_portions
+         RETURNING id
+          `);
+          if (!(stockRows as any[])?.length) throw new Error("INSUFFICIENT");
         }
         // Never trust client prices — always recompute from DB (+ selected option deltas).
         let unitMinor = item.priceMinor || toMinorUnits(item.price, item.currency || currency);

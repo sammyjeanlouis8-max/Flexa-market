@@ -126,7 +126,6 @@
       [
         "@stripe/stripe-react-native",
         {
-          "merchantIdentifier": "merchant.com.flexamarket.app",
           "enableGooglePay": true
         }
       ],

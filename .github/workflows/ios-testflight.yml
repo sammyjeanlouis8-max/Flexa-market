@@ -1,0 +1,156 @@
+name: iOS — EAS Build & TestFlight
+
+# Manual / Cursor Cloud only — never on every commit.
+# Path: GitHub Actions → this workflow → Run workflow
+# Or: Cursor Cloud asks GitHub to dispatch this workflow with EXPO_TOKEN.
+on:
+  workflow_dispatch:
+    inputs:
+      skip_submit:
+        description: "Build only — skip EAS Submit to TestFlight"
+        required: false
+        default: false
+        type: boolean
+      clear_cache:
+        description: "Clear EAS build cache before building"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-eas-testflight
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Preflight checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate release configuration
+        run: pnpm --filter @workspace/mobile run release:check
+
+      - name: Type-check mobile source
+        run: pnpm --filter @workspace/mobile run typecheck
+
+      - name: Run mobile unit tests
+        working-directory: artifacts/mobile
+        run: |
+          set -euo pipefail
+          node --test tests/*.test.js
+          node --experimental-strip-types --test tests/*.test.ts
+
+      - name: Check Expo dependency alignment
+        run: CI=1 pnpm --filter @workspace/mobile exec expo install --check
+
+      - name: Reject duplicate native modules
+        working-directory: artifacts/mobile
+        run: pnpm dlx expo-doctor@1.18.0
+
+      - name: Confirm Expo authentication secret
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${EXPO_TOKEN:-}" ]; then
+            echo "Missing GitHub Actions secret EXPO_TOKEN."
+            echo "Add it under Settings → Secrets and variables → Actions."
+            exit 1
+          fi
+          echo "EXPO_TOKEN is present (value redacted)."
+
+  build-and-submit:
+    name: EAS iOS production + TestFlight
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: EAS Build (iOS production on Expo Cloud)
+        id: eas_build
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          CLEAR_FLAG=""
+          if [ "${{ inputs.clear_cache }}" = "true" ]; then
+            CLEAR_FLAG="--clear-cache"
+          fi
+
+          if [ "${{ inputs.skip_submit }}" = "true" ]; then
+            # Build on Expo Cloud only (no local Xcode)
+            npx eas-cli build \
+              --platform ios \
+              --profile production \
+              --non-interactive \
+              --wait \
+              $CLEAR_FLAG
+          else
+            npx eas-cli build \
+              --platform ios \
+              --profile production \
+              --non-interactive \
+              --auto-submit \
+              --wait \
+              $CLEAR_FLAG
+          fi
+
+      - name: Summarize latest iOS build
+        if: always()
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          npx eas-cli build:list \
+            --platform ios \
+            --limit 1 \
+            --non-interactive || true
+          npx eas-cli submit:list \
+            --platform ios \
+            --limit 1 \
+            --non-interactive || true

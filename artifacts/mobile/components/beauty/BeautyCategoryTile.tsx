@@ -1,7 +1,9 @@
+import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import React from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import React, { useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useLanguage } from "@/context/LanguageContext";
+import { BEAUTY_CATEGORY_LABELS } from "@/lib/beautyCategoriesCatalog";
 import { beautyTheme as T } from "@/lib/beautyTheme";
 
 export function BeautyCategoryTile({
@@ -10,28 +12,49 @@ export function BeautyCategoryTile({
   photo,
   glyph,
   testID,
+  fallbackLabel,
 }: {
   href: string;
   labelKey: string;
   photo: string;
   glyph?: string;
   testID?: string;
+  fallbackLabel?: string;
 }) {
   const { t } = useLanguage();
   const router = useRouter();
+  const [imgFailed, setImgFailed] = useState(false);
+  const label =
+    t(labelKey) ||
+    fallbackLabel ||
+    BEAUTY_CATEGORY_LABELS[labelKey] ||
+    labelKey.replace(/^beauty_cat/, "").replace(/([A-Z])/g, " $1").trim();
+
   return (
     <Pressable
       style={styles.card}
       onPress={() => router.push(href as any)}
       testID={testID}
       accessibilityRole="button"
+      accessibilityLabel={label}
     >
-      <Image source={{ uri: photo }} style={styles.img} resizeMode="cover" />
+      {!imgFailed && photo ? (
+        <Image
+          source={{ uri: photo }}
+          style={styles.img}
+          contentFit="cover"
+          onError={() => setImgFailed(true)}
+        />
+      ) : (
+        <View style={[styles.img, styles.imgFallback]}>
+          <Text style={styles.fallbackGlyph}>{glyph || "✦"}</Text>
+        </View>
+      )}
       <View style={styles.fade} />
       <View style={styles.pill}>
         {glyph ? <Text style={styles.glyph}>{glyph}</Text> : null}
         <Text style={styles.label} numberOfLines={1}>
-          {t(labelKey) || labelKey}
+          {label}
         </Text>
       </View>
     </Pressable>
@@ -49,6 +72,12 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(139,69,87,0.08)",
   },
   img: { ...StyleSheet.absoluteFillObject, width: "100%", height: "100%" },
+  imgFallback: {
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(139,69,87,0.16)",
+  },
+  fallbackGlyph: { fontSize: 28 },
   fade: {
     position: "absolute",
     left: 0,

@@ -16,7 +16,10 @@ import { BeautyCategoryTile } from "@/components/beauty/BeautyCategoryTile";
 import { BeautyShell } from "@/components/beauty/BeautyShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { BEAUTY_HOME_CATEGORIES, BEAUTY_PRIMARY_CATEGORIES } from "@/lib/beautyCategoriesCatalog";
+import {
+  BEAUTY_HUB_DISPLAY_CATEGORIES,
+  BEAUTY_PRIMARY_CATEGORIES,
+} from "@/lib/beautyCategoriesCatalog";
 import { fetchBeautyBusinesses, fetchBeautyLaunch, type BeautyBusiness } from "@/lib/beautyApi";
 import { beautyTheme as T } from "@/lib/beautyTheme";
 
@@ -106,6 +109,29 @@ export default function BeautyHubScreen() {
           </Pressable>
         </View>
 
+        <Pressable
+          style={styles.offerCta}
+          onPress={() => {
+            if (!token) {
+              router.push("/auth/login" as any);
+              return;
+            }
+            router.push("/beauty/onboarding" as any);
+          }}
+          testID="beauty-offer-service"
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={styles.offerTitle}>
+              {t("beauty_offerService") || "Offer a Beauty Service"}
+            </Text>
+            <Text style={styles.offerBody}>
+              {t("beauty_offerServiceHint") ||
+                "Create your business, add services & models, manage portfolio and appointments."}
+            </Text>
+          </View>
+          <Feather name="plus-circle" size={28} color={T.white} />
+        </Pressable>
+
         <View style={styles.sectionHead}>
           <Text style={styles.sectionTitle}>
             {t("beauty_categoriesTitle") || "Beauty Categories"}
@@ -117,18 +143,27 @@ export default function BeautyHubScreen() {
           </Pressable>
         </View>
 
-        <View style={styles.grid}>
-          {BEAUTY_HOME_CATEGORIES.map((c) => (
-            <BeautyCategoryTile
-              key={c.slug}
-              href={c.href}
-              labelKey={c.labelKey}
-              photo={c.photo}
-              glyph={c.glyph}
-              testID={`beauty-cat-${c.slug}`}
-            />
-          ))}
-        </View>
+        {BEAUTY_HUB_DISPLAY_CATEGORIES.length === 0 ? (
+          <View style={styles.empty}>
+            <Text style={styles.emptyTitle}>{t("beauty_categoriesEmpty") || "Categories unavailable"}</Text>
+            <Text style={styles.emptyBody}>
+              {t("beauty_categoriesEmptyBody") || "Pull to refresh or open See all categories."}
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.grid}>
+            {BEAUTY_HUB_DISPLAY_CATEGORIES.map((c) => (
+              <BeautyCategoryTile
+                key={c.slug}
+                href={c.href}
+                labelKey={c.labelKey}
+                photo={c.photo}
+                glyph={c.glyph}
+                testID={`beauty-cat-${c.slug}`}
+              />
+            ))}
+          </View>
+        )}
 
         <Pressable
           style={styles.viewAll}
@@ -248,6 +283,18 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   discoverBtnText: { color: T.white, fontWeight: "800", fontSize: 13 },
+  offerCta: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: T.rose,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    marginBottom: 16,
+  },
+  offerTitle: { color: T.white, fontWeight: "900", fontSize: 15 },
+  offerBody: { color: "rgba(255,255,255,0.88)", fontSize: 12, marginTop: 3, lineHeight: 16 },
   sectionHead: {
     flexDirection: "row",
     alignItems: "flex-end",

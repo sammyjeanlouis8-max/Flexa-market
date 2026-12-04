@@ -88,6 +88,9 @@ import restaurantRouter from "./restaurant";
 import autopartsRouter from "./autoparts";
 import sellerVerificationRouter from "./sellerVerification";
 import beautyRouter from "./beauty";
+import servicesRouter from "./services";
+import servicesSafetyRouter from "./servicesSafety";
+import digitalServicesRouter from "./digitalServices";
 
 const router: IRouter = Router();
 router.use(bridgeRouter);
@@ -269,5 +272,8 @@ router.use(restaurantRouter);
 router.use(autopartsRouter);
 router.use(sellerVerificationRouter);
 router.use(beautyRouter);
+router.use(servicesRouter);
+router.use(servicesSafetyRouter);
+router.use(digitalServicesRouter);
 
 export default router;

@@ -54,6 +54,47 @@ test("checkout API and screens are Stripe-only (no wallet payment)", () => {
 
   const stripeApi = read("lib/stripeCheckoutApi.ts");
   assert.match(stripeApi, /\/stripe\/checkout/);
+  assert.match(stripeApi, /getStripeCheckoutSession/);
+  assert.match(stripeApi, /\/stripe\/checkout\/session/);
+});
+
+test("native checkout never removes cart or invents paid state before server confirmation", () => {
+  const checkout = read("app/checkout.tsx");
+  assert.equal(checkout.includes("removeItem(payItem.listingId)"), false);
+  assert.equal(checkout.includes("clearCart("), false);
+  assert.equal(checkout.includes("txId: 0"), false);
+  assert.equal(checkout.includes('|| "Haiti"'), false);
+  assert.equal(checkout.includes("Port-au-Prince"), false);
+  assert.match(checkout, /pathname:\s*"\/checkout-success"/);
+  assert.match(checkout, /sessionId:\s*session\.sessionId/);
+  assert.match(checkout, /quantity:/);
+
+  const success = read("app/checkout-success.tsx");
+  assert.match(success, /getStripeCheckoutSession/);
+  assert.match(success, /paymentState/);
+  assert.equal(success.includes("txId: 0"), false);
+  assert.equal(success.includes("Total paid"), false);
+  assert.match(success, /checkout_paymentProcessing|Payment processing/);
+  assert.match(success, /orders\/\$\{orderId\}/);
+
+  const stripeCheckout = read("app/stripe-checkout.tsx");
+  assert.equal(stripeCheckout.includes('|| "Haiti"'), false);
+  assert.match(stripeCheckout, /checkout-success/);
+  assert.match(stripeCheckout, /sessionId/);
+});
+
+test("checkout screens ship en/ht/fr/es copy keys", () => {
+  const i18n = read("i18n/nativeScreens.ts");
+  for (const key of [
+    "checkout_verifying",
+    "checkout_paymentSuccessful",
+    "checkout_paymentProcessing",
+    "checkout_paymentCanceled",
+    "checkout_countryRequired",
+  ]) {
+    const hits = i18n.split(`${key}:`).length - 1;
+    assert.ok(hits >= 4, `${key} should exist in en/ht/fr/es (found ${hits})`);
+  }
 });
 
 test("root layout wires CartProvider and checkout routes", () => {

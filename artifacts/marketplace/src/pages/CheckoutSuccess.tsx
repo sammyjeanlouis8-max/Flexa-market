@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 
 interface SessionResult {
   status: string;
+  paymentState?: string;
   amount: number;
   currency: string;
   transaction: {
@@ -14,6 +15,7 @@ interface SessionResult {
     listingId: number | null;
     orderStatus: string;
     shippingName: string | null;
+    buyerTotal?: number | null;
   } | null;
 }
 
@@ -92,11 +94,20 @@ export default function CheckoutSuccess() {
     );
   }
 
+  const paymentState = result?.paymentState || (result?.status === "paid" ? "paid" : result?.status);
+  const isPaid = paymentState === "paid" && !!result?.transaction?.id;
+  const isProcessing =
+    paymentState === "processing" ||
+    paymentState === "pending" ||
+    (result != null && result.status !== "paid" && !error && (paymentState === "unpaid" || !result.transaction?.id));
+
   // Only show failure when we have a definitive non-paid status or a real error —
   // not when verification is still pending after a soft timeout.
-  const unpaid = !!error || (result != null && result.status !== "paid");
-  if (unpaid) {
-    const isCancelled = result?.status === "canceled" || result?.status === "cancelled";
+  if (!!error || (result != null && !isPaid && !isProcessing)) {
+    const isCancelled =
+      paymentState === "canceled" ||
+      paymentState === "cancelled" ||
+      paymentState === "expired";
     return (
       <div className="max-w-lg mx-auto px-4 py-12 text-center space-y-5">
         <XCircle className="h-14 w-14 text-destructive mx-auto" />
@@ -118,7 +129,27 @@ export default function CheckoutSuccess() {
     );
   }
 
-  if (!result) {
+  if (result && isProcessing) {
+    return (
+      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-5 px-4 text-center">
+        <Loader2 className="h-9 w-9 animate-spin text-primary" />
+        <p className="text-sm font-medium">{t("payment.verifyingPayment")}</p>
+        <p className="text-[11px] text-muted-foreground max-w-xs">
+          Payment is still processing. Your cart is preserved until the server confirms payment.
+        </p>
+        <div className="flex gap-2 justify-center flex-wrap">
+          <Button size="sm" variant="outline" onClick={() => window.location.reload()} className="h-9">
+            {t("subscription.retry")}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setLocation("/orders")} className="h-9">
+            {t("payment.myOrders")}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!result || !isPaid) {
     return (
       <div className="min-h-[50vh] flex flex-col items-center justify-center gap-4 px-4 text-center">
         <AlertCircle className="h-10 w-10 text-amber-500" />
@@ -128,10 +159,12 @@ export default function CheckoutSuccess() {
     );
   }
 
+  const verifiedAmount =
+    result.transaction?.buyerTotal != null ? Number(result.transaction.buyerTotal) : result.amount;
   const amountStr = new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: result.currency?.toUpperCase() ?? "USD",
-  }).format(result.amount);
+  }).format(verifiedAmount);
 
   return (
     <div className="max-w-lg mx-auto px-4 py-10 space-y-5">

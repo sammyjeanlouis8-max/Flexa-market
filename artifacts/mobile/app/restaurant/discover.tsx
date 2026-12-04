@@ -16,7 +16,16 @@ import { RestaurantShell } from "@/components/restaurant/RestaurantShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { fetchRestaurants, type Restaurant } from "@/lib/restaurantApi";
+import { isRestaurantCountryHardDisabled, restaurantRegistrationCountries } from "@/lib/restaurantCountryPolicy";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
+
+const DISCOVER_COUNTRIES = restaurantRegistrationCountries([
+  "Haiti",
+  "Dominican Republic",
+  "Jamaica",
+  "Mexico",
+  "Brazil",
+]);
 
 const CATEGORIES = [
   { id: "all", labelKey: "restaurant_catAll", photo: require("../../assets/restaurant/categories/all.webp") },
@@ -41,7 +50,8 @@ export default function RestaurantDiscoverScreen() {
   const [lat, setLat] = useState<number | null>(null);
   const [lng, setLng] = useState<number | null>(null);
   const [radiusKm, setRadiusKm] = useState(40);
-  const [country, setCountry] = useState(user?.country || "Haiti");
+  // Never invent a marketplace country — prefer profile country, else empty until chosen.
+  const [country, setCountry] = useState(user?.country || "");
   const [showLocationPicker, setShowLocationPicker] = useState(false);
 
   useEffect(() => {
@@ -205,7 +215,7 @@ export default function RestaurantDiscoverScreen() {
             </Text>
             {showLocationPicker ? (
               <View style={styles.row}>
-                {["Haiti", "United States", "Canada", "Dominican Republic"].map((c) => (
+                {DISCOVER_COUNTRIES.filter((c) => !isRestaurantCountryHardDisabled(c)).map((c) => (
                   <Pressable
                     key={c}
                     style={[styles.chip, country === c && styles.chipOn]}

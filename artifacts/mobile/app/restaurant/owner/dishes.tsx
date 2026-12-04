@@ -84,6 +84,12 @@ export default function OwnerDishesScreen() {
       setError(t("restaurant_dishNameRequired") || "Dish name is required.");
       return;
     }
+    const trimmedPrice = String(price || "").trim();
+    const parsedPrice = Number(trimmedPrice);
+    if (!trimmedPrice || !Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      setError(t("restaurant_invalidPrice") || "Enter a valid price.");
+      return;
+    }
     setSaving(true);
     setError(null);
     setPhotoError(false);
@@ -93,7 +99,7 @@ export default function OwnerDishesScreen() {
         {
           name: name.trim(),
           description: description.trim(),
-          price: Number(price) || 0,
+          price: parsedPrice,
           photos: validPhotos.slice(0, 8),
           allergens: allergens.trim(),
           defaultAvailable: true,

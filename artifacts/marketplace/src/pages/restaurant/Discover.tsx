@@ -38,7 +38,8 @@ function DiscoverBody({ initialType = "all" }: { initialType?: string }) {
   const { user } = useAuth();
   const [q, setQ] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
-  const [country, setCountry] = useState(user?.country || "Haiti");
+  // Never invent a marketplace country — prefer profile country, else empty until chosen.
+  const [country, setCountry] = useState(user?.country || "");
   const [businessType, setBusinessType] = useState(initialType);
   const [openNow, setOpenNow] = useState(false);
   const [pickup, setPickup] = useState(false);

@@ -57,6 +57,7 @@ import {
   getRestaurantAvailabilityStatus,
   isRestaurantOpenNow,
   localYmd,
+  parseHm,
 } from "../lib/restaurantSchedule";
 import {
   restaurantDocUpload,
@@ -96,6 +97,20 @@ const router = Router();
 
 const PRIVACY_NOTICE =
   "Your identification documents and selfie are strictly confidential. They are used to verify your identity and protect the Flexa Market community. Only authorized Flexa Market security and verification personnel can access this information. Your documents and selfie will never appear on your public restaurant profile.";
+
+/** Accept absolute https(s) or same-origin Wasabi proxy paths; reject data/blob/file. */
+function sanitizeRestaurantMediaUrls(raw: unknown, max = 8): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map(String)
+    .map((u) => u.trim())
+    .filter((u) => {
+      if (!u || /^(data:|blob:|file:)/i.test(u)) return false;
+      if (/^https?:\/\//i.test(u)) return true;
+      return /^\/api\/storage\//i.test(u);
+    })
+    .slice(0, max);
+}
 
 function isStaff(user: { isSuperAdmin?: boolean; isAdmin?: boolean; role?: string | null } | null | undefined) {
   return canAccessRestaurantStaff(user);
@@ -237,6 +252,7 @@ function shapePublicRestaurant(
     description: row.description,
     logoUrl: row.logoUrl,
     coverUrl: row.coverUrl,
+    galleryPhotos: row.galleryPhotos ?? [],
     cuisineTags: row.cuisineTags ?? [],
     phone: row.phone,
     whatsapp: row.whatsapp,
@@ -358,6 +374,7 @@ function shapeMenuItem(
     availablePortions: item.availablePortions,
     soldCount: item.soldCount,
     soldOut: item.soldOut,
+    paused: !!item.paused,
     availableFrom: item.availableFrom,
     availableUntil: item.availableUntil,
     recurringWeekdays: item.recurringWeekdays ?? [],
@@ -863,13 +880,22 @@ router.get("/restaurants/:id/daily-menu", requireRestaurantAccess, async (req, r
     .filter((i: typeof restaurantDailyMenuItemsTable.$inferSelect) => {
       if (isOwner || isStaff(req.user)) return true;
       const photos = i.photos ?? [];
-      return Array.isArray(photos) && photos.length > 0 && !i.soldOut;
+      if (!Array.isArray(photos) || photos.length < 1 || i.soldOut) return false;
+      const shapedItem = shapeMenuItem(i, restaurant, date);
+      // Currently-available browse hides paused / finished windows; reservation-capable
+      // dishes remain visible when they can still be reserved for another slot.
+      if (shapedItem.orderableNow) return true;
+      if (shapedItem.availability === "available_later_today") return true;
+      if (shapedItem.availability === "reserve_tomorrow" && shapedItem.acceptsReservations) return true;
+      return false;
     })
     .map((i: typeof restaurantDailyMenuItemsTable.$inferSelect) => shapeMenuItem(i, restaurant, date));
   res.json({
     menuDate: date,
     title: menu.title,
     items: shaped,
+    serverTime: new Date().toISOString(),
+    restaurantTimezone: restaurant.timezone,
   });
 });
 
@@ -978,6 +1004,7 @@ router.post("/restaurants", requireRestaurantAuthAccess, async (req, res): Promi
     description,
     logoUrl: body.logoUrl ? String(body.logoUrl) : null,
     coverUrl: body.coverUrl ? String(body.coverUrl) : null,
+    galleryPhotos: sanitizeRestaurantMediaUrls(body.galleryPhotos, 20),
     cuisineTags,
     phone: normalizeDialablePhone(phone).slice(0, 40) || null,
     whatsapp: whatsappRaw ? normalizeDialablePhone(whatsappRaw).slice(0, 40) : null,
@@ -1040,6 +1067,9 @@ router.patch("/restaurants/:id", requireRestaurantAuthAccess, async (req, res): 
     "permitsNote",
   ] as const) {
     if (body[key] != null) (patch as any)[key] = String(body[key]);
+  }
+  if (Array.isArray(body.galleryPhotos)) {
+    (patch as any).galleryPhotos = sanitizeRestaurantMediaUrls(body.galleryPhotos, 20);
   }
   if (Object.prototype.hasOwnProperty.call(body, "phone")) {
     const phone = body.phone == null ? "" : String(body.phone).trim();
@@ -1708,16 +1738,17 @@ router.post("/restaurants/:id/dish-models", requireRestaurantAuthAccess, async (
   const body = req.body ?? {};
   const name = String(body.name || "").trim();
   const price = Number(body.price);
-  const photos = Array.isArray(body.photos)
-    ? body.photos
-        .map(String)
-        .map((u: string) => u.trim())
-        .filter((u: string) => /^https?:\/\//i.test(u) && !/^(data:|blob:|file:)/i.test(u))
-        .slice(0, 8)
-    : [];
+  const photos = sanitizeRestaurantMediaUrls(body.photos, 8);
   const defaultAvailable = body.defaultAvailable !== false;
-  if (name.length < 2 || !Number.isFinite(price) || price < 0) {
-    res.status(400).json({ error: "Invalid dish" }); return;
+  if (name.length < 2) {
+    res.status(400).json({ error: "Dish name is required", code: "INVALID_NAME" }); return;
+  }
+  if (!Number.isFinite(price) || price < 0) {
+    res.status(400).json({
+      error: "Price must be a valid non-negative number",
+      code: "INVALID_PRICE",
+    });
+    return;
   }
   // Publicly orderable dishes require at least one food image.
   if (defaultAvailable && photos.length < 1) {
@@ -1772,15 +1803,25 @@ router.patch("/restaurants/:id/dish-models/:dishId", requireAuth, async (req, re
   for (const k of ["name", "description", "category", "ingredients", "allergens", "portionInfo", "currency"] as const) {
     if (body[k] != null) patch[k] = String(body[k]);
   }
-  if (body.price != null) patch.price = Number(body.price);
-  if (body.prepMinutes != null) patch.prepMinutes = Number(body.prepMinutes);
+  if (body.price != null) {
+    const nextPrice = Number(body.price);
+    if (!Number.isFinite(nextPrice) || nextPrice < 0) {
+      res.status(400).json({ error: "Price must be a valid non-negative number", code: "INVALID_PRICE" });
+      return;
+    }
+    patch.price = nextPrice;
+    patch.priceMinor = toMinorUnits(nextPrice, String(body.currency || "USD"));
+  }
+  if (body.prepMinutes != null) {
+    const prep = Number(body.prepMinutes);
+    if (!Number.isFinite(prep) || prep < 1) {
+      res.status(400).json({ error: "Invalid preparation time", code: "INVALID_PREP" });
+      return;
+    }
+    patch.prepMinutes = Math.floor(prep);
+  }
   if (Array.isArray(body.photos)) {
-    const photos = body.photos
-      .map(String)
-      .map((u: string) => u.trim())
-      .filter((u: string) => /^https?:\/\//i.test(u) && !/^(data:|blob:|file:)/i.test(u))
-      .slice(0, 8);
-    patch.photos = photos;
+    patch.photos = sanitizeRestaurantMediaUrls(body.photos, 8);
   }
   if (Array.isArray(body.dietaryTags)) patch.dietaryTags = body.dietaryTags.map(String);
   if (typeof body.defaultAvailable === "boolean") {
@@ -1825,6 +1866,9 @@ router.post("/restaurants/:id/daily-menu/items", requireAuth, async (req, res): 
   const itemsIn = Array.isArray(body.items)
     ? body.items
     : (body.name || body.dishModelId != null ? [body] : []);
+  if (!itemsIn.length) {
+    res.status(400).json({ error: "No menu items provided" }); return;
+  }
   const createdItems = [];
   for (const raw of itemsIn.slice(0, 40)) {
     let name = String(raw.name || "").trim();
@@ -1842,13 +1886,18 @@ router.post("/restaurants/:id/daily-menu/items", requireAuth, async (req, res): 
         name = name || model.name;
         description = description || model.description;
         photos = photos.length ? photos : (model.photos ?? []);
-        price = Number.isFinite(price) ? price : model.price;
+        if (!Number.isFinite(price)) price = model.price;
         ingredients = ingredients || model.ingredients;
         allergens = allergens || model.allergens;
         category = category || model.category;
       }
     }
-    if (!name || !Number.isFinite(price)) continue;
+    if (!name) {
+      res.status(400).json({ error: "Menu item name is required", code: "INVALID_NAME" }); return;
+    }
+    if (!Number.isFinite(price) || price < 0) {
+      res.status(400).json({ error: "Price must be a valid non-negative number", code: "INVALID_PRICE" }); return;
+    }
     if (photos.length < 1) {
       res.status(400).json({
         error: "FOOD_PHOTO_REQUIRED",
@@ -1856,6 +1905,20 @@ router.post("/restaurants/:id/daily-menu/items", requireAuth, async (req, res): 
       });
       return;
     }
+    const availableFrom = String(raw.availableFrom || "").trim();
+    const availableUntil = String(raw.availableUntil || "").trim();
+    if (parseHm(availableFrom) == null || parseHm(availableUntil) == null) {
+      res.status(400).json({
+        error: "availableFrom and availableUntil are required as HH:mm in the restaurant timezone",
+        code: "INVALID_AVAILABILITY_WINDOW",
+      });
+      return;
+    }
+    const portionsRaw = raw.availablePortions != null ? Number(raw.availablePortions) : null;
+    if (portionsRaw != null && (!Number.isFinite(portionsRaw) || portionsRaw < 0)) {
+      res.status(400).json({ error: "Invalid available quantity", code: "INVALID_QUANTITY" }); return;
+    }
+    const currency = String(raw.currency || "USD");
     const [item] = await db.insert(restaurantDailyMenuItemsTable).values({
       dailyMenuId: menu.id,
       restaurantId: id,
@@ -1864,14 +1927,19 @@ router.post("/restaurants/:id/daily-menu/items", requireAuth, async (req, res): 
       description,
       photos,
       price,
-      currency: String(raw.currency || "USD"),
+      priceMinor: toMinorUnits(price, currency),
+      currency,
       category,
       ingredients,
       allergens,
-      availablePortions: raw.availablePortions != null ? Number(raw.availablePortions) : null,
-      availableFrom: String(raw.availableFrom || "00:00"),
-      availableUntil: String(raw.availableUntil || "23:59"),
-      recurringWeekdays: Array.isArray(raw.recurringWeekdays) ? raw.recurringWeekdays.map(Number) : [],
+      availablePortions: portionsRaw != null ? Math.floor(portionsRaw) : null,
+      soldOut: raw.soldOut === true,
+      paused: raw.paused === true,
+      availableFrom,
+      availableUntil,
+      recurringWeekdays: Array.isArray(raw.recurringWeekdays)
+        ? raw.recurringWeekdays.map(Number).filter((n: number) => n >= 0 && n <= 6)
+        : [],
       acceptsReservations: raw.acceptsReservations !== false,
     }).returning();
     createdItems.push(shapeMenuItem(item, restaurant, menuDate));
@@ -1881,6 +1949,83 @@ router.post("/restaurants/:id/daily-menu/items", requireAuth, async (req, res): 
     items: createdItems,
     item: createdItems[0] ?? null,
   });
+});
+
+router.patch("/restaurants/:id/daily-menu/items/:itemId", requireAuth, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const itemId = Number(req.params.itemId);
+  const restaurant = await loadOwnerRestaurant(req.userId!, id);
+  if (!restaurant) { res.status(404).json({ error: "Not found" }); return; }
+  const [existing] = await db.select().from(restaurantDailyMenuItemsTable)
+    .where(and(
+      eq(restaurantDailyMenuItemsTable.id, itemId),
+      eq(restaurantDailyMenuItemsTable.restaurantId, id),
+    ))
+    .limit(1);
+  if (!existing) { res.status(404).json({ error: "Menu item not found" }); return; }
+
+  const body = req.body ?? {};
+  if (body.delete === true) {
+    await db.delete(restaurantDailyMenuItemsTable)
+      .where(eq(restaurantDailyMenuItemsTable.id, itemId));
+    res.json({ ok: true, deleted: true });
+    return;
+  }
+
+  const patch: Record<string, unknown> = { updatedAt: new Date() };
+  if (body.availableFrom != null || body.availableUntil != null) {
+    const from = String(body.availableFrom ?? existing.availableFrom).trim();
+    const until = String(body.availableUntil ?? existing.availableUntil).trim();
+    if (parseHm(from) == null || parseHm(until) == null) {
+      res.status(400).json({ error: "Invalid availability window", code: "INVALID_AVAILABILITY_WINDOW" });
+      return;
+    }
+    patch.availableFrom = from;
+    patch.availableUntil = until;
+  }
+  if (body.price != null) {
+    const price = Number(body.price);
+    if (!Number.isFinite(price) || price < 0) {
+      res.status(400).json({ error: "Price must be a valid non-negative number", code: "INVALID_PRICE" });
+      return;
+    }
+    patch.price = price;
+    patch.priceMinor = toMinorUnits(price, existing.currency || "USD");
+  }
+  if (typeof body.soldOut === "boolean") patch.soldOut = body.soldOut;
+  if (typeof body.paused === "boolean") patch.paused = body.paused;
+  if (typeof body.acceptsReservations === "boolean") patch.acceptsReservations = body.acceptsReservations;
+  if (body.availablePortions != null) {
+    const portions = Number(body.availablePortions);
+    if (!Number.isFinite(portions) || portions < 0) {
+      res.status(400).json({ error: "Invalid available quantity", code: "INVALID_QUANTITY" });
+      return;
+    }
+    patch.availablePortions = Math.floor(portions);
+  }
+  if (Array.isArray(body.recurringWeekdays)) {
+    patch.recurringWeekdays = body.recurringWeekdays.map(Number).filter((n: number) => n >= 0 && n <= 6);
+  }
+  if (Array.isArray(body.photos)) {
+    const photos = sanitizeRestaurantMediaUrls(body.photos, 8);
+    if (photos.length < 1) {
+      res.status(400).json({ error: "FOOD_PHOTO_REQUIRED", message: "At least one food photo is required." });
+      return;
+    }
+    patch.photos = photos;
+  }
+  for (const k of ["name", "description", "ingredients", "allergens", "category"] as const) {
+    if (body[k] != null) patch[k] = String(body[k]);
+  }
+
+  const [item] = await db.update(restaurantDailyMenuItemsTable)
+    .set(patch as any)
+    .where(eq(restaurantDailyMenuItemsTable.id, itemId))
+    .returning();
+  const [menu] = await db.select().from(restaurantDailyMenusTable)
+    .where(eq(restaurantDailyMenusTable.id, item.dailyMenuId))
+    .limit(1);
+  res.json({ item: shapeMenuItem(item, restaurant, menu?.menuDate || localYmd(restaurant.timezone)) });
 });
 
 /* ─── Orders (business-managed delivery; Stripe optional; never Flexa Driver) ─ */
@@ -1893,6 +2038,22 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
   }
   if (restaurant.vacationMode || restaurant.temporarilyClosed) {
     res.status(409).json({ error: "Restaurant is not accepting orders right now" }); return;
+  }
+  {
+    const hours = await db.select().from(restaurantOpeningHoursTable)
+      .where(eq(restaurantOpeningHoursTable.restaurantId, id));
+    const openStatus = getRestaurantAvailabilityStatus(hours, restaurant.timezone || "America/Port-au-Prince", new Date(), {
+      vacationMode: restaurant.vacationMode,
+      temporarilyClosed: restaurant.temporarilyClosed,
+    });
+    if (openStatus !== "open" && openStatus !== "closing_soon") {
+      res.status(409).json({
+        error: "Restaurant is closed right now",
+        code: "RESTAURANT_CLOSED",
+        availabilityStatus: openStatus,
+      });
+      return;
+    }
   }
   if (restaurant.ownerId === req.userId) {
     res.status(400).json({ error: "Owners cannot order from their own restaurant" }); return;
@@ -2021,16 +2182,23 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
           throw new Error("NOT_AVAILABLE");
         }
         if (item.soldOut) throw new Error("SOLD_OUT");
+        if (item.paused) throw new Error("PAUSED");
         if (!(item.photos ?? []).length) throw new Error("NO_PHOTO");
         if (item.availablePortions != null) {
-          const left = item.availablePortions - item.soldCount;
-          if (left < qty) throw new Error("INSUFFICIENT");
-          const nextSold = item.soldCount + qty;
-          await tx.update(restaurantDailyMenuItemsTable).set({
-            soldCount: nextSold,
-            soldOut: nextSold >= item.availablePortions,
-            updatedAt: new Date(),
-          }).where(eq(restaurantDailyMenuItemsTable.id, item.id));
+          // Atomic stock check — prevents concurrent oversell.
+          const { rows: stockRows } = await tx.execute(sql`
+            UPDATE restaurant_daily_menu_items
+               SET sold_count = sold_count + ${qty},
+                   sold_out = (sold_count + ${qty}) >= available_portions,
+                   updated_at = NOW()
+             WHERE id = ${item.id}
+               AND restaurant_id = ${id}
+               AND sold_out = FALSE
+               AND available_portions IS NOT NULL
+               AND sold_count + ${qty} <= available_portions
+         RETURNING id
+          `);
+          if (!(stockRows as any[])?.length) throw new Error("INSUFFICIENT");
         }
         // Never trust client prices — always recompute from DB (+ selected option deltas).
         let unitMinor = item.priceMinor || toMinorUnits(item.price, item.currency || currency);
@@ -2170,6 +2338,7 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
       INVALID_ITEM: [400, "Invalid menu item"],
       NOT_AVAILABLE: [409, "Dish is not available now"],
       SOLD_OUT: [409, "Dish is sold out"],
+      PAUSED: [409, "Dish is temporarily paused by the restaurant"],
       INSUFFICIENT: [409, "Not enough portions left"],
       MIN_ORDER: [400, "Below minimum order for delivery"],
       NO_PHOTO: [409, "Dish is missing a required food photo"],

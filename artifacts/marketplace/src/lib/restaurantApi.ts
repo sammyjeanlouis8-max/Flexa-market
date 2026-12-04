@@ -105,9 +105,11 @@ export type DailyMenuItem = {
   availablePortions: number | null;
   soldCount?: number;
   soldOut: boolean;
+  paused?: boolean;
   acceptsReservations: boolean;
   availableFrom: string;
   availableUntil: string;
+  recurringWeekdays?: number[];
   availability?: string;
   orderableNow?: boolean;
 };
@@ -389,6 +391,20 @@ export async function saveDailyMenuItem(
     body: JSON.stringify(body),
   });
   const data = await parseJson<{ item: DailyMenuItem }>(res, "Could not save menu item");
+  return data.item;
+}
+
+export async function patchDailyMenuItem(
+  restaurantId: number,
+  itemId: number,
+  body: Record<string, unknown>,
+): Promise<DailyMenuItem> {
+  const res = await fetch(`/api/restaurants/${restaurantId}/daily-menu/items/${itemId}`, {
+    method: "PATCH",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  const data = await parseJson<{ item: DailyMenuItem }>(res, "Could not update menu item");
   return data.item;
 }
 

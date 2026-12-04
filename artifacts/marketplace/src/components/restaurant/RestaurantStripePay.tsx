@@ -3,7 +3,13 @@ import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-
 import { useTranslation } from "react-i18next";
 import { getStripePromise } from "@/lib/stripeBrowser";
 
-function PayForm({ onPaid }: { onPaid: () => void }) {
+function PayForm({
+  onPaid,
+  onFailed,
+}: {
+  onPaid: () => void;
+  onFailed?: (message: string) => void;
+}) {
   const { t } = useTranslation();
   const stripe = useStripe();
   const elements = useElements();
@@ -15,7 +21,7 @@ function PayForm({ onPaid }: { onPaid: () => void }) {
     if (!stripe || !elements) return;
     setBusy(true);
     setError(null);
-    const { error: err } = await stripe.confirmPayment({
+    const { error: err, paymentIntent } = await stripe.confirmPayment({
       elements,
       confirmParams: {
         return_url: `${window.location.origin}/restaurant/my-orders?paid=1`,
@@ -24,10 +30,21 @@ function PayForm({ onPaid }: { onPaid: () => void }) {
     });
     setBusy(false);
     if (err) {
-      setError(err.message || "Payment failed");
+      const message = err.message || "Payment failed";
+      setError(message);
+      onFailed?.(message);
       return;
     }
-    onPaid();
+    const status = paymentIntent?.status;
+    if (status === "succeeded" || status === "processing") {
+      onPaid();
+      return;
+    }
+    const message = t("restaurant.paymentIncomplete", {
+      defaultValue: "Payment was not confirmed. Your cart is preserved.",
+    });
+    setError(message);
+    onFailed?.(message);
   }
 
   return (
@@ -52,10 +69,12 @@ export function RestaurantStripePay({
   clientSecret,
   publishableKey,
   onPaid,
+  onFailed,
 }: {
   clientSecret: string;
   publishableKey: string;
   onPaid: () => void;
+  onFailed?: (message: string) => void;
 }) {
   const stripePromise = useMemo(() => getStripePromise(publishableKey), [publishableKey]);
   const options = useMemo(() => ({ clientSecret }), [clientSecret]);
@@ -63,7 +82,7 @@ export function RestaurantStripePay({
   return (
     <div className="rounded-2xl border border-black/5 bg-white p-4 shadow-sm">
       <Elements stripe={stripePromise} options={options}>
-        <PayForm onPaid={onPaid} />
+        <PayForm onPaid={onPaid} onFailed={onFailed} />
       </Elements>
     </div>
   );

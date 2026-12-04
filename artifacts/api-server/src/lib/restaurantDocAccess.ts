@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import multer from "multer";
 import { uploadToStorage } from "./storage";
-import { getSignedStreamUrl, getPublicUrl, isConfigured as wasabiConfigured } from "./wasabi";
+import { getSignedStreamUrl, isConfigured as wasabiConfigured } from "./wasabi";
 import { db, restaurantIdentityVerificationsTable, restaurantModerationLogsTable } from "@workspace/db";
 import { desc, eq } from "drizzle-orm";
 import { hasRole } from "../middlewares/auth";
@@ -70,12 +70,16 @@ export async function serveRestaurantIdentityDocument(req: Request, res: Respons
   }
 
   try {
-    if (wasabiConfigured()) {
-      const signed = await getSignedStreamUrl(key, 60 * 15);
-      res.redirect(302, signed);
+    // Identity documents must never be served via durable public Wasabi URLs.
+    if (!wasabiConfigured()) {
+      res.status(503).json({
+        error: "Private document storage is not configured",
+        code: "IDV_PRIVATE_STORAGE_UNAVAILABLE",
+      });
       return;
     }
-    res.redirect(302, getPublicUrl(key));
+    const signed = await getSignedStreamUrl(key, 60 * 15);
+    res.redirect(302, signed);
   } catch (err: any) {
     req.log?.error?.({ err }, "restaurant identity document serve failed");
     res.status(500).json({ error: "Could not open document" });

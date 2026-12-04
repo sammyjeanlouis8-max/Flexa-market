@@ -74,8 +74,11 @@ export type DailyMenuItem = {
   category: string | null;
   allergens?: string;
   soldOut: boolean;
+  paused?: boolean;
   availableFrom: string;
   availableUntil: string;
+  availablePortions?: number | null;
+  recurringWeekdays?: number[];
   orderableNow?: boolean;
   acceptsReservations?: boolean;
   availability?: string;
@@ -317,6 +320,27 @@ export async function addDailyMenuItem(
     signal: opts.signal,
   });
   return parseJson(res, "Could not add menu item");
+}
+
+export async function patchDailyMenuItem(
+  restaurantId: number,
+  itemId: number,
+  body: Record<string, unknown>,
+  opts: AuthOpts,
+) {
+  const res = await fetch(
+    `${getApiBase()}/restaurants/${restaurantId}/daily-menu/items/${itemId}`,
+    {
+      method: "PATCH",
+      headers: headers(opts.token),
+      body: JSON.stringify(body),
+      signal: opts.signal,
+    },
+  );
+  return parseJson<{ item?: DailyMenuItem; ok?: boolean; deleted?: boolean }>(
+    res,
+    "Could not update menu item",
+  );
 }
 
 export async function fetchMyReservations(opts: AuthOpts) {

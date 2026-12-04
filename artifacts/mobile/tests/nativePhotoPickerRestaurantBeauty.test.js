@@ -21,7 +21,7 @@ test("shared native photo picker uses expo-image-picker + manipulator, not HTML 
   assert.match(picker, /SaveFormat\.JPEG|manipulateAsync/);
   assert.equal(/input\s+type=["']file["']|<input\b/.test(picker), false);
   assert.equal(/input\s+type=["']file["']|<input\b/.test(field), false);
-  assert.match(field, /Choose from Gallery|nativePhoto_gallery/);
+  assert.match(field, /Choose from Photos|Choose from Gallery|nativePhoto_gallery/);
   assert.match(field, /Take Photo|nativePhoto_camera/);
   assert.match(field, /uploadPickedPhoto|progress|Retry|nativePhoto_retry/);
 });

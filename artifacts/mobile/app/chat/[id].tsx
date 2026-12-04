@@ -5,7 +5,6 @@
  */
 import { Feather } from "@expo/vector-icons";
 import { Audio, ResizeMode, Video } from "expo-av";
-import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -36,6 +35,7 @@ import {
   type ChatMessage,
   type Conversation,
 } from "@/lib/chatApi";
+import { captureFromCamera, pickFromGallery } from "@/lib/nativePhotoPicker";
 import {
   WHOLESALE_CARD_MESSAGE_TYPE,
   parseWholesaleCard,
@@ -437,22 +437,24 @@ export default function ChatThreadScreen() {
   };
 
   const onPickGallery = async () => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert(copy.attach, copy.permPhotos);
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images", "videos"],
+    const picked = await pickFromGallery({
+      includeVideo: true,
+      selectionLimit: 1,
       quality: 0.8,
-      videoMaxDuration: 60,
-      allowsMultipleSelection: false,
+      copy: {
+        title: copy.attach,
+        gallery: copy.attach,
+        camera: copy.camera,
+        cancel: "Cancel",
+        permPhotos: copy.permPhotos,
+        permCamera: copy.permCamera,
+      },
     });
-    if (result.canceled || !result.assets?.[0]) return;
-    const asset = result.assets[0];
-    const isVideo = (asset.type || "").includes("video") || (asset.mimeType || "").startsWith("video/");
+    if (!picked[0]) return;
+    const asset = picked[0];
+    const isVideo = (asset.mimeType || "").startsWith("video/");
     await sendPickedMedia(
-      asset.uri,
+      asset.localUri,
       isVideo ? "video" : "image",
       asset.mimeType || (isVideo ? "video/mp4" : "image/jpeg"),
       asset.fileName || (isVideo ? "chat.mp4" : "chat.jpg"),
@@ -460,19 +462,21 @@ export default function ChatThreadScreen() {
   };
 
   const onPickCamera = async () => {
-    const perm = await ImagePicker.requestCameraPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert(copy.camera, copy.permCamera);
-      return;
-    }
-    const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ["images"],
+    const picked = await captureFromCamera({
       quality: 0.85,
+      copy: {
+        title: copy.camera,
+        gallery: copy.attach,
+        camera: copy.camera,
+        cancel: "Cancel",
+        permPhotos: copy.permPhotos,
+        permCamera: copy.permCamera,
+      },
     });
-    if (result.canceled || !result.assets?.[0]) return;
-    const asset = result.assets[0];
+    if (!picked[0]) return;
+    const asset = picked[0];
     await sendPickedMedia(
-      asset.uri,
+      asset.localUri,
       "image",
       asset.mimeType || "image/jpeg",
       asset.fileName || "camera.jpg",

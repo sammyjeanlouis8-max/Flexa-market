@@ -16,6 +16,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { NativePhotoField } from "@/components/media/NativePhotoField";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
@@ -34,6 +35,7 @@ const emptyForm = () => ({
   address: "",
   latitude: "" as string,
   longitude: "" as string,
+  photos: [] as string[],
 });
 
 export default function WholesaleSellerWarehousesScreen() {
@@ -117,6 +119,7 @@ export default function WholesaleSellerWarehousesScreen() {
           address: form.address.trim(),
           latitude: form.latitude ? Number(form.latitude) : null,
           longitude: form.longitude ? Number(form.longitude) : null,
+          photos: form.photos,
         },
         { token },
       );
@@ -180,6 +183,17 @@ export default function WholesaleSellerWarehousesScreen() {
                 <Field label="Longitude" value={form.longitude} onChange={(v) => setForm({ ...form, longitude: v })} placeholder="-72.30" keyboard="decimal-pad" />
               </View>
             </View>
+            <NativePhotoField
+              token={token}
+              value={form.photos}
+              onChange={(photos) => setForm((f) => ({ ...f, photos }))}
+              max={12}
+              multiple
+              label={`Warehouse photo gallery (${form.photos.length}/12)`}
+              addLabel="Add Photos"
+              helpText="Depot photos for admin verification. Native system picker."
+              testID="wholesale-warehouse-photos"
+            />
             <Pressable
               style={[styles.save, saving && { opacity: 0.7 }]}
               onPress={() => void onSave()}

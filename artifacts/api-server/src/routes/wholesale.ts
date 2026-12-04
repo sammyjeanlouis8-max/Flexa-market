@@ -115,20 +115,55 @@ async function requireWholesaleAuthAccess(req: Parameters<typeof requireAuth>[0]
   });
 }
 
+function sanitizeHttpsUrlList(raw: unknown, max: number): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const item of raw) {
+    const u = String(item || "").trim();
+    if (!/^https?:\/\//i.test(u)) continue;
+    if (/^(data:|blob:|file:)/i.test(u)) continue;
+    out.push(u);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+function sanitizeOptionalHttpsUrl(raw: unknown): string | null {
+  if (raw == null || raw === "") return null;
+  const u = String(raw).trim();
+  if (!/^https?:\/\//i.test(u)) return null;
+  if (/^(data:|blob:|file:)/i.test(u)) return null;
+  return u.slice(0, 2048);
+}
+
 router.get("/wholesale/seller/settings", requireWholesaleAuthAccess, async (req, res) => {
   const [settings] = await db.select().from(wholesaleSellerSettingsTable)
     .where(eq(wholesaleSellerSettingsTable.sellerId, req.userId!));
-  res.json({ settings: settings ?? { company: "", chatAuto: true, showStock: true } });
+  res.json({
+    settings: settings ?? {
+      company: "",
+      chatAuto: true,
+      showStock: true,
+      logoUrl: null,
+      coverUrl: null,
+    },
+  });
 });
 
 router.put("/wholesale/seller/settings", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
-  const { company, chatAuto, showStock } = req.body ?? {};
+  const { company, chatAuto, showStock, logoUrl, coverUrl } = req.body ?? {};
   if (typeof company !== "string" || company.trim().length > 160 ||
       typeof chatAuto !== "boolean" || typeof showStock !== "boolean") {
     res.status(400).json({ error: "Invalid seller settings" });
     return;
   }
-  const values = { company: company.trim(), chatAuto, showStock };
+  const values = {
+    company: company.trim(),
+    chatAuto,
+    showStock,
+    logoUrl: sanitizeOptionalHttpsUrl(logoUrl),
+    coverUrl: sanitizeOptionalHttpsUrl(coverUrl),
+  };
   await db.insert(wholesaleSellerSettingsTable).values({ sellerId: req.userId!, ...values })
     .onConflictDoUpdate({ target: wholesaleSellerSettingsTable.sellerId, set: values });
   res.json({ settings: values });
@@ -146,6 +181,7 @@ function shapeWarehouse(row: typeof wholesaleWarehousesTable.$inferSelect, selle
     address: row.address,
     latitude: row.latitude,
     longitude: row.longitude,
+    photos: Array.isArray(row.photos) ? row.photos : [],
     verificationStatus: row.verificationStatus,
     verifiedAt: row.verifiedAt?.toISOString() ?? null,
     rejectionReason: row.rejectionReason,
@@ -325,6 +361,7 @@ router.post("/wholesale/warehouses", requireWholesaleAuthAccess, async (req, res
   const region = body.region ? String(body.region).trim().slice(0, 80) : null;
   const latitude = body.latitude != null && body.latitude !== "" ? Number(body.latitude) : null;
   const longitude = body.longitude != null && body.longitude !== "" ? Number(body.longitude) : null;
+  const photos = sanitizeHttpsUrlList(body.photos, 12);
 
   if (name.length < 2 || !country || !city) {
     res.status(400).json({ error: "Warehouse name, country, and city are required" });
@@ -350,6 +387,7 @@ router.post("/wholesale/warehouses", requireWholesaleAuthAccess, async (req, res
       address,
       latitude: latitude != null && Number.isFinite(latitude) ? latitude : null,
       longitude: longitude != null && Number.isFinite(longitude) ? longitude : null,
+      photos,
       verificationStatus: "pending",
       isActive: true,
     })
@@ -404,6 +442,7 @@ router.patch("/wholesale/warehouses/:id", requireWholesaleAuthAccess, async (req
   if (body.city != null) patch.city = String(body.city).trim().slice(0, 80);
   if (body.address != null) patch.address = String(body.address).trim().slice(0, 240);
   if (body.isActive != null) patch.isActive = !!body.isActive;
+  if (body.photos != null) patch.photos = sanitizeHttpsUrlList(body.photos, 12);
   if (body.latitude != null) {
     const latitude = Number(body.latitude);
     patch.latitude = Number.isFinite(latitude) ? latitude : null;

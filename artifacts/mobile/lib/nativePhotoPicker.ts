@@ -1,5 +1,5 @@
 /**
- * Shared native photo pick + compress + upload for Restaurant / Beauty / Sell.
+ * Shared native photo pick + compress + upload for all five modules.
  * Android: system Photo Picker (no READ_MEDIA_*). iOS: PHPicker / camera.
  * Never uses HTML file inputs. Never exposes Wasabi credentials.
  */
@@ -27,7 +27,7 @@ export type NativePhotoPickerCopy = {
 
 const DEFAULT_COPY: NativePhotoPickerCopy = {
   title: "Add photo",
-  gallery: "Choose from Gallery",
+  gallery: "Choose from Photos",
   camera: "Take Photo",
   cancel: "Cancel",
   permPhotos: "Allow photo access to continue. You can also take a photo with the camera.",
@@ -43,6 +43,15 @@ export type PickPhotosOptions = {
   /** Max edge length after compress (default 1600). */
   maxEdge?: number;
   copy?: Partial<NativePhotoPickerCopy>;
+  /**
+   * Identity / liveness: open the camera only — never the gallery.
+   * Used so selfie verification cannot be bypassed with a library photo.
+   */
+  cameraOnly?: boolean;
+  /** Prefer gallery without showing the action sheet. */
+  galleryOnly?: boolean;
+  /** Include videos (wholesale short clips). Image-only by default. */
+  includeVideo?: boolean;
 };
 
 function guessName(uri: string, fallback: string): string {
@@ -55,6 +64,7 @@ function mimeFromUri(uri: string, fallback = "image/jpeg"): string {
   if (lower.endsWith(".png")) return "image/png";
   if (lower.endsWith(".webp")) return "image/webp";
   if (lower.endsWith(".heic") || lower.endsWith(".heif")) return "image/heic";
+  if (lower.endsWith(".mp4") || lower.endsWith(".mov")) return "video/mp4";
   if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
   return fallback;
 }
@@ -62,11 +72,27 @@ function mimeFromUri(uri: string, fallback = "image/jpeg"): string {
 /**
  * Compress + normalize orientation via manipulateAsync (saves JPEG).
  * HEIC / large PNGs become JPEG for stable Wasabi uploads.
+ * Videos are returned as-is (no image compression).
  */
 export async function preparePhotoForUpload(
   asset: ImagePicker.ImagePickerAsset,
   opts?: { maxEdge?: number; compress?: number },
 ): Promise<NativePickedPhoto> {
+  const isVideo =
+    asset.type === "video" ||
+    String(asset.mimeType || "").startsWith("video/") ||
+    /\.(mp4|mov|m4v)$/i.test(asset.uri);
+
+  if (isVideo) {
+    return {
+      localUri: asset.uri,
+      mimeType: asset.mimeType || mimeFromUri(asset.uri, "video/mp4"),
+      fileName: guessName(asset.uri, "clip.mp4"),
+      width: asset.width,
+      height: asset.height,
+    };
+  }
+
   const maxEdge = opts?.maxEdge ?? 1600;
   const compress = opts?.compress ?? 0.78;
   const w = asset.width || 0;
@@ -94,9 +120,15 @@ export async function preparePhotoForUpload(
   };
 }
 
-async function ensureLibraryPermission(copy: NativePhotoPickerCopy): Promise<boolean> {
-  // Android Photo Picker / iOS PHPicker: skip broad library permission on Android.
-  if (Platform.OS === "ios") {
+/**
+ * System Photo Picker / PHPicker does not need broad library permission for images.
+ * Request library permission only when picking videos on iOS (original asset access).
+ */
+async function ensureLibraryPermission(
+  copy: NativePhotoPickerCopy,
+  needsVideoAccess: boolean,
+): Promise<boolean> {
+  if (Platform.OS === "ios" && needsVideoAccess) {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
       Alert.alert(copy.title || "Photos", copy.permPhotos);
@@ -119,18 +151,20 @@ export async function pickFromGallery(
   options: PickPhotosOptions = {},
 ): Promise<NativePickedPhoto[]> {
   const copy = { ...DEFAULT_COPY, ...options.copy };
-  if (!(await ensureLibraryPermission(copy))) return [];
+  const includeVideo = !!options.includeVideo;
+  if (!(await ensureLibraryPermission(copy, includeVideo))) return [];
 
   const multiple = !!options.multiple;
   const limit = Math.max(1, options.selectionLimit ?? (multiple ? 8 : 1));
   const result = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ["images"],
-    allowsMultipleSelection: multiple,
+    mediaTypes: includeVideo ? ["images", "videos"] : ["images"],
+    allowsMultipleSelection: multiple && !includeVideo,
     selectionLimit: multiple ? limit : 1,
     quality: options.quality ?? 0.85,
     allowsEditing: !multiple && !!options.allowsEditing,
     aspect: options.aspect,
     exif: false,
+    videoMaxDuration: includeVideo ? 60 : undefined,
   });
   if (result.canceled || !result.assets?.length) return [];
 
@@ -151,24 +185,35 @@ export async function captureFromCamera(
   const copy = { ...DEFAULT_COPY, ...options.copy };
   if (!(await ensureCameraPermission(copy))) return [];
 
+  const includeVideo = !!options.includeVideo;
   const result = await ImagePicker.launchCameraAsync({
-    mediaTypes: ["images"],
+    mediaTypes: includeVideo ? ["videos"] : ["images"],
     quality: options.quality ?? 0.85,
     allowsEditing: !!options.allowsEditing,
     aspect: options.aspect,
     exif: false,
+    videoMaxDuration: includeVideo ? 60 : undefined,
   });
   if (result.canceled || !result.assets?.[0]) return [];
   return [await preparePhotoForUpload(result.assets[0], { maxEdge: options.maxEdge })];
 }
 
 /**
- * Shows Gallery / Camera / Cancel, then returns prepared local photos (not uploaded).
+ * Shows Choose from Photos / Take Photo / Cancel (or camera-only / gallery-only),
+ * then returns prepared local photos (not uploaded).
  */
 export function presentPhotoSourceMenu(
   options: PickPhotosOptions = {},
 ): Promise<NativePickedPhoto[]> {
   const copy = { ...DEFAULT_COPY, ...options.copy };
+
+  if (options.cameraOnly) {
+    return captureFromCamera(options);
+  }
+  if (options.galleryOnly) {
+    return pickFromGallery(options);
+  }
+
   return new Promise((resolve) => {
     Alert.alert(copy.title || "Add photo", undefined, [
       {

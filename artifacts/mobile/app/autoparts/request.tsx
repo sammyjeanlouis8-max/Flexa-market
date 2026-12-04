@@ -1,8 +1,8 @@
-import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
+import { NativePhotoField } from "@/components/media/NativePhotoField";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
@@ -16,7 +16,7 @@ export default function AutopartsRequestScreen() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [photoNote, setPhotoNote] = useState<string | null>(null);
+  const [photos, setPhotos] = useState<string[]>([]);
   const [form, setForm] = useState({
     title: "",
     description: "",
@@ -29,24 +29,6 @@ export default function AutopartsRequestScreen() {
     city: "",
     country: user?.country || marketplaceCountry || "",
   });
-
-  async function pickPhoto() {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      setError(t("autoparts_photosDenied") || "Photo library permission denied.");
-      return;
-    }
-    const picked = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      quality: 0.85,
-      allowsMultipleSelection: true,
-      selectionLimit: 4,
-    });
-    if (picked.canceled || !picked.assets?.length) return;
-    setPhotoNote(
-      `${picked.assets.length} ${t("autoparts_photosSelected") || "photo(s) selected for this request"}`,
-    );
-  }
 
   async function submit() {
     if (!form.title.trim()) {
@@ -68,6 +50,7 @@ export default function AutopartsRequestScreen() {
           oemNumber: form.oemNumber.trim() || null,
           city: form.city.trim() || null,
           country: form.country.trim() || null,
+          photos,
         },
         { token },
       );
@@ -112,11 +95,17 @@ export default function AutopartsRequestScreen() {
         placeholderTextColor={T.muted}
         multiline
       />
-      <Pressable style={styles.secondary} onPress={() => void pickPhoto()}>
-        <Text style={styles.secondaryText}>
-          {photoNote || t("autoparts_productPhotos") || "Add photos"}
-        </Text>
-      </Pressable>
+      <NativePhotoField
+        token={token}
+        value={photos}
+        onChange={setPhotos}
+        max={4}
+        multiple
+        label={t("autoparts_productPhotos") || "Add photos"}
+        addLabel={t("nativePhoto_addMany") || "Add Photos"}
+        helpText={`${photos.length}/4`}
+        testID="autoparts-request-photos"
+      />
       {error ? <Text style={styles.err}>{error}</Text> : null}
       <Pressable style={styles.btn} disabled={busy} onPress={() => void submit()} testID="autoparts-request-submit">
         <Text style={styles.btnText}>{busy ? "…" : t("autoparts_submitRequest") || "Submit request"}</Text>
@@ -140,16 +129,6 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     color: T.ink,
   },
-  secondary: {
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: T.border,
-    backgroundColor: T.blushSoft,
-    paddingVertical: 12,
-    alignItems: "center",
-    marginBottom: 8,
-  },
-  secondaryText: { color: T.green, fontWeight: "800", fontSize: 12 },
   btn: {
     backgroundColor: T.greenSoft,
     borderRadius: 12,

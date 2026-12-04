@@ -2,7 +2,6 @@ import { Feather } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { Image } from "expo-image";
-import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -16,6 +15,7 @@ import {
   View,
 } from "react-native";
 import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
+import { NativePhotoField } from "@/components/media/NativePhotoField";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
@@ -30,7 +30,6 @@ import {
   type AutopartsCategory,
   type AutopartsStore,
 } from "@/lib/autopartsApi";
-import { uploadLocalFile } from "@/lib/mediaUpload";
 import { smartScanBarcode, smartScanQr } from "@/lib/smartScanApi";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 
@@ -85,7 +84,6 @@ export default function AutopartsAddProductScreen() {
   const [categories, setCategories] = useState<AutopartsCategory[]>([]);
   const [form, setForm] = useState<DraftForm>(emptyForm);
   const [busy, setBusy] = useState(false);
-  const [uploadPct, setUploadPct] = useState<number | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
   const [lookupBusy, setLookupBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -152,54 +150,6 @@ export default function AutopartsAddProductScreen() {
     }, 450);
     return () => clearTimeout(timer);
   }, [form]);
-
-  async function pickImages(fromCamera: boolean) {
-    setError(null);
-    if (fromCamera) {
-      const perm = await ImagePicker.requestCameraPermissionsAsync();
-      if (!perm.granted) {
-        setError(t("autoparts_cameraDenied") || "Camera permission denied.");
-        return;
-      }
-    } else {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        setError(t("autoparts_photosDenied") || "Photo library permission denied.");
-        return;
-      }
-    }
-    const result = fromCamera
-      ? await ImagePicker.launchCameraAsync({ quality: 0.8, allowsEditing: false })
-      : await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ["images"],
-          quality: 0.8,
-          allowsMultipleSelection: true,
-          selectionLimit: Math.max(1, MAX_PHOTOS - form.photos.length),
-        });
-    if (result.canceled || !result.assets?.length) return;
-
-    for (let i = 0; i < result.assets.length; i++) {
-      const asset = result.assets[i];
-      if (!asset.uri) continue;
-      if (form.photos.length + i >= MAX_PHOTOS) break;
-      setUploadPct(0);
-      try {
-        if (!token) throw new Error("Sign in required");
-        const uploaded = await uploadLocalFile(asset.uri, {
-          token,
-          contentType: asset.mimeType || "image/jpeg",
-          fileName: `autoparts-${Date.now()}-${i}.jpg`,
-          onProgress: (p) => setUploadPct(p.percent),
-        });
-        setForm((f) => ({ ...f, photos: [...f.photos, uploaded.url].slice(0, MAX_PHOTOS) }));
-      } catch (e: any) {
-        setError(e?.message || t("autoparts_uploadFailed") || "Upload failed. Retry.");
-        break;
-      } finally {
-        setUploadPct(null);
-      }
-    }
-  }
 
   async function runLookup(kind: "barcode" | "qr", value?: string) {
     const code = (value || (kind === "barcode" ? form.barcode : form.qrCode)).trim();
@@ -387,29 +337,20 @@ export default function AutopartsAddProductScreen() {
           </Pressable>
         ) : null}
 
-        <Text style={styles.label}>{t("autoparts_productPhotos") || "Product photos"} *</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-          {form.photos.map((uri) => (
-            <View key={uri} style={styles.thumbWrap}>
-              <Image source={{ uri }} style={styles.thumb} contentFit="cover" />
-              <Pressable
-                style={styles.thumbRemove}
-                onPress={() => setForm((f) => ({ ...f, photos: f.photos.filter((p) => p !== uri) }))}
-              >
-                <Feather name="x" size={12} color="#fff" />
-              </Pressable>
-            </View>
-          ))}
-        </ScrollView>
+        <NativePhotoField
+          token={token}
+          value={form.photos}
+          onChange={(photos) => setForm((f) => ({ ...f, photos }))}
+          max={MAX_PHOTOS}
+          multiple
+          required
+          showError={!!error && form.photos.length < 1}
+          label={`${t("autoparts_productPhotos") || "Product photos"} *`}
+          addLabel={t("nativePhoto_addMany") || "Add Photos"}
+          helpText={t("autoparts_productPhotosHelp") || "Take Photo or Choose from Photos. Native system picker."}
+          testID="autoparts-product-photos"
+        />
         <View style={styles.row}>
-          <Pressable style={styles.darkBtn} onPress={() => void pickImages(true)}>
-            <Feather name="camera" size={14} color="#fff" />
-            <Text style={styles.darkBtnText}>{t("autoparts_capturePhoto") || "Capture"}</Text>
-          </Pressable>
-          <Pressable style={styles.outlineBtn} onPress={() => void pickImages(false)}>
-            <Feather name="image" size={14} color={T.green} />
-            <Text style={styles.outlineBtnText}>{t("autoparts_uploadPhoto") || "Upload"}</Text>
-          </Pressable>
           <Pressable
             style={[styles.accentBtn, (aiBusy || !form.photos.length) && { opacity: 0.5 }]}
             disabled={aiBusy || !form.photos.length}
@@ -419,7 +360,6 @@ export default function AutopartsAddProductScreen() {
             <Text style={styles.darkBtnText}>{aiBusy ? "…" : t("autoparts_aiIdentify") || "AI Identify"}</Text>
           </Pressable>
         </View>
-        {uploadPct != null ? <Text style={styles.progress}>Uploading {uploadPct}%</Text> : null}
 
         <Text style={styles.label}>{t("autoparts_scanLookup") || "Barcode / QR"}</Text>
         <View style={styles.row}>

@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { NativePhotoField } from "@/components/media/NativePhotoField";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
@@ -25,6 +26,8 @@ const DEFAULTS: WholesaleSellerSettings = {
   company: "",
   chatAuto: true,
   showStock: true,
+  logoUrl: null,
+  coverUrl: null,
 };
 
 export default function WholesaleSellerSettingsScreen() {
@@ -59,6 +62,8 @@ export default function WholesaleSellerSettingsScreen() {
               company: String(parsed.company ?? ""),
               chatAuto: !!parsed.chatAuto,
               showStock: !!parsed.showStock,
+              logoUrl: parsed.logoUrl ?? null,
+              coverUrl: parsed.coverUrl ?? null,
             });
           } else {
             setValues({ ...DEFAULTS });
@@ -88,6 +93,8 @@ export default function WholesaleSellerSettingsScreen() {
       // chatAuto is persisted but not implemented — always store false.
       chatAuto: false,
       showStock: values.showStock,
+      logoUrl: values.logoUrl || null,
+      coverUrl: values.coverUrl || null,
     };
     try {
       const saved = await wholesaleSellerSettings({ token }, payload);
@@ -134,6 +141,33 @@ export default function WholesaleSellerSettingsScreen() {
               placeholder="Your wholesale company"
               placeholderTextColor={T.muted}
               testID="wholesale-settings-company"
+            />
+
+            <NativePhotoField
+              token={token}
+              value={values.coverUrl ? [values.coverUrl] : []}
+              onChange={(urls) => {
+                setValues((v) => (v ? { ...v, coverUrl: urls[0] || null } : v));
+                setNotice(null);
+              }}
+              max={1}
+              variant="wide"
+              aspect={[16, 9]}
+              label="Company cover photo"
+              testID="wholesale-settings-cover"
+            />
+            <NativePhotoField
+              token={token}
+              value={values.logoUrl ? [values.logoUrl] : []}
+              onChange={(urls) => {
+                setValues((v) => (v ? { ...v, logoUrl: urls[0] || null } : v));
+                setNotice(null);
+              }}
+              max={1}
+              variant="circle"
+              aspect={[1, 1]}
+              label="Company logo"
+              testID="wholesale-settings-logo"
             />
 
             <Text style={styles.hint}>

@@ -41,11 +41,15 @@ type Props = {
   showError?: boolean;
   label?: string;
   helpText?: string;
+  /** Override the dashed-tile CTA text (Add Photo / Add Logo / Add Cover Photo). */
+  addLabel?: string;
   allowsEditing?: boolean;
   aspect?: [number, number];
   /** default = square thumb; circle = logo preview; wide = 16:9 cover preview */
   variant?: "default" | "circle" | "wide";
   multiple?: boolean;
+  /** Selfie / liveness — camera only, never gallery. */
+  cameraOnly?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 };
@@ -63,10 +67,12 @@ export function NativePhotoField({
   showError = false,
   label,
   helpText,
+  addLabel,
   allowsEditing = false,
   aspect,
   variant = "default",
   multiple = false,
+  cameraOnly = false,
   style,
   testID,
 }: Props) {
@@ -115,16 +121,26 @@ export function NativePhotoField({
     );
   }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const defaultAddLabel =
+    addLabel ||
+    (variant === "wide"
+      ? t("nativePhoto_addCover") || "Add Cover Photo"
+      : variant === "circle"
+        ? t("nativePhoto_addLogo") || "Add Logo"
+        : max > 1
+          ? t("nativePhoto_addMany") || "Add Photos"
+          : t("nativePhoto_add") || "Add Photo");
+
   const copy: Partial<NativePhotoPickerCopy> = useMemo(
     () => ({
-      title: t("nativePhoto_add") || "Add photo",
-      gallery: t("nativePhoto_gallery") || "Choose from Gallery",
+      title: defaultAddLabel,
+      gallery: t("nativePhoto_gallery") || "Choose from Photos",
       camera: t("nativePhoto_camera") || "Take Photo",
       cancel: t("nativePhoto_cancel") || "Cancel",
       permPhotos: t("nativePhoto_permPhotos") || "Allow photo access to continue.",
       permCamera: t("nativePhoto_permCamera") || "Camera access is required to take a photo.",
     }),
-    [t],
+    [t, defaultAddLabel],
   );
 
   const doneUrls = items
@@ -195,17 +211,37 @@ export function NativePhotoField({
     }
   };
 
-  const addPhotos = async () => {
-    const remaining = Math.max(0, max - items.length);
+  const addPhotos = async (replaceKey?: string) => {
+    const remaining = replaceKey ? 1 : Math.max(0, max - items.length);
     if (remaining <= 0) return;
     const picked = await presentPhotoSourceMenu({
-      multiple: multiple || max > 1,
+      multiple: !replaceKey && (multiple || max > 1),
       selectionLimit: remaining,
       allowsEditing: allowsEditing && max === 1,
       aspect,
+      cameraOnly,
       copy,
     });
     if (!picked.length) return;
+
+    if (replaceKey) {
+      const photo = picked[0];
+      const item = items.find((x) => x.key === replaceKey) || {
+        key: replaceKey,
+        status: "pending" as const,
+        progress: 0,
+        localUri: photo.localUri,
+      };
+      setItems((prev) =>
+        prev.map((x) =>
+          x.key === replaceKey
+            ? { ...x, localUri: photo.localUri, status: "pending" as const, progress: 0, error: null }
+            : x,
+        ),
+      );
+      await uploadOne({ ...item, localUri: photo.localUri }, photo);
+      return;
+    }
 
     const fresh: NativePhotoItem[] = picked.map((p) => ({
       key: uid(),
@@ -237,6 +273,7 @@ export function NativePhotoField({
         selectionLimit: 1,
         allowsEditing,
         aspect,
+        cameraOnly,
         copy,
       });
       if (!picked[0]) return;
@@ -265,7 +302,15 @@ export function NativePhotoField({
 
       <View style={styles.row}>
         {items.map((item) => (
-          <View key={item.key} style={thumbStyle}>
+          <Pressable
+            key={item.key}
+            style={thumbStyle}
+            onPress={() => {
+              if (item.status === "error") void retry(item);
+              else if (item.status === "done" && max === 1) void addPhotos(item.key);
+            }}
+            accessibilityLabel={t("nativePhoto_change") || "Change photo"}
+          >
             <Image
               source={{ uri: item.url || item.localUri || undefined }}
               style={styles.thumb}
@@ -285,6 +330,11 @@ export function NativePhotoField({
                 </Pressable>
               </View>
             ) : null}
+            {item.status === "done" && max === 1 ? (
+              <View style={styles.changeChip}>
+                <Text style={styles.changeChipText}>{t("nativePhoto_change") || "Change"}</Text>
+              </View>
+            ) : null}
             <Pressable
               style={styles.remove}
               onPress={() => removeAt(item.key)}
@@ -292,7 +342,7 @@ export function NativePhotoField({
             >
               <Text style={styles.removeText}>×</Text>
             </Pressable>
-          </View>
+          </Pressable>
         ))}
 
         {items.length < max ? (
@@ -301,9 +351,10 @@ export function NativePhotoField({
             onPress={() => void addPhotos()}
             disabled={busy && max === 1}
             testID={testID ? `${testID}-add` : undefined}
+            accessibilityLabel={defaultAddLabel}
           >
             <Text style={styles.addPlus}>＋</Text>
-            <Text style={styles.addLabel}>{t("nativePhoto_add") || "Add photo"}</Text>
+            <Text style={styles.addLabel}>{defaultAddLabel}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -386,6 +437,16 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   removeText: { color: "#fff", fontSize: 16, fontWeight: "700", lineHeight: 18 },
+  changeChip: {
+    position: "absolute",
+    left: 4,
+    bottom: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: "rgba(0,0,0,0.65)",
+  },
+  changeChipText: { color: "#fff", fontSize: 10, fontWeight: "800" },
   addThumb: {
     width: 92,
     height: 92,

@@ -5034,6 +5034,14 @@ export default {
     },
   },
   music: {
+    minimize: "Minimizar",
+    expand: "Expandir",
+    close: "Cerrar",
+    restorePlayer: "Restaurar reproductor",
+    previous: "Anterior",
+    next: "Siguiente",
+    pause: "Pausa",
+
     title: "Solicitudes pendientes — Acción requerida",
     subtitle: "La página que buscas no existe o puede haber sido movida.",
     all: "Todos",

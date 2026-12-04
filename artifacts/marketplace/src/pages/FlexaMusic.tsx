@@ -19,7 +19,7 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "@/contexts/auth";
 import { useLocation } from "wouter";
 import { useMusicUpload } from "@/contexts/MusicUpload";
-import { gAudio, getMusicState, patchMusicState, subscribeMusicState, setFlexaMusicMounted, musicPlayNext, musicPlayPrev, musicRequestPause, musicRequestPlay, musicSeek, musicToggleShuffle, musicCycleRepeat, musicSetSleepTimer, clearSleepTimer, musicSetPlaybackRate, musicShareTrack, type MusicRepeatMode } from "@/lib/musicStore";
+import { gAudio, getMusicState, patchMusicState, subscribeMusicState, setFlexaMusicMounted, musicPlayNext, musicPlayPrev, musicRequestPause, musicRequestPlay, musicSeek, musicToggleShuffle, musicCycleRepeat, musicSetSleepTimer, clearSleepTimer, musicSetPlaybackRate, musicShareTrack, musicSetUiMode, type MusicRepeatMode } from "@/lib/musicStore";
 import { areNativeDigitalPurchasesDisabled } from "@/lib/androidPurchasePolicy";
 import { isNativeMobileApp } from "@/lib/nativeMobileApp";
 import { musicListeningIsFree, musicUploadsAreFree, MUSIC_COMMERCE_ENABLED } from "@/lib/musicCommerce";
@@ -486,12 +486,12 @@ function MiniPlayer({ state, audioRef, onPrev, onNext, onClose, onToggle, onMute
       style={{
         bottom: "calc(4rem + env(safe-area-inset-bottom, 0px) + 8px)",
         background: "linear-gradient(135deg, rgba(11,48,34,0.96), rgba(15,61,44,0.98))",
-        border: "1px solid rgba(255,107,0,0.22)",
+        border: "1px solid rgba(21,154,104,0.28)",
         boxShadow: "0 8px 28px rgba(0,0,0,0.45)",
         backdropFilter: "blur(18px)",
         overflow: "hidden",
       }}>
-      {/* Thin progress under the neon border */}
+      {/* Thin emerald progress along top edge */}
       <div
         className="h-4 flex items-center cursor-pointer relative px-3"
         style={{ touchAction: "none" }}
@@ -509,7 +509,7 @@ function MiniPlayer({ state, audioRef, onPrev, onNext, onClose, onToggle, onMute
       >
         <div className="absolute left-3 right-3 h-0.5 rounded-full" style={{ background: "rgba(255,255,255,0.14)" }} />
         <div className="absolute left-3 h-0.5 rounded-full"
-          style={{ width: `calc((100% - 24px) * ${pct / 100})`, background: "#FF6B00" }} />
+          style={{ width: `calc((100% - 24px) * ${pct / 100})`, background: "#159A68" }} />
       </div>
 
       <div className="flex items-center gap-2.5 px-3 pb-2.5 pt-0.5">
@@ -528,10 +528,10 @@ function MiniPlayer({ state, audioRef, onPrev, onNext, onClose, onToggle, onMute
           </button>
           <button onClick={onToggle} aria-label={playing ? "Pause" : "Play"}
             className="w-10 h-10 rounded-full flex items-center justify-center active:scale-90 transition-transform"
-            style={{ background: "#FF6B00", boxShadow: "0 4px 14px rgba(255,107,0,0.32)", color: "#111" }}>
+            style={{ background: "#159A68", boxShadow: "0 4px 14px rgba(21,154,104,0.35)", color: "#fff" }}>
             {playing
-              ? <Pause size={15} className="text-[#111]" />
-              : <Play  size={15} className="text-[#111] ml-0.5" />}
+              ? <Pause size={15} className="text-white" />
+              : <Play  size={15} className="text-white ml-0.5" />}
           </button>
           <button onClick={onNext} aria-label="Next" className="w-8 h-8 flex items-center justify-center active:scale-90 transition-transform">
             <SkipForward size={15} className="text-white/80" />
@@ -3667,7 +3667,11 @@ export default function FlexaMusic() {
         onToggle={togglePlay}
         onMute={toggleMute}
         onSeek={seek}
-        onExpand={() => playerState.track && setShowNowPlaying(true)}
+        onExpand={() => {
+          if (!playerState.track) return;
+          musicSetUiMode("full");
+          setShowNowPlaying(true);
+        }}
       />
 
       {/* Full-screen Now Playing modal */}
@@ -3675,7 +3679,10 @@ export default function FlexaMusic() {
         <NowPlayingModal
           playerState={playerState}
           liked={liked}
-          onClose={() => setShowNowPlaying(false)}
+          onClose={() => {
+            musicSetUiMode("mini");
+            setShowNowPlaying(false);
+          }}
           onToggle={togglePlay}
           onPrev={playPrev}
           onNext={playNext}

@@ -6555,6 +6555,13 @@ export default {
     // Actions
     addToFavorites: "Add to favorites",
     removeFromFavorites: "Remove from favorites",
+    minimize: "Minimize",
+    expand: "Expand",
+    close: "Close",
+    restorePlayer: "Restore player",
+    previous: "Previous",
+    next: "Next",
+    pause: "Pause",
     download: "Download",
     shareTrack: "Share track",
     reportTrack: "Report",

@@ -6363,6 +6363,14 @@ export default {
     },
   },
   music: {
+    minimize: "Minimize",
+    expand: "Elaji",
+    close: "Fèmen",
+    restorePlayer: "Retounen player",
+    previous: "Anvan",
+    next: "Pwochen",
+    pause: "Poz",
+
     title: "Flexa Music",
     subtitle: "Streaming · Telechajman · Live",
     all: "Tout",

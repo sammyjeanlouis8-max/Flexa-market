@@ -18,6 +18,10 @@ export interface MusicTrack {
 /** Repeat: off → all → one → off */
 export type MusicRepeatMode = "off" | "all" | "one";
 
+/** UI presentation — same audio engine for all modes. */
+export type MusicUiMode = "full" | "mini" | "floating" | "edge_hidden";
+export type MusicEdgeSide = "left" | "right";
+
 interface MusicStoreState {
   track: MusicTrack | null;
   playing: boolean;
@@ -37,6 +41,10 @@ interface MusicStoreState {
   sleepUntil: number | null;
   buffering: boolean;
   error: string | null;
+  uiMode: MusicUiMode;
+  floatX: number;
+  floatY: number;
+  edgeSide: MusicEdgeSide;
 }
 
 // ── Singleton audio element (created once, lives for the app's lifetime) ────
@@ -69,6 +77,10 @@ const _s: MusicStoreState = {
   sleepUntil: null,
   buffering: false,
   error: null,
+  uiMode: "mini",
+  floatX: 16,
+  floatY: 0,
+  edgeSide: "right",
 };
 const _fns = new Set<() => void>();
 let _playbackIntent = false;
@@ -207,7 +219,27 @@ export function musicPlayPrev(): void {
 export function musicStop(): void {
   musicRequestPause();
   clearSleepTimer();
-  patchMusicState({ track: null, playing: false, currentTime: 0, duration: 0, error: null });
+  patchMusicState({
+    track: null,
+    playing: false,
+    currentTime: 0,
+    duration: 0,
+    error: null,
+    uiMode: "mini",
+  });
+}
+
+export function musicSetUiMode(mode: MusicUiMode): void {
+  if (_s.uiMode === mode) return;
+  patchMusicState({ uiMode: mode });
+}
+
+export function musicSetFloatPos(x: number, y: number, edgeSide?: MusicEdgeSide): void {
+  patchMusicState({
+    floatX: x,
+    floatY: y,
+    ...(edgeSide ? { edgeSide } : {}),
+  });
 }
 
 export function musicSeek(t: number): void {

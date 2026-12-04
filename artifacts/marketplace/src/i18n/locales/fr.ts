@@ -6158,6 +6158,14 @@ export default {
     },
   },
   music: {
+    minimize: "Réduire",
+    expand: "Agrandir",
+    close: "Fermer",
+    restorePlayer: "Restaurer le lecteur",
+    previous: "Précédent",
+    next: "Suivant",
+    pause: "Pause",
+
     title: "Flexa Music",
     subtitle: "Streaming · Téléchargements · Live",
     all: "Tout",

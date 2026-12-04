@@ -75,6 +75,11 @@ export type ModuleKind =
   | "live-support"
   | "broadcast-email"
   | "broadcast-sms"
+  | "wholesale"
+  | "beauty"
+  | "services"
+  | "restaurants"
+  | "autoparts"
   | "generic";
 
 export function AdminActionList({
@@ -363,6 +368,82 @@ export function AdminActionList({
             );
             break;
           }
+          case "wholesale": {
+            const res = await apiRequest<any>("/wholesale/admin/sellers?limit=50", { token }).catch(
+              () => apiRequest<any>("/wholesale/admin/overview", { token }),
+            );
+            if (Array.isArray(res)) next = res;
+            else if (Array.isArray(res?.sellers)) next = res.sellers;
+            else if (Array.isArray(res?.items)) next = res.items;
+            else {
+              extraData = res;
+              next = [
+                { id: "sellers", label: "SELLERS", value: res?.sellers ?? res?.sellerCount ?? "—" },
+                { id: "products", label: "PRODUCTS", value: res?.products ?? res?.productCount ?? "—" },
+                { id: "flags", label: "FLAGS", value: res?.flags ?? res?.flagCount ?? "—" },
+                { id: "reports", label: "REPORTS", value: res?.reports ?? res?.reportCount ?? "—" },
+              ];
+            }
+            break;
+          }
+          case "beauty": {
+            const res = await apiRequest<any>("/beauty/admin/businesses?limit=50", { token }).catch(
+              () => apiRequest<any>("/beauty/admin/overview", { token }),
+            );
+            if (Array.isArray(res)) next = res;
+            else if (Array.isArray(res?.businesses)) next = res.businesses;
+            else if (Array.isArray(res?.items)) next = res.items;
+            else {
+              extraData = res;
+              next = [
+                { id: "businesses", label: "BUSINESSES", value: res?.businesses ?? res?.total ?? "—" },
+                { id: "pending", label: "PENDING", value: res?.pending ?? "—" },
+                { id: "reports", label: "REPORTS", value: res?.reports ?? "—" },
+              ];
+            }
+            break;
+          }
+          case "services": {
+            const res = await apiRequest<any>("/services/admin/businesses?limit=50", { token }).catch(
+              () => apiRequest<any>("/services/admin/overview", { token }),
+            );
+            if (Array.isArray(res)) next = res;
+            else if (Array.isArray(res?.businesses)) next = res.businesses;
+            else if (Array.isArray(res?.items)) next = res.items;
+            else {
+              extraData = res;
+              next = [
+                { id: "providers", label: "PROVIDERS", value: res?.businesses ?? res?.total ?? "—" },
+                { id: "pending", label: "PENDING", value: res?.pending ?? "—" },
+                { id: "reports", label: "REPORTS", value: res?.reports ?? "—" },
+              ];
+            }
+            break;
+          }
+          case "restaurants": {
+            const res = await apiRequest<any>("/admin/restaurants", { token }).catch(() =>
+              apiRequest<any>("/admin/restaurants/identity/pending", { token }),
+            );
+            next = Array.isArray(res) ? res : res?.restaurants ?? res?.items ?? res?.pending ?? [];
+            break;
+          }
+          case "autoparts": {
+            const res = await apiRequest<any>("/autoparts/admin/stores?limit=50", { token }).catch(
+              () => apiRequest<any>("/autoparts/admin/metrics", { token }),
+            );
+            if (Array.isArray(res)) next = res;
+            else if (Array.isArray(res?.stores)) next = res.stores;
+            else if (Array.isArray(res?.items)) next = res.items;
+            else {
+              extraData = res;
+              next = [
+                { id: "stores", label: "STORES", value: res?.stores ?? res?.storeCount ?? "—" },
+                { id: "catalog", label: "CATALOG", value: res?.catalog ?? res?.parts ?? "—" },
+                { id: "pending", label: "PENDING", value: res?.pending ?? "—" },
+              ];
+            }
+            break;
+          }
           default:
             next = [];
             setNote("This module is registered. Backend wiring uses existing admin APIs when available.");
@@ -478,6 +559,86 @@ export function AdminActionList({
                   <Text style={styles.statValue}>{String(it.value)}</Text>
                 </View>
               ))
+            : null}
+
+          {kind === "wholesale" ||
+          kind === "beauty" ||
+          kind === "services" ||
+          kind === "restaurants" ||
+          kind === "autoparts"
+            ? items.map((it, i) => {
+                if (it.label != null && it.value != null && !it.name && !it.businessName && !it.email) {
+                  return (
+                    <View key={it.id ?? i} style={styles.card}>
+                      <Text style={styles.statLabel}>{it.label}</Text>
+                      <Text style={styles.statValue}>{String(it.value)}</Text>
+                    </View>
+                  );
+                }
+                const title =
+                  it.name ||
+                  it.businessName ||
+                  it.storeName ||
+                  it.title ||
+                  it.email ||
+                  `${kind} #${it.id ?? i}`;
+                const status = it.status || it.applicationStatus || it.reviewStatus || "—";
+                const decidePath =
+                  kind === "beauty"
+                    ? `/beauty/admin/businesses/${it.id}/decide`
+                    : kind === "services"
+                      ? `/services/admin/businesses/${it.id}/decide`
+                      : kind === "restaurants"
+                        ? `/admin/restaurants/${it.id}/application`
+                        : kind === "autoparts"
+                          ? `/autoparts/admin/stores/${it.id}/review`
+                          : null;
+                return (
+                  <View key={it.id ?? i} style={styles.card}>
+                    <Text style={styles.rowTitle}>{title}</Text>
+                    <Text style={styles.meta}>
+                      {status} · {it.country || it.city || "—"} · #{it.id ?? "—"}
+                    </Text>
+                    {decidePath ? (
+                      <View style={styles.actions}>
+                        <ActionChip
+                          label="Approve"
+                          tone="ok"
+                          disabled={!isAdmin || busyId === `v-${kind}-${it.id}`}
+                          onPress={() =>
+                            void runAction(`v-${kind}-${it.id}`, decidePath, {
+                              method: kind === "restaurants" ? "PATCH" : "POST",
+                              body:
+                                kind === "restaurants"
+                                  ? { status: "approved" }
+                                  : { decision: "approve" },
+                              confirm: `Approve ${title}?`,
+                            })
+                          }
+                        />
+                        <ActionChip
+                          label="Reject"
+                          tone="danger"
+                          disabled={!isAdmin || busyId === `v-${kind}-${it.id}`}
+                          onPress={() =>
+                            void runAction(`v-${kind}-${it.id}`, decidePath, {
+                              method: kind === "restaurants" ? "PATCH" : "POST",
+                              body:
+                                kind === "restaurants"
+                                  ? { status: "rejected", reason: "Rejected from native Flexa Control" }
+                                  : {
+                                      decision: "reject",
+                                      reason: "Rejected from native Flexa Control",
+                                    },
+                              confirm: `Reject ${title}?`,
+                            })
+                          }
+                        />
+                      </View>
+                    ) : null}
+                  </View>
+                );
+              })
             : null}
 
           {kind === "users"
@@ -674,12 +835,12 @@ export function AdminActionList({
               ))
             : null}
 
-          {kind === "support"
+          {kind === "support" || kind === "live-support"
             ? items.map((t) => (
                 <Pressable
                   key={t.id}
                   style={styles.row}
-                  onPress={() => router.push(`/support/${t.id}`)}
+                  onPress={() => router.push(`/admin/support/${t.id}` as any)}
                 >
                   <View style={{ flex: 1 }}>
                     <Text style={styles.rowTitle}>
@@ -1213,26 +1374,6 @@ export function AdminActionList({
                     ) : null}
                   </View>
                 </View>
-              ))
-            : null}
-
-          {kind === "live-support"
-            ? items.map((t) => (
-                <Pressable
-                  key={t.id}
-                  style={styles.row}
-                  onPress={() => router.push(`/support/${t.id}`)}
-                >
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.rowTitle}>
-                      #{t.ticketRef || t.id} · {t.subject || t.lastMessage || "Thread"}
-                    </Text>
-                    <Text style={styles.meta}>
-                      {t.status || "open"} · {t.userName || t.userEmail || ""}
-                    </Text>
-                  </View>
-                  <Feather name="chevron-right" size={18} color="#94A3B8" />
-                </Pressable>
               ))
             : null}
 

@@ -81,12 +81,16 @@ function KpiTile({
   delta,
   tone,
   icon,
+  onPress,
+  unavailable,
 }: {
   label: string;
   value: string;
   delta?: number | null;
   tone: "green" | "blue" | "orange" | "purple";
   icon: React.ComponentProps<typeof Feather>["name"];
+  onPress?: () => void;
+  unavailable?: boolean;
 }) {
   const tones = {
     green: { bg: "#ECFDF5", border: "#A7F3D0", fg: "#064E3B", iconBg: "#059669" },
@@ -94,12 +98,13 @@ function KpiTile({
     orange: { bg: "#FFF7ED", border: "#FED7AA", fg: "#7C2D12", iconBg: "#F97316" },
     purple: { bg: "#F5F3FF", border: "#DDD6FE", fg: "#4C1D95", iconBg: "#7C3AED" },
   }[tone];
-  return (
-    <View style={[styles.kpi, { backgroundColor: tones.bg, borderColor: tones.border }]}>
+  const display = unavailable ? "Unavailable" : value;
+  const Inner = (
+    <>
       <View style={{ flex: 1 }}>
         <Text style={[styles.kpiLabel, { color: tones.fg }]}>{label}</Text>
-        <Text style={[styles.kpiValue, { color: tones.fg }]}>{value}</Text>
-        {delta != null ? (
+        <Text style={[styles.kpiValue, { color: unavailable ? "#94A3B8" : tones.fg }]}>{display}</Text>
+        {delta != null && !unavailable ? (
           <Text style={styles.kpiDelta}>
             ↗ {delta >= 0 ? "+" : ""}
             {delta}%
@@ -109,6 +114,21 @@ function KpiTile({
       <View style={[styles.kpiIcon, { backgroundColor: tones.iconBg }]}>
         <Feather name={icon} size={16} color="#fff" />
       </View>
+    </>
+  );
+  if (onPress) {
+    return (
+      <Pressable
+        style={[styles.kpi, { backgroundColor: tones.bg, borderColor: tones.border }]}
+        onPress={onPress}
+      >
+        {Inner}
+      </Pressable>
+    );
+  }
+  return (
+    <View style={[styles.kpi, { backgroundColor: tones.bg, borderColor: tones.border }]}>
+      {Inner}
     </View>
   );
 }
@@ -158,10 +178,12 @@ export function CommandCenterDashboard() {
   const [traffic, setTraffic] = useState<TrafficResponse | null>(null);
   const [revenue, setRevenue] = useState<PlatformRevenue | null>(null);
   const [stats, setStats] = useState<any>(null);
+  const [statsFailed, setStatsFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [countryOpen, setCountryOpen] = useState(false);
+  const [syncedAt, setSyncedAt] = useState<string | null>(null);
 
   const periodDays = period === "today" ? 1 : period === "7d" ? 7 : period === "30d" ? 30 : 365;
 
@@ -174,8 +196,15 @@ export function CommandCenterDashboard() {
         const tasks: Promise<void>[] = [];
         tasks.push(
           apiRequest(`/admin/stats`, { token })
-            .then((s) => setStats(s))
-            .catch(() => setStats(null)),
+            .then((s) => {
+              setStats(s);
+              setStatsFailed(false);
+              setSyncedAt((s as any)?.syncedAt || new Date().toISOString());
+            })
+            .catch(() => {
+              setStats(null);
+              setStatsFailed(true);
+            }),
         );
         if (!isModerator) {
           tasks.push(
@@ -214,6 +243,15 @@ export function CommandCenterDashboard() {
     void load();
   }, [load, effectiveCountry]);
 
+  // Controlled polling — refresh Command Center every 60s while mounted.
+  useEffect(() => {
+    if (!token) return;
+    const id = setInterval(() => {
+      void load("refresh");
+    }, 60_000);
+    return () => clearInterval(id);
+  }, [token, load]);
+
   const summary = traffic?.summary;
   const visitors =
     period === "today"
@@ -235,11 +273,15 @@ export function CommandCenterDashboard() {
   const guestRegTotal = Math.max(guests + registered, 1);
   const guestPct = Math.round((guests / guestRegTotal) * 100);
   const regPct = Math.max(0, 100 - guestPct);
-  const countries = traffic?.countries ?? [];
+  const countries =
+    (traffic?.countries?.length ? traffic.countries : null) ||
+    (Array.isArray(stats?.countries) ? stats.countries : []) ||
+    [];
   const countryTotal = Math.max(
-    countries.reduce((a, c) => a + Number(c.visitors || 0), 0),
+    countries.reduce((a: number, c: { visitors?: number }) => a + Number(c.visitors || 0), 0),
     1,
   );
+  const statsUnavailable = statsFailed && !stats;
 
   const modules = useMemo(
     () => COMMAND_MODULES.filter((m) => moduleVisible(m, role, can, isSuperAdmin)),
@@ -367,36 +409,170 @@ export function CommandCenterDashboard() {
         <>
           <View style={styles.kpiGrid}>
             <KpiTile
-              label="VISITORS"
-              value={fmtInt(visitors)}
-              delta={pctDelta(Number(visitors), Number(visitorsPrev))}
+              label="USERS"
+              value={fmtInt(stats?.totalUsers)}
+              unavailable={statsUnavailable}
               tone="green"
               icon="users"
+              onPress={() => router.push("/admin/users" as any)}
             />
             <KpiTile
-              label="ACTIVE NOW"
+              label="ONLINE NOW"
               value={fmtInt(
                 summary?.activeNow ??
                   summary?.activeSessions ??
                   summary?.onlineUsers ??
                   stats?.onlineUsers,
               )}
+              unavailable={statsUnavailable && summary == null}
               tone="blue"
               icon="wifi"
+              onPress={() => router.push("/admin/activity" as any)}
             />
             <KpiTile
-              label="ORDERS"
-              value={fmtInt(revenue?.summary?.orderCount ?? stats?.totalOrders)}
+              label="DAU"
+              value={fmtInt(stats?.dailyActiveUsers)}
+              unavailable={statsUnavailable}
+              tone="green"
+              icon="activity"
+              onPress={() => router.push("/admin/users" as any)}
+            />
+            <KpiTile
+              label="WAU"
+              value={fmtInt(stats?.weeklyActiveUsers)}
+              unavailable={statsUnavailable}
+              tone="blue"
+              icon="trending-up"
+              onPress={() => router.push("/admin/users" as any)}
+            />
+            <KpiTile
+              label="MAU"
+              value={fmtInt(stats?.monthlyActiveUsers)}
+              unavailable={statsUnavailable}
+              tone="purple"
+              icon="bar-chart-2"
+              onPress={() => router.push("/admin/users" as any)}
+            />
+            <KpiTile
+              label="NEW TODAY"
+              value={fmtInt(stats?.newUsersToday)}
+              unavailable={statsUnavailable}
               tone="orange"
+              icon="user"
+              onPress={() => router.push("/admin/users" as any)}
+            />
+            <KpiTile
+              label="SELLERS"
+              value={fmtInt(stats?.sellers)}
+              unavailable={statsUnavailable}
+              tone="green"
               icon="shopping-bag"
+              onPress={() => router.push("/admin/users" as any)}
+            />
+            <KpiTile
+              label="LISTINGS"
+              value={fmtInt(stats?.activeListings ?? stats?.totalListings)}
+              unavailable={statsUnavailable}
+              tone="blue"
+              icon="package"
+              onPress={() => router.push("/admin/listings" as any)}
+            />
+            <KpiTile
+              label="PENDING LISTINGS"
+              value={fmtInt(stats?.pendingListings)}
+              unavailable={statsUnavailable}
+              tone="orange"
+              icon="flag"
+              onPress={() => router.push("/admin/moderation" as any)}
+            />
+            <KpiTile
+              label="ACTIVE ORDERS"
+              value={fmtInt(revenue?.summary?.orderCount ?? stats?.activeOrders)}
+              unavailable={statsUnavailable && !revenue}
+              tone="orange"
+              icon="box"
+              onPress={() => router.push("/admin/orders" as any)}
+            />
+            <KpiTile
+              label="DELIVERIES"
+              value={fmtInt(stats?.activeDeliveries)}
+              unavailable={statsUnavailable}
+              tone="blue"
+              icon="truck"
+              onPress={() => router.push("/admin/deliveries" as any)}
+            />
+            <KpiTile
+              label="BOOSTS"
+              value={fmtInt(stats?.activeAdvertisements ?? stats?.boostedListings)}
+              unavailable={statsUnavailable}
+              tone="purple"
+              icon="zap"
+              onPress={() => router.push("/admin/boosts" as any)}
+            />
+            <KpiTile
+              label="PROMO VIDEOS"
+              value={fmtInt(stats?.activePromotionalVideos)}
+              unavailable={statsUnavailable}
+              tone="purple"
+              icon="film"
+              onPress={() => router.push("/admin/promo-videos" as any)}
+            />
+            <KpiTile
+              label="SUBSCRIPTIONS"
+              value={fmtInt(stats?.activeSubscriptions)}
+              unavailable={statsUnavailable}
+              tone="green"
+              icon="star"
+              onPress={() => router.push("/admin/vip-subscriptions" as any)}
+            />
+            <KpiTile
+              label="SUPPORT"
+              value={fmtInt(stats?.openSupportTickets)}
+              unavailable={statsUnavailable}
+              tone="blue"
+              icon="headphones"
+              onPress={() => router.push("/admin/support" as any)}
+            />
+            <KpiTile
+              label="APPEALS"
+              value={fmtInt(stats?.pendingAppeals)}
+              unavailable={statsUnavailable}
+              tone="orange"
+              icon="alert-circle"
+              onPress={() => router.push("/admin/appeals" as any)}
+            />
+            <KpiTile
+              label="SECURITY"
+              value={fmtInt(stats?.criticalSecurityAlerts ?? stats?.flaggedUsers)}
+              unavailable={statsUnavailable}
+              tone="orange"
+              icon="shield"
+              onPress={() => router.push("/admin/flagged" as any)}
+            />
+            <KpiTile
+              label="VISITORS"
+              value={fmtInt(visitors)}
+              delta={pctDelta(Number(visitors), Number(visitorsPrev))}
+              unavailable={!traffic && !isModerator}
+              tone="green"
+              icon="globe"
+              onPress={() => router.push("/admin/analytics" as any)}
             />
             <KpiTile
               label="REVENUE"
-              value={isSuperAdmin ? fmtMoney(revenue?.summary?.totalRevenue) : "—"}
+              value={isSuperAdmin ? fmtMoney(revenue?.summary?.totalRevenue ?? stats?.totalRevenue) : "—"}
+              unavailable={isSuperAdmin && !revenue && stats?.totalRevenue == null}
               tone="purple"
               icon="dollar-sign"
+              onPress={() => router.push("/admin/payments" as any)}
             />
           </View>
+
+          {syncedAt ? (
+            <Text style={styles.muted}>
+              Last sync · {new Date(syncedAt).toLocaleString()} · pull to refresh
+            </Text>
+          ) : null}
 
           {!isModerator ? (
             <View style={styles.card}>
@@ -469,14 +645,19 @@ export function CommandCenterDashboard() {
                   Country distribution appears as visitor beacons collect geo signals.
                 </Text>
               ) : (
-                countries.slice(0, 5).map((c) => {
+                countries.slice(0, 5).map((c: { country: string; visitors: number; iso?: string | null }) => {
                   const pct = Math.round((Number(c.visitors) / countryTotal) * 1000) / 10;
+                  const flag =
+                    COUNTRY_FLAGS[c.country] ||
+                    (c.iso ? COUNTRY_FLAGS[c.iso] : undefined) ||
+                    "🌍";
                   return (
-                    <View key={c.country} style={styles.countryRow}>
-                      <Text style={{ width: 28, fontSize: 16 }}>
-                        {COUNTRY_FLAGS[c.country] ?? "🌍"}
+                    <View key={`${c.iso || c.country}`} style={styles.countryRow}>
+                      <Text style={{ width: 28, fontSize: 16 }}>{flag}</Text>
+                      <Text style={[styles.breakLabel, { flex: 1 }]}>
+                        {c.country}
+                        {c.iso ? ` (${c.iso})` : ""}
                       </Text>
-                      <Text style={[styles.breakLabel, { flex: 1 }]}>{c.country}</Text>
                       <Text style={styles.muted}>{fmtInt(c.visitors)}</Text>
                       <Text style={styles.pct}>{pct}%</Text>
                     </View>

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import crypto from "node:crypto";
-import { db, usersTable, listingsTable, boostsTable, reportsTable, adminLogsTable, categoriesTable, loginLogsTable, notificationsTable, transactionsTable, jobsTable, platformSettingsTable, messagesTable, conversationsTable, listingViewsTable, userRestrictionsTable, deliveriesTable, vendorSubscriptionsTable, promoWalletTable, flexCardDebtsTable, siteDailyVisitsTable, adminAppealsTable } from "@workspace/db";
+import { db, usersTable, listingsTable, boostsTable, reportsTable, adminLogsTable, categoriesTable, loginLogsTable, notificationsTable, transactionsTable, jobsTable, platformSettingsTable, messagesTable, conversationsTable, listingViewsTable, userRestrictionsTable, deliveriesTable, vendorSubscriptionsTable, promoWalletTable, flexCardDebtsTable, siteDailyVisitsTable, adminAppealsTable, supportThreadsTable, driverApplicationsTable } from "@workspace/db";
 import { eq, count, sql, desc, and, ilike, or, ne, inArray, gte, lte, like, isNotNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { requireAdmin, requireSuperAdmin, requireRole, getRole, getOnlineUserCount } from "../middlewares/auth";
@@ -12,6 +12,7 @@ import { accountRestrictedEmail, broadcastEmail } from "../lib/emailTemplates";
 import { verifyAndCanonicalizeBoostVideoUrl } from "../lib/boostVideoAsset";
 import { SCOPE_OPTIONS, userInAdminScope } from "../lib/adminScope";
 import { hasUsableListingImage } from "../lib/listingMedia";
+import { mergeCountryVisitorCounts } from "../lib/countryCanonical";
 
 const router = Router();
 
@@ -215,6 +216,28 @@ router.get("/admin/stats", requireRole("moderator"), async (req, res): Promise<v
   const today = new Date().toISOString().slice(0, 10);
   const monthPrefix = today.slice(0, 7); // YYYY-MM
   const yearPrefix = today.slice(0, 4);  // YYYY
+  const now = new Date();
+  const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+  const startOfUtcDay = new Date(`${today}T00:00:00.000Z`);
+  const startOfUtcWeek = new Date(now);
+  startOfUtcWeek.setUTCDate(now.getUTCDate() - ((now.getUTCDay() + 6) % 7));
+  startOfUtcWeek.setUTCHours(0, 0, 0, 0);
+  const startOfUtcMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+
+  const ACTIVE_DELIVERY_STATUSES = [
+    "waiting",
+    "driver_assigned",
+    "arrived_pickup",
+    "picked_up",
+    "on_the_way",
+    "arrived",
+    "seller_delivering",
+    "seller_arrived",
+  ] as const;
+  const OPEN_SUPPORT_STATUSES = ["open", "in_progress", "waiting_customer"] as const;
+  const ACTIVE_ORDER_STATUSES = ["pending", "ready_to_ship", "shipped", "processing", "confirmed"] as const;
 
   const [
     [totalUsers], [totalListings], [activeListings],
@@ -223,6 +246,16 @@ router.get("/admin/stats", requireRole("moderator"), async (req, res): Promise<v
     revenueResult,
     [activeSubscriptions], [graceSubscriptions],
     [visitsToday], [visitsMonth], [visitsYear], [visitsAllTime],
+    [verifiedUsers], [unverifiedUsers], [restrictedUsers],
+    [newUsersToday], [newUsersWeek], [newUsersMonth],
+    [dau], [wau], [mau],
+    [sellers], [buyersApprox],
+    [pendingListings], [rejectedListings],
+    [activeBoostCampaigns], [activePromoVideos],
+    [activeDeliveries], [pendingDriverApps],
+    [openSupportTickets], [pendingAppeals],
+    [activeOrders], [trialSubscriptions], [pastDueSubscriptions],
+    countryRows,
   ] = await Promise.all([
     db.select({ count: count() }).from(usersTable).where(userWhere()),
     db.select({ count: count() }).from(listingsTable).where(listingWhere()),
@@ -251,6 +284,56 @@ router.get("/admin/stats", requireRole("moderator"), async (req, res): Promise<v
       .where(like(siteDailyVisitsTable.date, `${yearPrefix}%`)),
     db.select({ total: sql<number>`COALESCE(SUM(${siteDailyVisitsTable.visitCount}), 0)` })
       .from(siteDailyVisitsTable),
+    db.select({ count: count() }).from(usersTable).where(userWhere(eq(usersTable.isVerified, true))),
+    db.select({ count: count() }).from(usersTable).where(userWhere(eq(usersTable.isVerified, false))),
+    db.select({ count: count() }).from(usersTable).where(userWhere(eq(usersTable.isRestricted, true))),
+    db.select({ count: count() }).from(usersTable).where(userWhere(gte(usersTable.createdAt, startOfUtcDay))),
+    db.select({ count: count() }).from(usersTable).where(userWhere(gte(usersTable.createdAt, startOfUtcWeek))),
+    db.select({ count: count() }).from(usersTable).where(userWhere(gte(usersTable.createdAt, startOfUtcMonth))),
+    db.select({ count: count() }).from(usersTable).where(userWhere(gte(usersTable.lastSeenAt, dayAgo))),
+    db.select({ count: count() }).from(usersTable).where(userWhere(gte(usersTable.lastSeenAt, weekAgo))),
+    db.select({ count: count() }).from(usersTable).where(userWhere(gte(usersTable.lastSeenAt, monthAgo))),
+    db.select({ count: count() }).from(usersTable).where(userWhere(sql`COALESCE(${usersTable.listingCount}, 0) > 0`)),
+    db.select({ count: count() }).from(usersTable).where(userWhere(sql`COALESCE(${usersTable.listingCount}, 0) = 0`)),
+    db.select({ count: count() }).from(listingsTable).where(listingWhere(or(
+      eq(listingsTable.moderationStatus, "pending"),
+      eq(listingsTable.lifecycleStatus, "pending_review"),
+    ))),
+    db.select({ count: count() }).from(listingsTable).where(listingWhere(or(
+      eq(listingsTable.moderationStatus, "rejected"),
+      eq(listingsTable.lifecycleStatus, "rejected"),
+    ))),
+    db.select({ count: count() }).from(boostsTable).where(eq(boostsTable.campaignStatus, "active")),
+    db.select({ count: count() }).from(listingsTable).where(listingWhere(and(
+      eq(listingsTable.isBoosted, true),
+      isNotNull(listingsTable.boostVideoUrl),
+      sql`${listingsTable.boostVideoUrl} <> ''`,
+    ))),
+    db.select({ count: count() }).from(deliveriesTable).where(
+      inArray(deliveriesTable.status, [...ACTIVE_DELIVERY_STATUSES]),
+    ),
+    db.select({ count: count() }).from(driverApplicationsTable).where(eq(driverApplicationsTable.status, "pending")),
+    db.select({ count: count() }).from(supportThreadsTable).where(
+      inArray(supportThreadsTable.status, [...OPEN_SUPPORT_STATUSES]),
+    ),
+    db.select({ count: count() }).from(adminAppealsTable).where(eq(adminAppealsTable.status, "pending")),
+    db.select({ count: count() }).from(transactionsTable).where(
+      inArray(transactionsTable.orderStatus, [...ACTIVE_ORDER_STATUSES]),
+    ),
+    // Free/basic plan with published inventory approximates in-trial vendor accounts.
+    db.select({ count: count() }).from(vendorSubscriptionsTable).where(and(
+      eq(vendorSubscriptionsTable.plan, "basic"),
+      eq(vendorSubscriptionsTable.status, "active"),
+    )),
+    // Grace-period subscriptions are the overdue / past-due operational queue.
+    db.select({ count: count() }).from(vendorSubscriptionsTable).where(eq(vendorSubscriptionsTable.status, "grace_period")),
+    db.select({
+      country: usersTable.country,
+      visitors: sql<number>`COUNT(*)::int`,
+    }).from(usersTable).where(userWhere(isNotNull(usersTable.country)))
+      .groupBy(usersTable.country)
+      .orderBy(sql`COUNT(*) DESC`)
+      .limit(40),
   ]);
 
   const visitStats = {
@@ -258,6 +341,43 @@ router.get("/admin/stats", requireRole("moderator"), async (req, res): Promise<v
     visitsMonth: Number(visitsMonth?.total ?? 0),
     visitsYear: Number(visitsYear?.total ?? 0),
     visitsAllTime: Number(visitsAllTime?.total ?? 0),
+  };
+
+  const enterpriseStats = {
+    onlineUsers: getOnlineUserCount(),
+    dailyActiveUsers: Number(dau.count),
+    weeklyActiveUsers: Number(wau.count),
+    monthlyActiveUsers: Number(mau.count),
+    newUsersToday: Number(newUsersToday.count),
+    newUsersThisWeek: Number(newUsersWeek.count),
+    newUsersThisMonth: Number(newUsersMonth.count),
+    buyers: Number(buyersApprox.count),
+    sellers: Number(sellers.count),
+    verifiedAccounts: Number(verifiedUsers.count),
+    unverifiedAccounts: Number(unverifiedUsers.count),
+    suspendedAccounts: Number(bannedUsers.count),
+    restrictedAccounts: Number(restrictedUsers.count),
+    flaggedAccounts: Number(flaggedUsers.count),
+    pendingListings: Number(pendingListings.count),
+    rejectedListings: Number(rejectedListings.count),
+    activeOrders: Number(activeOrders.count),
+    activeDeliveries: Number(activeDeliveries.count),
+    activeAdvertisements: Number(activeBoostCampaigns.count),
+    activePromotionalVideos: Number(activePromoVideos.count),
+    trialSubscriptions: Number(trialSubscriptions.count),
+    pastDueSubscriptions: Number(pastDueSubscriptions.count),
+    openSupportTickets: Number(openSupportTickets.count),
+    pendingAppeals: Number(pendingAppeals.count),
+    pendingDriverApplications: Number(pendingDriverApps.count),
+    pendingIdentityVerifications: Number(pendingDriverApps.count),
+    criticalSecurityAlerts: Number(flaggedUsers.count) + Number(pendingReports.count),
+    countries: mergeCountryVisitorCounts(
+      (countryRows || []).map((r) => ({
+        country: String(r.country || "Unknown"),
+        visitors: Number(r.visitors || 0),
+      })),
+    ),
+    syncedAt: new Date().toISOString(),
   };
 
   // Extended comparisons are available via GET /admin/analytics/traffic.
@@ -274,6 +394,7 @@ router.get("/admin/stats", requireRole("moderator"), async (req, res): Promise<v
     scopeCountry: admin.adminScopeCountry ?? null,
     scopeDepartment: admin.adminScopeDepartment ?? null,
     scopeCity: admin.adminScopeCity ?? null,
+    ...enterpriseStats,
   };
   if (getRole(admin) === "moderator") {
     res.json(safeStats);
@@ -282,7 +403,6 @@ router.get("/admin/stats", requireRole("moderator"), async (req, res): Promise<v
   res.json({
     ...safeStats,
     ...visitStats,
-    onlineUsers: getOnlineUserCount(),
     boostedListings: Number(boostedListings.count),
     featuredListings: Number(featuredListings.count),
     totalBoosts: Number(totalBoosts.count),

@@ -8,11 +8,12 @@ import {
 } from "@workspace/db";
 import { and, eq, gte, sql } from "drizzle-orm";
 import { optionalAuth } from "../middlewares/auth";
+import { canonicalCountryLabel, mergeCountryVisitorCounts } from "../lib/countryCanonical";
 
 const router = Router();
 
 const CF_COUNTRY: Record<string, string> = {
-  HT: "Haiti", DO: "Dominican Republic", US: "USA", FR: "France", CA: "Canada",
+  HT: "Haiti", DO: "Dominican Republic", US: "United States", FR: "France", CA: "Canada",
   MX: "Mexico", BR: "Brazil", CL: "Chile", GB: "United Kingdom", DE: "Germany",
   ES: "Spain", IT: "Italy", MQ: "Martinique", GP: "Guadeloupe",
   GF: "French Guiana", CU: "Cuba", JM: "Jamaica", PR: "Puerto Rico",
@@ -59,15 +60,25 @@ function normalizeSource(raw: unknown): string {
 
 function countryFromRequest(req: { headers: Record<string, unknown> }, bodyCountry?: unknown): string | null {
   if (typeof bodyCountry === "string" && bodyCountry.trim()) {
-    const c = bodyCountry.trim().slice(0, 80);
-    // Only accept known marketplace labels — never free-form spoof expansion.
-    const allowed = Object.values(CF_COUNTRY);
-    if (allowed.some(a => a.toLowerCase() === c.toLowerCase())) {
-      return allowed.find(a => a.toLowerCase() === c.toLowerCase())!;
+    const normalized = canonicalCountryLabel(bodyCountry.trim().slice(0, 80));
+    if (normalized) {
+      const allowed = new Set([
+        ...Object.values(CF_COUNTRY).map((v) => v.toLowerCase()),
+        ...Object.keys(CF_COUNTRY).map((v) => v.toLowerCase()),
+        "usa",
+        "united states",
+      ]);
+      if (
+        allowed.has(normalized.toLowerCase())
+        || allowed.has(bodyCountry.trim().toLowerCase())
+        || /^[A-Za-z]{2}$/.test(bodyCountry.trim())
+      ) {
+        return normalized;
+      }
     }
   }
   const cf = String(req.headers["cf-ipcountry"] ?? "").trim().toUpperCase();
-  return CF_COUNTRY[cf] ?? null;
+  return CF_COUNTRY[cf] ? canonicalCountryLabel(CF_COUNTRY[cf]) : null;
 }
 
 function isProductPath(path: string): boolean {
@@ -307,7 +318,7 @@ export async function getVisitorBreakdown(rangeStart: string, rangeEnd: string) 
     registered: Number(regRow?.total ?? 0),
     pageViews: Number(pv?.total ?? 0),
     productViews: Number(productViews?.total ?? 0),
-    countries: countries.rows ?? [],
+    countries: mergeCountryVisitorCounts(countries.rows ?? []),
     devices: devices.rows ?? [],
     sources: sources.rows ?? [],
   };

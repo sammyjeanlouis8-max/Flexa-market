@@ -3,7 +3,6 @@
  */
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
-import * as ImagePicker from "expo-image-picker";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -169,23 +168,19 @@ export function ListingEditor({
   );
 
   const pickImages = async () => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert("Permission needed", "Allow photo library access to add product photos.");
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
+    const { pickImagesWithSource } = await import("@/lib/mediaPicker");
+    const assets = await pickImagesWithSource({
+      title: "Product photos",
       allowsMultipleSelection: true,
-      quality: 0.85,
       selectionLimit: 8,
+      quality: 0.85,
     });
-    if (result.canceled || !result.assets?.length) return;
+    if (!assets.length) return;
 
     setUploading(true);
     try {
       const uploaded: string[] = [];
-      for (const asset of result.assets) {
+      for (const asset of assets) {
         const url = await uploadListingImage(asset.uri, {
           token,
           contentType: asset.mimeType || "image/jpeg",

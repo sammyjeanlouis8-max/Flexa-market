@@ -1,3 +1,5 @@
+import { mapWebPathToNative } from "./nativePath";
+
 /**
  * Map Expo push / notification payloads to native Expo Router paths.
  * Prefers server `data.screen` + `params`, then URL path mapping.
@@ -10,7 +12,7 @@ export function pathFromNotificationData(data: Record<string, unknown> | undefin
     ? (data.params as Record<string, unknown>)
     : null) as Record<string, unknown> | null;
 
-  if (screen === "messages" || screen === "chat") {
+  if (screen === "messages" || screen === "chat" || screen === "inbox") {
     const convId =
       params?.conversationId ??
       data.conversationId ??
@@ -23,24 +25,26 @@ export function pathFromNotificationData(data: Record<string, unknown> | undefin
     if (orderId != null) return `/orders/${orderId}`;
     return "/orders";
   }
+  if (screen === "listing" || screen === "listings" || screen === "product") {
+    const listingId = params?.listingId ?? params?.id ?? data.listingId ?? data.referenceId;
+    if (listingId != null && String(listingId).length) return `/listing/${listingId}`;
+  }
   if (screen === "wallet") return "/wallet";
   if (screen === "notifications") return "/notifications";
+  if (screen === "admin" || screen === "flexa-control") return "/admin";
+  if (screen === "delivery" || screen === "driver") {
+    const jobId = params?.jobId ?? params?.id ?? data.jobId ?? data.referenceId;
+    if (jobId != null && String(jobId).length) return `/delivery/job/${jobId}`;
+    return "/driver-dashboard";
+  }
 
-  const url = typeof data.url === "string" ? data.url : null;
+  const url =
+    (typeof data.url === "string" && data.url) ||
+    (typeof data.path === "string" && data.path) ||
+    null;
   if (url) {
-    try {
-      const u = url.startsWith("http") ? new URL(url) : null;
-      const path = u ? u.pathname : url;
-      const msg = path.match(/\/messages\/(\d+)/);
-      if (msg) return `/chat/${msg[1]}`;
-      const order = path.match(/\/orders\/(\d+)/);
-      if (order) return `/orders/${order[1]}`;
-      if (/\/wallet/.test(path)) return "/wallet";
-      if (/\/saved|\/favorites/.test(path)) return "/favorites";
-      if (/\/notifications/.test(path)) return "/notifications";
-    } catch {
-      /* ignore malformed */
-    }
+    const mapped = mapWebPathToNative(url);
+    if (mapped) return mapped;
   }
 
   return null;

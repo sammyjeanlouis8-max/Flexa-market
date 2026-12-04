@@ -52,6 +52,7 @@ export default function CategoriesTab() {
             category: category || undefined,
             page: 1,
             limit: 40,
+            boosted: boostedOnly || undefined,
           },
           { token },
         ),
@@ -62,9 +63,7 @@ export default function CategoriesTab() {
           ? (cats as any).categories
           : [];
       setCategories(catList as Category[]);
-      let rows = page1.listings ?? [];
-      if (boostedOnly) rows = rows.filter((l) => l.isBoosted);
-      setListings(rows);
+      setListings(page1.listings ?? []);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load");
     } finally {

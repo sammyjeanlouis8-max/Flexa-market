@@ -73,6 +73,7 @@ export default function RootLayout() {
                     <Stack.Screen name="settings/privacy" />
                     <Stack.Screen name="settings/payments" />
                     <Stack.Screen name="settings/help" />
+                    <Stack.Screen name="settings/identity" />
                     <Stack.Screen name="delivery-tracking" />
                     <Stack.Screen name="track" />
                     <Stack.Screen name="track/[trackingNumber]" />

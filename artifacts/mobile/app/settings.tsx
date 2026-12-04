@@ -56,6 +56,14 @@ export default function SettingsScreen() {
           <Feather name="chevron-right" size={18} color="#94A3B8" />
         </Pressable>
 
+        <Pressable style={[styles.row, { marginTop: 10 }]} onPress={() => router.push("/kyc")}>
+          <View>
+            <Text style={styles.label}>Identity</Text>
+            <Text style={styles.value}>Verification (KYC)</Text>
+          </View>
+          <Feather name="chevron-right" size={18} color="#94A3B8" />
+        </Pressable>
+
         <Pressable style={[styles.row, { marginTop: 10 }]} onPress={() => router.push("/addresses")}>
           <View>
             <Text style={styles.label}>Delivery</Text>

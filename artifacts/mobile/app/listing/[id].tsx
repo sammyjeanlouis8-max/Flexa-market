@@ -347,16 +347,10 @@ export default function ListingDetailScreen() {
         quantity: qty,
       });
     }
-    if (dominican) {
-      router.push({
-        pathname: "/stripe-checkout",
-        params: { listingId: String(listingId) },
-      });
-      return;
-    }
+    // Native apps: Stripe card checkout only (Wallet removed).
     router.push({
-      pathname: "/checkout",
-      params: { ids: String(listingId) },
+      pathname: "/stripe-checkout",
+      params: { listingId: String(listingId) },
     });
   };
 

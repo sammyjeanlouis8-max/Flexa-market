@@ -36,16 +36,17 @@ test("cart context persists with website storage key", () => {
   assert.match(ctx, /itemsForCountry/);
 });
 
-test("checkout API preserves wallet-only cart contract", () => {
+test("native checkout uses Stripe card path (wallet cart not used in UI)", () => {
   const api = read("lib/checkoutApi.ts");
+  const checkout = read("app/checkout.tsx");
+  const listing = read("app/listing/[id].tsx");
+  // Legacy wallet cart helpers may remain in checkoutApi for website parity;
+  // native checkout UI must not call them.
   assert.match(api, /\/cart\/checkout/);
-  assert.match(api, /paymentMethod:\s*"wallet"/);
-  assert.match(api, /\/delivery\/calculate-price/);
-  assert.match(api, /\/wallet\/balance/);
-  assert.match(api, /\/me\/addresses/);
-  assert.match(api, /DOMINICAN|isDominicanListingCountry/);
-  assert.match(api, /shippingName/);
-  assert.match(api, /deliveryMethod/);
+  assert.equal(checkout.includes("cartCheckout"), false);
+  assert.equal(checkout.includes('paymentMethod: "wallet"'), false);
+  assert.match(checkout, /stripe-checkout|Pay with card/);
+  assert.match(listing, /stripe-checkout/);
 });
 
 test("root layout wires CartProvider and checkout routes", () => {
@@ -65,7 +66,9 @@ test("listing detail supports Add to Cart", () => {
 });
 
 test("cart screen is no longer a placeholder", () => {
-  const cart = read("app/cart.tsx");
+  const alias = read("app/cart.tsx");
+  const cart = read("app/(tabs)/cart.tsx");
+  assert.match(alias, /Redirect/);
   assert.equal(cart.includes("NativePlaceholder"), false);
   assert.match(cart, /Checkout/);
   assert.match(cart, /updateQuantity|Qty/);

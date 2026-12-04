@@ -1,6 +1,6 @@
 /**
  * Native shopping cart — AsyncStorage persistence + country filtering.
- * Checkout continues on /checkout (wallet / Card FM only).
+ * Checkout continues on /checkout → Stripe card (no Wallet).
  */
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
@@ -116,11 +116,12 @@ export default function CartScreen() {
       router.push("/auth/login");
       return;
     }
-    if (hasDominican) {
-      Alert.alert(
-        "Individual checkout required",
-        "Dominican Republic listings must be purchased on the product page so you can choose the seller’s shipping options. Cart wallet checkout is not available for those items.",
-      );
+    // Always Stripe card checkout (single or multi-item picker). No Wallet.
+    if (selectedItems.length === 1) {
+      router.push({
+        pathname: "/stripe-checkout",
+        params: { listingId: String(selectedItems[0].listingId) },
+      });
       return;
     }
     const ids = selectedItems.map((i) => i.listingId).join(",");
@@ -252,20 +253,19 @@ export default function CartScreen() {
             </View>
             {hasDominican ? (
               <Text style={styles.footerWarn}>
-                Remove Dominican items or open each listing to checkout.
+                Dominican items use Stripe card checkout with seller shipping.
               </Text>
             ) : null}
             <Pressable
               style={[
                 styles.checkoutBtn,
-                (selectedItems.length === 0 || hasDominican) &&
-                  styles.checkoutBtnDisabled,
+                selectedItems.length === 0 && styles.checkoutBtnDisabled,
               ]}
               onPress={onCheckout}
-              disabled={selectedItems.length === 0 || hasDominican}
+              disabled={selectedItems.length === 0}
             >
               <Text style={styles.checkoutBtnText}>
-                {!token ? "Sign in to checkout" : "Checkout"}
+                {!token ? "Sign in to checkout" : "Checkout with card"}
               </Text>
             </Pressable>
           </View>

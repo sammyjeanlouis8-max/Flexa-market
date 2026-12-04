@@ -39,7 +39,7 @@ export default function ChatbotScreen() {
       id: "hi",
       role: "assistant",
       content:
-        "Hi — I'm FlexaBot. I can help with orders, wallet, delivery, and account questions. For account changes I'll point you to Support.",
+        "Hi — I'm FlexaBot. I can help with orders, delivery, payments (card), and account questions. Wallet tools are not available in the app. For account changes I'll point you to Support.",
     },
   ]);
   const [draft, setDraft] = useState("");

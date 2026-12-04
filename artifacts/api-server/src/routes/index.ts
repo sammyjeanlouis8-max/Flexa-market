@@ -83,6 +83,11 @@ import storeManagerRouter from "./storeManager";
 import bridgeRouter from "./bridge";
 import { extractToken, verifyToken } from "../lib/auth";
 import { loadAuthUser } from "../middlewares/auth";
+import wholesaleRouter from "./wholesale";
+import restaurantRouter from "./restaurant";
+import autopartsRouter from "./autoparts";
+import sellerVerificationRouter from "./sellerVerification";
+import beautyRouter from "./beauty";
 
 const router: IRouter = Router();
 router.use(bridgeRouter);
@@ -259,5 +264,10 @@ router.use(promoPurchaseCommissionsRouter);
 router.use(tvRouter);
 router.use(musicRouter);
 router.use(storeManagerRouter);
+router.use(wholesaleRouter);
+router.use(restaurantRouter);
+router.use(autopartsRouter);
+router.use(sellerVerificationRouter);
+router.use(beautyRouter);
 
 export default router;

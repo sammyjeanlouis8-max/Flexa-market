@@ -48,3 +48,8 @@ export * from "./settlementRecovery";
 export * from "./promax_rotation";
 export * from "./promo_video_saves";
 export * from "./user_addresses";
+export * from "./wholesale";
+export * from "./restaurants";
+export * from "./beauty";
+export * from "./autoparts";
+export * from "./sellerVerification";

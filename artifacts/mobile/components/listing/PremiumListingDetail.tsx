@@ -252,10 +252,7 @@ export default function PremiumListingDetail() {
     setQty(1);
     (async () => {
       try {
-        const data = await fetchListing(listingId, {
-          token,
-          country: country || user?.country || "Haiti",
-        });
+        const data = await fetchListing(listingId, { token });
         setListing(data);
         if (token) {
           const liked = await isFavorite(listingId, { token });

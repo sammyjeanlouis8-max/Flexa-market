@@ -61,6 +61,10 @@ export default function RootLayout() {
                     <Stack.Screen name="wallet-card" />
                     <Stack.Screen name="wallet-cashout" />
                     <Stack.Screen name="wholesale" />
+                    <Stack.Screen name="restaurant" />
+                    <Stack.Screen name="beauty" />
+                    <Stack.Screen name="services" />
+                    <Stack.Screen name="auto-parts" />
                     <Stack.Screen name="chat/[id]" />
                     <Stack.Screen name="addresses" />
                     <Stack.Screen name="edit-profile" />

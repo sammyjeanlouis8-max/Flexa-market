@@ -255,6 +255,18 @@ export function AppDrawer() {
     }
 
     out.push({
+      id: "modules",
+      heading: "MARKET MODULES",
+      items: [
+        { icon: "package", label: "Flexa Wholesale", href: "/wholesale", testID: "drawer-mod-wholesale" },
+        { icon: "coffee", label: "Flexa Restaurant", href: "/restaurant", testID: "drawer-mod-restaurant" },
+        { icon: "heart", label: "Séduire Beauty", href: "/beauty", testID: "drawer-mod-beauty" },
+        { icon: "briefcase", label: "Flexa Services", href: "/services", testID: "drawer-mod-services" },
+        { icon: "settings", label: "Flexa Auto Parts", href: "/auto-parts", testID: "drawer-mod-autoparts" },
+      ],
+    });
+
+    out.push({
       id: "services",
       heading: "FLEXA SERVICES",
       items: [

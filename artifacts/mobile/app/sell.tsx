@@ -3,7 +3,7 @@
  * Drafts persist to AsyncStorage (`flexa_sell_draft_v2`) on Back.
  */
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, AppState, StyleSheet, View } from "react-native";
 import { AppHeader } from "@/components/shell/AppHeader";
@@ -11,6 +11,7 @@ import { ListingEditor, type ListingEditorValues } from "@/components/seller/Lis
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
+import { fetchCategories } from "@/lib/api";
 import { citiesForCountry } from "@/lib/countries";
 import { createListing, type CreateListingInput } from "@/lib/sellerListingsApi";
 
@@ -21,6 +22,7 @@ type DraftBlob = ListingEditorValues & { savedAt?: string };
 
 export default function SellScreen() {
   const router = useRouter();
+  const { categorySlug } = useLocalSearchParams<{ categorySlug?: string }>();
   const { token, user, isLoading: authLoading } = useAuth();
   const { country } = useMarketplace();
   const [busy, setBusy] = useState(false);
@@ -64,6 +66,27 @@ export default function SellScreen() {
     let cancelled = false;
     (async () => {
       const defaults = buildDefaults();
+      // Module hubs may pass categorySlug (e.g. food-agriculture) to preselect.
+      let presetCategoryId: number | null = null;
+      if (categorySlug && token) {
+        try {
+          const cats = await fetchCategories({ token });
+          const list = Array.isArray(cats)
+            ? cats
+            : Array.isArray((cats as any)?.categories)
+              ? (cats as any).categories
+              : [];
+          const hit = list.find(
+            (c: any) => String(c.slug || "").toLowerCase() === String(categorySlug).toLowerCase(),
+          );
+          if (hit?.id != null) presetCategoryId = Number(hit.id);
+        } catch {
+          /* ignore — seller can pick manually */
+        }
+      }
+      if (presetCategoryId != null) {
+        defaults.categoryId = presetCategoryId;
+      }
       try {
         const raw = await AsyncStorage.getItem(DRAFT_KEY);
         if (raw) {
@@ -107,7 +130,7 @@ export default function SellScreen() {
     return () => {
       cancelled = true;
     };
-  }, [buildDefaults, listingCountry]);
+  }, [buildDefaults, listingCountry, categorySlug, token]);
 
   const persistDraft = useCallback(async () => {
     const values = valuesRef.current;

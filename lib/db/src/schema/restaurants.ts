@@ -27,6 +27,7 @@ export const restaurantsTable = pgTable("restaurants", {
   description: text("description").notNull().default(""),
   logoUrl: text("logo_url"),
   coverUrl: text("cover_url"),
+  galleryPhotos: text("gallery_photos").array().notNull().default([]),
   cuisineTags: text("cuisine_tags").array().notNull().default([]),
   phone: text("phone"),
   whatsapp: text("whatsapp"),
@@ -270,6 +271,7 @@ export const restaurantDailyMenuItemsTable = pgTable("restaurant_daily_menu_item
   availablePortions: integer("available_portions"),
   soldCount: integer("sold_count").notNull().default(0),
   soldOut: boolean("sold_out").notNull().default(false),
+  paused: boolean("paused").notNull().default(false),
   acceptsReservations: boolean("accepts_reservations").notNull().default(true),
   /** HH:mm local */
   availableFrom: text("available_from").notNull(),
@@ -312,7 +314,10 @@ export const restaurantOrdersTable = pgTable("restaurant_orders", {
   idempotencyKey: text("idempotency_key"),
   /** Stripe PaymentIntent id when checkout is used. */
   stripePaymentIntentId: text("stripe_payment_intent_id"),
-  /** pending | requires_payment | paid | failed | refunded | partially_refunded */
+  /**
+   * pending | requires_payment | processing | paid | failed | canceled |
+   * expired | refunded | partially_refunded
+   */
   paymentStatus: text("payment_status").notNull().default("pending"),
   /** Customer confirmation PIN for pickup / business-managed delivery (never Flexa Driver). */
   confirmationPin: text("confirmation_pin"),

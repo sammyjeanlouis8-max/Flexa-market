@@ -771,6 +771,16 @@ async function handleStripeEvent(event: Stripe.Event): Promise<void> {
       await handlePaymentIntentFailed(pi);
       break;
     }
+    case "payment_intent.canceled": {
+      const pi = event.data.object as Stripe.PaymentIntent;
+      await handlePaymentIntentCanceled(pi);
+      break;
+    }
+    case "payment_intent.processing": {
+      const pi = event.data.object as Stripe.PaymentIntent;
+      await handlePaymentIntentProcessing(pi);
+      break;
+    }
     case "account.updated": {
       const account = event.data.object as Stripe.Account;
       await handleAccountUpdated(account);
@@ -790,6 +800,7 @@ async function handleStripeEvent(event: Stripe.Event): Promise<void> {
       const charge = event.data.object as Stripe.Charge;
       const refunds = charge.refunds?.data ?? [];
       for (const refund of refunds) await reconcileStripeRefund(refund);
+      await reconcileRestaurantRefundFromCharge(charge);
       break;
     }
     case "refund.created":
@@ -800,6 +811,9 @@ async function handleStripeEvent(event: Stripe.Event): Promise<void> {
       // refund ledger and aggregate payment status. It never changes wallets,
       // escrow, transfers, or seller balances.
       await reconcileStripeRefund(refund);
+      if (event.type !== "refund.failed") {
+        await reconcileRestaurantRefundFromRefund(refund);
+      }
       break;
     }
     case "invoice.paid": {
@@ -1611,6 +1625,44 @@ async function handlePaymentIntentFailed(pi: Stripe.PaymentIntent): Promise<void
       stripeVerifiedCurrency: pi.currency.toUpperCase(),
       stripeVerifiedAt: new Date(),
     }).where(eq(transactionsTable.id, locked.id));
+  });
+}
+
+async function handlePaymentIntentCanceled(pi: Stripe.PaymentIntent): Promise<void> {
+  if (pi.metadata?.flexaModule === "restaurant") {
+    const { markRestaurantOrderPaymentCanceled } = await import("../lib/restaurantStripe");
+    await markRestaurantOrderPaymentCanceled(pi.id);
+  }
+}
+
+async function handlePaymentIntentProcessing(pi: Stripe.PaymentIntent): Promise<void> {
+  if (pi.metadata?.flexaModule === "restaurant") {
+    const { markRestaurantOrderPaymentProcessing } = await import("../lib/restaurantStripe");
+    await markRestaurantOrderPaymentProcessing(pi.id);
+  }
+}
+
+async function reconcileRestaurantRefundFromCharge(charge: Stripe.Charge): Promise<void> {
+  const piId = typeof charge.payment_intent === "string"
+    ? charge.payment_intent
+    : charge.payment_intent?.id ?? null;
+  if (!piId) return;
+  const amountRefunded = Number(charge.amount_refunded || 0);
+  const fullyRefunded = !!charge.refunded;
+  const { markRestaurantOrderRefundedFromStripe } = await import("../lib/restaurantStripe");
+  await markRestaurantOrderRefundedFromStripe(piId, { amountRefunded, fullyRefunded });
+}
+
+async function reconcileRestaurantRefundFromRefund(refund: Stripe.Refund): Promise<void> {
+  if (refund.status && refund.status !== "succeeded") return;
+  const piId = typeof refund.payment_intent === "string"
+    ? refund.payment_intent
+    : refund.payment_intent?.id ?? null;
+  if (!piId) return;
+  const { markRestaurantOrderRefundedFromStripe } = await import("../lib/restaurantStripe");
+  await markRestaurantOrderRefundedFromStripe(piId, {
+    amountRefunded: Number(refund.amount || 0),
+    fullyRefunded: false,
   });
 }
 

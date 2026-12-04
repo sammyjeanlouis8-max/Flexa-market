@@ -4186,6 +4186,14 @@ UPDATE restaurant_orders
 `,
   });
 
+  migrations.push({
+    name: "restaurant_production_fix.v1",
+    sql: `
+ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS gallery_photos TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE restaurant_daily_menu_items ADD COLUMN IF NOT EXISTS paused BOOLEAN NOT NULL DEFAULT FALSE;
+`,
+  });
+
   // ── Séduire Beauty module ───────────────────────────────────────────────
   migrations.push({
     name: "beauty_categories.create",

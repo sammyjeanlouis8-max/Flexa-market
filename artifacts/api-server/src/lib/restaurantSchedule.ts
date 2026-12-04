@@ -15,6 +15,8 @@ export type DishAvailability = {
   availableFrom: string;
   availableUntil: string;
   soldOut: boolean;
+  /** Temporary owner pause — not orderable now; may still accept future reservations. */
+  paused?: boolean;
   availablePortions: number | null;
   soldCount: number;
   recurringWeekdays: number[];
@@ -24,6 +26,7 @@ export type DishAvailabilityLabel =
   | "available_now"
   | "available_later_today"
   | "sold_out"
+  | "paused"
   | "finished_today"
   | "reserve_tomorrow";
 
@@ -158,6 +161,9 @@ export function dishAvailabilityLabel(
   const portionsLeft =
     dish.availablePortions == null ? Infinity : Math.max(0, dish.availablePortions - dish.soldCount);
   if (dish.soldOut || portionsLeft <= 0) return "sold_out";
+  if (dish.paused) {
+    return opts?.acceptsReservations ? "reserve_tomorrow" : "paused";
+  }
 
   const { weekday, minutes, ymd } = partsInTz(now, timeZone);
   if (dish.recurringWeekdays?.length && !dish.recurringWeekdays.includes(weekday)) {
@@ -169,8 +175,10 @@ export function dishAvailabilityLabel(
     return "finished_today";
   }
 
-  const from = parseHm(dish.availableFrom) ?? 0;
-  const until = parseHm(dish.availableUntil) ?? 24 * 60;
+  const from = parseHm(dish.availableFrom);
+  const until = parseHm(dish.availableUntil);
+  // Invalid windows are never orderable — do not silently treat as all-day.
+  if (from == null || until == null) return "finished_today";
   if (minutes < from) return "available_later_today";
   if (minutes >= until) {
     return opts?.acceptsReservations ? "reserve_tomorrow" : "finished_today";

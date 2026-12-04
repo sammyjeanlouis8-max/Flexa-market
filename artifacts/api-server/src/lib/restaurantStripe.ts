@@ -7,6 +7,8 @@ function randomPin(): string {
   return String(Math.floor(100000 + Math.random() * 900000));
 }
 
+const TERMINAL_PAID = new Set(["paid", "refunded", "partially_refunded"]);
+
 /** Create a Stripe PaymentIntent for a restaurant order (platform charge; 0% commission at launch). */
 export async function createRestaurantPaymentIntent(input: {
   orderId: number;
@@ -46,6 +48,7 @@ export async function createRestaurantPaymentIntent(input: {
     );
     await db.update(restaurantOrdersTable).set({
       stripePaymentIntentId: pi.id,
+      paymentStatus: pi.status === "processing" ? "processing" : "requires_payment",
       updatedAt: new Date(),
     }).where(eq(restaurantOrdersTable.id, input.orderId));
     return {
@@ -59,13 +62,14 @@ export async function createRestaurantPaymentIntent(input: {
   }
 }
 
-/** Mark restaurant order paid when Stripe PaymentIntent succeeds (webhook). */
+/** Mark restaurant order paid when Stripe PaymentIntent succeeds (webhook). Idempotent. */
 export async function markRestaurantOrderPaidFromStripe(piId: string, amountReceived: number, currency: string): Promise<void> {
   const [order] = await db.select().from(restaurantOrdersTable)
     .where(eq(restaurantOrdersTable.stripePaymentIntentId, piId))
     .limit(1);
   if (!order) return;
   if (order.paymentStatus === "paid") return;
+  if (TERMINAL_PAID.has(order.paymentStatus) && order.paymentStatus !== "paid") return;
   if (order.totalMinor > 0 && amountReceived !== order.totalMinor) {
     logger.error({
       orderId: order.id,
@@ -107,11 +111,79 @@ export async function markRestaurantOrderPaymentFailed(piId: string): Promise<vo
   const [order] = await db.select().from(restaurantOrdersTable)
     .where(eq(restaurantOrdersTable.stripePaymentIntentId, piId))
     .limit(1);
-  if (!order || order.paymentStatus === "paid") return;
+  if (!order || TERMINAL_PAID.has(order.paymentStatus)) return;
   await db.update(restaurantOrdersTable).set({
     paymentStatus: "failed",
     updatedAt: new Date(),
   }).where(eq(restaurantOrdersTable.id, order.id));
+}
+
+export async function markRestaurantOrderPaymentCanceled(piId: string): Promise<void> {
+  const [order] = await db.select().from(restaurantOrdersTable)
+    .where(eq(restaurantOrdersTable.stripePaymentIntentId, piId))
+    .limit(1);
+  if (!order || TERMINAL_PAID.has(order.paymentStatus)) return;
+  await db.update(restaurantOrdersTable).set({
+    paymentStatus: "canceled",
+    status: "canceled",
+    updatedAt: new Date(),
+  }).where(eq(restaurantOrdersTable.id, order.id));
+}
+
+export async function markRestaurantOrderPaymentExpired(piId: string): Promise<void> {
+  const [order] = await db.select().from(restaurantOrdersTable)
+    .where(eq(restaurantOrdersTable.stripePaymentIntentId, piId))
+    .limit(1);
+  if (!order || TERMINAL_PAID.has(order.paymentStatus)) return;
+  await db.update(restaurantOrdersTable).set({
+    paymentStatus: "expired",
+    status: "canceled",
+    updatedAt: new Date(),
+  }).where(eq(restaurantOrdersTable.id, order.id));
+}
+
+export async function markRestaurantOrderPaymentProcessing(piId: string): Promise<void> {
+  const [order] = await db.select().from(restaurantOrdersTable)
+    .where(eq(restaurantOrdersTable.stripePaymentIntentId, piId))
+    .limit(1);
+  if (!order || TERMINAL_PAID.has(order.paymentStatus) || order.paymentStatus === "processing") return;
+  await db.update(restaurantOrdersTable).set({
+    paymentStatus: "processing",
+    updatedAt: new Date(),
+  }).where(eq(restaurantOrdersTable.id, order.id));
+}
+
+/** Apply Stripe refund / partial refund to a restaurant order (idempotent). */
+export async function markRestaurantOrderRefundedFromStripe(
+  piId: string,
+  opts?: { amountRefunded?: number; fullyRefunded?: boolean },
+): Promise<void> {
+  const [order] = await db.select().from(restaurantOrdersTable)
+    .where(eq(restaurantOrdersTable.stripePaymentIntentId, piId))
+    .limit(1);
+  if (!order) return;
+  if (order.paymentStatus === "refunded") return;
+
+  const fully =
+    opts?.fullyRefunded
+    ?? (opts?.amountRefunded != null && order.totalMinor > 0 && opts.amountRefunded >= order.totalMinor);
+
+  await db.update(restaurantOrdersTable).set({
+    paymentStatus: fully ? "refunded" : "partially_refunded",
+    status: fully ? "refunded" : order.status,
+    updatedAt: new Date(),
+  }).where(eq(restaurantOrdersTable.id, order.id));
+
+  if (fully) {
+    await db.insert(restaurantNotificationsTable).values({
+      userId: order.customerId,
+      restaurantId: order.restaurantId,
+      type: "refunded",
+      title: `Order #${order.id} refunded`,
+      body: "Your payment was refunded.",
+      href: "/restaurant/my-orders",
+    });
+  }
 }
 
 /** Full refund of a paid restaurant order via Stripe. */

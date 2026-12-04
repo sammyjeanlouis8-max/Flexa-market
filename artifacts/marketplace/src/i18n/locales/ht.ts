@@ -1,4 +1,5 @@
 import { wholesaleHt } from "../wholesaleLocales";
+import { sellerVerificationHt } from "../sellerVerificationLocales";
 import { restaurantHt } from "../restaurantLocales";
 import { beautyHt } from "../beautyLocales";
 import { servicesHt } from "../servicesLocales";
@@ -154,6 +155,7 @@ export default {
     taglineShort: "Achte · Vann · Livrezon",
   },
   wholesale: wholesaleHt,
+  sellerVerification: sellerVerificationHt,
   restaurant: restaurantHt,
   beauty: beautyHt,
   services: servicesHt,

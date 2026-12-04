@@ -55,3 +55,4 @@ export * from "./beauty";
 export * from "./services";
 export * from "./servicesSafety";
 export * from "./autoparts";
+export * from "./sellerVerification";

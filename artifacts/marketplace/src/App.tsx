@@ -305,6 +305,8 @@ const AutopartsStoresPage            = lazy(() => import("@/pages/autoparts/Stor
 const AutopartsStoreDetailPage       = lazy(() => import("@/pages/autoparts/StoreDetail"));
 const AutopartsRegisterPage          = lazy(() => import("@/pages/autoparts/Register"));
 const AutopartsRegisterStatusPage    = lazy(() => import("@/pages/autoparts/RegisterStatus"));
+const AutopartsVerificationPage      = lazy(() => import("@/pages/autoparts/Verification"));
+const AdminInternationalBusinessDocuments = lazy(() => import("@/pages/AdminInternationalBusinessDocuments"));
 const AutopartsEditStorePage         = lazy(() => import("@/pages/autoparts/EditStore"));
 const AutopartsMerchantDashboardPage = lazy(() => import("@/pages/autoparts/MerchantDashboard"));
 const AutopartsAddProductPage        = lazy(() => import("@/pages/autoparts/AddProduct"));
@@ -684,6 +686,8 @@ function LayoutRoutes() {
           <Route path="/autoparts/merchant" component={AutopartsMerchantDashboardPage} />
           <Route path="/autoparts/register/status" component={AutopartsRegisterStatusPage} />
           <Route path="/autoparts/register" component={AutopartsRegisterPage} />
+          <Route path="/autoparts/verification" component={AutopartsVerificationPage} />
+          <Route path="/admin/international-business-documents" component={AdminInternationalBusinessDocuments} />
           <Route path="/autoparts/product/:id" component={AutopartsProductDetailPage} />
           <Route path="/autoparts/store/:id" component={AutopartsStoreDetailPage} />
           <Route path="/autoparts/stores" component={AutopartsStoresPage} />

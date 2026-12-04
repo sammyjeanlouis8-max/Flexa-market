@@ -95,6 +95,7 @@ import adminAiControlRouter from "./adminAiControl";
 import digitalServicesRouter from "./digitalServices";
 import autopartsRouter from "./autoparts";
 import smartScanRouter from "./smartScan";
+import sellerVerificationRouter from "./sellerVerification";
 import { extractToken, verifyToken } from "../lib/auth";
 import { loadAuthUser } from "../middlewares/auth";
 
@@ -110,6 +111,7 @@ router.use(globalSearchRouter);
 router.use(adminAiControlRouter);
 router.use(autopartsRouter);
 router.use(smartScanRouter);
+router.use(sellerVerificationRouter);
 
 // ─── Rate Limiters ────────────────────────────────────────────────────────────
 

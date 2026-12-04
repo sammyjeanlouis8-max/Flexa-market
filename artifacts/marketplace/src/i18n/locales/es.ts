@@ -1,4 +1,5 @@
 import { wholesaleEs } from "../wholesaleLocales";
+import { sellerVerificationEs } from "../sellerVerificationLocales";
 import { restaurantEs } from "../restaurantLocales";
 import { beautyEs } from "../beautyLocales";
 import { servicesEs } from "../servicesLocales";
@@ -3459,6 +3460,7 @@ export default {
     easyReturns: "Devoluciones fáciles",
 },
   wholesale: wholesaleEs,
+  sellerVerification: sellerVerificationEs,
   restaurant: restaurantEs,
   beauty: beautyEs,
   services: servicesEs,

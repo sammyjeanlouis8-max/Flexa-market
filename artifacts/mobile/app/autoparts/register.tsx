@@ -438,6 +438,11 @@ export default function AutopartsRegisterScreen() {
             </Text>
           )}
         </Pressable>
+        <Pressable style={{ marginTop: 12, alignItems: "center" }} onPress={() => router.push("/autoparts/verification")}>
+          <Text style={{ color: T.accent || "#0f766e", fontWeight: "800", fontSize: 13 }}>
+            {t("autoparts_verificationTitle") || "Seller identity verification"}
+          </Text>
+        </Pressable>
       </ScrollView>
     </AutopartsShell>
   );

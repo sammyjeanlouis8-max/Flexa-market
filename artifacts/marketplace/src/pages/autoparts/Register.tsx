@@ -560,6 +560,9 @@ export default function AutopartsRegisterPage() {
                 : t("autoparts.submitRegistration", { defaultValue: "Submit for review" })}
             </button>
           </div>
+          <Link href="/autoparts/verification" className="block text-center text-xs font-semibold text-[hsl(152,45%,35%)]">
+            {t("sellerVerification.autopartsTitle", { defaultValue: "Seller identity verification" })}
+          </Link>
           <Link href="/autoparts/register/status" className="block text-center text-xs font-semibold text-[hsl(152,45%,35%)]">
             {t("autoparts.viewStatus", { defaultValue: "View status" })}
           </Link>

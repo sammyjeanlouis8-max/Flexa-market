@@ -169,6 +169,79 @@ export async function markBeautyAppointmentPaymentFailed(piId: string): Promise<
   }).where(eq(beautyAppointmentsTable.id, appt.id));
 }
 
+/**
+ * Authoritative server-side reconciliation against Stripe PaymentIntent status.
+ * Never trust client URL params (`paid=1`) or browser dismissal as payment proof.
+ */
+export async function reconcileBeautyAppointmentPayment(
+  appointmentId: number,
+): Promise<{
+  appointmentId: number;
+  paymentStatus: string;
+  appointmentStatus: string;
+  stripeStatus: string | null;
+  reconciled: boolean;
+}> {
+  const [appt] = await db.select().from(beautyAppointmentsTable)
+    .where(eq(beautyAppointmentsTable.id, appointmentId))
+    .limit(1);
+  if (!appt) {
+    throw Object.assign(new Error("NOT_FOUND"), { http: 404 });
+  }
+  if (["paid", "deposit_paid", "refunded", "partial_refund"].includes(appt.paymentStatus)) {
+    return {
+      appointmentId: appt.id,
+      paymentStatus: appt.paymentStatus,
+      appointmentStatus: appt.status,
+      stripeStatus: null,
+      reconciled: false,
+    };
+  }
+  if (!appt.stripePaymentIntentId) {
+    return {
+      appointmentId: appt.id,
+      paymentStatus: appt.paymentStatus,
+      appointmentStatus: appt.status,
+      stripeStatus: null,
+      reconciled: false,
+    };
+  }
+
+  const stripe = await getStripeClient();
+  const pi = await stripe.paymentIntents.retrieve(appt.stripePaymentIntentId);
+
+  if (pi.status === "succeeded") {
+    await markBeautyAppointmentPaidFromStripe(
+      pi.id,
+      pi.amount_received || pi.amount || 0,
+      pi.currency || appt.currency,
+    );
+  } else if (["canceled", "cancelled"].includes(pi.status)) {
+    await markBeautyAppointmentPaymentFailed(pi.id);
+    await db.update(beautyAppointmentsTable).set({
+      paymentStatus: "canceled",
+      updatedAt: new Date(),
+    }).where(eq(beautyAppointmentsTable.id, appt.id));
+  } else if (pi.status === "processing") {
+    await db.update(beautyAppointmentsTable).set({
+      paymentStatus: "processing",
+      updatedAt: new Date(),
+    }).where(eq(beautyAppointmentsTable.id, appt.id));
+  }
+
+  const [fresh] = await db.select().from(beautyAppointmentsTable)
+    .where(eq(beautyAppointmentsTable.id, appointmentId))
+    .limit(1);
+
+  return {
+    appointmentId: appt.id,
+    paymentStatus: fresh?.paymentStatus ?? appt.paymentStatus,
+    appointmentStatus: fresh?.status ?? appt.status,
+    stripeStatus: pi.status,
+    reconciled: pi.status === "succeeded" || pi.status === "canceled",
+  };
+}
+
 export async function refundBeautyAppointment(
   appointmentId: number,
   _actorId: number,

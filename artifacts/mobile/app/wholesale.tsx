@@ -1,5 +1,6 @@
 /**
- * Flexa Wholesale — chat-based purchasing (no Wallet bridge in the native apps).
+ * Flexa Wholesale — chat-based purchasing (no Wallet bridge).
+ * Warehouse/depot = ship_from addresses; sell via office-business / B2B categories.
  */
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -19,9 +20,9 @@ export default function WholesaleHubScreen() {
           <Feather name="package" size={28} color={colors.flexaGreen} />
           <Text style={styles.title}>Chat-based wholesale</Text>
           <Text style={styles.copy}>
-            Wholesale buying happens through secure in-app messaging with
-            sellers — not Wallet transfers. Browse wholesale categories, open a
-            conversation, and confirm quantity and delivery with the seller.
+            Buy from wholesale sellers through Messages — agree quantity,
+            price, and delivery in chat. Wallet bridge transfers are removed
+            from the mobile apps.
           </Text>
         </View>
 
@@ -30,7 +31,7 @@ export default function WholesaleHubScreen() {
           onPress={() =>
             router.push({
               pathname: "/search",
-              params: { category: "wholesale", q: "wholesale" },
+              params: { category: "office-business", q: "wholesale" },
             } as any)
           }
           testID="wholesale-browse"
@@ -41,25 +42,72 @@ export default function WholesaleHubScreen() {
 
         <Pressable
           style={styles.secondary}
-          onPress={() => router.push("/inbox")}
-          testID="wholesale-inbox"
+          onPress={() =>
+            router.push({
+              pathname: "/search",
+              params: { category: "office-business", q: "restaurant equipment" },
+            } as any)
+          }
+          testID="wholesale-equipment"
         >
-          <Feather name="message-circle" size={18} color={colors.flexaGreen} />
-          <Text style={styles.secondaryText}>Open Messages</Text>
+          <Feather name="tool" size={18} color={colors.flexaGreen} />
+          <Text style={styles.secondaryText}>Restaurant / depot equipment</Text>
         </Pressable>
 
         <Pressable
           style={styles.secondary}
-          onPress={() => router.push("/support")}
-          testID="wholesale-support"
+          onPress={() =>
+            router.push({
+              pathname: "/sell",
+              params: { categorySlug: "office-business" },
+            } as any)
+          }
+          testID="wholesale-sell"
         >
-          <Feather name="help-circle" size={18} color={colors.flexaGreen} />
-          <Text style={styles.secondaryText}>Wholesale support</Text>
+          <Feather name="plus-circle" size={18} color={colors.flexaGreen} />
+          <Text style={styles.secondaryText}>Seller registration / add product</Text>
+        </Pressable>
+
+        <Pressable
+          style={styles.secondary}
+          onPress={() => router.push({ pathname: "/addresses", params: { kind: "ship_from" } } as any)}
+          testID="wholesale-warehouse"
+        >
+          <Feather name="home" size={18} color={colors.flexaGreen} />
+          <Text style={styles.secondaryText}>Warehouses / depots (ship-from)</Text>
+        </Pressable>
+
+        <Pressable
+          style={styles.secondary}
+          onPress={() => router.push("/my-listings")}
+          testID="wholesale-inventory"
+        >
+          <Feather name="list" size={18} color={colors.flexaGreen} />
+          <Text style={styles.secondaryText}>Inventory (my listings)</Text>
+        </Pressable>
+
+        <Pressable
+          style={styles.secondary}
+          onPress={() => router.push("/inbox")}
+          testID="wholesale-inbox"
+        >
+          <Feather name="message-circle" size={18} color={colors.flexaGreen} />
+          <Text style={styles.secondaryText}>Buyer ↔ seller messaging</Text>
+        </Pressable>
+
+        <Pressable
+          style={styles.secondary}
+          onPress={() => router.push("/subscription")}
+          testID="wholesale-subscription"
+        >
+          <Feather name="award" size={18} color={colors.flexaGreen} />
+          <Text style={styles.secondaryText}>Subscriptions</Text>
         </Pressable>
 
         <Text style={styles.note}>
-          Wallet bridge / cross-app money transfer is removed from the mobile
-          apps. Historical wallet records on the server are unchanged.
+          Country filtering follows marketplace Settings country. Stock
+          quantities live on listing inventory fields. Historical wallet
+          records on the server are unchanged.
         </Text>
       </ScrollView>
     </View>

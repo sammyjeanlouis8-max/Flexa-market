@@ -2,7 +2,7 @@
  * Native Address Book — list / add / edit / delete / default via /api/me/addresses
  */
 import { Feather } from "@expo/vector-icons";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
@@ -27,6 +27,7 @@ import {
   updateAddress,
   validateAddressInput,
   type AddressInput,
+  type AddressKind,
   type UserAddress,
 } from "@/lib/addressesApi";
 
@@ -35,9 +36,9 @@ const COUNTRIES = [
   { code: "Dominican Republic", label: "Dominican Republic 🇩🇴" },
 ];
 
-const emptyForm = (countryHint?: string): AddressInput => ({
-  kind: "delivery",
-  label: "Home",
+const emptyForm = (countryHint?: string, kind: AddressKind = "delivery"): AddressInput => ({
+  kind,
+  label: kind === "ship_from" ? "Warehouse / Depot" : "Home",
   fullName: "",
   phone: "",
   street: "",
@@ -52,13 +53,20 @@ const emptyForm = (countryHint?: string): AddressInput => ({
 export default function AddressesScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { kind: kindParam } = useLocalSearchParams<{ kind?: string }>();
+  const addressKind: AddressKind =
+    kindParam === "ship_from" ? "ship_from" : "delivery";
+  const screenTitle =
+    addressKind === "ship_from" ? "Warehouses / Depots" : "Addresses";
   const { token, user, isLoading: authLoading } = useAuth();
   const [rows, setRows] = useState<UserAddress[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [form, setForm] = useState<AddressInput>(emptyForm(user?.country));
+  const [form, setForm] = useState<AddressInput>(
+    emptyForm(user?.country, addressKind),
+  );
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(
@@ -67,7 +75,7 @@ export default function AddressesScreen() {
       if (mode === "refresh") setRefreshing(true);
       else setError(null);
       try {
-        const data = await listAddresses({ token }, "delivery");
+        const data = await listAddresses({ token }, addressKind);
         setRows(data.addresses);
         setError(null);
       } catch (e) {
@@ -77,7 +85,7 @@ export default function AddressesScreen() {
         setRefreshing(false);
       }
     },
-    [token],
+    [token, addressKind],
   );
 
   useFocusEffect(
@@ -92,15 +100,15 @@ export default function AddressesScreen() {
 
   const openCreate = () => {
     setEditingId(null);
-    setForm(emptyForm(user?.country));
+    setForm(emptyForm(user?.country, addressKind));
     setEditorOpen(true);
   };
 
   const openEdit = (a: UserAddress) => {
     setEditingId(a.id);
     setForm({
-      kind: "delivery",
-      label: a.label ?? "Home",
+      kind: (a.kind as AddressKind) || addressKind,
+      label: a.label ?? (addressKind === "ship_from" ? "Warehouse / Depot" : "Home"),
       fullName: a.fullName,
       phone: a.phone,
       email: a.email ?? null,
@@ -180,7 +188,7 @@ export default function AddressesScreen() {
         >
           <Feather name="arrow-left" size={22} color="#0F172A" />
         </Pressable>
-        <Text style={styles.title}>Addresses</Text>
+        <Text style={styles.title}>{screenTitle}</Text>
         <Pressable style={styles.addBtn} onPress={openCreate}>
           <Feather name="plus" size={20} color="#FFFFFF" />
         </Pressable>

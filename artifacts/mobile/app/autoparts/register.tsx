@@ -259,6 +259,7 @@ export default function AutopartsRegisterScreen() {
           allowsEditing
           aspect={[16, 9]}
           variant="wide"
+          iconOnly
           label={t("autoparts_coverPhoto") || "Cover photo (16:9)"}
           helpText={t("nativePhoto_galleryOrCamera") || "Choose from Gallery or Take Photo"}
           testID="autoparts-register-cover"
@@ -271,6 +272,7 @@ export default function AutopartsRegisterScreen() {
           allowsEditing
           aspect={[1, 1]}
           variant="circle"
+          iconOnly
           label={t("autoparts_storeLogo") || "Store logo (circular preview)"}
           testID="autoparts-register-logo"
         />

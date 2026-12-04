@@ -72,7 +72,7 @@ export default function AutopartsCategoriesScreen() {
             <Pressable
               key={tile.slug}
               style={[styles.tile, active && styles.tileActive]}
-              onPress={() => router.push(`/autoparts/categories?c=${tile.slug}` as any)}
+              onPress={() => router.setParams({ c: tile.slug })}
               testID={`autoparts-all-cat-${tile.slug}`}
             >
               <Image source={tile.photo} style={styles.photo} contentFit="cover" />
@@ -99,6 +99,11 @@ export default function AutopartsCategoriesScreen() {
             style={styles.row}
             onPress={() => router.push(`/autoparts/product/${item.id}` as any)}
           >
+            {item.imageUrl || item.imageUrls?.[0] ? (
+              <Image source={{ uri: (item.imageUrl || item.imageUrls?.[0])! }} style={styles.productPhoto} contentFit="cover" />
+            ) : (
+              <View style={styles.productPhoto} />
+            )}
             <Text style={styles.title}>{item.title}</Text>
             <Text style={styles.price}>{formatAutopartsMoney(item.price, item.currency)}</Text>
           </Pressable>
@@ -139,6 +144,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   title: { fontSize: 14, fontWeight: "800", color: T.ink },
+  productPhoto: { width: "100%", aspectRatio: 1.5, borderRadius: 8, backgroundColor: T.blushSoft, marginBottom: 8 },
   price: { marginTop: 4, fontSize: 13, fontWeight: "800", color: T.greenSoft },
   empty: { color: T.muted, fontSize: 13, textAlign: "center", marginTop: 24 },
   err: { color: "#B91C1C", fontSize: 13 },

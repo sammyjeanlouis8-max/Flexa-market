@@ -1,706 +1,627 @@
 /**
- * Flexa Restaurant API client — Market JWT session.
- * Toggle USE_RESTAURANT_MOCK for offline UI work when backend routes are not yet deployed.
+ * Mobile REST client for Flexa Restaurant — DigitalOcean API (same as website).
+ * Never trusts client prices for orders; server recomputes.
  */
 import { getApiBase } from "./api";
-import { isOpenNow, todayYmd } from "./restaurantHours";
-import type {
-  CreateRestaurantInput,
-  DailyMenuItem,
-  DishModel,
-  Restaurant,
-  RestaurantFilters,
-  RestaurantOrderRequest,
-  RestaurantOrderStatus,
-  UpsertDailyMenuItemInput,
-  UpsertDishModelInput,
-  DailyScheduleItem,
-} from "./restaurantTypes";
-import { DEFAULT_SCHEDULE } from "./restaurantTypes";
 
-/** Flip to true only for local UI demos without a live DO backend. */
-export const USE_RESTAURANT_MOCK = false;
+export type MenuPreviewItem = {
+  id: number;
+  name: string;
+  photos: string[];
+  price: number;
+  currency: string;
+  availableFrom: string;
+  availableUntil: string;
+  soldOut: boolean;
+  availability?: string;
+  orderableNow?: boolean;
+  acceptsReservations?: boolean;
+};
 
-type AuthOpts = { token: string; signal?: AbortSignal };
+export type Restaurant = {
+  id: number;
+  ownerId?: number;
+  name: string;
+  city: string;
+  country: string;
+  description: string;
+  cuisineTags: string[];
+  businessType?: string;
+  logoUrl?: string | null;
+  coverUrl?: string | null;
+  phone?: string | null;
+  whatsapp?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  streetAddress?: string | null;
+  showPublicAddress?: boolean;
+  acceptsReservations?: boolean;
+  status: string;
+  identityStatus: string;
+  foodSafetyCompleted?: boolean;
+  openNow?: boolean;
+  isOpenNow?: boolean;
+  avgRating?: number;
+  ratingCount?: number;
+  publicPickupAddress?: string | null;
+  serviceArea?: string | null;
+  fulfillment?: string;
+  deliveryFee?: number;
+  minOrderAmount?: number;
+  estimatedPrepMinutes?: number;
+  estimatedDeliveryMinutes?: number | null;
+  deliveryAvailable?: boolean;
+  pickupAvailable?: boolean;
+  deliverySuspended?: boolean;
+  deliveryDisclaimer?: string;
+  ownerManagedDelivery?: boolean;
+  usesFlexaDrivers?: boolean;
+  temporarilyClosed?: boolean;
+  deliveryZones?: string[];
+  hours?: Array<{ weekday: number; isClosed: boolean; openTime: string; closeTime: string }>;
+  menuPreview?: MenuPreviewItem[];
+  timezone?: string;
+};
 
-async function readJson(res: Response): Promise<Record<string, unknown>> {
-  try {
-    return (await res.json()) as Record<string, unknown>;
-  } catch {
-    return {};
-  }
+export type DailyMenuItem = {
+  id: number;
+  dishModelId: number | null;
+  name: string;
+  description: string;
+  photos: string[];
+  price: number;
+  currency: string;
+  category: string | null;
+  allergens?: string;
+  soldOut: boolean;
+  availableFrom: string;
+  availableUntil: string;
+  orderableNow?: boolean;
+  acceptsReservations?: boolean;
+  availability?: string;
+};
+
+export type DishOptionGroup = {
+  id: number;
+  name: string;
+  kind: string;
+  required: boolean;
+  minSelect: number;
+  maxSelect: number;
+  options: Array<{
+    id: number;
+    name: string;
+    priceDelta: number;
+    priceDeltaMinor: number;
+    soldOut: boolean;
+    allergens: string;
+  }>;
+};
+
+export type Order = {
+  id: number;
+  restaurantId: number;
+  customerId: number;
+  status: string;
+  fulfillment: string;
+  deliveryMethod?: "pickup" | "merchant" | "flexa" | string;
+  subtotal: number;
+  deliveryFee: number;
+  total: number;
+  currency: string;
+  specialInstructions: string;
+  deliveryAddress: string | null;
+  paymentNote?: string;
+  paymentStatus?: string;
+  confirmationPin?: string | null;
+  pinConfirmedAt?: string | null;
+  assignedStaffId?: number | null;
+  estimatedDeliveryMinutes?: number | null;
+  merchantDeliveryFeeMinor?: number;
+  flexaDeliveryFeeMinor?: number;
+  restaurantName?: string;
+  createdAt: string;
+  updatedAt: string;
+  items?: Array<{ id: number; name: string; quantity: number; unitPrice: number; lineTotal: number }>;
+};
+
+export function deliveryMethodCustomerLabel(method?: string | null, fulfillment?: string | null): string {
+  const m = String(method || (fulfillment === "delivery" ? "merchant" : "pickup")).toLowerCase();
+  if (m === "merchant" || m === "restaurant") return "Delivered by Restaurant";
+  if (m === "flexa") return "Delivered by Flexa";
+  return "Customer Pickup";
 }
 
-function headers(token: string): HeadersInit {
+export type DishModel = {
+  id: number;
+  restaurantId: number;
+  name: string;
+  description: string;
+  photos: string[];
+  price: number;
+  currency: string;
+  allergens: string;
+  defaultAvailable: boolean;
+};
+
+export type OwnerStats = {
+  ordersToday?: number;
+  revenueToday?: number;
+  openOrders?: number;
+  rating?: number;
+  [key: string]: unknown;
+};
+
+type AuthOpts = { token?: string | null; signal?: AbortSignal };
+
+function headers(token?: string | null): Record<string, string> {
   return {
     Accept: "application/json",
     "Content-Type": "application/json",
-    Authorization: `Bearer ${token}`,
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 }
 
-function mapRestaurant(row: Record<string, unknown>): Restaurant {
-  const schedule = (Array.isArray(row.schedule) ? row.schedule : DEFAULT_SCHEDULE) as DailyScheduleItem[];
-  return {
-    id: Number(row.id),
-    ownerUserId: Number(row.ownerUserId ?? row.owner_user_id),
-    name: String(row.name ?? ""),
-    bio: (row.bio as string | null) ?? null,
-    cuisineTags: Array.isArray(row.cuisineTags)
-      ? (row.cuisineTags as string[])
-      : Array.isArray(row.cuisine_tags)
-        ? (row.cuisine_tags as string[])
-        : [],
-    phone: (row.phone as string | null) ?? null,
-    coverPhotoUrl: (row.coverPhotoUrl as string | null) ?? (row.cover_photo_url as string | null) ?? null,
-    logoUrl: (row.logoUrl as string | null) ?? (row.logo_url as string | null) ?? null,
-    addressLine1: String(row.addressLine1 ?? row.address_line1 ?? ""),
-    addressLine2: (row.addressLine2 as string | null) ?? (row.address_line2 as string | null) ?? null,
-    city: String(row.city ?? ""),
-    commune: (row.commune as string | null) ?? null,
-    state: (row.state as string | null) ?? null,
-    postalCode: (row.postalCode as string | null) ?? (row.postal_code as string | null) ?? null,
-    country: String(row.country ?? "HT"),
-    latitude: row.latitude != null ? Number(row.latitude) : null,
-    longitude: row.longitude != null ? Number(row.longitude) : null,
-    schedule,
-    offersDelivery: Boolean(row.offersDelivery ?? row.offers_delivery),
-    deliveryFeeUsd:
-      row.deliveryFeeUsd != null
-        ? Number(row.deliveryFeeUsd)
-        : row.delivery_fee_usd != null
-          ? Number(row.delivery_fee_usd)
-          : null,
-    deliveryEtaMinutes:
-      row.deliveryEtaMinutes != null
-        ? Number(row.deliveryEtaMinutes)
-        : row.delivery_eta_minutes != null
-          ? Number(row.delivery_eta_minutes)
-          : null,
-    deliveryNotes: (row.deliveryNotes as string | null) ?? (row.delivery_notes as string | null) ?? null,
-    isPublished: Boolean(row.isPublished ?? row.is_published),
-    kitchenClosedDate:
-      (row.kitchenClosedDate as string | null) ??
-      (row.kitchen_closed_date as string | null) ??
-      null,
-    kitchenClosedToday: Boolean(row.kitchenClosedToday ?? row.kitchen_closed_today),
-    isOpenNow: row.isOpenNow != null ? Boolean(row.isOpenNow) : isOpenNow(schedule),
-    ownerVerified: Boolean(row.ownerVerified ?? row.owner_verified),
-    distanceKm:
-      row.distanceKm != null
-        ? Number(row.distanceKm)
-        : row.distance_km != null
-          ? Number(row.distance_km)
-          : null,
-    sameCommune: Boolean(row.sameCommune ?? row.same_commune),
-    createdAt: String(row.createdAt ?? row.created_at ?? ""),
-    updatedAt: String(row.updatedAt ?? row.updated_at ?? ""),
-  };
-}
-
-function mapOrder(row: Record<string, unknown>): RestaurantOrderRequest {
-  return {
-    id: Number(row.id),
-    restaurantId: Number(row.restaurantId ?? row.restaurant_id),
-    restaurantName: (row.restaurantName as string | null) ?? null,
-    buyerUserId: Number(row.buyerUserId ?? row.buyer_user_id),
-    ownerUserId: Number(row.ownerUserId ?? row.owner_user_id),
-    status: String(row.status ?? "pending"),
-    fulfillment: String(row.fulfillment ?? "pickup"),
-    items: Array.isArray(row.items) ? (row.items as RestaurantOrderRequest["items"]) : [],
-    note: (row.note as string | null) ?? null,
-    subtotalUsd: Number(row.subtotalUsd ?? row.subtotal_usd ?? 0),
-    deliveryFeeUsd:
-      row.deliveryFeeUsd != null
-        ? Number(row.deliveryFeeUsd)
-        : row.delivery_fee_usd != null
-          ? Number(row.delivery_fee_usd)
-          : null,
-    conversationId:
-      row.conversationId != null
-        ? Number(row.conversationId)
-        : row.conversation_id != null
-          ? Number(row.conversation_id)
-          : null,
-    createdAt: String(row.createdAt ?? row.created_at ?? ""),
-    updatedAt: String(row.updatedAt ?? row.updated_at ?? ""),
-  };
-}
-
-function mapDish(row: Record<string, unknown>): DishModel {
-  return {
-    id: Number(row.id),
-    restaurantId: Number(row.restaurantId ?? row.restaurant_id),
-    name: String(row.name ?? ""),
-    description: (row.description as string | null) ?? null,
-    price: Number(row.price ?? 0),
-    currency: String(row.currency ?? "USD"),
-    category: (row.category as DishModel["category"]) || "main",
-    photoUrl: (row.photoUrl as string | null) ?? (row.photo_url as string | null) ?? null,
-    tags: Array.isArray(row.tags) ? (row.tags as string[]) : [],
-    isAvailableByDefault: Boolean(
-      row.isAvailableByDefault ?? row.is_available_by_default ?? true,
-    ),
-    createdAt: String(row.createdAt ?? row.created_at ?? ""),
-    updatedAt: String(row.updatedAt ?? row.updated_at ?? ""),
-  };
-}
-
-function mapDailyItem(row: Record<string, unknown>): DailyMenuItem {
-  return {
-    id: Number(row.id),
-    restaurantId: Number(row.restaurantId ?? row.restaurant_id),
-    menuDate: String(row.menuDate ?? row.menu_date ?? todayYmd()),
-    dishModelId:
-      row.dishModelId != null
-        ? Number(row.dishModelId)
-        : row.dish_model_id != null
-          ? Number(row.dish_model_id)
-          : null,
-    name: String(row.name ?? ""),
-    description: (row.description as string | null) ?? null,
-    price: Number(row.price ?? 0),
-    currency: String(row.currency ?? "USD"),
-    category: (row.category as DailyMenuItem["category"]) || "main",
-    photoUrl: (row.photoUrl as string | null) ?? (row.photo_url as string | null) ?? null,
-    available: Boolean(row.available ?? true),
-    soldOut: Boolean(row.soldOut ?? row.sold_out ?? false),
-    portionLimit:
-      row.portionLimit != null
-        ? Number(row.portionLimit)
-        : row.portion_limit != null
-          ? Number(row.portion_limit)
-          : null,
-    createdAt: String(row.createdAt ?? row.created_at ?? ""),
-    updatedAt: String(row.updatedAt ?? row.updated_at ?? ""),
-  };
-}
-
-// ─── Mock adapter (dev only) ─────────────────────────────────────────────────
-
-const mockRestaurants: Restaurant[] = [];
-let mockDishSeq = 1;
-let mockMenuSeq = 1;
-let mockRestSeq = 1;
-const mockDishes: DishModel[] = [];
-const mockMenu: DailyMenuItem[] = [];
-
-async function mockList(filters?: RestaurantFilters): Promise<Restaurant[]> {
-  let list = mockRestaurants.filter((r) => r.isPublished);
-  if (filters?.q) {
-    const q = filters.q.toLowerCase();
-    list = list.filter(
-      (r) =>
-        r.name.toLowerCase().includes(q) ||
-        r.cuisineTags.some((c) => c.toLowerCase().includes(q)),
-    );
+async function parseJson<T>(res: Response, fallback: string): Promise<T> {
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const body = data as { error?: string; code?: string; message?: string };
+    const err = new Error(body.error || body.message || fallback) as Error & { code?: string; status?: number };
+    err.code = body.code;
+    err.status = res.status;
+    throw err;
   }
-  if (filters?.offersDelivery) list = list.filter((r) => r.offersDelivery);
-  if (filters?.openNow) list = list.filter((r) => isOpenNow(r.schedule));
-  if (filters?.cuisine) {
-    const c = filters.cuisine.toLowerCase();
-    list = list.filter((r) => r.cuisineTags.some((t) => t.toLowerCase().includes(c)));
-  }
-  return list.map((r) => ({ ...r, isOpenNow: isOpenNow(r.schedule) }));
+  return data as T;
 }
 
-// ─── Public API ──────────────────────────────────────────────────────────────
+export function formatMoney(amount: number, currency = "USD"): string {
+  try {
+    return new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: 2 }).format(amount);
+  } catch {
+    return `$${Number(amount).toFixed(2)}`;
+  }
+}
+
+export async function fetchRestaurantLaunch(opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/restaurants/launch`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson<{
+    publicLaunch: boolean;
+    flexaDriverForbidden: boolean;
+    fulfillmentDisclaimer: string;
+    driverPolicy: string;
+    countryPolicy?: { defaultDeny: boolean; countries: Array<{ countryCode: string; status: string; enabled: boolean; publiclyActive: boolean }> };
+  }>(res, "Launch config failed");
+}
 
 export async function fetchRestaurants(
-  filters: RestaurantFilters | undefined,
+  params: {
+    q?: string;
+    country?: string;
+    businessType?: string;
+    openNow?: boolean;
+    menuPreview?: boolean;
+    fulfillment?: string;
+    mine?: boolean;
+    status?: string;
+    nearby?: boolean;
+    radiusKm?: number;
+    lat?: number;
+    lng?: number;
+    sortBy?: "rating" | "distance" | "name";
+  },
   opts: AuthOpts,
 ): Promise<Restaurant[]> {
-  if (USE_RESTAURANT_MOCK) return mockList(filters);
-
   const qs = new URLSearchParams();
-  if (filters?.q) qs.set("q", filters.q);
-  if (filters?.openNow) qs.set("openNow", "1");
-  if (filters?.offersDelivery) qs.set("offersDelivery", "1");
-  if (filters?.cuisine) qs.set("cuisine", filters.cuisine);
-  if (filters?.commune) qs.set("commune", filters.commune);
-  if (filters?.nearby) qs.set("nearby", "1");
-  if (filters?.lat != null) qs.set("lat", String(filters.lat));
-  if (filters?.lng != null) qs.set("lng", String(filters.lng));
-  if (filters?.radiusKm != null) qs.set("radiusKm", String(filters.radiusKm));
-  const res = await fetch(`${getApiBase()}/restaurant?${qs}`, {
-    headers: headers(opts.token),
-    signal: opts.signal,
-  });
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(String(data.error || `Restaurants failed (${res.status})`));
-  const rows = Array.isArray(data.restaurants) ? data.restaurants : [];
-  return rows.map((r) => mapRestaurant(r as Record<string, unknown>));
+  if (params.q) qs.set("q", params.q);
+  if (params.country) qs.set("country", params.country);
+  if (params.businessType) qs.set("businessType", params.businessType);
+  if (params.openNow) qs.set("openNow", "1");
+  if (params.menuPreview) qs.set("menuPreview", "1");
+  if (params.fulfillment) qs.set("fulfillment", params.fulfillment);
+  if (params.mine) qs.set("mine", "1");
+  if (params.status) qs.set("status", params.status);
+  if (params.nearby) qs.set("nearby", "1");
+  if (params.radiusKm != null) qs.set("radiusKm", String(params.radiusKm));
+  if (params.lat != null) qs.set("lat", String(params.lat));
+  if (params.lng != null) qs.set("lng", String(params.lng));
+  if (params.sortBy) qs.set("sortBy", params.sortBy);
+  const path = params.mine ? `/restaurants/mine` : `/restaurants?${qs.toString()}`;
+  const res = await fetch(`${getApiBase()}${path}`, { headers: headers(opts.token), signal: opts.signal });
+  const data = await parseJson<{ restaurants?: Restaurant[] }>(res, "Failed to load restaurants");
+  return data.restaurants ?? [];
 }
 
-export async function fetchMyRestaurants(opts: AuthOpts): Promise<Restaurant[]> {
-  if (USE_RESTAURANT_MOCK) {
-    return mockRestaurants.map((r) => ({ ...r, isOpenNow: isOpenNow(r.schedule) }));
-  }
-  const res = await fetch(`${getApiBase()}/restaurant/mine`, {
+export async function fetchRestaurant(id: number, opts: AuthOpts): Promise<Restaurant> {
+  const res = await fetch(`${getApiBase()}/restaurants/${id}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(String(data.error || `My restaurants failed (${res.status})`));
-  const rows = Array.isArray(data.restaurants) ? data.restaurants : [];
-  return rows.map((r) => mapRestaurant(r as Record<string, unknown>));
+  const data = await parseJson<{ restaurant: Restaurant }>(res, "Not found");
+  return data.restaurant;
 }
 
-export async function fetchRestaurant(
-  id: number,
-  opts: AuthOpts,
-): Promise<Restaurant> {
-  if (USE_RESTAURANT_MOCK) {
-    const found = mockRestaurants.find((r) => r.id === id);
-    if (!found) throw new Error("Restaurant not found");
-    return { ...found, isOpenNow: isOpenNow(found.schedule) };
-  }
-  const res = await fetch(`${getApiBase()}/restaurant/${id}`, {
+export async function fetchDailyMenu(restaurantId: number, menuDate: string | undefined, opts: AuthOpts) {
+  const qs = menuDate ? `?date=${encodeURIComponent(menuDate)}` : "";
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/daily-menu${qs}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(String(data.error || `Restaurant failed (${res.status})`));
-  return mapRestaurant((data.restaurant ?? data) as Record<string, unknown>);
+  return parseJson<{ menuDate: string; items: DailyMenuItem[] }>(res, "Failed to load menu");
+}
+
+export async function fetchDishOptions(restaurantId: number, dishId: number, opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/dish-models/${dishId}/options`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ groups?: DishOptionGroup[] }>(res, "Failed to load options");
+  return data.groups ?? [];
 }
 
 export async function createRestaurant(
-  input: CreateRestaurantInput,
+  body: Record<string, unknown>,
   opts: AuthOpts,
 ): Promise<Restaurant> {
-  if (USE_RESTAURANT_MOCK) {
-    const now = new Date().toISOString();
-    const r: Restaurant = {
-      id: mockRestSeq++,
-      ownerUserId: 0,
-      name: input.name,
-      bio: input.bio ?? null,
-      cuisineTags: input.cuisineTags ?? [],
-      phone: input.phone ?? null,
-      coverPhotoUrl: input.coverPhotoUrl ?? null,
-      logoUrl: input.logoUrl ?? null,
-      addressLine1: input.addressLine1,
-      addressLine2: input.addressLine2 ?? null,
-      city: input.city,
-      state: input.state ?? null,
-      postalCode: input.postalCode ?? null,
-      country: input.country,
-      latitude: input.latitude ?? null,
-      longitude: input.longitude ?? null,
-      schedule: input.schedule,
-      offersDelivery: input.offersDelivery,
-      deliveryFeeUsd: input.deliveryFeeUsd ?? null,
-      deliveryEtaMinutes: input.deliveryEtaMinutes ?? null,
-      deliveryNotes: input.deliveryNotes ?? null,
-      isPublished: Boolean(input.isPublished),
-      isOpenNow: isOpenNow(input.schedule),
-      createdAt: now,
-      updatedAt: now,
-    };
-    mockRestaurants.push(r);
-    return r;
-  }
-  const res = await fetch(`${getApiBase()}/restaurant`, {
+  const res = await fetch(`${getApiBase()}/restaurants`, {
     method: "POST",
     headers: headers(opts.token),
-    body: JSON.stringify(input),
+    body: JSON.stringify(body),
     signal: opts.signal,
   });
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(String(data.error || `Create restaurant failed (${res.status})`));
-  return mapRestaurant((data.restaurant ?? data) as Record<string, unknown>);
+  const data = await parseJson<{ restaurant: Restaurant }>(res, "Could not create restaurant");
+  return data.restaurant;
 }
 
 export async function updateRestaurant(
   id: number,
-  input: Partial<CreateRestaurantInput>,
+  body: Record<string, unknown>,
   opts: AuthOpts,
 ): Promise<Restaurant> {
-  if (USE_RESTAURANT_MOCK) {
-    const idx = mockRestaurants.findIndex((r) => r.id === id);
-    if (idx < 0) throw new Error("Restaurant not found");
-    mockRestaurants[idx] = {
-      ...mockRestaurants[idx],
-      ...input,
-      schedule: input.schedule ?? mockRestaurants[idx].schedule,
-      updatedAt: new Date().toISOString(),
-      isOpenNow: isOpenNow(input.schedule ?? mockRestaurants[idx].schedule),
-    };
-    return mockRestaurants[idx];
-  }
-  const res = await fetch(`${getApiBase()}/restaurant/${id}`, {
+  const res = await fetch(`${getApiBase()}/restaurants/${id}`, {
     method: "PATCH",
     headers: headers(opts.token),
-    body: JSON.stringify(input),
+    body: JSON.stringify(body),
     signal: opts.signal,
   });
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(String(data.error || `Update restaurant failed (${res.status})`));
-  return mapRestaurant((data.restaurant ?? data) as Record<string, unknown>);
+  const data = await parseJson<{ restaurant: Restaurant }>(res, "Could not save restaurant");
+  return data.restaurant;
 }
 
-export async function fetchDishModels(
+export async function updateFoodTruckLocation(
   restaurantId: number,
+  body: { locationLabel?: string; city?: string; latitude?: number; longitude?: number },
   opts: AuthOpts,
-): Promise<DishModel[]> {
-  if (USE_RESTAURANT_MOCK) {
-    return mockDishes.filter((d) => d.restaurantId === restaurantId);
-  }
-  const res = await fetch(`${getApiBase()}/restaurant/${restaurantId}/dish-models`, {
+): Promise<Restaurant> {
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/operating-location`, {
+    method: "PATCH",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ restaurant: Restaurant }>(res, "Could not update location");
+  return data.restaurant;
+}
+
+export async function addDailyMenuItem(
+  restaurantId: number,
+  body: Record<string, unknown>,
+  opts: AuthOpts,
+) {
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/daily-menu/items`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Could not add menu item");
+}
+
+export async function fetchMyReservations(opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/restaurants/me/reservations`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(String(data.error || `Dish models failed (${res.status})`));
-  const rows = Array.isArray(data.dishModels) ? data.dishModels : [];
-  return rows.map((r) => mapDish(r as Record<string, unknown>));
+  const data = await parseJson<{ reservations?: Array<Record<string, unknown>> }>(
+    res,
+    "Failed to load reservations",
+  );
+  return data.reservations ?? [];
+}
+
+export async function fetchRestaurantReservations(restaurantId: number, opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/reservations`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ reservations?: Array<Record<string, unknown>> }>(
+    res,
+    "Failed to load reservations",
+  );
+  return data.reservations ?? [];
+}
+
+export async function putAdminCountry(
+  countryCode: string,
+  body: Record<string, unknown>,
+  opts: AuthOpts,
+) {
+  const res = await fetch(`${getApiBase()}/admin/restaurants/countries/${encodeURIComponent(countryCode)}`, {
+    method: "PUT",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Could not update country availability");
+}
+
+export async function saveRestaurantDelivery(
+  restaurantId: number,
+  body: Record<string, unknown>,
+  opts: AuthOpts,
+) {
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/delivery`, {
+    method: "PUT",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Could not save delivery settings");
+}
+
+export async function saveRestaurantHours(
+  restaurantId: number,
+  hours: Array<Record<string, unknown>>,
+  opts: AuthOpts,
+) {
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/hours`, {
+    method: "PUT",
+    headers: headers(opts.token),
+    body: JSON.stringify({ hours }),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Could not save hours");
+}
+
+export async function fetchOwnerStats(restaurantId: number, opts: AuthOpts): Promise<OwnerStats> {
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/owner-stats`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  if (!res.ok) return {};
+  return (await res.json().catch(() => ({}))) as OwnerStats;
+}
+
+export async function fetchRestaurantOrders(
+  params: { restaurantId?: number; mine?: boolean },
+  opts: AuthOpts,
+): Promise<Order[]> {
+  const path =
+    params.mine || params.restaurantId == null
+      ? `/restaurants/me/orders`
+      : `/restaurants/${params.restaurantId}/orders`;
+  const res = await fetch(`${getApiBase()}${path}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ orders?: Order[] }>(res, "Failed to load orders");
+  return data.orders ?? [];
+}
+
+export async function patchOrderStatus(
+  orderId: number,
+  status: string,
+  opts: AuthOpts,
+  rejectionReason?: string,
+): Promise<Order> {
+  const res = await fetch(`${getApiBase()}/restaurants/me/orders/${orderId}`, {
+    method: "PATCH",
+    headers: headers(opts.token),
+    body: JSON.stringify({ status, rejectionReason }),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ order: Order }>(res, "Could not update order");
+  return data.order;
+}
+
+export async function confirmRestaurantOrderPin(orderId: number, pin: string, opts: AuthOpts): Promise<Order> {
+  const res = await fetch(`${getApiBase()}/restaurants/me/orders/${orderId}/confirm-pin`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify({ pin }),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ order: Order }>(res, "Invalid confirmation PIN");
+  return data.order;
+}
+
+export async function refundRestaurantOrder(orderId: number, opts: AuthOpts, reason?: string): Promise<Order> {
+  const res = await fetch(`${getApiBase()}/restaurants/me/orders/${orderId}/refund`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify({ reason }),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ order: Order }>(res, "Refund failed");
+  return data.order;
+}
+
+export async function placeRestaurantOrder(
+  restaurantId: number,
+  body: {
+    fulfillment: "pickup" | "delivery";
+    deliveryMethod?: "pickup" | "merchant" | "flexa";
+    items: Array<{ dailyMenuItemId: number; quantity: number; notes?: string; optionIds?: number[] }>;
+    specialInstructions?: string;
+    deliveryAddress?: string;
+    idempotencyKey?: string;
+  },
+  opts: AuthOpts,
+) {
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/orders`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify({
+      ...body,
+      deliveryMethod: body.deliveryMethod || (body.fulfillment === "delivery" ? "merchant" : "pickup"),
+    }),
+    signal: opts.signal,
+  });
+  return parseJson<{
+    order: Order;
+    payment?: { clientSecret?: string | null; paymentIntentId?: string | null; message?: string };
+  }>(res, "Could not place order");
+}
+
+export async function fetchRestaurantDeliveryStaff(restaurantId: number, opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/delivery-staff`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ staff?: Array<{ id: number; displayName: string; phone: string; active: boolean }> }>(
+    res,
+    "Could not load delivery staff",
+  );
+  return data.staff ?? [];
+}
+
+export async function assignRestaurantOrderStaff(orderId: number, staffId: number, opts: AuthOpts): Promise<Order> {
+  const res = await fetch(`${getApiBase()}/restaurants/me/orders/${orderId}/assign-staff`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify({ staffId }),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ order: Order }>(res, "Could not assign staff");
+  return data.order;
+}
+
+export async function reportRestaurantFailedDelivery(orderId: number, note: string, opts: AuthOpts): Promise<Order> {
+  const res = await fetch(`${getApiBase()}/restaurants/me/orders/${orderId}/failed-delivery`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify({ note }),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ order: Order }>(res, "Could not report failed delivery");
+  return data.order;
+}
+
+export async function fetchDishModels(restaurantId: number, opts: AuthOpts): Promise<DishModel[]> {
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/dish-models`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ dishes?: DishModel[] }>(res, "Failed to load dishes");
+  return data.dishes ?? [];
 }
 
 export async function createDishModel(
   restaurantId: number,
-  input: UpsertDishModelInput,
+  body: Record<string, unknown>,
   opts: AuthOpts,
 ): Promise<DishModel> {
-  if (USE_RESTAURANT_MOCK) {
-    const now = new Date().toISOString();
-    const d: DishModel = {
-      id: mockDishSeq++,
-      restaurantId,
-      name: input.name,
-      description: input.description ?? null,
-      price: input.price,
-      currency: input.currency ?? "USD",
-      category: input.category,
-      photoUrl: input.photoUrl ?? null,
-      tags: input.tags ?? [],
-      isAvailableByDefault: input.isAvailableByDefault ?? true,
-      createdAt: now,
-      updatedAt: now,
-    };
-    mockDishes.push(d);
-    return d;
-  }
-  const res = await fetch(`${getApiBase()}/restaurant/${restaurantId}/dish-models`, {
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/dish-models`, {
     method: "POST",
     headers: headers(opts.token),
-    body: JSON.stringify(input),
+    body: JSON.stringify(body),
     signal: opts.signal,
   });
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(String(data.error || `Create dish model failed (${res.status})`));
-  return mapDish((data.dishModel ?? data) as Record<string, unknown>);
+  const data = await parseJson<{ dish: DishModel }>(res, "Could not create dish");
+  return data.dish;
 }
 
 export async function updateDishModel(
   restaurantId: number,
   dishId: number,
-  input: Partial<UpsertDishModelInput>,
+  body: Record<string, unknown>,
   opts: AuthOpts,
 ): Promise<DishModel> {
-  if (USE_RESTAURANT_MOCK) {
-    const idx = mockDishes.findIndex((d) => d.id === dishId && d.restaurantId === restaurantId);
-    if (idx < 0) throw new Error("Dish model not found");
-    mockDishes[idx] = { ...mockDishes[idx], ...input, updatedAt: new Date().toISOString() };
-    return mockDishes[idx];
-  }
-  const res = await fetch(`${getApiBase()}/restaurant/${restaurantId}/dish-models/${dishId}`, {
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/dish-models/${dishId}`, {
     method: "PATCH",
     headers: headers(opts.token),
-    body: JSON.stringify(input),
+    body: JSON.stringify(body),
     signal: opts.signal,
   });
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(String(data.error || `Update dish model failed (${res.status})`));
-  return mapDish((data.dishModel ?? data) as Record<string, unknown>);
+  const data = await parseJson<{ dish: DishModel }>(res, "Could not update dish");
+  return data.dish;
 }
 
-export async function deleteDishModel(
+export async function createDishOptionGroup(
   restaurantId: number,
   dishId: number,
+  body: Record<string, unknown>,
   opts: AuthOpts,
-): Promise<void> {
-  if (USE_RESTAURANT_MOCK) {
-    const idx = mockDishes.findIndex((d) => d.id === dishId && d.restaurantId === restaurantId);
-    if (idx >= 0) mockDishes.splice(idx, 1);
-    return;
-  }
-  const res = await fetch(`${getApiBase()}/restaurant/${restaurantId}/dish-models/${dishId}`, {
-    method: "DELETE",
-    headers: headers(opts.token),
-    signal: opts.signal,
-  });
-  if (!res.ok) {
-    const data = await readJson(res);
-    throw new Error(String(data.error || `Delete dish model failed (${res.status})`));
-  }
-}
-
-export async function duplicateDishModel(
-  restaurantId: number,
-  dishId: number,
-  opts: AuthOpts,
-): Promise<DishModel> {
-  if (USE_RESTAURANT_MOCK) {
-    const src = mockDishes.find((d) => d.id === dishId && d.restaurantId === restaurantId);
-    if (!src) throw new Error("Dish model not found");
-    return createDishModel(
-      restaurantId,
-      {
-        name: `${src.name} (copy)`,
-        description: src.description,
-        price: src.price,
-        currency: src.currency,
-        category: src.category,
-        photoUrl: src.photoUrl,
-        tags: [...src.tags],
-        isAvailableByDefault: src.isAvailableByDefault,
-      },
-      opts,
-    );
-  }
-  const res = await fetch(
-    `${getApiBase()}/restaurant/${restaurantId}/dish-models/${dishId}/duplicate`,
-    {
-      method: "POST",
-      headers: headers(opts.token),
-      signal: opts.signal,
-    },
-  );
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(String(data.error || `Duplicate dish failed (${res.status})`));
-  return mapDish((data.dishModel ?? data) as Record<string, unknown>);
-}
-
-export async function fetchDailyMenu(
-  restaurantId: number,
-  menuDate: string,
-  opts: AuthOpts,
-): Promise<DailyMenuItem[]> {
-  if (USE_RESTAURANT_MOCK) {
-    return mockMenu.filter((m) => m.restaurantId === restaurantId && m.menuDate === menuDate);
-  }
-  const qs = new URLSearchParams({ date: menuDate });
-  const res = await fetch(`${getApiBase()}/restaurant/${restaurantId}/daily-menu?${qs}`, {
-    headers: headers(opts.token),
-    signal: opts.signal,
-  });
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(String(data.error || `Daily menu failed (${res.status})`));
-  const rows = Array.isArray(data.items) ? data.items : [];
-  return rows.map((r) => mapDailyItem(r as Record<string, unknown>));
-}
-
-export async function createDailyMenuItem(
-  restaurantId: number,
-  input: UpsertDailyMenuItemInput,
-  opts: AuthOpts,
-): Promise<DailyMenuItem> {
-  if (USE_RESTAURANT_MOCK) {
-    const now = new Date().toISOString();
-    const item: DailyMenuItem = {
-      id: mockMenuSeq++,
-      restaurantId,
-      menuDate: input.menuDate,
-      dishModelId: input.dishModelId ?? null,
-      name: input.name,
-      description: input.description ?? null,
-      price: input.price,
-      currency: input.currency ?? "USD",
-      category: input.category,
-      photoUrl: input.photoUrl ?? null,
-      available: input.available ?? true,
-      soldOut: input.soldOut ?? false,
-      portionLimit: input.portionLimit ?? null,
-      createdAt: now,
-      updatedAt: now,
-    };
-    mockMenu.push(item);
-    return item;
-  }
-  const res = await fetch(`${getApiBase()}/restaurant/${restaurantId}/daily-menu`, {
+) {
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/dish-models/${dishId}/option-groups`, {
     method: "POST",
     headers: headers(opts.token),
-    body: JSON.stringify(input),
+    body: JSON.stringify(body),
     signal: opts.signal,
   });
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(String(data.error || `Create menu item failed (${res.status})`));
-  return mapDailyItem((data.item ?? data) as Record<string, unknown>);
+  return parseJson<{ id: number }>(res, "Could not create option group");
 }
 
-export async function updateDailyMenuItem(
+export async function createDishOption(
   restaurantId: number,
-  itemId: number,
-  input: Partial<UpsertDailyMenuItemInput>,
+  groupId: number,
+  body: Record<string, unknown>,
   opts: AuthOpts,
-): Promise<DailyMenuItem> {
-  if (USE_RESTAURANT_MOCK) {
-    const idx = mockMenu.findIndex((m) => m.id === itemId && m.restaurantId === restaurantId);
-    if (idx < 0) throw new Error("Menu item not found");
-    mockMenu[idx] = { ...mockMenu[idx], ...input, updatedAt: new Date().toISOString() };
-    return mockMenu[idx];
-  }
-  const res = await fetch(`${getApiBase()}/restaurant/${restaurantId}/daily-menu/${itemId}`, {
-    method: "PATCH",
-    headers: headers(opts.token),
-    body: JSON.stringify(input),
-    signal: opts.signal,
-  });
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(String(data.error || `Update menu item failed (${res.status})`));
-  return mapDailyItem((data.item ?? data) as Record<string, unknown>);
-}
-
-export async function deleteDailyMenuItem(
-  restaurantId: number,
-  itemId: number,
-  opts: AuthOpts,
-): Promise<void> {
-  if (USE_RESTAURANT_MOCK) {
-    const idx = mockMenu.findIndex((m) => m.id === itemId && m.restaurantId === restaurantId);
-    if (idx >= 0) mockMenu.splice(idx, 1);
-    return;
-  }
-  const res = await fetch(`${getApiBase()}/restaurant/${restaurantId}/daily-menu/${itemId}`, {
-    method: "DELETE",
-    headers: headers(opts.token),
-    signal: opts.signal,
-  });
-  if (!res.ok) {
-    const data = await readJson(res);
-    throw new Error(String(data.error || `Delete menu item failed (${res.status})`));
-  }
-}
-
-export async function importDishModelToDailyMenu(
-  restaurantId: number,
-  dishModelId: number,
-  menuDate: string,
-  opts: AuthOpts,
-): Promise<DailyMenuItem> {
-  if (USE_RESTAURANT_MOCK) {
-    const model = mockDishes.find((d) => d.id === dishModelId && d.restaurantId === restaurantId);
-    if (!model) throw new Error("Dish model not found");
-    return createDailyMenuItem(
-      restaurantId,
-      {
-        menuDate,
-        dishModelId: model.id,
-        name: model.name,
-        description: model.description,
-        price: model.price,
-        currency: model.currency,
-        category: model.category,
-        photoUrl: model.photoUrl,
-        available: model.isAvailableByDefault,
-        soldOut: false,
-      },
-      opts,
-    );
-  }
-  const res = await fetch(
-    `${getApiBase()}/restaurant/${restaurantId}/daily-menu/import-model`,
-    {
-      method: "POST",
-      headers: headers(opts.token),
-      body: JSON.stringify({ dishModelId, menuDate }),
-      signal: opts.signal,
-    },
-  );
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(String(data.error || `Import dish failed (${res.status})`));
-  return mapDailyItem((data.item ?? data) as Record<string, unknown>);
-}
-
-export async function duplicateYesterdayMenu(
-  restaurantId: number,
-  opts: AuthOpts & { menuDate?: string; fromDate?: string },
-): Promise<{ copied: number; skipped: number; items: DailyMenuItem[] }> {
-  const res = await fetch(
-    `${getApiBase()}/restaurant/${restaurantId}/daily-menu/duplicate-yesterday`,
-    {
-      method: "POST",
-      headers: headers(opts.token),
-      body: JSON.stringify({ menuDate: opts.menuDate, fromDate: opts.fromDate }),
-      signal: opts.signal,
-    },
-  );
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(String(data.error || `Duplicate menu failed (${res.status})`));
-  const rows = Array.isArray(data.items) ? data.items : [];
-  return {
-    copied: Number(data.copied ?? 0),
-    skipped: Number(data.skipped ?? 0),
-    items: rows.map((r) => mapDailyItem(r as Record<string, unknown>)),
-  };
-}
-
-export async function setKitchenClosed(
-  restaurantId: number,
-  closed: boolean,
-  opts: AuthOpts & { date?: string },
-): Promise<Restaurant> {
-  const res = await fetch(`${getApiBase()}/restaurant/${restaurantId}/close-kitchen`, {
+) {
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/option-groups/${groupId}/options`, {
     method: "POST",
     headers: headers(opts.token),
-    body: JSON.stringify({ closed, date: opts.date }),
+    body: JSON.stringify(body),
     signal: opts.signal,
   });
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(String(data.error || `Close kitchen failed (${res.status})`));
-  return mapRestaurant((data.restaurant ?? data) as Record<string, unknown>);
+  return parseJson(res, "Could not create option");
 }
 
-export async function createRestaurantOrder(
+export async function submitFoodSafetyQuiz(
   restaurantId: number,
-  input: {
-    fulfillment: "pickup" | "delivery";
-    items: Array<{ dailyMenuItemId: number; qty: number }>;
-    note?: string | null;
+  body: {
+    articleVersion: string;
+    answers: Record<string, string>;
+    termsAccepted: boolean;
+    foodResponsibilityAccepted?: boolean;
   },
   opts: AuthOpts,
-): Promise<{ order: RestaurantOrderRequest; conversationId: number }> {
-  const res = await fetch(`${getApiBase()}/restaurant/${restaurantId}/orders`, {
+) {
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/food-safety`, {
     method: "POST",
     headers: headers(opts.token),
-    body: JSON.stringify(input),
+    body: JSON.stringify(body),
     signal: opts.signal,
   });
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(String(data.error || `Order failed (${res.status})`));
-  const orderRow = (data.order ?? data) as Record<string, unknown>;
-  return {
-    order: mapOrder(orderRow),
-    conversationId: Number(data.conversationId ?? orderRow.conversationId ?? 0),
-  };
+  return parseJson<{ passed: boolean; score: number; incorrect?: string[] }>(res, "Quiz failed");
 }
 
-export async function fetchMyRestaurantOrders(
-  role: "buyer" | "owner",
-  opts: AuthOpts,
-): Promise<RestaurantOrderRequest[]> {
-  const res = await fetch(`${getApiBase()}/restaurant/orders/mine?role=${role}`, {
+export async function fetchFoodSafetyQuiz(opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/restaurants/food-safety/quiz`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(String(data.error || `Orders failed (${res.status})`));
-  const rows = Array.isArray(data.orders) ? data.orders : [];
-  return rows.map((r) => mapOrder(r as Record<string, unknown>));
+  return parseJson<{
+    articleVersion: string;
+    passScore: number;
+    sections: Array<{ id: string; titleKey: string; bodyKey: string }>;
+    questions: Array<{ id: string; prompt: string; choices: Array<{ id: string; label: string }> }>;
+  }>(res, "Quiz load failed");
 }
 
-export async function updateRestaurantOrderStatus(
-  orderId: number,
-  status: RestaurantOrderStatus | string,
-  opts: AuthOpts,
-): Promise<RestaurantOrderRequest> {
-  const res = await fetch(`${getApiBase()}/restaurant/orders/${orderId}`, {
-    method: "PATCH",
+export async function fetchAdminCountries(opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/admin/restaurants/countries`, {
     headers: headers(opts.token),
-    body: JSON.stringify({ status }),
     signal: opts.signal,
   });
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(String(data.error || `Update order failed (${res.status})`));
-  return mapOrder((data.order ?? data) as Record<string, unknown>);
+  return parseJson<{ countries: Array<Record<string, unknown>>; defaultDeny: boolean }>(
+    res,
+    "Country availability failed",
+  );
+}
+
+export function statusLabel(status: string): string {
+  return String(status || "").replace(/_/g, " ");
 }

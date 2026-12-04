@@ -88,7 +88,7 @@ export default function AutopartsCategoriesScreen() {
         <ActivityIndicator color={T.accent} style={{ marginTop: 16 }} />
       ) : error ? (
         <Text style={styles.err}>{error}</Text>
-      ) : rows.length === 0 && (params.q || params.c) ? (
+      ) : rows.length === 0 && (params.q || params.c || params.make || params.model || params.year) ? (
         <Text style={styles.empty}>
           {t("autoparts_emptyProductsBody") || "Parts published by stores will appear here."}
         </Text>

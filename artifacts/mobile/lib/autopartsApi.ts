@@ -390,6 +390,26 @@ export async function scanAutopartsProductImageUri(
   };
 }
 
+/** Haversine distance in km; returns null when either coordinate pair is missing. */
+export function distanceKmBetween(
+  a: { latitude?: number | null; longitude?: number | null },
+  b: { latitude?: number | null; longitude?: number | null },
+): number | null {
+  const lat1 = Number(a.latitude);
+  const lon1 = Number(a.longitude);
+  const lat2 = Number(b.latitude);
+  const lon2 = Number(b.longitude);
+  if (![lat1, lon1, lat2, lon2].every((n) => Number.isFinite(n))) return null;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const x =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return Math.round(R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x)) * 10) / 10;
+}
+
 export async function fetchAutopartsVehicleMakes(opts: AuthOpts = {}) {
   const res = await fetch(`${getApiBase()}/autoparts/vehicles/makes`, {
     headers: headers(opts.token),

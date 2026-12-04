@@ -502,6 +502,48 @@ export async function createAutopartsRequest(
   return data.request as AutopartsPartRequest;
 }
 
+export type AutopartsVehicleMake = { id: number | null; name: string };
+export type AutopartsVehicleModel = { id: number | null; name: string };
+
+/** Haversine distance in km; null when coords missing. */
+export function distanceKmBetween(
+  a: { latitude?: number | null; longitude?: number | null },
+  b: { latitude?: number | null; longitude?: number | null },
+): number | null {
+  const lat1 = Number(a.latitude);
+  const lon1 = Number(a.longitude);
+  const lat2 = Number(b.latitude);
+  const lon2 = Number(b.longitude);
+  if (![lat1, lon1, lat2, lon2].every((n) => Number.isFinite(n))) return null;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const x =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return Math.round(R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x)) * 10) / 10;
+}
+
+export async function fetchAutopartsVehicleMakes(): Promise<AutopartsVehicleMake[]> {
+  const res = await fetch("/api/autoparts/vehicles/makes", { headers: authHeaders(false) });
+  const data = await parseJson<{ makes?: AutopartsVehicleMake[] }>(res, "Failed to load makes");
+  return data.makes ?? [];
+}
+
+export async function fetchAutopartsVehicleModels(make: string): Promise<AutopartsVehicleModel[]> {
+  const qs = new URLSearchParams({ make });
+  const res = await fetch(`/api/autoparts/vehicles/models?${qs}`, { headers: authHeaders(false) });
+  const data = await parseJson<{ models?: AutopartsVehicleModel[] }>(res, "Failed to load models");
+  return data.models ?? [];
+}
+
+export async function fetchAutopartsVehicleYears(): Promise<number[]> {
+  const res = await fetch("/api/autoparts/vehicles/years", { headers: authHeaders(false) });
+  const data = await parseJson<{ years?: number[] }>(res, "Failed to load years");
+  return data.years ?? [];
+}
+
 export async function fetchAutopartsAdminOverview(): Promise<AutopartsAdminOverview> {
   const res = await fetch("/api/autoparts/admin/metrics", { headers: authHeaders() });
   const data = await parseJson<any>(res, "Failed to load admin overview");

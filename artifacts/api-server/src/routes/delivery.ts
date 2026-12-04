@@ -473,7 +473,11 @@ router.get("/delivery/application/document", requireAuth, async (req, res): Prom
 // PUT /api/delivery/application/draft — save/resume incomplete draft (no doc gate)
 router.put("/delivery/application/draft", requireAuth, async (req, res): Promise<void> => {
   const userId = req.userId!;
-  const country = req.user?.country ?? "Haiti";
+  const country = req.user?.country ?? null;
+  if (!country) {
+    res.status(400).json({ error: "A valid marketplace country is required", code: "INVALID_COUNTRY" });
+    return;
+  }
 
   const apps = await db
     .select()

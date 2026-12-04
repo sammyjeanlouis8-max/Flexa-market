@@ -23,6 +23,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import {
   calculateDeliveryPrice,
@@ -43,8 +44,9 @@ export default function CheckoutScreen() {
   const router = useRouter();
   const { ids } = useLocalSearchParams<{ ids?: string }>();
   const { token, user } = useAuth();
+  const { t } = useLanguage();
   const { country } = useMarketplace();
-  const { items, removeItem, clearCart } = useCart();
+  const { items } = useCart();
 
   const selectedIds = useMemo(() => {
     if (!ids) return new Set(items.map((i) => i.listingId));
@@ -178,10 +180,15 @@ export default function CheckoutScreen() {
       setDeliveryTotal(0);
       return;
     }
+    const sellerCity = payItem.city?.trim() || "";
+    const listingCountry = (payItem.country || country || "").trim();
+    // Never invent a default country or seller city — require real marketplace values.
+    if (!sellerCity || !listingCountry) {
+      setDeliveryTotal(0);
+      return;
+    }
     setDeliveryTotal(0);
     try {
-      const sellerCity = payItem.city?.trim() || "Port-au-Prince";
-      const listingCountry = payItem.country || country || "Haiti";
       const quote = await calculateDeliveryPrice(
         {
           sellerCity,
@@ -218,7 +225,18 @@ export default function CheckoutScreen() {
 
   const validateAddress = () => {
     if (!name.trim() || !phone.trim() || !city.trim() || !street.trim()) {
-      setError("Full name, phone, street, and city are required.");
+      setError(
+        t("checkout_addressRequired") ||
+          "Full name, phone, street, and city are required.",
+      );
+      return false;
+    }
+    const listingCountry = (payItem?.country || country || "").trim();
+    if (!listingCountry) {
+      setError(
+        t("checkout_countryRequired") ||
+          "A valid marketplace country is required before checkout.",
+      );
       return false;
     }
     setError("");
@@ -254,7 +272,16 @@ export default function CheckoutScreen() {
     }
     if (hasDominican) {
       setError(
-        "Dominican Republic items require individual listing checkout via Stripe.",
+        t("checkout_dominicanOnly") ||
+          "Dominican Republic items require individual listing checkout via Stripe.",
+      );
+      return;
+    }
+    const listingCountry = (payItem.country || country || "").trim();
+    if (!listingCountry) {
+      setError(
+        t("checkout_countryRequired") ||
+          "A valid marketplace country is required before checkout.",
       );
       return;
     }
@@ -270,13 +297,14 @@ export default function CheckoutScreen() {
           street: street.trim(),
           city: city.trim(),
           region: region.trim() || "N/A",
-          country: user?.country || country || "Haiti",
+          country: listingCountry,
         },
       );
 
       const session = await createStripeCheckoutSession(
         {
           listingId: payItem.listingId,
+          quantity: Math.max(1, payItem.quantity || 1),
           shippingName: name.trim(),
           shippingPhone: phone.trim(),
           shippingEmail: email.trim() || undefined,
@@ -284,7 +312,7 @@ export default function CheckoutScreen() {
           shippingCity: city.trim(),
           shippingRegion: region.trim() || undefined,
           shippingZip: zip.trim() || undefined,
-          shippingCountry: payItem.country || user?.country || country || "Haiti",
+          shippingCountry: listingCountry,
           deliveryFeeUsd: deliveryTotal,
           deliveryMethod,
           deliveryPickupCity: payItem.city || undefined,
@@ -293,75 +321,37 @@ export default function CheckoutScreen() {
         { token },
       );
 
-      if (!session.url) {
-        setError("Stripe did not return a checkout URL. Try again.");
+      if (!session.url || !session.sessionId) {
+        setError(
+          t("checkout_noSessionUrl") ||
+            "Stripe did not return a checkout URL. Try again.",
+        );
         return;
       }
 
-      // Remove this listing from cart before opening Stripe so a successful
-      // return does not allow a duplicate native re-submit of the same line.
-      removeItem(payItem.listingId);
-
-      const result = await WebBrowser.openBrowserAsync(session.url, {
+      // Keep cart + draft until server confirms payment. Browser dismiss is NOT proof of payment.
+      await WebBrowser.openBrowserAsync(session.url, {
         enableBarCollapsing: true,
         showInRecents: true,
       });
 
-      try {
-        const AsyncStorage = (
-          await import("@react-native-async-storage/async-storage")
-        ).default;
-        await AsyncStorage.removeItem(CHECKOUT_DRAFT_KEY);
-      } catch {
-        /* ignore */
-      }
+      const remaining = checkoutItems
+        .slice(1)
+        .map((i) => i.listingId)
+        .join(",");
 
-      if (result.type === "cancel") {
-        setError(
-          remainingCount > 0
-            ? "Stripe checkout was canceled. Remaining cart items are still selected."
-            : "Stripe checkout was canceled. You can try again.",
-        );
-        return;
-      }
-
-      if (remainingCount > 0) {
-        router.replace({
-          pathname: "/checkout",
-          params: {
-            ids: checkoutItems
-              .slice(1)
-              .map((i) => i.listingId)
-              .join(","),
-          },
-        });
-        setStep("review");
-        setError(
-          `Continue Stripe checkout for the remaining ${remainingCount} item(s).`,
-        );
-        return;
-      }
-
-      if (items.length <= 1) clearCart();
       router.replace({
         pathname: "/checkout-success",
         params: {
-          orders: JSON.stringify([
-            {
-              txId: 0,
-              sellerId: payItem.sellerId,
-              amount: paySubtotal,
-              deliveryFee: deliveryTotal,
-              title: payItem.title,
-            },
-          ]),
-          deliveryTotal: String(deliveryTotal),
-          paymentMethod: "stripe",
           sessionId: session.sessionId,
+          ...(remaining ? { remainingIds: remaining } : {}),
         },
       });
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Checkout failed. Try again.";
+      const msg =
+        e instanceof Error
+          ? e.message
+          : t("checkout_failed") || "Checkout failed. Try again.";
       setError(msg);
     } finally {
       setSubmitting(false);

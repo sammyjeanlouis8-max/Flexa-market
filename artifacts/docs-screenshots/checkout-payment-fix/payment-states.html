@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Flexa Checkout Payment States — Native Parity</title>
+  <style>
+    body { margin: 0; background: #0f172a; color: #e2e8f0; font-family: ui-sans-serif, system-ui, sans-serif; }
+    header { padding: 24px 28px; border-bottom: 1px solid #1e293b; }
+    h1 { margin: 0 0 6px; font-size: 22px; }
+    p { margin: 0; color: #94a3b8; font-size: 13px; line-height: 1.5; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 20px; }
+    .phone { background: #F8FAFC; color: #0F172A; border-radius: 18px; min-height: 380px; display: flex; flex-direction: column; align-items: center; padding: 24px 16px; text-align: center; }
+    .icon { width: 72px; height: 72px; border-radius: 36px; display: grid; place-items: center; font-size: 34px; margin-bottom: 12px; }
+    .ok { background: #D1FAE5; } .wait { background: #FEF3C7; } .bad { background: #FEE2E2; } .spin { background: #E2E8F0; }
+    .title { font-size: 18px; font-weight: 900; margin: 0 0 6px; }
+    .sub { font-size: 12px; color: #64748B; line-height: 1.45; margin: 0 0 12px; }
+    .card { width: 100%; background: #fff; border: 1px solid #E2E8F0; border-radius: 14px; padding: 12px; text-align: left; }
+    .row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; margin: 6px 0; }
+    .badge { display: inline-block; margin-top: 8px; font-size: 11px; font-weight: 800; color: #047857; background: #ECFDF5; padding: 4px 8px; border-radius: 8px; }
+    .btn { width: 100%; height: 42px; border-radius: 14px; border: 0; margin-top: 8px; font-weight: 800; }
+    .primary { background: #F97316; color: #fff; }
+    .secondary { background: #F1F5F9; color: #0F172A; border: 1px solid #E2E8F0; }
+    .label { align-self: flex-start; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #94a3b8; margin-bottom: 10px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Native checkout confirmation states</h1>
+    <p>Mirrors checkout-success.tsx after authenticated GET /api/stripe/checkout/session. Paid only when paymentState === paid and a real transaction.id exists.</p>
+  </header>
+  <div class="grid">
+    <section class="phone"><div class="label">Verifying</div><div class="icon spin">⏳</div><h2 class="title">Verifying payment</h2><p class="sub">Confirming with Stripe. Do not close this screen.</p><button class="btn primary">Try again</button></section>
+    <section class="phone"><div class="label">Processing</div><div class="icon wait">🕒</div><h2 class="title">Payment processing</h2><p class="sub">Your payment is not confirmed yet. Cart items are kept until the server verifies payment.</p><button class="btn primary">Try again</button><button class="btn secondary">Return to checkout</button></section>
+    <section class="phone"><div class="label">Paid</div><div class="icon ok">✓</div><h2 class="title">Payment successful</h2><p class="sub">Payment verified with Stripe</p><div class="card"><div class="row"><span>Amount paid</span><span>$42.50</span></div><div class="row"><span>Order</span><span>#18402</span></div><span class="badge">Paid</span></div><button class="btn primary">View order details</button></section>
+    <section class="phone"><div class="label">Canceled / dismiss</div><div class="icon bad">✕</div><h2 class="title">Payment canceled</h2><p class="sub">No charge was confirmed. Your cart was preserved.</p><button class="btn primary">Try again</button></section>
+    <section class="phone"><div class="label">Failed</div><div class="icon bad">!</div><h2 class="title">Payment not confirmed</h2><p class="sub">No charge was confirmed. Your cart was preserved.</p><button class="btn primary">Try again</button></section>
+    <section class="phone"><div class="label">Expired</div><div class="icon bad">⌛</div><h2 class="title">Payment session expired</h2><p class="sub">No charge was confirmed. Your cart was preserved.</p><button class="btn primary">Try again</button></section>
+  </div>
+</body>
+</html>

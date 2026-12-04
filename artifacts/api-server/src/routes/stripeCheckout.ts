@@ -1,5 +1,7 @@
 import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
-import { recordListingCheckout, settleListingCheckout } from "../lib/listingCheckoutOrder";
+import { parseCheckoutQuantity, recordListingCheckout, settleListingCheckout } from "../lib/listingCheckoutOrder";
+import { mapStripeCheckoutPaymentState } from "../lib/stripeCheckoutPaymentState";
+import { calculateDeliveryPrice } from "../lib/deliveryPricing";
 import { Router } from "express";
 import { db, usersTable, transactionsTable, listingsTable, promoWalletTable, walletTransactionsTable, boostsTable, notificationsTable, sellerPayoutAccountsTable, offersTable } from "@workspace/db";
 import { sendPushToUser } from "../lib/push";
@@ -31,6 +33,8 @@ import {
 } from "../lib/stripePaymentCapabilities";
 
 import { resolveDominicanCheckout } from "../lib/dominicanFulfillment";
+
+const FM_DELIVERY_COUNTRIES = new Set(["Haiti", "Dominican Republic"]);
 
 const router = Router();
 
@@ -167,11 +171,19 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
   try {
     const {
       listingId, shippingName, shippingPhone, shippingEmail, shippingStreet,
-      shippingCity, shippingRegion, shippingZip, shippingCountry, deliveryFeeUsd, deliveryMethod,
+      shippingCity, shippingRegion, shippingZip, shippingCountry, deliveryMethod,
       deliveryPickupCity, uiMode, saveCard,
     } = req.body;
 
     if (!listingId) return res.status(400).json({ error: "listingId is required" });
+    if (!String(shippingName ?? "").trim()
+      || !String(shippingPhone ?? "").trim()
+      || !String(shippingStreet ?? "").trim()
+      || !String(shippingCity ?? "").trim()) {
+      return res.status(400).json({ error: "shippingName, shippingPhone, shippingStreet, and shippingCity are required" });
+    }
+
+    const quantity = parseCheckoutQuantity(req.body.quantity);
 
     const [listing] = await db
       .select()
@@ -189,11 +201,27 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
     }
     if (listing.sellerId === req.userId) return res.status(400).json({ error: "Cannot buy your own listing" });
 
+    const marketplaceCountry = listing.country;
+    if (!marketplaceCountry) {
+      return res.status(400).json({ error: "Listing country is required", code: "INVALID_COUNTRY" });
+    }
+    if (typeof shippingCountry === "string" && shippingCountry.trim() && shippingCountry.trim() !== marketplaceCountry) {
+      return res.status(400).json({ error: "Shipping country must match listing country", code: "INVALID_COUNTRY" });
+    }
+
+    if (listing.stockQuantity === null || listing.stockQuantity === undefined) {
+      if (quantity !== 1) {
+        return res.status(400).json({ error: "This listing only allows quantity 1" });
+      }
+    } else if (listing.stockQuantity < quantity) {
+      return res.status(409).json({ error: "Not enough stock available", code: "OUT_OF_STOCK" });
+    }
+
     const [buyer] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId));
     if (!buyer) return res.status(401).json({ error: "Unauthorized" });
 
     const capabilities = resolveWalletCapabilities({
-      checkoutCountry: listing.country,
+      checkoutCountry: marketplaceCountry,
       accountCountry: buyer.country,
     });
     if (!capabilities.card) {
@@ -203,9 +231,9 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
       });
     }
 
-    // Offer price override — buyer may have negotiated a custom price.
+    // Offer price override — buyer may have negotiated a custom unit price.
     const offerIdRaw = typeof req.body?.offerId === "number" ? req.body.offerId : null;
-    let listingPriceUsd = listing.price;
+    let unitPrice = listing.price;
     if (offerIdRaw !== null) {
       const [offerRow] = await db.select()
         .from(offersTable)
@@ -216,29 +244,58 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
           eq(offersTable.status, "accepted"),
         ));
       if (!offerRow) return res.status(400).json({ error: "Offer not found or not accepted for this listing" });
-      listingPriceUsd = offerRow.counterAmount ?? offerRow.amount;
+      unitPrice = offerRow.counterAmount ?? offerRow.amount;
     }
 
     const listingCurrency = listing.currency ?? "USD";
     const exchangeRates = await getAllRates();
-    listingPriceUsd = convertToUsd(
-      listingPriceUsd,
+    const unitPriceUsd = convertToUsd(
+      unitPrice,
       listingCurrency,
       exchangeRates.htg.displayRate,
       exchangeRates.dop.rate,
     );
+    // Server prices only — never trust client totals.
+    const listingPriceUsd = unitPriceUsd * quantity;
     const stripe = await getStripeClient();
 
-    // Sanitise the optional delivery fee passed from the frontend
-    let safeDeliveryFee = typeof deliveryFeeUsd === "number" && deliveryFeeUsd > 0 ? deliveryFeeUsd : 0;
+    // Recalculate delivery fee server-side. Do not trust client deliveryFeeUsd to raise the fee.
+    let safeDeliveryFee = 0;
     let safeDeliveryMethod = typeof deliveryMethod === "string" ? deliveryMethod : null;
+    const safePickupCity = typeof deliveryPickupCity === "string" && deliveryPickupCity.trim()
+      ? deliveryPickupCity.trim()
+      : (listing.city || listing.location || null);
     try {
-      const shipping = resolveDominicanCheckout(listing, safeDeliveryMethod);
-      if (shipping) { safeDeliveryFee = shipping.fee; safeDeliveryMethod = shipping.method; }
+      if (safeDeliveryMethod === "motorcycle" || safeDeliveryMethod === "car") {
+        if (FM_DELIVERY_COUNTRIES.has(marketplaceCountry)) {
+          const pickupCity = safePickupCity || marketplaceCountry;
+          const destCity = typeof shippingCity === "string" && shippingCity.trim()
+            ? shippingCity.trim()
+            : pickupCity;
+          const priced = calculateDeliveryPrice(
+            pickupCity,
+            destCity,
+            marketplaceCountry,
+            safeDeliveryMethod,
+            exchangeRates.htg.displayRate,
+            undefined,
+            false,
+            listingPriceUsd,
+          );
+          safeDeliveryFee = priced.feeUsd;
+        }
+      } else if (safeDeliveryMethod === "pickup" || safeDeliveryMethod === "self") {
+        safeDeliveryFee = 0;
+      } else {
+        const shipping = resolveDominicanCheckout(listing, safeDeliveryMethod);
+        if (shipping) {
+          safeDeliveryFee = shipping.fee;
+          safeDeliveryMethod = shipping.method;
+        }
+      }
     } catch (error) {
       res.status(400).json({ error: (error as Error).message }); return;
     }
-    const safePickupCity = typeof deliveryPickupCity === "string" ? deliveryPickupCity : null;
 
     // Commission + buyer fee breakdown (unified system — delivery fee added on top of product price)
     const quote = await quoteStripeMarketplacePurchase(
@@ -248,23 +305,24 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
 
     // Buyer pays: listing price + 3% buyer service fee + delivery fee.
     // All amounts in USD (Stripe always charges in USD for this platform)
-    // listingPriceUsd is already set above (possibly overridden by accepted offer price)
     const buyerTotalUsd = quote.buyerTotal;
     const productCents = Math.round(quote.totalAmount * 100);
     const buyerFeeCents = Math.round(quote.buyerFeeAmount * 100);
     const deliveryCents = Math.round(quote.deliveryFeeUsd * 100);
     const buyerTotalCents = productCents + buyerFeeCents + deliveryCents;
+    const productTitle = quantity > 1 ? `${listing.title} (×${quantity})` : listing.title;
     const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [{
       quantity: 1,
       price_data: {
         currency: "usd",
         unit_amount: productCents,
         product_data: {
-          name: listing.title,
+          name: productTitle,
           description: listing.description?.slice(0, 180) || undefined,
           metadata: {
             listingId: String(listing.id),
             sellerId: String(listing.sellerId),
+            quantity: String(quantity),
           },
         },
       },
@@ -320,6 +378,7 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
         listingId: String(listing.id),
         buyerUserId: String(req.userId),
         sellerUserId: String(listing.sellerId),
+        quantity: String(quantity),
         commissionRate: String(quote.rate),
         buyerFeeRate: String(quote.buyerFeeRate),
         deliveryFeeUsd: String(safeDeliveryFee),
@@ -333,7 +392,7 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
         shippingCity: shippingCity ?? "",
         shippingRegion: shippingRegion ?? "",
         shippingZip: shippingZip ?? "",
-        shippingCountry: shippingCountry ?? listing.country ?? "",
+        shippingCountry: marketplaceCountry,
       },
     };
 
@@ -345,12 +404,12 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
       sessionParams.cancel_url = `${BASE_URL}/listings/${listing.id}`;
     }
 
-    const idempotencyKey = `listing-checkout-${listing.id}-buyer-${req.userId}-${buyerTotalCents}-${embedded ? "emb" : "host"}`;
+    const idempotencyKey = `listing-checkout-${listing.id}-buyer-${req.userId}-q${quantity}-${buyerTotalCents}-${embedded ? "emb" : "host"}`;
     const session = await stripe.checkout.sessions.create(sessionParams, {
       idempotencyKey,
     });
 
-    // Create a pending transaction record — amount = listing price (seller side)
+    // Create a pending transaction record — amount = listing price × quantity (seller side)
     await recordListingCheckout(session.id, {
       userId: req.userId,
       listingId: listing.id,
@@ -362,6 +421,7 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
       paymentMethod: "stripe",
       paymentStatus: "pending",
       orderStatus: "pending",
+      description: quantity > 1 ? `qty:${quantity}` : null,
       commissionRate: quote.rate,
       commissionAmount: quote.commissionAmount,
       sellerEarnings: quote.sellerEarnings,
@@ -374,7 +434,7 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
       buyerTotal: buyerTotalUsd,
       listingCurrency,
       listingPriceOriginal: listing.price,
-      listingCountry: listing.country ?? null,
+      listingCountry: marketplaceCountry,
       shippingName: shippingName ?? null,
       shippingPhone: shippingPhone ?? null,
       shippingEmail: shippingEmail ?? null,
@@ -382,7 +442,7 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
       shippingCity: shippingCity ?? null,
       shippingRegion: shippingRegion ?? null,
       shippingZip: shippingZip ?? null,
-      shippingCountry: shippingCountry ?? listing.country ?? null,
+      shippingCountry: marketplaceCountry,
     });
 
     const publishableKey = await getStripePublishableKey();
@@ -456,6 +516,19 @@ router.get("/stripe/checkout/session", requireAuth, async (req: any, res) => {
       return res.status(404).json({ error: "Session not found" });
     }
 
+    const paymentIntent = session.payment_intent;
+    const paymentIntentStatus =
+      typeof paymentIntent === "object" && paymentIntent && "status" in paymentIntent
+        ? paymentIntent.status
+        : null;
+
+    const paymentState = mapStripeCheckoutPaymentState({
+      sessionStatus: session.status,
+      paymentStatus: session.payment_status,
+      paymentIntentStatus,
+      transactionPaymentStatus: tx?.paymentStatus,
+    });
+
     // Owner-scoped summary only — do not dump full shipping street/phone/email here.
     const safeTx = tx
       ? {
@@ -466,14 +539,24 @@ router.get("/stripe/checkout/session", requireAuth, async (req: any, res) => {
           currency: tx.currency,
           listingId: tx.listingId,
           buyerTotal: tx.buyerTotal,
+          deliveryFeeUsd: tx.deliveryFeeUsd,
           shippingName: tx.shippingName,
+          sellerUserId: tx.sellerUserId,
         }
       : null;
 
+    const listingIdFromMeta = session.metadata?.listingId ? Number(session.metadata.listingId) : null;
+
     return res.json({
       status: session.payment_status,
+      paymentState,
+      sessionStatus: session.status,
+      paymentIntentStatus,
       amount: (session.amount_total ?? 0) / 100,
       currency: session.currency,
+      listingId: tx?.listingId ?? (Number.isFinite(listingIdFromMeta) ? listingIdFromMeta : null),
+      quantity: parseCheckoutQuantity(session.metadata?.quantity),
+      buyerUserId: buyerUserId > 0 ? buyerUserId : null,
       transaction: safeTx,
     });
   } catch (err) {

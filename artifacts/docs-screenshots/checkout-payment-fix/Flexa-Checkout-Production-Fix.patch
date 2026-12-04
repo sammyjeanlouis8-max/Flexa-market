@@ -1,0 +1,2131 @@
+diff --git a/artifacts/api-server/src/lib/listingCheckoutOrder.ts b/artifacts/api-server/src/lib/listingCheckoutOrder.ts
+index eccc7778..c75a762a 100644
+--- a/artifacts/api-server/src/lib/listingCheckoutOrder.ts
++++ b/artifacts/api-server/src/lib/listingCheckoutOrder.ts
+@@ -2,14 +2,25 @@ import { db, listingsTable, transactionsTable } from "@workspace/db";
+ import { and, eq, sql } from "drizzle-orm";
+ import type Stripe from "stripe";
+ 
+-function decrementStock(listing: typeof listingsTable.$inferSelect): Partial<typeof listingsTable.$inferInsert> {
++/** Pure stock math — exported for unit tests. */
++export function decrementStock(
++  listing: Pick<typeof listingsTable.$inferSelect, "stockQuantity">,
++  quantity = 1,
++): Partial<typeof listingsTable.$inferInsert> {
++  const qty = Math.max(1, Math.floor(quantity) || 1);
+   if (listing.stockQuantity === null || listing.stockQuantity === undefined) {
+     return { status: "sold" };
+   }
+-  const next = listing.stockQuantity - 1;
++  const next = listing.stockQuantity - qty;
+   return next > 0 ? { stockQuantity: next } : { stockQuantity: 0, status: "sold" };
+ }
+ 
++export function parseCheckoutQuantity(raw: unknown): number {
++  const n = typeof raw === "number" ? raw : Number(raw);
++  if (!Number.isFinite(n)) return 1;
++  return Math.max(1, Math.min(99, Math.floor(n)));
++}
++
+ export async function recordListingCheckout(sessionId: string, order: typeof transactionsTable.$inferInsert) {
+   await db.transaction(async (tx) => {
+     // Concurrent checkout retries can resolve to the same Stripe session.
+@@ -20,16 +31,34 @@ export async function recordListingCheckout(sessionId: string, order: typeof tra
+   });
+ }
+ 
+-export async function settleListingCheckout(orderId: number, listingId: number | null, session: Stripe.Checkout.Session, paymentIntentId: string | null) {
+-  const sessionId = session.id;
++export async function settleListingCheckout(
++  orderId: number,
++  listingId: number | null,
++  session: Stripe.Checkout.Session,
++  paymentIntentId: string | null,
++) {
++  const quantity = parseCheckoutQuantity(session.metadata?.quantity);
+   return db.transaction(async (tx) => {
++    if (listingId) {
++      const [listing] = await tx.select().from(listingsTable).where(eq(listingsTable.id, listingId)).for("update");
++      if (
++        listing &&
++        listing.stockQuantity !== null &&
++        listing.stockQuantity !== undefined &&
++        listing.stockQuantity < quantity
++      ) {
++        // Leave transaction pending for manual recovery — do not mark paid without stock.
++        throw new Error("INSUFFICIENT_STOCK_AT_SETTLE");
++      }
++    }
++
+     const [paid] = await tx
+       .update(transactionsTable)
+       .set({
+         paymentStatus: "completed",
+         orderStatus: "ready_to_ship",
+         stripePaymentIntentId: paymentIntentId,
+-        paymentRef: sessionId,
++        paymentRef: session.id,
+         stripeVerifiedAmountCents: session.amount_total ?? 0,
+         stripeVerifiedStatus: session.payment_status === "paid" ? "paid" : session.payment_status,
+         stripeVerifiedCurrency: (session.currency ?? "usd").toUpperCase(),
+@@ -40,9 +69,15 @@ export async function settleListingCheckout(orderId: number, listingId: number |
+         eq(transactionsTable.paymentStatus, "pending"),
+       ))
+       .returning();
++
+     if (paid && listingId) {
+       const [listing] = await tx.select().from(listingsTable).where(eq(listingsTable.id, listingId)).for("update");
+-      if (listing) await tx.update(listingsTable).set(decrementStock(listing)).where(eq(listingsTable.id, listingId));
++      if (listing) {
++        await tx
++          .update(listingsTable)
++          .set(decrementStock(listing, quantity))
++          .where(eq(listingsTable.id, listingId));
++      }
+     }
+     return paid;
+   });
+diff --git a/artifacts/api-server/src/lib/stripeCheckoutPaymentState.ts b/artifacts/api-server/src/lib/stripeCheckoutPaymentState.ts
+new file mode 100644
+index 00000000..68efda8b
+--- /dev/null
++++ b/artifacts/api-server/src/lib/stripeCheckoutPaymentState.ts
+@@ -0,0 +1,49 @@
++/**
++ * Normalize Stripe Checkout Session + PaymentIntent + local transaction status
++ * into marketplace payment states for clients (web + native).
++ */
++export type CheckoutPaymentState =
++  | "pending"
++  | "processing"
++  | "paid"
++  | "canceled"
++  | "failed"
++  | "expired";
++
++export function mapStripeCheckoutPaymentState(input: {
++  sessionStatus?: string | null;
++  paymentStatus?: string | null;
++  paymentIntentStatus?: string | null;
++  transactionPaymentStatus?: string | null;
++}): CheckoutPaymentState {
++  const tx = String(input.transactionPaymentStatus || "").toLowerCase();
++  const pay = String(input.paymentStatus || "").toLowerCase();
++  const session = String(input.sessionStatus || "").toLowerCase();
++  const pi = String(input.paymentIntentStatus || "").toLowerCase();
++
++  if (tx === "completed" || pay === "paid" || pay === "no_payment_required") {
++    return "paid";
++  }
++  if (tx === "amount_mismatch" || tx === "failed" || pi === "payment_failed") {
++    return "failed";
++  }
++  if (session === "expired") {
++    return "expired";
++  }
++  if (pi === "canceled" || tx === "canceled" || tx === "cancelled") {
++    return "canceled";
++  }
++  if (
++    pi === "processing" ||
++    pi === "requires_action" ||
++    pi === "requires_confirmation" ||
++    pi === "requires_capture"
++  ) {
++    return "processing";
++  }
++  if (session === "complete" && pay === "unpaid") {
++    // Async methods may complete the session before funds clear.
++    return "processing";
++  }
++  return "pending";
++}
+diff --git a/artifacts/api-server/src/routes/delivery.ts b/artifacts/api-server/src/routes/delivery.ts
+index e0a0e6ef..353e3570 100644
+--- a/artifacts/api-server/src/routes/delivery.ts
++++ b/artifacts/api-server/src/routes/delivery.ts
+@@ -473,7 +473,11 @@ router.get("/delivery/application/document", requireAuth, async (req, res): Prom
+ // PUT /api/delivery/application/draft — save/resume incomplete draft (no doc gate)
+ router.put("/delivery/application/draft", requireAuth, async (req, res): Promise<void> => {
+   const userId = req.userId!;
+-  const country = req.user?.country ?? "Haiti";
++  const country = req.user?.country ?? null;
++  if (!country) {
++    res.status(400).json({ error: "A valid marketplace country is required", code: "INVALID_COUNTRY" });
++    return;
++  }
+ 
+   const apps = await db
+     .select()
+diff --git a/artifacts/api-server/src/routes/stripeCheckout.ts b/artifacts/api-server/src/routes/stripeCheckout.ts
+index 1a8cba6e..59204293 100644
+--- a/artifacts/api-server/src/routes/stripeCheckout.ts
++++ b/artifacts/api-server/src/routes/stripeCheckout.ts
+@@ -1,5 +1,7 @@
+ import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
+-import { recordListingCheckout, settleListingCheckout } from "../lib/listingCheckoutOrder";
++import { parseCheckoutQuantity, recordListingCheckout, settleListingCheckout } from "../lib/listingCheckoutOrder";
++import { mapStripeCheckoutPaymentState } from "../lib/stripeCheckoutPaymentState";
++import { calculateDeliveryPrice } from "../lib/deliveryPricing";
+ import { Router } from "express";
+ import { db, usersTable, transactionsTable, listingsTable, promoWalletTable, walletTransactionsTable, boostsTable, notificationsTable, sellerPayoutAccountsTable, offersTable } from "@workspace/db";
+ import { sendPushToUser } from "../lib/push";
+@@ -32,6 +34,8 @@ import {
+ 
+ import { resolveDominicanCheckout } from "../lib/dominicanFulfillment";
+ 
++const FM_DELIVERY_COUNTRIES = new Set(["Haiti", "Dominican Republic"]);
++
+ const router = Router();
+ 
+ /**
+@@ -167,11 +171,19 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
+   try {
+     const {
+       listingId, shippingName, shippingPhone, shippingEmail, shippingStreet,
+-      shippingCity, shippingRegion, shippingZip, shippingCountry, deliveryFeeUsd, deliveryMethod,
++      shippingCity, shippingRegion, shippingZip, shippingCountry, deliveryMethod,
+       deliveryPickupCity, uiMode, saveCard,
+     } = req.body;
+ 
+     if (!listingId) return res.status(400).json({ error: "listingId is required" });
++    if (!String(shippingName ?? "").trim()
++      || !String(shippingPhone ?? "").trim()
++      || !String(shippingStreet ?? "").trim()
++      || !String(shippingCity ?? "").trim()) {
++      return res.status(400).json({ error: "shippingName, shippingPhone, shippingStreet, and shippingCity are required" });
++    }
++
++    const quantity = parseCheckoutQuantity(req.body.quantity);
+ 
+     const [listing] = await db
+       .select()
+@@ -189,11 +201,27 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
+     }
+     if (listing.sellerId === req.userId) return res.status(400).json({ error: "Cannot buy your own listing" });
+ 
++    const marketplaceCountry = listing.country;
++    if (!marketplaceCountry) {
++      return res.status(400).json({ error: "Listing country is required", code: "INVALID_COUNTRY" });
++    }
++    if (typeof shippingCountry === "string" && shippingCountry.trim() && shippingCountry.trim() !== marketplaceCountry) {
++      return res.status(400).json({ error: "Shipping country must match listing country", code: "INVALID_COUNTRY" });
++    }
++
++    if (listing.stockQuantity === null || listing.stockQuantity === undefined) {
++      if (quantity !== 1) {
++        return res.status(400).json({ error: "This listing only allows quantity 1" });
++      }
++    } else if (listing.stockQuantity < quantity) {
++      return res.status(409).json({ error: "Not enough stock available", code: "OUT_OF_STOCK" });
++    }
++
+     const [buyer] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId));
+     if (!buyer) return res.status(401).json({ error: "Unauthorized" });
+ 
+     const capabilities = resolveWalletCapabilities({
+-      checkoutCountry: listing.country,
++      checkoutCountry: marketplaceCountry,
+       accountCountry: buyer.country,
+     });
+     if (!capabilities.card) {
+@@ -203,9 +231,9 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
+       });
+     }
+ 
+-    // Offer price override — buyer may have negotiated a custom price.
++    // Offer price override — buyer may have negotiated a custom unit price.
+     const offerIdRaw = typeof req.body?.offerId === "number" ? req.body.offerId : null;
+-    let listingPriceUsd = listing.price;
++    let unitPrice = listing.price;
+     if (offerIdRaw !== null) {
+       const [offerRow] = await db.select()
+         .from(offersTable)
+@@ -216,29 +244,58 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
+           eq(offersTable.status, "accepted"),
+         ));
+       if (!offerRow) return res.status(400).json({ error: "Offer not found or not accepted for this listing" });
+-      listingPriceUsd = offerRow.counterAmount ?? offerRow.amount;
++      unitPrice = offerRow.counterAmount ?? offerRow.amount;
+     }
+ 
+     const listingCurrency = listing.currency ?? "USD";
+     const exchangeRates = await getAllRates();
+-    listingPriceUsd = convertToUsd(
+-      listingPriceUsd,
++    const unitPriceUsd = convertToUsd(
++      unitPrice,
+       listingCurrency,
+       exchangeRates.htg.displayRate,
+       exchangeRates.dop.rate,
+     );
++    // Server prices only — never trust client totals.
++    const listingPriceUsd = unitPriceUsd * quantity;
+     const stripe = await getStripeClient();
+ 
+-    // Sanitise the optional delivery fee passed from the frontend
+-    let safeDeliveryFee = typeof deliveryFeeUsd === "number" && deliveryFeeUsd > 0 ? deliveryFeeUsd : 0;
++    // Recalculate delivery fee server-side. Do not trust client deliveryFeeUsd to raise the fee.
++    let safeDeliveryFee = 0;
+     let safeDeliveryMethod = typeof deliveryMethod === "string" ? deliveryMethod : null;
++    const safePickupCity = typeof deliveryPickupCity === "string" && deliveryPickupCity.trim()
++      ? deliveryPickupCity.trim()
++      : (listing.city || listing.location || null);
+     try {
+-      const shipping = resolveDominicanCheckout(listing, safeDeliveryMethod);
+-      if (shipping) { safeDeliveryFee = shipping.fee; safeDeliveryMethod = shipping.method; }
++      if (safeDeliveryMethod === "motorcycle" || safeDeliveryMethod === "car") {
++        if (FM_DELIVERY_COUNTRIES.has(marketplaceCountry)) {
++          const pickupCity = safePickupCity || marketplaceCountry;
++          const destCity = typeof shippingCity === "string" && shippingCity.trim()
++            ? shippingCity.trim()
++            : pickupCity;
++          const priced = calculateDeliveryPrice(
++            pickupCity,
++            destCity,
++            marketplaceCountry,
++            safeDeliveryMethod,
++            exchangeRates.htg.displayRate,
++            undefined,
++            false,
++            listingPriceUsd,
++          );
++          safeDeliveryFee = priced.feeUsd;
++        }
++      } else if (safeDeliveryMethod === "pickup" || safeDeliveryMethod === "self") {
++        safeDeliveryFee = 0;
++      } else {
++        const shipping = resolveDominicanCheckout(listing, safeDeliveryMethod);
++        if (shipping) {
++          safeDeliveryFee = shipping.fee;
++          safeDeliveryMethod = shipping.method;
++        }
++      }
+     } catch (error) {
+       res.status(400).json({ error: (error as Error).message }); return;
+     }
+-    const safePickupCity = typeof deliveryPickupCity === "string" ? deliveryPickupCity : null;
+ 
+     // Commission + buyer fee breakdown (unified system — delivery fee added on top of product price)
+     const quote = await quoteStripeMarketplacePurchase(
+@@ -248,23 +305,24 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
+ 
+     // Buyer pays: listing price + 3% buyer service fee + delivery fee.
+     // All amounts in USD (Stripe always charges in USD for this platform)
+-    // listingPriceUsd is already set above (possibly overridden by accepted offer price)
+     const buyerTotalUsd = quote.buyerTotal;
+     const productCents = Math.round(quote.totalAmount * 100);
+     const buyerFeeCents = Math.round(quote.buyerFeeAmount * 100);
+     const deliveryCents = Math.round(quote.deliveryFeeUsd * 100);
+     const buyerTotalCents = productCents + buyerFeeCents + deliveryCents;
++    const productTitle = quantity > 1 ? `${listing.title} (×${quantity})` : listing.title;
+     const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [{
+       quantity: 1,
+       price_data: {
+         currency: "usd",
+         unit_amount: productCents,
+         product_data: {
+-          name: listing.title,
++          name: productTitle,
+           description: listing.description?.slice(0, 180) || undefined,
+           metadata: {
+             listingId: String(listing.id),
+             sellerId: String(listing.sellerId),
++            quantity: String(quantity),
+           },
+         },
+       },
+@@ -320,6 +378,7 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
+         listingId: String(listing.id),
+         buyerUserId: String(req.userId),
+         sellerUserId: String(listing.sellerId),
++        quantity: String(quantity),
+         commissionRate: String(quote.rate),
+         buyerFeeRate: String(quote.buyerFeeRate),
+         deliveryFeeUsd: String(safeDeliveryFee),
+@@ -333,7 +392,7 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
+         shippingCity: shippingCity ?? "",
+         shippingRegion: shippingRegion ?? "",
+         shippingZip: shippingZip ?? "",
+-        shippingCountry: shippingCountry ?? listing.country ?? "",
++        shippingCountry: marketplaceCountry,
+       },
+     };
+ 
+@@ -345,12 +404,12 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
+       sessionParams.cancel_url = `${BASE_URL}/listings/${listing.id}`;
+     }
+ 
+-    const idempotencyKey = `listing-checkout-${listing.id}-buyer-${req.userId}-${buyerTotalCents}-${embedded ? "emb" : "host"}`;
++    const idempotencyKey = `listing-checkout-${listing.id}-buyer-${req.userId}-q${quantity}-${buyerTotalCents}-${embedded ? "emb" : "host"}`;
+     const session = await stripe.checkout.sessions.create(sessionParams, {
+       idempotencyKey,
+     });
+ 
+-    // Create a pending transaction record — amount = listing price (seller side)
++    // Create a pending transaction record — amount = listing price × quantity (seller side)
+     await recordListingCheckout(session.id, {
+       userId: req.userId,
+       listingId: listing.id,
+@@ -362,6 +421,7 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
+       paymentMethod: "stripe",
+       paymentStatus: "pending",
+       orderStatus: "pending",
++      description: quantity > 1 ? `qty:${quantity}` : null,
+       commissionRate: quote.rate,
+       commissionAmount: quote.commissionAmount,
+       sellerEarnings: quote.sellerEarnings,
+@@ -374,7 +434,7 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
+       buyerTotal: buyerTotalUsd,
+       listingCurrency,
+       listingPriceOriginal: listing.price,
+-      listingCountry: listing.country ?? null,
++      listingCountry: marketplaceCountry,
+       shippingName: shippingName ?? null,
+       shippingPhone: shippingPhone ?? null,
+       shippingEmail: shippingEmail ?? null,
+@@ -382,7 +442,7 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
+       shippingCity: shippingCity ?? null,
+       shippingRegion: shippingRegion ?? null,
+       shippingZip: shippingZip ?? null,
+-      shippingCountry: shippingCountry ?? listing.country ?? null,
++      shippingCountry: marketplaceCountry,
+     });
+ 
+     const publishableKey = await getStripePublishableKey();
+@@ -456,6 +516,19 @@ router.get("/stripe/checkout/session", requireAuth, async (req: any, res) => {
+       return res.status(404).json({ error: "Session not found" });
+     }
+ 
++    const paymentIntent = session.payment_intent;
++    const paymentIntentStatus =
++      typeof paymentIntent === "object" && paymentIntent && "status" in paymentIntent
++        ? paymentIntent.status
++        : null;
++
++    const paymentState = mapStripeCheckoutPaymentState({
++      sessionStatus: session.status,
++      paymentStatus: session.payment_status,
++      paymentIntentStatus,
++      transactionPaymentStatus: tx?.paymentStatus,
++    });
++
+     // Owner-scoped summary only — do not dump full shipping street/phone/email here.
+     const safeTx = tx
+       ? {
+@@ -466,14 +539,24 @@ router.get("/stripe/checkout/session", requireAuth, async (req: any, res) => {
+           currency: tx.currency,
+           listingId: tx.listingId,
+           buyerTotal: tx.buyerTotal,
++          deliveryFeeUsd: tx.deliveryFeeUsd,
+           shippingName: tx.shippingName,
++          sellerUserId: tx.sellerUserId,
+         }
+       : null;
+ 
++    const listingIdFromMeta = session.metadata?.listingId ? Number(session.metadata.listingId) : null;
++
+     return res.json({
+       status: session.payment_status,
++      paymentState,
++      sessionStatus: session.status,
++      paymentIntentStatus,
+       amount: (session.amount_total ?? 0) / 100,
+       currency: session.currency,
++      listingId: tx?.listingId ?? (Number.isFinite(listingIdFromMeta) ? listingIdFromMeta : null),
++      quantity: parseCheckoutQuantity(session.metadata?.quantity),
++      buyerUserId: buyerUserId > 0 ? buyerUserId : null,
+       transaction: safeTx,
+     });
+   } catch (err) {
+diff --git a/artifacts/api-server/src/tests/criticalSecurityHardening.test.ts b/artifacts/api-server/src/tests/criticalSecurityHardening.test.ts
+index 6da31930..6515483e 100644
+--- a/artifacts/api-server/src/tests/criticalSecurityHardening.test.ts
++++ b/artifacts/api-server/src/tests/criticalSecurityHardening.test.ts
+@@ -36,5 +36,8 @@ describe("critical security hardening", () => {
+     expect(src).toContain("Session not found");
+     expect(src).toContain("buyerUserId");
+     expect(src).toContain("LISTING_NOT_APPROVED");
++    expect(src).toContain("paymentState");
++    expect(src).toContain("OUT_OF_STOCK");
++    expect(src).toContain("INVALID_COUNTRY");
+   });
+ });
+diff --git a/artifacts/api-server/src/tests/listingCheckoutOrder.test.ts b/artifacts/api-server/src/tests/listingCheckoutOrder.test.ts
+index f69e4561..860f80cc 100644
+--- a/artifacts/api-server/src/tests/listingCheckoutOrder.test.ts
++++ b/artifacts/api-server/src/tests/listingCheckoutOrder.test.ts
+@@ -1,29 +1,28 @@
+ import { describe, expect, it } from "vitest";
+-
+-/**
+- * Pure stock math mirrored from listingCheckoutOrder.decrementStock.
+- * Keeps the idempotent checkout helper contract covered without a live DB.
+- */
+-function decrementStock(stockQuantity: number | null | undefined): {
+-  stockQuantity?: number;
+-  status?: string;
+-} {
+-  if (stockQuantity === null || stockQuantity === undefined) {
+-    return { status: "sold" };
+-  }
+-  const next = stockQuantity - 1;
+-  return next > 0 ? { stockQuantity: next } : { stockQuantity: 0, status: "sold" };
+-}
++import { decrementStock, parseCheckoutQuantity } from "../lib/listingCheckoutOrder";
+ 
+ describe("listingCheckoutOrder stock settlement", () => {
+   it("marks single-item listings sold", () => {
+-    expect(decrementStock(null)).toEqual({ status: "sold" });
+-    expect(decrementStock(undefined)).toEqual({ status: "sold" });
+-    expect(decrementStock(1)).toEqual({ stockQuantity: 0, status: "sold" });
++    expect(decrementStock({ stockQuantity: null })).toEqual({ status: "sold" });
++    expect(decrementStock({ stockQuantity: undefined })).toEqual({ status: "sold" });
++    expect(decrementStock({ stockQuantity: 1 })).toEqual({ stockQuantity: 0, status: "sold" });
+   });
+ 
+   it("decrements multi-stock without selling early", () => {
+-    expect(decrementStock(3)).toEqual({ stockQuantity: 2 });
+-    expect(decrementStock(2)).toEqual({ stockQuantity: 1 });
++    expect(decrementStock({ stockQuantity: 3 })).toEqual({ stockQuantity: 2 });
++    expect(decrementStock({ stockQuantity: 2 })).toEqual({ stockQuantity: 1 });
++  });
++
++  it("supports multi-quantity purchases", () => {
++    expect(decrementStock({ stockQuantity: 10 }, 3)).toEqual({ stockQuantity: 7 });
++    expect(decrementStock({ stockQuantity: 3 }, 3)).toEqual({
++      stockQuantity: 0,
++      status: "sold",
++    });
++  });
++
++  it("parses checkout quantity safely", () => {
++    expect(parseCheckoutQuantity("2")).toBe(2);
++    expect(parseCheckoutQuantity(-1)).toBe(1);
+   });
+ });
+diff --git a/artifacts/api-server/src/tests/stripeCheckoutPaymentState.test.ts b/artifacts/api-server/src/tests/stripeCheckoutPaymentState.test.ts
+new file mode 100644
+index 00000000..9bb13fe1
+--- /dev/null
++++ b/artifacts/api-server/src/tests/stripeCheckoutPaymentState.test.ts
+@@ -0,0 +1,101 @@
++import { describe, expect, it } from "vitest";
++import { mapStripeCheckoutPaymentState } from "../lib/stripeCheckoutPaymentState";
++import { decrementStock, parseCheckoutQuantity } from "../lib/listingCheckoutOrder";
++import { readFileSync } from "node:fs";
++import { join } from "node:path";
++
++describe("mapStripeCheckoutPaymentState", () => {
++  it("maps paid from Stripe or settled transaction", () => {
++    expect(
++      mapStripeCheckoutPaymentState({
++        sessionStatus: "complete",
++        paymentStatus: "paid",
++      }),
++    ).toBe("paid");
++    expect(
++      mapStripeCheckoutPaymentState({
++        sessionStatus: "complete",
++        paymentStatus: "unpaid",
++        transactionPaymentStatus: "completed",
++      }),
++    ).toBe("paid");
++  });
++
++  it("maps processing / pending / expired / failed / canceled", () => {
++    expect(
++      mapStripeCheckoutPaymentState({
++        sessionStatus: "complete",
++        paymentStatus: "unpaid",
++        paymentIntentStatus: "processing",
++      }),
++    ).toBe("processing");
++    expect(
++      mapStripeCheckoutPaymentState({
++        sessionStatus: "open",
++        paymentStatus: "unpaid",
++      }),
++    ).toBe("pending");
++    expect(
++      mapStripeCheckoutPaymentState({
++        sessionStatus: "expired",
++        paymentStatus: "unpaid",
++      }),
++    ).toBe("expired");
++    expect(
++      mapStripeCheckoutPaymentState({
++        sessionStatus: "complete",
++        paymentStatus: "unpaid",
++        paymentIntentStatus: "payment_failed",
++      }),
++    ).toBe("failed");
++    expect(
++      mapStripeCheckoutPaymentState({
++        sessionStatus: "open",
++        paymentStatus: "unpaid",
++        paymentIntentStatus: "canceled",
++      }),
++    ).toBe("canceled");
++  });
++});
++
++describe("checkout quantity + stock helpers", () => {
++  it("parses and clamps quantity", () => {
++    expect(parseCheckoutQuantity(undefined)).toBe(1);
++    expect(parseCheckoutQuantity(3)).toBe(3);
++    expect(parseCheckoutQuantity(0)).toBe(1);
++    expect(parseCheckoutQuantity(500)).toBe(99);
++  });
++
++  it("decrements multi-quantity stock", () => {
++    expect(decrementStock({ stockQuantity: 5 }, 2)).toEqual({ stockQuantity: 3 });
++    expect(decrementStock({ stockQuantity: 2 }, 2)).toEqual({
++      stockQuantity: 0,
++      status: "sold",
++    });
++    expect(decrementStock({ stockQuantity: null }, 1)).toEqual({ status: "sold" });
++  });
++});
++
++describe("stripe checkout route integrity contracts", () => {
++  const src = readFileSync(join(process.cwd(), "src/routes/stripeCheckout.ts"), "utf8");
++
++  it("returns normalized paymentState on session status", () => {
++    expect(src).toContain("paymentState");
++    expect(src).toContain("mapStripeCheckoutPaymentState");
++    expect(src).toContain("OUT_OF_STOCK");
++    expect(src).toContain("INVALID_COUNTRY");
++    expect(src).toContain("parseCheckoutQuantity");
++  });
++
++  it("recalculates delivery server-side and does not invent Haiti", () => {
++    expect(src).toContain("calculateDeliveryPrice");
++    expect(src).not.toMatch(/shippingCountry\s*\|\|\s*["']Haiti["']/);
++    expect(src).not.toMatch(/\|\|\s*["']Haiti["']/);
++  });
++
++  it("keeps webhook idempotency and amount mismatch gates", () => {
++    expect(src).toContain("stripe_webhook_events");
++    expect(src).toContain("amount_mismatch");
++    expect(src).toContain("settleListingCheckout");
++  });
++});
+diff --git a/artifacts/docs-screenshots/checkout-payment-fix/api-vitest.log b/artifacts/docs-screenshots/checkout-payment-fix/api-vitest.log
+new file mode 100644
+index 00000000..a02848c5
+--- /dev/null
++++ b/artifacts/docs-screenshots/checkout-payment-fix/api-vitest.log
+@@ -0,0 +1,9 @@
++
++ RUN  v4.1.10 /agent/repos/Flexa-market/artifacts/api-server
++
++
++ Test Files  3 passed (3)
++      Tests  15 passed (15)
++   Start at  14:39:32
++   Duration  904ms (transform 672ms, setup 88ms, import 1.55s, tests 15ms, environment 0ms)
++
+diff --git a/artifacts/docs-screenshots/checkout-payment-fix/mobile-node-test.log b/artifacts/docs-screenshots/checkout-payment-fix/mobile-node-test.log
+new file mode 100644
+index 00000000..a6fefe30
+--- /dev/null
++++ b/artifacts/docs-screenshots/checkout-payment-fix/mobile-node-test.log
+@@ -0,0 +1,106 @@
++TAP version 13
++# Subtest: cart and checkout screens are native (no WebView)
++ok 1 - cart and checkout screens are native (no WebView)
++  ---
++  duration_ms: 1.198282
++  type: 'test'
++  ...
++# Subtest: cart context persists with website storage key
++ok 2 - cart context persists with website storage key
++  ---
++  duration_ms: 1.227731
++  type: 'test'
++  ...
++# Subtest: checkout API and screens are Stripe-only (no wallet payment)
++ok 3 - checkout API and screens are Stripe-only (no wallet payment)
++  ---
++  duration_ms: 0.489375
++  type: 'test'
++  ...
++# Subtest: native checkout never removes cart or invents paid state before server confirmation
++ok 4 - native checkout never removes cart or invents paid state before server confirmation
++  ---
++  duration_ms: 0.603013
++  type: 'test'
++  ...
++# Subtest: checkout screens ship en/ht/fr/es copy keys
++ok 5 - checkout screens ship en/ht/fr/es copy keys
++  ---
++  duration_ms: 1.05251
++  type: 'test'
++  ...
++# Subtest: root layout wires CartProvider and checkout routes
++ok 6 - root layout wires CartProvider and checkout routes
++  ---
++  duration_ms: 0.293614
++  type: 'test'
++  ...
++# Subtest: listing detail supports Add to Cart
++ok 7 - listing detail supports Add to Cart
++  ---
++  duration_ms: 0.277118
++  type: 'test'
++  ...
++# Subtest: cart screen is no longer a placeholder
++ok 8 - cart screen is no longer a placeholder
++  ---
++  duration_ms: 0.207116
++  type: 'test'
++  ...
++# Subtest: drawer and wallet do not reintroduce native wallet checkout
++ok 9 - drawer and wallet do not reintroduce native wallet checkout
++  ---
++  duration_ms: 1.703406
++  type: 'test'
++  ...
++# Subtest: Phase 3A screens are native (no WebView / no NativePlaceholder)
++ok 10 - Phase 3A screens are native (no WebView / no NativePlaceholder)
++  ---
++  duration_ms: 1.045526
++  type: 'test'
++  ...
++# Subtest: Orders integrate purchase list API and filters
++ok 11 - Orders integrate purchase list API and filters
++  ---
++  duration_ms: 0.323721
++  type: 'test'
++  ...
++# Subtest: Order details preserve buyer-only PIN and tracking
++ok 12 - Order details preserve buyer-only PIN and tracking
++  ---
++  duration_ms: 1.010457
++  type: 'test'
++  ...
++# Subtest: Favorites sync via backend APIs
++ok 13 - Favorites sync via backend APIs
++  ---
++  duration_ms: 0.388259
++  type: 'test'
++  ...
++# Subtest: Notifications use real API and route order/Kominike destinations
++ok 14 - Notifications use real API and route order/Kominike destinations
++  ---
++  duration_ms: 0.329718
++  type: 'test'
++  ...
++# Subtest: Firebase push prep does not invent credentials
++ok 15 - Firebase push prep does not invent credentials
++  ---
++  duration_ms: 0.19451
++  type: 'test'
++  ...
++# Subtest: checkout success links into order details only after verified order id
++ok 16 - checkout success links into order details only after verified order id
++  ---
++  duration_ms: 0.217881
++  type: 'test'
++  ...
++1..16
++# tests 16
++# suites 0
++# pass 16
++# fail 0
++# cancelled 0
++# skipped 0
++# todo 0
++# duration_ms 56.583733
+diff --git a/artifacts/docs-screenshots/checkout-payment-fix/payment-states.html b/artifacts/docs-screenshots/checkout-payment-fix/payment-states.html
+new file mode 100644
+index 00000000..e475bfa0
+--- /dev/null
++++ b/artifacts/docs-screenshots/checkout-payment-fix/payment-states.html
+@@ -0,0 +1,41 @@
++<!DOCTYPE html>
++<html lang="en">
++<head>
++  <meta charset="UTF-8" />
++  <meta name="viewport" content="width=device-width, initial-scale=1" />
++  <title>Flexa Checkout Payment States — Native Parity</title>
++  <style>
++    body { margin: 0; background: #0f172a; color: #e2e8f0; font-family: ui-sans-serif, system-ui, sans-serif; }
++    header { padding: 24px 28px; border-bottom: 1px solid #1e293b; }
++    h1 { margin: 0 0 6px; font-size: 22px; }
++    p { margin: 0; color: #94a3b8; font-size: 13px; line-height: 1.5; }
++    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 20px; }
++    .phone { background: #F8FAFC; color: #0F172A; border-radius: 18px; min-height: 380px; display: flex; flex-direction: column; align-items: center; padding: 24px 16px; text-align: center; }
++    .icon { width: 72px; height: 72px; border-radius: 36px; display: grid; place-items: center; font-size: 34px; margin-bottom: 12px; }
++    .ok { background: #D1FAE5; } .wait { background: #FEF3C7; } .bad { background: #FEE2E2; } .spin { background: #E2E8F0; }
++    .title { font-size: 18px; font-weight: 900; margin: 0 0 6px; }
++    .sub { font-size: 12px; color: #64748B; line-height: 1.45; margin: 0 0 12px; }
++    .card { width: 100%; background: #fff; border: 1px solid #E2E8F0; border-radius: 14px; padding: 12px; text-align: left; }
++    .row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; margin: 6px 0; }
++    .badge { display: inline-block; margin-top: 8px; font-size: 11px; font-weight: 800; color: #047857; background: #ECFDF5; padding: 4px 8px; border-radius: 8px; }
++    .btn { width: 100%; height: 42px; border-radius: 14px; border: 0; margin-top: 8px; font-weight: 800; }
++    .primary { background: #F97316; color: #fff; }
++    .secondary { background: #F1F5F9; color: #0F172A; border: 1px solid #E2E8F0; }
++    .label { align-self: flex-start; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #94a3b8; margin-bottom: 10px; }
++  </style>
++</head>
++<body>
++  <header>
++    <h1>Native checkout confirmation states</h1>
++    <p>Mirrors checkout-success.tsx after authenticated GET /api/stripe/checkout/session. Paid only when paymentState === paid and a real transaction.id exists.</p>
++  </header>
++  <div class="grid">
++    <section class="phone"><div class="label">Verifying</div><div class="icon spin">⏳</div><h2 class="title">Verifying payment</h2><p class="sub">Confirming with Stripe. Do not close this screen.</p><button class="btn primary">Try again</button></section>
++    <section class="phone"><div class="label">Processing</div><div class="icon wait">🕒</div><h2 class="title">Payment processing</h2><p class="sub">Your payment is not confirmed yet. Cart items are kept until the server verifies payment.</p><button class="btn primary">Try again</button><button class="btn secondary">Return to checkout</button></section>
++    <section class="phone"><div class="label">Paid</div><div class="icon ok">✓</div><h2 class="title">Payment successful</h2><p class="sub">Payment verified with Stripe</p><div class="card"><div class="row"><span>Amount paid</span><span>$42.50</span></div><div class="row"><span>Order</span><span>#18402</span></div><span class="badge">Paid</span></div><button class="btn primary">View order details</button></section>
++    <section class="phone"><div class="label">Canceled / dismiss</div><div class="icon bad">✕</div><h2 class="title">Payment canceled</h2><p class="sub">No charge was confirmed. Your cart was preserved.</p><button class="btn primary">Try again</button></section>
++    <section class="phone"><div class="label">Failed</div><div class="icon bad">!</div><h2 class="title">Payment not confirmed</h2><p class="sub">No charge was confirmed. Your cart was preserved.</p><button class="btn primary">Try again</button></section>
++    <section class="phone"><div class="label">Expired</div><div class="icon bad">⌛</div><h2 class="title">Payment session expired</h2><p class="sub">No charge was confirmed. Your cart was preserved.</p><button class="btn primary">Try again</button></section>
++  </div>
++</body>
++</html>
+diff --git a/artifacts/marketplace/src/pages/CheckoutSuccess.tsx b/artifacts/marketplace/src/pages/CheckoutSuccess.tsx
+index 61251168..3e9f6f2d 100644
+--- a/artifacts/marketplace/src/pages/CheckoutSuccess.tsx
++++ b/artifacts/marketplace/src/pages/CheckoutSuccess.tsx
+@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
+ 
+ interface SessionResult {
+   status: string;
++  paymentState?: string;
+   amount: number;
+   currency: string;
+   transaction: {
+@@ -14,6 +15,7 @@ interface SessionResult {
+     listingId: number | null;
+     orderStatus: string;
+     shippingName: string | null;
++    buyerTotal?: number | null;
+   } | null;
+ }
+ 
+@@ -92,11 +94,20 @@ export default function CheckoutSuccess() {
+     );
+   }
+ 
++  const paymentState = result?.paymentState || (result?.status === "paid" ? "paid" : result?.status);
++  const isPaid = paymentState === "paid" && !!result?.transaction?.id;
++  const isProcessing =
++    paymentState === "processing" ||
++    paymentState === "pending" ||
++    (result != null && result.status !== "paid" && !error && (paymentState === "unpaid" || !result.transaction?.id));
++
+   // Only show failure when we have a definitive non-paid status or a real error —
+   // not when verification is still pending after a soft timeout.
+-  const unpaid = !!error || (result != null && result.status !== "paid");
+-  if (unpaid) {
+-    const isCancelled = result?.status === "canceled" || result?.status === "cancelled";
++  if (!!error || (result != null && !isPaid && !isProcessing)) {
++    const isCancelled =
++      paymentState === "canceled" ||
++      paymentState === "cancelled" ||
++      paymentState === "expired";
+     return (
+       <div className="max-w-lg mx-auto px-4 py-12 text-center space-y-5">
+         <XCircle className="h-14 w-14 text-destructive mx-auto" />
+@@ -118,7 +129,27 @@ export default function CheckoutSuccess() {
+     );
+   }
+ 
+-  if (!result) {
++  if (result && isProcessing) {
++    return (
++      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-5 px-4 text-center">
++        <Loader2 className="h-9 w-9 animate-spin text-primary" />
++        <p className="text-sm font-medium">{t("payment.verifyingPayment")}</p>
++        <p className="text-[11px] text-muted-foreground max-w-xs">
++          Payment is still processing. Your cart is preserved until the server confirms payment.
++        </p>
++        <div className="flex gap-2 justify-center flex-wrap">
++          <Button size="sm" variant="outline" onClick={() => window.location.reload()} className="h-9">
++            {t("subscription.retry")}
++          </Button>
++          <Button size="sm" variant="ghost" onClick={() => setLocation("/orders")} className="h-9">
++            {t("payment.myOrders")}
++          </Button>
++        </div>
++      </div>
++    );
++  }
++
++  if (!result || !isPaid) {
+     return (
+       <div className="min-h-[50vh] flex flex-col items-center justify-center gap-4 px-4 text-center">
+         <AlertCircle className="h-10 w-10 text-amber-500" />
+@@ -128,10 +159,12 @@ export default function CheckoutSuccess() {
+     );
+   }
+ 
++  const verifiedAmount =
++    result.transaction?.buyerTotal != null ? Number(result.transaction.buyerTotal) : result.amount;
+   const amountStr = new Intl.NumberFormat("en-US", {
+     style: "currency",
+     currency: result.currency?.toUpperCase() ?? "USD",
+-  }).format(result.amount);
++  }).format(verifiedAmount);
+ 
+   return (
+     <div className="max-w-lg mx-auto px-4 py-10 space-y-5">
+diff --git a/artifacts/mobile/app/checkout-success.tsx b/artifacts/mobile/app/checkout-success.tsx
+index 7ebc5fa9..7eabcb60 100644
+--- a/artifacts/mobile/app/checkout-success.tsx
++++ b/artifacts/mobile/app/checkout-success.tsx
+@@ -1,42 +1,142 @@
+ /**
+  * Order confirmation after Stripe hosted checkout (native physical goods).
++ * Trusts ONLY authenticated GET /api/stripe/checkout/session — never client totals,
++ * browser dismiss, or synthetic txId values.
+  */
+ import { Feather } from "@expo/vector-icons";
+ import { useLocalSearchParams, useRouter } from "expo-router";
+-import React, { useMemo } from "react";
+-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
++import React, { useCallback, useEffect, useRef, useState } from "react";
++import {
++  ActivityIndicator,
++  Pressable,
++  ScrollView,
++  StyleSheet,
++  Text,
++  View,
++} from "react-native";
+ import { useSafeAreaInsets } from "react-native-safe-area-context";
+-import type { CheckoutOrder } from "@/lib/checkoutApi";
++import { useAuth } from "@/context/AuthContext";
++import { useCart } from "@/context/CartContext";
++import { useLanguage } from "@/context/LanguageContext";
++import {
++  getStripeCheckoutSession,
++  type CheckoutPaymentState,
++  type StripeCheckoutSessionStatus,
++} from "@/lib/stripeCheckoutApi";
++
++const CHECKOUT_DRAFT_KEY = "flexa_native_checkout_draft_v1";
+ 
+ export default function CheckoutSuccessScreen() {
+   const insets = useSafeAreaInsets();
+   const router = useRouter();
++  const { t } = useLanguage();
++  const { token } = useAuth();
++  const { removeItem } = useCart();
+   const {
+-    orders: ordersRaw,
+-    deliveryTotal: deliveryRaw,
+-    paymentMethod: paymentMethodRaw,
+-    sessionId,
++    sessionId: sessionIdRaw,
++    remainingIds: remainingIdsRaw,
+   } = useLocalSearchParams<{
++    sessionId?: string;
++    remainingIds?: string;
+     orders?: string;
+     deliveryTotal?: string;
+     paymentMethod?: string;
+-    sessionId?: string;
+   }>();
+-  const paymentMethod = String(paymentMethodRaw || "stripe").toLowerCase();
+ 
+-  const orders: CheckoutOrder[] = useMemo(() => {
++  const sessionId = String(sessionIdRaw || "").trim();
++  const [loading, setLoading] = useState(true);
++  const [timedOut, setTimedOut] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++  const [result, setResult] = useState<StripeCheckoutSessionStatus | null>(null);
++  const cartClearedRef = useRef(false);
++  const pollGen = useRef(0);
++
++  const remainingIds = String(remainingIdsRaw || "")
++    .split(",")
++    .map((s) => Number(s.trim()))
++    .filter((n) => n > 0);
++
++  const verify = useCallback(async () => {
++    if (!sessionId || !token) {
++      setError(t("checkout_invalidSession") || "Invalid payment session");
++      setLoading(false);
++      return;
++    }
++    const gen = ++pollGen.current;
++    setLoading(true);
++    setError(null);
++    setTimedOut(false);
++
++    const softTimer = setTimeout(() => {
++      if (pollGen.current === gen) setTimedOut(true);
++    }, 8000);
++
+     try {
+-      const parsed = JSON.parse(String(ordersRaw || "[]"));
+-      return Array.isArray(parsed) ? parsed : [];
+-    } catch {
+-      return [];
++      let last: StripeCheckoutSessionStatus | null = null;
++      for (let i = 0; i < 10; i++) {
++        if (pollGen.current !== gen) return;
++        last = await getStripeCheckoutSession(sessionId, { token });
++        setResult(last);
++        if (
++          last.paymentState === "paid" ||
++          last.paymentState === "failed" ||
++          last.paymentState === "canceled" ||
++          last.paymentState === "expired"
++        ) {
++          break;
++        }
++        await new Promise((r) => setTimeout(r, 1200));
++      }
++      if (pollGen.current !== gen) return;
++      if (last?.paymentState === "paid" && last.transaction?.listingId && !cartClearedRef.current) {
++        cartClearedRef.current = true;
++        removeItem(last.transaction.listingId);
++        try {
++          const AsyncStorage = (
++            await import("@react-native-async-storage/async-storage")
++          ).default;
++          await AsyncStorage.removeItem(CHECKOUT_DRAFT_KEY);
++        } catch {
++          /* ignore */
++        }
++      }
++    } catch (e) {
++      if (pollGen.current !== gen) return;
++      setError(e instanceof Error ? e.message : t("checkout_verifyFailed") || "Verification failed");
++    } finally {
++      clearTimeout(softTimer);
++      if (pollGen.current === gen) setLoading(false);
+     }
+-  }, [ordersRaw]);
++  }, [sessionId, token, removeItem, t]);
++
++  useEffect(() => {
++    void verify();
++    return () => {
++      pollGen.current += 1;
++    };
++  }, [verify]);
+ 
+-  const deliveryTotal = Number(deliveryRaw || 0) || 0;
+-  const productTotal = orders.reduce((s, o) => s + Number(o.amount || 0), 0);
+-  const grandTotal = Math.round((productTotal + deliveryTotal) * 100) / 100;
+-  const firstOrderId = orders[0]?.txId;
++  const state: CheckoutPaymentState | "unknown" = result?.paymentState ?? "unknown";
++  const orderId =
++    result?.transaction?.id && result.transaction.id > 0
++      ? result.transaction.id
++      : null;
++  const verifiedAmount =
++    result?.transaction?.buyerTotal != null
++      ? Number(result.transaction.buyerTotal)
++      : result?.amount ?? null;
++  const currency = (result?.currency || "usd").toUpperCase();
++  const amountStr =
++    verifiedAmount != null
++      ? new Intl.NumberFormat("en-US", {
++          style: "currency",
++          currency: currency.length === 3 ? currency : "USD",
++        }).format(verifiedAmount)
++      : null;
++
++  const isPaid = state === "paid" && !!orderId;
++  const isProcessing =
++    state === "processing" || state === "pending" || (loading && !error);
+ 
+   return (
+     <View style={[styles.root, { paddingTop: insets.top + 12 }]}>
+@@ -47,93 +147,161 @@ export default function CheckoutSuccessScreen() {
+           alignItems: "center",
+         }}
+       >
+-        <View style={styles.iconWrap}>
+-          <Feather name="check-circle" size={40} color="#059669" />
+-        </View>
+-        <Text style={styles.title}>
+-          {paymentMethod === "stripe" ? "Payment submitted" : "Order confirmed"}
+-        </Text>
+-        <Text style={styles.sub}>
+-          {paymentMethod === "stripe"
+-            ? `${orders.length || 1} item(s) checked out with Stripe. Final confirmation arrives after payment is verified by the server.`
+-            : `${orders.length || 0} item(s) confirmed`}
+-        </Text>
+-        {sessionId ? (
+-          <Text style={styles.shipBadge}>Session {String(sessionId).slice(0, 18)}…</Text>
+-        ) : null}
+-        {deliveryTotal > 0 ? (
+-          <Text style={styles.shipBadge}>
+-            Shipping ${deliveryTotal.toFixed(2)}
+-          </Text>
+-        ) : null}
+-
+-        <View style={styles.list}>
+-          {orders.map((o) => (
+-            <Pressable
+-              key={o.txId}
+-              style={styles.row}
+-              onPress={() => router.push(`/orders/${o.txId}`)}
+-            >
+-              <View style={styles.pkg}>
+-                <Feather name="package" size={18} color="#F97316" />
+-              </View>
+-              <View style={{ flex: 1 }}>
+-                <Text style={styles.rowTitle} numberOfLines={1}>
+-                  {o.title}
++        {loading && !result ? (
++          <>
++            <ActivityIndicator color="#F97316" size="large" />
++            <Text style={styles.title}>
++              {t("checkout_verifying") || "Verifying payment"}
++            </Text>
++            <Text style={styles.sub}>
++              {t("checkout_verifyingHint") ||
++                "Confirming with Stripe. Do not close this screen."}
++            </Text>
++            {timedOut ? (
++              <Text style={styles.warn}>
++                {t("checkout_verifyingSlow") ||
++                  "Still confirming. Check Orders before paying again."}
++              </Text>
++            ) : null}
++          </>
++        ) : isPaid ? (
++          <>
++            <View style={styles.iconWrapOk}>
++              <Feather name="check-circle" size={40} color="#059669" />
++            </View>
++            <Text style={styles.title}>
++              {t("checkout_paymentSuccessful") || "Payment successful"}
++            </Text>
++            <Text style={styles.sub}>
++              {t("checkout_paymentVerified") || "Payment verified with Stripe"}
++            </Text>
++            <View style={styles.card}>
++              <View style={styles.feeRow}>
++                <Text style={styles.feeLabel}>
++                  {t("checkout_amountPaid") || "Amount paid"}
+                 </Text>
+-                <Text style={styles.rowMeta}>
+-                  #{o.txId} · ${Number(o.amount).toFixed(2)}
+-                  {(o.deliveryFee ?? 0) > 0
+-                    ? ` · ship $${Number(o.deliveryFee).toFixed(2)}`
+-                    : ""}
++                <Text style={styles.feeValue}>{amountStr ?? "—"}</Text>
++              </View>
++              <View style={styles.feeRow}>
++                <Text style={styles.feeLabel}>
++                  {t("checkout_orderNumber") || "Order"}
+                 </Text>
++                <Text style={styles.feeValue}>#{orderId}</Text>
+               </View>
+-              <Text style={styles.paid}>Paid</Text>
++              {result?.transaction?.shippingName ? (
++                <View style={styles.feeRow}>
++                  <Text style={styles.feeLabel}>
++                    {t("checkout_shipTo") || "Ship to"}
++                  </Text>
++                  <Text style={styles.feeValue} numberOfLines={1}>
++                    {result.transaction.shippingName}
++                  </Text>
++                </View>
++              ) : null}
++              <Text style={styles.paidBadge}>
++                {t("checkout_paid") || "Paid"}
++              </Text>
++            </View>
++          </>
++        ) : isProcessing ? (
++          <>
++            <View style={styles.iconWrapWait}>
++              <Feather name="clock" size={36} color="#D97706" />
++            </View>
++            <Text style={styles.title}>
++              {t("checkout_paymentProcessing") || "Payment processing"}
++            </Text>
++            <Text style={styles.sub}>
++              {t("checkout_paymentProcessingHint") ||
++                "Your payment is not confirmed yet. Cart items are kept until the server verifies payment."}
++            </Text>
++            {amountStr ? (
++              <Text style={styles.meta}>
++                {t("checkout_sessionAmount") || "Session amount"}: {amountStr}
++              </Text>
++            ) : null}
++          </>
++        ) : (
++          <>
++            <View style={styles.iconWrapBad}>
++              <Feather name="x-circle" size={40} color="#DC2626" />
++            </View>
++            <Text style={styles.title}>
++              {state === "canceled"
++                ? t("checkout_paymentCanceled") || "Payment canceled"
++                : state === "expired"
++                  ? t("checkout_paymentExpired") || "Payment session expired"
++                  : t("checkout_paymentNotConfirmed") || "Payment not confirmed"}
++            </Text>
++            <Text style={styles.sub}>
++              {error ||
++                t("checkout_paymentNotVerified") ||
++                "No charge was confirmed. Your cart was preserved."}
++            </Text>
++          </>
++        )}
++
++        <View style={styles.actions}>
++          {isPaid && orderId ? (
++            <Pressable
++              style={styles.primaryBtn}
++              onPress={() => router.replace(`/orders/${orderId}`)}
++            >
++              <Text style={styles.primaryBtnText}>
++                {t("checkout_viewOrder") || "View order details"}
++              </Text>
+             </Pressable>
+-          ))}
+-        </View>
++          ) : null}
+ 
+-        <View style={styles.totals}>
+-          <View style={styles.feeRow}>
+-            <Text style={styles.feeLabel}>Products</Text>
+-            <Text style={styles.feeValue}>${productTotal.toFixed(2)}</Text>
+-          </View>
+-          {deliveryTotal > 0 ? (
+-            <View style={styles.feeRow}>
+-              <Text style={styles.feeLabel}>Shipping</Text>
+-              <Text style={styles.feeValue}>${deliveryTotal.toFixed(2)}</Text>
+-            </View>
++          {isPaid && remainingIds.length > 0 ? (
++            <Pressable
++              style={styles.primaryBtn}
++              onPress={() =>
++                router.replace({
++                  pathname: "/checkout",
++                  params: { ids: remainingIds.join(",") },
++                })
++              }
++            >
++              <Text style={styles.primaryBtnText}>
++                {t("checkout_continueRemaining") ||
++                  `Continue checkout (${remainingIds.length})`}
++              </Text>
++            </Pressable>
++          ) : null}
++
++          {!isPaid ? (
++            <Pressable style={styles.primaryBtn} onPress={() => void verify()}>
++              <Text style={styles.primaryBtnText}>
++                {t("common_retry") || "Try again"}
++              </Text>
++            </Pressable>
++          ) : null}
++
++          {!isPaid ? (
++            <Pressable
++              style={styles.secondaryBtn}
++              onPress={() => router.replace("/checkout")}
++            >
++              <Text style={styles.secondaryBtnText}>
++                {t("checkout_returnCheckout") || "Return to checkout"}
++              </Text>
++            </Pressable>
+           ) : null}
+-          <View style={styles.feeRow}>
+-            <Text style={styles.totalLabel}>Total paid</Text>
+-            <Text style={styles.totalValue}>${grandTotal.toFixed(2)}</Text>
+-          </View>
+-        </View>
+ 
+-        <View style={styles.actions}>
+-          <Pressable
+-            style={styles.primaryBtn}
+-            onPress={() =>
+-              router.replace(
+-                firstOrderId ? `/orders/${firstOrderId}` : "/orders",
+-              )
+-            }
+-          >
+-            <Text style={styles.primaryBtnText}>
+-              {firstOrderId ? "View order details" : "View orders"}
+-            </Text>
+-          </Pressable>
+           <Pressable
+             style={styles.secondaryBtn}
+             onPress={() => router.replace("/orders")}
+           >
+-            <Text style={styles.secondaryBtnText}>All orders</Text>
++            <Text style={styles.secondaryBtnText}>
++              {t("checkout_allOrders") || "All orders"}
++            </Text>
+           </Pressable>
+-          <Pressable
+-            style={styles.linkBtn}
+-            onPress={() => router.replace("/")}
+-          >
+-            <Text style={styles.linkBtnText}>Continue shopping</Text>
++
++          <Pressable style={styles.linkBtn} onPress={() => router.replace("/")}>
++            <Text style={styles.linkBtnText}>
++              {t("checkout_continueShopping") || "Continue shopping"}
++            </Text>
+           </Pressable>
+         </View>
+       </ScrollView>
+@@ -143,7 +311,7 @@ export default function CheckoutSuccessScreen() {
+ 
+ const styles = StyleSheet.create({
+   root: { flex: 1, backgroundColor: "#F8FAFC" },
+-  iconWrap: {
++  iconWrapOk: {
+     width: 72,
+     height: 72,
+     borderRadius: 36,
+@@ -152,53 +320,53 @@ const styles = StyleSheet.create({
+     justifyContent: "center",
+     marginBottom: 12,
+   },
+-  title: { fontSize: 22, fontWeight: "900", color: "#0F172A" },
+-  sub: { fontSize: 14, color: "#64748B", marginTop: 4, marginBottom: 8 },
+-  shipBadge: {
+-    backgroundColor: "#EFF6FF",
+-    color: "#1D4ED8",
+-    overflow: "hidden",
+-    paddingHorizontal: 12,
+-    paddingVertical: 6,
+-    borderRadius: 999,
+-    fontSize: 12,
+-    fontWeight: "700",
+-    marginBottom: 16,
+-  },
+-  list: { width: "100%", gap: 8, marginTop: 8 },
+-  row: {
+-    flexDirection: "row",
++  iconWrapWait: {
++    width: 72,
++    height: 72,
++    borderRadius: 36,
++    backgroundColor: "#FEF3C7",
+     alignItems: "center",
+-    gap: 10,
+-    backgroundColor: "#FFFFFF",
+-    borderRadius: 14,
+-    padding: 12,
+-    borderWidth: 1,
+-    borderColor: "#E2E8F0",
++    justifyContent: "center",
++    marginBottom: 12,
+   },
+-  pkg: {
+-    width: 36,
+-    height: 36,
+-    borderRadius: 10,
+-    backgroundColor: "#FFF7ED",
++  iconWrapBad: {
++    width: 72,
++    height: 72,
++    borderRadius: 36,
++    backgroundColor: "#FEE2E2",
+     alignItems: "center",
+     justifyContent: "center",
++    marginBottom: 12,
+   },
+-  rowTitle: { fontSize: 14, fontWeight: "800", color: "#0F172A" },
+-  rowMeta: { fontSize: 12, color: "#64748B", marginTop: 2 },
+-  paid: {
+-    fontSize: 11,
+-    fontWeight: "800",
+-    color: "#047857",
+-    backgroundColor: "#ECFDF5",
+-    paddingHorizontal: 8,
+-    paddingVertical: 4,
+-    borderRadius: 8,
++  title: {
++    fontSize: 22,
++    fontWeight: "900",
++    color: "#0F172A",
++    textAlign: "center",
++  },
++  sub: {
++    fontSize: 14,
++    color: "#64748B",
++    marginTop: 4,
++    marginBottom: 8,
++    textAlign: "center",
++    lineHeight: 20,
++  },
++  warn: {
++    marginTop: 8,
++    color: "#92400E",
++    backgroundColor: "#FFFBEB",
++    padding: 10,
++    borderRadius: 12,
++    fontSize: 12,
++    fontWeight: "600",
++    textAlign: "center",
+     overflow: "hidden",
+   },
+-  totals: {
++  meta: { fontSize: 12, color: "#64748B", marginTop: 4 },
++  card: {
+     width: "100%",
+-    marginTop: 16,
++    marginTop: 12,
+     backgroundColor: "#FFFFFF",
+     borderRadius: 14,
+     padding: 14,
+@@ -210,11 +378,22 @@ const styles = StyleSheet.create({
+     flexDirection: "row",
+     justifyContent: "space-between",
+     alignItems: "center",
++    gap: 12,
+   },
+   feeLabel: { color: "#64748B", fontSize: 13, fontWeight: "600" },
+-  feeValue: { color: "#0F172A", fontSize: 14, fontWeight: "800" },
+-  totalLabel: { color: "#0F172A", fontSize: 15, fontWeight: "900" },
+-  totalValue: { color: "#F97316", fontSize: 18, fontWeight: "900" },
++  feeValue: { color: "#0F172A", fontSize: 14, fontWeight: "800", flexShrink: 1 },
++  paidBadge: {
++    alignSelf: "flex-start",
++    marginTop: 4,
++    fontSize: 11,
++    fontWeight: "800",
++    color: "#047857",
++    backgroundColor: "#ECFDF5",
++    paddingHorizontal: 8,
++    paddingVertical: 4,
++    borderRadius: 8,
++    overflow: "hidden",
++  },
+   actions: { width: "100%", gap: 10, marginTop: 20 },
+   primaryBtn: {
+     height: 50,
+diff --git a/artifacts/mobile/app/checkout.tsx b/artifacts/mobile/app/checkout.tsx
+index 82522142..db1522da 100644
+--- a/artifacts/mobile/app/checkout.tsx
++++ b/artifacts/mobile/app/checkout.tsx
+@@ -23,6 +23,7 @@ import {
+ import { useSafeAreaInsets } from "react-native-safe-area-context";
+ import { useAuth } from "@/context/AuthContext";
+ import { useCart } from "@/context/CartContext";
++import { useLanguage } from "@/context/LanguageContext";
+ import { useMarketplace } from "@/context/MarketplaceContext";
+ import {
+   calculateDeliveryPrice,
+@@ -43,8 +44,9 @@ export default function CheckoutScreen() {
+   const router = useRouter();
+   const { ids } = useLocalSearchParams<{ ids?: string }>();
+   const { token, user } = useAuth();
++  const { t } = useLanguage();
+   const { country } = useMarketplace();
+-  const { items, removeItem, clearCart } = useCart();
++  const { items } = useCart();
+ 
+   const selectedIds = useMemo(() => {
+     if (!ids) return new Set(items.map((i) => i.listingId));
+@@ -178,10 +180,15 @@ export default function CheckoutScreen() {
+       setDeliveryTotal(0);
+       return;
+     }
++    const sellerCity = payItem.city?.trim() || "";
++    const listingCountry = (payItem.country || country || "").trim();
++    // Never invent a default country or seller city — require real marketplace values.
++    if (!sellerCity || !listingCountry) {
++      setDeliveryTotal(0);
++      return;
++    }
+     setDeliveryTotal(0);
+     try {
+-      const sellerCity = payItem.city?.trim() || "Port-au-Prince";
+-      const listingCountry = payItem.country || country || "Haiti";
+       const quote = await calculateDeliveryPrice(
+         {
+           sellerCity,
+@@ -218,7 +225,18 @@ export default function CheckoutScreen() {
+ 
+   const validateAddress = () => {
+     if (!name.trim() || !phone.trim() || !city.trim() || !street.trim()) {
+-      setError("Full name, phone, street, and city are required.");
++      setError(
++        t("checkout_addressRequired") ||
++          "Full name, phone, street, and city are required.",
++      );
++      return false;
++    }
++    const listingCountry = (payItem?.country || country || "").trim();
++    if (!listingCountry) {
++      setError(
++        t("checkout_countryRequired") ||
++          "A valid marketplace country is required before checkout.",
++      );
+       return false;
+     }
+     setError("");
+@@ -254,7 +272,16 @@ export default function CheckoutScreen() {
+     }
+     if (hasDominican) {
+       setError(
+-        "Dominican Republic items require individual listing checkout via Stripe.",
++        t("checkout_dominicanOnly") ||
++          "Dominican Republic items require individual listing checkout via Stripe.",
++      );
++      return;
++    }
++    const listingCountry = (payItem.country || country || "").trim();
++    if (!listingCountry) {
++      setError(
++        t("checkout_countryRequired") ||
++          "A valid marketplace country is required before checkout.",
+       );
+       return;
+     }
+@@ -270,13 +297,14 @@ export default function CheckoutScreen() {
+           street: street.trim(),
+           city: city.trim(),
+           region: region.trim() || "N/A",
+-          country: user?.country || country || "Haiti",
++          country: listingCountry,
+         },
+       );
+ 
+       const session = await createStripeCheckoutSession(
+         {
+           listingId: payItem.listingId,
++          quantity: Math.max(1, payItem.quantity || 1),
+           shippingName: name.trim(),
+           shippingPhone: phone.trim(),
+           shippingEmail: email.trim() || undefined,
+@@ -284,7 +312,7 @@ export default function CheckoutScreen() {
+           shippingCity: city.trim(),
+           shippingRegion: region.trim() || undefined,
+           shippingZip: zip.trim() || undefined,
+-          shippingCountry: payItem.country || user?.country || country || "Haiti",
++          shippingCountry: listingCountry,
+           deliveryFeeUsd: deliveryTotal,
+           deliveryMethod,
+           deliveryPickupCity: payItem.city || undefined,
+@@ -293,75 +321,37 @@ export default function CheckoutScreen() {
+         { token },
+       );
+ 
+-      if (!session.url) {
+-        setError("Stripe did not return a checkout URL. Try again.");
++      if (!session.url || !session.sessionId) {
++        setError(
++          t("checkout_noSessionUrl") ||
++            "Stripe did not return a checkout URL. Try again.",
++        );
+         return;
+       }
+ 
+-      // Remove this listing from cart before opening Stripe so a successful
+-      // return does not allow a duplicate native re-submit of the same line.
+-      removeItem(payItem.listingId);
+-
+-      const result = await WebBrowser.openBrowserAsync(session.url, {
++      // Keep cart + draft until server confirms payment. Browser dismiss is NOT proof of payment.
++      await WebBrowser.openBrowserAsync(session.url, {
+         enableBarCollapsing: true,
+         showInRecents: true,
+       });
+ 
+-      try {
+-        const AsyncStorage = (
+-          await import("@react-native-async-storage/async-storage")
+-        ).default;
+-        await AsyncStorage.removeItem(CHECKOUT_DRAFT_KEY);
+-      } catch {
+-        /* ignore */
+-      }
+-
+-      if (result.type === "cancel") {
+-        setError(
+-          remainingCount > 0
+-            ? "Stripe checkout was canceled. Remaining cart items are still selected."
+-            : "Stripe checkout was canceled. You can try again.",
+-        );
+-        return;
+-      }
+-
+-      if (remainingCount > 0) {
+-        router.replace({
+-          pathname: "/checkout",
+-          params: {
+-            ids: checkoutItems
+-              .slice(1)
+-              .map((i) => i.listingId)
+-              .join(","),
+-          },
+-        });
+-        setStep("review");
+-        setError(
+-          `Continue Stripe checkout for the remaining ${remainingCount} item(s).`,
+-        );
+-        return;
+-      }
++      const remaining = checkoutItems
++        .slice(1)
++        .map((i) => i.listingId)
++        .join(",");
+ 
+-      if (items.length <= 1) clearCart();
+       router.replace({
+         pathname: "/checkout-success",
+         params: {
+-          orders: JSON.stringify([
+-            {
+-              txId: 0,
+-              sellerId: payItem.sellerId,
+-              amount: paySubtotal,
+-              deliveryFee: deliveryTotal,
+-              title: payItem.title,
+-            },
+-          ]),
+-          deliveryTotal: String(deliveryTotal),
+-          paymentMethod: "stripe",
+           sessionId: session.sessionId,
++          ...(remaining ? { remainingIds: remaining } : {}),
+         },
+       });
+     } catch (e) {
+-      const msg = e instanceof Error ? e.message : "Checkout failed. Try again.";
++      const msg =
++        e instanceof Error
++          ? e.message
++          : t("checkout_failed") || "Checkout failed. Try again.";
+       setError(msg);
+     } finally {
+       setSubmitting(false);
+diff --git a/artifacts/mobile/app/stripe-checkout.tsx b/artifacts/mobile/app/stripe-checkout.tsx
+index c82780b1..bb769136 100644
+--- a/artifacts/mobile/app/stripe-checkout.tsx
++++ b/artifacts/mobile/app/stripe-checkout.tsx
+@@ -113,6 +113,12 @@ export default function StripeCheckoutScreen() {
+       .catch(() => {});
+   }, [token]);
+ 
++  const dominican = isDominicanListingCountry(listing?.country);
++  const listPrice = Number(listing?.price ?? 0) || 0;
++  const negotiated = offerAmount != null ? Number(offerAmount) : NaN;
++  const price =
++    offerId && Number.isFinite(negotiated) && negotiated > 0 ? negotiated : listPrice;
++
+   const refreshDelivery = useCallback(async () => {
+     if (!token || !listing || !city.trim()) {
+       setDeliveryFee(0);
+@@ -123,7 +129,8 @@ export default function StripeCheckoutScreen() {
+       return;
+     }
+     const sellerCity = listing.city || listing.location || "";
+-    if (!sellerCity) {
++    const listingCountry = (listing.country || user?.country || "").trim();
++    if (!sellerCity || !listingCountry) {
+       setDeliveryFee(0);
+       return;
+     }
+@@ -133,7 +140,7 @@ export default function StripeCheckoutScreen() {
+         {
+           sellerCity,
+           buyerCity: city.trim(),
+-          country: listing.country || user?.country || "Haiti",
++          country: listingCountry,
+           method: deliveryMethod,
+           listingPriceUsd: price,
+         },
+@@ -145,7 +152,7 @@ export default function StripeCheckoutScreen() {
+     } finally {
+       setDeliveryLoading(false);
+     }
+-  }, [token, listing, city, deliveryMethod, user?.country]);
++  }, [token, listing, city, deliveryMethod, user?.country, price]);
+ 
+   useEffect(() => {
+     void refreshDelivery();
+@@ -157,12 +164,21 @@ export default function StripeCheckoutScreen() {
+       Alert.alert("Shipping required", "Name, phone, street, and city are required.");
+       return;
+     }
++    const listingCountry = (listing.country || user?.country || "").trim();
++    if (!listingCountry) {
++      Alert.alert(
++        "Country required",
++        "A valid marketplace country is required before checkout.",
++      );
++      return;
++    }
+     setSubmitting(true);
+     try {
+       const session = await createStripeCheckoutSession(
+         {
+           listingId: listing.id,
+           offerId: offerId && Number.isFinite(offerId) ? offerId : undefined,
++          quantity: 1,
+           shippingName: name.trim(),
+           shippingPhone: phone.trim(),
+           shippingEmail: email.trim() || undefined,
+@@ -170,35 +186,33 @@ export default function StripeCheckoutScreen() {
+           shippingCity: city.trim(),
+           shippingRegion: region.trim() || undefined,
+           shippingZip: zip.trim() || undefined,
+-          shippingCountry: listing.country || user?.country || undefined,
++          shippingCountry: listingCountry,
+           deliveryFeeUsd: deliveryFee > 0 ? deliveryFee : undefined,
+           deliveryMethod,
++          deliveryPickupCity: listing.city || listing.location || undefined,
+         },
+         { token },
+       );
+-      if (!session.url) {
++      if (!session.url || !session.sessionId) {
+         throw new Error("Stripe did not return a checkout URL");
+       }
+-      const result = await WebBrowser.openBrowserAsync(session.url, {
++      // Browser dismiss / cancel is NOT payment proof — always verify via session API.
++      await WebBrowser.openBrowserAsync(session.url, {
+         enableBarCollapsing: true,
+         showInRecents: true,
+       });
+-      if (result.type === "cancel" || result.type === "dismiss") {
+-        Alert.alert(
+-          "Returned from Stripe",
+-          "If you completed payment, your order will appear under Orders shortly. If not, you can try again.",
+-          [
+-            { text: "View orders", onPress: () => router.replace("/orders") },
+-            { text: "OK" },
+-          ],
+-        );
+-      }
++      router.replace({
++        pathname: "/checkout-success",
++        params: { sessionId: session.sessionId },
++      });
+     } catch (e) {
+       const err = e as Error & { code?: string };
+       if (err.code === "PAYMENT_METHOD_UNAVAILABLE") {
+         Alert.alert("Card unavailable", err.message);
+       } else if (err.code === "ANDROID_DIGITAL_PURCHASE_UNAVAILABLE") {
+         Alert.alert("Not available", err.message);
++      } else if (err.code === "OUT_OF_STOCK" || err.code === "INVALID_COUNTRY") {
++        Alert.alert("Checkout blocked", err.message);
+       } else {
+         Alert.alert("Checkout failed", err.message || "Could not start Stripe checkout");
+       }
+@@ -207,12 +221,6 @@ export default function StripeCheckoutScreen() {
+     }
+   };
+ 
+-  const dominican = isDominicanListingCountry(listing?.country);
+-  const listPrice = Number(listing?.price ?? 0) || 0;
+-  const negotiated = offerAmount != null ? Number(offerAmount) : NaN;
+-  const price =
+-    offerId && Number.isFinite(negotiated) && negotiated > 0 ? negotiated : listPrice;
+-
+   return (
+     <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
+       <View style={styles.topBar}>
+diff --git a/artifacts/mobile/i18n/nativeScreens.ts b/artifacts/mobile/i18n/nativeScreens.ts
+index 804e6c9d..85e737ac 100644
+--- a/artifacts/mobile/i18n/nativeScreens.ts
++++ b/artifacts/mobile/i18n/nativeScreens.ts
+@@ -569,6 +569,37 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
+     common_back: "Back",
+     common_loginRequired: "Sign in required",
+ 
++    checkout_title: "Checkout",
++    checkout_addressRequired: "Full name, phone, street, and city are required.",
++    checkout_countryRequired: "A valid marketplace country is required before checkout.",
++    checkout_dominicanOnly: "Dominican Republic items require individual listing checkout via Stripe.",
++    checkout_noSessionUrl: "Stripe did not return a checkout URL. Try again.",
++    checkout_failed: "Checkout failed. Try again.",
++    checkout_invalidSession: "Invalid payment session",
++    checkout_verifyFailed: "Verification failed",
++    checkout_verifying: "Verifying payment",
++    checkout_verifyingHint: "Confirming with Stripe. Do not close this screen.",
++    checkout_verifyingSlow: "Still confirming. Check Orders before paying again.",
++    checkout_paymentSuccessful: "Payment successful",
++    checkout_paymentVerified: "Payment verified with Stripe",
++    checkout_amountPaid: "Amount paid",
++    checkout_orderNumber: "Order",
++    checkout_shipTo: "Ship to",
++    checkout_paid: "Paid",
++    checkout_paymentProcessing: "Payment processing",
++    checkout_paymentProcessingHint:
++      "Your payment is not confirmed yet. Cart items are kept until the server verifies payment.",
++    checkout_sessionAmount: "Session amount",
++    checkout_paymentCanceled: "Payment canceled",
++    checkout_paymentExpired: "Payment session expired",
++    checkout_paymentNotConfirmed: "Payment not confirmed",
++    checkout_paymentNotVerified: "No charge was confirmed. Your cart was preserved.",
++    checkout_viewOrder: "View order details",
++    checkout_continueRemaining: "Continue checkout",
++    checkout_returnCheckout: "Return to checkout",
++    checkout_allOrders: "All orders",
++    checkout_continueShopping: "Continue shopping",
++
+     website_heroSub: "Native app experience",
+     website_title: "Browse in the native app",
+     website_body:
+@@ -1140,6 +1171,37 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
+     common_back: "Tounen",
+     common_loginRequired: "Ou dwe konekte",
+ 
++    checkout_title: "Peman",
++    checkout_addressRequired: "Non konplè, telefòn, lari, ak vil obligatwa.",
++    checkout_countryRequired: "Yon peyi marketplace valab obligatwa anvan peman.",
++    checkout_dominicanOnly: "Atik Dominikèn mande peman endividyèl ak Stripe.",
++    checkout_noSessionUrl: "Stripe pa bay yon URL peman. Eseye ankò.",
++    checkout_failed: "Peman echwe. Eseye ankò.",
++    checkout_invalidSession: "Sesyon peman envalid",
++    checkout_verifyFailed: "Verifikasyon echwe",
++    checkout_verifying: "Ap verifye peman",
++    checkout_verifyingHint: "Ap konfime ak Stripe. Pa fèmen ekran sa a.",
++    checkout_verifyingSlow: "Toujou ap konfime. Tcheke Lòd yo anvan ou peye ankò.",
++    checkout_paymentSuccessful: "Peman reyisi",
++    checkout_paymentVerified: "Peman verifye ak Stripe",
++    checkout_amountPaid: "Montan peye",
++    checkout_orderNumber: "Lòd",
++    checkout_shipTo: "Livre bay",
++    checkout_paid: "Peye",
++    checkout_paymentProcessing: "Peman ap trete",
++    checkout_paymentProcessingHint:
++      "Peman ou poko konfime. Atik nan panye a rete jiskaske sèvè a verifye peman an.",
++    checkout_sessionAmount: "Montan sesyon",
++    checkout_paymentCanceled: "Peman anile",
++    checkout_paymentExpired: "Sesyon peman ekspire",
++    checkout_paymentNotConfirmed: "Peman pa konfime",
++    checkout_paymentNotVerified: "Pa gen chaj ki konfime. Panye ou konsève.",
++    checkout_viewOrder: "Wè detay lòd",
++    checkout_continueRemaining: "Kontinye peman",
++    checkout_returnCheckout: "Retounen nan peman",
++    checkout_allOrders: "Tout lòd",
++    checkout_continueShopping: "Kontinye achte",
++
+     website_heroSub: "Eksperyans app nativ",
+     website_title: "Browse nan app nativ la",
+     website_body:
+@@ -1711,6 +1773,37 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
+     common_back: "Retour",
+     common_loginRequired: "Connexion requise",
+ 
++    checkout_title: "Paiement",
++    checkout_addressRequired: "Nom complet, téléphone, rue et ville sont requis.",
++    checkout_countryRequired: "Un pays marketplace valide est requis avant le paiement.",
++    checkout_dominicanOnly: "Les articles de République dominicaine exigent un paiement Stripe individuel.",
++    checkout_noSessionUrl: "Stripe n’a pas renvoyé d’URL de paiement. Réessayez.",
++    checkout_failed: "Échec du paiement. Réessayez.",
++    checkout_invalidSession: "Session de paiement invalide",
++    checkout_verifyFailed: "Échec de la vérification",
++    checkout_verifying: "Vérification du paiement",
++    checkout_verifyingHint: "Confirmation avec Stripe. Ne fermez pas cet écran.",
++    checkout_verifyingSlow: "Toujours en confirmation. Vérifiez Commandes avant de payer à nouveau.",
++    checkout_paymentSuccessful: "Paiement réussi",
++    checkout_paymentVerified: "Paiement vérifié avec Stripe",
++    checkout_amountPaid: "Montant payé",
++    checkout_orderNumber: "Commande",
++    checkout_shipTo: "Livrer à",
++    checkout_paid: "Payé",
++    checkout_paymentProcessing: "Paiement en cours",
++    checkout_paymentProcessingHint:
++      "Votre paiement n’est pas encore confirmé. Les articles du panier sont conservés jusqu’à vérification serveur.",
++    checkout_sessionAmount: "Montant de la session",
++    checkout_paymentCanceled: "Paiement annulé",
++    checkout_paymentExpired: "Session de paiement expirée",
++    checkout_paymentNotConfirmed: "Paiement non confirmé",
++    checkout_paymentNotVerified: "Aucun paiement confirmé. Votre panier a été conservé.",
++    checkout_viewOrder: "Voir les détails de la commande",
++    checkout_continueRemaining: "Continuer le paiement",
++    checkout_returnCheckout: "Retour au paiement",
++    checkout_allOrders: "Toutes les commandes",
++    checkout_continueShopping: "Continuer vos achats",
++
+     website_heroSub: "Expérience app native",
+     website_title: "Parcourir dans l’app native",
+     website_body:
+@@ -2282,6 +2375,37 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
+     common_back: "Atrás",
+     common_loginRequired: "Debes iniciar sesión",
+ 
++    checkout_title: "Pago",
++    checkout_addressRequired: "Nombre completo, teléfono, calle y ciudad son obligatorios.",
++    checkout_countryRequired: "Se requiere un país de marketplace válido antes del pago.",
++    checkout_dominicanOnly: "Los artículos de República Dominicana requieren pago individual con Stripe.",
++    checkout_noSessionUrl: "Stripe no devolvió una URL de pago. Inténtalo de nuevo.",
++    checkout_failed: "El pago falló. Inténtalo de nuevo.",
++    checkout_invalidSession: "Sesión de pago no válida",
++    checkout_verifyFailed: "La verificación falló",
++    checkout_verifying: "Verificando el pago",
++    checkout_verifyingHint: "Confirmando con Stripe. No cierres esta pantalla.",
++    checkout_verifyingSlow: "Aún confirmando. Revisa Pedidos antes de pagar otra vez.",
++    checkout_paymentSuccessful: "Pago exitoso",
++    checkout_paymentVerified: "Pago verificado con Stripe",
++    checkout_amountPaid: "Monto pagado",
++    checkout_orderNumber: "Pedido",
++    checkout_shipTo: "Enviar a",
++    checkout_paid: "Pagado",
++    checkout_paymentProcessing: "Pago en proceso",
++    checkout_paymentProcessingHint:
++      "Tu pago aún no está confirmado. Los artículos del carrito se conservan hasta la verificación del servidor.",
++    checkout_sessionAmount: "Monto de la sesión",
++    checkout_paymentCanceled: "Pago cancelado",
++    checkout_paymentExpired: "Sesión de pago expirada",
++    checkout_paymentNotConfirmed: "Pago no confirmado",
++    checkout_paymentNotVerified: "No se confirmó ningún cargo. Se conservó tu carrito.",
++    checkout_viewOrder: "Ver detalles del pedido",
++    checkout_continueRemaining: "Continuar el pago",
++    checkout_returnCheckout: "Volver al pago",
++    checkout_allOrders: "Todos los pedidos",
++    checkout_continueShopping: "Seguir comprando",
++
+     website_heroSub: "Experiencia de app nativa",
+     website_title: "Explora en la app nativa",
+     website_body:
+diff --git a/artifacts/mobile/lib/stripeCheckoutApi.ts b/artifacts/mobile/lib/stripeCheckoutApi.ts
+index 62bce2df..8042c543 100644
+--- a/artifacts/mobile/lib/stripeCheckoutApi.ts
++++ b/artifacts/mobile/lib/stripeCheckoutApi.ts
+@@ -4,6 +4,7 @@
+  * Digital goods (wallet top-up, boost, subscription, music) stay blocked by server guard.
+  *
+  * Body fields match POST /api/stripe/checkout (shippingName, shippingStreet, …).
++ * Payment success is ONLY confirmed via GET /api/stripe/checkout/session (authenticated).
+  */
+ import { Platform } from "react-native";
+ import { getApiBase } from "./api";
+@@ -15,6 +16,7 @@ export type StripeCheckoutBody = {
+   listingId: number;
+   /** Accepted private offer — server uses negotiated price; public listing price unchanged. */
+   offerId?: number;
++  quantity?: number;
+   shippingName: string;
+   shippingPhone: string;
+   shippingEmail?: string;
+@@ -39,6 +41,40 @@ export type StripeCheckoutSession = {
+   capabilities?: { card?: boolean; reason?: string };
+ };
+ 
++export type CheckoutPaymentState =
++  | "pending"
++  | "processing"
++  | "paid"
++  | "canceled"
++  | "failed"
++  | "expired";
++
++export type StripeCheckoutSessionStatus = {
++  /** Raw Stripe payment_status */
++  status: string;
++  /** Normalized marketplace state */
++  paymentState: CheckoutPaymentState;
++  sessionStatus?: string | null;
++  paymentIntentStatus?: string | null;
++  amount: number;
++  currency: string;
++  listingId?: number | null;
++  quantity?: number;
++  buyerUserId?: number | null;
++  transaction: {
++    id: number;
++    paymentStatus: string;
++    orderStatus: string;
++    amount: number;
++    currency: string;
++    listingId: number | null;
++    buyerTotal?: number | null;
++    deliveryFeeUsd?: number | null;
++    shippingName?: string | null;
++    sellerUserId?: number | null;
++  } | null;
++};
++
+ type AuthOpts = { token: string; signal?: AbortSignal };
+ 
+ async function readJson(res: Response): Promise<any> {
+@@ -65,6 +101,7 @@ export async function createStripeCheckoutSession(
+     body: JSON.stringify({
+       listingId: body.listingId,
+       offerId: body.offerId,
++      quantity: body.quantity,
+       shippingName: body.shippingName,
+       shippingPhone: body.shippingPhone,
+       shippingEmail: body.shippingEmail,
+@@ -97,3 +134,109 @@ export async function createStripeCheckoutSession(
+     capabilities: data.capabilities,
+   };
+ }
++
++/**
++ * Authenticated payment verification — ownership bound on the server.
++ * Never invent txIds or treat browser dismiss as paid.
++ */
++export async function getStripeCheckoutSession(
++  sessionId: string,
++  opts: AuthOpts,
++): Promise<StripeCheckoutSessionStatus> {
++  const qs = `session_id=${encodeURIComponent(sessionId)}`;
++  const res = await fetch(`${getApiBase()}/stripe/checkout/session?${qs}`, {
++    method: "GET",
++    headers: {
++      Accept: "application/json",
++      Authorization: `Bearer ${opts.token}`,
++      "User-Agent": NATIVE_UA,
++    },
++    signal: opts.signal,
++  });
++  const data = await readJson(res);
++  if (!res.ok) {
++    const err = new Error(data.error || `Session lookup failed (${res.status})`) as Error & {
++      code?: string;
++      status?: number;
++    };
++    err.code = data.code;
++    err.status = res.status;
++    throw err;
++  }
++
++  const rawState = String(data.paymentState || "").toLowerCase();
++  const paymentState: CheckoutPaymentState =
++    rawState === "paid" ||
++    rawState === "processing" ||
++    rawState === "canceled" ||
++    rawState === "failed" ||
++    rawState === "expired" ||
++    rawState === "pending"
++      ? (rawState as CheckoutPaymentState)
++      : data.status === "paid"
++        ? "paid"
++        : "pending";
++
++  return {
++    status: String(data.status ?? "unpaid"),
++    paymentState,
++    sessionStatus: data.sessionStatus ?? null,
++    paymentIntentStatus: data.paymentIntentStatus ?? null,
++    amount: Number(data.amount ?? 0) || 0,
++    currency: String(data.currency ?? "usd"),
++    listingId: data.listingId != null ? Number(data.listingId) : null,
++    quantity: data.quantity != null ? Number(data.quantity) : 1,
++    buyerUserId: data.buyerUserId != null ? Number(data.buyerUserId) : null,
++    transaction: data.transaction
++      ? {
++          id: Number(data.transaction.id),
++          paymentStatus: String(data.transaction.paymentStatus ?? ""),
++          orderStatus: String(data.transaction.orderStatus ?? ""),
++          amount: Number(data.transaction.amount ?? 0),
++          currency: String(data.transaction.currency ?? "USD"),
++          listingId:
++            data.transaction.listingId != null
++              ? Number(data.transaction.listingId)
++              : null,
++          buyerTotal:
++            data.transaction.buyerTotal != null
++              ? Number(data.transaction.buyerTotal)
++              : null,
++          deliveryFeeUsd:
++            data.transaction.deliveryFeeUsd != null
++              ? Number(data.transaction.deliveryFeeUsd)
++              : null,
++          shippingName: data.transaction.shippingName ?? null,
++          sellerUserId:
++            data.transaction.sellerUserId != null
++              ? Number(data.transaction.sellerUserId)
++              : null,
++        }
++      : null,
++  };
++}
++
++/** Poll until paid / terminal failure, or until attempts exhausted (still pending). */
++export async function pollStripeCheckoutSession(
++  sessionId: string,
++  opts: AuthOpts & { attempts?: number; delayMs?: number },
++): Promise<StripeCheckoutSessionStatus> {
++  const attempts = opts.attempts ?? 8;
++  const delayMs = opts.delayMs ?? 1500;
++  let last: StripeCheckoutSessionStatus | null = null;
++  for (let i = 0; i < attempts; i++) {
++    last = await getStripeCheckoutSession(sessionId, opts);
++    if (
++      last.paymentState === "paid" ||
++      last.paymentState === "failed" ||
++      last.paymentState === "canceled" ||
++      last.paymentState === "expired"
++    ) {
++      return last;
++    }
++    if (i < attempts - 1) {
++      await new Promise((r) => setTimeout(r, delayMs));
++    }
++  }
++  return last!;
++}
+diff --git a/artifacts/mobile/tests/nativeCartCheckout.test.js b/artifacts/mobile/tests/nativeCartCheckout.test.js
+index 88396c2f..81008281 100644
+--- a/artifacts/mobile/tests/nativeCartCheckout.test.js
++++ b/artifacts/mobile/tests/nativeCartCheckout.test.js
+@@ -54,6 +54,47 @@ test("checkout API and screens are Stripe-only (no wallet payment)", () => {
+ 
+   const stripeApi = read("lib/stripeCheckoutApi.ts");
+   assert.match(stripeApi, /\/stripe\/checkout/);
++  assert.match(stripeApi, /getStripeCheckoutSession/);
++  assert.match(stripeApi, /\/stripe\/checkout\/session/);
++});
++
++test("native checkout never removes cart or invents paid state before server confirmation", () => {
++  const checkout = read("app/checkout.tsx");
++  assert.equal(checkout.includes("removeItem(payItem.listingId)"), false);
++  assert.equal(checkout.includes("clearCart("), false);
++  assert.equal(checkout.includes("txId: 0"), false);
++  assert.equal(checkout.includes('|| "Haiti"'), false);
++  assert.equal(checkout.includes("Port-au-Prince"), false);
++  assert.match(checkout, /pathname:\s*"\/checkout-success"/);
++  assert.match(checkout, /sessionId:\s*session\.sessionId/);
++  assert.match(checkout, /quantity:/);
++
++  const success = read("app/checkout-success.tsx");
++  assert.match(success, /getStripeCheckoutSession/);
++  assert.match(success, /paymentState/);
++  assert.equal(success.includes("txId: 0"), false);
++  assert.equal(success.includes("Total paid"), false);
++  assert.match(success, /checkout_paymentProcessing|Payment processing/);
++  assert.match(success, /orders\/\$\{orderId\}/);
++
++  const stripeCheckout = read("app/stripe-checkout.tsx");
++  assert.equal(stripeCheckout.includes('|| "Haiti"'), false);
++  assert.match(stripeCheckout, /checkout-success/);
++  assert.match(stripeCheckout, /sessionId/);
++});
++
++test("checkout screens ship en/ht/fr/es copy keys", () => {
++  const i18n = read("i18n/nativeScreens.ts");
++  for (const key of [
++    "checkout_verifying",
++    "checkout_paymentSuccessful",
++    "checkout_paymentProcessing",
++    "checkout_paymentCanceled",
++    "checkout_countryRequired",
++  ]) {
++    const hits = i18n.split(`${key}:`).length - 1;
++    assert.ok(hits >= 4, `${key} should exist in en/ht/fr/es (found ${hits})`);
++  }
+ });
+ 
+ test("root layout wires CartProvider and checkout routes", () => {
+diff --git a/artifacts/mobile/tests/phase3aOrdersFavoritesNotifications.test.js b/artifacts/mobile/tests/phase3aOrdersFavoritesNotifications.test.js
+index a75eeee8..89b50450 100644
+--- a/artifacts/mobile/tests/phase3aOrdersFavoritesNotifications.test.js
++++ b/artifacts/mobile/tests/phase3aOrdersFavoritesNotifications.test.js
+@@ -76,7 +76,9 @@ test("Firebase push prep does not invent credentials", () => {
+   assert.match(layout, /PushBootstrap/);
+ });
+ 
+-test("checkout success links into order details", () => {
++test("checkout success links into order details only after verified order id", () => {
+   const success = read("app/checkout-success.tsx");
+-  assert.match(success, /\/orders\/\$\{/);
++  assert.match(success, /\/orders\/\$\{orderId\}/);
++  assert.match(success, /getStripeCheckoutSession/);
++  assert.equal(success.includes("txId: 0"), false);
+ });

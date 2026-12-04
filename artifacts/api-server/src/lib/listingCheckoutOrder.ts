@@ -2,12 +2,23 @@ import { db, listingsTable, transactionsTable } from "@workspace/db";
 import { and, eq, sql } from "drizzle-orm";
 import type Stripe from "stripe";
 
-function decrementStock(listing: typeof listingsTable.$inferSelect): Partial<typeof listingsTable.$inferInsert> {
+/** Pure stock math — exported for unit tests. */
+export function decrementStock(
+  listing: Pick<typeof listingsTable.$inferSelect, "stockQuantity">,
+  quantity = 1,
+): Partial<typeof listingsTable.$inferInsert> {
+  const qty = Math.max(1, Math.floor(quantity) || 1);
   if (listing.stockQuantity === null || listing.stockQuantity === undefined) {
     return { status: "sold" };
   }
-  const next = listing.stockQuantity - 1;
+  const next = listing.stockQuantity - qty;
   return next > 0 ? { stockQuantity: next } : { stockQuantity: 0, status: "sold" };
+}
+
+export function parseCheckoutQuantity(raw: unknown): number {
+  const n = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(n)) return 1;
+  return Math.max(1, Math.min(99, Math.floor(n)));
 }
 
 export async function recordListingCheckout(sessionId: string, order: typeof transactionsTable.$inferInsert) {
@@ -20,16 +31,34 @@ export async function recordListingCheckout(sessionId: string, order: typeof tra
   });
 }
 
-export async function settleListingCheckout(orderId: number, listingId: number | null, session: Stripe.Checkout.Session, paymentIntentId: string | null) {
-  const sessionId = session.id;
+export async function settleListingCheckout(
+  orderId: number,
+  listingId: number | null,
+  session: Stripe.Checkout.Session,
+  paymentIntentId: string | null,
+) {
+  const quantity = parseCheckoutQuantity(session.metadata?.quantity);
   return db.transaction(async (tx) => {
+    if (listingId) {
+      const [listing] = await tx.select().from(listingsTable).where(eq(listingsTable.id, listingId)).for("update");
+      if (
+        listing &&
+        listing.stockQuantity !== null &&
+        listing.stockQuantity !== undefined &&
+        listing.stockQuantity < quantity
+      ) {
+        // Leave transaction pending for manual recovery — do not mark paid without stock.
+        throw new Error("INSUFFICIENT_STOCK_AT_SETTLE");
+      }
+    }
+
     const [paid] = await tx
       .update(transactionsTable)
       .set({
         paymentStatus: "completed",
         orderStatus: "ready_to_ship",
         stripePaymentIntentId: paymentIntentId,
-        paymentRef: sessionId,
+        paymentRef: session.id,
         stripeVerifiedAmountCents: session.amount_total ?? 0,
         stripeVerifiedStatus: session.payment_status === "paid" ? "paid" : session.payment_status,
         stripeVerifiedCurrency: (session.currency ?? "usd").toUpperCase(),
@@ -40,9 +69,15 @@ export async function settleListingCheckout(orderId: number, listingId: number |
         eq(transactionsTable.paymentStatus, "pending"),
       ))
       .returning();
+
     if (paid && listingId) {
       const [listing] = await tx.select().from(listingsTable).where(eq(listingsTable.id, listingId)).for("update");
-      if (listing) await tx.update(listingsTable).set(decrementStock(listing)).where(eq(listingsTable.id, listingId));
+      if (listing) {
+        await tx
+          .update(listingsTable)
+          .set(decrementStock(listing, quantity))
+          .where(eq(listingsTable.id, listingId));
+      }
     }
     return paid;
   });

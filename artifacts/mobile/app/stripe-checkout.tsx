@@ -113,6 +113,12 @@ export default function StripeCheckoutScreen() {
       .catch(() => {});
   }, [token]);
 
+  const dominican = isDominicanListingCountry(listing?.country);
+  const listPrice = Number(listing?.price ?? 0) || 0;
+  const negotiated = offerAmount != null ? Number(offerAmount) : NaN;
+  const price =
+    offerId && Number.isFinite(negotiated) && negotiated > 0 ? negotiated : listPrice;
+
   const refreshDelivery = useCallback(async () => {
     if (!token || !listing || !city.trim()) {
       setDeliveryFee(0);
@@ -123,7 +129,8 @@ export default function StripeCheckoutScreen() {
       return;
     }
     const sellerCity = listing.city || listing.location || "";
-    if (!sellerCity) {
+    const listingCountry = (listing.country || user?.country || "").trim();
+    if (!sellerCity || !listingCountry) {
       setDeliveryFee(0);
       return;
     }
@@ -133,7 +140,7 @@ export default function StripeCheckoutScreen() {
         {
           sellerCity,
           buyerCity: city.trim(),
-          country: listing.country || user?.country || "Haiti",
+          country: listingCountry,
           method: deliveryMethod,
           listingPriceUsd: price,
         },
@@ -145,7 +152,7 @@ export default function StripeCheckoutScreen() {
     } finally {
       setDeliveryLoading(false);
     }
-  }, [token, listing, city, deliveryMethod, user?.country]);
+  }, [token, listing, city, deliveryMethod, user?.country, price]);
 
   useEffect(() => {
     void refreshDelivery();
@@ -157,12 +164,21 @@ export default function StripeCheckoutScreen() {
       Alert.alert("Shipping required", "Name, phone, street, and city are required.");
       return;
     }
+    const listingCountry = (listing.country || user?.country || "").trim();
+    if (!listingCountry) {
+      Alert.alert(
+        "Country required",
+        "A valid marketplace country is required before checkout.",
+      );
+      return;
+    }
     setSubmitting(true);
     try {
       const session = await createStripeCheckoutSession(
         {
           listingId: listing.id,
           offerId: offerId && Number.isFinite(offerId) ? offerId : undefined,
+          quantity: 1,
           shippingName: name.trim(),
           shippingPhone: phone.trim(),
           shippingEmail: email.trim() || undefined,
@@ -170,35 +186,33 @@ export default function StripeCheckoutScreen() {
           shippingCity: city.trim(),
           shippingRegion: region.trim() || undefined,
           shippingZip: zip.trim() || undefined,
-          shippingCountry: listing.country || user?.country || undefined,
+          shippingCountry: listingCountry,
           deliveryFeeUsd: deliveryFee > 0 ? deliveryFee : undefined,
           deliveryMethod,
+          deliveryPickupCity: listing.city || listing.location || undefined,
         },
         { token },
       );
-      if (!session.url) {
+      if (!session.url || !session.sessionId) {
         throw new Error("Stripe did not return a checkout URL");
       }
-      const result = await WebBrowser.openBrowserAsync(session.url, {
+      // Browser dismiss / cancel is NOT payment proof — always verify via session API.
+      await WebBrowser.openBrowserAsync(session.url, {
         enableBarCollapsing: true,
         showInRecents: true,
       });
-      if (result.type === "cancel" || result.type === "dismiss") {
-        Alert.alert(
-          "Returned from Stripe",
-          "If you completed payment, your order will appear under Orders shortly. If not, you can try again.",
-          [
-            { text: "View orders", onPress: () => router.replace("/orders") },
-            { text: "OK" },
-          ],
-        );
-      }
+      router.replace({
+        pathname: "/checkout-success",
+        params: { sessionId: session.sessionId },
+      });
     } catch (e) {
       const err = e as Error & { code?: string };
       if (err.code === "PAYMENT_METHOD_UNAVAILABLE") {
         Alert.alert("Card unavailable", err.message);
       } else if (err.code === "ANDROID_DIGITAL_PURCHASE_UNAVAILABLE") {
         Alert.alert("Not available", err.message);
+      } else if (err.code === "OUT_OF_STOCK" || err.code === "INVALID_COUNTRY") {
+        Alert.alert("Checkout blocked", err.message);
       } else {
         Alert.alert("Checkout failed", err.message || "Could not start Stripe checkout");
       }
@@ -206,12 +220,6 @@ export default function StripeCheckoutScreen() {
       setSubmitting(false);
     }
   };
-
-  const dominican = isDominicanListingCountry(listing?.country);
-  const listPrice = Number(listing?.price ?? 0) || 0;
-  const negotiated = offerAmount != null ? Number(offerAmount) : NaN;
-  const price =
-    offerId && Number.isFinite(negotiated) && negotiated > 0 ? negotiated : listPrice;
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8 }]}>

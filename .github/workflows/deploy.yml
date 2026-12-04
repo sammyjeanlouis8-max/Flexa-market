@@ -261,3 +261,7 @@ jobs:
 # Owner requested deploy: Flexa Wholesale premium UI redesign (#360) (2026-12-04).
 # fe-deploy: flexa-wholesale-premium-ui-e9ed #360 20261204T1705Z
 # force_build_20261204T1705Z_wholesale_premium_ui
+
+# Owner requested redeploy: Flexa Wholesale premium UI (#360) (2026-12-04).
+# fe-deploy: flexa-wholesale-premium-ui-redeploy #360 20261204T1734Z
+# force_build_20261204T1734Z_wholesale_premium_ui_redeploy

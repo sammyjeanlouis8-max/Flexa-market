@@ -29,7 +29,9 @@ import {
   fetchListings,
   type Listing,
 } from "@/lib/api";
+import { mayAccessFlexaControl } from "@/lib/adminAccess";
 import { COUNTRY_FLAGS } from "@/lib/countries";
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 
 type Category = {
   id: number | string;
@@ -168,16 +170,23 @@ export default function HomeTab() {
     );
   }, [featured, listings]);
 
+  const showAdminView = mayAccessFlexaControl(user);
+
   const header = (
     <View style={styles.homeBody}>
-      {/* Compact country + search so the 2×2 product grid fits above the tab bar. */}
+      {/* Compact Deliver to + search — matches web mobile home chrome. */}
       <View style={styles.topTools}>
-        <Pressable style={styles.countryChip} onPress={() => router.push("/settings")}>
+        <Pressable
+          style={styles.countryChip}
+          onPress={() => router.push("/settings")}
+          accessibilityLabel={`Deliver to ${country}`}
+          testID="button-deliver-to"
+        >
           <Feather name="map-pin" size={12} color={colors.flexaOrange} />
-          <Text style={styles.countryText}>
-            {COUNTRY_FLAGS[country] ?? ""} {country}
+          <Text style={styles.countryText} numberOfLines={1}>
+            Deliver to {COUNTRY_FLAGS[country] ?? ""} {country}
           </Text>
-          <Feather name="chevron-down" size={12} color={colors.flexaGreen} />
+          <Feather name="chevron-right" size={12} color={colors.flexaGreen} />
         </Pressable>
         <View style={styles.searchWrap}>
           <SearchBar
@@ -189,12 +198,36 @@ export default function HomeTab() {
         </View>
       </View>
 
+      {showAdminView ? (
+        <Pressable
+          style={styles.adminBanner}
+          onPress={() => router.push("/admin")}
+          accessibilityRole="button"
+          accessibilityLabel="Admin View — open Flexa Control"
+          testID="home-admin-view"
+        >
+          <Feather name="shield" size={16} color="#7C3AED" />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.adminBannerTitle}>Admin View</Text>
+            <Text style={styles.adminBannerSub} numberOfLines={1}>
+              Flexa Control · {COUNTRY_FLAGS[country] ?? ""} {country}
+            </Text>
+          </View>
+          <Feather name="chevron-right" size={16} color="#7C3AED" />
+        </Pressable>
+      ) : null}
+
       {/* Category filter chips live under Shop by Category / Categories tab so the
           first viewport can show a full 2×2 product grid without scrolling. */}
       <View style={styles.sectionHead}>
         <Text style={styles.sectionTitle}>Today&apos;s Picks</Text>
-        <Pressable onPress={() => router.push("/(tabs)/search")} style={styles.seeAll}>
-          <Text style={styles.seeAllText}>Categories</Text>
+        <Pressable
+          onPress={() =>
+            router.push({ pathname: "/search", params: { boosted: "true" } } as any)
+          }
+          style={styles.seeAll}
+        >
+          <Text style={styles.seeAllText}>Boosted</Text>
           <Feather name="chevron-right" size={14} color={colors.flexaGreen} />
         </Pressable>
       </View>
@@ -231,8 +264,12 @@ export default function HomeTab() {
             <Feather name="chevron-right" size={16} color="#FFFFFF" />
           </View>
         </View>
-        {hero.images?.[0] ? (
-          <Image source={{ uri: hero.images[0] }} style={styles.heroImage} contentFit="cover" />
+        {resolveMediaUrl(hero.images?.[0]) ? (
+          <Image
+            source={{ uri: resolveMediaUrl(hero.images?.[0]) }}
+            style={styles.heroImage}
+            contentFit="cover"
+          />
         ) : (
           <View style={[styles.heroImage, { backgroundColor: "rgba(255,255,255,0.12)" }]} />
         )}
@@ -360,7 +397,27 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     backgroundColor: "#FFF7ED",
   },
-  countryText: { color: colors.flexaGreen, fontWeight: "700", fontSize: 11 },
+  countryText: {
+    color: colors.flexaGreen,
+    fontWeight: "700",
+    fontSize: 11,
+    flexShrink: 1,
+    maxWidth: 220,
+  },
+  adminBanner: {
+    marginTop: 6,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: "#F5F3FF",
+    borderWidth: 1,
+    borderColor: "#DDD6FE",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  adminBannerTitle: { fontSize: 13, fontWeight: "800", color: "#1E1B4B" },
+  adminBannerSub: { fontSize: 11, fontWeight: "600", color: "#6D28D9", marginTop: 1 },
   catTabs: { gap: 2, paddingVertical: 0 },
   catTab: {
     paddingHorizontal: 10,

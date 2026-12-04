@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
+import { mapWebPathToNative } from "@/lib/nativePath";
 import { apiRequest } from "@/lib/request";
 
 type Msg = {
@@ -53,11 +54,15 @@ export default function ChatbotScreen() {
   }, []);
 
   const openLink = (path: string) => {
-    if (path.startsWith("http")) {
-      Linking.openURL(path).catch(() => {});
+    const mapped = mapWebPathToNative(path);
+    if (mapped == null) {
+      // Off-site absolute URL — open in system browser
+      if (/^https?:\/\//i.test(path)) {
+        Linking.openURL(path).catch(() => {});
+      }
       return;
     }
-    router.push(path as any);
+    router.push(mapped as any);
   };
 
   const send = useCallback(

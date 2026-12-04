@@ -19,7 +19,9 @@ import {
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchListing } from "@/lib/api";
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 import {
   ApiError,
   estimateBoost,
@@ -35,6 +37,7 @@ export default function BoostScreen() {
   const listingId = Number(listingIdParam);
   const router = useRouter();
   const { token, user, isLoading: authLoading } = useAuth();
+  const { country: marketplaceCountry } = useMarketplace();
 
   const [plans, setPlans] = useState<BoostPlan[]>([]);
   const [allowedMethods, setAllowedMethods] = useState<string[]>([]);
@@ -71,11 +74,13 @@ export default function BoostScreen() {
         if (listingId) {
           const listing = await fetchListing(listingId, {
             token,
-            country: user?.country || "Haiti",
+            country: marketplaceCountry || user?.country || "Haiti",
           });
           if (!cancelled) {
             setListingTitle(listing.title);
-            setListingThumb(listing.images?.[0] ?? null);
+            setListingThumb(
+              resolveMediaUrl(listing.images?.[0]) ?? listing.images?.[0] ?? null,
+            );
           }
         }
       } catch (e) {
@@ -89,7 +94,7 @@ export default function BoostScreen() {
     return () => {
       cancelled = true;
     };
-  }, [token, listingId, user?.country]);
+  }, [token, listingId, marketplaceCountry, user?.country]);
 
   useEffect(() => {
     if (!token || !plan) return;

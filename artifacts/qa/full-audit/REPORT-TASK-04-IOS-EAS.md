@@ -1,12 +1,22 @@
 # Task 4 — iOS TestFlight build
 
-**Typecheck + Metro tip:** `80e22e55`
+**Tip (typecheck + Metro):** `80e22e55`
 
-**Failed:** `3c4a50db…` on `f0615414` (Bundle JS missing libs/assets)  
-**CI failed:** Mobile preflight typecheck on mixed restaurant trees (fixed in `80e22e55`)  
-**Retry:** `b1b4e9f0-4593-494e-81c7-507c7edd590a`  
-Logs: https://expo.dev/accounts/muelsa89/projects/mobile/builds/b1b4e9f0-4593-494e-81c7-507c7edd590a
+## Finished build
+| Field | Value |
+|-------|--------|
+| Build ID | `b1b4e9f0-4593-494e-81c7-507c7edd590a` |
+| Status | **finished** |
+| Build number | 108 |
+| IPA | https://expo.dev/artifacts/eas/KfwqJqNXglEBmW4Of5lP_EAFCUUIRFUNG29PXM2sdKo.ipa |
+| Logs | https://expo.dev/accounts/muelsa89/projects/mobile/builds/b1b4e9f0-4593-494e-81c7-507c7edd590a |
+| Finished | 2026-12-04 15:58 ET |
 
-## Submit / TestFlight notes
-- `eas.json` submit.production lacks `ascAppId`
+## TestFlight submit
+- `eas submit` **failed**: `Set ascAppId in the submit profile (eas.json)`
 - ASC Team D782MM56VY; bundle `com.flexamarket.mobile`
+- IPA is ready for manual upload/submit once `ascAppId` is provided
+
+## Superseded failures
+- `3c4a50db…` (`f0615414`) Bundle JS error
+- `e65d5491…` (`0ad258ad`) errored (pre–typecheck alignment)

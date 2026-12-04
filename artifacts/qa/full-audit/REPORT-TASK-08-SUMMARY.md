@@ -11,6 +11,8 @@
 
 
 ## EAS (typecheck-green tip `80e22e55`)
-- Android: `cdaf74e5-4248-4ab3-af22-08d8ccb291c3`
-- iOS: `b1b4e9f0-4593-494e-81c7-507c7edd590a`
-- CI fix: aligned restaurant API/screens; Mobile preflight typecheck should pass on this SHA.
+- Android: `cdaf74e5-4248-4ab3-af22-08d8ccb291c3` — still queued (APK pending)
+- iOS: `b1b4e9f0-4593-494e-81c7-507c7edd590a` — **finished**; IPA https://expo.dev/artifacts/eas/KfwqJqNXglEBmW4Of5lP_EAFCUUIRFUNG29PXM2sdKo.ipa
+- TestFlight auto-submit blocked: missing `ascAppId` in `eas.json`
+- CI: Mobile preflight typecheck green on `80e22e55` / `7dee5f77`
+

@@ -257,3 +257,7 @@ jobs:
 
 # Owner authorized deploy: tout denye chanjman yo — #346 production finalization + #350 Smart Search (2026-12-02).
 # force_build_20261202T0433Z_global_production_smart_search
+
+# Owner requested deploy: Flexa Wholesale premium UI redesign (#360) (2026-12-04).
+# fe-deploy: flexa-wholesale-premium-ui-e9ed #360 20261204T1705Z
+# force_build_20261204T1705Z_wholesale_premium_ui

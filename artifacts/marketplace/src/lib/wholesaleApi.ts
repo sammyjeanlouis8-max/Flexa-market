@@ -152,6 +152,20 @@ export async function fetchWholesaleSellerStats(): Promise<WholesaleSellerStats>
   return data as WholesaleSellerStats;
 }
 
+export type WholesaleAdminOverview = {
+  products: { active: number; draft: number; total: number };
+  warehouses: { pending: number; verified: number; total: number };
+  sellers: number;
+  publicLaunch: boolean;
+};
+
+export async function fetchWholesaleAdminOverview(): Promise<WholesaleAdminOverview> {
+  const res = await fetch("/api/wholesale/admin/overview", { headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Failed to load admin overview");
+  return data as WholesaleAdminOverview;
+}
+
 export async function createWholesaleProduct(body: Record<string, unknown>): Promise<WholesaleProduct> {
   const res = await fetch("/api/wholesale/products", {
     method: "POST",

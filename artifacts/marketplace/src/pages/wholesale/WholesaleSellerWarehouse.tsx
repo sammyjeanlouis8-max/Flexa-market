@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { MapPin, Plus } from "lucide-react";
+import { MapPin, Pencil, Plus } from "lucide-react";
 import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { SUPPORTED_COUNTRIES, COUNTRY_FLAGS } from "@/lib/countries";
 import {
   createWarehouse,
   fetchWarehouses,
+  patchWarehouse,
   type WholesaleWarehouse,
 } from "@/lib/wholesaleApi";
 
@@ -27,6 +28,7 @@ export default function WholesaleSellerWarehouse() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState(emptyForm());
 
   const load = useCallback(() => {
@@ -38,11 +40,43 @@ export default function WholesaleSellerWarehouse() {
       })
       .catch((err: Error) => setError(err.message || t("wholesale.failedLoadWarehouses")))
       .finally(() => setLoading(false));
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("new") === "1") {
+      setEditingId(null);
+      setForm(emptyForm());
+      setShowForm(true);
+    }
+  }, []);
+
+  const openCreate = () => {
+    setEditingId(null);
+    setForm(emptyForm());
+    setShowForm(true);
+    setError(null);
+  };
+
+  const openEdit = (w: WholesaleWarehouse) => {
+    setEditingId(w.id);
+    setForm({
+      name: w.name,
+      country: w.country || "Haiti",
+      region: w.region || "",
+      city: w.city || "",
+      address: w.address || "",
+      latitude: w.latitude != null ? String(w.latitude) : "",
+      longitude: w.longitude != null ? String(w.longitude) : "",
+    });
+    setShowForm(true);
+    setError(null);
+  };
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -56,17 +90,23 @@ export default function WholesaleSellerWarehouse() {
     }
     setSaving(true);
     setError(null);
+    const payload = {
+      name: form.name.trim(),
+      country: form.country.trim(),
+      region: form.region.trim() || null,
+      city: form.city.trim(),
+      address: form.address.trim(),
+      latitude: form.latitude ? Number(form.latitude) : null,
+      longitude: form.longitude ? Number(form.longitude) : null,
+    };
     try {
-      await createWarehouse({
-        name: form.name.trim(),
-        country: form.country.trim(),
-        region: form.region.trim() || null,
-        city: form.city.trim(),
-        address: form.address.trim(),
-        latitude: form.latitude ? Number(form.latitude) : null,
-        longitude: form.longitude ? Number(form.longitude) : null,
-      });
+      if (editingId) {
+        await patchWarehouse(editingId, payload);
+      } else {
+        await createWarehouse(payload);
+      }
       setForm(emptyForm());
+      setEditingId(null);
       setShowForm(false);
       load();
     } catch (err) {
@@ -85,7 +125,7 @@ export default function WholesaleSellerWarehouse() {
   return (
     <WholesalePageGate requireAuth>
       <WholesaleShell
-        title={t("wholesale.myDepotTitle", { defaultValue: "My warehouse" })}
+        title={t("wholesale.myDepotTitle", { defaultValue: "My Warehouses" })}
         subtitle={t("wholesale.myDepotSubtitle", {
           defaultValue:
             "Separate from your home address · multi-country depots. Admin must verify before you publish in that country.",
@@ -93,21 +133,45 @@ export default function WholesaleSellerWarehouse() {
         actions={
           <button
             type="button"
-            onClick={() => setShowForm((v) => !v)}
+            onClick={() => (showForm ? setShowForm(false) : openCreate())}
             className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-[12px] font-bold text-[hsl(152,65%,18%)]"
             data-testid="wholesale-add-warehouse"
           >
             <Plus className="h-3.5 w-3.5" />
-            {showForm ? t("wholesale.close") : t("wholesale.add")}
+            {showForm
+              ? t("wholesale.close", { defaultValue: "Close" })
+              : t("wholesale.addWarehouse", { defaultValue: "+ Add Warehouse" })}
           </button>
         }
       >
         <div className="mb-4 flex gap-2 rounded-xl bg-[hsl(152,40%,94%)] p-3 text-xs font-semibold text-[hsl(152,55%,22%)]">
           <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          <p>
-            {t("wholesale.sellCountryHint")}
-          </p>
+          <p>{t("wholesale.sellCountryHint")}</p>
         </div>
+
+        {!showForm && rows.length === 0 && !loading ? (
+          <button
+            type="button"
+            onClick={openCreate}
+            className="mb-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[hsl(152,55%,28%)] px-4 py-3.5 text-sm font-extrabold text-white"
+            data-testid="wholesale-add-first-warehouse"
+          >
+            <Plus className="h-4 w-4" />
+            {t("wholesale.addFirstWarehouse", { defaultValue: "Add Your First Warehouse" })}
+          </button>
+        ) : null}
+
+        {!showForm && rows.length > 0 ? (
+          <button
+            type="button"
+            onClick={openCreate}
+            className="mb-4 flex w-full items-center justify-center gap-2 rounded-xl border border-[hsl(152,45%,70%)] bg-[hsl(152,40%,96%)] px-4 py-3 text-sm font-extrabold text-[hsl(152,55%,22%)]"
+            data-testid="wholesale-add-warehouse-cta"
+          >
+            <Plus className="h-4 w-4" />
+            {t("wholesale.addWarehouse", { defaultValue: "+ Add Warehouse" })}
+          </button>
+        ) : null}
 
         {showForm ? (
           <form
@@ -115,10 +179,14 @@ export default function WholesaleSellerWarehouse() {
             onSubmit={onSubmit}
           >
             <p className="text-xs font-extrabold uppercase tracking-wide text-foreground">
-              {t("wholesale.registerWarehouse")}
+              {editingId
+                ? t("wholesale.editWarehouse", { defaultValue: "Edit warehouse" })
+                : t("wholesale.registerWarehouse", { defaultValue: "Register warehouse" })}
             </p>
             <div>
-              <label className="text-xs font-semibold uppercase text-muted-foreground">{t("wholesale.depotName")}</label>
+              <label className="text-xs font-semibold uppercase text-muted-foreground">
+                {t("wholesale.depotName")}
+              </label>
               <input
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -129,7 +197,9 @@ export default function WholesaleSellerWarehouse() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="text-xs font-semibold uppercase text-muted-foreground">{t("wholesale.country")}</label>
+                <label className="text-xs font-semibold uppercase text-muted-foreground">
+                  {t("wholesale.country")}
+                </label>
                 <select
                   value={form.country}
                   onChange={(e) => setForm({ ...form, country: e.target.value })}
@@ -143,7 +213,9 @@ export default function WholesaleSellerWarehouse() {
                 </select>
               </div>
               <div>
-                <label className="text-xs font-semibold uppercase text-muted-foreground">{t("wholesale.regionState")}</label>
+                <label className="text-xs font-semibold uppercase text-muted-foreground">
+                  {t("wholesale.regionState")}
+                </label>
                 <input
                   value={form.region}
                   onChange={(e) => setForm({ ...form, region: e.target.value })}
@@ -154,7 +226,9 @@ export default function WholesaleSellerWarehouse() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="text-xs font-semibold uppercase text-muted-foreground">{t("wholesale.city")}</label>
+                <label className="text-xs font-semibold uppercase text-muted-foreground">
+                  {t("wholesale.city")}
+                </label>
                 <input
                   value={form.city}
                   onChange={(e) => setForm({ ...form, city: e.target.value })}
@@ -163,7 +237,9 @@ export default function WholesaleSellerWarehouse() {
                 />
               </div>
               <div>
-                <label className="text-xs font-semibold uppercase text-muted-foreground">{t("wholesale.address")}</label>
+                <label className="text-xs font-semibold uppercase text-muted-foreground">
+                  {t("wholesale.address")}
+                </label>
                 <input
                   value={form.address}
                   onChange={(e) => setForm({ ...form, address: e.target.value })}
@@ -174,7 +250,9 @@ export default function WholesaleSellerWarehouse() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="text-xs font-semibold uppercase text-muted-foreground">{t("wholesale.latitude")}</label>
+                <label className="text-xs font-semibold uppercase text-muted-foreground">
+                  {t("wholesale.latitude")}
+                </label>
                 <input
                   value={form.latitude}
                   onChange={(e) => setForm({ ...form, latitude: e.target.value })}
@@ -184,7 +262,9 @@ export default function WholesaleSellerWarehouse() {
                 />
               </div>
               <div>
-                <label className="text-xs font-semibold uppercase text-muted-foreground">{t("wholesale.longitude")}</label>
+                <label className="text-xs font-semibold uppercase text-muted-foreground">
+                  {t("wholesale.longitude")}
+                </label>
                 <input
                   value={form.longitude}
                   onChange={(e) => setForm({ ...form, longitude: e.target.value })}
@@ -194,16 +274,27 @@ export default function WholesaleSellerWarehouse() {
                 />
               </div>
             </div>
-            <p className="text-xs text-muted-foreground">
-              {t("wholesale.pickupDepotOnly")}
-            </p>
+            {editingId ? (
+              <p className="text-xs text-amber-700">
+                {t("wholesale.editResetsVerification", {
+                  defaultValue:
+                    "Changing location details may reset verification to pending until an admin re-checks the depot.",
+                })}
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">{t("wholesale.pickupDepotOnly")}</p>
+            )}
             <button
               type="submit"
               disabled={saving}
               className="h-11 w-full rounded-xl bg-[hsl(152,55%,28%)] text-sm font-bold text-white disabled:opacity-70"
               data-testid="wholesale-save-warehouse"
             >
-              {saving ? t("wholesale.saving") : t("wholesale.submitVerification")}
+              {saving
+                ? t("wholesale.saving")
+                : editingId
+                  ? t("wholesale.saveChanges", { defaultValue: "Save changes" })
+                  : t("wholesale.submitVerification")}
             </button>
           </form>
         ) : null}
@@ -212,9 +303,11 @@ export default function WholesaleSellerWarehouse() {
 
         {loading ? (
           <p className="py-8 text-sm text-muted-foreground">{t("wholesale.loadingWarehouses")}</p>
-        ) : rows.length === 0 ? (
+        ) : rows.length === 0 && !showForm ? (
           <div className="rounded-2xl border border-dashed border-border bg-white px-4 py-10 text-center dark:bg-[hsl(152,16%,12%)]">
-            <p className="text-sm font-extrabold text-foreground">{t("wholesale.noWarehousesYet")}</p>
+            <p className="text-sm font-extrabold text-foreground">
+              {t("wholesale.noWarehousesYet", { defaultValue: "No warehouses yet" })}
+            </p>
             <p className="mt-1 text-sm text-muted-foreground">{t("wholesale.noWarehousesBody")}</p>
           </div>
         ) : (
@@ -227,9 +320,26 @@ export default function WholesaleSellerWarehouse() {
               >
                 <div className="flex items-start justify-between gap-2">
                   <h3 className="text-base font-extrabold text-foreground">{w.name}</h3>
-                  <span className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${statusClass(w.verificationStatus)}`}>
-                    {w.verificationStatus === "verified" ? t("wholesale.verified") : w.verificationStatus === "pending" ? t("wholesale.unverified") : w.verificationStatus}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${statusClass(w.verificationStatus)}`}
+                    >
+                      {w.verificationStatus === "verified"
+                        ? t("wholesale.verified")
+                        : w.verificationStatus === "pending"
+                          ? t("wholesale.unverified")
+                          : w.verificationStatus}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => openEdit(w)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-[11px] font-bold"
+                      data-testid={`wholesale-edit-warehouse-${w.id}`}
+                    >
+                      <Pencil className="h-3 w-3" />
+                      {t("wholesale.edit", { defaultValue: "Edit" })}
+                    </button>
+                  </div>
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {w.city}
@@ -241,7 +351,9 @@ export default function WholesaleSellerWarehouse() {
                     GPS {w.latitude.toFixed(4)}, {w.longitude.toFixed(4)}
                   </p>
                 ) : (
-                  <p className="mt-2 text-xs font-semibold text-muted-foreground">{t("wholesale.noGps")}</p>
+                  <p className="mt-2 text-xs font-semibold text-muted-foreground">
+                    {t("wholesale.noGps")}
+                  </p>
                 )}
                 {w.verificationStatus === "rejected" && w.rejectionReason ? (
                   <p className="mt-2 text-xs font-semibold text-red-600">{w.rejectionReason}</p>

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
 import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
+import { WholesaleSellerQuickActions } from "@/components/wholesale/WholesaleSellerQuickActions";
 import {
   WholesaleEmpty,
   WholesaleListCard,
@@ -17,7 +18,8 @@ import {
 
 const LINKS = [
   { href: "/wholesale/seller", label: "My listings" },
-  { href: "/wholesale/seller/warehouse", label: "My depot" },
+  { href: "/wholesale/seller/warehouse", label: "My Warehouses" },
+  { href: "/wholesale/seller/inventory", label: "Inventory" },
   { href: "/wholesale/seller/inquiries", label: "Buyer chats" },
   { href: "/wholesale/seller/customers", label: "Customers" },
   { href: "/wholesale/seller/earnings", label: "Earnings" },
@@ -66,13 +68,16 @@ export default function WholesaleSellerDashboard() {
         })}
         actions={
           <Link
-            href="/wholesale/seller"
+            href="/wholesale/seller/warehouse?new=1"
             className="rounded-lg bg-white px-3 py-2 text-[12px] font-bold text-[hsl(152,65%,18%)]"
+            data-testid="wholesale-header-add-warehouse"
           >
-            + Listing
+            + Add Warehouse
           </Link>
         }
       >
+        <WholesaleSellerQuickActions warehouseCount={stats?.warehouses.total ?? 0} />
+
         {error ? (
           <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
         ) : null}

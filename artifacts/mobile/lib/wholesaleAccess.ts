@@ -18,3 +18,11 @@ export function canAccessWholesale(user: WholesaleUser): boolean {
   const role = String(user.role ?? "").trim().toLowerCase();
   return role === "superadmin" || role === "admin" || role === "moderator";
 }
+
+/** Admin tab — Super Admin / Admin only (not ordinary buyers or sellers). */
+export function canAccessWholesaleAdmin(user: WholesaleUser): boolean {
+  if (!user) return false;
+  if (user.isSuperAdmin || user.isAdmin) return true;
+  const role = String(user.role ?? "").trim().toLowerCase();
+  return role === "superadmin" || role === "admin";
+}

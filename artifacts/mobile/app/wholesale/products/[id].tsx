@@ -215,8 +215,10 @@ export default function WholesaleProductScreen() {
                 </Pressable>
               </View>
               <Text style={styles.meta}>
-                {t("wholesale_minOrder")} {product.minOrderQty} · {t("wholesale_stock")}{" "}
-                {product.stockQuantity}
+                {t("wholesale_minOrder")} {product.minOrderQty}
+                {(product as any).stockVisible !== false && product.stockQuantity != null
+                  ? ` · ${t("wholesale_stock")} ${product.stockQuantity}`
+                  : ` · ${t("wholesale_availabilityAsk") || "Ask seller for availability"}`}
               </Text>
               <Text style={styles.total}>
                 {t("wholesale_quoteTotal")}: {formatMoney(total, product.currency)}

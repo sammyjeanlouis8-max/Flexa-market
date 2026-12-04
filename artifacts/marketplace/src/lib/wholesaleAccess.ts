@@ -26,3 +26,11 @@ export function canAccessWholesale(user: ScopeUser | null | undefined): boolean 
   const role = staffRole(user);
   return role === "superadmin" || role === "admin" || role === "moderator";
 }
+
+/** Admin / Super Admin Wholesale ops tab — never shown to ordinary buyers/sellers. */
+export function canAccessWholesaleAdmin(user: ScopeUser | null | undefined): boolean {
+  if (!user) return false;
+  if (user.isSuperAdmin || user.isAdmin) return true;
+  const role = staffRole(user);
+  return role === "superadmin" || role === "admin";
+}

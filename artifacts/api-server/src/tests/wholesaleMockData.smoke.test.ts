@@ -22,7 +22,22 @@ describe("wholesale production mock data removal", () => {
       ...walk(join(root, "mobile/app/wholesale")),
       join(root, "marketplace/src/lib/wholesaleDemo.ts"),
     ];
-    const banned = [/Hotel Karibe/, /SuperMax/, /Event Pro/, /\$4,280/, /\$8\.4k/, /WHOLESALE_INQUIRIES/, /WHOLESALE_WAREHOUSES/];
+    const banned = [
+      /Hotel Karibe/,
+      /SuperMax/,
+      /Event Pro/,
+      /\$4,280/,
+      /\$8\.4k/,
+      /WHOLESALE_INQUIRIES/,
+      /WHOLESALE_WAREHOUSES/,
+      /Portland Cement/,
+      /Haitian Black Beans/,
+      /PV Construction Depot/,
+      /value=\{186\}/,
+      /value=\{42\}/,
+      /value=\{57\}/,
+      /value=\{23\}/,
+    ];
     const offenders: string[] = [];
     for (const file of files) {
       const text = readFileSync(file, "utf8");

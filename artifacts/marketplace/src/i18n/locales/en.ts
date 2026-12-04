@@ -1,4 +1,5 @@
 import { wholesaleEn } from "../wholesaleLocales";
+import { sellerVerificationEn } from "../sellerVerificationLocales";
 import { restaurantEn } from "../restaurantLocales";
 import { beautyEn } from "../beautyLocales";
 import { servicesEn } from "../servicesLocales";
@@ -194,6 +195,7 @@ export default {
     taglineShort: "Buy · Sell · Delivery",
   },
   wholesale: wholesaleEn,
+  sellerVerification: sellerVerificationEn,
   restaurant: restaurantEn,
   beauty: beautyEn,
   services: servicesEn,

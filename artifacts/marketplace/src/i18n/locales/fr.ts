@@ -1,4 +1,5 @@
 import { wholesaleFr } from "../wholesaleLocales";
+import { sellerVerificationFr } from "../sellerVerificationLocales";
 import { restaurantFr } from "../restaurantLocales";
 import { beautyFr } from "../beautyLocales";
 import { servicesFr } from "../servicesLocales";
@@ -194,6 +195,7 @@ export default {
     taglineShort: "Acheter · Vendre · Livraison",
 },
   wholesale: wholesaleFr,
+  sellerVerification: sellerVerificationFr,
   restaurant: restaurantFr,
   beauty: beautyFr,
   services: servicesFr,

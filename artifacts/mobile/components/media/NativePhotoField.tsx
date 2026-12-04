@@ -2,6 +2,7 @@
  * Reusable native photo field: Gallery / Camera sheet, preview, replace/remove,
  * upload progress, retry. Used by Restaurant + Beauty owner forms.
  */
+import { Feather } from "@expo/vector-icons";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -48,6 +49,8 @@ type Props = {
   /** default = square thumb; circle = logo preview; wide = 16:9 cover preview */
   variant?: "default" | "circle" | "wide";
   multiple?: boolean;
+  /** Compact add tile: camera icon only (no “Add photo” text). */
+  iconOnly?: boolean;
   /** Selfie / liveness — camera only, never gallery. */
   cameraOnly?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -72,6 +75,7 @@ export function NativePhotoField({
   aspect,
   variant = "default",
   multiple = false,
+  iconOnly = false,
   cameraOnly = false,
   style,
   testID,
@@ -351,10 +355,17 @@ export function NativePhotoField({
             onPress={() => void addPhotos()}
             disabled={busy && max === 1}
             testID={testID ? `${testID}-add` : undefined}
-            accessibilityLabel={defaultAddLabel}
+            accessibilityRole="button"
+            accessibilityLabel={label || copy.title}
           >
-            <Text style={styles.addPlus}>＋</Text>
-            <Text style={styles.addLabel}>{defaultAddLabel}</Text>
+            {iconOnly ? (
+              <Feather name="camera" size={24} color="#374151" />
+            ) : (
+              <>
+                <Text style={styles.addPlus}>＋</Text>
+                <Text style={styles.addLabel}>{defaultAddLabel}</Text>
+              </>
+            )}
           </Pressable>
         ) : null}
       </View>

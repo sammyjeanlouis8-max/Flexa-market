@@ -183,7 +183,7 @@ export const wholesaleEn: WholesaleLocale = {
   cityTitle: "City depots",
   citySubtitle: "Wholesale stock near this city.",
   verificationTitle: "Seller verification",
-  verificationSubtitle: "Verify company + depot to sell wholesale.",
+  verificationSubtitle: "Mandatory identity verification. Commercial documents are optional by country.",
   analyticsTitle: "Analytics",
   analyticsSubtitle: "Views, chats, closed deals — no cart metrics.",
   noAnalytics: "No seller analytics yet",

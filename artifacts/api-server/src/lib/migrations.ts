@@ -6265,6 +6265,104 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
     logger.warn({ err: err?.message }, "Migration: wholesale media branding failed (non-fatal)");
   }
 
+  // Centralized seller identity + international optional business documents
+  // (Flexa Wholesale + Flexa Autoparts). Additive only — private Wasabi keys.
+  try {
+    await db.execute(sql.raw(`
+      CREATE TABLE IF NOT EXISTS seller_identity_profiles (
+        id serial PRIMARY KEY,
+        user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        entity_type text NOT NULL DEFAULT 'individual',
+        legal_full_name text NOT NULL,
+        date_of_birth text NOT NULL,
+        phone text NOT NULL,
+        email text NOT NULL,
+        country_of_residence text NOT NULL,
+        country_code text NOT NULL,
+        trade_name text NOT NULL,
+        business_address text NOT NULL,
+        latitude real,
+        longitude real,
+        id_document_type text NOT NULL,
+        id_document_key text,
+        selfie_key text,
+        reused_market_kyc boolean NOT NULL DEFAULT false,
+        terms_accepted_at timestamptz,
+        commercial_activity_confirmed_at timestamptz,
+        identity_status text NOT NULL DEFAULT 'unverified',
+        identity_rejection_reason text,
+        identity_reviewed_by integer REFERENCES users(id),
+        identity_reviewed_at timestamptz,
+        business_status text NOT NULL DEFAULT 'not_applicable',
+        business_skipped_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT NOW(),
+        updated_at timestamptz NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS seller_identity_profiles_user_uidx
+        ON seller_identity_profiles(user_id);
+      CREATE INDEX IF NOT EXISTS seller_identity_profiles_identity_status_idx
+        ON seller_identity_profiles(identity_status);
+      CREATE INDEX IF NOT EXISTS seller_identity_profiles_country_idx
+        ON seller_identity_profiles(country_code);
+
+      CREATE TABLE IF NOT EXISTS international_business_document_types (
+        id serial PRIMARY KEY,
+        country_code text NOT NULL,
+        country_name text NOT NULL,
+        document_key text NOT NULL,
+        official_name text NOT NULL,
+        name_en text NOT NULL,
+        name_fr text NOT NULL DEFAULT '',
+        name_ht text NOT NULL DEFAULT '',
+        name_es text NOT NULL DEFAULT '',
+        explanation_en text NOT NULL DEFAULT '',
+        explanation_fr text NOT NULL DEFAULT '',
+        explanation_ht text NOT NULL DEFAULT '',
+        explanation_es text NOT NULL DEFAULT '',
+        accepted_mime_types text NOT NULL DEFAULT 'image/jpeg,image/png,application/pdf',
+        optional boolean NOT NULL DEFAULT true,
+        legally_required boolean NOT NULL DEFAULT false,
+        enabled boolean NOT NULL DEFAULT true,
+        sort_order integer NOT NULL DEFAULT 0,
+        notes text NOT NULL DEFAULT '',
+        created_at timestamptz NOT NULL DEFAULT NOW(),
+        updated_at timestamptz NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS intl_biz_doc_types_country_key_uidx
+        ON international_business_document_types(country_code, document_key);
+      CREATE INDEX IF NOT EXISTS intl_biz_doc_types_country_idx
+        ON international_business_document_types(country_code);
+
+      CREATE TABLE IF NOT EXISTS seller_business_documents (
+        id serial PRIMARY KEY,
+        user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        profile_id integer NOT NULL REFERENCES seller_identity_profiles(id) ON DELETE CASCADE,
+        module text NOT NULL DEFAULT 'wholesale',
+        country_code text NOT NULL,
+        document_key text NOT NULL,
+        document_label text NOT NULL DEFAULT '',
+        storage_key text NOT NULL,
+        status text NOT NULL DEFAULT 'pending',
+        rejection_reason text,
+        verified_by integer REFERENCES users(id),
+        verified_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT NOW(),
+        updated_at timestamptz NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS seller_business_documents_user_idx
+        ON seller_business_documents(user_id);
+      CREATE INDEX IF NOT EXISTS seller_business_documents_profile_idx
+        ON seller_business_documents(profile_id);
+      CREATE INDEX IF NOT EXISTS seller_business_documents_module_idx
+        ON seller_business_documents(module);
+    `));
+    applied += 1;
+    logger.info("Migration: seller identity profiles + international business documents");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: seller identity / intl business docs failed (non-fatal)");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

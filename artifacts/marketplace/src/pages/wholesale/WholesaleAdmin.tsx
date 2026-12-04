@@ -10,15 +10,20 @@ import {
   type WholesaleAdminOverview,
 } from "@/lib/wholesaleApi";
 
-const LINKS = [
-  { href: "/wholesale/admin/products", labelKey: "wholesale.allProducts" as const, fallback: "Products" },
-  { href: "/wholesale/admin/sellers", labelKey: "wholesale.sellers" as const, fallback: "Sellers" },
-  { href: "/wholesale/admin/warehouses", labelKey: "wholesale.depots" as const, fallback: "Depots" },
-  { href: "/wholesale/admin/categories", labelKey: "wholesale.categoriesTitle" as const, fallback: "Categories" },
-  { href: "/wholesale/admin/countries", labelKey: "wholesale.countries" as const, fallback: "Countries" },
-  { href: "/wholesale/admin/reports", labelKey: "wholesale.reports" as const, fallback: "Reports" },
-  { href: "/wholesale/admin/flags", labelKey: "wholesale.flags" as const, fallback: "Flags" },
-  { href: "/wholesale/admin/chats", labelKey: "wholesale.chats" as const, fallback: "Chats" },
+const LINKS: Array<{ href: string; labelKey: string; fallback: string }> = [
+  { href: "/wholesale/admin/products", labelKey: "wholesale.allProducts", fallback: "Products" },
+  { href: "/wholesale/admin/sellers", labelKey: "wholesale.sellers", fallback: "Sellers" },
+  { href: "/wholesale/admin/warehouses", labelKey: "wholesale.depots", fallback: "Depots" },
+  { href: "/wholesale/admin/categories", labelKey: "wholesale.categoriesTitle", fallback: "Categories" },
+  { href: "/wholesale/admin/countries", labelKey: "wholesale.countries", fallback: "Countries" },
+  { href: "/wholesale/admin/reports", labelKey: "wholesale.reports", fallback: "Reports" },
+  { href: "/wholesale/admin/flags", labelKey: "wholesale.flags", fallback: "Flags" },
+  { href: "/wholesale/admin/chats", labelKey: "wholesale.chats", fallback: "Chats" },
+  {
+    href: "/admin/international-business-documents",
+    labelKey: "sellerVerification.adminTitle",
+    fallback: "International Business Documents",
+  },
 ];
 
 export default function WholesaleAdmin() {

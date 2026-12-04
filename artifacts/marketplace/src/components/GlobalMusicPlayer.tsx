@@ -1,8 +1,10 @@
 /**
  * Global Flexa Music chrome — MINI / FLOATING / EDGE_HIDDEN / opens FULL on /music.
  * Single musicStore engine — never a second <audio>.
+ * Portaled to document.body so overflow-x-hidden app shells cannot clip edge handles.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
 import {
@@ -179,9 +181,15 @@ export default function GlobalMusicPlayer() {
   const emerald = "#0B3022";
   const accent = "#159A68";
 
+  const mount =
+    typeof document !== "undefined" ? document.body : null;
+  const portal = (node: ReactNode) =>
+    mount ? createPortal(node, mount) : <>{node}</>;
+
   if (uiMode === "edge_hidden") {
     const left = edgeSide === "left";
-    return (
+    const top = Math.max(72, Math.min(floatY || 160, (typeof window !== "undefined" ? window.innerHeight : 800) - 120));
+    return portal(
       <div
         role="button"
         tabIndex={0}
@@ -191,7 +199,7 @@ export default function GlobalMusicPlayer() {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onClick={() => {
-          const restored = clampFloat(left ? 16 : window.innerWidth - FLOAT_W - 16, floatY);
+          const restored = clampFloat(left ? 16 : window.innerWidth - FLOAT_W - 16, top);
           musicSetFloatPos(restored.x, restored.y, edgeSide);
           musicSetUiMode("floating");
           saveEdge(restored.x, restored.y, edgeSide);
@@ -201,12 +209,11 @@ export default function GlobalMusicPlayer() {
         }}
         style={{
           position: "fixed",
-          top: floatY,
-          left: left ? 0 : undefined,
-          right: left ? undefined : 0,
+          top,
+          ...(left ? { left: 0 } : { right: 0 }),
           width: EDGE_W,
           height: 56,
-          zIndex: 70,
+          zIndex: 90,
           background: accent,
           borderRadius: left ? "0 18px 18px 0" : "18px 0 0 18px",
           display: "flex",
@@ -222,12 +229,12 @@ export default function GlobalMusicPlayer() {
       >
         {left ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
         <Music2 size={14} />
-      </div>
+      </div>,
     );
   }
 
   if (uiMode === "floating") {
-    return (
+    return portal(
       <div
         ref={cardRef}
         data-testid="music-floating-player"
@@ -239,7 +246,7 @@ export default function GlobalMusicPlayer() {
           left: floatX,
           top: floatY,
           width: FLOAT_W,
-          zIndex: 65,
+          zIndex: 85,
           background: emerald,
           borderRadius: 16,
           boxShadow: "0 10px 28px rgba(0,0,0,0.4)",
@@ -277,15 +284,15 @@ export default function GlobalMusicPlayer() {
             <X size={16} className="text-white/70" />
           </button>
         </div>
-      </div>
+      </div>,
     );
   }
 
   // MINI — docked above bottom nav (marketplace routes)
-  return (
+  return portal(
     <div
       data-testid="music-mini-player"
-      className="fixed inset-x-3 z-[60] overflow-hidden rounded-2xl border border-white/10 shadow-xl"
+      className="fixed inset-x-3 z-[80] overflow-hidden rounded-2xl border border-white/10 shadow-xl"
       style={{ bottom: 72, background: emerald, color: "#fff", minHeight: CARD_H }}
     >
       <div className="absolute inset-x-0 top-0 h-0.5 bg-black/30">
@@ -335,6 +342,6 @@ export default function GlobalMusicPlayer() {
           {fmtDur(currentTime)} / {fmtDur(duration)}
         </span>
       </div>
-    </div>
+    </div>,
   );
 }

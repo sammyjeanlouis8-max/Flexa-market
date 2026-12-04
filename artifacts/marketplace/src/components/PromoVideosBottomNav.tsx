@@ -1,8 +1,9 @@
 import { useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
-import { Home, Compass, Bookmark, UserRound, Plus } from "lucide-react";
+import { Home, ShoppingBag, MessageCircle, UserRound, Plus } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
 import { cn } from "@/lib/utils";
+import { useEffect, useState } from "react";
 
 /**
  * Single bottom inset for the promo nav.
@@ -17,49 +18,74 @@ export const PROMO_NAV_CONTENT_PX = 52;
 
 export const PROMO_NAV_HEIGHT_CSS = `calc(${PROMO_NAV_CONTENT_PX}px + ${PROMO_NAV_SAFE_BOTTOM})`;
 
-type ActiveTab = "home" | "discover" | "add" | "favorites" | "profile";
+type ActiveTab = "home" | "products" | "add" | "messages" | "profile";
 
 function resolveActive(pathname: string): ActiveTab {
-  if (pathname.startsWith("/videos/favorites")) return "favorites";
-  if (pathname.startsWith("/videos/watch")) return "discover";
-  if (pathname === "/videos" || pathname.startsWith("/videos?")) return "discover";
+  if (pathname.startsWith("/videos") || pathname.startsWith("/booster")) return "home";
+  if (pathname.startsWith("/search") || pathname.startsWith("/categories") || pathname.startsWith("/listings")) {
+    return "products";
+  }
+  if (pathname.startsWith("/messages") || pathname.startsWith("/inbox") || pathname.startsWith("/chat")) {
+    return "messages";
+  }
   if (pathname.startsWith("/profile") || pathname.startsWith("/settings") || pathname.startsWith("/account")) {
     return "profile";
   }
   if (pathname === "/" || pathname.startsWith("/?")) return "home";
-  return "discover";
+  return "home";
 }
 
 /**
- * Promotional Videos bottom nav.
- *
- * Watch feed (/videos/watch): TRANSPARENT overlay — video stays edge-to-edge
- * behind the icons and through the home-indicator zone (TikTok / mockup).
- * A solid black bar here is exactly the "ba nwa" cutting the video.
- *
- * Discover / Favorites: solid black bar (no fullscreen video behind).
+ * Promotional Videos bottom nav — approved reference layout:
+ * Home · Products · Add Video · Messages · Profile
+ * White bar, Flexa green active accents (no third-party social branding).
  */
 export default function PromoVideosBottomNav({
   active,
   onAdd,
   className,
-  immersive,
+  immersive: _immersive,
 }: {
-  active?: ActiveTab;
+  active?: ActiveTab | "discover" | "favorites";
   onAdd?: () => void;
   className?: string;
-  /** Force watch-feed transparent mode (VideoFeed should pass true). */
+  /** Kept for call-site compatibility; reference uses a solid white bar. */
   immersive?: boolean;
 }) {
   const { t } = useTranslation();
   const [location, navigate] = useLocation();
-  const { user } = useAuth();
-  const current = active ?? resolveActive(location);
-  const path = (location.split("?")[0] || location).replace(/\/$/, "") || "/";
-  const isWatchFeed =
-    immersive === true
-    || path === "/videos/watch"
-    || path.startsWith("/videos/watch/");
+  const { user, token } = useAuth();
+  const mapped =
+    active === "discover" || active === "favorites" || active == null
+      ? resolveActive(location)
+      : (active as ActiveTab);
+  const current = mapped;
+  const [unread, setUnread] = useState(0);
+
+  useEffect(() => {
+    if (!token) {
+      setUnread(0);
+      return;
+    }
+    let cancelled = false;
+    void fetch("/api/conversations/unread-count", {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then(async (res) => {
+        if (!res.ok) return 0;
+        const data = await res.json();
+        return Number(data.count ?? 0);
+      })
+      .then((n) => {
+        if (!cancelled) setUnread(n);
+      })
+      .catch(() => {
+        if (!cancelled) setUnread(0);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
 
   const goLogin = (next: string) => {
     navigate(`/auth/login?next=${encodeURIComponent(next)}`);
@@ -77,12 +103,12 @@ export default function PromoVideosBottomNav({
     navigate("/booster/create");
   };
 
-  const handleFavorites = () => {
+  const handleMessages = () => {
     if (!user) {
-      goLogin("/videos/favorites");
+      goLogin("/messages");
       return;
     }
-    navigate("/videos/favorites");
+    navigate("/messages");
   };
 
   const handleProfile = () => {
@@ -96,33 +122,22 @@ export default function PromoVideosBottomNav({
   const itemClass = (isActive: boolean) =>
     cn(
       "flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-0.5 transition-colors",
-      isWatchFeed && "drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]",
-      isActive ? "text-white" : isWatchFeed ? "text-white/92" : "text-white/55",
+      isActive ? "text-[var(--flexa-green,#146C43)]" : "text-slate-900",
     );
 
   return (
     <nav
       className={cn(
-        "promo-videos-bottom-nav pointer-events-auto fixed inset-x-0 bottom-0 z-[70] lg:hidden",
-        isWatchFeed ? "border-t-0" : "border-t border-white/10 bg-black",
+        "promo-videos-bottom-nav pointer-events-auto fixed inset-x-0 bottom-0 z-[70] border-t border-slate-200 bg-white lg:hidden",
         className,
       )}
       style={{
-        // Transparent padding lifts icons above the home indicator WITHOUT
-        // painting a black slab — video shows through that zone on watch.
         paddingBottom: PROMO_NAV_SAFE_BOTTOM,
         paddingLeft: "env(safe-area-inset-left, 0px)",
         paddingRight: "env(safe-area-inset-right, 0px)",
-        backgroundColor: isWatchFeed ? "transparent" : "#000",
-        backgroundImage: isWatchFeed
-          ? "linear-gradient(to top, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0.18) 55%, transparent 100%)"
-          : "none",
-        boxShadow: "none",
-        overflow: "visible",
       }}
       aria-label={t("nav.main", { defaultValue: "Main navigation" })}
       data-testid="promo-videos-bottom-nav"
-      data-watch-transparent={isWatchFeed ? "true" : "false"}
     >
       <div
         className="grid w-full grid-cols-5 items-center px-1"
@@ -139,7 +154,7 @@ export default function PromoVideosBottomNav({
           className={itemClass(current === "home")}
           data-testid="nav-promo-home"
         >
-          <Home className={cn("h-[22px] w-[22px]", current === "home" && "fill-white/15")} strokeWidth={current === "home" ? 2.4 : 1.9} />
+          <Home className={cn("h-[22px] w-[22px]", current === "home" && "fill-[var(--flexa-green,#146C43)]/15")} strokeWidth={current === "home" ? 2.4 : 1.9} />
           <span className={cn("text-[10px] leading-none", current === "home" ? "font-black" : "font-semibold")}>
             {t("nav.home")}
           </span>
@@ -147,14 +162,14 @@ export default function PromoVideosBottomNav({
 
         <button
           type="button"
-          onClick={() => navigate("/videos")}
-          className={itemClass(current === "discover")}
-          data-testid="nav-promo-discover"
-          aria-current={current === "discover" ? "page" : undefined}
+          onClick={() => navigate("/search")}
+          className={itemClass(current === "products")}
+          data-testid="nav-promo-products"
+          aria-current={current === "products" ? "page" : undefined}
         >
-          <Compass className={cn("h-[22px] w-[22px]", current === "discover" && "fill-white/15")} strokeWidth={current === "discover" ? 2.4 : 1.9} />
-          <span className={cn("text-[10px] leading-none", current === "discover" ? "font-black" : "font-semibold")}>
-            {t("nav.discover")}
+          <ShoppingBag className="h-[22px] w-[22px]" strokeWidth={current === "products" ? 2.4 : 1.9} />
+          <span className={cn("text-[10px] leading-none", current === "products" ? "font-black" : "font-semibold")}>
+            {t("nav.products", { defaultValue: t("nav.discover", { defaultValue: "Products" }) })}
           </span>
         </button>
 
@@ -162,36 +177,31 @@ export default function PromoVideosBottomNav({
           <button
             type="button"
             onClick={handleAdd}
-            className="relative flex h-12 w-12 items-center justify-center active:scale-95 transition-transform"
+            className="relative -mt-4 flex h-12 w-12 items-center justify-center rounded-full bg-[var(--flexa-green,#146C43)] text-white shadow-[0_2px_10px_rgba(20,108,67,0.35)] active:scale-95 transition-transform"
             aria-label={t("videoFeed.addBoost", { defaultValue: "Add promotional video" })}
             data-testid="nav-promo-add"
           >
-            <span
-              aria-hidden
-              className="pointer-events-none absolute left-[calc(50%-26px)] top-1/2 h-[44px] w-[5px] -translate-y-1/2 rounded-l-[10px]"
-              style={{ background: "#25F4EE" }}
-            />
-            <span
-              aria-hidden
-              className="pointer-events-none absolute left-[calc(50%+21px)] top-1/2 h-[44px] w-[5px] -translate-y-1/2 rounded-r-[10px]"
-              style={{ background: "#FE2C55" }}
-            />
-            <span className="relative z-10 flex h-11 w-11 items-center justify-center rounded-[10px] bg-white text-black shadow-[0_2px_10px_rgba(0,0,0,0.35)]">
-              <Plus className="h-5 w-5" strokeWidth={2.75} />
-            </span>
+            <Plus className="h-6 w-6" strokeWidth={2.75} />
           </button>
         </div>
 
         <button
           type="button"
-          onClick={handleFavorites}
-          className={itemClass(current === "favorites")}
-          data-testid="nav-promo-favorites"
-          aria-current={current === "favorites" ? "page" : undefined}
+          onClick={handleMessages}
+          className={itemClass(current === "messages")}
+          data-testid="nav-promo-messages"
+          aria-current={current === "messages" ? "page" : undefined}
         >
-          <Bookmark className={cn("h-[22px] w-[22px]", current === "favorites" && "fill-white")} strokeWidth={current === "favorites" ? 2.4 : 1.9} />
-          <span className={cn("text-[10px] leading-none", current === "favorites" ? "font-black" : "font-semibold")}>
-            {t("nav.favorites", { defaultValue: "Favorites" })}
+          <span className="relative">
+            <MessageCircle className="h-[22px] w-[22px]" strokeWidth={current === "messages" ? 2.4 : 1.9} />
+            {unread > 0 ? (
+              <span className="absolute -right-2 -top-1 min-w-[16px] rounded-full bg-red-500 px-1 text-center text-[9px] font-black leading-4 text-white">
+                {unread > 99 ? "99+" : unread}
+              </span>
+            ) : null}
+          </span>
+          <span className={cn("text-[10px] leading-none", current === "messages" ? "font-black" : "font-semibold")}>
+            {t("nav.messages", { defaultValue: "Messages" })}
           </span>
         </button>
 
@@ -201,7 +211,7 @@ export default function PromoVideosBottomNav({
           className={itemClass(current === "profile")}
           data-testid="nav-promo-profile"
         >
-          <UserRound className={cn("h-[22px] w-[22px]", current === "profile" && "fill-white/15")} strokeWidth={current === "profile" ? 2.4 : 1.9} />
+          <UserRound className="h-[22px] w-[22px]" strokeWidth={current === "profile" ? 2.4 : 1.9} />
           <span className={cn("text-[10px] leading-none", current === "profile" ? "font-black" : "font-semibold")}>
             {t("nav.profile")}
           </span>

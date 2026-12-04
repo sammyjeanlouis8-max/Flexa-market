@@ -1,10 +1,12 @@
 /**
- * Shared create/edit listing form wired to Flexa Market APIs.
+ * Create / Edit Listing form — visual spec: purple header chrome + orange accents.
+ * Media → Wasabi via uploadListingImage; categories from API; drafts via parent.
  */
 import { Feather } from "@expo/vector-icons";
+import { CameraView, useCameraPermissions } from "expo-camera";
 import { Image } from "expo-image";
-import * as ImagePicker from "expo-image-picker";
-import React, { useEffect, useMemo, useState } from "react";
+import { LinearGradient } from "expo-linear-gradient";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -16,6 +18,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import colors from "@/constants/colors";
 import { fetchCategories } from "@/lib/api";
 import { citiesForCountry } from "@/lib/countries";
@@ -23,16 +26,50 @@ import {
   type CategoryNode,
   type CreateListingInput,
 } from "@/lib/sellerListingsApi";
+import { smartScanBarcode } from "@/lib/smartScanApi";
 import { uploadListingImage } from "@/lib/uploadMedia";
 
-const CONDITIONS: CreateListingInput["condition"][] = [
-  "new",
-  "like_new",
-  "good",
-  "fair",
-  "poor",
+const ORANGE = "#FF7A00";
+const ORANGE_DEEP = "#F97316";
+const PURPLE = "#2E1065";
+const DESC_MAX = 1000;
+const PHOTO_MAX = 10;
+const VIDEO_MAX_MS = 2 * 60 * 1000;
+
+const CONDITIONS: { id: CreateListingInput["condition"]; label: string }[] = [
+  { id: "new", label: "New" },
+  { id: "like_new", label: "Like New" },
+  { id: "good", label: "Good" },
+  { id: "fair", label: "Fair" },
+  { id: "poor", label: "Poor" },
 ];
-const CURRENCIES: NonNullable<CreateListingInput["currency"]>[] = ["USD", "HTG", "DOP"];
+
+const QUICK_CATEGORY_HINTS: Array<{
+  key: string;
+  label: string;
+  icon: React.ComponentProps<typeof Feather>["name"];
+  match: RegExp;
+}> = [
+  { key: "electronics", label: "Electronics", icon: "headphones", match: /electronic|phone|comput|tech|gadget/i },
+  { key: "fashion", label: "Fashion", icon: "shopping-bag", match: /fashion|cloth|apparel|shoe|wear/i },
+  { key: "home", label: "Home", icon: "home", match: /home|furniture|garden|decor|kitchen/i },
+  { key: "autoparts", label: "Auto Parts", icon: "truck", match: /auto|vehicle|car|part/i },
+  { key: "beauty", label: "Beauty", icon: "heart", match: /beauty|cosmetic|hair|skin/i },
+  { key: "services", label: "Services", icon: "tool", match: /service|digital|freelance/i },
+];
+
+function isLocalDeliveryCountry(country: string): boolean {
+  return country === "Haiti" || country === "Dominican Republic";
+}
+
+export type DeliveryMethodOption = NonNullable<CreateListingInput["deliveryMethod"]>;
+
+const DELIVERY_METHODS: { id: DeliveryMethodOption; label: string }[] = [
+  { id: "motorcycle", label: "Motorcycle" },
+  { id: "car", label: "Car" },
+  { id: "bus", label: "Bus" },
+  { id: "self_delivery", label: "Self delivery" },
+];
 
 export type ListingEditorValues = {
   title: string;
@@ -42,8 +79,12 @@ export type ListingEditorValues = {
   categoryId: number | null;
   condition: CreateListingInput["condition"];
   city: string;
+  state?: string;
   country: string;
   images: string[];
+  videoUrl?: string | null;
+  stockQuantity?: number;
+  deliveryMethod?: DeliveryMethodOption | null;
 };
 
 type Props = {
@@ -51,10 +92,28 @@ type Props = {
   initial: ListingEditorValues;
   submitLabel: string;
   busy?: boolean;
-  onSubmit: (payload: CreateListingInput) => Promise<void>;
+  onSubmit: (payload: CreateListingInput & { listingVideoUrl?: string | null }) => Promise<void>;
+  onValuesChange?: (values: ListingEditorValues) => void;
+  onSaveDraft?: () => void;
+  hideChrome?: boolean;
 };
 
-export function ListingEditor({ token, initial, submitLabel, busy, onSubmit }: Props) {
+export function ListingEditor({
+  token,
+  initial,
+  submitLabel,
+  busy,
+  onSubmit,
+  onValuesChange,
+  onSaveDraft,
+  hideChrome,
+}: Props) {
+  const insets = useSafeAreaInsets();
+  const showDelivery = isLocalDeliveryCountry(initial.country);
+  const defaultDelivery: DeliveryMethodOption | null = showDelivery
+    ? initial.deliveryMethod || "motorcycle"
+    : initial.deliveryMethod ?? null;
+
   const [title, setTitle] = useState(initial.title);
   const [description, setDescription] = useState(initial.description);
   const [price, setPrice] = useState(initial.price);
@@ -62,13 +121,29 @@ export function ListingEditor({ token, initial, submitLabel, busy, onSubmit }: P
   const [categoryId, setCategoryId] = useState<number | null>(initial.categoryId);
   const [condition, setCondition] = useState(initial.condition);
   const [city, setCity] = useState(initial.city);
+  const [stateName, setStateName] = useState(initial.state || "");
   const [country] = useState(initial.country);
   const [images, setImages] = useState<string[]>(initial.images);
+  const [videoUrl, setVideoUrl] = useState<string | null>(initial.videoUrl || null);
+  const [stockQuantity, setStockQuantity] = useState(
+    Math.max(1, Math.floor(initial.stockQuantity || 1)),
+  );
+  const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethodOption | null>(
+    defaultDelivery,
+  );
   const [categories, setCategories] = useState<CategoryNode[]>([]);
   const [loadingCats, setLoadingCats] = useState(true);
   const [catOpen, setCatOpen] = useState(false);
   const [cityOpen, setCityOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
+  const [scanBusy, setScanBusy] = useState(false);
+  const [scannedOnce, setScannedOnce] = useState(false);
+  const [permission, requestPermission] = useCameraPermissions();
+  const submittingRef = useRef(false);
+
+  const onValuesChangeRef = useRef(onValuesChange);
+  onValuesChangeRef.current = onValuesChange;
 
   useEffect(() => {
     let cancelled = false;
@@ -95,8 +170,47 @@ export function ListingEditor({ token, initial, submitLabel, busy, onSubmit }: P
     setCategoryId(initial.categoryId);
     setCondition(initial.condition);
     setCity(initial.city);
+    setStateName(initial.state || "");
     setImages(initial.images);
+    setVideoUrl(initial.videoUrl || null);
+    setStockQuantity(Math.max(1, Math.floor(initial.stockQuantity || 1)));
+    const nextShow = isLocalDeliveryCountry(initial.country);
+    setDeliveryMethod(
+      nextShow ? initial.deliveryMethod || "motorcycle" : initial.deliveryMethod ?? null,
+    );
   }, [initial]);
+
+  useEffect(() => {
+    onValuesChangeRef.current?.({
+      title,
+      description,
+      price,
+      currency,
+      categoryId,
+      condition,
+      city,
+      state: stateName,
+      country,
+      images,
+      videoUrl,
+      stockQuantity,
+      deliveryMethod,
+    });
+  }, [
+    title,
+    description,
+    price,
+    currency,
+    categoryId,
+    condition,
+    city,
+    stateName,
+    country,
+    images,
+    videoUrl,
+    stockQuantity,
+    deliveryMethod,
+  ]);
 
   const cities = useMemo(() => citiesForCountry(country), [country]);
   const selectedCategory = useMemo(
@@ -104,24 +218,37 @@ export function ListingEditor({ token, initial, submitLabel, busy, onSubmit }: P
     [categories, categoryId],
   );
 
+  const quickCats = useMemo(() => {
+    return QUICK_CATEGORY_HINTS.map((hint) => {
+      const hit =
+        categories.find((c) => hint.match.test(`${c.name} ${c.slug || ""}`)) || null;
+      return { ...hint, category: hit };
+    });
+  }, [categories]);
+
+  const currencySymbol = currency === "HTG" ? "G" : currency === "DOP" ? "RD$" : "$";
+
+  const locationLabel = [city, stateName, country].filter(Boolean).join(", ") || "Select location";
+
   const pickImages = async () => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert("Permission needed", "Allow photo library access to add product photos.");
+    const remaining = PHOTO_MAX - images.length;
+    if (remaining <= 0) {
+      Alert.alert("Photo limit", `You can add up to ${PHOTO_MAX} photos.`);
       return;
     }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
+    const { pickImagesWithSource } = await import("@/lib/mediaPicker");
+    const assets = await pickImagesWithSource({
+      title: "Product photos",
       allowsMultipleSelection: true,
+      selectionLimit: remaining,
       quality: 0.85,
-      selectionLimit: 8,
     });
-    if (result.canceled || !result.assets?.length) return;
+    if (!assets.length) return;
 
     setUploading(true);
     try {
       const uploaded: string[] = [];
-      for (const asset of result.assets) {
+      for (const asset of assets) {
         const url = await uploadListingImage(asset.uri, {
           token,
           contentType: asset.mimeType || "image/jpeg",
@@ -129,9 +256,33 @@ export function ListingEditor({ token, initial, submitLabel, busy, onSubmit }: P
         });
         uploaded.push(url);
       }
-      setImages((prev) => [...prev, ...uploaded].slice(0, 8));
+      setImages((prev) => [...prev, ...uploaded].slice(0, PHOTO_MAX));
     } catch (e) {
       Alert.alert("Upload failed", e instanceof Error ? e.message : "Could not upload photos");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const pickVideo = async () => {
+    const { pickVideosFromLibrary } = await import("@/lib/mediaPicker");
+    const assets = await pickVideosFromLibrary();
+    const asset = assets[0];
+    if (!asset) return;
+    if (asset.duration != null && asset.duration * 1000 > VIDEO_MAX_MS) {
+      Alert.alert("Video too long", "Maximum video duration is 2 minutes.");
+      return;
+    }
+    setUploading(true);
+    try {
+      const url = await uploadListingImage(asset.uri, {
+        token,
+        contentType: asset.mimeType || "video/mp4",
+        fileName: asset.fileName || `listing-video-${Date.now()}.mp4`,
+      });
+      setVideoUrl(url);
+    } catch (e) {
+      Alert.alert("Upload failed", e instanceof Error ? e.message : "Could not upload video");
     } finally {
       setUploading(false);
     }
@@ -141,13 +292,68 @@ export function ListingEditor({ token, initial, submitLabel, busy, onSubmit }: P
     setImages((prev) => prev.filter((x) => x !== url));
   };
 
+  const setMainImage = (url: string) => {
+    setImages((prev) => {
+      const rest = prev.filter((x) => x !== url);
+      return [url, ...rest];
+    });
+  };
+
+  const applyBarcodeResult = (
+    code: string,
+    matches: Array<{ title?: string; brand?: string | null; subtitle?: string | null }>,
+  ) => {
+    const top = matches[0];
+    if (!top) {
+      Alert.alert(
+        "No match",
+        `Barcode ${code} was scanned, but no product details were found. Enter details manually.`,
+      );
+      return;
+    }
+    Alert.alert(
+      "Product found",
+      [top.title, top.brand || top.subtitle].filter(Boolean).join("\n"),
+      [
+        { text: "Discard", style: "cancel" },
+        {
+          text: "Use details",
+          onPress: () => {
+            if (top.title) setTitle(top.title);
+            const bits = [top.brand, top.subtitle].filter(Boolean).join(" · ");
+            if (bits) {
+              setDescription((d) => (d.trim() ? d : bits.slice(0, DESC_MAX)));
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const openScanner = async () => {
+    if (!permission?.granted) {
+      const res = await requestPermission();
+      if (!res.granted) {
+        Alert.alert("Camera needed", "Allow camera access to scan barcodes.");
+        return;
+      }
+    }
+    setScannedOnce(false);
+    setScanOpen(true);
+  };
+
   const handleSubmit = async () => {
+    if (submittingRef.current || busy || uploading) return;
     if (!title.trim() || title.trim().length < 3) {
       Alert.alert("Title required", "Enter a product title (at least 3 characters).");
       return;
     }
     if (!description.trim() || description.trim().length < 10) {
       Alert.alert("Description required", "Add a description (at least 10 characters).");
+      return;
+    }
+    if (description.trim().length > DESC_MAX) {
+      Alert.alert("Description too long", `Maximum ${DESC_MAX} characters.`);
       return;
     }
     const priceNum = Number(price);
@@ -160,130 +366,302 @@ export function ListingEditor({ token, initial, submitLabel, busy, onSubmit }: P
       return;
     }
     if (!city.trim()) {
-      Alert.alert("City required", "Choose a city.");
+      Alert.alert("Location required", "Choose a city.");
       return;
     }
     if (images.length < 1) {
-      Alert.alert("Photo required", "Add at least one product photo.");
+      Alert.alert("Photo required", "Add at least one product photo before publishing.");
       return;
     }
-    await onSubmit({
-      title: title.trim(),
-      description: description.trim(),
-      price: priceNum,
-      currency,
-      categoryId,
-      condition,
-      location: city.trim(),
-      city: city.trim(),
-      country,
-      images,
-    });
+    submittingRef.current = true;
+    try {
+      await onSubmit({
+        title: title.trim(),
+        description: description.trim().slice(0, DESC_MAX),
+        price: priceNum,
+        currency,
+        categoryId,
+        condition,
+        location: [city.trim(), stateName.trim(), country].filter(Boolean).join(", "),
+        city: city.trim(),
+        state: stateName.trim() || undefined,
+        country,
+        images,
+        stockQuantity,
+        deliveryMethod: showDelivery ? deliveryMethod || "motorcycle" : null,
+        listingVideoUrl: videoUrl || null,
+      } as CreateListingInput & { listingVideoUrl?: string | null });
+    } finally {
+      submittingRef.current = false;
+    }
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.pad} keyboardShouldPersistTaps="handled">
-      <Text style={styles.label}>Photos</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.imgRow}>
-        {images.map((uri) => (
-          <View key={uri} style={styles.imgWrap}>
-            <Image source={{ uri }} style={styles.img} contentFit="cover" />
-            <Pressable style={styles.imgRemove} onPress={() => removeImage(uri)}>
-              <Feather name="x" size={14} color="#fff" />
+    <View style={styles.root}>
+      <ScrollView
+        contentContainerStyle={[styles.pad, { paddingBottom: 28 + insets.bottom }]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Media */}
+        <View style={styles.mediaBox}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.mediaRow}>
+            {images.map((uri, idx) => (
+              <Pressable key={uri} style={styles.mediaCard} onLongPress={() => setMainImage(uri)}>
+                <Image source={{ uri }} style={styles.mediaImg} contentFit="cover" />
+                {idx === 0 ? (
+                  <View style={styles.mainBadge}>
+                    <Text style={styles.mainBadgeText}>Main</Text>
+                  </View>
+                ) : null}
+                <Pressable style={styles.mediaRemove} onPress={() => removeImage(uri)}>
+                  <Feather name="x" size={12} color="#fff" />
+                </Pressable>
+              </Pressable>
+            ))}
+            {images.length < PHOTO_MAX ? (
+              <Pressable style={styles.addMediaCard} onPress={() => void pickImages()} disabled={uploading}>
+                {uploading ? (
+                  <ActivityIndicator color="#3B82F6" />
+                ) : (
+                  <>
+                    <Feather name="camera" size={22} color="#3B82F6" />
+                    <Text style={styles.addMediaTitle}>Add Photos</Text>
+                    <Text style={styles.addMediaSub}>Camera or Gallery</Text>
+                  </>
+                )}
+              </Pressable>
+            ) : null}
+            <Pressable style={styles.addMediaCard} onPress={() => void pickVideo()} disabled={uploading || !!videoUrl}>
+              <Feather name="play-circle" size={22} color="#3B82F6" />
+              <Text style={styles.addMediaTitle}>{videoUrl ? "Video added" : "Add Video"}</Text>
+              <Text style={styles.addMediaSub}>{videoUrl ? "Tap × below to remove" : "Optional"}</Text>
             </Pressable>
+          </ScrollView>
+          {videoUrl ? (
+            <View style={styles.videoRow}>
+              <Feather name="video" size={14} color="#64748B" />
+              <Text style={styles.videoHint} numberOfLines={1}>
+                Video attached
+              </Text>
+              <Pressable onPress={() => setVideoUrl(null)}>
+                <Feather name="x" size={16} color="#B91C1C" />
+              </Pressable>
+            </View>
+          ) : null}
+          <View style={styles.mediaFooter}>
+            <Feather name="image" size={12} color="#94A3B8" />
+            <Text style={styles.mediaFooterText}>
+              Add up to {PHOTO_MAX} photos and 1 video (max 2 minutes)
+            </Text>
           </View>
-        ))}
-        <Pressable style={styles.addImg} onPress={() => void pickImages()} disabled={uploading}>
-          {uploading ? (
-            <ActivityIndicator color={colors.flexaGreen} />
-          ) : (
-            <>
-              <Feather name="camera" size={22} color={colors.flexaGreen} />
-              <Text style={styles.addImgText}>Add</Text>
-            </>
-          )}
-        </Pressable>
-      </ScrollView>
+        </View>
 
-      <Field label="Title" value={title} onChangeText={setTitle} placeholder="What are you selling?" />
-      <Field
-        label="Description"
-        value={description}
-        onChangeText={setDescription}
-        placeholder="Condition, size, details…"
-        multiline
-      />
-
-      <Text style={styles.label}>Price</Text>
-      <View style={styles.row}>
+        {/* Title */}
+        <LabelRow icon="edit-3" label="Product Title" required />
         <TextInput
-          style={[styles.input, { flex: 1 }]}
-          value={price}
-          onChangeText={setPrice}
-          keyboardType="decimal-pad"
-          placeholder="0.00"
+          style={styles.input}
+          value={title}
+          onChangeText={setTitle}
+          placeholder="Enter product title (e.g. Bluetooth Headphones)"
           placeholderTextColor="#94A3B8"
         />
-        <View style={styles.chipRow}>
-          {CURRENCIES.map((c) => (
-            <Pressable
-              key={c}
-              style={[styles.chip, currency === c && styles.chipOn]}
-              onPress={() => setCurrency(c)}
-            >
-              <Text style={[styles.chipText, currency === c && styles.chipTextOn]}>{c}</Text>
-            </Pressable>
-          ))}
-        </View>
-      </View>
 
-      <Text style={styles.label}>Category</Text>
-      <Pressable style={styles.select} onPress={() => setCatOpen(true)}>
-        <Text style={styles.selectText}>
-          {loadingCats
-            ? "Loading…"
-            : selectedCategory?.name || "Select category"}
-        </Text>
-        <Feather name="chevron-down" size={18} color="#64748B" />
-      </Pressable>
-
-      <Text style={styles.label}>Condition</Text>
-      <View style={styles.chipRowWrap}>
-        {CONDITIONS.map((c) => (
-          <Pressable
-            key={c}
-            style={[styles.chip, condition === c && styles.chipOn]}
-            onPress={() => setCondition(c)}
-          >
-            <Text style={[styles.chipText, condition === c && styles.chipTextOn]}>
-              {c.replace("_", " ")}
-            </Text>
+        {/* Category */}
+        <LabelRow icon="grid" label="Category" required />
+        <Pressable style={styles.select} onPress={() => setCatOpen(true)}>
+          <Text style={styles.selectText}>
+            {loadingCats
+              ? "Loading…"
+              : selectedCategory?.name || "Select Category"}
+          </Text>
+          <Feather name="chevron-right" size={18} color="#64748B" />
+        </Pressable>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickRow}>
+          {quickCats.map((q) => {
+            const selected = q.category && q.category.id === categoryId;
+            return (
+              <Pressable
+                key={q.key}
+                style={[styles.quickCard, selected && styles.quickCardOn]}
+                onPress={() => {
+                  if (q.category) setCategoryId(q.category.id);
+                  else setCatOpen(true);
+                }}
+              >
+                <Feather name={q.icon} size={18} color={selected ? ORANGE : "#64748B"} />
+                <Text style={[styles.quickLabel, selected && styles.quickLabelOn]} numberOfLines={1}>
+                  {q.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+          <Pressable style={styles.quickCard} onPress={() => setCatOpen(true)}>
+            <Feather name="more-horizontal" size={18} color="#64748B" />
+            <Text style={styles.quickLabel}>More</Text>
           </Pressable>
-        ))}
-      </View>
+        </ScrollView>
 
-      <Text style={styles.label}>Country</Text>
-      <View style={styles.select}>
-        <Text style={styles.selectText}>{country || "—"}</Text>
-      </View>
+        {/* Condition */}
+        <LabelRow icon="shield" label="Condition" required />
+        <View style={styles.condRow}>
+          {CONDITIONS.map((c) => {
+            const on = condition === c.id;
+            return (
+              <Pressable
+                key={c.id}
+                style={[styles.condPill, on && styles.condPillOn]}
+                onPress={() => setCondition(c.id)}
+              >
+                {on ? <Feather name="check" size={12} color="#fff" /> : null}
+                <Text style={[styles.condText, on && styles.condTextOn]}>{c.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
 
-      <Text style={styles.label}>City</Text>
-      <Pressable style={styles.select} onPress={() => setCityOpen(true)}>
-        <Text style={styles.selectText}>{city || "Select city"}</Text>
-        <Feather name="chevron-down" size={18} color="#64748B" />
-      </Pressable>
+        {/* Price + Stock */}
+        <View style={styles.priceStockRow}>
+          <View style={{ flex: 1 }}>
+            <LabelRow icon="dollar-sign" label={`Price (${currency})`} required />
+            <View style={styles.priceInputWrap}>
+              <Text style={styles.currencyPrefix}>{currencySymbol}</Text>
+              <TextInput
+                style={[styles.input, { flex: 1, borderWidth: 0, paddingHorizontal: 0 }]}
+                value={price}
+                onChangeText={(v) => setPrice(v.replace(/[^0-9.]/g, ""))}
+                keyboardType="decimal-pad"
+                placeholder="0.00"
+                placeholderTextColor="#94A3B8"
+              />
+            </View>
+          </View>
+          <View style={{ flex: 1 }}>
+            <LabelRow icon="package" label="Stock Quantity" />
+            <View style={styles.stepper}>
+              <Pressable
+                style={styles.stepBtn}
+                onPress={() => setStockQuantity((n) => Math.max(1, n - 1))}
+              >
+                <Feather name="minus" size={16} color="#64748B" />
+              </Pressable>
+              <Text style={styles.stepValue}>{stockQuantity}</Text>
+              <Pressable
+                style={[styles.stepBtn, styles.stepBtnPlus]}
+                onPress={() => setStockQuantity((n) => Math.min(9999, n + 1))}
+              >
+                <Feather name="plus" size={16} color="#fff" />
+              </Pressable>
+            </View>
+          </View>
+        </View>
 
-      <Pressable
-        style={[styles.submit, (busy || uploading) && styles.submitDisabled]}
-        disabled={!!busy || uploading}
-        onPress={() => void handleSubmit()}
-      >
-        {busy ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={styles.submitText}>{submitLabel}</Text>
-        )}
-      </Pressable>
+        {/* Description */}
+        <LabelRow icon="file-text" label="Description" required />
+        <View style={styles.descWrap}>
+          <TextInput
+            style={[styles.input, styles.textarea]}
+            value={description}
+            onChangeText={(v) => setDescription(v.slice(0, DESC_MAX))}
+            placeholder="Describe your product (brand, model, features, etc.)"
+            placeholderTextColor="#94A3B8"
+            multiline
+            textAlignVertical="top"
+            maxLength={DESC_MAX}
+          />
+          <Text style={styles.counter}>
+            {description.length} / {DESC_MAX}
+          </Text>
+        </View>
+
+        {/* Location */}
+        <LabelRow icon="map-pin" label="Product Location" required />
+        <View style={styles.locRow}>
+          <Pressable style={[styles.select, { flex: 1 }]} onPress={() => setCityOpen(true)}>
+            <Feather name="crosshair" size={16} color={ORANGE} />
+            <Text style={[styles.selectText, { marginLeft: 8 }]} numberOfLines={1}>
+              {locationLabel}
+            </Text>
+            <Feather name="chevron-right" size={18} color="#64748B" />
+          </Pressable>
+          <Pressable
+            style={styles.useLocBtn}
+            onPress={() => {
+              // Manual GPS: prefer user city already in defaults; open picker for correction.
+              if (cities[0]) setCity(cities[0]);
+              setCityOpen(true);
+            }}
+          >
+            <Feather name="navigation" size={14} color={ORANGE} />
+            <Text style={styles.useLocText}>Use My Location</Text>
+          </Pressable>
+        </View>
+
+        {/* Barcode */}
+        <View style={styles.barcodeCard}>
+          <View style={{ flex: 1, flexDirection: "row", gap: 10, alignItems: "center" }}>
+            <Feather name="maximize" size={22} color={ORANGE} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.barcodeTitle}>Scan Barcode</Text>
+              <Text style={styles.barcodeSub}>Auto fill brand, model and details</Text>
+            </View>
+          </View>
+          <Pressable style={styles.scanBtn} onPress={() => void openScanner()}>
+            <Feather name="camera" size={14} color="#fff" />
+            <Text style={styles.scanBtnText}>Scan</Text>
+          </Pressable>
+        </View>
+
+        {showDelivery ? (
+          <>
+            <LabelRow icon="truck" label="Delivery method" />
+            <View style={styles.condRow}>
+              {DELIVERY_METHODS.map((m) => {
+                const on = deliveryMethod === m.id;
+                return (
+                  <Pressable
+                    key={m.id}
+                    style={[styles.condPill, on && styles.condPillOn]}
+                    onPress={() => setDeliveryMethod(m.id)}
+                  >
+                    <Text style={[styles.condText, on && styles.condTextOn]}>{m.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </>
+        ) : null}
+
+        {/* Publish */}
+        <Pressable
+          disabled={!!busy || uploading}
+          onPress={() => void handleSubmit()}
+          style={{ marginTop: 18, opacity: busy || uploading ? 0.65 : 1 }}
+        >
+          <LinearGradient
+            colors={[ORANGE, ORANGE_DEEP, "#EA580C"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.publishBtn}
+          >
+            {busy ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <>
+                <Feather name="send" size={18} color="#fff" />
+                <Text style={styles.publishText}>{submitLabel || "Publish Product"}</Text>
+              </>
+            )}
+          </LinearGradient>
+        </Pressable>
+
+        {!hideChrome && onSaveDraft ? (
+          <Pressable style={styles.draftLink} onPress={onSaveDraft}>
+            <Feather name="save" size={14} color={PURPLE} />
+            <Text style={styles.draftLinkText}>Save Draft</Text>
+          </Pressable>
+        ) : null}
+      </ScrollView>
 
       <PickerModal
         visible={catOpen}
@@ -294,6 +672,7 @@ export function ListingEditor({ token, initial, submitLabel, busy, onSubmit }: P
           setCategoryId(Number(id));
           setCatOpen(false);
         }}
+        search
       />
       <PickerModal
         visible={cityOpen}
@@ -304,37 +683,77 @@ export function ListingEditor({ token, initial, submitLabel, busy, onSubmit }: P
           setCity(id);
           setCityOpen(false);
         }}
+        search
       />
-    </ScrollView>
+
+      <Modal visible={scanOpen} animationType="slide" onRequestClose={() => setScanOpen(false)}>
+        <View style={[styles.scanModal, { paddingTop: insets.top + 8 }]}>
+          <View style={styles.scanHeader}>
+            <Pressable onPress={() => setScanOpen(false)}>
+              <Feather name="x" size={22} color="#fff" />
+            </Pressable>
+            <Text style={styles.scanHeaderTitle}>Scan barcode</Text>
+            <View style={{ width: 22 }} />
+          </View>
+          <View style={styles.scanCamera}>
+            {permission?.granted ? (
+              <CameraView
+                style={StyleSheet.absoluteFill}
+                facing="back"
+                barcodeScannerSettings={{
+                  barcodeTypes: ["ean13", "ean8", "upc_a", "upc_e", "code128", "code39"],
+                }}
+                onBarcodeScanned={
+                  !scannedOnce && !scanBusy
+                    ? ({ data }) => {
+                        setScannedOnce(true);
+                        setScanBusy(true);
+                        void (async () => {
+                          try {
+                            const result = await smartScanBarcode(data, { token });
+                            setScanOpen(false);
+                            applyBarcodeResult(data, result.matches);
+                          } catch (e) {
+                            Alert.alert(
+                              "Scan failed",
+                              e instanceof Error ? e.message : "Could not identify product",
+                            );
+                            setScannedOnce(false);
+                          } finally {
+                            setScanBusy(false);
+                          }
+                        })();
+                      }
+                    : undefined
+                }
+              />
+            ) : (
+              <Text style={{ color: "#fff", textAlign: "center" }}>Camera permission required</Text>
+            )}
+          </View>
+          {scanBusy ? <ActivityIndicator color={ORANGE} style={{ marginTop: 16 }} /> : null}
+          <Text style={styles.scanHint}>Point at a barcode. Identification is optional.</Text>
+        </View>
+      </Modal>
+    </View>
   );
 }
 
-function Field({
+function LabelRow({
+  icon,
   label,
-  value,
-  onChangeText,
-  placeholder,
-  multiline,
+  required,
 }: {
+  icon: React.ComponentProps<typeof Feather>["name"];
   label: string;
-  value: string;
-  onChangeText: (v: string) => void;
-  placeholder?: string;
-  multiline?: boolean;
+  required?: boolean;
 }) {
   return (
-    <>
+    <View style={styles.labelRow}>
+      <Feather name={icon} size={14} color="#64748B" />
       <Text style={styles.label}>{label}</Text>
-      <TextInput
-        style={[styles.input, multiline && styles.textarea]}
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        placeholderTextColor="#94A3B8"
-        multiline={multiline}
-        textAlignVertical={multiline ? "top" : "center"}
-      />
-    </>
+      {required ? <Text style={styles.req}>*</Text> : null}
+    </View>
   );
 }
 
@@ -344,25 +763,41 @@ function PickerModal({
   options,
   onClose,
   onSelect,
+  search,
 }: {
   visible: boolean;
   title: string;
   options: { id: string; label: string }[];
   onClose: () => void;
   onSelect: (id: string) => void;
+  search?: boolean;
 }) {
+  const [q, setQ] = useState("");
+  const filtered = search
+    ? options.filter((o) => o.label.toLowerCase().includes(q.trim().toLowerCase()))
+    : options;
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <Pressable style={styles.modalBackdrop} onPress={onClose} />
       <View style={styles.modalSheet}>
         <Text style={styles.modalTitle}>{title}</Text>
+        {search ? (
+          <TextInput
+            style={[styles.input, { marginBottom: 8 }]}
+            value={q}
+            onChangeText={setQ}
+            placeholder="Search…"
+            placeholderTextColor="#94A3B8"
+            autoFocus
+          />
+        ) : null}
         <ScrollView>
-          {options.map((o) => (
+          {filtered.map((o) => (
             <Pressable key={o.id} style={styles.modalRow} onPress={() => onSelect(o.id)}>
               <Text style={styles.modalRowText}>{o.label}</Text>
             </Pressable>
           ))}
-          {options.length === 0 ? (
+          {filtered.length === 0 ? (
             <Text style={styles.empty}>No options available</Text>
           ) : null}
         </ScrollView>
@@ -372,97 +807,251 @@ function PickerModal({
 }
 
 const styles = StyleSheet.create({
-  pad: { padding: 16, paddingBottom: 48, gap: 4 },
-  label: {
-    marginTop: 14,
-    marginBottom: 6,
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#334155",
+  root: { flex: 1, backgroundColor: "#FFFFFF" },
+  pad: { padding: 16, gap: 4 },
+  mediaBox: {
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    borderColor: "#D1D5DB",
+    borderRadius: 16,
+    padding: 12,
+    backgroundColor: "#FAFAFA",
+    marginBottom: 8,
   },
+  mediaRow: { gap: 10, paddingRight: 8 },
+  mediaCard: {
+    width: 96,
+    height: 96,
+    borderRadius: 14,
+    overflow: "hidden",
+    backgroundColor: "#E5E7EB",
+  },
+  mediaImg: { width: "100%", height: "100%" },
+  mainBadge: {
+    position: "absolute",
+    top: 6,
+    left: 6,
+    backgroundColor: ORANGE,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  mainBadgeText: { color: "#fff", fontSize: 10, fontWeight: "800" },
+  mediaRemove: {
+    position: "absolute",
+    top: 6,
+    right: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "rgba(15,23,42,0.65)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  addMediaCard: {
+    width: 96,
+    height: 96,
+    borderRadius: 14,
+    backgroundColor: "#F3F4F6",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 2,
+    paddingHorizontal: 6,
+  },
+  addMediaTitle: { fontSize: 11, fontWeight: "800", color: "#0F172A", textAlign: "center" },
+  addMediaSub: { fontSize: 9, color: "#94A3B8", textAlign: "center" },
+  mediaFooter: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 },
+  mediaFooterText: { fontSize: 11, color: "#94A3B8", flex: 1 },
+  videoRow: {
+    marginTop: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#F8FAFC",
+    borderRadius: 10,
+    padding: 8,
+  },
+  videoHint: { flex: 1, fontSize: 12, color: "#64748B" },
+  labelRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 14, marginBottom: 6 },
+  label: { fontSize: 13, fontWeight: "800", color: "#0F172A" },
+  req: { color: "#EF4444", fontWeight: "900" },
   input: {
     borderWidth: 1,
-    borderColor: colors.light.border,
+    borderColor: "#E5E7EB",
     backgroundColor: "#fff",
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    fontSize: 16,
+    fontSize: 15,
     color: "#0F172A",
   },
-  textarea: { minHeight: 110 },
-  row: { flexDirection: "row", gap: 10, alignItems: "center" },
-  chipRow: { flexDirection: "row", gap: 6 },
-  chipRowWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: {
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: "#F1F5F9",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
+  textarea: { minHeight: 110, paddingBottom: 28 },
+  descWrap: { position: "relative" },
+  counter: {
+    position: "absolute",
+    right: 12,
+    bottom: 10,
+    fontSize: 11,
+    color: "#94A3B8",
+    fontWeight: "600",
   },
-  chipOn: { backgroundColor: colors.flexaGreen, borderColor: colors.flexaGreen },
-  chipText: { fontSize: 12, fontWeight: "700", color: "#475569", textTransform: "capitalize" },
-  chipTextOn: { color: "#fff" },
   select: {
     borderWidth: 1,
-    borderColor: colors.light.border,
+    borderColor: "#E5E7EB",
     backgroundColor: "#fff",
     borderRadius: 12,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 14,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
   },
-  selectText: { fontSize: 15, color: "#0F172A", flex: 1 },
-  imgRow: { marginBottom: 4 },
-  imgWrap: { marginRight: 10, position: "relative" },
-  img: { width: 88, height: 88, borderRadius: 12, backgroundColor: "#E2E8F0" },
-  imgRemove: {
-    position: "absolute",
-    top: 4,
-    right: 4,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: "rgba(15,23,42,0.7)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  addImg: {
-    width: 88,
-    height: 88,
+  selectText: { fontSize: 14, color: "#0F172A", flex: 1, fontWeight: "600" },
+  quickRow: { gap: 8, paddingVertical: 10 },
+  quickCard: {
+    width: 72,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: colors.flexaGreen,
-    borderStyle: "dashed",
+    borderColor: "#E5E7EB",
+    backgroundColor: "#fff",
+    alignItems: "center",
+    paddingVertical: 10,
+    paddingHorizontal: 4,
+    gap: 4,
+  },
+  quickCardOn: { borderColor: ORANGE, backgroundColor: "#FFF7ED" },
+  quickLabel: { fontSize: 10, fontWeight: "700", color: "#64748B", textAlign: "center" },
+  quickLabelOn: { color: ORANGE },
+  condRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  condPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    backgroundColor: "#fff",
+  },
+  condPillOn: { backgroundColor: ORANGE, borderColor: ORANGE },
+  condText: { fontSize: 12, fontWeight: "700", color: "#475569" },
+  condTextOn: { color: "#fff" },
+  priceStockRow: { flexDirection: "row", gap: 12 },
+  priceInputWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    backgroundColor: "#fff",
+  },
+  currencyPrefix: { fontSize: 15, fontWeight: "800", color: "#0F172A", marginRight: 4 },
+  stepper: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    borderRadius: 12,
+    padding: 6,
+    backgroundColor: "#fff",
+    justifyContent: "space-between",
+  },
+  stepBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: "#F3F4F6",
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
-    backgroundColor: "#ECFDF5",
   },
-  addImgText: { fontSize: 12, fontWeight: "700", color: colors.flexaGreen },
-  submit: {
-    marginTop: 24,
-    backgroundColor: colors.flexaGreen,
+  stepBtnPlus: { backgroundColor: ORANGE },
+  stepValue: { fontSize: 16, fontWeight: "800", color: "#0F172A", minWidth: 28, textAlign: "center" },
+  locRow: { gap: 8 },
+  useLocBtn: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "#FFF7ED",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  useLocText: { color: ORANGE, fontWeight: "800", fontSize: 12 },
+  barcodeCard: {
+    marginTop: 14,
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
     borderRadius: 14,
+    padding: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: "#fff",
+  },
+  barcodeTitle: { fontWeight: "800", color: "#0F172A", fontSize: 14 },
+  barcodeSub: { color: "#94A3B8", fontSize: 11, marginTop: 2 },
+  scanBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: ORANGE,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  scanBtnText: { color: "#fff", fontWeight: "800", fontSize: 13 },
+  publishBtn: {
+    borderRadius: 16,
     paddingVertical: 16,
     alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
+    gap: 10,
   },
-  submitDisabled: { opacity: 0.6 },
-  submitText: { color: "#fff", fontSize: 16, fontWeight: "800" },
+  publishText: { color: "#fff", fontSize: 16, fontWeight: "900" },
+  draftLink: {
+    marginTop: 12,
+    alignSelf: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    padding: 8,
+  },
+  draftLinkText: { color: PURPLE, fontWeight: "800", fontSize: 13 },
   modalBackdrop: { flex: 1, backgroundColor: "rgba(15,23,42,0.45)" },
   modalSheet: {
-    maxHeight: "55%",
+    maxHeight: "60%",
     backgroundColor: "#fff",
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
     padding: 16,
   },
   modalTitle: { fontSize: 17, fontWeight: "800", color: "#0F172A", marginBottom: 8 },
-  modalRow: { paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#E2E8F0" },
+  modalRow: {
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "#E2E8F0",
+  },
   modalRowText: { fontSize: 15, color: "#0F172A" },
   empty: { paddingVertical: 20, textAlign: "center", color: "#64748B" },
+  scanModal: { flex: 1, backgroundColor: "#0F172A", paddingHorizontal: 16 },
+  scanHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12,
+  },
+  scanHeaderTitle: { color: "#fff", fontWeight: "800", fontSize: 16 },
+  scanCamera: {
+    height: 360,
+    borderRadius: 16,
+    overflow: "hidden",
+    backgroundColor: "#1E293B",
+  },
+  scanHint: { color: "#94A3B8", textAlign: "center", marginTop: 14, fontSize: 12 },
 });
+
+// Keep colors import for edit screens that may reference theme
+void colors;

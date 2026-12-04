@@ -26,6 +26,7 @@ import colors from "@/constants/colors";
 import { PDP_METRICS, pdpMainSize } from "@/constants/layoutMetrics";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchListing, type Listing } from "@/lib/api";
 import { isDominicanListingCountry } from "@/lib/checkoutApi";
 import { createConversation } from "@/lib/chatApi";
@@ -35,11 +36,12 @@ import {
   removeFavorite,
 } from "@/lib/favoritesApi";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
+import PremiumListingDetail from "@/components/listing/PremiumListingDetail";
 
 const THUMB = PDP_METRICS.thumbSize;
 
 type GalleryItem =
-  | { type: "image"; uri: string }
+  | { type: "image"; uri: string; poster?: string }
   | { type: "video"; uri: string; poster?: string };
 
 function formatMoney(price: number, currency?: string | null) {
@@ -67,6 +69,11 @@ export default function ListingDetailScreen() {
   const { width: winW, height: winH } = useWindowDimensions();
   const { token, user } = useAuth();
   const { addItem, isInCart } = useCart();
+  const { country, isReady: marketReady } = useMarketplace();
+
+  // Render the premium PDP implementation while keeping legacy code
+  // (below) intact for type-safety and rollback.
+  return <PremiumListingDetail />;
 
   /** Web: aspect-square main, max-h min(52vh, 380); thumb rail 44 + gaps. */
   const mainSize = pdpMainSize(winW, winH);
@@ -74,6 +81,9 @@ export default function ListingDetailScreen() {
 
   const [listing, setListing] = useState<Listing | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [errorKind, setErrorKind] = useState<
+    "missing" | "country" | "not_found" | "network" | "server" | "other" | null
+  >(null);
   const [loading, setLoading] = useState(true);
   const [imageIndex, setImageIndex] = useState(0);
   const [qty, setQty] = useState(1);
@@ -91,16 +101,22 @@ export default function ListingDetailScreen() {
     let cancelled = false;
     (async () => {
       if (!id) {
-        setError("Missing listing id");
+        setError("This product link is incomplete.");
+        setErrorKind("missing");
         setLoading(false);
         return;
       }
+      if (!marketReady) return;
       setLoading(true);
       setError(null);
+      setErrorKind(null);
       setImageIndex(0);
       setQty(1);
       try {
-        const data = await fetchListing(id, { token });
+        const data = await fetchListing(id, {
+          token,
+          country: country || user?.country || "Haiti",
+        });
         if (!cancelled) {
           setListing(data);
           setImageIndex(0);
@@ -113,7 +129,34 @@ export default function ListingDetailScreen() {
         }
       } catch (e) {
         if (!cancelled) {
-          setError(e instanceof Error ? e.message : "Could not load listing");
+          const status = (e as { status?: number })?.status;
+          const code = (e as { code?: string })?.code;
+          const msg = e instanceof Error ? e.message : "Could not load listing";
+          if (code === "COUNTRY_REQUIRED" || /country/i.test(msg)) {
+            setErrorKind("country");
+            setError(
+              "Select a marketplace country to view this product, then try again.",
+            );
+          } else if (status === 404 || /not found/i.test(msg)) {
+            setErrorKind("not_found");
+            setError("This product is unavailable or was removed.");
+          } else if (status === 401 || status === 403) {
+            setErrorKind("other");
+            setError("You do not have access to this product.");
+          } else if (!status) {
+            setErrorKind("network");
+            setError("Network error. Check your connection and retry.");
+          } else if (status >= 500) {
+            setErrorKind("server");
+            setError("Something went wrong on our side. Please retry.");
+          } else {
+            setErrorKind("other");
+            setError("Could not load this product. Please retry.");
+          }
+          // Keep sanitized diagnostic for engineers (never show raw HTTP to customers)
+          if (__DEV__) {
+            console.warn("[listing]", id, status, code, msg);
+          }
           setListing(null);
         }
       } finally {
@@ -123,7 +166,7 @@ export default function ListingDetailScreen() {
     return () => {
       cancelled = true;
     };
-  }, [id, token]);
+  }, [id, token, country, marketReady, user?.country]);
 
   const media = useMemo((): GalleryItem[] => {
     if (!listing) return [];
@@ -147,13 +190,16 @@ export default function ListingDetailScreen() {
   const listingId = Number(listing?.id || id);
   const inCart = listingId ? isInCart(listingId) : false;
   const isOwnListing =
-    !!user?.id && !!listing?.sellerId && user.id === listing.sellerId;
+    user?.id != null &&
+    listing?.sellerId != null &&
+    user?.id === listing?.sellerId;
   const dominican = isDominicanListingCountry(listing?.country);
   const stock =
-    listing?.stockQuantity == null ? null : Number(listing.stockQuantity);
-  const maxQty = Math.max(1, Math.min(30, stock != null && stock > 0 ? stock : 30));
+    listing?.stockQuantity == null ? null : Number(listing?.stockQuantity);
+  const stockQty = stock ?? 0;
+  const maxQty = Math.max(1, Math.min(30, stockQty > 0 ? stockQty : 30));
   const soldOut =
-    listing?.status === "sold" || (stock != null && stock <= 0);
+    listing?.status === "sold" || (stock == null ? false : stock! <= 0);
   const rating = Number(listing?.sellerRating ?? 0);
   const money = formatMoney(price, listing?.currency);
   const moneyLine =
@@ -309,16 +355,10 @@ export default function ListingDetailScreen() {
         quantity: qty,
       });
     }
-    if (dominican) {
-      router.push({
-        pathname: "/stripe-checkout",
-        params: { listingId: String(listingId) },
-      });
-      return;
-    }
+    // Native apps: Stripe card checkout only (Wallet removed).
     router.push({
-      pathname: "/checkout",
-      params: { ids: String(listingId) },
+      pathname: "/stripe-checkout",
+      params: { listingId: String(listingId) },
     });
   };
 
@@ -331,18 +371,57 @@ export default function ListingDetailScreen() {
     <View style={styles.root} testID="listing-detail">
       <AppHeader showBack showMenu={false} title="Flexa Market" />
 
-      {loading ? (
+      {loading || !marketReady ? (
         <ActivityIndicator color={colors.flexaOrange} style={{ marginTop: 48 }} />
       ) : error || !listing ? (
-        <View style={styles.centered}>
-          <Text style={styles.error}>{error ?? "Listing not found"}</Text>
-          <Pressable
-            style={styles.retry}
-            onPress={goHome}
-            testID="listing-back-home"
-          >
-            <Text style={styles.retryText}>Back to home</Text>
-          </Pressable>
+        <View style={styles.centered} testID="listing-error">
+          <Feather
+            name={errorKind === "network" ? "wifi-off" : "alert-circle"}
+            size={36}
+            color="#94A3B8"
+          />
+          <Text style={styles.error}>
+            {error ?? "This product is unavailable."}
+          </Text>
+          <View style={{ flexDirection: "row", gap: 10, marginTop: 8 }}>
+            <Pressable
+              style={[styles.retry, { backgroundColor: colors.flexaGreen }]}
+              onPress={() => {
+                setError(null);
+                setErrorKind(null);
+                setLoading(true);
+                // retrigger effect by toggling via same deps — remount load
+                void fetchListing(id!, {
+                  token,
+                  country: country || user?.country || "Haiti",
+                })
+                  .then((data) => {
+                    setListing(data);
+                    setError(null);
+                    setErrorKind(null);
+                  })
+                  .catch((e) => {
+                    setError(
+                      e instanceof Error
+                        ? "Could not load this product. Please retry."
+                        : "Could not load this product. Please retry.",
+                    );
+                    setErrorKind("other");
+                  })
+                  .finally(() => setLoading(false));
+              }}
+              testID="listing-retry"
+            >
+              <Text style={styles.retryText}>Retry</Text>
+            </Pressable>
+            <Pressable
+              style={styles.retry}
+              onPress={goHome}
+              testID="listing-back-home"
+            >
+              <Text style={styles.retryText}>Back to home</Text>
+            </Pressable>
+          </View>
         </View>
       ) : (
         <>
@@ -518,19 +597,19 @@ export default function ListingDetailScreen() {
 
             <View style={styles.body}>
               <Text style={styles.title} testID="listing-title">
-                {listing.title}
+                {listing?.title}
               </Text>
 
-              {listing.sellerName ? (
+              {listing?.sellerName ? (
                 <Pressable
                   style={styles.sellerRow}
                   onPress={() => void onMessageSeller()}
                   testID="listing-seller"
                 >
                   <Text style={styles.sellerText}>
-                    Sold by {listing.sellerName}
+                    Sold by {listing?.sellerName}
                   </Text>
-                  {listing.sellerIsVerified ? (
+                  {listing?.sellerIsVerified ? (
                     <Feather name="check-circle" size={14} color="#2563EB" />
                   ) : null}
                 </Pressable>
@@ -557,8 +636,8 @@ export default function ListingDetailScreen() {
               ) : (
                 <Text style={styles.inStock} testID="listing-stock-status">
                   in stock
-                  {conditionLabel(listing.condition)
-                    ? ` · ${conditionLabel(listing.condition)}`
+                  {conditionLabel(listing?.condition)
+                    ? ` · ${conditionLabel(listing?.condition)}`
                     : ""}
                 </Text>
               )}
@@ -587,10 +666,10 @@ export default function ListingDetailScreen() {
                 </View>
               ) : null}
 
-              {listing.description?.trim() ? (
+              {listing?.description?.trim() ? (
                 <>
                   <Text style={styles.section}>Description</Text>
-                  <Text style={styles.description}>{listing.description.trim()}</Text>
+                  <Text style={styles.description}>{listing?.description?.trim()}</Text>
                 </>
               ) : null}
             </View>

@@ -175,6 +175,16 @@ export default function BoostVideoScreen() {
 
   const accountCountry = user?.country || country || "Haiti";
 
+  const applyPickedVideo = (asset: ImagePicker.ImagePickerAsset) => {
+    if (asset.duration && asset.duration > MAX_VIDEO_MS) {
+      Alert.alert("Too long", "Videos must be 2 minutes or less.");
+      return;
+    }
+    setVideoUri(asset.uri);
+    setRemoteVideoUrl(null);
+    if (!adTitle) setAdTitle(params.title || "Boost Video");
+  };
+
   const pickVideo = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
@@ -187,14 +197,23 @@ export default function BoostVideoScreen() {
       videoMaxDuration: 120,
     });
     if (result.canceled || !result.assets?.[0]) return;
-    const asset = result.assets[0];
-    if (asset.duration && asset.duration > MAX_VIDEO_MS) {
-      Alert.alert("Too long", "Videos must be 2 minutes or less.");
+    applyPickedVideo(result.assets[0]);
+  };
+
+  const recordVideo = async () => {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert("Permission needed", "Allow camera access to record a promotional video.");
       return;
     }
-    setVideoUri(asset.uri);
-    setRemoteVideoUrl(null);
-    if (!adTitle) setAdTitle(params.title || "Boost Video");
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ["videos"],
+      quality: 1,
+      videoMaxDuration: 120,
+      cameraType: ImagePicker.CameraType.back,
+    });
+    if (result.canceled || !result.assets?.[0]) return;
+    applyPickedVideo(result.assets[0]);
   };
 
   const uploadLocalVideo = async (): Promise<string | null> => {
@@ -305,98 +324,23 @@ export default function BoostVideoScreen() {
 
   const onContinue = async () => {
     if (!token) return;
-    if (isRenew) {
-      setConfirmOpen(true);
-      return;
-    }
     if (mode === "new") {
       router.push("/sell" as any);
       return;
     }
-    if (mode === "existing" && !listingId) {
-      Alert.alert("Select a product", "Choose an existing listing to boost.");
-      return;
-    }
-    if (!videoUri && !remoteVideoUrl && mode !== "existing") {
-      Alert.alert("Video required", "Pick a video of 2 minutes or less.");
-      return;
-    }
-    setBusy(true);
-    try {
-      let url = remoteVideoUrl;
-      if (videoUri && (videoUri.startsWith("file:") || videoUri.startsWith("content:"))) {
-        url = await uploadLocalVideo();
-      } else if (mode === "existing" && listingId) {
-        const sel = listings.find((l) => l.id === listingId);
-        url = url || sel?.boostVideoUrl || null;
-      }
-      if (!url && mode !== "existing") {
-        Alert.alert("Video required", "Upload or select a video first.");
-        return;
-      }
-      const body: Record<string, unknown> = {
-        mode: "launch",
-        adFormat: "video",
-        adTitle: adTitle.trim() || "Boost Video",
-        videoUrl: url,
-        listingId: mode === "existing" ? listingId : null,
-        audience: audiencePayload,
-        budget: Number(budget) || 10,
-        startDate: new Date().toISOString().slice(0, 10),
-        endDate: new Date(Date.now() + (plans.find((p) => p.id === plan)?.days || 7) * 86400000)
-          .toISOString()
-          .slice(0, 10),
-        ctaType: mode === "video_only" ? "message" : "buy_now",
-      };
-      const launched = await saveBoosterCampaign(body, { token });
-      Alert.alert("Boost launched", `Status: ${launched.status}`, [
-        { text: "My Videos", onPress: () => router.replace("/my-videos" as any) },
-        { text: "OK" },
-      ]);
-    } catch (e) {
-      const msg =
-        e instanceof ApiError && e.code === "INSUFFICIENT_WALLET"
-          ? "Insufficient wallet balance"
-          : e instanceof Error
-            ? e.message
-            : "Try again";
-      Alert.alert("Boost failed", msg);
-    } finally {
-      setBusy(false);
-      setUploadPct(null);
-    }
+    // Paid launch / renew charged wallet historically — blocked in native apps.
+    Alert.alert(
+      "Wallet boost removed",
+      "Video boost launch and renew no longer charge Flexa Wallet in the iOS/Android apps. Use approved store billing when available.",
+    );
   };
 
   const onConfirmRenew = async () => {
-    if (!token || !renewBoostId || renewLock.current) return;
-    renewLock.current = true;
-    setBusy(true);
-    try {
-      const result = await renewBoost(
-        renewBoostId,
-        {
-          plan: plan || undefined,
-          budget: Number(budget) || undefined,
-          audience: audiencePayload,
-          idempotencyKey: idempotencyKey.current,
-        },
-        { token },
-      );
-      setConfirmOpen(false);
-      Alert.alert(
-        result.idempotent ? "Already renewed" : "Renewed",
-        `Status: ${result.status}${result.amountCharged != null ? `\nCharged: ${formatMoney(result.amountCharged)}` : ""}`,
-        [{ text: "My Videos", onPress: () => router.replace("/my-videos" as any) }],
-      );
-    } catch (e) {
-      renewLock.current = false;
-      Alert.alert(
-        "Renew failed",
-        e instanceof ApiError ? e.message : e instanceof Error ? e.message : "Try again",
-      );
-    } finally {
-      setBusy(false);
-    }
+    setConfirmOpen(false);
+    Alert.alert(
+      "Wallet renew removed",
+      "Boost renewals that charge wallet are not available in the native apps.",
+    );
   };
 
   const toggleDept = (d: string) => {
@@ -452,15 +396,38 @@ export default function BoostVideoScreen() {
               useNativeControls
             />
           ) : (
-            <Pressable style={styles.previewEmpty} onPress={() => void pickVideo()}>
+            <View style={styles.previewEmpty}>
               <Feather name="video" size={28} color="#94A3B8" />
-              <Text style={styles.previewEmptyText}>Tap to add video (max 2 min)</Text>
-            </Pressable>
+              <Text style={styles.previewEmptyText}>Add a promotional video (max 2 min)</Text>
+              <View style={styles.pickRow}>
+                <Pressable
+                  style={styles.pickBtn}
+                  onPress={() => void recordVideo()}
+                  testID="boost-record-video"
+                >
+                  <Feather name="camera" size={16} color="#fff" />
+                  <Text style={styles.pickBtnText}>Record</Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.pickBtn, styles.pickBtnSecondary]}
+                  onPress={() => void pickVideo()}
+                  testID="boost-pick-video"
+                >
+                  <Feather name="folder" size={16} color={colors.flexaGreen} />
+                  <Text style={styles.pickBtnTextSecondary}>Gallery</Text>
+                </Pressable>
+              </View>
+            </View>
           )}
           {(videoUri || remoteVideoUrl) && !isRenew ? (
-            <Pressable style={styles.changeVideo} onPress={() => void pickVideo()}>
-              <Text style={styles.changeVideoText}>Change video</Text>
-            </Pressable>
+            <View style={styles.changeRow}>
+              <Pressable style={styles.changeVideo} onPress={() => void recordVideo()}>
+                <Text style={styles.changeVideoText}>Record again</Text>
+              </Pressable>
+              <Pressable style={styles.changeVideo} onPress={() => void pickVideo()}>
+                <Text style={styles.changeVideoText}>Choose from gallery</Text>
+              </Pressable>
+            </View>
           ) : null}
         </View>
         {uploadPct != null ? (
@@ -638,7 +605,7 @@ export default function BoostVideoScreen() {
               {busy ? (
                 <ActivityIndicator color="#fff" />
               ) : (
-                <Text style={styles.primaryText}>Confirm & charge wallet</Text>
+                <Text style={styles.primaryText}>Wallet renew removed</Text>
               )}
             </Pressable>
             <Pressable style={styles.secondaryBtn} onPress={() => setConfirmOpen(false)}>
@@ -698,9 +665,33 @@ const styles = StyleSheet.create({
     backgroundColor: "#0F172A",
   },
   previewVideo: { width: "100%", height: "100%" },
-  previewEmpty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8 },
-  previewEmptyText: { color: "#94A3B8", fontSize: 12 },
-  changeVideo: { position: "absolute", right: 8, bottom: 8, backgroundColor: "rgba(0,0,0,0.55)", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },
+  previewEmpty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 12 },
+  previewEmptyText: { color: "#94A3B8", fontSize: 12, textAlign: "center" },
+  pickRow: { flexDirection: "row", gap: 8, marginTop: 4 },
+  pickBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: colors.flexaGreen,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  pickBtnSecondary: {
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1.5,
+    borderColor: colors.flexaGreen,
+  },
+  pickBtnText: { color: "#fff", fontSize: 12, fontWeight: "800" },
+  pickBtnTextSecondary: { color: colors.flexaGreen, fontSize: 12, fontWeight: "800" },
+  changeRow: {
+    position: "absolute",
+    right: 8,
+    bottom: 8,
+    flexDirection: "row",
+    gap: 6,
+  },
+  changeVideo: { backgroundColor: "rgba(0,0,0,0.55)", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },
   changeVideoText: { color: "#fff", fontSize: 11, fontWeight: "700" },
   uploadPct: { marginTop: 6, fontSize: 12, color: colors.flexaGreen, fontWeight: "700" },
   section: { marginTop: 16, marginBottom: 8, fontSize: 13, fontWeight: "800", color: "#0F172A" },

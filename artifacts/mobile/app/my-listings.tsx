@@ -22,6 +22,7 @@ import { formatMoney } from "@/lib/orderUi";
 import {
   deleteListing,
   fetchSellerListings,
+  setListingVisibility,
   type SellerListing,
 } from "@/lib/sellerListingsApi";
 
@@ -79,9 +80,34 @@ export default function MyListingsScreen() {
     ]);
   };
 
+  const onToggleVisibility = async (item: SellerListing) => {
+    if (!token) return;
+    try {
+      const updated = await setListingVisibility(item.id, item.status === "removed", { token });
+      setRows((prev) => (prev ?? []).map((row) => (row.id === item.id ? { ...row, ...updated } : row)));
+    } catch (e) {
+      Alert.alert("Visibility", e instanceof Error ? e.message : "Could not update listing visibility");
+    }
+  };
+
+  const statusLabel = (item: SellerListing) => {
+    if (item.lifecycleStatus === "suspended") return "Suspended";
+    if (item.status === "removed") return "Hidden";
+    if (item.status === "sold") return "Out of Stock";
+    if (item.moderationStatus === "pending") return "Under Review";
+    if (item.moderationStatus === "rejected") return "Rejected";
+    return "Published";
+  };
+
+  const currencyFallback = () => {
+    if (user?.country === "Haiti") return "HTG";
+    if (user?.country === "Dominican Republic") return "DOP";
+    return "USD";
+  };
+
   const renderItem = ({ item }: { item: SellerListing }) => {
     const img = item.images?.[0];
-    const mod = item.moderationStatus || "approved";
+    const currency = item.currency || currencyFallback();
     return (
       <View style={styles.card}>
         <Pressable
@@ -100,14 +126,24 @@ export default function MyListingsScreen() {
               {item.title}
             </Text>
             <Text style={styles.price}>
-              {formatMoney(Number(item.price), item.currency)}
+              {formatMoney(Number(item.price), currency)}
             </Text>
-            <Text style={styles.sub}>
-              {item.status || "available"} · {mod}
-            </Text>
+            <View style={styles.metaRow}>
+              <Text style={styles.sub}>{statusLabel(item)}</Text>
+              <Text style={styles.statsText}>
+                {item.viewCount ?? 0} views · {item.favoriteCount ?? 0} saves
+              </Text>
+            </View>
           </View>
         </Pressable>
         <View style={styles.actions}>
+          <Pressable
+            style={styles.actionBtn}
+            onPress={() => router.push(`/listing/${item.id}`)}
+          >
+            <Feather name="eye" size={16} color={colors.flexaGreen} />
+            <Text style={styles.actionText}>View</Text>
+          </Pressable>
           <Pressable
             style={styles.actionBtn}
             onPress={() => router.push(`/sell-edit/${item.id}`)}
@@ -121,6 +157,23 @@ export default function MyListingsScreen() {
           >
             <Feather name="zap" size={16} color={colors.flexaOrange} />
             <Text style={[styles.actionText, { color: colors.flexaOrange }]}>Boost</Text>
+          </Pressable>
+          <Pressable style={styles.actionBtn} onPress={() => void onToggleVisibility(item)}>
+            <Feather
+              name={item.status === "removed" ? "eye" : "eye-off"}
+              size={16}
+              color={colors.flexaGreen}
+            />
+            <Text style={styles.actionText}>{item.status === "removed" ? "Unhide" : "Hide"}</Text>
+          </Pressable>
+        </View>
+        <View style={[styles.actions, styles.actionsSecondRow]}>
+          <Pressable
+            style={styles.actionBtn}
+            onPress={() => router.push({ pathname: "/analytics", params: { listingId: String(item.id) } })}
+          >
+            <Feather name="bar-chart-2" size={16} color={colors.flexaGreen} />
+            <Text style={styles.actionText}>Statistics</Text>
           </Pressable>
           <Pressable style={styles.actionBtn} onPress={() => onDelete(item)}>
             <Feather name="trash-2" size={16} color="#B91C1C" />
@@ -191,12 +244,15 @@ const styles = StyleSheet.create({
   meta: { flex: 1, minWidth: 0 },
   title: { fontSize: 15, fontWeight: "700", color: "#0F172A" },
   price: { marginTop: 4, fontSize: 15, fontWeight: "800", color: colors.flexaGreen },
-  sub: { marginTop: 4, fontSize: 12, color: "#64748B", textTransform: "capitalize" },
+  metaRow: { marginTop: 6, gap: 4 },
+  sub: { fontSize: 12, color: "#475569", fontWeight: "700", textTransform: "capitalize" },
+  statsText: { fontSize: 11, color: "#64748B" },
   actions: {
     flexDirection: "row",
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: "#E2E8F0",
   },
+  actionsSecondRow: { borderTopWidth: 0 },
   actionBtn: {
     flex: 1,
     flexDirection: "row",

@@ -26,6 +26,7 @@ export type CreateListingInput = {
   images: string[];
   stockQuantity?: number | null;
   deliveryMethod?: "motorcycle" | "car" | "bus" | "self_delivery" | null;
+  listingVideoUrl?: string | null;
 };
 
 export type SellerListing = Listing & {
@@ -103,6 +104,14 @@ export async function updateListing(
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || `Update listing failed (${res.status})`);
   return data as SellerListing;
+}
+
+export async function setListingVisibility(
+  id: number | string,
+  visible: boolean,
+  opts: AuthOpts,
+): Promise<SellerListing> {
+  return updateListing(id, { status: visible ? "available" : "removed" }, opts);
 }
 
 export async function deleteListing(id: number | string, opts: AuthOpts): Promise<void> {

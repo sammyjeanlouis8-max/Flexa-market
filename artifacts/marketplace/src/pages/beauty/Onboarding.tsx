@@ -4,8 +4,10 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "@/contexts/auth";
 import { BeautyPageGate } from "@/components/beauty/BeautyPageGate";
 import { BeautyNotice, BeautyShell } from "@/components/beauty/BeautyShell";
+import { WasabiPhotoField } from "@/components/media/WasabiPhotoField";
 import {
   createBeautyBusiness,
+  createBeautyPortfolioItem,
   createBeautyProfessional,
   createBeautyService,
   fetchMyBeautyBusinesses,
@@ -40,7 +42,12 @@ type Draft = {
   serviceName: string;
   servicePrice: string;
   serviceDuration: string;
-  staffName: string;
+  professionalName: string;
+  logoUrl: string;
+  coverUrl: string;
+  galleryUrls: string[];
+  latitude: string;
+  longitude: string;
 };
 
 const emptyDraft = (country = ""): Draft => ({
@@ -62,7 +69,12 @@ const emptyDraft = (country = ""): Draft => ({
   serviceName: "",
   servicePrice: "",
   serviceDuration: "60",
-  staffName: "",
+  professionalName: "",
+  logoUrl: "",
+  coverUrl: "",
+  galleryUrls: [],
+  latitude: "",
+  longitude: "",
 });
 
 export default function BeautyOnboarding() {
@@ -84,7 +96,15 @@ function OnboardingBody() {
   const [draft, setDraft] = useState<Draft>(() => {
     try {
       const raw = localStorage.getItem(DRAFT_KEY);
-      if (raw) return { ...emptyDraft(user?.country || ""), ...JSON.parse(raw) };
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<Draft> & { staffName?: string };
+        const merged = { ...emptyDraft(user?.country || ""), ...parsed };
+        if (!merged.professionalName && parsed.staffName) {
+          merged.professionalName = parsed.staffName;
+        }
+        if (!merged.country) merged.country = user?.country || "";
+        return merged;
+      }
     } catch {
       /* ignore */
     }
@@ -94,6 +114,7 @@ function OnboardingBody() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [existing, setExisting] = useState<BeautyBusiness[]>([]);
+  const [geoBusy, setGeoBusy] = useState(false);
 
   useEffect(() => {
     fetchMyBeautyBusinesses()
@@ -113,66 +134,97 @@ function OnboardingBody() {
     setDraft((d) => ({ ...d, ...partial }));
   }
 
-  async function saveDraftRemote() {
+  function useCurrentLocation() {
+    if (!navigator.geolocation) {
+      setError(t("beauty.geoUnavailable", { defaultValue: "Location is not available on this device." }));
+      return;
+    }
+    setGeoBusy(true);
+    setError(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        patch({
+          latitude: pos.coords.latitude.toFixed(6),
+          longitude: pos.coords.longitude.toFixed(6),
+        });
+        setGeoBusy(false);
+      },
+      () => {
+        setGeoBusy(false);
+        setError(
+          t("beauty.geoDenied", {
+            defaultValue: "Could not detect location. Enter latitude and longitude manually.",
+          }),
+        );
+      },
+      { enableHighAccuracy: true, timeout: 12000 },
+    );
+  }
+
+  function parseOptionalCoord(raw: string, label: string): number | null {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const n = Number(trimmed);
+    if (!Number.isFinite(n)) {
+      throw new Error(
+        t("beauty.invalidCoordinate", { defaultValue: `Invalid ${label}.` }),
+      );
+    }
+    return n;
+  }
+
+  async function saveDraftRemote(): Promise<number> {
     setSaving(true);
     setError(null);
     try {
+      if (draft.name.trim().length < 2 || !draft.country || !draft.city) {
+        throw new Error(t("beauty.completeRequiredFields", { defaultValue: "Please complete required fields." }));
+      }
+      const latitude = parseOptionalCoord(draft.latitude, "latitude");
+      const longitude = parseOptionalCoord(draft.longitude, "longitude");
+      const offersMobile =
+        draft.homeServiceAvailable
+        || draft.categorySlugs.includes("mobile-beauty")
+        || draft.businessType.startsWith("mobile_");
+      const payload = {
+        name: draft.name.trim(),
+        businessType: draft.businessType,
+        description: draft.description,
+        phone: draft.phone || null,
+        whatsapp: draft.whatsapp || null,
+        email: draft.email || null,
+        country: draft.country,
+        region: draft.region || null,
+        city: draft.city,
+        streetAddress: draft.streetAddress,
+        showPublicAddress: draft.showPublicAddress,
+        homeServiceAvailable: offersMobile,
+        serviceLocationMode: offersMobile ? "both" : "at_business",
+        categorySlugs: draft.categorySlugs,
+        onboardingStep: draft.step,
+        termsAccepted: draft.termsAccepted,
+        logoUrl: draft.logoUrl || null,
+        coverUrl: draft.coverUrl || null,
+        latitude,
+        longitude,
+        ownerName: draft.professionalName.trim() || undefined,
+        professionalName: draft.professionalName.trim() || undefined,
+      };
+
       let businessId = draft.businessId;
       if (!businessId) {
-        if (draft.name.trim().length < 2 || !draft.country || !draft.city) {
-          throw new Error(t("beauty.completeRequiredFields", { defaultValue: "Please complete required fields." }));
-        }
-        const offersMobile =
-          draft.homeServiceAvailable
-          || draft.categorySlugs.includes("mobile-beauty")
-          || draft.businessType.startsWith("mobile_");
-        const created = await createBeautyBusiness({
-          name: draft.name.trim(),
-          businessType: draft.businessType,
-          description: draft.description,
-          phone: draft.phone || null,
-          whatsapp: draft.whatsapp || null,
-          email: draft.email || null,
-          country: draft.country,
-          region: draft.region || null,
-          city: draft.city,
-          streetAddress: draft.streetAddress,
-          showPublicAddress: draft.showPublicAddress,
-          homeServiceAvailable: offersMobile,
-          serviceLocationMode: offersMobile ? "both" : "at_business",
-          categorySlugs: draft.categorySlugs,
-          onboardingStep: draft.step,
-          termsAccepted: draft.termsAccepted,
-        });
+        const created = await createBeautyBusiness(payload);
         businessId = created.id;
         patch({ businessId });
       } else {
-        const offersMobile =
-          draft.homeServiceAvailable
-          || draft.categorySlugs.includes("mobile-beauty")
-          || draft.businessType.startsWith("mobile_");
-        await updateMyBeautyBusiness(businessId, {
-          name: draft.name.trim(),
-          businessType: draft.businessType,
-          description: draft.description,
-          phone: draft.phone || null,
-          whatsapp: draft.whatsapp || null,
-          email: draft.email || null,
-          country: draft.country,
-          region: draft.region || null,
-          city: draft.city,
-          streetAddress: draft.streetAddress,
-          showPublicAddress: draft.showPublicAddress,
-          homeServiceAvailable: offersMobile,
-          serviceLocationMode: offersMobile ? "both" : "at_business",
-          categorySlugs: draft.categorySlugs,
-          onboardingStep: draft.step,
-          termsAccepted: draft.termsAccepted,
-        });
+        await updateMyBeautyBusiness(businessId, payload);
       }
       setMessage(t("beauty.draftSaved"));
+      return businessId;
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("beauty.loadError"));
+      const msg = e instanceof Error ? e.message : t("beauty.loadError");
+      setError(msg);
+      throw e instanceof Error ? e : new Error(msg);
     } finally {
       setSaving(false);
     }
@@ -192,8 +244,12 @@ function OnboardingBody() {
         return;
       }
     }
-    await saveDraftRemote();
-    if (draft.step < TOTAL_STEPS) patch({ step: draft.step + 1 });
+    try {
+      await saveDraftRemote();
+      if (draft.step < TOTAL_STEPS) patch({ step: draft.step + 1 });
+    } catch {
+      /* error already set */
+    }
   }
 
   async function submitForReview() {
@@ -204,11 +260,10 @@ function OnboardingBody() {
     setSaving(true);
     setError(null);
     try {
-      await saveDraftRemote();
-      let businessId = draft.businessId;
+      const businessId = await saveDraftRemote();
       if (!businessId) throw new Error(t("beauty.fieldRequired"));
 
-      if (draft.step >= 3 && businessId) {
+      if (draft.step >= 3) {
         await updateBeautyHours(businessId, Array.from({ length: 7 }, (_, weekday) => ({
           weekday,
           isClosed: weekday === 0,
@@ -216,8 +271,11 @@ function OnboardingBody() {
           closeTime: "18:00",
         })));
       }
-      if (draft.serviceName.trim() && businessId) {
-        const price = Number(draft.servicePrice) || 0;
+      if (draft.serviceName.trim()) {
+        const price = Number(draft.servicePrice);
+        if (!Number.isFinite(price) || price < 0) {
+          throw new Error("invalidPrice");
+        }
         await createBeautyService(businessId, {
           name: draft.serviceName.trim(),
           priceMinor: Math.round(price * 100),
@@ -226,11 +284,19 @@ function OnboardingBody() {
           serviceLocation: draft.homeServiceAvailable ? "both" : "at_business",
         });
       }
-      if (draft.staffName.trim() && businessId) {
+      if (draft.professionalName.trim()) {
         await createBeautyProfessional(businessId, {
-          fullName: draft.staffName.trim(),
+          fullName: draft.professionalName.trim(),
           role: "stylist",
         });
+      }
+      for (const url of draft.galleryUrls.slice(0, 12)) {
+        if (!url) continue;
+        await createBeautyPortfolioItem(businessId, {
+          mediaUrl: url,
+          imageUrl: url,
+          status: "published",
+        }).catch(() => undefined);
       }
 
       await updateMyBeautyBusiness(businessId, {
@@ -241,11 +307,20 @@ function OnboardingBody() {
         name: draft.name.trim(),
         city: draft.city,
         country: draft.country,
+        logoUrl: draft.logoUrl || undefined,
+        coverUrl: draft.coverUrl || undefined,
+        latitude: draft.latitude.trim() ? Number(draft.latitude) : undefined,
+        longitude: draft.longitude.trim() ? Number(draft.longitude) : undefined,
       });
       localStorage.removeItem(DRAFT_KEY);
       window.location.assign(`/beauty/center/${businessId}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("beauty.loadError"));
+      const msg = e instanceof Error ? e.message : t("beauty.loadError");
+      setError(
+        msg === "invalidPrice"
+          ? t("beauty.invalidPrice", { defaultValue: "Enter a valid non-negative price." })
+          : msg,
+      );
     } finally {
       setSaving(false);
     }
@@ -259,6 +334,9 @@ function OnboardingBody() {
     t("beauty.stepStaff"),
     t("beauty.stepReview"),
   ];
+
+  const photoBtnPrimary = "bg-[hsl(350,45%,38%)] text-white";
+  const photoBtnOutline = "border border-[hsl(350,20%,88%)] bg-white text-[hsl(350,45%,30%)]";
 
   return (
     <div className="space-y-4">
@@ -354,6 +432,30 @@ function OnboardingBody() {
           <Field label={t("beauty.phone")} value={draft.phone} onChange={(v) => patch({ phone: v })} />
           <Field label={t("beauty.whatsapp")} value={draft.whatsapp} onChange={(v) => patch({ whatsapp: v })} />
           <Field label={t("beauty.email")} value={draft.email} onChange={(v) => patch({ email: v })} />
+          <WasabiPhotoField
+            value={draft.logoUrl ? [draft.logoUrl] : []}
+            onChange={(urls) => patch({ logoUrl: urls[0] || "" })}
+            max={1}
+            label={t("beauty.logo", { defaultValue: "Logo" })}
+            primaryClassName={photoBtnPrimary}
+            outlineClassName={photoBtnOutline}
+          />
+          <WasabiPhotoField
+            value={draft.coverUrl ? [draft.coverUrl] : []}
+            onChange={(urls) => patch({ coverUrl: urls[0] || "" })}
+            max={1}
+            label={t("beauty.cover", { defaultValue: "Cover photo" })}
+            primaryClassName={photoBtnPrimary}
+            outlineClassName={photoBtnOutline}
+          />
+          <WasabiPhotoField
+            value={draft.galleryUrls}
+            onChange={(urls) => patch({ galleryUrls: urls })}
+            max={8}
+            label={t("beauty.gallery", { defaultValue: "Gallery / portfolio photos" })}
+            primaryClassName={photoBtnPrimary}
+            outlineClassName={photoBtnOutline}
+          />
         </div>
       )}
 
@@ -375,6 +477,33 @@ function OnboardingBody() {
           <Field label={t("beauty.city")} value={draft.city} onChange={(v) => patch({ city: v })} required />
           <Field label={t("beauty.region")} value={draft.region} onChange={(v) => patch({ region: v })} />
           <Field label={t("beauty.streetAddress")} value={draft.streetAddress} onChange={(v) => patch({ streetAddress: v })} />
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={useCurrentLocation}
+              disabled={geoBusy}
+              className="rounded-xl border border-[hsl(350,20%,88%)] bg-white px-3 py-2 text-xs font-bold"
+            >
+              {geoBusy
+                ? t("common.loading", { defaultValue: "Loading…" })
+                : t("beauty.useCurrentLocation", { defaultValue: "Use current location" })}
+            </button>
+            <span className="text-xs text-muted-foreground">
+              {t("beauty.orEnterCoords", { defaultValue: "or enter latitude / longitude" })}
+            </span>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field
+              label={t("beauty.latitude", { defaultValue: "Latitude" })}
+              value={draft.latitude}
+              onChange={(v) => patch({ latitude: v })}
+            />
+            <Field
+              label={t("beauty.longitude", { defaultValue: "Longitude" })}
+              value={draft.longitude}
+              onChange={(v) => patch({ longitude: v })}
+            />
+          </div>
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
@@ -412,7 +541,11 @@ function OnboardingBody() {
 
       {draft.step === 5 && (
         <div className="space-y-3">
-          <Field label={t("beauty.professionals")} value={draft.staffName} onChange={(v) => patch({ staffName: v })} />
+          <Field
+            label={t("beauty.professionalName", { defaultValue: t("beauty.professionals") })}
+            value={draft.professionalName}
+            onChange={(v) => patch({ professionalName: v })}
+          />
           <p className="text-xs text-muted-foreground">{t("beauty.stepStaffBody")}</p>
         </div>
       )}
@@ -421,7 +554,21 @@ function OnboardingBody() {
         <div className="space-y-3 rounded-2xl border border-[hsl(350,20%,88%)] bg-white p-4 text-sm">
           <p><strong>{draft.name}</strong> · {draft.businessType}</p>
           <p className="text-muted-foreground">{[draft.city, draft.country].filter(Boolean).join(", ")}</p>
+          {(draft.latitude || draft.longitude) && (
+            <p className="text-xs text-muted-foreground">
+              GPS: {draft.latitude || "—"}, {draft.longitude || "—"}
+            </p>
+          )}
           <p className="text-muted-foreground">{draft.description}</p>
+          {(draft.logoUrl || draft.coverUrl || draft.galleryUrls.length > 0) && (
+            <p className="text-xs text-muted-foreground">
+              {[
+                draft.logoUrl ? "logo" : null,
+                draft.coverUrl ? "cover" : null,
+                draft.galleryUrls.length ? `${draft.galleryUrls.length} gallery` : null,
+              ].filter(Boolean).join(" · ")}
+            </p>
+          )}
           <label className="flex items-start gap-2 pt-2">
             <input
               type="checkbox"
@@ -449,7 +596,7 @@ function OnboardingBody() {
         )}
         <button
           type="button"
-          onClick={() => void saveDraftRemote()}
+          onClick={() => void saveDraftRemote().catch(() => undefined)}
           disabled={saving}
           className="rounded-xl border border-[hsl(350,20%,88%)] bg-white px-4 py-3 text-sm font-bold"
         >

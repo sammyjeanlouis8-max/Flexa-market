@@ -479,21 +479,71 @@ export async function fetchBeautyAppointment(id: number, opts: AuthOpts): Promis
   return data.appointment;
 }
 
+export type BeautyPagination = {
+  limit: number;
+  offset: number;
+  total: number;
+  hasMore: boolean;
+  nextOffset: number | null;
+};
+
 export async function fetchBeautyPortfolio(
   businessId: number,
-  opts: AuthOpts = {},
-): Promise<Array<{ id: number; mediaUrl?: string | null; title?: string | null; caption?: string | null }>> {
-  const res = await fetch(`${getApiBase()}/beauty/businesses/${businessId}/portfolio`, {
+  opts: AuthOpts & { limit?: number; offset?: number } = {},
+): Promise<{
+  items: Array<{ id: number; mediaUrl?: string | null; title?: string | null; caption?: string | null }>;
+  pagination: BeautyPagination;
+}> {
+  const qs = new URLSearchParams();
+  if (opts.limit != null) qs.set("limit", String(opts.limit));
+  if (opts.offset != null) qs.set("offset", String(opts.offset));
+  const suffix = qs.toString() ? `?${qs}` : "";
+  const res = await fetch(`${getApiBase()}/beauty/businesses/${businessId}/portfolio${suffix}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
-  const data = await parseJson<{ items?: Array<Record<string, unknown>> }>(res, "Failed to load portfolio");
-  return (data.items ?? []).map((item) => ({
+  const data = await parseJson<{
+    items?: Array<Record<string, unknown>>;
+    pagination?: Partial<BeautyPagination>;
+  }>(res, "Failed to load portfolio");
+  const items = (data.items ?? []).map((item) => ({
     id: Number(item.id),
     mediaUrl: (item.mediaUrl as string | null | undefined) ?? null,
     title: (item.title as string | null | undefined) ?? null,
     caption: (item.caption as string | null | undefined) ?? null,
   }));
+  const limit = data.pagination?.limit ?? opts.limit ?? items.length;
+  const offset = data.pagination?.offset ?? opts.offset ?? 0;
+  const total = data.pagination?.total ?? items.length;
+  const hasMore = data.pagination?.hasMore ?? offset + items.length < total;
+  return {
+    items,
+    pagination: {
+      limit,
+      offset,
+      total,
+      hasMore,
+      nextOffset: data.pagination?.nextOffset ?? (hasMore ? offset + items.length : null),
+    },
+  };
+}
+
+export async function verifyBeautyAppointmentPayment(
+  id: number,
+  opts: AuthOpts,
+): Promise<{
+  appointment: BeautyAppointment | null;
+  paymentStatus?: string;
+  status?: string;
+  reconciled?: boolean;
+}> {
+  const res = await fetch(`${getApiBase()}/beauty/appointments/${id}/verify-payment`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify({}),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Could not verify payment");
 }
 
 export async function fetchBeautyReviews(

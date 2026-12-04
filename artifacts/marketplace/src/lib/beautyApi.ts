@@ -147,6 +147,14 @@ export type BeautyPortfolioItem = {
   createdAt: string;
 };
 
+export type BeautyPagination = {
+  limit: number;
+  offset: number;
+  total: number;
+  hasMore: boolean;
+  nextOffset: number | null;
+};
+
 export type BeautyReview = {
   id: number;
   overallRating: number;
@@ -388,10 +396,36 @@ export async function fetchBeautyBusiness(id: number): Promise<BeautyBusiness> {
   return data.business;
 }
 
-export async function fetchBeautyPortfolio(businessId: number): Promise<BeautyPortfolioItem[]> {
-  const res = await fetch(`/api/beauty/businesses/${businessId}/portfolio`, { headers: authHeaders() });
-  const data = await parseJson<{ items?: BeautyPortfolioItem[] }>(res, "Failed to load portfolio");
-  return data.items ?? [];
+export async function fetchBeautyPortfolio(
+  businessId: number,
+  params?: { limit?: number; offset?: number },
+): Promise<{ items: BeautyPortfolioItem[]; pagination: BeautyPagination }> {
+  const qs = new URLSearchParams();
+  if (params?.limit != null) qs.set("limit", String(params.limit));
+  if (params?.offset != null) qs.set("offset", String(params.offset));
+  const suffix = qs.toString() ? `?${qs}` : "";
+  const res = await fetch(`/api/beauty/businesses/${businessId}/portfolio${suffix}`, {
+    headers: authHeaders(),
+  });
+  const data = await parseJson<{
+    items?: BeautyPortfolioItem[];
+    pagination?: Partial<BeautyPagination>;
+  }>(res, "Failed to load portfolio");
+  const items = data.items ?? [];
+  const limit = data.pagination?.limit ?? params?.limit ?? items.length;
+  const offset = data.pagination?.offset ?? params?.offset ?? 0;
+  const total = data.pagination?.total ?? items.length;
+  const hasMore = data.pagination?.hasMore ?? offset + items.length < total;
+  return {
+    items,
+    pagination: {
+      limit,
+      offset,
+      total,
+      hasMore,
+      nextOffset: data.pagination?.nextOffset ?? (hasMore ? offset + items.length : null),
+    },
+  };
 }
 
 export async function fetchBeautyReviews(
@@ -477,14 +511,22 @@ export async function fetchMyBeautyBusinesses(): Promise<BeautyBusiness[]> {
   return data.businesses ?? [];
 }
 
-export async function fetchMyBeautyBusiness(id: number): Promise<{
+export async function fetchMyBeautyBusiness(
+  id: number,
+  params?: { portfolioLimit?: number; portfolioOffset?: number },
+): Promise<{
   business: BeautyBusiness;
   hours: BeautyHour[];
   services: BeautyService[];
   professionals: BeautyProfessional[];
   portfolio: BeautyPortfolioItem[];
+  portfolioPagination?: BeautyPagination;
 }> {
-  const res = await fetch(`/api/beauty/my-businesses/${id}`, { headers: authHeaders() });
+  const qs = new URLSearchParams();
+  if (params?.portfolioLimit != null) qs.set("portfolioLimit", String(params.portfolioLimit));
+  if (params?.portfolioOffset != null) qs.set("portfolioOffset", String(params.portfolioOffset));
+  const suffix = qs.toString() ? `?${qs}` : "";
+  const res = await fetch(`/api/beauty/my-businesses/${id}${suffix}`, { headers: authHeaders() });
   return parseJson(res, "Business not found");
 }
 
@@ -665,6 +707,21 @@ export async function payBeautyAppointment(
     body: JSON.stringify(body ?? {}),
   });
   return parseJson(res, "Payment failed");
+}
+
+/** Authoritative payment status refresh — never trust paid=1 / browser dismiss. */
+export async function verifyBeautyAppointmentPayment(id: number): Promise<{
+  appointment: BeautyAppointment | null;
+  paymentStatus?: string;
+  status?: string;
+  reconciled?: boolean;
+}> {
+  const res = await fetch(`/api/beauty/appointments/${id}/verify-payment`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({}),
+  });
+  return parseJson(res, "Could not verify payment");
 }
 
 /* ─── Beauty Center ─────────────────────────────────────────────────────── */

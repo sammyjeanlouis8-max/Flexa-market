@@ -58,7 +58,7 @@ function DiscoverBody({
 
   const [q, setQ] = useState(qs.get("q") || "");
   const [debouncedQ, setDebouncedQ] = useState(q);
-  const [country, setCountry] = useState(qs.get("country") || user?.country || "Haiti");
+  const [country, setCountry] = useState(qs.get("country") || user?.country || "");
   const [businessType, setBusinessType] = useState(initialType);
   const [categorySlug] = useState(initialCategorySlug || qs.get("categorySlug") || "");
   const [openNow, setOpenNow] = useState(false);
@@ -183,10 +183,15 @@ function DiscoverBody({
           ? t("beauty.loadError")
           : null;
 
-  const mapCenterLat = rows[0]?.latitude ?? lat ?? 18.5392;
-  const mapCenterLng = rows[0]?.longitude ?? lng ?? -72.335;
-  const bbox = `${mapCenterLng - 0.08},${mapCenterLat - 0.06},${mapCenterLng + 0.08},${mapCenterLat + 0.06}`;
-  const osmSrc = `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(bbox)}&layer=mapnik&marker=${mapCenterLat}%2C${mapCenterLng}`;
+  const mapCenterLat = rows.find((r) => r.latitude != null)?.latitude ?? lat;
+  const mapCenterLng = rows.find((r) => r.longitude != null)?.longitude ?? lng;
+  const hasMapCoords = mapCenterLat != null && mapCenterLng != null;
+  const bbox = hasMapCoords
+    ? `${mapCenterLng! - 0.08},${mapCenterLat! - 0.06},${mapCenterLng! + 0.08},${mapCenterLat! + 0.06}`
+    : "";
+  const osmSrc = hasMapCoords
+    ? `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(bbox)}&layer=mapnik&marker=${mapCenterLat}%2C${mapCenterLng}`
+    : "";
 
   return (
     <div className="space-y-4">
@@ -343,15 +348,23 @@ function DiscoverBody({
       )}
 
       {view === "map" && (
-        <div className="overflow-hidden rounded-2xl border border-[hsl(350,20%,88%)] bg-white shadow-sm">
-          <iframe
-            title={t("beauty.mapTitle")}
-            src={osmSrc}
-            className="h-[220px] w-full border-0 sm:h-[280px]"
-            loading="lazy"
-            referrerPolicy="no-referrer-when-downgrade"
-          />
-        </div>
+        hasMapCoords ? (
+          <div className="overflow-hidden rounded-2xl border border-[hsl(350,20%,88%)] bg-white shadow-sm">
+            <iframe
+              title={t("beauty.mapTitle")}
+              src={osmSrc}
+              className="h-[220px] w-full border-0 sm:h-[280px]"
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+            />
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-[hsl(350,20%,88%)] bg-white p-4 text-sm text-muted-foreground">
+            {t("beauty.mapNeedsLocation", {
+              defaultValue: "Map appears when a business or your device provides GPS coordinates.",
+            })}
+          </div>
+        )
       )}
 
       {loading ? (

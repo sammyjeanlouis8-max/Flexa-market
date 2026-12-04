@@ -2,6 +2,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Pressable,
   RefreshControl,
@@ -13,12 +14,16 @@ import {
 } from "react-native";
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { NativePhotoField } from "@/components/media/NativePhotoField";
+import { OwnerManageBar } from "@/components/owner/OwnerManageBar";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   createServicesOffering,
+  deleteServicesOffering,
   fetchMyServicesBusiness,
   formatServicesMoney,
+  publishServicesOffering,
+  unpublishServicesOffering,
   updateServicesOffering,
   type ServicesOffering,
 } from "@/lib/servicesApi";
@@ -46,6 +51,11 @@ export default function ServicesCenterServicesScreen() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editImages, setEditImages] = useState<string[]>([]);
   const [editImageError, setEditImageError] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editPrice, setEditPrice] = useState("");
+  const [editDuration, setEditDuration] = useState("60");
+  const [editDescription, setEditDescription] = useState("");
+  const [busyId, setBusyId] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     if (!Number.isFinite(businessId) || businessId <= 0) {
@@ -54,7 +64,7 @@ export default function ServicesCenterServicesScreen() {
     }
     setError(null);
     const data = await fetchMyServicesBusiness(businessId, { token });
-    setServices(data.services || []);
+    setServices((data.services || []).filter((s) => s.status !== "deleted"));
     setCurrency(data.business.currency || "USD");
   }, [businessId, token, t]);
 
@@ -128,6 +138,10 @@ export default function ServicesCenterServicesScreen() {
     setEditingId(svc.id);
     setEditImages(svc.imageUrl && isHttpsImageUrl(svc.imageUrl) ? [svc.imageUrl] : []);
     setEditImageError(false);
+    setEditName(svc.name || "");
+    setEditPrice(String(svc.price ?? ""));
+    setEditDuration(String(svc.durationMinutes || 60));
+    setEditDescription(svc.description || "");
   }
 
   async function saveEdit() {
@@ -139,12 +153,22 @@ export default function ServicesCenterServicesScreen() {
       return;
     }
     setSaving(true);
+    setBusyId(editingId);
     setError(null);
     try {
+      const priceNum = Number(editPrice);
       const updated = await updateServicesOffering(
         businessId,
         editingId,
-        { imageUrl, status: "active" },
+        {
+          imageUrl,
+          name: editName.trim() || undefined,
+          description: editDescription.trim(),
+          durationMinutes: Math.max(5, Math.floor(Number(editDuration) || 60)),
+          priceMinor: Number.isFinite(priceNum) ? Math.round(priceNum * 100) : undefined,
+          price: Number.isFinite(priceNum) ? priceNum : undefined,
+          status: "active",
+        },
         { token },
       );
       setServices((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
@@ -154,7 +178,32 @@ export default function ServicesCenterServicesScreen() {
       setError(e?.message || t("services_saveFailed"));
     } finally {
       setSaving(false);
+      setBusyId(null);
     }
+  }
+
+  function confirmDelete(svc: ServicesOffering) {
+    Alert.alert(t("services_deleteService") || "Delete service?", svc.name, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () => {
+          void (async () => {
+            if (!token) return;
+            setBusyId(svc.id);
+            try {
+              await deleteServicesOffering(businessId, svc.id, { token });
+              setServices((prev) => prev.filter((s) => s.id !== svc.id));
+            } catch (e: any) {
+              setError(e?.message || t("services_saveFailed"));
+            } finally {
+              setBusyId(null);
+            }
+          })();
+        },
+      },
+    ]);
   }
 
   if (!Number.isFinite(businessId) || businessId <= 0) {
@@ -258,14 +307,42 @@ export default function ServicesCenterServicesScreen() {
                     </Text>
                   </View>
                 </View>
-                <Pressable style={styles.outlineBtn} onPress={() => void toggleActive(svc)}>
-                  <Text style={styles.outlineBtnText}>
-                    {svc.status === "active" ? t("services_deactivate") : t("services_activate")}
-                  </Text>
-                </Pressable>
               </View>
               {editingId === svc.id ? (
-                <View style={{ marginTop: 10 }}>
+                <View style={{ marginTop: 10, gap: 8 }}>
+                  <TextInput
+                    style={styles.input}
+                    value={editName}
+                    onChangeText={setEditName}
+                    placeholder={t("services_serviceName")}
+                    placeholderTextColor={T.muted}
+                  />
+                  <TextInput
+                    style={styles.input}
+                    value={editDescription}
+                    onChangeText={setEditDescription}
+                    placeholder="Description"
+                    placeholderTextColor={T.muted}
+                    multiline
+                  />
+                  <View style={styles.row}>
+                    <TextInput
+                      style={[styles.input, { flex: 1 }]}
+                      value={editPrice}
+                      onChangeText={setEditPrice}
+                      placeholder={t("services_price")}
+                      placeholderTextColor={T.muted}
+                      keyboardType="decimal-pad"
+                    />
+                    <TextInput
+                      style={[styles.input, { flex: 1 }]}
+                      value={editDuration}
+                      onChangeText={setEditDuration}
+                      placeholder={t("services_durationMin")}
+                      placeholderTextColor={T.muted}
+                      keyboardType="number-pad"
+                    />
+                  </View>
                   <NativePhotoField
                     token={token}
                     value={editImages}
@@ -291,9 +368,39 @@ export default function ServicesCenterServicesScreen() {
                   </View>
                 </View>
               ) : (
-                <Pressable style={[styles.outlineBtn, { marginTop: 8, alignSelf: "flex-start" }]} onPress={() => startEdit(svc)}>
-                  <Text style={styles.outlineBtnText}>{t("services_editPhoto") || "Edit photo"}</Text>
-                </Pressable>
+                <OwnerManageBar
+                  busy={busyId === svc.id}
+                  accent={T.accent}
+                  actions={[
+                    { key: "edit", onPress: () => startEdit(svc) },
+                    { key: "photos", onPress: () => startEdit(svc) },
+                    {
+                      key: svc.status === "active" ? "deactivate" : "activate",
+                      onPress: () => void toggleActive(svc),
+                    },
+                    {
+                      key: svc.status === "active" ? "unpublish" : "publish",
+                      onPress: () => {
+                        void (async () => {
+                          if (!token) return;
+                          setBusyId(svc.id);
+                          try {
+                            const updated =
+                              svc.status === "active"
+                                ? await unpublishServicesOffering(businessId, svc.id, { token })
+                                : await publishServicesOffering(businessId, svc.id, { token });
+                            setServices((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+                          } catch (e: any) {
+                            setError(e?.message || t("services_saveFailed"));
+                          } finally {
+                            setBusyId(null);
+                          }
+                        })();
+                      },
+                    },
+                    { key: "delete", onPress: () => confirmDelete(svc) },
+                  ]}
+                />
               )}
             </View>
           ))

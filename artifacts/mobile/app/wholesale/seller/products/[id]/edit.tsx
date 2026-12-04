@@ -227,10 +227,19 @@ export default function EditProductScreen() {
               <Switch value={offersWarehousePickup} onValueChange={setOffersWarehousePickup} />
             </View>
             <Pressable style={styles.btn} onPress={() => void save("draft")} disabled={saving}>
-              <Text style={styles.btnText}>{saving ? "Saving…" : "Save draft"}</Text>
+              <Text style={styles.btnText}>{saving ? "Saving…" : "Save draft / Unpublish"}</Text>
             </Pressable>
             <Pressable style={[styles.btn, styles.btnPrimary]} onPress={() => void save("active")} disabled={saving}>
               <Text style={styles.btnText}>Publish</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.btn, { backgroundColor: "#FEE2E2" }]}
+              onPress={() => void save("archived")}
+              disabled={saving}
+            >
+              <Text style={[styles.btnText, { color: "#B91C1C" }]}>
+                {saving ? "Saving…" : "Archive / Delete"}
+              </Text>
             </Pressable>
           </View>
         )}

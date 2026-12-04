@@ -687,7 +687,12 @@ router.patch("/wholesale/products/:id", requireWholesaleAccess, async (req, res)
     res.status(404).json({ error: "Product not found" });
     return;
   }
-  if (existing.sellerId !== userId && !req.user?.isSuperAdmin) {
+  const isStaffUser =
+    !!req.user?.isSuperAdmin ||
+    !!req.user?.isAdmin ||
+    !!req.user?.isModerator ||
+    ["admin", "moderator", "superadmin"].includes(String(req.user?.role || "").toLowerCase());
+  if (existing.sellerId !== userId && !isStaffUser) {
     res.status(403).json({ error: "Not allowed" });
     return;
   }

@@ -325,6 +325,19 @@ export async function publishAutopartsListing(id: number | string, opts: AuthOpt
   return normalizeListing((data as { listing?: AutopartsListing }).listing ?? (data as AutopartsListing));
 }
 
+
+export async function unpublishAutopartsListing(id: number | string, opts: AuthOpts = {}) {
+  return updateAutopartsListing(id, { status: "unpublished" }, opts);
+}
+
+export async function activateAutopartsListing(id: number | string, opts: AuthOpts = {}) {
+  return publishAutopartsListing(id, opts);
+}
+
+export async function deactivateAutopartsListing(id: number | string, opts: AuthOpts = {}) {
+  return updateAutopartsListing(id, { status: "unpublished" }, opts);
+}
+
 export async function scanAutopartsProductImageUri(
   uri: string,
   opts: AuthOpts & {
@@ -452,4 +465,77 @@ export async function createAutopartsRequest(body: Record<string, unknown>, opts
     "Failed to create request",
   );
   return (data as { request?: AutopartsPartRequest }).request ?? (data as AutopartsPartRequest);
+}
+
+/* ─── Admin ─────────────────────────────────────────────────────────────── */
+
+export async function fetchAutopartsAdminMetrics(opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/admin/metrics`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Failed to load autoparts metrics");
+}
+
+export async function fetchAutopartsAdminStores(opts: AuthOpts = {}, status?: string) {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  const res = await fetch(`${getApiBase()}/autoparts/admin/stores${qs}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ stores?: any[] }>(res, "Failed to load stores");
+  return data.stores ?? [];
+}
+
+export async function reviewAutopartsStore(
+  id: number | string,
+  body: { decision: string; notes?: string },
+  opts: AuthOpts = {},
+) {
+  const res = await fetch(`${getApiBase()}/autoparts/admin/stores/${id}/review`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ store?: any }>(res, "Store review failed");
+  return data.store;
+}
+
+export async function suspendAutopartsStore(
+  id: number | string,
+  notes: string,
+  opts: AuthOpts = {},
+) {
+  const res = await fetch(`${getApiBase()}/autoparts/admin/stores/${id}/suspend`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify({ notes }),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ store?: any }>(res, "Suspend failed");
+  return data.store;
+}
+
+export async function fetchAutopartsAdminCatalog(opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/admin/catalog`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ products?: any[]; listings?: any[]; items?: any[] }>(res, "Failed to load catalog");
+  return data.products ?? data.listings ?? data.items ?? [];
+}
+
+export async function moderateAutopartsCatalog(
+  id: number | string,
+  body: { decision: string; notes?: string },
+  opts: AuthOpts = {},
+) {
+  const res = await fetch(`${getApiBase()}/autoparts/admin/catalog/${id}/moderate`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Catalog moderation failed");
 }

@@ -621,3 +621,83 @@ export async function fetchServicesBusinessReviews(businessId: number, opts: Aut
     ownerReply: (r.ownerReply as string | null | undefined) ?? null,
   }));
 }
+
+/* ─── Owner soft-delete / lifecycle ─────────────────────────────────────── */
+
+
+export async function deleteServicesProfessional(
+  businessId: number,
+  staffId: number,
+  opts: AuthOpts,
+) {
+  return updateServicesProfessional(businessId, staffId, { isActive: false, status: "deleted" }, opts);
+}
+
+export async function deleteServicesOffering(
+  businessId: number,
+  offeringId: number,
+  opts: AuthOpts,
+) {
+  return updateServicesOffering(businessId, offeringId, { status: "deleted" }, opts);
+}
+
+export async function publishServicesOffering(
+  businessId: number,
+  offeringId: number,
+  opts: AuthOpts,
+) {
+  return updateServicesOffering(businessId, offeringId, { status: "active" }, opts);
+}
+
+export async function unpublishServicesOffering(
+  businessId: number,
+  offeringId: number,
+  opts: AuthOpts,
+) {
+  return updateServicesOffering(businessId, offeringId, { status: "inactive" }, opts);
+}
+
+/* ─── Admin ─────────────────────────────────────────────────────────────── */
+
+export async function fetchServicesAdminOverview(opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/services/admin/overview`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Failed to load services admin overview");
+}
+
+export async function fetchServicesAdminBusinesses(opts: AuthOpts, status?: string) {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  const res = await fetch(`${getApiBase()}/services/admin/businesses${qs}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ businesses?: any[] }>(res, "Failed to load businesses");
+  return data.businesses ?? [];
+}
+
+export async function decideServicesBusiness(
+  id: number,
+  body: { decision: string; notes?: string },
+  opts: AuthOpts,
+) {
+  const res = await fetch(`${getApiBase()}/services/admin/businesses/${id}/decide`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ business: any }>(res, "Decision failed");
+  return data.business;
+}
+
+export async function fetchServicesAdminReports(opts: AuthOpts, status?: string) {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  const res = await fetch(`${getApiBase()}/services/admin/reports${qs}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ reports?: unknown[] }>(res, "Failed to load reports");
+  return data.reports ?? [];
+}

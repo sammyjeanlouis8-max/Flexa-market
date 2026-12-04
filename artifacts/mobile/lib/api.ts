@@ -28,6 +28,8 @@ export type Listing = {
   sellerId?: number;
   sellerName?: string | null;
   sellerAvatar?: string | null;
+  /** Optional product attribute (e.g. shoe size, clothing size). */
+  itemSize?: string | null;
   sellerIsVerified?: boolean;
   /** 0–5 seller rating from listing detail API */
   sellerRating?: number | null;

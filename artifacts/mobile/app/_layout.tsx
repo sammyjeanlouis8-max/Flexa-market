@@ -54,6 +54,8 @@ export default function RootLayout() {
                     <Stack.Screen name="wallet" />
                     <Stack.Screen name="wallet-transfer" />
                     <Stack.Screen name="wallet-history" />
+                    <Stack.Screen name="wallet-card" />
+                    <Stack.Screen name="wallet-cashout" />
                     <Stack.Screen name="chat/[id]" />
                     <Stack.Screen name="addresses" />
                     <Stack.Screen name="edit-profile" />
@@ -88,6 +90,7 @@ export default function RootLayout() {
                     <Stack.Screen name="admin" />
                     <Stack.Screen name="driver-apply" />
                     <Stack.Screen name="driver-dashboard" />
+                    <Stack.Screen name="delivery/job/[id]" />
                     <Stack.Screen name="calculator" />
                     <Stack.Screen name="help-center" />
                     <Stack.Screen name="support" />

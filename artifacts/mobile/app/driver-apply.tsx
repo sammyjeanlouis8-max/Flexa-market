@@ -2,7 +2,6 @@
  * Native driver application wizard — matches web ApplyForDriver.
  */
 import { Feather } from "@expo/vector-icons";
-import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
@@ -21,6 +20,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { friendlyApiError } from "@/i18n/nativeScreens";
+import { presentPhotoSourceMenu, type NativePickedPhoto } from "@/lib/nativePhotoPicker";
 import {
   APPLY_BRAND,
   HAITI_COMMUNES_BY_DEPARTMENT,
@@ -356,11 +356,11 @@ export default function DriverApplyScreen() {
     }
   }
 
-  async function uploadPickedAsset(key: DocKey, asset: ImagePicker.ImagePickerAsset) {
+  async function uploadPickedAsset(key: DocKey, asset: NativePickedPhoto) {
     if (!token) return;
     setUploading(key);
     try {
-      const uploaded = await uploadLocalFile(asset.uri, {
+      const uploaded = await uploadLocalFile(asset.localUri, {
         token,
         contentType: asset.mimeType || "image/jpeg",
         fileName: asset.fileName || `${key}.jpg`,
@@ -373,40 +373,22 @@ export default function DriverApplyScreen() {
     }
   }
 
-  async function pickFromLibrary(key: DocKey) {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert(t("common_error"), t("driver_apply_permPhotos"));
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
+  async function pickDoc(key: DocKey) {
+    const selfie = key === "photoSelfieWithId" || String(key).toLowerCase().includes("selfie");
+    const picked = await presentPhotoSourceMenu({
       quality: 0.85,
+      cameraOnly: selfie,
+      copy: {
+        title: t("driver_apply_pickTitle") || "Add document",
+        gallery: t("driver_apply_pickLibrary") || "Choose Photo",
+        camera: t("driver_apply_pickCamera") || "Take Photo",
+        cancel: t("common_cancel") || "Cancel",
+        permPhotos: t("driver_apply_permPhotos") || "Allow photo access to continue.",
+        permCamera: t("driver_apply_permCamera") || "Camera access is required.",
+      },
     });
-    if (result.canceled || !result.assets[0]) return;
-    await uploadPickedAsset(key, result.assets[0]);
-  }
-
-  async function pickFromCamera(key: DocKey) {
-    const perm = await ImagePicker.requestCameraPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert(t("common_error"), t("driver_apply_permCamera"));
-      return;
-    }
-    const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ["images"],
-      quality: 0.85,
-    });
-    if (result.canceled || !result.assets[0]) return;
-    await uploadPickedAsset(key, result.assets[0]);
-  }
-
-  function pickDoc(key: DocKey) {
-    Alert.alert(t("driver_apply_pickTitle"), t("driver_apply_pickBody"), [
-      { text: t("driver_apply_pickCamera"), onPress: () => void pickFromCamera(key) },
-      { text: t("driver_apply_pickLibrary"), onPress: () => void pickFromLibrary(key) },
-      { text: t("common_cancel"), style: "cancel" },
-    ]);
+    if (!picked[0]) return;
+    await uploadPickedAsset(key, picked[0]);
   }
 
   if (loadingGate || authLoading) {

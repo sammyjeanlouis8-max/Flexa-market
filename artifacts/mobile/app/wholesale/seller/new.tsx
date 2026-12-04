@@ -25,7 +25,7 @@ import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { uploadLocalFile } from "@/lib/mediaUpload";
-import { presentPhotoSourceMenu } from "@/lib/nativePhotoPicker";
+import { presentVideoSourceMenu } from "@/lib/nativePhotoPicker";
 import {
   createWholesaleProduct,
   fetchWarehouses,
@@ -203,17 +203,16 @@ export default function WholesaleSellerNewScreen() {
   };
 
   const addVideoClip = async () => {
-    const picked = await presentPhotoSourceMenu({
-      includeVideo: true,
-      multiple: false,
-      selectionLimit: 1,
+    const picked = await presentVideoSourceMenu({
+      videoMaxDuration: 60,
       copy: {
         title: "Add video",
-        gallery: "Choose from Photos",
+        gallery: "Choose Video",
         camera: "Record Video",
         cancel: "Cancel",
         permPhotos: "Allow access to attach a short wholesale video.",
         permCamera: "Camera access is required to record a short video.",
+        permMic: "Microphone is only needed when recording video with sound.",
       },
     });
     if (!picked[0]) return;

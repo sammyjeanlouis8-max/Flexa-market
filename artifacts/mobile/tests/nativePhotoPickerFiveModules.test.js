@@ -7,11 +7,13 @@ const test = require("node:test");
 
 const root = path.join(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
+const exists = (rel) => fs.existsSync(path.join(root, rel));
 
 test("shared picker is camera/gallery aware and skips Android library permission", () => {
   const picker = read("lib/nativePhotoPicker.ts");
   assert.match(picker, /cameraOnly/);
-  assert.match(picker, /Choose from Photos/);
+  assert.match(picker, /Choose Photo/);
+  assert.match(picker, /presentVideoSourceMenu/);
   assert.match(picker, /Platform\.OS === ["']ios["']/);
   assert.match(picker, /needsVideoAccess/);
   assert.equal(/input\s+type=["']file["']|<input\b/.test(picker), false);
@@ -111,4 +113,32 @@ test("i18n includes cover/logo/change keys in en/ht/fr/es", () => {
     const matches = source.match(new RegExp(`${key}\\s*:`, "g")) || [];
     assert.ok(matches.length >= 4, `${key} should appear in en/ht/fr/es (found ${matches.length})`);
   }
+});
+
+
+test("Market sell/profile/support/driver/music/IDV use shared picker (no direct ImagePicker)", () => {
+  const paths = [
+    "app/(tabs)/sell.tsx",
+    "app/edit-profile.tsx",
+    "app/support/[id].tsx",
+    "app/driver-apply.tsx",
+    "app/music/upload.tsx",
+    "components/seller/SellerNativeVerification.tsx",
+  ];
+  for (const rel of paths) {
+    const src = read(rel);
+    assert.equal(/from\s+["']expo-image-picker["']/.test(src), false, rel);
+  }
+  assert.match(read("components/seller/SellerNativeVerification.tsx"), /cameraOnly:\s*true/);
+  assert.match(read("lib/nativePhotoPicker.ts"), /presentVideoSourceMenu/);
+  assert.match(read("lib/nativePhotoPicker.ts"), /videoOnly/);
+  assert.ok(exists("components/media/NativeVideoField.tsx"));
+  assert.ok(exists("components/media/SecureDocumentPicker.tsx"));
+});
+
+test("Android Photo Picker path never requests library permission on Android", () => {
+  const picker = read("lib/nativePhotoPicker.ts");
+  assert.match(picker, /Platform\.OS === ["']android["']/);
+  assert.match(picker, /System Photo Picker/);
+  assert.match(picker, /READ_MEDIA_/);
 });

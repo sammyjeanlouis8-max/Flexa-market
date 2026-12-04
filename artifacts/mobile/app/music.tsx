@@ -8,7 +8,6 @@ import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
-  Linking,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -19,6 +18,7 @@ import {
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
+import { useMusicPlayer } from "@/context/MusicPlayerContext";
 import { apiRequest, money } from "@/lib/request";
 
 type Track = {
@@ -53,6 +53,7 @@ function durOf(t: Track) {
 export default function MusicScreen() {
   const router = useRouter();
   const { token } = useAuth();
+  const player = useMusicPlayer();
   const [tracks, setTracks] = useState<Track[] | null>(null);
   const [q, setQ] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -84,14 +85,13 @@ export default function MusicScreen() {
   );
 
   const play = async (t: Track) => {
+    const list = tracks ?? [t];
+    const idx = list.findIndex((x) => x.id === t.id);
     try {
-      const res = await apiRequest<{ url?: string; streamUrl?: string }>(`/music/stream-url/${t.id}`);
-      const url = res.url || res.streamUrl || t.audioUrl || t.audio_url;
-      if (url) await Linking.openURL(url);
+      await player.playTrack(t, list, idx >= 0 ? idx : 0);
+      player.setExpanded(true);
     } catch (e) {
-      const fallback = t.audioUrl || t.audio_url;
-      if (fallback) Linking.openURL(fallback).catch(() => {});
-      else setError(e instanceof Error ? e.message : "Playback unavailable");
+      setError(e instanceof Error ? e.message : "Playback unavailable");
     }
   };
 

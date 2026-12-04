@@ -53,3 +53,5 @@ export * from "./restaurants";
 export * from "./beauty";
 export * from "./autoparts";
 export * from "./sellerVerification";
+export * from "./services";
+export * from "./servicesSafety";

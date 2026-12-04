@@ -512,31 +512,43 @@ async function loadExceptions(
 
 /* ─── Category seed ──────────────────────────────────────────────────────── */
 
+const PHOTO = {
+  studio: "https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=900&q=80",
+  barber: "https://images.unsplash.com/photo-1503951914875-452162b0f3f1?auto=format&fit=crop&w=900&q=80",
+  nails: "https://images.unsplash.com/photo-1604654894610-df63bc536371?auto=format&fit=crop&w=900&q=80",
+  makeup: "https://images.unsplash.com/photo-1487412947147-5cebf100ffc2?auto=format&fit=crop&w=900&q=80",
+  lashes: "https://images.unsplash.com/photo-1583001931096-959e9a1a6223?auto=format&fit=crop&w=900&q=80",
+  skin: "https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?auto=format&fit=crop&w=900&q=80",
+  braids: "https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=900&q=80",
+  spa: "https://images.unsplash.com/photo-1544161515-4ab6ce6db874?auto=format&fit=crop&w=900&q=80",
+  wigs: "https://images.unsplash.com/photo-1522336572468-97b06e8ef143?auto=format&fit=crop&w=900&q=80",
+} as const;
+
 const STUDIO_SERVICES = [
-  { slug: "hair_styling", nameEn: "Hair Styling" },
-  { slug: "braids", nameEn: "Braids" },
-  { slug: "hair_extensions", nameEn: "Hair Extensions" },
-  { slug: "wig_installation", nameEn: "Wig Installation" },
-  { slug: "hair_coloring", nameEn: "Hair Coloring" },
-  { slug: "hair_treatments", nameEn: "Hair Treatments" },
-  { slug: "makeup", nameEn: "Makeup" },
-  { slug: "eyelashes", nameEn: "Eyelashes" },
-  { slug: "eyebrows", nameEn: "Eyebrows" },
-  { slug: "manicure", nameEn: "Manicure" },
-  { slug: "pedicure", nameEn: "Pedicure" },
-  { slug: "facial_treatments", nameEn: "Facial Treatments" },
+  { slug: "hair_styling", nameEn: "Hair Styling", imageUrl: PHOTO.studio },
+  { slug: "braids", nameEn: "Braids", imageUrl: PHOTO.braids },
+  { slug: "hair_extensions", nameEn: "Hair Extensions", imageUrl: PHOTO.wigs },
+  { slug: "wig_installation", nameEn: "Wig Installation", imageUrl: PHOTO.wigs },
+  { slug: "hair_coloring", nameEn: "Hair Coloring", imageUrl: PHOTO.studio },
+  { slug: "hair_treatments", nameEn: "Hair Treatments", imageUrl: PHOTO.studio },
+  { slug: "makeup", nameEn: "Makeup", imageUrl: PHOTO.makeup },
+  { slug: "eyelashes", nameEn: "Eyelashes", imageUrl: PHOTO.lashes },
+  { slug: "eyebrows", nameEn: "Eyebrows", imageUrl: PHOTO.lashes },
+  { slug: "manicure", nameEn: "Manicure / Nails", imageUrl: PHOTO.nails },
+  { slug: "pedicure", nameEn: "Pedicure", imageUrl: PHOTO.nails },
+  { slug: "facial_treatments", nameEn: "Facial Treatments", imageUrl: PHOTO.skin },
 ] as const;
 
 const BARBER_SERVICES = [
-  { slug: "mens_haircuts", nameEn: "Men's Haircuts" },
-  { slug: "womens_short_haircuts", nameEn: "Women's Short Haircuts" },
-  { slug: "childrens_haircuts", nameEn: "Children's Haircuts" },
-  { slug: "beard_trimming", nameEn: "Beard Trimming" },
-  { slug: "beard_styling", nameEn: "Beard Styling" },
-  { slug: "hair_designs", nameEn: "Hair Designs" },
-  { slug: "hair_coloring_barber", nameEn: "Hair Coloring" },
-  { slug: "shaving", nameEn: "Shaving" },
-  { slug: "grooming_packages", nameEn: "Grooming Packages" },
+  { slug: "mens_haircuts", nameEn: "Men's Haircuts", imageUrl: PHOTO.barber },
+  { slug: "womens_short_haircuts", nameEn: "Women's Short Haircuts", imageUrl: PHOTO.barber },
+  { slug: "childrens_haircuts", nameEn: "Children's Haircuts", imageUrl: PHOTO.barber },
+  { slug: "beard_trimming", nameEn: "Beard Trimming", imageUrl: PHOTO.barber },
+  { slug: "beard_styling", nameEn: "Beard Styling", imageUrl: PHOTO.barber },
+  { slug: "hair_designs", nameEn: "Hair Designs", imageUrl: PHOTO.barber },
+  { slug: "hair_coloring_barber", nameEn: "Hair Coloring", imageUrl: PHOTO.barber },
+  { slug: "shaving", nameEn: "Shaving", imageUrl: PHOTO.barber },
+  { slug: "grooming_packages", nameEn: "Grooming Packages", imageUrl: PHOTO.barber },
 ] as const;
 
 async function ensureDefaultCategories() {
@@ -575,39 +587,45 @@ async function ensureDefaultCategories() {
     }
   }
 
-  // Service-type children under Beauty Studio / Barbershop (first install only).
+  // Service-type children under Beauty Studio / Barbershop — upsert so images never stay blank.
   const [studio] = await db.select().from(beautyCategoriesTable)
     .where(eq(beautyCategoriesTable.slug, "beauty-studio")).limit(1);
   const [barber] = await db.select().from(beautyCategoriesTable)
     .where(eq(beautyCategoriesTable.slug, "barbershop")).limit(1);
   if (!studio || !barber) return;
 
-  const existingService = await db.select({ id: beautyCategoriesTable.id })
-    .from(beautyCategoriesTable)
-    .where(eq(beautyCategoriesTable.kind, "service"))
-    .limit(1);
-  if (existingService.length) return;
-
-  await db.insert(beautyCategoriesTable).values([
-    ...STUDIO_SERVICES.map((s, i) => ({
-      kind: "service" as const,
-      slug: s.slug,
-      nameEn: s.nameEn,
-      descriptionEn: "",
-      parentId: studio.id,
-      sortOrder: i + 1,
-      isActive: true,
-    })),
-    ...BARBER_SERVICES.map((s, i) => ({
-      kind: "service" as const,
-      slug: s.slug,
-      nameEn: s.nameEn,
-      descriptionEn: "",
-      parentId: barber.id,
-      sortOrder: i + 1,
-      isActive: true,
-    })),
-  ]);
+  const serviceSeed = [
+    ...STUDIO_SERVICES.map((s, i) => ({ ...s, parentId: studio.id, sortOrder: i + 1 })),
+    ...BARBER_SERVICES.map((s, i) => ({ ...s, parentId: barber.id, sortOrder: i + 1 })),
+  ];
+  for (const s of serviceSeed) {
+    const [row] = await db.select({ id: beautyCategoriesTable.id, imageUrl: beautyCategoriesTable.imageUrl })
+      .from(beautyCategoriesTable)
+      .where(eq(beautyCategoriesTable.slug, s.slug))
+      .limit(1);
+    if (row) {
+      await db.update(beautyCategoriesTable).set({
+        kind: "service",
+        nameEn: s.nameEn,
+        imageUrl: s.imageUrl,
+        parentId: s.parentId,
+        sortOrder: s.sortOrder,
+        isActive: true,
+        updatedAt: new Date(),
+      }).where(eq(beautyCategoriesTable.id, row.id));
+    } else {
+      await db.insert(beautyCategoriesTable).values({
+        kind: "service",
+        slug: s.slug,
+        nameEn: s.nameEn,
+        descriptionEn: "",
+        imageUrl: s.imageUrl,
+        parentId: s.parentId,
+        sortOrder: s.sortOrder,
+        isActive: true,
+      });
+    }
+  }
 }
 
 /* ─── PUBLIC / META ──────────────────────────────────────────────────────── */

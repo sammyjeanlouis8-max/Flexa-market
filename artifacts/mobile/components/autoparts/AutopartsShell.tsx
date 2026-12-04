@@ -199,14 +199,14 @@ const styles = StyleSheet.create({
   tab: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 12,
+    gap: 4,
+    paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 999,
-    marginRight: 6,
+    marginRight: 4,
   },
   tabActive: { backgroundColor: T.white },
-  tabLabel: { color: "rgba(255,255,255,0.85)", fontSize: 12, fontWeight: "700" },
+  tabLabel: { color: "rgba(255,255,255,0.85)", fontSize: 11, fontWeight: "700" },
   tabLabelActive: { color: T.green },
   body: { paddingHorizontal: 14, paddingTop: 14 },
 });

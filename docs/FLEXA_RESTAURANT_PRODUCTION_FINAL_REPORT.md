@@ -2,7 +2,7 @@
 
 **Branch:** `fix/flexa-restaurant-production-final`  
 **Base SHA:** `bea70d9df0542888cbdbe4095f1911bf8db355bb` (`main`)  
-**Final SHA:** *(set at tip after patch commit)*  
+**Final SHA:** `80923069c00a18899fe62ebc9759d4ae2878e26a`
 **Date:** 2026-04-04 (America/New_York)  
 
 **Infrastructure preserved:** DigitalOcean App Platform, DigitalOcean PostgreSQL, Wasabi, Stripe, auth/messaging/notifications, Gemini. **No Neon.** No duplicate systems introduced.

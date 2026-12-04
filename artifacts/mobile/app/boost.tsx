@@ -1,11 +1,11 @@
 /**
- * Native Boost campaign UI — wallet path when allowed.
- * Play Store digital-purchase guard may block initiate; message shown honestly.
+ * Native Boost campaign UI — estimate/plans only.
+ * Wallet funding removed from native apps; digital boost needs store billing.
  */
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -23,10 +23,8 @@ import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchListing } from "@/lib/api";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import {
-  ApiError,
   estimateBoost,
   fetchBoostMethods,
-  initiateBoostWallet,
   type BoostEstimate,
   type BoostPlan,
 } from "@/lib/boostApi";
@@ -47,7 +45,6 @@ export default function BoostScreen() {
   const [listingTitle, setListingTitle] = useState<string>("");
   const [listingThumb, setListingThumb] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
   const [blockedNote, setBlockedNote] = useState<string | null>(null);
 
   useFocusEffect(
@@ -119,11 +116,6 @@ export default function BoostScreen() {
     };
   }, [token, plan, budget]);
 
-  const walletAllowed = useMemo(
-    () => allowedMethods.includes("wallet"),
-    [allowedMethods],
-  );
-
   const onLaunch = async () => {
     if (!token) return;
     if (!listingId) {
@@ -136,44 +128,15 @@ export default function BoostScreen() {
       Alert.alert("Budget required", "Enter a valid boost budget.");
       return;
     }
-    if (!walletAllowed) {
-      Alert.alert(
-        "Wallet boost unavailable",
-        "Wallet is not an allowed boost payment method for your country. Card/MonCash checkout is blocked in the Android app (Google Play digital goods policy).",
-      );
-      return;
-    }
-    setBusy(true);
-    setBlockedNote(null);
-    try {
-      const result = await initiateBoostWallet(
-        listingId,
-        { plan, budget: budgetNum, paymentMethod: "wallet" },
-        { token },
-      );
-      Alert.alert(
-        "Boost activated",
-        result.activated
-          ? `Campaign live until ${result.expiresAt || "the plan end date"}.`
-          : "Boost payment recorded.",
-        [{ text: "OK", onPress: () => router.replace("/my-boosts") }],
-      );
-    } catch (e) {
-      if (e instanceof ApiError && e.code === "ANDROID_DIGITAL_PURCHASE_UNAVAILABLE") {
-        setBlockedNote(
-          "Paid boosts are unavailable in the Android app under Google Play digital goods rules. Use flexamarket.com on the web, or wait for Play Billing support.",
-        );
-      } else if (e instanceof ApiError && e.code === "INSUFFICIENT_WALLET") {
-        Alert.alert(
-          "Insufficient wallet",
-          `Need $${Number(e.data?.requiredUsd ?? budgetNum).toFixed(2)}. Available: $${Number(e.data?.totalBalance ?? 0).toFixed(2)}.`,
-        );
-      } else {
-        Alert.alert("Boost failed", e instanceof Error ? e.message : "Try again");
-      }
-    } finally {
-      setBusy(false);
-    }
+    // Wallet funding removed from native apps. Digital boost purchases require
+    // approved store billing (not yet wired) — do not call wallet APIs.
+    setBlockedNote(
+      "Boost wallet payments are removed from the iOS and Android apps. Paid digital boosts require Apple / Google billing when available. Manage campaigns on the website if needed — no unauthorized payment redirects.",
+    );
+    Alert.alert(
+      "Boost payment unavailable in app",
+      "Wallet boost is removed from the mobile apps. Use an approved store billing path when available.",
+    );
   };
 
   return (
@@ -254,8 +217,9 @@ export default function BoostScreen() {
           <View style={styles.noteBox}>
             <Feather name="info" size={16} color="#0369A1" />
             <Text style={styles.noteText}>
-              Android app uses wallet when available. Card/MonCash digital checkout is blocked by
-              Play policy. {walletAllowed ? "Wallet is allowed for your account country." : "Wallet is not listed for your country."}
+              Wallet / MonCash boost funding is not available in the native apps.
+              Digital boosts require approved Apple / Google billing when enabled.
+              API methods: {allowedMethods.join(", ") || "none"}.
             </Text>
           </View>
 
@@ -266,15 +230,12 @@ export default function BoostScreen() {
           ) : null}
 
           <Pressable
-            style={[styles.submit, busy && styles.submitDisabled]}
-            disabled={busy}
+            style={[styles.submit, styles.submitDisabled]}
+            disabled
             onPress={() => void onLaunch()}
+            testID="boost-wallet-removed"
           >
-            {busy ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={styles.submitText}>Launch with wallet</Text>
-            )}
+            <Text style={styles.submitText}>Wallet boost removed</Text>
           </Pressable>
         </ScrollView>
       )}

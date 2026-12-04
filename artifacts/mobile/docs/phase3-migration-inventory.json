@@ -91,11 +91,11 @@
     }
   ],
   "summaryCounts": {
-    "FULLY_NATIVE": 75,
+    "FULLY_NATIVE": 70,
     "PARTIALLY_NATIVE": 4,
     "PLACEHOLDER": 0,
     "MISSING": 0,
-    "BLOCKED": 5
+    "BLOCKED": 10
   },
   "features": [
     {
@@ -411,13 +411,11 @@
         "/api/wallet/balance",
         "/api/wallet/history"
       ],
-      "status": "FULLY_NATIVE",
+      "status": "BLOCKED",
       "missing": [
-        "top-up (BLOCKED)",
-        "P2P transfer (deferred)",
-        "virtual card panel"
+        "Consumer wallet UX removed from native apps by owner mandate"
       ],
-      "work": "Phase 3B: balance + history + detail modal; top-up CTA explains Android block"
+      "work": "Native route shows WalletUnavailable; website + DB records preserved"
     },
     {
       "id": "wallet-topup",
@@ -447,9 +445,11 @@
         "/api/wallet/transfer",
         "/api/wallet/p2p/*"
       ],
-      "status": "FULLY_NATIVE",
-      "missing": [],
-      "work": "P2P transfer UI"
+      "status": "BLOCKED",
+      "missing": [
+        "Removed from native apps"
+      ],
+      "work": "WalletUnavailable shell + Wholesale chat hub"
     },
     {
       "id": "wallet-history",
@@ -462,9 +462,11 @@
         "/api/wallet/history",
         "/api/transactions/me"
       ],
-      "status": "FULLY_NATIVE",
-      "missing": [],
-      "work": "Dedicated history screen"
+      "status": "BLOCKED",
+      "missing": [
+        "Removed from native apps"
+      ],
+      "work": "WalletUnavailable shell"
     },
     {
       "id": "flex-card-repay",
@@ -476,7 +478,7 @@
       "apis": [
         "/api/flex-card/*"
       ],
-      "status": "FULLY_NATIVE",
+      "status": "BLOCKED",
       "missing": [],
       "work": "Flex Card repay flow"
     },
@@ -490,9 +492,11 @@
       "apis": [
         "/api/bnpl/*"
       ],
-      "status": "FULLY_NATIVE",
-      "missing": [],
-      "work": "BNPL settings + eligibility"
+      "status": "BLOCKED",
+      "missing": [
+        "Removed from native apps with Wallet"
+      ],
+      "work": "WalletUnavailable shell"
     },
     {
       "id": "profile-account",

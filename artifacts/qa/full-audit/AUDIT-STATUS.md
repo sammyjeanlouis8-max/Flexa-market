@@ -27,6 +27,7 @@ Verticals (Restaurant, Beauty/Séduire, Barbershop, Auto Parts, Services) are **
 4. **Home parity:** “Deliver to {country}”, staff **Admin View** → `/admin`, Boosted shortcut, hero `resolveMediaUrl`.
 5. **Settings → Identity (KYC)** row + `/settings/identity` redirect.
 6. **Camera + library** picker helper for Sell, KYC, Chat (no mic for photo pick).
+7. **Mandatory Wallet removal (native):** all wallet/FM Card/transfer/cash-out/BNPL/agents routes → `WalletUnavailable`; drawer/profile/settings/help/deep links cleared; cart/Buy Now → Stripe; Wholesale chat hub `/wholesale`; boost wallet charge disabled. See [WALLET-REMOVAL.md](./WALLET-REMOVAL.md).
 
 ## Carry-forward from P0 (#364)
 

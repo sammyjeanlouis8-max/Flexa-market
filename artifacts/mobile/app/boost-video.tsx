@@ -305,98 +305,23 @@ export default function BoostVideoScreen() {
 
   const onContinue = async () => {
     if (!token) return;
-    if (isRenew) {
-      setConfirmOpen(true);
-      return;
-    }
     if (mode === "new") {
       router.push("/sell" as any);
       return;
     }
-    if (mode === "existing" && !listingId) {
-      Alert.alert("Select a product", "Choose an existing listing to boost.");
-      return;
-    }
-    if (!videoUri && !remoteVideoUrl && mode !== "existing") {
-      Alert.alert("Video required", "Pick a video of 2 minutes or less.");
-      return;
-    }
-    setBusy(true);
-    try {
-      let url = remoteVideoUrl;
-      if (videoUri && (videoUri.startsWith("file:") || videoUri.startsWith("content:"))) {
-        url = await uploadLocalVideo();
-      } else if (mode === "existing" && listingId) {
-        const sel = listings.find((l) => l.id === listingId);
-        url = url || sel?.boostVideoUrl || null;
-      }
-      if (!url && mode !== "existing") {
-        Alert.alert("Video required", "Upload or select a video first.");
-        return;
-      }
-      const body: Record<string, unknown> = {
-        mode: "launch",
-        adFormat: "video",
-        adTitle: adTitle.trim() || "Boost Video",
-        videoUrl: url,
-        listingId: mode === "existing" ? listingId : null,
-        audience: audiencePayload,
-        budget: Number(budget) || 10,
-        startDate: new Date().toISOString().slice(0, 10),
-        endDate: new Date(Date.now() + (plans.find((p) => p.id === plan)?.days || 7) * 86400000)
-          .toISOString()
-          .slice(0, 10),
-        ctaType: mode === "video_only" ? "message" : "buy_now",
-      };
-      const launched = await saveBoosterCampaign(body, { token });
-      Alert.alert("Boost launched", `Status: ${launched.status}`, [
-        { text: "My Videos", onPress: () => router.replace("/my-videos" as any) },
-        { text: "OK" },
-      ]);
-    } catch (e) {
-      const msg =
-        e instanceof ApiError && e.code === "INSUFFICIENT_WALLET"
-          ? "Insufficient wallet balance"
-          : e instanceof Error
-            ? e.message
-            : "Try again";
-      Alert.alert("Boost failed", msg);
-    } finally {
-      setBusy(false);
-      setUploadPct(null);
-    }
+    // Paid launch / renew charged wallet historically — blocked in native apps.
+    Alert.alert(
+      "Wallet boost removed",
+      "Video boost launch and renew no longer charge Flexa Wallet in the iOS/Android apps. Use approved store billing when available.",
+    );
   };
 
   const onConfirmRenew = async () => {
-    if (!token || !renewBoostId || renewLock.current) return;
-    renewLock.current = true;
-    setBusy(true);
-    try {
-      const result = await renewBoost(
-        renewBoostId,
-        {
-          plan: plan || undefined,
-          budget: Number(budget) || undefined,
-          audience: audiencePayload,
-          idempotencyKey: idempotencyKey.current,
-        },
-        { token },
-      );
-      setConfirmOpen(false);
-      Alert.alert(
-        result.idempotent ? "Already renewed" : "Renewed",
-        `Status: ${result.status}${result.amountCharged != null ? `\nCharged: ${formatMoney(result.amountCharged)}` : ""}`,
-        [{ text: "My Videos", onPress: () => router.replace("/my-videos" as any) }],
-      );
-    } catch (e) {
-      renewLock.current = false;
-      Alert.alert(
-        "Renew failed",
-        e instanceof ApiError ? e.message : e instanceof Error ? e.message : "Try again",
-      );
-    } finally {
-      setBusy(false);
-    }
+    setConfirmOpen(false);
+    Alert.alert(
+      "Wallet renew removed",
+      "Boost renewals that charge wallet are not available in the native apps.",
+    );
   };
 
   const toggleDept = (d: string) => {
@@ -638,7 +563,7 @@ export default function BoostVideoScreen() {
               {busy ? (
                 <ActivityIndicator color="#fff" />
               ) : (
-                <Text style={styles.primaryText}>Confirm & charge wallet</Text>
+                <Text style={styles.primaryText}>Wallet renew removed</Text>
               )}
             </Pressable>
             <Pressable style={styles.secondaryBtn} onPress={() => setConfirmOpen(false)}>

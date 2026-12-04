@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { mapWebPathToNative } from "./nativePath";
 
 assert.equal(mapWebPathToNative("/faq"), "/help-center");
-assert.equal(mapWebPathToNative("/wallet/transfer"), "/wallet-transfer");
+// Wallet web paths resolve to the native unavailable screen (not functional wallet UI)
+assert.equal(mapWebPathToNative("/wallet/transfer"), "/wallet");
+assert.equal(mapWebPathToNative("/bnpl"), "/wallet");
+assert.equal(mapWebPathToNative("/wholesale"), "/wholesale");
 assert.equal(mapWebPathToNative("/messages"), "/inbox");
 assert.equal(mapWebPathToNative("/messages/42"), "/chat/42");
 assert.equal(mapWebPathToNative("/listings/152"), "/listing/152");

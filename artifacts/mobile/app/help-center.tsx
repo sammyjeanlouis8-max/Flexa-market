@@ -37,13 +37,13 @@ const CATEGORIES: Category[] = [
   },
   {
     icon: "credit-card",
-    title: "Payments & wallet",
+    title: "Payments & orders",
     tint: colors.flexaGreen,
     articles: [
-      { title: "Wallet balance & history", href: "/wallet" },
-      { title: "Transfer money", href: "/wallet-transfer" },
-      { title: "BNPL (buy now, pay later)", href: "/bnpl" },
-      { title: "Flex Card repay", href: "/flex-card-repay" },
+      { title: "How card checkout works", href: "/settings/payments" },
+      { title: "My orders", href: "/orders" },
+      { title: "Wholesale (chat purchase)", href: "/wholesale" },
+      { title: "Subscription plans", href: "/subscription" },
     ],
   },
   {

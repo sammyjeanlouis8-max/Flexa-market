@@ -20,8 +20,6 @@ import { useMarketplace } from "@/context/MarketplaceContext";
 import { useNavigationChrome } from "@/context/NavigationContext";
 import { useTheme } from "@/context/ThemeContext";
 import { apiRequest } from "@/lib/request";
-import { fetchWalletBalance } from "@/lib/walletApi";
-
 type IconName = React.ComponentProps<typeof Feather>["name"];
 
 type DrawerItem = {
@@ -105,7 +103,6 @@ export function AppDrawer() {
   const { lang, setLang } = useLanguage();
   const { isDark, toggleDark } = useTheme();
   const { drawerOpen, closeDrawer } = useNavigationChrome();
-  const [promoTotal, setPromoTotal] = useState<number | null>(null);
   const [langOpen, setLangOpen] = useState(false);
   const [driverStatus, setDriverStatus] = useState<DriverStatus>("none");
 
@@ -124,26 +121,6 @@ export function AppDrawer() {
     });
     return () => sub.remove();
   }, [drawerOpen, closeDrawer]);
-
-  useEffect(() => {
-    if (!drawerOpen || !token) {
-      setPromoTotal(null);
-      return;
-    }
-    let cancelled = false;
-    fetchWalletBalance({ token })
-      .then((b) => {
-        if (!cancelled) {
-          setPromoTotal(Number(b.promoBalance || 0) + Number(b.availableUsd || 0));
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setPromoTotal(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [drawerOpen, token]);
 
   // Match web `useDriverStatus` for Delivery & Services labels / My Deliveries.
   useEffect(() => {
@@ -262,8 +239,7 @@ export function AppDrawer() {
           { icon: "user", label: "Profile", href: "/settings", testID: "drawer-profile" },
           { icon: "heart", label: "Saved", href: "/favorites", testID: "drawer-saved" },
           { icon: "file-text", label: "My Drafts", href: "/my-drafts", testID: "drawer-my-drafts" },
-          { icon: "credit-card", label: "Wallet", href: "/wallet", testID: "drawer-wallet" },
-          { icon: "gift", label: "Promo Account", href: "/wallet?tab=promo", testID: "drawer-promo-account" },
+          { icon: "package", label: "Flexa Wholesale", href: "/wholesale", testID: "drawer-wholesale" },
           { icon: "award", label: "Subscription", href: "/subscription", testID: "drawer-subscription" },
           { icon: "settings", label: "Settings", href: "/settings", testID: "drawer-settings" },
           { icon: "lock", label: "Security & Login", href: "/settings/security", testID: "drawer-security" },
@@ -419,20 +395,6 @@ export function AppDrawer() {
               <Text style={styles.userMeta} numberOfLines={1}>
                 {roleLabel} · ID: FM-{user.id}
               </Text>
-              <Pressable
-                style={styles.promoBtn}
-                onPress={() => onNavigate("/wallet?tab=promo")}
-                testID="drawer-promo-balance"
-              >
-                <Feather name="gift" size={14} color="#6EE7B7" />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.promoLabel}>Promo Account</Text>
-                  <Text style={styles.promoValue}>
-                    ${promoTotal != null ? promoTotal.toFixed(2) : "—"}
-                  </Text>
-                </View>
-                <Feather name="chevron-right" size={14} color="rgba(255,255,255,0.5)" />
-              </Pressable>
             </View>
           ) : null}
         </View>

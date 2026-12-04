@@ -29,7 +29,8 @@ export function pathFromNotificationData(data: Record<string, unknown> | undefin
     const listingId = params?.listingId ?? params?.id ?? data.listingId ?? data.referenceId;
     if (listingId != null && String(listingId).length) return `/listing/${listingId}`;
   }
-  if (screen === "wallet") return "/wallet";
+  // Wallet pushes no longer open a usable wallet surface — route to orders/support.
+  if (screen === "wallet") return "/settings/payments";
   if (screen === "notifications") return "/notifications";
   if (screen === "admin" || screen === "flexa-control") return "/admin";
   if (screen === "delivery" || screen === "driver") {

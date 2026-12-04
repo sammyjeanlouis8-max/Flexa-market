@@ -7,13 +7,13 @@ import { useCart } from "@/context/CartContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 
+/** Exactly five primary tabs per approved reference; My Garage stays reachable from Home. */
 const TABS = [
   { key: "home", labelKey: "autoparts_tabHome", fallback: "Home", href: "/autoparts", icon: "home" as const },
   { key: "stores", labelKey: "autoparts_tabStores", fallback: "Stores", href: "/autoparts/stores", icon: "shopping-bag" as const },
   { key: "products", labelKey: "autoparts_tabProducts", fallback: "Products", href: "/autoparts/categories", icon: "grid" as const },
   { key: "request", labelKey: "autoparts_tabRequest", fallback: "Request a Part", href: "/autoparts/request", icon: "clipboard" as const },
   { key: "orders", labelKey: "autoparts_tabOrders", fallback: "My Orders", href: "/orders", icon: "package" as const },
-  { key: "garage", labelKey: "autoparts_tabGarage", fallback: "My Garage", href: "/autoparts/garage", icon: "truck" as const },
 ];
 
 export function AutopartsShell({
@@ -40,6 +40,7 @@ export function AutopartsShell({
     <ScrollView
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 24 }]}
+      showsVerticalScrollIndicator={false}
     >
       {children}
     </ScrollView>
@@ -53,8 +54,8 @@ export function AutopartsShell({
         <View style={styles.brandRow}>
           <Pressable
             onPress={() => {
-              if (router.canGoBack()) router.back();
-              else if (atHome) router.replace("/");
+              if (atHome) router.replace("/");
+              else if (router.canGoBack()) router.back();
               else router.replace("/autoparts" as any);
             }}
             style={styles.backBtn}
@@ -77,13 +78,13 @@ export function AutopartsShell({
             </Text>
           </View>
           <Pressable
-            onPress={() => router.push("/saved" as any)}
+            onPress={() => router.push("/favorites" as any)}
             style={styles.iconBtn}
             accessibilityRole="button"
             accessibilityLabel={t("autoparts_tabFavorites") || "Favorites"}
             testID="autoparts-favorites"
           >
-            <Feather name="heart" size={16} color={T.white} />
+            <Feather name="heart" size={18} color={T.white} />
           </Pressable>
           <Pressable
             onPress={() => router.push("/cart" as any)}
@@ -92,7 +93,7 @@ export function AutopartsShell({
             accessibilityLabel={t("cart") || "Cart"}
             testID="autoparts-cart"
           >
-            <Feather name="shopping-cart" size={16} color={T.white} />
+            <Feather name="shopping-cart" size={18} color={T.white} />
             {count > 0 ? (
               <View style={styles.badge}>
                 <Text style={styles.badgeText}>{count > 99 ? "99+" : String(count)}</Text>
@@ -198,14 +199,14 @@ const styles = StyleSheet.create({
   tab: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 12,
+    gap: 4,
+    paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 999,
-    marginRight: 6,
+    marginRight: 4,
   },
   tabActive: { backgroundColor: T.white },
-  tabLabel: { color: "rgba(255,255,255,0.85)", fontSize: 12, fontWeight: "700" },
+  tabLabel: { color: "rgba(255,255,255,0.85)", fontSize: 11, fontWeight: "700" },
   tabLabelActive: { color: T.green },
   body: { paddingHorizontal: 14, paddingTop: 14 },
 });

@@ -17,6 +17,14 @@ export function autopartsCategoryPhoto(slug: string): string {
   return `/images/autoparts/categories/${slug}.jpg`;
 }
 
+/** Alias used by hub tiles when remote API imageUrl is missing. */
+export function autopartsCategoryImagePath(slug: string): string {
+  return autopartsCategoryPhoto(slug);
+}
+
+export const AUTOPARTS_HERO_BANNER = "/autoparts/hero/parts-banner.jpg";
+export const AUTOPARTS_VEHICLE_PHOTO = "/autoparts/hero/vehicle.jpg";
+
 export const AUTOPARTS_PRIMARY_CATEGORIES: AutopartsCategoryTile[] = [
   {
     slug: "braking",

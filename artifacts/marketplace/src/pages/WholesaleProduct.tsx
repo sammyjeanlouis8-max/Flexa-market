@@ -220,8 +220,10 @@ export default function WholesaleProductPage() {
                 </button>
               </div>
               <p className="mt-2 text-sm text-muted-foreground">
-                {t("wholesale.minOrder", { defaultValue: "Min" })} {product.minOrderQty} ·{" "}
-                {t("wholesale.stock", { defaultValue: "Stock" })} {product.stockQuantity}
+                {t("wholesale.minOrder", { defaultValue: "Min" })} {product.minOrderQty}
+                {product.stockVisible !== false && product.stockQuantity != null
+                  ? ` · ${t("wholesale.stock", { defaultValue: "Stock" })} ${product.stockQuantity}`
+                  : ` · ${t("wholesale.availabilityAsk", { defaultValue: "Ask seller for availability" })}`}
               </p>
               <p className="mt-3 text-lg font-extrabold">
                 {t("wholesale.quoteTotal", { defaultValue: "Quote total" })}: {formatMoney(total, product.currency)}

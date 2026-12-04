@@ -10,19 +10,19 @@ import { fetchSellerStats, type WholesaleSellerStats } from "@/lib/wholesaleApi"
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 const QUICK_LINKS = [
-  { title: "My listings", href: "/wholesale/seller", icon: "package" as const },
-  { title: "My depot", href: "/wholesale/seller/warehouse", icon: "home" as const },
+  { title: "+ Add Warehouse", href: "/wholesale/seller/warehouse?new=1", icon: "plus" as const },
+  { title: "My Warehouses", href: "/wholesale/seller/warehouse", icon: "home" as const },
+  { title: "Add Product", href: "/wholesale/seller/new", icon: "package" as const },
+  { title: "My Products", href: "/wholesale/seller", icon: "grid" as const },
+  { title: "Inventory", href: "/wholesale/seller/inventory", icon: "layers" as const },
   { title: "Buyer chats", href: "/wholesale/seller/inquiries", icon: "message-circle" as const },
-  { title: "Customers", href: "/wholesale/seller/customers", icon: "users" as const },
-  { title: "Earnings", href: "/wholesale/seller/earnings", icon: "dollar-sign" as const },
-  { title: "Plans", href: "/wholesale/seller/plans", icon: "credit-card" as const },
   { title: "Settings", href: "/wholesale/seller/settings", icon: "settings" as const },
 ];
 
 const SECONDARY = [
-  { title: "Add product", meta: "Photo Picker · verified depot", href: "/wholesale/seller/new", icon: "plus" as const },
-  { title: "Inventory", meta: "Stock by warehouse", href: "/wholesale/seller/inventory", icon: "layers" as const },
+  { title: "Customers", meta: "Buyers who messaged you", href: "/wholesale/seller/customers", icon: "users" as const },
   { title: "Drafts", meta: "Unpublished listings", href: "/wholesale/seller/drafts", icon: "edit-3" as const },
+  { title: "Earnings", meta: "Chat deals (no cart checkout)", href: "/wholesale/seller/earnings", icon: "dollar-sign" as const },
 ];
 
 export default function WholesaleSellerDashboardScreen() {
@@ -60,10 +60,10 @@ export default function WholesaleSellerDashboardScreen() {
         headerRight={
           <Pressable
             style={styles.listingBtn}
-            onPress={() => router.push("/wholesale/seller/new")}
-            testID="wholesale-seller-add-listing"
+            onPress={() => router.push("/wholesale/seller/warehouse?new=1" as any)}
+            testID="wholesale-header-add-warehouse"
           >
-            <Text style={styles.listingBtnText}>+ Listing</Text>
+            <Text style={styles.listingBtnText}>+ Add Warehouse</Text>
           </Pressable>
         }
       >
@@ -73,6 +73,26 @@ export default function WholesaleSellerDashboardScreen() {
           <Text style={styles.error}>{error}</Text>
         ) : stats ? (
           <>
+            {stats.warehouses.total <= 0 ? (
+              <Pressable
+                style={styles.firstWarehouse}
+                onPress={() => router.push("/wholesale/seller/warehouse?new=1" as any)}
+                testID="wholesale-add-first-warehouse"
+              >
+                <Feather name="plus" size={16} color={T.white} />
+                <Text style={styles.firstWarehouseText}>Add Your First Warehouse</Text>
+              </Pressable>
+            ) : (
+              <Pressable
+                style={styles.addWarehouse}
+                onPress={() => router.push("/wholesale/seller/warehouse?new=1" as any)}
+                testID="wholesale-add-warehouse-cta"
+              >
+                <Feather name="plus" size={16} color={T.forest} />
+                <Text style={styles.addWarehouseText}>+ Add Warehouse</Text>
+              </Pressable>
+            )}
+
             <View style={styles.stats}>
               <Stat label="Active" value={stats.listings.active} />
               <Stat label="Drafts" value={stats.listings.draft} />
@@ -146,6 +166,30 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   listingBtnText: { color: T.forest, fontSize: 11, fontWeight: "800" },
+  firstWarehouse: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: T.accent,
+    borderRadius: 14,
+    paddingVertical: 14,
+    marginBottom: 14,
+  },
+  firstWarehouseText: { color: T.white, fontWeight: "800", fontSize: 14 },
+  addWarehouse: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: T.mint,
+    borderRadius: 14,
+    paddingVertical: 12,
+    marginBottom: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+  },
+  addWarehouseText: { color: T.forest, fontWeight: "800", fontSize: 13 },
   stats: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 14 },
   stat: {
     flexGrow: 1,

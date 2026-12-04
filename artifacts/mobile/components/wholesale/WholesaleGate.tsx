@@ -2,7 +2,11 @@ import { usePathname, useRouter } from "expo-router";
 import React, { useEffect, type ReactNode } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { useAuth } from "@/context/AuthContext";
-import { canAccessWholesale, WHOLESALE_PUBLIC_LAUNCH } from "@/lib/wholesaleAccess";
+import {
+  canAccessWholesale,
+  canAccessWholesaleAdmin,
+  WHOLESALE_PUBLIC_LAUNCH,
+} from "@/lib/wholesaleAccess";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 import { WholesaleShell } from "./WholesaleShell";
 
@@ -18,9 +22,11 @@ export function WholesaleGate({
   const router = useRouter();
   const pathname = usePathname() || "";
   const allowed = canAccessWholesale(user);
+  const isAdminPath = pathname.includes("/admin");
+  const adminAllowed = !isAdminPath || canAccessWholesaleAdmin(user);
   const pathNeedsAuth =
     pathname.includes("/seller") ||
-    pathname.includes("/admin") ||
+    isAdminPath ||
     pathname.includes("/favorites") ||
     pathname.includes("/inquiries") ||
     pathname.includes("/quotes") ||
@@ -31,8 +37,12 @@ export function WholesaleGate({
     if (isLoading) return;
     if (needsAuth && !token) {
       router.replace("/auth/login");
+      return;
     }
-  }, [isLoading, needsAuth, token, router]);
+    if (token && isAdminPath && !canAccessWholesaleAdmin(user)) {
+      router.replace("/wholesale");
+    }
+  }, [isLoading, needsAuth, token, router, isAdminPath, user]);
 
   if (isLoading || (needsAuth && !token)) {
     return (
@@ -52,6 +62,14 @@ export function WholesaleGate({
           </Text>
         </View>
       </WholesaleShell>
+    );
+  }
+
+  if (!adminAllowed) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator color={T.accent} />
+      </View>
     );
   }
 

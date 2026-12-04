@@ -7,7 +7,9 @@ import { usePathname, useRouter } from "expo-router";
 import React, { useMemo, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { canAccessWholesaleAdmin } from "@/lib/wholesaleAccess";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 type Tab = {
@@ -35,12 +37,14 @@ export function WholesaleShell({
   const router = useRouter();
   const pathname = usePathname();
   const { t } = useLanguage();
+  const { user } = useAuth();
   const atHome = pathname === "/wholesale" || pathname === "/wholesale/";
-  const tabs: Tab[] = useMemo(
-    () => [
+  const showAdmin = canAccessWholesaleAdmin(user);
+  const tabs: Tab[] = useMemo(() => {
+    const list: Tab[] = [
       {
         key: "catalog",
-        label: t("wholesale_tabCatalog"),
+        label: t("wholesale_tabCatalog") || "Catalog",
         icon: "grid",
         href: "/wholesale",
         match: (p) =>
@@ -59,14 +63,21 @@ export function WholesaleShell({
       },
       {
         key: "depots",
-        label: t("wholesale_tabDepots"),
+        label: t("wholesale_tabDepots") || "Depots",
         icon: "home",
         href: "/wholesale/warehouses",
         match: (p) => p.startsWith("/wholesale/warehouses") || p.startsWith("/wholesale/stores"),
       },
       {
+        key: "products",
+        label: t("wholesale_tabMyProducts") || "My Products",
+        icon: "package",
+        href: "/wholesale/seller",
+        match: (p) => p.startsWith("/wholesale/seller") || p.startsWith("/wholesale/verification"),
+      },
+      {
         key: "chat",
-        label: t("wholesale_tabInquiries"),
+        label: t("wholesale_tabInquiries") || "Chat",
         icon: "message-circle",
         href: "/wholesale/inquiries",
         match: (p) =>
@@ -78,23 +89,18 @@ export function WholesaleShell({
           p.startsWith("/wholesale/disputes") ||
           p.startsWith("/wholesale/blocked"),
       },
-      {
-        key: "seller",
-        label: t("wholesale_tabSeller"),
-        icon: "package",
-        href: "/wholesale/seller",
-        match: (p) => p.startsWith("/wholesale/seller") || p.startsWith("/wholesale/verification"),
-      },
-      {
+    ];
+    if (showAdmin) {
+      list.push({
         key: "admin",
-        label: t("wholesale_tabAdmin"),
+        label: t("wholesale_tabAdmin") || "Admin",
         icon: "shield",
         href: "/wholesale/admin",
         match: (p) => p.startsWith("/wholesale/admin"),
-      },
-    ],
-    [t],
-  );
+      });
+    }
+    return list;
+  }, [t, showAdmin]);
 
   const body = scroll ? (
     <ScrollView

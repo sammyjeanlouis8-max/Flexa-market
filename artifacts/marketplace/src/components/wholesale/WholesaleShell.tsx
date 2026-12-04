@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
 import {
@@ -6,19 +6,13 @@ import {
   Home,
   LayoutGrid,
   MessageCircle,
-  PackagePlus,
+  Package,
   Store,
   Warehouse,
 } from "lucide-react";
+import { useAuth } from "@/contexts/auth";
+import { canAccessWholesaleAdmin } from "@/lib/wholesaleAccess";
 import { cn } from "@/lib/utils";
-
-const TABS = [
-  { href: "/wholesale", labelKey: "wholesale.tabCatalog", fallback: "Catalog", icon: LayoutGrid, match: (p: string) => p === "/wholesale" || p.startsWith("/wholesale/categories") || p.startsWith("/wholesale/search") || p.startsWith("/wholesale/country") || p.startsWith("/wholesale/featured") || p.startsWith("/wholesale/compare") || p.startsWith("/wholesale/recent") || p.startsWith("/wholesale/help") || p.startsWith("/wholesale/pickup") || p.startsWith("/wholesale/map") || p.startsWith("/wholesale/city") },
-  { href: "/wholesale/warehouses", labelKey: "wholesale.tabDepots", fallback: "Depots", icon: Warehouse, match: (p: string) => p.startsWith("/wholesale/warehouses") || p.startsWith("/wholesale/stores") },
-  { href: "/wholesale/inquiries", labelKey: "wholesale.tabInquiries", fallback: "Chat", icon: MessageCircle, match: (p: string) => p.startsWith("/wholesale/inquiries") || p.startsWith("/wholesale/favorites") || p.startsWith("/wholesale/notifications") || p.startsWith("/wholesale/deals") || p.startsWith("/wholesale/quotes") || p.startsWith("/wholesale/disputes") || p.startsWith("/wholesale/blocked") },
-  { href: "/wholesale/seller", labelKey: "wholesale.tabSeller", fallback: "Seller", icon: PackagePlus, match: (p: string) => p.startsWith("/wholesale/seller") || p.startsWith("/wholesale/verification") },
-  { href: "/wholesale/admin", labelKey: "wholesale.tabAdmin", fallback: "Admin", icon: Store, match: (p: string) => p.startsWith("/wholesale/admin") },
-] as const;
 
 export function WholesaleShell({
   children,
@@ -33,10 +27,80 @@ export function WholesaleShell({
   actions?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const { user } = useAuth();
   const [location] = useLocation();
   const brand = t("nav.flexaWholesale", { defaultValue: "Flexa Wholesale" });
   const marketLabel = t("wholesale.toFlexaMarket", { defaultValue: "Flexa Market" });
   const atHome = location === "/wholesale" || location === "/wholesale/";
+  const showAdmin = canAccessWholesaleAdmin(user);
+
+  const tabs = useMemo(() => {
+    const list: Array<{
+      href: string;
+      labelKey: string;
+      fallback: string;
+      icon: typeof LayoutGrid;
+      match: (p: string) => boolean;
+    }> = [
+      {
+        href: "/wholesale",
+        labelKey: "wholesale.tabCatalog",
+        fallback: "Catalog",
+        icon: LayoutGrid,
+        match: (p) =>
+          p === "/wholesale" ||
+          p.startsWith("/wholesale/categories") ||
+          p.startsWith("/wholesale/search") ||
+          p.startsWith("/wholesale/country") ||
+          p.startsWith("/wholesale/featured") ||
+          p.startsWith("/wholesale/compare") ||
+          p.startsWith("/wholesale/recent") ||
+          p.startsWith("/wholesale/help") ||
+          p.startsWith("/wholesale/pickup") ||
+          p.startsWith("/wholesale/map") ||
+          p.startsWith("/wholesale/city") ||
+          p.startsWith("/wholesale/products"),
+      },
+      {
+        href: "/wholesale/warehouses",
+        labelKey: "wholesale.tabDepots",
+        fallback: "Depots",
+        icon: Warehouse,
+        match: (p) => p.startsWith("/wholesale/warehouses") || p.startsWith("/wholesale/stores"),
+      },
+      {
+        href: "/wholesale/seller",
+        labelKey: "wholesale.tabMyProducts",
+        fallback: "My Products",
+        icon: Package,
+        match: (p) => p.startsWith("/wholesale/seller") || p.startsWith("/wholesale/verification"),
+      },
+      {
+        href: "/wholesale/inquiries",
+        labelKey: "wholesale.tabInquiries",
+        fallback: "Chat",
+        icon: MessageCircle,
+        match: (p) =>
+          p.startsWith("/wholesale/inquiries") ||
+          p.startsWith("/wholesale/favorites") ||
+          p.startsWith("/wholesale/notifications") ||
+          p.startsWith("/wholesale/deals") ||
+          p.startsWith("/wholesale/quotes") ||
+          p.startsWith("/wholesale/disputes") ||
+          p.startsWith("/wholesale/blocked"),
+      },
+    ];
+    if (showAdmin) {
+      list.push({
+        href: "/wholesale/admin",
+        labelKey: "wholesale.tabAdmin",
+        fallback: "Admin",
+        icon: Store,
+        match: (p) => p.startsWith("/wholesale/admin"),
+      });
+    }
+    return list;
+  }, [showAdmin]);
 
   useEffect(() => {
     const prev = document.title;
@@ -59,35 +123,39 @@ export function WholesaleShell({
               <ArrowLeft className="h-4 w-4" />
             </Link>
           )}
-          <Link href="/wholesale" className="flex min-w-0 flex-1 items-center gap-2.5">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[hsl(152,65%,20%)] shadow-sm">
+          <Link href="/wholesale" className="flex min-w-0 flex-1 items-center gap-2">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[hsl(152,65%,20%)] shadow-sm sm:h-10 sm:w-10">
               <Warehouse className="h-5 w-5" />
             </span>
             <div className="min-w-0">
-              <h1 className="truncate text-[19px] font-extrabold leading-tight tracking-tight sm:text-[21px]">
+              <h1 className="truncate text-[16px] font-extrabold leading-tight tracking-tight sm:text-[21px]">
                 {brand}
               </h1>
-              <p className="truncate text-[11px] font-medium text-white/70">
+              <p className="hidden truncate text-[11px] font-medium text-white/70 sm:block">
                 {t("wholesale.brandLine", {
-                  defaultValue: "Wholesale · chat only · country depots",
+                  defaultValue: "Wholesale · Bulk · B2B Trade",
                 })}
               </p>
             </div>
           </Link>
-          <Link
-            href="/"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white px-2.5 py-2 text-[11px] font-bold text-[hsl(152,65%,18%)] shadow-sm hover:bg-white/95 sm:px-3 sm:text-[12px]"
-            data-testid="wholesale-exit-to-market"
-            aria-label={t("wholesale.exitToMarket", { defaultValue: "Back to Flexa Market" })}
-          >
-            <Home className="h-3.5 w-3.5 shrink-0" />
-            <span className="max-w-[7.5rem] truncate sm:max-w-none">{marketLabel}</span>
-          </Link>
-          {actions}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white px-2 py-2 text-[11px] font-bold text-[hsl(152,65%,18%)] shadow-sm hover:bg-white/95 sm:px-3 sm:text-[12px]"
+              data-testid="wholesale-exit-to-market"
+              aria-label={t("wholesale.exitToMarket", { defaultValue: "Back to Flexa Market" })}
+            >
+              <Home className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden max-w-[7.5rem] truncate xs:inline sm:max-w-none sm:inline">
+                {marketLabel}
+              </span>
+            </Link>
+            {actions}
+          </div>
         </div>
 
         <nav className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-3 pb-2 sm:px-4" aria-label="Flexa Wholesale">
-          {TABS.map((tab) => {
+          {tabs.map((tab) => {
             const active = tab.match(location);
             const Icon = tab.icon;
             return (

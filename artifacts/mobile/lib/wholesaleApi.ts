@@ -47,7 +47,8 @@ export type WholesaleProduct = {
   warehouse?: WholesaleWarehouse | null;
   minOrderQty: number;
   wholesaleUnitType: string;
-  stockQuantity: number;
+  stockQuantity: number | null;
+  stockVisible?: boolean;
   sku: string | null;
   status: string;
   contactOnly: boolean;

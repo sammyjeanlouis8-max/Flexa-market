@@ -528,7 +528,27 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
     conds.push(eq(wholesaleProductsTable.warehouseId, warehouseId));
   }
   if (q) {
-    conds.push(sql`(${wholesaleProductsTable.title} ILIKE ${`%${q}%`} OR ${wholesaleProductsTable.description} ILIKE ${`%${q}%`})`);
+    // Product · supplier · warehouse search (B2B catalog).
+    const like = `%${q}%`;
+    conds.push(sql`(
+      ${wholesaleProductsTable.title} ILIKE ${like}
+      OR ${wholesaleProductsTable.description} ILIKE ${like}
+      OR ${wholesaleProductsTable.warehouseName} ILIKE ${like}
+      OR EXISTS (
+        SELECT 1 FROM ${usersTable}
+        WHERE ${usersTable.id} = ${wholesaleProductsTable.sellerId}
+          AND ${usersTable.name} ILIKE ${like}
+      )
+      OR EXISTS (
+        SELECT 1 FROM ${wholesaleWarehousesTable}
+        WHERE ${wholesaleWarehousesTable.id} = ${wholesaleProductsTable.warehouseId}
+          AND (
+            ${wholesaleWarehousesTable.name} ILIKE ${like}
+            OR ${wholesaleWarehousesTable.city} ILIKE ${like}
+            OR ${wholesaleWarehousesTable.country} ILIKE ${like}
+          )
+      )
+    )`);
   }
 
   const whereClause = and(...conds);
@@ -1574,8 +1594,14 @@ router.post("/wholesale/conversations", requireWholesaleAuthAccess, async (req, 
 /* ─── Admin overview ─────────────────────────────────────────────────────── */
 
 router.get("/wholesale/admin/overview", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
-  if (!req.user?.isSuperAdmin) {
-    res.status(403).json({ error: "Super Admin only" });
+  const role = String(getRole(req.user as any) || req.user?.role || "").trim().toLowerCase();
+  const isAdmin =
+    !!req.user?.isSuperAdmin ||
+    !!req.user?.isAdmin ||
+    role === "superadmin" ||
+    role === "admin";
+  if (!isAdmin) {
+    res.status(403).json({ error: "Admin only" });
     return;
   }
 

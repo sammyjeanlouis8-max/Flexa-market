@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Plus, Warehouse } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
 import { WasabiPhotoField } from "@/components/media/WasabiPhotoField";
+import { WholesaleSellerQuickActions } from "@/components/wholesale/WholesaleSellerQuickActions";
 import { WholesaleEmpty, WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { canAccessWholesale } from "@/lib/wholesaleAccess";
 import { SUPPORTED_COUNTRIES, COUNTRY_FLAGS, citiesFor } from "@/lib/countries";
@@ -260,6 +261,8 @@ export default function WholesaleSeller() {
           defaultValue: "Sell wholesale in your country from your warehouse. Deals close in Market chat only.",
         })}
       </p>
+
+      <WholesaleSellerQuickActions warehouseCount={warehouses.length} />
 
       {error && (
         <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>

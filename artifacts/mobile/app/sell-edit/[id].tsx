@@ -36,7 +36,7 @@ export default function SellEditScreen() {
       setError(null);
       try {
         const [listing, cats] = await Promise.all([
-          fetchListing(id, { token }),
+          fetchListing(id, { token, country: country || "Haiti" }),
           fetchCategories({ token }),
         ]);
         const slug = (listing as any).categorySlug as string | undefined;

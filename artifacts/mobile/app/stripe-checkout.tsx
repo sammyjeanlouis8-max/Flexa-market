@@ -70,7 +70,9 @@ export default function StripeCheckoutScreen() {
     let cancelled = false;
     (async () => {
       try {
-        const row = await fetchListing(listingId);
+        const row = await fetchListing(listingId, {
+          country: user?.country || "Haiti",
+        });
         if (!cancelled) {
           setListing(row);
           setLoadError(null);
@@ -84,7 +86,7 @@ export default function StripeCheckoutScreen() {
     return () => {
       cancelled = true;
     };
-  }, [listingId]);
+  }, [listingId, user?.country]);
 
   useEffect(() => {
     if (!token) return;

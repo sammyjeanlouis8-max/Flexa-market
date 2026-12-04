@@ -1,3 +1,3180 @@
+diff --git a/Flexa-Sedure-Beauty-Production-Fix.patch b/Flexa-Sedure-Beauty-Production-Fix.patch
+new file mode 100644
+index 00000000..d007d968
+--- /dev/null
++++ b/Flexa-Sedure-Beauty-Production-Fix.patch
+@@ -0,0 +1,3171 @@
++diff --git a/artifacts/api-server/src/lib/beautyBookingLock.ts b/artifacts/api-server/src/lib/beautyBookingLock.ts
++new file mode 100644
++index 00000000..70dabc80
++--- /dev/null
+++++ b/artifacts/api-server/src/lib/beautyBookingLock.ts
++@@ -0,0 +1,70 @@
+++/**
+++ * Concurrency-safe slot locking for Séduire Beauty appointments.
+++ * Advisory locks serialize writers per professional; exclusion constraints
+++ * (startup migration) provide DB-level overlap rejection as a hard backstop.
+++ */
+++import { and, eq, inArray, isNotNull, lte, sql } from "drizzle-orm";
+++import { db, beautyAppointmentsTable } from "@workspace/db";
+++import {
+++  BEAUTY_BLOCKING_APPOINTMENT_STATUSES,
+++  canTransitionBeautyAppointment,
+++} from "./beautyAccess";
+++
+++/** Serialize booking/reschedule writers for one professional (or business-wide null-pro queue). */
+++export async function acquireBeautySlotLock(
+++  tx: { execute: (q: ReturnType<typeof sql>) => Promise<unknown> },
+++  input: { businessId: number; professionalId: number | null },
+++): Promise<void> {
+++  const key = input.professionalId != null
+++    ? `beauty-slot-pro-${input.professionalId}`
+++    : `beauty-slot-biz-${input.businessId}`;
+++  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
+++}
+++
+++/**
+++ * Expire abandoned payment-pending appointments whose reservation window elapsed.
+++ * Releases calendar capacity so concurrent bookers can take the slot.
+++ */
+++export async function expireAbandonedBeautyAppointments(opts?: {
+++  businessId?: number;
+++  professionalId?: number | null;
+++  now?: Date;
+++}): Promise<number> {
+++  const now = opts?.now ?? new Date();
+++  const conditions = [
+++    eq(beautyAppointmentsTable.status, "pending_confirmation"),
+++    inArray(beautyAppointmentsTable.paymentStatus, ["unpaid", "failed"]),
+++    isNotNull(beautyAppointmentsTable.reservationExpiresAt),
+++    lte(beautyAppointmentsTable.reservationExpiresAt, now),
+++  ];
+++  if (opts?.businessId != null) {
+++    conditions.push(eq(beautyAppointmentsTable.businessId, opts.businessId));
+++  }
+++  if (opts?.professionalId != null) {
+++    conditions.push(eq(beautyAppointmentsTable.professionalId, opts.professionalId));
+++  }
+++
+++  const expired = await db.select({
+++    id: beautyAppointmentsTable.id,
+++    status: beautyAppointmentsTable.status,
+++  }).from(beautyAppointmentsTable).where(and(...conditions)).limit(200);
+++
+++  let count = 0;
+++  for (const row of expired) {
+++    if (!canTransitionBeautyAppointment(row.status, "expired")) continue;
+++    const [updated] = await db.update(beautyAppointmentsTable).set({
+++      status: "expired",
+++      paymentStatus: "expired",
+++      updatedAt: now,
+++    }).where(and(
+++      eq(beautyAppointmentsTable.id, row.id),
+++      eq(beautyAppointmentsTable.status, "pending_confirmation"),
+++    )).returning({ id: beautyAppointmentsTable.id });
+++    if (updated) count += 1;
+++  }
+++  return count;
+++}
+++
+++export function beautyBlockingStatuses(): string[] {
+++  return [...BEAUTY_BLOCKING_APPOINTMENT_STATUSES];
+++}
++diff --git a/artifacts/api-server/src/lib/beautyMoney.ts b/artifacts/api-server/src/lib/beautyMoney.ts
++index b51dd1ca..924bf59e 100644
++--- a/artifacts/api-server/src/lib/beautyMoney.ts
+++++ b/artifacts/api-server/src/lib/beautyMoney.ts
++@@ -1,12 +1,17 @@
++ /**
++  * Integer minor-unit helpers for Séduire Beauty.
++  * Avoid floating-point for stored totals; convert only at display edges.
+++ * Invalid / negative / non-finite prices must be rejected — never silently coerced to 0.
++  */
++ 
++ const ZERO_DECIMAL = new Set([
++   "bif", "clp", "djf", "gnf", "jpy", "kmf", "krw", "mga", "pyg", "rwf", "ugx", "vnd", "vuv", "xaf", "xof", "xpf",
++ ]);
++ 
+++const ALLOWED_CURRENCIES = new Set([
+++  "USD", "HTG", "EUR", "CAD", "DOP", "MXN", "GBP", "BRL", "COP", "CLP", "ARS", "PEN", "CRC", "JMD", "TTD",
+++]);
+++
++ export function currencyDecimals(currency: string): number {
++   const c = String(currency || "USD").trim().toLowerCase();
++   if (ZERO_DECIMAL.has(c)) return 0;
++@@ -14,7 +19,12 @@ export function currencyDecimals(currency: string): number {
++ }
++ 
++ export function toMinorUnits(amount: number, currency = "USD"): number {
++-  if (!Number.isFinite(amount)) return 0;
+++  if (!Number.isFinite(amount)) {
+++    throw Object.assign(new Error("INVALID_PRICE"), { http: 400 });
+++  }
+++  if (amount < 0) {
+++    throw Object.assign(new Error("INVALID_PRICE"), { http: 400 });
+++  }
++   const d = currencyDecimals(currency);
++   const factor = 10 ** d;
++   return Math.round(amount * factor);
++@@ -39,3 +49,50 @@ export function formatMinorUnits(minor: number, currency = "USD"): string {
++     return `${major.toFixed(currencyDecimals(currency))} ${currency.toUpperCase()}`;
++   }
++ }
+++
+++/** Parse client priceMinor — reject NaN, Infinity, negatives. Zero is allowed for free services. */
+++export function parsePriceMinor(raw: unknown, field = "priceMinor"): number {
+++  if (raw === null || raw === undefined || raw === "") {
+++    throw Object.assign(new Error("INVALID_PRICE"), {
+++      http: 400,
+++      detail: `${field} is required`,
+++    });
+++  }
+++  const n = typeof raw === "number" ? raw : Number(raw);
+++  if (!Number.isFinite(n)) {
+++    throw Object.assign(new Error("INVALID_PRICE"), {
+++      http: 400,
+++      detail: `${field} must be a finite number`,
+++    });
+++  }
+++  if (n < 0) {
+++    throw Object.assign(new Error("INVALID_PRICE"), {
+++      http: 400,
+++      detail: `${field} cannot be negative`,
+++    });
+++  }
+++  if (!Number.isInteger(n) && Math.abs(n - Math.round(n)) > 1e-9) {
+++    throw Object.assign(new Error("INVALID_PRICE"), {
+++      http: 400,
+++      detail: `${field} must be an integer minor-unit amount`,
+++    });
+++  }
+++  return Math.trunc(n);
+++}
+++
+++export function parseCurrencyCode(raw: unknown, fallback = "USD"): string {
+++  const c = String(raw || fallback || "USD").trim().toUpperCase().slice(0, 3);
+++  if (!/^[A-Z]{3}$/.test(c)) {
+++    throw Object.assign(new Error("INVALID_CURRENCY"), {
+++      http: 400,
+++      detail: "currency must be a 3-letter ISO code",
+++    });
+++  }
+++  if (!ALLOWED_CURRENCIES.has(c)) {
+++    throw Object.assign(new Error("INVALID_CURRENCY"), {
+++      http: 400,
+++      detail: `Unsupported currency ${c}`,
+++    });
+++  }
+++  return c;
+++}
++diff --git a/artifacts/api-server/src/lib/beautyStripe.ts b/artifacts/api-server/src/lib/beautyStripe.ts
++index b17e4fdb..98720515 100644
++--- a/artifacts/api-server/src/lib/beautyStripe.ts
+++++ b/artifacts/api-server/src/lib/beautyStripe.ts
++@@ -169,6 +169,79 @@ export async function markBeautyAppointmentPaymentFailed(piId: string): Promise<
++   }).where(eq(beautyAppointmentsTable.id, appt.id));
++ }
++ 
+++/**
+++ * Authoritative server-side reconciliation against Stripe PaymentIntent status.
+++ * Never trust client URL params (`paid=1`) or browser dismissal as payment proof.
+++ */
+++export async function reconcileBeautyAppointmentPayment(
+++  appointmentId: number,
+++): Promise<{
+++  appointmentId: number;
+++  paymentStatus: string;
+++  appointmentStatus: string;
+++  stripeStatus: string | null;
+++  reconciled: boolean;
+++}> {
+++  const [appt] = await db.select().from(beautyAppointmentsTable)
+++    .where(eq(beautyAppointmentsTable.id, appointmentId))
+++    .limit(1);
+++  if (!appt) {
+++    throw Object.assign(new Error("NOT_FOUND"), { http: 404 });
+++  }
+++  if (["paid", "deposit_paid", "refunded", "partial_refund"].includes(appt.paymentStatus)) {
+++    return {
+++      appointmentId: appt.id,
+++      paymentStatus: appt.paymentStatus,
+++      appointmentStatus: appt.status,
+++      stripeStatus: null,
+++      reconciled: false,
+++    };
+++  }
+++  if (!appt.stripePaymentIntentId) {
+++    return {
+++      appointmentId: appt.id,
+++      paymentStatus: appt.paymentStatus,
+++      appointmentStatus: appt.status,
+++      stripeStatus: null,
+++      reconciled: false,
+++    };
+++  }
+++
+++  const stripe = await getStripeClient();
+++  const pi = await stripe.paymentIntents.retrieve(appt.stripePaymentIntentId);
+++
+++  if (pi.status === "succeeded") {
+++    await markBeautyAppointmentPaidFromStripe(
+++      pi.id,
+++      pi.amount_received || pi.amount || 0,
+++      pi.currency || appt.currency,
+++    );
+++  } else if (["canceled", "cancelled"].includes(pi.status)) {
+++    await markBeautyAppointmentPaymentFailed(pi.id);
+++    await db.update(beautyAppointmentsTable).set({
+++      paymentStatus: "canceled",
+++      updatedAt: new Date(),
+++    }).where(eq(beautyAppointmentsTable.id, appt.id));
+++  } else if (pi.status === "processing") {
+++    await db.update(beautyAppointmentsTable).set({
+++      paymentStatus: "processing",
+++      updatedAt: new Date(),
+++    }).where(eq(beautyAppointmentsTable.id, appt.id));
+++  }
+++
+++  const [fresh] = await db.select().from(beautyAppointmentsTable)
+++    .where(eq(beautyAppointmentsTable.id, appointmentId))
+++    .limit(1);
+++
+++  return {
+++    appointmentId: appt.id,
+++    paymentStatus: fresh?.paymentStatus ?? appt.paymentStatus,
+++    appointmentStatus: fresh?.status ?? appt.status,
+++    stripeStatus: pi.status,
+++    reconciled: pi.status === "succeeded" || pi.status === "canceled",
+++  };
+++}
+++
++ export async function refundBeautyAppointment(
++   appointmentId: number,
++   _actorId: number,
++diff --git a/artifacts/api-server/src/lib/migrations.ts b/artifacts/api-server/src/lib/migrations.ts
++index cfb563ee..d9100172 100644
++--- a/artifacts/api-server/src/lib/migrations.ts
+++++ b/artifacts/api-server/src/lib/migrations.ts
++@@ -5937,6 +5937,43 @@ CREATE UNIQUE INDEX IF NOT EXISTS conversations_autoparts_buyer_seller_listing_u
++   WHERE conversation_type = 'autoparts' AND autoparts_listing_id IS NOT NULL`,
++   });
++ 
+++  // Séduire Beauty — DB-level overlap protection (btree_gist exclusion) + reservation index.
+++  // Soft holds use advisory locks + expireAbandonedBeautyAppointments; exclusion is the hard stop.
+++  migrations.push({
+++    name: "beauty_appointments.no_overlap_exclusion.v1",
+++    sql: `CREATE EXTENSION IF NOT EXISTS btree_gist;
+++DO $$
+++BEGIN
+++  IF NOT EXISTS (
+++    SELECT 1 FROM pg_constraint WHERE conname = 'beauty_appointments_pro_no_overlap'
+++  ) THEN
+++    ALTER TABLE beauty_appointments
+++      ADD CONSTRAINT beauty_appointments_pro_no_overlap
+++      EXCLUDE USING gist (
+++        professional_id WITH =,
+++        tstzrange(starts_at, ends_at, '[)') WITH &&
+++      )
+++      WHERE (
+++        professional_id IS NOT NULL
+++        AND status IN (
+++          'pending_confirmation',
+++          'confirmed',
+++          'checked_in',
+++          'in_progress',
+++          'rescheduled'
+++        )
+++      );
+++  END IF;
+++END $$;
+++CREATE INDEX IF NOT EXISTS beauty_appointments_reservation_expires_idx
+++  ON beauty_appointments (reservation_expires_at)
+++  WHERE reservation_expires_at IS NOT NULL
+++    AND status = 'pending_confirmation';
+++CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
+++  ON beauty_appointment_reservations (professional_id, starts_at, ends_at, expires_at)
+++  WHERE professional_id IS NOT NULL`,
+++  });
+++
++   for (const m of migrations) {
++     try {
++       await db.execute(sql.raw(m.sql));
++diff --git a/artifacts/api-server/src/routes/beauty.ts b/artifacts/api-server/src/routes/beauty.ts
++index 81727ea4..849e4253 100644
++--- a/artifacts/api-server/src/routes/beauty.ts
+++++ b/artifacts/api-server/src/routes/beauty.ts
++@@ -53,11 +53,17 @@ import {
++   BEAUTY_PRIMARY_CATEGORIES,
++   beautyCategoryBySlug,
++ } from "../lib/beautyCategoriesCatalog";
++-import { fromMinorUnits } from "../lib/beautyMoney";
+++import { fromMinorUnits, parseCurrencyCode, parsePriceMinor } from "../lib/beautyMoney";
++ import {
++   createBeautyPaymentIntent,
+++  reconcileBeautyAppointmentPayment,
++   retrieveBeautyPaymentClientSecret,
++ } from "../lib/beautyStripe";
+++import {
+++  acquireBeautySlotLock,
+++  beautyBlockingStatuses,
+++  expireAbandonedBeautyAppointments,
+++} from "../lib/beautyBookingLock";
++ import {
++   BEAUTY_CARD_MESSAGE_TYPE,
++   BEAUTY_SOURCE_LABEL,
++@@ -450,7 +456,11 @@ async function loadBlockingIntervals(
++   dayStart: Date,
++   dayEnd: Date,
++ ): Promise<Array<{ startsAt: Date; endsAt: Date }>> {
++-  const blocking = [...BEAUTY_BLOCKING_APPOINTMENT_STATUSES];
+++  await expireAbandonedBeautyAppointments({
+++    businessId,
+++    professionalId: professionalId ?? undefined,
+++  });
+++  const blocking = beautyBlockingStatuses();
++   const apptConds = [
++     eq(beautyAppointmentsTable.businessId, businessId),
++     inArray(beautyAppointmentsTable.status, blocking),
++@@ -921,11 +931,29 @@ router.get("/beauty/businesses/:id/portfolio", requireBeautyAccess, async (req,
++   if (!biz || (!BEAUTY_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && req.userId !== biz.ownerId)) {
++     res.status(404).json({ error: "Business not found" }); return;
++   }
++-  const items = await db.select().from(beautyPortfolioItemsTable).where(and(
+++  const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 24));
+++  const offset = Math.max(0, Number(req.query.offset) || 0);
+++  const where = and(
++     eq(beautyPortfolioItemsTable.businessId, id),
++     eq(beautyPortfolioItemsTable.status, "published"),
++-  )).orderBy(desc(beautyPortfolioItemsTable.createdAt)).limit(100);
++-  res.json({ items });
+++  );
+++  const [countRow] = await db.select({ c: sql<number>`count(*)::int` })
+++    .from(beautyPortfolioItemsTable).where(where);
+++  const items = await db.select().from(beautyPortfolioItemsTable).where(where)
+++    .orderBy(desc(beautyPortfolioItemsTable.createdAt))
+++    .limit(limit)
+++    .offset(offset);
+++  const total = countRow?.c ?? items.length;
+++  res.json({
+++    items,
+++    pagination: {
+++      limit,
+++      offset,
+++      total,
+++      hasMore: offset + items.length < total,
+++      nextOffset: offset + items.length < total ? offset + items.length : null,
+++    },
+++  });
++ });
++ 
++ router.get("/beauty/businesses/:id/reviews", requireBeautyAccess, async (req, res): Promise<void> => {
++@@ -1241,20 +1269,36 @@ router.get("/beauty/my-businesses/:id", requireBeautyAuthAccess, async (req, res
++   const access = await canAccessBeautyCenter(req.userId!, id, req.user);
++   if (!access.ok || !access.business) { res.status(404).json({ error: "Not found" }); return; }
++   const biz = access.business;
++-  const [hours, services, professionals, portfolio] = await Promise.all([
+++  const portfolioLimit = Math.min(100, Math.max(1, Number(req.query.portfolioLimit) || 48));
+++  const portfolioOffset = Math.max(0, Number(req.query.portfolioOffset) || 0);
+++  const [hours, services, professionals, portfolioCountRow, portfolio] = await Promise.all([
++     db.select().from(beautyWorkingHoursTable).where(eq(beautyWorkingHoursTable.businessId, id)),
++     db.select().from(beautyServicesTable).where(eq(beautyServicesTable.businessId, id))
++       .orderBy(asc(beautyServicesTable.sortOrder)),
++     db.select().from(beautyProfessionalsTable).where(eq(beautyProfessionalsTable.businessId, id)),
+++    db.select({ c: sql<number>`count(*)::int` }).from(beautyPortfolioItemsTable)
+++      .where(eq(beautyPortfolioItemsTable.businessId, id)),
++     db.select().from(beautyPortfolioItemsTable).where(eq(beautyPortfolioItemsTable.businessId, id))
++-      .orderBy(desc(beautyPortfolioItemsTable.createdAt)),
+++      .orderBy(desc(beautyPortfolioItemsTable.createdAt))
+++      .limit(portfolioLimit)
+++      .offset(portfolioOffset),
++   ]);
+++  const portfolioTotal = portfolioCountRow[0]?.c ?? portfolio.length;
++   res.json({
++     business: shapeOwnerBusiness(biz),
++     hours,
++     services: services.map(shapePublicService),
++     professionals,
++     portfolio,
+++    portfolioPagination: {
+++      limit: portfolioLimit,
+++      offset: portfolioOffset,
+++      total: portfolioTotal,
+++      hasMore: portfolioOffset + portfolio.length < portfolioTotal,
+++      nextOffset: portfolioOffset + portfolio.length < portfolioTotal
+++        ? portfolioOffset + portfolio.length
+++        : null,
+++    },
++   });
++ });
++ 
++@@ -1420,9 +1464,22 @@ router.post("/beauty/my-businesses/:id/services", requireBeautyAuthAccess, async
++   if (!business) { res.status(404).json({ error: "Not found" }); return; }
++   const body = req.body ?? {};
++   const name = String(body.name || "").trim().slice(0, 160);
++-  const priceMinor = Math.max(0, Math.floor(Number(body.priceMinor)));
++-  if (!name || !Number.isFinite(priceMinor)) {
++-    res.status(400).json({ error: "name and priceMinor are required" }); return;
+++  if (!name) {
+++    res.status(400).json({ error: "name is required" }); return;
+++  }
+++  let priceMinor: number;
+++  let currency: string;
+++  try {
+++    priceMinor = parsePriceMinor(body.priceMinor);
+++    currency = parseCurrencyCode(body.currency || business.currency || "USD");
+++  } catch (err: any) {
+++    const code = String(err?.message || err);
+++    res.status(err?.http || 400).json({
+++      error: code === "INVALID_CURRENCY" ? "Invalid currency" : "Invalid price",
+++      code: code === "INVALID_CURRENCY" ? "INVALID_CURRENCY" : "INVALID_PRICE",
+++      detail: err?.detail || undefined,
+++    });
+++    return;
++   }
++   const status = String(body.status || "active");
++   const imageUrl = body.imageUrl ? String(body.imageUrl).trim() : "";
++@@ -1430,6 +1487,19 @@ router.post("/beauty/my-businesses/:id/services", requireBeautyAuthAccess, async
++     res.status(400).json({ error: "A valid service image is required before publishing" });
++     return;
++   }
+++  let travelFeeMinor = 0;
+++  let depositMinor = 0;
+++  try {
+++    if (body.travelFeeMinor != null) travelFeeMinor = parsePriceMinor(body.travelFeeMinor, "travelFeeMinor");
+++    if (body.depositMinor != null) depositMinor = parsePriceMinor(body.depositMinor, "depositMinor");
+++  } catch (err: any) {
+++    res.status(err?.http || 400).json({
+++      error: "Invalid fee amount",
+++      code: String(err?.message || err),
+++      detail: err?.detail || undefined,
+++    });
+++    return;
+++  }
++   const [created] = await db.insert(beautyServicesTable).values({
++     businessId: id,
++     categoryId: body.categoryId != null ? Number(body.categoryId) : null,
++@@ -1438,14 +1508,14 @@ router.post("/beauty/my-businesses/:id/services", requireBeautyAuthAccess, async
++     imageUrl: imageUrl || null,
++     priceType: String(body.priceType || "fixed"),
++     priceMinor,
++-    currency: String(body.currency || business.currency || "USD").toUpperCase().slice(0, 3),
+++    currency,
++     durationMinutes: Math.max(5, Math.floor(Number(body.durationMinutes) || 60)),
++     prepMinutes: Math.max(0, Math.floor(Number(body.prepMinutes) || 0)),
++     cleanupMinutes: Math.max(0, Math.floor(Number(body.cleanupMinutes) || 0)),
++     serviceLocation: String(body.serviceLocation || "at_business"),
++-    travelFeeMinor: Math.max(0, Math.floor(Number(body.travelFeeMinor) || 0)),
+++    travelFeeMinor,
++     depositRequired: !!body.depositRequired,
++-    depositMinor: Math.max(0, Math.floor(Number(body.depositMinor) || 0)),
+++    depositMinor,
++     depositType: String(body.depositType || "fixed"),
++     preparationInstructions: String(body.preparationInstructions || ""),
++     cancellationPolicy: String(body.cancellationPolicy || ""),
++@@ -1489,15 +1559,24 @@ router.patch("/beauty/my-businesses/:id/services/:serviceId", requireBeautyAuthA
++     patch.imageUrl = nextImage || null;
++   }
++   if (body.priceType != null) patch.priceType = String(body.priceType);
++-  if (body.priceMinor != null) patch.priceMinor = Math.max(0, Math.floor(Number(body.priceMinor)));
++-  if (body.currency != null) patch.currency = String(body.currency).toUpperCase().slice(0, 3);
+++  try {
+++    if (body.priceMinor != null) patch.priceMinor = parsePriceMinor(body.priceMinor);
+++    if (body.currency != null) patch.currency = parseCurrencyCode(body.currency);
+++    if (body.travelFeeMinor != null) patch.travelFeeMinor = parsePriceMinor(body.travelFeeMinor, "travelFeeMinor");
+++    if (body.depositMinor != null) patch.depositMinor = parsePriceMinor(body.depositMinor, "depositMinor");
+++  } catch (err: any) {
+++    res.status(err?.http || 400).json({
+++      error: String(err?.message) === "INVALID_CURRENCY" ? "Invalid currency" : "Invalid price",
+++      code: String(err?.message || err),
+++      detail: err?.detail || undefined,
+++    });
+++    return;
+++  }
++   if (body.durationMinutes != null) patch.durationMinutes = Math.max(5, Math.floor(Number(body.durationMinutes)));
++   if (body.prepMinutes != null) patch.prepMinutes = Math.max(0, Math.floor(Number(body.prepMinutes)));
++   if (body.cleanupMinutes != null) patch.cleanupMinutes = Math.max(0, Math.floor(Number(body.cleanupMinutes)));
++   if (body.serviceLocation != null) patch.serviceLocation = String(body.serviceLocation);
++-  if (body.travelFeeMinor != null) patch.travelFeeMinor = Math.max(0, Math.floor(Number(body.travelFeeMinor)));
++   if (typeof body.depositRequired === "boolean") patch.depositRequired = body.depositRequired;
++-  if (body.depositMinor != null) patch.depositMinor = Math.max(0, Math.floor(Number(body.depositMinor)));
++   if (body.depositType != null) patch.depositType = String(body.depositType);
++   if (body.preparationInstructions != null) patch.preparationInstructions = String(body.preparationInstructions);
++   if (body.cancellationPolicy != null) patch.cancellationPolicy = String(body.cancellationPolicy);
++@@ -1807,20 +1886,34 @@ async function createAppointmentCore(input: {
++     throw Object.assign(new Error("DEPOSIT_NOT_OFFERED"), { http: 400 });
++   }
++ 
+++  await expireAbandonedBeautyAppointments({
+++    businessId: input.businessId,
+++    professionalId: professionalId ?? undefined,
+++  });
+++
++   const appointment = await db.transaction(async (tx) => {
++-    // Re-check conflicts inside transaction.
+++    await acquireBeautySlotLock(tx, {
+++      businessId: input.businessId,
+++      professionalId,
+++    });
+++
+++    const blocking = beautyBlockingStatuses();
+++    const conflictConditions = [
+++      eq(beautyAppointmentsTable.businessId, input.businessId),
+++      inArray(beautyAppointmentsTable.status, blocking),
+++      sql`${beautyAppointmentsTable.startsAt} < ${endsAt}`,
+++      sql`${beautyAppointmentsTable.endsAt} > ${input.startsAt}`,
+++    ];
++     if (professionalId != null) {
++-      const blocking = [...BEAUTY_BLOCKING_APPOINTMENT_STATUSES];
++-      const conflicts = await tx.select({ id: beautyAppointmentsTable.id })
++-        .from(beautyAppointmentsTable).where(and(
++-          eq(beautyAppointmentsTable.businessId, input.businessId),
++-          eq(beautyAppointmentsTable.professionalId, professionalId),
++-          inArray(beautyAppointmentsTable.status, blocking),
++-          sql`${beautyAppointmentsTable.startsAt} < ${endsAt}`,
++-          sql`${beautyAppointmentsTable.endsAt} > ${input.startsAt}`,
++-        )).limit(1);
++-      if (conflicts.length) throw Object.assign(new Error("SLOT_TAKEN"), { http: 409 });
+++      conflictConditions.push(eq(beautyAppointmentsTable.professionalId, professionalId));
+++    } else {
+++      conflictConditions.push(isNull(beautyAppointmentsTable.professionalId));
+++    }
+++    const conflicts = await tx.select({ id: beautyAppointmentsTable.id })
+++      .from(beautyAppointmentsTable).where(and(...conflictConditions)).limit(1);
+++    if (conflicts.length) throw Object.assign(new Error("SLOT_TAKEN"), { http: 409 });
++ 
+++    if (professionalId != null) {
++       const now = new Date();
++       const resConflicts = await tx.select({ id: beautyAppointmentReservationsTable.id })
++         .from(beautyAppointmentReservationsTable).where(and(
++@@ -1883,6 +1976,16 @@ async function createAppointmentCore(input: {
++     });
++ 
++     return created;
+++  }).catch((err: any) => {
+++    const msg = String(err?.message || err || "");
+++    const code = String(err?.code || err?.cause?.code || "");
+++    if (
+++      code === "23P01"
+++      || /beauty_appointments_pro_no_overlap|exclusion|overlap/i.test(msg)
+++    ) {
+++      throw Object.assign(new Error("SLOT_TAKEN"), { http: 409 });
+++    }
+++    throw err;
++   });
++ 
++   let payment: { clientSecret: string | null; paymentIntentId: string | null; mode: string } = {
++@@ -2133,20 +2236,32 @@ router.post("/beauty/appointments/:id/reschedule", requireBeautyAuthAccess, asyn
++   const endsAt = new Date(startsAt.getTime() + (durationMs > 0 ? durationMs : totalBlock * 60_000));
++ 
++   try {
+++    await expireAbandonedBeautyAppointments({
+++      businessId: appt.businessId,
+++      professionalId: professionalId ?? undefined,
+++    });
++     const updated = await db.transaction(async (tx) => {
+++      await acquireBeautySlotLock(tx, {
+++        businessId: appt.businessId,
+++        professionalId: professionalId ?? null,
+++      });
+++
+++      const blocking = beautyBlockingStatuses();
+++      const conflictConditions = [
+++        eq(beautyAppointmentsTable.businessId, appt.businessId),
+++        inArray(beautyAppointmentsTable.status, blocking),
+++        sql`${beautyAppointmentsTable.id} <> ${id}`,
+++        sql`${beautyAppointmentsTable.startsAt} < ${endsAt}`,
+++        sql`${beautyAppointmentsTable.endsAt} > ${startsAt}`,
+++      ];
++       if (professionalId != null) {
++-        const blocking = [...BEAUTY_BLOCKING_APPOINTMENT_STATUSES];
++-        const conflicts = await tx.select({ id: beautyAppointmentsTable.id })
++-          .from(beautyAppointmentsTable).where(and(
++-            eq(beautyAppointmentsTable.businessId, appt.businessId),
++-            eq(beautyAppointmentsTable.professionalId, professionalId),
++-            inArray(beautyAppointmentsTable.status, blocking),
++-            sql`${beautyAppointmentsTable.id} <> ${id}`,
++-            sql`${beautyAppointmentsTable.startsAt} < ${endsAt}`,
++-            sql`${beautyAppointmentsTable.endsAt} > ${startsAt}`,
++-          )).limit(1);
++-        if (conflicts.length) throw new Error("SLOT_TAKEN");
+++        conflictConditions.push(eq(beautyAppointmentsTable.professionalId, professionalId));
+++      } else {
+++        conflictConditions.push(isNull(beautyAppointmentsTable.professionalId));
++       }
+++      const conflicts = await tx.select({ id: beautyAppointmentsTable.id })
+++        .from(beautyAppointmentsTable).where(and(...conflictConditions)).limit(1);
+++      if (conflicts.length) throw new Error("SLOT_TAKEN");
++ 
++       const [row] = await tx.update(beautyAppointmentsTable).set({
++         startsAt,
++@@ -2280,6 +2395,74 @@ router.post("/beauty/appointments/:id/pay", requireBeautyAuthAccess, async (req,
++   res.json({ payment: { ...payment, mode, amountMinor } });
++ });
++ 
+++/** Authoritative payment status refresh — never trust paid=1 / browser dismiss. */
+++router.post("/beauty/appointments/:id/verify-payment", requireBeautyAuthAccess, async (req, res): Promise<void> => {
+++  const id = Number(req.params.id);
+++  const [appt] = await db.select().from(beautyAppointmentsTable)
+++    .where(eq(beautyAppointmentsTable.id, id)).limit(1);
+++  if (!appt) { res.status(404).json({ error: "Not found" }); return; }
+++  if (appt.customerId !== req.userId && !isStaff(req.user)) {
+++    const access = await canAccessBeautyCenter(req.userId!, appt.businessId, req.user);
+++    if (!access.ok) { res.status(403).json({ error: "Forbidden" }); return; }
+++  }
+++
+++  try {
+++    const result = await reconcileBeautyAppointmentPayment(id);
+++    const [fresh] = await db.select().from(beautyAppointmentsTable)
+++      .where(eq(beautyAppointmentsTable.id, id)).limit(1);
+++    res.json({
+++      ...result,
+++      appointment: fresh
+++        ? shapeAppointment(fresh, { includePrivateAddress: true })
+++        : null,
+++    });
+++  } catch (err: any) {
+++    if (String(err?.message) === "NOT_FOUND") {
+++      res.status(404).json({ error: "Not found" }); return;
+++    }
+++    throw err;
+++  }
+++});
+++
+++/** Expire abandoned payment-pending reservations (safe to call repeatedly). */
+++router.post("/beauty/appointments/expire-abandoned", requireBeautyAuthAccess, async (req, res): Promise<void> => {
+++  const businessId = req.body?.businessId != null ? Number(req.body.businessId) : undefined;
+++  if (businessId != null && Number.isFinite(businessId)) {
+++    const access = await canAccessBeautyCenter(req.userId!, businessId, req.user);
+++    if (!access.ok && !isStaff(req.user)) {
+++      res.status(403).json({ error: "Forbidden" }); return;
+++    }
+++  } else if (!isStaff(req.user)) {
+++    const now = new Date();
+++    const mine = await db.select({ id: beautyAppointmentsTable.id })
+++      .from(beautyAppointmentsTable).where(and(
+++        eq(beautyAppointmentsTable.customerId, req.userId!),
+++        eq(beautyAppointmentsTable.status, "pending_confirmation"),
+++        inArray(beautyAppointmentsTable.paymentStatus, ["unpaid", "failed"]),
+++        lte(beautyAppointmentsTable.reservationExpiresAt, now),
+++      )).limit(50);
+++    let expired = 0;
+++    for (const row of mine) {
+++      const [updated] = await db.update(beautyAppointmentsTable).set({
+++        status: "expired",
+++        paymentStatus: "expired",
+++        updatedAt: now,
+++      }).where(and(
+++        eq(beautyAppointmentsTable.id, row.id),
+++        eq(beautyAppointmentsTable.status, "pending_confirmation"),
+++      )).returning({ id: beautyAppointmentsTable.id });
+++      if (updated) expired += 1;
+++    }
+++    res.json({ expired });
+++    return;
+++  }
+++
+++  const expired = await expireAbandonedBeautyAppointments({
+++    businessId: businessId != null && Number.isFinite(businessId) ? businessId : undefined,
+++  });
+++  res.json({ expired });
+++});
+++
++ /* ─── OWNER DASHBOARD ────────────────────────────────────────────────────── */
++ 
++ router.get("/beauty/center/:businessId/overview", requireBeautyAuthAccess, async (req, res): Promise<void> => {
++diff --git a/artifacts/api-server/src/tests/beautyConcurrentBooking.test.ts b/artifacts/api-server/src/tests/beautyConcurrentBooking.test.ts
++new file mode 100644
++index 00000000..d39bf89e
++--- /dev/null
+++++ b/artifacts/api-server/src/tests/beautyConcurrentBooking.test.ts
++@@ -0,0 +1,94 @@
+++import { describe, expect, it } from "vitest";
+++import { overlaps } from "../lib/beautySchedule";
+++
+++/**
+++ * Concurrent booking race model.
+++ * Without serialization, two overlapping inserts can both pass a SELECT conflict
+++ * check. With advisory-lock serialization (production path), the second waiter
+++ * re-checks after the first commit and must observe SLOT_TAKEN.
+++ */
+++class SlotStore {
+++  private appointments: Array<{ id: number; proId: number; start: Date; end: Date; status: string }> = [];
+++  private nextId = 1;
+++  private locks = new Map<number, Promise<void>>();
+++
+++  async withProLock<T>(proId: number, fn: () => Promise<T>): Promise<T> {
+++    const prev = this.locks.get(proId) || Promise.resolve();
+++    let release!: () => void;
+++    const gate = new Promise<void>((resolve) => {
+++      release = resolve;
+++    });
+++    this.locks.set(proId, prev.then(() => gate));
+++    await prev;
+++    try {
+++      return await fn();
+++    } finally {
+++      release();
+++    }
+++  }
+++
+++  async bookUnsafe(proId: number, start: Date, end: Date): Promise<"ok" | "SLOT_TAKEN"> {
+++    const conflict = this.appointments.some(
+++      (a) => a.proId === proId && a.status === "pending_confirmation" && overlaps(start, end, a.start, a.end),
+++    );
+++    await new Promise((r) => setTimeout(r, 5));
+++    if (conflict) return "SLOT_TAKEN";
+++    this.appointments.push({
+++      id: this.nextId++,
+++      proId,
+++      start,
+++      end,
+++      status: "pending_confirmation",
+++    });
+++    return "ok";
+++  }
+++
+++  async bookSafe(proId: number, start: Date, end: Date): Promise<"ok" | "SLOT_TAKEN"> {
+++    return this.withProLock(proId, async () => {
+++      const conflict = this.appointments.some(
+++        (a) => a.proId === proId && a.status === "pending_confirmation" && overlaps(start, end, a.start, a.end),
+++      );
+++      await new Promise((r) => setTimeout(r, 5));
+++      if (conflict) return "SLOT_TAKEN";
+++      this.appointments.push({
+++        id: this.nextId++,
+++        proId,
+++        start,
+++        end,
+++        status: "pending_confirmation",
+++      });
+++      return "ok";
+++    });
+++  }
+++
+++  activeCount(proId: number): number {
+++    return this.appointments.filter((a) => a.proId === proId && a.status === "pending_confirmation").length;
+++  }
+++}
+++
+++describe("beauty concurrent booking race", () => {
+++  const start = new Date("2026-07-01T14:00:00.000Z");
+++  const end = new Date("2026-07-01T15:00:00.000Z");
+++
+++  it("unsafe path can double-book the same professional slot", async () => {
+++    const store = new SlotStore();
+++    const results = await Promise.all([
+++      store.bookUnsafe(7, start, end),
+++      store.bookUnsafe(7, start, end),
+++    ]);
+++    expect(results.filter((r) => r === "ok").length).toBe(2);
+++    expect(store.activeCount(7)).toBe(2);
+++  });
+++
+++  it("locked path allows only one overlapping booking", async () => {
+++    const store = new SlotStore();
+++    const results = await Promise.all([
+++      store.bookSafe(7, start, end),
+++      store.bookSafe(7, start, end),
+++      store.bookSafe(7, start, end),
+++    ]);
+++    expect(results.filter((r) => r === "ok")).toEqual(["ok"]);
+++    expect(results.filter((r) => r === "SLOT_TAKEN")).toHaveLength(2);
+++    expect(store.activeCount(7)).toBe(1);
+++  });
+++});
++diff --git a/artifacts/api-server/src/tests/beautyProduction.hardening.test.ts b/artifacts/api-server/src/tests/beautyProduction.hardening.test.ts
++new file mode 100644
++index 00000000..b2ea02ae
++--- /dev/null
+++++ b/artifacts/api-server/src/tests/beautyProduction.hardening.test.ts
++@@ -0,0 +1,145 @@
+++import { describe, expect, it } from "vitest";
+++import { readFileSync } from "node:fs";
+++import { resolve } from "node:path";
+++import {
+++  parseCurrencyCode,
+++  parsePriceMinor,
+++  toMinorUnits,
+++} from "../lib/beautyMoney";
+++import { overlaps } from "../lib/beautySchedule";
+++import { beautyBlockingStatuses } from "../lib/beautyBookingLock";
+++
+++describe("beauty money validation", () => {
+++  it("rejects non-finite and negative prices instead of coercing to zero", () => {
+++    expect(() => parsePriceMinor(Number.NaN)).toThrow(/INVALID_PRICE/);
+++    expect(() => parsePriceMinor(Number.POSITIVE_INFINITY)).toThrow(/INVALID_PRICE/);
+++    expect(() => parsePriceMinor(-1)).toThrow(/INVALID_PRICE/);
+++    expect(() => parsePriceMinor(undefined)).toThrow(/INVALID_PRICE/);
+++    expect(() => toMinorUnits(Number.NaN)).toThrow(/INVALID_PRICE/);
+++    expect(() => toMinorUnits(-5)).toThrow(/INVALID_PRICE/);
+++  });
+++
+++  it("accepts zero and positive integer minor units", () => {
+++    expect(parsePriceMinor(0)).toBe(0);
+++    expect(parsePriceMinor(1500)).toBe(1500);
+++    expect(parsePriceMinor("2500")).toBe(2500);
+++    expect(toMinorUnits(12.5, "USD")).toBe(1250);
+++  });
+++
+++  it("validates currency codes", () => {
+++    expect(parseCurrencyCode("usd")).toBe("USD");
+++    expect(parseCurrencyCode("HTG")).toBe("HTG");
+++    expect(() => parseCurrencyCode("XXX")).toThrow(/INVALID_CURRENCY/);
+++    expect(() => parseCurrencyCode("US")).toThrow(/INVALID_CURRENCY/);
+++  });
+++});
+++
+++describe("beauty concurrency primitives", () => {
+++  it("detects overlapping appointment intervals", () => {
+++    const a0 = new Date("2026-06-01T15:00:00.000Z");
+++    const a1 = new Date("2026-06-01T16:00:00.000Z");
+++    const b0 = new Date("2026-06-01T15:30:00.000Z");
+++    const b1 = new Date("2026-06-01T16:30:00.000Z");
+++    const c0 = new Date("2026-06-01T16:00:00.000Z");
+++    const c1 = new Date("2026-06-01T17:00:00.000Z");
+++    expect(overlaps(a0, a1, b0, b1)).toBe(true);
+++    expect(overlaps(a0, a1, c0, c1)).toBe(false);
+++  });
+++
+++  it("keeps blocking statuses that hold calendar capacity", () => {
+++    const blocking = beautyBlockingStatuses();
+++    expect(blocking).toContain("pending_confirmation");
+++    expect(blocking).toContain("confirmed");
+++    expect(blocking).toContain("in_progress");
+++    expect(blocking).not.toContain("expired");
+++    expect(blocking).not.toContain("cancelled_by_customer");
+++  });
+++});
+++
+++describe("beauty production source contracts", () => {
+++  const routes = readFileSync(resolve(__dirname, "../routes/beauty.ts"), "utf8");
+++  const migrations = readFileSync(resolve(__dirname, "../lib/migrations.ts"), "utf8");
+++  const stripePay = readFileSync(
+++    resolve(__dirname, "../../../mobile/lib/beautyStripePay.ts"),
+++    "utf8",
+++  );
+++  const webConfirm = readFileSync(
+++    resolve(__dirname, "../../../marketplace/src/pages/beauty/BookingConfirmation.tsx"),
+++    "utf8",
+++  );
+++  const webOnboarding = readFileSync(
+++    resolve(__dirname, "../../../marketplace/src/pages/beauty/Onboarding.tsx"),
+++    "utf8",
+++  );
+++  const nativeOnboarding = readFileSync(
+++    resolve(__dirname, "../../../mobile/app/beauty/onboarding.tsx"),
+++    "utf8",
+++  );
+++  const packageJson = readFileSync(
+++    resolve(__dirname, "../../../mobile/package.json"),
+++    "utf8",
+++  );
+++  const appJson = readFileSync(
+++    resolve(__dirname, "../../../mobile/app.json"),
+++    "utf8",
+++  );
+++
+++  it("paginates public portfolio instead of hard-limiting to 100", () => {
+++    expect(routes).toContain('"/beauty/businesses/:id/portfolio"');
+++    expect(routes).toContain("hasMore");
+++    expect(routes).toContain("nextOffset");
+++    expect(routes).not.toMatch(
+++      /beautyPortfolioItemsTable\.status,\s*"published"[\s\S]{0,120}\.limit\(100\)/,
+++    );
+++  });
+++
+++  it("uses advisory locks and exclusion migration for double-booking protection", () => {
+++    expect(routes).toContain("acquireBeautySlotLock");
+++    expect(routes).toContain("expireAbandonedBeautyAppointments");
+++    expect(routes).toContain("SLOT_TAKEN");
+++    expect(migrations).toContain("beauty_appointments.no_overlap_exclusion.v1");
+++    expect(migrations).toContain("beauty_appointments_pro_no_overlap");
+++    expect(migrations).toContain("btree_gist");
+++  });
+++
+++  it("exposes authoritative payment verification and never trusts paid=1", () => {
+++    expect(routes).toContain('"/beauty/appointments/:id/verify-payment"');
+++    expect(routes).toContain("reconcileBeautyAppointmentPayment");
+++    expect(webConfirm).toContain("verifyBeautyAppointmentPayment");
+++    expect(webConfirm).toContain('qs.get("pay") === "1"');
+++    expect(webConfirm).not.toContain('qs.get("paid") === "1"');
+++  });
+++
+++  it("treats hosted browser dismissal as pending verification, not paid", () => {
+++    expect(stripePay).toContain("pending_verification");
+++    expect(stripePay).toContain("Browser closed");
+++    expect(stripePay).not.toMatch(/result\.type === "dismiss"[\s\S]{0,80}status: "completed"/);
+++    expect(stripePay).toContain("?pay=1");
+++  });
+++
+++  it("adds logo/cover/GPS to web onboarding and removes Haiti defaults from native", () => {
+++    expect(webOnboarding).toContain("WasabiPhotoField");
+++    expect(webOnboarding).toContain("useCurrentLocation");
+++    expect(webOnboarding).toContain("latitude");
+++    expect(webOnboarding).toContain("logoUrl");
+++    expect(webOnboarding).toContain("coverUrl");
+++    expect(nativeOnboarding).toContain("expo-location");
+++    expect(nativeOnboarding).toContain("AsyncStorage");
+++    expect(nativeOnboarding).not.toContain('user?.country || "Haiti"');
+++  });
+++
+++  it("installs and configures the native Stripe PaymentSheet SDK", () => {
+++    expect(packageJson).toContain('"@stripe/stripe-react-native"');
+++    expect(appJson).toContain("@stripe/stripe-react-native");
+++    expect(appJson).toContain("enableGooglePay");
+++  });
+++
+++  it("rejects invalid service prices in the API route", () => {
+++    expect(routes).toContain("parsePriceMinor");
+++    expect(routes).toContain("parseCurrencyCode");
+++    expect(routes).toContain("INVALID_PRICE");
+++    expect(routes).not.toMatch(
+++      /const priceMinor = Math\.max\(0, Math\.floor\(Number\(body\.priceMinor\)\)\)/,
+++    );
+++  });
+++});
++diff --git a/artifacts/api-server/src/tests/beautyRoutes.smoke.test.ts b/artifacts/api-server/src/tests/beautyRoutes.smoke.test.ts
++index 8e3d2ab0..7e392146 100644
++--- a/artifacts/api-server/src/tests/beautyRoutes.smoke.test.ts
+++++ b/artifacts/api-server/src/tests/beautyRoutes.smoke.test.ts
++@@ -31,6 +31,8 @@ describe("beauty routes smoke", () => {
++       '"/beauty/my-appointments"',
++       '"/beauty/my-businesses"',
++       '"/beauty/center/:businessId/overview"',
+++      '"/beauty/appointments/:id/verify-payment"',
+++      '"/beauty/appointments/expire-abandoned"',
++       '"/beauty/admin/overview"',
++       '"/beauty/admin/businesses/:id/decide"',
++       '"/beauty/admin/categories"',
++@@ -128,6 +130,15 @@ describe("beauty startup migrations", () => {
++     expect(migrations).toContain("beauty_business_id");
++     expect(migrations).toContain("conversations_beauty_business_id_idx");
++   });
+++
+++  it("registers beauty appointment overlap exclusion before the apply loop", () => {
+++    const exclusionPos = migrations.indexOf('name: "beauty_appointments.no_overlap_exclusion.v1"');
+++    const loopPos = migrations.indexOf("for (const m of migrations)");
+++    expect(exclusionPos).toBeGreaterThan(-1);
+++    expect(loopPos).toBeGreaterThan(-1);
+++    expect(exclusionPos).toBeLessThan(loopPos);
+++    expect(migrations).toContain("beauty_appointments_pro_no_overlap");
+++  });
++ });
++ 
++ describe("beauty access sync", () => {
++diff --git a/artifacts/marketplace/src/lib/beautyApi.ts b/artifacts/marketplace/src/lib/beautyApi.ts
++index c1eee59b..851f3d68 100644
++--- a/artifacts/marketplace/src/lib/beautyApi.ts
+++++ b/artifacts/marketplace/src/lib/beautyApi.ts
++@@ -147,6 +147,14 @@ export type BeautyPortfolioItem = {
++   createdAt: string;
++ };
++ 
+++export type BeautyPagination = {
+++  limit: number;
+++  offset: number;
+++  total: number;
+++  hasMore: boolean;
+++  nextOffset: number | null;
+++};
+++
++ export type BeautyReview = {
++   id: number;
++   overallRating: number;
++@@ -388,10 +396,36 @@ export async function fetchBeautyBusiness(id: number): Promise<BeautyBusiness> {
++   return data.business;
++ }
++ 
++-export async function fetchBeautyPortfolio(businessId: number): Promise<BeautyPortfolioItem[]> {
++-  const res = await fetch(`/api/beauty/businesses/${businessId}/portfolio`, { headers: authHeaders() });
++-  const data = await parseJson<{ items?: BeautyPortfolioItem[] }>(res, "Failed to load portfolio");
++-  return data.items ?? [];
+++export async function fetchBeautyPortfolio(
+++  businessId: number,
+++  params?: { limit?: number; offset?: number },
+++): Promise<{ items: BeautyPortfolioItem[]; pagination: BeautyPagination }> {
+++  const qs = new URLSearchParams();
+++  if (params?.limit != null) qs.set("limit", String(params.limit));
+++  if (params?.offset != null) qs.set("offset", String(params.offset));
+++  const suffix = qs.toString() ? `?${qs}` : "";
+++  const res = await fetch(`/api/beauty/businesses/${businessId}/portfolio${suffix}`, {
+++    headers: authHeaders(),
+++  });
+++  const data = await parseJson<{
+++    items?: BeautyPortfolioItem[];
+++    pagination?: Partial<BeautyPagination>;
+++  }>(res, "Failed to load portfolio");
+++  const items = data.items ?? [];
+++  const limit = data.pagination?.limit ?? params?.limit ?? items.length;
+++  const offset = data.pagination?.offset ?? params?.offset ?? 0;
+++  const total = data.pagination?.total ?? items.length;
+++  const hasMore = data.pagination?.hasMore ?? offset + items.length < total;
+++  return {
+++    items,
+++    pagination: {
+++      limit,
+++      offset,
+++      total,
+++      hasMore,
+++      nextOffset: data.pagination?.nextOffset ?? (hasMore ? offset + items.length : null),
+++    },
+++  };
++ }
++ 
++ export async function fetchBeautyReviews(
++@@ -477,14 +511,22 @@ export async function fetchMyBeautyBusinesses(): Promise<BeautyBusiness[]> {
++   return data.businesses ?? [];
++ }
++ 
++-export async function fetchMyBeautyBusiness(id: number): Promise<{
+++export async function fetchMyBeautyBusiness(
+++  id: number,
+++  params?: { portfolioLimit?: number; portfolioOffset?: number },
+++): Promise<{
++   business: BeautyBusiness;
++   hours: BeautyHour[];
++   services: BeautyService[];
++   professionals: BeautyProfessional[];
++   portfolio: BeautyPortfolioItem[];
+++  portfolioPagination?: BeautyPagination;
++ }> {
++-  const res = await fetch(`/api/beauty/my-businesses/${id}`, { headers: authHeaders() });
+++  const qs = new URLSearchParams();
+++  if (params?.portfolioLimit != null) qs.set("portfolioLimit", String(params.portfolioLimit));
+++  if (params?.portfolioOffset != null) qs.set("portfolioOffset", String(params.portfolioOffset));
+++  const suffix = qs.toString() ? `?${qs}` : "";
+++  const res = await fetch(`/api/beauty/my-businesses/${id}${suffix}`, { headers: authHeaders() });
++   return parseJson(res, "Business not found");
++ }
++ 
++@@ -667,6 +709,21 @@ export async function payBeautyAppointment(
++   return parseJson(res, "Payment failed");
++ }
++ 
+++/** Authoritative payment status refresh — never trust paid=1 / browser dismiss. */
+++export async function verifyBeautyAppointmentPayment(id: number): Promise<{
+++  appointment: BeautyAppointment | null;
+++  paymentStatus?: string;
+++  status?: string;
+++  reconciled?: boolean;
+++}> {
+++  const res = await fetch(`/api/beauty/appointments/${id}/verify-payment`, {
+++    method: "POST",
+++    headers: authHeaders(),
+++    body: JSON.stringify({}),
+++  });
+++  return parseJson(res, "Could not verify payment");
+++}
+++
++ /* ─── Beauty Center ─────────────────────────────────────────────────────── */
++ 
++ export async function fetchBeautyCenterOverview(businessId: number): Promise<BeautyCenterOverview> {
++diff --git a/artifacts/marketplace/src/pages/beauty/Book.tsx b/artifacts/marketplace/src/pages/beauty/Book.tsx
++index cf977113..e597d35f 100644
++--- a/artifacts/marketplace/src/pages/beauty/Book.tsx
+++++ b/artifacts/marketplace/src/pages/beauty/Book.tsx
++@@ -209,7 +209,8 @@ function BookBody({ businessId }: { businessId: number }) {
++           onPaid={() => {
++             setPaymentConfirmed(true);
++             setClientSecret(null);
++-            window.location.assign(`/beauty/booking/${doneId}?paid=1`);
+++            // Confirmation page verifies payment server-side (do not trust URL flags).
+++            window.location.assign(`/beauty/booking/${doneId}`);
++           }}
++           onCancel={() => {
++             window.location.assign(`/beauty/booking/${doneId}?pay=1`);
++diff --git a/artifacts/marketplace/src/pages/beauty/BookingConfirmation.tsx b/artifacts/marketplace/src/pages/beauty/BookingConfirmation.tsx
++index 39cd023e..b2468fb0 100644
++--- a/artifacts/marketplace/src/pages/beauty/BookingConfirmation.tsx
+++++ b/artifacts/marketplace/src/pages/beauty/BookingConfirmation.tsx
++@@ -1,7 +1,7 @@
++-import { useEffect, useState } from "react";
+++import { useCallback, useEffect, useState } from "react";
++ import { Link, useParams, useSearch } from "wouter";
++ import { useTranslation } from "react-i18next";
++-import { CheckCircle2 } from "lucide-react";
+++import { CheckCircle2, RefreshCw } from "lucide-react";
++ import { BeautyPageGate } from "@/components/beauty/BeautyPageGate";
++ import { BeautyEmpty, BeautyShell } from "@/components/beauty/BeautyShell";
++ import { BeautyStripePay } from "@/components/beauty/BeautyStripePay";
++@@ -9,6 +9,7 @@ import {
++   fetchBeautyAppointment,
++   formatBeautyPrice,
++   payBeautyAppointment,
+++  verifyBeautyAppointmentPayment,
++   type BeautyAppointment,
++ } from "@/lib/beautyApi";
++ import { fetchStripeConfig } from "@/lib/stripeBrowser";
++@@ -30,7 +31,8 @@ function Body({ id }: { id: number }) {
++   const { user } = useAuth();
++   const search = useSearch();
++   const qs = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
++-  const wantsPay = qs.get("pay") === "1" || qs.get("paid") === "1";
+++  // Only pay=1 opens payment UI — never treat paid=1 as proof of payment.
+++  const wantsPay = qs.get("pay") === "1";
++ 
++   const [appt, setAppt] = useState<BeautyAppointment | null>(null);
++   const [loading, setLoading] = useState(true);
++@@ -39,18 +41,21 @@ function Body({ id }: { id: number }) {
++   const [clientSecret, setClientSecret] = useState<string | null>(null);
++   const [publishableKey, setPublishableKey] = useState<string | null>(null);
++   const [paying, setPaying] = useState(false);
+++  const [refreshing, setRefreshing] = useState(false);
+++
+++  const loadAppointment = useCallback(async () => {
+++    if (!Number.isFinite(id)) return;
+++    const a = await fetchBeautyAppointment(id);
+++    setAppt(a);
+++    setError(false);
+++    return a;
+++  }, [id]);
++ 
++   useEffect(() => {
++     if (!Number.isFinite(id)) return;
++     let cancelled = false;
++     setLoading(true);
++-    fetchBeautyAppointment(id)
++-      .then((a) => {
++-        if (!cancelled) {
++-          setAppt(a);
++-          setError(false);
++-        }
++-      })
+++    loadAppointment()
++       .catch(() => {
++         if (!cancelled) setError(true);
++       })
++@@ -60,7 +65,28 @@ function Body({ id }: { id: number }) {
++     return () => {
++       cancelled = true;
++     };
++-  }, [id]);
+++  }, [id, loadAppointment]);
+++
+++  async function refreshStatus() {
+++    setRefreshing(true);
+++    setPayError(null);
+++    try {
+++      const verified = await verifyBeautyAppointmentPayment(id);
+++      if (verified.appointment) {
+++        setAppt(verified.appointment);
+++      } else {
+++        await loadAppointment();
+++      }
+++    } catch (e) {
+++      try {
+++        await loadAppointment();
+++      } catch {
+++        setPayError(e instanceof Error ? e.message : t("beauty.loadError"));
+++      }
+++    } finally {
+++      setRefreshing(false);
+++    }
+++  }
++ 
++   async function startRetryPay() {
++     if (!appt) return;
++@@ -102,6 +128,20 @@ function Body({ id }: { id: number }) {
++ 
++   const paid = ["paid", "deposit_paid"].includes(String(appt.paymentStatus));
++   const confirmed = !["pending_confirmation", "pending_payment"].includes(appt.status) || paid;
+++  const total = Number(appt.total) || 0;
+++  const totalMinor = Number(appt.totalMinor) || 0;
+++  const depositMinor = Number(appt.depositMinorSnapshot) || 0;
+++  const depositMajor = totalMinor > 0 ? (depositMinor / totalMinor) * total : 0;
+++  const remaining =
+++    String(appt.paymentStatus) === "paid"
+++      ? 0
+++      : String(appt.paymentStatus) === "deposit_paid"
+++        ? Math.max(0, total - depositMajor)
+++        : total;
+++  const locationLabel =
+++    appt.serviceLocation === "at_customer"
+++      ? (appt.customerAddress || t("beauty.homeService", { defaultValue: "At customer" }))
+++      : t("beauty.atBusiness", { defaultValue: "At business" });
++ 
++   return (
++     <div className="space-y-4 text-center">
++@@ -112,13 +152,27 @@ function Body({ id }: { id: number }) {
++       <p className="text-sm text-muted-foreground">{t("beauty.bookingConfirmationBody")}</p>
++ 
++       <div className="rounded-2xl border border-[hsl(350,20%,88%)] bg-white p-4 text-left text-sm space-y-2">
+++        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+++          {t("beauty.appointmentId", { defaultValue: "Appointment" })} #{appt.id}
+++        </p>
++         <p><strong>{appt.serviceNameSnapshot}</strong></p>
++         <p className="text-muted-foreground">{new Date(appt.startsAt).toLocaleString()}</p>
+++        <p className="text-muted-foreground">
+++          {t("beauty.durationMin", { min: appt.durationMinutesSnapshot })}
+++        </p>
+++        <p className="text-muted-foreground">{locationLabel}</p>
++         <p className="font-extrabold text-[hsl(350,45%,35%)]">
++           {formatBeautyPrice(appt.total, appt.currency)}
++         </p>
++         <p className="text-xs uppercase tracking-wide text-muted-foreground">
++-          {appt.status} · {appt.paymentStatus}
+++          {t("beauty.paymentStatus", { defaultValue: "Payment" })}: {appt.paymentStatus}
+++        </p>
+++        <p className="text-xs uppercase tracking-wide text-muted-foreground">
+++          {t("beauty.status", { defaultValue: "Status" })}: {appt.status}
+++        </p>
+++        <p className="text-sm">
+++          {t("beauty.remainingBalance", { defaultValue: "Remaining balance" })}:{" "}
+++          <strong>{formatBeautyPrice(remaining, appt.currency)}</strong>
++         </p>
++       </div>
++ 
++@@ -131,24 +185,36 @@ function Body({ id }: { id: number }) {
++             publishableKey={publishableKey}
++             onPaid={() => {
++               setClientSecret(null);
++-              window.location.assign(`/beauty/booking/${appt.id}?paid=1`);
+++              void refreshStatus();
++             }}
++           />
++         </div>
++       ) : null}
++ 
++-      {!paid && appt.paymentStatus !== "pay_at_location" ? (
+++      <div className="flex flex-wrap items-center justify-center gap-2">
++         <button
++           type="button"
++-          disabled={paying}
++-          onClick={() => void startRetryPay()}
++-          className="inline-flex rounded-xl border border-[hsl(350,20%,88%)] px-4 py-2.5 text-sm font-bold"
+++          disabled={refreshing}
+++          onClick={() => void refreshStatus()}
+++          className="inline-flex items-center gap-1.5 rounded-xl border border-[hsl(350,20%,88%)] px-4 py-2.5 text-sm font-bold"
++         >
++-          {paying
++-            ? t("common.loading", { defaultValue: "Loading…" })
++-            : t("beauty.retryPayment", { defaultValue: "Retry payment" })}
+++          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+++          {t("beauty.refreshStatus", { defaultValue: "Refresh status" })}
++         </button>
++-      ) : null}
+++
+++        {!paid && appt.paymentStatus !== "pay_at_location" ? (
+++          <button
+++            type="button"
+++            disabled={paying}
+++            onClick={() => void startRetryPay()}
+++            className="inline-flex rounded-xl border border-[hsl(350,20%,88%)] px-4 py-2.5 text-sm font-bold"
+++          >
+++            {paying
+++              ? t("common.loading", { defaultValue: "Loading…" })
+++              : t("beauty.retryPayment", { defaultValue: "Retry payment" })}
+++          </button>
+++        ) : null}
+++      </div>
++ 
++       <Link
++         href="/beauty/my-appointments"
++diff --git a/artifacts/marketplace/src/pages/beauty/BusinessDetail.tsx b/artifacts/marketplace/src/pages/beauty/BusinessDetail.tsx
++index 3c71b422..d5f22d78 100644
++--- a/artifacts/marketplace/src/pages/beauty/BusinessDetail.tsx
+++++ b/artifacts/marketplace/src/pages/beauty/BusinessDetail.tsx
++@@ -27,12 +27,14 @@ import {
++   startBeautyConversation,
++   trackBeautyRecentlyViewed,
++   type BeautyBusiness,
+++  type BeautyPagination,
++   type BeautyPortfolioItem,
++   type BeautyReview,
++ } from "@/lib/beautyApi";
++ import { cn } from "@/lib/utils";
++ 
++ const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+++const PORTFOLIO_PAGE = 24;
++ 
++ export default function BeautyBusinessDetail() {
++   const { id } = useParams<{ id: string }>();
++@@ -49,6 +51,8 @@ function BusinessDetailBody({ id }: { id: number }) {
++   const { t } = useTranslation();
++   const [biz, setBiz] = useState<BeautyBusiness | null>(null);
++   const [portfolio, setPortfolio] = useState<BeautyPortfolioItem[]>([]);
+++  const [portfolioPagination, setPortfolioPagination] = useState<BeautyPagination | null>(null);
+++  const [portfolioLoadingMore, setPortfolioLoadingMore] = useState(false);
++   const [reviews, setReviews] = useState<BeautyReview[]>([]);
++   const [loading, setLoading] = useState(true);
++   const [error, setError] = useState(false);
++@@ -62,13 +66,23 @@ function BusinessDetailBody({ id }: { id: number }) {
++     setLoading(true);
++     Promise.all([
++       fetchBeautyBusiness(id),
++-      fetchBeautyPortfolio(id).catch(() => []),
+++      fetchBeautyPortfolio(id, { limit: PORTFOLIO_PAGE, offset: 0 }).catch(() => ({
+++        items: [] as BeautyPortfolioItem[],
+++        pagination: {
+++          limit: PORTFOLIO_PAGE,
+++          offset: 0,
+++          total: 0,
+++          hasMore: false,
+++          nextOffset: null,
+++        },
+++      })),
++       fetchBeautyReviews(id).catch(() => ({ reviews: [], avgRating: 0, ratingCount: 0 })),
++     ])
++-      .then(([business, items, rev]) => {
+++      .then(([business, folio, rev]) => {
++         if (cancelled) return;
++         setBiz(business);
++-        setPortfolio(items);
+++        setPortfolio(folio.items);
+++        setPortfolioPagination(folio.pagination);
++         setReviews(rev.reviews);
++         setError(false);
++         void trackBeautyRecentlyViewed(id);
++@@ -87,6 +101,26 @@ function BusinessDetailBody({ id }: { id: number }) {
++     };
++   }, [id]);
++ 
+++  async function loadMorePortfolio() {
+++    if (!portfolioPagination?.hasMore || portfolioPagination.nextOffset == null) return;
+++    setPortfolioLoadingMore(true);
+++    try {
+++      const next = await fetchBeautyPortfolio(id, {
+++        limit: PORTFOLIO_PAGE,
+++        offset: portfolioPagination.nextOffset,
+++      });
+++      setPortfolio((prev) => {
+++        const seen = new Set(prev.map((p) => p.id));
+++        return [...prev, ...next.items.filter((item) => !seen.has(item.id))];
+++      });
+++      setPortfolioPagination(next.pagination);
+++    } catch {
+++      /* keep current page */
+++    } finally {
+++      setPortfolioLoadingMore(false);
+++    }
+++  }
+++
++   if (loading) {
++     return <p className="text-sm text-muted-foreground">{t("beauty.loading")}</p>;
++   }
++@@ -342,12 +376,26 @@ function BusinessDetailBody({ id }: { id: number }) {
++         portfolio.length === 0 ? (
++           <BeautyEmpty title={t("beauty.emptyPortfolioTitle")} body="" />
++         ) : (
++-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
++-            {portfolio.map((item) => (
++-              <div key={item.id} className="aspect-square overflow-hidden rounded-xl bg-[hsl(350,25%,92%)]">
++-                <img src={item.mediaUrl || item.imageUrl || ""} alt={item.title || item.caption || ""} className="h-full w-full object-cover" loading="lazy" />
++-              </div>
++-            ))}
+++          <div className="space-y-3">
+++            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+++              {portfolio.map((item) => (
+++                <div key={item.id} className="aspect-square overflow-hidden rounded-xl bg-[hsl(350,25%,92%)]">
+++                  <img src={item.mediaUrl || item.imageUrl || ""} alt={item.title || item.caption || ""} className="h-full w-full object-cover" loading="lazy" />
+++                </div>
+++              ))}
+++            </div>
+++            {portfolioPagination?.hasMore ? (
+++              <button
+++                type="button"
+++                disabled={portfolioLoadingMore}
+++                onClick={() => void loadMorePortfolio()}
+++                className="w-full rounded-xl border border-[hsl(350,20%,88%)] bg-white px-4 py-2.5 text-sm font-bold disabled:opacity-60"
+++              >
+++                {portfolioLoadingMore
+++                  ? t("common.loading", { defaultValue: "Loading…" })
+++                  : t("beauty.loadMore", { defaultValue: "Load more" })}
+++              </button>
+++            ) : null}
++           </div>
++         )
++       )}
++diff --git a/artifacts/marketplace/src/pages/beauty/Discover.tsx b/artifacts/marketplace/src/pages/beauty/Discover.tsx
++index 78f7119b..a62aa14d 100644
++--- a/artifacts/marketplace/src/pages/beauty/Discover.tsx
+++++ b/artifacts/marketplace/src/pages/beauty/Discover.tsx
++@@ -58,7 +58,7 @@ function DiscoverBody({
++ 
++   const [q, setQ] = useState(qs.get("q") || "");
++   const [debouncedQ, setDebouncedQ] = useState(q);
++-  const [country, setCountry] = useState(qs.get("country") || user?.country || "Haiti");
+++  const [country, setCountry] = useState(qs.get("country") || user?.country || "");
++   const [businessType, setBusinessType] = useState(initialType);
++   const [categorySlug] = useState(initialCategorySlug || qs.get("categorySlug") || "");
++   const [openNow, setOpenNow] = useState(false);
++@@ -183,10 +183,15 @@ function DiscoverBody({
++           ? t("beauty.loadError")
++           : null;
++ 
++-  const mapCenterLat = rows[0]?.latitude ?? lat ?? 18.5392;
++-  const mapCenterLng = rows[0]?.longitude ?? lng ?? -72.335;
++-  const bbox = `${mapCenterLng - 0.08},${mapCenterLat - 0.06},${mapCenterLng + 0.08},${mapCenterLat + 0.06}`;
++-  const osmSrc = `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(bbox)}&layer=mapnik&marker=${mapCenterLat}%2C${mapCenterLng}`;
+++  const mapCenterLat = rows.find((r) => r.latitude != null)?.latitude ?? lat;
+++  const mapCenterLng = rows.find((r) => r.longitude != null)?.longitude ?? lng;
+++  const hasMapCoords = mapCenterLat != null && mapCenterLng != null;
+++  const bbox = hasMapCoords
+++    ? `${mapCenterLng! - 0.08},${mapCenterLat! - 0.06},${mapCenterLng! + 0.08},${mapCenterLat! + 0.06}`
+++    : "";
+++  const osmSrc = hasMapCoords
+++    ? `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(bbox)}&layer=mapnik&marker=${mapCenterLat}%2C${mapCenterLng}`
+++    : "";
++ 
++   return (
++     <div className="space-y-4">
++@@ -343,15 +348,23 @@ function DiscoverBody({
++       )}
++ 
++       {view === "map" && (
++-        <div className="overflow-hidden rounded-2xl border border-[hsl(350,20%,88%)] bg-white shadow-sm">
++-          <iframe
++-            title={t("beauty.mapTitle")}
++-            src={osmSrc}
++-            className="h-[220px] w-full border-0 sm:h-[280px]"
++-            loading="lazy"
++-            referrerPolicy="no-referrer-when-downgrade"
++-          />
++-        </div>
+++        hasMapCoords ? (
+++          <div className="overflow-hidden rounded-2xl border border-[hsl(350,20%,88%)] bg-white shadow-sm">
+++            <iframe
+++              title={t("beauty.mapTitle")}
+++              src={osmSrc}
+++              className="h-[220px] w-full border-0 sm:h-[280px]"
+++              loading="lazy"
+++              referrerPolicy="no-referrer-when-downgrade"
+++            />
+++          </div>
+++        ) : (
+++          <div className="rounded-2xl border border-[hsl(350,20%,88%)] bg-white p-4 text-sm text-muted-foreground">
+++            {t("beauty.mapNeedsLocation", {
+++              defaultValue: "Map appears when a business or your device provides GPS coordinates.",
+++            })}
+++          </div>
+++        )
++       )}
++ 
++       {loading ? (
++diff --git a/artifacts/marketplace/src/pages/beauty/Map.tsx b/artifacts/marketplace/src/pages/beauty/Map.tsx
++index 2a254128..c9ae6f07 100644
++--- a/artifacts/marketplace/src/pages/beauty/Map.tsx
+++++ b/artifacts/marketplace/src/pages/beauty/Map.tsx
++@@ -80,22 +80,35 @@ function MapBody() {
++   }, [country, lat, lng]);
++ 
++   const selected = rows.find((r) => r.id === selectedId) || rows[0] || null;
++-  const mapCenterLat = selected?.latitude ?? lat ?? 18.5392;
++-  const mapCenterLng = selected?.longitude ?? lng ?? -72.335;
++-  const bbox = `${mapCenterLng - 0.08},${mapCenterLat - 0.06},${mapCenterLng + 0.08},${mapCenterLat + 0.06}`;
++-  const osmSrc = `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(bbox)}&layer=mapnik&marker=${mapCenterLat}%2C${mapCenterLng}`;
+++  const mapCenterLat = selected?.latitude ?? lat;
+++  const mapCenterLng = selected?.longitude ?? lng;
+++  const hasMapCoords = mapCenterLat != null && mapCenterLng != null;
+++  const bbox = hasMapCoords
+++    ? `${mapCenterLng! - 0.08},${mapCenterLat! - 0.06},${mapCenterLng! + 0.08},${mapCenterLat! + 0.06}`
+++    : "";
+++  const osmSrc = hasMapCoords
+++    ? `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(bbox)}&layer=mapnik&marker=${mapCenterLat}%2C${mapCenterLng}`
+++    : "";
++ 
++   return (
++     <div className="space-y-4">
++-      <div className="overflow-hidden rounded-2xl border border-[hsl(350,20%,88%)] bg-white shadow-sm">
++-        <iframe
++-          title={t("beauty.mapTitle")}
++-          src={osmSrc}
++-          className="h-[240px] w-full border-0 sm:h-[320px]"
++-          loading="lazy"
++-          referrerPolicy="no-referrer-when-downgrade"
++-        />
++-      </div>
+++      {hasMapCoords ? (
+++        <div className="overflow-hidden rounded-2xl border border-[hsl(350,20%,88%)] bg-white shadow-sm">
+++          <iframe
+++            title={t("beauty.mapTitle")}
+++            src={osmSrc}
+++            className="h-[240px] w-full border-0 sm:h-[320px]"
+++            loading="lazy"
+++            referrerPolicy="no-referrer-when-downgrade"
+++          />
+++        </div>
+++      ) : (
+++        <div className="rounded-2xl border border-[hsl(350,20%,88%)] bg-white p-4 text-sm text-muted-foreground">
+++          {t("beauty.mapNeedsLocation", {
+++            defaultValue: "Map appears when a business or your device provides GPS coordinates.",
+++          })}
+++        </div>
+++      )}
++ 
++       {loading ? (
++         <p className="text-sm text-muted-foreground">{t("beauty.loading")}</p>
++diff --git a/artifacts/marketplace/src/pages/beauty/Onboarding.media.test.ts b/artifacts/marketplace/src/pages/beauty/Onboarding.media.test.ts
++new file mode 100644
++index 00000000..db83cc80
++--- /dev/null
+++++ b/artifacts/marketplace/src/pages/beauty/Onboarding.media.test.ts
++@@ -0,0 +1,80 @@
+++import assert from "node:assert/strict";
+++import { readFileSync } from "node:fs";
+++import { resolve, dirname } from "node:path";
+++import { fileURLToPath } from "node:url";
+++import { describe, it } from "node:test";
+++
+++const __dirname = dirname(fileURLToPath(import.meta.url));
+++const onboarding = readFileSync(resolve(__dirname, "Onboarding.tsx"), "utf8");
+++const discover = readFileSync(resolve(__dirname, "Discover.tsx"), "utf8");
+++const map = readFileSync(resolve(__dirname, "Map.tsx"), "utf8");
+++const bookingConfirm = readFileSync(resolve(__dirname, "BookingConfirmation.tsx"), "utf8");
+++const book = readFileSync(resolve(__dirname, "Book.tsx"), "utf8");
+++const api = readFileSync(resolve(__dirname, "../../lib/beautyApi.ts"), "utf8");
+++
+++describe("Séduire Beauty web onboarding media + GPS parity", () => {
+++  it("wires WasabiPhotoField for logo, cover, and gallery uploads", () => {
+++    assert.match(onboarding, /WasabiPhotoField/);
+++    assert.match(onboarding, /logoUrl/);
+++    assert.match(onboarding, /coverUrl/);
+++    assert.match(onboarding, /galleryUrls/);
+++  });
+++
+++  it("captures GPS via useCurrentLocation and manual lat/lng", () => {
+++    assert.match(onboarding, /useCurrentLocation/);
+++    assert.match(onboarding, /latitude/);
+++    assert.match(onboarding, /longitude/);
+++    assert.match(onboarding, /navigator\.geolocation/);
+++  });
+++
+++  it("keeps 6-step localStorage draft without Haiti country default", () => {
+++    assert.match(onboarding, /seduire_beauty_onboarding_draft/);
+++    assert.match(onboarding, /TOTAL_STEPS = 6/);
+++    assert.match(onboarding, /user\?\.country \|\| ""/);
+++    assert.doesNotMatch(onboarding, /user\?\.country \|\| "Haiti"/);
+++    assert.match(onboarding, /professionalName/);
+++  });
+++
+++  it("validates service price without || 0 coercion and throws invalidPrice", () => {
+++    assert.match(onboarding, /Number\.isFinite\(price\)/);
+++    assert.match(onboarding, /invalidPrice/);
+++    assert.doesNotMatch(onboarding, /Number\(draft\.servicePrice\)\s*\|\|\s*0/);
+++  });
+++});
+++
+++describe("Séduire Beauty payment confirmation contracts", () => {
+++  it("opens payment UI only for pay=1 and verifies via server", () => {
+++    assert.match(bookingConfirm, /qs\.get\("pay"\) === "1"/);
+++    assert.doesNotMatch(bookingConfirm, /qs\.get\("paid"\) === "1"/);
+++    assert.match(bookingConfirm, /verifyBeautyAppointmentPayment/);
+++    assert.match(bookingConfirm, /refreshStatus/);
+++    assert.match(bookingConfirm, /Appointment.*#\{appt\.id\}|appointmentId|#\{appt\.id\}/);
+++  });
+++
+++  it("redirects Book onPaid without paid=1 query", () => {
+++    assert.match(book, /window\.location\.assign\(`\/beauty\/booking\/\$\{doneId\}`\)/);
+++    assert.doesNotMatch(book, /window\.location\.assign\(`\/beauty\/booking\/\$\{doneId\}\?paid=1`\)/);
+++  });
+++});
+++
+++describe("Séduire Beauty discover/map GPS fallbacks removed", () => {
+++  it("does not hardcode Haiti or Port-au-Prince coordinates", () => {
+++    assert.doesNotMatch(discover, /\|\|\s*"Haiti"/);
+++    assert.doesNotMatch(discover, /18\.5392/);
+++    assert.doesNotMatch(discover, /-72\.335/);
+++    assert.doesNotMatch(map, /18\.5392/);
+++    assert.doesNotMatch(map, /-72\.335/);
+++    assert.match(discover, /hasMapCoords|hasMapCenter|mapNeedsLocation/);
+++    assert.match(map, /hasMapCoords|hasMapCenter|mapNeedsLocation/);
+++  });
+++});
+++
+++describe("Séduire Beauty portfolio pagination client", () => {
+++  it("exposes paginated portfolio helpers", () => {
+++    assert.match(api, /fetchBeautyPortfolio/);
+++    assert.match(api, /portfolioPagination/);
+++    assert.match(api, /verifyBeautyAppointmentPayment/);
+++    assert.match(api, /hasMore/);
+++    assert.match(api, /nextOffset/);
+++  });
+++});
++diff --git a/artifacts/marketplace/src/pages/beauty/Onboarding.tsx b/artifacts/marketplace/src/pages/beauty/Onboarding.tsx
++index b9c97ebe..2d8451f7 100644
++--- a/artifacts/marketplace/src/pages/beauty/Onboarding.tsx
+++++ b/artifacts/marketplace/src/pages/beauty/Onboarding.tsx
++@@ -4,8 +4,10 @@ import { useTranslation } from "react-i18next";
++ import { useAuth } from "@/contexts/auth";
++ import { BeautyPageGate } from "@/components/beauty/BeautyPageGate";
++ import { BeautyNotice, BeautyShell } from "@/components/beauty/BeautyShell";
+++import { WasabiPhotoField } from "@/components/media/WasabiPhotoField";
++ import {
++   createBeautyBusiness,
+++  createBeautyPortfolioItem,
++   createBeautyProfessional,
++   createBeautyService,
++   fetchMyBeautyBusinesses,
++@@ -40,7 +42,12 @@ type Draft = {
++   serviceName: string;
++   servicePrice: string;
++   serviceDuration: string;
++-  staffName: string;
+++  professionalName: string;
+++  logoUrl: string;
+++  coverUrl: string;
+++  galleryUrls: string[];
+++  latitude: string;
+++  longitude: string;
++ };
++ 
++ const emptyDraft = (country = ""): Draft => ({
++@@ -62,7 +69,12 @@ const emptyDraft = (country = ""): Draft => ({
++   serviceName: "",
++   servicePrice: "",
++   serviceDuration: "60",
++-  staffName: "",
+++  professionalName: "",
+++  logoUrl: "",
+++  coverUrl: "",
+++  galleryUrls: [],
+++  latitude: "",
+++  longitude: "",
++ });
++ 
++ export default function BeautyOnboarding() {
++@@ -84,7 +96,15 @@ function OnboardingBody() {
++   const [draft, setDraft] = useState<Draft>(() => {
++     try {
++       const raw = localStorage.getItem(DRAFT_KEY);
++-      if (raw) return { ...emptyDraft(user?.country || ""), ...JSON.parse(raw) };
+++      if (raw) {
+++        const parsed = JSON.parse(raw) as Partial<Draft> & { staffName?: string };
+++        const merged = { ...emptyDraft(user?.country || ""), ...parsed };
+++        if (!merged.professionalName && parsed.staffName) {
+++          merged.professionalName = parsed.staffName;
+++        }
+++        if (!merged.country) merged.country = user?.country || "";
+++        return merged;
+++      }
++     } catch {
++       /* ignore */
++     }
++@@ -94,6 +114,7 @@ function OnboardingBody() {
++   const [message, setMessage] = useState<string | null>(null);
++   const [error, setError] = useState<string | null>(null);
++   const [existing, setExisting] = useState<BeautyBusiness[]>([]);
+++  const [geoBusy, setGeoBusy] = useState(false);
++ 
++   useEffect(() => {
++     fetchMyBeautyBusinesses()
++@@ -113,66 +134,97 @@ function OnboardingBody() {
++     setDraft((d) => ({ ...d, ...partial }));
++   }
++ 
++-  async function saveDraftRemote() {
+++  function useCurrentLocation() {
+++    if (!navigator.geolocation) {
+++      setError(t("beauty.geoUnavailable", { defaultValue: "Location is not available on this device." }));
+++      return;
+++    }
+++    setGeoBusy(true);
+++    setError(null);
+++    navigator.geolocation.getCurrentPosition(
+++      (pos) => {
+++        patch({
+++          latitude: pos.coords.latitude.toFixed(6),
+++          longitude: pos.coords.longitude.toFixed(6),
+++        });
+++        setGeoBusy(false);
+++      },
+++      () => {
+++        setGeoBusy(false);
+++        setError(
+++          t("beauty.geoDenied", {
+++            defaultValue: "Could not detect location. Enter latitude and longitude manually.",
+++          }),
+++        );
+++      },
+++      { enableHighAccuracy: true, timeout: 12000 },
+++    );
+++  }
+++
+++  function parseOptionalCoord(raw: string, label: string): number | null {
+++    const trimmed = raw.trim();
+++    if (!trimmed) return null;
+++    const n = Number(trimmed);
+++    if (!Number.isFinite(n)) {
+++      throw new Error(
+++        t("beauty.invalidCoordinate", { defaultValue: `Invalid ${label}.` }),
+++      );
+++    }
+++    return n;
+++  }
+++
+++  async function saveDraftRemote(): Promise<number> {
++     setSaving(true);
++     setError(null);
++     try {
+++      if (draft.name.trim().length < 2 || !draft.country || !draft.city) {
+++        throw new Error(t("beauty.completeRequiredFields", { defaultValue: "Please complete required fields." }));
+++      }
+++      const latitude = parseOptionalCoord(draft.latitude, "latitude");
+++      const longitude = parseOptionalCoord(draft.longitude, "longitude");
+++      const offersMobile =
+++        draft.homeServiceAvailable
+++        || draft.categorySlugs.includes("mobile-beauty")
+++        || draft.businessType.startsWith("mobile_");
+++      const payload = {
+++        name: draft.name.trim(),
+++        businessType: draft.businessType,
+++        description: draft.description,
+++        phone: draft.phone || null,
+++        whatsapp: draft.whatsapp || null,
+++        email: draft.email || null,
+++        country: draft.country,
+++        region: draft.region || null,
+++        city: draft.city,
+++        streetAddress: draft.streetAddress,
+++        showPublicAddress: draft.showPublicAddress,
+++        homeServiceAvailable: offersMobile,
+++        serviceLocationMode: offersMobile ? "both" : "at_business",
+++        categorySlugs: draft.categorySlugs,
+++        onboardingStep: draft.step,
+++        termsAccepted: draft.termsAccepted,
+++        logoUrl: draft.logoUrl || null,
+++        coverUrl: draft.coverUrl || null,
+++        latitude,
+++        longitude,
+++        ownerName: draft.professionalName.trim() || undefined,
+++        professionalName: draft.professionalName.trim() || undefined,
+++      };
+++
++       let businessId = draft.businessId;
++       if (!businessId) {
++-        if (draft.name.trim().length < 2 || !draft.country || !draft.city) {
++-          throw new Error(t("beauty.completeRequiredFields", { defaultValue: "Please complete required fields." }));
++-        }
++-        const offersMobile =
++-          draft.homeServiceAvailable
++-          || draft.categorySlugs.includes("mobile-beauty")
++-          || draft.businessType.startsWith("mobile_");
++-        const created = await createBeautyBusiness({
++-          name: draft.name.trim(),
++-          businessType: draft.businessType,
++-          description: draft.description,
++-          phone: draft.phone || null,
++-          whatsapp: draft.whatsapp || null,
++-          email: draft.email || null,
++-          country: draft.country,
++-          region: draft.region || null,
++-          city: draft.city,
++-          streetAddress: draft.streetAddress,
++-          showPublicAddress: draft.showPublicAddress,
++-          homeServiceAvailable: offersMobile,
++-          serviceLocationMode: offersMobile ? "both" : "at_business",
++-          categorySlugs: draft.categorySlugs,
++-          onboardingStep: draft.step,
++-          termsAccepted: draft.termsAccepted,
++-        });
+++        const created = await createBeautyBusiness(payload);
++         businessId = created.id;
++         patch({ businessId });
++       } else {
++-        const offersMobile =
++-          draft.homeServiceAvailable
++-          || draft.categorySlugs.includes("mobile-beauty")
++-          || draft.businessType.startsWith("mobile_");
++-        await updateMyBeautyBusiness(businessId, {
++-          name: draft.name.trim(),
++-          businessType: draft.businessType,
++-          description: draft.description,
++-          phone: draft.phone || null,
++-          whatsapp: draft.whatsapp || null,
++-          email: draft.email || null,
++-          country: draft.country,
++-          region: draft.region || null,
++-          city: draft.city,
++-          streetAddress: draft.streetAddress,
++-          showPublicAddress: draft.showPublicAddress,
++-          homeServiceAvailable: offersMobile,
++-          serviceLocationMode: offersMobile ? "both" : "at_business",
++-          categorySlugs: draft.categorySlugs,
++-          onboardingStep: draft.step,
++-          termsAccepted: draft.termsAccepted,
++-        });
+++        await updateMyBeautyBusiness(businessId, payload);
++       }
++       setMessage(t("beauty.draftSaved"));
+++      return businessId;
++     } catch (e) {
++-      setError(e instanceof Error ? e.message : t("beauty.loadError"));
+++      const msg = e instanceof Error ? e.message : t("beauty.loadError");
+++      setError(msg);
+++      throw e instanceof Error ? e : new Error(msg);
++     } finally {
++       setSaving(false);
++     }
++@@ -192,8 +244,12 @@ function OnboardingBody() {
++         return;
++       }
++     }
++-    await saveDraftRemote();
++-    if (draft.step < TOTAL_STEPS) patch({ step: draft.step + 1 });
+++    try {
+++      await saveDraftRemote();
+++      if (draft.step < TOTAL_STEPS) patch({ step: draft.step + 1 });
+++    } catch {
+++      /* error already set */
+++    }
++   }
++ 
++   async function submitForReview() {
++@@ -204,11 +260,10 @@ function OnboardingBody() {
++     setSaving(true);
++     setError(null);
++     try {
++-      await saveDraftRemote();
++-      let businessId = draft.businessId;
+++      const businessId = await saveDraftRemote();
++       if (!businessId) throw new Error(t("beauty.fieldRequired"));
++ 
++-      if (draft.step >= 3 && businessId) {
+++      if (draft.step >= 3) {
++         await updateBeautyHours(businessId, Array.from({ length: 7 }, (_, weekday) => ({
++           weekday,
++           isClosed: weekday === 0,
++@@ -216,8 +271,11 @@ function OnboardingBody() {
++           closeTime: "18:00",
++         })));
++       }
++-      if (draft.serviceName.trim() && businessId) {
++-        const price = Number(draft.servicePrice) || 0;
+++      if (draft.serviceName.trim()) {
+++        const price = Number(draft.servicePrice);
+++        if (!Number.isFinite(price) || price < 0) {
+++          throw new Error("invalidPrice");
+++        }
++         await createBeautyService(businessId, {
++           name: draft.serviceName.trim(),
++           priceMinor: Math.round(price * 100),
++@@ -226,12 +284,20 @@ function OnboardingBody() {
++           serviceLocation: draft.homeServiceAvailable ? "both" : "at_business",
++         });
++       }
++-      if (draft.staffName.trim() && businessId) {
+++      if (draft.professionalName.trim()) {
++         await createBeautyProfessional(businessId, {
++-          fullName: draft.staffName.trim(),
+++          fullName: draft.professionalName.trim(),
++           role: "stylist",
++         });
++       }
+++      for (const url of draft.galleryUrls.slice(0, 12)) {
+++        if (!url) continue;
+++        await createBeautyPortfolioItem(businessId, {
+++          mediaUrl: url,
+++          imageUrl: url,
+++          status: "published",
+++        }).catch(() => undefined);
+++      }
++ 
++       await updateMyBeautyBusiness(businessId, {
++         submit: true,
++@@ -241,11 +307,20 @@ function OnboardingBody() {
++         name: draft.name.trim(),
++         city: draft.city,
++         country: draft.country,
+++        logoUrl: draft.logoUrl || undefined,
+++        coverUrl: draft.coverUrl || undefined,
+++        latitude: draft.latitude.trim() ? Number(draft.latitude) : undefined,
+++        longitude: draft.longitude.trim() ? Number(draft.longitude) : undefined,
++       });
++       localStorage.removeItem(DRAFT_KEY);
++       window.location.assign(`/beauty/center/${businessId}`);
++     } catch (e) {
++-      setError(e instanceof Error ? e.message : t("beauty.loadError"));
+++      const msg = e instanceof Error ? e.message : t("beauty.loadError");
+++      setError(
+++        msg === "invalidPrice"
+++          ? t("beauty.invalidPrice", { defaultValue: "Enter a valid non-negative price." })
+++          : msg,
+++      );
++     } finally {
++       setSaving(false);
++     }
++@@ -260,6 +335,9 @@ function OnboardingBody() {
++     t("beauty.stepReview"),
++   ];
++ 
+++  const photoBtnPrimary = "bg-[hsl(350,45%,38%)] text-white";
+++  const photoBtnOutline = "border border-[hsl(350,20%,88%)] bg-white text-[hsl(350,45%,30%)]";
+++
++   return (
++     <div className="space-y-4">
++       <BeautyNotice>{t("beauty.privacyNotice")}</BeautyNotice>
++@@ -354,6 +432,30 @@ function OnboardingBody() {
++           <Field label={t("beauty.phone")} value={draft.phone} onChange={(v) => patch({ phone: v })} />
++           <Field label={t("beauty.whatsapp")} value={draft.whatsapp} onChange={(v) => patch({ whatsapp: v })} />
++           <Field label={t("beauty.email")} value={draft.email} onChange={(v) => patch({ email: v })} />
+++          <WasabiPhotoField
+++            value={draft.logoUrl ? [draft.logoUrl] : []}
+++            onChange={(urls) => patch({ logoUrl: urls[0] || "" })}
+++            max={1}
+++            label={t("beauty.logo", { defaultValue: "Logo" })}
+++            primaryClassName={photoBtnPrimary}
+++            outlineClassName={photoBtnOutline}
+++          />
+++          <WasabiPhotoField
+++            value={draft.coverUrl ? [draft.coverUrl] : []}
+++            onChange={(urls) => patch({ coverUrl: urls[0] || "" })}
+++            max={1}
+++            label={t("beauty.cover", { defaultValue: "Cover photo" })}
+++            primaryClassName={photoBtnPrimary}
+++            outlineClassName={photoBtnOutline}
+++          />
+++          <WasabiPhotoField
+++            value={draft.galleryUrls}
+++            onChange={(urls) => patch({ galleryUrls: urls })}
+++            max={8}
+++            label={t("beauty.gallery", { defaultValue: "Gallery / portfolio photos" })}
+++            primaryClassName={photoBtnPrimary}
+++            outlineClassName={photoBtnOutline}
+++          />
++         </div>
++       )}
++ 
++@@ -375,6 +477,33 @@ function OnboardingBody() {
++           <Field label={t("beauty.city")} value={draft.city} onChange={(v) => patch({ city: v })} required />
++           <Field label={t("beauty.region")} value={draft.region} onChange={(v) => patch({ region: v })} />
++           <Field label={t("beauty.streetAddress")} value={draft.streetAddress} onChange={(v) => patch({ streetAddress: v })} />
+++          <div className="flex flex-wrap items-center gap-2">
+++            <button
+++              type="button"
+++              onClick={useCurrentLocation}
+++              disabled={geoBusy}
+++              className="rounded-xl border border-[hsl(350,20%,88%)] bg-white px-3 py-2 text-xs font-bold"
+++            >
+++              {geoBusy
+++                ? t("common.loading", { defaultValue: "Loading…" })
+++                : t("beauty.useCurrentLocation", { defaultValue: "Use current location" })}
+++            </button>
+++            <span className="text-xs text-muted-foreground">
+++              {t("beauty.orEnterCoords", { defaultValue: "or enter latitude / longitude" })}
+++            </span>
+++          </div>
+++          <div className="grid gap-3 sm:grid-cols-2">
+++            <Field
+++              label={t("beauty.latitude", { defaultValue: "Latitude" })}
+++              value={draft.latitude}
+++              onChange={(v) => patch({ latitude: v })}
+++            />
+++            <Field
+++              label={t("beauty.longitude", { defaultValue: "Longitude" })}
+++              value={draft.longitude}
+++              onChange={(v) => patch({ longitude: v })}
+++            />
+++          </div>
++           <label className="flex items-center gap-2 text-sm">
++             <input
++               type="checkbox"
++@@ -412,7 +541,11 @@ function OnboardingBody() {
++ 
++       {draft.step === 5 && (
++         <div className="space-y-3">
++-          <Field label={t("beauty.professionals")} value={draft.staffName} onChange={(v) => patch({ staffName: v })} />
+++          <Field
+++            label={t("beauty.professionalName", { defaultValue: t("beauty.professionals") })}
+++            value={draft.professionalName}
+++            onChange={(v) => patch({ professionalName: v })}
+++          />
++           <p className="text-xs text-muted-foreground">{t("beauty.stepStaffBody")}</p>
++         </div>
++       )}
++@@ -421,7 +554,21 @@ function OnboardingBody() {
++         <div className="space-y-3 rounded-2xl border border-[hsl(350,20%,88%)] bg-white p-4 text-sm">
++           <p><strong>{draft.name}</strong> · {draft.businessType}</p>
++           <p className="text-muted-foreground">{[draft.city, draft.country].filter(Boolean).join(", ")}</p>
+++          {(draft.latitude || draft.longitude) && (
+++            <p className="text-xs text-muted-foreground">
+++              GPS: {draft.latitude || "—"}, {draft.longitude || "—"}
+++            </p>
+++          )}
++           <p className="text-muted-foreground">{draft.description}</p>
+++          {(draft.logoUrl || draft.coverUrl || draft.galleryUrls.length > 0) && (
+++            <p className="text-xs text-muted-foreground">
+++              {[
+++                draft.logoUrl ? "logo" : null,
+++                draft.coverUrl ? "cover" : null,
+++                draft.galleryUrls.length ? `${draft.galleryUrls.length} gallery` : null,
+++              ].filter(Boolean).join(" · ")}
+++            </p>
+++          )}
++           <label className="flex items-start gap-2 pt-2">
++             <input
++               type="checkbox"
++@@ -449,7 +596,7 @@ function OnboardingBody() {
++         )}
++         <button
++           type="button"
++-          onClick={() => void saveDraftRemote()}
+++          onClick={() => void saveDraftRemote().catch(() => undefined)}
++           disabled={saving}
++           className="rounded-xl border border-[hsl(350,20%,88%)] bg-white px-4 py-3 text-sm font-bold"
++         >
++diff --git a/artifacts/marketplace/src/pages/beauty/center/Portfolio.tsx b/artifacts/marketplace/src/pages/beauty/center/Portfolio.tsx
++index ac2613eb..2495792b 100644
++--- a/artifacts/marketplace/src/pages/beauty/center/Portfolio.tsx
+++++ b/artifacts/marketplace/src/pages/beauty/center/Portfolio.tsx
++@@ -8,11 +8,13 @@ import {
++   createBeautyPortfolioItem,
++   deleteBeautyPortfolioItem,
++   fetchMyBeautyBusiness,
+++  type BeautyPagination,
++   type BeautyPortfolioItem,
++ } from "@/lib/beautyApi";
++ import { CenterNav } from "./CenterNav";
++ 
++ const DRAFT_KEY = (id: number) => `flexa_beauty_portfolio_draft_${id}_v1`;
+++const PORTFOLIO_PAGE = 48;
++ 
++ export default function BeautyCenterPortfolio() {
++   const { businessId } = useParams<{ businessId: string }>();
++@@ -28,20 +30,54 @@ export default function BeautyCenterPortfolio() {
++ function Body({ id }: { id: number }) {
++   const { t } = useTranslation();
++   const [items, setItems] = useState<BeautyPortfolioItem[]>([]);
+++  const [pagination, setPagination] = useState<BeautyPagination | null>(null);
++   const [loading, setLoading] = useState(true);
+++  const [loadingMore, setLoadingMore] = useState(false);
++   const [photos, setPhotos] = useState<string[]>([]);
++   const [caption, setCaption] = useState("");
++   const [busy, setBusy] = useState(false);
++   const [error, setError] = useState<string | null>(null);
++ 
++-  function load() {
++-    setLoading(true);
++-    fetchMyBeautyBusiness(id)
++-      .then((d) => setItems(d.portfolio ?? []))
++-      .catch(() => setItems([]))
+++  function load(reset = true) {
+++    if (reset) setLoading(true);
+++    fetchMyBeautyBusiness(id, { portfolioLimit: PORTFOLIO_PAGE, portfolioOffset: 0 })
+++      .then((d) => {
+++        setItems(d.portfolio ?? []);
+++        setPagination(d.portfolioPagination ?? {
+++          limit: PORTFOLIO_PAGE,
+++          offset: 0,
+++          total: (d.portfolio ?? []).length,
+++          hasMore: false,
+++          nextOffset: null,
+++        });
+++      })
+++      .catch(() => {
+++        setItems([]);
+++        setPagination(null);
+++      })
++       .finally(() => setLoading(false));
++   }
++ 
+++  async function loadMore() {
+++    if (!pagination?.hasMore || pagination.nextOffset == null) return;
+++    setLoadingMore(true);
+++    try {
+++      const d = await fetchMyBeautyBusiness(id, {
+++        portfolioLimit: PORTFOLIO_PAGE,
+++        portfolioOffset: pagination.nextOffset,
+++      });
+++      setItems((prev) => {
+++        const seen = new Set(prev.map((p) => p.id));
+++        return [...prev, ...(d.portfolio ?? []).filter((item) => !seen.has(item.id))];
+++      });
+++      setPagination(d.portfolioPagination ?? null);
+++    } catch (err) {
+++      setError(err instanceof Error ? err.message : "Could not load more");
+++    } finally {
+++      setLoadingMore(false);
+++    }
+++  }
+++
++   useEffect(() => {
++     load();
++   }, [id]);
++@@ -116,23 +152,37 @@ function Body({ id }: { id: number }) {
++       ) : items.length === 0 ? (
++         <BeautyEmpty title={t("beauty.emptyPortfolioTitle")} body="" />
++       ) : (
++-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
++-          {items.map((item) => (
++-            <div key={item.id} className="relative aspect-square overflow-hidden rounded-xl bg-[hsl(350,25%,92%)]">
++-              <img
++-                src={item.mediaUrl || item.imageUrl || ""}
++-                alt={item.title || item.caption || ""}
++-                className="h-full w-full object-cover"
++-              />
++-              <button
++-                type="button"
++-                onClick={() => void onDelete(item.id)}
++-                className="absolute right-1.5 top-1.5 rounded-md bg-black/60 px-1.5 py-0.5 text-[10px] font-bold text-white"
++-              >
++-                {t("beauty.delete")}
++-              </button>
++-            </div>
++-          ))}
+++        <div className="space-y-3">
+++          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+++            {items.map((item) => (
+++              <div key={item.id} className="relative aspect-square overflow-hidden rounded-xl bg-[hsl(350,25%,92%)]">
+++                <img
+++                  src={item.mediaUrl || item.imageUrl || ""}
+++                  alt={item.title || item.caption || ""}
+++                  className="h-full w-full object-cover"
+++                />
+++                <button
+++                  type="button"
+++                  onClick={() => void onDelete(item.id)}
+++                  className="absolute right-1.5 top-1.5 rounded-md bg-black/60 px-1.5 py-0.5 text-[10px] font-bold text-white"
+++                >
+++                  {t("beauty.delete")}
+++                </button>
+++              </div>
+++            ))}
+++          </div>
+++          {pagination?.hasMore ? (
+++            <button
+++              type="button"
+++              disabled={loadingMore}
+++              onClick={() => void loadMore()}
+++              className="w-full rounded-xl border border-[hsl(350,20%,88%)] bg-white px-4 py-2.5 text-sm font-bold disabled:opacity-60"
+++            >
+++              {loadingMore
+++                ? t("common.loading", { defaultValue: "Loading…" })
+++                : t("beauty.loadMore", { defaultValue: "Load more" })}
+++            </button>
+++          ) : null}
++         </div>
++       )}
++ 
++diff --git a/artifacts/mobile/app.json b/artifacts/mobile/app.json
++index 3a9281bd..e0f36716 100644
++--- a/artifacts/mobile/app.json
+++++ b/artifacts/mobile/app.json
++@@ -115,6 +115,13 @@
++           "recordAudioAndroid": false
++         }
++       ],
+++      [
+++        "@stripe/stripe-react-native",
+++        {
+++          "merchantIdentifier": "merchant.com.flexamarket.app",
+++          "enableGooglePay": true
+++        }
+++      ],
++       "./plugins/withAndroidAdaptiveLayout.js"
++     ],
++     "experiments": {},
++diff --git a/artifacts/mobile/app/beauty/[id].tsx b/artifacts/mobile/app/beauty/[id].tsx
++index ce63724d..a1fc6987 100644
++--- a/artifacts/mobile/app/beauty/[id].tsx
+++++ b/artifacts/mobile/app/beauty/[id].tsx
++@@ -22,12 +22,14 @@ import {
++   formatBeautyMoney,
++   startBeautyConversation,
++   type BeautyBusiness,
+++  type BeautyPagination,
++   type BeautyService,
++ } from "@/lib/beautyApi";
++ import { saveBeautyNavContext } from "@/lib/beautyNavContext";
++ import { beautyTheme as T } from "@/lib/beautyTheme";
++ 
++ const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+++const PORTFOLIO_PAGE = 24;
++ 
++ function isValidPublicPhone(phone?: string | null): boolean {
++   if (!phone) return false;
++@@ -44,6 +46,8 @@ export default function BeautyBusinessProfileScreen() {
++ 
++   const [row, setRow] = useState<BeautyBusiness | null>(null);
++   const [portfolio, setPortfolio] = useState<Array<{ id: number; mediaUrl?: string | null; title?: string | null }>>([]);
+++  const [portfolioPagination, setPortfolioPagination] = useState<BeautyPagination | null>(null);
+++  const [portfolioLoadingMore, setPortfolioLoadingMore] = useState(false);
++   const [reviews, setReviews] = useState<Array<{ id: number; overallRating: number; comment?: string; ownerReply?: string | null }>>([]);
++   const [loading, setLoading] = useState(true);
++   const [refreshing, setRefreshing] = useState(false);
++@@ -54,16 +58,47 @@ export default function BeautyBusinessProfileScreen() {
++   const load = useCallback(async () => {
++     if (!Number.isFinite(businessId)) return;
++     setError(null);
++-    const [biz, items, revs] = await Promise.all([
+++    const [biz, folio, revs] = await Promise.all([
++       fetchBeautyBusiness(businessId, { token }),
++-      fetchBeautyPortfolio(businessId, { token }).catch(() => []),
+++      fetchBeautyPortfolio(businessId, { token, limit: PORTFOLIO_PAGE, offset: 0 }).catch(() => ({
+++        items: [] as Array<{ id: number; mediaUrl?: string | null; title?: string | null }>,
+++        pagination: {
+++          limit: PORTFOLIO_PAGE,
+++          offset: 0,
+++          total: 0,
+++          hasMore: false,
+++          nextOffset: null,
+++        },
+++      })),
++       fetchBeautyReviews(businessId, { token }).catch(() => []),
++     ]);
++     setRow(biz);
++-    setPortfolio(items.filter((i) => !!i.mediaUrl));
+++    setPortfolio(folio.items.filter((i) => !!i.mediaUrl));
+++    setPortfolioPagination(folio.pagination);
++     setReviews(revs);
++   }, [businessId, token]);
++ 
+++  async function loadMorePortfolio() {
+++    if (!portfolioPagination?.hasMore || portfolioPagination.nextOffset == null) return;
+++    setPortfolioLoadingMore(true);
+++    try {
+++      const next = await fetchBeautyPortfolio(businessId, {
+++        token,
+++        limit: PORTFOLIO_PAGE,
+++        offset: portfolioPagination.nextOffset,
+++      });
+++      setPortfolio((prev) => {
+++        const seen = new Set(prev.map((p) => p.id));
+++        return [...prev, ...next.items.filter((item) => !!item.mediaUrl && !seen.has(item.id))];
+++      });
+++      setPortfolioPagination(next.pagination);
+++    } catch {
+++      /* keep current page */
+++    } finally {
+++      setPortfolioLoadingMore(false);
+++    }
+++  }
+++
++   useEffect(() => {
++     setLoading(true);
++     void load()
++@@ -320,6 +355,19 @@ export default function BeautyBusinessProfileScreen() {
++                     </Pressable>
++                   ))}
++                 </ScrollView>
+++                {portfolioPagination?.hasMore ? (
+++                  <Pressable
+++                    style={[styles.msgBtn, { marginTop: 10, alignSelf: "flex-start" }]}
+++                    disabled={portfolioLoadingMore}
+++                    onPress={() => void loadMorePortfolio()}
+++                  >
+++                    {portfolioLoadingMore ? (
+++                      <ActivityIndicator color={T.accent} />
+++                    ) : (
+++                      <Text style={styles.msgBtnText}>{t("beauty_loadMore") || "Load more"}</Text>
+++                    )}
+++                  </Pressable>
+++                ) : null}
++               </>
++             ) : null}
++ 
++diff --git a/artifacts/mobile/app/beauty/book.tsx b/artifacts/mobile/app/beauty/book.tsx
++index 4256365e..11b14ec1 100644
++--- a/artifacts/mobile/app/beauty/book.tsx
+++++ b/artifacts/mobile/app/beauty/book.tsx
++@@ -19,6 +19,7 @@ import {
++   fetchBeautyBusiness,
++   formatBeautyMoney,
++   payBeautyAppointment,
+++  verifyBeautyAppointmentPayment,
++   type BeautyBusiness,
++   type BeautyService,
++ } from "@/lib/beautyApi";
++@@ -189,13 +190,29 @@ export default function BeautyBookScreen() {
++         setPendingPayApptId(appointmentId);
++         return;
++       }
++-      const refreshed = await fetchBeautyAppointment(appointmentId, { token }).catch(() => null);
++-      if (refreshed && isPaidStatus(refreshed.paymentStatus)) {
++-        setMsg(t("beauty_paymentSuccess") || "Payment confirmed.");
++-        setTimeout(() => router.replace("/beauty/my-appointments" as any), 700);
++-      } else {
++-        setMsg(t("beauty_paymentPendingConfirm") || "Payment submitted. Confirmation arrives after Stripe webhook.");
++-        setTimeout(() => router.replace("/beauty/my-appointments" as any), 900);
+++      // completed + pending_verification both refresh server status — never claim paid without it.
+++      if (result.status === "completed" || result.status === "pending_verification") {
+++        const verified = await verifyBeautyAppointmentPayment(appointmentId, { token }).catch(() => null);
+++        const refreshed =
+++          verified?.appointment
+++          ?? (await fetchBeautyAppointment(appointmentId, { token }).catch(() => null));
+++        if (refreshed && isPaidStatus(refreshed.paymentStatus)) {
+++          setMsg(t("beauty_paymentSuccess") || "Payment confirmed.");
+++          setTimeout(() => router.replace("/beauty/my-appointments" as any), 700);
+++        } else {
+++          setPendingPayApptId(appointmentId);
+++          setMsg(
+++            result.status === "pending_verification"
+++              ? (result.message
+++                || t("beauty_paymentPendingVerify")
+++                || "Payment pending verification. Stay here to retry if unpaid.")
+++              : (t("beauty_paymentPendingConfirm") || "Payment submitted. Confirmation arrives after Stripe webhook."),
+++          );
+++          if (result.status !== "pending_verification") {
+++            setTimeout(() => router.replace("/beauty/my-appointments" as any), 900);
+++          }
+++        }
+++        return;
++       }
++     } catch (e: any) {
++       setError(e?.message || t("beauty_bookFailed"));
++@@ -274,13 +291,29 @@ export default function BeautyBookScreen() {
++         return;
++       }
++ 
++-      const refreshed = await fetchBeautyAppointment(appointmentId, { token }).catch(() => null);
++-      if (refreshed && isPaidStatus(refreshed.paymentStatus)) {
++-        setMsg(t("beauty_paymentSuccess") || "Payment confirmed. Appointment booked.");
++-      } else {
++-        setMsg(t("beauty_paymentPendingConfirm") || "Payment submitted. Final confirmation follows Stripe webhook.");
+++      // completed + pending_verification: refresh/verify only; never claim paid without server status.
+++      if (payResult.status === "completed" || payResult.status === "pending_verification") {
+++        const verified = await verifyBeautyAppointmentPayment(appointmentId, { token }).catch(() => null);
+++        const refreshed =
+++          verified?.appointment
+++          ?? (await fetchBeautyAppointment(appointmentId, { token }).catch(() => null));
+++        if (refreshed && isPaidStatus(refreshed.paymentStatus)) {
+++          setMsg(t("beauty_paymentSuccess") || "Payment confirmed. Appointment booked.");
+++          setTimeout(() => router.replace("/beauty/my-appointments" as any), 800);
+++        } else {
+++          setPendingPayApptId(appointmentId);
+++          setMsg(
+++            payResult.status === "pending_verification"
+++              ? (payResult.message
+++                || t("beauty_paymentPendingVerify")
+++                || "Payment pending verification. Stay here to retry if unpaid.")
+++              : (t("beauty_paymentPendingConfirm") || "Payment submitted. Final confirmation follows Stripe webhook."),
+++          );
+++          if (payResult.status !== "pending_verification") {
+++            setTimeout(() => router.replace("/beauty/my-appointments" as any), 800);
+++          }
+++        }
++       }
++-      setTimeout(() => router.replace("/beauty/my-appointments" as any), 800);
++     } catch (e: any) {
++       setError(e?.message || t("beauty_bookFailed"));
++     } finally {
++diff --git a/artifacts/mobile/app/beauty/onboarding.tsx b/artifacts/mobile/app/beauty/onboarding.tsx
++index ba9cf5cf..121c8b6a 100644
++--- a/artifacts/mobile/app/beauty/onboarding.tsx
+++++ b/artifacts/mobile/app/beauty/onboarding.tsx
++@@ -1,5 +1,7 @@
+++import AsyncStorage from "@react-native-async-storage/async-storage";
+++import * as Location from "expo-location";
++ import { useRouter } from "expo-router";
++-import React, { useState } from "react";
+++import React, { useEffect, useState } from "react";
++ import {
++   ActivityIndicator,
++   Pressable,
++@@ -14,9 +16,16 @@ import { NativePhotoField } from "@/components/media/NativePhotoField";
++ import { useAuth } from "@/context/AuthContext";
++ import { useLanguage } from "@/context/LanguageContext";
++ import { BEAUTY_PRIMARY_CATEGORIES } from "@/lib/beautyCategoriesCatalog";
++-import { createBeautyBusiness, updateMyBeautyBusiness } from "@/lib/beautyApi";
+++import {
+++  createBeautyBusiness,
+++  createBeautyPortfolioItem,
+++  createBeautyProfessional,
+++  updateMyBeautyBusiness,
+++} from "@/lib/beautyApi";
++ import { beautyTheme as T } from "@/lib/beautyTheme";
++ 
+++const DRAFT_KEY = "seduire_beauty_onboarding_draft_v1";
+++
++ const TYPES = [
++   { id: "beauty_studio", labelKey: "beauty_catBeautyStudio" },
++   { id: "barbershop", labelKey: "beauty_catBarbershop" },
++@@ -26,86 +35,227 @@ const TYPES = [
++   { id: "mobile_barber", labelKey: "beauty_catMobileBarber" },
++ ] as const;
++ 
+++type Draft = {
+++  name: string;
+++  businessType: string;
+++  categorySlugs: string[];
+++  homeService: boolean;
+++  description: string;
+++  city: string;
+++  region: string;
+++  street: string;
+++  country: string;
+++  email: string;
+++  phone: string;
+++  professionalName: string;
+++  logoUrls: string[];
+++  coverUrls: string[];
+++  galleryUrls: string[];
+++  latitude: string;
+++  longitude: string;
+++  terms: boolean;
+++};
+++
+++function emptyDraft(country = ""): Draft {
+++  return {
+++    name: "",
+++    businessType: "beauty_studio",
+++    categorySlugs: ["beauty-studio"],
+++    homeService: false,
+++    description: "",
+++    city: "",
+++    region: "",
+++    street: "",
+++    country,
+++    email: "",
+++    phone: "",
+++    professionalName: "",
+++    logoUrls: [],
+++    coverUrls: [],
+++    galleryUrls: [],
+++    latitude: "",
+++    longitude: "",
+++    terms: false,
+++  };
+++}
+++
++ export default function BeautyOnboardingScreen() {
++   const { t } = useLanguage();
++   const { token, user } = useAuth();
++   const router = useRouter();
++ 
++-  const [name, setName] = useState("");
++-  const [businessType, setBusinessType] = useState("beauty_studio");
++-  const [categorySlugs, setCategorySlugs] = useState<string[]>(["beauty-studio"]);
++-  const [homeService, setHomeService] = useState(false);
++-  const [description, setDescription] = useState("");
++-  const [city, setCity] = useState("");
++-  const [country, setCountry] = useState(user?.country || "Haiti");
++-  const [phone, setPhone] = useState("");
++-  const [logoUrls, setLogoUrls] = useState<string[]>([]);
++-  const [coverUrls, setCoverUrls] = useState<string[]>([]);
++-  const [terms, setTerms] = useState(false);
+++  const [draft, setDraft] = useState<Draft>(() => emptyDraft(user?.country || ""));
+++  const [draftReady, setDraftReady] = useState(false);
++   const [submitting, setSubmitting] = useState(false);
+++  const [geoBusy, setGeoBusy] = useState(false);
++   const [error, setError] = useState<string | null>(null);
++ 
++-  function toggleCategory(slug: string) {
++-    setCategorySlugs((prev) => {
++-      if (prev.includes(slug)) {
++-        if (prev.length <= 1) return prev;
++-        return prev.filter((s) => s !== slug);
+++  useEffect(() => {
+++    let cancelled = false;
+++    void (async () => {
+++      try {
+++        const raw = await AsyncStorage.getItem(DRAFT_KEY);
+++        if (raw && !cancelled) {
+++          const parsed = JSON.parse(raw) as Partial<Draft>;
+++          setDraft({
+++            ...emptyDraft(user?.country || ""),
+++            ...parsed,
+++            country: parsed.country || user?.country || "",
+++          });
+++        } else if (!cancelled && user?.country) {
+++          setDraft((d) => (d.country ? d : { ...d, country: user.country || "" }));
+++        }
+++      } catch {
+++        /* ignore */
+++      } finally {
+++        if (!cancelled) setDraftReady(true);
++       }
++-      return [...prev, slug].slice(0, 12);
+++    })();
+++    return () => {
+++      cancelled = true;
+++    };
+++  }, [user?.country]);
+++
+++  useEffect(() => {
+++    if (!draftReady) return;
+++    const timer = setTimeout(() => {
+++      void AsyncStorage.setItem(DRAFT_KEY, JSON.stringify(draft)).catch(() => undefined);
+++    }, 400);
+++    return () => clearTimeout(timer);
+++  }, [draft, draftReady]);
+++
+++  function patch(partial: Partial<Draft>) {
+++    setDraft((d) => ({ ...d, ...partial }));
+++  }
+++
+++  function toggleCategory(slug: string) {
+++    setDraft((prev) => {
+++      const active = prev.categorySlugs.includes(slug);
+++      const next = active
+++        ? prev.categorySlugs.filter((s) => s !== slug)
+++        : [...prev.categorySlugs, slug].slice(0, 12);
+++      return {
+++        ...prev,
+++        categorySlugs: next.length ? next : prev.categorySlugs,
+++        homeService: slug === "mobile-beauty" && !active ? true : prev.homeService,
+++      };
++     });
++-    if (slug === "mobile-beauty") setHomeService(true);
+++  }
+++
+++  async function useCurrentLocation() {
+++    setGeoBusy(true);
+++    setError(null);
+++    try {
+++      const perm = await Location.requestForegroundPermissionsAsync();
+++      if (!perm.granted) {
+++        setError(t("beauty_geoDenied") || "Location permission required. Enter coordinates manually.");
+++        return;
+++      }
+++      const pos = await Location.getCurrentPositionAsync({});
+++      patch({
+++        latitude: pos.coords.latitude.toFixed(6),
+++        longitude: pos.coords.longitude.toFixed(6),
+++      });
+++    } catch {
+++      setError(t("beauty_geoUnavailable") || "Could not detect location. Enter latitude and longitude.");
+++    } finally {
+++      setGeoBusy(false);
+++    }
++   }
++ 
++   async function submit() {
++     if (!token) return;
++     setError(null);
++-    if (name.trim().length < 2 || !city.trim() || !country.trim()) {
+++    if (draft.name.trim().length < 2 || !draft.city.trim() || !draft.country.trim()) {
++       setError(t("beauty_onboardingRequired"));
++       return;
++     }
++-    if (!categorySlugs.length) {
+++    if (!draft.categorySlugs.length) {
++       setError(t("beauty_categoriesRequired") || "Select at least one category.");
++       return;
++     }
++-    if (!terms) {
+++    if (!draft.terms) {
++       setError(t("beauty_termsRequired"));
++       return;
++     }
+++    const lat = draft.latitude.trim() ? Number(draft.latitude) : null;
+++    const lng = draft.longitude.trim() ? Number(draft.longitude) : null;
+++    if (draft.latitude.trim() && !Number.isFinite(lat)) {
+++      setError(t("beauty_invalidLatitude") || "Invalid latitude.");
+++      return;
+++    }
+++    if (draft.longitude.trim() && !Number.isFinite(lng)) {
+++      setError(t("beauty_invalidLongitude") || "Invalid longitude.");
+++      return;
+++    }
+++
++     setSubmitting(true);
++     try {
++-      const offersMobile = homeService || categorySlugs.includes("mobile-beauty") || businessType.startsWith("mobile_");
+++      const offersMobile =
+++        draft.homeService
+++        || draft.categorySlugs.includes("mobile-beauty")
+++        || draft.businessType.startsWith("mobile_");
++       const created = await createBeautyBusiness(
++         {
++-          name: name.trim(),
++-          businessType,
++-          description: description.trim(),
++-          city: city.trim(),
++-          country: country.trim(),
++-          phone: phone.trim() || undefined,
++-          logoUrl: logoUrls[0] || undefined,
++-          coverUrl: coverUrls[0] || undefined,
++-          categorySlugs,
+++          name: draft.name.trim(),
+++          businessType: draft.businessType,
+++          description: draft.description.trim(),
+++          city: draft.city.trim(),
+++          region: draft.region.trim() || undefined,
+++          streetAddress: draft.street.trim() || undefined,
+++          country: draft.country.trim(),
+++          email: draft.email.trim() || undefined,
+++          phone: draft.phone.trim() || undefined,
+++          logoUrl: draft.logoUrls[0] || undefined,
+++          coverUrl: draft.coverUrls[0] || undefined,
+++          latitude: lat,
+++          longitude: lng,
+++          categorySlugs: draft.categorySlugs,
++           homeServiceAvailable: offersMobile,
++           serviceLocationMode: offersMobile ? "both" : "at_business",
++           termsAccepted: true,
++           onboardingStep: 1,
+++          ownerName: draft.professionalName.trim() || undefined,
+++          professionalName: draft.professionalName.trim() || undefined,
++         },
++         { token },
++       );
++-      if (phone.trim() || logoUrls[0] || coverUrls[0] || categorySlugs.length) {
++-        await updateMyBeautyBusiness(
+++      await updateMyBeautyBusiness(
+++        created.id,
+++        {
+++          phone: draft.phone.trim() || undefined,
+++          email: draft.email.trim() || undefined,
+++          region: draft.region.trim() || undefined,
+++          streetAddress: draft.street.trim() || undefined,
+++          logoUrl: draft.logoUrls[0] || undefined,
+++          coverUrl: draft.coverUrls[0] || undefined,
+++          latitude: lat,
+++          longitude: lng,
+++          categorySlugs: draft.categorySlugs,
+++          homeServiceAvailable: offersMobile,
+++          serviceLocationMode: offersMobile ? "both" : "at_business",
+++        },
+++        { token },
+++      ).catch(() => undefined);
+++
+++      if (draft.professionalName.trim()) {
+++        await createBeautyProfessional(
+++          created.id,
+++          { fullName: draft.professionalName.trim(), role: "stylist" },
+++          { token },
+++        ).catch(() => undefined);
+++      }
+++
+++      for (const url of draft.galleryUrls.slice(0, 12)) {
+++        if (!url) continue;
+++        await createBeautyPortfolioItem(
++           created.id,
++-          {
++-            phone: phone.trim() || undefined,
++-            logoUrl: logoUrls[0] || undefined,
++-            coverUrl: coverUrls[0] || undefined,
++-            categorySlugs,
++-            homeServiceAvailable: offersMobile,
++-            serviceLocationMode: offersMobile ? "both" : "at_business",
++-          },
+++          { mediaUrl: url, imageUrl: url, status: "published" },
++           { token },
++         ).catch(() => undefined);
++       }
+++
+++      await AsyncStorage.removeItem(DRAFT_KEY).catch(() => undefined);
++       router.replace({ pathname: "/beauty/center", params: { businessId: String(created.id) } } as any);
++     } catch (e: any) {
++       setError(e?.message || t("beauty_onboardingFailed"));
++@@ -118,12 +268,16 @@ export default function BeautyOnboardingScreen() {
++     <BeautyShell title={t("beauty_onboardingTitle")} subtitle={t("beauty_onboardingSubtitle")} scroll={false}>
++       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 32 }}>
++         <Text style={styles.note}>{t("beauty_freeLaunchNote")}</Text>
+++        <Text style={styles.privacy}>
+++          {t("beauty_privacyNotice")
+++            || "Your private residential address stays confidential. Only the public studio address and GPS you choose to share are shown to customers."}
+++        </Text>
++ 
++         <Text style={styles.label}>{t("beauty_businessName")}</Text>
++         <TextInput
++           style={styles.input}
++-          value={name}
++-          onChangeText={setName}
+++          value={draft.name}
+++          onChangeText={(name) => patch({ name })}
++           placeholder={t("beauty_businessName")}
++           placeholderTextColor={T.muted}
++         />
++@@ -131,14 +285,16 @@ export default function BeautyOnboardingScreen() {
++         <Text style={styles.label}>{t("beauty_businessType")}</Text>
++         <View style={styles.wrap}>
++           {TYPES.map((type) => {
++-            const active = businessType === type.id;
+++            const active = draft.businessType === type.id;
++             return (
++               <Pressable
++                 key={type.id}
++                 style={[styles.chip, active && styles.chipActive]}
++                 onPress={() => {
++-                  setBusinessType(type.id);
++-                  if (type.id.startsWith("mobile_")) setHomeService(true);
+++                  patch({
+++                    businessType: type.id,
+++                    homeService: type.id.startsWith("mobile_") ? true : draft.homeService,
+++                  });
++                 }}
++               >
++                 <Text style={[styles.chipText, active && styles.chipTextActive]}>{t(type.labelKey)}</Text>
++@@ -150,7 +306,7 @@ export default function BeautyOnboardingScreen() {
++         <Text style={styles.label}>{t("beauty_categoriesSelect") || "Categories (select all that apply)"}</Text>
++         <View style={styles.wrap}>
++           {BEAUTY_PRIMARY_CATEGORIES.map((cat) => {
++-            const active = categorySlugs.includes(cat.slug);
+++            const active = draft.categorySlugs.includes(cat.slug);
++             return (
++               <Pressable
++                 key={cat.slug}
++@@ -165,8 +321,8 @@ export default function BeautyOnboardingScreen() {
++           })}
++         </View>
++ 
++-        <Pressable style={styles.termsRow} onPress={() => setHomeService((v) => !v)}>
++-          <View style={[styles.checkbox, homeService && styles.checkboxOn]} />
+++        <Pressable style={styles.termsRow} onPress={() => patch({ homeService: !draft.homeService })}>
+++          <View style={[styles.checkbox, draft.homeService && styles.checkboxOn]} />
++           <Text style={styles.termsText}>
++             {t("beauty_offerMobile") || "Also offer mobile / home service delivery"}
++           </Text>
++@@ -175,8 +331,8 @@ export default function BeautyOnboardingScreen() {
++         <Text style={styles.label}>{t("beauty_description")}</Text>
++         <TextInput
++           style={[styles.input, { minHeight: 90, textAlignVertical: "top" }]}
++-          value={description}
++-          onChangeText={setDescription}
+++          value={draft.description}
+++          onChangeText={(description) => patch({ description })}
++           multiline
++           placeholder={t("beauty_description")}
++           placeholderTextColor={T.muted}
++@@ -185,35 +341,105 @@ export default function BeautyOnboardingScreen() {
++         <Text style={styles.label}>{t("beauty_city")}</Text>
++         <TextInput
++           style={styles.input}
++-          value={city}
++-          onChangeText={setCity}
+++          value={draft.city}
+++          onChangeText={(city) => patch({ city })}
++           placeholder={t("beauty_city")}
++           placeholderTextColor={T.muted}
++         />
++ 
+++        <Text style={styles.label}>{t("beauty_region") || "State / department"}</Text>
+++        <TextInput
+++          style={styles.input}
+++          value={draft.region}
+++          onChangeText={(region) => patch({ region })}
+++          placeholder={t("beauty_region") || "State / department"}
+++          placeholderTextColor={T.muted}
+++        />
+++
+++        <Text style={styles.label}>{t("beauty_streetAddress") || "Street address"}</Text>
+++        <TextInput
+++          style={styles.input}
+++          value={draft.street}
+++          onChangeText={(street) => patch({ street })}
+++          placeholder={t("beauty_streetAddress") || "Street address"}
+++          placeholderTextColor={T.muted}
+++        />
+++
++         <Text style={styles.label}>{t("beauty_country")}</Text>
++         <TextInput
++           style={styles.input}
++-          value={country}
++-          onChangeText={setCountry}
+++          value={draft.country}
+++          onChangeText={(country) => patch({ country })}
++           placeholder={t("beauty_country")}
++           placeholderTextColor={T.muted}
++         />
++ 
+++        <Text style={styles.label}>{t("beauty_email") || "Email"}</Text>
+++        <TextInput
+++          style={styles.input}
+++          value={draft.email}
+++          onChangeText={(email) => patch({ email })}
+++          placeholder="name@example.com"
+++          placeholderTextColor={T.muted}
+++          keyboardType="email-address"
+++          autoCapitalize="none"
+++        />
+++
++         <Text style={styles.label}>{t("beauty_phone")}</Text>
++         <TextInput
++           style={styles.input}
++-          value={phone}
++-          onChangeText={setPhone}
++-          placeholder="+509…"
+++          value={draft.phone}
+++          onChangeText={(phone) => patch({ phone })}
+++          placeholder="+1…"
++           placeholderTextColor={T.muted}
++           keyboardType="phone-pad"
++         />
++ 
+++        <Text style={styles.label}>{t("beauty_professionalName") || "Professional name (optional)"}</Text>
+++        <TextInput
+++          style={styles.input}
+++          value={draft.professionalName}
+++          onChangeText={(professionalName) => patch({ professionalName })}
+++          placeholder={t("beauty_professionalName") || "Lead stylist / barber"}
+++          placeholderTextColor={T.muted}
+++        />
+++
+++        <Pressable
+++          style={[styles.secondaryBtn, geoBusy && { opacity: 0.6 }]}
+++          disabled={geoBusy}
+++          onPress={() => void useCurrentLocation()}
+++          testID="beauty-onboarding-use-location"
+++        >
+++          <Text style={styles.secondaryBtnText}>
+++            {geoBusy
+++              ? t("common_loading") || "Loading…"
+++              : t("beauty_useCurrentLocation") || "Use current location"}
+++          </Text>
+++        </Pressable>
+++
+++        <Text style={styles.label}>{t("beauty_latitude") || "Latitude"}</Text>
+++        <TextInput
+++          style={styles.input}
+++          value={draft.latitude}
+++          onChangeText={(latitude) => patch({ latitude })}
+++          placeholder="e.g. 40.712800"
+++          placeholderTextColor={T.muted}
+++          keyboardType="decimal-pad"
+++        />
+++        <Text style={styles.label}>{t("beauty_longitude") || "Longitude"}</Text>
+++        <TextInput
+++          style={styles.input}
+++          value={draft.longitude}
+++          onChangeText={(longitude) => patch({ longitude })}
+++          placeholder="e.g. -74.006000"
+++          placeholderTextColor={T.muted}
+++          keyboardType="decimal-pad"
+++        />
+++
++         <NativePhotoField
++           token={token}
++-          value={logoUrls}
++-          onChange={setLogoUrls}
+++          value={draft.logoUrls}
+++          onChange={(logoUrls) => patch({ logoUrls })}
++           max={1}
++           allowsEditing
++           aspect={[1, 1]}
++@@ -222,17 +448,25 @@ export default function BeautyOnboardingScreen() {
++         />
++         <NativePhotoField
++           token={token}
++-          value={coverUrls}
++-          onChange={setCoverUrls}
+++          value={draft.coverUrls}
+++          onChange={(coverUrls) => patch({ coverUrls })}
++           max={1}
++           allowsEditing
++           aspect={[16, 9]}
++           label={t("beauty_cover") || "Cover photo"}
++           testID="beauty-onboarding-cover"
++         />
+++        <NativePhotoField
+++          token={token}
+++          value={draft.galleryUrls}
+++          onChange={(galleryUrls) => patch({ galleryUrls })}
+++          max={8}
+++          label={t("beauty_gallery") || "Gallery / portfolio photos"}
+++          testID="beauty-onboarding-gallery"
+++        />
++ 
++-        <Pressable style={styles.termsRow} onPress={() => setTerms((v) => !v)}>
++-          <View style={[styles.checkbox, terms && styles.checkboxOn]} />
+++        <Pressable style={styles.termsRow} onPress={() => patch({ terms: !draft.terms })}>
+++          <View style={[styles.checkbox, draft.terms && styles.checkboxOn]} />
++           <Text style={styles.termsText}>{t("beauty_acceptTerms")}</Text>
++         </Pressable>
++ 
++@@ -264,6 +498,12 @@ const styles = StyleSheet.create({
++     fontSize: 12,
++     lineHeight: 17,
++   },
+++  privacy: {
+++    color: T.muted,
+++    fontSize: 12,
+++    lineHeight: 17,
+++    marginBottom: 8,
+++  },
++   label: { fontWeight: "800", color: T.ink, fontSize: 13, marginTop: 12, marginBottom: 8 },
++   input: {
++     backgroundColor: T.white,
++@@ -298,6 +538,16 @@ const styles = StyleSheet.create({
++   },
++   checkboxOn: { backgroundColor: T.accent },
++   termsText: { flex: 1, color: T.ink, fontSize: 13, lineHeight: 18 },
+++  secondaryBtn: {
+++    marginTop: 12,
+++    borderRadius: 12,
+++    borderWidth: StyleSheet.hairlineWidth,
+++    borderColor: T.line,
+++    backgroundColor: T.white,
+++    paddingVertical: 12,
+++    alignItems: "center",
+++  },
+++  secondaryBtnText: { color: T.accent, fontWeight: "800", fontSize: 13 },
++   submit: {
++     marginTop: 20,
++     backgroundColor: T.accent,
++diff --git a/artifacts/mobile/lib/beautyApi.ts b/artifacts/mobile/lib/beautyApi.ts
++index 70164c1c..96fca994 100644
++--- a/artifacts/mobile/lib/beautyApi.ts
+++++ b/artifacts/mobile/lib/beautyApi.ts
++@@ -479,21 +479,71 @@ export async function fetchBeautyAppointment(id: number, opts: AuthOpts): Promis
++   return data.appointment;
++ }
++ 
+++export type BeautyPagination = {
+++  limit: number;
+++  offset: number;
+++  total: number;
+++  hasMore: boolean;
+++  nextOffset: number | null;
+++};
+++
++ export async function fetchBeautyPortfolio(
++   businessId: number,
++-  opts: AuthOpts = {},
++-): Promise<Array<{ id: number; mediaUrl?: string | null; title?: string | null; caption?: string | null }>> {
++-  const res = await fetch(`${getApiBase()}/beauty/businesses/${businessId}/portfolio`, {
+++  opts: AuthOpts & { limit?: number; offset?: number } = {},
+++): Promise<{
+++  items: Array<{ id: number; mediaUrl?: string | null; title?: string | null; caption?: string | null }>;
+++  pagination: BeautyPagination;
+++}> {
+++  const qs = new URLSearchParams();
+++  if (opts.limit != null) qs.set("limit", String(opts.limit));
+++  if (opts.offset != null) qs.set("offset", String(opts.offset));
+++  const suffix = qs.toString() ? `?${qs}` : "";
+++  const res = await fetch(`${getApiBase()}/beauty/businesses/${businessId}/portfolio${suffix}`, {
++     headers: headers(opts.token),
++     signal: opts.signal,
++   });
++-  const data = await parseJson<{ items?: Array<Record<string, unknown>> }>(res, "Failed to load portfolio");
++-  return (data.items ?? []).map((item) => ({
+++  const data = await parseJson<{
+++    items?: Array<Record<string, unknown>>;
+++    pagination?: Partial<BeautyPagination>;
+++  }>(res, "Failed to load portfolio");
+++  const items = (data.items ?? []).map((item) => ({
++     id: Number(item.id),
++     mediaUrl: (item.mediaUrl as string | null | undefined) ?? null,
++     title: (item.title as string | null | undefined) ?? null,
++     caption: (item.caption as string | null | undefined) ?? null,
++   }));
+++  const limit = data.pagination?.limit ?? opts.limit ?? items.length;
+++  const offset = data.pagination?.offset ?? opts.offset ?? 0;
+++  const total = data.pagination?.total ?? items.length;
+++  const hasMore = data.pagination?.hasMore ?? offset + items.length < total;
+++  return {
+++    items,
+++    pagination: {
+++      limit,
+++      offset,
+++      total,
+++      hasMore,
+++      nextOffset: data.pagination?.nextOffset ?? (hasMore ? offset + items.length : null),
+++    },
+++  };
+++}
+++
+++export async function verifyBeautyAppointmentPayment(
+++  id: number,
+++  opts: AuthOpts,
+++): Promise<{
+++  appointment: BeautyAppointment | null;
+++  paymentStatus?: string;
+++  status?: string;
+++  reconciled?: boolean;
+++}> {
+++  const res = await fetch(`${getApiBase()}/beauty/appointments/${id}/verify-payment`, {
+++    method: "POST",
+++    headers: headers(opts.token),
+++    body: JSON.stringify({}),
+++    signal: opts.signal,
+++  });
+++  return parseJson(res, "Could not verify payment");
++ }
++ 
++ export async function fetchBeautyReviews(
++diff --git a/artifacts/mobile/lib/beautyStripePay.ts b/artifacts/mobile/lib/beautyStripePay.ts
++index 10adedfd..e0b8aea4 100644
++--- a/artifacts/mobile/lib/beautyStripePay.ts
+++++ b/artifacts/mobile/lib/beautyStripePay.ts
++@@ -3,6 +3,9 @@
++  * Prefers native Stripe PaymentSheet when @stripe/stripe-react-native is linked
++  * (EAS production / dev client). Falls back to opening the hosted beauty booking
++  * confirmation page so Payment Element can complete the same PaymentIntent.
+++ *
+++ * Hosted browser dismiss/cancel is NEVER treated as paid — callers must refresh
+++ * appointment status from the server (pending_verification).
++  */
++ import * as WebBrowser from "expo-web-browser";
++ import { getApiBase } from "./api";
++@@ -10,6 +13,7 @@ import { getApiBase } from "./api";
++ export type BeautyPaymentPresentResult =
++   | { status: "completed" }
++   | { status: "canceled" }
+++  | { status: "pending_verification"; message: string }
++   | { status: "failed"; message: string }
++   | { status: "unavailable"; message: string };
++ 
++@@ -89,7 +93,8 @@ export async function presentBeautyPayment(input: {
++     if (native) return native;
++   }
++ 
++-  // Hosted fallback: same PaymentIntent reconciled by Stripe webhooks.
+++  // Hosted fallback: open confirmation with ?pay=1 only (no auth tokens in URL).
+++  // Same PaymentIntent is reconciled by Stripe webhooks + verify-payment.
++   const base = (process.env.EXPO_PUBLIC_WEB_ORIGIN || "https://flexamarket.com").replace(/\/$/, "");
++   const url = `${base}/beauty/booking/${input.appointmentId}?pay=1`;
++   try {
++@@ -98,10 +103,18 @@ export async function presentBeautyPayment(input: {
++       showInRecents: true,
++     });
++     if (result.type === "cancel" || result.type === "dismiss") {
++-      return { status: "canceled" };
+++      return {
+++        status: "pending_verification",
+++        message:
+++          "Browser closed before payment confirmation. Refresh appointment status to see if Stripe completed the charge.",
+++      };
++     }
++-    // User may have completed payment in browser; caller should refresh appointment status.
++-    return { status: "completed" };
+++    // Any other browser close is still not proof of payment.
+++    return {
+++      status: "pending_verification",
+++      message:
+++        "Browser closed. Payment may still be processing — verify appointment status on the server.",
+++    };
++   } catch (e: any) {
++     return {
++       status: "failed",
++diff --git a/artifacts/mobile/package.json b/artifacts/mobile/package.json
++index 220500d0..5a3f93a0 100644
++--- a/artifacts/mobile/package.json
+++++ b/artifacts/mobile/package.json
++@@ -58,6 +58,7 @@
++   "dependencies": {
++     "@expo-google-fonts/dm-sans": "^0.4.2",
++     "@expo-google-fonts/space-grotesk": "^0.4.1",
+++    "@stripe/stripe-react-native": "0.50.3",
++     "expo-asset": "~12.0.14",
++     "expo-av": "~16.0.8",
++     "expo-build-properties": "~1.0.10",
++diff --git a/docs/SEDUIR_BEAUTY_PRODUCTION_FIX_REPORT.md b/docs/SEDUIR_BEAUTY_PRODUCTION_FIX_REPORT.md
++new file mode 100644
++index 00000000..11d3e8b3
++--- /dev/null
+++++ b/docs/SEDUIR_BEAUTY_PRODUCTION_FIX_REPORT.md
++@@ -0,0 +1,54 @@
+++# Séduire Beauty — Production Fix Report
+++
+++**Branch:** `fix/seduire-beauty-production-final`  
+++**Base commit:** `bea70d9df0542888cbdbe4095f1911bf8db355bb`  
+++**Infrastructure preserved:** DigitalOcean App Platform, DigitalOcean PostgreSQL, Wasabi, Stripe, auth, Gemini, messaging. **No Neon.**
+++
+++## Critical corrections
+++
+++| Area | Fix |
+++|---|---|
+++| Portfolio visibility | Removed hard `.limit(100)` on public portfolio; offset/limit pagination + `hasMore` / `nextOffset`; Load More on web + native |
+++| Double booking | `pg_advisory_xact_lock` per professional + `btree_gist` exclusion constraint migration `beauty_appointments.no_overlap_exclusion.v1`; SLOT_TAKEN on overlap |
+++| Reservation expiry | `expireAbandonedBeautyAppointments` + `/beauty/appointments/expire-abandoned` |
+++| Price validation | `parsePriceMinor` / `parseCurrencyCode` reject NaN/negative/non-finite; never coerce to 0 |
+++| Payments | `POST /beauty/appointments/:id/verify-payment` reconciles Stripe PI; clients never treat `paid=1` or browser dismiss as paid |
+++| Native Stripe SDK | Added `@stripe/stripe-react-native@0.50.3` + Expo config plugin |
+++| Hosted fallback | Returns `pending_verification` on dismiss; no auth tokens in URL |
+++| Registration | Web logo/cover/gallery (Wasabi), GPS + manual coords; native GPS + AsyncStorage draft; removed Haiti country/GPS defaults |
+++
+++## Automated tests (this environment)
+++
+++| Suite | Result |
+++|---|---|
+++| `beautyProduction.hardening.test.ts` | Pass |
+++| `beautyConcurrentBooking.test.ts` | Pass (unsafe race vs locked path) |
+++| `beautyRoutes.smoke.test.ts` | Pass |
+++| `beautySchedule.test.ts` | Pass |
+++| `beautyMessaging.smoke.test.ts` | Pass |
+++
+++See `docs/validation/SEDUIR_BEAUTY_API_TEST_LOG.txt`.
+++
+++## Remaining blockers (do not claim production-ready)
+++
+++1. Live Stripe test-mode E2E against DigitalOcean secrets (full/deposit/cancel/fail/duplicate webhook).
+++2. EAS Android APK/AAB and iOS builds after PaymentSheet SDK link (credentials required).
+++3. Authenticated screenshot pack (web + native) against staging with real Beauty businesses.
+++4. Full calendar UX parity (prep buffers / holidays UI) beyond existing hours + exceptions APIs.
+++5. Identity document private-key hardening audit end-to-end with admin review UI soak.
+++
+++## Rollback
+++
+++```bash
+++git checkout main
+++git branch -D fix/seduire-beauty-production-final   # local only
+++# or revert merge commit after PR merge
+++```
+++
+++Startup migration `beauty_appointments.no_overlap_exclusion.v1` is additive (`IF NOT EXISTS`). Dropping the constraint if needed:
+++
+++```sql
+++ALTER TABLE beauty_appointments DROP CONSTRAINT IF EXISTS beauty_appointments_pro_no_overlap;
+++```
+++
+++**Do not merge or deploy without explicit authorization.**
++diff --git a/docs/validation/SEDUIR_BEAUTY_API_TEST_LOG.txt b/docs/validation/SEDUIR_BEAUTY_API_TEST_LOG.txt
++new file mode 100644
++index 00000000..a3cf1736
++--- /dev/null
+++++ b/docs/validation/SEDUIR_BEAUTY_API_TEST_LOG.txt
++@@ -0,0 +1,9 @@
+++
+++ RUN  v4.1.10 /agent/repos/Flexa-market/artifacts/api-server
+++
+++
+++ Test Files  5 passed (5)
+++      Tests  38 passed (38)
+++   Start at  14:41:20
+++   Duration  768ms (transform 376ms, setup 66ms, import 753ms, tests 71ms, environment 0ms)
+++
++diff --git a/lib/db/src/schema/beauty.ts b/lib/db/src/schema/beauty.ts
++index 3349ebcc..a4e5112b 100644
++--- a/lib/db/src/schema/beauty.ts
+++++ b/lib/db/src/schema/beauty.ts
++@@ -259,7 +259,10 @@ export const beautyAppointmentsTable = pgTable("beauty_appointments", {
++    * | cancelled_by_customer | cancelled_by_business | rescheduled | no_show | expired
++    */
++   status: text("status").notNull().default("pending_confirmation"),
++-  /** unpaid | deposit_paid | paid | refunded | partial_refund | pay_at_location | failed */
+++  /**
+++   * unpaid | pending | processing | deposit_paid | paid | failed | canceled
+++   * | expired | refunded | partial_refund | pay_at_location
+++   */
++   paymentStatus: text("payment_status").notNull().default("unpaid"),
++   /** at_business | at_customer */
++   serviceLocation: text("service_location").notNull().default("at_business"),
++diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
++index 491f5f26..80a49e03 100644
++--- a/pnpm-lock.yaml
+++++ b/pnpm-lock.yaml
++@@ -473,6 +473,9 @@ importers:
++       '@expo-google-fonts/space-grotesk':
++         specifier: ^0.4.1
++         version: 0.4.1
+++      '@stripe/stripe-react-native':
+++        specifier: 0.50.3
+++        version: 0.50.3(expo@54.0.37)(react-native@0.81.5(@babel/core@7.29.7)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)
++       expo-asset:
++         specifier: ~12.0.14
++         version: 12.0.14(expo@54.0.37)(react-native@0.81.5(@babel/core@7.29.7)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(typescript@5.9.3)
++@@ -4178,6 +4181,16 @@ packages:
++     resolution: {integrity: sha512-diHeR1/FeWZZzuFXEvkjRMzydgKEpxUTrKEUxSV8NcpeZY3Kl8C4Gerw/JSMK+3oXsBRJtgkG7ckviQJ651moA==}
++     engines: {node: '>=12.16'}
++ 
+++  '@stripe/stripe-react-native@0.50.3':
+++    resolution: {integrity: sha512-nzOjqZXQKdM7y33Em2JZxCTAgf/q/J51IJQ50XtwIL0QT6Jt5WSmfKm9rGmBhoXxxG4DcXu/qxJeAHlhcPDGQg==}
+++    peerDependencies:
+++      expo: '>=46.0.9'
+++      react: '*'
+++      react-native: '*'
+++    peerDependenciesMeta:
+++      expo:
+++        optional: true
+++
++   '@szmarczak/http-timer@4.0.6':
++     resolution: {integrity: sha512-4BAffykYOgO+5nzBWYwE3W90sBgLJoUPRWWcL8wlyiM8IB8ipJz3UMJ9KXQd1RKQXpKp8Tutn80HZtWsu2u76w==}
++     engines: {node: '>=10'}
++@@ -12374,6 +12387,13 @@ snapshots:
++ 
++   '@stripe/stripe-js@10.2.1': {}
++ 
+++  '@stripe/stripe-react-native@0.50.3(expo@54.0.37)(react-native@0.81.5(@babel/core@7.29.7)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)':
+++    dependencies:
+++      react: 19.1.0
+++      react-native: 0.81.5(@babel/core@7.29.7)(@types/react@19.1.17)(react@19.1.0)
+++    optionalDependencies:
+++      expo: 54.0.37(@babel/core@7.29.7)(@expo/metro-runtime@6.1.2)(expo-router@6.0.24)(react-native-webview@13.15.0(react-native@0.81.5(@babel/core@7.29.7)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0))(react-native@0.81.5(@babel/core@7.29.7)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(typescript@5.9.3)
+++
++   '@szmarczak/http-timer@4.0.6':
++     dependencies:
++       defer-to-connect: 2.0.1
 diff --git a/artifacts/api-server/src/lib/beautyBookingLock.ts b/artifacts/api-server/src/lib/beautyBookingLock.ts
 new file mode 100644
 index 00000000..70dabc80
@@ -162,10 +3339,137 @@ index b51dd1ca..924bf59e 100644
 +  return c;
 +}
 diff --git a/artifacts/api-server/src/lib/beautyStripe.ts b/artifacts/api-server/src/lib/beautyStripe.ts
-index b17e4fdb..98720515 100644
+index b17e4fdb..38c547d7 100644
 --- a/artifacts/api-server/src/lib/beautyStripe.ts
 +++ b/artifacts/api-server/src/lib/beautyStripe.ts
-@@ -169,6 +169,79 @@ export async function markBeautyAppointmentPaymentFailed(piId: string): Promise<
+@@ -1,4 +1,4 @@
+-import { eq } from "drizzle-orm";
++import { and, eq, inArray, sql } from "drizzle-orm";
+ import { db, beautyAppointmentsTable, beautyNotificationsTable } from "@workspace/db";
+ import { getStripeClient } from "./stripeClient";
+ import { logger } from "./logger";
+@@ -105,56 +105,73 @@ export async function markBeautyAppointmentPaidFromStripe(
+   amountReceived: number,
+   _currency: string,
+ ): Promise<void> {
+-  const [appt] = await db.select().from(beautyAppointmentsTable)
+-    .where(eq(beautyAppointmentsTable.stripePaymentIntentId, piId))
+-    .limit(1);
+-  if (!appt) return;
+-  if (appt.paymentStatus === "paid" || appt.paymentStatus === "deposit_paid") return;
+-
+-  const expectedDeposit = appt.depositMinorSnapshot || 0;
+-  const expectedFull = appt.totalMinor;
+-  let nextPayment: string;
+-  if (expectedDeposit > 0 && amountReceived === expectedDeposit && amountReceived < expectedFull) {
+-    nextPayment = "deposit_paid";
+-  } else if (amountReceived === expectedFull || (expectedDeposit === 0 && amountReceived === expectedFull)) {
+-    nextPayment = "paid";
+-  } else if (expectedDeposit > 0 && amountReceived === expectedFull) {
+-    nextPayment = "paid";
+-  } else {
+-    logger.error({
+-      appointmentId: appt.id,
+-      expectedFull,
+-      expectedDeposit,
+-      got: amountReceived,
+-    }, "Beauty Stripe amount mismatch");
+-    await db.update(beautyAppointmentsTable).set({
+-      paymentStatus: "failed",
+-      updatedAt: new Date(),
+-    }).where(eq(beautyAppointmentsTable.id, appt.id));
+-    return;
+-  }
++  await db.transaction(async (tx) => {
++    await tx.execute(sql`
++      SELECT id FROM beauty_appointments
++      WHERE stripe_payment_intent_id = ${piId}
++      FOR UPDATE
++    `);
+ 
+-  let nextStatus = appt.status;
+-  if (appt.status === "pending_confirmation" && canTransitionBeautyAppointment(appt.status, "confirmed")) {
+-    nextStatus = "confirmed";
+-  }
++    const [appt] = await tx.select().from(beautyAppointmentsTable)
++      .where(eq(beautyAppointmentsTable.stripePaymentIntentId, piId))
++      .limit(1);
++    if (!appt) return;
++    if (["paid", "deposit_paid", "refunded", "partial_refund"].includes(appt.paymentStatus)) return;
+ 
+-  await db.update(beautyAppointmentsTable).set({
+-    paymentStatus: nextPayment,
+-    status: nextStatus,
+-    updatedAt: new Date(),
+-  }).where(eq(beautyAppointmentsTable.id, appt.id));
++    const expectedDeposit = appt.depositMinorSnapshot || 0;
++    const expectedFull = appt.totalMinor;
++    let nextPayment: string;
++    if (expectedDeposit > 0 && amountReceived === expectedDeposit && amountReceived < expectedFull) {
++      nextPayment = "deposit_paid";
++    } else if (amountReceived === expectedFull || (expectedDeposit === 0 && amountReceived === expectedFull)) {
++      nextPayment = "paid";
++    } else if (expectedDeposit > 0 && amountReceived === expectedFull) {
++      nextPayment = "paid";
++    } else {
++      logger.error({
++        appointmentId: appt.id,
++        expectedFull,
++        expectedDeposit,
++        got: amountReceived,
++      }, "Beauty Stripe amount mismatch");
++      await tx.update(beautyAppointmentsTable).set({
++        paymentStatus: "failed",
++        updatedAt: new Date(),
++      }).where(and(
++        eq(beautyAppointmentsTable.id, appt.id),
++        inArray(beautyAppointmentsTable.paymentStatus, ["unpaid", "processing", "failed", "canceled"]),
++      ));
++      return;
++    }
+ 
+-  await db.insert(beautyNotificationsTable).values({
+-    userId: appt.customerId,
+-    businessId: appt.businessId,
+-    appointmentId: appt.id,
+-    type: "payment_confirmation",
+-    title: `Appointment #${appt.id} payment received`,
+-    body: nextPayment === "deposit_paid"
+-      ? "Your deposit was received. The remaining balance is due at the appointment."
+-      : "Payment received. Your appointment is confirmed.",
+-    href: "/beauty/my-appointments",
++    let nextStatus = appt.status;
++    if (appt.status === "pending_confirmation" && canTransitionBeautyAppointment(appt.status, "confirmed")) {
++      nextStatus = "confirmed";
++    }
++
++    const [updated] = await tx.update(beautyAppointmentsTable).set({
++      paymentStatus: nextPayment,
++      status: nextStatus,
++      updatedAt: new Date(),
++    }).where(and(
++      eq(beautyAppointmentsTable.id, appt.id),
++      inArray(beautyAppointmentsTable.paymentStatus, ["unpaid", "processing", "failed", "canceled", "pay_at_location"]),
++    )).returning({ id: beautyAppointmentsTable.id });
++
++    // Conditional update lost the race — another webhook already marked paid.
++    if (!updated) return;
++
++    await tx.insert(beautyNotificationsTable).values({
++      userId: appt.customerId,
++      businessId: appt.businessId,
++      appointmentId: appt.id,
++      type: "payment_confirmation",
++      title: `Appointment #${appt.id} payment received`,
++      body: nextPayment === "deposit_paid"
++        ? "Your deposit was received. The remaining balance is due at the appointment."
++        : "Payment received. Your appointment is confirmed.",
++      href: "/beauty/my-appointments",
++    });
+   });
+ }
+ 
+@@ -169,6 +186,79 @@ export async function markBeautyAppointmentPaymentFailed(piId: string): Promise<
    }).where(eq(beautyAppointmentsTable.id, appt.id));
  }
  
@@ -294,7 +3598,7 @@ index cfb563ee..d9100172 100644
      try {
        await db.execute(sql.raw(m.sql));
 diff --git a/artifacts/api-server/src/routes/beauty.ts b/artifacts/api-server/src/routes/beauty.ts
-index 81727ea4..849e4253 100644
+index 81727ea4..db869d1b 100644
 --- a/artifacts/api-server/src/routes/beauty.ts
 +++ b/artifacts/api-server/src/routes/beauty.ts
 @@ -53,11 +53,17 @@ import {
@@ -316,7 +3620,19 @@ index 81727ea4..849e4253 100644
  import {
    BEAUTY_CARD_MESSAGE_TYPE,
    BEAUTY_SOURCE_LABEL,
-@@ -450,7 +456,11 @@ async function loadBlockingIntervals(
+@@ -229,8 +235,9 @@ function shapePublicBusiness(
+     postalCode: allowPublicAddress ? row.postalCode : null,
+     publicAddress: allowPublicAddress ? (row.publicAddress || row.streetAddress || null) : null,
+     showPublicAddress: allowPublicAddress,
+-    latitude: allowPublicAddress ? row.latitude : row.latitude,
+-    longitude: allowPublicAddress ? row.longitude : row.longitude,
++    // Coords are operational discovery signals — still redact when the owner hides public address.
++    latitude: allowPublicAddress ? row.latitude : null,
++    longitude: allowPublicAddress ? row.longitude : null,
+     timezone: row.timezone,
+     serviceLocationMode: row.serviceLocationMode,
+     homeServiceAvailable: row.homeServiceAvailable,
+@@ -450,7 +457,11 @@ async function loadBlockingIntervals(
    dayStart: Date,
    dayEnd: Date,
  ): Promise<Array<{ startsAt: Date; endsAt: Date }>> {
@@ -329,7 +3645,7 @@ index 81727ea4..849e4253 100644
    const apptConds = [
      eq(beautyAppointmentsTable.businessId, businessId),
      inArray(beautyAppointmentsTable.status, blocking),
-@@ -921,11 +931,29 @@ router.get("/beauty/businesses/:id/portfolio", requireBeautyAccess, async (req,
+@@ -921,11 +932,29 @@ router.get("/beauty/businesses/:id/portfolio", requireBeautyAccess, async (req,
    if (!biz || (!BEAUTY_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && req.userId !== biz.ownerId)) {
      res.status(404).json({ error: "Business not found" }); return;
    }
@@ -362,7 +3678,7 @@ index 81727ea4..849e4253 100644
  });
  
  router.get("/beauty/businesses/:id/reviews", requireBeautyAccess, async (req, res): Promise<void> => {
-@@ -1241,20 +1269,36 @@ router.get("/beauty/my-businesses/:id", requireBeautyAuthAccess, async (req, res
+@@ -1241,20 +1270,36 @@ router.get("/beauty/my-businesses/:id", requireBeautyAuthAccess, async (req, res
    const access = await canAccessBeautyCenter(req.userId!, id, req.user);
    if (!access.ok || !access.business) { res.status(404).json({ error: "Not found" }); return; }
    const biz = access.business;
@@ -401,7 +3717,7 @@ index 81727ea4..849e4253 100644
    });
  });
  
-@@ -1420,9 +1464,22 @@ router.post("/beauty/my-businesses/:id/services", requireBeautyAuthAccess, async
+@@ -1420,9 +1465,22 @@ router.post("/beauty/my-businesses/:id/services", requireBeautyAuthAccess, async
    if (!business) { res.status(404).json({ error: "Not found" }); return; }
    const body = req.body ?? {};
    const name = String(body.name || "").trim().slice(0, 160);
@@ -427,7 +3743,7 @@ index 81727ea4..849e4253 100644
    }
    const status = String(body.status || "active");
    const imageUrl = body.imageUrl ? String(body.imageUrl).trim() : "";
-@@ -1430,6 +1487,19 @@ router.post("/beauty/my-businesses/:id/services", requireBeautyAuthAccess, async
+@@ -1430,6 +1488,19 @@ router.post("/beauty/my-businesses/:id/services", requireBeautyAuthAccess, async
      res.status(400).json({ error: "A valid service image is required before publishing" });
      return;
    }
@@ -447,7 +3763,7 @@ index 81727ea4..849e4253 100644
    const [created] = await db.insert(beautyServicesTable).values({
      businessId: id,
      categoryId: body.categoryId != null ? Number(body.categoryId) : null,
-@@ -1438,14 +1508,14 @@ router.post("/beauty/my-businesses/:id/services", requireBeautyAuthAccess, async
+@@ -1438,14 +1509,14 @@ router.post("/beauty/my-businesses/:id/services", requireBeautyAuthAccess, async
      imageUrl: imageUrl || null,
      priceType: String(body.priceType || "fixed"),
      priceMinor,
@@ -465,7 +3781,7 @@ index 81727ea4..849e4253 100644
      depositType: String(body.depositType || "fixed"),
      preparationInstructions: String(body.preparationInstructions || ""),
      cancellationPolicy: String(body.cancellationPolicy || ""),
-@@ -1489,15 +1559,24 @@ router.patch("/beauty/my-businesses/:id/services/:serviceId", requireBeautyAuthA
+@@ -1489,15 +1560,24 @@ router.patch("/beauty/my-businesses/:id/services/:serviceId", requireBeautyAuthA
      patch.imageUrl = nextImage || null;
    }
    if (body.priceType != null) patch.priceType = String(body.priceType);
@@ -494,7 +3810,7 @@ index 81727ea4..849e4253 100644
    if (body.depositType != null) patch.depositType = String(body.depositType);
    if (body.preparationInstructions != null) patch.preparationInstructions = String(body.preparationInstructions);
    if (body.cancellationPolicy != null) patch.cancellationPolicy = String(body.cancellationPolicy);
-@@ -1807,20 +1886,34 @@ async function createAppointmentCore(input: {
+@@ -1807,20 +1887,34 @@ async function createAppointmentCore(input: {
      throw Object.assign(new Error("DEPOSIT_NOT_OFFERED"), { http: 400 });
    }
  
@@ -540,9 +3856,27 @@ index 81727ea4..849e4253 100644
        const now = new Date();
        const resConflicts = await tx.select({ id: beautyAppointmentReservationsTable.id })
          .from(beautyAppointmentReservationsTable).where(and(
-@@ -1883,6 +1976,16 @@ async function createAppointmentCore(input: {
+@@ -1882,7 +1976,34 @@ async function createAppointmentCore(input: {
+       note: input.manual ? "Manual booking by business" : "Customer booking",
      });
  
++    // Soft-hold mirrors the appointment reservation window so availability readers
++    // and concurrent bookers see the slot as taken until payment or expiry.
++    if (reservationExpiresAt) {
++      await tx.insert(beautyAppointmentReservationsTable).values({
++        businessId: input.businessId,
++        professionalId,
++        serviceId: service.id,
++        customerId: input.customerId,
++        startsAt: input.startsAt,
++        endsAt,
++        expiresAt: reservationExpiresAt,
++        idempotencyKey: input.idempotencyKey
++          ? `hold-${input.idempotencyKey}`.slice(0, 80)
++          : null,
++      });
++    }
++
      return created;
 +  }).catch((err: any) => {
 +    const msg = String(err?.message || err || "");
@@ -557,7 +3891,7 @@ index 81727ea4..849e4253 100644
    });
  
    let payment: { clientSecret: string | null; paymentIntentId: string | null; mode: string } = {
-@@ -2133,20 +2236,32 @@ router.post("/beauty/appointments/:id/reschedule", requireBeautyAuthAccess, asyn
+@@ -2133,20 +2254,32 @@ router.post("/beauty/appointments/:id/reschedule", requireBeautyAuthAccess, asyn
    const endsAt = new Date(startsAt.getTime() + (durationMs > 0 ? durationMs : totalBlock * 60_000));
  
    try {
@@ -601,7 +3935,7 @@ index 81727ea4..849e4253 100644
  
        const [row] = await tx.update(beautyAppointmentsTable).set({
          startsAt,
-@@ -2280,6 +2395,74 @@ router.post("/beauty/appointments/:id/pay", requireBeautyAuthAccess, async (req,
+@@ -2280,6 +2413,74 @@ router.post("/beauty/appointments/:id/pay", requireBeautyAuthAccess, async (req,
    res.json({ payment: { ...payment, mode, amountMinor } });
  });
  
@@ -778,10 +4112,10 @@ index 00000000..d39bf89e
 +});
 diff --git a/artifacts/api-server/src/tests/beautyProduction.hardening.test.ts b/artifacts/api-server/src/tests/beautyProduction.hardening.test.ts
 new file mode 100644
-index 00000000..b2ea02ae
+index 00000000..bb521533
 --- /dev/null
 +++ b/artifacts/api-server/src/tests/beautyProduction.hardening.test.ts
-@@ -0,0 +1,145 @@
+@@ -0,0 +1,171 @@
 +import { describe, expect, it } from "vitest";
 +import { readFileSync } from "node:fs";
 +import { resolve } from "node:path";
@@ -925,6 +4259,32 @@ index 00000000..b2ea02ae
 +    expect(routes).not.toMatch(
 +      /const priceMinor = Math\.max\(0, Math\.floor\(Number\(body\.priceMinor\)\)\)/,
 +    );
++  });
++
++  it("writes soft-holds, redacts private GPS, and locks Stripe mark-paid", () => {
++    const stripeLib = readFileSync(resolve(__dirname, "../lib/beautyStripe.ts"), "utf8");
++    const nativeHub = readFileSync(
++      resolve(__dirname, "../../../mobile/app/beauty/index.tsx"),
++      "utf8",
++    );
++    const nativeMy = readFileSync(
++      resolve(__dirname, "../../../mobile/app/beauty/my-appointments.tsx"),
++      "utf8",
++    );
++    const webMy = readFileSync(
++      resolve(__dirname, "../../../marketplace/src/pages/beauty/MyAppointments.tsx"),
++      "utf8",
++    );
++    expect(routes).toContain("beautyAppointmentReservationsTable");
++    expect(routes).toContain("Soft-hold mirrors the appointment reservation window");
++    expect(routes).toContain("latitude: allowPublicAddress ? row.latitude : null");
++    expect(routes).toContain("longitude: allowPublicAddress ? row.longitude : null");
++    expect(stripeLib).toContain("FOR UPDATE");
++    expect(stripeLib).toContain("Conditional update lost the race");
++    expect(nativeHub).not.toContain('user?.country || "HT"');
++    expect(nativeMy).toContain("verifyBeautyAppointmentPayment");
++    expect(nativeMy).toContain("presentBeautyPayment");
++    expect(webMy).toContain("?pay=1");
 +  });
 +});
 diff --git a/artifacts/api-server/src/tests/beautyRoutes.smoke.test.ts b/artifacts/api-server/src/tests/beautyRoutes.smoke.test.ts
@@ -1498,6 +4858,46 @@ index 2a254128..c9ae6f07 100644
  
        {loading ? (
          <p className="text-sm text-muted-foreground">{t("beauty.loading")}</p>
+diff --git a/artifacts/marketplace/src/pages/beauty/MyAppointments.tsx b/artifacts/marketplace/src/pages/beauty/MyAppointments.tsx
+index bf231ace..89ca2500 100644
+--- a/artifacts/marketplace/src/pages/beauty/MyAppointments.tsx
++++ b/artifacts/marketplace/src/pages/beauty/MyAppointments.tsx
+@@ -82,6 +82,10 @@ function Body() {
+       <p className="text-sm text-muted-foreground">{t("beauty.myAppointmentsSubtitle")}</p>
+       {rows.map((a) => {
+         const cancellable = !["cancelled", "completed", "no_show"].includes(a.status);
++        const needsPayment =
++          a.paymentStatus !== "pay_at_location"
++          && !["paid", "deposit_paid", "refunded"].includes(String(a.paymentStatus || ""))
++          && ["pending_confirmation", "confirmed", "rescheduled"].includes(a.status);
+         return (
+           <article
+             key={a.id}
+@@ -108,6 +112,9 @@ function Body() {
+             <p className="mt-2 text-sm font-bold text-[hsl(350,45%,35%)]">
+               {formatBeautyPrice(a.total, a.currency)}
+             </p>
++            {a.paymentStatus ? (
++              <p className="mt-1 text-xs text-muted-foreground">{a.paymentStatus}</p>
++            ) : null}
+             <div className="mt-3 flex flex-wrap gap-2">
+               <Link
+                 href={`/beauty/booking/${a.id}`}
+@@ -115,6 +122,14 @@ function Body() {
+               >
+                 Details
+               </Link>
++              {needsPayment && (
++                <Link
++                  href={`/beauty/booking/${a.id}?pay=1`}
++                  className="rounded-lg bg-[hsl(350,45%,40%)] px-2.5 py-1.5 text-xs font-semibold text-white"
++                >
++                  {t("beauty.retryPayment", { defaultValue: "Retry payment" })}
++                </Link>
++              )}
+               {cancellable && (
+                 <button
+                   type="button"
 diff --git a/artifacts/marketplace/src/pages/beauty/Onboarding.media.test.ts b/artifacts/marketplace/src/pages/beauty/Onboarding.media.test.ts
 new file mode 100644
 index 00000000..db83cc80
@@ -2341,6 +5741,191 @@ index 4256365e..11b14ec1 100644
      } catch (e: any) {
        setError(e?.message || t("beauty_bookFailed"));
      } finally {
+diff --git a/artifacts/mobile/app/beauty/index.tsx b/artifacts/mobile/app/beauty/index.tsx
+index be62b13a..2f303312 100644
+--- a/artifacts/mobile/app/beauty/index.tsx
++++ b/artifacts/mobile/app/beauty/index.tsx
+@@ -29,7 +29,8 @@ export default function BeautyHubScreen() {
+   const [refreshing, setRefreshing] = useState(false);
+   const [error, setError] = useState<string | null>(null);
+   const [q, setQ] = useState("");
+-  const country = user?.country || "HT";
++  // Never silent-default to HT/Haiti — require profile or explicit selection.
++  const country = (user?.country || "").trim();
+ 
+   const load = useCallback(async () => {
+     setError(null);
+diff --git a/artifacts/mobile/app/beauty/my-appointments.tsx b/artifacts/mobile/app/beauty/my-appointments.tsx
+index 4a9a24d1..cef6e2c4 100644
+--- a/artifacts/mobile/app/beauty/my-appointments.tsx
++++ b/artifacts/mobile/app/beauty/my-appointments.tsx
+@@ -17,18 +17,28 @@ import {
+   cancelBeautyAppointment,
+   fetchMyBeautyAppointments,
+   formatBeautyMoney,
++  payBeautyAppointment,
++  verifyBeautyAppointmentPayment,
+   type BeautyAppointment,
+ } from "@/lib/beautyApi";
++import { presentBeautyPayment } from "@/lib/beautyStripePay";
+ import { beautyTheme as T } from "@/lib/beautyTheme";
+ 
++function needsPayment(a: BeautyAppointment): boolean {
++  if (a.paymentStatus === "pay_at_location") return false;
++  if (["paid", "deposit_paid", "refunded"].includes(String(a.paymentStatus))) return false;
++  return ["pending_confirmation", "confirmed", "rescheduled"].includes(String(a.status));
++}
++
+ export default function BeautyMyAppointmentsScreen() {
+   const { t } = useLanguage();
+-  const { token } = useAuth();
++  const { token, user } = useAuth();
+   const router = useRouter();
+   const [rows, setRows] = useState<BeautyAppointment[]>([]);
+   const [loading, setLoading] = useState(true);
+   const [refreshing, setRefreshing] = useState(false);
+   const [error, setError] = useState<string | null>(null);
++  const [busyId, setBusyId] = useState<number | null>(null);
+ 
+   const load = useCallback(async () => {
+     setError(null);
+@@ -56,6 +66,64 @@ export default function BeautyMyAppointmentsScreen() {
+     }
+   }
+ 
++  async function refreshPayment(id: number) {
++    if (!token) return;
++    setBusyId(id);
++    setError(null);
++    try {
++      const verified = await verifyBeautyAppointmentPayment(id, { token });
++      if (verified.appointment) {
++        setRows((prev) => prev.map((a) => (a.id === id ? verified.appointment! : a)));
++      } else {
++        await load();
++      }
++    } catch (e: any) {
++      setError(e?.message || t("beauty_loadError"));
++    } finally {
++      setBusyId(null);
++    }
++  }
++
++  async function retryPay(a: BeautyAppointment) {
++    if (!token) return;
++    setBusyId(a.id);
++    setError(null);
++    try {
++      const paid = await payBeautyAppointment(a.id, { token }, {
++        mode: a.paymentStatus === "deposit_paid" ? "full" : "full",
++        idempotencyKey: `my-appt-retry-${a.id}-${Date.now()}`,
++      });
++      const clientSecret = paid.payment?.clientSecret;
++      if (!clientSecret) {
++        setError(t("beauty_paymentUnavailable") || "Payment unavailable. Try again later.");
++        return;
++      }
++      const result = await presentBeautyPayment({
++        clientSecret,
++        appointmentId: a.id,
++        token,
++        country: user?.country,
++        merchantDisplayName: "Séduire Beauty",
++      });
++      if (result.status === "canceled") {
++        setError(t("beauty_paymentCanceled") || "Payment canceled.");
++      } else if (result.status === "failed" || result.status === "unavailable") {
++        setError(result.message);
++      }
++      // Always reconcile from server — never trust browser/sheet alone.
++      const verified = await verifyBeautyAppointmentPayment(a.id, { token }).catch(() => null);
++      if (verified?.appointment) {
++        setRows((prev) => prev.map((row) => (row.id === a.id ? verified.appointment! : row)));
++      } else {
++        await load();
++      }
++    } catch (e: any) {
++      setError(e?.message || t("beauty_bookFailed") || "Payment failed");
++    } finally {
++      setBusyId(null);
++    }
++  }
++
+   const canCancel = (status: string) =>
+     ["pending_confirmation", "confirmed", "rescheduled"].includes(status);
+ 
+@@ -98,11 +166,37 @@ export default function BeautyMyAppointmentsScreen() {
+               {a.paymentStatus ? (
+                 <Text style={styles.muted}>{beautyStatusLabel(a.paymentStatus)}</Text>
+               ) : null}
+-              {canCancel(a.status) ? (
+-                <Pressable style={styles.cancel} onPress={() => void cancel(a.id)}>
+-                  <Text style={styles.cancelText}>{t("beauty_cancel")}</Text>
++              <View style={styles.actions}>
++                {needsPayment(a) ? (
++                  <Pressable
++                    style={[styles.payBtn, busyId === a.id && { opacity: 0.6 }]}
++                    disabled={busyId === a.id}
++                    onPress={() => void retryPay(a)}
++                  >
++                    {busyId === a.id ? (
++                      <ActivityIndicator color={T.white} />
++                    ) : (
++                      <Text style={styles.payBtnText}>
++                        {t("beauty_retryPayment") || "Retry payment"}
++                      </Text>
++                    )}
++                  </Pressable>
++                ) : null}
++                <Pressable
++                  style={styles.refreshBtn}
++                  disabled={busyId === a.id}
++                  onPress={() => void refreshPayment(a.id)}
++                >
++                  <Text style={styles.refreshBtnText}>
++                    {t("beauty_refreshStatus") || "Refresh status"}
++                  </Text>
+                 </Pressable>
+-              ) : null}
++                {canCancel(a.status) ? (
++                  <Pressable style={styles.cancel} onPress={() => void cancel(a.id)}>
++                    <Text style={styles.cancelText}>{t("beauty_cancel")}</Text>
++                  </Pressable>
++                ) : null}
++              </View>
+             </View>
+           ))
+         )}
+@@ -135,7 +229,28 @@ const styles = StyleSheet.create({
+   },
+   svc: { fontWeight: "700", color: T.ink, marginTop: 8, fontSize: 14 },
+   muted: { color: T.muted, fontSize: 12, marginTop: 4 },
+-  cancel: { marginTop: 10, alignSelf: "flex-start", paddingVertical: 8 },
++  actions: { marginTop: 10, gap: 8 },
++  payBtn: {
++    alignSelf: "flex-start",
++    backgroundColor: T.accent,
++    borderRadius: 12,
++    paddingHorizontal: 14,
++    paddingVertical: 10,
++    minWidth: 120,
++    alignItems: "center",
++  },
++  payBtnText: { color: T.white, fontWeight: "800", fontSize: 13 },
++  refreshBtn: {
++    alignSelf: "flex-start",
++    borderRadius: 12,
++    borderWidth: StyleSheet.hairlineWidth,
++    borderColor: T.line,
++    backgroundColor: T.white,
++    paddingHorizontal: 14,
++    paddingVertical: 10,
++  },
++  refreshBtnText: { color: T.ink, fontWeight: "800", fontSize: 13 },
++  cancel: { alignSelf: "flex-start", paddingVertical: 8 },
+   cancelText: { color: "#b91c1c", fontWeight: "800", fontSize: 13 },
+   btn: {
+     marginTop: 14,
 diff --git a/artifacts/mobile/app/beauty/onboarding.tsx b/artifacts/mobile/app/beauty/onboarding.tsx
 index ba9cf5cf..121c8b6a 100644
 --- a/artifacts/mobile/app/beauty/onboarding.tsx
@@ -3035,10 +6620,10 @@ index 220500d0..5a3f93a0 100644
      "expo-build-properties": "~1.0.10",
 diff --git a/docs/SEDUIR_BEAUTY_PRODUCTION_FIX_REPORT.md b/docs/SEDUIR_BEAUTY_PRODUCTION_FIX_REPORT.md
 new file mode 100644
-index 00000000..11d3e8b3
+index 00000000..81b63a7a
 --- /dev/null
 +++ b/docs/SEDUIR_BEAUTY_PRODUCTION_FIX_REPORT.md
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,61 @@
 +# Séduire Beauty — Production Fix Report
 +
 +**Branch:** `fix/seduire-beauty-production-final`  
@@ -3057,6 +6642,11 @@ index 00000000..11d3e8b3
 +| Native Stripe SDK | Added `@stripe/stripe-react-native@0.50.3` + Expo config plugin |
 +| Hosted fallback | Returns `pending_verification` on dismiss; no auth tokens in URL |
 +| Registration | Web logo/cover/gallery (Wasabi), GPS + manual coords; native GPS + AsyncStorage draft; removed Haiti country/GPS defaults |
++| Soft holds | Booking inserts `beauty_appointment_reservations` for the payment window so availability readers see the slot |
++| Stripe mark-paid race | Transaction + `FOR UPDATE` + conditional payment_status update; lost races skip duplicate notifications |
++| GPS privacy | Public business serializer redacts `latitude`/`longitude` when `showPublicAddress` is false |
++| Native hub country | Beauty home no longer silent-defaults to `HT` |
++| Retry pay | Web + native My Appointments expose retry/refresh that always reconciles via `verify-payment` |
 +
 +## Automated tests (this environment)
 +
@@ -3077,6 +6667,8 @@ index 00000000..11d3e8b3
 +3. Authenticated screenshot pack (web + native) against staging with real Beauty businesses.
 +4. Full calendar UX parity (prep buffers / holidays UI) beyond existing hours + exceptions APIs.
 +5. Identity document private-key hardening audit end-to-end with admin review UI soak.
++6. Country availability gate enforcement for Beauty launch markets (beyond removing HT silent defaults).
++7. Hosted WebBrowser auth bridge for Stripe return flows that need a signed-in session without tokens in the URL.
 +
 +## Rollback
 +

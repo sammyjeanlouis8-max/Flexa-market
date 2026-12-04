@@ -1,5 +1,6 @@
-import { WalletUnavailable } from "@/components/WalletUnavailable";
+import NativeWalletUnavailable from "@/components/NativeWalletUnavailable";
 
-export default function FlexCardRepayRemovedScreen() {
-  return <WalletUnavailable title="FM Card repay not available in the app" />;
+/** Flex Card repay is intentionally unavailable on native Android/iOS. */
+export default function FlexCardRepayScreen() {
+  return <NativeWalletUnavailable title="FM Card repay not available on mobile" />;
 }

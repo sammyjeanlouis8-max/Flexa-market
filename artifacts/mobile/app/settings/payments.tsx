@@ -1,6 +1,6 @@
 /**
- * Payments settings — Stripe / card checkout only in native apps.
- * Wallet / FM Card / transfer / BNPL / cash agents are not offered here.
+ * Payments settings — native apps do not expose FM Wallet / MonCash / FM Card.
+ * Point sellers/buyers to supported mobile payment paths only.
  */
 import { Feather } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -23,63 +23,34 @@ export default function SettingsPaymentsScreen() {
   );
 
   return (
-    <View style={styles.root} testID="settings-payments">
+    <View style={styles.root}>
       <AppHeader title="Payments" showBack showCart={false} />
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+      <ScrollView contentContainerStyle={{ padding: 16 }}>
         <View style={styles.card}>
-          <Feather name="credit-card" size={22} color="#FFFFFF" />
-          <Text style={styles.cardTitle}>Card checkout (Stripe)</Text>
-          <Text style={styles.cardCopy}>
-            Physical product and eligible service orders are paid with Stripe
-            Checkout in the system browser. Wallet balance, FM Card, transfers,
-            recharge, cash-out, and MonCash are not available in the app.
+          <Feather name="info" size={18} color="#fff" />
+          <Text style={styles.cardTitle}>Mobile payments</Text>
+          <Text style={styles.cardBody}>
+            FM Wallet, recharge, transfers, FM Card, and MonCash are available on Flexa Market Web
+            only. Use card checkout and in-app boost purchases where supported on mobile.
           </Text>
         </View>
-
-        <Pressable
-          style={styles.row}
-          onPress={() => router.push("/cart")}
-          testID="payments-cart"
-        >
-          <Feather name="shopping-cart" size={18} color={colors.flexaGreen} />
-          <Text style={styles.title}>Open cart</Text>
-          <Feather name="chevron-right" size={18} color="#94A3B8" />
-        </Pressable>
-
-        <Pressable
-          style={styles.row}
-          onPress={() => router.push("/orders")}
-          testID="payments-orders"
-        >
-          <Feather name="package" size={18} color={colors.flexaGreen} />
-          <Text style={styles.title}>Order history</Text>
-          <Feather name="chevron-right" size={18} color="#94A3B8" />
-        </Pressable>
-
-        <Pressable
-          style={styles.row}
-          onPress={() => router.push("/wholesale")}
-          testID="payments-wholesale"
-        >
-          <Feather name="message-circle" size={18} color={colors.flexaGreen} />
-          <Text style={styles.title}>Wholesale (chat purchase)</Text>
-          <Feather name="chevron-right" size={18} color="#94A3B8" />
-        </Pressable>
-
-        <Pressable
-          style={styles.row}
-          onPress={() => router.push("/subscription")}
-          testID="payments-subscription"
-        >
-          <Feather name="award" size={18} color={colors.flexaGreen} />
-          <Text style={styles.title}>Subscriptions</Text>
-          <Feather name="chevron-right" size={18} color="#94A3B8" />
-        </Pressable>
-
-        <Text style={styles.note}>
-          Digital subscriptions and promotions follow Apple / Google billing
-          rules where required. No unauthorized payment redirects.
-        </Text>
+        {[
+          { title: "Subscription", href: "/subscription", icon: "award" as const },
+          { title: "My Active Boosts", href: "/my-boosts", icon: "zap" as const },
+          { title: "Orders", href: "/orders", icon: "package" as const },
+          { title: "Help & Support", href: "/support", icon: "help-circle" as const },
+        ].map((item) => (
+          <Pressable
+            key={item.href}
+            style={styles.row}
+            onPress={() => router.push(item.href as any)}
+            testID={`payments-link-${item.href.replace(/\//g, "")}`}
+          >
+            <Feather name={item.icon} size={18} color={colors.flexaGreen} />
+            <Text style={styles.title}>{item.title}</Text>
+            <Feather name="chevron-right" size={18} color="#94A3B8" />
+          </Pressable>
+        ))}
       </ScrollView>
     </View>
   );
@@ -91,20 +62,21 @@ const styles = StyleSheet.create({
     backgroundColor: colors.flexaGreen,
     borderRadius: 16,
     padding: 16,
+    marginBottom: 14,
     gap: 8,
   },
-  cardTitle: { color: "#fff", fontSize: 18, fontWeight: "900" },
-  cardCopy: { color: "rgba(255,255,255,0.9)", fontSize: 13, lineHeight: 19 },
+  cardTitle: { color: "#fff", fontSize: 16, fontWeight: "800" },
+  cardBody: { color: "rgba(255,255,255,0.92)", fontSize: 13, lineHeight: 18 },
   row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: 10,
     backgroundColor: "#fff",
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.light.border,
     padding: 14,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
   },
-  title: { flex: 1, fontWeight: "700", color: colors.light.text },
-  note: { fontSize: 12, lineHeight: 18, color: "#94A3B8", marginTop: 4 },
+  title: { flex: 1, fontWeight: "700", color: "#0F172A" },
 });

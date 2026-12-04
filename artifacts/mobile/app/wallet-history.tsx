@@ -1,5 +1,6 @@
-import { WalletUnavailable } from "@/components/WalletUnavailable";
+import NativeWalletUnavailable from "@/components/NativeWalletUnavailable";
 
-export default function WalletHistoryRemovedScreen() {
-  return <WalletUnavailable title="Wallet history not available in the app" />;
+/** Wallet history is intentionally unavailable on native Android/iOS. */
+export default function WalletHistoryScreen() {
+  return <NativeWalletUnavailable title="Wallet history not available on mobile" />;
 }

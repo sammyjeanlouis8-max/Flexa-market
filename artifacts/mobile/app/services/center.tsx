@@ -154,6 +154,18 @@ export default function ServicesCenterScreen() {
         ) : (
           <>
             <Pressable
+              style={[styles.btn, { marginBottom: 10 }]}
+              onPress={() =>
+                router.push({
+                  pathname: "/services/center-services",
+                  params: { businessId: String(active.id), add: "1" },
+                } as any)
+              }
+              testID="services-center-add-service"
+            >
+              <Text style={styles.btnText}>{t("services_addService") || "+ Add Service"}</Text>
+            </Pressable>
+            <Pressable
               style={[styles.outlineBtn, { marginBottom: 12 }]}
               onPress={() => router.push("/services/verification" as any)}
               testID="services-center-verification"

@@ -128,6 +128,69 @@ export const BEAUTY_PRIMARY_CATEGORIES: BeautyPrimaryCategoryDef[] = [
 
 export const BEAUTY_HOME_CATEGORIES = BEAUTY_PRIMARY_CATEGORIES.filter((c) => c.featuredOnHome);
 
+/** English fallbacks when i18n keys are missing (prevents blank-looking tiles). */
+export const BEAUTY_CATEGORY_LABELS: Record<string, string> = {
+  beauty_catBeautyStudio: "Beauty Studio",
+  beauty_catBarbershop: "Barbershop",
+  beauty_catNailStudio: "Nail Studio",
+  beauty_catMakeupStudio: "Makeup Studio",
+  beauty_catBraidsLocs: "Braids & Locs",
+  beauty_catSpaMassage: "Spa & Massage",
+  beauty_catLashesBrows: "Lashes & Brows",
+  beauty_catSkinCare: "Skin Care",
+  beauty_catWigsExtensions: "Wigs & Extensions",
+  beauty_catBridalBeauty: "Bridal Beauty",
+  beauty_catWaxingStudio: "Waxing Studio",
+  beauty_catMobileBeauty: "Mobile Beauty",
+  beauty_catHairStyling: "Hair Styling",
+  beauty_catBraids: "Braids",
+  beauty_catNails: "Nails",
+  beauty_catPedicure: "Pedicure",
+  beauty_catMakeup: "Makeup",
+  beauty_catEyelashes: "Eyelashes",
+  beauty_catEyebrows: "Eyebrows",
+  beauty_catFacial: "Facial Treatments",
+  beauty_catMassage: "Massage",
+};
+
+/**
+ * Hub display tiles — existing primary slugs + curated service slugs (no new IDs).
+ * Service tiles deep-link into primary discover filtered by category slug.
+ */
+export type BeautyHubTile = {
+  slug: string;
+  labelKey: string;
+  href: string;
+  photo: string;
+  glyph: string;
+};
+
+const PHOTO = {
+  studio: BEAUTY_PRIMARY_CATEGORIES.find((c) => c.slug === "beauty-studio")!.photo,
+  barber: BEAUTY_PRIMARY_CATEGORIES.find((c) => c.slug === "barbershop")!.photo,
+  nails: BEAUTY_PRIMARY_CATEGORIES.find((c) => c.slug === "nail-studio")!.photo,
+  makeup: BEAUTY_PRIMARY_CATEGORIES.find((c) => c.slug === "makeup-studio")!.photo,
+  braids: BEAUTY_PRIMARY_CATEGORIES.find((c) => c.slug === "braids-locs")!.photo,
+  spa: BEAUTY_PRIMARY_CATEGORIES.find((c) => c.slug === "spa-massage")!.photo,
+  lashes: BEAUTY_PRIMARY_CATEGORIES.find((c) => c.slug === "lashes-brows")!.photo,
+  skin: BEAUTY_PRIMARY_CATEGORIES.find((c) => c.slug === "skin-care")!.photo,
+};
+
+export const BEAUTY_HUB_DISPLAY_CATEGORIES: BeautyHubTile[] = [
+  { slug: "barbershop", labelKey: "beauty_catBarbershop", href: "/beauty/c/barbershop", photo: PHOTO.barber, glyph: "💈" },
+  { slug: "hair_styling", labelKey: "beauty_catHairStyling", href: "/beauty/c/beauty-studio", photo: PHOTO.studio, glyph: "💇" },
+  { slug: "braids", labelKey: "beauty_catBraids", href: "/beauty/c/braids-locs", photo: PHOTO.braids, glyph: "🪢" },
+  { slug: "nail-studio", labelKey: "beauty_catNails", href: "/beauty/c/nail-studio", photo: PHOTO.nails, glyph: "💅" },
+  { slug: "pedicure", labelKey: "beauty_catPedicure", href: "/beauty/c/nail-studio", photo: PHOTO.nails, glyph: "🦶" },
+  { slug: "makeup", labelKey: "beauty_catMakeup", href: "/beauty/c/makeup-studio", photo: PHOTO.makeup, glyph: "💄" },
+  { slug: "eyelashes", labelKey: "beauty_catEyelashes", href: "/beauty/c/lashes-brows", photo: PHOTO.lashes, glyph: "👁" },
+  { slug: "eyebrows", labelKey: "beauty_catEyebrows", href: "/beauty/c/lashes-brows", photo: PHOTO.lashes, glyph: "✨" },
+  { slug: "skin-care", labelKey: "beauty_catSkinCare", href: "/beauty/c/skin-care", photo: PHOTO.skin, glyph: "🧖" },
+  { slug: "facial_treatments", labelKey: "beauty_catFacial", href: "/beauty/c/skin-care", photo: PHOTO.skin, glyph: "🌿" },
+  { slug: "spa-massage", labelKey: "beauty_catMassage", href: "/beauty/c/spa-massage", photo: PHOTO.spa, glyph: "🪨" },
+  { slug: "beauty-studio", labelKey: "beauty_catBeautyStudio", href: "/beauty/c/beauty-studio", photo: PHOTO.studio, glyph: "✂" },
+];
+
 export function beautyCategoryBySlug(slug: string): BeautyPrimaryCategoryDef | undefined {
   return BEAUTY_PRIMARY_CATEGORIES.find((c) => c.slug === slug);
 }

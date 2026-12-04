@@ -26,12 +26,17 @@ import {
 } from "@/lib/beautyApi";
 import { beautyTheme as T } from "@/lib/beautyTheme";
 
-const LINKS = [
-  { path: "/beauty/center-services", titleKey: "beauty_services", bodyKey: "beauty_servicesManage" },
-  { path: "/beauty/center-staff", titleKey: "beauty_staff", bodyKey: "beauty_staffManage" },
-  { path: "/beauty/center-portfolio", titleKey: "beauty_portfolio", bodyKey: "beauty_portfolioManage" },
-  { path: "/beauty/center-calendar", titleKey: "beauty_calendar", bodyKey: "beauty_calendarSubtitle" },
-] as const;
+const LINKS: Array<{
+  path: string;
+  titleKey: string;
+  bodyKey: string;
+  fallbackTitle: string;
+}> = [
+  { path: "/beauty/center-services", titleKey: "beauty_myServices", bodyKey: "beauty_addServiceHint", fallbackTitle: "My Services / Add Service" },
+  { path: "/beauty/center-staff", titleKey: "beauty_myModels", bodyKey: "beauty_addModelHint", fallbackTitle: "My Models / Add Model" },
+  { path: "/beauty/center-portfolio", titleKey: "beauty_portfolio", bodyKey: "beauty_portfolioManage", fallbackTitle: "Portfolio" },
+  { path: "/beauty/center-calendar", titleKey: "beauty_appointments", bodyKey: "beauty_calendarSubtitle", fallbackTitle: "Appointments" },
+];
 
 export default function BeautyCenterScreen() {
   const { t } = useLanguage();
@@ -136,9 +141,13 @@ export default function BeautyCenterScreen() {
           <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} />
         ) : mine.length === 0 ? (
           <>
-            <Text style={styles.text}>{t("beauty_noBusiness")}</Text>
-            <Pressable style={styles.btn} onPress={() => router.push("/beauty/onboarding" as any)}>
-              <Text style={styles.btnText}>{t("beauty_addBusiness")}</Text>
+            <Text style={styles.text}>
+              {t("beauty_noBusiness") || "Create your beauty business profile to start offering services."}
+            </Text>
+            <Pressable style={styles.btn} onPress={() => router.push("/beauty/onboarding" as any)} testID="beauty-create-business">
+              <Text style={styles.btnText}>
+                {t("beauty_createBusinessProfile") || "Create Business Profile"}
+              </Text>
             </Pressable>
           </>
         ) : !active ? (
@@ -199,6 +208,13 @@ export default function BeautyCenterScreen() {
               </View>
             </View>
 
+            <View style={styles.card}>
+              <Text style={styles.title}>{t("beauty_myBusiness") || "My Business"}</Text>
+              <Text style={styles.muted}>
+                {t("beauty_myBusinessHint") || "Profile, hours, and publication status for this location."}
+              </Text>
+            </View>
+
             {LINKS.map((link) => (
               <Pressable
                 key={link.path}
@@ -207,7 +223,9 @@ export default function BeautyCenterScreen() {
                   router.push({ pathname: link.path, params: { businessId: String(active.id) } } as any)
                 }
               >
-                <Text style={styles.linkTitle}>{t(link.titleKey)}</Text>
+                <Text style={styles.linkTitle}>
+                  {t(link.titleKey) || link.fallbackTitle}
+                </Text>
                 <Text style={styles.muted}>{t(link.bodyKey)}</Text>
               </Pressable>
             ))}

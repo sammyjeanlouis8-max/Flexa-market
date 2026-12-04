@@ -34,9 +34,11 @@ test("wallet uses real balance/history APIs and does not initiate top-up", () =>
   const api = read("lib/walletApi.ts");
   assert.match(api, /\/wallet\/balance/);
   assert.match(api, /\/wallet\/history/);
-  assert.match(wallet, /fetchWalletBalance|fetchWalletHistory/);
+  // Store builds disable Wallet / Card FM; deep links soft-redirect to Orders.
+  assert.match(wallet, /Wallet unavailable in app|not available/);
+  assert.match(wallet, /router\.replace\("\/orders"\)/);
   assert.equal(wallet.includes("/wallet/topup"), false);
-  assert.match(wallet, /top-ups are not offered|In-app wallet top-ups/i);
+  assert.equal(/fetchWalletBalance|fetchWalletHistory/.test(wallet), false);
 });
 
 test("addresses CRUD hits /me/addresses", () => {

@@ -33,7 +33,8 @@ test("public profile screen + layout route exist for follow deep-links", () => {
 
 test("single-item cart checkout offers Stripe hosted path", () => {
   const checkout = read("app/checkout.tsx");
-  assert.match(checkout, /checkoutItems\.length === 1/);
-  assert.match(checkout, /pathname:\s*"\/stripe-checkout"/);
-  assert.match(checkout, /listingId:\s*String\(checkoutItems\[0\]\.listingId\)/);
+  assert.match(checkout, /createStripeCheckoutSession/);
+  assert.match(checkout, /uiMode:\s*"hosted"/);
+  assert.match(checkout, /listingId:\s*payItem\.listingId/);
+  assert.match(checkout, /one listing at a time via hosted Stripe Checkout/);
 });

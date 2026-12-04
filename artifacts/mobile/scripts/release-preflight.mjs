@@ -62,6 +62,18 @@ requireCondition(
   "Production build-number auto-increment must remain enabled.",
 );
 requireCondition(
+  easConfig.cli?.appVersionSource === "remote",
+  "EAS appVersionSource must remain remote.",
+);
+requireCondition(
+  easConfig.submit?.production?.ios?.ascAppId === "6754947270",
+  "EAS Submit production iOS must target App Store Connect app 6754947270.",
+);
+requireCondition(
+  easConfig.submit?.production?.ios?.appleTeamId === "D782MM56VY",
+  "EAS Submit production iOS must use Apple Team D782MM56VY.",
+);
+requireCondition(
   appConfig.android?.package === "com.flexamarket.app",
   "Android package must remain com.flexamarket.app.",
 );

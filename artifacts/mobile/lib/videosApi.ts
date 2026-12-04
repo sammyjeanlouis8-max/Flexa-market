@@ -13,13 +13,24 @@ export type PromoVideo = {
   sellerId?: number | null;
   sellerName?: string | null;
   sellerAvatar?: string | null;
+  sellerIsVerified?: boolean;
+  sellerIsFollowing?: boolean;
   price?: number | null;
   currency?: string | null;
   impressions?: number;
   clicks?: number;
+  viewCount?: number;
+  likeCount?: number;
+  isLiked?: boolean;
+  commentCount?: number;
+  sharesCount?: number;
+  saveCount?: number;
+  isSaved?: boolean;
   isVideoOnly?: boolean;
   isBoosted?: boolean;
   durationSec?: number | null;
+  country?: string | null;
+  stockQuantity?: number | null;
 };
 
 export type RandomBoostAd = {
@@ -40,6 +51,23 @@ export type RandomBoostAd = {
   isVideoOnly?: boolean;
 };
 
+export type PromoComment = {
+  id: number;
+  listingId: number;
+  userId: number;
+  userName: string;
+  userAvatar: string | null;
+  content: string;
+  parentId?: number | null;
+  likeCount?: number;
+  isLiked?: boolean;
+  isDeleted?: boolean;
+  createdAt?: string;
+  replies?: PromoComment[];
+};
+
+export type FeedSort = "all" | "following" | "trending" | "new" | "mine";
+
 type AuthOpts = { token?: string | null; signal?: AbortSignal };
 
 async function readJson(res: Response): Promise<any> {
@@ -48,6 +76,13 @@ async function readJson(res: Response): Promise<any> {
   } catch {
     return {};
   }
+}
+
+function authHeaders(token?: string | null, json = false): Record<string, string> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (json) headers["Content-Type"] = "application/json";
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
 }
 
 function normalizeVideo(raw: any): PromoVideo {
@@ -66,21 +101,46 @@ function normalizeVideo(raw: any): PromoVideo {
     posterUrl: thumb,
     sellerId: raw.sellerId ?? null,
     sellerName: raw.sellerName ?? null,
-    sellerAvatar: raw.sellerAvatar ?? null,
+    sellerAvatar: resolveMediaUrl(raw.sellerAvatar) ?? raw.sellerAvatar ?? null,
+    sellerIsVerified: !!raw.sellerIsVerified,
+    sellerIsFollowing: !!raw.sellerIsFollowing,
     price: raw.price ?? null,
     currency: raw.currency ?? null,
     impressions: raw.impressions ?? raw.viewCount ?? 0,
     clicks: raw.clicks ?? 0,
+    viewCount: Number(raw.viewCount ?? raw.impressions ?? 0),
+    likeCount: Number(raw.likeCount ?? raw.favoriteCount ?? 0),
+    isLiked: !!raw.isLiked,
+    commentCount: Number(raw.commentCount ?? 0),
+    sharesCount: Number(raw.sharesCount ?? 0),
+    saveCount: Number(raw.saveCount ?? 0),
+    isSaved: !!raw.isSaved,
     isVideoOnly: !!raw.isVideoOnly || raw.status === "hidden",
     isBoosted: raw.isBoosted !== false,
     durationSec: raw.durationSec ?? raw.duration ?? null,
+    country: raw.country ?? null,
+    stockQuantity: raw.stockQuantity ?? null,
   };
 }
 
 export async function fetchVideosFeed(
-  params: { country?: string; page?: number; limit?: number; sort?: string; q?: string } = {},
+  params: {
+    country?: string;
+    page?: number;
+    limit?: number;
+    sort?: FeedSort | string;
+    q?: string;
+    seed?: number;
+    exclude?: number[];
+    selected?: number;
+  } = {},
   opts: AuthOpts = {},
-): Promise<{ videos: PromoVideo[]; hasMore: boolean; nextPage: number | null }> {
+): Promise<{
+  videos: PromoVideo[];
+  hasMore: boolean;
+  nextPage: number | null;
+  requiresAuth?: boolean;
+}> {
   const q = new URLSearchParams({
     page: String(params.page ?? 1),
     limit: String(params.limit ?? 12),
@@ -88,12 +148,12 @@ export async function fetchVideosFeed(
   if (params.country) q.set("country", params.country);
   if (params.sort) q.set("sort", params.sort);
   if (params.q) q.set("q", params.q);
-
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
+  if (params.seed != null) q.set("seed", String(params.seed));
+  if (params.selected) q.set("selected", String(params.selected));
+  if (params.exclude?.length) q.set("exclude", params.exclude.join(","));
 
   const res = await fetch(`${getApiBase()}/videos/feed?${q}`, {
-    headers,
+    headers: authHeaders(opts.token),
     signal: opts.signal,
   });
   const data = await readJson(res);
@@ -103,6 +163,7 @@ export async function fetchVideosFeed(
     videos,
     hasMore: !!data.hasMore,
     nextPage: data.nextPage ?? null,
+    requiresAuth: !!data.requiresAuth,
   };
 }
 
@@ -112,10 +173,8 @@ export async function fetchRandomBoostAd(
 ): Promise<RandomBoostAd | null> {
   const q = new URLSearchParams();
   if (params.country) q.set("country", params.country);
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
   const res = await fetch(`${getApiBase()}/boost/random-video?${q}`, {
-    headers,
+    headers: authHeaders(opts.token),
     signal: opts.signal,
   });
   if (res.status === 204 || res.status === 404) return null;
@@ -146,15 +205,10 @@ export async function trackVideoImpression(
   listingId: number,
   opts: AuthOpts = {},
 ): Promise<void> {
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-    "Content-Type": "application/json",
-  };
-  if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
   await fetch(`${getApiBase()}/videos/${listingId}/impression`, {
     method: "POST",
-    headers,
-    body: "{}",
+    headers: authHeaders(opts.token, true),
+    body: JSON.stringify({ source: "promo_feed" }),
     signal: opts.signal,
   }).catch(() => {});
 }
@@ -164,23 +218,165 @@ export async function trackBoosterEvent(
   type: "view" | "click" | "skip" | "video_view",
   opts: AuthOpts = {},
 ): Promise<void> {
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-    "Content-Type": "application/json",
-  };
-  if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
   await fetch(`${getApiBase()}/booster/events`, {
     method: "POST",
-    headers,
+    headers: authHeaders(opts.token, true),
     body: JSON.stringify({ listingId, type }),
     signal: opts.signal,
   }).catch(() => {});
 }
 
+export async function trackBuyClick(
+  listingId: number,
+  opts: AuthOpts = {},
+): Promise<void> {
+  await fetch(`${getApiBase()}/videos/${listingId}/buy-click`, {
+    method: "POST",
+    headers: authHeaders(opts.token, true),
+    body: "{}",
+    signal: opts.signal,
+  }).catch(() => {});
+}
+
+export async function sharePromoVideo(
+  listingId: number,
+  opts: AuthOpts = {},
+): Promise<void> {
+  await fetch(`${getApiBase()}/listings/${listingId}/share`, {
+    method: "POST",
+    headers: authHeaders(opts.token),
+    signal: opts.signal,
+  }).catch(() => {});
+}
+
+export async function fetchListingComments(
+  listingId: number,
+  opts: AuthOpts = {},
+): Promise<PromoComment[]> {
+  const res = await fetch(`${getApiBase()}/listings/${listingId}/comments`, {
+    headers: authHeaders(opts.token),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `Comments failed (${res.status})`);
+  const list = Array.isArray(data) ? data : Array.isArray(data.comments) ? data.comments : [];
+  return list.map((c: any) => ({
+    id: Number(c.id),
+    listingId: Number(c.listingId ?? listingId),
+    userId: Number(c.userId),
+    userName: c.userName || c.user?.name || "User",
+    userAvatar: resolveMediaUrl(c.userAvatar || c.user?.avatar) ?? null,
+    content: c.content || "",
+    parentId: c.parentId ?? null,
+    likeCount: Number(c.likeCount ?? 0),
+    isLiked: !!c.isLiked,
+    isDeleted: !!c.isDeleted,
+    createdAt: c.createdAt,
+    replies: Array.isArray(c.replies)
+      ? c.replies.map((r: any) => ({
+          id: Number(r.id),
+          listingId: Number(r.listingId ?? listingId),
+          userId: Number(r.userId),
+          userName: r.userName || r.user?.name || "User",
+          userAvatar: resolveMediaUrl(r.userAvatar || r.user?.avatar) ?? null,
+          content: r.content || "",
+          parentId: r.parentId ?? Number(c.id),
+          likeCount: Number(r.likeCount ?? 0),
+          isLiked: !!r.isLiked,
+          isDeleted: !!r.isDeleted,
+          createdAt: r.createdAt,
+        }))
+      : [],
+  }));
+}
+
+export async function postListingComment(
+  listingId: number,
+  content: string,
+  opts: AuthOpts & { parentId?: number | null },
+): Promise<PromoComment> {
+  if (!opts.token) throw new Error("Sign in required");
+  const res = await fetch(`${getApiBase()}/listings/${listingId}/comments`, {
+    method: "POST",
+    headers: authHeaders(opts.token, true),
+    body: JSON.stringify({ content, parentId: opts.parentId ?? undefined }),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `Could not post comment (${res.status})`);
+  return {
+    id: Number(data.id),
+    listingId,
+    userId: Number(data.userId),
+    userName: data.userName || "You",
+    userAvatar: resolveMediaUrl(data.userAvatar) ?? null,
+    content: data.content || content,
+    parentId: data.parentId ?? opts.parentId ?? null,
+    likeCount: 0,
+    isLiked: false,
+    createdAt: data.createdAt,
+  };
+}
+
+export async function deleteListingComment(
+  commentId: number,
+  opts: AuthOpts & { token: string },
+): Promise<void> {
+  const res = await fetch(`${getApiBase()}/comments/${commentId}`, {
+    method: "DELETE",
+    headers: authHeaders(opts.token),
+    signal: opts.signal,
+  });
+  if (!res.ok) {
+    const data = await readJson(res);
+    throw new Error(data.error || `Could not delete comment (${res.status})`);
+  }
+}
+
+export async function reportListing(
+  listingId: number,
+  reason: string,
+  opts: AuthOpts & { token: string },
+): Promise<void> {
+  const res = await fetch(`${getApiBase()}/reports`, {
+    method: "POST",
+    headers: authHeaders(opts.token, true),
+    body: JSON.stringify({
+      targetType: "listing",
+      targetId: listingId,
+      reason,
+    }),
+    signal: opts.signal,
+  });
+  if (!res.ok && res.status !== 409) {
+    const data = await readJson(res);
+    throw new Error(data.error || `Report failed (${res.status})`);
+  }
+}
+
 export function formatDuration(sec?: number | null): string {
-  if (sec == null || !Number.isFinite(sec) || sec < 0) return "";
+  if (sec == null || !Number.isFinite(sec) || sec < 0) return "0:00";
   const s = Math.round(sec);
   const m = Math.floor(s / 60);
   const r = s % 60;
   return `${m}:${String(r).padStart(2, "0")}`;
+}
+
+export function formatCompactCount(n?: number | null): string {
+  const v = Number(n ?? 0);
+  if (!Number.isFinite(v) || v <= 0) return "0";
+  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+  if (v >= 1_000) return `${(v / 1_000).toFixed(1).replace(/\.0$/, "")}K`;
+  return String(Math.round(v));
+}
+
+export function sellerHandle(name?: string | null, sellerId?: number | null): string {
+  const raw = (name || "").trim().replace(/\s+/g, "");
+  if (raw) return `@${raw}`;
+  if (sellerId) return `@seller${sellerId}`;
+  return "@seller";
+}
+
+export function buildPromoShareUrl(listingId: number): string {
+  return `https://flexamarket.com/videos/watch?selected=${listingId}`;
 }

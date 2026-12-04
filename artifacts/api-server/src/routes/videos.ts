@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { db, listingsTable, usersTable, commentsTable, followsTable, promoVideoSavesTable } from "@workspace/db";
+import { db, listingsTable, usersTable, commentsTable, followsTable, promoVideoSavesTable, favoritesTable } from "@workspace/db";
 import { eq, and, sql, desc, inArray } from "drizzle-orm";
 import { getRole, hasRole, optionalAuth } from "../middlewares/auth";
 import { extractWasabiKey } from "../lib/s3";
@@ -486,14 +486,14 @@ router.get("/videos/feed", optionalAuth, async (req, res): Promise<void> => {
     // different ordering for videos with similar engagement scores.
     const seed = Math.abs(parseInt(String(req.query.seed ?? "0"), 10)) || 0;
     const selectedId = Math.max(0, parseInt(String(req.query.selected ?? "0"), 10) || 0);
-    // Discovery filters: all (default ranking) | trending | new | mine
+    // Discovery filters: all (For You) | following | trending | new | mine
     const sortRaw = String(req.query.sort ?? "all").trim().toLowerCase();
-    const sort = (["all", "trending", "new", "mine"].includes(sortRaw) ? sortRaw : "all") as
-      "all" | "trending" | "new" | "mine";
+    const sort = (["all", "following", "trending", "new", "mine"].includes(sortRaw) ? sortRaw : "all") as
+      "all" | "following" | "trending" | "new" | "mine";
     const searchQ = String(req.query.q ?? "").trim().slice(0, 80);
 
     // ── Mandatory boost conditions (cannot be bypassed) ─────────────────────
-    // Public Discover (all/trending/new): active paid boost only — expired
+    // Public Discover (all/following/trending/new): active paid boost only — expired
     // campaigns stop automatic promotional playback.
     // My Videos (sort=mine): owner's promo library including expired so they
     // can preview and re-boost the same video without re-uploading. Super Admin
@@ -501,7 +501,33 @@ router.get("/videos/feed", optionalAuth, async (req, res): Promise<void> => {
     // applies when an admin country filter is selected.
     const conditions: Parameters<typeof and>[0][] = [];
 
-    if (sort === "mine") {
+    if (sort === "following") {
+      if (!req.userId) {
+        res.json({
+          noCountry: false,
+          videos: [],
+          hasMore: false,
+          nextPage: null,
+          viewingCountry: null,
+          sort,
+          requiresAuth: true,
+        });
+        return;
+      }
+      conditions.push(
+        buildVideoListingEligibility("listings", viewerScope) as ReturnType<typeof eq>,
+        sql`EXISTS (
+          SELECT 1
+          FROM boosts active_boost
+          WHERE ${buildActivePaidBoostEligibility("listings", "active_boost", viewerScope)}
+        )` as ReturnType<typeof eq>,
+        sql`EXISTS (
+          SELECT 1 FROM follows f
+          WHERE f.follower_id = ${req.userId}
+            AND f.following_id = ${listingsTable.sellerId}
+        )` as ReturnType<typeof eq>,
+      );
+    } else if (sort === "mine") {
       if (!req.userId) {
         res.json({
           noCountry: false,
@@ -656,6 +682,7 @@ router.get("/videos/feed", optionalAuth, async (req, res): Promise<void> => {
     // Resolve which sellers the viewing user already follows (one batch query)
     const followedSellerIds = new Set<number>();
     const savedListingIds = new Set<number>();
+    const likedListingIds = new Set<number>();
     const saveCountByListing = new Map<number, number>();
     if (items.length > 0) {
       const listingIds = items.map(r => r.id);
@@ -682,6 +709,17 @@ router.get("/videos/feed", optionalAuth, async (req, res): Promise<void> => {
             ),
           );
         saveRows.forEach(s => savedListingIds.add(s.listingId));
+
+        const likeRows = await db
+          .select({ listingId: favoritesTable.listingId })
+          .from(favoritesTable)
+          .where(
+            and(
+              eq(favoritesTable.userId, req.userId),
+              inArray(favoritesTable.listingId, listingIds),
+            ),
+          );
+        likeRows.forEach(l => likedListingIds.add(l.listingId));
       }
 
       const saveCounts = await db
@@ -727,6 +765,7 @@ router.get("/videos/feed", optionalAuth, async (req, res): Promise<void> => {
         sellerIsFollowing: r.sellerId ? followedSellerIds.has(r.sellerId) : false,
         viewCount:        r.viewCount,
         likeCount:        r.favoriteCount,
+        isLiked:          likedListingIds.has(r.id),
         saveCount:        saveCountByListing.get(r.id) ?? 0,
         isSaved:          savedListingIds.has(r.id),
         sharesCount:      r.sharesCount,

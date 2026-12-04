@@ -21,7 +21,7 @@ import { useShoppingLocation } from "@/contexts/shopping-location";
 import { MobileSelect } from "@/components/ui/mobile-select";
 import { adminVideoFeedParamsKey } from "@/lib/adminCountryAccess";
 
-export type DiscoverSort = "all" | "trending" | "new" | "mine";
+export type DiscoverSort = "all" | "following" | "trending" | "new" | "mine";
 
 type DiscoverVideo = {
   id: number;
@@ -106,7 +106,7 @@ export default function VideoDiscover() {
       const raw = sessionStorage.getItem(STATE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as { sort?: DiscoverSort };
-        if (parsed.sort && ["all", "trending", "new", "mine"].includes(parsed.sort)) return parsed.sort;
+        if (parsed.sort && ["all", "following", "trending", "new", "mine"].includes(parsed.sort)) return parsed.sort;
       }
     } catch { /* ok */ }
     return "all";
@@ -156,7 +156,7 @@ export default function VideoDiscover() {
     const videoId = parseInt(params.get("video") ?? "", 10);
     const sortParam = params.get("sort")?.trim().toLowerCase();
     const qParam = params.get("q") ?? "";
-    if (sortParam && ["all", "trending", "new", "mine"].includes(sortParam)) {
+    if (sortParam && ["all", "following", "trending", "new", "mine"].includes(sortParam)) {
       setSort(sortParam as DiscoverSort);
     }
     if (qParam) {
@@ -353,10 +353,14 @@ export default function VideoDiscover() {
   };
 
   const filters = useMemo(() => ([
-    { id: "all" as const, label: t("videoFeed.filterAll", { defaultValue: "All" }), count: sort === "all" && !allVideosMode ? Math.max(totalHint, videos.length) : undefined },
-    { id: "trending" as const, label: t("videoFeed.filterTrending", { defaultValue: "🔥 Trending" }) },
-    { id: "new" as const, label: t("videoFeed.filterNew", { defaultValue: "✨ New" }) },
-    { id: "mine" as const, label: t("videoFeed.filterMine", { defaultValue: "📹 My Videos" }) },
+    { id: "following" as const, label: t("videoFeed.filterFollowing", { defaultValue: "Following" }) },
+    {
+      id: "all" as const,
+      label: t("videoFeed.filterForYou", { defaultValue: "For You" }),
+      count: sort === "all" && !allVideosMode ? Math.max(totalHint, videos.length) : undefined,
+    },
+    { id: "trending" as const, label: t("videoFeed.filterTrending", { defaultValue: "Trending" }) },
+    { id: "mine" as const, label: t("videoFeed.filterMine", { defaultValue: "My Videos" }) },
     {
       id: "all-videos" as const,
       label: t("videoFeed.filterAllVideos", { defaultValue: "All Videos" }),
@@ -366,10 +370,14 @@ export default function VideoDiscover() {
 
   const emptyTitle = sort === "mine"
     ? t("videoFeed.emptyMineTitle", { defaultValue: "You have no active promotional videos" })
-    : t("videoFeed.emptyTitle");
+    : sort === "following"
+      ? t("videoFeed.emptyFollowingTitle", { defaultValue: "No videos from sellers you follow" })
+      : t("videoFeed.emptyTitle");
   const emptyDesc = sort === "mine"
     ? t("videoFeed.emptyMineDesc", { defaultValue: "Boost a product video to appear here while the campaign is active." })
-    : t("videoFeed.emptyDesc");
+    : sort === "following"
+      ? t("videoFeed.emptyFollowingDesc", { defaultValue: "Follow sellers to see their promotional videos here." })
+      : t("videoFeed.emptyDesc");
 
   return (
     <div
@@ -390,9 +398,15 @@ export default function VideoDiscover() {
           >
             <ArrowLeft className="h-5 w-5" />
           </button>
-          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[hsl(152,65%,18%)] text-white shrink-0">
-            <Play className="h-3.5 w-3.5 fill-white ml-0.5" />
-          </div>
+          <img
+            src="/flexa-logo-v2.png"
+            alt="Flexa Market"
+            className="h-7 w-7 shrink-0 object-contain"
+            onError={(e) => {
+              (e.currentTarget as HTMLImageElement).style.display = "none";
+            }}
+          />
+          <div className="h-4 w-px shrink-0 bg-border" />
           <h1 className="flex-1 truncate text-[15px] font-black tracking-tight text-foreground">
             {t("videoFeed.title")}
           </h1>
@@ -425,7 +439,7 @@ export default function VideoDiscover() {
               ? allVideosMode
               : (!allVideosMode && sort === f.id);
             const label = f.id === "all" && typeof f.count === "number"
-              ? `${t("videoFeed.filterAll", { defaultValue: "All" })} (${Math.max(f.count, videos.length)})`
+              ? `${t("videoFeed.filterForYou", { defaultValue: "For You" })} (${Math.max(f.count, videos.length)})`
               : isAllVideos && allVideosMode && canViewAllCountries
                 ? `${t("videoFeed.filterAllVideos", { defaultValue: "All Videos" })} (${Math.max(totalHint, videos.length)})`
                 : f.label;
@@ -438,8 +452,8 @@ export default function VideoDiscover() {
                     activateAllVideos();
                     return;
                   }
-                  if (f.id === "mine" && !user) {
-                    navigate("/auth/login");
+                  if ((f.id === "mine" || f.id === "following") && !user) {
+                    navigate(`/auth/login?next=${encodeURIComponent("/videos?sort=" + f.id)}`);
                     return;
                   }
                   setAllVideosMode(false);

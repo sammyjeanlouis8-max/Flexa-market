@@ -17,18 +17,28 @@ import {
   cancelBeautyAppointment,
   fetchMyBeautyAppointments,
   formatBeautyMoney,
+  payBeautyAppointment,
+  verifyBeautyAppointmentPayment,
   type BeautyAppointment,
 } from "@/lib/beautyApi";
+import { presentBeautyPayment } from "@/lib/beautyStripePay";
 import { beautyTheme as T } from "@/lib/beautyTheme";
+
+function needsPayment(a: BeautyAppointment): boolean {
+  if (a.paymentStatus === "pay_at_location") return false;
+  if (["paid", "deposit_paid", "refunded"].includes(String(a.paymentStatus))) return false;
+  return ["pending_confirmation", "confirmed", "rescheduled"].includes(String(a.status));
+}
 
 export default function BeautyMyAppointmentsScreen() {
   const { t } = useLanguage();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const router = useRouter();
   const [rows, setRows] = useState<BeautyAppointment[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -53,6 +63,64 @@ export default function BeautyMyAppointmentsScreen() {
       setRows((prev) => prev.map((a) => (a.id === id ? updated : a)));
     } catch (e: any) {
       setError(e?.message || t("beauty_cancelFailed"));
+    }
+  }
+
+  async function refreshPayment(id: number) {
+    if (!token) return;
+    setBusyId(id);
+    setError(null);
+    try {
+      const verified = await verifyBeautyAppointmentPayment(id, { token });
+      if (verified.appointment) {
+        setRows((prev) => prev.map((a) => (a.id === id ? verified.appointment! : a)));
+      } else {
+        await load();
+      }
+    } catch (e: any) {
+      setError(e?.message || t("beauty_loadError"));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function retryPay(a: BeautyAppointment) {
+    if (!token) return;
+    setBusyId(a.id);
+    setError(null);
+    try {
+      const paid = await payBeautyAppointment(a.id, { token }, {
+        mode: a.paymentStatus === "deposit_paid" ? "full" : "full",
+        idempotencyKey: `my-appt-retry-${a.id}-${Date.now()}`,
+      });
+      const clientSecret = paid.payment?.clientSecret;
+      if (!clientSecret) {
+        setError(t("beauty_paymentUnavailable") || "Payment unavailable. Try again later.");
+        return;
+      }
+      const result = await presentBeautyPayment({
+        clientSecret,
+        appointmentId: a.id,
+        token,
+        country: user?.country,
+        merchantDisplayName: "Séduire Beauty",
+      });
+      if (result.status === "canceled") {
+        setError(t("beauty_paymentCanceled") || "Payment canceled.");
+      } else if (result.status === "failed" || result.status === "unavailable") {
+        setError(result.message);
+      }
+      // Always reconcile from server — never trust browser/sheet alone.
+      const verified = await verifyBeautyAppointmentPayment(a.id, { token }).catch(() => null);
+      if (verified?.appointment) {
+        setRows((prev) => prev.map((row) => (row.id === a.id ? verified.appointment! : row)));
+      } else {
+        await load();
+      }
+    } catch (e: any) {
+      setError(e?.message || t("beauty_bookFailed") || "Payment failed");
+    } finally {
+      setBusyId(null);
     }
   }
 
@@ -98,11 +166,37 @@ export default function BeautyMyAppointmentsScreen() {
               {a.paymentStatus ? (
                 <Text style={styles.muted}>{beautyStatusLabel(a.paymentStatus)}</Text>
               ) : null}
-              {canCancel(a.status) ? (
-                <Pressable style={styles.cancel} onPress={() => void cancel(a.id)}>
-                  <Text style={styles.cancelText}>{t("beauty_cancel")}</Text>
+              <View style={styles.actions}>
+                {needsPayment(a) ? (
+                  <Pressable
+                    style={[styles.payBtn, busyId === a.id && { opacity: 0.6 }]}
+                    disabled={busyId === a.id}
+                    onPress={() => void retryPay(a)}
+                  >
+                    {busyId === a.id ? (
+                      <ActivityIndicator color={T.white} />
+                    ) : (
+                      <Text style={styles.payBtnText}>
+                        {t("beauty_retryPayment") || "Retry payment"}
+                      </Text>
+                    )}
+                  </Pressable>
+                ) : null}
+                <Pressable
+                  style={styles.refreshBtn}
+                  disabled={busyId === a.id}
+                  onPress={() => void refreshPayment(a.id)}
+                >
+                  <Text style={styles.refreshBtnText}>
+                    {t("beauty_refreshStatus") || "Refresh status"}
+                  </Text>
                 </Pressable>
-              ) : null}
+                {canCancel(a.status) ? (
+                  <Pressable style={styles.cancel} onPress={() => void cancel(a.id)}>
+                    <Text style={styles.cancelText}>{t("beauty_cancel")}</Text>
+                  </Pressable>
+                ) : null}
+              </View>
             </View>
           ))
         )}
@@ -135,7 +229,28 @@ const styles = StyleSheet.create({
   },
   svc: { fontWeight: "700", color: T.ink, marginTop: 8, fontSize: 14 },
   muted: { color: T.muted, fontSize: 12, marginTop: 4 },
-  cancel: { marginTop: 10, alignSelf: "flex-start", paddingVertical: 8 },
+  actions: { marginTop: 10, gap: 8 },
+  payBtn: {
+    alignSelf: "flex-start",
+    backgroundColor: T.accent,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    minWidth: 120,
+    alignItems: "center",
+  },
+  payBtnText: { color: T.white, fontWeight: "800", fontSize: 13 },
+  refreshBtn: {
+    alignSelf: "flex-start",
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    backgroundColor: T.white,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  refreshBtnText: { color: T.ink, fontWeight: "800", fontSize: 13 },
+  cancel: { alignSelf: "flex-start", paddingVertical: 8 },
   cancelText: { color: "#b91c1c", fontWeight: "800", fontSize: 13 },
   btn: {
     marginTop: 14,

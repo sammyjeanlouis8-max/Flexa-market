@@ -209,7 +209,8 @@ function BookBody({ businessId }: { businessId: number }) {
           onPaid={() => {
             setPaymentConfirmed(true);
             setClientSecret(null);
-            window.location.assign(`/beauty/booking/${doneId}?paid=1`);
+            // Confirmation page verifies payment server-side (do not trust URL flags).
+            window.location.assign(`/beauty/booking/${doneId}`);
           }}
           onCancel={() => {
             window.location.assign(`/beauty/booking/${doneId}?pay=1`);

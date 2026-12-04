@@ -53,11 +53,17 @@ import {
   BEAUTY_PRIMARY_CATEGORIES,
   beautyCategoryBySlug,
 } from "../lib/beautyCategoriesCatalog";
-import { fromMinorUnits } from "../lib/beautyMoney";
+import { fromMinorUnits, parseCurrencyCode, parsePriceMinor } from "../lib/beautyMoney";
 import {
   createBeautyPaymentIntent,
+  reconcileBeautyAppointmentPayment,
   retrieveBeautyPaymentClientSecret,
 } from "../lib/beautyStripe";
+import {
+  acquireBeautySlotLock,
+  beautyBlockingStatuses,
+  expireAbandonedBeautyAppointments,
+} from "../lib/beautyBookingLock";
 import {
   BEAUTY_CARD_MESSAGE_TYPE,
   BEAUTY_SOURCE_LABEL,
@@ -229,8 +235,9 @@ function shapePublicBusiness(
     postalCode: allowPublicAddress ? row.postalCode : null,
     publicAddress: allowPublicAddress ? (row.publicAddress || row.streetAddress || null) : null,
     showPublicAddress: allowPublicAddress,
-    latitude: allowPublicAddress ? row.latitude : row.latitude,
-    longitude: allowPublicAddress ? row.longitude : row.longitude,
+    // Coords are operational discovery signals — still redact when the owner hides public address.
+    latitude: allowPublicAddress ? row.latitude : null,
+    longitude: allowPublicAddress ? row.longitude : null,
     timezone: row.timezone,
     serviceLocationMode: row.serviceLocationMode,
     homeServiceAvailable: row.homeServiceAvailable,
@@ -450,7 +457,11 @@ async function loadBlockingIntervals(
   dayStart: Date,
   dayEnd: Date,
 ): Promise<Array<{ startsAt: Date; endsAt: Date }>> {
-  const blocking = [...BEAUTY_BLOCKING_APPOINTMENT_STATUSES];
+  await expireAbandonedBeautyAppointments({
+    businessId,
+    professionalId: professionalId ?? undefined,
+  });
+  const blocking = beautyBlockingStatuses();
   const apptConds = [
     eq(beautyAppointmentsTable.businessId, businessId),
     inArray(beautyAppointmentsTable.status, blocking),
@@ -921,11 +932,29 @@ router.get("/beauty/businesses/:id/portfolio", requireBeautyAccess, async (req, 
   if (!biz || (!BEAUTY_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && req.userId !== biz.ownerId)) {
     res.status(404).json({ error: "Business not found" }); return;
   }
-  const items = await db.select().from(beautyPortfolioItemsTable).where(and(
+  const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 24));
+  const offset = Math.max(0, Number(req.query.offset) || 0);
+  const where = and(
     eq(beautyPortfolioItemsTable.businessId, id),
     eq(beautyPortfolioItemsTable.status, "published"),
-  )).orderBy(desc(beautyPortfolioItemsTable.createdAt)).limit(100);
-  res.json({ items });
+  );
+  const [countRow] = await db.select({ c: sql<number>`count(*)::int` })
+    .from(beautyPortfolioItemsTable).where(where);
+  const items = await db.select().from(beautyPortfolioItemsTable).where(where)
+    .orderBy(desc(beautyPortfolioItemsTable.createdAt))
+    .limit(limit)
+    .offset(offset);
+  const total = countRow?.c ?? items.length;
+  res.json({
+    items,
+    pagination: {
+      limit,
+      offset,
+      total,
+      hasMore: offset + items.length < total,
+      nextOffset: offset + items.length < total ? offset + items.length : null,
+    },
+  });
 });
 
 router.get("/beauty/businesses/:id/reviews", requireBeautyAccess, async (req, res): Promise<void> => {
@@ -1241,20 +1270,36 @@ router.get("/beauty/my-businesses/:id", requireBeautyAuthAccess, async (req, res
   const access = await canAccessBeautyCenter(req.userId!, id, req.user);
   if (!access.ok || !access.business) { res.status(404).json({ error: "Not found" }); return; }
   const biz = access.business;
-  const [hours, services, professionals, portfolio] = await Promise.all([
+  const portfolioLimit = Math.min(100, Math.max(1, Number(req.query.portfolioLimit) || 48));
+  const portfolioOffset = Math.max(0, Number(req.query.portfolioOffset) || 0);
+  const [hours, services, professionals, portfolioCountRow, portfolio] = await Promise.all([
     db.select().from(beautyWorkingHoursTable).where(eq(beautyWorkingHoursTable.businessId, id)),
     db.select().from(beautyServicesTable).where(eq(beautyServicesTable.businessId, id))
       .orderBy(asc(beautyServicesTable.sortOrder)),
     db.select().from(beautyProfessionalsTable).where(eq(beautyProfessionalsTable.businessId, id)),
+    db.select({ c: sql<number>`count(*)::int` }).from(beautyPortfolioItemsTable)
+      .where(eq(beautyPortfolioItemsTable.businessId, id)),
     db.select().from(beautyPortfolioItemsTable).where(eq(beautyPortfolioItemsTable.businessId, id))
-      .orderBy(desc(beautyPortfolioItemsTable.createdAt)),
+      .orderBy(desc(beautyPortfolioItemsTable.createdAt))
+      .limit(portfolioLimit)
+      .offset(portfolioOffset),
   ]);
+  const portfolioTotal = portfolioCountRow[0]?.c ?? portfolio.length;
   res.json({
     business: shapeOwnerBusiness(biz),
     hours,
     services: services.map(shapePublicService),
     professionals,
     portfolio,
+    portfolioPagination: {
+      limit: portfolioLimit,
+      offset: portfolioOffset,
+      total: portfolioTotal,
+      hasMore: portfolioOffset + portfolio.length < portfolioTotal,
+      nextOffset: portfolioOffset + portfolio.length < portfolioTotal
+        ? portfolioOffset + portfolio.length
+        : null,
+    },
   });
 });
 
@@ -1420,14 +1465,40 @@ router.post("/beauty/my-businesses/:id/services", requireBeautyAuthAccess, async
   if (!business) { res.status(404).json({ error: "Not found" }); return; }
   const body = req.body ?? {};
   const name = String(body.name || "").trim().slice(0, 160);
-  const priceMinor = Math.max(0, Math.floor(Number(body.priceMinor)));
-  if (!name || !Number.isFinite(priceMinor)) {
-    res.status(400).json({ error: "name and priceMinor are required" }); return;
+  if (!name) {
+    res.status(400).json({ error: "name is required" }); return;
+  }
+  let priceMinor: number;
+  let currency: string;
+  try {
+    priceMinor = parsePriceMinor(body.priceMinor);
+    currency = parseCurrencyCode(body.currency || business.currency || "USD");
+  } catch (err: any) {
+    const code = String(err?.message || err);
+    res.status(err?.http || 400).json({
+      error: code === "INVALID_CURRENCY" ? "Invalid currency" : "Invalid price",
+      code: code === "INVALID_CURRENCY" ? "INVALID_CURRENCY" : "INVALID_PRICE",
+      detail: err?.detail || undefined,
+    });
+    return;
   }
   const status = String(body.status || "active");
   const imageUrl = body.imageUrl ? String(body.imageUrl).trim() : "";
   if (status === "active" && !isValidPublicImageUrl(imageUrl)) {
     res.status(400).json({ error: "A valid service image is required before publishing" });
+    return;
+  }
+  let travelFeeMinor = 0;
+  let depositMinor = 0;
+  try {
+    if (body.travelFeeMinor != null) travelFeeMinor = parsePriceMinor(body.travelFeeMinor, "travelFeeMinor");
+    if (body.depositMinor != null) depositMinor = parsePriceMinor(body.depositMinor, "depositMinor");
+  } catch (err: any) {
+    res.status(err?.http || 400).json({
+      error: "Invalid fee amount",
+      code: String(err?.message || err),
+      detail: err?.detail || undefined,
+    });
     return;
   }
   const [created] = await db.insert(beautyServicesTable).values({
@@ -1438,14 +1509,14 @@ router.post("/beauty/my-businesses/:id/services", requireBeautyAuthAccess, async
     imageUrl: imageUrl || null,
     priceType: String(body.priceType || "fixed"),
     priceMinor,
-    currency: String(body.currency || business.currency || "USD").toUpperCase().slice(0, 3),
+    currency,
     durationMinutes: Math.max(5, Math.floor(Number(body.durationMinutes) || 60)),
     prepMinutes: Math.max(0, Math.floor(Number(body.prepMinutes) || 0)),
     cleanupMinutes: Math.max(0, Math.floor(Number(body.cleanupMinutes) || 0)),
     serviceLocation: String(body.serviceLocation || "at_business"),
-    travelFeeMinor: Math.max(0, Math.floor(Number(body.travelFeeMinor) || 0)),
+    travelFeeMinor,
     depositRequired: !!body.depositRequired,
-    depositMinor: Math.max(0, Math.floor(Number(body.depositMinor) || 0)),
+    depositMinor,
     depositType: String(body.depositType || "fixed"),
     preparationInstructions: String(body.preparationInstructions || ""),
     cancellationPolicy: String(body.cancellationPolicy || ""),
@@ -1489,15 +1560,24 @@ router.patch("/beauty/my-businesses/:id/services/:serviceId", requireBeautyAuthA
     patch.imageUrl = nextImage || null;
   }
   if (body.priceType != null) patch.priceType = String(body.priceType);
-  if (body.priceMinor != null) patch.priceMinor = Math.max(0, Math.floor(Number(body.priceMinor)));
-  if (body.currency != null) patch.currency = String(body.currency).toUpperCase().slice(0, 3);
+  try {
+    if (body.priceMinor != null) patch.priceMinor = parsePriceMinor(body.priceMinor);
+    if (body.currency != null) patch.currency = parseCurrencyCode(body.currency);
+    if (body.travelFeeMinor != null) patch.travelFeeMinor = parsePriceMinor(body.travelFeeMinor, "travelFeeMinor");
+    if (body.depositMinor != null) patch.depositMinor = parsePriceMinor(body.depositMinor, "depositMinor");
+  } catch (err: any) {
+    res.status(err?.http || 400).json({
+      error: String(err?.message) === "INVALID_CURRENCY" ? "Invalid currency" : "Invalid price",
+      code: String(err?.message || err),
+      detail: err?.detail || undefined,
+    });
+    return;
+  }
   if (body.durationMinutes != null) patch.durationMinutes = Math.max(5, Math.floor(Number(body.durationMinutes)));
   if (body.prepMinutes != null) patch.prepMinutes = Math.max(0, Math.floor(Number(body.prepMinutes)));
   if (body.cleanupMinutes != null) patch.cleanupMinutes = Math.max(0, Math.floor(Number(body.cleanupMinutes)));
   if (body.serviceLocation != null) patch.serviceLocation = String(body.serviceLocation);
-  if (body.travelFeeMinor != null) patch.travelFeeMinor = Math.max(0, Math.floor(Number(body.travelFeeMinor)));
   if (typeof body.depositRequired === "boolean") patch.depositRequired = body.depositRequired;
-  if (body.depositMinor != null) patch.depositMinor = Math.max(0, Math.floor(Number(body.depositMinor)));
   if (body.depositType != null) patch.depositType = String(body.depositType);
   if (body.preparationInstructions != null) patch.preparationInstructions = String(body.preparationInstructions);
   if (body.cancellationPolicy != null) patch.cancellationPolicy = String(body.cancellationPolicy);
@@ -1807,20 +1887,34 @@ async function createAppointmentCore(input: {
     throw Object.assign(new Error("DEPOSIT_NOT_OFFERED"), { http: 400 });
   }
 
-  const appointment = await db.transaction(async (tx) => {
-    // Re-check conflicts inside transaction.
-    if (professionalId != null) {
-      const blocking = [...BEAUTY_BLOCKING_APPOINTMENT_STATUSES];
-      const conflicts = await tx.select({ id: beautyAppointmentsTable.id })
-        .from(beautyAppointmentsTable).where(and(
-          eq(beautyAppointmentsTable.businessId, input.businessId),
-          eq(beautyAppointmentsTable.professionalId, professionalId),
-          inArray(beautyAppointmentsTable.status, blocking),
-          sql`${beautyAppointmentsTable.startsAt} < ${endsAt}`,
-          sql`${beautyAppointmentsTable.endsAt} > ${input.startsAt}`,
-        )).limit(1);
-      if (conflicts.length) throw Object.assign(new Error("SLOT_TAKEN"), { http: 409 });
+  await expireAbandonedBeautyAppointments({
+    businessId: input.businessId,
+    professionalId: professionalId ?? undefined,
+  });
 
+  const appointment = await db.transaction(async (tx) => {
+    await acquireBeautySlotLock(tx, {
+      businessId: input.businessId,
+      professionalId,
+    });
+
+    const blocking = beautyBlockingStatuses();
+    const conflictConditions = [
+      eq(beautyAppointmentsTable.businessId, input.businessId),
+      inArray(beautyAppointmentsTable.status, blocking),
+      sql`${beautyAppointmentsTable.startsAt} < ${endsAt}`,
+      sql`${beautyAppointmentsTable.endsAt} > ${input.startsAt}`,
+    ];
+    if (professionalId != null) {
+      conflictConditions.push(eq(beautyAppointmentsTable.professionalId, professionalId));
+    } else {
+      conflictConditions.push(isNull(beautyAppointmentsTable.professionalId));
+    }
+    const conflicts = await tx.select({ id: beautyAppointmentsTable.id })
+      .from(beautyAppointmentsTable).where(and(...conflictConditions)).limit(1);
+    if (conflicts.length) throw Object.assign(new Error("SLOT_TAKEN"), { http: 409 });
+
+    if (professionalId != null) {
       const now = new Date();
       const resConflicts = await tx.select({ id: beautyAppointmentReservationsTable.id })
         .from(beautyAppointmentReservationsTable).where(and(
@@ -1882,7 +1976,34 @@ async function createAppointmentCore(input: {
       note: input.manual ? "Manual booking by business" : "Customer booking",
     });
 
+    // Soft-hold mirrors the appointment reservation window so availability readers
+    // and concurrent bookers see the slot as taken until payment or expiry.
+    if (reservationExpiresAt) {
+      await tx.insert(beautyAppointmentReservationsTable).values({
+        businessId: input.businessId,
+        professionalId,
+        serviceId: service.id,
+        customerId: input.customerId,
+        startsAt: input.startsAt,
+        endsAt,
+        expiresAt: reservationExpiresAt,
+        idempotencyKey: input.idempotencyKey
+          ? `hold-${input.idempotencyKey}`.slice(0, 80)
+          : null,
+      });
+    }
+
     return created;
+  }).catch((err: any) => {
+    const msg = String(err?.message || err || "");
+    const code = String(err?.code || err?.cause?.code || "");
+    if (
+      code === "23P01"
+      || /beauty_appointments_pro_no_overlap|exclusion|overlap/i.test(msg)
+    ) {
+      throw Object.assign(new Error("SLOT_TAKEN"), { http: 409 });
+    }
+    throw err;
   });
 
   let payment: { clientSecret: string | null; paymentIntentId: string | null; mode: string } = {
@@ -2133,20 +2254,32 @@ router.post("/beauty/appointments/:id/reschedule", requireBeautyAuthAccess, asyn
   const endsAt = new Date(startsAt.getTime() + (durationMs > 0 ? durationMs : totalBlock * 60_000));
 
   try {
+    await expireAbandonedBeautyAppointments({
+      businessId: appt.businessId,
+      professionalId: professionalId ?? undefined,
+    });
     const updated = await db.transaction(async (tx) => {
+      await acquireBeautySlotLock(tx, {
+        businessId: appt.businessId,
+        professionalId: professionalId ?? null,
+      });
+
+      const blocking = beautyBlockingStatuses();
+      const conflictConditions = [
+        eq(beautyAppointmentsTable.businessId, appt.businessId),
+        inArray(beautyAppointmentsTable.status, blocking),
+        sql`${beautyAppointmentsTable.id} <> ${id}`,
+        sql`${beautyAppointmentsTable.startsAt} < ${endsAt}`,
+        sql`${beautyAppointmentsTable.endsAt} > ${startsAt}`,
+      ];
       if (professionalId != null) {
-        const blocking = [...BEAUTY_BLOCKING_APPOINTMENT_STATUSES];
-        const conflicts = await tx.select({ id: beautyAppointmentsTable.id })
-          .from(beautyAppointmentsTable).where(and(
-            eq(beautyAppointmentsTable.businessId, appt.businessId),
-            eq(beautyAppointmentsTable.professionalId, professionalId),
-            inArray(beautyAppointmentsTable.status, blocking),
-            sql`${beautyAppointmentsTable.id} <> ${id}`,
-            sql`${beautyAppointmentsTable.startsAt} < ${endsAt}`,
-            sql`${beautyAppointmentsTable.endsAt} > ${startsAt}`,
-          )).limit(1);
-        if (conflicts.length) throw new Error("SLOT_TAKEN");
+        conflictConditions.push(eq(beautyAppointmentsTable.professionalId, professionalId));
+      } else {
+        conflictConditions.push(isNull(beautyAppointmentsTable.professionalId));
       }
+      const conflicts = await tx.select({ id: beautyAppointmentsTable.id })
+        .from(beautyAppointmentsTable).where(and(...conflictConditions)).limit(1);
+      if (conflicts.length) throw new Error("SLOT_TAKEN");
 
       const [row] = await tx.update(beautyAppointmentsTable).set({
         startsAt,
@@ -2278,6 +2411,74 @@ router.post("/beauty/appointments/:id/pay", requireBeautyAuthAccess, async (req,
   });
 
   res.json({ payment: { ...payment, mode, amountMinor } });
+});
+
+/** Authoritative payment status refresh — never trust paid=1 / browser dismiss. */
+router.post("/beauty/appointments/:id/verify-payment", requireBeautyAuthAccess, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const [appt] = await db.select().from(beautyAppointmentsTable)
+    .where(eq(beautyAppointmentsTable.id, id)).limit(1);
+  if (!appt) { res.status(404).json({ error: "Not found" }); return; }
+  if (appt.customerId !== req.userId && !isStaff(req.user)) {
+    const access = await canAccessBeautyCenter(req.userId!, appt.businessId, req.user);
+    if (!access.ok) { res.status(403).json({ error: "Forbidden" }); return; }
+  }
+
+  try {
+    const result = await reconcileBeautyAppointmentPayment(id);
+    const [fresh] = await db.select().from(beautyAppointmentsTable)
+      .where(eq(beautyAppointmentsTable.id, id)).limit(1);
+    res.json({
+      ...result,
+      appointment: fresh
+        ? shapeAppointment(fresh, { includePrivateAddress: true })
+        : null,
+    });
+  } catch (err: any) {
+    if (String(err?.message) === "NOT_FOUND") {
+      res.status(404).json({ error: "Not found" }); return;
+    }
+    throw err;
+  }
+});
+
+/** Expire abandoned payment-pending reservations (safe to call repeatedly). */
+router.post("/beauty/appointments/expire-abandoned", requireBeautyAuthAccess, async (req, res): Promise<void> => {
+  const businessId = req.body?.businessId != null ? Number(req.body.businessId) : undefined;
+  if (businessId != null && Number.isFinite(businessId)) {
+    const access = await canAccessBeautyCenter(req.userId!, businessId, req.user);
+    if (!access.ok && !isStaff(req.user)) {
+      res.status(403).json({ error: "Forbidden" }); return;
+    }
+  } else if (!isStaff(req.user)) {
+    const now = new Date();
+    const mine = await db.select({ id: beautyAppointmentsTable.id })
+      .from(beautyAppointmentsTable).where(and(
+        eq(beautyAppointmentsTable.customerId, req.userId!),
+        eq(beautyAppointmentsTable.status, "pending_confirmation"),
+        inArray(beautyAppointmentsTable.paymentStatus, ["unpaid", "failed"]),
+        lte(beautyAppointmentsTable.reservationExpiresAt, now),
+      )).limit(50);
+    let expired = 0;
+    for (const row of mine) {
+      const [updated] = await db.update(beautyAppointmentsTable).set({
+        status: "expired",
+        paymentStatus: "expired",
+        updatedAt: now,
+      }).where(and(
+        eq(beautyAppointmentsTable.id, row.id),
+        eq(beautyAppointmentsTable.status, "pending_confirmation"),
+      )).returning({ id: beautyAppointmentsTable.id });
+      if (updated) expired += 1;
+    }
+    res.json({ expired });
+    return;
+  }
+
+  const expired = await expireAbandonedBeautyAppointments({
+    businessId: businessId != null && Number.isFinite(businessId) ? businessId : undefined,
+  });
+  res.json({ expired });
 });
 
 /* ─── OWNER DASHBOARD ────────────────────────────────────────────────────── */

@@ -259,7 +259,10 @@ export const beautyAppointmentsTable = pgTable("beauty_appointments", {
    * | cancelled_by_customer | cancelled_by_business | rescheduled | no_show | expired
    */
   status: text("status").notNull().default("pending_confirmation"),
-  /** unpaid | deposit_paid | paid | refunded | partial_refund | pay_at_location | failed */
+  /**
+   * unpaid | pending | processing | deposit_paid | paid | failed | canceled
+   * | expired | refunded | partial_refund | pay_at_location
+   */
   paymentStatus: text("payment_status").notNull().default("unpaid"),
   /** at_business | at_customer */
   serviceLocation: text("service_location").notNull().default("at_business"),

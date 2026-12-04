@@ -27,12 +27,14 @@ import {
   startBeautyConversation,
   trackBeautyRecentlyViewed,
   type BeautyBusiness,
+  type BeautyPagination,
   type BeautyPortfolioItem,
   type BeautyReview,
 } from "@/lib/beautyApi";
 import { cn } from "@/lib/utils";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const PORTFOLIO_PAGE = 24;
 
 export default function BeautyBusinessDetail() {
   const { id } = useParams<{ id: string }>();
@@ -49,6 +51,8 @@ function BusinessDetailBody({ id }: { id: number }) {
   const { t } = useTranslation();
   const [biz, setBiz] = useState<BeautyBusiness | null>(null);
   const [portfolio, setPortfolio] = useState<BeautyPortfolioItem[]>([]);
+  const [portfolioPagination, setPortfolioPagination] = useState<BeautyPagination | null>(null);
+  const [portfolioLoadingMore, setPortfolioLoadingMore] = useState(false);
   const [reviews, setReviews] = useState<BeautyReview[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -62,13 +66,23 @@ function BusinessDetailBody({ id }: { id: number }) {
     setLoading(true);
     Promise.all([
       fetchBeautyBusiness(id),
-      fetchBeautyPortfolio(id).catch(() => []),
+      fetchBeautyPortfolio(id, { limit: PORTFOLIO_PAGE, offset: 0 }).catch(() => ({
+        items: [] as BeautyPortfolioItem[],
+        pagination: {
+          limit: PORTFOLIO_PAGE,
+          offset: 0,
+          total: 0,
+          hasMore: false,
+          nextOffset: null,
+        },
+      })),
       fetchBeautyReviews(id).catch(() => ({ reviews: [], avgRating: 0, ratingCount: 0 })),
     ])
-      .then(([business, items, rev]) => {
+      .then(([business, folio, rev]) => {
         if (cancelled) return;
         setBiz(business);
-        setPortfolio(items);
+        setPortfolio(folio.items);
+        setPortfolioPagination(folio.pagination);
         setReviews(rev.reviews);
         setError(false);
         void trackBeautyRecentlyViewed(id);
@@ -86,6 +100,26 @@ function BusinessDetailBody({ id }: { id: number }) {
       cancelled = true;
     };
   }, [id]);
+
+  async function loadMorePortfolio() {
+    if (!portfolioPagination?.hasMore || portfolioPagination.nextOffset == null) return;
+    setPortfolioLoadingMore(true);
+    try {
+      const next = await fetchBeautyPortfolio(id, {
+        limit: PORTFOLIO_PAGE,
+        offset: portfolioPagination.nextOffset,
+      });
+      setPortfolio((prev) => {
+        const seen = new Set(prev.map((p) => p.id));
+        return [...prev, ...next.items.filter((item) => !seen.has(item.id))];
+      });
+      setPortfolioPagination(next.pagination);
+    } catch {
+      /* keep current page */
+    } finally {
+      setPortfolioLoadingMore(false);
+    }
+  }
 
   if (loading) {
     return <p className="text-sm text-muted-foreground">{t("beauty.loading")}</p>;
@@ -342,12 +376,26 @@ function BusinessDetailBody({ id }: { id: number }) {
         portfolio.length === 0 ? (
           <BeautyEmpty title={t("beauty.emptyPortfolioTitle")} body="" />
         ) : (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {portfolio.map((item) => (
-              <div key={item.id} className="aspect-square overflow-hidden rounded-xl bg-[hsl(350,25%,92%)]">
-                <img src={item.mediaUrl || item.imageUrl || ""} alt={item.title || item.caption || ""} className="h-full w-full object-cover" loading="lazy" />
-              </div>
-            ))}
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {portfolio.map((item) => (
+                <div key={item.id} className="aspect-square overflow-hidden rounded-xl bg-[hsl(350,25%,92%)]">
+                  <img src={item.mediaUrl || item.imageUrl || ""} alt={item.title || item.caption || ""} className="h-full w-full object-cover" loading="lazy" />
+                </div>
+              ))}
+            </div>
+            {portfolioPagination?.hasMore ? (
+              <button
+                type="button"
+                disabled={portfolioLoadingMore}
+                onClick={() => void loadMorePortfolio()}
+                className="w-full rounded-xl border border-[hsl(350,20%,88%)] bg-white px-4 py-2.5 text-sm font-bold disabled:opacity-60"
+              >
+                {portfolioLoadingMore
+                  ? t("common.loading", { defaultValue: "Loading…" })
+                  : t("beauty.loadMore", { defaultValue: "Load more" })}
+              </button>
+            ) : null}
           </div>
         )
       )}

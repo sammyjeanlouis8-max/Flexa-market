@@ -82,6 +82,10 @@ function Body() {
       <p className="text-sm text-muted-foreground">{t("beauty.myAppointmentsSubtitle")}</p>
       {rows.map((a) => {
         const cancellable = !["cancelled", "completed", "no_show"].includes(a.status);
+        const needsPayment =
+          a.paymentStatus !== "pay_at_location"
+          && !["paid", "deposit_paid", "refunded"].includes(String(a.paymentStatus || ""))
+          && ["pending_confirmation", "confirmed", "rescheduled"].includes(a.status);
         return (
           <article
             key={a.id}
@@ -108,6 +112,9 @@ function Body() {
             <p className="mt-2 text-sm font-bold text-[hsl(350,45%,35%)]">
               {formatBeautyPrice(a.total, a.currency)}
             </p>
+            {a.paymentStatus ? (
+              <p className="mt-1 text-xs text-muted-foreground">{a.paymentStatus}</p>
+            ) : null}
             <div className="mt-3 flex flex-wrap gap-2">
               <Link
                 href={`/beauty/booking/${a.id}`}
@@ -115,6 +122,14 @@ function Body() {
               >
                 Details
               </Link>
+              {needsPayment && (
+                <Link
+                  href={`/beauty/booking/${a.id}?pay=1`}
+                  className="rounded-lg bg-[hsl(350,45%,40%)] px-2.5 py-1.5 text-xs font-semibold text-white"
+                >
+                  {t("beauty.retryPayment", { defaultValue: "Retry payment" })}
+                </Link>
+              )}
               {cancellable && (
                 <button
                   type="button"

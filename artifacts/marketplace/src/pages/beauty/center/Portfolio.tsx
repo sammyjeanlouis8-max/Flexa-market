@@ -8,11 +8,13 @@ import {
   createBeautyPortfolioItem,
   deleteBeautyPortfolioItem,
   fetchMyBeautyBusiness,
+  type BeautyPagination,
   type BeautyPortfolioItem,
 } from "@/lib/beautyApi";
 import { CenterNav } from "./CenterNav";
 
 const DRAFT_KEY = (id: number) => `flexa_beauty_portfolio_draft_${id}_v1`;
+const PORTFOLIO_PAGE = 48;
 
 export default function BeautyCenterPortfolio() {
   const { businessId } = useParams<{ businessId: string }>();
@@ -28,18 +30,52 @@ export default function BeautyCenterPortfolio() {
 function Body({ id }: { id: number }) {
   const { t } = useTranslation();
   const [items, setItems] = useState<BeautyPortfolioItem[]>([]);
+  const [pagination, setPagination] = useState<BeautyPagination | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [photos, setPhotos] = useState<string[]>([]);
   const [caption, setCaption] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function load() {
-    setLoading(true);
-    fetchMyBeautyBusiness(id)
-      .then((d) => setItems(d.portfolio ?? []))
-      .catch(() => setItems([]))
+  function load(reset = true) {
+    if (reset) setLoading(true);
+    fetchMyBeautyBusiness(id, { portfolioLimit: PORTFOLIO_PAGE, portfolioOffset: 0 })
+      .then((d) => {
+        setItems(d.portfolio ?? []);
+        setPagination(d.portfolioPagination ?? {
+          limit: PORTFOLIO_PAGE,
+          offset: 0,
+          total: (d.portfolio ?? []).length,
+          hasMore: false,
+          nextOffset: null,
+        });
+      })
+      .catch(() => {
+        setItems([]);
+        setPagination(null);
+      })
       .finally(() => setLoading(false));
+  }
+
+  async function loadMore() {
+    if (!pagination?.hasMore || pagination.nextOffset == null) return;
+    setLoadingMore(true);
+    try {
+      const d = await fetchMyBeautyBusiness(id, {
+        portfolioLimit: PORTFOLIO_PAGE,
+        portfolioOffset: pagination.nextOffset,
+      });
+      setItems((prev) => {
+        const seen = new Set(prev.map((p) => p.id));
+        return [...prev, ...(d.portfolio ?? []).filter((item) => !seen.has(item.id))];
+      });
+      setPagination(d.portfolioPagination ?? null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load more");
+    } finally {
+      setLoadingMore(false);
+    }
   }
 
   useEffect(() => {
@@ -116,23 +152,37 @@ function Body({ id }: { id: number }) {
       ) : items.length === 0 ? (
         <BeautyEmpty title={t("beauty.emptyPortfolioTitle")} body="" />
       ) : (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {items.map((item) => (
-            <div key={item.id} className="relative aspect-square overflow-hidden rounded-xl bg-[hsl(350,25%,92%)]">
-              <img
-                src={item.mediaUrl || item.imageUrl || ""}
-                alt={item.title || item.caption || ""}
-                className="h-full w-full object-cover"
-              />
-              <button
-                type="button"
-                onClick={() => void onDelete(item.id)}
-                className="absolute right-1.5 top-1.5 rounded-md bg-black/60 px-1.5 py-0.5 text-[10px] font-bold text-white"
-              >
-                {t("beauty.delete")}
-              </button>
-            </div>
-          ))}
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {items.map((item) => (
+              <div key={item.id} className="relative aspect-square overflow-hidden rounded-xl bg-[hsl(350,25%,92%)]">
+                <img
+                  src={item.mediaUrl || item.imageUrl || ""}
+                  alt={item.title || item.caption || ""}
+                  className="h-full w-full object-cover"
+                />
+                <button
+                  type="button"
+                  onClick={() => void onDelete(item.id)}
+                  className="absolute right-1.5 top-1.5 rounded-md bg-black/60 px-1.5 py-0.5 text-[10px] font-bold text-white"
+                >
+                  {t("beauty.delete")}
+                </button>
+              </div>
+            ))}
+          </div>
+          {pagination?.hasMore ? (
+            <button
+              type="button"
+              disabled={loadingMore}
+              onClick={() => void loadMore()}
+              className="w-full rounded-xl border border-[hsl(350,20%,88%)] bg-white px-4 py-2.5 text-sm font-bold disabled:opacity-60"
+            >
+              {loadingMore
+                ? t("common.loading", { defaultValue: "Loading…" })
+                : t("beauty.loadMore", { defaultValue: "Load more" })}
+            </button>
+          ) : null}
         </div>
       )}
 

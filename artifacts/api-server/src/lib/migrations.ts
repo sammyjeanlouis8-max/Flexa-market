@@ -5937,6 +5937,43 @@ CREATE UNIQUE INDEX IF NOT EXISTS conversations_autoparts_buyer_seller_listing_u
   WHERE conversation_type = 'autoparts' AND autoparts_listing_id IS NOT NULL`,
   });
 
+  // Séduire Beauty — DB-level overlap protection (btree_gist exclusion) + reservation index.
+  // Soft holds use advisory locks + expireAbandonedBeautyAppointments; exclusion is the hard stop.
+  migrations.push({
+    name: "beauty_appointments.no_overlap_exclusion.v1",
+    sql: `CREATE EXTENSION IF NOT EXISTS btree_gist;
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'beauty_appointments_pro_no_overlap'
+  ) THEN
+    ALTER TABLE beauty_appointments
+      ADD CONSTRAINT beauty_appointments_pro_no_overlap
+      EXCLUDE USING gist (
+        professional_id WITH =,
+        tstzrange(starts_at, ends_at, '[)') WITH &&
+      )
+      WHERE (
+        professional_id IS NOT NULL
+        AND status IN (
+          'pending_confirmation',
+          'confirmed',
+          'checked_in',
+          'in_progress',
+          'rescheduled'
+        )
+      );
+  END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS beauty_appointments_reservation_expires_idx
+  ON beauty_appointments (reservation_expires_at)
+  WHERE reservation_expires_at IS NOT NULL
+    AND status = 'pending_confirmation';
+CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
+  ON beauty_appointment_reservations (professional_id, starts_at, ends_at, expires_at)
+  WHERE professional_id IS NOT NULL`,
+  });
+
   for (const m of migrations) {
     try {
       await db.execute(sql.raw(m.sql));

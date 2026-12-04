@@ -3,6 +3,9 @@
  * Prefers native Stripe PaymentSheet when @stripe/stripe-react-native is linked
  * (EAS production / dev client). Falls back to opening the hosted beauty booking
  * confirmation page so Payment Element can complete the same PaymentIntent.
+ *
+ * Hosted browser dismiss/cancel is NEVER treated as paid — callers must refresh
+ * appointment status from the server (pending_verification).
  */
 import * as WebBrowser from "expo-web-browser";
 import { getApiBase } from "./api";
@@ -10,6 +13,7 @@ import { getApiBase } from "./api";
 export type BeautyPaymentPresentResult =
   | { status: "completed" }
   | { status: "canceled" }
+  | { status: "pending_verification"; message: string }
   | { status: "failed"; message: string }
   | { status: "unavailable"; message: string };
 
@@ -89,7 +93,8 @@ export async function presentBeautyPayment(input: {
     if (native) return native;
   }
 
-  // Hosted fallback: same PaymentIntent reconciled by Stripe webhooks.
+  // Hosted fallback: open confirmation with ?pay=1 only (no auth tokens in URL).
+  // Same PaymentIntent is reconciled by Stripe webhooks + verify-payment.
   const base = (process.env.EXPO_PUBLIC_WEB_ORIGIN || "https://flexamarket.com").replace(/\/$/, "");
   const url = `${base}/beauty/booking/${input.appointmentId}?pay=1`;
   try {
@@ -98,10 +103,18 @@ export async function presentBeautyPayment(input: {
       showInRecents: true,
     });
     if (result.type === "cancel" || result.type === "dismiss") {
-      return { status: "canceled" };
+      return {
+        status: "pending_verification",
+        message:
+          "Browser closed before payment confirmation. Refresh appointment status to see if Stripe completed the charge.",
+      };
     }
-    // User may have completed payment in browser; caller should refresh appointment status.
-    return { status: "completed" };
+    // Any other browser close is still not proof of payment.
+    return {
+      status: "pending_verification",
+      message:
+        "Browser closed. Payment may still be processing — verify appointment status on the server.",
+    };
   } catch (e: any) {
     return {
       status: "failed",

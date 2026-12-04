@@ -31,6 +31,8 @@ describe("beauty routes smoke", () => {
       '"/beauty/my-appointments"',
       '"/beauty/my-businesses"',
       '"/beauty/center/:businessId/overview"',
+      '"/beauty/appointments/:id/verify-payment"',
+      '"/beauty/appointments/expire-abandoned"',
       '"/beauty/admin/overview"',
       '"/beauty/admin/businesses/:id/decide"',
       '"/beauty/admin/categories"',
@@ -127,6 +129,15 @@ describe("beauty startup migrations", () => {
   it("adds beauty_business_id on conversations", () => {
     expect(migrations).toContain("beauty_business_id");
     expect(migrations).toContain("conversations_beauty_business_id_idx");
+  });
+
+  it("registers beauty appointment overlap exclusion before the apply loop", () => {
+    const exclusionPos = migrations.indexOf('name: "beauty_appointments.no_overlap_exclusion.v1"');
+    const loopPos = migrations.indexOf("for (const m of migrations)");
+    expect(exclusionPos).toBeGreaterThan(-1);
+    expect(loopPos).toBeGreaterThan(-1);
+    expect(exclusionPos).toBeLessThan(loopPos);
+    expect(migrations).toContain("beauty_appointments_pro_no_overlap");
   });
 });
 

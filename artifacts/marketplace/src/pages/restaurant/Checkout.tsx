@@ -89,8 +89,10 @@ export default function RestaurantCheckoutPage() {
           deliveryAddress: cart.fulfillment === "delivery" ? cart.deliveryAddress : undefined,
           idempotencyKey: orderIdempotencyKey.current,
         });
-        messages.push(`${t("restaurant.placeOrder")} #${result.order.id}`);
         setOrderId(result.order.id);
+        messages.push(
+          `${t("restaurant.serverOrderId", { defaultValue: "Order ID" })} #${result.order.id}`,
+        );
         if (result.payment?.clientSecret) {
           const token = localStorage.getItem("flexamarket_token") ?? localStorage.getItem("token");
           const cfg = await fetchStripeConfig({
@@ -99,11 +101,23 @@ export default function RestaurantCheckoutPage() {
           });
           setPublishableKey(cfg.publishableKey);
           setClientSecret(result.payment.clientSecret);
-          setCart(null);
-          clearRestaurantCart();
-          setDoneMsg(messages.join(" · "));
+          // Keep cart until Stripe onPaid — do not clearRestaurantCart here.
+          setDoneMsg(
+            [
+              ...messages,
+              t("restaurant.cartKeptUntilPaid", {
+                defaultValue: "Your cart is kept until payment succeeds.",
+              }),
+            ].join(" · "),
+          );
           return;
         }
+        setError(
+          t("restaurant.paymentRequiredKeepCart", {
+            defaultValue: "Payment could not be started. Your cart was kept — try again.",
+          }),
+        );
+        return;
       }
 
       for (const line of reserveLines) {
@@ -117,6 +131,7 @@ export default function RestaurantCheckoutPage() {
         messages.push(`${t("restaurant.reserve")} #${reservation.id}`);
       }
 
+      // Reservations-only success may clear the cart.
       clearRestaurantCart();
       setCart(null);
       setDoneMsg(messages.join(" · "));
@@ -138,22 +153,37 @@ export default function RestaurantCheckoutPage() {
                 : t("restaurant.orderPlaced", { defaultValue: "Request sent" })}
             </p>
             <p className="mt-2 text-sm text-muted-foreground">{doneMsg}</p>
+            {orderId != null ? (
+              <p className="mt-1 text-sm font-semibold">
+                {t("restaurant.serverOrderId", { defaultValue: "Order ID" })} #{orderId}
+              </p>
+            ) : null}
             <RestaurantNotice>
               {t("restaurant.deliveryManagedByBusiness", {
                 defaultValue: "Delivery is managed directly by this business.",
               })}
             </RestaurantNotice>
+            {error ? <p className="mt-2 text-sm text-destructive">{error}</p> : null}
             {clientSecret && publishableKey ? (
               <div className="mt-4 text-left">
                 <RestaurantStripePay
                   clientSecret={clientSecret}
                   publishableKey={publishableKey}
                   onPaid={() => {
+                    clearRestaurantCart();
+                    setCart(null);
                     setClientSecret(null);
                     setDoneMsg(
                       orderId
-                        ? `${t("restaurant.orderPlacedStatus", { defaultValue: "Order placed" })} #${orderId}`
+                        ? `${t("restaurant.paymentReceived", { defaultValue: "Payment received" })} · ${t("restaurant.serverOrderId", { defaultValue: "Order ID" })} #${orderId}`
                         : t("restaurant.paymentReceived", { defaultValue: "Payment received" }),
+                    );
+                  }}
+                  onFailed={(message) => {
+                    setError(
+                      t("restaurant.paymentFailedKeepCart", {
+                        defaultValue: "Payment failed. Your cart was kept — you can try again.",
+                      }) + (message ? ` (${message})` : ""),
                     );
                   }}
                 />
@@ -162,6 +192,9 @@ export default function RestaurantCheckoutPage() {
               <RestaurantNotice>{t("restaurant.paymentNote")}</RestaurantNotice>
             )}
             <div className="mt-4 flex justify-center gap-2">
+              <Link href="/restaurant/cart" className="rounded-full border px-4 py-2 text-sm font-bold">
+                {t("restaurant.backToCart", { defaultValue: "Back to cart" })}
+              </Link>
               <Link href="/restaurant/my-orders" className="rounded-full bg-[hsl(152,55%,28%)] px-4 py-2 text-sm font-bold text-white">
                 {t("restaurant.myOrdersTitle")}
               </Link>

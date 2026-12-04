@@ -51,6 +51,7 @@ type FormState = {
   email: string;
   logoUrl: string;
   coverUrl: string;
+  galleryPhotos: string[];
   country: string;
   region: string;
   city: string;
@@ -99,6 +100,7 @@ function emptyForm(countryDefault: string): FormState {
     email: "",
     logoUrl: "",
     coverUrl: "",
+    galleryPhotos: [],
     country: countryDefault,
     region: "",
     city: "",
@@ -157,11 +159,11 @@ export default function AddRestaurant() {
   const { user } = useAuth();
   const [, setLocation] = useLocation();
   const countryDefault =
-    user?.country && !isRestaurantCountryHardDisabled(user.country) ? user.country : "Haiti";
+    user?.country && !isRestaurantCountryHardDisabled(user.country) ? user.country : "";
 
   const [step, setStep] = useState(0);
   const [saving, setSaving] = useState(false);
-  const [uploading, setUploading] = useState<"logo" | "cover" | null>(null);
+  const [uploading, setUploading] = useState<"logo" | "cover" | "gallery" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [attemptedNext, setAttemptedNext] = useState(false);
@@ -182,6 +184,7 @@ export default function AddRestaurant() {
         dayHours: Array.isArray(parsed.dayHours) && parsed.dayHours.length === 7
           ? parsed.dayHours
           : prev.dayHours,
+        galleryPhotos: Array.isArray(parsed.galleryPhotos) ? parsed.galleryPhotos : prev.galleryPhotos,
         country: parsed.country || prev.country,
       }));
       if (typeof parsed.step === "number") setStep(Math.min(STEPS.length - 1, Math.max(0, parsed.step)));
@@ -370,6 +373,7 @@ export default function AddRestaurant() {
       contactEmail: form.email.trim() || undefined,
       logoUrl: logoUrl || undefined,
       coverUrl: form.coverUrl || undefined,
+      galleryPhotos: form.galleryPhotos,
       latitude: form.latitude ? Number(form.latitude) : undefined,
       longitude: form.longitude ? Number(form.longitude) : undefined,
       fulfillment: form.fulfillment,
@@ -420,6 +424,7 @@ export default function AddRestaurant() {
       publicPickupAddress: form.publicPickupAddress.trim() || null,
       logoUrl: form.logoUrl || null,
       coverUrl: form.coverUrl || null,
+      galleryPhotos: form.galleryPhotos,
     });
   }
 
@@ -475,7 +480,7 @@ export default function AddRestaurant() {
     setStep((s) => Math.min(STEPS.length - 1, s + 1));
   }
 
-  async function onUpload(kind: "logo" | "cover", file: File | null) {
+  async function onUpload(kind: "logo" | "cover" | "gallery", file: File | null) {
     if (!file) return;
     if (!file.type.startsWith("image/")) {
       setError(t("restaurant.invalidImageType", { defaultValue: "Please choose an image file." }));
@@ -489,11 +494,19 @@ export default function AddRestaurant() {
     setError(null);
     try {
       const url = await uploadRestaurantFoodImage(file);
-      setForm((f) => ({ ...f, [kind === "logo" ? "logoUrl" : "coverUrl"]: url }));
-      if (form.restaurantId) {
-        await updateRestaurant(form.restaurantId, {
-          [kind === "logo" ? "logoUrl" : "coverUrl"]: url,
-        }).catch(() => undefined);
+      if (kind === "gallery") {
+        const nextGallery = [...form.galleryPhotos, url].slice(0, 12);
+        setForm((f) => ({ ...f, galleryPhotos: nextGallery }));
+        if (form.restaurantId) {
+          await updateRestaurant(form.restaurantId, { galleryPhotos: nextGallery }).catch(() => undefined);
+        }
+      } else {
+        setForm((f) => ({ ...f, [kind === "logo" ? "logoUrl" : "coverUrl"]: url }));
+        if (form.restaurantId) {
+          await updateRestaurant(form.restaurantId, {
+            [kind === "logo" ? "logoUrl" : "coverUrl"]: url,
+          }).catch(() => undefined);
+        }
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Upload failed");
@@ -889,8 +902,8 @@ function BusinessInfoStep({
   t: (k: string, o?: Record<string, unknown>) => string;
   fieldErr: (k: string) => string | undefined;
   markTouched: (k: string) => void;
-  onUpload: (kind: "logo" | "cover", file: File | null) => void;
-  uploading: "logo" | "cover" | null;
+  onUpload: (kind: "logo" | "cover" | "gallery", file: File | null) => void;
+  uploading: "logo" | "cover" | "gallery" | null;
   onGenerateInitialsLogo: () => void;
   imagesError?: string;
 }) {
@@ -1002,6 +1015,50 @@ function BusinessInfoStep({
           aspect="wide"
         />
       </div>
+      <div className="rounded-2xl border border-dashed border-[hsl(152,30%,55%)] bg-[hsl(152,25%,97%)] p-3 dark:bg-[hsl(152,16%,14%)]">
+        <p className="text-sm font-semibold">
+          {t("restaurant.businessPhotos", { defaultValue: "Business photos" })}
+        </p>
+        <p className="text-[11px] text-muted-foreground">
+          {t("restaurant.businessPhotosHint", {
+            defaultValue: "Add extra photos of your kitchen, dining area, or food.",
+          })}
+        </p>
+        {form.galleryPhotos.length > 0 ? (
+          <div className="mt-2 flex flex-wrap gap-2">
+            {form.galleryPhotos.map((url) => (
+              <div key={url} className="relative">
+                <img src={url} alt="" className="h-16 w-16 rounded-xl object-cover" />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setForm((f) => ({
+                      ...f,
+                      galleryPhotos: f.galleryPhotos.filter((u) => u !== url),
+                    }))
+                  }
+                  className="absolute -right-1 -top-1 rounded-full bg-white px-1.5 text-[10px] font-bold shadow"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        <label className="mt-2 inline-flex cursor-pointer rounded-full bg-[hsl(152,55%,28%)] px-3 py-1.5 text-[11px] font-semibold text-white">
+          {uploading === "gallery"
+            ? t("common.loading", { defaultValue: "Loading…" })
+            : t("restaurant.uploadFoodPhoto", { defaultValue: "Upload photo" })}
+          <input
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="hidden"
+            disabled={uploading === "gallery"}
+            onChange={(e) => onUpload("gallery", e.target.files?.[0] ?? null)}
+          />
+        </label>
+      </div>
       {imagesError ? <span className="block text-xs text-destructive">{imagesError}</span> : null}
       <button
         type="button"
@@ -1044,6 +1101,9 @@ function LocationStep({
           onBlur={() => markTouched("country")}
           className="mt-1 w-full rounded-xl border px-3 py-2.5 text-sm"
         >
+          <option value="">
+            {t("restaurant.selectCountry", { defaultValue: "Select country…" })}
+          </option>
           {REGISTRATION_COUNTRIES.map((c) => (
             <option key={c} value={c}>
               {c}

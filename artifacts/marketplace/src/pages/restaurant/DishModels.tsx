@@ -104,12 +104,17 @@ export default function DishModels() {
       setError(t("restaurant.photoRequired", { defaultValue: "Add at least one food photo before creating an available dish." }));
       return;
     }
+    const parsedPrice = Number(price);
+    if (price.trim() === "" || !Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      setError(t("restaurant.invalidPrice", { defaultValue: "Enter a valid non-negative price." }));
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
       const dish = await createDishModel(restaurantId, {
         name: name.trim(),
-        price: Number(price) || 0,
+        price: parsedPrice,
         description: description.trim(),
         photos: [photoUrl],
         allergens: allergens.trim(),

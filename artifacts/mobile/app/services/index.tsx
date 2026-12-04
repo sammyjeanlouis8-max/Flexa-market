@@ -180,7 +180,7 @@ export default function ServicesHubScreen() {
           </Pressable>
           <Pressable
             style={styles.domainCard}
-            onPress={() => router.push("/services/categories?domain=digital" as any)}
+            onPress={() => router.push("/services/digital" as any)}
             testID="services-domain-digital"
           >
             <Image source={SERVICES_DIGITAL_COVER} style={styles.domainImg} />
@@ -227,7 +227,7 @@ export default function ServicesHubScreen() {
           <Text style={styles.sectionTitle}>
             {t("services_popularDigitalServices") || "Popular Digital Services"}
           </Text>
-          <Pressable onPress={() => router.push("/services/categories?domain=digital" as any)}>
+          <Pressable onPress={() => router.push("/services/digital" as any)}>
             <Text style={styles.seeAll}>
               {(t("services_seeAll") || "See all") + ` (${SERVICES_DIGITAL_CATEGORIES.length})`}
             </Text>

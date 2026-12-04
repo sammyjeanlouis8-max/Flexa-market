@@ -31,6 +31,9 @@ const LINKS = [
   { path: "/services/center-staff", titleKey: "services_staff", bodyKey: "services_staffManage" },
   { path: "/services/center-portfolio", titleKey: "services_portfolio", bodyKey: "services_portfolioManage" },
   { path: "/services/center-calendar", titleKey: "services_calendar", bodyKey: "services_calendarSubtitle" },
+  { path: "/services/center-revenue", titleKey: "services_revenue", bodyKey: "services_revenueManage" },
+  { path: "/services/center-reviews", titleKey: "services_reviews", bodyKey: "services_reviewsManage" },
+  { path: "/services/center-settings", titleKey: "services_settings", bodyKey: "services_settingsManage" },
 ] as const;
 
 export default function ServicesCenterScreen() {
@@ -140,11 +143,25 @@ export default function ServicesCenterScreen() {
             <Pressable style={styles.btn} onPress={() => router.push("/services/onboarding" as any)}>
               <Text style={styles.btnText}>{t("services_addBusiness")}</Text>
             </Pressable>
+            <Pressable style={[styles.outlineBtn, { marginTop: 10 }]} onPress={() => router.push("/services/verification" as any)}>
+              <Text style={styles.outlineBtnText}>
+                {t("services_verificationTitle") || "Provider identity verification"}
+              </Text>
+            </Pressable>
           </>
         ) : !active ? (
           <Text style={styles.text}>{t("services_notFound")}</Text>
         ) : (
           <>
+            <Pressable
+              style={[styles.outlineBtn, { marginBottom: 12 }]}
+              onPress={() => router.push("/services/verification" as any)}
+              testID="services-center-verification"
+            >
+              <Text style={styles.outlineBtnText}>
+                {t("services_verificationTitle") || "Complete identity verification"}
+              </Text>
+            </Pressable>
             {mine.length > 1 ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
                 {mine.map((b) => {

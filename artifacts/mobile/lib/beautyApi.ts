@@ -666,3 +666,28 @@ export async function patchBeautyAppointmentStatus(
   const data = await parseJson<{ appointment: BeautyAppointment }>(res, "Could not update appointment");
   return data.appointment;
 }
+
+
+export async function fetchBeautyFavorites(opts: AuthOpts): Promise<BeautyBusiness[]> {
+  const res = await fetch(`${getApiBase()}/beauty/favorites`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ businesses?: BeautyBusiness[] }>(res, "Failed to load favorites");
+  return data.businesses ?? [];
+}
+
+export async function fetchBeautyCenterRevenue(businessId: number, opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/beauty/center/${businessId}/revenue`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson<{
+    currency: string;
+    from: string;
+    to: string;
+    totalMinor: number;
+    total: number;
+    series?: Array<{ day: string; totalMinor: number; total: number; count: number }>;
+  }>(res, "Failed to load revenue");
+}

@@ -37,7 +37,7 @@
         "NSPhotoLibraryUsageDescription": "Flexa Market uses the system photo picker (PHPicker) so you can choose existing photos for Wholesale, Restaurant, Beauty, Services, and Autoparts. Broad photo library access is not required for ordinary selection.",
         "NSPhotoLibraryAddUsageDescription": "Flexa Market may save photos to your library after you capture them for listings, menus, beauty portfolios, services, or Autoparts scans.",
         "NSLocationWhenInUseUsageDescription": "Flexa Market and Flexa Wholesale use your location only when you choose GPS to set listing or warehouse location. You can always enter country, city, and address manually if you deny permission.",
-        "NSMicrophoneUsageDescription": "Flexa Market uses your microphone to record short video clips of items you want to sell, so buyers can get a better view of your products.",
+        "NSMicrophoneUsageDescription": "Flexa Market uses the microphone only when you choose Record Video for short product or wholesale clips. Choosing an existing video does not use the microphone.",
         "NSFaceIDUsageDescription": "Flexa Market uses Face ID so you can sign in quickly and securely without typing your password.",
         "UIBackgroundModes": [
           "audio",
@@ -121,10 +121,12 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Flexa Market uses the system photo picker so you can choose photos for Wholesale, Restaurant, Beauty, Services, and Autoparts without broad library access.",
-          "cameraPermission": "Flexa Market uses the camera when you choose Take Photo for listings, menus, portfolios, services, Autoparts, or identity verification."
+          "photosPermission": "Flexa Market uses the system photo picker (Android Photo Picker / iOS PHPicker) so you can choose only the photos or videos you select for listings, menus, portfolios, services, Autoparts, chat, and support — without broad library access.",
+          "cameraPermission": "Flexa Market uses the camera when you choose Take Photo or Record Video for listings, menus, portfolios, services, Autoparts, or identity verification.",
+          "microphonePermission": "Flexa Market uses the microphone only when you record a short video. Selecting an existing video does not require microphone access."
         }
       ],
+      "expo-document-picker",
       [
         "@stripe/stripe-react-native",
         {

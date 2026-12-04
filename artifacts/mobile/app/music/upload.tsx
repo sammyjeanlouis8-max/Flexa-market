@@ -1,6 +1,5 @@
 import { Feather } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
@@ -13,6 +12,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { SecureDocumentPicker } from "@/components/media/SecureDocumentPicker";
 import { MusicShell } from "@/components/music/MusicShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -22,6 +22,7 @@ import {
   requestMusicUploadSignature,
 } from "@/lib/musicApi";
 import { musicTheme } from "@/lib/musicTheme";
+import { presentPhotoSourceMenu } from "@/lib/nativePhotoPicker";
 
 const DRAFT_KEY = "flexa_music_upload_draft";
 
@@ -75,7 +76,11 @@ export default function MusicUploadScreen() {
     mimeType?: string;
     size?: number;
   } | null>(null);
-  const [cover, setCover] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [cover, setCover] = useState<{
+    uri: string;
+    mimeType?: string;
+    fileName?: string;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -101,28 +106,23 @@ export default function MusicUploadScreen() {
     AsyncStorage.setItem(DRAFT_KEY, JSON.stringify(draft)).catch(() => {});
   }, [title, artist, album, genre]);
 
-  const pickAudio = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.All,
-      allowsMultipleSelection: false,
+  const pickCover = async () => {
+    const picked = await presentPhotoSourceMenu({
+      quality: 0.85,
+      copy: {
+        title: t("music_cover") || "Cover art",
+        gallery: "Choose Photo",
+        camera: "Take Photo",
+        cancel: "Cancel",
+      },
     });
-    if (!res.canceled && res.assets[0]) {
-      const a = res.assets[0];
-      setAudio({
-        uri: a.uri,
-        name: a.fileName,
-        mimeType: a.mimeType,
-        size: a.fileSize,
+    if (picked[0]) {
+      setCover({
+        uri: picked[0].localUri,
+        mimeType: picked[0].mimeType,
+        fileName: picked[0].fileName,
       });
     }
-  };
-
-  const pickCover = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.85,
-    });
-    if (!res.canceled && res.assets[0]) setCover(res.assets[0]);
   };
 
   const upload = async () => {
@@ -159,7 +159,7 @@ export default function MusicUploadScreen() {
           },
           cover: cover
             ? {
-                size: cover.fileSize ?? 0,
+                size: 0,
                 contentType: cover.mimeType || "image/jpeg",
                 name: cover.fileName ?? undefined,
               }
@@ -231,12 +231,25 @@ export default function MusicUploadScreen() {
               )}
             </Pressable>
 
-            <Pressable style={styles.pick} onPress={() => void pickAudio()}>
-              <Feather name="music" size={22} color={musicTheme.orange} />
+            <SecureDocumentPicker
+              label={t("music_chooseAudio") || "Choose audio"}
+              helpText={t("music_audioHelp") || "Select an audio file with the system document picker (no photo library access)."}
+              mimeTypes={["audio/*", "audio/mpeg", "audio/mp4", "audio/wav", "audio/x-m4a"]}
+              onPicked={(doc) =>
+                setAudio({
+                  uri: doc.uri,
+                  name: doc.name,
+                  mimeType: doc.mimeType,
+                  size: doc.size ?? undefined,
+                })
+              }
+              testID="music-pick-audio"
+            />
+            {audio ? (
               <Text style={styles.pickText}>
-                {audio ? audio.name || t("music_audioSelected") : t("music_chooseAudio")}
+                {audio.name || t("music_audioSelected") || "Audio selected"}
               </Text>
-            </Pressable>
+            ) : null}
 
             <Text style={styles.label}>{t("music_fieldTitle")}</Text>
             <TextInput

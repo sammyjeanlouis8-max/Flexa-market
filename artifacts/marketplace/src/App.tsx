@@ -259,6 +259,7 @@ const BeautyBookingConfirmation      = lazy(() => import("@/pages/beauty/Booking
 const BeautyMyAppointments           = lazy(() => import("@/pages/beauty/MyAppointments"));
 const BeautyFavorites                = lazy(() => import("@/pages/beauty/Favorites"));
 const BeautyOnboarding               = lazy(() => import("@/pages/beauty/Onboarding"));
+const BeautyVerificationPage         = lazy(() => import("@/pages/beauty/Verification"));
 const BeautyCenterDashboard          = lazy(() => import("@/pages/beauty/center/Dashboard"));
 const BeautyCenterServices           = lazy(() => import("@/pages/beauty/center/Services"));
 const BeautyCenterStaff              = lazy(() => import("@/pages/beauty/center/Staff"));
@@ -283,6 +284,7 @@ const ServicesBookingConfirmation    = lazy(() => import("@/pages/services/Booki
 const ServicesMyBookings             = lazy(() => import("@/pages/services/MyBookings"));
 const ServicesFavorites              = lazy(() => import("@/pages/services/Favorites"));
 const ServicesOnboarding             = lazy(() => import("@/pages/services/Onboarding"));
+const ServicesVerificationPage       = lazy(() => import("@/pages/services/Verification"));
 const ServicesSafetyCenter           = lazy(() => import("@/pages/services/SafetyCenter"));
 const ServicesBookingPins            = lazy(() => import("@/pages/services/BookingPins"));
 const ServicesCenterDashboard        = lazy(() => import("@/pages/services/center/Dashboard"));
@@ -635,6 +637,7 @@ function LayoutRoutes() {
           <Route path="/beauty/center/:businessId" component={BeautyCenterDashboard} />
           <Route path="/beauty/center" component={BeautyCenterDashboard} />
           <Route path="/beauty/onboarding" component={BeautyOnboarding} />
+          <Route path="/beauty/verification" component={BeautyVerificationPage} />
           <Route path="/beauty/my-appointments" component={BeautyMyAppointments} />
           <Route path="/beauty/favorites" component={BeautyFavorites} />
           <Route path="/beauty/booking/:id" component={BeautyBookingConfirmation} />
@@ -659,6 +662,7 @@ function LayoutRoutes() {
           <Route path="/services/center/:businessId" component={ServicesCenterDashboard} />
           <Route path="/services/center" component={ServicesCenterDashboard} />
           <Route path="/services/onboarding" component={ServicesOnboarding} />
+          <Route path="/services/verification" component={ServicesVerificationPage} />
           <Route path="/services/my-bookings" component={ServicesMyBookings} />
           <Route path="/services/favorites" component={ServicesFavorites} />
           <Route path="/services/safety" component={ServicesSafetyCenter} />

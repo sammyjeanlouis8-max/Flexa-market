@@ -88,19 +88,28 @@ describe("seller verification API + UI contracts", () => {
     expect(route).toMatch(/pending_review/);
   });
 
-  it("ships native + web verification surfaces for Wholesale and Autoparts", () => {
+  it("ships native + web verification surfaces for Wholesale, Autoparts, Services, Beauty", () => {
     const webWholesale = readFileSync(join(root, "marketplace/src/pages/wholesale/WholesaleVerification.tsx"), "utf8");
     const webAutoparts = readFileSync(join(root, "marketplace/src/pages/autoparts/Verification.tsx"), "utf8");
+    const webServices = readFileSync(join(root, "marketplace/src/pages/services/Verification.tsx"), "utf8");
+    const webBeauty = readFileSync(join(root, "marketplace/src/pages/beauty/Verification.tsx"), "utf8");
     const mobileWholesale = readFileSync(join(root, "mobile/app/wholesale/verification.tsx"), "utf8");
     const mobileAutoparts = readFileSync(join(root, "mobile/app/autoparts/verification.tsx"), "utf8");
+    const mobileServices = readFileSync(join(root, "mobile/app/services/verification.tsx"), "utf8");
+    const mobileBeauty = readFileSync(join(root, "mobile/app/beauty/verification.tsx"), "utf8");
     const form = readFileSync(join(root, "marketplace/src/components/seller/SellerIdentityForm.tsx"), "utf8");
     const admin = readFileSync(join(root, "marketplace/src/pages/AdminInternationalBusinessDocuments.tsx"), "utf8");
     const app = readFileSync(join(root, "marketplace/src/App.tsx"), "utf8");
+    const route = readFileSync(join(root, "api-server/src/routes/sellerVerification.ts"), "utf8");
 
     expect(webWholesale).toMatch(/SellerIdentityForm/);
     expect(webAutoparts).toMatch(/module="autoparts"/);
+    expect(webServices).toMatch(/module="services"/);
+    expect(webBeauty).toMatch(/module="beauty"/);
     expect(mobileWholesale).toMatch(/SellerNativeVerification/);
     expect(mobileAutoparts).toMatch(/module="autoparts"/);
+    expect(mobileServices).toMatch(/module="services"/);
+    expect(mobileBeauty).toMatch(/module="beauty"/);
     expect(form).toMatch(/Skip for Now/);
     expect(form).toMatch(/Add Later/);
     expect(form).toMatch(/Upload Document/);
@@ -108,7 +117,26 @@ describe("seller verification API + UI contracts", () => {
     expect(form).toMatch(/disabled=\{!canSubmit\}/);
     expect(admin).toMatch(/International Business Document Settings/);
     expect(app).toMatch(/\/autoparts\/verification/);
+    expect(app).toMatch(/\/services\/verification/);
+    expect(app).toMatch(/\/beauty\/verification/);
     expect(app).toMatch(/\/admin\/international-business-documents/);
+    expect(route).toMatch(/normalizeSellerModule/);
+    expect(route).toMatch(/"services"/);
+    expect(route).toMatch(/"beauty"/);
+    expect(route).toMatch(/providerVerified/);
+  });
+
+  it("keeps Autoparts category navigation non-stacking with product imagery", () => {
+    const cats = readFileSync(join(root, "mobile/app/autoparts/categories.tsx"), "utf8");
+    const photo = readFileSync(join(root, "mobile/components/media/NativePhotoField.tsx"), "utf8");
+    const register = readFileSync(join(root, "mobile/app/autoparts/register.tsx"), "utf8");
+    expect(cats).toMatch(/router\.setParams\(\{ c: tile\.slug \}\)/);
+    expect(cats).toMatch(/productPhoto/);
+    expect(cats).toMatch(/\/autoparts\/product\//);
+    expect(photo).toMatch(/iconOnly\?:/);
+    expect(register).toMatch(/iconOnly/);
+    expect(register).toMatch(/autoparts-register-cover/);
+    expect(register).toMatch(/autoparts-register-logo/);
   });
 
   it("does not grant Business Verified from identity alone", () => {

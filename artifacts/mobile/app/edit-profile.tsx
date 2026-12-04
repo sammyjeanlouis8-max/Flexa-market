@@ -2,7 +2,6 @@
  * Native Edit Profile — PUT /api/users/:id, language, password, avatar upload.
  */
 import { Feather } from "@expo/vector-icons";
-import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
@@ -19,6 +18,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage, LANGUAGES, type Lang } from "@/context/LanguageContext";
+import { presentPhotoSourceMenu } from "@/lib/nativePhotoPicker";
 import {
   changePassword,
   patchPreferredLanguage,
@@ -64,22 +64,24 @@ export default function EditProfileScreen() {
 
   const onPickAvatar = async () => {
     if (!token) return;
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert("Permission needed", "Allow photo library access to update your picture.");
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
+    const picked = await presentPhotoSourceMenu({
       allowsEditing: true,
       aspect: [1, 1],
       quality: 0.85,
+      copy: {
+        title: "Profile photo",
+        gallery: "Choose Photo",
+        camera: "Take Photo",
+        cancel: "Cancel",
+        permPhotos: "Allow photo access to update your picture.",
+        permCamera: "Camera access is required to take a profile photo.",
+      },
     });
-    if (result.canceled || !result.assets?.[0]) return;
-    const asset = result.assets[0];
+    if (!picked[0]) return;
+    const asset = picked[0];
     setUploading(true);
     try {
-      const url = await uploadAvatarImage(asset.uri, {
+      const url = await uploadAvatarImage(asset.localUri, {
         token,
         contentType: asset.mimeType || "image/jpeg",
         fileName: asset.fileName || "avatar.jpg",

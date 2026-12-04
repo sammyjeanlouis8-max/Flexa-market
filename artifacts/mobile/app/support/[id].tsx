@@ -2,7 +2,6 @@
  * Support ticket thread — text/image/video only (no voice).
  */
 import { Feather } from "@expo/vector-icons";
-import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
@@ -21,6 +20,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import { uploadLocalFile } from "@/lib/mediaUpload";
+import { presentPhotoSourceMenu } from "@/lib/nativePhotoPicker";
 import {
   fetchSupportThread,
   rateSupportThread,
@@ -81,19 +81,22 @@ export default function SupportTicketScreen() {
 
   const onPickImage = async () => {
     if (!token || sending) return;
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) return;
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
+    const picked = await presentPhotoSourceMenu({
       quality: 0.8,
+      copy: {
+        title: "Attach photo",
+        gallery: "Choose Photo",
+        camera: "Take Photo",
+        cancel: "Cancel",
+      },
     });
-    if (result.canceled || !result.assets?.[0]) return;
+    if (!picked[0]) return;
     setSending(true);
     try {
-      const up = await uploadLocalFile(result.assets[0].uri, {
+      const up = await uploadLocalFile(picked[0].localUri, {
         token,
-        contentType: result.assets[0].mimeType || "image/jpeg",
-        fileName: result.assets[0].fileName || "support.jpg",
+        contentType: picked[0].mimeType || "image/jpeg",
+        fileName: picked[0].fileName || "support.jpg",
       });
       await sendSupportMessage(
         threadId,

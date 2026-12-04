@@ -3,7 +3,6 @@
  * Requires ≥1 image. Uses POST /api/listings.
  */
 import { Feather } from "@expo/vector-icons";
-import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -30,6 +29,7 @@ import {
   type CreateListingInput,
 } from "@/lib/sellerApi";
 import { getApiBase } from "@/lib/api";
+import { presentPhotoSourceMenu } from "@/lib/nativePhotoPicker";
 
 const CONDITIONS: CreateListingInput["condition"][] = [
   "new",
@@ -103,29 +103,33 @@ export default function SellTab() {
 
   const pickImages = async () => {
     if (!token) return;
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert("Permission needed", "Allow photo access to upload product images.");
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      allowsMultipleSelection: true,
-      selectionLimit: Math.max(1, 5 - images.length),
+    const remaining = Math.max(1, 5 - images.length);
+    const picked = await presentPhotoSourceMenu({
+      multiple: true,
+      selectionLimit: remaining,
       quality: 0.7,
+      copy: {
+        title: "Add photos",
+        gallery: "Choose Photo",
+        camera: "Take Photo",
+        cancel: "Cancel",
+        permPhotos: "Allow photo access to upload product images.",
+        permCamera: "Camera access is required to take a product photo.",
+      },
     });
-    if (result.canceled || !result.assets?.length) return;
+    if (!picked.length) return;
 
-    const next: LocalImage[] = result.assets.slice(0, 5 - images.length).map((a, idx) => ({
+    const next: LocalImage[] = picked.slice(0, remaining).map((a, idx) => ({
       key: `${Date.now()}-${idx}`,
-      uri: a.uri,
+      uri: a.localUri,
       progress: 0,
       status: "pending" as const,
     }));
     setImages((prev) => [...prev, ...next].slice(0, 5));
 
-    for (const item of next) {
-      const asset = result.assets.find((a) => a.uri === item.uri);
+    for (let i = 0; i < next.length; i++) {
+      const item = next[i];
+      const asset = picked[i];
       void uploadOne(item.key, item.uri, asset?.mimeType || "image/jpeg", asset?.fileName || "product.jpg");
     }
   };

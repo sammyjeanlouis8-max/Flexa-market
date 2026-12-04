@@ -256,7 +256,7 @@ export default function BeautyOnboardingScreen() {
       }
 
       await AsyncStorage.removeItem(DRAFT_KEY).catch(() => undefined);
-      router.replace({ pathname: "/beauty/center", params: { businessId: String(created.id) } } as any);
+      router.replace("/beauty/verification" as any);
     } catch (e: any) {
       setError(e?.message || t("beauty_onboardingFailed"));
     } finally {

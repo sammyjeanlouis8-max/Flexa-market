@@ -1,4 +1,3 @@
-import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
 import { useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
@@ -13,18 +12,20 @@ import {
 } from "react-native";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { presentPhotoSourceMenu } from "@/lib/nativePhotoPicker";
 import {
   fetchBusinessDocsForCountry,
   fetchSellerVerificationStatus,
   skipBusinessDocs,
   submitSellerVerification,
   type SellerBadges,
+  type SellerVerificationModule,
 } from "@/lib/sellerVerificationApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 type Picked = { uri: string; name: string; mimeType: string };
 
-export function SellerNativeVerification({ module }: { module: "wholesale" | "autoparts" }) {
+export function SellerNativeVerification({ module }: { module: SellerVerificationModule }) {
   const { lang: appLang } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
@@ -146,33 +147,30 @@ export function SellerNativeVerification({ module }: { module: "wholesale" | "au
     commercialConfirmed,
   ]);
 
-  async function pickImage(setter: (p: Picked) => void, camera: boolean) {
-    if (camera) {
-      const perm = await ImagePicker.requestCameraPermissionsAsync();
-      if (!perm.granted) {
-        setError("Camera permission required");
-        return;
-      }
-      const res = await ImagePicker.launchCameraAsync({ quality: 0.85 });
-      if (!res.canceled && res.assets?.[0]) {
-        const a = res.assets[0];
-        setter({ uri: a.uri, name: a.fileName || "photo.jpg", mimeType: a.mimeType || "image/jpeg" });
-      }
-      return;
-    }
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      setError("Photo library permission required");
-      return;
-    }
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
+  async function pickImage(
+    setter: (p: Picked) => void,
+    opts: { cameraOnly?: boolean; galleryOnly?: boolean; title?: string } = {},
+  ) {
+    const photos = await presentPhotoSourceMenu({
       quality: 0.85,
+      cameraOnly: !!opts.cameraOnly,
+      galleryOnly: !!opts.galleryOnly,
+      copy: {
+        title: opts.title || "Add photo",
+        gallery: "Choose Photo",
+        camera: "Take Photo",
+        cancel: "Cancel",
+        permPhotos: "Allow photo access to continue, or take a photo with the camera.",
+        permCamera: "Camera access is required to capture this photo.",
+      },
     });
-    if (!res.canceled && res.assets?.[0]) {
-      const a = res.assets[0];
-      setter({ uri: a.uri, name: a.fileName || "document.jpg", mimeType: a.mimeType || "image/jpeg" });
-    }
+    if (!photos[0]) return;
+    const a = photos[0];
+    setter({
+      uri: a.localUri,
+      name: a.fileName || "photo.jpg",
+      mimeType: a.mimeType || "image/jpeg",
+    });
   }
 
   async function captureGps() {
@@ -310,10 +308,16 @@ export function SellerNativeVerification({ module }: { module: "wholesale" | "au
                 </Field>
                 <Field label="Valid ID *">
                   <View style={styles.row}>
-                    <Pressable style={styles.secondaryBtn} onPress={() => pickImage(setIdFile, false)}>
-                      <Text style={styles.secondaryBtnText}>Upload Document</Text>
+                    <Pressable
+                      style={styles.secondaryBtn}
+                      onPress={() => void pickImage(setIdFile, { galleryOnly: true, title: "ID document" })}
+                    >
+                      <Text style={styles.secondaryBtnText}>Choose Photo</Text>
                     </Pressable>
-                    <Pressable style={styles.secondaryBtn} onPress={() => pickImage(setIdFile, true)}>
+                    <Pressable
+                      style={styles.secondaryBtn}
+                      onPress={() => void pickImage(setIdFile, { cameraOnly: true, title: "ID document" })}
+                    >
                       <Text style={styles.secondaryBtnText}>Take Photo</Text>
                     </Pressable>
                   </View>
@@ -321,13 +325,16 @@ export function SellerNativeVerification({ module }: { module: "wholesale" | "au
                 </Field>
                 <Field label="Selfie *">
                   <View style={styles.row}>
-                    <Pressable style={styles.secondaryBtn} onPress={() => pickImage(setSelfieFile, true)}>
+                    <Pressable
+                      style={styles.secondaryBtn}
+                      onPress={() => void pickImage(setSelfieFile, { cameraOnly: true, title: "Live selfie" })}
+                    >
                       <Text style={styles.secondaryBtnText}>Take Photo</Text>
                     </Pressable>
-                    <Pressable style={styles.secondaryBtn} onPress={() => pickImage(setSelfieFile, false)}>
-                      <Text style={styles.secondaryBtnText}>Upload Document</Text>
-                    </Pressable>
                   </View>
+                  <Text style={styles.optionalHint}>
+                    Live camera capture is required for selfie verification. Gallery selection is not allowed.
+                  </Text>
                   {selfieFile && <Text style={styles.fileName}>{selfieFile.name}</Text>}
                 </Field>
               </>
@@ -357,10 +364,22 @@ export function SellerNativeVerification({ module }: { module: "wholesale" | "au
                 </Pressable>
               ))}
               <View style={styles.row}>
-                <Pressable style={styles.secondaryBtn} onPress={() => { setSkipBiz(false); pickImage(setBizFile, false); }}>
-                  <Text style={styles.secondaryBtnText}>Upload Document</Text>
+                <Pressable
+                  style={styles.secondaryBtn}
+                  onPress={() => {
+                    setSkipBiz(false);
+                    void pickImage(setBizFile, { galleryOnly: true, title: "Business document" });
+                  }}
+                >
+                  <Text style={styles.secondaryBtnText}>Choose Photo</Text>
                 </Pressable>
-                <Pressable style={styles.secondaryBtn} onPress={() => { setSkipBiz(false); pickImage(setBizFile, true); }}>
+                <Pressable
+                  style={styles.secondaryBtn}
+                  onPress={() => {
+                    setSkipBiz(false);
+                    void pickImage(setBizFile, { cameraOnly: true, title: "Business document" });
+                  }}
+                >
                   <Text style={styles.secondaryBtnText}>Take Photo</Text>
                 </Pressable>
               </View>

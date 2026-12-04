@@ -64,6 +64,7 @@
     "expo-build-properties": "~1.0.10",
     "expo-camera": "~17.0.10",
     "expo-device": "~8.0.10",
+    "expo-document-picker": "~14.0.8",
     "expo-gl": "~16.0.10",
     "expo-image-manipulator": "~14.0.8",
     "expo-notifications": "~0.32.17",

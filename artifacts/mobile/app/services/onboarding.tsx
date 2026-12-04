@@ -106,7 +106,8 @@ export default function ServicesOnboardingScreen() {
           { token },
         ).catch(() => undefined);
       }
-      router.replace({ pathname: "/services/center", params: { businessId: String(created.id) } } as any);
+      // Identity verification is mandatory before activation — reuse Market KYC when available.
+      router.replace("/services/verification" as any);
     } catch (e: any) {
       setError(e?.message || t("services_onboardingFailed"));
     } finally {

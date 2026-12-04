@@ -1,14 +1,12 @@
 # Task 4 — iOS TestFlight build
 
-**Metro-validated mobile code:** `f48403df`  
-**EAS upload tip:** `0ad258ad`
+**Typecheck + Metro tip:** `80e22e55`
 
-**Failed attempt on `f0615414`:** build `3c4a50db-efc5-40e8-a113-c5cc3b903e21` — Bundle JavaScript (missing module libs/assets)  
-**Fix:** commit `f48403df` — missing libs/components/assets  
-**Retry:** `e65d5491-285a-4883-87cb-75e6b88c2b36`  
-Logs: https://expo.dev/accounts/muelsa89/projects/mobile/builds/e65d5491-285a-4883-87cb-75e6b88c2b36
+**Failed:** `3c4a50db…` on `f0615414` (Bundle JS missing libs/assets)  
+**CI failed:** Mobile preflight typecheck on mixed restaurant trees (fixed in `80e22e55`)  
+**Retry:** `b1b4e9f0-4593-494e-81c7-507c7edd590a`  
+Logs: https://expo.dev/accounts/muelsa89/projects/mobile/builds/b1b4e9f0-4593-494e-81c7-507c7edd590a
 
 ## Submit / TestFlight notes
-- `eas.json` submit.production lacks `ascAppId`; prior `--auto-submit` failed for that reason
+- `eas.json` submit.production lacks `ascAppId`
 - ASC Team D782MM56VY; bundle `com.flexamarket.mobile`
-- Manual TestFlight submit may be required after IPA finishes

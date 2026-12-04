@@ -36,7 +36,7 @@ export default function SellEditScreen() {
       setError(null);
       try {
         const [listing, cats] = await Promise.all([
-          fetchListing(id, { token }),
+          fetchListing(id, { token, country: country || "Haiti" }),
           fetchCategories({ token }),
         ]);
         const slug = (listing as any).categorySlug as string | undefined;
@@ -67,8 +67,11 @@ export default function SellEditScreen() {
             categoryId: match?.id ?? null,
             condition: ["new", "like_new", "good", "fair", "poor"].includes(cond) ? cond : "good",
             city: listing.city || listing.location || "",
+            state: (listing as any).state || "",
             country: listingCountry,
             images: listing.images || [],
+            videoUrl: (listing as any).listingVideoUrl || null,
+            stockQuantity: Math.max(1, Number((listing as any).stockQuantity) || 1),
             deliveryMethod:
               dm === "motorcycle" || dm === "car" || dm === "bus" || dm === "self_delivery"
                 ? dm

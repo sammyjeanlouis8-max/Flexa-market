@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
+import { mapWebPathToNative } from "@/lib/nativePath";
 import { apiRequest } from "@/lib/request";
 
 type Msg = {
@@ -38,7 +39,7 @@ export default function ChatbotScreen() {
       id: "hi",
       role: "assistant",
       content:
-        "Hi — I'm FlexaBot. I can help with orders, wallet, delivery, and account questions. For account changes I'll point you to Support.",
+        "Hi — I'm FlexaBot. I can help with orders, delivery, payments (card), and account questions. Wallet tools are not available in the app. For account changes I'll point you to Support.",
     },
   ]);
   const [draft, setDraft] = useState("");
@@ -53,11 +54,15 @@ export default function ChatbotScreen() {
   }, []);
 
   const openLink = (path: string) => {
-    if (path.startsWith("http")) {
-      Linking.openURL(path).catch(() => {});
+    const mapped = mapWebPathToNative(path);
+    if (mapped == null) {
+      // Off-site absolute URL — open in system browser
+      if (/^https?:\/\//i.test(path)) {
+        Linking.openURL(path).catch(() => {});
+      }
       return;
     }
-    router.push(path as any);
+    router.push(mapped as any);
   };
 
   const send = useCallback(

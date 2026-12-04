@@ -26,6 +26,7 @@ import colors from "@/constants/colors";
 import { PDP_METRICS, pdpMainSize } from "@/constants/layoutMetrics";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchListing, type Listing } from "@/lib/api";
 import { isDominicanListingCountry } from "@/lib/checkoutApi";
 import { createConversation } from "@/lib/chatApi";
@@ -68,6 +69,7 @@ export default function ListingDetailScreen() {
   const { width: winW, height: winH } = useWindowDimensions();
   const { token, user } = useAuth();
   const { addItem, isInCart } = useCart();
+  const { country, isReady: marketReady } = useMarketplace();
 
   // Render the premium PDP implementation while keeping legacy code
   // (below) intact for type-safety and rollback.
@@ -79,6 +81,9 @@ export default function ListingDetailScreen() {
 
   const [listing, setListing] = useState<Listing | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [errorKind, setErrorKind] = useState<
+    "missing" | "country" | "not_found" | "network" | "server" | "other" | null
+  >(null);
   const [loading, setLoading] = useState(true);
   const [imageIndex, setImageIndex] = useState(0);
   const [qty, setQty] = useState(1);
@@ -96,16 +101,22 @@ export default function ListingDetailScreen() {
     let cancelled = false;
     (async () => {
       if (!id) {
-        setError("Missing listing id");
+        setError("This product link is incomplete.");
+        setErrorKind("missing");
         setLoading(false);
         return;
       }
+      if (!marketReady) return;
       setLoading(true);
       setError(null);
+      setErrorKind(null);
       setImageIndex(0);
       setQty(1);
       try {
-        const data = await fetchListing(id, { token });
+        const data = await fetchListing(id, {
+          token,
+          country: country || user?.country || "Haiti",
+        });
         if (!cancelled) {
           setListing(data);
           setImageIndex(0);
@@ -118,7 +129,34 @@ export default function ListingDetailScreen() {
         }
       } catch (e) {
         if (!cancelled) {
-          setError(e instanceof Error ? e.message : "Could not load listing");
+          const status = (e as { status?: number })?.status;
+          const code = (e as { code?: string })?.code;
+          const msg = e instanceof Error ? e.message : "Could not load listing";
+          if (code === "COUNTRY_REQUIRED" || /country/i.test(msg)) {
+            setErrorKind("country");
+            setError(
+              "Select a marketplace country to view this product, then try again.",
+            );
+          } else if (status === 404 || /not found/i.test(msg)) {
+            setErrorKind("not_found");
+            setError("This product is unavailable or was removed.");
+          } else if (status === 401 || status === 403) {
+            setErrorKind("other");
+            setError("You do not have access to this product.");
+          } else if (!status) {
+            setErrorKind("network");
+            setError("Network error. Check your connection and retry.");
+          } else if (status >= 500) {
+            setErrorKind("server");
+            setError("Something went wrong on our side. Please retry.");
+          } else {
+            setErrorKind("other");
+            setError("Could not load this product. Please retry.");
+          }
+          // Keep sanitized diagnostic for engineers (never show raw HTTP to customers)
+          if (__DEV__) {
+            console.warn("[listing]", id, status, code, msg);
+          }
           setListing(null);
         }
       } finally {
@@ -128,7 +166,7 @@ export default function ListingDetailScreen() {
     return () => {
       cancelled = true;
     };
-  }, [id, token]);
+  }, [id, token, country, marketReady, user?.country]);
 
   const media = useMemo((): GalleryItem[] => {
     if (!listing) return [];
@@ -317,16 +355,10 @@ export default function ListingDetailScreen() {
         quantity: qty,
       });
     }
-    if (dominican) {
-      router.push({
-        pathname: "/stripe-checkout",
-        params: { listingId: String(listingId) },
-      });
-      return;
-    }
+    // Native apps: Stripe card checkout only (Wallet removed).
     router.push({
-      pathname: "/checkout",
-      params: { ids: String(listingId) },
+      pathname: "/stripe-checkout",
+      params: { listingId: String(listingId) },
     });
   };
 
@@ -339,18 +371,57 @@ export default function ListingDetailScreen() {
     <View style={styles.root} testID="listing-detail">
       <AppHeader showBack showMenu={false} title="Flexa Market" />
 
-      {loading ? (
+      {loading || !marketReady ? (
         <ActivityIndicator color={colors.flexaOrange} style={{ marginTop: 48 }} />
       ) : error || !listing ? (
-        <View style={styles.centered}>
-          <Text style={styles.error}>{error ?? "Listing not found"}</Text>
-          <Pressable
-            style={styles.retry}
-            onPress={goHome}
-            testID="listing-back-home"
-          >
-            <Text style={styles.retryText}>Back to home</Text>
-          </Pressable>
+        <View style={styles.centered} testID="listing-error">
+          <Feather
+            name={errorKind === "network" ? "wifi-off" : "alert-circle"}
+            size={36}
+            color="#94A3B8"
+          />
+          <Text style={styles.error}>
+            {error ?? "This product is unavailable."}
+          </Text>
+          <View style={{ flexDirection: "row", gap: 10, marginTop: 8 }}>
+            <Pressable
+              style={[styles.retry, { backgroundColor: colors.flexaGreen }]}
+              onPress={() => {
+                setError(null);
+                setErrorKind(null);
+                setLoading(true);
+                // retrigger effect by toggling via same deps — remount load
+                void fetchListing(id!, {
+                  token,
+                  country: country || user?.country || "Haiti",
+                })
+                  .then((data) => {
+                    setListing(data);
+                    setError(null);
+                    setErrorKind(null);
+                  })
+                  .catch((e) => {
+                    setError(
+                      e instanceof Error
+                        ? "Could not load this product. Please retry."
+                        : "Could not load this product. Please retry.",
+                    );
+                    setErrorKind("other");
+                  })
+                  .finally(() => setLoading(false));
+              }}
+              testID="listing-retry"
+            >
+              <Text style={styles.retryText}>Retry</Text>
+            </Pressable>
+            <Pressable
+              style={styles.retry}
+              onPress={goHome}
+              testID="listing-back-home"
+            >
+              <Text style={styles.retryText}>Back to home</Text>
+            </Pressable>
+          </View>
         </View>
       ) : (
         <>

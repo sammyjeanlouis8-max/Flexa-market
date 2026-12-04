@@ -94,6 +94,8 @@ export async function fetchListings(
     page?: number;
     limit?: number;
     category?: string;
+    /** When true, server filters isBoosted (Flexa Picks / boosted feed). */
+    boosted?: boolean;
   },
   opts: FetchOpts = {},
 ): Promise<ListingsPage> {
@@ -104,6 +106,7 @@ export async function fetchListings(
   });
   if (params.q) q.set("q", params.q);
   if (params.category) q.set("category", params.category);
+  if (params.boosted) q.set("boosted", "true");
   const res = await apiFetch(`/listings?${q}`, opts);
   if (!res.ok) throw new Error(`Listings failed (${res.status})`);
   return res.json();
@@ -111,11 +114,32 @@ export async function fetchListings(
 
 export async function fetchListing(
   id: number | string,
-  opts: FetchOpts = {},
+  opts: FetchOpts & { country?: string | null } = {},
 ): Promise<Listing> {
-  const res = await apiFetch(`/listings/${id}`, opts);
-  if (!res.ok) throw new Error(`Listing ${id} failed (${res.status})`);
-  return res.json();
+  // Production gate: GET /listings/:id returns 400 COUNTRY_REQUIRED without ?country=
+  const country = (opts.country || "").trim();
+  const q = country ? `?${new URLSearchParams({ country }).toString()}` : "";
+  const res = await apiFetch(`/listings/${id}${q}`, opts);
+  if (!res.ok) {
+    let detail = "";
+    try {
+      const body = (await res.json()) as { error?: string; code?: string };
+      detail = body.error || body.code || "";
+    } catch {
+      /* ignore */
+    }
+    const err = new Error(
+      detail || `Listing ${id} failed (${res.status})`,
+    ) as Error & { status?: number; code?: string };
+    err.status = res.status;
+    if (detail.includes("COUNTRY") || detail.toLowerCase().includes("country")) {
+      err.code = "COUNTRY_REQUIRED";
+    }
+    throw err;
+  }
+  const data = await res.json();
+  // Some endpoints wrap as { listing }; others return the row directly.
+  return (data?.listing ?? data) as Listing;
 }
 
 export async function fetchCategories(opts: FetchOpts = {}) {

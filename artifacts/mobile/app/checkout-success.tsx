@@ -44,7 +44,7 @@ export default function CheckoutSuccessScreen() {
         </View>
         <Text style={styles.title}>Order confirmed</Text>
         <Text style={styles.sub}>
-          {orders.length || 0} item(s) paid with Flexa Wallet
+          {orders.length || 0} item(s) paid with card (Stripe)
         </Text>
         {deliveryTotal > 0 ? (
           <Text style={styles.shipBadge}>

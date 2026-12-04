@@ -75,6 +75,11 @@ export type ModuleKind =
   | "live-support"
   | "broadcast-email"
   | "broadcast-sms"
+  | "wholesale"
+  | "beauty"
+  | "services"
+  | "autoparts"
+  | "restaurants"
   | "generic";
 
 export function AdminActionList({
@@ -361,6 +366,168 @@ export function AdminActionList({
                 ? `${res.total} SMS recipients · Twilio ${res.twilioConfigured ? "OK" : "not configured"}.`
                 : "Compose a broadcast SMS.",
             );
+            break;
+          }
+          case "wholesale": {
+            const [overview, flags, reports, sellers] = await Promise.all([
+              apiRequest<any>("/wholesale/admin/overview", { token }).catch(() => null),
+              apiRequest<any>("/wholesale/admin/flags", { token }).catch(() => ({})),
+              apiRequest<any>("/wholesale/admin/reports", { token }).catch(() => ({})),
+              apiRequest<any>("/wholesale/admin/sellers", { token }).catch(() => ({})),
+            ]);
+            const flagged = Array.isArray(flags)
+              ? flags
+              : flags?.products ?? flags?.items ?? [];
+            const reportRows = Array.isArray(reports)
+              ? reports
+              : reports?.reports ?? reports?.items ?? [];
+            const sellerRows = Array.isArray(sellers)
+              ? sellers
+              : sellers?.sellers ?? sellers?.items ?? [];
+            next = [
+              ...flagged.map((p: any) => ({
+                ...p,
+                _kind: "product",
+                _title: p.title || `Product #${p.id}`,
+                _status: p.status || "flagged",
+                _owner: p.sellerName || p.ownerName || p.userId,
+              })),
+              ...reportRows.map((r: any, i: number) => ({
+                ...r,
+                id: r.id ?? `rep-${i}`,
+                _kind: "report",
+                _title: r.reason || r.title || `Report #${r.id ?? i}`,
+                _status: r.status || "open",
+                _owner: r.reporterId || r.userId,
+              })),
+              ...sellerRows.slice(0, 40).map((s: any) => ({
+                ...s,
+                id: s.id ?? s.userId,
+                _kind: "seller",
+                _title: s.businessName || s.name || s.email || `Seller #${s.id}`,
+                _status: s.status || s.verificationStatus || "—",
+                _owner: s.email || s.userId,
+              })),
+            ];
+            extraData = { overview };
+            setNote(
+              overview
+                ? `Wholesale overview loaded · ${next.length} moderation records.`
+                : "Wholesale flags, reports, and sellers from admin APIs.",
+            );
+            break;
+          }
+          case "beauty": {
+            const [businesses, reports] = await Promise.all([
+              apiRequest<any>("/beauty/admin/businesses", { token }).catch(() => ({})),
+              apiRequest<any>("/beauty/admin/reports", { token }).catch(() => ({})),
+            ]);
+            const biz = businesses?.businesses ?? (Array.isArray(businesses) ? businesses : []);
+            const reps = reports?.reports ?? (Array.isArray(reports) ? reports : []);
+            next = [
+              ...biz.map((b: any) => ({
+                ...b,
+                _kind: "business",
+                _title: b.name || b.businessName || `Beauty #${b.id}`,
+                _status: b.status,
+                _owner: b.ownerName || b.ownerEmail || b.ownerId || b.userId,
+              })),
+              ...reps.map((r: any, i: number) => ({
+                ...r,
+                id: r.id ?? `br-${i}`,
+                _kind: "report",
+                _title: r.reason || `Beauty report #${r.id ?? i}`,
+                _status: r.status || "open",
+                _owner: r.reporterId,
+              })),
+            ];
+            setNote("Séduire Beauty applications, suspensions, and reports.");
+            break;
+          }
+          case "services": {
+            const [businesses, reports] = await Promise.all([
+              apiRequest<any>("/services/admin/businesses", { token }).catch(() => ({})),
+              apiRequest<any>("/services/admin/reports", { token }).catch(() => ({})),
+            ]);
+            const biz = businesses?.businesses ?? (Array.isArray(businesses) ? businesses : []);
+            const reps = reports?.reports ?? (Array.isArray(reports) ? reports : []);
+            next = [
+              ...biz.map((b: any) => ({
+                ...b,
+                _kind: "business",
+                _title: b.name || b.businessName || `Service #${b.id}`,
+                _status: b.status,
+                _owner: b.ownerName || b.ownerEmail || b.ownerId || b.userId,
+              })),
+              ...reps.map((r: any, i: number) => ({
+                ...r,
+                id: r.id ?? `sr-${i}`,
+                _kind: "report",
+                _title: r.reason || `Services report #${r.id ?? i}`,
+                _status: r.status || "open",
+                _owner: r.reporterId,
+              })),
+            ];
+            setNote("Flexa Services applications, suspensions, and reports.");
+            break;
+          }
+          case "autoparts": {
+            const [stores, catalog, metrics] = await Promise.all([
+              apiRequest<any>("/autoparts/admin/stores", { token }).catch(() => ({})),
+              apiRequest<any>("/autoparts/admin/catalog", { token }).catch(() => ({})),
+              apiRequest<any>("/autoparts/admin/metrics", { token }).catch(() => null),
+            ]);
+            const storeRows = stores?.stores ?? (Array.isArray(stores) ? stores : []);
+            const products = catalog?.products ?? catalog?.listings ?? [];
+            next = [
+              ...storeRows.map((s: any) => ({
+                ...s,
+                _kind: "store",
+                _title: s.name || s.businessName || `Store #${s.id}`,
+                _status: s.status,
+                _owner: s.ownerName || s.ownerEmail || s.ownerId || s.userId,
+              })),
+              ...products.map((p: any) => ({
+                ...p,
+                _kind: "catalog",
+                _title: p.title || p.name || `Catalog #${p.id}`,
+                _status: p.verificationStatus || p.status,
+                _owner: p.storeId,
+              })),
+            ];
+            extraData = { metrics };
+            setNote(
+              metrics
+                ? `Auto Parts metrics loaded · ${next.length} stores/catalog rows.`
+                : "Auto Parts store review and catalog moderation.",
+            );
+            break;
+          }
+          case "restaurants": {
+            const [restaurants, identity] = await Promise.all([
+              apiRequest<any>("/admin/restaurants", { token }).catch(() => ({})),
+              apiRequest<any>("/admin/restaurants/identity/pending", { token }).catch(() => ({})),
+            ]);
+            const rows = restaurants?.restaurants ?? (Array.isArray(restaurants) ? restaurants : []);
+            const idv = identity?.submissions ?? [];
+            next = [
+              ...rows.map((r: any) => ({
+                ...r,
+                _kind: "restaurant",
+                _title: r.name || `Restaurant #${r.id}`,
+                _status: r.status,
+                _owner: r.ownerName || r.ownerEmail || r.ownerId,
+              })),
+              ...idv.map((s: any) => ({
+                ...s,
+                id: s.id,
+                _kind: "identity",
+                _title: `${s.restaurantName || "Restaurant"} · identity`,
+                _status: s.status || "pending_review",
+                _owner: s.userId,
+              })),
+            ];
+            setNote("Restaurant applications, identity queue, suspend, and restore.");
             break;
           }
           default:
@@ -1295,6 +1462,294 @@ export function AdminActionList({
               />
             </View>
           ) : null}
+
+          {(kind === "wholesale" ||
+            kind === "beauty" ||
+            kind === "services" ||
+            kind === "autoparts" ||
+            kind === "restaurants") &&
+            items.map((row, i) => {
+              const id = row.id;
+              const busy = busyId === `${kind}-${id}`;
+              const title = row._title || row.title || row.name || `#${id}`;
+              const status = row._status || row.status || "—";
+              const owner = row._owner != null ? String(row._owner) : "—";
+              const reasonDefault = `Moderated from native Flexa Control (${kind})`;
+
+              const decideBeautyServices = (decision: string) => {
+                const path =
+                  kind === "beauty"
+                    ? `/beauty/admin/businesses/${id}/decide`
+                    : `/services/admin/businesses/${id}/decide`;
+                void runAction(`${kind}-${id}`, path, {
+                  method: "POST",
+                  body: { decision, notes: reasonDefault },
+                  confirm: `${decision} ${title}?`,
+                });
+              };
+
+              return (
+                <View key={`${kind}-${id}-${i}`} style={styles.card}>
+                  <Text style={styles.rowTitle}>{title}</Text>
+                  <Text style={styles.meta}>
+                    #{id} · {row._kind || kind} · {status} · owner {owner}
+                    {row.country ? ` · ${row.country}` : ""}
+                  </Text>
+                  <View style={styles.actions}>
+                    {kind === "wholesale" && row._kind === "product" ? (
+                      <>
+                        <ActionChip
+                          label="View"
+                          onPress={() => router.push(`/wholesale/products/${id}` as any)}
+                        />
+                        <ActionChip
+                          label="Archive"
+                          tone="danger"
+                          disabled={busy}
+                          onPress={() =>
+                            void runAction(`${kind}-${id}`, `/wholesale/products/${id}`, {
+                              method: "PATCH",
+                              body: { status: "archived" },
+                              confirm: `Archive wholesale product #${id}?`,
+                            })
+                          }
+                        />
+                        <ActionChip
+                          label="Restore"
+                          tone="ok"
+                          disabled={busy}
+                          onPress={() =>
+                            void runAction(`${kind}-${id}`, `/wholesale/products/${id}`, {
+                              method: "PATCH",
+                              body: { status: "draft" },
+                            })
+                          }
+                        />
+                      </>
+                    ) : null}
+
+                    {(kind === "beauty" || kind === "services") && row._kind === "business" ? (
+                      <>
+                        <ActionChip
+                          label="Approve"
+                          tone="ok"
+                          disabled={busy}
+                          onPress={() => decideBeautyServices("approve")}
+                        />
+                        <ActionChip
+                          label="Reject"
+                          tone="danger"
+                          disabled={busy}
+                          onPress={() => decideBeautyServices("reject")}
+                        />
+                        <ActionChip
+                          label="Suspend"
+                          tone="danger"
+                          disabled={busy}
+                          onPress={() => decideBeautyServices("suspend")}
+                        />
+                        <ActionChip
+                          label="Restore"
+                          tone="ok"
+                          disabled={busy}
+                          onPress={() => decideBeautyServices("reactivate")}
+                        />
+                      </>
+                    ) : null}
+
+                    {kind === "autoparts" && row._kind === "store" ? (
+                      <>
+                        <ActionChip
+                          label="Approve"
+                          tone="ok"
+                          disabled={busy}
+                          onPress={() =>
+                            void runAction(`${kind}-${id}`, `/autoparts/admin/stores/${id}/review`, {
+                              method: "POST",
+                              body: { decision: "approve", notes: reasonDefault },
+                              confirm: `Approve store #${id}?`,
+                            })
+                          }
+                        />
+                        <ActionChip
+                          label="Reject"
+                          tone="danger"
+                          disabled={busy}
+                          onPress={() =>
+                            void runAction(`${kind}-${id}`, `/autoparts/admin/stores/${id}/review`, {
+                              method: "POST",
+                              body: { decision: "reject", notes: reasonDefault },
+                              confirm: `Reject store #${id}?`,
+                            })
+                          }
+                        />
+                        <ActionChip
+                          label="Suspend"
+                          tone="danger"
+                          disabled={busy}
+                          onPress={() =>
+                            void runAction(`${kind}-${id}`, `/autoparts/admin/stores/${id}/suspend`, {
+                              method: "POST",
+                              body: { notes: reasonDefault },
+                              confirm: `Suspend store #${id}?`,
+                            })
+                          }
+                        />
+                        <ActionChip
+                          label="Restore"
+                          tone="ok"
+                          disabled={busy}
+                          onPress={() =>
+                            void runAction(`${kind}-${id}`, `/autoparts/admin/stores/${id}/review`, {
+                              method: "POST",
+                              body: { decision: "reactivate", notes: reasonDefault },
+                            })
+                          }
+                        />
+                      </>
+                    ) : null}
+
+                    {kind === "autoparts" && row._kind === "catalog" ? (
+                      <>
+                        <ActionChip
+                          label="Verify"
+                          tone="ok"
+                          disabled={busy}
+                          onPress={() =>
+                            void runAction(
+                              `${kind}-${id}`,
+                              `/autoparts/admin/catalog/${id}/moderate`,
+                              {
+                                method: "POST",
+                                body: { decision: "verify", notes: reasonDefault },
+                              },
+                            )
+                          }
+                        />
+                        <ActionChip
+                          label="Reject"
+                          tone="danger"
+                          disabled={busy}
+                          onPress={() =>
+                            void runAction(
+                              `${kind}-${id}`,
+                              `/autoparts/admin/catalog/${id}/moderate`,
+                              {
+                                method: "POST",
+                                body: { decision: "reject", notes: reasonDefault },
+                                confirm: `Reject catalog #${id}?`,
+                              },
+                            )
+                          }
+                        />
+                      </>
+                    ) : null}
+
+                    {kind === "restaurants" && row._kind === "restaurant" ? (
+                      <>
+                        <ActionChip
+                          label="Approve"
+                          tone="ok"
+                          disabled={busy}
+                          onPress={() =>
+                            void runAction(`${kind}-${id}`, `/admin/restaurants/${id}/application`, {
+                              method: "PATCH",
+                              body: { decision: "approved", note: reasonDefault },
+                              confirm: `Approve restaurant #${id}?`,
+                            })
+                          }
+                        />
+                        <ActionChip
+                          label="Publish"
+                          tone="ok"
+                          disabled={busy}
+                          onPress={() =>
+                            void runAction(`${kind}-${id}`, `/admin/restaurants/${id}/application`, {
+                              method: "PATCH",
+                              body: { decision: "published", note: reasonDefault },
+                            })
+                          }
+                        />
+                        <ActionChip
+                          label="Reject"
+                          tone="danger"
+                          disabled={busy}
+                          onPress={() =>
+                            void runAction(`${kind}-${id}`, `/admin/restaurants/${id}/application`, {
+                              method: "PATCH",
+                              body: { decision: "rejected", reason: reasonDefault },
+                              confirm: `Reject restaurant #${id}?`,
+                            })
+                          }
+                        />
+                        <ActionChip
+                          label="Suspend"
+                          tone="danger"
+                          disabled={busy}
+                          onPress={() =>
+                            void runAction(`${kind}-${id}`, `/admin/restaurants/${id}/suspend`, {
+                              method: "PATCH",
+                              body: { reason: reasonDefault },
+                              confirm: `Suspend restaurant #${id}?`,
+                            })
+                          }
+                        />
+                        <ActionChip
+                          label="Open"
+                          onPress={() => router.push(`/restaurant/${id}` as any)}
+                        />
+                      </>
+                    ) : null}
+
+                    {kind === "restaurants" && row._kind === "identity" ? (
+                      <>
+                        <ActionChip
+                          label="Verify ID"
+                          tone="ok"
+                          disabled={busy}
+                          onPress={() =>
+                            void runAction(
+                              `${kind}-${id}`,
+                              `/admin/restaurants/identity/${id}/decide`,
+                              {
+                                method: "PATCH",
+                                body: { decision: "verified" },
+                              },
+                            )
+                          }
+                        />
+                        <ActionChip
+                          label="Reject ID"
+                          tone="danger"
+                          disabled={busy}
+                          onPress={() =>
+                            void runAction(
+                              `${kind}-${id}`,
+                              `/admin/restaurants/identity/${id}/decide`,
+                              {
+                                method: "PATCH",
+                                body: {
+                                  decision: "rejected",
+                                  rejectionReason: reasonDefault,
+                                },
+                                confirm: "Reject identity documents?",
+                              },
+                            )
+                          }
+                        />
+                      </>
+                    ) : null}
+
+                    {(row._kind === "report" || row._kind === "seller") && kind === "wholesale" ? (
+                      <ActionChip
+                        label="Open seller admin"
+                        onPress={() => router.push("/wholesale/admin" as any)}
+                      />
+                    ) : null}
+                  </View>
+                </View>
+              );
+            })}
 
           {kind === "generic" ? (
             <Text style={styles.note}>

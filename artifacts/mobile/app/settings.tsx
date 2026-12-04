@@ -56,6 +56,14 @@ export default function SettingsScreen() {
           <Feather name="chevron-right" size={18} color="#94A3B8" />
         </Pressable>
 
+        <Pressable style={[styles.row, { marginTop: 10 }]} onPress={() => router.push("/kyc")}>
+          <View>
+            <Text style={styles.label}>Identity</Text>
+            <Text style={styles.value}>Verification (KYC)</Text>
+          </View>
+          <Feather name="chevron-right" size={18} color="#94A3B8" />
+        </Pressable>
+
         <Pressable style={[styles.row, { marginTop: 10 }]} onPress={() => router.push("/addresses")}>
           <View>
             <Text style={styles.label}>Delivery</Text>
@@ -79,7 +87,7 @@ export default function SettingsScreen() {
           { label: "Security", value: "Password & account", href: "/settings/security" },
           { label: "Notifications", value: "Push, email, SMS", href: "/settings/notifications" },
           { label: "Privacy", value: "Policies & data", href: "/settings/privacy" },
-          { label: "Payments", value: "Wallet & Flex Card", href: "/settings/payments" },
+          { label: "Payments", value: "Stripe & orders", href: "/settings/payments" },
           { label: "Help", value: "Support & FAQ", href: "/settings/help" },
         ].map((item) => (
           <Pressable

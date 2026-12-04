@@ -3,7 +3,6 @@
  * GET/POST /api/conversations/:id/messages + Socket.IO realtime + polling fallback.
  */
 import { Feather } from "@expo/vector-icons";
-import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -216,17 +215,14 @@ export default function ChatThreadScreen() {
 
   const onPickImage = async () => {
     if (!token || !user || !Number.isFinite(convId) || sending) return;
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert("Permission needed", "Allow photo access to send images.");
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
+    const { pickImagesWithSource } = await import("@/lib/mediaPicker");
+    const assets = await pickImagesWithSource({
+      title: "Send photo",
+      allowsMultipleSelection: false,
       quality: 0.8,
     });
-    if (result.canceled || !result.assets?.[0]) return;
-    const asset = result.assets[0];
+    if (!assets[0]) return;
+    const asset = assets[0];
     setSending(true);
     try {
       const url = await uploadChatImage(asset.uri, {

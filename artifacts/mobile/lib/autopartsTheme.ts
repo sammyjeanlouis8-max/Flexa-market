@@ -1,0 +1,20 @@
+export const autopartsTheme = {
+  /** Header / primary — forest green matching reference */
+  green: "#14532D",
+  greenSoft: "#166534",
+  greenBright: "#22C55E",
+  blush: "#F5F7F6",
+  blushSoft: "#E8F5EE",
+  orange: "#F97316",
+  white: "#FFFFFF",
+  ink: "#0F172A",
+  muted: "#64748B",
+  border: "rgba(20, 83, 45, 0.14)",
+  accent: "#14532D",
+  card: "#FFFFFF",
+  photoCard: "#E8F5EE",
+  barcodeCard: "#F5EDE4",
+  qrCard: "#EDE9FE",
+  vehicleCard: "#EEF2F7",
+  star: "#EAB308",
+} as const;

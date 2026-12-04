@@ -9,11 +9,14 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { PushBootstrap } from "@/components/PushBootstrap";
 import { BoostAdOverlayHost } from "@/components/BoostAdOverlay";
+import { FullMusicPlayer } from "@/components/music/FullMusicPlayer";
+import { GlobalMiniPlayer } from "@/components/music/GlobalMiniPlayer";
 import { AppDrawer } from "@/components/shell/AppDrawer";
 import { AuthProvider } from "@/context/AuthContext";
 import { CartProvider } from "@/context/CartContext";
 import { LanguageProvider } from "@/context/LanguageContext";
 import { MarketplaceProvider } from "@/context/MarketplaceContext";
+import { MusicPlayerProvider } from "@/context/MusicPlayerContext";
 import { NavigationProvider } from "@/context/NavigationContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 
@@ -32,6 +35,7 @@ export default function RootLayout() {
           <LanguageProvider>
             <MarketplaceProvider>
               <CartProvider>
+                <MusicPlayerProvider>
                 <NavigationProvider>
                   <PushBootstrap />
                   <BoostAdOverlayHost />
@@ -60,6 +64,12 @@ export default function RootLayout() {
                     <Stack.Screen name="wallet-history" />
                     <Stack.Screen name="wallet-card" />
                     <Stack.Screen name="wallet-cashout" />
+                    <Stack.Screen name="wholesale" />
+                    <Stack.Screen name="restaurant" />
+                    <Stack.Screen name="beauty" />
+                    <Stack.Screen name="services" />
+                    <Stack.Screen name="autoparts" />
+                    <Stack.Screen name="smart-scan" />
                     <Stack.Screen name="chat/[id]" />
                     <Stack.Screen name="addresses" />
                     <Stack.Screen name="edit-profile" />
@@ -73,6 +83,7 @@ export default function RootLayout() {
                     <Stack.Screen name="settings/privacy" />
                     <Stack.Screen name="settings/payments" />
                     <Stack.Screen name="settings/help" />
+                    <Stack.Screen name="settings/identity" />
                     <Stack.Screen name="delivery-tracking" />
                     <Stack.Screen name="track" />
                     <Stack.Screen name="track/[trackingNumber]" />
@@ -119,7 +130,10 @@ export default function RootLayout() {
                     <Stack.Screen name="+not-found" />
                   </Stack>
                   <AppDrawer />
+                  <GlobalMiniPlayer />
+                  <FullMusicPlayer />
                 </NavigationProvider>
+                </MusicPlayerProvider>
               </CartProvider>
             </MarketplaceProvider>
           </LanguageProvider>

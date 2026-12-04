@@ -1,103 +1,100 @@
 /**
- * Payments settings — wallet shortcuts + Flex Card / BNPL.
+ * Payments settings — Stripe / card checkout only in native apps.
+ * Wallet / FM Card / transfer / BNPL / cash agents are not offered here.
  */
 import { Feather } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import React, { useCallback } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
-import { fetchWalletBalance } from "@/lib/walletApi";
-import { apiRequest, money } from "@/lib/request";
 
 export default function SettingsPaymentsScreen() {
   const router = useRouter();
   const { token, isLoading: authLoading } = useAuth();
-  const [balance, setBalance] = useState<string | null>(null);
-  const [cardBlocked, setCardBlocked] = useState(false);
-  const [loading, setLoading] = useState(true);
-
-  const load = useCallback(async () => {
-    if (!token) return;
-    setLoading(true);
-    try {
-      const b = await fetchWalletBalance({ token });
-      setBalance(money(b.availableUsd));
-      const card = await apiRequest<any>("/flex-card/me", { token }).catch(() => null);
-      setCardBlocked(!!card?.blocked);
-    } catch {
-      setBalance(null);
-    } finally {
-      setLoading(false);
-    }
-  }, [token]);
 
   useFocusEffect(
     useCallback(() => {
       if (!authLoading && !token) {
         router.replace("/auth/login");
-        return;
       }
-      if (token) void load();
-    }, [authLoading, token, router, load]),
+    }, [authLoading, token, router]),
   );
 
   return (
-    <View style={styles.root}>
+    <View style={styles.root} testID="settings-payments">
       <AppHeader title="Payments" showBack showCart={false} />
-      {loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator color={colors.flexaGreen} />
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+        <View style={styles.card}>
+          <Feather name="credit-card" size={22} color="#FFFFFF" />
+          <Text style={styles.cardTitle}>Card checkout (Stripe)</Text>
+          <Text style={styles.cardCopy}>
+            Physical product and eligible service orders are paid with Stripe
+            Checkout in the system browser. Wallet balance, FM Card, transfers,
+            recharge, cash-out, and MonCash are not available in the app.
+          </Text>
         </View>
-      ) : (
-        <ScrollView contentContainerStyle={{ padding: 16 }}>
-          <View style={styles.card}>
-            <Text style={styles.label}>Available wallet</Text>
-            <Text style={styles.balance}>{balance ?? "—"}</Text>
-            {cardBlocked ? (
-              <Text style={styles.warn}>Flex Card blocked — repay outstanding debt</Text>
-            ) : null}
-          </View>
-          {[
-            { title: "Wallet", href: "/wallet", icon: "credit-card" as const },
-            { title: "Transfer", href: "/wallet-transfer", icon: "send" as const },
-            { title: "History", href: "/wallet-history", icon: "clock" as const },
-            { title: "Flex Card repay", href: "/flex-card-repay", icon: "refresh-cw" as const },
-            { title: "BNPL", href: "/bnpl", icon: "calendar" as const },
-            { title: "Cash agents", href: "/agents", icon: "map-pin" as const },
-          ].map((item) => (
-            <Pressable key={item.href} style={styles.row} onPress={() => router.push(item.href as any)}>
-              <Feather name={item.icon} size={18} color={colors.flexaGreen} />
-              <Text style={styles.title}>{item.title}</Text>
-              <Feather name="chevron-right" size={18} color="#94A3B8" />
-            </Pressable>
-          ))}
-        </ScrollView>
-      )}
+
+        <Pressable
+          style={styles.row}
+          onPress={() => router.push("/cart")}
+          testID="payments-cart"
+        >
+          <Feather name="shopping-cart" size={18} color={colors.flexaGreen} />
+          <Text style={styles.title}>Open cart</Text>
+          <Feather name="chevron-right" size={18} color="#94A3B8" />
+        </Pressable>
+
+        <Pressable
+          style={styles.row}
+          onPress={() => router.push("/orders")}
+          testID="payments-orders"
+        >
+          <Feather name="package" size={18} color={colors.flexaGreen} />
+          <Text style={styles.title}>Order history</Text>
+          <Feather name="chevron-right" size={18} color="#94A3B8" />
+        </Pressable>
+
+        <Pressable
+          style={styles.row}
+          onPress={() => router.push("/wholesale")}
+          testID="payments-wholesale"
+        >
+          <Feather name="message-circle" size={18} color={colors.flexaGreen} />
+          <Text style={styles.title}>Wholesale (chat purchase)</Text>
+          <Feather name="chevron-right" size={18} color="#94A3B8" />
+        </Pressable>
+
+        <Pressable
+          style={styles.row}
+          onPress={() => router.push("/subscription")}
+          testID="payments-subscription"
+        >
+          <Feather name="award" size={18} color={colors.flexaGreen} />
+          <Text style={styles.title}>Subscriptions</Text>
+          <Feather name="chevron-right" size={18} color="#94A3B8" />
+        </Pressable>
+
+        <Text style={styles.note}>
+          Digital subscriptions and promotions follow Apple / Google billing
+          rules where required. No unauthorized payment redirects.
+        </Text>
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.light.background },
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
   card: {
     backgroundColor: colors.flexaGreen,
     borderRadius: 16,
     padding: 16,
-    marginBottom: 14,
+    gap: 8,
   },
-  label: { color: "rgba(255,255,255,0.8)", fontWeight: "700" },
-  balance: { color: "#fff", fontSize: 32, fontWeight: "900", marginTop: 4 },
-  warn: { marginTop: 8, color: "#FED7AA", fontWeight: "700" },
+  cardTitle: { color: "#fff", fontSize: 18, fontWeight: "900" },
+  cardCopy: { color: "rgba(255,255,255,0.9)", fontSize: 13, lineHeight: 19 },
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -107,7 +104,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.light.border,
     padding: 14,
-    marginBottom: 8,
   },
   title: { flex: 1, fontWeight: "700", color: colors.light.text },
+  note: { fontSize: 12, lineHeight: 18, color: "#94A3B8", marginTop: 4 },
 });

@@ -1,0 +1,62 @@
+/**
+ * Regression: native Wallet surfaces must not remain functional entry points.
+ * Run: node artifacts/mobile/tests/walletRemovalNative.test.js
+ */
+const fs = require("fs");
+const path = require("path");
+
+const root = path.join(__dirname, "..");
+const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
+
+function assert(cond, msg) {
+  if (!cond) throw new Error(msg);
+}
+
+// Drawer must not link to wallet / promo wallet
+const drawer = read("components/shell/AppDrawer.tsx");
+assert(!drawer.includes('href: "/wallet"'), "drawer still links /wallet");
+assert(!drawer.includes("drawer-wallet"), "drawer-wallet testID still present");
+assert(!drawer.includes("fetchWalletBalance"), "drawer still fetches wallet balance");
+assert(drawer.includes('href: "/wholesale"'), "drawer missing Wholesale hub");
+
+// Profile
+const profile = read("app/(tabs)/profile.tsx");
+assert(!profile.includes('href: "/wallet"'), "profile still links /wallet");
+
+// Payments settings
+const payments = read("app/settings/payments.tsx");
+assert(!payments.includes("fetchWalletBalance"), "settings/payments still loads wallet balance");
+assert(!payments.includes('href: "/wallet-transfer"'), "settings/payments still links transfer");
+
+// Route shells must render WalletUnavailable
+for (const file of [
+  "app/wallet.tsx",
+  "app/wallet-transfer.tsx",
+  "app/wallet-history.tsx",
+  "app/wallet-card.tsx",
+  "app/wallet-cashout.tsx",
+  "app/flex-card-repay.tsx",
+  "app/bnpl.tsx",
+  "app/agents.tsx",
+]) {
+  const src = read(file);
+  assert(src.includes("WalletUnavailable"), `${file} must use WalletUnavailable`);
+  assert(!src.includes("fetchWalletBalance"), `${file} must not fetch wallet balance`);
+}
+
+// Checkout must not call cart wallet checkout
+const checkout = read("app/checkout.tsx");
+assert(!checkout.includes("cartCheckout"), "checkout still calls cartCheckout wallet API");
+assert(!checkout.includes('paymentMethod: "wallet"'), "checkout still uses wallet paymentMethod");
+assert(checkout.includes("stripe-checkout") || checkout.includes("Pay with card"), "checkout missing Stripe path");
+
+const listing = read("app/listing/[id].tsx");
+assert(listing.includes("/stripe-checkout"), "Buy Now must use stripe-checkout");
+
+const pathMap = read("lib/nativePath.ts");
+assert(pathMap.includes('"/wallet/transfer": "/wallet"'), "nativePath must remap transfer to unavailable");
+
+const notif = read("lib/notificationsApi.ts");
+assert(!notif.includes('return "/wallet"'), "notificationsApi still deep-links to /wallet");
+
+console.log("walletRemovalNative.test.js OK");

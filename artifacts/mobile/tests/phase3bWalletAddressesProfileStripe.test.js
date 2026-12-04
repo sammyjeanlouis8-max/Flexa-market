@@ -29,14 +29,15 @@ test("Phase 3B screens are native (no WebView / no NativePlaceholder)", () => {
   }
 });
 
-test("wallet uses real balance/history APIs and does not initiate top-up", () => {
+test("wallet route is unavailable in native apps (no functional wallet UI)", () => {
   const wallet = read("app/wallet.tsx");
   const api = read("lib/walletApi.ts");
+  // API helpers may remain for admin/backend parity; the screen must not use them.
   assert.match(api, /\/wallet\/balance/);
-  assert.match(api, /\/wallet\/history/);
-  assert.match(wallet, /fetchWalletBalance|fetchWalletHistory/);
+  assert.match(wallet, /WalletUnavailable/);
+  assert.equal(wallet.includes("fetchWalletBalance"), false);
   assert.equal(wallet.includes("/wallet/topup"), false);
-  assert.match(wallet, /Top-up unavailable|not available in the Android app/i);
+  assert.match(wallet, /not available in the app/i);
 });
 
 test("addresses CRUD hits /me/addresses", () => {
@@ -82,29 +83,23 @@ test("eSIM screen is explicitly deferred without fake plans", () => {
   assert.equal(/\$\d+\.\d+|Buy now|Subscribe/i.test(esim), false);
 });
 
-test("listing wires Stripe for DR / card path", () => {
+test("listing wires Stripe for Buy Now card path", () => {
   const listing = read("app/listing/[id].tsx");
   assert.match(listing, /stripe-checkout/);
-  assert.match(listing, /Buy with card/);
+  assert.match(listing, /Buy Now/);
 });
 
-test("inventory marks Phase 3B features FULLY_NATIVE and eSIM BLOCKED", () => {
+test("inventory marks addresses/profile/stripe native; wallet BLOCKED in app", () => {
   const data = JSON.parse(read("docs/phase3-migration-inventory.json"));
   const byId = Object.fromEntries(data.features.map((f) => [f.id, f]));
-  for (const id of [
-    "wallet",
-    "wallet-history",
-    "addresses",
-    "edit-profile",
-    "stripe-single-item",
-    "language-picker",
-  ]) {
+  for (const id of ["addresses", "edit-profile", "stripe-single-item", "language-picker"]) {
     assert.equal(byId[id].status, "FULLY_NATIVE", id);
   }
-  assert.equal(byId.esim.status, "BLOCKED");
-  assert.equal(byId["wallet-topup"].status, "BLOCKED");
+  for (const id of ["wallet", "wallet-history", "wallet-transfer", "wallet-topup", "bnpl", "flex-card-repay", "esim"]) {
+    assert.equal(byId[id].status, "BLOCKED", id);
+  }
   assert.ok(data.summaryCounts.FULLY_NATIVE >= 20);
-  assert.equal(data.summaryCounts.BLOCKED, 5);
+  assert.ok(data.summaryCounts.BLOCKED >= 10);
 });
 
 test("root layout registers Phase 3B routes and LanguageProvider", () => {

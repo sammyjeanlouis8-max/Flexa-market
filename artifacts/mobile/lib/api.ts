@@ -88,6 +88,8 @@ export async function fetchListings(
     page?: number;
     limit?: number;
     category?: string;
+    /** When true, server filters isBoosted (Flexa Picks / boosted feed). */
+    boosted?: boolean;
   },
   opts: FetchOpts = {},
 ): Promise<ListingsPage> {
@@ -98,6 +100,7 @@ export async function fetchListings(
   });
   if (params.q) q.set("q", params.q);
   if (params.category) q.set("category", params.category);
+  if (params.boosted) q.set("boosted", "true");
   const res = await apiFetch(`/listings?${q}`, opts);
   if (!res.ok) throw new Error(`Listings failed (${res.status})`);
   return res.json();

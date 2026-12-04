@@ -34,7 +34,7 @@ export default function BoostScreen() {
   const { listingId: listingIdParam } = useLocalSearchParams<{ listingId?: string }>();
   const listingId = Number(listingIdParam);
   const router = useRouter();
-  const { token, isLoading: authLoading } = useAuth();
+  const { token, user, isLoading: authLoading } = useAuth();
 
   const [plans, setPlans] = useState<BoostPlan[]>([]);
   const [allowedMethods, setAllowedMethods] = useState<string[]>([]);
@@ -69,7 +69,10 @@ export default function BoostScreen() {
           setBudget(String(first.basePrice));
         }
         if (listingId) {
-          const listing = await fetchListing(listingId, { token });
+          const listing = await fetchListing(listingId, {
+            token,
+            country: user?.country || "Haiti",
+          });
           if (!cancelled) {
             setListingTitle(listing.title);
             setListingThumb(listing.images?.[0] ?? null);
@@ -86,7 +89,7 @@ export default function BoostScreen() {
     return () => {
       cancelled = true;
     };
-  }, [token, listingId]);
+  }, [token, listingId, user?.country]);
 
   useEffect(() => {
     if (!token || !plan) return;

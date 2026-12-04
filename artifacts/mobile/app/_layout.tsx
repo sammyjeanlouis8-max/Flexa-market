@@ -45,6 +45,10 @@ export default function RootLayout() {
                       name="listing/[id]"
                       options={{ animation: "slide_from_right", gestureEnabled: true }}
                     />
+                    <Stack.Screen
+                      name="listings/[id]"
+                      options={{ animation: "slide_from_right", gestureEnabled: true }}
+                    />
                     <Stack.Screen name="cart" />
                     <Stack.Screen name="checkout" />
                     <Stack.Screen name="checkout-success" />

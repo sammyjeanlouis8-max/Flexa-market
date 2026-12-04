@@ -16,6 +16,11 @@
 | Native Stripe SDK | Added `@stripe/stripe-react-native@0.50.3` + Expo config plugin |
 | Hosted fallback | Returns `pending_verification` on dismiss; no auth tokens in URL |
 | Registration | Web logo/cover/gallery (Wasabi), GPS + manual coords; native GPS + AsyncStorage draft; removed Haiti country/GPS defaults |
+| Soft holds | Booking inserts `beauty_appointment_reservations` for the payment window so availability readers see the slot |
+| Stripe mark-paid race | Transaction + `FOR UPDATE` + conditional payment_status update; lost races skip duplicate notifications |
+| GPS privacy | Public business serializer redacts `latitude`/`longitude` when `showPublicAddress` is false |
+| Native hub country | Beauty home no longer silent-defaults to `HT` |
+| Retry pay | Web + native My Appointments expose retry/refresh that always reconciles via `verify-payment` |
 
 ## Automated tests (this environment)
 
@@ -36,6 +41,8 @@ See `docs/validation/SEDUIR_BEAUTY_API_TEST_LOG.txt`.
 3. Authenticated screenshot pack (web + native) against staging with real Beauty businesses.
 4. Full calendar UX parity (prep buffers / holidays UI) beyond existing hours + exceptions APIs.
 5. Identity document private-key hardening audit end-to-end with admin review UI soak.
+6. Country availability gate enforcement for Beauty launch markets (beyond removing HT silent defaults).
+7. Hosted WebBrowser auth bridge for Stripe return flows that need a signed-in session without tokens in the URL.
 
 ## Rollback
 

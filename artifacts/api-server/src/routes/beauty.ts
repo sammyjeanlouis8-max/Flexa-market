@@ -235,8 +235,9 @@ function shapePublicBusiness(
     postalCode: allowPublicAddress ? row.postalCode : null,
     publicAddress: allowPublicAddress ? (row.publicAddress || row.streetAddress || null) : null,
     showPublicAddress: allowPublicAddress,
-    latitude: allowPublicAddress ? row.latitude : row.latitude,
-    longitude: allowPublicAddress ? row.longitude : row.longitude,
+    // Coords are operational discovery signals — still redact when the owner hides public address.
+    latitude: allowPublicAddress ? row.latitude : null,
+    longitude: allowPublicAddress ? row.longitude : null,
     timezone: row.timezone,
     serviceLocationMode: row.serviceLocationMode,
     homeServiceAvailable: row.homeServiceAvailable,
@@ -1974,6 +1975,23 @@ async function createAppointmentCore(input: {
       actorId: input.actorId,
       note: input.manual ? "Manual booking by business" : "Customer booking",
     });
+
+    // Soft-hold mirrors the appointment reservation window so availability readers
+    // and concurrent bookers see the slot as taken until payment or expiry.
+    if (reservationExpiresAt) {
+      await tx.insert(beautyAppointmentReservationsTable).values({
+        businessId: input.businessId,
+        professionalId,
+        serviceId: service.id,
+        customerId: input.customerId,
+        startsAt: input.startsAt,
+        endsAt,
+        expiresAt: reservationExpiresAt,
+        idempotencyKey: input.idempotencyKey
+          ? `hold-${input.idempotencyKey}`.slice(0, 80)
+          : null,
+      });
+    }
 
     return created;
   }).catch((err: any) => {

@@ -142,4 +142,30 @@ describe("beauty production source contracts", () => {
       /const priceMinor = Math\.max\(0, Math\.floor\(Number\(body\.priceMinor\)\)\)/,
     );
   });
+
+  it("writes soft-holds, redacts private GPS, and locks Stripe mark-paid", () => {
+    const stripeLib = readFileSync(resolve(__dirname, "../lib/beautyStripe.ts"), "utf8");
+    const nativeHub = readFileSync(
+      resolve(__dirname, "../../../mobile/app/beauty/index.tsx"),
+      "utf8",
+    );
+    const nativeMy = readFileSync(
+      resolve(__dirname, "../../../mobile/app/beauty/my-appointments.tsx"),
+      "utf8",
+    );
+    const webMy = readFileSync(
+      resolve(__dirname, "../../../marketplace/src/pages/beauty/MyAppointments.tsx"),
+      "utf8",
+    );
+    expect(routes).toContain("beautyAppointmentReservationsTable");
+    expect(routes).toContain("Soft-hold mirrors the appointment reservation window");
+    expect(routes).toContain("latitude: allowPublicAddress ? row.latitude : null");
+    expect(routes).toContain("longitude: allowPublicAddress ? row.longitude : null");
+    expect(stripeLib).toContain("FOR UPDATE");
+    expect(stripeLib).toContain("Conditional update lost the race");
+    expect(nativeHub).not.toContain('user?.country || "HT"');
+    expect(nativeMy).toContain("verifyBeautyAppointmentPayment");
+    expect(nativeMy).toContain("presentBeautyPayment");
+    expect(webMy).toContain("?pay=1");
+  });
 });

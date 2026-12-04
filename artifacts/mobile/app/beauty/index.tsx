@@ -29,7 +29,8 @@ export default function BeautyHubScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
-  const country = user?.country || "HT";
+  // Never silent-default to HT/Haiti — require profile or explicit selection.
+  const country = (user?.country || "").trim();
 
   const load = useCallback(async () => {
     setError(null);

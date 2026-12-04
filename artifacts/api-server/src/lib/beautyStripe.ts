@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, beautyAppointmentsTable, beautyNotificationsTable } from "@workspace/db";
 import { getStripeClient } from "./stripeClient";
 import { logger } from "./logger";
@@ -105,56 +105,73 @@ export async function markBeautyAppointmentPaidFromStripe(
   amountReceived: number,
   _currency: string,
 ): Promise<void> {
-  const [appt] = await db.select().from(beautyAppointmentsTable)
-    .where(eq(beautyAppointmentsTable.stripePaymentIntentId, piId))
-    .limit(1);
-  if (!appt) return;
-  if (appt.paymentStatus === "paid" || appt.paymentStatus === "deposit_paid") return;
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`
+      SELECT id FROM beauty_appointments
+      WHERE stripe_payment_intent_id = ${piId}
+      FOR UPDATE
+    `);
 
-  const expectedDeposit = appt.depositMinorSnapshot || 0;
-  const expectedFull = appt.totalMinor;
-  let nextPayment: string;
-  if (expectedDeposit > 0 && amountReceived === expectedDeposit && amountReceived < expectedFull) {
-    nextPayment = "deposit_paid";
-  } else if (amountReceived === expectedFull || (expectedDeposit === 0 && amountReceived === expectedFull)) {
-    nextPayment = "paid";
-  } else if (expectedDeposit > 0 && amountReceived === expectedFull) {
-    nextPayment = "paid";
-  } else {
-    logger.error({
-      appointmentId: appt.id,
-      expectedFull,
-      expectedDeposit,
-      got: amountReceived,
-    }, "Beauty Stripe amount mismatch");
-    await db.update(beautyAppointmentsTable).set({
-      paymentStatus: "failed",
+    const [appt] = await tx.select().from(beautyAppointmentsTable)
+      .where(eq(beautyAppointmentsTable.stripePaymentIntentId, piId))
+      .limit(1);
+    if (!appt) return;
+    if (["paid", "deposit_paid", "refunded", "partial_refund"].includes(appt.paymentStatus)) return;
+
+    const expectedDeposit = appt.depositMinorSnapshot || 0;
+    const expectedFull = appt.totalMinor;
+    let nextPayment: string;
+    if (expectedDeposit > 0 && amountReceived === expectedDeposit && amountReceived < expectedFull) {
+      nextPayment = "deposit_paid";
+    } else if (amountReceived === expectedFull || (expectedDeposit === 0 && amountReceived === expectedFull)) {
+      nextPayment = "paid";
+    } else if (expectedDeposit > 0 && amountReceived === expectedFull) {
+      nextPayment = "paid";
+    } else {
+      logger.error({
+        appointmentId: appt.id,
+        expectedFull,
+        expectedDeposit,
+        got: amountReceived,
+      }, "Beauty Stripe amount mismatch");
+      await tx.update(beautyAppointmentsTable).set({
+        paymentStatus: "failed",
+        updatedAt: new Date(),
+      }).where(and(
+        eq(beautyAppointmentsTable.id, appt.id),
+        inArray(beautyAppointmentsTable.paymentStatus, ["unpaid", "processing", "failed", "canceled"]),
+      ));
+      return;
+    }
+
+    let nextStatus = appt.status;
+    if (appt.status === "pending_confirmation" && canTransitionBeautyAppointment(appt.status, "confirmed")) {
+      nextStatus = "confirmed";
+    }
+
+    const [updated] = await tx.update(beautyAppointmentsTable).set({
+      paymentStatus: nextPayment,
+      status: nextStatus,
       updatedAt: new Date(),
-    }).where(eq(beautyAppointmentsTable.id, appt.id));
-    return;
-  }
+    }).where(and(
+      eq(beautyAppointmentsTable.id, appt.id),
+      inArray(beautyAppointmentsTable.paymentStatus, ["unpaid", "processing", "failed", "canceled", "pay_at_location"]),
+    )).returning({ id: beautyAppointmentsTable.id });
 
-  let nextStatus = appt.status;
-  if (appt.status === "pending_confirmation" && canTransitionBeautyAppointment(appt.status, "confirmed")) {
-    nextStatus = "confirmed";
-  }
+    // Conditional update lost the race — another webhook already marked paid.
+    if (!updated) return;
 
-  await db.update(beautyAppointmentsTable).set({
-    paymentStatus: nextPayment,
-    status: nextStatus,
-    updatedAt: new Date(),
-  }).where(eq(beautyAppointmentsTable.id, appt.id));
-
-  await db.insert(beautyNotificationsTable).values({
-    userId: appt.customerId,
-    businessId: appt.businessId,
-    appointmentId: appt.id,
-    type: "payment_confirmation",
-    title: `Appointment #${appt.id} payment received`,
-    body: nextPayment === "deposit_paid"
-      ? "Your deposit was received. The remaining balance is due at the appointment."
-      : "Payment received. Your appointment is confirmed.",
-    href: "/beauty/my-appointments",
+    await tx.insert(beautyNotificationsTable).values({
+      userId: appt.customerId,
+      businessId: appt.businessId,
+      appointmentId: appt.id,
+      type: "payment_confirmation",
+      title: `Appointment #${appt.id} payment received`,
+      body: nextPayment === "deposit_paid"
+        ? "Your deposit was received. The remaining balance is due at the appointment."
+        : "Payment received. Your appointment is confirmed.",
+      href: "/beauty/my-appointments",
+    });
   });
 }
 

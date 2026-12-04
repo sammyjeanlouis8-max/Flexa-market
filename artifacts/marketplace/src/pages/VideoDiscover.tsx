@@ -501,15 +501,15 @@ export default function VideoDiscover() {
         )}
         {isAdminViewer && canSelectAll && (
           <div
-            className="mb-4 rounded-2xl border border-violet-200 bg-violet-50 px-4 py-3 text-violet-950 dark:border-violet-900/50 dark:bg-violet-950/30 dark:text-violet-100"
+            className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-emerald-950 dark:border-emerald-900/50 dark:bg-emerald-950/30 text-emerald-950 dark:text-emerald-100"
             data-testid="promo-admin-country-picker"
           >
             <div className="mb-2 flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 shrink-0 text-violet-500" />
+              <ShieldCheck className="h-4 w-4 shrink-0 text-[hsl(152,65%,18%)]" />
               <span className="text-sm font-black">
                 {t("home.adminView", "Admin View")}
               </span>
-              <span className="min-w-0 flex-1 truncate text-xs text-violet-800/90 dark:text-violet-200/90">
+              <span className="min-w-0 flex-1 truncate text-xs text-emerald-800/90 dark:text-emerald-200/90">
                 — {effectiveCountry
                   ? `${COUNTRY_FLAGS[effectiveCountry] ?? ""} ${effectiveCountry}`
                   : t("home.allCountriesDesc", "All Countries")}
@@ -530,7 +530,7 @@ export default function VideoDiscover() {
         )}
         {isAdminViewer && !effectiveCountry && !scopeBannerDismissed && (allVideosMode || canSelectAll) && (
           <div
-            className="mb-4 flex items-start gap-3 rounded-2xl border border-violet-200 bg-violet-50 px-4 py-3 text-violet-950 dark:border-violet-900/50 dark:bg-violet-950/30 dark:text-violet-100"
+            className="mb-4 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-emerald-950 dark:border-emerald-900/50 dark:bg-emerald-950/30 text-emerald-950 dark:text-emerald-100"
             data-testid="all-videos-sa-banner"
           >
             <div className="min-w-0 flex-1">
@@ -543,7 +543,7 @@ export default function VideoDiscover() {
                       : "👑 All Videos — All Countries",
                 })}
               </div>
-              <p className="mt-0.5 text-[12px] text-violet-800/90 dark:text-violet-200/90">
+              <p className="mt-0.5 text-[12px] text-emerald-800/90 dark:text-emerald-200/90">
                 {t("videoFeed.allVideosAdminDesc", {
                   defaultValue: isMultiCountryAdmin
                     ? "You are viewing promotional videos from your authorized countries only."
@@ -554,7 +554,7 @@ export default function VideoDiscover() {
             <button
               type="button"
               onClick={() => setScopeBannerDismissed(true)}
-              className="shrink-0 rounded-full px-2 py-1 text-sm font-bold text-violet-700 hover:bg-violet-100 dark:text-violet-200 dark:hover:bg-violet-900/40"
+              className="shrink-0 rounded-full px-2 py-1 text-sm font-bold text-[hsl(152,65%,18%)] hover:bg-emerald-100 dark:text-emerald-200 dark:hover:bg-emerald-900/40"
               aria-label={t("common.close", { defaultValue: "Close" })}
             >
               ×
@@ -569,7 +569,7 @@ export default function VideoDiscover() {
                 { icon: TrendingUp, label: t("videoFeed.quickGrow", { defaultValue: "Grow Your Business" }) },
               ].map(({ icon: Icon, label }) => (
                 <div key={label} className="rounded-2xl border border-border/70 bg-white dark:bg-card px-2 py-3 text-center">
-                  <div className="mx-auto mb-1.5 flex h-9 w-9 items-center justify-center rounded-full bg-violet-50 text-violet-700 dark:bg-violet-950/40">
+                  <div className="mx-auto mb-1.5 flex h-9 w-9 items-center justify-center rounded-full bg-emerald-50 text-[hsl(152,65%,18%)] dark:bg-emerald-950/40">
                     <Icon className="h-4 w-4" />
                   </div>
                   <div className="text-[11px] font-bold leading-tight text-foreground">{label}</div>
@@ -579,7 +579,7 @@ export default function VideoDiscover() {
             <button
               type="button"
               onClick={() => navigate(user ? "/booster/create" : "/auth/login")}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-violet-700 px-4 py-3.5 text-sm font-black text-white shadow-md hover:bg-violet-800"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[hsl(152,65%,18%)] px-4 py-3.5 text-sm font-black text-white shadow-md hover:bg-[hsl(152,65%,14%)]"
               data-testid="button-create-promo-video"
             >
               <Plus className="h-4 w-4" />
@@ -592,7 +592,7 @@ export default function VideoDiscover() {
               data-testid="button-my-video-campaigns"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-700 dark:bg-violet-950/40">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-[hsl(152,65%,18%)] dark:bg-emerald-950/40">
                   <BarChart3 className="h-5 w-5" />
                 </div>
                 <div className="min-w-0">
@@ -607,7 +607,7 @@ export default function VideoDiscover() {
                   </div>
                 </div>
               </div>
-              <Zap className="h-4 w-4 text-violet-600 shrink-0" />
+              <Zap className="h-4 w-4 text-[hsl(152,65%,18%)] shrink-0" />
             </button>
           </div>
 
@@ -626,7 +626,7 @@ export default function VideoDiscover() {
               <button
                 type="button"
                 onClick={() => setAdminCountry(null)}
-                className="mt-4 inline-flex items-center gap-2 rounded-xl border border-violet-300 bg-violet-50 px-5 py-3 text-sm font-black text-violet-900 hover:bg-violet-100 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-100"
+                className="mt-4 inline-flex items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-5 py-3 text-sm font-black text-[hsl(152,65%,18%)] hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 text-emerald-950 dark:text-emerald-100"
                 data-testid="button-promo-all-countries"
               >
                 🌍 {t("home.allCountriesDesc", "All Countries")}
@@ -674,7 +674,7 @@ export default function VideoDiscover() {
                         <Play className="h-5 w-5 fill-white text-white ml-0.5" />
                       </span>
                     </span>
-                    <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-violet-700 px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-white">
+                    <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-[hsl(152,65%,18%)] px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-white">
                       {t("boostAd.sponsored", { defaultValue: t("videoFeed.promoBadge") })}
                     </span>
                     {(isAdminViewer || showCountryFlags || canViewAllCountries) && v.country && (
@@ -747,7 +747,7 @@ export default function VideoDiscover() {
             <button
               type="button"
               onClick={() => navigate("/booster/create")}
-              className="mt-4 inline-flex w-full max-w-sm items-center justify-center gap-2 rounded-xl bg-violet-700 px-4 py-3 text-sm font-black text-white hover:bg-violet-800"
+              className="mt-4 inline-flex w-full max-w-sm items-center justify-center gap-2 rounded-xl bg-[hsl(152,65%,18%)] px-4 py-3 text-sm font-black text-white hover:bg-[hsl(152,65%,14%)]"
               data-testid="button-boost-video"
             >
               <Zap className="h-4 w-4" />

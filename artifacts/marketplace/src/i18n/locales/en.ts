@@ -6559,6 +6559,7 @@ export default {
     expand: "Expand",
     close: "Close",
     restorePlayer: "Restore player",
+    more: "More",
     previous: "Previous",
     next: "Next",
     pause: "Pause",

@@ -316,6 +316,34 @@ export function musicShareTrack(track?: MusicTrack | null): Promise<void> {
   return navigator.clipboard?.writeText(url).then(() => undefined) ?? Promise.resolve();
 }
 
+/** Start (or switch to) a track on the singleton engine — used by chrome + demos. */
+export function musicPlayTrack(track: MusicTrack, queue?: MusicTrack[], startAt?: number): void {
+  const q = queue?.length ? queue : [track];
+  const idx =
+    typeof startAt === "number" && startAt >= 0
+      ? Math.min(startAt, q.length - 1)
+      : Math.max(0, q.findIndex((t) => t.id === track.id));
+  const next = q[idx] ?? track;
+  const metaSec = Number(next.duration_seconds ?? next.duration ?? 0);
+  patchMusicState({
+    track: next,
+    queue: q,
+    queueIdx: idx,
+    currentTime: 0,
+    duration: metaSec > 0 ? metaSec : 0,
+    error: null,
+    plTitle: next.title,
+    plCover: next.cover_url ?? null,
+    uiMode: _s.uiMode === "edge_hidden" || _s.uiMode === "floating" ? _s.uiMode : "mini",
+  });
+  gAudio.src = next.audio_url ?? "";
+  gAudio.muted = _s.muted;
+  gAudio.playbackRate = _s.playbackRate;
+  gAudio.load();
+  musicRequestPlay().catch(() => {});
+  syncMediaSession(next);
+}
+
 // ── Module-level audio event listeners ───────────────────────────────────────
 // These fire even when FlexaMusic is unmounted (user navigated away).
 if (typeof window !== "undefined") {
@@ -327,11 +355,30 @@ if (typeof window !== "undefined") {
   });
   gAudio.addEventListener("durationchange", () => {
     const d = gAudio.duration;
-    if (d && isFinite(d)) { _s.duration = d; _fns.forEach(f => f()); }
+    if (d && isFinite(d) && d > 0) {
+      _s.duration = d;
+      _fns.forEach(f => f());
+      return;
+    }
+    // Prefer server metadata over a stuck 0:00 while browser metadata loads.
+    const metaSec = Number(_s.track?.duration_seconds ?? _s.track?.duration ?? 0);
+    if (metaSec > 0 && (!_s.duration || _s.duration <= 0)) {
+      _s.duration = metaSec;
+      _fns.forEach(f => f());
+    }
   });
   gAudio.addEventListener("loadedmetadata", () => {
     const d = gAudio.duration;
-    if (d && isFinite(d)) { _s.duration = d; _fns.forEach(f => f()); }
+    if (d && isFinite(d) && d > 0) {
+      _s.duration = d;
+      _fns.forEach(f => f());
+      return;
+    }
+    const metaSec = Number(_s.track?.duration_seconds ?? _s.track?.duration ?? 0);
+    if (metaSec > 0 && (!_s.duration || _s.duration <= 0)) {
+      _s.duration = metaSec;
+      _fns.forEach(f => f());
+    }
   });
   gAudio.addEventListener("play",    () => {
     _playbackIntent = true;
@@ -455,4 +502,19 @@ if (typeof window !== "undefined") {
       musicSeek(Math.max(gAudio.currentTime - (d.seekOffset ?? 10), 0));
     });
   }
+}
+
+/** Same singleton the React tree uses — for QA / visual demos. */
+if (typeof window !== "undefined") {
+  (window as any).__flexaMusicStore = {
+    getMusicState,
+    patchMusicState,
+    musicPlayTrack,
+    musicSetUiMode,
+    musicSetFloatPos,
+    musicTogglePlay,
+    musicStop,
+    musicSeek,
+    gAudio,
+  };
 }

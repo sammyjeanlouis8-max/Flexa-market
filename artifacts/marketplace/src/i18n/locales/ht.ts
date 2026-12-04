@@ -6367,6 +6367,7 @@ export default {
     expand: "Elaji",
     close: "Fèmen",
     restorePlayer: "Retounen player",
+    more: "Plis",
     previous: "Anvan",
     next: "Pwochen",
     pause: "Poz",

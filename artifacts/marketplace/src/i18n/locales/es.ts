@@ -5038,6 +5038,7 @@ export default {
     expand: "Expandir",
     close: "Cerrar",
     restorePlayer: "Restaurar reproductor",
+    more: "Más",
     previous: "Anterior",
     next: "Siguiente",
     pause: "Pausa",

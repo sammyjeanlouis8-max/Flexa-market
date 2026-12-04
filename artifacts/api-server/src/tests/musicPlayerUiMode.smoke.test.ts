@@ -37,14 +37,19 @@ describe("Flexa Music 4-state player contracts", () => {
   it("web store + GlobalMusicPlayer share four UI modes on one gAudio engine", () => {
     const store = readFileSync(join(root, "marketplace/src/lib/musicStore.ts"), "utf8");
     const gmp = readFileSync(join(root, "marketplace/src/components/GlobalMusicPlayer.tsx"), "utf8");
+    const flexa = readFileSync(join(root, "marketplace/src/pages/FlexaMusic.tsx"), "utf8");
     expect(store).toMatch(/uiMode: MusicUiMode/);
     expect(store).toMatch(/musicSetUiMode/);
+    expect(store).toMatch(/export function musicPlayTrack/);
     expect(store).toMatch(/export const gAudio/);
     expect(gmp).toMatch(/music-mini-player/);
     expect(gmp).toMatch(/music-floating-player/);
     expect(gmp).toMatch(/music-edge-handle/);
     expect(gmp).toMatch(/edge_hidden/);
     expect(gmp).not.toMatch(/new Audio\(/);
+    expect(flexa).toMatch(/data-testid="music-full-player"/);
+    expect(flexa).toMatch(/#0B3022/);
+    expect(flexa).toMatch(/#159A68/);
   });
 
   it("enables iOS audio background mode for lock-screen continuity", () => {

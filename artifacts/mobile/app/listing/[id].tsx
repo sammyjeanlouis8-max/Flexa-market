@@ -35,11 +35,12 @@ import {
   removeFavorite,
 } from "@/lib/favoritesApi";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
+import PremiumListingDetail from "@/components/listing/PremiumListingDetail";
 
 const THUMB = PDP_METRICS.thumbSize;
 
 type GalleryItem =
-  | { type: "image"; uri: string }
+  | { type: "image"; uri: string; poster?: string }
   | { type: "video"; uri: string; poster?: string };
 
 function formatMoney(price: number, currency?: string | null) {
@@ -67,6 +68,10 @@ export default function ListingDetailScreen() {
   const { width: winW, height: winH } = useWindowDimensions();
   const { token, user } = useAuth();
   const { addItem, isInCart } = useCart();
+
+  // Render the premium PDP implementation while keeping legacy code
+  // (below) intact for type-safety and rollback.
+  return <PremiumListingDetail />;
 
   /** Web: aspect-square main, max-h min(52vh, 380); thumb rail 44 + gaps. */
   const mainSize = pdpMainSize(winW, winH);
@@ -147,13 +152,16 @@ export default function ListingDetailScreen() {
   const listingId = Number(listing?.id || id);
   const inCart = listingId ? isInCart(listingId) : false;
   const isOwnListing =
-    !!user?.id && !!listing?.sellerId && user.id === listing.sellerId;
+    user?.id != null &&
+    listing?.sellerId != null &&
+    user?.id === listing?.sellerId;
   const dominican = isDominicanListingCountry(listing?.country);
   const stock =
-    listing?.stockQuantity == null ? null : Number(listing.stockQuantity);
-  const maxQty = Math.max(1, Math.min(30, stock != null && stock > 0 ? stock : 30));
+    listing?.stockQuantity == null ? null : Number(listing?.stockQuantity);
+  const stockQty = stock ?? 0;
+  const maxQty = Math.max(1, Math.min(30, stockQty > 0 ? stockQty : 30));
   const soldOut =
-    listing?.status === "sold" || (stock != null && stock <= 0);
+    listing?.status === "sold" || (stock == null ? false : stock! <= 0);
   const rating = Number(listing?.sellerRating ?? 0);
   const money = formatMoney(price, listing?.currency);
   const moneyLine =
@@ -518,19 +526,19 @@ export default function ListingDetailScreen() {
 
             <View style={styles.body}>
               <Text style={styles.title} testID="listing-title">
-                {listing.title}
+                {listing?.title}
               </Text>
 
-              {listing.sellerName ? (
+              {listing?.sellerName ? (
                 <Pressable
                   style={styles.sellerRow}
                   onPress={() => void onMessageSeller()}
                   testID="listing-seller"
                 >
                   <Text style={styles.sellerText}>
-                    Sold by {listing.sellerName}
+                    Sold by {listing?.sellerName}
                   </Text>
-                  {listing.sellerIsVerified ? (
+                  {listing?.sellerIsVerified ? (
                     <Feather name="check-circle" size={14} color="#2563EB" />
                   ) : null}
                 </Pressable>
@@ -557,8 +565,8 @@ export default function ListingDetailScreen() {
               ) : (
                 <Text style={styles.inStock} testID="listing-stock-status">
                   in stock
-                  {conditionLabel(listing.condition)
-                    ? ` · ${conditionLabel(listing.condition)}`
+                  {conditionLabel(listing?.condition)
+                    ? ` · ${conditionLabel(listing?.condition)}`
                     : ""}
                 </Text>
               )}
@@ -587,10 +595,10 @@ export default function ListingDetailScreen() {
                 </View>
               ) : null}
 
-              {listing.description?.trim() ? (
+              {listing?.description?.trim() ? (
                 <>
                   <Text style={styles.section}>Description</Text>
-                  <Text style={styles.description}>{listing.description.trim()}</Text>
+                  <Text style={styles.description}>{listing?.description?.trim()}</Text>
                 </>
               ) : null}
             </View>

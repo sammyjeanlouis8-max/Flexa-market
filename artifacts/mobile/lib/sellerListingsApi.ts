@@ -105,6 +105,14 @@ export async function updateListing(
   return data as SellerListing;
 }
 
+export async function setListingVisibility(
+  id: number | string,
+  visible: boolean,
+  opts: AuthOpts,
+): Promise<SellerListing> {
+  return updateListing(id, { status: visible ? "available" : "removed" }, opts);
+}
+
 export async function deleteListing(id: number | string, opts: AuthOpts): Promise<void> {
   const res = await authed(`/listings/${id}`, { ...opts, method: "DELETE" });
   const data = await readJson(res);

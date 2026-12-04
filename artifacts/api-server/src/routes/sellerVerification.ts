@@ -1,6 +1,7 @@
 /**
- * Centralized seller identity + optional international business documents.
- * Used by Flexa Wholesale and Flexa Autoparts. Reuses Market KYC when approved.
+ * Centralized seller/provider identity + optional international business documents.
+ * Used by Flexa Wholesale, Autoparts, Services (incl. Digital), and Beauty.
+ * Reuses Market KYC when approved. One identity profile per user — no duplicate ID uploads.
  */
 import { Router } from "express";
 import { and, desc, eq, sql } from "drizzle-orm";
@@ -29,6 +30,13 @@ import {
 } from "../lib/sellerVerificationDocs";
 
 const router = Router();
+
+const SELLER_MODULES = new Set(["wholesale", "autoparts", "services", "beauty"]);
+
+function normalizeSellerModule(raw: unknown): string {
+  const m = String(raw || "wholesale").trim().toLowerCase() || "wholesale";
+  return SELLER_MODULES.has(m) ? m : "wholesale";
+}
 
 async function ensureIntlDocSeeds(): Promise<void> {
   for (const row of INTERNATIONAL_BUSINESS_DOC_SEEDS) {
@@ -118,10 +126,10 @@ function missingRequired(input: {
   return missing;
 }
 
-/** GET /seller-verification/status?module=wholesale|autoparts */
+/** GET /seller-verification/status?module=wholesale|autoparts|services|beauty */
 router.get("/seller-verification/status", requireAuth, async (req, res): Promise<void> => {
   const userId = req.userId!;
-  const module = String(req.query.module || "wholesale").trim() || "wholesale";
+  const module = normalizeSellerModule(req.query.module);
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
   if (!user) {
     res.status(404).json({ error: "User not found" });
@@ -149,6 +157,7 @@ router.get("/seller-verification/status", requireAuth, async (req, res): Promise
   // Module badges: never grant Business Verified from personal identity alone.
   let warehouseVerified = false;
   let storeVerified = false;
+  let providerVerified = false;
   if (module === "wholesale") {
     const wh = await db.execute(sql`
       SELECT COUNT(*)::int AS c FROM wholesale_warehouses
@@ -165,6 +174,22 @@ router.get("/seller-verification/status", requireAuth, async (req, res): Promise
     const stRow = (st as any).rows?.[0] ?? (Array.isArray(st) ? (st as any[])[0] : null);
     storeVerified = Number(stRow?.c || 0) > 0;
   }
+  if (module === "services") {
+    const sv = await db.execute(sql`
+      SELECT COUNT(*)::int AS c FROM services_businesses
+      WHERE owner_id = ${userId} AND status = 'approved'
+    `);
+    const svRow = (sv as any).rows?.[0] ?? (Array.isArray(sv) ? (sv as any[])[0] : null);
+    providerVerified = Number(svRow?.c || 0) > 0;
+  }
+  if (module === "beauty") {
+    const bv = await db.execute(sql`
+      SELECT COUNT(*)::int AS c FROM beauty_businesses
+      WHERE owner_id = ${userId} AND status = 'approved'
+    `);
+    const bvRow = (bv as any).rows?.[0] ?? (Array.isArray(bv) ? (bv as any[])[0] : null);
+    providerVerified = Number(bvRow?.c || 0) > 0;
+  }
 
   const identityVerified = profile?.identityStatus === "verified";
   // Market KYC alone can satisfy identity when profile reused it, but badge only
@@ -172,6 +197,7 @@ router.get("/seller-verification/status", requireAuth, async (req, res): Promise
   const businessVerified = profile?.businessStatus === "verified";
 
   res.json({
+    module,
     profile: publicSellerProfile(profile),
     marketKyc: {
       approved: kyc.approved,
@@ -205,6 +231,14 @@ router.get("/seller-verification/status", requireAuth, async (req, res): Promise
       businessVerified: !!businessVerified,
       warehouseVerified,
       storeVerified,
+      providerVerified,
+    },
+    // Activation gate for sellers/providers — optional commercial docs never block this.
+    activation: {
+      identityRequired: true,
+      identitySatisfied: !!identityVerified,
+      commercialDocumentsOptional: true,
+      canActivate: !!identityVerified,
     },
   });
 });
@@ -316,7 +350,7 @@ router.post(
     const commercialConfirmed =
       body.commercialActivityConfirmed === "true" || body.commercialActivityConfirmed === true;
     const skipBusinessDocs = body.skipBusinessDocs === "true" || body.skipBusinessDocs === true;
-    const module = String(body.module || "wholesale").trim() || "wholesale";
+    const module = normalizeSellerModule(body.module);
     const businessDocumentKey = String(body.businessDocumentKey || "").trim();
 
     const kyc = await marketKycApproved(userId);
@@ -461,6 +495,23 @@ router.post(
       .from(sellerIdentityProfilesTable)
       .where(eq(sellerIdentityProfilesTable.id, profileId))
       .limit(1);
+
+    // Bridge: keep module business rows in sync with the centralized identity profile
+    // so Services / Beauty activation gates see the same verification status.
+    if (identityStatus === "verified" || identityStatus === "pending_review") {
+      await db.execute(sql`
+        UPDATE services_businesses
+        SET identity_status = ${identityStatus}, updated_at = NOW()
+        WHERE owner_id = ${userId}
+          AND identity_status IS DISTINCT FROM 'verified'
+      `).catch(() => undefined);
+      await db.execute(sql`
+        UPDATE beauty_businesses
+        SET identity_status = ${identityStatus}, updated_at = NOW()
+        WHERE owner_id = ${userId}
+          AND identity_status IS DISTINCT FROM 'verified'
+      `).catch(() => undefined);
+    }
 
     res.status(201).json({
       ok: true,

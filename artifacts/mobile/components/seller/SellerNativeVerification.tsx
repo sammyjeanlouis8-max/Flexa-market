@@ -19,12 +19,13 @@ import {
   skipBusinessDocs,
   submitSellerVerification,
   type SellerBadges,
+  type SellerVerificationModule,
 } from "@/lib/sellerVerificationApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 type Picked = { uri: string; name: string; mimeType: string };
 
-export function SellerNativeVerification({ module }: { module: "wholesale" | "autoparts" }) {
+export function SellerNativeVerification({ module }: { module: SellerVerificationModule }) {
   const { lang: appLang } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();

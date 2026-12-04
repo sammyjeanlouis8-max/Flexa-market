@@ -11,6 +11,7 @@ const ITEMS: Array<{ key: keyof SellerBadges; labelKey: string; fallback: string
   { key: "businessVerified", labelKey: "sellerVerification.badgeBusiness", fallback: "Business Verified" },
   { key: "warehouseVerified", labelKey: "sellerVerification.badgeWarehouse", fallback: "Warehouse Verified" },
   { key: "storeVerified", labelKey: "sellerVerification.badgeStore", fallback: "Store Verified" },
+  { key: "providerVerified", labelKey: "sellerVerification.badgeProvider", fallback: "Provider Verified" },
 ];
 
 export function SellerVerificationBadges({ badges, compact }: Props) {

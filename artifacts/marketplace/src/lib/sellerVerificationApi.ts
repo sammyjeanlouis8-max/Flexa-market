@@ -1,12 +1,13 @@
 /** Centralized seller identity + optional international business documents. */
 
-export type SellerVerificationModule = "wholesale" | "autoparts";
+export type SellerVerificationModule = "wholesale" | "autoparts" | "services" | "beauty";
 
 export type SellerBadges = {
   identityVerified: boolean;
   businessVerified: boolean;
   warehouseVerified: boolean;
   storeVerified: boolean;
+  providerVerified?: boolean;
 };
 
 export type IntlBusinessDoc = {

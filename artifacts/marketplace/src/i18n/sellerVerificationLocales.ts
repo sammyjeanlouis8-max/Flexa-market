@@ -93,6 +93,13 @@ export const sellerVerificationEn: SellerVerificationLocale = {
   missingTitle: "Missing required fields",
   autopartsTitle: "Seller identity verification",
   autopartsSubtitle: "Required for Flexa Autoparts sellers. Business documents are optional.",
+  servicesTitle: "Provider identity verification",
+  servicesSubtitle:
+    "Required for Flexa Services and Digital Services providers. Commercial documents are optional by country.",
+  beautyTitle: "Provider identity verification",
+  beautySubtitle:
+    "Required for Séduire Beauty Studio and Barbershop providers. Commercial documents are optional by country.",
+  badgeProvider: "Provider Verified",
   adminTitle: "International Business Document Settings",
   adminSubtitle: "Super Admin catalog — changes apply without a new mobile build.",
   pendingReview: "Identities needing extra review",

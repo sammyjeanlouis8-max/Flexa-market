@@ -243,7 +243,7 @@ function OnboardingBody() {
         country: draft.country,
       });
       localStorage.removeItem(DRAFT_KEY);
-      window.location.assign(`/services/center/${businessId}`);
+      window.location.assign(`/services/verification`);
     } catch (e) {
       setError(e instanceof Error ? e.message : t("services.loadError"));
     } finally {

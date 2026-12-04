@@ -140,11 +140,25 @@ export default function ServicesCenterScreen() {
             <Pressable style={styles.btn} onPress={() => router.push("/services/onboarding" as any)}>
               <Text style={styles.btnText}>{t("services_addBusiness")}</Text>
             </Pressable>
+            <Pressable style={[styles.outlineBtn, { marginTop: 10 }]} onPress={() => router.push("/services/verification" as any)}>
+              <Text style={styles.outlineBtnText}>
+                {t("services_verificationTitle") || "Provider identity verification"}
+              </Text>
+            </Pressable>
           </>
         ) : !active ? (
           <Text style={styles.text}>{t("services_notFound")}</Text>
         ) : (
           <>
+            <Pressable
+              style={[styles.outlineBtn, { marginBottom: 12 }]}
+              onPress={() => router.push("/services/verification" as any)}
+              testID="services-center-verification"
+            >
+              <Text style={styles.outlineBtnText}>
+                {t("services_verificationTitle") || "Complete identity verification"}
+              </Text>
+            </Pressable>
             {mine.length > 1 ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
                 {mine.map((b) => {

@@ -1,13 +1,14 @@
 /** Native seller identity + optional international business documents. */
 import { getApiBase } from "./api";
 
-export type SellerVerificationModule = "wholesale" | "autoparts";
+export type SellerVerificationModule = "wholesale" | "autoparts" | "services" | "beauty";
 
 export type SellerBadges = {
   identityVerified: boolean;
   businessVerified: boolean;
   warehouseVerified: boolean;
   storeVerified: boolean;
+  providerVerified?: boolean;
 };
 
 function authHeaders(token: string | null | undefined, json = true): HeadersInit {

@@ -14,12 +14,13 @@ import {
   Music2, UploadCloud, BarChart2, CheckCircle, AlertCircle, Image as ImageIcon,
   Pencil, Trash2, ShoppingBag, Send, Radio, Home, Library,
   Repeat, Repeat1, Timer, Share2, ListMusic, AlignLeft, Cast, SlidersHorizontal,
+  MoreVertical, Minus, MessageSquare,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/contexts/auth";
 import { useLocation } from "wouter";
 import { useMusicUpload } from "@/contexts/MusicUpload";
-import { gAudio, getMusicState, patchMusicState, subscribeMusicState, setFlexaMusicMounted, musicPlayNext, musicPlayPrev, musicRequestPause, musicRequestPlay, musicSeek, musicToggleShuffle, musicCycleRepeat, musicSetSleepTimer, clearSleepTimer, musicSetPlaybackRate, musicShareTrack, type MusicRepeatMode } from "@/lib/musicStore";
+import { gAudio, getMusicState, patchMusicState, subscribeMusicState, setFlexaMusicMounted, musicPlayNext, musicPlayPrev, musicRequestPause, musicRequestPlay, musicSeek, musicToggleShuffle, musicCycleRepeat, musicSetSleepTimer, clearSleepTimer, musicSetPlaybackRate, musicShareTrack, musicSetUiMode, musicSetFloatPos, musicStop, type MusicRepeatMode } from "@/lib/musicStore";
 import { areNativeDigitalPurchasesDisabled } from "@/lib/androidPurchasePolicy";
 import { isNativeMobileApp } from "@/lib/nativeMobileApp";
 import { musicListeningIsFree, musicUploadsAreFree, MUSIC_COMMERCE_ENABLED } from "@/lib/musicCommerce";
@@ -467,33 +468,44 @@ function MiniPlayer({ state, audioRef, onPrev, onNext, onClose, onToggle, onMute
     onPrev: () => void; onNext: () => void; onClose: () => void;
     onToggle: () => void; onMute: () => void;
     onSeek: (t: number) => void; onExpand: () => void; }) {
+  const { t } = useTranslation();
   const { track, playing, currentTime, duration } = state;
   const isDragging = useRef(false);
 
   if (!track) return null;
   const pct = duration > 0 ? (currentTime / duration) * 100 : 0;
 
-  // ── Seek helpers (works for both mouse and touch) ──────────────────────────
   const seekFromX = (clientX: number, el: HTMLElement) => {
     const r = el.getBoundingClientRect();
     const ratio = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
     onSeek(ratio * (duration || 0));
   };
 
+  const toFloating = () => {
+    const w = typeof window !== "undefined" ? window.innerWidth : 390;
+    const h = typeof window !== "undefined" ? window.innerHeight : 800;
+    musicSetFloatPos(Math.max(12, w - 316), Math.max(80, h - 200), "right");
+    musicSetUiMode("floating");
+  };
+
   return (
     <div
+      data-testid="music-mini-player"
       className="music-mini-player fixed left-0 right-0 mx-3 z-40 rounded-2xl select-none"
       style={{
         bottom: "calc(4rem + env(safe-area-inset-bottom, 0px) + 8px)",
-        background: "linear-gradient(135deg, rgba(11,48,34,0.96), rgba(15,61,44,0.98))",
-        border: "1px solid rgba(255,107,0,0.22)",
+        background: "linear-gradient(180deg, #0F3D2C 0%, #0B3022 100%)",
+        border: "1px solid rgba(21,154,104,0.28)",
         boxShadow: "0 8px 28px rgba(0,0,0,0.45)",
-        backdropFilter: "blur(18px)",
         overflow: "hidden",
+        minHeight: 64,
       }}>
-      {/* Thin progress under the neon border */}
+      <div className="absolute inset-x-0 top-0 h-0.5" style={{ background: "rgba(255,255,255,0.12)" }}>
+        <div className="h-full" style={{ width: `${pct}%`, background: "#159A68" }} />
+      </div>
+
       <div
-        className="h-4 flex items-center cursor-pointer relative px-3"
+        className="h-3 flex items-center cursor-pointer relative px-3"
         style={{ touchAction: "none" }}
         onClick={e => seekFromX(e.clientX, e.currentTarget)}
         onTouchStart={e => {
@@ -506,37 +518,39 @@ function MiniPlayer({ state, audioRef, onPrev, onNext, onClose, onToggle, onMute
           seekFromX(e.touches[0].clientX, e.currentTarget);
         }}
         onTouchEnd={() => { isDragging.current = false; }}
-      >
-        <div className="absolute left-3 right-3 h-0.5 rounded-full" style={{ background: "rgba(255,255,255,0.14)" }} />
-        <div className="absolute left-3 h-0.5 rounded-full"
-          style={{ width: `calc((100% - 24px) * ${pct / 100})`, background: "#FF6B00" }} />
-      </div>
+      />
 
       <div className="flex items-center gap-2.5 px-3 pb-2.5 pt-0.5">
-        <button onClick={onExpand} className="shrink-0" aria-label="Open full player">
+        <button onClick={onExpand} className="shrink-0" aria-label={t("music.expand", { defaultValue: "Expand" })}>
           <CoverArt src={track.cover_url} title={track.title} size={44} radius={10} />
         </button>
 
         <button onClick={onExpand} className="flex-1 min-w-0 text-left">
           <p className="text-white text-xs font-bold truncate leading-tight">{track.title}</p>
-          <p className="text-[10px] truncate" style={{ color: "#A3A3A3" }}>{track.artist}</p>
+          <p className="text-[10px] truncate text-white/60">{track.artist}</p>
         </button>
 
         <div className="flex items-center gap-0.5 shrink-0">
-          <button onClick={onPrev} aria-label="Previous" className="w-8 h-8 flex items-center justify-center active:scale-90 transition-transform">
+          <button onClick={onPrev} aria-label={t("music.previous", { defaultValue: "Previous" })} className="w-8 h-8 flex items-center justify-center active:scale-90 transition-transform">
             <SkipBack size={15} className="text-white/80" />
           </button>
-          <button onClick={onToggle} aria-label={playing ? "Pause" : "Play"}
+          <button onClick={onToggle} aria-label={playing ? t("music.pause", { defaultValue: "Pause" }) : t("music.play", { defaultValue: "Play" })}
             className="w-10 h-10 rounded-full flex items-center justify-center active:scale-90 transition-transform"
-            style={{ background: "#FF6B00", boxShadow: "0 4px 14px rgba(255,107,0,0.32)", color: "#111" }}>
+            style={{ background: "#159A68", color: "#fff" }}>
             {playing
-              ? <Pause size={15} className="text-[#111]" />
-              : <Play  size={15} className="text-[#111] ml-0.5" />}
+              ? <Pause size={15} className="text-white" />
+              : <Play  size={15} className="text-white ml-0.5" />}
           </button>
-          <button onClick={onNext} aria-label="Next" className="w-8 h-8 flex items-center justify-center active:scale-90 transition-transform">
+          <button onClick={onNext} aria-label={t("music.next", { defaultValue: "Next" })} className="w-8 h-8 flex items-center justify-center active:scale-90 transition-transform">
             <SkipForward size={15} className="text-white/80" />
           </button>
-          <button onClick={onClose} aria-label="Close player" className="w-7 h-7 flex items-center justify-center">
+          <button onClick={onExpand} aria-label={t("music.expand", { defaultValue: "Expand" })} className="w-7 h-7 flex items-center justify-center">
+            <ChevronDown size={16} className="text-white/55 rotate-180" />
+          </button>
+          <button onClick={toFloating} aria-label={t("music.minimize", { defaultValue: "Minimize" })} className="w-7 h-7 flex items-center justify-center">
+            <Minus size={15} className="text-white/55" />
+          </button>
+          <button onClick={onClose} aria-label={t("music.close", { defaultValue: "Close" })} className="w-7 h-7 flex items-center justify-center">
             <X size={13} className="text-white/35" />
           </button>
         </div>
@@ -2489,25 +2503,16 @@ function ArtistView({ artistName, tracks, liked, purchasedIds, currentTrackId, c
 // ══════════════════════════════════════════════════════════════════════════════
 // FULL-SCREEN NOW-PLAYING MODAL  (Spotify-style slide-up)
 // ══════════════════════════════════════════════════════════════════════════════
-function FlexaMusicLogoMark({ size = 28 }: { size?: number }) {
+function FlexaMusicLogoMark() {
   return (
-    <div className="flex items-center gap-2 min-w-0">
-      <div
-        className="shrink-0 rounded-lg flex items-center justify-center font-black text-white"
-        style={{
-          width: size, height: size,
-          background: "linear-gradient(135deg,#F02DDB,#00D9FF)",
-          boxShadow: "0 0 12px rgba(0,217,255,0.25)",
-          fontSize: size * 0.48,
-        }}
-        aria-hidden
-      >
-        F
+    <div className="flex items-center gap-2 min-w-0" aria-label="Flexa Music">
+      <div className="flex items-end gap-0.5 h-4" aria-hidden>
+        <span className="w-0.5 rounded-sm bg-emerald-400" style={{ height: 10 }} />
+        <span className="w-0.5 rounded-sm bg-orange-400" style={{ height: 14 }} />
+        <span className="w-0.5 rounded-sm bg-red-400" style={{ height: 8 }} />
+        <span className="w-0.5 rounded-sm bg-blue-400" style={{ height: 12 }} />
       </div>
-      <div className="leading-none min-w-0">
-        <span className="text-white font-black text-sm tracking-tight">Flexa </span>
-        <span className="font-black text-sm tracking-tight" style={{ color: "#FF6B00" }}>Music</span>
-      </div>
+      <span className="text-white font-extrabold text-[15px] tracking-tight">Flexa Music</span>
     </div>
   );
 }
@@ -2576,213 +2581,324 @@ function NowPlayingModal({
   };
 
   const isLiked = liked.has(track.id);
-  const glassTile = "music-glass-tile flex flex-col items-center justify-center gap-1.5 rounded-2xl py-3 px-1 active:scale-95 transition-transform";
+  const emerald = "#0B3022";
+  const accent = "#159A68";
+  const displayDuration =
+    duration > 0
+      ? duration
+      : Number(track.duration_seconds ?? 0) > 0
+        ? Number(track.duration_seconds)
+        : 0;
+  const seekPct = displayDuration > 0 ? Math.min(100, (currentTime / displayDuration) * 100) : pct;
 
   return (
     <div
+      data-testid="music-full-player"
       className="fixed inset-0 z-[70] flex flex-col"
       style={{
         transform: `translateY(${visible ? slideY : "100%"})`,
         transition: slideY > 0 ? "none" : "transform 0.38s cubic-bezier(0.32,0.72,0,1)",
         willChange: "transform",
-        background: "#050B1F",
+        background: `linear-gradient(180deg, #0F3D2C 0%, ${emerald} 42%, #082018 100%)`,
       }}
       onTouchStart={e => handleSwipeStart(e.touches[0].clientY)}
       onTouchMove={e  => handleSwipeMove(e.touches[0].clientY)}
       onTouchEnd={e   => handleSwipeEnd(e.changedTouches[0].clientY)}
     >
-      <div className="absolute inset-0 overflow-hidden" style={{ zIndex: 0 }}>
-        {track.cover_url
-          ? <img src={track.cover_url} alt="" className="w-full h-full object-cover"
-              style={{ filter: "blur(64px) brightness(0.28) saturate(1.35)", transform: "scale(1.25)" }} />
-          : null}
-        <div className="absolute inset-0" style={{
-          background: "radial-gradient(ellipse 80% 50% at 50% 0%, rgba(0,217,255,0.14), transparent 55%), rgba(5,11,31,0.82)",
-        }} />
-      </div>
-
-      <div className="relative z-10 flex flex-col flex-1 px-5 overflow-y-auto"
-        style={{ paddingTop: "calc(env(safe-area-inset-top, 20px) + 8px)", paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 20px)" }}>
-
-        {/* Header */}
-        <div className="flex items-center justify-between mb-5">
-          <button onClick={onClose} aria-label="Back"
-            className="w-11 h-11 flex items-center justify-center rounded-full active:bg-white/10">
-            <ChevronLeft size={26} className="text-white/90" />
+      <div
+        className="relative z-10 flex flex-col flex-1 px-5 overflow-y-auto"
+        style={{
+          paddingTop: "calc(env(safe-area-inset-top, 20px) + 8px)",
+          paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 16px)",
+        }}
+      >
+        <div className="flex items-center justify-between mb-4">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t("music.minimize", { defaultValue: "Minimize" })}
+            className="w-11 h-11 flex items-center justify-center rounded-full active:bg-white/10"
+          >
+            <ChevronDown size={26} className="text-white/90" />
           </button>
           <FlexaMusicLogoMark />
-          <div className="flex items-center">
-            <button onClick={() => onToggleRadio()} aria-label="Cast / radio"
-              className="w-10 h-10 flex items-center justify-center rounded-full active:bg-white/10">
-              <Cast size={18} className={radioMode ? "text-[#00D9FF]" : "text-white/70"} />
-            </button>
-            <button onClick={() => onToggleLike(track.id)}
-              aria-label={isLiked ? "Remove from favorites" : "Add to favorites"}
-              className="w-10 h-10 flex items-center justify-center rounded-full active:bg-white/10">
-              <Heart size={18} className={isLiked ? "text-[#F02DDB] fill-[#F02DDB]" : "text-white/80"} />
-            </button>
-            <button onClick={() => setPanel(p => p === "more" ? "none" : "more")} aria-label="More"
-              className="w-10 h-10 flex items-center justify-center rounded-full active:bg-white/10">
-              <MoreHorizontal size={18} className="text-white/80" />
-            </button>
+          <button
+            type="button"
+            onClick={() => setPanel((p) => (p === "more" ? "none" : "more"))}
+            aria-label={t("music.more", { defaultValue: "More" })}
+            className="w-11 h-11 flex items-center justify-center rounded-full active:bg-white/10"
+          >
+            <MoreVertical size={20} className="text-white/85" />
+          </button>
+        </div>
+
+        <div className="flex justify-center mb-6 mt-1">
+          <div
+            className="overflow-hidden rounded-xl shadow-2xl"
+            style={{
+              width: "min(78vw, 340px)",
+              aspectRatio: "1 / 1",
+              background: "#0a241a",
+            }}
+          >
+            {track.cover_url ? (
+              <img src={track.cover_url} alt={track.title} className="h-full w-full object-cover" />
+            ) : (
+              <div className="flex h-full w-full items-center justify-center">
+                <Music2 size={54} className="text-white/25" />
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Album art + vinyl peek */}
-        <div className="music-player-art-stage flex justify-center mb-6">
-          <div className="relative" style={{ width: "min(72vw, 300px)", height: "min(72vw, 300px)" }}>
-            <div className="music-vinyl-peek absolute right-[-18%] top-[8%] bottom-[8%] w-[58%] rounded-full"
-              style={{
-                background: "repeating-radial-gradient(circle at 50% 50%, #1a2038 0 2px, #0a1020 3px 5px)",
-                boxShadow: "inset 0 0 20px rgba(0,0,0,0.8)",
-              }} aria-hidden />
-            <div className="absolute inset-0 rounded-3xl overflow-hidden"
-              style={{
-                border: "2px solid transparent",
-                background:
-                  "linear-gradient(#121212,#121212) padding-box, linear-gradient(135deg,#FF6B00,#0B3022) border-box",
-                boxShadow: "0 18px 40px rgba(0,0,0,0.45), 0 0 28px rgba(0,217,255,0.12)",
-              }}>
-              {track.cover_url
-                ? <img src={track.cover_url} alt={track.title} className="w-full h-full object-cover" />
-                : <div className="w-full h-full flex items-center justify-center" style={{ background: "#0a1428" }}>
-                    <Music2 size={54} className="text-white/25" />
-                  </div>}
-            </div>
-          </div>
-        </div>
-
-        {/* Title / artist */}
         <div className="flex items-start justify-between gap-3 mb-5">
           <div className="min-w-0 flex-1">
-            <h1 className="text-white text-xl font-black truncate leading-tight">{track.title}</h1>
-            <button onClick={() => { onClose(); onArtistClick(track.artist); }}
-              className="text-sm truncate text-left mt-1 flex items-center gap-1.5"
-              style={{ color: "#A1AEC4" }}>
+            <h1 className="truncate text-2xl font-extrabold leading-tight text-white">{track.title}</h1>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onArtistClick(track.artist);
+              }}
+              className="mt-1 flex items-center gap-1.5 truncate text-left text-[15px] text-white/65"
+            >
               {track.artist}
-              {track.is_artist_verified && <CheckCircle size={13} className="text-[#00D9FF] fill-[#00D9FF]/"/>}
+              {track.is_artist_verified && <CheckCircle size={13} className="text-emerald-400" />}
             </button>
           </div>
-          <button onClick={() => onToggleLike(track.id)} aria-label={t("music.favorite")}
-            className="w-11 h-11 flex items-center justify-center shrink-0">
-            <Heart size={22} className={isLiked ? "text-[#F02DDB] fill-[#F02DDB]" : "text-white/55"} />
+          <button
+            type="button"
+            onClick={() => onToggleLike(track.id)}
+            aria-label={t("music.favorite", { defaultValue: "Favorite" })}
+            className="flex h-11 w-11 shrink-0 items-center justify-center"
+          >
+            <Heart
+              size={24}
+              className={isLiked ? "text-emerald-400 fill-emerald-400" : "text-white"}
+            />
           </button>
         </div>
 
         {MUSIC_COMMERCE_ENABLED && isPaidPreview && (
-          <div className="flex items-center gap-2 px-3 py-2 rounded-xl mb-4"
-            style={{ background: "rgba(160,32,240,0.12)", border: "1px solid rgba(160,32,240,0.28)" }}>
-            <span className="text-[#00D9FF] text-xs font-bold">{t("music.freePreview")}</span>
+          <div
+            className="mb-4 flex items-center gap-2 rounded-xl px-3 py-2"
+            style={{ background: "rgba(21,154,104,0.12)", border: "1px solid rgba(21,154,104,0.28)" }}
+          >
+            <span className="text-xs font-bold text-emerald-300">{t("music.freePreview")}</span>
             {track.price_usd && (
-              <span className="text-white/50 text-xs font-bold ml-auto">${Number(track.price_usd).toFixed(2)}</span>
+              <span className="ml-auto text-xs font-bold text-white/50">
+                ${Number(track.price_usd).toFixed(2)}
+              </span>
             )}
           </div>
         )}
 
-        {/* Seek */}
         <div className="mb-1">
           <div
-            className="music-player-seek relative cursor-pointer"
+            className="music-player-seek relative h-5 cursor-pointer"
             style={{ touchAction: "none" }}
-            onClick={e  => seekFromX(e.clientX, e.currentTarget)}
-            onTouchStart={e => { seekRef.current = true; seekFromX(e.touches[0].clientX, e.currentTarget); e.stopPropagation(); }}
-            onTouchMove={e  => { if (!seekRef.current) return; e.preventDefault(); e.stopPropagation(); seekFromX(e.touches[0].clientX, e.currentTarget); }}
-            onTouchEnd={()  => { seekRef.current = false; }}
+            onClick={(e) => seekFromX(e.clientX, e.currentTarget)}
+            onTouchStart={(e) => {
+              seekRef.current = true;
+              seekFromX(e.touches[0].clientX, e.currentTarget);
+              e.stopPropagation();
+            }}
+            onTouchMove={(e) => {
+              if (!seekRef.current) return;
+              e.preventDefault();
+              e.stopPropagation();
+              seekFromX(e.touches[0].clientX, e.currentTarget);
+            }}
+            onTouchEnd={() => {
+              seekRef.current = false;
+            }}
           >
-            <div className="absolute left-0 top-1/2 -translate-y-1/2 w-full h-1 rounded-full bg-white/20" />
-            <div className="absolute left-0 top-1/2 -translate-y-1/2 h-1 rounded-full"
-              style={{ width: `${pct}%`, background: "#FF6B00" }} />
-            <div className="absolute top-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-white"
-              style={{ left: `calc(${pct}% - 7px)`, boxShadow: "0 0 10px rgba(240,45,219,0.45)" }} />
+            <div className="absolute left-0 top-1/2 h-1 w-full -translate-y-1/2 rounded-full bg-white/20" />
+            <div
+              className="absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full"
+              style={{ width: `${seekPct}%`, background: accent }}
+            />
+            <div
+              className="absolute top-1/2 h-3.5 w-3.5 -translate-y-1/2 rounded-full bg-white"
+              style={{ left: `calc(${seekPct}% - 7px)` }}
+            />
           </div>
-          <div className="flex justify-between px-0.5 mt-1.5">
-            <span className="text-[11px] font-mono tabular-nums" style={{ color: "#A1AEC4" }}>{fmtDur(Math.floor(currentTime))}</span>
-            <span className="text-[11px] font-mono tabular-nums" style={{ color: "#A1AEC4" }}>{fmtDur(Math.floor(duration))}</span>
+          <div className="mt-1.5 flex justify-between px-0.5">
+            <span className="font-mono text-[11px] tabular-nums text-white/55">
+              {fmtDur(Math.floor(currentTime))}
+            </span>
+            <span className="font-mono text-[11px] tabular-nums text-white/55">
+              {fmtDur(Math.floor(displayDuration))}
+            </span>
           </div>
         </div>
 
-        {/* Transport */}
-        <div className="flex items-center justify-between mt-4 px-1">
-          <button onClick={() => { musicToggleShuffle(); }} aria-label={t("music.shuffle")}
-            className="w-12 h-12 flex items-center justify-center rounded-full active:scale-90 transition-transform">
-            <Shuffle size={22} style={{ color: shuffleOn ? "#F02DDB" : "rgba(255,255,255,0.75)" }} />
+        <div className="mt-4 flex items-center justify-between px-1">
+          <button
+            type="button"
+            onClick={() => { musicToggleShuffle(); }}
+            aria-label={t("music.shuffle")}
+            className="flex h-12 w-12 items-center justify-center rounded-full active:scale-90 transition-transform"
+          >
+            <Shuffle size={22} style={{ color: shuffleOn ? accent : "rgba(255,255,255,0.7)" }} />
           </button>
-          <button onClick={onPrev} aria-label={t("music.previous")}
-            className="w-12 h-12 flex items-center justify-center rounded-full active:scale-90 transition-transform">
+          <button
+            type="button"
+            onClick={onPrev}
+            aria-label={t("music.previous")}
+            className="flex h-12 w-12 items-center justify-center rounded-full active:scale-90 transition-transform"
+          >
             <SkipBack size={28} className="text-white" />
           </button>
-          <button onClick={onToggle} aria-label={playing ? t("music.pause") : t("music.play")}
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-label={playing ? t("music.pause") : t("music.play")}
             className="flex items-center justify-center rounded-full active:scale-90 transition-transform"
-            style={{
-              width: 74, height: 74,
-              background: "#FF6B00",
-              boxShadow: "0 0 28px rgba(0,217,255,0.35)",
-            }}>
-            {playing ? <Pause size={28} className="text-white" /> : <Play size={28} className="text-white ml-1" />}
+            style={{ width: 72, height: 72, background: accent }}
+          >
+            {playing ? (
+              <Pause size={28} className="text-white" fill="#fff" />
+            ) : (
+              <Play size={28} className="ml-1 text-white" fill="#fff" />
+            )}
           </button>
-          <button onClick={onNext} aria-label={t("music.next")}
-            className="w-12 h-12 flex items-center justify-center rounded-full active:scale-90 transition-transform">
+          <button
+            type="button"
+            onClick={onNext}
+            aria-label={t("music.next")}
+            className="flex h-12 w-12 items-center justify-center rounded-full active:scale-90 transition-transform"
+          >
             <SkipForward size={28} className="text-white" />
           </button>
-          <button onClick={() => setRepeatMode(musicCycleRepeat())} aria-label={t("music.repeat")}
-            className="w-12 h-12 flex items-center justify-center rounded-full active:scale-90 transition-transform">
-            {repeatMode === "one"
-              ? <Repeat1 size={22} style={{ color: "#FF6B00" }} />
-              : <Repeat size={22} style={{ color: repeatMode === "all" ? "#FF6B00" : "rgba(255,255,255,0.75)" }} />}
+          <button
+            type="button"
+            onClick={() => setRepeatMode(musicCycleRepeat())}
+            aria-label={t("music.repeat")}
+            className="flex h-12 w-12 items-center justify-center rounded-full active:scale-90 transition-transform"
+          >
+            {repeatMode === "one" ? (
+              <Repeat1 size={22} style={{ color: accent }} />
+            ) : (
+              <Repeat
+                size={22}
+                style={{ color: repeatMode === "all" ? accent : "rgba(255,255,255,0.7)" }}
+              />
+            )}
           </button>
         </div>
 
-        {/* Action tiles */}
-        <div className="grid grid-cols-4 gap-2.5 mt-7">
-          <button className={glassTile} onClick={() => track.lyrics ? setLyricsOpen(o => !o) : undefined}
-            aria-label={t("music.lyrics")} disabled={!track.lyrics} style={{ opacity: track.lyrics ? 1 : 0.45 }}>
-            <AlignLeft size={18} className="text-white/85" />
-            <span className="text-[10px] font-bold text-white/70">{t("music.lyrics")}</span>
+        <div className="mt-auto grid grid-cols-4 gap-2 pt-8">
+          <button
+            type="button"
+            className="flex flex-col items-center gap-1.5 py-2 active:scale-95 transition-transform"
+            onClick={() => (track.lyrics ? setLyricsOpen((o) => !o) : undefined)}
+            aria-label={t("music.lyrics")}
+            disabled={!track.lyrics}
+            style={{ opacity: track.lyrics ? 1 : 0.45 }}
+          >
+            <MessageSquare size={20} className="text-white/70" />
+            <span className="text-[11px] font-semibold text-white/60">{t("music.lyrics")}</span>
           </button>
-          <button className={glassTile} onClick={() => onShowQueue?.()} aria-label={t("music.queue")}>
-            <ListMusic size={18} className="text-white/85" />
-            <span className="text-[10px] font-bold text-white/70">{t("music.queue")}</span>
+          <button
+            type="button"
+            className="flex flex-col items-center gap-1.5 py-2 active:scale-95 transition-transform"
+            onClick={() => onShowQueue?.()}
+            aria-label={t("music.queue")}
+          >
+            <ListMusic size={20} className="text-white/70" />
+            <span className="text-[11px] font-semibold text-white/60">{t("music.queue")}</span>
           </button>
-          <button className={glassTile} onClick={() => onDownload?.()} aria-label={t("music.download")}>
-            <Download size={18} className="text-white/85" />
-            <span className="text-[10px] font-bold text-white/70">{t("music.download")}</span>
+          <button
+            type="button"
+            className="flex flex-col items-center gap-1.5 py-2 active:scale-95 transition-transform"
+            onClick={() => onDownload?.()}
+            aria-label={t("music.download")}
+          >
+            <Download size={20} className="text-white/70" />
+            <span className="text-[11px] font-semibold text-white/60">{t("music.download")}</span>
           </button>
-          <button className={glassTile} onClick={() => musicShareTrack(track)} aria-label={t("music.share")}>
-            <Share2 size={18} className="text-white/85" />
-            <span className="text-[10px] font-bold text-white/70">{t("music.share")}</span>
+          <button
+            type="button"
+            className="flex flex-col items-center gap-1.5 py-2 active:scale-95 transition-transform"
+            onClick={() => musicShareTrack(track)}
+            aria-label={t("music.share")}
+          >
+            <Share2 size={20} className="text-white/70" />
+            <span className="text-[11px] font-semibold text-white/60">{t("music.share")}</span>
           </button>
         </div>
 
-        <div className="grid grid-cols-4 gap-2.5 mt-2.5">
-          <button className={glassTile} onClick={() => setPanel(p => p === "timer" ? "none" : "timer")} aria-label={t("music.sleepTimer")}>
-            <Timer size={18} style={{ color: sleepUntil ? "#FF6B00" : "rgba(255,255,255,0.85)" }} />
-            <span className="text-[10px] font-bold text-white/70">{t("music.timer")}</span>
-          </button>
-          <button className={glassTile} onClick={() => setPanel(p => p === "speed" ? "none" : "speed")} aria-label={t("music.playbackSpeed")}>
-            <span className="text-xs font-black text-white/90">{playbackRate.toFixed(1)}x</span>
-            <span className="text-[10px] font-bold text-white/70">{t("music.speed")}</span>
-          </button>
-          <button className={glassTile} onClick={onMute} aria-label={muted ? t("music.unmute") : t("music.mute")}>
-            {muted ? <VolumeX size={18} className="text-white/85" /> : <Volume2 size={18} className="text-white/85" />}
-            <span className="text-[10px] font-bold text-white/70">{t("music.audio")}</span>
-          </button>
-          <button className={glassTile} onClick={() => setPanel(p => p === "more" ? "none" : "more")} aria-label={t("music.equalizer")}>
-            <SlidersHorizontal size={18} className="text-white/85" />
-            <span className="text-[10px] font-bold text-white/70">{t("music.eq")}</span>
-          </button>
-        </div>
+        {panel === "more" && (
+          <div
+            className="mt-4 rounded-2xl px-4 py-3 text-xs leading-relaxed"
+            style={{ background: "rgba(255,255,255,0.06)", color: "rgba(255,255,255,0.7)" }}
+          >
+            <div className="mb-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => onToggleRadio()}
+                className="rounded-full px-3 py-1.5 text-xs font-bold"
+                style={{
+                  background: radioMode ? "rgba(21,154,104,0.25)" : "rgba(255,255,255,0.08)",
+                  color: "#fff",
+                }}
+              >
+                {t("music.radio", { defaultValue: "Radio" })}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPanel((p) => (p === "timer" ? "more" : "timer"))}
+                className="rounded-full px-3 py-1.5 text-xs font-bold"
+                style={{ background: "rgba(255,255,255,0.08)", color: "#fff" }}
+              >
+                {t("music.timer")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPanel((p) => (p === "speed" ? "more" : "speed"))}
+                className="rounded-full px-3 py-1.5 text-xs font-bold"
+                style={{ background: "rgba(255,255,255,0.08)", color: "#fff" }}
+              >
+                {t("music.speed")}
+              </button>
+              <button
+                type="button"
+                onClick={onMute}
+                className="rounded-full px-3 py-1.5 text-xs font-bold"
+                style={{ background: "rgba(255,255,255,0.08)", color: "#fff" }}
+              >
+                {muted ? t("music.unmute") : t("music.mute")}
+              </button>
+            </div>
+            <label className="mb-1 block font-bold text-white/70">{t("music.volume")}</label>
+            <input
+              aria-label={t("music.volume")}
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              value={playerState.volume}
+              onChange={(e) => onVolume(Number(e.target.value))}
+              className="music-volume-range w-full"
+            />
+          </div>
+        )}
 
         {panel === "timer" && (
           <div className="mt-4 flex flex-wrap gap-2">
-            {[0, 5, 15, 30, 45, 60].map(m => (
-              <button key={m}
-                onClick={() => { musicSetSleepTimer(m); setSleepUntil(m ? Date.now() + m * 60_000 : null); if (!m) clearSleepTimer(); }}
-                className="px-3 py-1.5 rounded-full text-xs font-bold"
-                style={{
-                  background: "rgba(255,255,255,0.07)",
-                  border: "1px solid rgba(0,217,255,0.25)",
-                  color: "#fff",
-                }}>
+            {[0, 5, 15, 30, 45, 60].map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => {
+                  musicSetSleepTimer(m);
+                  setSleepUntil(m ? Date.now() + m * 60_000 : null);
+                  if (!m) clearSleepTimer();
+                }}
+                className="rounded-full px-3 py-1.5 text-xs font-bold"
+                style={{ background: "rgba(255,255,255,0.08)", color: "#fff" }}
+              >
                 {m === 0 ? t("music.timerOff") : t("music.timerMin", { m })}
               </button>
             ))}
@@ -2791,45 +2907,40 @@ function NowPlayingModal({
 
         {panel === "speed" && (
           <div className="mt-4 flex flex-wrap gap-2">
-            {[0.75, 1, 1.25, 1.5, 2].map(r => (
-              <button key={r}
-                onClick={() => { musicSetPlaybackRate(r); setPlaybackRate(r); }}
-                className="px-3 py-1.5 rounded-full text-xs font-bold"
+            {[0.75, 1, 1.25, 1.5, 2].map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => {
+                  musicSetPlaybackRate(r);
+                  setPlaybackRate(r);
+                }}
+                className="rounded-full px-3 py-1.5 text-xs font-bold"
                 style={{
-                  background: playbackRate === r ? "rgba(0,217,255,0.2)" : "rgba(255,255,255,0.07)",
-                  border: `1px solid ${playbackRate === r ? "#FF6B00" : "rgba(255,255,255,0.12)"}`,
+                  background: playbackRate === r ? "rgba(21,154,104,0.3)" : "rgba(255,255,255,0.08)",
+                  border: `1px solid ${playbackRate === r ? accent : "rgba(255,255,255,0.12)"}`,
                   color: "#fff",
-                }}>
+                }}
+              >
                 {r}x
               </button>
             ))}
           </div>
         )}
 
-        {panel === "more" && (
-          <div className="mt-4 rounded-2xl px-4 py-3 text-xs leading-relaxed"
-            style={{ background: "rgba(255,255,255,0.05)", color: "#A1AEC4" }}>
-            {t("music.eqHelp")}
-            <div className="mt-3">
-              <label className="block text-white/70 font-bold mb-1">{t("music.volume")}</label>
-              <input aria-label={t("music.volume")} type="range" min="0" max="1" step="0.01"
-                value={playerState.volume}
-                onChange={e => onVolume(Number(e.target.value))}
-                className="music-volume-range w-full" />
-            </div>
-          </div>
-        )}
-
         {lyricsOpen && track.lyrics ? (
-          <div className="mt-5 rounded-2xl px-4 py-3 max-h-52 overflow-y-auto"
-            style={{ background: "rgba(255,255,255,0.05)" }}>
-            <p className="text-white/75 text-sm leading-relaxed whitespace-pre-wrap">{track.lyrics}</p>
+          <div
+            className="mt-5 max-h-52 overflow-y-auto rounded-2xl px-4 py-3"
+            style={{ background: "rgba(255,255,255,0.06)" }}
+          >
+            <p className="whitespace-pre-wrap text-sm leading-relaxed text-white/75">{track.lyrics}</p>
           </div>
         ) : null}
       </div>
     </div>
   );
 }
+
 
 // ══════════════════════════════════════════════════════════════════════════════
 // MAIN COMPONENT
@@ -2943,8 +3054,9 @@ export default function FlexaMusic() {
   // Re-entering /music while audio is already playing should reopen the
   // expanded player. Closing it intentionally falls back to MiniPlayer.
   const [showNowPlaying, setShowNowPlaying] = useState(
-    () => Boolean(initialMusicState.track && initialMusicState.playing)
+    () => Boolean(initialMusicState.track && (initialMusicState.uiMode === "full" || initialMusicState.playing))
   );
+  const [uiMode, setUiMode] = useState(initialMusicState.uiMode);
 
   // Always-current refs — lets useCallback/effects read fresh values without
   // adding purchasedIds/user to deps (avoids stale-closure paywall bypass).
@@ -2970,6 +3082,11 @@ export default function FlexaMusic() {
       }));
       setQueue(s.queue as Track[]);
       setQueueIdx(s.queueIdx);
+      setUiMode(s.uiMode);
+      if (s.uiMode === "full" && s.track) setShowNowPlaying(true);
+      if (s.uiMode === "floating" || s.uiMode === "edge_hidden" || s.uiMode === "mini") {
+        setShowNowPlaying(false);
+      }
     };
     syncFromMusicStore();
     return subscribeMusicState(syncFromMusicStore);
@@ -3402,8 +3519,9 @@ export default function FlexaMusic() {
   };
 
   const closePlayer = () => {
-    musicRequestPause();
     stopTimer();
+    musicStop();
+    setShowNowPlaying(false);
     setPlayerState(s => ({ ...s, track: null, playing: false }));
   };
 
@@ -3657,7 +3775,8 @@ export default function FlexaMusic() {
         />
       )}
 
-      {/* Mini player — visible in both views */}
+      {/* Mini player — docked only; floating/edge handled by GlobalMusicPlayer */}
+      {!showNowPlaying && playerState.track && uiMode === "mini" ? (
       <MiniPlayer
         state={playerState}
         audioRef={audioRef}
@@ -3667,15 +3786,23 @@ export default function FlexaMusic() {
         onToggle={togglePlay}
         onMute={toggleMute}
         onSeek={seek}
-        onExpand={() => playerState.track && setShowNowPlaying(true)}
+        onExpand={() => {
+          if (!playerState.track) return;
+          musicSetUiMode("full");
+          setShowNowPlaying(true);
+        }}
       />
+      ) : null}
 
       {/* Full-screen Now Playing modal */}
       {showNowPlaying && playerState.track && (
         <NowPlayingModal
           playerState={playerState}
           liked={liked}
-          onClose={() => setShowNowPlaying(false)}
+          onClose={() => {
+            musicSetUiMode("mini");
+            setShowNowPlaying(false);
+          }}
           onToggle={togglePlay}
           onPrev={playPrev}
           onNext={playNext}

@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const root = join(import.meta.dirname, "../../..");
+
+describe("Flexa Music 4-state player contracts", () => {
+  it("mobile engine exposes shared uiMode without a second audio sound", () => {
+    const player = readFileSync(join(root, "mobile/lib/musicPlayer.ts"), "utf8");
+    expect(player).toMatch(/export type MusicUiMode = "full" \| "mini" \| "floating" \| "edge_hidden"/);
+    expect(player).toMatch(/setMusicUiMode/);
+    expect(player).toMatch(/staysActiveInBackground: true/);
+    // Still a single Sound instance
+    expect(player).toMatch(/let sound: Audio\.Sound \| null = null/);
+  });
+
+  it("mobile chrome implements mini, floating, and edge-hidden states", () => {
+    const mini = readFileSync(join(root, "mobile/components/music/MusicMiniPlayer.tsx"), "utf8");
+    expect(mini).toMatch(/music-mini-player/);
+    expect(mini).toMatch(/music-floating-player/);
+    expect(mini).toMatch(/music-edge-handle/);
+    expect(mini).toMatch(/setMusicUiMode\("floating"\)/);
+    expect(mini).toMatch(/edge_hidden/);
+    expect(mini).toMatch(/stopPlayer/);
+  });
+
+  it("full player matches emerald reference controls and minimize without stopping", () => {
+    const full = readFileSync(join(root, "mobile/app/music/now-playing.tsx"), "utf8");
+    expect(full).toMatch(/#0B3022/);
+    expect(full).toMatch(/musicTheme\.emerald/);
+    expect(full).toMatch(/music_lyrics|Lyrics/);
+    expect(full).toMatch(/music_queue|Queue/);
+    expect(full).toMatch(/setMusicUiMode\("mini"\)/);
+    expect(full).toMatch(/Flexa Music/);
+  });
+
+  it("web store + GlobalMusicPlayer share four UI modes on one gAudio engine", () => {
+    const store = readFileSync(join(root, "marketplace/src/lib/musicStore.ts"), "utf8");
+    const gmp = readFileSync(join(root, "marketplace/src/components/GlobalMusicPlayer.tsx"), "utf8");
+    const flexa = readFileSync(join(root, "marketplace/src/pages/FlexaMusic.tsx"), "utf8");
+    expect(store).toMatch(/uiMode: MusicUiMode/);
+    expect(store).toMatch(/musicSetUiMode/);
+    expect(store).toMatch(/export function musicPlayTrack/);
+    expect(store).toMatch(/export const gAudio/);
+    expect(gmp).toMatch(/music-mini-player/);
+    expect(gmp).toMatch(/music-floating-player/);
+    expect(gmp).toMatch(/music-edge-handle/);
+    expect(gmp).toMatch(/edge_hidden/);
+    expect(gmp).not.toMatch(/new Audio\(/);
+    expect(flexa).toMatch(/data-testid="music-full-player"/);
+    expect(flexa).toMatch(/#0B3022/);
+    expect(flexa).toMatch(/#159A68/);
+  });
+
+  it("enables iOS audio background mode for lock-screen continuity", () => {
+    const app = readFileSync(join(root, "mobile/app.json"), "utf8");
+    expect(app).toMatch(/"audio"/);
+    expect(app).toMatch(/FOREGROUND_SERVICE_MEDIA_PLAYBACK/);
+  });
+});

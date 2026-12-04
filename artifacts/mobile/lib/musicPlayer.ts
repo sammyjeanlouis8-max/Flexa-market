@@ -9,6 +9,11 @@ import {
 } from "./musicApi";
 import { recordNaturalSongCompletion, resetAdCounter } from "./musicAdBreak";
 
+/** UI presentation only — never owns a second audio engine. */
+export type MusicUiMode = "full" | "mini" | "floating" | "edge_hidden";
+
+export type EdgeSide = "left" | "right";
+
 export type PlayerState = {
   queue: MusicTrack[];
   index: number;
@@ -20,6 +25,12 @@ export type PlayerState = {
   repeat: "off" | "all" | "one";
   loading: boolean;
   adBreakActive: boolean;
+  /** FULL → MINI → FLOATING → EDGE_HIDDEN (shared engine) */
+  uiMode: MusicUiMode;
+  /** Floating / edge position in screen coords (center of card / handle). */
+  floatX: number;
+  floatY: number;
+  edgeSide: EdgeSide;
 };
 
 export type MusicAdBreakRequest = {
@@ -41,6 +52,10 @@ let positionMillis = 0;
 let durationMillis = 0;
 let loading = false;
 let adBreakActive = false;
+let uiMode: MusicUiMode = "mini";
+let floatX = 24;
+let floatY = 120;
+let edgeSide: EdgeSide = "right";
 const listeners = new Set<Listener>();
 const adBreakListeners = new Set<AdBreakListener>();
 let audioModeReady = false;
@@ -58,6 +73,10 @@ function snapshot(): PlayerState {
     repeat,
     loading,
     adBreakActive,
+    uiMode,
+    floatX,
+    floatY,
+    edgeSide,
   };
 }
 
@@ -176,7 +195,15 @@ function onStatusUpdate(status: AVPlaybackStatus) {
   if (!status.isLoaded) return;
   const st = status as AVPlaybackStatusSuccess;
   positionMillis = st.positionMillis ?? 0;
-  durationMillis = st.durationMillis ?? 0;
+  const reported = st.durationMillis ?? 0;
+  if (reported > 0) {
+    durationMillis = reported;
+  } else {
+    // Prefer server metadata over a stuck 0:00 display while metadata loads.
+    const track = queue[index];
+    const metaSec = Number((track as any)?.duration_seconds ?? (track as any)?.duration ?? 0);
+    if (metaSec > 0 && durationMillis <= 0) durationMillis = Math.round(metaSec * 1000);
+  }
   isPlaying = st.isPlaying;
   emit();
   if (adBreakActive) return;
@@ -311,5 +338,24 @@ export async function stopPlayer() {
   isPlaying = false;
   positionMillis = 0;
   durationMillis = 0;
+  uiMode = "mini";
   emit();
+}
+
+/** Change presentation without touching playback. Closing stops audio. */
+export function setMusicUiMode(mode: MusicUiMode) {
+  if (uiMode === mode) return;
+  uiMode = mode;
+  emit();
+}
+
+export function setMusicFloatPosition(x: number, y: number, side?: EdgeSide) {
+  floatX = x;
+  floatY = y;
+  if (side) edgeSide = side;
+  emit();
+}
+
+export function getMusicUiMode(): MusicUiMode {
+  return uiMode;
 }

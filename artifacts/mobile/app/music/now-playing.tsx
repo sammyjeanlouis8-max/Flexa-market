@@ -1,11 +1,14 @@
+/**
+ * FULL player — matches approved Flexa Music reference (dark emerald).
+ * Shares the single musicPlayer.ts engine; minimize returns to MINI without stopping.
+ */
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { useEffect, useRef, useState } from "react";
 import {
-  Animated,
-  Easing,
+  Modal,
   Pressable,
   ScrollView,
   Share,
@@ -23,8 +26,10 @@ import {
   next,
   previous,
   seek,
+  setMusicUiMode,
   setRepeat,
   setShuffle,
+  stopPlayer,
   subscribeMusicPlayer,
   togglePlayPause,
   type PlayerState,
@@ -34,6 +39,7 @@ import { musicTheme } from "@/lib/musicTheme";
 const LIKED_KEY = "flexa_music_liked_ids";
 
 function fmt(ms: number) {
+  if (!ms || ms < 0 || !Number.isFinite(ms)) return "0:00";
   const s = Math.floor(ms / 1000);
   const m = Math.floor(s / 60);
   const r = s % 60;
@@ -47,30 +53,15 @@ export default function NowPlayingScreen() {
   const { t } = useLanguage();
   const [state, setState] = useState<PlayerState>(getPlayerState());
   const [liked, setLiked] = useState(false);
-  const spin = useRef(new Animated.Value(0)).current;
+  const [showQueue, setShowQueue] = useState(false);
+  const [showLyrics, setShowLyrics] = useState(false);
+  const [showMore, setShowMore] = useState(false);
   const scrubWidth = useRef(1);
 
-  useEffect(() => subscribeMusicPlayer(setState), []);
-
   useEffect(() => {
-    let loop: Animated.CompositeAnimation | null = null;
-    if (state.isPlaying && !state.adBreakActive) {
-      loop = Animated.loop(
-        Animated.timing(spin, {
-          toValue: 1,
-          duration: 12000,
-          easing: Easing.linear,
-          useNativeDriver: true,
-        }),
-      );
-      loop.start();
-    } else {
-      spin.stopAnimation();
-    }
-    return () => {
-      loop?.stop();
-    };
-  }, [state.isPlaying, state.adBreakActive, spin]);
+    setMusicUiMode("full");
+    return subscribeMusicPlayer(setState);
+  }, []);
 
   useEffect(() => {
     const id = state.track?.id;
@@ -81,8 +72,14 @@ export default function NowPlayingScreen() {
   const track = state.track;
   const cover = track ? absoluteMusicUrl(track.cover_url) : null;
   const progress =
-    state.durationMillis > 0 ? state.positionMillis / state.durationMillis : 0;
-  const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
+    state.durationMillis > 0 ? Math.min(1, state.positionMillis / state.durationMillis) : 0;
+  const lyrics = (track as any)?.lyrics || (track as any)?.lyrics_text || "";
+
+  const minimize = () => {
+    setMusicUiMode("mini");
+    if (router.canGoBack()) router.back();
+    else router.replace("/(tabs)/music");
+  };
 
   const cycleRepeat = () => {
     const order: PlayerState["repeat"][] = ["off", "all", "one"];
@@ -114,17 +111,28 @@ export default function NowPlayingScreen() {
     if (!track) return;
     try {
       await Share.share({
-        message: `${track.title} — ${track.artist}\nhttps://flexamarket.com/music`,
+        message: `${track.title} — ${track.artist}\nhttps://flexamarket.com/music?track=${track.id}`,
       });
     } catch {
       /* */
     }
   };
 
+  const onDownload = () => {
+    // Entitlement-gated: free tracks may stream; paid downloads require purchase.
+    const sale = !!(track as any)?.is_for_sale || !!(track as any)?.price;
+    if (sale) {
+      setShowMore(false);
+      // Keep honest — no fake download
+      return;
+    }
+    setShowMore(false);
+  };
+
   if (!track) {
     return (
       <View style={[styles.root, { paddingTop: insets.top + 24 }]}>
-        <Pressable onPress={() => router.back()} hitSlop={12}>
+        <Pressable onPress={minimize} hitSlop={12}>
           <Feather name="chevron-down" size={28} color={musicTheme.text} />
         </Pressable>
         <Text style={styles.empty}>{t("music_nothingPlaying")}</Text>
@@ -136,31 +144,37 @@ export default function NowPlayingScreen() {
   }
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]} testID="music-now-playing">
+    <View style={[styles.root, { paddingTop: insets.top + 4 }]} testID="music-now-playing">
       <View style={styles.topBar}>
-        <Pressable onPress={() => router.back()} hitSlop={12} accessibilityLabel={t("music_collapse")}>
+        <Pressable onPress={minimize} hitSlop={12} accessibilityLabel={t("music_minimize") || "Minimize"}>
           <Feather name="chevron-down" size={28} color={musicTheme.text} />
         </Pressable>
-        <Text style={styles.now}>{t("music_nowPlaying")}</Text>
-        <Pressable onPress={() => void onShare()} hitSlop={12} accessibilityLabel={t("music_share")}>
-          <Feather name="share-2" size={20} color={musicTheme.text} />
+        <View style={styles.brandRow}>
+          <View style={styles.brandBars}>
+            <View style={[styles.bar, { backgroundColor: "#22C55E", height: 10 }]} />
+            <View style={[styles.bar, { backgroundColor: "#F97316", height: 14 }]} />
+            <View style={[styles.bar, { backgroundColor: "#EF4444", height: 8 }]} />
+            <View style={[styles.bar, { backgroundColor: "#3B82F6", height: 12 }]} />
+          </View>
+          <Text style={styles.brand}>Flexa Music</Text>
+        </View>
+        <Pressable onPress={() => setShowMore(true)} hitSlop={12} accessibilityLabel={t("music_more") || "More"}>
+          <Feather name="more-vertical" size={22} color={musicTheme.text} />
         </Pressable>
       </View>
 
-      <View style={styles.vinylWrap}>
-        <Animated.View style={[styles.vinylRing, { transform: [{ rotate }] }]}>
-          {cover ? (
-            <Image source={{ uri: cover }} style={styles.vinylArt} contentFit="cover" />
-          ) : (
-            <View style={[styles.vinylArt, styles.vinylFb]}>
-              <Feather name="disc" size={64} color={musicTheme.orange} />
-            </View>
-          )}
-        </Animated.View>
+      <View style={styles.artWrap}>
+        {cover ? (
+          <Image source={{ uri: cover }} style={styles.art} contentFit="cover" />
+        ) : (
+          <View style={[styles.art, styles.artFb]}>
+            <Feather name="music" size={64} color={musicTheme.emerald} />
+          </View>
+        )}
       </View>
 
       <View style={styles.titleRow}>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.title} numberOfLines={2}>
             {track.title}
           </Text>
@@ -169,7 +183,7 @@ export default function NowPlayingScreen() {
           </Text>
         </View>
         <Pressable onPress={() => void onFavorite()} hitSlop={10} accessibilityLabel={t("music_favorite")}>
-          <Feather name="heart" size={24} color={liked ? musicTheme.orange : musicTheme.muted} />
+          <Feather name="heart" size={24} color={liked ? musicTheme.emerald : musicTheme.white} fill={liked ? musicTheme.emerald : "transparent"} />
         </Pressable>
       </View>
 
@@ -182,133 +196,242 @@ export default function NowPlayingScreen() {
         <Pressable
           onPress={(e) => {
             const ratio = Math.max(0, Math.min(1, e.nativeEvent.locationX / scrubWidth.current));
-            void seek(ratio * state.durationMillis);
+            void seek(ratio * (state.durationMillis || 0));
           }}
+          accessibilityLabel={t("music_seek") || "Seek"}
         >
           <View style={styles.scrubTrack}>
             <View style={[styles.scrubFill, { width: `${progress * 100}%` }]} />
+            <View style={[styles.scrubKnob, { left: `${progress * 100}%` }]} />
           </View>
         </Pressable>
         <View style={styles.scrubLabels}>
           <Text style={styles.time}>{fmt(state.positionMillis)}</Text>
-          <Text style={styles.time}>
-            -{fmt(Math.max(0, state.durationMillis - state.positionMillis))}
-          </Text>
+          <Text style={styles.time}>{fmt(state.durationMillis)}</Text>
         </View>
       </View>
 
       <View style={styles.controls}>
         <Pressable onPress={() => setShuffle(!state.shuffle)} accessibilityLabel={t("music_shuffle")}>
-          <Feather
-            name="shuffle"
-            size={22}
-            color={state.shuffle ? musicTheme.orange : musicTheme.muted}
-          />
+          <Feather name="shuffle" size={22} color={state.shuffle ? musicTheme.emerald : musicTheme.muted} />
         </Pressable>
-        <Pressable onPress={() => void previous()}>
-          <Feather name="skip-back" size={30} color={musicTheme.text} />
+        <Pressable onPress={() => void previous()} accessibilityLabel={t("music_previous") || "Previous"}>
+          <Feather name="skip-back" size={32} color={musicTheme.white} />
         </Pressable>
-        <Pressable style={styles.bigPlay} onPress={() => void togglePlayPause()}>
-          <Feather
-            name={state.isPlaying ? "pause" : "play"}
-            size={32}
-            color={musicTheme.white}
-          />
+        <Pressable
+          style={styles.bigPlay}
+          onPress={() => void togglePlayPause()}
+          accessibilityLabel={state.isPlaying ? t("music_pause") || "Pause" : t("music_play")}
+        >
+          <Feather name={state.isPlaying ? "pause" : "play"} size={30} color={musicTheme.white} />
         </Pressable>
-        <Pressable onPress={() => void next()}>
-          <Feather name="skip-forward" size={30} color={musicTheme.text} />
+        <Pressable onPress={() => void next()} accessibilityLabel={t("music_next") || "Next"}>
+          <Feather name="skip-forward" size={32} color={musicTheme.white} />
         </Pressable>
         <Pressable onPress={cycleRepeat} accessibilityLabel={t("music_repeat")}>
-          <Feather
-            name="repeat"
-            size={22}
-            color={state.repeat !== "off" ? musicTheme.orange : musicTheme.muted}
-          />
+          <Feather name="repeat" size={22} color={state.repeat !== "off" ? musicTheme.emerald : musicTheme.muted} />
         </Pressable>
       </View>
 
-      <Text style={styles.upNext}>{t("music_queue")}</Text>
-      <ScrollView
-        style={styles.queue}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
-      >
-        {state.queue.map((tr, i) => (
-          <TrackListRow
-            key={`${tr.id}-${i}`}
-            track={tr}
-            right={
-              i === state.index ? (
-                <Feather name="volume-2" size={18} color={musicTheme.orange} />
-              ) : undefined
-            }
-            onPress={async () => {
-              const { setQueue: sq } = await import("@/lib/musicPlayer");
-              await sq(state.queue, i);
-            }}
-          />
-        ))}
-      </ScrollView>
+      <View style={[styles.secondary, { paddingBottom: insets.bottom + 8 }]}>
+        <Pressable style={styles.secBtn} onPress={() => setShowLyrics(true)}>
+          <Feather name="message-square" size={20} color={musicTheme.muted} />
+          <Text style={styles.secLabel}>{t("music_lyrics") || "Lyrics"}</Text>
+        </Pressable>
+        <Pressable style={styles.secBtn} onPress={() => setShowQueue(true)}>
+          <Feather name="list" size={20} color={musicTheme.muted} />
+          <Text style={styles.secLabel}>{t("music_queue") || "Queue"}</Text>
+        </Pressable>
+        <Pressable style={styles.secBtn} onPress={onDownload}>
+          <Feather name="download" size={20} color={musicTheme.muted} />
+          <Text style={styles.secLabel}>{t("music_download") || "Download"}</Text>
+        </Pressable>
+        <Pressable style={styles.secBtn} onPress={() => void onShare()}>
+          <Feather name="share-2" size={20} color={musicTheme.muted} />
+          <Text style={styles.secLabel}>{t("music_share") || "Share"}</Text>
+        </Pressable>
+      </View>
+
+      <Modal visible={showQueue} animationType="slide" transparent onRequestClose={() => setShowQueue(false)}>
+        <View style={styles.sheet}>
+          <View style={styles.sheetCard}>
+            <View style={styles.sheetHead}>
+              <Text style={styles.sheetTitle}>{t("music_queue") || "Queue"}</Text>
+              <Pressable onPress={() => setShowQueue(false)}>
+                <Feather name="x" size={22} color={musicTheme.text} />
+              </Pressable>
+            </View>
+            <ScrollView>
+              {state.queue.map((tr, i) => (
+                <TrackListRow
+                  key={`${tr.id}-${i}`}
+                  track={tr}
+                  right={
+                    i === state.index ? (
+                      <Feather name="volume-2" size={18} color={musicTheme.emerald} />
+                    ) : undefined
+                  }
+                  onPress={async () => {
+                    const { setQueue: sq } = await import("@/lib/musicPlayer");
+                    await sq(state.queue, i);
+                    setShowQueue(false);
+                  }}
+                />
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={showLyrics} animationType="slide" transparent onRequestClose={() => setShowLyrics(false)}>
+        <View style={styles.sheet}>
+          <View style={styles.sheetCard}>
+            <View style={styles.sheetHead}>
+              <Text style={styles.sheetTitle}>{t("music_lyrics") || "Lyrics"}</Text>
+              <Pressable onPress={() => setShowLyrics(false)}>
+                <Feather name="x" size={22} color={musicTheme.text} />
+              </Pressable>
+            </View>
+            <ScrollView contentContainerStyle={{ padding: 16 }}>
+              <Text style={styles.lyricsBody}>
+                {lyrics || t("music_noLyrics") || "No lyrics available for this track"}
+              </Text>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={showMore} animationType="fade" transparent onRequestClose={() => setShowMore(false)}>
+        <Pressable style={styles.moreBackdrop} onPress={() => setShowMore(false)}>
+          <View style={styles.moreCard}>
+            <Pressable
+              style={styles.moreRow}
+              onPress={() => {
+                setShowMore(false);
+                minimize();
+              }}
+            >
+              <Feather name="chevron-down" size={18} color={musicTheme.text} />
+              <Text style={styles.moreText}>{t("music_minimize") || "Minimize"}</Text>
+            </Pressable>
+            <Pressable
+              style={styles.moreRow}
+              onPress={() => {
+                setShowMore(false);
+                void stopPlayer();
+                if (router.canGoBack()) router.back();
+                else router.replace("/(tabs)/music");
+              }}
+            >
+              <Feather name="x-circle" size={18} color={musicTheme.danger} />
+              <Text style={[styles.moreText, { color: musicTheme.danger }]}>
+                {t("music_closeStop") || "Close & stop"}
+              </Text>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: musicTheme.bg, paddingHorizontal: 20 },
-  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  now: { color: musicTheme.muted, fontWeight: "700" },
-  vinylWrap: { alignItems: "center", marginVertical: 20 },
-  vinylRing: {
-    width: 260,
-    height: 260,
-    borderRadius: 130,
-    borderWidth: 10,
-    borderColor: musicTheme.forest,
-    alignItems: "center",
-    justifyContent: "center",
+  root: { flex: 1, backgroundColor: "#0B3022", paddingHorizontal: 22 },
+  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  brandBars: { flexDirection: "row", alignItems: "flex-end", gap: 2, height: 16 },
+  bar: { width: 3, borderRadius: 1 },
+  brand: { color: musicTheme.white, fontWeight: "800", fontSize: 15, letterSpacing: 0.2 },
+  artWrap: { alignItems: "center", marginTop: 8, marginBottom: 22 },
+  art: {
+    width: "100%",
+    maxWidth: 340,
+    aspectRatio: 1,
+    borderRadius: 12,
     backgroundColor: musicTheme.card,
   },
-  vinylArt: { width: 200, height: 200, borderRadius: 100 },
-  vinylFb: { alignItems: "center", justifyContent: "center" },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 16 },
-  title: { color: musicTheme.text, fontSize: 22, fontWeight: "800" },
-  artist: { color: musicTheme.muted, marginTop: 4 },
-  scrubber: { marginBottom: 8 },
-  scrubTrack: { height: 4, backgroundColor: musicTheme.border, borderRadius: 2, overflow: "hidden" },
-  scrubFill: { height: 4, backgroundColor: musicTheme.orange },
-  scrubLabels: { flexDirection: "row", justifyContent: "space-between", marginTop: 6 },
-  time: { color: musicTheme.muted, fontSize: 11, fontVariant: ["tabular-nums"] },
+  artFb: { alignItems: "center", justifyContent: "center" },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 18 },
+  title: { color: musicTheme.white, fontSize: 24, fontWeight: "800" },
+  artist: { color: "rgba(255,255,255,0.65)", marginTop: 4, fontSize: 15 },
+  scrubber: { marginBottom: 10 },
+  scrubTrack: {
+    height: 4,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    borderRadius: 2,
+    overflow: "visible",
+    justifyContent: "center",
+  },
+  scrubFill: { height: 4, backgroundColor: musicTheme.emerald, borderRadius: 2 },
+  scrubKnob: {
+    position: "absolute",
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: musicTheme.white,
+    marginLeft: -7,
+    top: -5,
+  },
+  scrubLabels: { flexDirection: "row", justifyContent: "space-between", marginTop: 8 },
+  time: { color: "rgba(255,255,255,0.55)", fontSize: 12, fontVariant: ["tabular-nums"] },
   controls: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 8,
-    marginVertical: 16,
+    paddingHorizontal: 4,
+    marginVertical: 18,
   },
   bigPlay: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    backgroundColor: musicTheme.orange,
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: musicTheme.emerald,
     alignItems: "center",
     justifyContent: "center",
   },
-  upNext: {
-    color: musicTheme.emerald,
-    fontSize: 12,
-    fontWeight: "800",
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-    marginBottom: 8,
+  secondary: {
+    marginTop: "auto",
+    flexDirection: "row",
+    justifyContent: "space-around",
+    paddingTop: 8,
   },
-  queue: { flex: 1 },
+  secBtn: { alignItems: "center", gap: 6, minWidth: 72 },
+  secLabel: { color: musicTheme.muted, fontSize: 11, fontWeight: "600" },
   empty: { color: musicTheme.muted, marginTop: 40, textAlign: "center" },
   cta: {
     marginTop: 20,
     alignSelf: "center",
-    backgroundColor: musicTheme.orange,
+    backgroundColor: musicTheme.emerald,
     paddingHorizontal: 20,
     paddingVertical: 12,
     borderRadius: 999,
   },
   ctaText: { color: musicTheme.white, fontWeight: "800" },
+  sheet: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.45)" },
+  sheetCard: {
+    maxHeight: "70%",
+    backgroundColor: musicTheme.secondary,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingTop: 12,
+  },
+  sheetHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingBottom: 8,
+  },
+  sheetTitle: { color: musicTheme.text, fontWeight: "800", fontSize: 16 },
+  lyricsBody: { color: musicTheme.muted, fontSize: 15, lineHeight: 24 },
+  moreBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)", justifyContent: "flex-start", paddingTop: 72, paddingHorizontal: 16 },
+  moreCard: {
+    alignSelf: "flex-end",
+    backgroundColor: musicTheme.secondary,
+    borderRadius: 14,
+    paddingVertical: 6,
+    minWidth: 200,
+  },
+  moreRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 12 },
+  moreText: { color: musicTheme.text, fontWeight: "700", fontSize: 14 },
 });

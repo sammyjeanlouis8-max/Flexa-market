@@ -1,7 +1,7 @@
 import { useRoute, useLocation, Link } from "wouter";
 import { useSEO } from "@/hooks/useSEO";
 import { useTranslation } from "react-i18next";
-import { Star, CheckCircle, MapPin, Package, UserPlus, UserMinus, Pencil, Globe, Calendar, ShoppingBag, Clock } from "lucide-react";
+import { Star, CheckCircle, MapPin, Package, UserPlus, UserMinus, Pencil, Globe, Calendar, ShoppingBag, Clock, Eye, EyeOff, Trash2, Zap, BarChart3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -105,6 +105,40 @@ export default function ProfilePage() {
     } else {
       follow.mutate({ id }, { onSuccess: () => queryClient.invalidateQueries({ queryKey: getGetUserQueryKey(id) }) });
     }
+  };
+
+  const ownerStatusLabel = (l: any) => {
+    if (l.lifecycleStatus === "suspended") return "Suspended";
+    if (l.status === "removed") return "Hidden";
+    if (l.status === "sold") return "Out of Stock";
+    if (l.moderationStatus === "pending") return "Under Review";
+    if (l.moderationStatus === "rejected") return "Rejected";
+    return "Published";
+  };
+
+  const refreshListings = () => queryClient.invalidateQueries({ queryKey: ["user-listings", id] });
+
+  const toggleListingVisibility = async (listing: any) => {
+    if (!token) return;
+    await fetch(`/api/listings/${listing.id}`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ status: listing.status === "removed" ? "available" : "removed" }),
+    });
+    refreshListings();
+  };
+
+  const deleteListing = async (listing: any) => {
+    if (!token) return;
+    if (!window.confirm(t("listing.confirmDeleteMsg", { defaultValue: "Are you sure you want to delete this product?" }))) return;
+    await fetch(`/api/listings/${listing.id}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    refreshListings();
   };
 
   return (
@@ -213,6 +247,37 @@ export default function ProfilePage() {
               {(listings as any[])?.map((l: any) => (
                 <div key={l.id} className="min-w-0">
                   <ListingCard listing={l} />
+                  {me?.id === id && (
+                    <div className="mt-2 rounded-xl border border-border bg-card p-2.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-foreground">{ownerStatusLabel(l)}</span>
+                        <span className="text-muted-foreground">
+                          {(l.viewCount ?? 0).toLocaleString()} views · {(l.favoriteCount ?? 0).toLocaleString()} saves
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button size="sm" variant="outline" onClick={() => setLocation(`/listings/${l.id}`)}>
+                          <Eye className="h-3.5 w-3.5 mr-1.5" /> View
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => setLocation(`/sell?edit=${l.id}`)}>
+                          <Pencil className="h-3.5 w-3.5 mr-1.5" /> Edit
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => setLocation(`/boost/${l.id}`)}>
+                          <Zap className="h-3.5 w-3.5 mr-1.5" /> Boost
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => setLocation(`/settings/analytics`)}>
+                          <BarChart3 className="h-3.5 w-3.5 mr-1.5" /> Stats
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => void toggleListingVisibility(l)}>
+                          {l.status === "removed" ? <Eye className="h-3.5 w-3.5 mr-1.5" /> : <EyeOff className="h-3.5 w-3.5 mr-1.5" />}
+                          {l.status === "removed" ? "Unhide" : "Hide"}
+                        </Button>
+                        <Button size="sm" variant="destructive" onClick={() => void deleteListing(l)}>
+                          <Trash2 className="h-3.5 w-3.5 mr-1.5" /> Delete
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                   {me?.id === id && (
                     l.status === "removed" ||
                     l.moderationStatus === "rejected" ||

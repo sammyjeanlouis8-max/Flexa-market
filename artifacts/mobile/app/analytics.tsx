@@ -2,7 +2,7 @@
  * Native seller analytics — GET /api/seller/analytics
  */
 import { Image } from "expo-image";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
@@ -23,6 +23,8 @@ const RANGES = ["today", "7d", "30d", "90d"] as const;
 
 export default function AnalyticsScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ listingId?: string }>();
+  const listingId = params.listingId ? Number(params.listingId) : null;
   const { token, isLoading: authLoading } = useAuth();
   const [range, setRange] = useState<(typeof RANGES)[number]>("7d");
   const [data, setData] = useState<SellerAnalytics | null>(null);
@@ -57,6 +59,9 @@ export default function AnalyticsScreen() {
   );
 
   const overview = data?.overview;
+  const filteredListings = listingId
+    ? (data?.listings ?? []).filter((item) => Number(item.id) === listingId)
+    : (data?.listings ?? []);
 
   return (
     <View style={styles.root}>
@@ -79,7 +84,7 @@ export default function AnalyticsScreen() {
         </View>
       ) : (
         <FlatList
-          data={data?.listings ?? []}
+          data={filteredListings}
           keyExtractor={(item) => String(item.id)}
           refreshControl={
             <RefreshControl
@@ -111,12 +116,14 @@ export default function AnalyticsScreen() {
                   {formatMoney(data?.channels.boosts.remainingBudget ?? 0)}
                 </Text>
               </View>
-              <Text style={styles.section}>Top listings</Text>
+              <Text style={styles.section}>{listingId ? "Selected listing" : "Top listings"}</Text>
             </View>
           }
           contentContainerStyle={styles.list}
           ListEmptyComponent={
-            <Text style={styles.empty}>No listing analytics for this range.</Text>
+            <Text style={styles.empty}>
+              {listingId ? "No analytics are available for this product yet." : "No listing analytics for this range."}
+            </Text>
           }
           renderItem={({ item }) => (
             <Pressable

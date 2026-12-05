@@ -121,15 +121,22 @@ export async function stopVoiceRecording(): Promise<VoiceRecordingResult | null>
     /* already stopped */
   }
 
-  await Audio.setAudioModeAsync({
-    allowsRecordingIOS: false,
-    playsInSilentModeIOS: true,
-    staysActiveInBackground: true,
-    interruptionModeIOS: InterruptionModeIOS.DuckOthers,
-    interruptionModeAndroid: InterruptionModeAndroid.DuckOthers,
-    shouldDuckAndroid: true,
-    playThroughEarpieceAndroid: false,
-  });
+  // Restore music-compatible background session (DoNotMix) so Flexa Music can
+  // resume after a voice note without a cold restart.
+  try {
+    const { applyMusicAudioSession } = await import("@/lib/musicPlayer");
+    await applyMusicAudioSession();
+  } catch {
+    await Audio.setAudioModeAsync({
+      allowsRecordingIOS: false,
+      playsInSilentModeIOS: true,
+      staysActiveInBackground: true,
+      interruptionModeIOS: InterruptionModeIOS.DuckOthers,
+      interruptionModeAndroid: InterruptionModeAndroid.DuckOthers,
+      shouldDuckAndroid: true,
+      playThroughEarpieceAndroid: false,
+    });
+  }
 
   const uri = recording.getURI();
   if (!uri) return null;
@@ -162,15 +169,20 @@ export async function cancelVoiceRecording(): Promise<void> {
   } catch {
     /* ignore */
   }
-  await Audio.setAudioModeAsync({
-    allowsRecordingIOS: false,
-    playsInSilentModeIOS: true,
-    staysActiveInBackground: true,
-    interruptionModeIOS: InterruptionModeIOS.DuckOthers,
-    interruptionModeAndroid: InterruptionModeAndroid.DuckOthers,
-    shouldDuckAndroid: true,
-    playThroughEarpieceAndroid: false,
-  }).catch(() => {});
+  try {
+    const { applyMusicAudioSession } = await import("@/lib/musicPlayer");
+    await applyMusicAudioSession();
+  } catch {
+    await Audio.setAudioModeAsync({
+      allowsRecordingIOS: false,
+      playsInSilentModeIOS: true,
+      staysActiveInBackground: true,
+      interruptionModeIOS: InterruptionModeIOS.DuckOthers,
+      interruptionModeAndroid: InterruptionModeAndroid.DuckOthers,
+      shouldDuckAndroid: true,
+      playThroughEarpieceAndroid: false,
+    }).catch(() => {});
+  }
 }
 
 export function isVoiceRecordingActive(): boolean {

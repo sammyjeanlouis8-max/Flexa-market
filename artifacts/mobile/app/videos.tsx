@@ -527,11 +527,20 @@ export default function VideosScreen() {
   const feedHeight = Math.max(480, winH - insets.top - 96 - 64 - Math.max(insets.bottom, 8));
 
   useEffect(() => {
+    // Promo video takes audio focus — pause Flexa Music without unloading the queue.
+    void import("@/lib/musicPlayer").then(({ yieldToExternalAudio }) =>
+      yieldToExternalAudio("promo-videos-feed"),
+    );
     void Audio.setAudioModeAsync({
       playsInSilentModeIOS: true,
       staysActiveInBackground: false,
       shouldDuckAndroid: true,
     });
+    return () => {
+      void import("@/lib/musicPlayer").then(({ applyMusicAudioSession }) =>
+        applyMusicAudioSession(),
+      );
+    };
   }, []);
 
   const updateVideo = useCallback((id: number, patch: Partial<PromoVideo>) => {

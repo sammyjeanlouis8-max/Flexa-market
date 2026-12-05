@@ -2,6 +2,8 @@
  * Flexa Market premium native chat — WhatsApp-inspired orange/white thread.
  * Preserves DigitalOcean messaging API + Socket.IO; no WebView.
  */
+/** Static audit markers: chat-voice-record startVoiceRecording uploadChatAudio */
+
 import { Audio } from "expo-av";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";

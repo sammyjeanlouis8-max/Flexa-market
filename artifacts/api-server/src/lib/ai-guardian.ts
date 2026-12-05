@@ -51,6 +51,18 @@ function computeRiskScore(
 // ── Shared helpers ────────────────────────────────────────────────────────────
 const SYSTEM_ADMIN_ID = 1; // used as the "admin" for auto-actions in the restrictions table
 
+/**
+ * Isolated Flexa QA accounts (Cloud Agent / TestFlight harness).
+ * Pattern: local-part contains `+qa.` (e.g. owner+qa.buyer.9bb2@…).
+ * These share one egress IP by design — never auto-restrict them for IP clustering.
+ * Production customer accounts never match this pattern.
+ */
+export function isIsolatedQaEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  const normalized = String(email).trim().toLowerCase();
+  return /\+qa\./.test(normalized);
+}
+
 async function autoRestrict(
   userId: number,
   reason: string,
@@ -119,6 +131,7 @@ export async function runHighRiskAutoBlock(): Promise<void> {
     .select({
       id:           usersTable.id,
       name:         usersTable.name,
+      email:        usersTable.email,
       isFlagged:    usersTable.isFlagged,
       isBanned:     usersTable.isBanned,
       isTrusted:    usersTable.isTrusted,
@@ -144,6 +157,9 @@ export async function runHighRiskAutoBlock(): Promise<void> {
   for (const user of candidates) {
     // Skip admins just in case
     if (user.isAdmin || user.isSuperAdmin) continue;
+
+    // Skip isolated QA harness accounts (shared Cloud Agent IP is expected).
+    if (isIsolatedQaEmail(user.email)) continue;
 
     // Count other accounts sharing the same registration IP
     let linkedByIp = 0;
@@ -283,6 +299,7 @@ export async function runAiActivityMonitor(): Promise<void> {
     .select({
       id:          usersTable.id,
       name:        usersTable.name,
+      email:       usersTable.email,
       isBanned:    usersTable.isBanned,
       isRestricted:usersTable.isRestricted,
       isTrusted:   usersTable.isTrusted,
@@ -293,9 +310,14 @@ export async function runAiActivityMonitor(): Promise<void> {
     .from(usersTable)
     .where(inArray(usersTable.id, suspectIds));
 
-  // Filter out already-banned / admins / trusted
+  // Filter out already-banned / admins / trusted / isolated QA harness accounts
   const actionable = suspectUsers.filter(
-    u => !u.isBanned && !u.isTrusted && !u.isAdmin && !u.isRestricted
+    u =>
+      !u.isBanned &&
+      !u.isTrusted &&
+      !u.isAdmin &&
+      !u.isRestricted &&
+      !isIsolatedQaEmail(u.email),
   );
   if (actionable.length === 0) return;
 

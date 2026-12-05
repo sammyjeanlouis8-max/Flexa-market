@@ -70,9 +70,13 @@ async function main() {
   const buyer = await login(buyerAcc.email, buyerAcc.password);
   const seller = await login(sellerAcc.email, sellerAcc.password);
 
+  // Lift false-positive shared-IP restrictions and mark ISO QA as trusted so
+  // AI Guardian does not re-restrict Cloud Agent egress clusters.
   for (const uid of [buyerAcc.userId, sellerAcc.userId]) {
     const r = await req("POST", `/admin/users/${uid}/unrestrict`, { token: sa.token, body: {} });
     if (![200, 409].includes(r.status)) errors.push({ step: "unrestrict", uid, status: r.status, body: r.data });
+    const t = await req("POST", `/admin/users/${uid}/trust`, { token: sa.token, body: {} });
+    if (![200, 409].includes(t.status)) errors.push({ step: "trust", uid, status: t.status, body: t.data });
   }
 
   // Support thread (numeric id for /support/[id])

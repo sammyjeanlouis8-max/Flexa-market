@@ -214,6 +214,7 @@ export function ProductEngagementBar({ listingId }: Props) {
         commentCount={eng.commentCount}
         token={token}
         currentUserId={user?.id ?? null}
+        variant="listing"
         onClose={() => {
           setCommentsOpen(false);
           void load();

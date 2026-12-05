@@ -8,12 +8,17 @@ const test = require("node:test");
 const root = path.join(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
-test("PDP comments use shared bottom sheet (not full-screen sparse modal)", () => {
+test("PDP comments use aligned listing sheet variant", () => {
   const bar = read("components/listing/ProductEngagementBar.tsx");
+  const sheet = read("components/videos/PromoVideoCommentsSheet.tsx");
   assert.match(bar, /PromoVideoCommentsSheet/);
-  assert.doesNotMatch(bar, /No comments yet\. Start the conversation\./);
+  assert.match(bar, /variant=\"listing\"/);
   assert.match(bar, /product-comments/);
-  assert.match(bar, /setMusicChromeSuppressed/);
+  assert.match(sheet, /variant\?:\s*\"promo\"\s*\|\s*\"listing\"/);
+  assert.match(sheet, /No comments yet\. Start the conversation\./);
+  assert.match(sheet, /sendIcon/);
+  assert.match(sheet, /listEmpty/);
+  assert.match(sheet, /sheetListing/);
 });
 
 test("PromoVideoCommentsSheet suppresses music edge handle while visible", () => {

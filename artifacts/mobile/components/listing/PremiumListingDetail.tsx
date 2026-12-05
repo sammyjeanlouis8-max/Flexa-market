@@ -16,6 +16,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
+import { Pressable as GesturePressable } from "react-native-gesture-handler";
 import { LinearGradient } from "expo-linear-gradient";
 import { Video, ResizeMode } from "expo-av";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -30,13 +31,24 @@ import {
   removeFavorite,
 } from "@/lib/favoritesApi";
 import { cleanListingImageUrls } from "@/lib/listingImages";
+import {
+  canStepGallery,
+  clampGalleryIndex,
+  stepGalleryIndex,
+  thumbScrollOffset,
+} from "@/lib/galleryNav";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { createConversation } from "@/lib/chatApi";
 import colors from "@/constants/colors";
 import { formatMoney } from "@/lib/orderUi";
+import { ProductEngagementBar } from "@/components/listing/ProductEngagementBar";
 import { deleteListing, setListingVisibility } from "@/lib/sellerListingsApi";
 import { fetchSellerAnalytics, type SellerAnalytics } from "@/lib/sellerAnalyticsApi";
 import { fetchBoostAnalytics, type BoostAnalyticsSummary } from "@/lib/boostApi";
+
+const THUMB_SIZE = 56;
+const THUMB_GAP = 8;
+const THUMB_STRIDE = THUMB_SIZE + THUMB_GAP;
 
 type GalleryItem =
   | { type: "image"; uri: string }
@@ -229,6 +241,9 @@ export default function PremiumListingDetail() {
   // Fullscreen media viewer (images + promo video with poster).
   const [fullscreen, setFullscreen] = useState(false);
   const galleryRef = useRef<ScrollView>(null);
+  const thumbRailRef = useRef<ScrollView>(null);
+  /** When true, next imageIndex change came from the pager — skip programmatic scrollTo. */
+  const skipGalleryScrollSync = useRef(false);
 
   const media: GalleryItem[] = useMemo(() => {
     if (!listing) return [];
@@ -247,17 +262,19 @@ export default function PremiumListingDetail() {
 
   // Keep index in range when listing / media list changes (avoids empty black frame).
   useEffect(() => {
-    if (!media.length) {
-      if (imageIndex !== 0) setImageIndex(0);
-      return;
-    }
-    if (imageIndex >= media.length) setImageIndex(media.length - 1);
+    const next = clampGalleryIndex(imageIndex, media.length);
+    if (next !== imageIndex) setImageIndex(next);
   }, [media.length, imageIndex]);
 
   // Prefetch neighbors so next/prev in lightbox rarely flashes black.
   useEffect(() => {
     if (!media.length) return;
-    const uris = [media[imageIndex], media[(imageIndex + 1) % media.length], media[(imageIndex - 1 + media.length) % media.length]]
+    const neighbors = [
+      media[imageIndex],
+      media[clampGalleryIndex(imageIndex + 1, media.length)],
+      media[clampGalleryIndex(imageIndex - 1, media.length)],
+    ];
+    const uris = neighbors
       .filter(Boolean)
       .map((item) => (item!.type === "image" ? item!.uri : item!.poster || item!.uri))
       .filter(Boolean);
@@ -265,21 +282,40 @@ export default function PremiumListingDetail() {
   }, [media, imageIndex]);
 
   const current = media[imageIndex] ?? null;
+  const canGoPrev = canStepGallery(imageIndex, -1, media.length);
+  const canGoNext = canStepGallery(imageIndex, 1, media.length);
+
+  const goToImage = useCallback(
+    (nextIndex: number, opts?: { fromPager?: boolean }) => {
+      if (!media.length) return;
+      const next = clampGalleryIndex(nextIndex, media.length);
+      if (opts?.fromPager) skipGalleryScrollSync.current = true;
+      setImageIndex(next);
+    },
+    [media.length],
+  );
+
   const stepGallery = useCallback(
     (delta: number) => {
       if (media.length <= 1) return;
-      setImageIndex((i) => {
-        const next = (i + delta + media.length) % media.length;
-        galleryRef.current?.scrollTo({ x: next * winW, animated: true });
-        return next;
-      });
+      setImageIndex((i) => stepGalleryIndex(i, delta, media.length));
     },
-    [media.length, winW],
+    [media.length],
   );
 
+  // Single sync path: arrows / thumbs / clamp update imageIndex → scroll pager + thumb rail.
   useEffect(() => {
-    galleryRef.current?.scrollTo({ x: imageIndex * winW, animated: false });
-  }, [imageIndex, winW]);
+    if (!media.length) return;
+    if (skipGalleryScrollSync.current) {
+      skipGalleryScrollSync.current = false;
+    } else {
+      galleryRef.current?.scrollTo({ x: imageIndex * winW, animated: true });
+    }
+    thumbRailRef.current?.scrollTo({
+      x: thumbScrollOffset(imageIndex, THUMB_STRIDE, winW),
+      animated: true,
+    });
+  }, [imageIndex, winW, media.length]);
 
   const listingStock = listing?.stockQuantity == null ? null : Number(listing.stockQuantity);
   const maxQty = useMemo(() => {
@@ -704,7 +740,10 @@ export default function PremiumListingDetail() {
         contentContainerStyle={{ paddingBottom: Math.max(108, insets.bottom + 96) }}
       >
         <View style={styles.mediaCard}>
-          <View style={[styles.mediaMainWrap, { height: mainHeight, width: winW }]}>
+          <View
+            style={[styles.mediaMainWrap, { height: mainHeight, width: winW }]}
+            pointerEvents="box-none"
+          >
             {media.length ? (
               <ScrollView
                 ref={galleryRef}
@@ -712,9 +751,10 @@ export default function PremiumListingDetail() {
                 pagingEnabled
                 showsHorizontalScrollIndicator={false}
                 decelerationRate="fast"
+                style={styles.mediaPager}
                 onMomentumScrollEnd={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
                   const page = Math.round(e.nativeEvent.contentOffset.x / Math.max(1, winW));
-                  if (page >= 0 && page < media.length) setImageIndex(page);
+                  if (page >= 0 && page < media.length) goToImage(page, { fromPager: true });
                 }}
               >
                 {media.map((item, idx) => (
@@ -753,7 +793,7 @@ export default function PremiumListingDetail() {
                           shouldPlay={false}
                           isLooping={false}
                         />
-                        <View style={styles.videoPlayOverlay}>
+                        <View style={styles.videoPlayOverlay} pointerEvents="none">
                           <Feather name="play" size={20} color="#FFFFFF" />
                         </View>
                       </View>
@@ -767,34 +807,57 @@ export default function PremiumListingDetail() {
               </View>
             )}
 
-            {media.length ? (
-              <Text style={styles.mediaCounter}>
-                {imageIndex + 1} / {media.length}
-              </Text>
-            ) : null}
+            {/* Overlay sits above the pager (zIndex + elevation) so arrows receive presses.
+                pointerEvents=box-none lets swipes pass through empty areas to the ScrollView. */}
+            <View style={styles.mediaOverlay} pointerEvents="box-none">
+              {media.length ? (
+                <Text style={styles.mediaCounter} pointerEvents="none">
+                  {imageIndex + 1}/{media.length}
+                </Text>
+              ) : null}
 
-            {media.length > 1 ? (
-              <>
-                <Pressable
-                  onPress={() => stepGallery(-1)}
-                  style={[styles.mediaNavBtn, { left: 10 }]}
-                  accessibilityLabel="Previous photo"
-                >
-                  <Feather name="chevron-left" size={16} color="#0F172A" />
-                </Pressable>
-                <Pressable
-                  onPress={() => stepGallery(1)}
-                  style={[styles.mediaNavBtn, { right: 10 }]}
-                  accessibilityLabel="Next photo"
-                >
-                  <Feather name="chevron-right" size={16} color="#0F172A" />
-                </Pressable>
-              </>
-            ) : null}
+              {media.length > 1 ? (
+                <>
+                  <GesturePressable
+                    onPress={() => stepGallery(-1)}
+                    disabled={!canGoPrev}
+                    hitSlop={12}
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: !canGoPrev }}
+                    accessibilityLabel="Previous photo"
+                    style={[
+                      styles.mediaNavBtn,
+                      { left: 8 },
+                      !canGoPrev && styles.mediaNavBtnDisabled,
+                    ]}
+                    testID="button-img-prev"
+                  >
+                    <Feather name="chevron-left" size={20} color="#0F172A" />
+                  </GesturePressable>
+                  <GesturePressable
+                    onPress={() => stepGallery(1)}
+                    disabled={!canGoNext}
+                    hitSlop={12}
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: !canGoNext }}
+                    accessibilityLabel="Next photo"
+                    style={[
+                      styles.mediaNavBtn,
+                      { right: 8 },
+                      !canGoNext && styles.mediaNavBtnDisabled,
+                    ]}
+                    testID="button-img-next"
+                  >
+                    <Feather name="chevron-right" size={20} color="#0F172A" />
+                  </GesturePressable>
+                </>
+              ) : null}
+            </View>
           </View>
 
           {media.length > 1 ? (
             <ScrollView
+              ref={thumbRailRef}
               horizontal
               showsHorizontalScrollIndicator={false}
               style={styles.thumbRow}
@@ -806,12 +869,21 @@ export default function PremiumListingDetail() {
                 return (
                   <Pressable
                     key={`${item.type}-${idx}`}
-                    onPress={() => setImageIndex(idx)}
+                    onPress={() => goToImage(idx)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSel }}
+                    accessibilityLabel={`Show image ${idx + 1}`}
                     style={[styles.thumb, isSel && styles.thumbActive]}
                   >
-                    <Image source={{ uri }} style={styles.thumbImg} contentFit="cover" />
+                    {uri ? (
+                      <Image source={{ uri }} style={styles.thumbImg} contentFit="cover" />
+                    ) : (
+                      <View style={[styles.thumbImg, styles.thumbMissing]}>
+                        <Feather name="image" size={16} color="#94A3B8" />
+                      </View>
+                    )}
                     {item.type === "video" ? (
-                      <View style={styles.thumbPlay}>
+                      <View style={styles.thumbPlay} pointerEvents="none">
                         <Feather name="play" size={12} color="#FFFFFF" />
                       </View>
                     ) : null}
@@ -843,6 +915,7 @@ export default function PremiumListingDetail() {
           <View style={styles.panel}>
             <Text style={styles.price}>{money}</Text>
             <Text style={styles.title}>{listing.title}</Text>
+            {listing.id ? <ProductEngagementBar listingId={listing.id} /> : null}
 
             <View style={styles.specList} accessibilityRole="summary">
               {(
@@ -1205,20 +1278,36 @@ export default function PremiumListingDetail() {
           </Pressable>
           {media.length > 1 ? (
             <>
-              <Pressable
-                style={[styles.fullscreenNav, { left: 14 }]}
+              <GesturePressable
+                style={[
+                  styles.fullscreenNav,
+                  { left: 14 },
+                  !canGoPrev && styles.mediaNavBtnDisabled,
+                ]}
                 onPress={() => stepGallery(-1)}
+                disabled={!canGoPrev}
+                hitSlop={12}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: !canGoPrev }}
                 accessibilityLabel="Previous photo"
               >
                 <Feather name="chevron-left" size={28} color="#0F172A" />
-              </Pressable>
-              <Pressable
-                style={[styles.fullscreenNav, { right: 14 }]}
+              </GesturePressable>
+              <GesturePressable
+                style={[
+                  styles.fullscreenNav,
+                  { right: 14 },
+                  !canGoNext && styles.mediaNavBtnDisabled,
+                ]}
                 onPress={() => stepGallery(1)}
+                disabled={!canGoNext}
+                hitSlop={12}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: !canGoNext }}
                 accessibilityLabel="Next photo"
               >
                 <Feather name="chevron-right" size={28} color="#0F172A" />
-              </Pressable>
+              </GesturePressable>
             </>
           ) : null}
           {/* Sized stage + absoluteFill media — unsized Animated parent made % Image collapse to black. */}
@@ -1276,7 +1365,7 @@ export default function PremiumListingDetail() {
           </View>
           {media.length ? (
             <Text style={styles.fullscreenCounter}>
-              {imageIndex + 1} / {media.length}
+              {imageIndex + 1}/{media.length}
             </Text>
           ) : null}
         </View>
@@ -1441,6 +1530,14 @@ const styles = StyleSheet.create({
     backgroundColor: "#F1F5F9",
     marginLeft: 0,
   },
+  mediaPager: {
+    zIndex: 0,
+  },
+  mediaOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 20,
+    elevation: 20,
+  },
   mediaMainImage: { width: "100%", height: "100%" },
   mediaPlaceholder: {
     width: "100%",
@@ -1475,23 +1572,27 @@ const styles = StyleSheet.create({
   mediaNavBtn: {
     position: "absolute",
     top: "50%",
-    marginTop: -18,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "rgba(255,255,255,0.92)",
+    marginTop: -22,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(255,255,255,0.95)",
     alignItems: "center",
     justifyContent: "center",
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "rgba(226,232,240,0.9)",
-    zIndex: 2,
+    zIndex: 21,
+    elevation: 21,
+  },
+  mediaNavBtnDisabled: {
+    opacity: 0.35,
   },
 
   thumbRow: { marginTop: 2, paddingHorizontal: 12 },
-  thumbRowInner: { gap: 8, paddingHorizontal: 2 },
+  thumbRowInner: { gap: THUMB_GAP, paddingHorizontal: 2 },
   thumb: {
-    width: 56,
-    height: 56,
+    width: THUMB_SIZE,
+    height: THUMB_SIZE,
     borderRadius: 10,
     overflow: "hidden",
     borderWidth: 1.5,
@@ -1501,6 +1602,11 @@ const styles = StyleSheet.create({
   },
   thumbActive: { borderColor: colors.flexaOrange },
   thumbImg: { width: "100%", height: "100%" },
+  thumbMissing: {
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#E2E8F0",
+  },
   thumbPlay: {
     position: "absolute",
     top: "35%",
@@ -1772,7 +1878,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  fullscreenNav: { position: "absolute", top: "50%", width: 46, height: 46, borderRadius: 23, backgroundColor: "rgba(255,255,255,0.9)", alignItems: "center", justifyContent: "center", zIndex: 2 },
+  fullscreenNav: {
+    position: "absolute",
+    top: "50%",
+    marginTop: -23,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: "rgba(255,255,255,0.95)",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 30,
+    elevation: 30,
+  },
   fullscreenCounter: { position: "absolute", bottom: 64, color: "#FFFFFF", fontWeight: "800" },
   sheetBackdrop: {
     flex: 1,

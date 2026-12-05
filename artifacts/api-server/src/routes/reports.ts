@@ -7,9 +7,27 @@ import { userInAdminScope } from "../lib/adminScope";
 
 const router = Router();
 
+const COMMENT_REPORT_TYPES = new Set(["comment", "music_comment", "listing_comment"]);
+
 router.post("/reports", requireAuth, async (req, res): Promise<void> => {
-  const parsed = CreateReportBody.safeParse(req.body);
-  if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
+  const body = req.body as { targetType?: string; targetId?: number; reason?: string };
+  // Allow comment/music_comment reports even if zod enum lags — still validate shape.
+  const isCommentReport = COMMENT_REPORT_TYPES.has(String(body?.targetType || ""));
+  const parsed = isCommentReport
+    ? {
+        success: true as const,
+        data: {
+          targetType: String(body.targetType),
+          targetId: Number(body.targetId),
+          reason: String(body.reason || "").trim() || "Reported comment",
+        },
+      }
+    : CreateReportBody.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: (parsed as any).error?.message || "Invalid report" }); return; }
+  if (!parsed.data.targetId || !parsed.data.reason) {
+    res.status(400).json({ error: "targetId and reason required" });
+    return;
+  }
   const [report] = await db.insert(reportsTable).values({ reporterId: req.userId!, ...parsed.data }).returning();
   // Staff recipients are computed from the target geography, not reporter geography.
   let target: typeof usersTable.$inferSelect | undefined;
@@ -17,6 +35,9 @@ router.post("/reports", requireAuth, async (req, res): Promise<void> => {
   else if (report.targetType === "listing") {
     const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, report.targetId));
     if (listing?.country) target = { ...(req.user!), country: listing.country, location: listing.city };
+  } else if (COMMENT_REPORT_TYPES.has(report.targetType)) {
+    // Comment reports: notify any in-scope moderators using reporter geography.
+    target = req.user!;
   }
   if (target) {
     const staff = await db.select().from(usersTable);

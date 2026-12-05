@@ -28,6 +28,7 @@ import { useShoppingLocation } from "@/contexts/shopping-location";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import CommentsSection from "@/components/CommentsSection";
+import ProductEngagementBar from "@/components/ProductEngagementBar";
 import CommissionBreakdown, { type Quote } from "@/components/CommissionBreakdown";
 import ShareMenu from "@/components/ShareMenu";
 import { useTranslation } from "react-i18next";
@@ -120,6 +121,7 @@ export default function ListingDetail() {
   const [panX, setPanX]   = useState(0);
   const [panY, setPanY]   = useState(0);
   const heroRef           = useRef<HTMLDivElement>(null);
+  const thumbRailRef      = useRef<HTMLDivElement>(null);
   const zoomLive          = useRef(1);   // live value during gesture (avoids stale closures)
   const panLive           = useRef({ x: 0, y: 0 });
   const pinchRef          = useRef<{ dist: number; z0: number } | null>(null);
@@ -833,6 +835,14 @@ export default function ListingDetail() {
     setZoom(1); setPanX(0); setPanY(0);
   }, [imgIndex]);
 
+  // Keep the selected thumbnail visible in the vertical rail.
+  useEffect(() => {
+    const rail = thumbRailRef.current;
+    if (!rail) return;
+    const thumb = rail.querySelector<HTMLElement>(`[data-thumb-index="${imgIndex}"]`);
+    thumb?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+  }, [imgIndex]);
+
   // Non-passive touchmove so we can call preventDefault during pinch/pan
   useEffect(() => {
     const el = heroRef.current;
@@ -895,6 +905,20 @@ export default function ListingDetail() {
   ];
   const totalMedia = mediaItems.length;
   const currentMedia = mediaItems[imgIndex] ?? null;
+  const canGoPrev = totalMedia > 1 && imgIndex > 0;
+  const canGoNext = totalMedia > 1 && imgIndex < totalMedia - 1;
+
+  const goToImage = (next: number) => {
+    if (totalMedia <= 0) {
+      setImgIndex(0);
+      return;
+    }
+    setImgIndex(Math.max(0, Math.min(totalMedia - 1, next)));
+  };
+
+  const stepGallery = (delta: number) => {
+    setImgIndex((i) => Math.max(0, Math.min(totalMedia - 1, i + delta)));
+  };
 
   // Track all failed image URLs as a Set so navigating away and back doesn't
   // retry a broken URL from scratch (previously a single string, now a Set).
@@ -953,11 +977,11 @@ export default function ListingDetail() {
   };
 
   const onHeroTouchEnd = (e: React.TouchEvent) => {
-    // Swipe navigation only when not zoomed
+    // Swipe navigation only when not zoomed — clamp at edges (no wrap).
     if (zoomLive.current <= 1 && swipeStartXRef.current !== null && totalMedia > 1 && e.changedTouches.length === 1) {
       const dx = e.changedTouches[0].clientX - swipeStartXRef.current;
       if (Math.abs(dx) > 45) {
-        setImgIndex(i => dx < 0 ? (i + 1) % totalMedia : (i - 1 + totalMedia) % totalMedia);
+        stepGallery(dx < 0 ? 1 : -1);
       }
     }
     swipeStartXRef.current = null;
@@ -1717,7 +1741,8 @@ export default function ListingDetail() {
     <button
       key={i}
       type="button"
-      onClick={() => setImgIndex(i)}
+      data-thumb-index={i}
+      onClick={() => goToImage(i)}
       className={cn(
         "relative flex-shrink-0 overflow-hidden border-2 bg-muted transition-all rounded-md",
         sizeClass,
@@ -1860,6 +1885,7 @@ export default function ListingDetail() {
           {/* Vertical thumbnail rail */}
           {totalMedia > 1 && (
             <div
+              ref={thumbRailRef}
               className="flex flex-col gap-1.5 overflow-y-auto max-h-[min(52vh,380px)] md:max-h-[420px] lg:max-h-[480px] pr-0.5 scrollbar-none shrink-0"
               aria-label="Image thumbnails"
             >
@@ -1953,23 +1979,41 @@ export default function ListingDetail() {
               </button>
             </div>
 
-            {/* Desktop nav arrows */}
+            {/* Gallery nav arrows — above zoom overlay (z-30); disabled at edges; hidden when only one image */}
             {totalMedia > 1 && (
               <>
                 <button
                   type="button"
-                  onClick={() => setImgIndex(i => (i - 1 + totalMedia) % totalMedia)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    stepGallery(-1);
+                  }}
+                  onTouchEnd={(e) => e.stopPropagation()}
+                  disabled={!canGoPrev}
                   aria-label={t("search.previous", { defaultValue: "Previous" })}
-                  className="hidden md:flex absolute left-2 top-1/2 -translate-y-1/2 bg-white/90 hover:bg-white border border-border shadow-sm text-foreground rounded-full p-2 z-10 transition-colors"
+                  aria-disabled={!canGoPrev}
+                  className={cn(
+                    "flex absolute left-2 top-1/2 -translate-y-1/2 bg-white/95 hover:bg-white border border-border shadow-sm text-foreground rounded-full p-2.5 z-30 transition-colors min-w-11 min-h-11 items-center justify-center",
+                    !canGoPrev && "opacity-35 pointer-events-none",
+                  )}
                   data-testid="button-img-prev"
                 >
                   <ChevronLeft className="h-5 w-5" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => setImgIndex(i => (i + 1) % totalMedia)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    stepGallery(1);
+                  }}
+                  onTouchEnd={(e) => e.stopPropagation()}
+                  disabled={!canGoNext}
                   aria-label={t("search.next", { defaultValue: "Next" })}
-                  className="hidden md:flex absolute right-2 top-1/2 -translate-y-1/2 bg-white/90 hover:bg-white border border-border shadow-sm text-foreground rounded-full p-2 z-10 transition-colors"
+                  aria-disabled={!canGoNext}
+                  className={cn(
+                    "flex absolute right-2 top-1/2 -translate-y-1/2 bg-white/95 hover:bg-white border border-border shadow-sm text-foreground rounded-full p-2.5 z-30 transition-colors min-w-11 min-h-11 items-center justify-center",
+                    !canGoNext && "opacity-35 pointer-events-none",
+                  )}
                   data-testid="button-img-next"
                 >
                   <ChevronRight className="h-5 w-5" aria-hidden="true" />
@@ -2000,7 +2044,7 @@ export default function ListingDetail() {
               <span className="truncate">{t("listing.searchSimilar")}</span>
             </button>
 
-            {/* Desktop hover-to-zoom */}
+            {/* Desktop hover-to-zoom — below arrows (z-5); does not intercept nav button clicks */}
             {currentMedia?.type !== "video" && (
               <div
                 className="hidden lg:block absolute inset-0 z-[5] cursor-zoom-in"
@@ -2029,7 +2073,7 @@ export default function ListingDetail() {
                   <button
                     key={i}
                     type="button"
-                    onClick={() => setImgIndex(i)}
+                    onClick={() => goToImage(i)}
                     className={cn(
                       "rounded-full transition-all",
                       i === imgIndex
@@ -2040,8 +2084,8 @@ export default function ListingDetail() {
                   />
                 ))}
               </div>
-              <span className="text-[12px] text-muted-foreground tabular-nums font-medium">
-                {imgIndex + 1} / {totalMedia}
+              <span className="text-[12px] text-muted-foreground tabular-nums font-medium" data-testid="gallery-counter">
+                {imgIndex + 1}/{totalMedia}
               </span>
             </div>
           ) : <span />}
@@ -2727,6 +2771,7 @@ export default function ListingDetail() {
         {/* ── TAB: Q&A (comments) ── */}
         {pdpTab === "qa" && (
           <div className="px-4 pt-2 pb-2">
+            {id ? <ProductEngagementBar listingId={Number(id)} /> : null}
             <CommentsSection listingId={id} />
           </div>
         )}
@@ -3004,17 +3049,27 @@ export default function ListingDetail() {
               <>
                 <button
                   type="button"
-                  onClick={() => setImgIndex(i => (i - 1 + totalMedia) % totalMedia)}
-                  className="absolute left-2 top-1/2 -translate-y-1/2 bg-white/90 rounded-full p-2"
+                  onClick={() => stepGallery(-1)}
+                  disabled={!canGoPrev}
+                  className={cn(
+                    "absolute left-2 top-1/2 -translate-y-1/2 bg-white/95 rounded-full p-2.5 min-w-11 min-h-11 z-30",
+                    !canGoPrev && "opacity-35 pointer-events-none",
+                  )}
                   aria-label="Previous"
+                  data-testid="button-img-prev-fullscreen"
                 >
                   <ChevronLeft className="h-6 w-6" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => setImgIndex(i => (i + 1) % totalMedia)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 bg-white/90 rounded-full p-2"
+                  onClick={() => stepGallery(1)}
+                  disabled={!canGoNext}
+                  className={cn(
+                    "absolute right-2 top-1/2 -translate-y-1/2 bg-white/95 rounded-full p-2.5 min-w-11 min-h-11 z-30",
+                    !canGoNext && "opacity-35 pointer-events-none",
+                  )}
                   aria-label="Next"
+                  data-testid="button-img-next-fullscreen"
                 >
                   <ChevronRight className="h-6 w-6" />
                 </button>

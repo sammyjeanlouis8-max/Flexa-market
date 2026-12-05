@@ -8,6 +8,7 @@ import React, { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { PushBootstrap } from "@/components/PushBootstrap";
+import { OtaUpdateBootstrap } from "@/components/OtaUpdateBootstrap";
 import { BoostAdOverlayHost } from "@/components/BoostAdOverlay";
 import { FullMusicPlayer } from "@/components/music/FullMusicPlayer";
 import { GlobalMiniPlayer } from "@/components/music/GlobalMiniPlayer";
@@ -41,6 +42,7 @@ export default function RootLayout() {
                 <MusicPlayerProvider>
                 <NavigationProvider>
                   <PushBootstrap />
+                  <OtaUpdateBootstrap />
                   <BoostAdOverlayHost />
                   <Stack screenOptions={{ headerShown: false }}>
                     <Stack.Screen name="(tabs)" />

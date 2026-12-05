@@ -1,6 +1,8 @@
 name: iOS — EAS Build & TestFlight
 
 # Manual / Cursor Cloud only — never on every commit.
+# Uses preview-testflight profile → EAS Update channel "preview"
+# so internal / TestFlight binaries receive preview OTAs (not production).
 # Path: GitHub Actions → this workflow → Run workflow
 # Or: Cursor Cloud asks GitHub to dispatch this workflow with EXPO_TOKEN.
 on:
@@ -16,6 +18,14 @@ on:
         required: false
         default: false
         type: boolean
+      eas_profile:
+        description: "EAS build profile (preview-testflight for OTA preview channel; production for store channel)"
+        required: false
+        default: "preview-testflight"
+        type: choice
+        options:
+          - preview-testflight
+          - production
 
 permissions:
   contents: read
@@ -108,7 +118,7 @@ jobs:
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: EAS Build (iOS production on Expo Cloud)
+      - name: EAS Build (iOS on Expo Cloud)
         id: eas_build
         working-directory: artifacts/mobile
         env:
@@ -116,25 +126,36 @@ jobs:
         run: |
           set -euo pipefail
 
+          PROFILE="${{ inputs.eas_profile }}"
+          if [ -z "${PROFILE}" ]; then
+            PROFILE="preview-testflight"
+          fi
+
           CLEAR_FLAG=""
           if [ "${{ inputs.clear_cache }}" = "true" ]; then
             CLEAR_FLAG="--clear-cache"
+          fi
+
+          SUBMIT_PROFILE_FLAG=""
+          if [ "${PROFILE}" = "preview-testflight" ]; then
+            SUBMIT_PROFILE_FLAG="--submit-profile=preview-testflight"
           fi
 
           if [ "${{ inputs.skip_submit }}" = "true" ]; then
             # Build on Expo Cloud only (no local Xcode)
             npx eas-cli build \
               --platform ios \
-              --profile production \
+              --profile "${PROFILE}" \
               --non-interactive \
               --wait \
               $CLEAR_FLAG
           else
             npx eas-cli build \
               --platform ios \
-              --profile production \
+              --profile "${PROFILE}" \
               --non-interactive \
               --auto-submit \
+              $SUBMIT_PROFILE_FLAG \
               --wait \
               $CLEAR_FLAG
           fi

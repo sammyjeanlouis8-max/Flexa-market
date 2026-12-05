@@ -1,0 +1,110 @@
+name: EAS Update — preview channel
+
+# Publishes a JS OTA to the preview channel after mobile quality gates pass.
+# Never publishes to production. Refuses when native-sensitive inputs change
+# or when no finished binary matches the current fingerprint.
+on:
+  workflow_dispatch:
+    inputs:
+      message:
+        description: "Update message shown in EAS"
+        required: false
+        default: "preview OTA"
+  push:
+    branches:
+      - main
+    paths:
+      - "artifacts/mobile/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/eas-update-preview.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eas-update-preview
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Typecheck · lint gates · tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+          run_install: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Release preflight + unit tests
+        run: pnpm --filter @workspace/mobile run release:check
+
+      - name: Type-check mobile
+        run: pnpm --filter @workspace/mobile run typecheck
+
+      - name: Expo dependency alignment
+        run: CI=1 pnpm --filter @workspace/mobile exec expo install --check
+
+      - name: expo-doctor
+        working-directory: artifacts/mobile
+        run: pnpm dlx expo-doctor@1.18.0
+
+  publish-preview:
+    name: Publish OTA → preview
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+          run_install: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Confirm Expo token
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${EXPO_TOKEN:-}" ]; then
+            echo "Missing EXPO_TOKEN secret — cannot publish OTA."
+            exit 1
+          fi
+
+      - name: Native compatibility gate + publish preview
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          OTA_BASE_SHA: origin/main
+        run: |
+          set -euo pipefail
+          MSG="${{ github.event.inputs.message }}"
+          if [ -z "${MSG}" ]; then
+            MSG="preview OTA ${GITHUB_SHA::7}"
+          fi
+          node scripts/ota-publish.mjs --channel preview --message "$MSG"

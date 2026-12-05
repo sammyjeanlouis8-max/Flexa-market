@@ -1,0 +1,92 @@
+name: EAS Update — production channel (approval required)
+
+# Explicit human approval only. Does not run on push.
+# Configure GitHub Environment "ota-production" with required reviewers.
+on:
+  workflow_dispatch:
+    inputs:
+      message:
+        description: "Production update message"
+        required: true
+        type: string
+      confirm:
+        description: "Type PUBLISH_PRODUCTION to confirm"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eas-update-production
+  cancel-in-progress: false
+
+jobs:
+  qualify:
+    name: Quality gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+          run_install: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @workspace/mobile run release:check
+      - run: pnpm --filter @workspace/mobile run typecheck
+      - run: CI=1 pnpm --filter @workspace/mobile exec expo install --check
+      - name: Confirm typed approval
+        run: |
+          set -euo pipefail
+          if [ "${{ inputs.confirm }}" != "PUBLISH_PRODUCTION" ]; then
+            echo "Confirmation string mismatch — aborting."
+            exit 1
+          fi
+
+  publish-production:
+    name: Publish OTA → production
+    needs: qualify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Require reviewers on this environment in GitHub Settings → Environments.
+    environment: ota-production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+          run_install: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Publish production OTA
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          OTA_BASE_SHA: origin/main
+        run: |
+          set -euo pipefail
+          node scripts/ota-publish.mjs \
+            --channel production \
+            --message "${{ inputs.message }}" \
+            --i-approve-production

@@ -1,0 +1,151 @@
+import { useEffect, useState } from "react";
+import { Link } from "wouter";
+import { useTranslation } from "react-i18next";
+import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
+import { WholesaleSellerQuickActions } from "@/components/wholesale/WholesaleSellerQuickActions";
+import {
+  WholesaleEmpty,
+  WholesaleListCard,
+  WholesaleShell,
+  WholesaleStat,
+} from "@/components/wholesale/WholesaleShell";
+import {
+  fetchWholesaleInquiries,
+  fetchWholesaleSellerStats,
+  type WholesaleInquiry,
+  type WholesaleSellerStats,
+} from "@/lib/wholesaleApi";
+
+const LINKS = [
+  { href: "/wholesale/seller", label: "My listings" },
+  { href: "/wholesale/seller/warehouse", label: "My Warehouses" },
+  { href: "/wholesale/seller/inventory", label: "Inventory" },
+  { href: "/wholesale/seller/inquiries", label: "Buyer chats" },
+  { href: "/wholesale/seller/customers", label: "Customers" },
+  { href: "/wholesale/seller/earnings", label: "Earnings" },
+  { href: "/wholesale/seller/plans", label: "Plans" },
+  { href: "/wholesale/seller/settings", label: "Settings" },
+];
+
+export default function WholesaleSellerDashboard() {
+  const { t } = useTranslation();
+  const [stats, setStats] = useState<WholesaleSellerStats | null>(null);
+  const [recent, setRecent] = useState<WholesaleInquiry[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    Promise.all([fetchWholesaleSellerStats(), fetchWholesaleInquiries("seller")])
+      .then(([s, inquiries]) => {
+        if (cancelled) return;
+        setStats(s);
+        setRecent(inquiries.slice(0, 8));
+        setError(null);
+      })
+      .catch((err: Error) => {
+        if (!cancelled) {
+          setError(err.message);
+          setStats(null);
+          setRecent([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return (
+    <WholesalePageGate requireAuth>
+      <WholesaleShell
+        title={t("wholesale.sellerDashTitle", { defaultValue: "Seller dashboard" })}
+        subtitle={t("wholesale.sellerDashSubtitle", {
+          defaultValue: "Monitor depot stock and chat deals — no cart orders.",
+        })}
+        actions={
+          <Link
+            href="/wholesale/seller/warehouse?new=1"
+            className="rounded-lg bg-white px-3 py-2 text-[12px] font-bold text-[hsl(152,65%,18%)]"
+            data-testid="wholesale-header-add-warehouse"
+          >
+            + Add Warehouse
+          </Link>
+        }
+      >
+        <WholesaleSellerQuickActions warehouseCount={stats?.warehouses.total ?? 0} />
+
+        {error ? (
+          <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+        ) : null}
+        {loading ? (
+          <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="h-20 animate-pulse rounded-2xl bg-muted/70" />
+            ))}
+          </div>
+        ) : stats ? (
+          <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <WholesaleStat label="Active" value={stats.listings.active} />
+            <WholesaleStat label="Drafts" value={stats.listings.draft} />
+            <WholesaleStat label="Verified depots" value={stats.warehouses.verified} />
+            <WholesaleStat label="Open chats" value={stats.openInquiries} />
+          </div>
+        ) : null}
+
+        {stats?.sellableCountries?.length ? (
+          <p className="mb-3 text-xs text-muted-foreground">
+            Sellable countries: {stats.sellableCountries.join(", ")}
+          </p>
+        ) : !loading ? (
+          <p className="mb-3 text-xs font-semibold text-amber-700">
+            No verified warehouses yet — register a depot before publishing.
+          </p>
+        ) : null}
+
+        <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {LINKS.map((l) => (
+            <Link
+              key={l.href}
+              href={l.href}
+              className="rounded-xl border border-border/70 bg-white px-3 py-3 text-center text-xs font-bold dark:bg-[hsl(152,16%,12%)]"
+            >
+              {l.label}
+            </Link>
+          ))}
+        </div>
+
+        <h2 className="mb-2 text-sm font-bold">Recent chat activity</h2>
+        {loading ? (
+          <div className="space-y-2">
+            {Array.from({ length: 2 }).map((_, i) => (
+              <div key={i} className="h-14 animate-pulse rounded-2xl bg-muted/70" />
+            ))}
+          </div>
+        ) : recent.length === 0 ? (
+          <WholesaleEmpty
+            title={t("wholesale.noRecentChats", { defaultValue: "No recent chats" })}
+            body={t("wholesale.noRecentChatsBody", {
+              defaultValue: "Inbound buyer chats will appear here. Demo activity is never shown.",
+            })}
+          />
+        ) : (
+          <div className="space-y-2">
+            {recent.map((q) => (
+              <WholesaleListCard
+                key={q.id}
+                href={q.conversationId ? `/messages/${q.conversationId}` : "/wholesale/seller/inquiries"}
+                title={q.productTitle || "Wholesale inquiry"}
+                meta={`Qty ${q.qty} · ${q.status}`}
+                badge="Chat"
+              />
+            ))}
+          </div>
+        )}
+      </WholesaleShell>
+    </WholesalePageGate>
+  );
+}

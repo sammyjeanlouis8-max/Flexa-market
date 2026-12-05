@@ -35,7 +35,7 @@ export function RestaurantGate({
   useEffect(() => {
     if (isLoading) return;
     if (needsAuth && !user) {
-      router.replace("/login" as any);
+      router.replace("/auth/login" as any);
       return;
     }
     if (user && !allowed) {

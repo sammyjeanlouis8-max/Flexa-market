@@ -3,7 +3,7 @@
  */
 import { getApiBase } from "./api";
 
-export type SmartScanMode = "photo" | "barcode" | "qr" | "manual";
+export type SmartScanMode = "photo" | "barcode" | "qr" | "code" | "manual";
 
 export type SmartScanMatch = {
   id?: number | string;

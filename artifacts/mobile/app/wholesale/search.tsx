@@ -13,6 +13,7 @@ import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleProductList } from "@/components/wholesale/WholesaleProductList";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import {
   fetchWholesaleProductsPage,
   type WholesaleProduct,
@@ -21,6 +22,7 @@ import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function WholesaleSearchScreen() {
   const { token, user } = useAuth();
+  const { country: marketCountry } = useMarketplace();
   const router = useRouter();
   const [q, setQ] = useState("");
   const [loading, setLoading] = useState(false);
@@ -30,14 +32,13 @@ export default function WholesaleSearchScreen() {
   const [hasMore, setHasMore] = useState(false);
   const [offset, setOffset] = useState(0);
   const [searched, setSearched] = useState(false);
-  const country = user?.country || "";
+  const country = user?.country || marketCountry || "Haiti";
   const limit = 20;
 
   const search = useCallback(
     async (nextOffset = 0, append = false) => {
-      if (!token) return;
       if (!country) {
-        setError("Your account country is required to search Flexa Wholesale.");
+        setError("Set a marketplace country to search Flexa Wholesale.");
         return;
       }
       if (append) setLoadingMore(true);

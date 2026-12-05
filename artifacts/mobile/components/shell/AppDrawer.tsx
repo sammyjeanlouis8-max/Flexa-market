@@ -41,6 +41,7 @@ type DrawerItem = {
   label: string;
   href: string;
   testID?: string;
+  badge?: string;
 };
 
 type DrawerSection = {
@@ -174,6 +175,7 @@ export function AppDrawer() {
       heading: "HOME & DISCOVER",
       items: [
         { icon: "home", label: "Home", href: "/", testID: "drawer-home" },
+        // Exact website order — Wholesale is public when WHOLESALE_PUBLIC_LAUNCH.
         ...(canAccessWholesale(user)
           ? [{ icon: "package" as const, label: "Flexa Wholesale", href: "/wholesale", testID: "drawer-flexa-wholesale" }]
           : []),
@@ -184,10 +186,10 @@ export function AppDrawer() {
           ? [{ icon: "scissors" as const, label: "Séduire Beauty", href: "/beauty", testID: "drawer-seduire-beauty" }]
           : []),
         ...(canAccessServices(user)
-          ? [{ icon: "tool" as const, label: "Flexa Services", href: "/services", testID: "drawer-flexa-services" }]
+          ? [{ icon: "tool" as const, label: "Flexa Services", href: "/services", testID: "drawer-flexa-services", badge: "New" }]
           : []),
         ...(canAccessAutoparts(user)
-          ? [{ icon: "truck" as const, label: "Auto Parts", href: "/autoparts", testID: "drawer-flexa-autoparts" }]
+          ? [{ icon: "truck" as const, label: "Auto Parts", href: "/autoparts", testID: "drawer-flexa-autoparts", badge: "New" }]
           : []),
         { icon: "grid", label: "Categories", href: "/search", testID: "drawer-categories" },
         { icon: "tag", label: "Offers & Promotions", href: "/offers", testID: "drawer-offers" },
@@ -491,6 +493,11 @@ export function AppDrawer() {
                       <Text style={[styles.rowLabel, active && styles.rowLabelActive]} numberOfLines={1}>
                         {item.label}
                       </Text>
+                      {item.badge ? (
+                        <View style={styles.badge}>
+                          <Text style={styles.badgeText}>{item.badge}</Text>
+                        </View>
+                      ) : null}
                       <Feather
                         name="chevron-right"
                         size={14}
@@ -733,6 +740,13 @@ const styles = StyleSheet.create({
   },
   rowLabel: { flex: 1, fontSize: 13, color: "#0F172A", fontWeight: "500" },
   rowLabelActive: { fontWeight: "700", color: "hsl(152, 65%, 18%)" },
+  badge: {
+    borderRadius: 999,
+    backgroundColor: colors.flexaOrange,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  badgeText: { color: "#FFFFFF", fontSize: 9, fontWeight: "800", letterSpacing: 0.3 },
   langMeta: { fontSize: 11, color: "#64748B", marginRight: 2 },
   langPicker: {
     borderTopWidth: StyleSheet.hairlineWidth,

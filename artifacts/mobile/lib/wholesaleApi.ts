@@ -122,7 +122,7 @@ export type WholesalePagination = {
   hasMore: boolean;
 };
 
-type AuthOpts = { token: string; signal?: AbortSignal };
+type AuthOpts = { token?: string | null; signal?: AbortSignal };
 
 async function readJson(res: Response): Promise<any> {
   try {
@@ -132,12 +132,13 @@ async function readJson(res: Response): Promise<any> {
   }
 }
 
-function headers(token: string): HeadersInit {
-  return {
+function headers(token?: string | null): HeadersInit {
+  const h: Record<string, string> = {
     Accept: "application/json",
     "Content-Type": "application/json",
-    Authorization: `Bearer ${token}`,
   };
+  if (token) h.Authorization = `Bearer ${token}`;
+  return h;
 }
 
 export async function fetchWholesaleProductsPage(

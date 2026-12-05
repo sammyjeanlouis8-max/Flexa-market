@@ -2046,7 +2046,7 @@ router.post("/listings/:id/boost", requireAuth, async (req, res): Promise<void> 
   const id = parseInt(rawId, 10);
   const [existing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Not found" }); return; }
-  if (existing.sellerId !== req.userId && !(req as any).user?.role?.includes("admin")) {
+  if (existing.sellerId !== req.userId && !hasRole(req.user, "admin")) {
     res.status(403).json({ error: "Forbidden" }); return;
   }
 

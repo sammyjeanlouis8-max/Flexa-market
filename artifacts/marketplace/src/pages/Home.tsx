@@ -307,6 +307,7 @@ export default function Home() {
   const [gpsDetecting, setGpsDetecting] = useState(false);
   const [detectedCity, setDetectedCity] = useState<string | null>(null);
   const [showCityPicker, setShowCityPicker] = useState(false);
+  const [showCountryPicker, setShowCountryPicker] = useState(false);
   const detectingRef = useRef(false);
   const hasGps = !!(user && (user as any).latitude != null && (user as any).longitude != null);
 
@@ -841,12 +842,21 @@ export default function Home() {
           </div>
         )}
 
-        {/* === LOCATION BANNER (auto GPS / manual city) === */}
+        {/* === LOCATION BANNER (country + auto GPS / manual city) === */}
         {!isAdmin && activeCountry && (user || guestLocation) && (
           <div className="space-y-2">
             {/* Main banner row */}
             <div className="flex items-center justify-between bg-primary/8 border border-primary/15 rounded-xl px-4 py-2.5 gap-2">
-              <div className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                className="flex items-center gap-2 min-w-0 text-left rounded-lg hover:bg-primary/5 transition-colors -ml-1 pl-1 pr-2 py-0.5"
+                onClick={() => {
+                  setShowCountryPicker((p) => !p);
+                  setShowCityPicker(false);
+                }}
+                data-testid="button-open-country-picker"
+                aria-label={t("home.changeCountry", { defaultValue: "Change country" })}
+              >
                 <span className="text-xl shrink-0">{countryFlag}</span>
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-foreground truncate">
@@ -862,14 +872,27 @@ export default function Home() {
                         ? t("home.autoDetected", "📍 Auto-detected")
                         : t("home.autoGps", "📍 Auto GPS — tap refresh to detect")
                       : t("home.manuallySelected", "✎ Manually selected")}
+                    <span className="text-primary font-medium"> · {t("home.tapToChangeCountry", { defaultValue: "Tap to change country" })}</span>
                   </p>
                 </div>
-              </div>
+              </button>
 
               <div className="flex items-center gap-1 shrink-0">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs gap-1"
+                  onClick={() => {
+                    setShowCountryPicker((p) => !p);
+                    setShowCityPicker(false);
+                  }}
+                  data-testid="button-change-country"
+                >
+                  <span className="text-sm leading-none">{countryFlag}</span>
+                  {t("home.country", { defaultValue: "Country" })}
+                </Button>
                 {locationMode === "auto" ? (
                   <>
-                    {/* Refresh / trigger GPS */}
                     <Button
                       variant="ghost"
                       size="icon"
@@ -881,12 +904,14 @@ export default function Home() {
                     >
                       <RefreshCw className={cn("h-3.5 w-3.5", gpsDetecting && "animate-spin")} />
                     </Button>
-                    {/* Open city picker to override */}
                     <Button
                       variant="outline"
                       size="sm"
                       className="h-8 text-xs gap-1"
-                      onClick={() => setShowCityPicker(p => !p)}
+                      onClick={() => {
+                        setShowCityPicker((p) => !p);
+                        setShowCountryPicker(false);
+                      }}
                       data-testid="button-open-city-picker"
                     >
                       <Pencil className="h-3 w-3" />
@@ -895,7 +920,6 @@ export default function Home() {
                   </>
                 ) : (
                   <>
-                    {/* Switch back to auto */}
                     <Button
                       variant="outline"
                       size="sm"
@@ -907,12 +931,14 @@ export default function Home() {
                       <Navigation className="h-3 w-3" />
                       Auto GPS
                     </Button>
-                    {/* Change manual city */}
                     <Button
                       variant="ghost"
                       size="icon"
                       className="h-8 w-8"
-                      onClick={() => setShowCityPicker(p => !p)}
+                      onClick={() => {
+                        setShowCityPicker((p) => !p);
+                        setShowCountryPicker(false);
+                      }}
                       data-testid="button-open-city-picker"
                     >
                       <ChevronDown className={cn("h-4 w-4 transition-transform", showCityPicker && "rotate-180")} />
@@ -922,7 +948,53 @@ export default function Home() {
               </div>
             </div>
 
-            {/* Collapsible city picker */}
+            {/* Country picker — Haiti, DR, and all supported markets */}
+            {showCountryPicker && (
+              <div
+                className="rounded-xl border border-border bg-card p-2 space-y-1 max-h-[40vh] overflow-y-auto animate-in slide-in-from-top-1 duration-150"
+                data-testid="home-country-picker"
+              >
+                {SUPPORTED_COUNTRIES.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className={cn(
+                      "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors",
+                      c === activeCountry ? "bg-primary/10 border border-primary/25" : "hover:bg-muted/60 border border-transparent",
+                    )}
+                    data-testid={`home-country-option-${c.replace(/\s+/g, "-").toLowerCase()}`}
+                    onClick={async () => {
+                      if (!user) {
+                        setGuestCountry(c);
+                      } else {
+                        try {
+                          await apiFetch("/api/me/country", {
+                            method: "PATCH",
+                            body: JSON.stringify({ country: c }),
+                          });
+                        } catch {}
+                        await refreshUser?.();
+                      }
+                      setShowCountryPicker(false);
+                      setShowCityPicker(false);
+                      queryClient.invalidateQueries({ queryKey: ["listings-infinite"] });
+                      queryClient.invalidateQueries({
+                        predicate: (q) => {
+                          const key = String(q.queryKey?.[0] ?? "");
+                          return key.includes("/api/listings") || key.includes("/api/videos");
+                        },
+                      });
+                    }}
+                  >
+                    <span className="text-xl">{COUNTRY_FLAGS[c]}</span>
+                    <span className="text-sm font-semibold flex-1">{c}</span>
+                    {c === activeCountry ? <CheckCircle2 className="h-4 w-4 text-primary shrink-0" /> : null}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Collapsible city picker — cities for the selected country only */}
             {showCityPicker && (
               <div className="flex items-center gap-2 px-1 animate-in slide-in-from-top-1 duration-150">
                 <MobileSelect

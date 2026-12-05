@@ -85,8 +85,9 @@ function isProductPath(path: string): boolean {
 router.post("/analytics/site-visit", optionalAuth, async (req, res): Promise<void> => {
   const visitorKey = normalizeVisitorKey(req.body?.visitorKey);
   const sessionId = normalizeSessionId(req.body?.sessionId);
+  // CORE-009: soft-ignore invalid/empty beacons — never 4xx/5xx for telemetry noise
   if (!visitorKey || !sessionId) {
-    res.status(400).json({ error: "Invalid visitorKey or sessionId" });
+    res.status(204).end();
     return;
   }
 

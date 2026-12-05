@@ -32,16 +32,16 @@ export function buildDefaultPdpBenefits(input: {
     items.push({
       key: "secure",
       icon: "shield",
-      title: "Secure checkout",
-      subtitle: "Protected payment",
+      title: "Secure",
+      subtitle: undefined,
     });
   }
   if (input.hasLocalShipping) {
     items.push({
       key: "local",
       icon: "truck",
-      title: "Local shipping",
-      subtitle: "Seller routes available",
+      title: "Shipping",
+      subtitle: undefined,
     });
   }
   if (input.hasReturns) {
@@ -49,15 +49,15 @@ export function buildDefaultPdpBenefits(input: {
       key: "returns",
       icon: "refresh-cw",
       title: "Returns",
-      subtitle: "Per seller policy",
+      subtitle: undefined,
     });
   }
   // Buyer protection always available as platform policy (not a fake guarantee).
   items.push({
     key: "protect",
     icon: "check-circle",
-    title: "Buyer protection",
-    subtitle: "Flexa Market policies",
+    title: "Protected",
+    subtitle: undefined,
   });
   return items.slice(0, 3);
 }

@@ -66,21 +66,6 @@ function isLocalDeliveryCountry(country: string | null | undefined) {
   return country === "Haiti" || country === "Dominican Republic";
 }
 
-function getReturnDays(country: string | null | undefined): number {
-  const map: Record<string, number> = {
-    "USA": 30, "Canada": 30, "Australia": 30,
-    "United Kingdom": 14, "France": 14, "Germany": 14, "Italy": 14,
-    "Netherlands": 14, "Belgium": 14, "Portugal": 14, "Switzerland": 14,
-    "Sweden": 14, "Norway": 14, "Japan": 14, "South Korea": 14,
-    "Brazil": 14, "Mexico": 14, "Colombia": 14, "Chile": 14, "South Africa": 14,
-    "Jamaica": 7, "Trinidad and Tobago": 7, "Barbados": 7,
-    "Bahamas": 7, "Puerto Rico": 7, "Haiti": 3, "Dominican Republic": 3,
-    "Nigeria": 7, "Ghana": 7, "Kenya": 7, "Senegal": 7,
-    "Philippines": 7, "India": 7, "United Arab Emirates": 7, "Saudi Arabia": 7,
-  };
-  return map[country ?? ""] ?? 14;
-}
-
 // Weight-based carrier rate estimates (USD). Uses billableWeight = max(actual, DIM).
 function calcCarrierRate(carrier: string, lbs: number): number {
   type Tier = [number, number];
@@ -292,6 +277,8 @@ export default function ListingDetail() {
   const [reviewLoading, setReviewLoading] = useState(false);
   const [blockLoading, setBlockLoading] = useState(false);
   const [buyQty, setBuyQty] = useState(1);
+  const [returnPolicyText, setReturnPolicyText] = useState<string | null>(null);
+  const [returnWindowDays, setReturnWindowDays] = useState<number | null>(null);
 
   const { t } = useTranslation();
 
@@ -378,6 +365,38 @@ export default function ListingDetail() {
       },
     },
   });
+
+  // Live country return policy — never invent Haiti/DR returns (CORE PDP)
+  useEffect(() => {
+    const c = (pdpCountry || listing?.country || "").trim();
+    if (!c) {
+      setReturnPolicyText(null);
+      setReturnWindowDays(null);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`/api/shipping/return-policy?country=${encodeURIComponent(c)}`);
+        if (!res.ok) return;
+        const data = await res.json() as { returnPolicy?: string | null; returnWindowDays?: number | null };
+        if (cancelled) return;
+        const text = typeof data.returnPolicy === "string" ? data.returnPolicy.trim() : "";
+        setReturnPolicyText(text || null);
+        setReturnWindowDays(
+          typeof data.returnWindowDays === "number" && data.returnWindowDays > 0
+            ? data.returnWindowDays
+            : null,
+        );
+      } catch {
+        if (!cancelled) {
+          setReturnPolicyText(null);
+          setReturnWindowDays(null);
+        }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [pdpCountry, listing?.country]);
 
   useEffect(() => {
     if (!buyNowOpen) return;
@@ -1861,9 +1880,9 @@ export default function ListingDetail() {
         )}
       </div>
 
-      {/* Breadcrumbs — Back precedes Home / category trail */}
+      {/* Breadcrumbs — Back + Home always; middle crumbs hide on narrow; title keeps readable min width */}
       <nav
-        className="px-3 py-1.5 text-[12px] text-[#0066c0] bg-white border-b border-border/40 overflow-x-auto scrollbar-none whitespace-nowrap flex items-center gap-0"
+        className="px-3 py-1.5 text-[12px] text-[#0066c0] bg-white border-b border-border/40 flex items-center gap-0 min-w-0"
         aria-label="Breadcrumb"
         data-testid="pdp-breadcrumbs"
       >
@@ -1878,26 +1897,33 @@ export default function ListingDetail() {
           <span>{t("common.back", { defaultValue: "Back" })}</span>
         </button>
         <Link href="/" className="hover:underline text-[#0066c0] shrink-0">{t("nav.home")}</Link>
-        <span className="mx-1.5 text-muted-foreground shrink-0">›</span>
+        <span className="mx-1.5 text-muted-foreground shrink-0 hidden sm:inline">›</span>
         <Link
           href={`/categories/${encodeURIComponent(listing.categorySlug || listing.category)}`}
-          className="hover:underline text-[#0066c0] shrink-0"
+          className="hover:underline text-[#0066c0] shrink-0 hidden sm:inline max-w-[28vw] truncate"
+          title={listing.category}
         >
           {listing.category}
         </Link>
         {listing.subcategory && (
           <>
-            <span className="mx-1.5 text-muted-foreground shrink-0">›</span>
+            <span className="mx-1.5 text-muted-foreground shrink-0 hidden md:inline">›</span>
             <Link
               href={`/search?category=${encodeURIComponent(listing.categorySlug || listing.category)}&subcategory=${encodeURIComponent(listing.subcategorySlug || listing.subcategory)}`}
-              className="hover:underline text-[#0066c0] shrink-0"
+              className="hover:underline text-[#0066c0] shrink-0 hidden md:inline max-w-[22vw] truncate"
+              title={listing.subcategory}
             >
               {listing.subcategory}
             </Link>
           </>
         )}
         <span className="mx-1.5 text-muted-foreground shrink-0">›</span>
-        <span className="text-foreground/80 truncate inline-block max-w-[42vw] lg:max-w-[28rem] align-bottom">{listing.title}</span>
+        <span
+          className="text-foreground/80 truncate min-w-0 flex-1 font-medium"
+          title={listing.title}
+        >
+          {listing.title}
+        </span>
       </nav>
 
       {/* Desktop three-column product stage */}
@@ -2133,31 +2159,22 @@ export default function ListingDetail() {
           </div>
         </div>
 
-        {/* Emerald trust strip — policy-backed benefits only (no fabricated free shipping / duty). */}
+        {/* Compact emerald strip — short labels so mobile never truncates mid-word */}
         <div
-          className="flex items-stretch bg-[#065F46] text-white"
+          className="flex items-stretch bg-[#065F46] text-white lg:rounded-b-lg"
           data-testid="pdp-emerald-benefits-strip"
         >
-          <div className="flex flex-1 items-center gap-1.5 px-2.5 py-2.5 min-w-0 border-r border-white/25">
+          <div className="flex flex-1 items-center justify-center gap-1.5 px-1.5 py-2 min-w-0 border-r border-white/25">
             <Shield className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
-            <div className="min-w-0">
-              <p className="text-[11px] font-extrabold leading-tight truncate">Secure checkout</p>
-              <p className="text-[9px] font-semibold text-white/85 leading-tight truncate">Protected payment</p>
-            </div>
+            <p className="text-[10px] sm:text-[11px] font-extrabold leading-tight">{t("listing.trustSecure", { defaultValue: "Secure" })}</p>
           </div>
-          <div className="flex flex-1 items-center gap-1.5 px-2.5 py-2.5 min-w-0 border-r border-white/25">
+          <div className="flex flex-1 items-center justify-center gap-1.5 px-1.5 py-2 min-w-0 border-r border-white/25">
             <Truck className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
-            <div className="min-w-0">
-              <p className="text-[11px] font-extrabold leading-tight truncate">Shipping options</p>
-              <p className="text-[9px] font-semibold text-white/85 leading-tight truncate">Shown at checkout</p>
-            </div>
+            <p className="text-[10px] sm:text-[11px] font-extrabold leading-tight">{t("listing.trustShip", { defaultValue: "Shipping" })}</p>
           </div>
-          <div className="flex flex-1 items-center gap-1.5 px-2.5 py-2.5 min-w-0">
+          <div className="flex flex-1 items-center justify-center gap-1.5 px-1.5 py-2 min-w-0">
             <BadgeCheck className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
-            <div className="min-w-0">
-              <p className="text-[11px] font-extrabold leading-tight truncate">Buyer protection</p>
-              <p className="text-[9px] font-semibold text-white/85 leading-tight truncate">Flexa Market policies</p>
-            </div>
+            <p className="text-[10px] sm:text-[11px] font-extrabold leading-tight">{t("listing.trustProtect", { defaultValue: "Protected" })}</p>
           </div>
         </div>
       </div>
@@ -2239,75 +2256,56 @@ export default function ListingDetail() {
             )}
           </div>
 
-          {/* Availability — real stock / status only */}
-          <div className="space-y-1.5 pt-1">
+          {/* Compact availability — backend fields only; no duplicate escrow card */}
+          <div className="space-y-1 pt-0.5" data-testid="pdp-price-meta">
             {listing.status === "sold" || ((listing as any).stockQuantity != null && (listing as any).stockQuantity <= 0) ? (
-              <p className="text-[14px] font-bold text-red-600">{t("checkout.soldBadge")}</p>
+              <p className="text-[13px] font-bold text-red-600">{t("checkout.soldBadge")}</p>
             ) : (listing as any).stockQuantity != null && (listing as any).stockQuantity <= 5 ? (
-              <p className="text-[14px] font-bold text-red-600">
+              <p className="text-[13px] font-bold text-red-600" data-testid="pdp-in-stock">
                 {t("checkout.almostGoneWithCount", { count: (listing as any).stockQuantity })}
+                <span className="font-semibold text-foreground/70"> · {conditionLabel}</span>
               </p>
             ) : inStock ? (
-              <p className="text-[14px] font-bold text-[hsl(152,65%,28%)]" data-testid="pdp-in-stock">
+              <p className="text-[13px] font-bold text-[hsl(152,65%,28%)]" data-testid="pdp-in-stock">
                 {t("listing.inStock", { defaultValue: "In Stock" })}
                 <span className="font-semibold text-foreground/70"> · {conditionLabel}</span>
+                {rawStock != null ? (
+                  <span className="font-medium text-muted-foreground"> · {t("listing.stockCurrent", { count: maxBuyQty })}</span>
+                ) : null}
               </p>
             ) : null}
 
-            <div className="flex items-start gap-2 text-[13px] text-foreground">
-              <Truck className="h-4 w-4 mt-0.5 text-[#065F46] shrink-0" aria-hidden />
-              <div>
-                <p className="font-semibold leading-snug text-[#065F46]">
-                  {t("listing.shippingOptions", { defaultValue: "Shipping options available" })}
-                </p>
-                <p className="text-[12px] text-muted-foreground mt-0.5">
-                  {t("listing.shippingAtCheckout", { defaultValue: "Rates and delivery times are confirmed at checkout." })}
-                </p>
-              </div>
-            </div>
-
-            {/* Light-emerald service advantages — policy-backed only */}
-            <div
-              className="mt-2 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-3 py-2.5 space-y-2"
-              data-testid="pdp-service-advantages"
-            >
-              <div className="flex items-start gap-2">
-                <Shield className="h-3.5 w-3.5 mt-0.5 text-[#065F46] shrink-0" aria-hidden />
-                <p className="text-[12px] font-semibold text-[#064E3B] leading-snug">
-                  {t("tr.escrow", { defaultValue: "Secure checkout & buyer protection" })}
-                </p>
-              </div>
-              <div className="flex items-start gap-2">
-                <Truck className="h-3.5 w-3.5 mt-0.5 text-[#065F46] shrink-0" aria-hidden />
-                <p className="text-[12px] font-semibold text-[#064E3B] leading-snug">
-                  {t("listing.shippingAtCheckout", { defaultValue: "Shipping options confirmed at checkout" })}
-                </p>
-              </div>
-              {country ? (
-                <div className="flex items-start gap-2">
-                  <RefreshCw className="h-3.5 w-3.5 mt-0.5 text-[#065F46] shrink-0" aria-hidden />
-                  <p className="text-[12px] font-semibold text-[#064E3B] leading-snug">
-                    {t("tr.returnDays", { count: getReturnDays(country) })}
-                  </p>
-                </div>
-              ) : null}
-            </div>
-
-            {/* Real product attributes only — no invented variants */}
-            {((listing as any).itemSize || rawStock != null) && (
-              <div className="flex flex-wrap gap-2 pt-1">
-                {(listing as any).itemSize && (
-                  <span className="inline-flex items-center px-3 py-1.5 rounded-lg border-2 border-[#F97316] text-[13px] font-semibold bg-orange-50/50">
-                    {t("listing.size", { defaultValue: "Size" })}: {(listing as any).itemSize}
-                  </span>
-                )}
-                {rawStock != null && (
-                  <span className="inline-flex items-center px-3 py-1.5 rounded-lg border border-border text-[13px] font-medium text-muted-foreground">
-                    {t("listing.stockCurrent", { count: maxBuyQty })}
-                  </span>
-                )}
-              </div>
+            {(((listing as any).shippingCarriers?.length > 0) ||
+              (listing as any).shippingCost != null ||
+              isLocalDeliveryCountry(listing.country)) && (
+              <p className="text-[12px] text-[#065F46] font-semibold flex items-center gap-1.5" data-testid="pdp-shipping-meta">
+                <Truck className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                {t("listing.shippingAtCheckout", { defaultValue: "Shipping & delivery confirmed at checkout" })}
+              </p>
             )}
+
+            {/* Pickup only when seller explicitly marks pickup-capable */}
+            {String((listing as any).deliveryMethod || "").toLowerCase().includes("pickup") && (
+              <p className="text-[12px] text-foreground/80 font-medium" data-testid="pdp-pickup-meta">
+                {t("listing.pickupAvailable", { defaultValue: "Pickup available (confirm at checkout)" })}
+              </p>
+            )}
+
+            {(returnPolicyText || returnWindowDays != null) && (
+              <p className="text-[12px] text-muted-foreground leading-snug" data-testid="pdp-return-meta">
+                {returnPolicyText
+                  ? returnPolicyText
+                  : t("tr.returnDays", { count: returnWindowDays })}
+              </p>
+            )}
+
+            {(listing as any).itemSize ? (
+              <div className="flex flex-wrap gap-2 pt-0.5">
+                <span className="inline-flex items-center px-2.5 py-1 rounded-lg border-2 border-[#F97316] text-[12px] font-semibold bg-orange-50/50">
+                  {t("listing.size", { defaultValue: "Size" })}: {(listing as any).itemSize}
+                </span>
+              </div>
+            ) : null}
           </div>
 
           {/* BNPL teaser */}
@@ -2383,16 +2381,16 @@ export default function ListingDetail() {
           </div>
 
           <div className="flex items-start gap-2 text-[13px]">
-            <Truck className="h-4 w-4 mt-0.5 shrink-0 text-[#065F46]" />
+            <MapPin className="h-4 w-4 mt-0.5 shrink-0 text-[#065F46]" />
             <div>
-              <p className="leading-snug font-semibold text-[#065F46]">
-                {t("listing.shippingOptions", { defaultValue: "Shipping options available" })}
-              </p>
-              <p className="text-[12px] text-muted-foreground mt-0.5">
-                {t("listing.shippingAtCheckout", { defaultValue: "Rates and delivery times are confirmed at checkout." })}
-              </p>
+              {(((listing as any).shippingCarriers?.length > 0) ||
+                (listing as any).shippingCost != null ||
+                isLocalDeliveryCountry(listing.country)) && (
+                <p className="leading-snug font-semibold text-[#065F46]">
+                  {t("listing.shippingAtCheckout", { defaultValue: "Shipping & delivery confirmed at checkout" })}
+                </p>
+              )}
               <p className="text-[12px] text-[#0066c0] mt-1 flex items-center gap-1">
-                <MapPin className="h-3 w-3" />
                 {t("home.deliverTo", { defaultValue: "Deliver to" })}{" "}
                 {deliveryDestination
                   || t("home.chooseDeliveryDestination", { defaultValue: "Choose delivery destination" })}
@@ -2400,13 +2398,6 @@ export default function ListingDetail() {
               {productLocation && (
                 <p className="text-[12px] text-muted-foreground mt-1" data-testid="pdp-product-location-desktop">
                   {t("listing.productLocation", { defaultValue: "Product location" })}: {productLocation}
-                </p>
-              )}
-              {!deliveryDestination && (
-                <p className="text-[11px] text-muted-foreground mt-1">
-                  {t("home.deliveryNeedsAddress", {
-                    defaultValue: "Choose a delivery destination to see fees and delivery times.",
-                  })}
                 </p>
               )}
             </div>
@@ -2505,10 +2496,10 @@ export default function ListingDetail() {
                 {listing.sellerName}
               </button>
             </p>
-            {country && (
-              <p className="flex items-center gap-1.5 text-foreground/80">
-                <CheckCircle2 className="h-3.5 w-3.5 text-[hsl(152,65%,28%)] shrink-0" />
-                {t("tr.returnDays", { count: getReturnDays(country) })}
+            {(returnPolicyText || returnWindowDays != null) && (
+              <p className="flex items-start gap-1.5 text-foreground/80 leading-snug" data-testid="pdp-buybox-return">
+                <CheckCircle2 className="h-3.5 w-3.5 text-[hsl(152,65%,28%)] shrink-0 mt-0.5" />
+                <span>{returnPolicyText || t("tr.returnDays", { count: returnWindowDays })}</span>
               </p>
             )}
             <p className="flex items-center gap-1.5 text-foreground/80">
@@ -2531,25 +2522,7 @@ export default function ListingDetail() {
 
       </div>{/* end desktop three-column stage */}
 
-      {/* Desktop trust bar — real policies only (no invented warranties) */}
-      <div className="hidden lg:block max-w-7xl mx-auto px-4 py-4" data-testid="pdp-trust-bar">
-        <div className="grid grid-cols-4 gap-4 rounded-xl border border-border bg-white px-4 py-3.5">
-          {[
-            { icon: Truck, label: t("listing.shippingOptions", { defaultValue: "Shipping options" }), sub: t("listing.shippingAtCheckout", { defaultValue: "Confirmed at checkout" }) },
-            { icon: CheckCircle2, label: t("tr.easyReturns", { defaultValue: "Easy Returns" }), sub: country ? t("tr.returnDays", { count: getReturnDays(country) }) : t("tr.returnDesc") },
-            { icon: Shield, label: t("tr.escrow", { defaultValue: "Buyer Protection" }), sub: t("tr.escrowDesc") },
-            { icon: Headphones, label: t("listing.support", { defaultValue: "Support" }), sub: t("nav.helpCenter", { defaultValue: "Help Center" }) },
-          ].map((item) => (
-            <div key={item.label} className="flex items-start gap-2.5 min-w-0">
-              <item.icon className="h-5 w-5 text-[hsl(152,65%,28%)] shrink-0 mt-0.5" />
-              <div className="min-w-0">
-                <p className="text-[13px] font-bold text-foreground leading-tight">{item.label}</p>
-                <p className="text-[11px] text-muted-foreground truncate leading-snug mt-0.5">{item.sub}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+      {/* Desktop trust bar removed — emerald strip + buy-box escrow already cover policies (dedupe) */}
 
       {/* Safety actions */}
       {user && user.id !== listing.sellerId && (
@@ -2771,43 +2744,38 @@ export default function ListingDetail() {
               </div>
             </div>
 
-            {country && (
+            {(returnPolicyText || returnWindowDays != null || isLocalDeliveryCountry(listing.country)) && (
               <div className="px-4 py-3">
                 <h2 className="text-[10px] font-black uppercase tracking-widest text-muted-foreground mb-2">{t("tr.deliveryReturns")}</h2>
                 <div className="rounded-xl border border-border bg-card divide-y divide-border overflow-hidden">
-                  <div className="flex items-start gap-2.5 px-3 py-2.5 bg-green-50/70">
-                    <span className="text-base leading-none mt-0.5" aria-hidden>↩️</span>
-                    <div className="min-w-0">
-                      <p className="text-[13px] font-bold text-green-800 leading-tight">
-                        {t("tr.returnDays", { count: getReturnDays(country) })}
-                      </p>
-                      <p className="text-[11px] text-green-700/80 mt-0.5 leading-snug">{t("tr.returnDesc")}</p>
-                    </div>
-                  </div>
-                  {isHaitiListingCountry ? (
-                    <div className="flex items-start gap-2.5 px-3 py-2.5 bg-blue-50/70">
-                      <span className="text-base leading-none mt-0.5" aria-hidden>🚗</span>
+                  {(returnPolicyText || returnWindowDays != null) && (
+                    <div className="flex items-start gap-2.5 px-3 py-2.5 bg-green-50/70" data-testid="pdp-returns-block">
+                      <span className="text-base leading-none mt-0.5" aria-hidden>↩️</span>
                       <div className="min-w-0">
-                        <p className="text-[13px] font-bold text-blue-800 leading-tight">{t("tr.deliveryDriver")}</p>
-                        <p className="text-[11px] text-blue-700/80 mt-0.5 leading-snug">{t("tr.deliveryDriverDesc")}</p>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex items-start gap-2.5 px-3 py-2.5 bg-blue-50/70">
-                      <span className="text-base leading-none mt-0.5" aria-hidden>📦</span>
-                      <div className="min-w-0">
-                        <p className="text-[13px] font-bold text-blue-800 leading-tight">{t("tr.localDelivery")}</p>
-                        <p className="text-[11px] text-blue-700/80 mt-0.5 leading-snug">{t("tr.localDeliveryDesc")}</p>
+                        <p className="text-[13px] font-bold text-green-800 leading-tight">
+                          {returnPolicyText || t("tr.returnDays", { count: returnWindowDays })}
+                        </p>
+                        {returnWindowDays != null && returnPolicyText ? (
+                          <p className="text-[11px] text-green-700/80 mt-0.5 leading-snug">
+                            {t("tr.returnDays", { count: returnWindowDays })}
+                          </p>
+                        ) : null}
                       </div>
                     </div>
                   )}
-                  <div className="flex items-start gap-2.5 px-3 py-2.5 bg-[#ECFDF5]">
-                    <Shield className="h-4 w-4 mt-0.5 text-[#065F46] shrink-0" aria-hidden />
-                    <div className="min-w-0">
-                      <p className="text-[13px] font-bold text-[#064E3B] leading-tight">{t("tr.escrow")}</p>
-                      <p className="text-[11px] text-[#065F46]/90 mt-0.5 leading-snug">{t("tr.escrowDesc")}</p>
+                  {isLocalDeliveryCountry(listing.country) && (
+                    <div className="flex items-start gap-2.5 px-3 py-2.5 bg-blue-50/70">
+                      <span className="text-base leading-none mt-0.5" aria-hidden>🚗</span>
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-bold text-blue-800 leading-tight">
+                          {isHaitiListingCountry ? t("tr.deliveryDriver") : t("tr.localDelivery")}
+                        </p>
+                        <p className="text-[11px] text-blue-700/80 mt-0.5 leading-snug">
+                          {isHaitiListingCountry ? t("tr.deliveryDriverDesc") : t("tr.localDeliveryDesc")}
+                        </p>
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </div>
               </div>
             )}

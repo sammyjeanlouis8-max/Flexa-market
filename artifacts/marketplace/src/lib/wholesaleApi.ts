@@ -361,3 +361,127 @@ export function formatMoney(amount: number, currency = "USD"): string {
     return `$${amount.toFixed(2)}`;
   }
 }
+
+export async function requestWholesaleQuote(input: {
+  sellerId: number;
+  productId: number;
+  qty: number;
+  deliveryLocation?: string;
+  preferredDeliveryDate?: string;
+  additionalRequirements?: string;
+}): Promise<{ conversationId: number; inquiry: { id: number } }> {
+  const res = await fetch("/api/wholesale/quote-requests", {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(input),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Could not send quotation request");
+  return { conversationId: Number(data.conversationId), inquiry: data.inquiry };
+}
+
+export async function fetchWholesaleQuotation(id: number): Promise<any> {
+  const res = await fetch(`/api/wholesale/quotations/${id}`, { headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Quotation not found");
+  return data;
+}
+
+export async function fetchWholesaleQuotations(role: "buyer" | "seller" | "all" = "all"): Promise<any[]> {
+  const res = await fetch(`/api/wholesale/quotations?role=${role}`, { headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Failed to load quotations");
+  return data.quotations ?? [];
+}
+
+export async function createWholesaleQuotation(body: Record<string, unknown>): Promise<any> {
+  const res = await fetch("/api/wholesale/quotations", {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Could not create quotation");
+  return data.quotation;
+}
+
+export async function respondWholesaleQuotation(
+  id: number,
+  body: { action: "accept" | "decline" | "request_changes"; note?: string; acceptTerms?: boolean },
+): Promise<any> {
+  const res = await fetch(`/api/wholesale/quotations/${id}/respond`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Could not respond");
+  return data.quotation;
+}
+
+export async function sendWholesalePaymentRequest(quotationId: number): Promise<any> {
+  const res = await fetch(`/api/wholesale/quotations/${quotationId}/payment-request`, {
+    method: "POST",
+    headers: authHeaders(),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Could not create payment request");
+  return data;
+}
+
+export async function fetchWholesalePaymentRequest(id: number): Promise<any> {
+  const res = await fetch(`/api/wholesale/payment-requests/${id}`, { headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Payment request not found");
+  return data.paymentRequest;
+}
+
+export async function checkoutWholesalePayment(
+  id: number,
+  body: { method: "stripe" | "fm_card"; acceptTerms: boolean },
+): Promise<any> {
+  const res = await fetch(`/api/wholesale/payment-requests/${id}/checkout`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Checkout failed");
+  return data;
+}
+
+export async function fetchWholesaleOrders(role: "buyer" | "seller" | "all" = "all"): Promise<any[]> {
+  const res = await fetch(`/api/wholesale/orders?role=${role}`, { headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Failed to load orders");
+  return data.orders ?? [];
+}
+
+export async function fetchWholesaleOrder(id: number): Promise<any> {
+  const res = await fetch(`/api/wholesale/orders/${id}`, { headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Order not found");
+  return data;
+}
+
+export async function patchWholesaleOrderStatus(
+  id: number,
+  body: { status: string; note?: string; trackingRef?: string; shippingNote?: string },
+): Promise<any> {
+  const res = await fetch(`/api/wholesale/orders/${id}/status`, {
+    method: "PATCH",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Could not update order");
+  return data.order;
+}
+
+export async function fetchWholesalePaymentMethods(listingCountry?: string): Promise<any> {
+  const qs = listingCountry ? `?listingCountry=${encodeURIComponent(listingCountry)}` : "";
+  const res = await fetch(`/api/wholesale/payment-methods${qs}`, { headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Failed to load payment methods");
+  return data;
+}

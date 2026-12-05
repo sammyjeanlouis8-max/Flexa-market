@@ -200,6 +200,12 @@ const WholesaleAdminSellers          = lazy(() => import("@/pages/wholesale/Whol
 const WholesaleAdminWarehouses       = lazy(() => import("@/pages/wholesale/WholesaleAdminWarehouses"));
 const WholesaleDeals                 = lazy(() => import("@/pages/wholesale/WholesaleDeals"));
 const WholesaleQuoteDetail           = lazy(() => import("@/pages/wholesale/WholesaleQuoteDetail"));
+const WholesaleSellerQuotations      = lazy(() => import("@/pages/wholesale/WholesaleSellerQuotations"));
+const WholesalePaymentCheckout       = lazy(() => import("@/pages/wholesale/WholesalePaymentCheckout"));
+const WholesaleTerms                 = lazy(() => import("@/pages/wholesale/WholesaleTerms"));
+const WholesaleOrderDetail           = lazy(() => import("@/pages/wholesale/WholesaleOrders"));
+const WholesaleOrdersHub             = lazy(() => import("@/pages/wholesale/WholesaleOrders").then(m => ({ default: m.WholesaleOrdersHub })));
+const WholesaleAdminCommerce         = lazy(() => import("@/pages/wholesale/WholesaleAdminCommerce"));
 const WholesaleRecent                = lazy(() => import("@/pages/wholesale/WholesaleRecent"));
 const WholesaleCompare               = lazy(() => import("@/pages/wholesale/WholesaleCompare"));
 const WholesaleMap                   = lazy(() => import("@/pages/wholesale/WholesaleMap"));
@@ -590,6 +596,12 @@ function LayoutRoutes() {
             <Route path="/wholesale/seller/availability" component={WholesaleSellerAvailability} />
             <Route path="/wholesale/seller/profile" component={WholesaleSellerProfile} />
             <Route path="/wholesale/quotes/:id" component={WholesaleQuoteDetail} />
+            <Route path="/wholesale/seller/quotations" component={WholesaleSellerQuotations} />
+            <Route path="/wholesale/payments/:id" component={WholesalePaymentCheckout} />
+            <Route path="/wholesale/terms" component={WholesaleTerms} />
+            <Route path="/wholesale/orders/:id" component={WholesaleOrderDetail} />
+            <Route path="/wholesale/orders" component={WholesaleOrdersHub} />
+            <Route path="/wholesale/admin/commerce" component={WholesaleAdminCommerce} />
             <Route path="/wholesale/inquiries/:id" component={WholesaleInquiryDetail} />
             <Route path="/wholesale/deals" component={WholesaleDeals} />
             <Route path="/wholesale/recent" component={WholesaleRecent} />

@@ -50,7 +50,11 @@ import {
 } from "@/lib/promoVideoContact";
 import {
   WHOLESALE_CARD_MESSAGE_TYPE,
+  WHOLESALE_QUOTE_MESSAGE_TYPE,
+  WHOLESALE_PAYMENT_MESSAGE_TYPE,
   parseWholesaleCard,
+  parseWholesaleQuoteCard,
+  parseWholesalePaymentCard,
 } from "@/lib/wholesaleChatCard";
 import { formatMoney } from "@/lib/wholesaleApi";
 import {
@@ -1196,6 +1200,143 @@ function MsgBubble({
               </span>
             </Link>
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  const wholesaleQuoteCard =
+    msgTypeRaw === WHOLESALE_QUOTE_MESSAGE_TYPE || msgTypeRaw === "wholesale_quote"
+      ? parseWholesaleQuoteCard(msg.content)
+      : parseWholesaleQuoteCard(msg.content);
+  if (wholesaleQuoteCard && (msgTypeRaw === WHOLESALE_QUOTE_MESSAGE_TYPE || wholesaleQuoteCard.kind === "wholesale_quote_card")) {
+    const firstImg = wholesaleQuoteCard.items[0]?.imageUrl || msg.imageUrl || "";
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="wholesale-quote-card"
+      >
+        <div
+          style={{
+            width: "min(300px, 90%)",
+            borderRadius: 14,
+            overflow: "hidden",
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            padding: 12,
+          }}
+        >
+          <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: FLEXA.greenMid }}>
+            Wholesale quotation
+          </p>
+          <p style={{ margin: "4px 0 0", fontSize: 14, fontWeight: 800 }}>{wholesaleQuoteCard.publicRef}</p>
+          {wholesaleQuoteCard.supplierName && (
+            <p style={{ margin: "2px 0 0", fontSize: 12, color: c.listSub }}>{wholesaleQuoteCard.supplierName}</p>
+          )}
+          {firstImg ? (
+            <img src={firstImg} alt="" style={{ marginTop: 8, width: "100%", height: 100, objectFit: "cover", borderRadius: 8 }} />
+          ) : null}
+          <ul style={{ margin: "8px 0 0", padding: 0, listStyle: "none" }}>
+            {wholesaleQuoteCard.items.slice(0, 4).map((it, idx) => (
+              <li key={`${it.title}-${idx}`} style={{ fontSize: 12, marginTop: 4, display: "flex", justifyContent: "space-between", gap: 8 }}>
+                <span>{it.quantity}× {it.title}</span>
+                <span style={{ fontWeight: 700 }}>{formatMoney(it.lineSubtotal, wholesaleQuoteCard.currency)}</span>
+              </li>
+            ))}
+          </ul>
+          <div style={{ marginTop: 8, fontSize: 12, color: c.listSub }}>
+            <div>Subtotal {formatMoney(wholesaleQuoteCard.subtotal, wholesaleQuoteCard.currency)}</div>
+            {wholesaleQuoteCard.discountAmount > 0 && <div>Discount −{formatMoney(wholesaleQuoteCard.discountAmount, wholesaleQuoteCard.currency)}</div>}
+            {wholesaleQuoteCard.shippingCost > 0 && <div>Shipping {formatMoney(wholesaleQuoteCard.shippingCost, wholesaleQuoteCard.currency)}</div>}
+            {wholesaleQuoteCard.taxAmount > 0 && <div>Tax {formatMoney(wholesaleQuoteCard.taxAmount, wholesaleQuoteCard.currency)}</div>}
+          </div>
+          <p style={{ margin: "8px 0 0", fontSize: 16, fontWeight: 800, color: FLEXA.orange }}>
+            Total {formatMoney(wholesaleQuoteCard.total, wholesaleQuoteCard.currency)}
+          </p>
+          {wholesaleQuoteCard.expiresAt && (
+            <p style={{ margin: "4px 0 0", fontSize: 11, color: c.listSub }}>
+              Expires {new Date(wholesaleQuoteCard.expiresAt).toLocaleString()}
+            </p>
+          )}
+          <Link href={`/wholesale/quotes/${wholesaleQuoteCard.quotationId}`} style={{ textDecoration: "none" }}>
+            <span
+              style={{
+                marginTop: 10,
+                display: "inline-flex",
+                alignItems: "center",
+                minHeight: 36,
+                padding: "0 12px",
+                borderRadius: 999,
+                border: `1.5px solid ${FLEXA.orange}`,
+                color: FLEXA.orange,
+                fontSize: 12,
+                fontWeight: 700,
+              }}
+            >
+              Open quotation
+            </span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const wholesalePaymentCard =
+    msgTypeRaw === WHOLESALE_PAYMENT_MESSAGE_TYPE || msgTypeRaw === "wholesale_payment_request"
+      ? parseWholesalePaymentCard(msg.content)
+      : parseWholesalePaymentCard(msg.content);
+  if (
+    wholesalePaymentCard &&
+    (msgTypeRaw === WHOLESALE_PAYMENT_MESSAGE_TYPE || wholesalePaymentCard.kind === "wholesale_payment_request_card")
+  ) {
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="wholesale-payment-card"
+      >
+        <div
+          style={{
+            width: "min(300px, 90%)",
+            borderRadius: 14,
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            padding: 12,
+          }}
+        >
+          <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: FLEXA.greenMid }}>
+            Payment request
+          </p>
+          <p style={{ margin: "4px 0 0", fontSize: 14, fontWeight: 800 }}>{wholesalePaymentCard.publicRef}</p>
+          <p style={{ margin: "2px 0 0", fontSize: 12, color: c.listSub }}>
+            Quote {wholesalePaymentCard.quotationRef}
+            {wholesalePaymentCard.orderRef ? ` · Order ${wholesalePaymentCard.orderRef}` : ""}
+          </p>
+          <p style={{ margin: "10px 0 0", fontSize: 18, fontWeight: 800, color: FLEXA.orange }}>
+            {formatMoney(wholesalePaymentCard.amount, wholesalePaymentCard.currency)}
+          </p>
+          <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+            Status: {wholesalePaymentCard.status}
+          </p>
+          <Link href={`/wholesale/payments/${wholesalePaymentCard.paymentRequestId}`} style={{ textDecoration: "none" }}>
+            <span
+              style={{
+                marginTop: 10,
+                display: "inline-flex",
+                alignItems: "center",
+                minHeight: 36,
+                padding: "0 12px",
+                borderRadius: 999,
+                background: FLEXA.orange,
+                color: "#fff",
+                fontSize: 12,
+                fontWeight: 700,
+              }}
+            >
+              Pay Now
+            </span>
+          </Link>
         </div>
       </div>
     );

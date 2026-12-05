@@ -9,6 +9,7 @@ import {
   fetchWholesaleProduct,
   formatMoney,
   priceForQty,
+  requestWholesaleQuote,
   startWholesaleChat,
   type WholesaleProduct,
 } from "@/lib/wholesaleApi";
@@ -26,6 +27,11 @@ export default function WholesaleProductPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [chatting, setChatting] = useState(false);
+  const [quoting, setQuoting] = useState(false);
+  const [deliveryLocation, setDeliveryLocation] = useState("");
+  const [preferredDeliveryDate, setPreferredDeliveryDate] = useState("");
+  const [additionalRequirements, setAdditionalRequirements] = useState("");
+  const [showQuoteForm, setShowQuoteForm] = useState(false);
 
   useEffect(() => {
     if (authLoading) return;
@@ -105,6 +111,33 @@ export default function WholesaleProductPage() {
       setError(err?.message || t("wholesale.chatFailed", { defaultValue: "Could not start chat" }));
     } finally {
       setChatting(false);
+    }
+  };
+
+  const onRequestQuote = async () => {
+    if (!product || quoting) return;
+    const isSa = !!(user as any)?.isSuperAdmin || (user as any)?.role === "superadmin";
+    if (user?.id === product.sellerId && !isSa) {
+      setError(t("wholesale.ownListing", { defaultValue: "That's your listing — open Seller to edit it." }));
+      return;
+    }
+    setQuoting(true);
+    setError(null);
+    try {
+      captureWholesalePageForChat({ productId: product.id });
+      const result = await requestWholesaleQuote({
+        sellerId: product.sellerId,
+        productId: product.id,
+        qty,
+        deliveryLocation,
+        preferredDeliveryDate,
+        additionalRequirements,
+      });
+      setLocation(`/messages/${result.conversationId}`);
+    } catch (err: any) {
+      setError(err?.message || "Could not send quotation request");
+    } finally {
+      setQuoting(false);
     }
   };
 
@@ -226,27 +259,74 @@ export default function WholesaleProductPage() {
                   : ` · ${t("wholesale.availabilityAsk", { defaultValue: "Ask seller for availability" })}`}
               </p>
               <p className="mt-3 text-lg font-extrabold">
-                {t("wholesale.quoteTotal", { defaultValue: "Quote total" })}: {formatMoney(total, product.currency)}
+                {t("wholesale.quoteTotal", { defaultValue: "Estimated total" })}: {formatMoney(total, product.currency)}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                {t("wholesale.chatOnlyHint", {
-                  defaultValue: "No online checkout — negotiate and confirm in chat.",
-                })}
+                Request a formal quotation or message the supplier. Checkout starts only after quote acceptance.
               </p>
             </div>
+
+            {showQuoteForm && (
+              <div className="space-y-2 rounded-2xl border border-border/70 bg-white p-4 dark:bg-[hsl(152,16%,12%)]">
+                <label className="block text-xs font-semibold uppercase text-muted-foreground">
+                  Delivery location
+                  <input
+                    className="mt-1 h-10 w-full rounded-lg border border-border bg-background px-3 text-sm"
+                    value={deliveryLocation}
+                    onChange={(e) => setDeliveryLocation(e.target.value)}
+                    placeholder="City / address"
+                  />
+                </label>
+                <label className="block text-xs font-semibold uppercase text-muted-foreground">
+                  Preferred delivery date
+                  <input
+                    type="date"
+                    className="mt-1 h-10 w-full rounded-lg border border-border bg-background px-3 text-sm"
+                    value={preferredDeliveryDate}
+                    onChange={(e) => setPreferredDeliveryDate(e.target.value)}
+                  />
+                </label>
+                <label className="block text-xs font-semibold uppercase text-muted-foreground">
+                  Additional requirements
+                  <textarea
+                    className="mt-1 min-h-20 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                    value={additionalRequirements}
+                    onChange={(e) => setAdditionalRequirements(e.target.value)}
+                    placeholder="Packaging, labeling, documents…"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => void onRequestQuote()}
+                  disabled={quoting}
+                  className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-[hsl(152,55%,28%)] text-sm font-bold text-white disabled:opacity-70"
+                  data-testid="wholesale-submit-quote-request"
+                >
+                  {quoting ? "Sending…" : "Send quotation request"}
+                </button>
+              </div>
+            )}
 
             <div className="flex flex-col gap-2">
               <button
                 type="button"
+                onClick={() => setShowQuoteForm((v) => !v)}
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[hsl(152,55%,28%)] text-sm font-bold text-white"
+                data-testid="wholesale-request-quote"
+              >
+                Request Quote
+              </button>
+              <button
+                type="button"
                 onClick={() => void onChatSeller()}
                 disabled={chatting}
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[hsl(152,55%,28%)] text-sm font-bold text-white disabled:opacity-70"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-[hsl(152,40%,35%)] text-sm font-bold text-[hsl(152,45%,28%)] disabled:opacity-70"
                 data-testid="wholesale-chat-seller"
               >
                 <MessageCircle className="h-4 w-4" />
                 {chatting
                   ? t("common.loading", { defaultValue: "Loading…" })
-                  : t("wholesale.contactSeller", { defaultValue: "Chat with seller" })}
+                  : "Message Supplier"}
               </button>
               {(depot || place) && (
                 <div className="space-y-1 rounded-xl border border-[hsl(152,30%,80%)] bg-[hsl(152,35%,96%)] px-3 py-2.5 text-xs text-[hsl(152,40%,28%)] dark:border-[hsl(152,20%,28%)] dark:bg-[hsl(152,18%,14%)] dark:text-[hsl(152,30%,78%)]">

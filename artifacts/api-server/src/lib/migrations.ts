@@ -6543,6 +6543,160 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
     logger.warn({ err: err?.message }, "Migration: comments edit metadata failed (non-fatal)");
   }
 
+  // Wholesale B2B quotations / payment requests / orders (non-destructive).
+  try {
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS wholesale_quotations (
+        id SERIAL PRIMARY KEY,
+        public_ref TEXT NOT NULL,
+        buyer_id INTEGER NOT NULL REFERENCES users(id),
+        seller_id INTEGER NOT NULL REFERENCES users(id),
+        conversation_id INTEGER,
+        inquiry_id INTEGER,
+        status TEXT NOT NULL DEFAULT 'draft',
+        currency TEXT NOT NULL DEFAULT 'USD',
+        discount_type TEXT NOT NULL DEFAULT 'none',
+        discount_value REAL NOT NULL DEFAULT 0,
+        shipping_cost REAL NOT NULL DEFAULT 0,
+        tax_percent REAL NOT NULL DEFAULT 0,
+        tax_amount REAL NOT NULL DEFAULT 0,
+        subtotal REAL NOT NULL DEFAULT 0,
+        discount_amount REAL NOT NULL DEFAULT 0,
+        total REAL NOT NULL DEFAULT 0,
+        total_minor INTEGER NOT NULL DEFAULT 0,
+        delivery_estimate_days INTEGER,
+        delivery_location TEXT,
+        preferred_delivery_date TEXT,
+        buyer_requirements TEXT NOT NULL DEFAULT '',
+        commercial_terms TEXT NOT NULL DEFAULT '',
+        change_request_note TEXT,
+        expires_at TIMESTAMPTZ,
+        version INTEGER NOT NULL DEFAULT 1,
+        parent_quotation_id INTEGER,
+        locked_at TIMESTAMPTZ,
+        accepted_at TIMESTAMPTZ,
+        rejected_at TIMESTAMPTZ,
+        paid_at TIMESTAMPTZ,
+        terms_accepted_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS wholesale_quotations_public_ref_uidx ON wholesale_quotations(public_ref);
+      CREATE INDEX IF NOT EXISTS wholesale_quotations_buyer_idx ON wholesale_quotations(buyer_id);
+      CREATE INDEX IF NOT EXISTS wholesale_quotations_seller_idx ON wholesale_quotations(seller_id);
+      CREATE INDEX IF NOT EXISTS wholesale_quotations_status_idx ON wholesale_quotations(status);
+      CREATE INDEX IF NOT EXISTS wholesale_quotations_conversation_idx ON wholesale_quotations(conversation_id);
+
+      CREATE TABLE IF NOT EXISTS wholesale_quotation_items (
+        id SERIAL PRIMARY KEY,
+        quotation_id INTEGER NOT NULL REFERENCES wholesale_quotations(id) ON DELETE CASCADE,
+        product_id INTEGER,
+        title TEXT NOT NULL,
+        image_url TEXT,
+        quantity INTEGER NOT NULL DEFAULT 1,
+        min_order_qty INTEGER NOT NULL DEFAULT 1,
+        unit_price REAL NOT NULL,
+        line_subtotal REAL NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS wholesale_quotation_items_quotation_idx ON wholesale_quotation_items(quotation_id);
+      CREATE INDEX IF NOT EXISTS wholesale_quotation_items_product_idx ON wholesale_quotation_items(product_id);
+
+      CREATE TABLE IF NOT EXISTS wholesale_quotation_versions (
+        id SERIAL PRIMARY KEY,
+        quotation_id INTEGER NOT NULL REFERENCES wholesale_quotations(id) ON DELETE CASCADE,
+        version INTEGER NOT NULL,
+        snapshot_json TEXT NOT NULL,
+        change_note TEXT NOT NULL DEFAULT '',
+        created_by INTEGER,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS wholesale_quotation_versions_quote_ver_uidx ON wholesale_quotation_versions(quotation_id, version);
+      CREATE INDEX IF NOT EXISTS wholesale_quotation_versions_quotation_idx ON wholesale_quotation_versions(quotation_id);
+
+      CREATE TABLE IF NOT EXISTS wholesale_payment_requests (
+        id SERIAL PRIMARY KEY,
+        public_ref TEXT NOT NULL,
+        quotation_id INTEGER NOT NULL REFERENCES wholesale_quotations(id),
+        order_id INTEGER,
+        buyer_id INTEGER NOT NULL REFERENCES users(id),
+        seller_id INTEGER NOT NULL REFERENCES users(id),
+        conversation_id INTEGER,
+        amount_minor INTEGER NOT NULL,
+        currency TEXT NOT NULL DEFAULT 'USD',
+        status TEXT NOT NULL DEFAULT 'pending',
+        allowed_methods TEXT NOT NULL DEFAULT 'stripe',
+        stripe_payment_intent_id TEXT,
+        payment_method_used TEXT,
+        idempotency_key TEXT,
+        terms_accepted_at TIMESTAMPTZ,
+        paid_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS wholesale_payment_requests_public_ref_uidx ON wholesale_payment_requests(public_ref);
+      CREATE UNIQUE INDEX IF NOT EXISTS wholesale_payment_requests_idempotency_uidx ON wholesale_payment_requests(idempotency_key);
+      CREATE UNIQUE INDEX IF NOT EXISTS wholesale_payment_requests_stripe_pi_uidx ON wholesale_payment_requests(stripe_payment_intent_id);
+      CREATE INDEX IF NOT EXISTS wholesale_payment_requests_quotation_idx ON wholesale_payment_requests(quotation_id);
+      CREATE INDEX IF NOT EXISTS wholesale_payment_requests_buyer_idx ON wholesale_payment_requests(buyer_id);
+      CREATE INDEX IF NOT EXISTS wholesale_payment_requests_seller_idx ON wholesale_payment_requests(seller_id);
+      CREATE INDEX IF NOT EXISTS wholesale_payment_requests_status_idx ON wholesale_payment_requests(status);
+
+      CREATE TABLE IF NOT EXISTS wholesale_orders (
+        id SERIAL PRIMARY KEY,
+        public_ref TEXT NOT NULL,
+        quotation_id INTEGER NOT NULL REFERENCES wholesale_quotations(id),
+        payment_request_id INTEGER,
+        buyer_id INTEGER NOT NULL REFERENCES users(id),
+        seller_id INTEGER NOT NULL REFERENCES users(id),
+        conversation_id INTEGER,
+        status TEXT NOT NULL DEFAULT 'awaiting_payment',
+        total_minor INTEGER NOT NULL,
+        currency TEXT NOT NULL DEFAULT 'USD',
+        receipt_json TEXT,
+        invoice_json TEXT,
+        shipping_note TEXT,
+        tracking_ref TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS wholesale_orders_public_ref_uidx ON wholesale_orders(public_ref);
+      CREATE INDEX IF NOT EXISTS wholesale_orders_buyer_idx ON wholesale_orders(buyer_id);
+      CREATE INDEX IF NOT EXISTS wholesale_orders_seller_idx ON wholesale_orders(seller_id);
+      CREATE INDEX IF NOT EXISTS wholesale_orders_status_idx ON wholesale_orders(status);
+      CREATE INDEX IF NOT EXISTS wholesale_orders_quotation_idx ON wholesale_orders(quotation_id);
+
+      CREATE TABLE IF NOT EXISTS wholesale_order_events (
+        id SERIAL PRIMARY KEY,
+        order_id INTEGER NOT NULL REFERENCES wholesale_orders(id) ON DELETE CASCADE,
+        actor_id INTEGER,
+        from_status TEXT,
+        to_status TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS wholesale_order_events_order_idx ON wholesale_order_events(order_id);
+
+      CREATE TABLE IF NOT EXISTS wholesale_disputes (
+        id SERIAL PRIMARY KEY,
+        order_id INTEGER NOT NULL REFERENCES wholesale_orders(id) ON DELETE CASCADE,
+        raised_by INTEGER NOT NULL REFERENCES users(id),
+        reason TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open',
+        resolution_note TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS wholesale_disputes_order_idx ON wholesale_disputes(order_id);
+      CREATE INDEX IF NOT EXISTS wholesale_disputes_status_idx ON wholesale_disputes(status);
+    `);
+    applied += 1;
+    logger.info("Migration: wholesale B2B quotations / payments / orders");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: wholesale B2B commerce failed (non-fatal)");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

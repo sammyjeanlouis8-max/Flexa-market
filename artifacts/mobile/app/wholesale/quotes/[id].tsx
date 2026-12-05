@@ -1,64 +1,120 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
-import { fetchInquiry, formatMoney, type WholesaleInquiryDetail } from "@/lib/wholesaleApi";
+import {
+  fetchWholesaleQuotation,
+  formatMoney,
+  respondWholesaleQuotation,
+} from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function QuoteDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const inquiryId = Number(id);
-  const { token } = useAuth();
+  const quoteId = Number(id);
+  const { token, user } = useAuth();
   const router = useRouter();
-  const [inquiry, setInquiry] = useState<WholesaleInquiryDetail | null>(null);
+  const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    if (!token || !Number.isFinite(inquiryId)) return;
+    if (!token || !Number.isFinite(quoteId)) return;
     setLoading(true);
     setError(null);
     try {
-      setInquiry(await fetchInquiry(inquiryId, { token }));
+      setData(await fetchWholesaleQuotation(quoteId, { token }));
     } catch (e: any) {
-      setError(e?.message || "Failed to load quote");
+      setError(e?.message || "Failed to load quotation");
     } finally {
       setLoading(false);
     }
-  }, [token, inquiryId]);
+  }, [token, quoteId]);
 
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
-  const quoted = inquiry?.quotedUnitPrice;
-  const total = quoted != null && inquiry ? quoted * inquiry.qty : null;
+  const quote = data?.quotation;
+  const isBuyer = user?.id === quote?.buyerId;
+
+  const onRespond = async (action: "accept" | "decline" | "request_changes") => {
+    if (!token || !quote || busy) return;
+    setBusy(true);
+    try {
+      await respondWholesaleQuotation(
+        quote.id,
+        { action, acceptTerms: action === "accept" },
+        { token },
+      );
+      await load();
+    } catch (e: any) {
+      Alert.alert("Quotation", e?.message || "Action failed");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Quote details" subtitle="Seller unit price for this inquiry">
+      <WholesaleShell title="Quotation" subtitle="Accept, request changes, or decline">
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
           <Text style={styles.error}>{error}</Text>
-        ) : !inquiry ? (
-          <Text style={styles.empty}>Quote not found.</Text>
+        ) : !quote ? (
+          <Text style={styles.empty}>Quotation not found.</Text>
         ) : (
           <View style={styles.card}>
-            <Text style={styles.title}>{inquiry.product?.title || `Inquiry #${inquiry.id}`}</Text>
-            <Text style={styles.meta}>Status: {inquiry.status}</Text>
-            <Text style={styles.meta}>Quantity: {inquiry.qty}</Text>
-            {quoted != null ? (
-              <>
-                <Text style={styles.price}>Unit quote: {formatMoney(quoted)}</Text>
-                <Text style={styles.price}>Estimated total: {formatMoney(total!)}</Text>
-              </>
-            ) : (
-              <Text style={styles.empty}>Seller has not quoted yet.</Text>
-            )}
-            <Pressable testID="auto-id-79d760c0" style={styles.link} onPress={() => router.push(`/wholesale/inquiries/${inquiry.id}`)}>
-              <Text style={styles.linkText}>Open inquiry</Text>
-            </Pressable>
+            <Text style={styles.title}>{quote.publicRef}</Text>
+            <Text style={styles.meta}>Status: {quote.status} · v{quote.version}</Text>
+            {(quote.items || []).map((it: any) => (
+              <Text key={it.id} style={styles.meta}>
+                {it.quantity}× {it.title} · {formatMoney(it.lineSubtotal, quote.currency)}
+              </Text>
+            ))}
+            <Text style={styles.price}>Total: {formatMoney(quote.total, quote.currency)}</Text>
+            <Text style={styles.meta}>
+              Native checkout is Stripe card only. Wallet and FM Card are unavailable in the app.
+            </Text>
+            {isBuyer && (quote.status === "pending" || quote.status === "change_requested") ? (
+              <View style={{ gap: 8, marginTop: 12 }}>
+                <Pressable
+                  testID="wholesale-accept-quote"
+                  style={styles.cta}
+                  disabled={busy}
+                  onPress={() => void onRespond("accept")}
+                >
+                  <Text style={styles.ctaText}>Accept Quote</Text>
+                </Pressable>
+                <Pressable
+                  testID="wholesale-request-changes"
+                  style={styles.secondary}
+                  disabled={busy}
+                  onPress={() => void onRespond("request_changes")}
+                >
+                  <Text style={styles.secondaryText}>Request Changes</Text>
+                </Pressable>
+                <Pressable
+                  testID="wholesale-decline-quote"
+                  style={styles.secondary}
+                  disabled={busy}
+                  onPress={() => void onRespond("decline")}
+                >
+                  <Text style={styles.secondaryText}>Decline Quote</Text>
+                </Pressable>
+              </View>
+            ) : null}
+            {quote.conversationId ? (
+              <Pressable
+                testID="wholesale-open-quote-chat"
+                style={styles.link}
+                onPress={() => router.push(`/chat/${quote.conversationId}`)}
+              >
+                <Text style={styles.linkText}>Open conversation</Text>
+              </Pressable>
+            ) : null}
           </View>
         )}
       </WholesaleShell>
@@ -78,8 +134,23 @@ const styles = StyleSheet.create({
   title: { fontSize: 16, fontWeight: "800", color: T.ink },
   meta: { fontSize: 13, color: T.muted },
   price: { fontSize: 15, fontWeight: "700", color: T.accent },
+  empty: { fontSize: 14, color: T.muted },
+  error: { fontSize: 14, color: "#b91c1c" },
+  cta: {
+    backgroundColor: T.accent,
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  ctaText: { color: T.white, fontWeight: "800" },
+  secondary: {
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: "center",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+  },
+  secondaryText: { color: T.ink, fontWeight: "700" },
   link: { marginTop: 8 },
-  linkText: { color: T.accent, fontWeight: "700" },
-  empty: { color: T.muted },
-  error: { color: T.danger, fontWeight: "700" },
+  linkText: { color: T.accent, fontWeight: "700", textDecorationLine: "underline" },
 });

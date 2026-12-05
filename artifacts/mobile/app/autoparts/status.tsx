@@ -29,7 +29,7 @@ export default function AutopartsStatusScreen() {
       ) : rows.length === 0 ? (
         <View>
           <Text style={styles.empty}>{t("autoparts_noRegistrationBody") || "Aucune inscription."}</Text>
-          <Pressable style={styles.btn} onPress={() => router.push("/autoparts/register" as any)}>
+          <Pressable testID="auto-status-a5be6626" style={styles.btn} onPress={() => router.push("/autoparts/register" as any)}>
             <Text style={styles.btnText}>{t("autoparts_register") || "S'inscrire"}</Text>
           </Pressable>
         </View>
@@ -38,7 +38,7 @@ export default function AutopartsStatusScreen() {
           <Text style={styles.title}>{s.name}</Text>
           <Text style={styles.meta}>{s.status} · {s.city}</Text>
           {(s.status === "approved" || s.status === "active") ? (
-            <Pressable onPress={() => router.push("/autoparts/center" as any)}>
+            <Pressable testID="auto-status-ce4ab090" onPress={() => router.push("/autoparts/center" as any)}>
               <Text style={styles.link}>{t("autoparts_openDashboard") || "Dashboard"} →</Text>
             </Pressable>
           ) : null}

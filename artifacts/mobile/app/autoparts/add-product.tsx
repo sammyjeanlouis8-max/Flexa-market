@@ -355,7 +355,7 @@ export default function AutopartsAddProductScreen() {
         {stores.length > 1 ? (
           <View style={styles.rowWrap}>
             {stores.map((s) => (
-              <Pressable
+              <Pressable testID="auto-add-product-d7096864"
                 key={s.id}
                 style={[styles.chip, form.storeId === s.id && styles.chipActive]}
                 onPress={() => {
@@ -382,7 +382,7 @@ export default function AutopartsAddProductScreen() {
           </View>
         )}
         {!store ? (
-          <Pressable onPress={() => router.push("/autoparts/register" as any)}>
+          <Pressable testID="auto-add-product-85673920" onPress={() => router.push("/autoparts/register" as any)}>
             <Text style={styles.link}>{t("autoparts_register") || "Register Store"}</Text>
           </Pressable>
         ) : null}
@@ -392,7 +392,7 @@ export default function AutopartsAddProductScreen() {
           {form.photos.map((uri) => (
             <View key={uri} style={styles.thumbWrap}>
               <Image source={{ uri }} style={styles.thumb} contentFit="cover" />
-              <Pressable
+              <Pressable testID="auto-add-product-de4ee8b6"
                 style={styles.thumbRemove}
                 onPress={() => setForm((f) => ({ ...f, photos: f.photos.filter((p) => p !== uri) }))}
               >
@@ -402,15 +402,15 @@ export default function AutopartsAddProductScreen() {
           ))}
         </ScrollView>
         <View style={styles.row}>
-          <Pressable style={styles.darkBtn} onPress={() => void pickImages(true)}>
+          <Pressable testID="auto-add-product-151e59b8" style={styles.darkBtn} onPress={() => void pickImages(true)}>
             <Feather name="camera" size={14} color="#fff" />
             <Text style={styles.darkBtnText}>{t("autoparts_capturePhoto") || "Capture"}</Text>
           </Pressable>
-          <Pressable style={styles.outlineBtn} onPress={() => void pickImages(false)}>
+          <Pressable testID="auto-add-product-d0bc40ef" style={styles.outlineBtn} onPress={() => void pickImages(false)}>
             <Feather name="image" size={14} color={T.green} />
             <Text style={styles.outlineBtnText}>{t("autoparts_uploadPhoto") || "Upload"}</Text>
           </Pressable>
-          <Pressable
+          <Pressable testID="auto-add-product-15de4ae6"
             style={[styles.accentBtn, (aiBusy || !form.photos.length) && { opacity: 0.5 }]}
             disabled={aiBusy || !form.photos.length}
             onPress={() => void runAiIdentify()}
@@ -430,10 +430,10 @@ export default function AutopartsAddProductScreen() {
             placeholder={t("autoparts_enterBarcode") || "Barcode…"}
             placeholderTextColor={T.muted}
           />
-          <Pressable style={styles.accentBtn} disabled={lookupBusy} onPress={() => void runLookup("barcode")}>
+          <Pressable testID="auto-add-product-334d87cd" style={styles.accentBtn} disabled={lookupBusy} onPress={() => void runLookup("barcode")}>
             <Text style={styles.darkBtnText}>{t("autoparts_lookup") || "Lookup"}</Text>
           </Pressable>
-          <Pressable
+          <Pressable testID="auto-add-product-4269c841"
             style={styles.outlineBtn}
             onPress={async () => {
               if (!permission?.granted) await requestPermission();
@@ -452,10 +452,10 @@ export default function AutopartsAddProductScreen() {
             placeholder={t("autoparts_enterQr") || "QR…"}
             placeholderTextColor={T.muted}
           />
-          <Pressable style={styles.darkBtn} disabled={lookupBusy} onPress={() => void runLookup("qr")}>
+          <Pressable testID="auto-add-product-94375ef4" style={styles.darkBtn} disabled={lookupBusy} onPress={() => void runLookup("qr")}>
             <Text style={styles.darkBtnText}>QR</Text>
           </Pressable>
-          <Pressable
+          <Pressable testID="auto-add-product-315369e1"
             style={styles.outlineBtn}
             onPress={async () => {
               if (!permission?.granted) await requestPermission();
@@ -480,7 +480,7 @@ export default function AutopartsAddProductScreen() {
           {categories.map((c) => {
             const active = form.categoryId === String(c.id);
             return (
-              <Pressable
+              <Pressable testID="auto-add-product-4c941a6a"
                 key={c.id}
                 style={[styles.chip, active && styles.chipActive]}
                 onPress={() => setForm((f) => ({ ...f, categoryId: String(c.id) }))}
@@ -506,7 +506,7 @@ export default function AutopartsAddProductScreen() {
             <Text style={styles.label}>{t("autoparts_currency") || "Currency"}</Text>
             <View style={styles.row}>
               {currencies.map((c) => (
-                <Pressable
+                <Pressable testID="auto-add-product-c561503c"
                   key={c}
                   style={[styles.chip, form.currency === c && styles.chipActive, { marginBottom: 8 }]}
                   onPress={() => setForm((f) => ({ ...f, currency: c }))}
@@ -521,7 +521,7 @@ export default function AutopartsAddProductScreen() {
         <Text style={styles.label}>{t("autoparts_condition") || "Condition"} *</Text>
         <View style={styles.rowWrap}>
           {(["new", "used", "refurbished", "remanufactured"] as const).map((c) => (
-            <Pressable
+            <Pressable testID="auto-add-product-44e53f2b"
               key={c}
               style={[styles.chip, form.condition === c && styles.chipActive]}
               onPress={() => setForm((f) => ({ ...f, condition: c }))}
@@ -584,7 +584,7 @@ export default function AutopartsAddProductScreen() {
 
         {error ? <Text style={styles.err}>{error}</Text> : null}
 
-        <Pressable
+        <Pressable testID="auto-add-product-dc5278fd"
           style={styles.previewBtn}
           onPress={() => {
             const v = validate();
@@ -611,10 +611,10 @@ export default function AutopartsAddProductScreen() {
               {form.price} {form.currency} · {form.condition} · {form.stockQuantity}
             </Text>
             <View style={styles.row}>
-              <Pressable style={[styles.outlineBtn, { flex: 1 }]} onPress={() => setPreview(false)}>
+              <Pressable testID="auto-add-product-49347593" style={[styles.outlineBtn, { flex: 1 }]} onPress={() => setPreview(false)}>
                 <Text style={styles.outlineBtnText}>{t("common_edit") || "Edit"}</Text>
               </Pressable>
-              <Pressable
+              <Pressable testID="auto-add-product-65803442"
                 style={[styles.publishBtn, { flex: 1 }, busy && { opacity: 0.6 }]}
                 disabled={busy}
                 onPress={() => void publish()}
@@ -654,12 +654,12 @@ export default function AutopartsAddProductScreen() {
             />
           ) : (
             <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-              <Pressable onPress={() => void requestPermission()}>
+              <Pressable testID="auto-add-product-42f2918c" onPress={() => void requestPermission()}>
                 <Text style={{ color: "#fff" }}>{t("autoparts_cameraDenied") || "Allow camera"}</Text>
               </Pressable>
             </View>
           )}
-          <Pressable
+          <Pressable testID="auto-add-product-29ddf9bd"
             style={styles.closeScanner}
             onPress={() => {
               setScanner(null);

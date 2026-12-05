@@ -79,10 +79,10 @@ export default function SellerOnboardingScreen() {
             <Text style={styles.label}>Phone</Text>
             <TextInput style={styles.input} value={phone} onChangeText={setPhone} placeholderTextColor={T.muted} />
             <Text style={styles.meta}>Warehouses registered: {warehouseCount}</Text>
-            <Pressable style={styles.linkBtn} onPress={() => router.push("/wholesale/seller/warehouse")}>
+            <Pressable testID="auto-onboarding-bc1428b9" style={styles.linkBtn} onPress={() => router.push("/wholesale/seller/warehouse")}>
               <Text style={styles.link}>Add / manage warehouse</Text>
             </Pressable>
-            <Pressable style={styles.btn} onPress={() => void complete()} disabled={saving}>
+            <Pressable testID="auto-onboarding-1c1eeed8" style={styles.btn} onPress={() => void complete()} disabled={saving}>
               <Text style={styles.btnText}>{saving ? "Saving…" : "Finish onboarding"}</Text>
             </Pressable>
           </View>

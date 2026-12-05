@@ -48,7 +48,7 @@ export default function AutopartsRegisterScreen() {
         multiline
       />
       {error ? <Text style={styles.err}>{error}</Text> : null}
-      <Pressable style={styles.btn} disabled={busy} onPress={() => void submit()}>
+      <Pressable testID="auto-register-39b6e7fb" style={styles.btn} disabled={busy} onPress={() => void submit()}>
         <Text style={styles.btnText}>{busy ? "…" : (t("autoparts_submitRegistration") || "Soumettre")}</Text>
       </Pressable>
     </AutopartsShell>

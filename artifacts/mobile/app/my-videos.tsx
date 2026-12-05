@@ -185,7 +185,7 @@ export default function MyVideosScreen() {
     const showRenew = tab === "expired" || !!item.canRenew;
     return (
       <View style={styles.card} testID={`my-video-${item.boostId}`}>
-        <Pressable
+        <Pressable testID="auto-my-videos-4510e797"
           style={styles.cardMain}
           onPress={() => openMenu(item)}
           accessibilityLabel={item.title}
@@ -254,7 +254,7 @@ export default function MyVideosScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.header}>
-        <Pressable
+        <Pressable testID="auto-my-videos-7a59fd7b"
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/videos"))}
           style={styles.iconBtn}
           accessibilityLabel="Go back"
@@ -320,7 +320,7 @@ export default function MyVideosScreen() {
               </Text>
             }
             ListFooterComponent={
-              <Pressable style={styles.draftsLink} onPress={() => router.push("/my-drafts" as any)}>
+              <Pressable testID="auto-my-videos-41301d29" style={styles.draftsLink} onPress={() => router.push("/my-drafts" as any)}>
                 <Text style={styles.draftsText}>Open saved drafts</Text>
                 <Feather name="chevron-right" size={16} color={colors.flexaGreen} />
               </Pressable>

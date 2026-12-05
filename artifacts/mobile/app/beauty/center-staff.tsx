@@ -105,7 +105,7 @@ export default function BeautyCenterStaffScreen() {
     return (
       <BeautyShell title={t("beauty_staff")} scroll>
         <Text style={styles.muted}>{t("beauty_notFound")}</Text>
-        <Pressable style={styles.btn} onPress={() => router.push("/beauty/center" as any)}>
+        <Pressable testID="auto-center-staff-5704f1a9" style={styles.btn} onPress={() => router.push("/beauty/center" as any)}>
           <Text style={styles.btnText}>{t("beauty_tabCenter")}</Text>
         </Pressable>
       </BeautyShell>
@@ -156,7 +156,7 @@ export default function BeautyCenterStaffScreen() {
             label={t("beauty_staffPhoto") || "Profile photo"}
             testID="beauty-staff-photo"
           />
-          <Pressable style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void addStaff()}>
+          <Pressable testID="auto-center-staff-2e185bb7" style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void addStaff()}>
             {saving ? <ActivityIndicator color={T.white} /> : <Text style={styles.btnText}>{t("beauty_save")}</Text>}
           </Pressable>
         </View>

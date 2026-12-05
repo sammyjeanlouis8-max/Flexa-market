@@ -57,7 +57,7 @@ export default function WholesaleWarehousesBrowseScreen() {
             style={styles.search}
             onSubmitEditing={() => void load()}
           />
-          <Pressable style={styles.searchBtn} onPress={() => void load()}>
+          <Pressable testID="auto-warehouses-42aba8b5" style={styles.searchBtn} onPress={() => void load()}>
             <Text style={styles.searchBtnText}>Go</Text>
           </Pressable>
         </View>
@@ -70,7 +70,7 @@ export default function WholesaleWarehousesBrowseScreen() {
         ) : (
           <View style={styles.list}>
             {rows.map((w) => (
-              <Pressable
+              <Pressable testID="auto-warehouses-20f304c6"
                 key={w.id}
                 style={styles.card}
                 onPress={() => router.push(`/wholesale/country/${encodeURIComponent(w.country)}` as any)}

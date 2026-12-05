@@ -1310,6 +1310,123 @@ router.post("/wholesale/inquiries", requireWholesaleAuthAccess, async (req, res)
   res.status(201).json({ inquiry: created });
 });
 
+router.get("/wholesale/inquiries/:id", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  const userId = req.userId!;
+  const id = Number(req.params.id);
+  if (!Number.isFinite(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid inquiry id" });
+    return;
+  }
+
+  const [row] = await db
+    .select({
+      inquiry: wholesaleInquiriesTable,
+      product: wholesaleProductsTable,
+    })
+    .from(wholesaleInquiriesTable)
+    .leftJoin(wholesaleProductsTable, eq(wholesaleInquiriesTable.productId, wholesaleProductsTable.id))
+    .where(eq(wholesaleInquiriesTable.id, id))
+    .limit(1);
+
+  if (!row) {
+    res.status(404).json({ error: "Inquiry not found" });
+    return;
+  }
+
+  const isParty =
+    row.inquiry.buyerId === userId ||
+    row.inquiry.sellerId === userId ||
+    isWholesaleSuperAdmin(req.user) ||
+    !!req.user?.isAdmin;
+  if (!isParty) {
+    res.status(404).json({ error: "Inquiry not found" });
+    return;
+  }
+
+  res.json({
+    inquiry: {
+      id: row.inquiry.id,
+      buyerId: row.inquiry.buyerId,
+      sellerId: row.inquiry.sellerId,
+      productId: row.inquiry.productId,
+      qty: row.inquiry.qty,
+      message: row.inquiry.message,
+      status: row.inquiry.status,
+      // quotedUnitPrice column not yet in schema — clients treat null as "not quoted".
+      quotedUnitPrice: null,
+      conversationId: row.inquiry.conversationId,
+      createdAt: row.inquiry.createdAt.toISOString(),
+      product: row.product
+        ? {
+            id: row.product.id,
+            title: row.product.title,
+            country: row.product.country,
+            unitPrice: row.product.unitPrice,
+            currency: row.product.currency,
+            images: row.product.images,
+          }
+        : null,
+    },
+  });
+});
+
+router.patch("/wholesale/inquiries/:id", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  const userId = req.userId!;
+  const id = Number(req.params.id);
+  if (!Number.isFinite(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid inquiry id" });
+    return;
+  }
+
+  const [existing] = await db
+    .select()
+    .from(wholesaleInquiriesTable)
+    .where(eq(wholesaleInquiriesTable.id, id))
+    .limit(1);
+  if (!existing) {
+    res.status(404).json({ error: "Inquiry not found" });
+    return;
+  }
+
+  const isSeller = existing.sellerId === userId || isWholesaleSuperAdmin(req.user);
+  const isBuyer = existing.buyerId === userId;
+  if (!isSeller && !isBuyer && !req.user?.isAdmin) {
+    res.status(403).json({ error: "Not allowed" });
+    return;
+  }
+
+  const patch: Record<string, unknown> = { updatedAt: new Date() };
+  if (req.body?.status != null) {
+    const status = String(req.body.status).trim();
+    if (!["open", "quoted", "closed", "accepted", "rejected"].includes(status)) {
+      res.status(400).json({ error: "Invalid status" });
+      return;
+    }
+    // Sellers quote/close; buyers may close/accept.
+    if (status === "quoted" && !isSeller) {
+      res.status(403).json({ error: "Only seller can set quoted status" });
+      return;
+    }
+    patch.status = status;
+  }
+  // quotedUnitPrice persistence requires a schema column; accept request without writing yet.
+  if (req.body?.quotedUnitPrice != null && !isSeller) {
+    res.status(403).json({ error: "Only seller can set quote price" });
+    return;
+  }
+  if (req.body?.quotedUnitPrice != null && !patch.status) {
+    patch.status = "quoted";
+  }
+
+  const [updated] = await db
+    .update(wholesaleInquiriesTable)
+    .set(patch as any)
+    .where(eq(wholesaleInquiriesTable.id, id))
+    .returning();
+
+  res.json({ inquiry: { ...updated, quotedUnitPrice: null } });
+});
+
 /* ─── Seller dashboard stats ─────────────────────────────────────────────── */
 
 router.get("/wholesale/seller/stats", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
@@ -1588,6 +1705,185 @@ router.post("/wholesale/conversations", requireWholesaleAuthAccess, async (req, 
     conversationType: "wholesale",
     productId,
     cardInserted: true,
+  });
+});
+
+function shapeStoreProfileFromSettings(
+  sellerId: number,
+  sellerName: string,
+  settings: typeof wholesaleSellerSettingsTable.$inferSelect | null | undefined,
+) {
+  if (!settings) return null;
+  const now = new Date().toISOString();
+  return {
+    id: sellerId,
+    userId: sellerId,
+    businessName: settings.company || sellerName || "",
+    bio: "",
+    phone: null as string | null,
+    website: null as string | null,
+    plan: "free",
+    onboardingComplete: !!(settings.company && settings.company.trim()),
+    verificationStatus: "unverified",
+    hours: {} as Record<string, unknown>,
+    settings: {
+      chatAuto: settings.chatAuto !== false,
+      showStock: settings.showStock !== false,
+      logoUrl: settings.logoUrl ?? null,
+      coverUrl: settings.coverUrl ?? null,
+    },
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+/* ─── Storefront (seller store) ──────────────────────────────────────────── */
+
+router.get("/wholesale/stores/:sellerId", requireWholesaleAccess, async (req, res): Promise<void> => {
+  const sellerId = Number(req.params.sellerId);
+  if (!Number.isFinite(sellerId) || sellerId <= 0) {
+    res.status(400).json({ error: "Invalid seller id" });
+    return;
+  }
+
+  const [seller] = await db
+    .select({
+      id: usersTable.id,
+      name: usersTable.name,
+      avatar: usersTable.avatar,
+      country: usersTable.country,
+    })
+    .from(usersTable)
+    .where(eq(usersTable.id, sellerId))
+    .limit(1);
+  if (!seller) {
+    res.status(404).json({ error: "Seller not found" });
+    return;
+  }
+
+  const [settingsRow] = await db
+    .select()
+    .from(wholesaleSellerSettingsTable)
+    .where(eq(wholesaleSellerSettingsTable.sellerId, sellerId))
+    .limit(1);
+  const profileRow = shapeStoreProfileFromSettings(sellerId, seller.name ?? "", settingsRow);
+
+  const buyerCountry = normalizeWholesaleCountry(req.user?.country ?? null);
+  const isAdmin = !!req.user?.isSuperAdmin;
+  const isStoreOwner = Number(req.userId) === Number(sellerId);
+  const { limit, offset } = parsePagination(req.query);
+
+  const productConds = [
+    eq(wholesaleProductsTable.sellerId, sellerId),
+    eq(wholesaleProductsTable.status, "active"),
+  ];
+  const buyerJoinRequired = !isAdmin;
+  if (!isAdmin) {
+    if (!buyerCountry) {
+      res.status(400).json({ error: "Your account country is required" });
+      return;
+    }
+    productConds.push(...buyerVisibleWarehouseConds(buyerCountry));
+  }
+
+  const productWhere = and(...productConds);
+  const [countRow] = buyerJoinRequired
+    ? await db
+        .select({ total: sql<number>`count(distinct ${wholesaleProductsTable.id})::int` })
+        .from(wholesaleProductsTable)
+        .innerJoin(
+          wholesaleWarehousesTable,
+          eq(wholesaleProductsTable.warehouseId, wholesaleWarehousesTable.id),
+        )
+        .where(productWhere)
+    : await db
+        .select({ total: sql<number>`count(*)::int` })
+        .from(wholesaleProductsTable)
+        .where(productWhere);
+  const total = Number(countRow?.total ?? 0);
+
+  const baseProductSelect = db
+    .select({
+      product: wholesaleProductsTable,
+      sellerUserId: usersTable.id,
+      sellerName: usersTable.name,
+      sellerAvatar: usersTable.avatar,
+      warehouse: wholesaleWarehousesTable,
+    })
+    .from(wholesaleProductsTable)
+    .leftJoin(usersTable, eq(wholesaleProductsTable.sellerId, usersTable.id));
+
+  const productRows = await (buyerJoinRequired
+    ? baseProductSelect.innerJoin(
+        wholesaleWarehousesTable,
+        eq(wholesaleProductsTable.warehouseId, wholesaleWarehousesTable.id),
+      )
+    : baseProductSelect.leftJoin(
+        wholesaleWarehousesTable,
+        eq(wholesaleProductsTable.warehouseId, wholesaleWarehousesTable.id),
+      )
+  )
+    .where(productWhere)
+    .orderBy(desc(wholesaleProductsTable.createdAt))
+    .limit(limit)
+    .offset(offset);
+
+  const productIds = productRows.map((r) => r.product.id);
+  const tiers = productIds.length
+    ? await db.select().from(wholesalePriceTiersTable).where(inArray(wholesalePriceTiersTable.productId, productIds))
+    : [];
+  const tiersByProduct = new Map<number, typeof tiers>();
+  for (const tier of tiers) {
+    const list = tiersByProduct.get(tier.productId) ?? [];
+    list.push(tier);
+    tiersByProduct.set(tier.productId, list);
+  }
+
+  const showStockBySeller = await loadShowStockBySellerIds([sellerId]);
+  const hideStockDefault =
+    !isStoreOwner && !isAdmin && showStockBySeller.get(sellerId) === false;
+
+  const warehouseConds = [
+    eq(wholesaleWarehousesTable.sellerId, sellerId),
+    eq(wholesaleWarehousesTable.isActive, true),
+    sql`${wholesaleWarehousesTable.verificationStatus} != 'rejected'`,
+  ];
+  if (!isAdmin && buyerCountry) {
+    warehouseConds.push(sql`lower(${wholesaleWarehousesTable.country}) = lower(${buyerCountry})`);
+  }
+
+  const warehouseRows = await db
+    .select()
+    .from(wholesaleWarehousesTable)
+    .where(and(...warehouseConds))
+    .orderBy(
+      sql`case when ${wholesaleWarehousesTable.verificationStatus} = 'verified' then 0 else 1 end`,
+      desc(wholesaleWarehousesTable.createdAt),
+    );
+
+  const sellerCard = {
+    id: seller.id,
+    name: seller.name ?? "",
+    avatar: seller.avatar,
+    country: seller.country,
+  };
+
+  res.json({
+    seller: sellerCard,
+    profile: profileRow,
+    warehouses: warehouseRows.map((w) => shapeWarehouse(w, sellerCard.name)),
+    products: productRows.map((r) =>
+      shapeProduct(
+        r.product,
+        r.sellerUserId
+          ? { id: r.sellerUserId, name: r.sellerName ?? "", avatar: r.sellerAvatar }
+          : sellerCard,
+        tiersByProduct.get(r.product.id) ?? [],
+        r.warehouse,
+        { hideStock: hideStockDefault },
+      ),
+    ),
+    pagination: { limit, offset, total, hasMore: offset + productRows.length < total },
   });
 });
 

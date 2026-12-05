@@ -298,7 +298,7 @@ function DriverCard({ driver, isMoto }: { driver: Driver; isMoto: boolean }) {
 
       {/* Action buttons */}
       <View style={styles.actionRow}>
-        <TouchableOpacity
+        <TouchableOpacity testID="auto-delivery-tracking-3ce21bb3"
           style={[styles.actionBtn, !driver.phone && { opacity: 0.4 }]}
           onPress={callDriver}
           disabled={!driver.phone}
@@ -306,7 +306,7 @@ function DriverCard({ driver, isMoto }: { driver: Driver; isMoto: boolean }) {
           <Ionicons name="call" size={20} color="#22c55e" />
           <Text style={styles.actionBtnLabel}>Rele</Text>
         </TouchableOpacity>
-        <TouchableOpacity
+        <TouchableOpacity testID="auto-delivery-tracking-f76aa61b"
           style={[styles.actionBtn, !driver.phone && { opacity: 0.4 }]}
           onPress={messageDriver}
           disabled={!driver.phone}
@@ -315,7 +315,7 @@ function DriverCard({ driver, isMoto }: { driver: Driver; isMoto: boolean }) {
           <Text style={styles.actionBtnLabel}>WhatsApp</Text>
         </TouchableOpacity>
         {driver.latitude != null && driver.longitude != null && (
-          <TouchableOpacity
+          <TouchableOpacity testID="auto-delivery-tracking-8862cec5"
             style={[styles.actionBtn, { borderColor: "#22c55e30", backgroundColor: "#022c1a" }]}
             onPress={() => Linking.openURL(`https://www.google.com/maps?q=${driver.latitude},${driver.longitude}`)}
           >
@@ -406,7 +406,7 @@ export default function DeliveryTrackingScreen() {
       <View style={styles.center}>
         <Ionicons name="alert-circle" size={48} color="#ef4444" />
         <Text style={styles.errorText}>{error}</Text>
-        <TouchableOpacity style={styles.retryBtn} onPress={() => fetchData()}>
+        <TouchableOpacity testID="auto-delivery-tracking-e4f994f5" style={styles.retryBtn} onPress={() => fetchData()}>
           <Text style={styles.retryBtnText}>Try again</Text>
         </TouchableOpacity>
       </View>
@@ -426,7 +426,7 @@ export default function DeliveryTrackingScreen() {
     <View style={styles.screen}>
       {/* ── Header ── */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity testID="auto-delivery-tracking-ae753c59" onPress={() => router.back()} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={22} color="#f1f5f9" />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
@@ -491,7 +491,7 @@ export default function DeliveryTrackingScreen() {
             <Text style={styles.sectionTitle}>FOTO PRÈV LIVREZON</Text>
             <View style={styles.proofRow}>
               {delivery.dropoffPhotoUrl ? (
-                <TouchableOpacity
+                <TouchableOpacity testID="auto-delivery-tracking-fee65fb7"
                   style={styles.proofCard}
                   onPress={() => Linking.openURL(delivery.dropoffPhotoUrl!)}
                   accessibilityRole="link"
@@ -502,7 +502,7 @@ export default function DeliveryTrackingScreen() {
                 </TouchableOpacity>
               ) : null}
               {delivery.pickupPhotoUrl ? (
-                <TouchableOpacity
+                <TouchableOpacity testID="auto-delivery-tracking-af686b8c"
                   style={styles.proofCard}
                   onPress={() => Linking.openURL(delivery.pickupPhotoUrl!)}
                   accessibilityRole="link"

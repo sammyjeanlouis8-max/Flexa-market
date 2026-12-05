@@ -464,7 +464,7 @@ async function canAccessServicesCenter(
   const [business] = await db.select().from(servicesBusinessesTable)
     .where(eq(servicesBusinessesTable.id, businessId)).limit(1);
   if (!business) return { ok: false, business: null, asStaff: false };
-  if (isStaff(user) || business.ownerId === userId) {
+  if (isStaff(user) || Number(business.ownerId) === Number(userId)) {
     return { ok: true, business, asStaff: business.ownerId !== userId && isStaff(user) };
   }
   const [pro] = await db.select().from(servicesStaffTable).where(and(
@@ -885,7 +885,7 @@ router.get("/services/businesses/:id", requireServicesAccess, async (req, res): 
   const [row] = await db.select().from(servicesBusinessesTable)
     .where(eq(servicesBusinessesTable.id, id)).limit(1);
   if (!row) { res.status(404).json({ error: "Business not found" }); return; }
-  const isOwner = req.userId === row.ownerId;
+  const isOwner = Number(req.userId) === Number(row.ownerId);
   if ((!SERVICES_PUBLIC_LISTING_STATUSES.has(row.status) || row.catalogOnly) && !isOwner && !isStaff(req.user)) {
     res.status(404).json({ error: "Business not found" }); return;
   }
@@ -2211,7 +2211,7 @@ async function createBookingCore(input: {
   if (!input.manual && (biz.vacationMode || biz.temporarilyClosed)) {
     throw Object.assign(new Error("BUSINESS_CLOSED"), { http: 409 });
   }
-  if (!input.manual && biz.ownerId === input.customerId) {
+  if (!input.manual && Number(biz.ownerId) === Number(input.customerId)) {
     throw Object.assign(new Error("OWN_BUSINESS"), { http: 400 });
   }
 
@@ -2587,7 +2587,7 @@ router.get("/services/bookings/:id", requireServicesAuthAccess, async (req, res)
   if (!showAddress && access.ok) {
     const confirmedLike = ["confirmed", "on_the_way", "arrived", "checked_in", "in_progress", "completed"].includes(appt.status);
     if (confirmedLike) {
-      if (access.business?.ownerId === req.userId || isStaff(req.user)) {
+      if (Number(access.business?.ownerId) === Number(req.userId) || isStaff(req.user)) {
         showAddress = true;
       } else if (appt.staffId != null) {
         const [pro] = await db.select().from(servicesStaffTable).where(and(
@@ -3412,7 +3412,7 @@ router.post("/services/conversations", requireServicesAuthAccess, requireNotRest
   const [business] = await db.select().from(servicesBusinessesTable)
     .where(eq(servicesBusinessesTable.id, businessId)).limit(1);
   if (!business) { res.status(404).json({ error: "Business not found" }); return; }
-  const isOwner = req.userId === business.ownerId;
+  const isOwner = Number(req.userId) === Number(business.ownerId);
   if (!SERVICES_PUBLIC_LISTING_STATUSES.has(business.status) && !isOwner && !isStaff(req.user)) {
     res.status(404).json({ error: "Business not found" }); return;
   }
@@ -3869,7 +3869,7 @@ router.post("/services/quotes", requireServicesAuthAccess, requireNotRestricted,
   if (!biz || !isServicesBusinessPubliclyVisible(biz)) {
     res.status(404).json({ error: "Business not found" }); return;
   }
-  if (biz.ownerId === req.userId) {
+  if (Number(biz.ownerId) === Number(req.userId)) {
     res.status(400).json({ error: "Cannot request a quote from your own business" }); return;
   }
 

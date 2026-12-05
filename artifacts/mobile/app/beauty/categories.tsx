@@ -48,7 +48,7 @@ export default function BeautyCategoriesScreen() {
           ))}
         </View>
 
-        <Pressable style={styles.back} onPress={() => router.push("/beauty" as any)}>
+        <Pressable testID="auto-categories-17459073" style={styles.back} onPress={() => router.push("/beauty" as any)}>
           <Text style={styles.backText}>{t("beauty_backHome") || "Back to Séduire Beauty"}</Text>
         </Pressable>
       </ScrollView>

@@ -68,7 +68,7 @@ export default function WholesaleArchivedScreen() {
           <View style={styles.list}>
             {rows.map((p) => (
               <View key={p.id} style={styles.row}>
-                <Pressable onPress={() => router.push(`/wholesale/seller/products/${p.id}/edit` as any)}>
+                <Pressable testID="auto-archived-55867130" onPress={() => router.push(`/wholesale/seller/products/${p.id}/edit` as any)}>
                   <Text style={styles.title}>{p.title}</Text>
                   <Text style={styles.meta}>
                     {formatMoney(p.unitPrice, p.currency)} · {p.country || "—"}

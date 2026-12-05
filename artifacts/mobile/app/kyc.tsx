@@ -129,7 +129,7 @@ export default function KycScreen() {
               <Text style={styles.label}>Document type</Text>
               <View style={styles.chipRow}>
                 {DOC_TYPES.map((d) => (
-                  <Pressable
+                  <Pressable testID="auto-kyc-bd5eb352"
                     key={d.id}
                     style={[styles.chip, docType === d.id && styles.chipOn]}
                     onPress={() => setDocType(d.id)}
@@ -142,7 +142,7 @@ export default function KycScreen() {
               </View>
 
               <Text style={styles.label}>ID document</Text>
-              <Pressable style={styles.upload} onPress={() => void pick("document")}>
+              <Pressable testID="auto-kyc-8b18fd9c" style={styles.upload} onPress={() => void pick("document")}>
                 {documentUri ? (
                   <Image source={{ uri: documentUri }} style={styles.preview} contentFit="cover" />
                 ) : (
@@ -154,7 +154,7 @@ export default function KycScreen() {
               </Pressable>
 
               <Text style={styles.label}>Selfie</Text>
-              <Pressable style={styles.upload} onPress={() => void pick("selfie")}>
+              <Pressable testID="auto-kyc-faa55a34" style={styles.upload} onPress={() => void pick("selfie")}>
                 {selfieUri ? (
                   <Image source={{ uri: selfieUri }} style={styles.preview} contentFit="cover" />
                 ) : (
@@ -165,7 +165,7 @@ export default function KycScreen() {
                 )}
               </Pressable>
 
-              <Pressable
+              <Pressable testID="auto-kyc-6eb29684"
                 style={[styles.submit, busy && styles.submitDisabled]}
                 disabled={busy}
                 onPress={() => void onSubmit()}

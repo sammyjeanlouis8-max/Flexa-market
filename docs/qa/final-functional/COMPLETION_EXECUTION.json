@@ -1,0 +1,5956 @@
+{
+  "generatedAt": "2026-12-05T11:00:19.293Z",
+  "dynamicScreens": {
+    "total": 21,
+    "PASS": 21,
+    "FAIL": 0,
+    "results": [
+      {
+        "template": "/support/[id]",
+        "path": "/support/12",
+        "status": "PASS",
+        "reason": "loaded",
+        "snippet": "\uf110 #FM-2026-000012 \uf205 \uf11e QA-ISO-1796467867 support Open QA-ISO-1796467867 isolated QA support ticket \u2014 safe to close Dec 5, 2026, 10:51 AM \uf1d1",
+        "screenshot": "/opt/cursor/artifacts/final-functional/completion/shots/dyn__support_id_.png",
+        "contentStatus": "CONTENT_OK"
+      },
+      {
+        "template": "/admin/support/[id]",
+        "path": "/admin/support/12",
+        "status": "PASS",
+        "reason": "loaded",
+        "snippet": "\uf110 \uf18c Flexa Control Command Center \u00b7 Super Admin \uf17d \uf11e \uf1a7 \uf110 FM-2026-000012 QA-ISO-1796467867 support \u00b7 open Claim Close Reopen QA Buyer 9bb2 \u00b7 De",
+        "screenshot": "/opt/cursor/artifacts/final-functional/completion/shots/dyn__admin_support_id_.png",
+        "contentStatus": "CONTENT_OK"
+      },
+      {
+        "template": "/wholesale/products/[id]",
+        "path": "/wholesale/products/10",
+        "status": "PASS",
+        "reason": "loaded",
+        "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market \uf181 QA-ISO-1796467867 Rice 25lb Wholesale listing \u00b7 chat seller \u00b7 depot pickup FOOD \u00b7 ",
+        "screenshot": "/opt/cursor/artifacts/final-functional/completion/shots/dyn__wholesale_products_id_.png",
+        "contentStatus": "CONTENT_OK"
+      },
+      {
+        "template": "/wholesale/seller/products/[id]/edit",
+        "path": "/wholesale/seller/products/10/edit",
+        "status": "PASS",
+        "reason": "loaded",
+        "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Edit product Photos required to publish \u00b7 videos optional PHOTOS \uf185 VIDEOS \uf20b TITLE DE",
+        "screenshot": "/opt/cursor/artifacts/final-functional/completion/shots/dyn__wholesale_seller_products_id_edit.png",
+        "contentStatus": "CONTENT_OK"
+      },
+      {
+        "template": "/wholesale/inquiries/[id]",
+        "path": "/wholesale/inquiries/6",
+        "status": "PASS",
+        "reason": "loaded",
+        "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Inquiry #6 Chat-only wholesale negotiation Inquiry not found \uf17d Catalog \uf184 Depots \uf19d Ch",
+        "screenshot": "/opt/cursor/artifacts/final-functional/completion/shots/dyn__wholesale_inquiries_id_.png",
+        "contentStatus": "EMPTY_OR_FORBIDDEN"
+      },
+      {
+        "template": "/wholesale/stores/[id]",
+        "path": "/wholesale/stores/4",
+        "status": "PASS",
+        "reason": "loaded",
+        "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Wholesale store Chat-only storefront \u00b7 verified depots Store not found \uf17d Catalog \uf184 D",
+        "screenshot": "/opt/cursor/artifacts/final-functional/completion/shots/dyn__wholesale_stores_id_.png",
+        "contentStatus": "EMPTY_OR_FORBIDDEN"
+      },
+      {
+        "template": "/wholesale/country/[code]",
+        "path": "/wholesale/country/HT",
+        "status": "PASS",
+        "reason": "loaded",
+        "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Haiti Verified warehouse stock in your marketplace country Requested \u201cHT\u201d \u2014 showing ",
+        "screenshot": "/opt/cursor/artifacts/final-functional/completion/shots/dyn__wholesale_country_code_.png",
+        "contentStatus": "CONTENT_OK"
+      },
+      {
+        "template": "/wholesale/city/[city]",
+        "path": "/wholesale/city/Port-au-Prince",
+        "status": "PASS",
+        "reason": "loaded",
+        "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Port-au-Prince Haiti \u00b7 verified depot stock QA-ISO-1796467867 Rice 25lb $22.00 \u00b7 Por",
+        "screenshot": "/opt/cursor/artifacts/final-functional/completion/shots/dyn__wholesale_city_city_.png",
+        "contentStatus": "CONTENT_OK"
+      },
+      {
+        "template": "/wholesale/categories/[slug]",
+        "path": "/wholesale/categories/food",
+        "status": "PASS",
+        "reason": "loaded",
+        "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market food Verified depots in Haiti QA-ISO-1796467867 Rice 25lb $22.00 \u00b7 MOQ 1 \uf17d Catalog \uf184",
+        "screenshot": "/opt/cursor/artifacts/final-functional/completion/shots/dyn__wholesale_categories_slug_.png",
+        "contentStatus": "CONTENT_OK"
+      },
+      {
+        "template": "/restaurant/[id]",
+        "path": "/restaurant/1",
+        "status": "PASS",
+        "reason": "loaded",
+        "snippet": "\uf184 Flexa Market Flexa Restaurant \uf17d Discover \uf1d0 Discover \uf1d9 Cart \uf1d8 My Orders \uf143 Owner Restaurant not found",
+        "screenshot": "/opt/cursor/artifacts/final-functional/completion/shots/dyn__restaurant_id_.png",
+        "contentStatus": "EMPTY_OR_FORBIDDEN"
+      },
+      {
+        "template": "/chat/[id]",
+        "path": "/chat/77",
+        "status": "PASS",
+        "reason": "loaded",
+        "snippet": "\uf110 QA Seller 9bb2 From Flexa Wholesale {\"v\":1,\"kind\":\"wholesale_product_card\",\"productId\":5,\"title\":\"QA-WS-1796464616940 Isolated Rice 25lb\",",
+        "screenshot": "/opt/cursor/artifacts/final-functional/completion/shots/dyn__chat_id_.png",
+        "contentStatus": "CONTENT_OK"
+      },
+      {
+        "template": "/sell-edit/[id]",
+        "path": "/sell-edit/70",
+        "status": "PASS",
+        "reason": "loaded",
+        "snippet": "\uf110 Edit listing \uf205 \uf11e Main \uf216 \uf216 \uf128 Add Photos Camera or Gallery \uf1bf Add Video Optional \uf185 Add up to 10 photos and 1 video (max 2 minutes) \uf161 Product ",
+        "screenshot": "/opt/cursor/artifacts/final-functional/completion/shots/dyn__sell_edit_id_.png",
+        "contentStatus": "CONTENT_OK"
+      },
+      {
+        "template": "/beauty/[id]",
+        "path": "/beauty/1",
+        "status": "PASS",
+        "reason": "loaded",
+        "snippet": "\uf110 S\u00e9duire Beauty Beauty \u00b7 Studio \u00b7 Barbershop \uf184 Flexa Market S\u00e9duire Beauty \uf184 Home \uf127 Appointments \uf126 Center \uf181 Favorites Business not found",
+        "screenshot": "/opt/cursor/artifacts/final-functional/completion/shots/dyn__beauty_id_.png",
+        "contentStatus": "EMPTY_OR_FORBIDDEN"
+      },
+      {
+        "template": "/services/[id]",
+        "path": "/services/1",
+        "status": "PASS",
+        "reason": "loaded",
+        "snippet": "\uf110 Flexa Services Local & Digital Professionals \uf184 Flexa Market Flexa Services \uf184 Home \uf127 Bookings \uf1d6 Safety \uf126 Center \uf181 Favorites Business not fo",
+        "screenshot": "/opt/cursor/artifacts/final-functional/completion/shots/dyn__services_id_.png",
+        "contentStatus": "CONTENT_OK"
+      },
+      {
+        "template": "/autoparts/[id]",
+        "path": "/autoparts/1",
+        "status": "PASS",
+        "reason": "loaded",
+        "snippet": "\uf110 \uf1fb Flexa Auto Parts Auto Parts \u00b7 Accessories \u00b7 Experts \uf181 \uf1d9 Boutique \uf184 Home \uf198 Stores \uf17d Products \uf138 Request \uf1b0 Orders Store not found",
+        "screenshot": "/opt/cursor/artifacts/final-functional/completion/shots/dyn__autoparts_id_.png",
+        "contentStatus": "EMPTY_OR_FORBIDDEN"
+      },
+      {
+        "template": "/autoparts/product/[id]",
+        "path": "/autoparts/product/1",
+        "status": "PASS",
+        "reason": "loaded",
+        "snippet": "\uf110 \uf1fb Flexa Auto Parts Auto Parts \u00b7 Accessories \u00b7 Experts \uf181 \uf1d9 Produit \uf184 Home \uf198 Stores \uf17d Products \uf138 Request \uf1b0 Orders Listing not found",
+        "screenshot": "/opt/cursor/artifacts/final-functional/completion/shots/dyn__autoparts_product_id_.png",
+        "contentStatus": "EMPTY_OR_FORBIDDEN"
+      },
+      {
+        "template": "/orders/[id]",
+        "path": "/orders/70",
+        "status": "PASS",
+        "reason": "loaded",
+        "snippet": "\uf110 Order details tshot for man BZH-000070 \u00b7 Nov 18, 2026, 08:59 AM $25.00 Processing View product PAYMENT Method: Flexa Wallet (Card FM) Stat",
+        "screenshot": "/opt/cursor/artifacts/final-functional/completion/shots/dyn__orders_id_.png",
+        "contentStatus": "CONTENT_OK"
+      },
+      {
+        "template": "/track/[trackingNumber]",
+        "path": "/track/29",
+        "status": "PASS",
+        "reason": "loaded",
+        "snippet": "\uf110 29 \uf205 \uf11e \uf1d9 F\u00f2ma nimewo tracking envalid (FM-XXXXXXXXX) Retry Try another number",
+        "screenshot": "/opt/cursor/artifacts/final-functional/completion/shots/dyn__track_trackingNumber_.png",
+        "contentStatus": "EMPTY_OR_FORBIDDEN"
+      },
+      {
+        "template": "/wholesale/quotes/[id]",
+        "path": "/wholesale/quotes/6",
+        "status": "PASS",
+        "reason": "loaded",
+        "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Quote details Seller unit price for this inquiry Inquiry not found \uf17d Catalog \uf184 Depot",
+        "screenshot": "/opt/cursor/artifacts/final-functional/completion/shots/dyn__wholesale_quotes_id_.png",
+        "contentStatus": "EMPTY_OR_FORBIDDEN"
+      },
+      {
+        "template": "/services/digital/[id]",
+        "path": "/services/digital/1",
+        "status": "PASS",
+        "reason": "loaded",
+        "snippet": "\uf110 Flexa Services Local & Digital Professionals \uf184 Flexa Market Digital Services \uf184 Home \uf127 Bookings \uf1d6 Safety \uf126 Center \uf181 Favorites \u2190 Digital Ser",
+        "screenshot": "/opt/cursor/artifacts/final-functional/completion/shots/dyn__services_digital_id_.png",
+        "contentStatus": "CONTENT_OK"
+      },
+      {
+        "template": "/delivery/job/[id]",
+        "path": "/delivery/job/29",
+        "status": "PASS",
+        "reason": "loaded",
+        "snippet": "\uf110 Delivery details \uf205 \uf11e \uf1d9 Not your delivery Back",
+        "screenshot": "/opt/cursor/artifacts/final-functional/completion/shots/dyn__delivery_job_id_.png",
+        "contentStatus": "EMPTY_OR_FORBIDDEN"
+      }
+    ]
+  },
+  "interactions": {
+    "catalogTotal": 1352,
+    "uniqueTestIds": 949,
+    "PASS": 230,
+    "FAIL": 0,
+    "INFRA": 0,
+    "NOT_TESTED": 781,
+    "uninstrumentedEstimate": 403
+  },
+  "note": "INFRA = stale/timeout/detached after navigation \u2014 not counted as app FAIL. Dynamic screens use seeded QA-ISO entities + existing admin delivery #29 / order #70.",
+  "results": [
+    {
+      "testID": "app-header",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "nav-hamburger",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "auto-appheader-7cb0f74f",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "nav-bell",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "nav-cart",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/cart"
+    },
+    {
+      "testID": "button-deliver-to",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "auto-index-9ebe98ab",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "home-promo-banner",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/wholesale"
+    },
+    {
+      "testID": "auto-index-1eeb6e8c",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "auto-index-362451a9",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/services"
+    },
+    {
+      "testID": "home-promo-videos",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/search?boosted=true"
+    },
+    {
+      "testID": "auto-index-77a068ac",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "listing-card-70",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "listing-card-102",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "listing-card-73",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-1",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-145",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-144",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-111",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-110",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-109",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-108",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-107",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-55",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-53",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-51",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-50",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-49",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-48",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/search"
+    },
+    {
+      "testID": "listing-card-47",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/search"
+    },
+    {
+      "testID": "fab-calcai",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "premium-menu-backdrop",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/search"
+    },
+    {
+      "testID": "premium-side-menu",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/search"
+    },
+    {
+      "testID": "premium-menu-close",
+      "status": "PASS",
+      "route": "/",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "premium-menu-scroll",
+      "status": "PASS",
+      "route": "/search",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/search"
+    },
+    {
+      "testID": "drawer-autoparts-featured",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "drawer-section-discover",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/services"
+    },
+    {
+      "testID": "drawer-home",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "drawer-flexa-wholesale",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/wholesale"
+    },
+    {
+      "testID": "drawer-flexa-restaurant",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/restaurant"
+    },
+    {
+      "testID": "drawer-seduire-beauty",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/beauty"
+    },
+    {
+      "testID": "drawer-flexa-services",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/services"
+    },
+    {
+      "testID": "drawer-flexa-autoparts",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "drawer-categories",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/search"
+    },
+    {
+      "testID": "drawer-offers",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "drawer-flexa-picks",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/search?boosted=true"
+    },
+    {
+      "testID": "drawer-promo-videos",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/videos"
+    },
+    {
+      "testID": "drawer-section-account",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "drawer-login",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "drawer-section-services",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "drawer-flexa-tv",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/tv"
+    },
+    {
+      "testID": "drawer-flexa-music",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/music"
+    },
+    {
+      "testID": "drawer-jobs",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "drawer-chatbot",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/chatbot"
+    },
+    {
+      "testID": "drawer-support",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "drawer-section-preferences",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/cart"
+    },
+    {
+      "testID": "drawer-lang-toggle",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/cart"
+    },
+    {
+      "testID": "btn-dark-mode-toggle",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/cart"
+    },
+    {
+      "testID": "auto-search-378d1bba",
+      "status": "PASS",
+      "route": "/search",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "auto-search-23226daa",
+      "status": "PASS",
+      "route": "/search",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "music-shell",
+      "status": "PASS",
+      "route": "/music",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/music"
+    },
+    {
+      "testID": "music-back",
+      "status": "PASS",
+      "route": "/music",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/music/now-playing"
+    },
+    {
+      "testID": "music-search",
+      "status": "PASS",
+      "route": "/music",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/music/search"
+    },
+    {
+      "testID": "auto-music-295ee031",
+      "status": "PASS",
+      "route": "/music",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/music/now-playing"
+    },
+    {
+      "testID": "auto-music-e721ff97",
+      "status": "PASS",
+      "route": "/music",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "auto-music-ac3a4184",
+      "status": "PASS",
+      "route": "/music",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/music"
+    },
+    {
+      "testID": "auto-music-f8a8ed3f",
+      "status": "PASS",
+      "route": "/music",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/music/library"
+    },
+    {
+      "testID": "auto-trackrow-950a0e2f",
+      "status": "PASS",
+      "route": "/music",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/music/now-playing"
+    },
+    {
+      "testID": "auto-trackrow-e2eae25d",
+      "status": "PASS",
+      "route": "/music",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/music"
+    },
+    {
+      "testID": "music-bottom-nav",
+      "status": "PASS",
+      "route": "/music",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/music/library"
+    },
+    {
+      "testID": "auto-musicshell-9d6eafde",
+      "status": "PASS",
+      "route": "/music",
+      "role": "buyer",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/music"
+    },
+    {
+      "testID": "auto-cart-1c2ff2e8",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "music-mini-player",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/cart"
+    },
+    {
+      "testID": "auto-globalminiplayer-cbd7812a",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/cart"
+    },
+    {
+      "testID": "music-mini-prev",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/cart"
+    },
+    {
+      "testID": "music-mini-play",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/cart"
+    },
+    {
+      "testID": "music-mini-next",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/cart"
+    },
+    {
+      "testID": "auto-globalminiplayer-a38e1d23",
+      "status": "PASS",
+      "route": "/cart",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/cart"
+    },
+    {
+      "testID": "auto-settings-ecbf5b35",
+      "status": "PASS",
+      "route": "/settings",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "auto-settings-9d80ab01",
+      "status": "PASS",
+      "route": "/settings",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/settings"
+    },
+    {
+      "testID": "auto-settings-91e21bdb",
+      "status": "PASS",
+      "route": "/settings",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/settings"
+    },
+    {
+      "testID": "auto-settings-332c36b2",
+      "status": "PASS",
+      "route": "/settings",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/settings"
+    },
+    {
+      "testID": "wholesale-native-shell",
+      "status": "PASS",
+      "route": "/wholesale",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/wholesale/products/10"
+    },
+    {
+      "testID": "auto-wholesaleshell-1501d91d",
+      "status": "PASS",
+      "route": "/wholesale",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/wholesale"
+    },
+    {
+      "testID": "wholesale-exit-to-market",
+      "status": "PASS",
+      "route": "/wholesale",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "wholesale-sell-cta",
+      "status": "PASS",
+      "route": "/wholesale",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "auto-index-480d9283",
+      "status": "PASS",
+      "route": "/wholesale",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/wholesale/categories"
+    },
+    {
+      "testID": "wholesale-search-input",
+      "status": "PASS",
+      "route": "/wholesale",
+      "role": "buyer",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/wholesale"
+    },
+    {
+      "testID": "auto-index-06fa79be",
+      "status": "PASS",
+      "route": "/wholesale",
+      "role": "buyer",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/wholesale"
+    },
+    {
+      "testID": "wholesale-product-10",
+      "status": "PASS",
+      "route": "/wholesale",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/wholesale/products/10"
+    },
+    {
+      "testID": "wholesale-bottom-nav",
+      "status": "PASS",
+      "route": "/wholesale",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "wholesale-tab-catalog",
+      "status": "PASS",
+      "route": "/wholesale",
+      "role": "buyer",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/wholesale"
+    },
+    {
+      "testID": "wholesale-tab-depots",
+      "status": "PASS",
+      "route": "/wholesale",
+      "role": "seller",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/wholesale/warehouses"
+    },
+    {
+      "testID": "wholesale-tab-chat",
+      "status": "PASS",
+      "route": "/wholesale",
+      "role": "seller",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "wholesale-tab-seller",
+      "status": "PASS",
+      "route": "/wholesale",
+      "role": "seller",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "auth-language",
+      "status": "PASS",
+      "route": "/wholesale/seller",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/language-picker"
+    },
+    {
+      "testID": "input-email",
+      "status": "PASS",
+      "route": "/wholesale/seller",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "link-forgot-password",
+      "status": "PASS",
+      "route": "/wholesale/seller",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "input-password",
+      "status": "PASS",
+      "route": "/wholesale/seller",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "checkbox-eula",
+      "status": "PASS",
+      "route": "/wholesale/seller",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "button-login",
+      "status": "PASS",
+      "route": "/wholesale/seller",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "link-login-phone",
+      "status": "PASS",
+      "route": "/wholesale/seller",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "auto-index-22115f84",
+      "status": "PASS",
+      "route": "/restaurant",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/restaurant/category/traditional"
+    },
+    {
+      "testID": "auto-index-a6463c55",
+      "status": "PASS",
+      "route": "/restaurant",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/restaurant/discover"
+    },
+    {
+      "testID": "auto-index-122608f6",
+      "status": "PASS",
+      "route": "/restaurant",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "auto-index-a0524d98",
+      "status": "PASS",
+      "route": "/restaurant",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "auto-index-2263f81c",
+      "status": "PASS",
+      "route": "/restaurant",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/restaurant/my-reservations"
+    },
+    {
+      "testID": "auto-index-bb4138ae",
+      "status": "PASS",
+      "route": "/restaurant",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/restaurant/favorites"
+    },
+    {
+      "testID": "auto-index-bff9dae1",
+      "status": "PASS",
+      "route": "/beauty",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/beauty/discover"
+    },
+    {
+      "testID": "auto-index-b55760fb",
+      "status": "PASS",
+      "route": "/beauty",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/beauty/discover"
+    },
+    {
+      "testID": "beauty-offer-service",
+      "status": "PASS",
+      "route": "/beauty",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "auto-index-0f494e7f",
+      "status": "PASS",
+      "route": "/beauty",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/beauty/categories"
+    },
+    {
+      "testID": "beauty-cat-barbershop",
+      "status": "PASS",
+      "route": "/beauty",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/beauty/c/barbershop"
+    },
+    {
+      "testID": "beauty-cat-hair_styling",
+      "status": "PASS",
+      "route": "/beauty",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/beauty/c/beauty-studio"
+    },
+    {
+      "testID": "beauty-cat-braids",
+      "status": "PASS",
+      "route": "/beauty",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/beauty/c/braids-locs"
+    },
+    {
+      "testID": "beauty-cat-nail-studio",
+      "status": "PASS",
+      "route": "/beauty",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/beauty/c/nail-studio"
+    },
+    {
+      "testID": "beauty-cat-pedicure",
+      "status": "PASS",
+      "route": "/beauty",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/beauty"
+    },
+    {
+      "testID": "beauty-cat-makeup",
+      "status": "PASS",
+      "route": "/beauty",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/beauty"
+    },
+    {
+      "testID": "beauty-cat-eyelashes",
+      "status": "PASS",
+      "route": "/beauty",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/beauty/c/lashes-brows"
+    },
+    {
+      "testID": "beauty-cat-eyebrows",
+      "status": "PASS",
+      "route": "/beauty",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/beauty/c/lashes-brows"
+    },
+    {
+      "testID": "beauty-cat-skin-care",
+      "status": "PASS",
+      "route": "/beauty",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/beauty/c/skin-care"
+    },
+    {
+      "testID": "beauty-cat-facial_treatments",
+      "status": "PASS",
+      "route": "/beauty",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/beauty/c/skin-care"
+    },
+    {
+      "testID": "beauty-cat-spa-massage",
+      "status": "PASS",
+      "route": "/beauty",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/beauty/c/spa-massage"
+    },
+    {
+      "testID": "beauty-cat-beauty-studio",
+      "status": "PASS",
+      "route": "/beauty",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/beauty/c/beauty-studio"
+    },
+    {
+      "testID": "beauty-view-all-categories",
+      "status": "PASS",
+      "route": "/beauty",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/beauty/categories"
+    },
+    {
+      "testID": "auto-index-152f2a57",
+      "status": "PASS",
+      "route": "/beauty",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/beauty"
+    },
+    {
+      "testID": "auto-index-23be7340",
+      "status": "PASS",
+      "route": "/services",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/services/discover"
+    },
+    {
+      "testID": "services-sell-service",
+      "status": "PASS",
+      "route": "/services",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "services-sell-digital",
+      "status": "PASS",
+      "route": "/services",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/services/digital/sell"
+    },
+    {
+      "testID": "services-hub-safety",
+      "status": "PASS",
+      "route": "/services",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/services/safety"
+    },
+    {
+      "testID": "services-hero-book",
+      "status": "PASS",
+      "route": "/services",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/services/discover?domain=local"
+    },
+    {
+      "testID": "services-domain-local",
+      "status": "PASS",
+      "route": "/services",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/music/now-playing"
+    },
+    {
+      "testID": "services-domain-digital",
+      "status": "PASS",
+      "route": "/services",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/music/now-playing"
+    },
+    {
+      "testID": "auto-index-05211b7a",
+      "status": "PASS",
+      "route": "/services",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/services/categories?domain=local"
+    },
+    {
+      "testID": "services-cat-plumbing",
+      "status": "PASS",
+      "route": "/services",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/services/c/plumbing"
+    },
+    {
+      "testID": "services-cat-electrical",
+      "status": "PASS",
+      "route": "/services",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/services/c/electrical"
+    },
+    {
+      "testID": "services-cat-auto-repair",
+      "status": "PASS",
+      "route": "/services",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/services/c/auto-repair"
+    },
+    {
+      "testID": "services-cat-construction",
+      "status": "PASS",
+      "route": "/services",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/services/c/construction"
+    },
+    {
+      "testID": "services-cat-painting",
+      "status": "PASS",
+      "route": "/services",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/services/c/painting"
+    },
+    {
+      "testID": "services-cat-cleaning",
+      "status": "PASS",
+      "route": "/services",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/services/c/cleaning"
+    },
+    {
+      "testID": "services-cat-air-conditioning",
+      "status": "PASS",
+      "route": "/services",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/services/c/air-conditioning"
+    },
+    {
+      "testID": "services-cat-moving",
+      "status": "PASS",
+      "route": "/services",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/services/c/moving"
+    },
+    {
+      "testID": "auto-index-a6feaf6b",
+      "status": "PASS",
+      "route": "/services",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/services/digital"
+    },
+    {
+      "testID": "services-digital-cat-graphic-design",
+      "status": "PASS",
+      "route": "/services",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/services/c/graphic-design"
+    },
+    {
+      "testID": "services-digital-cat-logo-design",
+      "status": "PASS",
+      "route": "/services",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/services/c/logo-design"
+    },
+    {
+      "testID": "services-digital-cat-website-development",
+      "status": "PASS",
+      "route": "/services",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/services/c/website-development"
+    },
+    {
+      "testID": "services-digital-cat-mobile-app-development",
+      "status": "PASS",
+      "route": "/services",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/services/c/mobile-app-development"
+    },
+    {
+      "testID": "services-digital-cat-video-editing",
+      "status": "PASS",
+      "route": "/services",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/services/c/video-editing"
+    },
+    {
+      "testID": "services-digital-cat-digital-marketing",
+      "status": "PASS",
+      "route": "/services",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/services/c/digital-marketing"
+    },
+    {
+      "testID": "services-view-all-categories",
+      "status": "PASS",
+      "route": "/services",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/services/categories"
+    },
+    {
+      "testID": "auto-index-32b43139",
+      "status": "PASS",
+      "route": "/services",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/services/discover?domain=local"
+    },
+    {
+      "testID": "auto-index-858f6738",
+      "status": "PASS",
+      "route": "/autoparts",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/autoparts/categories"
+    },
+    {
+      "testID": "auto-index-7acf5a23",
+      "status": "PASS",
+      "route": "/autoparts",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/smart-scan?mode=barcode"
+    },
+    {
+      "testID": "auto-index-e191c9fe",
+      "status": "PASS",
+      "route": "/autoparts",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/autoparts/categories"
+    },
+    {
+      "testID": "auto-index-f561a3df",
+      "status": "PASS",
+      "route": "/autoparts",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/smart-scan?mode=photo"
+    },
+    {
+      "testID": "auto-index-91d850d5",
+      "status": "PASS",
+      "route": "/autoparts",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/smart-scan?mode=barcode"
+    },
+    {
+      "testID": "auto-index-52db3876",
+      "status": "PASS",
+      "route": "/autoparts",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/smart-scan?mode=qr"
+    },
+    {
+      "testID": "auto-index-884f24ff",
+      "status": "PASS",
+      "route": "/autoparts",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "auto-index-73eac5ef",
+      "status": "PASS",
+      "route": "/autoparts",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "auto-index-ccf4493a",
+      "status": "PASS",
+      "route": "/autoparts",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "auto-index-b4c095dc",
+      "status": "PASS",
+      "route": "/autoparts",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/autoparts/categories?c=braking"
+    },
+    {
+      "testID": "auto-index-f0dd7f44",
+      "status": "PASS",
+      "route": "/autoparts",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/autoparts/stores"
+    },
+    {
+      "testID": "auto-index-529a1b26",
+      "status": "PASS",
+      "route": "/autoparts",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "auto-index-d848e8cf",
+      "status": "PASS",
+      "route": "/autoparts",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "promo-videos-back",
+      "status": "PASS",
+      "route": "/videos",
+      "role": "guest",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "promo-videos-search",
+      "status": "PASS",
+      "route": "/videos",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/videos"
+    },
+    {
+      "testID": "promo-tab-following",
+      "status": "PASS",
+      "route": "/videos",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/videos"
+    },
+    {
+      "testID": "promo-tab-foryou",
+      "status": "PASS",
+      "route": "/videos",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/videos"
+    },
+    {
+      "testID": "promo-tab-trending",
+      "status": "PASS",
+      "route": "/videos",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/videos"
+    },
+    {
+      "testID": "promo-empty-create",
+      "status": "PASS",
+      "route": "/videos",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/videos"
+    },
+    {
+      "testID": "promo-empty-my",
+      "status": "PASS",
+      "route": "/videos",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/videos"
+    },
+    {
+      "testID": "promo-empty-explore",
+      "status": "PASS",
+      "route": "/videos",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/videos"
+    },
+    {
+      "testID": "promo-videos-bottom-nav",
+      "status": "PASS",
+      "route": "/videos",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/videos"
+    },
+    {
+      "testID": "nav-promo-home",
+      "status": "PASS",
+      "route": "/videos",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/videos"
+    },
+    {
+      "testID": "nav-promo-products",
+      "status": "PASS",
+      "route": "/videos",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/videos"
+    },
+    {
+      "testID": "nav-promo-add",
+      "status": "PASS",
+      "route": "/videos",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/videos"
+    },
+    {
+      "testID": "nav-promo-messages",
+      "status": "PASS",
+      "route": "/videos",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/videos"
+    },
+    {
+      "testID": "nav-promo-profile",
+      "status": "PASS",
+      "route": "/videos",
+      "role": "guest",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/videos"
+    },
+    {
+      "testID": "drawer-section-boutique",
+      "status": "PASS",
+      "route": "/",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/my-videos"
+    },
+    {
+      "testID": "drawer-my-shop",
+      "status": "PASS",
+      "route": "/",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/shop/3811"
+    },
+    {
+      "testID": "drawer-my-products",
+      "status": "PASS",
+      "route": "/",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/my-listings"
+    },
+    {
+      "testID": "drawer-add-product",
+      "status": "PASS",
+      "route": "/",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/sell"
+    },
+    {
+      "testID": "drawer-my-videos",
+      "status": "PASS",
+      "route": "/",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/my-videos"
+    },
+    {
+      "testID": "drawer-shop-my-boosts",
+      "status": "PASS",
+      "route": "/",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/my-boosts"
+    },
+    {
+      "testID": "drawer-boost-analytics",
+      "status": "PASS",
+      "route": "/",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/boost-analytics"
+    },
+    {
+      "testID": "drawer-shop-settings",
+      "status": "PASS",
+      "route": "/",
+      "role": "buyer",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "drawer-section-orders",
+      "status": "PASS",
+      "route": "/search",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/sales"
+    },
+    {
+      "testID": "drawer-orders",
+      "status": "PASS",
+      "route": "/search",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/orders"
+    },
+    {
+      "testID": "drawer-sales",
+      "status": "PASS",
+      "route": "/search",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/sales"
+    },
+    {
+      "testID": "drawer-returns",
+      "status": "PASS",
+      "route": "/search",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/support"
+    },
+    {
+      "testID": "drawer-reviews",
+      "status": "PASS",
+      "route": "/search",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/shop/3811"
+    },
+    {
+      "testID": "drawer-section-delivery",
+      "status": "PASS",
+      "route": "/search",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/driver-apply"
+    },
+    {
+      "testID": "drawer-deliveries",
+      "status": "PASS",
+      "route": "/search",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/driver-dashboard"
+    },
+    {
+      "testID": "drawer-driver-apply",
+      "status": "PASS",
+      "route": "/search",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/driver-apply"
+    },
+    {
+      "testID": "drawer-tracking",
+      "status": "PASS",
+      "route": "/search",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/track"
+    },
+    {
+      "testID": "drawer-profile",
+      "status": "PASS",
+      "route": "/search",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/settings"
+    },
+    {
+      "testID": "drawer-saved",
+      "status": "PASS",
+      "route": "/search",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/favorites"
+    },
+    {
+      "testID": "drawer-my-drafts",
+      "status": "PASS",
+      "route": "/search",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/my-drafts"
+    },
+    {
+      "testID": "drawer-subscription",
+      "status": "PASS",
+      "route": "/search",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/subscription"
+    },
+    {
+      "testID": "drawer-settings",
+      "status": "PASS",
+      "route": "/search",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/settings"
+    },
+    {
+      "testID": "drawer-security",
+      "status": "PASS",
+      "route": "/search",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/settings/security"
+    },
+    {
+      "testID": "drawer-notifications",
+      "status": "PASS",
+      "route": "/search",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/settings/notifications"
+    },
+    {
+      "testID": "drawer-my-boosts",
+      "status": "PASS",
+      "route": "/search",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/my-boosts"
+    },
+    {
+      "testID": "drawer-commission",
+      "status": "PASS",
+      "route": "/search",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/commission-promo"
+    },
+    {
+      "testID": "drawer-referral",
+      "status": "PASS",
+      "route": "/search",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/leaderboard"
+    },
+    {
+      "testID": "drawer-logout",
+      "status": "PASS",
+      "route": "/search",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "listing-card-46",
+      "status": "PASS",
+      "route": "/search",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/offers"
+    },
+    {
+      "testID": "listing-card-45",
+      "status": "PASS",
+      "route": "/search",
+      "role": "buyer",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/offers"
+    },
+    {
+      "testID": "auto-settings-f13292c9",
+      "status": "PASS",
+      "route": "/settings",
+      "role": "seller",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "home-admin-view",
+      "status": "PASS",
+      "route": "/",
+      "role": "superadmin",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "drawer-section-admin",
+      "status": "PASS",
+      "route": "/",
+      "role": "superadmin",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/admin"
+    },
+    {
+      "testID": "drawer-admin",
+      "status": "PASS",
+      "route": "/",
+      "role": "superadmin",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/admin"
+    },
+    {
+      "testID": "drawer-moderator",
+      "status": "PASS",
+      "route": "/",
+      "role": "superadmin",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/admin/moderation?module=moderation"
+    },
+    {
+      "testID": "wholesale-tab-admin",
+      "status": "PASS",
+      "route": "/wholesale",
+      "role": "superadmin",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/wholesale/admin"
+    },
+    {
+      "testID": "wholesale-back",
+      "status": "PASS",
+      "route": "/wholesale/seller",
+      "role": "superadmin",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/wholesale"
+    },
+    {
+      "testID": "auto-index-04156679",
+      "status": "PASS",
+      "route": "/wholesale/seller",
+      "role": "superadmin",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/wholesale/seller/new"
+    },
+    {
+      "testID": "auto-notifications-c00ab05b",
+      "status": "PASS",
+      "route": "/notifications",
+      "role": "superadmin",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "auto-notifications-b1c263b7",
+      "status": "PASS",
+      "route": "/notifications",
+      "role": "superadmin",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/notifications"
+    },
+    {
+      "testID": "auto-notifications-e580ba07",
+      "status": "PASS",
+      "route": "/notifications",
+      "role": "superadmin",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/notifications"
+    },
+    {
+      "testID": "app-header-back",
+      "status": "PASS",
+      "route": "/support",
+      "role": "superadmin",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "auto-support-9c3e7ef3",
+      "status": "PASS",
+      "route": "/support",
+      "role": "superadmin",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/support"
+    },
+    {
+      "testID": "auto-support-6ccd487c",
+      "status": "PASS",
+      "route": "/support",
+      "role": "superadmin",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/support/1"
+    },
+    {
+      "testID": "auto-orders-d9f470b3",
+      "status": "PASS",
+      "route": "/orders",
+      "role": "superadmin",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "auto-orders-846470a6",
+      "status": "PASS",
+      "route": "/orders",
+      "role": "superadmin",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/orders"
+    },
+    {
+      "testID": "auto-orders-829e9c9e",
+      "status": "PASS",
+      "route": "/orders",
+      "role": "superadmin",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/orders/40"
+    },
+    {
+      "testID": "auto-sell-dcf64790",
+      "status": "PASS",
+      "route": "/sell",
+      "role": "superadmin",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "auto-sell-a3898c0d",
+      "status": "PASS",
+      "route": "/sell",
+      "role": "superadmin",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/sell"
+    },
+    {
+      "testID": "auto-inbox-021aeb3c",
+      "status": "PASS",
+      "route": "/inbox",
+      "role": "superadmin",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/notifications"
+    },
+    {
+      "testID": "auto-inbox-0f00e0a8",
+      "status": "PASS",
+      "route": "/inbox",
+      "role": "superadmin",
+      "outcome": "clicked",
+      "urlAfter": "http://127.0.0.1:8081/inbox"
+    },
+    {
+      "testID": "auto-inbox-fb90f5d0",
+      "status": "PASS",
+      "route": "/inbox",
+      "role": "superadmin",
+      "outcome": "navigated",
+      "urlAfter": "http://127.0.0.1:8081/chat/75"
+    },
+    {
+      "testID": "account-sign-out",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "account-tab",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "admin-global-registered-users-card",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "admin-global-registered-users-value",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "admin-moderation",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "admin-reports",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "advance-delivery",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-39d9288f",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-40f26e88",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-4a37549b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-5d529ef2",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-66ba910f",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-66e77f1d",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-69e8f97f",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-7c024aab",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-87c87b1d",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-a4c57deb",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-e6872778",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-feb1352b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-product-151e59b8",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-product-15de4ae6",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-product-29ddf9bd",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-product-315369e1",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-product-334d87cd",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-product-4269c841",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-product-42f2918c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-product-44e53f2b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-product-49347593",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-product-4c941a6a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-product-65803442",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-product-85673920",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-product-94375ef4",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-product-c561503c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-product-d0bc40ef",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-product-d7096864",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-product-dc5278fd",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-add-product-de4ee8b6",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-addresses-0fd1905d",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-addresses-1bc6a839",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-addresses-28947f4b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-addresses-43add42f",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-addresses-48dc0538",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-addresses-56a913d4",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-addresses-83c07d6e",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-addresses-b367e7b2",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-addresses-f5d97d29",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-admin-hub-old-1fe0bf80",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-admin-hub-old-55d77c00",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-admin-hub-old-60875b71",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-admin-hub-old-e5fde4be",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-admin-moderation-24090bde",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-admin-moderation-908d766e",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-admin-moderation-93ee2112",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-admin-moderation-9996bdd3",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-admin-reports-11983e33",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-admin-reports-20acf776",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-admin-reports-3634204b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-admin-reports-c18ca07a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-admin-reports-ecd640a1",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-analytics-02df6281",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-analytics-fcae6972",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-archived-55867130",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-availability-9d5974be",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-blocked-8e4dd1c4",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-book-0ebb4d61",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-book-1875b836",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-book-1dbe7da6",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-book-25aeb149",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-book-2bd3290b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-book-2f9e37f9",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-book-32b51f8e",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-book-3daf8cdd",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-book-4016eb1c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-book-497c48ad",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-book-659677ac",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-book-6dc8d145",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-book-80943811",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-book-a74639ba",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-book-bc597a47",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-book-d572f7b4",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-book-d66d21cb",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-book-d6d20513",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-book-d90203b4",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-book-d91e92e8",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-book-f8420f01",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-boost-12ec7ee2",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-boost-9862f32d",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-boost-analytics-0dbc97d6",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-boost-analytics-8bf700e6",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-boost-video-02de9382",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-boost-video-1064da81",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-boost-video-2d17acc9",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-boost-video-35362cb0",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-boost-video-78da529c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-boost-video-8baf4a08",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-boost-video-a15bb1c6",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-boost-video-d9883d96",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-boost-video-d9c5e5db",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-calculator-6f0f50cb",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-calculator-a1d40684",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-calculator-f55e4803",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-cart-233c8f92",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-cart-3d6ee53d",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-cart-409fc972",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-cart-528532c3",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-cart-536bbb8a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-cart-8c08f06a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-cart-9342b66a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-cart-9405735d",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-cart-bed64e69",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-cart-c92ffb21",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-cart-cc35c590",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-cart-e5ad6353",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-cart-ef4095d5",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-cart-fbee3d96",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-categories-050fa868",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-categories-17459073",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-categories-70d26886",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-categories-be001855",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-categories-ce3b21dd",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-categories-f98c7984",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-02464006",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-0cb57d9d",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-2d5ef9a9",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-38bc16d4",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-3a581938",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-3aa0ca6c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-3bd012d8",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-3ff23d01",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-44a4afb1",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-4bc74b77",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-70e36282",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-7555218a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-8c7887ce",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-9f60adce",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-a961d904",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-bc3fe189",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-c8c1e967",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-c8ccd2bd",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-calendar-166f4c60",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-calendar-4c7ca754",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-calendar-57b8cc7c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-calendar-97baa8df",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-calendar-9bc9e75d",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-calendar-f900bfe9",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-ede140cb",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-f1847e8e",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-ff538fae",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-portfolio-10395d6f",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-portfolio-14f24f1a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-portfolio-4ff82b33",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-portfolio-542cbcba",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-portfolio-86babd04",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-portfolio-88468736",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-revenue-babc856f",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-reviews-6322b40a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-services-1590ef25",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-services-5e5aba66",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-services-86ff004d",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-services-9d9dd600",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-services-aa27d802",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-services-c02e31a8",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-services-d339fd08",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-services-ec8a68a8",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-settings-0ce31d23",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-settings-218e1219",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-settings-5d8f1a19",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-settings-d47d939b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-staff-2e185bb7",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-staff-5704f1a9",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-staff-96213a33",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-center-staff-c132ae3f",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-chatbot-1eeb54c8",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-chatbot-cec0b0ae",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-chatbot-f96931d9",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-chats-b23179ba",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-checkout-2614b014",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-checkout-27d893b5",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-checkout-acaf6e62",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-checkout-cc5d3a14",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-checkout-fcda551b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-checkout-success-14db458b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-checkout-success-1f98325b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-checkout-success-255adede",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-checkout-success-ece8e605",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-commission-promo-70682641",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-commission-promo-8229828e",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-commission-promo-adf7d1bc",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-commission-promo-bf7aa47c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-compare-31bf00c6",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-compare-d9cc0fc7",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-countries-3a7c5784",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-countries-73442e42",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-countries-fee0a665",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-credit-score-47bbec23",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-credit-score-50f4e92a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-dashboard-1685e6c5",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-deals-670a6b76",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-delete-account-4927e75d",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-delete-account-a55cd5b4",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-delivery-tracking-3ce21bb3",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-delivery-tracking-8862cec5",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-delivery-tracking-ae753c59",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-delivery-tracking-af686b8c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-delivery-tracking-e4f994f5",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-delivery-tracking-f76aa61b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-delivery-tracking-fee65fb7",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-discover-018abc37",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-discover-0b449ae9",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-discover-24612270",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-discover-2c66851b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-discover-5b9b6fe9",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-discover-6f2b99f5",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-discover-736d0ba7",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-discover-874faaa8",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-discover-8d8d4a98",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-discover-ad20b958",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-discover-ae2f89bf",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-discover-b2f823e5",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-discover-bd5e8c30",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-discover-bf6496d2",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-discover-cedf5978",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-dishes-1dd962fb",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-dishes-3fb2aec7",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-dishes-402ed278",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-dishes-5aed1948",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-dishes-9e57cd37",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-dishes-dac0700f",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-documents-1c7611ea",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-documents-d09f70de",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-drafts-035cfe3f",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-driver-apply-08622499",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-driver-apply-3e6f5a82",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-driver-apply-44c40ce1",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-driver-apply-58842271",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-driver-apply-608357c9",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-driver-apply-6dcc3d12",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-driver-apply-a3b63182",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-driver-apply-ad06bbee",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-driver-apply-ade0265b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-driver-apply-c2edc4c6",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-driver-dashboard-6b2f8523",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-driver-dashboard-8a9c46ec",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-driver-dashboard-90e8422d",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-driver-job-2334f4ec",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-driver-job-34888822",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-driver-job-361e967a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-driver-job-5e82eaa6",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-driver-job-5ee723b5",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-driver-job-63a5f690",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-driver-job-6b25468e",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-driver-job-b7da2a91",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-earnings-9d7ea742",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-edit-3ea8bf96",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-edit-639a3aa2",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-edit-ab8466dd",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-edit-be1a186c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-edit-d50d92ba",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-edit-f525011c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-edit-profile-10a4a738",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-edit-profile-29118baf",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-edit-profile-33d38696",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-edit-profile-775fac91",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-edit-profile-f340587a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-esim-74e031e7",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-esim-c4076e92",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-favorites-05544789",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-favorites-2247058b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-favorites-233a24cd",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-favorites-2bf141d1",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-favorites-6a1a62dc",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-favorites-8c75a11c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-favorites-a69761b6",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-favorites-a6bef124",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-favorites-f4aab6f3",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-favorites-f98b760c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-flags-84b8b607",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-food-safety-4b2b99ab",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-food-safety-a475f3ec",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-food-safety-b88d946c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-food-safety-e6b36137",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-food-safety-ee04fd9b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-forgot-password-7e172c8e",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-garage-8c03cdf1",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-help-8db53c88",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-help-99f5617d",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-help-center-1b64a9f8",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-help-center-1b6ddcb7",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-help-center-3082d0ec",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-help-center-780a8a6e",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-help-center-fd6fb1ca",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-hours-48d12d0d",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-00b53e8a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-026fa8da",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-039602e2",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-0551b028",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-06ea669b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-0a4ad09c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-13f05f9a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-14d95ea2",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-1ad1919c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-220965cd",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-23e242fe",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-2c2ce919",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-3767383c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-3b7f3881",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-43bf5278",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-47deb448",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-4e25ff76",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-52e0043c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-537aea90",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-584ef838",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-5a0c6bdb",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-5a778130",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-62ac4682",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-62aedfc6",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-664fd0a5",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-69c8eeac",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-6f5c9d99",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-79d760c0",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-7acb8ef3",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-7b6d0ca1",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-7d7537df",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-7f9de953",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-86dadc85",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-8fefe639",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-9235e7b7",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-93d6e8e0",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-98f3404d",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-9a3cdd5f",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-a275fa8f",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-b1679c4a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-b7ac21f7",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-b7b49596",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-b850b3db",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-c2381167",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-c87bfc56",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-cb526b69",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-cd74dcd3",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-d44ec802",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-e10db9ea",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-e325422d",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-e7363caa",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-ec080ed4",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-ec1dcfff",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-edf75caf",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-f12a6ed6",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-fb135eef",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-fc9d29a5",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-id-ff2826e9",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-identity-5a856a91",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-identity-70dd44e0",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-identity-b4f69052",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-incident-06d8b426",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-incident-6a00ff63",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-incident-97936b1a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-incident-e4289d6c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-incident-edac9c4f",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-index-19c3dccf",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-index-3be72f32",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-index-4203911b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-index-42b336f1",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-index-43425378",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-index-445840ce",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-index-46eea1c7",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-index-488fe03a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-index-60da5b02",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-index-66b59aa7",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-index-691910cd",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-index-71b789cc",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-index-74cc9df2",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-index-7712d520",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-index-7f7c02b7",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-index-8f346ada",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-index-95fe6df9",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-index-cce3f569",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-index-ece31f7f",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-inquiries-d0ab0e3b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-inventory-8c92c881",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-inventory-a64996ed",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-inventory-c29ee686",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-inventory-cb0014be",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-inventory-db77afde",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-jobs-3a9fd2f4",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-kyc-6eb29684",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-kyc-8b18fd9c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-kyc-bd5eb352",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-kyc-faa55a34",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-language-picker-62ef9fd6",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-language-picker-b9643ac8",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-leaderboard-095cf8e0",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-leaderboard-d4e24e90",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-library-0e180323",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-library-5b75e367",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-library-9501b7c4",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-library-a8920f84",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-loans-19d003ae",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-loans-bac74ce4",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-loans-fdf21787",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-login-phone-5bfcb068",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-login-phone-5c70e94c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-login-phone-fa95120d",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-manager-1475a1c8",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-manager-4da012fc",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-map-6a5ba65b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-map-7625c264",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-map-f6ec4929",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-map-fc27f282",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-media-0f77873a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-media-44fae902",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-menu-568b8361",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-menu-e3ae39a0",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-more-2dc4c4b1",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-music-564ec0e5",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-musicminiplayer-108bf86e",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-musicminiplayer-509bea93",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-musicminiplayer-6a85969e",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-musicminiplayer-f2cdd799",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-musicminiplayer-f7eebaec",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-my-appointments-0ca0a842",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-my-appointments-3cdbdd51",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-my-bookings-3ccf4471",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-my-bookings-489b1075",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-my-bookings-a684278a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-my-bookings-b7fd7d97",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-my-boosts-7fb412e2",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-my-boosts-8a52100b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-my-boosts-9d3934dd",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-my-boosts-f2d7a2e5",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-my-drafts-1a180748",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-my-drafts-3da5b185",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-my-drafts-a0e36f82",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-my-listings-017befd1",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-my-listings-497e6657",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-my-listings-97bb138c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-my-listings-a0389d60",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-my-listings-eb100790",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-my-listings-f4fa0c9f",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-my-listings-f8da2c65",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-my-listings-fc2cd785",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-my-orders-c1474164",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-my-orders-d0794398",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-my-reservations-dc92437a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-my-videos-41301d29",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-my-videos-4510e797",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-my-videos-7a59fd7b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-new-0f699780",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-new-3256578a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-new-4617cad8",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-new-571c5351",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-new-73d51192",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-new-941bb5c6",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-new-a9c1c1a2",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-new-c0b74523",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-new-e092dc45",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-notifications-0a7ac559",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-notifications-2456a59c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-notifications-79fee1f9",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-notifications-c0121e98",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-now-playing-16e000d9",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-now-playing-18f1b67b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-now-playing-1db047c1",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-now-playing-28f20917",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-now-playing-2cf0df5d",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-now-playing-44f8d457",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-now-playing-52318e71",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-now-playing-5dbf4eb7",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-now-playing-6e520a2f",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-now-playing-94cbfa10",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-now-playing-992ba559",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-now-playing-a864a843",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-now-playing-b5bd1b82",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-now-playing-b7a5bfb1",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-now-playing-da27ab6c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-now-playing-e68b9804",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-now-playing-e80c9eb0",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-now-playing-f22859e3",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-now-playing-fa9c6588",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-now-playing-faf53b46",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-offers-23ee1d4f",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-offers-44aa9389",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-offers-8bd2ba66",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-offers-944b3071",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-offers-9ef5fd00",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-offers-b87303a2",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-offers-bae9c537",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-offers-d46cbba4",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-offers-f4cf07c4",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-onboarding-015bed68",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-onboarding-18b49b1a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-onboarding-1c1eeed8",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-onboarding-2c76fc12",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-onboarding-31c4e448",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-onboarding-5bcc22a5",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-onboarding-63ddfd4e",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-onboarding-651921ac",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-onboarding-a2bc365f",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-onboarding-ba3c576d",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-onboarding-bc1428b9",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-onboarding-ce5ea20d",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-orders-23ca784e",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-orders-23cb5944",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-orders-2516dd8b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-orders-37baea07",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-orders-37d899de",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-orders-66e2a8fb",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-orders-86c3eb8d",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-orders-af88aabf",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-owner-001ff2a8",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-owner-048e7dc7",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-owner-188cf73e",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-owner-4287b4a3",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-owner-72adf629",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-owner-8a83f8fc",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-owner-9db22e0e",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-owner-c3fc8f68",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-owner-f818ad67",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-owner-fa76fd1b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-pickup-5fb0a5a6",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-pickup-ac405b90",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-pins-11f28b2c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-pins-8aa791db",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-pins-8bc2b574",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-pins-91e075a0",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-plans-7062fa4b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-playlists-823cf378",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-playlists-f3a11344",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-privacy-d27d065b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-products-c28959d0",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-profile-0c278a3d",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-profile-0fb96df0",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-profile-806b9a35",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-profile-9a13f3d2",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-profile-af8d21eb",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-profile-df76f501",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-profile-edd3eb32",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-profile-f122ec55",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-quote-ed605e28",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-recent-0533da73",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-register-39b6e7fb",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-request-f11e4a5b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-reservations-ffcb651c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-safety-15d95620",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-safety-a333b45c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-safety-ac3b4c45",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-safety-b5c09da0",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-safety-c01f4662",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-safety-cb07dc9d",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-safety-e6a3a072",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-safety-e8795b0a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-safety-f1f37b8a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-safety-f5508183",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-sales-338522a4",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-sales-42088120",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-sales-e03ba9f2",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-search-5a6a1f90",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-search-97bf6ff4",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-search-a34d5f7e",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-search-ab3f8f75",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-search-c29ff6e5",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-search-d4de5e1c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-search-e5c1343c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-security-4c02e74e",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-security-52258b2b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-security-e6f46eac",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-sell-0cde331e",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-sell-1531ef2b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-sell-389f1fcc",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-sell-438f9e27",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-sell-470af16a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-sell-59060341",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-sell-624e6a8c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-sell-627e3edd",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-sell-66477295",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-sell-6b2d451e",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-sell-706e022a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-sell-7cbabeaf",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-sell-87842d07",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-sell-a611db1e",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-sell-ceb760d0",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-sell-ddca9945",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-sellers-469d95ff",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-settings-07f3df31",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-settings-08901fd1",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-settings-28c61b09",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-settings-3d7722bb",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-settings-3f343dc0",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-settings-4a605a52",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-settings-91009e7e",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-settings-c625e58a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-settings-d7c69e60",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-settings-e4855538",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-settings-fa270bba",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-slug-04170d1b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-slug-0e14ef02",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-slug-1af2bc51",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-slug-2a1f328c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-slug-47c708f8",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-slug-52b07121",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-slug-847ce765",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-slug-aa698e91",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-slug-b0f7161b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-slug-be330d30",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-slug-c4b5c143",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-slug-c7574224",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-slug-e0e37da9",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-smart-scan-0b197814",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-smart-scan-1052829f",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-smart-scan-35be7af5",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-smart-scan-497c1a6e",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-smart-scan-ad2015eb",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-smart-scan-b0152ee3",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-smart-scan-e80b98a1",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-smart-scan-fc39fc20",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-sponsored-ads-4155f3e8",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-sponsored-ads-59aed74a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-sponsored-ads-99729b99",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-sponsored-ads-de18498b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-status-a5be6626",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-status-ce4ab090",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-stores-0ccda7f8",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-stores-2f2b7f74",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-stores-72337fbc",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-stripe-checkout-873cd45a",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-stripe-checkout-8b55df5e",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-stripe-checkout-aca13a53",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-stripe-checkout-dac0ee9f",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-subscription-f5abcaa1",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-support-7c3d262c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-support-88a39fee",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-support-cabfb5fc",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-support-cd494252",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-support-e534a2d7",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-team-0f96e98e",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-team-4da5af24",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-tiers-a59c6900",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-track-385cb7a1",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-track-d33cfa03",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-trackingnumber-b69e3f3d",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-trackingnumber-f43a237f",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-trackrow-5ba287c4",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-tv-71d68ebb",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-tv-7e0ca4e7",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-tv-cd0177bf",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-tv-e99d4a2d",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-type-4373fec2",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-upload-544756fc",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-upload-8926dd1d",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-upload-a1f40d99",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-upload-bb81e0d6",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-verification-38a4b0af",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-verification-56d3a617",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-videos-101baf3c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-videos-2ab104e5",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-videos-46cf550b",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-videos-5880fcee",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-videos-7ff55cf3",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-videos-86b586d4",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-videos-c7c7f8c1",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-videos-c8dc3571",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-videos-da04367c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-videos-fcddae57",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-warehouse-860dce05",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-warehouses-1adff4f8",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-warehouses-1e21b855",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-warehouses-20f304c6",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-warehouses-42aba8b5",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-warehouses-f249572c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-watch-0878ee35",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-watch-5906887c",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-website-62b204d1",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-wholesaleproductlist-57805513",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-wholesaleproductlist-c0311dab",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "auto-wholesalesimplepage-c46ab5e9",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "autoparts-message-seller",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "beauty-create-business",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "beauty-onboarding-cover",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "beauty-onboarding-logo",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "beauty-portfolio-photo",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "beauty-service-photo",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "beauty-staff-photo",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "boost-continue",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "boost-pick-video",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "boost-record-video",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "boost-save-draft",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "boost-wallet-removed",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "button-register",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "chat-voice-record",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "checkout-stripe-only",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "delivery-pin-confirm",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "delivery-pin-input",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "digital-create-gig",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "digital-save-draft",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "digital-sell-photos",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "digital-service-detail",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "digital-service-sell",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "digital-services-search",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "drawer-my-deliveries",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "driver-job-advance",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "driver-job-detail",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "driver-job-pin-panel",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "input-confirm-password",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "input-name",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "input-phone",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "input-promo",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "input-register-city",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "listing-add-cart",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "listing-back-home",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "listing-buy-now",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "listing-detail",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "listing-error",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "listing-favorite",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "listing-fullscreen",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "listing-fullscreen-close",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "listing-fullscreen-image",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "listing-fullscreen-modal",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "listing-gallery",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "listing-main-image",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "listing-main-video",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "listing-price",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "listing-purchase-bar",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "listing-qty",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "listing-qty-minus",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "listing-qty-plus",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "listing-rating",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "listing-retry",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "listing-scroll",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "listing-search-similar",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "listing-seller",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "listing-share",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "listing-stock-qty",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "listing-stock-status",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "listing-title",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "music-edge-handle",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "music-floating-player",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "music-now-playing",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "music-sponsored-break",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "music-sponsored-cta",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "promo-comment-input",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "promo-comment-send",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "promo-comments-close",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "promo-message",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "promo-search-input",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "promo-skip",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "promo-sound-toggle",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "promo-view-product",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "promo-watch",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "renew-confirm",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "renew-confirm-submit",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "request-fm-driver",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "restaurant-add-cover",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "restaurant-add-logo",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "restaurant-basics-form",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "restaurant-contact-bar",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "restaurant-dish-photos",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "restaurant-reserve-table",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "restaurant-settings-cover",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "restaurant-settings-logo",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "restaurant-view-menu",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "select-calling-code",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "select-country",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "services-center-add-service",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "services-center-verification",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "services-onboarding-cover",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "services-onboarding-logo",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "services-portfolio-photo",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "services-service-photo",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "services-staff-photo",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "wholesale-add-warehouse",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "wholesale-camera",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "wholesale-chat-seller",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "wholesale-favorite-toggle",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "wholesale-hero-banner",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "wholesale-load-more",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "wholesale-native-map",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "wholesale-native-search",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "wholesale-pick-photos",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "wholesale-preview",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "wholesale-publish",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "wholesale-save-draft",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    },
+    {
+      "testID": "wholesale-save-warehouse",
+      "status": "NOT_TESTED",
+      "reason": "not_observed_in_dom"
+    }
+  ]
+}

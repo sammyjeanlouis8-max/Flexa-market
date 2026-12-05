@@ -55,14 +55,14 @@ export default function BeautyBusinessProfileScreen() {
     if (!Number.isFinite(businessId)) return;
     setError(null);
     const [biz, items, revs] = await Promise.all([
-      fetchBeautyBusiness(businessId, { token }),
+      fetchBeautyBusiness(businessId, { token, country: user?.country ?? undefined }),
       fetchBeautyPortfolio(businessId, { token }).catch(() => []),
       fetchBeautyReviews(businessId, { token }).catch(() => []),
     ]);
     setRow(biz);
     setPortfolio(items.filter((i) => !!i.mediaUrl));
     setReviews(revs);
-  }, [businessId, token]);
+  }, [businessId, token, user?.country]);
 
   useEffect(() => {
     setLoading(true);
@@ -207,7 +207,7 @@ export default function BeautyBusinessProfileScreen() {
 
             <View style={styles.actions}>
               {canCall ? (
-                <Pressable
+                <Pressable testID="auto-id-b850b3db"
                   style={[styles.actionBtn, styles.actionSecondary]}
                   disabled={busy === "call"}
                   onPress={() => void onCall()}
@@ -216,7 +216,7 @@ export default function BeautyBusinessProfileScreen() {
                 </Pressable>
               ) : null}
               {!isOwner ? (
-                <Pressable
+                <Pressable testID="auto-id-cb526b69"
                   style={[styles.actionBtn, styles.actionSecondary]}
                   disabled={busy === "msg"}
                   onPress={() => void onMessage()}
@@ -228,7 +228,7 @@ export default function BeautyBusinessProfileScreen() {
                   )}
                 </Pressable>
               ) : null}
-              <Pressable
+              <Pressable testID="auto-id-1ad1919c"
                 style={[styles.actionBtn, styles.actionPrimary]}
                 onPress={() => {
                   const first = row.services?.[0];
@@ -272,11 +272,11 @@ export default function BeautyBusinessProfileScreen() {
                     </View>
                     <View style={styles.svcActions}>
                       {!isOwner ? (
-                        <Pressable style={styles.msgBtn} onPress={() => void onMessage(svc.id)}>
+                        <Pressable testID="auto-id-93d6e8e0" style={styles.msgBtn} onPress={() => void onMessage(svc.id)}>
                           <Text style={styles.msgBtnText}>{t("beauty_message") || "Message"}</Text>
                         </Pressable>
                       ) : null}
-                      <Pressable style={styles.bookBtn} onPress={() => bookService(svc)}>
+                      <Pressable testID="auto-id-026fa8da" style={styles.bookBtn} onPress={() => bookService(svc)}>
                         <Text style={styles.bookBtnText}>{t("beauty_book")}</Text>
                       </Pressable>
                     </View>
@@ -315,7 +315,7 @@ export default function BeautyBusinessProfileScreen() {
                 <Text style={styles.section}>{t("beauty_portfolio") || "Portfolio"}</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                   {portfolio.map((item) => (
-                    <Pressable key={item.id} onPress={() => setGalleryUrl(item.mediaUrl || null)}>
+                    <Pressable testID="auto-id-23e242fe" key={item.id} onPress={() => setGalleryUrl(item.mediaUrl || null)}>
                       <Image source={{ uri: item.mediaUrl as string }} style={styles.portfolioImg} />
                     </Pressable>
                   ))}
@@ -344,7 +344,7 @@ export default function BeautyBusinessProfileScreen() {
       </ScrollView>
 
       <Modal visible={!!galleryUrl} transparent animationType="fade" onRequestClose={() => setGalleryUrl(null)}>
-        <Pressable style={styles.galleryBackdrop} onPress={() => setGalleryUrl(null)}>
+        <Pressable testID="auto-id-2c2ce919" style={styles.galleryBackdrop} onPress={() => setGalleryUrl(null)}>
           {galleryUrl ? <Image source={{ uri: galleryUrl }} style={styles.galleryImg} resizeMode="contain" /> : null}
         </Pressable>
       </Modal>

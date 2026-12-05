@@ -179,7 +179,7 @@ export default function VideoWatchScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top }]} testID="promo-watch">
       <View style={styles.header}>
-        <Pressable
+        <Pressable testID="auto-watch-0878ee35"
           onPress={() => void stopAndClose()}
           style={styles.iconBtn}
           accessibilityLabel="Go back"
@@ -187,7 +187,7 @@ export default function VideoWatchScreen() {
           <Feather name="arrow-left" size={20} color="#FFFFFF" />
         </Pressable>
         <Text style={styles.brand}>Flexa Market</Text>
-        <Pressable style={styles.iconBtn} onPress={() => router.push("/")}>
+        <Pressable testID="auto-watch-5906887c" style={styles.iconBtn} onPress={() => router.push("/")}>
           <Feather name="home" size={18} color="#FFFFFF" />
         </Pressable>
       </View>

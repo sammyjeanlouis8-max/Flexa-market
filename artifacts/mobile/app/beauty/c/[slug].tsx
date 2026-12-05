@@ -124,7 +124,7 @@ export default function BeautyCategorySlugScreen() {
         />
 
         <View style={styles.filters}>
-          <Pressable
+          <Pressable testID="auto-slug-e0e37da9"
             style={[styles.chip, openNow && styles.chipOn]}
             onPress={() => setOpenNow((v) => !v)}
           >
@@ -132,7 +132,7 @@ export default function BeautyCategorySlugScreen() {
               {t("beauty_openNow") || "Open now"}
             </Text>
           </Pressable>
-          <Pressable
+          <Pressable testID="auto-slug-2a1f328c"
             style={[styles.chip, homeService && styles.chipOn]}
             onPress={() => setHomeService((v) => !v)}
           >
@@ -141,7 +141,7 @@ export default function BeautyCategorySlugScreen() {
             </Text>
           </Pressable>
           {[0, 3, 4].map((r) => (
-            <Pressable
+            <Pressable testID="auto-slug-47c708f8"
               key={r}
               style={[styles.chip, minRating === r && styles.chipOn]}
               onPress={() => setMinRating(r)}
@@ -166,7 +166,7 @@ export default function BeautyCategorySlugScreen() {
           </View>
         ) : (
           rows.map((r) => (
-            <Pressable
+            <Pressable testID="auto-slug-b0f7161b"
               key={r.id}
               style={styles.card}
               onPress={() => router.push(`/beauty/${r.id}` as any)}
@@ -188,7 +188,7 @@ export default function BeautyCategorySlugScreen() {
                     {` · ${r.city}`}
                     {r.homeServiceAvailable ? ` · ${t("beauty_homeService") || "Mobile"}` : ""}
                   </Text>
-                  <Pressable
+                  <Pressable testID="auto-slug-847ce765"
                     style={styles.book}
                     onPress={() => router.push(`/beauty/book?businessId=${r.id}` as any)}
                   >

@@ -214,13 +214,13 @@ export default function MusicUploadScreen() {
           <View style={styles.success}>
             <Feather name="check-circle" size={40} color={musicTheme.orange} />
             <Text style={styles.successText}>{t("music_uploadSuccess")}</Text>
-            <Pressable style={styles.btn} onPress={() => router.replace("/(tabs)/music")}>
+            <Pressable testID="auto-upload-544756fc" style={styles.btn} onPress={() => router.replace("/(tabs)/music")}>
               <Text style={styles.btnText}>{t("music_browse")}</Text>
             </Pressable>
           </View>
         ) : (
           <>
-            <Pressable style={styles.coverPick} onPress={() => void pickCover()}>
+            <Pressable testID="auto-upload-8926dd1d" style={styles.coverPick} onPress={() => void pickCover()}>
               {cover ? (
                 <Image source={{ uri: cover.uri }} style={styles.coverImg} contentFit="cover" />
               ) : (
@@ -231,7 +231,7 @@ export default function MusicUploadScreen() {
               )}
             </Pressable>
 
-            <Pressable style={styles.pick} onPress={() => void pickAudio()}>
+            <Pressable testID="auto-upload-bb81e0d6" style={styles.pick} onPress={() => void pickAudio()}>
               <Feather name="music" size={22} color={musicTheme.orange} />
               <Text style={styles.pickText}>
                 {audio ? audio.name || t("music_audioSelected") : t("music_chooseAudio")}
@@ -281,7 +281,7 @@ export default function MusicUploadScreen() {
             ) : null}
 
             {error ? <Text style={styles.error}>{error}</Text> : null}
-            <Pressable style={styles.btn} onPress={() => void upload()} disabled={busy}>
+            <Pressable testID="auto-upload-a1f40d99" style={styles.btn} onPress={() => void upload()} disabled={busy}>
               {busy ? (
                 <ActivityIndicator color={musicTheme.white} />
               ) : (

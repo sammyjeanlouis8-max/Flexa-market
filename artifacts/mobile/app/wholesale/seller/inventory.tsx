@@ -73,14 +73,14 @@ export default function WholesaleInventoryScreen() {
       <WholesaleShell title="Depot inventory" subtitle="Stock tracked per verified warehouse">
         {warehouses.length ? (
           <View style={styles.filters}>
-            <Pressable
+            <Pressable testID="auto-inventory-a64996ed"
               style={[styles.chip, filterWh == null && styles.chipOn]}
               onPress={() => setFilterWh(null)}
             >
               <Text style={[styles.chipText, filterWh == null && styles.chipTextOn]}>All</Text>
             </Pressable>
             {warehouses.map((w) => (
-              <Pressable
+              <Pressable testID="auto-inventory-cb0014be"
                 key={w.id}
                 style={[styles.chip, filterWh === w.id && styles.chipOn]}
                 onPress={() => setFilterWh(w.id)}
@@ -114,7 +114,7 @@ export default function WholesaleInventoryScreen() {
                     keyboardType="number-pad"
                     style={styles.input}
                   />
-                  <Pressable style={styles.save} onPress={() => void save(r)}>
+                  <Pressable testID="auto-inventory-c29ee686" style={styles.save} onPress={() => void save(r)}>
                     <Text style={styles.saveText}>Update</Text>
                   </Pressable>
                 </View>

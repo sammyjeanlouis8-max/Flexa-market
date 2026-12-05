@@ -200,7 +200,7 @@ export default function MusicTab() {
       ) : error ? (
         <View style={styles.centered}>
           <Text style={styles.error}>{error}</Text>
-          <Pressable style={styles.btn} onPress={() => load("refresh")}>
+          <Pressable testID="auto-music-564ec0e5" style={styles.btn} onPress={() => load("refresh")}>
             <Text style={styles.btnText}>{t("music_retry")}</Text>
           </Pressable>
         </View>
@@ -250,14 +250,14 @@ export default function MusicTab() {
                             {track.artist}
                           </Text>
                           <View style={styles.heroActions}>
-                            <Pressable
+                            <Pressable testID="auto-music-295ee031"
                               style={styles.playBtn}
                               onPress={() => void play(track, featured)}
                             >
                               <Feather name="play" size={14} color={musicTheme.white} />
                               <Text style={styles.playBtnText}>{t("music_play")}</Text>
                             </Pressable>
-                            <Pressable
+                            <Pressable testID="auto-music-e721ff97"
                               style={styles.favBtn}
                               onPress={() => void toggleFavorite(track)}
                               accessibilityLabel={t("music_favorite")}
@@ -299,7 +299,7 @@ export default function MusicTab() {
 
           <View style={styles.chipRow}>
             {chips.map((c) => (
-              <Pressable
+              <Pressable testID="auto-music-ac3a4184"
                 key={c.key}
                 style={styles.chip}
                 onPress={() => {
@@ -407,7 +407,7 @@ function Section({
           <Text style={styles.sectionTitle}>{title}</Text>
         </View>
         {seeAll && onSeeAll ? (
-          <Pressable onPress={onSeeAll}>
+          <Pressable testID="auto-music-f8a8ed3f" onPress={onSeeAll}>
             <Text style={styles.seeAll}>{seeAll} ›</Text>
           </Pressable>
         ) : null}

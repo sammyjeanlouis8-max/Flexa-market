@@ -50,7 +50,13 @@ export default function TrackDetailScreen() {
       if (mode === "refresh") setRefreshing(true);
       else setLoading(true);
       try {
-        const res = await apiRequest<{ delivery: Delivery }>(`/track/${encodeURIComponent(tn)}`);
+        // Public track codes are FM-…; numeric route params are delivery ids (auth tracking).
+        const path = /^FM-/i.test(tn)
+          ? `/track/${encodeURIComponent(tn)}`
+          : /^\d+$/.test(tn)
+            ? `/delivery/tracking/${encodeURIComponent(tn)}`
+            : `/track/${encodeURIComponent(tn)}`;
+        const res = await apiRequest<{ delivery: Delivery }>(path);
         setDelivery(res.delivery);
         setError(null);
       } catch (e) {
@@ -91,10 +97,10 @@ export default function TrackDetailScreen() {
           {error ? (
             <View style={styles.banner}>
               <Text style={styles.bannerText}>{error}</Text>
-              <Pressable onPress={() => void load()}>
+              <Pressable testID="auto-trackingnumber-f43a237f" onPress={() => void load()}>
                 <Text style={styles.retry}>Retry</Text>
               </Pressable>
-              <Pressable onPress={() => router.replace("/track")}>
+              <Pressable testID="auto-trackingnumber-b69e3f3d" onPress={() => router.replace("/track")}>
                 <Text style={styles.retry}>Try another number</Text>
               </Pressable>
             </View>

@@ -84,7 +84,7 @@ export default function OrdersScreen() {
     const img = item.listingImages?.[0] ?? null;
     const status = listStatusLabel(item);
     return (
-      <Pressable
+      <Pressable testID="auto-orders-829e9c9e"
         style={styles.card}
         onPress={() => router.push(`/orders/${item.id}`)}
       >
@@ -120,7 +120,7 @@ export default function OrdersScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.topBar}>
-        <Pressable
+        <Pressable testID="auto-orders-d9f470b3"
           style={styles.iconBtn}
           onPress={() =>
             router.canGoBack() ? router.back() : router.replace("/")
@@ -136,7 +136,7 @@ export default function OrdersScreen() {
         {ORDER_FILTERS.map((key) => {
           const on = filter === key;
           return (
-            <Pressable
+            <Pressable testID="auto-orders-846470a6"
               key={key}
               style={[styles.chip, on && styles.chipOn]}
               onPress={() => setFilter(key)}
@@ -154,7 +154,7 @@ export default function OrdersScreen() {
       ) : error ? (
         <View style={styles.empty}>
           <Text style={styles.error}>{error}</Text>
-          <Pressable style={styles.retry} onPress={() => load("initial")}>
+          <Pressable testID="auto-orders-23ca784e" style={styles.retry} onPress={() => load("initial")}>
             <Text style={styles.retryText}>Retry</Text>
           </Pressable>
         </View>
@@ -189,7 +189,7 @@ export default function OrdersScreen() {
                   ? "Purchases paid with card appear here after checkout."
                   : "Sign in to view your purchases."}
               </Text>
-              <Pressable
+              <Pressable testID="auto-orders-2516dd8b"
                 style={styles.retry}
                 onPress={() => router.replace("/")}
               >

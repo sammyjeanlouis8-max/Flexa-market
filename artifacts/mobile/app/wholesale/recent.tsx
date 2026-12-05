@@ -53,7 +53,7 @@ export default function WholesaleRecentScreen() {
         ) : (
           <View style={styles.list}>
             {rows.map((p) => (
-              <Pressable
+              <Pressable testID="auto-recent-0533da73"
                 key={p.id}
                 style={styles.row}
                 onPress={() => router.push(`/wholesale/products/${p.id}`)}

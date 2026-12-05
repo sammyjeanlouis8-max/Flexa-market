@@ -141,7 +141,7 @@ export default function ServicesDiscoverScreen() {
           {chips.map((chip) => {
             const active = domain === chip.id;
             return (
-              <Pressable
+              <Pressable testID="auto-discover-bd5e8c30"
                 key={chip.id}
                 style={[styles.chip, active && styles.chipActive]}
                 onPress={() => setDomain(chip.id)}
@@ -150,7 +150,7 @@ export default function ServicesDiscoverScreen() {
               </Pressable>
             );
           })}
-          <Pressable
+          <Pressable testID="auto-discover-b2f823e5"
             style={[styles.chip, openNow && styles.chipActive]}
             onPress={() => setOpenNow((v) => !v)}
           >
@@ -172,7 +172,7 @@ export default function ServicesDiscoverScreen() {
           <Text style={styles.muted}>{t("services_emptyTitle")}</Text>
         ) : (
           rows.map((r) => (
-            <Pressable key={r.id} style={styles.card} onPress={() => router.push(`/services/${r.id}` as any)}>
+            <Pressable testID="auto-discover-0b449ae9" key={r.id} style={styles.card} onPress={() => router.push(`/services/${r.id}` as any)}>
               <View style={styles.row}>
                 <View style={styles.thumb}>
                   {(r.coverUrl || r.logoUrl) ? (

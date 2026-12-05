@@ -104,7 +104,7 @@ export default function InboxTab() {
   const renderItem = ({ item }: { item: Conversation }) => {
     const unread = (item.unreadCount || 0) > 0;
     return (
-      <Pressable
+      <Pressable testID="auto-inbox-fb90f5d0"
         style={[styles.row, unread && styles.rowUnread]}
         onPress={() => router.push(`/chat/${item.id}`)}
       >
@@ -155,7 +155,7 @@ export default function InboxTab() {
             {totalUnread > 0 ? `${totalUnread} unread` : "Messages with buyers & sellers"}
           </Text>
         </View>
-        <Pressable style={styles.notifBtn} onPress={() => router.push("/notifications")}>
+        <Pressable testID="auto-inbox-021aeb3c" style={styles.notifBtn} onPress={() => router.push("/notifications")}>
           <Feather name="bell" size={18} color="#0F172A" />
         </Pressable>
       </View>
@@ -168,7 +168,7 @@ export default function InboxTab() {
             ["seller", "Selling"],
           ] as const
         ).map(([key, label]) => (
-          <Pressable
+          <Pressable testID="auto-inbox-0f00e0a8"
             key={key}
             style={[styles.chip, filter === key && styles.chipOn]}
             onPress={() => setFilter(key)}

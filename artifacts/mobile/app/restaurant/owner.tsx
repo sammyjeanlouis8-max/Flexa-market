@@ -170,7 +170,7 @@ export default function RestaurantOwnerScreen() {
           <View style={styles.card}>
             <Text style={styles.title}>{t("restaurant_myRestaurant") || "My restaurant"}</Text>
             <Text style={styles.muted}>{t("restaurant_emptyTitle")}</Text>
-            <Pressable style={styles.btn} onPress={() => router.push("/restaurant/add" as any)}>
+            <Pressable testID="auto-owner-188cf73e" style={styles.btn} onPress={() => router.push("/restaurant/add" as any)}>
               <Text style={styles.btnText}>{t("restaurant_addRestaurant")}</Text>
             </Pressable>
           </View>
@@ -179,7 +179,7 @@ export default function RestaurantOwnerScreen() {
             {mine.length > 1 ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
                 {mine.map((r) => (
-                  <Pressable
+                  <Pressable testID="auto-owner-fa76fd1b"
                     key={r.id}
                     style={[styles.chip, active.id === r.id && styles.chipOn]}
                     onPress={() => router.setParams({ rid: String(r.id) })}
@@ -200,7 +200,7 @@ export default function RestaurantOwnerScreen() {
                 {active.city}, {active.country} · {active.businessType || "restaurant"}
               </Text>
               <View style={styles.row}>
-                <Pressable style={styles.secondary} onPress={() => void toggleOpen()}>
+                <Pressable testID="auto-owner-f818ad67" style={styles.secondary} onPress={() => void toggleOpen()}>
                   <Text style={styles.secondaryText}>
                     {active.temporarilyClosed
                       ? t("restaurant_markOpen") || "Mark open"
@@ -208,7 +208,7 @@ export default function RestaurantOwnerScreen() {
                   </Text>
                 </Pressable>
                 {active.status !== "published" ? (
-                  <Pressable style={styles.btn} onPress={() => void publish()}>
+                  <Pressable testID="auto-owner-72adf629" style={styles.btn} onPress={() => void publish()}>
                     <Text style={styles.btnText}>{t("restaurant_publish") || "Publish"}</Text>
                   </Pressable>
                 ) : null}
@@ -238,10 +238,10 @@ export default function RestaurantOwnerScreen() {
                   style={styles.input}
                 />
                 <View style={styles.row}>
-                  <Pressable style={styles.secondary} onPress={() => void publishTruckLocation(false)}>
+                  <Pressable testID="auto-owner-4287b4a3" style={styles.secondary} onPress={() => void publishTruckLocation(false)}>
                     <Text style={styles.secondaryText}>{t("restaurant_publishLocation") || "Publish label"}</Text>
                   </Pressable>
-                  <Pressable style={styles.btn} onPress={() => void publishTruckLocation(true)}>
+                  <Pressable testID="auto-owner-9db22e0e" style={styles.btn} onPress={() => void publishTruckLocation(true)}>
                     <Text style={styles.btnText}>{t("restaurant_publishLocationGps") || "Publish + GPS"}</Text>
                   </Pressable>
                 </View>
@@ -249,7 +249,7 @@ export default function RestaurantOwnerScreen() {
             ) : null}
 
             {OWNER_LINKS.map((l) => (
-              <Pressable
+              <Pressable testID="auto-owner-001ff2a8"
                 key={l.path}
                 style={styles.link}
                 onPress={() => router.push(`/restaurant/owner/${l.path}?rid=${active.id}` as any)}
@@ -274,7 +274,7 @@ export default function RestaurantOwnerScreen() {
                   </Text>
                   <View style={styles.row}>
                     {["confirmed", "preparing", "ready_for_pickup", "out_for_delivery", "completed"].map((s) => (
-                      <Pressable key={s} style={styles.mini} onPress={() => void setStatus(o.id, s)}>
+                      <Pressable testID="auto-owner-8a83f8fc" key={s} style={styles.mini} onPress={() => void setStatus(o.id, s)}>
                         <Text style={styles.miniText}>{statusLabel(s)}</Text>
                       </Pressable>
                     ))}
@@ -284,7 +284,7 @@ export default function RestaurantOwnerScreen() {
             )}
 
             {isSuperAdmin ? (
-              <Pressable
+              <Pressable testID="auto-owner-048e7dc7"
                 style={styles.link}
                 onPress={() => router.push("/restaurant/admin/countries" as any)}
               >
@@ -296,7 +296,7 @@ export default function RestaurantOwnerScreen() {
         )}
 
         {msg ? <Text style={styles.msg}>{msg}</Text> : null}
-        <Pressable style={styles.secondary} onPress={() => router.push("/restaurant/add" as any)}>
+        <Pressable testID="auto-owner-c3fc8f68" style={styles.secondary} onPress={() => router.push("/restaurant/add" as any)}>
           <Text style={styles.secondaryText}>{t("restaurant_addRestaurant")}</Text>
         </Pressable>
       </ScrollView>

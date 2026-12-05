@@ -122,7 +122,7 @@ export default function LoansScreen() {
           {error ? (
             <View style={styles.banner}>
               <Text style={styles.bannerText}>{error}</Text>
-              <Pressable onPress={() => void load()}>
+              <Pressable testID="auto-loans-fdf21787" onPress={() => void load()}>
                 <Text style={styles.retry}>Retry</Text>
               </Pressable>
             </View>
@@ -184,7 +184,7 @@ export default function LoansScreen() {
                 value={term}
                 onChangeText={setTerm}
               />
-              <Pressable
+              <Pressable testID="auto-loans-19d003ae"
                 style={[styles.btn, busy && { opacity: 0.6 }]}
                 onPress={() => void apply()}
                 disabled={busy}
@@ -194,7 +194,7 @@ export default function LoansScreen() {
             </View>
           ) : null}
 
-          <Pressable style={styles.link} onPress={() => router.push("/credit-score")}>
+          <Pressable testID="auto-loans-bac74ce4" style={styles.link} onPress={() => router.push("/credit-score")}>
             <Text style={styles.linkText}>View credit score</Text>
           </Pressable>
         </ScrollView>

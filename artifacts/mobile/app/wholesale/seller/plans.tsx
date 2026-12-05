@@ -58,7 +58,7 @@ export default function SellerPlansScreen() {
           <View style={styles.list}>
             {error ? <Text style={styles.error}>{error}</Text> : null}
             {PLANS.map((p) => (
-              <Pressable
+              <Pressable testID="auto-plans-7062fa4b"
                 key={p.id}
                 style={[styles.card, plan === p.id && styles.cardOn]}
                 onPress={() => void select(p.id)}

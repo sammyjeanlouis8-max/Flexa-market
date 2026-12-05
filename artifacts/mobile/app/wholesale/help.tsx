@@ -27,7 +27,7 @@ export default function WholesaleHelpScreen() {
         </Text>
         <View style={styles.list}>
           {LINKS.map((item) => (
-            <Pressable key={item.href} style={styles.row} onPress={() => router.push(item.href as any)}>
+            <Pressable testID="auto-help-8db53c88" key={item.href} style={styles.row} onPress={() => router.push(item.href as any)}>
               <Text style={styles.title}>{item.title}</Text>
               <Text style={styles.meta}>{item.meta}</Text>
             </Pressable>

@@ -101,7 +101,7 @@ export default function CategoriesTab() {
           renderItem={({ item }) => {
             const selected = (item.slug || null) === category || (!item.slug && !category);
             return (
-              <Pressable
+              <Pressable testID="auto-search-378d1bba"
                 onPress={() => setCategory(item.slug || null)}
                 style={[styles.chip, selected && styles.chipActive]}
               >
@@ -112,7 +112,7 @@ export default function CategoriesTab() {
           }}
         />
 
-        <Pressable
+        <Pressable testID="auto-search-23226daa"
           style={[styles.boostFilter, boostedOnly && styles.boostFilterOn]}
           onPress={() => setBoostedOnly((v) => !v)}
         >

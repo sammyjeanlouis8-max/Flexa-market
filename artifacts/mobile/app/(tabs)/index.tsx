@@ -220,7 +220,7 @@ export default function HomeTab() {
       ) : null}
 
       {!user ? (
-        <Pressable
+        <Pressable testID="auto-index-9ebe98ab"
           style={styles.signInBanner}
           onPress={() => router.push("/auth/login")}
         >
@@ -277,14 +277,14 @@ export default function HomeTab() {
         <View style={[styles.section, { marginTop: 10 }]}>
           <View style={styles.sectionHead}>
             <Text style={styles.sectionTitle}>Shop by Category</Text>
-            <Pressable onPress={() => router.push("/search")} style={styles.seeAll}>
+            <Pressable testID="auto-index-1eeb6e8c" onPress={() => router.push("/search")} style={styles.seeAll}>
               <Text style={styles.seeAllText}>See all</Text>
               <Feather name="chevron-right" size={14} color={colors.flexaGreen} />
             </Pressable>
           </View>
           <View style={styles.catGrid}>
             {categories.slice(0, 8).map((cat) => (
-              <Pressable
+              <Pressable testID="auto-index-362451a9"
                 key={String(cat.id)}
                 style={styles.catTile}
                 onPress={() => {
@@ -317,7 +317,7 @@ export default function HomeTab() {
 
       <View style={styles.sectionHead}>
         <Text style={styles.sectionTitle}>Today&apos;s Picks</Text>
-        <Pressable
+        <Pressable testID="auto-index-77a068ac"
           onPress={() =>
             router.push({ pathname: "/search", params: { boosted: "true" } } as any)
           }

@@ -188,12 +188,12 @@ export default function ServicesBookScreen() {
                   {t("services_safetyVerifiedBadgeNote")
                     || "Verified badges show identity status only — documents stay private."}
                 </Text>
-                <Pressable style={styles.gateBtn} onPress={() => router.push("/kyc" as any)}>
+                <Pressable testID="auto-book-d66d21cb" style={styles.gateBtn} onPress={() => router.push("/kyc" as any)}>
                   <Text style={styles.gateBtnText}>
                     {t("services_safetyGoKyc") || "Verify identity (KYC)"}
                   </Text>
                 </Pressable>
-                <Pressable
+                <Pressable testID="auto-book-2f9e37f9"
                   style={styles.gateBtnOutline}
                   onPress={() => router.push("/services/safety" as any)}
                 >
@@ -209,7 +209,7 @@ export default function ServicesBookScreen() {
               {services.map((svc) => {
                 const active = svc.id === selectedService.id;
                 return (
-                  <Pressable
+                  <Pressable testID="auto-book-497c48ad"
                     key={svc.id}
                     style={[styles.chip, active && styles.chipActive]}
                     onPress={() => setServiceId(svc.id)}
@@ -226,7 +226,7 @@ export default function ServicesBookScreen() {
               <>
                 <Text style={styles.label}>{t("services_staff")}</Text>
                 <View style={styles.wrap}>
-                  <Pressable
+                  <Pressable testID="auto-book-3daf8cdd"
                     style={[styles.chip, professionalId == null && styles.chipActive]}
                     onPress={() => setProfessionalId(null)}
                   >
@@ -237,7 +237,7 @@ export default function ServicesBookScreen() {
                   {(biz.professionals || []).map((pro) => {
                     const active = professionalId === pro.id;
                     return (
-                      <Pressable
+                      <Pressable testID="auto-book-1875b836"
                         key={pro.id}
                         style={[styles.chip, active && styles.chipActive]}
                         onPress={() => setProfessionalId(pro.id)}
@@ -257,7 +257,7 @@ export default function ServicesBookScreen() {
                   {(["at_business", "at_customer"] as const).map((loc) => {
                     const active = serviceLocation === loc;
                     return (
-                      <Pressable
+                      <Pressable testID="auto-book-4016eb1c"
                         key={loc}
                         style={[styles.chip, active && styles.chipActive]}
                         onPress={() => setServiceLocation(loc)}
@@ -277,7 +277,7 @@ export default function ServicesBookScreen() {
               {dateOptions.map((d) => {
                 const active = date === d;
                 return (
-                  <Pressable
+                  <Pressable testID="auto-book-d90203b4"
                     key={d}
                     style={[styles.chip, active && styles.chipActive, { marginRight: 8 }]}
                     onPress={() => setDate(d)}
@@ -299,7 +299,7 @@ export default function ServicesBookScreen() {
                   const active = slot === s;
                   const label = new Date(s).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
                   return (
-                    <Pressable
+                    <Pressable testID="auto-book-bc597a47"
                       key={s}
                       style={[styles.chip, active && styles.chipActive]}
                       onPress={() => setSlot(s)}
@@ -320,7 +320,7 @@ export default function ServicesBookScreen() {
               ] as const).map(([mode, key]) => {
                 const active = paymentMode === mode;
                 return (
-                  <Pressable
+                  <Pressable testID="auto-book-6dc8d145"
                     key={mode}
                     style={[styles.chip, active && styles.chipActive]}
                     onPress={() => setPaymentMode(mode)}
@@ -367,7 +367,7 @@ export default function ServicesBookScreen() {
             {error ? <Text style={styles.err}>{error}</Text> : null}
             {msg ? <Text style={styles.ok}>{msg}</Text> : null}
 
-            <Pressable
+            <Pressable testID="auto-book-2bd3290b"
               style={[styles.submit, (!slot || submitting) && styles.submitDisabled]}
               disabled={!slot || submitting}
               onPress={() => void submit()}

@@ -53,7 +53,7 @@ export default function ServicesCenterReviewsScreen() {
 
   return (
     <ServicesShell title={t("services_reviews") || "Reviews"}>
-      <Pressable
+      <Pressable testID="auto-center-reviews-6322b40a"
         onPress={() =>
           router.push(
             businessId

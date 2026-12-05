@@ -146,12 +146,12 @@ export default function OwnerOrdersScreen() {
                     return true;
                   })
                   .map((s) => (
-                    <Pressable key={s} style={styles.mini} onPress={() => void setStatus(o.id, s)}>
+                    <Pressable testID="auto-orders-af88aabf" key={s} style={styles.mini} onPress={() => void setStatus(o.id, s)}>
                       <Text style={styles.miniText}>{statusLabel(s)}</Text>
                     </Pressable>
                   ))}
                 {o.fulfillment === "pickup" && o.status === "ready_for_pickup" ? (
-                  <Pressable style={styles.mini} onPress={() => void setStatus(o.id, "completed")}>
+                  <Pressable testID="auto-orders-37baea07" style={styles.mini} onPress={() => void setStatus(o.id, "completed")}>
                     <Text style={styles.miniText}>{statusLabel("completed")}</Text>
                   </Pressable>
                 ) : null}
@@ -161,7 +161,7 @@ export default function OwnerOrdersScreen() {
                 && o.fulfillment === "delivery" ? (
                 <View style={styles.row}>
                   {staff.filter((s) => s.active).map((s) => (
-                    <Pressable
+                    <Pressable testID="auto-orders-23cb5944"
                       key={s.id}
                       style={styles.mini}
                       onPress={() => {
@@ -185,11 +185,11 @@ export default function OwnerOrdersScreen() {
                     style={styles.input}
                     keyboardType="number-pad"
                   />
-                  <Pressable style={styles.btn} onPress={() => void confirmPin(o.id)}>
+                  <Pressable testID="auto-orders-37d899de" style={styles.btn} onPress={() => void confirmPin(o.id)}>
                     <Text style={styles.btnText}>PIN</Text>
                   </Pressable>
                   {o.fulfillment === "delivery" ? (
-                    <Pressable
+                    <Pressable testID="auto-orders-86c3eb8d"
                       style={styles.mini}
                       onPress={() => {
                         void reportRestaurantFailedDelivery(o.id, "Failed delivery attempt", { token: token! })
@@ -203,7 +203,7 @@ export default function OwnerOrdersScreen() {
                 </View>
               ) : null}
               {["completed", "delivered", "order_placed", "confirmed"].includes(o.status) ? (
-                <Pressable onPress={() => void refund(o.id)}>
+                <Pressable testID="auto-orders-66e2a8fb" onPress={() => void refund(o.id)}>
                   <Text style={styles.refund}>{t("restaurant_refund") || "Refund"}</Text>
                 </Pressable>
               ) : null}

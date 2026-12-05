@@ -309,7 +309,7 @@ export default function BeautyBookScreen() {
               {services.map((svc) => {
                 const active = svc.id === selectedService.id;
                 return (
-                  <Pressable
+                  <Pressable testID="auto-book-a74639ba"
                     key={svc.id}
                     style={[styles.chip, active && styles.chipActive]}
                     onPress={() => setServiceId(svc.id)}
@@ -326,7 +326,7 @@ export default function BeautyBookScreen() {
               <>
                 <Text style={styles.label}>{t("beauty_staff")}</Text>
                 <View style={styles.wrap}>
-                  <Pressable
+                  <Pressable testID="auto-book-d91e92e8"
                     style={[styles.chip, professionalId == null && styles.chipActive]}
                     onPress={() => setProfessionalId(null)}
                   >
@@ -337,7 +337,7 @@ export default function BeautyBookScreen() {
                   {(biz.professionals || []).map((pro) => {
                     const active = professionalId === pro.id;
                     return (
-                      <Pressable
+                      <Pressable testID="auto-book-659677ac"
                         key={pro.id}
                         style={[styles.chip, active && styles.chipActive]}
                         onPress={() => setProfessionalId(pro.id)}
@@ -357,7 +357,7 @@ export default function BeautyBookScreen() {
                   {(["at_business", "at_customer"] as const).map((loc) => {
                     const active = serviceLocation === loc;
                     return (
-                      <Pressable
+                      <Pressable testID="auto-book-d572f7b4"
                         key={loc}
                         style={[styles.chip, active && styles.chipActive]}
                         onPress={() => setServiceLocation(loc)}
@@ -374,7 +374,7 @@ export default function BeautyBookScreen() {
 
             <Text style={styles.label}>{t("beauty_date")}</Text>
             <View style={styles.calHeader}>
-              <Pressable
+              <Pressable testID="auto-book-f8420f01"
                 style={styles.calNav}
                 onPress={() => {
                   setCalendarMonth((prev) => {
@@ -386,7 +386,7 @@ export default function BeautyBookScreen() {
                 <Text style={styles.calNavText}>‹</Text>
               </Pressable>
               <Text style={styles.calMonth}>{monthLabel}</Text>
-              <Pressable
+              <Pressable testID="auto-book-d6d20513"
                 style={styles.calNav}
                 onPress={() => {
                   setCalendarMonth((prev) => {
@@ -407,7 +407,7 @@ export default function BeautyBookScreen() {
               {calendarCells.map((cell, idx) => {
                 const active = cell.ymd === date;
                 return (
-                  <Pressable
+                  <Pressable testID="auto-book-25aeb149"
                     key={idx}
                     disabled={!cell.ymd || cell.disabled}
                     style={[
@@ -439,7 +439,7 @@ export default function BeautyBookScreen() {
                   const active = slot === s;
                   const label = new Date(s).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
                   return (
-                    <Pressable
+                    <Pressable testID="auto-book-80943811"
                       key={s}
                       style={[styles.chip, active && styles.chipActive]}
                       onPress={() => setSlot(s)}
@@ -460,7 +460,7 @@ export default function BeautyBookScreen() {
               ] as const).map(([mode, key]) => {
                 const active = paymentMode === mode;
                 return (
-                  <Pressable
+                  <Pressable testID="auto-book-1dbe7da6"
                     key={mode}
                     style={[styles.chip, active && styles.chipActive]}
                     onPress={() => setPaymentMode(mode)}
@@ -508,7 +508,7 @@ export default function BeautyBookScreen() {
             {msg ? <Text style={styles.ok}>{msg}</Text> : null}
 
             {pendingPayApptId ? (
-              <Pressable
+              <Pressable testID="auto-book-0ebb4d61"
                 style={[styles.submit, submitting && styles.submitDisabled]}
                 disabled={submitting}
                 onPress={() => void retryPayment(pendingPayApptId)}
@@ -520,7 +520,7 @@ export default function BeautyBookScreen() {
                 )}
               </Pressable>
             ) : (
-              <Pressable
+              <Pressable testID="auto-book-32b51f8e"
                 style={[styles.submit, (!slot || submitting) && styles.submitDisabled]}
                 disabled={!slot || submitting}
                 onPress={() => void submit()}

@@ -133,7 +133,7 @@ export default function LoginPhoneScreen() {
           <Text style={styles.label}>Country</Text>
           <View style={styles.isoRow}>
             {PHONE_COUNTRIES.slice(0, 4).map((c) => (
-              <Pressable
+              <Pressable testID="auto-login-phone-fa95120d"
                 key={c.iso}
                 style={[styles.isoChip, phoneIso === c.iso && styles.isoOn]}
                 onPress={() => setPhoneIso(c.iso)}
@@ -173,13 +173,13 @@ export default function LoginPhoneScreen() {
             placeholder="6-digit code"
             placeholderTextColor="#9CA3AF"
           />
-          <Pressable style={styles.checkRow} onPress={() => setEulaAccepted((v) => !v)}>
+          <Pressable testID="auto-login-phone-5c70e94c" style={styles.checkRow} onPress={() => setEulaAccepted((v) => !v)}>
             <View style={[styles.check, eulaAccepted && styles.checkOn]} />
             <Text style={styles.checkText}>
               I accept the EULA and Terms of Service
             </Text>
           </Pressable>
-          <Pressable onPress={() => router.push("/legal/eula")}>
+          <Pressable testID="auto-login-phone-5bfcb068" onPress={() => router.push("/legal/eula")}>
             <Text style={styles.legalLink}>Read EULA</Text>
           </Pressable>
           {error ? <Text style={styles.error}>{error}</Text> : null}

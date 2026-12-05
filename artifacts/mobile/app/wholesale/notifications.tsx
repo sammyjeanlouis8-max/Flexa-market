@@ -47,7 +47,7 @@ export default function WholesaleNotificationsScreen() {
         title="Notifications"
         subtitle="Wholesale quotes, deals, and depot updates"
         headerRight={
-          <Pressable onPress={() => void markAll()}>
+          <Pressable testID="auto-notifications-c0121e98" onPress={() => void markAll()}>
             <Text style={styles.mark}>Mark all read</Text>
           </Pressable>
         }
@@ -61,7 +61,7 @@ export default function WholesaleNotificationsScreen() {
         ) : (
           <View style={styles.list}>
             {rows.map((n) => (
-              <Pressable
+              <Pressable testID="auto-notifications-0a7ac559"
                 key={n.id}
                 style={[styles.row, !n.readAt && styles.unread]}
                 onPress={() => n.href && router.push(n.href as any)}

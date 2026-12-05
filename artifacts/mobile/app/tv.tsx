@@ -100,14 +100,14 @@ export default function TvScreen() {
               {error ? (
                 <View style={styles.banner}>
                   <Text style={styles.bannerText}>{error}</Text>
-                  <Pressable onPress={() => void load()}>
+                  <Pressable testID="auto-tv-e99d4a2d" onPress={() => void load()}>
                     <Text style={styles.retry}>Retry</Text>
                   </Pressable>
                 </View>
               ) : null}
               <Text style={styles.hero}>Now playing</Text>
               {now ? (
-                <Pressable style={styles.now} onPress={() => play(now)}>
+                <Pressable testID="auto-tv-71d68ebb" style={styles.now} onPress={() => play(now)}>
                   {now.thumbnailUrl ? (
                     <Image source={{ uri: now.thumbnailUrl }} style={styles.thumb} contentFit="cover" />
                   ) : (
@@ -135,14 +135,14 @@ export default function TvScreen() {
             !error ? (
               <View style={styles.center}>
                 <Text style={styles.empty}>No programs available</Text>
-                <Pressable onPress={() => router.push("/help-center")}>
+                <Pressable testID="auto-tv-7e0ca4e7" onPress={() => router.push("/help-center")}>
                   <Text style={styles.retry}>Help Center</Text>
                 </Pressable>
               </View>
             ) : null
           }
           renderItem={({ item }) => (
-            <Pressable style={styles.row} onPress={() => play(item)}>
+            <Pressable testID="auto-tv-cd0177bf" style={styles.row} onPress={() => play(item)}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.rowTitle}>{item.title}</Text>
                 <Text style={styles.meta}>

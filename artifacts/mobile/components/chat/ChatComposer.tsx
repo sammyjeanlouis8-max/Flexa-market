@@ -26,6 +26,9 @@ type Props = {
   placeholder?: string;
   replyPreview?: string | null;
   onCancelReply?: () => void;
+  /** Optional overrides for FINAL QA catalog auto-ids from main. */
+  galleryTestID?: string;
+  sendTestID?: string;
 };
 
 /**
@@ -46,6 +49,8 @@ export function ChatComposer({
   placeholder = "Type a message",
   replyPreview,
   onCancelReply,
+  galleryTestID = "chat-gallery",
+  sendTestID = "chat-send",
 }: Props) {
   const [attachOpen, setAttachOpen] = useState(false);
   const hasText = draft.trim().length > 0;
@@ -91,7 +96,7 @@ export function ChatComposer({
             textAlignVertical="center"
           />
           <Pressable
-            testID="chat-gallery"
+            testID={galleryTestID}
             accessibilityRole="button"
             accessibilityLabel="Photo library"
             style={styles.galleryInInput}
@@ -104,7 +109,7 @@ export function ChatComposer({
 
         {showSend ? (
           <Pressable
-            testID="chat-send"
+            testID={sendTestID}
             accessibilityRole="button"
             accessibilityLabel="Send message"
             style={[styles.sendBtn, (!hasText || sending || recording) && styles.sendDisabled]}

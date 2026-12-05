@@ -139,7 +139,7 @@ export default function RestaurantCheckoutScreen() {
         <Text style={styles.doneTitle}>{t("restaurant_orderPlaced") || "Request sent"}</Text>
         <Text style={styles.muted}>{done}</Text>
         <Text style={styles.note}>{t("restaurant_deliveryManagedByBusiness")}</Text>
-        <Pressable style={styles.btn} onPress={() => router.replace("/restaurant/my-orders" as any)}>
+        <Pressable testID="auto-checkout-2614b014" style={styles.btn} onPress={() => router.replace("/restaurant/my-orders" as any)}>
           <Text style={styles.btnText}>{t("restaurant_myOrdersTitle")}</Text>
         </Pressable>
       </RestaurantShell>
@@ -160,7 +160,7 @@ export default function RestaurantCheckoutScreen() {
       <Text style={styles.note}>{t("restaurant_driverPolicyNote")}</Text>
 
       <View style={styles.row}>
-        <Pressable
+        <Pressable testID="auto-checkout-fcda551b"
           disabled={!canPickup}
           style={[styles.ful, cart.fulfillment === "pickup" && styles.fulOn, !canPickup && styles.disabled]}
           onPress={() => void updateFulfillment("pickup")}
@@ -169,7 +169,7 @@ export default function RestaurantCheckoutScreen() {
             {t("restaurant_pickup") || "Pickup"}
           </Text>
         </Pressable>
-        <Pressable
+        <Pressable testID="auto-checkout-cc5d3a14"
           disabled={!canDelivery}
           style={[styles.ful, cart.fulfillment === "delivery" && styles.fulOn, !canDelivery && styles.disabled]}
           onPress={() => void updateFulfillment("delivery")}
@@ -210,7 +210,7 @@ export default function RestaurantCheckoutScreen() {
 
       {error ? <Text style={styles.err}>{error}</Text> : null}
 
-      <Pressable
+      <Pressable testID="auto-checkout-acaf6e62"
         style={[styles.btn, submitting && styles.disabled]}
         disabled={submitting || (cart.fulfillment === "delivery" && !cart.deliveryAddress.trim())}
         onPress={() => void submit()}

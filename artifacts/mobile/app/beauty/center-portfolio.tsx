@@ -116,7 +116,7 @@ export default function BeautyCenterPortfolioScreen() {
     return (
       <BeautyShell title={t("beauty_portfolio") || "Portfolio"} scroll>
         <Text style={styles.muted}>{t("beauty_notFound")}</Text>
-        <Pressable style={styles.btn} onPress={() => router.push("/beauty/center" as any)}>
+        <Pressable testID="auto-center-portfolio-14f24f1a" style={styles.btn} onPress={() => router.push("/beauty/center" as any)}>
           <Text style={styles.btnText}>{t("beauty_tabCenter")}</Text>
         </Pressable>
       </BeautyShell>
@@ -177,7 +177,7 @@ export default function BeautyCenterPortfolioScreen() {
             helpText={t("beauty_portfolioPhotoHelp") || "Required. Gallery or camera."}
             testID="beauty-portfolio-photo"
           />
-          <Pressable style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void publish()}>
+          <Pressable testID="auto-center-portfolio-542cbcba" style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void publish()}>
             {saving ? <ActivityIndicator color={T.white} /> : <Text style={styles.btnText}>{t("beauty_publish") || "Publish"}</Text>}
           </Pressable>
         </View>
@@ -194,7 +194,7 @@ export default function BeautyCenterPortfolioScreen() {
               {item.mediaUrl ? <Image source={{ uri: item.mediaUrl }} style={styles.media} /> : null}
               <Text style={styles.title}>{item.title || t("beauty_portfolioDefaultTitle") || "Work sample"}</Text>
               {item.description ? <Text style={styles.muted}>{item.description}</Text> : null}
-              <Pressable style={styles.outlineBtn} onPress={() => void removeItem(item.id)}>
+              <Pressable testID="auto-center-portfolio-10395d6f" style={styles.outlineBtn} onPress={() => void removeItem(item.id)}>
                 <Text style={styles.outlineBtnText}>{t("nativePhoto_remove") || "Remove"}</Text>
               </Pressable>
             </View>

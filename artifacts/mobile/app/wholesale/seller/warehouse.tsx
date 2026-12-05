@@ -161,7 +161,7 @@ export default function WholesaleSellerWarehousesScreen() {
         {showForm ? (
           <View style={styles.form}>
             <Text style={styles.section}>Register warehouse</Text>
-            <Pressable style={styles.gpsBtn} onPress={() => void useGps()} disabled={locBusy}>
+            <Pressable testID="auto-warehouse-860dce05" style={styles.gpsBtn} onPress={() => void useGps()} disabled={locBusy}>
               {locBusy ? <ActivityIndicator color={T.forest} /> : <Feather name="map-pin" size={16} color={T.forest} />}
               <Text style={styles.gpsText}>Use GPS (optional)</Text>
             </Pressable>

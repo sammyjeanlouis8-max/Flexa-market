@@ -118,7 +118,7 @@ export default function AdminReportsScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8, backgroundColor: c.background }]} testID="admin-reports">
       <View style={styles.topBar}>
-        <Pressable onPress={() => router.back()} style={styles.back}>
+        <Pressable testID="auto-admin-reports-11983e33" onPress={() => router.back()} style={styles.back}>
           <Feather name="arrow-left" size={20} color={c.foreground} />
         </Pressable>
         <View style={{ flex: 1 }}>
@@ -131,7 +131,7 @@ export default function AdminReportsScreen() {
         {(["pending", "all"] as const).map((key) => {
           const active = filter === key;
           return (
-            <Pressable
+            <Pressable testID="auto-admin-reports-ecd640a1"
               key={key}
               onPress={() => setFilter(key)}
               style={[styles.chip, active && styles.chipActive]}
@@ -147,7 +147,7 @@ export default function AdminReportsScreen() {
       {error ? (
         <View style={styles.errorBox}>
           <Text style={styles.errorText}>{error}</Text>
-          <Pressable onPress={() => void load("initial")}>
+          <Pressable testID="auto-admin-reports-20acf776" onPress={() => void load("initial")}>
             <Text style={styles.retry}>{t("common_retry")}</Text>
           </Pressable>
         </View>
@@ -196,7 +196,7 @@ export default function AdminReportsScreen() {
                 </Text>
                 {pending ? (
                   <View style={styles.actions}>
-                    <Pressable
+                    <Pressable testID="auto-admin-reports-3634204b"
                       style={[styles.btn, styles.resolveBtn, busy && { opacity: 0.6 }]}
                       disabled={busy}
                       onPress={() => decide(item, "resolve")}
@@ -207,7 +207,7 @@ export default function AdminReportsScreen() {
                         <Text style={styles.btnText}>{t("admin_reports_resolve")}</Text>
                       )}
                     </Pressable>
-                    <Pressable
+                    <Pressable testID="auto-admin-reports-c18ca07a"
                       style={[styles.btn, styles.dismissBtn, busy && { opacity: 0.6 }]}
                       disabled={busy}
                       onPress={() => decide(item, "dismiss")}

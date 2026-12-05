@@ -61,7 +61,7 @@ export default function WholesaleCategorySlugScreen() {
         ) : (
           <View style={styles.list}>
             {rows.map((p) => (
-              <Pressable
+              <Pressable testID="auto-slug-c7574224"
                 key={p.id}
                 style={styles.row}
                 onPress={() => router.push(`/wholesale/products/${p.id}`)}

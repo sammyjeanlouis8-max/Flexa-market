@@ -91,7 +91,7 @@ export default function DigitalServicesHomeScreen() {
         </View>
 
         <View style={styles.rowBetween}>
-          <Pressable onPress={() => router.push("/services" as any)}>
+          <Pressable testID="auto-index-ece31f7f" onPress={() => router.push("/services" as any)}>
             <Text style={styles.link}>← {t("services_localServices") || "Local Services"}</Text>
           </Pressable>
           {token ? (

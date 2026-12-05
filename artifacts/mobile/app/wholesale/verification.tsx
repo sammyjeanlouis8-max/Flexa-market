@@ -64,14 +64,14 @@ export default function SellerVerificationScreen() {
             <View style={styles.card}>
               <Text style={styles.label}>Warehouses</Text>
               <Text style={styles.value}>{verifiedCount} verified · {pendingCount} pending</Text>
-              <Pressable onPress={() => router.push("/wholesale/seller/warehouse")}>
+              <Pressable testID="auto-verification-38a4b0af" onPress={() => router.push("/wholesale/seller/warehouse")}>
                 <Text style={styles.link}>Manage warehouses</Text>
               </Pressable>
             </View>
             <View style={styles.card}>
               <Text style={styles.label}>Documents</Text>
               <Text style={styles.value}>{docs} submitted</Text>
-              <Pressable onPress={() => router.push("/wholesale/seller/documents")}>
+              <Pressable testID="auto-verification-56d3a617" onPress={() => router.push("/wholesale/seller/documents")}>
                 <Text style={styles.link}>Upload documents</Text>
               </Pressable>
             </View>

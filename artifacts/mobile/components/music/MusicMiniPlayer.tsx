@@ -170,7 +170,7 @@ export function MusicMiniPlayer() {
         ]}
         testID="music-edge-handle"
       >
-        <Pressable
+        <Pressable testID="auto-musicminiplayer-509bea93"
           style={styles.edgeInner}
           onPress={() => {
             const restored = clampFloat(left ? 12 : sw - FLOAT_W - 12, state.floatY);
@@ -195,7 +195,7 @@ export function MusicMiniPlayer() {
         style={[styles.floatCard, { left: pan.x, top: pan.y }]}
         testID="music-floating-player"
       >
-        <Pressable
+        <Pressable testID="auto-musicminiplayer-f7eebaec"
           style={styles.floatRow}
           onPress={() => {
             setMusicUiMode("full");
@@ -217,7 +217,7 @@ export function MusicMiniPlayer() {
               {track.artist}
             </Text>
           </View>
-          <Pressable
+          <Pressable testID="auto-musicminiplayer-108bf86e"
             style={styles.playCircle}
             onPress={() => void togglePlayPause()}
             hitSlop={8}
@@ -225,7 +225,7 @@ export function MusicMiniPlayer() {
           >
             <Feather name={state.isPlaying ? "pause" : "play"} size={16} color={musicTheme.white} />
           </Pressable>
-          <Pressable
+          <Pressable testID="auto-musicminiplayer-f2cdd799"
             onPress={() => {
               setMusicUiMode("full");
               router.push("/music/now-playing");
@@ -235,7 +235,7 @@ export function MusicMiniPlayer() {
           >
             <Feather name="maximize-2" size={16} color={musicTheme.muted} />
           </Pressable>
-          <Pressable
+          <Pressable testID="auto-musicminiplayer-6a85969e"
             onPress={() => void stopPlayer()}
             hitSlop={8}
             accessibilityLabel={t("music_close") || "Close"}

@@ -239,6 +239,21 @@ export async function fetchRestaurant(id: number, opts: AuthOpts): Promise<Resta
     headers: headers(opts.token),
     signal: opts.signal,
   });
+  if (res.ok) {
+    const data = await parseJson<{ restaurant: Restaurant }>(res, "Not found");
+    return data.restaurant;
+  }
+  // Owner fallback: production GET /restaurants/:id can 404 for the real owner when
+  // JWT userId and DB ownerId types differ. /restaurants/mine uses eq(ownerId) and works.
+  if (res.status === 404 && opts.token) {
+    try {
+      const mine = await fetchRestaurants({ mine: true }, opts);
+      const owned = mine.find((r) => Number(r.id) === Number(id));
+      if (owned) return owned;
+    } catch {
+      /* fall through to original error */
+    }
+  }
   const data = await parseJson<{ restaurant: Restaurant }>(res, "Not found");
   return data.restaurant;
 }

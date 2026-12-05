@@ -89,7 +89,7 @@ export default function FavoritesScreen() {
     const unavailable =
       item.status && item.status !== "available" && item.status !== "active";
     return (
-      <Pressable
+      <Pressable testID="auto-favorites-a6bef124"
         style={[styles.card, unavailable && styles.cardUnavailable]}
         onPress={() => {
           if (unavailable) {
@@ -121,7 +121,7 @@ export default function FavoritesScreen() {
             {unavailable ? " · Unavailable" : ""}
           </Text>
         </View>
-        <Pressable
+        <Pressable testID="auto-favorites-6a1a62dc"
           hitSlop={10}
           onPress={() => onRemove(item)}
           disabled={removingId === item.id}
@@ -140,7 +140,7 @@ export default function FavoritesScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.topBar}>
-        <Pressable
+        <Pressable testID="auto-favorites-8c75a11c"
           style={styles.iconBtn}
           onPress={() =>
             router.canGoBack() ? router.back() : router.replace("/")
@@ -157,7 +157,7 @@ export default function FavoritesScreen() {
       ) : error ? (
         <View style={styles.empty}>
           <Text style={styles.error}>{error}</Text>
-          <Pressable style={styles.retry} onPress={() => load("initial")}>
+          <Pressable testID="auto-favorites-2bf141d1" style={styles.retry} onPress={() => load("initial")}>
             <Text style={styles.retryText}>Retry</Text>
           </Pressable>
         </View>
@@ -187,7 +187,7 @@ export default function FavoritesScreen() {
                 Save products from listing details. Favorites stay synced to your
                 account and marketplace country.
               </Text>
-              <Pressable style={styles.retry} onPress={() => router.replace("/")}>
+              <Pressable testID="auto-favorites-233a24cd" style={styles.retry} onPress={() => router.replace("/")}>
                 <Text style={styles.retryText}>Browse marketplace</Text>
               </Pressable>
             </View>

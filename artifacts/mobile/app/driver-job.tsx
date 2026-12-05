@@ -170,7 +170,7 @@ export default function DriverJobScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8 }]} testID="driver-job-detail">
       <View style={styles.topBar}>
-        <Pressable onPress={() => router.back()} style={styles.back} accessibilityLabel={t("driver_job_back")}>
+        <Pressable testID="auto-driver-job-63a5f690" onPress={() => router.back()} style={styles.back} accessibilityLabel={t("driver_job_back")}>
           <Feather name="arrow-left" size={20} color="#0F172A" />
         </Pressable>
         <Text style={styles.topTitle}>{t("driver_job_title")}</Text>
@@ -190,7 +190,7 @@ export default function DriverJobScreen() {
         {error ? (
           <View style={styles.errorBox}>
             <Text style={styles.errorText}>{error}</Text>
-            <Pressable style={styles.primaryBtn} onPress={() => void load("initial")}>
+            <Pressable testID="auto-driver-job-b7da2a91" style={styles.primaryBtn} onPress={() => void load("initial")}>
               <Text style={styles.primaryBtnText}>{t("common_retry")}</Text>
             </Pressable>
           </View>
@@ -287,7 +287,7 @@ export default function DriverJobScreen() {
             ) : null}
 
             <View style={styles.actionGrid}>
-              <Pressable
+              <Pressable testID="auto-driver-job-5e82eaa6"
                 style={styles.outlineBtn}
                 onPress={() => {
                   if (job.buyerPhone) void Linking.openURL(`tel:${job.buyerPhone}`);
@@ -299,7 +299,7 @@ export default function DriverJobScreen() {
                   {t("driver_job_callCustomer")}
                 </Text>
               </Pressable>
-              <Pressable
+              <Pressable testID="auto-driver-job-34888822"
                 style={styles.outlineBtn}
                 onPress={() => void Linking.openURL(mapsUrl(job.pickupAddress, job.pickupCity))}
               >
@@ -308,7 +308,7 @@ export default function DriverJobScreen() {
                   {t("driver_job_navPickup")}
                 </Text>
               </Pressable>
-              <Pressable
+              <Pressable testID="auto-driver-job-2334f4ec"
                 style={styles.outlineBtn}
                 onPress={() => void Linking.openURL(mapsUrl(job.deliveryAddress, job.deliveryCity))}
               >
@@ -318,7 +318,7 @@ export default function DriverJobScreen() {
                 </Text>
               </Pressable>
               {job.sellerPhone ? (
-                <Pressable
+                <Pressable testID="auto-driver-job-6b25468e"
                   style={styles.outlineBtn}
                   onPress={() => void Linking.openURL(`tel:${job.sellerPhone}`)}
                 >
@@ -361,7 +361,7 @@ export default function DriverJobScreen() {
                   maxLength={8}
                   testID="delivery-pin-input"
                 />
-                <Pressable
+                <Pressable testID="auto-driver-job-5ee723b5"
                   style={[styles.primaryBtn, (busy || pin.length < 6) && { opacity: 0.5 }]}
                   disabled={busy || pin.length < 6}
                   onPress={() => void onVerifyPin()}
@@ -376,7 +376,7 @@ export default function DriverJobScreen() {
             ) : null}
 
             {job.status !== "delivered" ? (
-              <Pressable
+              <Pressable testID="auto-driver-job-361e967a"
                 style={[styles.dangerBtn, busy && { opacity: 0.6 }]}
                 disabled={busy}
                 onPress={onCancel}

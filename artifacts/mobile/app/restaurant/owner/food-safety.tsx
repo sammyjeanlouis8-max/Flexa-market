@@ -143,7 +143,7 @@ export default function OwnerFoodSafetyScreen() {
             {t("restaurant_foodSafetyTrainingBody") ||
               "Read hygiene, temperature, allergen, and delivery responsibility guidance, then complete the quiz."}
           </Text>
-          <Pressable style={styles.row} onPress={() => setReadDone((v) => !v)}>
+          <Pressable testID="auto-food-safety-ee04fd9b" style={styles.row} onPress={() => setReadDone((v) => !v)}>
             <Text style={{ fontSize: 18 }}>{readDone ? "☑" : "☐"}</Text>
             <Text style={styles.p}>{t("restaurant_trainingRead") || "I have read the food safety training"}</Text>
           </Pressable>
@@ -152,7 +152,7 @@ export default function OwnerFoodSafetyScreen() {
             <View key={q.id} style={styles.card}>
               <Text style={styles.title}>{q.prompt}</Text>
               {q.choices.map((c) => (
-                <Pressable
+                <Pressable testID="auto-food-safety-a475f3ec"
                   key={c.id}
                   style={[styles.choice, answers[q.id] === c.id && styles.choiceOn]}
                   onPress={() => setAnswers((a) => ({ ...a, [q.id]: c.id }))}
@@ -164,11 +164,11 @@ export default function OwnerFoodSafetyScreen() {
             </View>
           ))}
 
-          <Pressable style={styles.row} onPress={() => setTerms((v) => !v)}>
+          <Pressable testID="auto-food-safety-4b2b99ab" style={styles.row} onPress={() => setTerms((v) => !v)}>
             <Text style={{ fontSize: 18 }}>{terms ? "☑" : "☐"}</Text>
             <Text style={styles.p}>{t("restaurant_acceptTerms") || "I accept the food safety terms"}</Text>
           </Pressable>
-          <Pressable style={styles.row} onPress={() => setResponsibility((v) => !v)}>
+          <Pressable testID="auto-food-safety-b88d946c" style={styles.row} onPress={() => setResponsibility((v) => !v)}>
             <Text style={{ fontSize: 18 }}>{responsibility ? "☑" : "☐"}</Text>
             <Text style={styles.p}>
               {t("restaurant_foodResponsibilityAck") ||
@@ -176,7 +176,7 @@ export default function OwnerFoodSafetyScreen() {
             </Text>
           </Pressable>
 
-          <Pressable style={[styles.btn, submitting && { opacity: 0.6 }]} disabled={submitting} onPress={() => void submit()}>
+          <Pressable testID="auto-food-safety-e6b36137" style={[styles.btn, submitting && { opacity: 0.6 }]} disabled={submitting} onPress={() => void submit()}>
             <Text style={styles.btnText}>{submitting ? "…" : t("restaurant_submitQuiz") || "Submit quiz"}</Text>
           </Pressable>
           {result ? <Text style={styles.msg}>{result}</Text> : null}

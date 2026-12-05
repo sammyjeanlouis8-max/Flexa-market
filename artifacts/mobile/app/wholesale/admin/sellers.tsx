@@ -41,7 +41,7 @@ export default function AdminSellersScreen() {
         ) : (
           <View style={styles.list}>
             {rows.map((r) => (
-              <Pressable key={r.sellerId} style={styles.row} onPress={() => router.push(`/wholesale/stores/${r.sellerId}`)}>
+              <Pressable testID="auto-sellers-469d95ff" key={r.sellerId} style={styles.row} onPress={() => router.push(`/wholesale/stores/${r.sellerId}`)}>
                 <Text style={styles.title}>{r.sellerName || `Seller #${r.sellerId}`}</Text>
                 <Text style={styles.meta}>
                   {r.verified}/{r.warehouses} verified · {r.plan} · {r.verificationStatus}

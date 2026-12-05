@@ -71,7 +71,7 @@ export default function AdminWarehousesScreen() {
       <WholesaleShell title="Admin · depots" subtitle="Verify warehouse ownership by country">
         <View style={styles.filters}>
           {(["pending", "verified", "rejected", "all"] as const).map((f) => (
-            <Pressable
+            <Pressable testID="auto-warehouses-1adff4f8"
               key={f}
               style={[styles.chip, filter === f && styles.chipOn]}
               onPress={() => setFilter(f)}
@@ -103,10 +103,10 @@ export default function AdminWarehousesScreen() {
                 <Text style={styles.status}>{w.verificationStatus}</Text>
                 {w.verificationStatus === "pending" ? (
                   <View style={styles.actions}>
-                    <Pressable style={styles.verify} onPress={() => void setStatus(w, "verified")}>
+                    <Pressable testID="auto-warehouses-f249572c" style={styles.verify} onPress={() => void setStatus(w, "verified")}>
                       <Text style={styles.verifyText}>Verify</Text>
                     </Pressable>
-                    <Pressable style={styles.reject} onPress={() => void setStatus(w, "rejected")}>
+                    <Pressable testID="auto-warehouses-1e21b855" style={styles.reject} onPress={() => void setStatus(w, "rejected")}>
                       <Text style={styles.rejectText}>Reject</Text>
                     </Pressable>
                   </View>

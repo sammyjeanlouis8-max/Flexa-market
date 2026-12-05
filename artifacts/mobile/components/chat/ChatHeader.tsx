@@ -11,6 +11,9 @@ type Props = {
   onBack: () => void;
   onOpenProduct?: (() => void) | null;
   testIDPrefix?: string;
+  /** Optional override — keeps FINAL QA catalog auto-ids from main. */
+  backTestID?: string;
+  productTestID?: string;
 };
 
 export function ChatHeader({
@@ -20,11 +23,13 @@ export function ChatHeader({
   onBack,
   onOpenProduct,
   testIDPrefix = "chat",
+  backTestID,
+  productTestID,
 }: Props) {
   return (
     <View style={styles.bar}>
       <Pressable
-        testID={`${testIDPrefix}-back`}
+        testID={backTestID || `${testIDPrefix}-back`}
         accessibilityRole="button"
         accessibilityLabel="Back"
         style={styles.iconBtn}
@@ -57,7 +62,7 @@ export function ChatHeader({
 
       {onOpenProduct ? (
         <Pressable
-          testID={`${testIDPrefix}-product`}
+          testID={productTestID || `${testIDPrefix}-product`}
           accessibilityRole="button"
           accessibilityLabel="Open product"
           style={styles.iconBtn}

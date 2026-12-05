@@ -89,7 +89,7 @@ export default function BeautyHubScreen() {
               {country || t("beauty_chooseLocation") || "Choose location"}
             </Text>
           </View>
-          <Pressable style={styles.mapBtn} onPress={() => router.push("/beauty/discover" as any)}>
+          <Pressable testID="auto-index-bff9dae1" style={styles.mapBtn} onPress={() => router.push("/beauty/discover" as any)}>
             <Text style={styles.mapBtnText}>{t("beauty_viewMap") || "Map"}</Text>
           </Pressable>
         </View>
@@ -104,7 +104,7 @@ export default function BeautyHubScreen() {
             returnKeyType="search"
             onSubmitEditing={goDiscover}
           />
-          <Pressable style={styles.discoverBtn} onPress={goDiscover}>
+          <Pressable testID="auto-index-b55760fb" style={styles.discoverBtn} onPress={goDiscover}>
             <Text style={styles.discoverBtnText}>{t("beauty_tabDiscover") || "Discover"}</Text>
           </Pressable>
         </View>
@@ -136,7 +136,7 @@ export default function BeautyHubScreen() {
           <Text style={styles.sectionTitle}>
             {t("beauty_categoriesTitle") || "Beauty Categories"}
           </Text>
-          <Pressable onPress={() => router.push("/beauty/categories" as any)}>
+          <Pressable testID="auto-index-0f494e7f" onPress={() => router.push("/beauty/categories" as any)}>
             <Text style={styles.seeAll}>
               {(t("beauty_seeAll") || "See all") + ` (${BEAUTY_PRIMARY_CATEGORIES.length})`}
             </Text>
@@ -178,7 +178,7 @@ export default function BeautyHubScreen() {
 
         <View style={[styles.sectionHead, { marginTop: 18 }]}>
           <Text style={styles.sectionTitle}>{t("beauty_nearYou") || "Near you"}</Text>
-          <Pressable onPress={() => router.push("/beauty/discover" as any)}>
+          <Pressable testID="auto-index-152f2a57" onPress={() => router.push("/beauty/discover" as any)}>
             <Text style={styles.seeAll}>{t("beauty_seeAll") || "See all"}</Text>
           </Pressable>
         </View>
@@ -188,7 +188,7 @@ export default function BeautyHubScreen() {
         ) : error ? (
           <View>
             <Text style={styles.err}>{error}</Text>
-            <Pressable onPress={() => void load()} style={styles.retry}>
+            <Pressable testID="auto-index-7f7c02b7" onPress={() => void load()} style={styles.retry}>
               <Text style={styles.retryText}>{t("common_retry") || "Retry"}</Text>
             </Pressable>
           </View>
@@ -201,7 +201,7 @@ export default function BeautyHubScreen() {
           </View>
         ) : (
           rows.slice(0, 6).map((r) => (
-            <Pressable
+            <Pressable testID="auto-index-60da5b02"
               key={r.id}
               style={styles.card}
               onPress={() => router.push(`/beauty/${r.id}` as any)}

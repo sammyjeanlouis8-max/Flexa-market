@@ -42,7 +42,7 @@ export default function AutopartsStoreDetailScreen() {
           {listings.length === 0 ? (
             <Text style={styles.empty}>{t("autoparts_emptyProductsBody") || "Aucun produit."}</Text>
           ) : listings.map((item) => (
-            <Pressable key={item.id} style={styles.row} onPress={() => router.push(`/autoparts/product/${item.id}` as any)}>
+            <Pressable testID="auto-id-e325422d" key={item.id} style={styles.row} onPress={() => router.push(`/autoparts/product/${item.id}` as any)}>
               <Text style={styles.title}>{item.title}</Text>
               <Text style={styles.price}>{formatAutopartsMoney(item.price, item.currency)}</Text>
             </Pressable>

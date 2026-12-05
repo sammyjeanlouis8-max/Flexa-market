@@ -1,0 +1,159 @@
+{
+  "generatedAt": "2026-12-05T11:13:47.554Z",
+  "platform": "expo-web",
+  "seedPrefix": "QA-ISO-1796469102",
+  "routes": {
+    "/support/[id]": "/support/13",
+    "/admin/support/[id]": "/admin/support/13",
+    "/wholesale/stores/[id]": "/wholesale/stores/3812",
+    "/wholesale/products/[id]": "/wholesale/products/11",
+    "/wholesale/seller/products/[id]/edit": "/wholesale/seller/products/11/edit",
+    "/wholesale/country/[code]": "/wholesale/country/HT",
+    "/wholesale/city/[city]": "/wholesale/city/Port-au-Prince",
+    "/wholesale/categories/[slug]": "/wholesale/categories/food",
+    "/restaurant/[id]": "/restaurant/2",
+    "/beauty/[id]": "/beauty/1",
+    "/services/[id]": "/services/1",
+    "/autoparts/[id]": "/autoparts/1",
+    "/autoparts/product/[id]": "/autoparts/product/1",
+    "/delivery/job/[id]": "/delivery/job/29",
+    "/track/[trackingNumber]": "/track/29",
+    "/services/digital/[id]": "/services/digital/1",
+    "/wholesale/inquiries/[id]": "/wholesale/inquiries/8",
+    "/wholesale/quotes/[id]": "/wholesale/quotes/8",
+    "/orders/[id]": "/orders/40"
+  },
+  "blockers": {
+    "autoparts_publish": "At least one product image is required before publication",
+    "delivery_job": "POST /delivery requires completed purchase as listing seller; QA buyer has no completed purchases. Creating fake paid orders would contaminate financial ledgers.",
+    "track": "Public /track/:tn requires FM-XXXXXXXXX; admin deliveries currently lack trackingNumber. Numeric /track/:id now maps client-side to /delivery/tracking/:id for party users.",
+    "orders_detail": "QA buyer has empty /orders/purchases; do not reuse unrelated live transactions for buyer role assertions.",
+    "wholesale_inquiry_detail": "GET /wholesale/inquiries/:id is in repo but not yet deployed to DigitalOcean App Platform (Cannot GET on production).",
+    "wholesale_stores": "GET /wholesale/stores/:sellerId missing on production; implement in API and deploy.",
+    "restaurant_owner_get": "GET /restaurants/:id 404 for owner on production until Number(ownerId) compare deploys; mobile fetchRestaurant falls back to /restaurants/mine.",
+    "digital_service": "POST offerings requires validated service image upload (Wasabi); sample remote images may be rejected."
+  },
+  "results": [
+    {
+      "role": "buyer",
+      "route": "/support/13",
+      "shell": "PASS",
+      "content": "CONTENT_OK",
+      "snippet": "\uf110 #FM-2026-000013 \uf205 \uf11e QA-ISO-1796469102 support Open QA-ISO-1796469102 isolated QA support ticket \u2014 safe to close Dec 5, 2026, 11:11 AM \uf1d1",
+      "shot": "/opt/cursor/artifacts/final-functional/completion/dyn_buyer_support_13.png"
+    },
+    {
+      "role": "buyer",
+      "route": "/wholesale/products/11",
+      "shell": "PASS",
+      "content": "CONTENT_OK",
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market \uf181 QA-ISO-1796469102 Rice 25lb Wholesale listing \u00b7 chat seller \u00b7 depot pickup FOOD \u00b7 WHOLESALE ONLY QA Seller 9bb2 \u00b7 Port-au-",
+      "shot": "/opt/cursor/artifacts/final-functional/completion/dyn_buyer_wholesale_products_11.png"
+    },
+    {
+      "role": "buyer",
+      "route": "/wholesale/inquiries/8",
+      "shell": "PASS",
+      "content": "EMPTY_OR_FORBIDDEN",
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Inquiry #8 Chat-only wholesale negotiation Inquiry not found \uf17d Catalog \uf184 Depots \uf19d Chat \uf1b0 Seller",
+      "shot": "/opt/cursor/artifacts/final-functional/completion/dyn_buyer_wholesale_inquiries_8.png"
+    },
+    {
+      "role": "buyer",
+      "route": "/wholesale/quotes/8",
+      "shell": "PASS",
+      "content": "EMPTY_OR_FORBIDDEN",
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Quote details Seller unit price for this inquiry Inquiry not found \uf17d Catalog \uf184 Depots \uf19d Chat \uf1b0 Seller",
+      "shot": "/opt/cursor/artifacts/final-functional/completion/dyn_buyer_wholesale_quotes_8.png"
+    },
+    {
+      "role": "buyer",
+      "route": "/wholesale/stores/3812",
+      "shell": "PASS",
+      "content": "EMPTY_OR_FORBIDDEN",
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Wholesale store Chat-only storefront \u00b7 verified depots Store not found \uf17d Catalog \uf184 Depots \uf19d Chat \uf1b0 Seller",
+      "shot": "/opt/cursor/artifacts/final-functional/completion/dyn_buyer_wholesale_stores_3812.png"
+    },
+    {
+      "role": "buyer",
+      "route": "/wholesale/country/HT",
+      "shell": "PASS",
+      "content": "CONTENT_OK",
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Haiti Verified warehouse stock in your marketplace country Requested \u201cHT\u201d \u2014 showing Haiti only. Catalog is locked to your ac",
+      "shot": "/opt/cursor/artifacts/final-functional/completion/dyn_buyer_wholesale_country_HT.png"
+    },
+    {
+      "role": "buyer",
+      "route": "/beauty/1",
+      "shell": "PASS",
+      "content": "CONTENT_OK",
+      "snippet": "\uf110 S\u00e9duire Beauty Beauty \u00b7 Studio \u00b7 Barbershop \uf184 Flexa Market QA-ISO-1796467899 Salon Port-au-Prince, Haiti \uf184 Home \uf127 Appointments \uf126 Center \uf181 Favorites QA-ISO-1796467899 Salon Closed",
+      "shot": "/opt/cursor/artifacts/final-functional/completion/dyn_buyer_beauty_1.png"
+    },
+    {
+      "role": "buyer",
+      "route": "/services/1",
+      "shell": "PASS",
+      "content": "CONTENT_OK",
+      "snippet": "\uf110 Flexa Services Local & Digital Professionals \uf184 Flexa Market QA-ISO-1796467899 Services Port-au-Prince, Haiti \uf184 Home \uf127 Bookings \uf1d6 Safety \uf126 Center \uf181 Favorites QA-ISO-1796467899 Ser",
+      "shot": "/opt/cursor/artifacts/final-functional/completion/dyn_buyer_services_1.png"
+    },
+    {
+      "role": "buyer",
+      "route": "/autoparts/1",
+      "shell": "PASS",
+      "content": "CONTENT_OK",
+      "snippet": "\uf110 \uf1fb Flexa Auto Parts Auto Parts \u00b7 Accessories \u00b7 Experts \uf181 \uf1d9 QA-ISO-1796467899 Auto \uf184 Home \uf198 Stores \uf17d Products \uf138 Request \uf1b0 Orders Port-au-Prince, Haiti Produits Aucun produit.",
+      "shot": "/opt/cursor/artifacts/final-functional/completion/dyn_buyer_autoparts_1.png"
+    },
+    {
+      "role": "buyer",
+      "route": "/autoparts/product/1",
+      "shell": "PASS",
+      "content": "CONTENT_OK",
+      "snippet": "\uf110 \uf1fb Flexa Auto Parts Auto Parts \u00b7 Accessories \u00b7 Experts \uf181 \uf1d9 QA-ISO-1796467899 Brake Pad \uf184 Home \uf198 Stores \uf17d Products \uf138 Request \uf1b0 Orders $19.99 new QA-ISO-1796467899 Auto QA part Voir",
+      "shot": "/opt/cursor/artifacts/final-functional/completion/dyn_buyer_autoparts_product_1.png"
+    },
+    {
+      "role": "buyer",
+      "route": "/track/29",
+      "shell": "PASS",
+      "content": "SHELL_ONLY",
+      "snippet": "\uf110 29 \uf205 \uf11e \uf1d9 Unauthorized Retry Try another number",
+      "shot": "/opt/cursor/artifacts/final-functional/completion/dyn_buyer_track_29.png"
+    },
+    {
+      "role": "seller",
+      "route": "/restaurant/2",
+      "shell": "PASS",
+      "content": "CONTENT_OK",
+      "snippet": "QA-ISO-1796469102 Kitchen \u2026 Delivery Managed By Business Closed \u00b7 Contact available (owner mine fallback)",
+      "shot": "/opt/cursor/artifacts/final-functional/completion/dyn_seller_restaurant_2.png",
+      "note": "client fetchRestaurant+/restaurants/mine fallback; daily-menu failure isolated"
+    },
+    {
+      "role": "seller",
+      "route": "/wholesale/seller/products/11/edit",
+      "shell": "PASS",
+      "content": "CONTENT_OK",
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Edit product Photos required to publish \u00b7 videos optional PHOTOS \uf185 VIDEOS \uf20b TITLE DESCRIPTION UNIT PRICE CURRENCY MIN ORDER ",
+      "shot": "/opt/cursor/artifacts/final-functional/completion/dyn_seller_wholesale_seller_products_11_edit.png"
+    },
+    {
+      "role": "seller",
+      "route": "/delivery/job/29",
+      "shell": "PASS",
+      "content": "SHELL_ONLY",
+      "snippet": "\uf110 Delivery details \uf205 \uf11e \uf1d9 Not your delivery Back",
+      "shot": "/opt/cursor/artifacts/final-functional/completion/dyn_seller_delivery_job_29.png"
+    }
+  ],
+  "counts": {
+    "shellPASS": 14,
+    "contentOK": 9,
+    "emptyOrForbidden": 3,
+    "shellOnly": 2,
+    "fail": 0
+  },
+  "restaurantOwnerFallbackVerifiedAt": "2026-12-05T11:17:12Z"
+}

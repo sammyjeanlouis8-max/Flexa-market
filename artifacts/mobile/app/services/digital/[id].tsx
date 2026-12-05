@@ -58,7 +58,7 @@ export default function DigitalServiceDetailScreen() {
   return (
     <ServicesShell title={t("services_digitalServices") || "Digital Services"} scroll={false}>
       <ScrollView contentContainerStyle={{ paddingBottom: 28 }} testID="digital-service-detail">
-        <Pressable onPress={() => router.push("/services/digital" as any)} style={{ marginBottom: 12 }}>
+        <Pressable testID="auto-id-47deb448" onPress={() => router.push("/services/digital" as any)} style={{ marginBottom: 12 }}>
           <Text style={styles.back}>← {t("services_digitalServices") || "Digital Services"}</Text>
         </Pressable>
 

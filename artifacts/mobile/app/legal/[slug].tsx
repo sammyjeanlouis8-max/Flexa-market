@@ -22,7 +22,7 @@ export default function LegalSlugScreen() {
           <Text style={styles.sub}>
             Try privacy, terms, eula, cookies, or community-guidelines.
           </Text>
-          <Pressable style={styles.cta} onPress={() => router.push("/help-center")}>
+          <Pressable testID="auto-slug-52b07121" style={styles.cta} onPress={() => router.push("/help-center")}>
             <Text style={styles.ctaText}>Help Center</Text>
           </Pressable>
         </View>
@@ -45,7 +45,7 @@ export default function LegalSlugScreen() {
             ))}
           </View>
         ))}
-        <Pressable style={styles.link} onPress={() => router.push("/support")}>
+        <Pressable testID="auto-slug-0e14ef02" style={styles.link} onPress={() => router.push("/support")}>
           <Text style={styles.linkText}>Contact support</Text>
         </Pressable>
       </ScrollView>

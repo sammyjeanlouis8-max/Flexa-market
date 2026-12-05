@@ -27,17 +27,20 @@ async function refreshListingReactionCounts(listingId: number) {
     .select({ c: count() })
     .from(listingReactionsTable)
     .where(and(eq(listingReactionsTable.listingId, listingId), eq(listingReactionsTable.reaction, "dislike")));
-  await db
-    .update(listingsTable)
-    .set({
-      likeCount: Number(likes?.c ?? 0),
-      dislikeCount: Number(dislikes?.c ?? 0),
-    })
-    .where(eq(listingsTable.id, listingId));
-  return {
-    likeCount: Number(likes?.c ?? 0),
-    dislikeCount: Number(dislikes?.c ?? 0),
-  };
+  const likeCount = Number(likes?.c ?? 0);
+  const dislikeCount = Number(dislikes?.c ?? 0);
+  // Raw SQL — listings Drizzle schema intentionally omits these columns until
+  // production migrations are proven applied (missing cols = catalog 500s).
+  try {
+    await db.execute(sql`
+      UPDATE listings
+      SET like_count = ${likeCount}, dislike_count = ${dislikeCount}
+      WHERE id = ${listingId}
+    `);
+  } catch {
+    /* columns may still be missing — reaction rows still persist */
+  }
+  return { likeCount, dislikeCount };
 }
 
 async function refreshListingRatingAggregates(listingId: number) {
@@ -55,10 +58,15 @@ async function refreshListingRatingAggregates(listingId: number) {
     );
   const ratingAvg = parseFloat(String(agg?.avg ?? 0)) || 0;
   const ratingCount = Number(agg?.c ?? 0);
-  await db
-    .update(listingsTable)
-    .set({ ratingAvg, ratingCount })
-    .where(eq(listingsTable.id, listingId));
+  try {
+    await db.execute(sql`
+      UPDATE listings
+      SET rating_avg = ${ratingAvg}, rating_count = ${ratingCount}
+      WHERE id = ${listingId}
+    `);
+  } catch {
+    /* optional aggregate columns */
+  }
   return { ratingAvg, ratingCount };
 }
 
@@ -68,8 +76,66 @@ async function refreshListingCommentCount(listingId: number) {
     .from(commentsTable)
     .where(and(eq(commentsTable.listingId, listingId), eq(commentsTable.isDeleted, false)));
   const commentCount = Number(row?.c ?? 0);
-  await db.update(listingsTable).set({ commentCount }).where(eq(listingsTable.id, listingId));
+  try {
+    await db.execute(sql`
+      UPDATE listings SET comment_count = ${commentCount} WHERE id = ${listingId}
+    `);
+  } catch {
+    /* optional aggregate columns */
+  }
   return commentCount;
+}
+
+async function readListingEngagementAggregates(listingId: number): Promise<{
+  id: number;
+  sellerId: number;
+  favoriteCount: number;
+  likeCount: number;
+  dislikeCount: number;
+  commentCount: number;
+  ratingAvg: number;
+  ratingCount: number;
+} | null> {
+  const [base] = await db
+    .select({
+      id: listingsTable.id,
+      sellerId: listingsTable.sellerId,
+      favoriteCount: listingsTable.favoriteCount,
+    })
+    .from(listingsTable)
+    .where(eq(listingsTable.id, listingId));
+  if (!base) return null;
+  try {
+    const rows = await db.execute(sql`
+      SELECT
+        coalesce(like_count, 0)::int AS "likeCount",
+        coalesce(dislike_count, 0)::int AS "dislikeCount",
+        coalesce(comment_count, 0)::int AS "commentCount",
+        coalesce(rating_avg, 0)::float AS "ratingAvg",
+        coalesce(rating_count, 0)::int AS "ratingCount"
+      FROM listings
+      WHERE id = ${listingId}
+      LIMIT 1
+    `);
+    const row = (rows as any)?.rows?.[0] ?? (Array.isArray(rows) ? rows[0] : null);
+    return {
+      ...base,
+      likeCount: Number(row?.likeCount ?? 0),
+      dislikeCount: Number(row?.dislikeCount ?? 0),
+      commentCount: Number(row?.commentCount ?? 0),
+      ratingAvg: Number(row?.ratingAvg ?? 0),
+      ratingCount: Number(row?.ratingCount ?? 0),
+    };
+  } catch {
+    return {
+      ...base,
+      likeCount: 0,
+      dislikeCount: 0,
+      commentCount: 0,
+      ratingAvg: 0,
+      ratingCount: 0,
+    };
+  }
 }
 
 function formatCompact(n: number): string {
@@ -86,19 +152,14 @@ router.get("/listings/:id/engagement", optionalAuth, async (req, res): Promise<v
     return;
   }
 
-  const [listing] = await db
-    .select({
-      id: listingsTable.id,
-      sellerId: listingsTable.sellerId,
-      likeCount: listingsTable.likeCount,
-      dislikeCount: listingsTable.dislikeCount,
-      commentCount: listingsTable.commentCount,
-      ratingAvg: listingsTable.ratingAvg,
-      ratingCount: listingsTable.ratingCount,
-      favoriteCount: listingsTable.favoriteCount,
-    })
-    .from(listingsTable)
-    .where(eq(listingsTable.id, listingId));
+  let listing: Awaited<ReturnType<typeof readListingEngagementAggregates>>;
+  try {
+    listing = await readListingEngagementAggregates(listingId);
+  } catch (err: any) {
+    req.log?.error?.({ err }, "GET LISTING ENGAGEMENT ERROR");
+    res.status(500).json({ error: "Internal server error" });
+    return;
+  }
 
   if (!listing) {
     res.status(404).json({ error: "Listing not found" });

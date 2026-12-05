@@ -96,7 +96,7 @@ export default function WholesaleCatalogScreen() {
         </Text>
         <View style={styles.banner}>
           <Text style={styles.bannerText}>
-            Strict country filter · no buy button · depot pickup · page {PAGE_SIZE}
+            Strict country filter · no buy button · depot pickup · {PAGE_SIZE} per page
           </Text>
         </View>
 

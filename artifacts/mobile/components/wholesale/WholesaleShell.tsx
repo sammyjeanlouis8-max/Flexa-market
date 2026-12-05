@@ -145,12 +145,12 @@ export function WholesaleShell({
             <View style={styles.brandIcon}>
               <Feather name="home" size={18} color={T.forest} />
             </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
+            <View style={styles.brandTextCol}>
               <Text style={styles.brand} numberOfLines={1}>
                 Flexa Wholesale
               </Text>
               <Text style={styles.brandLine} numberOfLines={1}>
-                Wholesale · chat only · country depots
+                Chat-only · country depots
               </Text>
             </View>
           </Pressable>
@@ -161,7 +161,7 @@ export function WholesaleShell({
             testID="wholesale-exit-to-market"
           >
             <Feather name="home" size={14} color={T.forest} />
-            <Text style={styles.marketBtnText}>Flexa Market</Text>
+            <Text style={styles.marketBtnText}>Market</Text>
           </Pressable>
           {headerRight}
         </View>
@@ -214,25 +214,28 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  brandBlock: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, minWidth: 0 },
+  brandBlock: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
+  brandTextCol: { flex: 1, minWidth: 0 },
   brandIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+    width: 36,
+    height: 36,
+    borderRadius: 10,
     backgroundColor: T.white,
     alignItems: "center",
     justifyContent: "center",
+    flexShrink: 0,
   },
-  brand: { color: T.white, fontSize: 18, fontWeight: "800", letterSpacing: -0.3 },
-  brandLine: { color: "rgba(255,255,255,0.72)", fontSize: 11, fontWeight: "600", marginTop: 1 },
+  brand: { color: T.white, fontSize: 16, fontWeight: "800", letterSpacing: -0.3 },
+  brandLine: { color: "rgba(255,255,255,0.72)", fontSize: 10, fontWeight: "600", marginTop: 1 },
   marketBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    gap: 4,
     backgroundColor: T.white,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     paddingVertical: 8,
     borderRadius: 999,
+    flexShrink: 0,
   },
   marketBtnText: { color: T.forest, fontSize: 11, fontWeight: "800" },
   body: { flex: 1 },

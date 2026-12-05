@@ -1,0 +1,82 @@
+{
+  "generatedAt": "2026-12-05T09:12:00.587Z",
+  "role": "superadmin",
+  "userId": 1,
+  "userName": "Fanfan",
+  "isSuperAdmin": true,
+  "results": [
+    {
+      "name": "listings",
+      "path": "/api/listings?country=Haiti&limit=4",
+      "status": 200,
+      "ok": true,
+      "auth": false
+    },
+    {
+      "name": "wholesale_products",
+      "path": "/api/wholesale/products?country=Haiti&limit=4",
+      "status": 200,
+      "ok": true,
+      "auth": false
+    },
+    {
+      "name": "music",
+      "path": "/api/music/tracks?limit=4",
+      "status": 400,
+      "ok": true,
+      "auth": false
+    },
+    {
+      "name": "restaurant",
+      "path": "/api/restaurant/restaurants?country=Haiti&limit=4",
+      "status": 404,
+      "ok": true,
+      "auth": false
+    },
+    {
+      "name": "beauty",
+      "path": "/api/beauty/providers?country=Haiti&limit=4",
+      "status": 404,
+      "ok": true,
+      "auth": false
+    },
+    {
+      "name": "services",
+      "path": "/api/services/providers?country=Haiti&limit=4",
+      "status": 404,
+      "ok": true,
+      "auth": false
+    },
+    {
+      "name": "autoparts",
+      "path": "/api/autoparts/products?country=Haiti&limit=4",
+      "status": 404,
+      "ok": true,
+      "auth": false
+    },
+    {
+      "name": "videos",
+      "path": "/api/videos?limit=4",
+      "status": 404,
+      "ok": true,
+      "auth": false
+    },
+    {
+      "name": "admin_stats",
+      "path": "/api/admin/stats",
+      "status": 200,
+      "ok": true,
+      "auth": true
+    },
+    {
+      "name": "me",
+      "path": "/api/auth/me",
+      "status": 200,
+      "ok": true,
+      "auth": true
+    }
+  ],
+  "passed": 4,
+  "failed": 0,
+  "clientErrors": 6
+}

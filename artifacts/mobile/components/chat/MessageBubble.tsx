@@ -4,37 +4,17 @@ import React, { useMemo } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import type { ChatMessage } from "@/lib/chatApi";
 import { formatMessageTime } from "@/lib/chatApi";
+import {
+  parseChatProductPreview,
+  type ChatProductPreview,
+} from "@/lib/chatProductCard";
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { chatTheme as T } from "./chatTheme";
 
 function mediaUri(msg: ChatMessage): string | null {
   const raw = msg.imageUrl || msg.mediaUrl || msg.localUri;
   if (!raw) return null;
-  if (raw.startsWith("http") || raw.startsWith("file:") || raw.startsWith("content:")) return raw;
-  if (raw.startsWith("/")) return `https://flexamarket.com${raw}`;
-  return raw;
-}
-
-type WholesaleCard = {
-  kind?: string;
-  title?: string;
-  image?: string;
-  unitPrice?: number;
-  currency?: string;
-  minOrderQty?: number;
-  supplierName?: string;
-  warehouseCity?: string;
-  warehouseCountry?: string;
-};
-
-function parseWholesaleCard(content: string | null | undefined): WholesaleCard | null {
-  if (!content || !content.includes("wholesale_product_card")) return null;
-  try {
-    const data = JSON.parse(content) as WholesaleCard;
-    if (data?.kind !== "wholesale_product_card") return null;
-    return data;
-  } catch {
-    return null;
-  }
+  return resolveMediaUrl(raw) || raw;
 }
 
 function formatDuration(ms?: number) {
@@ -65,6 +45,7 @@ type Props = {
   onCycleSpeed?: () => void;
   onRetryUpload?: () => void;
   onSeekAudio?: (fraction: number) => void;
+  onPressProduct?: (card: ChatProductPreview) => void;
 };
 
 /** Real ticks only: clock while optimistic; single check when persisted; double when isRead. */
@@ -85,6 +66,68 @@ function DeliveryTicks({ mine, message }: { mine: boolean; message: ChatMessage 
   return <Feather name="check" size={12} color={T.tickSent} style={styles.tick} />;
 }
 
+function ProductPreviewCard({
+  card,
+  mine,
+  time,
+  message,
+  onPress,
+  onLongPress,
+}: {
+  card: ChatProductPreview;
+  mine: boolean;
+  time: string;
+  message: ChatMessage;
+  onPress?: () => void;
+  onLongPress?: () => void;
+}) {
+  return (
+    <View style={[styles.wrap, mine ? styles.mine : styles.theirs, styles.wrapCard]}>
+      <Pressable
+        testID={`chat-product-card-${message.id}`}
+        onPress={onPress}
+        onLongPress={onLongPress}
+        delayLongPress={280}
+        style={styles.productCard}
+        accessibilityRole="button"
+        accessibilityLabel={`${card.eyebrow}: ${card.title}`}
+      >
+        <View style={styles.productThumb}>
+          {card.imageUri ? (
+            <Image source={{ uri: card.imageUri }} style={styles.productThumbImg} contentFit="cover" />
+          ) : (
+            <View style={styles.productThumbFallback}>
+              <Feather name="shopping-bag" size={18} color={T.muted} />
+            </View>
+          )}
+        </View>
+        <View style={styles.productBody}>
+          <Text style={styles.productEyebrow} numberOfLines={1}>
+            {card.eyebrow}
+          </Text>
+          <Text style={styles.productTitle} numberOfLines={2}>
+            {card.title}
+          </Text>
+          {card.priceLabel ? (
+            <Text style={styles.productPrice} numberOfLines={1}>
+              {card.priceLabel}
+            </Text>
+          ) : null}
+          {card.metaLabel ? (
+            <Text style={styles.productMeta} numberOfLines={1}>
+              {card.metaLabel}
+            </Text>
+          ) : null}
+          <View style={styles.metaRow}>
+            <Text style={styles.msgTime}>{time}</Text>
+            <DeliveryTicks mine={mine} message={message} />
+          </View>
+        </View>
+      </Pressable>
+    </View>
+  );
+}
+
 export function MessageBubble({
   message,
   mine,
@@ -98,6 +141,7 @@ export function MessageBubble({
   onCycleSpeed,
   onRetryUpload,
   onSeekAudio,
+  onPressProduct,
 }: Props) {
   const img = message.messageType === "image" ? mediaUri(message) : null;
   const video = message.messageType === "video" ? mediaUri(message) : null;
@@ -106,7 +150,7 @@ export function MessageBubble({
       ? mediaUri(message)
       : null;
   const deleted = message.isDeleted;
-  const card = useMemo(() => parseWholesaleCard(message.content), [message.content]);
+  const card = useMemo(() => parseChatProductPreview(message.content), [message.content]);
   const time = useMemo(() => formatMessageTime(message.createdAt), [message.createdAt]);
   const bars = useMemo(() => {
     const target = 16;
@@ -122,6 +166,19 @@ export function MessageBubble({
 
   const isAudio = Boolean(audio || message.messageType === "audio");
 
+  if (!deleted && card) {
+    return (
+      <ProductPreviewCard
+        card={card}
+        mine={mine}
+        time={time}
+        message={message}
+        onLongPress={onLongPress}
+        onPress={() => onPressProduct?.(card)}
+      />
+    );
+  }
+
   return (
     <View style={[styles.wrap, mine ? styles.mine : styles.theirs, isAudio && styles.wrapAudio]}>
       <Pressable
@@ -131,32 +188,11 @@ export function MessageBubble({
         style={[
           styles.bubble,
           mine ? styles.bubbleMine : styles.bubbleTheirs,
-          card && styles.bubbleCard,
           isAudio && styles.bubbleAudio,
         ]}
       >
         {deleted ? (
           <Text style={styles.deleted}>Message deleted</Text>
-        ) : card ? (
-          <View style={styles.card}>
-            {card.image ? (
-              <Image source={{ uri: card.image }} style={styles.cardImage} contentFit="cover" />
-            ) : null}
-            <Text style={[styles.cardTitle, mine && styles.msgTextMine]} numberOfLines={2}>
-              {card.title || "Wholesale product"}
-            </Text>
-            {card.unitPrice != null ? (
-              <Text style={[styles.cardMeta, mine && styles.msgTextMine]}>
-                {card.currency || "USD"} {Number(card.unitPrice).toFixed(2)}
-                {card.minOrderQty ? ` · MOQ ${card.minOrderQty}` : ""}
-              </Text>
-            ) : null}
-            {card.warehouseCity || card.warehouseCountry ? (
-              <Text style={[styles.cardMeta, mine && styles.msgTimeMine]} numberOfLines={1}>
-                {[card.warehouseCity, card.warehouseCountry].filter(Boolean).join(", ")}
-              </Text>
-            ) : null}
-          </View>
         ) : img ? (
           <Pressable testID={`chat-image-${message.id}`} onPress={() => onPressImage?.(img!)}>
             <Image source={{ uri: img }} style={styles.msgImage} contentFit="cover" />
@@ -271,6 +307,7 @@ export function MessageBubble({
 
 const styles = StyleSheet.create({
   wrap: { marginVertical: 3, maxWidth: "82%" },
+  wrapCard: { maxWidth: "92%" },
   mine: { alignSelf: "flex-end" },
   theirs: { alignSelf: "flex-start" },
   bubble: {
@@ -294,11 +331,67 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
     elevation: 1,
   },
-  bubbleCard: { paddingHorizontal: 8, paddingTop: 8, maxWidth: 260 },
-  card: { gap: 6, minWidth: 200 },
-  cardImage: { width: "100%", height: 132, borderRadius: 12 },
-  cardTitle: { fontSize: 14, fontWeight: "800", color: T.ink },
-  cardMeta: { fontSize: 12, color: T.muted, fontWeight: "600" },
+  productCard: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    maxWidth: 320,
+    minWidth: 240,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#E2E8F0",
+    overflow: "hidden",
+    borderLeftWidth: 3,
+    borderLeftColor: T.orange,
+    shadowColor: "#0F172A",
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  productThumb: {
+    width: 72,
+    alignSelf: "stretch",
+    backgroundColor: "#F1F5F4",
+  },
+  productThumbImg: { width: "100%", height: "100%", minHeight: 72 },
+  productThumbFallback: {
+    flex: 1,
+    minHeight: 72,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  productBody: {
+    flex: 1,
+    minWidth: 0,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 2,
+  },
+  productEyebrow: {
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
+    color: "#146C43",
+  },
+  productTitle: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: T.ink,
+    lineHeight: 18,
+  },
+  productPrice: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: T.orange,
+    marginTop: 2,
+  },
+  productMeta: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: T.muted,
+  },
   msgText: { color: T.ink, fontSize: 15, lineHeight: 21 },
   msgTextMine: { color: T.white },
   deleted: { color: T.muted, fontStyle: "italic", fontSize: 13 },
@@ -319,23 +412,24 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    backgroundColor: "rgba(15,23,42,0.08)",
+    backgroundColor: "rgba(15,23,42,0.06)",
   },
-  wrapAudio: { maxWidth: "78%" },
-  bubbleAudio: {
-    paddingHorizontal: 8,
-    paddingTop: 6,
-    paddingBottom: 4,
-    minWidth: 168,
-  },
-  /** Compact WhatsApp-like: play | (wave + duration/speed) */
-  audioBlock: {
+  metaRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    minWidth: 156,
-    maxWidth: 210,
+    justifyContent: "flex-end",
+    gap: 4,
+    marginTop: 4,
   },
+  msgTime: { fontSize: 10, color: T.muted, fontWeight: "600" },
+  msgTimeMine: { color: "rgba(255,255,255,0.75)" },
+  tick: { marginLeft: 2 },
+  tickRow: { flexDirection: "row", width: 16 },
+  tickOverlap: { marginRight: -6 },
+  tickSecond: {},
+  wrapAudio: { maxWidth: "78%" },
+  bubbleAudio: { minWidth: 200, paddingRight: 10 },
+  audioBlock: { flexDirection: "row", alignItems: "center", gap: 8 },
   playBtn: {
     width: 28,
     height: 28,
@@ -345,48 +439,20 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   playBtnTheirs: { backgroundColor: T.orange },
-  audioBody: { flex: 1, gap: 2, minWidth: 112 },
-  wave: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    height: 18,
-    width: "100%",
-    gap: 1.5,
+  audioBody: { flex: 1, minWidth: 0, gap: 4 },
+  wave: { flexDirection: "row", alignItems: "flex-end", height: 16, gap: 2, width: 112 },
+  barSeg: { width: 3, borderRadius: 2 },
+  audioMeta: { flexDirection: "row", alignItems: "center", gap: 8 },
+  duration: { fontSize: 11, color: T.muted, fontWeight: "700" },
+  durationMine: { color: "rgba(255,255,255,0.85)" },
+  speedChip: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 8,
+    backgroundColor: "rgba(15,23,42,0.06)",
   },
-  barSeg: { width: 2.5, borderRadius: 1.5 },
-  audioMeta: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingRight: 1,
-  },
-  duration: { fontSize: 10, fontWeight: "700", color: T.muted, fontVariant: ["tabular-nums"] },
-  durationMine: { color: "rgba(255,255,255,0.9)" },
-  speedChip: { paddingHorizontal: 2, paddingVertical: 0 },
-  speedText: { fontSize: 10, fontWeight: "700", color: T.muted },
-  speedTextMine: { color: "rgba(255,255,255,0.88)" },
-  retryChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: 6,
-    backgroundColor: "rgba(15,23,42,0.12)",
-  },
-  retryText: { fontSize: 10, fontWeight: "800", color: T.orange },
-  metaRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "flex-end",
-    gap: 3,
-    marginTop: 2,
-  },
-  msgTime: { fontSize: 10, color: T.muted },
-  msgTimeMine: { color: "rgba(255,255,255,0.82)" },
-  tick: { marginLeft: 1 },
-  tickRow: { flexDirection: "row", width: 16, marginLeft: 1 },
-  tickOverlap: { marginRight: -6 },
-  tickSecond: {},
+  speedText: { fontSize: 10, fontWeight: "800", color: T.ink },
+  speedTextMine: { color: T.white },
+  retryChip: { flexDirection: "row", alignItems: "center", gap: 4 },
+  retryText: { fontSize: 11, fontWeight: "700", color: T.orange },
 });

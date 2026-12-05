@@ -78,6 +78,8 @@ test("Market tab bar hides while Music is focused; Music owns nav", () => {
   assert.match(mini, /MUSIC_TAB_BAR_CONTENT/);
   assert.match(mini, /useTabBarHeight/);
   assert.match(mini, /music-mini-player/);
+  assert.match(mini, /music-mini-close/);
+  assert.match(mini, /setMusicUiMode\("mini"\)/);
   const float = read("components/music/MusicMiniPlayer.tsx");
   assert.match(float, /MUSIC_TAB_BAR_CONTENT/);
   assert.match(float, /useTabBarHeight/);

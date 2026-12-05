@@ -165,6 +165,7 @@ export function MessageBubble({
   }, [message.waveform, message.id]);
 
   const isAudio = Boolean(audio || message.messageType === "audio");
+  const isMediaOnly = Boolean(!deleted && (img || video) && !translation);
 
   if (!deleted && card) {
     return (
@@ -189,19 +190,39 @@ export function MessageBubble({
           styles.bubble,
           mine ? styles.bubbleMine : styles.bubbleTheirs,
           isAudio && styles.bubbleAudio,
+          // Image/video: no orange/white padded frame — media fills the bubble edge-to-edge.
+          isMediaOnly && styles.bubbleMedia,
+          isMediaOnly && mine && styles.bubbleMediaMine,
+          isMediaOnly && !mine && styles.bubbleMediaTheirs,
         ]}
       >
         {deleted ? (
           <Text style={styles.deleted}>Message deleted</Text>
         ) : img ? (
-          <Pressable testID={`chat-image-${message.id}`} onPress={() => onPressImage?.(img!)}>
+          <Pressable
+            testID={`chat-image-${message.id}`}
+            onPress={() => onPressImage?.(img!)}
+            style={styles.msgImagePress}
+          >
             <Image source={{ uri: img }} style={styles.msgImage} contentFit="cover" />
+            <View style={styles.mediaMetaOverlay} pointerEvents="none">
+              <Text style={styles.msgTimeMedia}>{time}</Text>
+              <DeliveryTicks mine={mine} message={message} />
+            </View>
           </Pressable>
         ) : video ? (
-          <Pressable testID={`chat-video-${message.id}`} onPress={() => onPressImage?.(video!)}>
+          <Pressable
+            testID={`chat-video-${message.id}`}
+            onPress={() => onPressImage?.(video!)}
+            style={styles.msgImagePress}
+          >
             <View style={styles.videoThumb}>
-              <Feather name="play-circle" size={36} color={mine ? T.white : T.orange} />
-              <Text style={[styles.msgText, mine && styles.msgTextMine]}>Video</Text>
+              <Feather name="play-circle" size={36} color={T.white} />
+              <Text style={[styles.msgText, styles.msgTextMine]}>Video</Text>
+            </View>
+            <View style={styles.mediaMetaOverlay} pointerEvents="none">
+              <Text style={styles.msgTimeMedia}>{time}</Text>
+              <DeliveryTicks mine={mine} message={message} />
             </View>
           </Pressable>
         ) : isAudio ? (
@@ -296,10 +317,12 @@ export function MessageBubble({
 
         {translation ? <Text style={styles.translated}>{translation}</Text> : null}
 
-        <View style={styles.metaRow}>
-          <Text style={[styles.msgTime, mine && styles.msgTimeMine]}>{time}</Text>
-          <DeliveryTicks mine={mine} message={message} />
-        </View>
+        {!isMediaOnly ? (
+          <View style={styles.metaRow}>
+            <Text style={[styles.msgTime, mine && styles.msgTimeMine]}>{time}</Text>
+            <DeliveryTicks mine={mine} message={message} />
+          </View>
+        ) : null}
       </Pressable>
     </View>
   );
@@ -330,6 +353,47 @@ const styles = StyleSheet.create({
     shadowRadius: 3,
     shadowOffset: { width: 0, height: 1 },
     elevation: 1,
+  },
+  /** No colored frame around photos — WhatsApp-style edge-to-edge media. */
+  bubbleMedia: {
+    paddingHorizontal: 0,
+    paddingTop: 0,
+    paddingBottom: 0,
+    overflow: "hidden",
+    backgroundColor: "transparent",
+    borderWidth: 0,
+    elevation: 0,
+    shadowOpacity: 0,
+  },
+  bubbleMediaMine: {
+    backgroundColor: "transparent",
+    borderBottomRightRadius: 5,
+  },
+  bubbleMediaTheirs: {
+    backgroundColor: "transparent",
+    borderBottomLeftRadius: 5,
+  },
+  msgImagePress: {
+    position: "relative",
+    borderRadius: 14,
+    overflow: "hidden",
+  },
+  mediaMetaOverlay: {
+    position: "absolute",
+    right: 8,
+    bottom: 6,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 10,
+    backgroundColor: "rgba(15, 23, 42, 0.45)",
+  },
+  msgTimeMedia: {
+    fontSize: 10,
+    color: "rgba(255,255,255,0.92)",
+    fontWeight: "700",
   },
   productCard: {
     flexDirection: "row",
@@ -404,15 +468,15 @@ const styles = StyleSheet.create({
     color: "#334155",
     fontStyle: "italic",
   },
-  msgImage: { width: 220, height: 220, borderRadius: 12 },
+  msgImage: { width: 220, height: 220, borderRadius: 0 },
   videoThumb: {
-    width: 180,
-    height: 120,
-    borderRadius: 12,
+    width: 220,
+    height: 160,
+    borderRadius: 0,
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    backgroundColor: "rgba(15,23,42,0.06)",
+    backgroundColor: "rgba(15,23,42,0.72)",
   },
   metaRow: {
     flexDirection: "row",

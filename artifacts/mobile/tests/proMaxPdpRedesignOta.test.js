@@ -38,17 +38,19 @@ test("PremiumListingDetail wires emerald strip + Message in purchase bar", () =>
   assert.match(pdp, /createConversation/);
 });
 
-test("Pro Max slice2: compact title/price, seller card, expandable description", () => {
+test("Pro Max 2027: dense title/proof, pills, spec carousel, seller strip", () => {
   const pdp = read("components/listing/PremiumListingDetail.tsx");
   assert.match(pdp, /titlePriceBlock/);
   assert.match(pdp, /pdp-service-advantages/);
+  assert.match(pdp, /pdp-spec-carousel/);
   assert.match(pdp, /pdp-seller-card/);
+  assert.match(pdp, /sellerStrip/);
   assert.match(pdp, /DescriptionBlock/);
   assert.match(pdp, /pdp-description-toggle/);
   assert.match(pdp, /See more/);
   assert.match(pdp, /Official store/);
   assert.match(pdp, /ProductEngagementBar/);
-  // Filler "Details confirmed at checkout" card removed when no shipping/returns
+  assert.match(pdp, /pdp-purchase-bar/);
   assert.doesNotMatch(pdp, /Details confirmed at checkout/);
   const engagementIdx = pdp.indexOf("{listing.id ? <ProductEngagementBar");
   const descIdx = pdp.indexOf("<DescriptionBlock");

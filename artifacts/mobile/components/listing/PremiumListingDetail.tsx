@@ -1034,70 +1034,127 @@ export default function PremiumListingDetail() {
 
         {tab === "details" && (
           <View style={styles.panel}>
-            <View style={styles.titlePriceBlock}>
-              <Text style={styles.title}>{listing.title}</Text>
-              <Text style={styles.price}>{money}</Text>
-            </View>
-
-            {/* Real shipping/return meta only — no filler card (emerald strip already covers secure) */}
-            {(shippingOptions.length > 0 || !!shippingReturn?.returnPolicy?.trim()) ? (
-              <View style={styles.serviceCard} testID="pdp-service-advantages">
-                {shippingOptions.length > 0 ? (
-                  <View style={styles.serviceRow}>
-                    <Feather name="truck" size={14} color={colors.flexaEmerald} />
-                    <Text style={styles.serviceText}>
-                      Shipping options — confirmed at checkout
-                    </Text>
-                  </View>
-                ) : null}
-                {shippingReturn?.returnPolicy?.trim() ? (
-                  <View style={styles.serviceRow}>
-                    <Feather name="refresh-cw" size={14} color={colors.flexaEmerald} />
-                    <Text style={styles.serviceText} numberOfLines={2}>
-                      {shippingReturn.returnPolicy.trim()}
-                    </Text>
-                  </View>
-                ) : null}
+            {/* Pro Max 2027: dense hero meta — title → proof → price (Temu density, Flexa brand) */}
+            <View style={styles.titlePriceBlock} testID="pdp-title-price">
+              <Text style={styles.title} numberOfLines={3}>
+                {listing.title}
+              </Text>
+              <View style={styles.proofRow}>
+                <Text style={styles.proofRating}>
+                  ★ {Number(seller?.rating ?? sellerReviewsAvg ?? 0).toFixed(1)}
+                </Text>
+                <Text style={styles.proofDot}>·</Text>
+                <Pressable onPress={() => setTab("reviews")} hitSlop={6}>
+                  <Text style={styles.proofLink}>
+                    {seller?.reviewCount ?? sellerReviewsCount ?? 0} reviews
+                  </Text>
+                </Pressable>
+                <Text style={styles.proofDot}>·</Text>
+                <Text style={styles.proofMuted}>{seller?.totalSales ?? 0} sales</Text>
               </View>
-            ) : null}
-
-            <View style={styles.specList} accessibilityRole="summary">
-              {(
-                [
-                  ["Condition", conditionLabel(listing.condition) ?? "—"],
-                  ["Category", listing.category ?? "—"],
-                  listing.itemSize ? ["Size", listing.itemSize] : null,
-                  ["Location", listing.city ?? listing.location ?? listing.country ?? "—"],
-                  [
-                    "Availability",
-                    listing.status === "removed"
+              <View style={styles.priceRow}>
+                <Text style={styles.price}>{money}</Text>
+                <View
+                  style={[
+                    styles.stockChip,
+                    availability.status === "out" || soldOut
+                      ? styles.stockChipOut
+                      : availability.status === "low"
+                        ? styles.stockChipLow
+                        : styles.stockChipIn,
+                  ]}
+                >
+                  <Text style={styles.stockChipText}>
+                    {listing.status === "removed"
                       ? "Hidden"
                       : listing.moderationStatus === "pending"
-                        ? "Under Review"
+                        ? "Under review"
                         : listing.moderationStatus === "rejected"
                           ? "Rejected"
                           : availability.status === "in"
-                            ? "In Stock"
+                            ? "In stock"
                             : availability.status === "low"
-                              ? "Low Stock"
-                              : availability.status === "out"
-                                ? "Out of Stock"
-                                : "Unavailable",
-                  ],
-                ] as Array<[string, string] | null>
-              )
-                .filter((row): row is [string, string] => !!row)
-                .map(([label, value], idx, arr) => (
-                  <View
-                    key={label}
-                    style={[styles.specRow, idx < arr.length - 1 && styles.specRowBorder]}
-                  >
-                    <Text style={styles.specLabel}>{label}</Text>
-                    <Text style={styles.specValue} numberOfLines={2}>
-                      {value}
-                    </Text>
+                              ? "Low stock"
+                              : availability.status === "out" || soldOut
+                                ? "Out of stock"
+                                : "Unavailable"}
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            {/* Service / advantages — policy-backed emerald pills only (no fabricated claims) */}
+            <View style={styles.serviceBlock} testID="pdp-service-advantages">
+              <Text style={styles.sectionTitle}>Service / advantages</Text>
+              <View style={styles.servicePills}>
+                <View style={styles.servicePill}>
+                  <Feather name="check" size={12} color={colors.flexaEmerald} />
+                  <Text style={styles.servicePillText}>Secure checkout</Text>
+                </View>
+                {shippingOptions.length > 0 ? (
+                  <View style={styles.servicePill}>
+                    <Feather name="check" size={12} color={colors.flexaEmerald} />
+                    <Text style={styles.servicePillText}>Shipping options</Text>
                   </View>
-                ))}
+                ) : null}
+                {shippingReturn?.returnPolicy?.trim() ? (
+                  <View style={styles.servicePill}>
+                    <Feather name="check" size={12} color={colors.flexaEmerald} />
+                    <Text style={styles.servicePillText}>Returns available</Text>
+                  </View>
+                ) : null}
+                <View style={styles.servicePill}>
+                  <Feather name="check" size={12} color={colors.flexaEmerald} />
+                  <Text style={styles.servicePillText}>Buyer protected</Text>
+                </View>
+              </View>
+            </View>
+
+            {/* Horizontal spec cards (Temu-style density) */}
+            <View style={styles.specSection}>
+              <Text style={styles.sectionTitle}>Product details</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.specCarousel}
+                testID="pdp-spec-carousel"
+              >
+                {(
+                  [
+                    ["Condition", conditionLabel(listing.condition) ?? "—"],
+                    ["Category", listing.category ?? "—"],
+                    listing.itemSize ? ["Size", listing.itemSize] : null,
+                    ["Location", listing.city ?? listing.location ?? listing.country ?? "—"],
+                    [
+                      "Availability",
+                      listing.status === "removed"
+                        ? "Hidden"
+                        : listing.moderationStatus === "pending"
+                          ? "Under Review"
+                          : listing.moderationStatus === "rejected"
+                            ? "Rejected"
+                            : availability.status === "in"
+                              ? "In Stock"
+                              : availability.status === "low"
+                                ? "Low Stock"
+                                : availability.status === "out"
+                                  ? "Out of Stock"
+                                  : "Unavailable",
+                    ],
+                  ] as Array<[string, string] | null>
+                )
+                  .filter((row): row is [string, string] => !!row)
+                  .map(([label, value]) => (
+                    <View key={label} style={styles.specCard}>
+                      <Text style={styles.specCardLabel} numberOfLines={1}>
+                        {label}
+                      </Text>
+                      <Text style={styles.specCardValue} numberOfLines={2}>
+                        {value}
+                      </Text>
+                    </View>
+                  ))}
+              </ScrollView>
             </View>
 
             {isOwnListing ? (
@@ -1182,18 +1239,20 @@ export default function PremiumListingDetail() {
               </View>
             ) : null}
 
-            <View style={styles.sellerBlock} testID="pdp-seller-card">
+            {/* Dense store strip */}
+            <View style={styles.sellerStrip} testID="pdp-seller-card">
               <Pressable
-                style={styles.sellerTop}
+                style={styles.sellerStripMain}
                 onPress={() => router.push(`/shop/${listing.sellerId}`)}
                 accessibilityRole="link"
                 accessibilityLabel="View seller profile"
+                testID="pdp-view-seller"
               >
                 {seller?.avatar ? (
                   <Image source={{ uri: seller.avatar }} style={styles.sellerAvatar} contentFit="cover" />
                 ) : (
                   <View style={[styles.sellerAvatar, styles.sellerAvatarEmpty]}>
-                    <Feather name="user" size={18} color="#94A3B8" />
+                    <Feather name="user" size={16} color="#A7F3D0" />
                   </View>
                 )}
                 <View style={{ flex: 1, minWidth: 0 }}>
@@ -1202,38 +1261,24 @@ export default function PremiumListingDetail() {
                     <Text style={styles.sellerName} numberOfLines={1}>
                       {seller?.name ?? "Seller"}
                     </Text>
-                    {sellerVerified ? <Feather name="check-circle" size={14} color="#2563EB" /> : null}
+                    {sellerVerified ? <Feather name="check-circle" size={13} color="#93C5FD" /> : null}
                   </View>
                   <Text style={styles.sellerMeta} numberOfLines={1}>
-                    ★ {Number(seller?.rating ?? 0).toFixed(1)} ({seller?.reviewCount ?? sellerReviewsCount ?? 0}) ·{" "}
-                    {seller?.totalSales ?? 0} sales
+                    ★ {Number(seller?.rating ?? 0).toFixed(1)} · {seller?.totalSales ?? 0} sales
                   </Text>
                 </View>
-                <Feather name="chevron-right" size={18} color="#94A3B8" />
               </Pressable>
-              <View style={styles.sellerActions}>
+              {!isOwnListing ? (
                 <Pressable
-                  style={styles.sellerTextAction}
-                  onPress={() => router.push(`/shop/${listing.sellerId}`)}
-                  accessibilityRole="link"
-                  testID="pdp-view-seller"
+                  style={styles.sellerChatBtn}
+                  onPress={() => void onMessageSeller()}
+                  accessibilityRole="button"
+                  testID="pdp-seller-message"
                 >
-                  <Text style={styles.sellerTextActionPrimary}>View profile</Text>
+                  <Feather name="message-circle" size={14} color="#FFFFFF" />
+                  <Text style={styles.sellerChatBtnText}>Chat</Text>
                 </Pressable>
-                {!isOwnListing ? (
-                  <>
-                    <Text style={styles.sellerActionSep}>·</Text>
-                    <Pressable
-                      style={styles.sellerTextAction}
-                      onPress={() => void onMessageSeller()}
-                      accessibilityRole="button"
-                      testID="pdp-seller-message"
-                    >
-                      <Text style={styles.sellerTextActionSecondary}>Message</Text>
-                    </Pressable>
-                  </>
-                ) : null}
-              </View>
+              ) : null}
             </View>
 
             <View style={styles.section}>
@@ -1249,7 +1294,7 @@ export default function PremiumListingDetail() {
                 <View style={styles.shipList}>
                   {shippingOptions.map((opt, idx) => (
                     <View key={idx} style={styles.shipRow}>
-                      <Feather name="truck" size={16} color="#0F172A" />
+                      <Feather name="truck" size={14} color={colors.flexaEmerald} />
                       <View style={{ flex: 1 }}>
                         <Text style={styles.shipTitle}>{opt.title}</Text>
                         <Text style={styles.shipSub}>
@@ -1261,8 +1306,15 @@ export default function PremiumListingDetail() {
                   ))}
                 </View>
               ) : (
-                <Text style={styles.sectionBodyText}>Shipping will be calculated during checkout.</Text>
+                <View style={styles.shipRow}>
+                  <Feather name="truck" size={14} color={colors.flexaEmerald} />
+                  <Text style={styles.sectionBodyText}>Calculated at checkout</Text>
+                </View>
               )}
+              <View style={styles.shipRow}>
+                <Feather name="shield" size={14} color={colors.flexaEmerald} />
+                <Text style={styles.sectionBodyText}>Secure payment · Data protection</Text>
+              </View>
             </View>
 
             <View style={styles.section}>
@@ -1282,7 +1334,13 @@ export default function PremiumListingDetail() {
 
             <View style={styles.section}>
               <View style={styles.sectionHeaderRow}>
-                <Text style={styles.sectionTitle}>Customer reviews</Text>
+                <View style={styles.reviewSummaryInline}>
+                  <Text style={styles.reviewSummaryScore}>
+                    {Number(sellerReviewsAvg ?? seller?.rating ?? 0).toFixed(1)}
+                  </Text>
+                  <Text style={styles.proofRating}>★</Text>
+                  <Text style={styles.proofMuted}>({sellerReviewsCount})</Text>
+                </View>
                 <Pressable onPress={() => setTab("reviews")}>
                   <Text style={styles.seeAllLink}>See all</Text>
                 </Pressable>
@@ -1709,7 +1767,7 @@ const styles = StyleSheet.create({
   retryBtn: { marginTop: 14, backgroundColor: colors.flexaOrange, borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
   retryBtnText: { color: "#fff", fontWeight: "900" },
 
-  mediaCard: { paddingBottom: 8, gap: 8 },
+  mediaCard: { paddingBottom: 4, gap: 6 },
   mediaMainWrap: {
     position: "relative",
     overflow: "hidden",
@@ -1813,12 +1871,59 @@ const styles = StyleSheet.create({
   tabTextActive: { color: "#F97316", fontWeight: "700" },
   tabUnderline: { position: "absolute", bottom: -2, height: 2, width: 48, borderRadius: 2, backgroundColor: "#F97316" },
 
-  panel: { paddingHorizontal: 14, paddingTop: 8, paddingBottom: 10, gap: 8 },
-  titlePriceBlock: { gap: 2 },
-  price: { fontSize: 22, fontWeight: "700", color: "#0F172A", letterSpacing: -0.3, lineHeight: 26 },
-  title: { fontSize: 16, fontWeight: "600", color: "#0F172A", lineHeight: 20 },
+  panel: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 8, gap: 6 },
+  titlePriceBlock: { gap: 4 },
+  title: { fontSize: 15, fontWeight: "700", color: "#0F172A", lineHeight: 20 },
+  proofRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 4 },
+  proofRating: { color: colors.flexaOrange, fontWeight: "800", fontSize: 12 },
+  proofLink: { color: "#0F172A", fontWeight: "700", fontSize: 12, textDecorationLine: "underline" },
+  proofMuted: { color: "#64748B", fontWeight: "600", fontSize: 12 },
+  proofDot: { color: "#CBD5E1", fontWeight: "700", fontSize: 12 },
+  priceRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2 },
+  price: { fontSize: 24, fontWeight: "800", color: "#0F172A", letterSpacing: -0.4, lineHeight: 28 },
+  stockChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  stockChipIn: { backgroundColor: colors.flexaEmeraldLight, borderColor: "#A7F3D0" },
+  stockChipLow: { backgroundColor: "#FFF7ED", borderColor: "#FDBA74" },
+  stockChipOut: { backgroundColor: "#FEF2F2", borderColor: "#FECACA" },
+  stockChipText: { fontSize: 11, fontWeight: "700", color: "#0F172A" },
 
-  /** Classic marketplace specs: hairline rows, no card chrome. */
+  serviceBlock: { gap: 6 },
+  servicePills: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  servicePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.flexaEmerald,
+    backgroundColor: "#FFFFFF",
+  },
+  servicePillText: { color: colors.flexaEmeraldDark, fontSize: 11, fontWeight: "700" },
+
+  specSection: { gap: 6 },
+  specCarousel: { gap: 8, paddingRight: 4 },
+  specCard: {
+    width: 112,
+    minHeight: 64,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: "#F8FAFC",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#E2E8F0",
+    gap: 4,
+  },
+  specCardLabel: { color: "#64748B", fontSize: 11, fontWeight: "600" },
+  specCardValue: { color: "#0F172A", fontSize: 13, fontWeight: "800", lineHeight: 16 },
+
+  /** Legacy hairline specs kept for any residual refs */
   specList: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderBottomWidth: StyleSheet.hairlineWidth,
@@ -1921,19 +2026,6 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
 
-  serviceCard: {
-    marginTop: 0,
-    marginBottom: 0,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    borderRadius: 10,
-    backgroundColor: colors.flexaEmeraldLight,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#A7F3D0",
-    gap: 6,
-  },
-  serviceRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
-  serviceText: { flex: 1, color: colors.flexaEmeraldDark, fontSize: 12, fontWeight: "600", lineHeight: 16 },
   seeMore: {
     marginTop: 4,
     color: colors.flexaEmerald,
@@ -1941,34 +2033,41 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
 
-  sellerBlock: {
-    marginTop: 2,
-    paddingTop: 8,
-    paddingBottom: 2,
-    paddingHorizontal: 0,
-    gap: 6,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "#E5E7EB",
+  sellerStrip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: colors.flexaEmeraldDark,
   },
+  sellerStripMain: { flex: 1, flexDirection: "row", gap: 8, alignItems: "center", minWidth: 0 },
   sellerStoreLabel: {
-    fontSize: 10,
+    fontSize: 9,
     fontWeight: "700",
-    color: colors.flexaEmerald,
+    color: "#6EE7B7",
     textTransform: "uppercase",
-    letterSpacing: 0.3,
-    marginBottom: 0,
+    letterSpacing: 0.4,
+    marginBottom: 1,
   },
-  sellerTop: { flexDirection: "row", gap: 8, alignItems: "center" },
   sellerAvatar: { width: 36, height: 36, borderRadius: 18 },
-  sellerAvatarEmpty: { alignItems: "center", justifyContent: "center", backgroundColor: "#E2E8F0" },
+  sellerAvatarEmpty: { alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.15)" },
   sellerNameRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  sellerName: { fontWeight: "800", fontSize: 14, color: "#111827", flexShrink: 1 },
-  sellerMeta: { marginTop: 1, color: "#64748B", fontWeight: "500", fontSize: 11 },
-  sellerActions: { flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 44 },
-  sellerTextAction: { paddingVertical: 0 },
-  sellerTextActionPrimary: { color: "#F97316", fontWeight: "700", fontSize: 13 },
-  sellerTextActionSecondary: { color: "#0F172A", fontWeight: "600", fontSize: 13 },
-  sellerActionSep: { color: "#CBD5E1", fontWeight: "700" },
+  sellerName: { fontWeight: "800", fontSize: 14, color: "#FFFFFF", flexShrink: 1 },
+  sellerMeta: { marginTop: 1, color: "rgba(255,255,255,0.72)", fontWeight: "500", fontSize: 11 },
+  sellerChatBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: colors.flexaOrange,
+  },
+  sellerChatBtnText: { color: "#FFFFFF", fontWeight: "800", fontSize: 12 },
+  reviewSummaryInline: { flexDirection: "row", alignItems: "center", gap: 4 },
+  reviewSummaryScore: { fontSize: 18, fontWeight: "900", color: "#0F172A" },
 
   section: { gap: 4 },
   sectionTitle: {

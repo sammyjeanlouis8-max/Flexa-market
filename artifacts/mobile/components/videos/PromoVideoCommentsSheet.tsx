@@ -33,6 +33,8 @@ type Props = {
   onClose: () => void;
   onCountChange?: (count: number) => void;
   onRequireAuth?: () => void;
+  /** `listing` = full-height PDP sheet (aligned header / centered empty / orange send). */
+  variant?: "promo" | "listing";
 };
 
 export default function PromoVideoCommentsSheet({
@@ -44,9 +46,11 @@ export default function PromoVideoCommentsSheet({
   onClose,
   onCountChange,
   onRequireAuth,
+  variant = "promo",
 }: Props) {
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
+  const listing = variant === "listing";
   const [comments, setComments] = useState<PromoComment[]>([]);
   const [loading, setLoading] = useState(false);
   const [text, setText] = useState("");
@@ -152,84 +156,128 @@ export default function PromoVideoCommentsSheet({
     </View>
   );
 
+  const emptyMessage = error || (listing ? "No comments yet. Start the conversation." : t("pvCommentsEmpty"));
+
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} />
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12) }]}
-      >
-        <View style={styles.handle} />
-        <View style={styles.header}>
-          <Text style={styles.title}>
-            {t("pvComments")} · {commentCount}
-          </Text>
-          <Pressable onPress={onClose} hitSlop={10} testID="promo-comments-close">
-            <Feather name="x" size={22} color="#0F172A" />
-          </Pressable>
-        </View>
-
-        {loading ? (
-          <ActivityIndicator color={colors.flexaGreen} style={{ marginTop: 24 }} />
-        ) : (
-          <FlatList
-            data={comments}
-            keyExtractor={(c) => String(c.id)}
-            contentContainerStyle={styles.list}
-            ListEmptyComponent={
-              <Text style={styles.empty}>{error || t("pvCommentsEmpty")}</Text>
-            }
-            renderItem={({ item }) => renderComment(item)}
-          />
-        )}
-
-        {replyTo ? (
-          <View style={styles.replyBar}>
-            <Text style={styles.replyText} numberOfLines={1}>
-              {t("pvReply")} @{replyTo.userName}
+      <View style={styles.root}>
+        <Pressable style={listing ? styles.backdropListing : styles.backdrop} onPress={onClose} />
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          style={[
+            listing ? styles.sheetListing : styles.sheet,
+            { paddingBottom: Math.max(insets.bottom, listing ? 10 : 12) },
+            listing ? { paddingTop: Math.max(insets.top, 8) } : null,
+          ]}
+        >
+          {!listing ? <View style={styles.handle} /> : null}
+          <View style={[styles.header, listing && styles.headerListing]}>
+            <Text style={[styles.title, listing && styles.titleListing]} numberOfLines={1}>
+              {listing ? t("pvComments") : `${t("pvComments")} · ${commentCount}`}
             </Text>
-            <Pressable onPress={() => setReplyTo(null)}>
-              <Feather name="x" size={16} color="#64748B" />
+            <Pressable
+              onPress={onClose}
+              hitSlop={10}
+              style={styles.closeHit}
+              testID="promo-comments-close"
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+            >
+              <Feather name="x" size={listing ? 24 : 22} color="#0F172A" />
             </Pressable>
           </View>
-        ) : null}
 
-        <View style={styles.composer}>
-          <TextInput
-            style={styles.input}
-            value={text}
-            onChangeText={setText}
-            placeholder={t("pvWriteComment")}
-            placeholderTextColor="#94A3B8"
-            multiline
-            testID="promo-comment-input"
-          />
-          <Pressable
-            style={[styles.send, (!text.trim() || sending) && styles.sendDisabled]}
-            onPress={() => void send()}
-            disabled={!text.trim() || sending}
-            testID="promo-comment-send"
-          >
-            {sending ? (
-              <ActivityIndicator color="#fff" size="small" />
-            ) : (
-              <Text style={styles.sendText}>{t("pvSend")}</Text>
-            )}
-          </Pressable>
-        </View>
-      </KeyboardAvoidingView>
+          {loading ? (
+            <View style={[styles.loadingWrap, listing && styles.loadingWrapListing]}>
+              <ActivityIndicator color={listing ? "#F97316" : colors.flexaGreen} />
+            </View>
+          ) : (
+            <FlatList
+              data={comments}
+              keyExtractor={(c) => String(c.id)}
+              // Only listing (full-height) can flex-grow the list. Promo sheet
+              // sizes from min/max height — flex:1 there collapses the list.
+              style={listing ? styles.listFlex : undefined}
+              contentContainerStyle={[
+                styles.list,
+                listing && comments.length === 0 && styles.listEmpty,
+                !listing && comments.length === 0 && styles.listEmptyPromo,
+              ]}
+              ListEmptyComponent={
+                <View style={[styles.emptyWrap, !listing && styles.emptyWrapPromo]}>
+                  <Text style={[styles.empty, listing && styles.emptyListing]}>{emptyMessage}</Text>
+                </View>
+              }
+              renderItem={({ item }) => renderComment(item)}
+              keyboardShouldPersistTaps="handled"
+            />
+          )}
+
+          {replyTo ? (
+            <View style={styles.replyBar}>
+              <Text style={styles.replyText} numberOfLines={1}>
+                {t("pvReply")} @{replyTo.userName}
+              </Text>
+              <Pressable onPress={() => setReplyTo(null)} hitSlop={8}>
+                <Feather name="x" size={16} color="#64748B" />
+              </Pressable>
+            </View>
+          ) : null}
+
+          <View style={[styles.composer, listing && styles.composerListing]}>
+            <TextInput
+              style={[styles.input, listing && styles.inputListing]}
+              value={text}
+              onChangeText={setText}
+              placeholder={listing ? "Write a comment…" : t("pvWriteComment")}
+              placeholderTextColor="#94A3B8"
+              multiline
+              textAlignVertical="center"
+              testID="promo-comment-input"
+            />
+            <Pressable
+              style={[
+                listing ? styles.sendIcon : styles.send,
+                (!text.trim() || sending) && styles.sendDisabled,
+              ]}
+              onPress={() => void send()}
+              disabled={!text.trim() || sending}
+              testID="promo-comment-send"
+              accessibilityRole="button"
+              accessibilityLabel={t("pvSend")}
+            >
+              {sending ? (
+                <ActivityIndicator color="#fff" size="small" />
+              ) : listing ? (
+                <Feather name="send" size={18} color="#FFFFFF" />
+              ) : (
+                <Text style={styles.sendText}>{t("pvSend")}</Text>
+              )}
+            </Pressable>
+          </View>
+        </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.35)" },
+  root: { flex: 1, justifyContent: "flex-end" },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.35)" },
+  backdropListing: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(15,23,42,0.2)" },
   sheet: {
     backgroundColor: "#FFFFFF",
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
     maxHeight: "72%",
     minHeight: "48%",
+  },
+  sheetListing: {
+    flex: 1,
+    backgroundColor: "#FFFFFF",
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 0,
+    maxHeight: "100%",
   },
   handle: {
     alignSelf: "center",
@@ -245,18 +293,45 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 16,
     paddingVertical: 12,
+    minHeight: 48,
   },
-  title: { fontSize: 16, fontWeight: "800", color: "#0F172A" },
+  headerListing: {
+    paddingTop: 4,
+    paddingBottom: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "#E2E8F0",
+  },
+  title: { flex: 1, fontSize: 16, fontWeight: "800", color: "#0F172A", paddingRight: 12 },
+  titleListing: { fontSize: 22, fontWeight: "800", letterSpacing: -0.3 },
+  closeHit: {
+    width: 40,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  loadingWrap: { alignItems: "center", justifyContent: "center", minHeight: 160, paddingVertical: 24 },
+  loadingWrapListing: { flex: 1 },
+  listFlex: { flex: 1 },
   list: { paddingHorizontal: 16, paddingBottom: 16 },
-  empty: { textAlign: "center", color: "#64748B", marginTop: 28, fontSize: 13 },
-  row: { flexDirection: "row", gap: 10, marginBottom: 14 },
+  listEmpty: { flexGrow: 1, justifyContent: "center" },
+  listEmptyPromo: { paddingVertical: 28 },
+  emptyWrap: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 24,
+    paddingVertical: 32,
+  },
+  emptyWrapPromo: { paddingVertical: 28, minHeight: 120 },
+  empty: { textAlign: "center", color: "#64748B", fontSize: 13, lineHeight: 20 },
+  emptyListing: { fontSize: 15, color: "#94A3B8", lineHeight: 22 },
+  row: { flexDirection: "row", alignItems: "flex-start", gap: 10, marginBottom: 14 },
   nested: { marginLeft: 28, marginTop: 10 },
   avatar: { width: 32, height: 32, borderRadius: 16, backgroundColor: "#E2E8F0" },
   avatarEmpty: { alignItems: "center", justifyContent: "center" },
-  body: { flex: 1 },
+  body: { flex: 1, minWidth: 0 },
   name: { fontSize: 13, fontWeight: "700", color: "#0F172A" },
   content: { fontSize: 13, color: "#334155", marginTop: 2, lineHeight: 18 },
-  actions: { flexDirection: "row", gap: 14, marginTop: 6 },
+  actions: { flexDirection: "row", alignItems: "center", gap: 14, marginTop: 6 },
   action: { fontSize: 12, fontWeight: "700", color: colors.flexaGreen },
   danger: { color: "#DC2626" },
   replyBar: {
@@ -265,37 +340,57 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 16,
     paddingBottom: 6,
+    gap: 8,
   },
   replyText: { fontSize: 12, color: "#64748B", flex: 1 },
   composer: {
     flexDirection: "row",
-    alignItems: "flex-end",
+    alignItems: "center",
     gap: 8,
-    paddingHorizontal: 12,
-    paddingTop: 8,
+    paddingHorizontal: 16,
+    paddingTop: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: "#E2E8F0",
   },
+  composerListing: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+  },
   input: {
     flex: 1,
-    minHeight: 40,
+    minHeight: 44,
     maxHeight: 100,
     borderWidth: 1,
     borderColor: "#E2E8F0",
     borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     fontSize: 14,
     color: "#0F172A",
+    backgroundColor: "#F8FAFC",
+  },
+  inputListing: {
+    borderRadius: 14,
+    minHeight: 48,
+    backgroundColor: "#F1F5F9",
+    borderColor: "#E2E8F0",
   },
   send: {
     backgroundColor: colors.flexaGreen,
     borderRadius: 12,
     paddingHorizontal: 14,
-    minHeight: 40,
+    minHeight: 44,
     alignItems: "center",
     justifyContent: "center",
   },
-  sendDisabled: { opacity: 0.5 },
+  sendIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: "#F97316",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sendDisabled: { opacity: 0.45 },
   sendText: { color: "#fff", fontWeight: "800", fontSize: 13 },
 });

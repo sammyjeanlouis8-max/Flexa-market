@@ -3,7 +3,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { useSEO } from "@/hooks/useSEO";
 import { useRoute, useLocation, Link } from "wouter";
-import { Heart, MapPin, Star, MessageCircle, Tag, Zap, ArrowLeft, ChevronLeft, ChevronRight, Pencil, Trash2, Globe, Phone, CreditCard, Banknote, BadgeCheck, Share2, Copy, CheckCircle2, Shield, Gift, Ticket, Play, Film, Volume2, VolumeX, ShoppingCart, Truck, Users, Search, AlertTriangle, Send, ImageIcon, MoreHorizontal, Maximize2, Headphones, Minus, Plus } from "lucide-react";
+import { Heart, MapPin, Star, MessageCircle, Tag, Zap, ArrowLeft, ChevronLeft, ChevronRight, Pencil, Trash2, Globe, Phone, CreditCard, Banknote, BadgeCheck, Share2, Copy, CheckCircle2, Shield, Gift, Ticket, Play, Film, Volume2, VolumeX, ShoppingCart, Truck, Users, Search, AlertTriangle, Send, ImageIcon, MoreHorizontal, Maximize2, Headphones, Minus, Plus, RefreshCw } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiFetch } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -205,6 +205,7 @@ export default function ListingDetail() {
   const [pdpTab, setPdpTab] = useState<"details" | "specs" | "reviews" | "qa">("details");
   const [pdpSearchQ, setPdpSearchQ] = useState("");
   const [galleryFullscreen, setGalleryFullscreen] = useState(false);
+  const [descExpanded, setDescExpanded] = useState(false);
   const pdpTabsRef = useRef<HTMLDivElement>(null);
   const pdpTabPanelRef = useRef<HTMLDivElement>(null);
 
@@ -2228,21 +2229,42 @@ export default function ListingDetail() {
             ) : null}
 
             <div className="flex items-start gap-2 text-[13px] text-foreground">
-              <Truck className="h-4 w-4 mt-0.5 text-foreground shrink-0" aria-hidden />
+              <Truck className="h-4 w-4 mt-0.5 text-[#065F46] shrink-0" aria-hidden />
               <div>
-                <p
-                  className="font-semibold leading-snug"
-                  dangerouslySetInnerHTML={{
-                    __html: t("listing.standardFreeShipping")
-                      .replace("FREE", `<strong class="text-[hsl(152,65%,28%)]">FREE</strong>`)
-                      .replace("GRATUIT", `<strong class="text-[hsl(152,65%,28%)]">GRATUIT</strong>`)
-                      .replace("GRATIS", `<strong class="text-[hsl(152,65%,28%)]">GRATIS</strong>`),
-                  }}
-                />
+                <p className="font-semibold leading-snug text-[#065F46]">
+                  {t("listing.shippingOptions", { defaultValue: "Shipping options available" })}
+                </p>
                 <p className="text-[12px] text-muted-foreground mt-0.5">
-                  {t("listing.freeShippingQty", { count: buyQty })}
+                  {t("listing.shippingAtCheckout", { defaultValue: "Rates and delivery times are confirmed at checkout." })}
                 </p>
               </div>
+            </div>
+
+            {/* Light-emerald service advantages — policy-backed only */}
+            <div
+              className="mt-2 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-3 py-2.5 space-y-2"
+              data-testid="pdp-service-advantages"
+            >
+              <div className="flex items-start gap-2">
+                <Shield className="h-3.5 w-3.5 mt-0.5 text-[#065F46] shrink-0" aria-hidden />
+                <p className="text-[12px] font-semibold text-[#064E3B] leading-snug">
+                  {t("tr.escrow", { defaultValue: "Secure checkout & buyer protection" })}
+                </p>
+              </div>
+              <div className="flex items-start gap-2">
+                <Truck className="h-3.5 w-3.5 mt-0.5 text-[#065F46] shrink-0" aria-hidden />
+                <p className="text-[12px] font-semibold text-[#064E3B] leading-snug">
+                  {t("listing.shippingAtCheckout", { defaultValue: "Shipping options confirmed at checkout" })}
+                </p>
+              </div>
+              {country ? (
+                <div className="flex items-start gap-2">
+                  <RefreshCw className="h-3.5 w-3.5 mt-0.5 text-[#065F46] shrink-0" aria-hidden />
+                  <p className="text-[12px] font-semibold text-[#064E3B] leading-snug">
+                    {t("tr.returnDays", { count: getReturnDays(country) })}
+                  </p>
+                </div>
+              ) : null}
             </div>
 
             {/* Real product attributes only — no invented variants */}
@@ -2335,17 +2357,14 @@ export default function ListingDetail() {
           </div>
 
           <div className="flex items-start gap-2 text-[13px]">
-            <Truck className="h-4 w-4 mt-0.5 shrink-0 text-[hsl(152,65%,28%)]" />
+            <Truck className="h-4 w-4 mt-0.5 shrink-0 text-[#065F46]" />
             <div>
-              <p
-                className="leading-snug font-semibold"
-                dangerouslySetInnerHTML={{
-                  __html: t("listing.standardFreeShipping")
-                    .replace("FREE", `<strong class="text-[hsl(152,65%,28%)]">FREE</strong>`)
-                    .replace("GRATUIT", `<strong class="text-[hsl(152,65%,28%)]">GRATUIT</strong>`)
-                    .replace("GRATIS", `<strong class="text-[hsl(152,65%,28%)]">GRATIS</strong>`),
-                }}
-              />
+              <p className="leading-snug font-semibold text-[#065F46]">
+                {t("listing.shippingOptions", { defaultValue: "Shipping options available" })}
+              </p>
+              <p className="text-[12px] text-muted-foreground mt-0.5">
+                {t("listing.shippingAtCheckout", { defaultValue: "Rates and delivery times are confirmed at checkout." })}
+              </p>
               <p className="text-[12px] text-[#0066c0] mt-1 flex items-center gap-1">
                 <MapPin className="h-3 w-3" />
                 {t("home.deliverTo", { defaultValue: "Deliver to" })}{" "}
@@ -2490,7 +2509,7 @@ export default function ListingDetail() {
       <div className="hidden lg:block max-w-7xl mx-auto px-4 py-4" data-testid="pdp-trust-bar">
         <div className="grid grid-cols-4 gap-4 rounded-xl border border-border bg-white px-4 py-3.5">
           {[
-            { icon: Truck, label: t("listing.freeShipping", { defaultValue: "Free Shipping" }), sub: t("listing.standardFreeShipping").slice(0, 40) },
+            { icon: Truck, label: t("listing.shippingOptions", { defaultValue: "Shipping options" }), sub: t("listing.shippingAtCheckout", { defaultValue: "Confirmed at checkout" }) },
             { icon: CheckCircle2, label: t("tr.easyReturns", { defaultValue: "Easy Returns" }), sub: country ? t("tr.returnDays", { count: getReturnDays(country) }) : t("tr.returnDesc") },
             { icon: Shield, label: t("tr.escrow", { defaultValue: "Buyer Protection" }), sub: t("tr.escrowDesc") },
             { icon: Headphones, label: t("listing.support", { defaultValue: "Support" }), sub: t("nav.helpCenter", { defaultValue: "Help Center" }) },
@@ -2621,18 +2640,22 @@ export default function ListingDetail() {
         </div>
 
         {/* ── SELLER CONTACT (always visible) ── */}
-        <div className="px-4 py-3 space-y-2.5 border-b border-border/60">
+        <div className="px-4 py-3 space-y-2.5 border-b border-border/60" data-testid="pdp-seller-card">
           <button
             onClick={() => setLocation(`/profile/${listing.sellerId}`)}
             className="flex items-center gap-2.5 w-full text-left"
+            data-testid="pdp-view-seller"
           >
-            <Avatar className="h-10 w-10 flex-shrink-0">
+            <Avatar className="h-11 w-11 flex-shrink-0">
               <AvatarImage src={listing.sellerAvatar ?? undefined} />
-              <AvatarFallback className="bg-[hsl(152,65%,22%)] text-white font-bold text-sm">{listing.sellerName[0]}</AvatarFallback>
+              <AvatarFallback className="bg-[#065F46] text-white font-bold text-sm">{listing.sellerName[0]}</AvatarFallback>
             </Avatar>
             <div className="flex-1 min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-[#065F46] mb-0.5">
+                {t("listing.officialStore", { defaultValue: "Official store" })}
+              </p>
               <div className="flex items-center gap-1.5">
-                <span className="font-bold text-[13px] text-foreground">{listing.sellerName}</span>
+                <span className="font-extrabold text-[14px] text-foreground">{listing.sellerName}</span>
                 {listing.sellerIsVerified && <BadgeCheck className="h-3.5 w-3.5 fill-blue-500 text-white" />}
               </div>
               <div className="flex items-center gap-1 text-[11px] text-muted-foreground mt-0.5">
@@ -2671,7 +2694,28 @@ export default function ListingDetail() {
           <>
             <div className="px-4 py-3 space-y-2">
               <h2 className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">{t("listing.description")}</h2>
-              <p className="text-[13px] text-foreground/85 leading-relaxed whitespace-pre-wrap">{listing.description}</p>
+              {(() => {
+                const raw = (listing.description ?? "").trim();
+                const needsToggle = raw.length > 280;
+                const shown = !needsToggle || descExpanded ? raw : `${raw.slice(0, 280).trimEnd()}…`;
+                return (
+                  <div>
+                    <p className="text-[13px] text-foreground/85 leading-relaxed whitespace-pre-wrap">{shown || "—"}</p>
+                    {needsToggle ? (
+                      <button
+                        type="button"
+                        onClick={() => setDescExpanded((v) => !v)}
+                        className="mt-1.5 text-[13px] font-extrabold text-[#065F46] hover:underline"
+                        data-testid="pdp-description-toggle"
+                      >
+                        {descExpanded
+                          ? t("listing.seeLess", { defaultValue: "See less" })
+                          : t("listing.seeMore", { defaultValue: "See more" })}
+                      </button>
+                    ) : null}
+                  </div>
+                );
+              })()}
               <div className="flex flex-wrap gap-2 pt-1">
                 <Badge variant="outline" className="text-xs">{listing.category}</Badge>
                 <Badge variant="secondary" className="text-xs">{conditionLabel}</Badge>
@@ -2724,11 +2768,11 @@ export default function ListingDetail() {
                       </div>
                     </div>
                   )}
-                  <div className="flex items-start gap-2.5 px-3 py-2.5 bg-emerald-50/70">
-                    <span className="text-base leading-none mt-0.5" aria-hidden>🔒</span>
+                  <div className="flex items-start gap-2.5 px-3 py-2.5 bg-[#ECFDF5]">
+                    <Shield className="h-4 w-4 mt-0.5 text-[#065F46] shrink-0" aria-hidden />
                     <div className="min-w-0">
-                      <p className="text-[13px] font-bold text-emerald-800 leading-tight">{t("tr.escrow")}</p>
-                      <p className="text-[11px] text-emerald-700/80 mt-0.5 leading-snug">{t("tr.escrowDesc")}</p>
+                      <p className="text-[13px] font-bold text-[#064E3B] leading-tight">{t("tr.escrow")}</p>
+                      <p className="text-[11px] text-[#065F46]/90 mt-0.5 leading-snug">{t("tr.escrowDesc")}</p>
                     </div>
                   </div>
                 </div>

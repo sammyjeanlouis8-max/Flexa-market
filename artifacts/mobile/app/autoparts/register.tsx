@@ -239,7 +239,17 @@ export default function AutopartsRegisterScreen() {
       .catch(() => undefined);
 
     fetchSellerVerificationStatus(token, "autoparts")
-      .then((data) => setIdentityStatus(data?.badges?.identityStatus || "unverified"))
+      .then((data) => {
+        const fromProfile =
+          typeof data?.profile?.identityStatus === "string"
+            ? data.profile.identityStatus
+            : null;
+        if (fromProfile) {
+          setIdentityStatus(fromProfile);
+          return;
+        }
+        setIdentityStatus(data?.badges?.identityVerified ? "verified" : "unverified");
+      })
       .catch(() => undefined);
   }, [token, t, router, patch]);
 

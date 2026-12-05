@@ -1,0 +1,346 @@
+{
+  "generatedAt": "2026-12-05T09:32:53.596Z",
+  "totalScreens": 246,
+  "PASS": 88,
+  "FAIL": 0,
+  "BLOCKED": 5,
+  "NOT_TESTED": 153,
+  "interactiveElementsIdentified": 1315,
+  "roleRouteOpensPhaseA": {
+    "generatedAt": "2026-12-05T09:29:45.216Z",
+    "platform": "expo-web",
+    "pass": 32,
+    "fail": 0,
+    "blocked": 0,
+    "results": [
+      {
+        "role": "buyer",
+        "route": "/",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/buyer/home.png",
+        "snippet": " Flexa Market     Deliver to 🇭🇹 Haiti   Multi-Head Body Massager – Deep Tissue Muscle Relief (Portable $98.99 Shop Now  Shop by Ca"
+      },
+      {
+        "role": "buyer",
+        "route": "/cart",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/buyer/cart.png",
+        "snippet": " Cart    Your cart  Your cart is empty Browse listings and tap Add to Cart. Continue shopping   Home   Categories   Messages   "
+      },
+      {
+        "role": "buyer",
+        "route": "/favorites",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/buyer/favorites.png",
+        "snippet": " Favorites  No favorites yet Save products from listing details. Favorites stay synced to your account and marketplace country. Browse mar"
+      },
+      {
+        "role": "buyer",
+        "route": "/orders",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/buyer/orders.png",
+        "snippet": " My orders All Processing Shipped Delivered  No orders yet Purchases paid with card appear here after checkout. Browse marketplace"
+      },
+      {
+        "role": "buyer",
+        "route": "/settings",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/buyer/settings.png",
+        "snippet": " Settings  QA Buyer 9bb2 Unverified · Haiti MARKETPLACE  Account country 🇭🇹 Haiti  ACCOUNT  Profile & Identity Edit profile & KYC  "
+      },
+      {
+        "role": "buyer",
+        "route": "/wholesale",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/buyer/wholesale.png",
+        "snippet": " Flexa Wholesale Chat-only · country depots  Market  Sell Wholesale only — chat vendors stocking a verified warehouse in Haiti. Strict co"
+      },
+      {
+        "role": "buyer",
+        "route": "/music",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/buyer/music.png",
+        "snippet": " Flexa Music   Featured Track Menm nou menm nan It's desor lòm japonè a wi  Play   Featured Track syans se mizik Chelot goat  Play "
+      },
+      {
+        "role": "buyer",
+        "route": "/profile",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/buyer/profile.png",
+        "snippet": "My Account  QA Buyer 9bb2 [REDACTED] Account country: Haiti Verification pending or incomplete Sign out SELL  "
+      },
+      {
+        "role": "seller",
+        "route": "/",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/seller/home.png",
+        "snippet": " Flexa Market     Deliver to 🇭🇹 Haiti   Multi-Head Body Massager – Deep Tissue Muscle Relief (Portable $98.99 Shop Now  Shop by Ca"
+      },
+      {
+        "role": "seller",
+        "route": "/sell",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/seller/sell.png",
+        "snippet": "Flexa Market  Create Listing Sell your product on Flexa Market  Save Draft  Add Photos Camera or Gallery  Add Video Optional  Add up to"
+      },
+      {
+        "role": "seller",
+        "route": "/my-listings",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/seller/my-listings.png",
+        "snippet": " My listings    No listings yet. Tap + to sell something."
+      },
+      {
+        "role": "seller",
+        "route": "/my-drafts",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/seller/my-drafts.png",
+        "snippet": " My drafts   Listings Boosts No listing drafts."
+      },
+      {
+        "role": "seller",
+        "route": "/analytics",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/seller/analytics.png",
+        "snippet": " Analytics   today 7d 30d 90d 0 Views 0 Organic 0 Sponsored 0 Clicks 0 Sales $0.00 Revenue 0% CTR 0 Favorites Boost channel Active campai"
+      },
+      {
+        "role": "seller",
+        "route": "/wholesale/seller",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/seller/wholesale__seller.png",
+        "snippet": "  Flexa Wholesale Chat-only · country depots  Market My wholesale Listings, depots, and inbound chats 0 active 0 verified depots Add prod"
+      },
+      {
+        "role": "seller",
+        "route": "/settings",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/seller/settings.png",
+        "snippet": " Settings  QA Seller 9bb2 Unverified · Haiti MARKETPLACE  Account country 🇭🇹 Haiti  ACCOUNT  Profile & Identity Edit profile & KYC  "
+      },
+      {
+        "role": "provider",
+        "route": "/services",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/provider/services.png",
+        "snippet": " Flexa Services Local & Digital Professionals  Flexa Market  Home  Bookings  Safety  Center  Favorites Category photographs are illus"
+      },
+      {
+        "role": "provider",
+        "route": "/services/onboarding",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/provider/services__onboarding.png",
+        "snippet": " Flexa Services Local & Digital Professionals  Flexa Market Onboarding Title Onboarding Subtitle  Home  Bookings  Safety  Center  Fav"
+      },
+      {
+        "role": "provider",
+        "route": "/services/center",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/provider/services__center.png",
+        "snippet": " Flexa Services Local & Digital Professionals  Flexa Market Provider center Center Subtitle  Home  Bookings  Safety  Center  Favorite"
+      },
+      {
+        "role": "provider",
+        "route": "/beauty",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/provider/beauty.png",
+        "snippet": " Séduire Beauty Beauty · Studio · Barbershop  Flexa Market  Home  Appointments  Center  Favorites Private residential addresses are ne"
+      },
+      {
+        "role": "provider",
+        "route": "/beauty/onboarding",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/provider/beauty__onboarding.png",
+        "snippet": " Séduire Beauty Beauty · Studio · Barbershop  Flexa Market Onboarding Title Onboarding Subtitle  Home  Appointments  Center  Favorites"
+      },
+      {
+        "role": "provider",
+        "route": "/settings",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/provider/settings.png",
+        "snippet": " Settings  QA Service Provider 9bb2 Unverified · Haiti MARKETPLACE  Account country 🇭🇹 Haiti  ACCOUNT  Profile & Identity Edit profil"
+      },
+      {
+        "role": "restaurant",
+        "route": "/restaurant",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/restaurant/restaurant.png",
+        "snippet": " Flexa Market Flexa Restaurant Flexa Restaurant Order food nearby  Discover  Discover  Cart  My Orders  Owner Free launch period — lis"
+      },
+      {
+        "role": "restaurant",
+        "route": "/restaurant/add",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/restaurant/restaurant__add.png",
+        "snippet": " Flexa Market Flexa Restaurant Add Restaurant Title Add Restaurant Subtitle  Discover  Discover  Cart  My Orders  Owner Delivery Manag"
+      },
+      {
+        "role": "restaurant",
+        "route": "/restaurant/owner",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/restaurant/restaurant__owner.png",
+        "snippet": " Flexa Market Flexa Restaurant Owner Dashboard Owner Dashboard Subtitle  Discover  Discover  Cart  My Orders  Owner Free launch period"
+      },
+      {
+        "role": "restaurant",
+        "route": "/restaurant/my-orders",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/restaurant/restaurant__my-orders.png",
+        "snippet": " Flexa Market Flexa Restaurant My Orders Title My Orders Subtitle  Discover  Discover  Cart  My Orders  Owner Delivery Managed By Busi"
+      },
+      {
+        "role": "restaurant",
+        "route": "/settings",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/restaurant/settings.png",
+        "snippet": " Settings  QA Restaurant Owner 9bb2 Unverified · Haiti MARKETPLACE  Account country 🇭🇹 Haiti  ACCOUNT  Profile & Identity Edit profil"
+      },
+      {
+        "role": "driver",
+        "route": "/driver-apply",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/driver/driver-apply.png",
+        "snippet": " Apply as driver    First name Last name Residential department Select department  Residential commune Select commune  Work department"
+      },
+      {
+        "role": "driver",
+        "route": "/delivery/apply",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/driver/delivery__apply.png",
+        "snippet": " Apply as driver    First name Last name Residential department Select department  Residential commune Select commune  Work department"
+      },
+      {
+        "role": "driver",
+        "route": "/driver-dashboard",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/driver/driver-dashboard.png",
+        "snippet": " Driver dashboard    Status — Deliveries — Earnings $0.00 Available My jobs  No deliveries here"
+      },
+      {
+        "role": "driver",
+        "route": "/delivery/deliveries",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/driver/delivery__deliveries.png",
+        "snippet": " Driver dashboard    Status — Deliveries — Earnings $0.00 Available My jobs  No deliveries here"
+      },
+      {
+        "role": "driver",
+        "route": "/settings",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/driver/settings.png",
+        "snippet": " Settings  QA Driver 9bb2 Unverified · Haiti MARKETPLACE  Account country 🇭🇹 Haiti  ACCOUNT  Profile & Identity Edit profile & KYC  "
+      },
+      {
+        "role": "guest",
+        "route": "/wholesale",
+        "status": "PASS",
+        "problems": [],
+        "evidence": "/opt/cursor/artifacts/native-244-qa/roles/guest_wholesale_after_archive.png",
+        "snippet": " Flexa Wholesale Chat-only · country depots  Market  Sell Wholesale only — chat vendors stocking a verified warehouse in Haiti. Strict country filter · no bu",
+        "note": "after archive"
+      }
+    ]
+  },
+  "roleRouteOpensPhaseBPassFail": {
+    "pass": 23,
+    "fail": 0,
+    "blocked": 0
+  },
+  "expansionPassFail": {
+    "pass": 44,
+    "fail": 0
+  },
+  "qaAccountsPublic": [
+    {
+      "key": "buyer",
+      "email": "[REDACTED]",
+      "userId": 3811,
+      "staffRole": null,
+      "note": null
+    },
+    {
+      "key": "seller",
+      "email": "[REDACTED]",
+      "userId": 3812,
+      "staffRole": null,
+      "note": null
+    },
+    {
+      "key": "provider",
+      "email": "[REDACTED]",
+      "userId": 3813,
+      "staffRole": null,
+      "note": null
+    },
+    {
+      "key": "restaurant",
+      "email": "[REDACTED]",
+      "userId": 3814,
+      "staffRole": null,
+      "note": null
+    },
+    {
+      "key": "driver",
+      "email": "[REDACTED]",
+      "userId": 3815,
+      "staffRole": null,
+      "note": null
+    },
+    {
+      "key": "moderator",
+      "email": "[REDACTED]",
+      "userId": 3813,
+      "staffRole": "moderator",
+      "note": "Temporarily promoted from provider due to registration IP daily cap (5). Dedicated provider account id 3813 now holds staff role moderator."
+    },
+    {
+      "key": "support",
+      "email": "[REDACTED]",
+      "userId": 3814,
+      "staffRole": "support",
+      "note": "Temporarily promoted from restaurant due to registration IP daily cap (5). Dedicated restaurant account id 3814 now holds staff role support."
+    },
+    {
+      "key": "admin",
+      "email": "[REDACTED]",
+      "userId": 3815,
+      "staffRole": "admin",
+      "note": "Temporarily promoted from driver due to registration IP daily cap (5). Dedicated driver account id 3815 now holds staff role admin."
+    }
+  ],
+  "wholesalePublicActiveAfterArchive": 0,
+  "evidenceRoot": "/opt/cursor/artifacts/native-244-qa/",
+  "noEasBuild": true,
+  "platformNote": "Expo web crawl + API. Not iOS Simulator / not physical device."
+}

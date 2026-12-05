@@ -3,7 +3,6 @@
  * Shares the single musicPlayer.ts engine; minimize returns to MINI without stopping.
  */
 import { Feather } from "@expo/vector-icons";
-import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { useEffect, useRef, useState } from "react";
@@ -15,11 +14,13 @@ import {
   Share,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as FileSystem from "expo-file-system/legacy";
 import { TrackListRow } from "@/components/music/TrackRow";
+import { VinylDisc } from "@/components/music/VinylDisc";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
@@ -56,6 +57,7 @@ function fmt(ms: number) {
 
 export default function NowPlayingScreen() {
   const insets = useSafeAreaInsets();
+  const { width: windowW } = useWindowDimensions();
   const router = useRouter();
   const { token } = useAuth();
   const { t } = useLanguage();
@@ -65,6 +67,7 @@ export default function NowPlayingScreen() {
   const [showLyrics, setShowLyrics] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const scrubWidth = useRef(1);
+  const vinylSize = Math.min(320, Math.max(220, windowW - 64));
 
   useEffect(() => {
     setMusicUiMode("full");
@@ -203,13 +206,13 @@ export default function NowPlayingScreen() {
       </View>
 
       <View style={styles.artWrap}>
-        {cover ? (
-          <Image source={{ uri: cover }} style={styles.art} contentFit="cover" />
-        ) : (
-          <View style={[styles.art, styles.artFb]}>
-            <Feather name="music" size={64} color={musicTheme.emerald} />
-          </View>
-        )}
+        <VinylDisc
+          uri={cover}
+          size={vinylSize}
+          spinning={state.isPlaying && !state.loading}
+          visible
+          testID="music-full-vinyl"
+        />
       </View>
 
       <View style={styles.titleRow}>
@@ -267,10 +270,20 @@ export default function NowPlayingScreen() {
           testID="auto-now-playing-fa9c6588"
           style={[styles.bigPlay, state.loading ? { opacity: 0.7 } : null]}
           onPress={() => void togglePlayPause()}
-          accessibilityLabel={state.isPlaying ? t("music_pause") || "Pause" : t("music_play")}
+          accessibilityLabel={
+            state.isPlaying || state.interrupted
+              ? t("music_pause") || "Pause"
+              : t("music_play")
+          }
         >
           <Feather
-            name={state.loading ? "loader" : state.isPlaying ? "pause" : "play"}
+            name={
+              state.loading
+                ? "loader"
+                : state.isPlaying || state.interrupted
+                  ? "pause"
+                  : "play"
+            }
             size={30}
             color={musicTheme.white}
           />
@@ -399,14 +412,6 @@ const styles = StyleSheet.create({
   bar: { width: 3, borderRadius: 1 },
   brand: { color: musicTheme.white, fontWeight: "800", fontSize: 15, letterSpacing: 0.2 },
   artWrap: { alignItems: "center", marginTop: 8, marginBottom: 22 },
-  art: {
-    width: "100%",
-    maxWidth: 340,
-    aspectRatio: 1,
-    borderRadius: 12,
-    backgroundColor: musicTheme.card,
-  },
-  artFb: { alignItems: "center", justifyContent: "center" },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 18 },
   title: { color: musicTheme.white, fontSize: 24, fontWeight: "800" },
   artist: { color: "rgba(255,255,255,0.65)", marginTop: 4, fontSize: 15 },

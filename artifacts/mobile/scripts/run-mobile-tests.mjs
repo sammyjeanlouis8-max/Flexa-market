@@ -27,13 +27,17 @@ const PREFLIGHT_TESTS = [
   "phase3aOrdersFavoritesNotifications.test.js",
   "phase3eKycSubscription.test.js",
   "seduireBeautyCategories.test.js",
+  "seduireBeautyCategoriesImagesOta.test.js",
   "restaurantCheckoutCart.test.js",
   "nativeScreensI18n.test.js",
   "webviewPolicy.test.ts",
+  "galleryArrowNav.test.js",
   "androidHomeSafeArea.test.js",
   "musicGlobalPlayerOta.test.js",
   "musicCircularSkip.test.js",
   "androidChatKeyboardProductCards.test.js",
+  "musicVinylFloatingOta.test.js",
+  "musicAudioInterruptionOta.test.js",
   "wholesaleB2bQuantities.test.js",
 ];
 

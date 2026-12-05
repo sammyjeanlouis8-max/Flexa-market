@@ -34,11 +34,21 @@ test("mobile catalog defines exactly 12 primary beauty categories", () => {
 
 test("beauty hub shows home categories and View All", () => {
   const hub = read("app/beauty/index.tsx");
-  assert.match(hub, /BEAUTY_HUB_DISPLAY_CATEGORIES|BEAUTY_HOME_CATEGORIES|BEAUTY_PRIMARY_CATEGORIES/);
+  assert.match(hub, /BEAUTY_HOME_CATEGORIES/);
   assert.match(hub, /View All Categories|beauty_viewAllCategories/);
   assert.match(hub, /\/beauty\/categories/);
   assert.match(hub, /BeautyCategoryTile/);
   assert.match(hub, /privacyNotice|beauty_privacyNotice/);
+  assert.match(hub, /beauty-home-categories-grid/);
+});
+
+test("BeautyCategoryTile resolves labels and keeps a visible fallback under photos", () => {
+  const tile = read("components/beauty/BeautyCategoryTile.tsx");
+  assert.match(tile, /BEAUTY_CATEGORY_LABELS/);
+  assert.match(tile, /useWindowDimensions/);
+  assert.match(tile, /imgFallback/);
+  assert.doesNotMatch(tile, /flex:\s*1[,}]/);
+  assert.doesNotMatch(tile, /minWidth:\s*["']46%/);
 });
 
 test("all-categories screen and dynamic slug discover exist", () => {

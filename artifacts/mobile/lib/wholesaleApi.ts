@@ -52,6 +52,7 @@ export type WholesaleProduct = {
   quantityIncrement: number;
   wholesaleConfigComplete?: boolean;
   stockQuantity: number;
+  stockVisible?: boolean;
   sku: string | null;
   status: string;
   contactOnly: boolean;

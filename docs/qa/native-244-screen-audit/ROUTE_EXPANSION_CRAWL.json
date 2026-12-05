@@ -1,0 +1,358 @@
+{
+  "generatedAt": "2026-12-05T09:32:27.513Z",
+  "platform": "expo-web",
+  "pass": 44,
+  "fail": 0,
+  "results": [
+    {
+      "route": "/help-center",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/help-center.png",
+      "snippet": " Help Center    How can we help? Browse topics or search for an answer.   Support  FlexaBot "
+    },
+    {
+      "route": "/track",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/track.png",
+      "snippet": " Track order    Public delivery tracking Enter the FM tracking number from your receipt or SMS. "
+    },
+    {
+      "route": "/tv",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/tv.png",
+      "snippet": " Flexa TV    Now playing Nothing scheduled right now Schedule & catalog Lady Boss'S Revenge | Ne"
+    },
+    {
+      "route": "/videos",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/videos.png",
+      "snippet": " Promotional Videos  Following For You Trending  No promotional videos yet Create a promotional v"
+    },
+    {
+      "route": "/offers",
+      "status": "PASS",
+      "problems": [
+        "auth_gate_or_redirect"
+      ],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/offers.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, dr"
+    },
+    {
+      "route": "/language-picker",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/language-picker.png",
+      "snippet": " Languages Select your language 🇭🇹 Kreyòl Ayisyen Kreyòl Ayisyen 🇫🇷 Français Français 🇪🇸 Espa"
+    },
+    {
+      "route": "/esim",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/esim.png",
+      "snippet": " Flexa eSIM DEFERRED eSIM purchases are not available yet The mobile carrier / eSIM provider integr"
+    },
+    {
+      "route": "/smart-scan",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/smart-scan.png",
+      "snippet": " Smart Scan Photo · Barcode · QR · Manuel  Search by Photo  Scan Barcode  Scan QR Code  Lookup "
+    },
+    {
+      "route": "/music/search",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/music__search.png",
+      "snippet": " Flexa Music  All Search Search the Flexa Music catalog.  Home  Explore  Library  Profile"
+    },
+    {
+      "route": "/music/playlists",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/music__playlists.png",
+      "snippet": " Flexa Music  Playlists API not available yet — check back soon.  Home  Explore  Library  Pro"
+    },
+    {
+      "route": "/autoparts/garage",
+      "status": "PASS",
+      "problems": [
+        "auth_gate_or_redirect"
+      ],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/autoparts__garage.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, dr"
+    },
+    {
+      "route": "/autoparts/request",
+      "status": "PASS",
+      "problems": [
+        "auth_gate_or_redirect"
+      ],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/autoparts__request.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, dr"
+    },
+    {
+      "route": "/services/digital",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/services__digital.png",
+      "snippet": " Flexa Services Local & Digital Professionals  Flexa Market Digital Services Freelance marketplace"
+    },
+    {
+      "route": "/services/map",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/services__map.png",
+      "snippet": " Flexa Services Local & Digital Professionals  Flexa Market Discover Title Discover Subtitle  Hom"
+    },
+    {
+      "route": "/beauty/categories",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/beauty__categories.png",
+      "snippet": " Séduire Beauty Beauty · Studio · Barbershop  Flexa Market All Beauty Categories Explore all beaut"
+    },
+    {
+      "route": "/restaurant/discover",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/restaurant__discover.png",
+      "snippet": " Flexa Market Flexa Restaurant Discover Order food nearby  Discover  Discover  Cart  My Orders "
+    },
+    {
+      "route": "/wholesale/search",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/wholesale__search.png",
+      "snippet": "  Flexa Wholesale Chat-only · country depots  Market Search wholesale Depot stock in Haiti  Sear"
+    },
+    {
+      "route": "/wholesale/help",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/wholesale__help.png",
+      "snippet": "  Flexa Wholesale Chat-only · country depots  Market Help Flexa Wholesale is chat-only — no cart "
+    },
+    {
+      "route": "/wholesale/categories",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/wholesale__categories.png",
+      "snippet": "  Flexa Wholesale Chat-only · country depots  Market Categories Browse by category  Catalog  De"
+    },
+    {
+      "route": "/wholesale/warehouses",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/wholesale__warehouses.png",
+      "snippet": "  Flexa Wholesale Chat-only · country depots  Market Warehouses & depots Verified stock locations"
+    },
+    {
+      "route": "/auth/register",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/auth__register.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, dr"
+    },
+    {
+      "route": "/calculator",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/calculator.png",
+      "snippet": " CalcAI   Sign in to use CalcAI Log in"
+    },
+    {
+      "route": "/website",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/website.png",
+      "snippet": " website_cta    website_body website_open"
+    },
+    {
+      "route": "/jobs",
+      "status": "PASS",
+      "problems": [
+        "auth_gate_or_redirect"
+      ],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/jobs.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, dr"
+    },
+    {
+      "route": "/chatbot",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/chatbot.png",
+      "snippet": " FlexaBot   Sign in to chat with FlexaBot Log in"
+    },
+    {
+      "route": "/legal/eula",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/legal__eula.png",
+      "snippet": " End User License Agreement (EULA)  Effective May 1, 2025 License Flexa grants you a personal, non"
+    },
+    {
+      "route": "/bnpl",
+      "status": "PASS",
+      "problems": [
+        "auth_gate_or_redirect"
+      ],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/bnpl.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, dr"
+    },
+    {
+      "route": "/loans",
+      "status": "PASS",
+      "problems": [
+        "auth_gate_or_redirect"
+      ],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/loans.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, dr"
+    },
+    {
+      "route": "/credit-score",
+      "status": "PASS",
+      "problems": [
+        "auth_gate_or_redirect"
+      ],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/credit-score.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, dr"
+    },
+    {
+      "route": "/commission-promo",
+      "status": "PASS",
+      "problems": [
+        "auth_gate_or_redirect"
+      ],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/commission-promo.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, dr"
+    },
+    {
+      "route": "/leaderboard",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/leaderboard.png",
+      "snippet": " Referral Program    Top referrers Merchants who refer the most earn higher visibility. Log in t"
+    },
+    {
+      "route": "/agents",
+      "status": "PASS",
+      "problems": [
+        "auth_gate_or_redirect"
+      ],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/agents.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, dr"
+    },
+    {
+      "route": "/manager",
+      "status": "PASS",
+      "problems": [
+        "auth_gate_or_redirect"
+      ],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/manager.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, dr"
+    },
+    {
+      "route": "/booster",
+      "status": "PASS",
+      "problems": [
+        "auth_gate_or_redirect"
+      ],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/booster.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, dr"
+    },
+    {
+      "route": "/boost",
+      "status": "PASS",
+      "problems": [
+        "auth_gate_or_redirect"
+      ],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/boost.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, dr"
+    },
+    {
+      "route": "/subscription",
+      "status": "PASS",
+      "problems": [
+        "auth_gate_or_redirect"
+      ],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/subscription.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, dr"
+    },
+    {
+      "route": "/kyc",
+      "status": "PASS",
+      "problems": [
+        "auth_gate_or_redirect"
+      ],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/kyc.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, dr"
+    },
+    {
+      "route": "/addresses",
+      "status": "PASS",
+      "problems": [
+        "auth_gate_or_redirect"
+      ],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/addresses.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, dr"
+    },
+    {
+      "route": "/notifications",
+      "status": "PASS",
+      "problems": [
+        "auth_gate_or_redirect"
+      ],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/notifications.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, dr"
+    },
+    {
+      "route": "/delete-account",
+      "status": "PASS",
+      "problems": [
+        "auth_gate_or_redirect"
+      ],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/delete-account.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, dr"
+    },
+    {
+      "route": "/edit-profile",
+      "status": "PASS",
+      "problems": [
+        "auth_gate_or_redirect"
+      ],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/edit-profile.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, dr"
+    },
+    {
+      "route": "/my-videos",
+      "status": "PASS",
+      "problems": [
+        "auth_gate_or_redirect"
+      ],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/my-videos.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, dr"
+    },
+    {
+      "route": "/my-boosts",
+      "status": "PASS",
+      "problems": [
+        "auth_gate_or_redirect"
+      ],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/my-boosts.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, dr"
+    },
+    {
+      "route": "/sales",
+      "status": "PASS",
+      "problems": [
+        "auth_gate_or_redirect"
+      ],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/more/sales.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, dr"
+    }
+  ]
+}

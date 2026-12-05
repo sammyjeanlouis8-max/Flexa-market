@@ -1,0 +1,216 @@
+{
+  "generatedAt": "2026-12-05T09:30:51.728Z",
+  "platform": "expo-web",
+  "promotions": [
+    {
+      "fromKey": "provider",
+      "staffKey": "moderator",
+      "staffRole": "moderator",
+      "userId": 3813,
+      "status": 200,
+      "role": "moderator"
+    },
+    {
+      "fromKey": "restaurant",
+      "staffKey": "support",
+      "staffRole": "support",
+      "userId": 3814,
+      "status": 200,
+      "role": "support"
+    },
+    {
+      "fromKey": "driver",
+      "staffKey": "admin",
+      "staffRole": "admin",
+      "userId": 3815,
+      "status": 200,
+      "role": "admin"
+    }
+  ],
+  "pass": 23,
+  "fail": 0,
+  "blocked": 0,
+  "results": [
+    {
+      "role": "moderator",
+      "route": "__login__",
+      "status": "PASS",
+      "problems": [],
+      "snippet": "logged in as QA Service Provider 9bb2 role=moderator"
+    },
+    {
+      "role": "moderator",
+      "route": "/admin",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/roles/moderator/admin.png",
+      "snippet": "  Flexa Control Command Center · Moderator    Marketplace command overview Moderator — Haiti  Moderator 🇭🇹 Haiti Dec 5, 2026 Live an"
+    },
+    {
+      "role": "moderator",
+      "route": "/admin-moderation",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/roles/moderator/admin-moderation.png",
+      "snippet": " admin_mod_title admin_mod_subtitle  admin_mod_empty"
+    },
+    {
+      "role": "moderator",
+      "route": "/admin/more",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/roles/moderator/admin__more.png",
+      "snippet": "  Flexa Control Command Center · Moderator    Command Center Moderator · Country Admin  Support & Tickets Live help desk   Users Acc"
+    },
+    {
+      "role": "moderator",
+      "route": "/support",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/roles/moderator/support.png",
+      "snippet": " Support      No support tickets yet Open a ticket and our team will reply in-app. New ticket Or ask FlexaBot"
+    },
+    {
+      "role": "moderator",
+      "route": "/settings",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/roles/moderator/settings.png",
+      "snippet": " Settings  QA Service Provider 9bb2 Unverified · Haiti MARKETPLACE  Account country 🇭🇹 Haiti  ACCOUNT  Profile & Identity Edit profil"
+    },
+    {
+      "role": "support",
+      "route": "__login__",
+      "status": "PASS",
+      "problems": [],
+      "snippet": "logged in as QA Restaurant Owner 9bb2 role=support"
+    },
+    {
+      "role": "support",
+      "route": "/admin",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/roles/support/admin.png",
+      "snippet": "  Flexa Control Command Center · Support    Marketplace command overview Support — Haiti  Support 🇭🇹 Haiti Dec 5, 2026 Live and dela"
+    },
+    {
+      "role": "support",
+      "route": "/support",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/roles/support/support.png",
+      "snippet": " Support      No support tickets yet Open a ticket and our team will reply in-app. New ticket Or ask FlexaBot"
+    },
+    {
+      "role": "support",
+      "route": "/admin/more",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/roles/support/admin__more.png",
+      "snippet": "  Flexa Control Command Center · Support    Command Center Support · Country Admin  Support & Tickets Live help desk   Live Support "
+    },
+    {
+      "role": "support",
+      "route": "/settings",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/roles/support/settings.png",
+      "snippet": " Settings  QA Restaurant Owner 9bb2 Unverified · Haiti MARKETPLACE  Account country 🇭🇹 Haiti  ACCOUNT  Profile & Identity Edit profil"
+    },
+    {
+      "role": "admin",
+      "route": "__login__",
+      "status": "PASS",
+      "problems": [],
+      "snippet": "logged in as QA Driver 9bb2 role=admin"
+    },
+    {
+      "role": "admin",
+      "route": "/admin",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/roles/admin/admin.png",
+      "snippet": "  Flexa Control Command Center · Admin    Marketplace command overview Admin — Haiti  Admin 🇭🇹 Haiti Dec 5, 2026 Live and delayed me"
+    },
+    {
+      "role": "admin",
+      "route": "/admin/analytics",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/roles/admin/admin__analytics.png",
+      "snippet": "  Flexa Control Command Center · Admin    Analytics Scope: Haiti visitsToday 27 visitsYesterday 159 visitsThisWeek 609 visitsLastWeek 2"
+    },
+    {
+      "role": "admin",
+      "route": "/admin/orders",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/roles/admin/admin__orders.png",
+      "snippet": "  Flexa Control Command Center · Admin    Orders Scope: Haiti Showing payment records (dedicated orders list unavailable). purchase #72"
+    },
+    {
+      "role": "admin",
+      "route": "/admin/payments",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/roles/admin/admin__payments.png",
+      "snippet": "  Flexa Control Command Center · Admin    Payments Scope: Haiti purchase #72 · — · Nov 20, 2026, 07:55 PM · $98.99 Mark verified purcha"
+    },
+    {
+      "role": "admin",
+      "route": "/admin/more",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/roles/admin/admin__more.png",
+      "snippet": "  Flexa Control Command Center · Admin    Command Center Admin · Country Admin  Push Notifications Campaigns & alerts   Stripe Payme"
+    },
+    {
+      "role": "admin",
+      "route": "/settings",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/roles/admin/settings.png",
+      "snippet": " Settings  QA Driver 9bb2 Unverified · Haiti MARKETPLACE  Account country 🇭🇹 Haiti  ACCOUNT  Profile & Identity Edit profile & KYC  "
+    },
+    {
+      "role": "superadmin",
+      "route": "/admin",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/roles/superadmin/admin.png",
+      "snippet": "  Flexa Control Command Center · Super Admin    Marketplace command overview Super Admin — full access  Super Admin  🌍 All Countries"
+    },
+    {
+      "role": "superadmin",
+      "route": "/wholesale/admin",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/roles/superadmin/wholesale__admin.png",
+      "snippet": "  Flexa Wholesale Chat-only · country depots  Market Wholesale admin Super Admin · public launch gated PRODUCTS 4 ACTIVE 0 PENDING DEPOTS"
+    },
+    {
+      "role": "superadmin",
+      "route": "/admin/more",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/roles/superadmin/admin__more.png",
+      "snippet": "  Flexa Control Command Center · Super Admin    Command Center Super Admin · Super Admin  Push Notifications Campaigns & alerts   St"
+    },
+    {
+      "role": "superadmin",
+      "route": "/profile",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/roles/superadmin/profile.png",
+      "snippet": "My Account  Fanfan [REDACTED] Account country: Haiti Verification pending or incomplete Sign out SELL  Add a product   My "
+    },
+    {
+      "role": "superadmin",
+      "route": "/wholesale",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/roles/superadmin/wholesale.png",
+      "snippet": " Flexa Wholesale Chat-only · country depots  Market  Sell Wholesale only — chat vendors stocking a verified warehouse in Haiti. Strict co"
+    }
+  ]
+}

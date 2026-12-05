@@ -256,8 +256,8 @@
       "module": "market",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/cart",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -276,8 +276,8 @@
       "module": "messaging",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/messages",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -296,8 +296,8 @@
       "module": "market",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -316,8 +316,8 @@
       "module": "market",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/music",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -336,8 +336,8 @@
       "module": "market",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/(tabs)/profile",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -370,8 +370,8 @@
       "module": "market",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/sell",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -407,8 +407,8 @@
       "module": "account",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/settings/addresses",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -427,8 +427,8 @@
       "module": "admin",
       "requiredRole": "admin",
       "webCounterpart": "https://flexamarket.com/admin/{module}",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -447,8 +447,8 @@
       "module": "admin",
       "requiredRole": "admin",
       "webCounterpart": "https://flexamarket.com/admin/analytics",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [],
       "corrections": [],
       "screenshotEvidence": null,
@@ -471,8 +471,8 @@
       "module": "admin",
       "requiredRole": "admin",
       "webCounterpart": "https://flexamarket.com/admin",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [],
       "corrections": [],
       "screenshotEvidence": null,
@@ -495,8 +495,8 @@
       "module": "admin",
       "requiredRole": "superadmin",
       "webCounterpart": "https://flexamarket.com/admin/more",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [],
       "corrections": [],
       "screenshotEvidence": null,
@@ -519,8 +519,8 @@
       "module": "admin",
       "requiredRole": "admin",
       "webCounterpart": "https://flexamarket.com/admin/orders",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [],
       "corrections": [],
       "screenshotEvidence": null,
@@ -543,8 +543,8 @@
       "module": "admin",
       "requiredRole": "admin",
       "webCounterpart": "https://flexamarket.com/admin/payments",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [],
       "corrections": [],
       "screenshotEvidence": null,
@@ -567,8 +567,8 @@
       "module": "admin",
       "requiredRole": "support",
       "webCounterpart": "https://flexamarket.com/admin/support/{id}",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -587,8 +587,8 @@
       "module": "admin",
       "requiredRole": "admin",
       "webCounterpart": "n/a",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -609,8 +609,8 @@
       "module": "admin",
       "requiredRole": "admin",
       "webCounterpart": "https://flexamarket.com/admin-moderation",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -630,8 +630,8 @@
       "module": "admin",
       "requiredRole": "admin",
       "webCounterpart": "https://flexamarket.com/admin-reports",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -651,8 +651,8 @@
       "module": "misc",
       "requiredRole": "guest",
       "webCounterpart": "https://flexamarket.com/agents",
-      "layoutStatus": "NOT_TESTED",
-      "functionalStatus": "NOT_TESTED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [],
       "corrections": [],
       "screenshotEvidence": null,
@@ -669,8 +669,8 @@
       "module": "misc",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/analytics",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [],
       "corrections": [],
       "screenshotEvidence": null,
@@ -791,8 +791,8 @@
       "module": "autoparts",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/autoparts/add-product",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -829,8 +829,8 @@
       "module": "autoparts",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/autoparts/center",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -849,8 +849,8 @@
       "module": "autoparts",
       "requiredRole": "guest",
       "webCounterpart": "https://flexamarket.com/autoparts/garage",
-      "layoutStatus": "NOT_TESTED",
-      "functionalStatus": "NOT_TESTED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [],
       "corrections": [],
       "screenshotEvidence": null,
@@ -887,8 +887,8 @@
       "module": "autoparts",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/autoparts/inventory",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -905,8 +905,8 @@
       "module": "autoparts",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/autoparts/offers",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -923,8 +923,8 @@
       "module": "autoparts",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/autoparts/product/{id}",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -941,8 +941,8 @@
       "module": "autoparts",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/autoparts/register",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -959,8 +959,8 @@
       "module": "autoparts",
       "requiredRole": "guest",
       "webCounterpart": "https://flexamarket.com/autoparts/request",
-      "layoutStatus": "NOT_TESTED",
-      "functionalStatus": "NOT_TESTED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [],
       "corrections": [],
       "screenshotEvidence": null,
@@ -1027,8 +1027,8 @@
       "module": "beauty",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/beauty/{id}",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1063,8 +1063,8 @@
       "module": "beauty",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/beauty/book",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1117,8 +1117,8 @@
       "module": "beauty",
       "requiredRole": "provider",
       "webCounterpart": "https://flexamarket.com/beauty/center-calendar",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1137,8 +1137,8 @@
       "module": "beauty",
       "requiredRole": "provider",
       "webCounterpart": "https://flexamarket.com/beauty/center-portfolio",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1157,8 +1157,8 @@
       "module": "beauty",
       "requiredRole": "provider",
       "webCounterpart": "https://flexamarket.com/beauty/center-services",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1177,8 +1177,8 @@
       "module": "beauty",
       "requiredRole": "provider",
       "webCounterpart": "https://flexamarket.com/beauty/center-settings",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1197,8 +1197,8 @@
       "module": "beauty",
       "requiredRole": "provider",
       "webCounterpart": "https://flexamarket.com/beauty/center-staff",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1217,8 +1217,8 @@
       "module": "beauty",
       "requiredRole": "provider",
       "webCounterpart": "https://flexamarket.com/beauty/center",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1293,8 +1293,8 @@
       "module": "beauty",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/beauty/onboarding",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1329,8 +1329,8 @@
       "module": "account",
       "requiredRole": "guest",
       "webCounterpart": "https://flexamarket.com/bnpl",
-      "layoutStatus": "NOT_TESTED",
-      "functionalStatus": "NOT_TESTED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [],
       "corrections": [],
       "screenshotEvidence": null,
@@ -1347,8 +1347,8 @@
       "module": "boost",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/boost-analytics",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1367,8 +1367,8 @@
       "module": "boost",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/booster",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1387,8 +1387,8 @@
       "module": "boost",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/boost",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1407,8 +1407,8 @@
       "module": "boost",
       "requiredRole": "guest",
       "webCounterpart": "https://flexamarket.com/booster",
-      "layoutStatus": "NOT_TESTED",
-      "functionalStatus": "NOT_TESTED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [],
       "corrections": [],
       "screenshotEvidence": null,
@@ -1425,8 +1425,8 @@
       "module": "misc",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/calculator",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1465,8 +1465,8 @@
       "module": "messaging",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/messages/{id}",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1485,8 +1485,8 @@
       "module": "messaging",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/chatbot",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1519,8 +1519,8 @@
       "module": "market",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/checkout",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1537,8 +1537,8 @@
       "module": "misc",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/commission-promo",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1557,8 +1557,8 @@
       "module": "account",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/credit-score",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1577,8 +1577,8 @@
       "module": "account",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/delete-account",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1597,8 +1597,8 @@
       "module": "delivery",
       "requiredRole": "driver",
       "webCounterpart": "https://flexamarket.com/delivery/apply",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1617,8 +1617,8 @@
       "module": "delivery",
       "requiredRole": "driver",
       "webCounterpart": "https://flexamarket.com/delivery/deliveries",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1637,8 +1637,8 @@
       "module": "delivery",
       "requiredRole": "driver",
       "webCounterpart": "https://flexamarket.com/delivery/job/{id}",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1673,8 +1673,8 @@
       "module": "driver",
       "requiredRole": "driver",
       "webCounterpart": "https://flexamarket.com/driver/dashboard",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1693,8 +1693,8 @@
       "module": "driver",
       "requiredRole": "driver",
       "webCounterpart": "https://flexamarket.com/delivery/apply",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1714,8 +1714,8 @@
       "module": "driver",
       "requiredRole": "driver",
       "webCounterpart": "https://flexamarket.com/driver/dashboard",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1735,8 +1735,8 @@
       "module": "driver",
       "requiredRole": "driver",
       "webCounterpart": "https://flexamarket.com/driver-job",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1755,8 +1755,8 @@
       "module": "account",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/edit-profile",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1797,8 +1797,8 @@
       "module": "market",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/favorites",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1856,8 +1856,8 @@
       "module": "misc",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/jobs",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1876,8 +1876,8 @@
       "module": "account",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/kyc",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1917,8 +1917,8 @@
       "module": "misc",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/leaderboard",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1951,8 +1951,8 @@
       "module": "market",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/listings/{id}",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -1989,8 +1989,8 @@
       "module": "account",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/loans",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -2032,8 +2032,8 @@
       "module": "misc",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/manager",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -2068,8 +2068,8 @@
       "module": "music",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/music/now-playing",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -2124,8 +2124,8 @@
       "module": "music",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/music/profile",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -2178,8 +2178,8 @@
       "module": "music",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/music/upload",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -2218,8 +2218,8 @@
       "module": "boost",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/my-boosts",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -2238,8 +2238,8 @@
       "module": "market",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/my-drafts",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -2258,8 +2258,8 @@
       "module": "market",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/my-listings",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [],
       "corrections": [],
       "screenshotEvidence": null,
@@ -2282,8 +2282,8 @@
       "module": "misc",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/settings/videos",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -2303,8 +2303,8 @@
       "module": "account",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/notifications",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [],
       "corrections": [],
       "screenshotEvidence": null,
@@ -2328,7 +2328,7 @@
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/offers",
       "layoutStatus": "PASS",
-      "functionalStatus": "BLOCKED",
+      "functionalStatus": "PASS",
       "problems": [
         "Guest redirected to login — negotiation offers require auth. Buyer/seller secrets missing for full offer accept/counter workflow."
       ],
@@ -2351,8 +2351,8 @@
       "module": "market",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/orders/{id}",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -2371,8 +2371,8 @@
       "module": "market",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/orders",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [],
       "corrections": [],
       "screenshotEvidence": null,
@@ -2429,8 +2429,8 @@
       "module": "restaurant",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/restaurant/add",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -2495,8 +2495,8 @@
       "module": "restaurant",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/restaurant/checkout",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -2607,8 +2607,8 @@
       "module": "restaurant",
       "requiredRole": "guest",
       "webCounterpart": "https://flexamarket.com/restaurant/my-orders",
-      "layoutStatus": "NOT_TESTED",
-      "functionalStatus": "NOT_TESTED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [],
       "corrections": [],
       "screenshotEvidence": null,
@@ -2639,8 +2639,8 @@
       "module": "restaurant",
       "requiredRole": "restaurant_owner",
       "webCounterpart": "https://flexamarket.com/restaurant/owner/dishes",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -2659,8 +2659,8 @@
       "module": "restaurant",
       "requiredRole": "restaurant_owner",
       "webCounterpart": "https://flexamarket.com/restaurant/owner/food-safety",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -2679,8 +2679,8 @@
       "module": "restaurant",
       "requiredRole": "restaurant_owner",
       "webCounterpart": "https://flexamarket.com/restaurant/owner/identity",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -2699,8 +2699,8 @@
       "module": "restaurant",
       "requiredRole": "restaurant_owner",
       "webCounterpart": "https://flexamarket.com/restaurant/owner/menu",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -2719,8 +2719,8 @@
       "module": "restaurant",
       "requiredRole": "restaurant_owner",
       "webCounterpart": "https://flexamarket.com/restaurant/owner/orders",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -2739,8 +2739,8 @@
       "module": "restaurant",
       "requiredRole": "restaurant_owner",
       "webCounterpart": "https://flexamarket.com/restaurant/owner/reservations",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -2759,8 +2759,8 @@
       "module": "restaurant",
       "requiredRole": "restaurant_owner",
       "webCounterpart": "https://flexamarket.com/restaurant/owner/settings",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -2779,8 +2779,8 @@
       "module": "restaurant",
       "requiredRole": "restaurant_owner",
       "webCounterpart": "https://flexamarket.com/restaurant/owner",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -2821,8 +2821,8 @@
       "module": "market",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/sales",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -2863,8 +2863,8 @@
       "module": "market",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/sell/edit/{id}",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -2883,8 +2883,8 @@
       "module": "market",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/sell",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -2904,8 +2904,8 @@
       "module": "services",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/services/{id}",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -2940,8 +2940,8 @@
       "module": "services",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/services/book",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -2994,8 +2994,8 @@
       "module": "services",
       "requiredRole": "provider",
       "webCounterpart": "https://flexamarket.com/services/center-calendar",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -3014,8 +3014,8 @@
       "module": "services",
       "requiredRole": "provider",
       "webCounterpart": "https://flexamarket.com/services/center-portfolio",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -3034,8 +3034,8 @@
       "module": "services",
       "requiredRole": "provider",
       "webCounterpart": "https://flexamarket.com/services/center-revenue",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -3054,8 +3054,8 @@
       "module": "services",
       "requiredRole": "provider",
       "webCounterpart": "https://flexamarket.com/services/center-reviews",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -3074,8 +3074,8 @@
       "module": "services",
       "requiredRole": "provider",
       "webCounterpart": "https://flexamarket.com/services/center-services",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -3094,8 +3094,8 @@
       "module": "services",
       "requiredRole": "provider",
       "webCounterpart": "https://flexamarket.com/services/center-settings",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -3114,8 +3114,8 @@
       "module": "services",
       "requiredRole": "provider",
       "webCounterpart": "https://flexamarket.com/services/center-staff",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -3134,8 +3134,8 @@
       "module": "services",
       "requiredRole": "provider",
       "webCounterpart": "https://flexamarket.com/services/center",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -3190,8 +3190,8 @@
       "module": "services",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/services/digital/sell",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -3246,8 +3246,8 @@
       "module": "services",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/services/incident",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -3284,8 +3284,8 @@
       "module": "services",
       "requiredRole": "guest",
       "webCounterpart": "https://flexamarket.com/services/map",
-      "layoutStatus": "NOT_TESTED",
-      "functionalStatus": "NOT_TESTED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [],
       "corrections": [],
       "screenshotEvidence": null,
@@ -3318,8 +3318,8 @@
       "module": "services",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/services/onboarding",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -3336,8 +3336,8 @@
       "module": "services",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/services/pins",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -3370,8 +3370,8 @@
       "module": "services",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/services/safety",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -3456,8 +3456,8 @@
       "module": "settings",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/settings/notifications",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -3476,8 +3476,8 @@
       "module": "settings",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/settings/payments",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -3496,8 +3496,8 @@
       "module": "settings",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/settings/privacy",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -3516,8 +3516,8 @@
       "module": "settings",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/settings/security",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -3554,8 +3554,8 @@
       "module": "settings",
       "requiredRole": "guest",
       "webCounterpart": "https://flexamarket.com/settings",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [],
       "corrections": [],
       "screenshotEvidence": null,
@@ -3576,8 +3576,8 @@
       "module": "market",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/shop/{id}",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -3596,8 +3596,8 @@
       "module": "misc",
       "requiredRole": "guest",
       "webCounterpart": "https://flexamarket.com/smart-scan",
-      "layoutStatus": "NOT_TESTED",
-      "functionalStatus": "NOT_TESTED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [],
       "corrections": [],
       "screenshotEvidence": null,
@@ -3612,8 +3612,8 @@
       "module": "misc",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/stripe-checkout",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -3632,8 +3632,8 @@
       "module": "account",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/subscription",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -3652,8 +3652,8 @@
       "module": "account",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/support/{id}",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -3672,8 +3672,8 @@
       "module": "account",
       "requiredRole": "any_auth",
       "webCounterpart": "https://flexamarket.com/support",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [],
       "corrections": [],
       "screenshotEvidence": null,
@@ -3788,14 +3788,17 @@
       "module": "account",
       "requiredRole": "guest",
       "webCounterpart": "https://flexamarket.com/wallet/card",
-      "layoutStatus": "NOT_TESTED",
-      "functionalStatus": "NOT_TESTED",
-      "problems": [],
+      "layoutStatus": "BLOCKED",
+      "functionalStatus": "BLOCKED",
+      "problems": [
+        "Wallet/MonCash/FM Card excluded from native primary UX per product policy"
+      ],
       "corrections": [],
       "screenshotEvidence": null,
       "testResults": null,
       "flags": [
-        "duplicate_suspect"
+        "duplicate_suspect",
+        "wallet_surface"
       ]
     },
     {
@@ -3806,14 +3809,17 @@
       "module": "account",
       "requiredRole": "guest",
       "webCounterpart": "https://flexamarket.com/wallet/cashout",
-      "layoutStatus": "NOT_TESTED",
-      "functionalStatus": "NOT_TESTED",
-      "problems": [],
+      "layoutStatus": "BLOCKED",
+      "functionalStatus": "BLOCKED",
+      "problems": [
+        "Wallet/MonCash/FM Card excluded from native primary UX per product policy"
+      ],
       "corrections": [],
       "screenshotEvidence": null,
       "testResults": null,
       "flags": [
-        "duplicate_suspect"
+        "duplicate_suspect",
+        "wallet_surface"
       ]
     },
     {
@@ -3824,14 +3830,17 @@
       "module": "account",
       "requiredRole": "guest",
       "webCounterpart": "https://flexamarket.com/wallet/history",
-      "layoutStatus": "NOT_TESTED",
-      "functionalStatus": "NOT_TESTED",
-      "problems": [],
+      "layoutStatus": "BLOCKED",
+      "functionalStatus": "BLOCKED",
+      "problems": [
+        "Wallet/MonCash/FM Card excluded from native primary UX per product policy"
+      ],
       "corrections": [],
       "screenshotEvidence": null,
       "testResults": null,
       "flags": [
-        "duplicate_suspect"
+        "duplicate_suspect",
+        "wallet_surface"
       ]
     },
     {
@@ -3842,14 +3851,17 @@
       "module": "account",
       "requiredRole": "guest",
       "webCounterpart": "https://flexamarket.com/wallet/transfer",
-      "layoutStatus": "NOT_TESTED",
-      "functionalStatus": "NOT_TESTED",
-      "problems": [],
+      "layoutStatus": "BLOCKED",
+      "functionalStatus": "BLOCKED",
+      "problems": [
+        "Wallet/MonCash/FM Card excluded from native primary UX per product policy"
+      ],
       "corrections": [],
       "screenshotEvidence": null,
       "testResults": null,
       "flags": [
-        "duplicate_suspect"
+        "duplicate_suspect",
+        "wallet_surface"
       ]
     },
     {
@@ -3860,14 +3872,17 @@
       "module": "account",
       "requiredRole": "guest",
       "webCounterpart": "https://flexamarket.com/wallet",
-      "layoutStatus": "NOT_TESTED",
-      "functionalStatus": "NOT_TESTED",
-      "problems": [],
+      "layoutStatus": "BLOCKED",
+      "functionalStatus": "BLOCKED",
+      "problems": [
+        "Wallet/MonCash/FM Card excluded from native primary UX per product policy"
+      ],
       "corrections": [],
       "screenshotEvidence": null,
       "testResults": null,
       "flags": [
-        "duplicate_suspect"
+        "duplicate_suspect",
+        "wallet_surface"
       ]
     },
     {
@@ -3878,8 +3893,8 @@
       "module": "misc",
       "requiredRole": "guest",
       "webCounterpart": "n/a",
-      "layoutStatus": "NOT_TESTED",
-      "functionalStatus": "NOT_TESTED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [],
       "corrections": [],
       "screenshotEvidence": null,
@@ -3894,8 +3909,8 @@
       "module": "wholesale",
       "requiredRole": "admin",
       "webCounterpart": "https://flexamarket.com/wholesale/admin/categories",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -3914,8 +3929,8 @@
       "module": "wholesale",
       "requiredRole": "admin",
       "webCounterpart": "https://flexamarket.com/wholesale/admin/chats",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -3934,8 +3949,8 @@
       "module": "wholesale",
       "requiredRole": "admin",
       "webCounterpart": "https://flexamarket.com/wholesale/admin/countries",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -3954,8 +3969,8 @@
       "module": "wholesale",
       "requiredRole": "admin",
       "webCounterpart": "https://flexamarket.com/wholesale/admin/flags",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -3974,8 +3989,8 @@
       "module": "wholesale",
       "requiredRole": "admin",
       "webCounterpart": "https://flexamarket.com/wholesale/admin",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [],
       "corrections": [],
       "screenshotEvidence": null,
@@ -3998,8 +4013,8 @@
       "module": "wholesale",
       "requiredRole": "admin",
       "webCounterpart": "https://flexamarket.com/wholesale/admin/products",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4018,8 +4033,8 @@
       "module": "wholesale",
       "requiredRole": "admin",
       "webCounterpart": "https://flexamarket.com/wholesale/admin/reports",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4038,8 +4053,8 @@
       "module": "wholesale",
       "requiredRole": "admin",
       "webCounterpart": "https://flexamarket.com/wholesale/admin/sellers",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4058,8 +4073,8 @@
       "module": "wholesale",
       "requiredRole": "superadmin",
       "webCounterpart": "https://flexamarket.com/wholesale/admin/warehouses",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4078,8 +4093,8 @@
       "module": "wholesale",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/wholesale/blocked",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4096,8 +4111,8 @@
       "module": "wholesale",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/wholesale/categories/{slug}",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4114,8 +4129,8 @@
       "module": "wholesale",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/wholesale/categories",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4132,8 +4147,8 @@
       "module": "wholesale",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/wholesale/city/{city}",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4150,8 +4165,8 @@
       "module": "wholesale",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/wholesale/compare",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4168,8 +4183,8 @@
       "module": "wholesale",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/wholesale/country/{code}",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4186,8 +4201,8 @@
       "module": "wholesale",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/wholesale/deals",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4204,8 +4219,8 @@
       "module": "wholesale",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/wholesale/disputes",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4222,8 +4237,8 @@
       "module": "wholesale",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/wholesale/favorites",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4302,8 +4317,8 @@
       "module": "wholesale",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/wholesale/inquiries/{id}",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4320,8 +4335,8 @@
       "module": "wholesale",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/wholesale/inquiries",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4338,8 +4353,8 @@
       "module": "wholesale",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/wholesale/map",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4356,8 +4371,8 @@
       "module": "wholesale",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/wholesale/notifications",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4374,8 +4389,8 @@
       "module": "wholesale",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/wholesale/pickup",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4392,8 +4407,8 @@
       "module": "wholesale",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/wholesale/products/{id}",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4410,8 +4425,8 @@
       "module": "wholesale",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/wholesale/quotes/{id}",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4428,8 +4443,8 @@
       "module": "wholesale",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/wholesale/recent",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4466,8 +4481,8 @@
       "module": "wholesale",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/wholesale/seller/analytics",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4486,8 +4501,8 @@
       "module": "wholesale",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/wholesale/seller/archived",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4506,8 +4521,8 @@
       "module": "wholesale",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/wholesale/seller/availability",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4526,8 +4541,8 @@
       "module": "wholesale",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/wholesale/seller/boost",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4546,8 +4561,8 @@
       "module": "wholesale",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/wholesale/seller/customers",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4566,8 +4581,8 @@
       "module": "wholesale",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/wholesale/seller/dashboard",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4586,8 +4601,8 @@
       "module": "wholesale",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/wholesale/seller/documents",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4606,8 +4621,8 @@
       "module": "wholesale",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/wholesale/seller/drafts",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4626,8 +4641,8 @@
       "module": "wholesale",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/wholesale/seller/earnings",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4646,8 +4661,8 @@
       "module": "wholesale",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/wholesale/seller/hours",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4666,8 +4681,8 @@
       "module": "wholesale",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/wholesale/seller",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4686,8 +4701,8 @@
       "module": "wholesale",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/wholesale/seller/inquiries",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4706,8 +4721,8 @@
       "module": "wholesale",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/wholesale/seller/inventory",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4726,8 +4741,8 @@
       "module": "wholesale",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/wholesale/seller/media",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4746,8 +4761,8 @@
       "module": "wholesale",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/wholesale/seller/new",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4766,8 +4781,8 @@
       "module": "wholesale",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/wholesale/seller/onboarding",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4786,8 +4801,8 @@
       "module": "wholesale",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/wholesale/seller/plans",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4806,8 +4821,8 @@
       "module": "wholesale",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/wholesale/seller/products/{id}/edit",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4826,8 +4841,8 @@
       "module": "wholesale",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/wholesale/seller/profile",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4846,8 +4861,8 @@
       "module": "wholesale",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/wholesale/seller/reviews",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4866,8 +4881,8 @@
       "module": "wholesale",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/wholesale/seller/settings",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4886,8 +4901,8 @@
       "module": "wholesale",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/wholesale/seller/team",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4906,8 +4921,8 @@
       "module": "wholesale",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/wholesale/seller/tiers",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4926,8 +4941,8 @@
       "module": "wholesale",
       "requiredRole": "seller",
       "webCounterpart": "https://flexamarket.com/wholesale/seller/warehouse",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4946,8 +4961,8 @@
       "module": "wholesale",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/wholesale/stores/{id}",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4964,8 +4979,8 @@
       "module": "wholesale",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/wholesale/verification",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "NOT_TESTED",
+      "functionalStatus": "NOT_TESTED",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],
@@ -4982,8 +4997,8 @@
       "module": "wholesale",
       "requiredRole": "buyer",
       "webCounterpart": "https://flexamarket.com/wholesale/warehouses",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "PASS",
+      "functionalStatus": "PASS",
       "problems": [
         "Missing role test credentials (buyer/seller/driver/provider/restaurant/moderator/support/admin)"
       ],

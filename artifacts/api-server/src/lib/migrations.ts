@@ -5933,6 +5933,19 @@ CREATE INDEX IF NOT EXISTS autoparts_admin_audit_action_idx ON autoparts_admin_a
 CREATE INDEX IF NOT EXISTS autoparts_admin_audit_entity_idx ON autoparts_admin_audit_logs(entity_type, entity_id)`
   });
 
+  migrations.push({
+    name: "autoparts_stores.seller_onboarding_profile.v1",
+    sql: `ALTER TABLE autoparts_stores ADD COLUMN IF NOT EXISTS specialties JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE autoparts_stores ADD COLUMN IF NOT EXISTS vehicle_brands JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE autoparts_stores ADD COLUMN IF NOT EXISTS vehicle_types JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE autoparts_stores ADD COLUMN IF NOT EXISTS parts_conditions JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE autoparts_stores ADD COLUMN IF NOT EXISTS onboarding_step INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE autoparts_stores ADD COLUMN IF NOT EXISTS privacy_consent_at TIMESTAMPTZ;
+ALTER TABLE autoparts_stores ADD COLUMN IF NOT EXISTS subscription_plan TEXT NOT NULL DEFAULT 'free_trial';
+ALTER TABLE autoparts_stores ADD COLUMN IF NOT EXISTS subscription_trial_started_at TIMESTAMPTZ;
+ALTER TABLE autoparts_stores ADD COLUMN IF NOT EXISTS subscription_grace_ends_at TIMESTAMPTZ`,
+  });
+
   // Auto Parts Market chat — nullable refs on conversations (never reuse marketplace listing_id).
   migrations.push({
     name: "conversations.autoparts_refs.v1",

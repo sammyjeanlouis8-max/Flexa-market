@@ -102,16 +102,30 @@ export async function getOwnedStore(
   return store ?? null;
 }
 
-export function stripPrivateStoreFields<T extends Record<string, unknown>>(store: T): Omit<T, "docsPrivateKeys" | "taxId" | "adminNotes"> {
+export function stripPrivateStoreFields<T extends Record<string, unknown>>(store: T): Record<string, unknown> {
   const {
     docsPrivateKeys: _docs,
     taxId: _tax,
     adminNotes: _notes,
+    rejectionReason: _rej,
+    suspensionReason: _sus,
+    privacyConsentAt: _priv,
+    termsAcceptedAt: _terms,
+    subscriptionTrialStartedAt: _trial,
+    subscriptionGraceEndsAt: _grace,
+    onboardingStep: _step,
     ...rest
   } = store as T & {
     docsPrivateKeys?: unknown;
     taxId?: unknown;
     adminNotes?: unknown;
+    rejectionReason?: unknown;
+    suspensionReason?: unknown;
+    privacyConsentAt?: unknown;
+    termsAcceptedAt?: unknown;
+    subscriptionTrialStartedAt?: unknown;
+    subscriptionGraceEndsAt?: unknown;
+    onboardingStep?: unknown;
   };
   return rest;
 }

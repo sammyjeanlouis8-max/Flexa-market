@@ -22,6 +22,8 @@ export function AutopartsShell({
   scroll = true,
   compactHeader = false,
   hideTabs = false,
+  hideCartActions = false,
+  progress,
 }: {
   children: ReactNode;
   title?: string;
@@ -29,6 +31,9 @@ export function AutopartsShell({
   scroll?: boolean;
   compactHeader?: boolean;
   hideTabs?: boolean;
+  /** Seller onboarding: hide cart/favorites chrome. */
+  hideCartActions?: boolean;
+  progress?: { step: number; total: number } | null;
 }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -75,36 +80,61 @@ export function AutopartsShell({
             </Text>
           </View>
 
-          <Pressable
-            onPress={() => router.push("/favorites" as any)}
-            style={styles.iconBtn}
-            accessibilityRole="button"
-            accessibilityLabel={t("autoparts_tabFavorites") || "Favorites"}
-            hitSlop={6}
-          >
-            <Feather name="heart" size={20} color={T.white} />
-          </Pressable>
+          {!hideCartActions ? (
+            <>
+              <Pressable
+                onPress={() => router.push("/favorites" as any)}
+                style={styles.iconBtn}
+                accessibilityRole="button"
+                accessibilityLabel={t("autoparts_tabFavorites") || "Favorites"}
+                hitSlop={6}
+              >
+                <Feather name="heart" size={20} color={T.white} />
+              </Pressable>
 
-          <Pressable
-            onPress={() => router.push("/cart" as any)}
-            style={styles.iconBtn}
-            accessibilityRole="button"
-            accessibilityLabel="Cart"
-            hitSlop={6}
-          >
-            <Feather name="shopping-cart" size={20} color={T.white} />
-            {count > 0 ? (
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{count > 99 ? "99+" : String(count)}</Text>
-              </View>
-            ) : null}
-          </Pressable>
+              <Pressable
+                onPress={() => router.push("/cart" as any)}
+                style={styles.iconBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Cart"
+                hitSlop={6}
+              >
+                <Feather name="shopping-cart" size={20} color={T.white} />
+                {count > 0 ? (
+                  <View style={styles.badge}>
+                    <Text style={styles.badgeText}>{count > 99 ? "99+" : String(count)}</Text>
+                  </View>
+                ) : null}
+              </Pressable>
+            </>
+          ) : null}
         </View>
 
         {(title || subtitle) && !compactHeader ? (
           <View style={styles.titleBlock}>
             {title ? <Text style={styles.pageTitle}>{title}</Text> : null}
             {subtitle ? <Text style={styles.pageSub}>{subtitle}</Text> : null}
+          </View>
+        ) : null}
+
+        {progress && progress.total > 0 ? (
+          <View style={styles.progressWrap} accessibilityRole="progressbar">
+            <Text style={styles.progressLabel}>
+              {t("autoparts_stepOf")
+                ?.replace("{current}", String(progress.step))
+                ?.replace("{total}", String(progress.total)) ||
+                `Step ${progress.step} of ${progress.total}`}
+            </Text>
+            <View style={styles.progressTrack}>
+              <View
+                style={[
+                  styles.progressFill,
+                  {
+                    width: `${Math.min(100, Math.max(0, (progress.step / progress.total) * 100))}%`,
+                  },
+                ]}
+              />
+            </View>
           </View>
         ) : null}
 
@@ -197,6 +227,15 @@ const styles = StyleSheet.create({
   titleBlock: { marginTop: 10 },
   pageTitle: { color: T.white, fontSize: 17, fontWeight: "800" },
   pageSub: { color: "rgba(255,255,255,0.75)", fontSize: 12, marginTop: 2 },
+  progressWrap: { marginTop: 10, gap: 6 },
+  progressLabel: { color: "rgba(255,255,255,0.9)", fontSize: 12, fontWeight: "700" },
+  progressTrack: {
+    height: 6,
+    borderRadius: 999,
+    backgroundColor: "rgba(255,255,255,0.22)",
+    overflow: "hidden",
+  },
+  progressFill: { height: "100%", backgroundColor: T.white, borderRadius: 999 },
   tabs: { marginTop: 10 },
   tabsContent: { paddingRight: 8, alignItems: "center" },
   tab: {

@@ -9,11 +9,14 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { PushBootstrap } from "@/components/PushBootstrap";
 import { BoostAdOverlayHost } from "@/components/BoostAdOverlay";
+import { FullMusicPlayer } from "@/components/music/FullMusicPlayer";
+import { GlobalMiniPlayer } from "@/components/music/GlobalMiniPlayer";
 import { AppDrawer } from "@/components/shell/AppDrawer";
 import { AuthProvider } from "@/context/AuthContext";
 import { CartProvider } from "@/context/CartContext";
 import { LanguageProvider } from "@/context/LanguageContext";
 import { MarketplaceProvider } from "@/context/MarketplaceContext";
+import { MusicPlayerProvider } from "@/context/MusicPlayerContext";
 import { NavigationProvider } from "@/context/NavigationContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 
@@ -32,6 +35,7 @@ export default function RootLayout() {
           <LanguageProvider>
             <MarketplaceProvider>
               <CartProvider>
+                <MusicPlayerProvider>
                 <NavigationProvider>
                   <PushBootstrap />
                   <BoostAdOverlayHost />
@@ -115,7 +119,10 @@ export default function RootLayout() {
                     <Stack.Screen name="+not-found" />
                   </Stack>
                   <AppDrawer />
+                  <GlobalMiniPlayer />
+                  <FullMusicPlayer />
                 </NavigationProvider>
+                </MusicPlayerProvider>
               </CartProvider>
             </MarketplaceProvider>
           </LanguageProvider>

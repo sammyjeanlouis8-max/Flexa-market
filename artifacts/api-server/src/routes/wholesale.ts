@@ -28,6 +28,11 @@ import {
   wholesaleCardClientMessageId,
   wholesaleCardPreview,
 } from "../lib/wholesaleChatCard";
+import {
+  clampWholesaleQty,
+  isWholesaleConfigComplete,
+  validateWholesalePublishFields,
+} from "../lib/wholesalePackaging";
 import { emitConvUpdate, emitNewMessage } from "../lib/socketServer";
 import { publicDisplayName } from "../lib/publicDisplayName";
 
@@ -215,6 +220,9 @@ function shapeProduct(
     warehouse: warehouse ? shapeWarehouse(warehouse) : null,
     minOrderQty: row.minOrderQty,
     wholesaleUnitType: row.wholesaleUnitType,
+    itemsPerPackage: Math.max(1, Number((row as any).itemsPerPackage) || 1),
+    quantityIncrement: Math.max(1, Number((row as any).quantityIncrement) || 1),
+    wholesaleConfigComplete: isWholesaleConfigComplete(row),
     // showStock=false must hide stock from non-owners in API responses, not only UI.
     stockQuantity: hideStock ? null : row.stockQuantity,
     stockVisible: !hideStock,
@@ -608,8 +616,13 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
 
   const showStockBySeller = await loadShowStockBySellerIds(rows.map((r) => r.product.sellerId));
 
+  // Public catalog: hide incomplete B2B packaging configs (do not invent packaging).
+  const visibleRows = mine
+    ? rows
+    : rows.filter((r) => isWholesaleConfigComplete(r.product) || isAdmin);
+
   res.json({
-    products: rows.map((r) => {
+    products: visibleRows.map((r) => {
       const isOwner = r.product.sellerId === userId;
       const hideStock = !mine && !isOwner && !isAdmin && showStockBySeller.get(r.product.sellerId) === false;
       return shapeProduct(
@@ -620,7 +633,12 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
         { hideStock },
       );
     }),
-    pagination: { limit, offset, total, hasMore: offset + rows.length < total },
+    pagination: {
+      limit,
+      offset,
+      total: mine ? total : Math.max(0, total - (rows.length - visibleRows.length)),
+      hasMore: offset + rows.length < total,
+    },
     countryFilter: country,
   });
 });
@@ -654,6 +672,12 @@ router.get("/wholesale/products/:id", requireWholesaleAccess, async (req, res): 
   const isOwner = row.product.sellerId === req.userId;
   const isAdmin = !!req.user?.isSuperAdmin;
   if (!isOwner && !isAdmin) {
+    if (!isWholesaleConfigComplete(row.product) || row.product.status !== "active") {
+      res.status(404).json({
+        error: "Product not available — seller must complete wholesale packaging configuration",
+      });
+      return;
+    }
     const buyerCountry = normalizeWholesaleCountry(req.user?.country ?? null);
     if (
       !buyerCountry ||
@@ -697,7 +721,6 @@ router.post("/wholesale/products", requireWholesaleAuthAccess, async (req, res):
   const title = String(body.title ?? "").trim().slice(0, 160);
   const description = String(body.description ?? "").trim().slice(0, 4000);
   const unitPrice = Number(body.unitPrice);
-  const minOrderQty = Math.max(1, Math.floor(Number(body.minOrderQty) || 1));
   const stockQuantity = Math.max(0, Math.floor(Number(body.stockQuantity) || 0));
   const images = Array.isArray(body.images)
     ? body.images.map((x: unknown) => String(x).trim()).filter(Boolean).slice(0, 8)
@@ -709,7 +732,7 @@ router.post("/wholesale/products", requireWholesaleAuthAccess, async (req, res):
   const warehouseId = body.warehouseId != null ? Number(body.warehouseId) : null;
 
   if (title.length < 3 || !Number.isFinite(unitPrice) || unitPrice <= 0) {
-    res.status(400).json({ error: "Title and a valid unit price are required" });
+    res.status(400).json({ error: "Title and a valid wholesale package price are required" });
     return;
   }
   if (!category) {
@@ -728,10 +751,31 @@ router.post("/wholesale/products", requireWholesaleAuthAccess, async (req, res):
     res.status(400).json({ error: "Invalid status" });
     return;
   }
-  if (minOrderQty < 1) {
-    res.status(400).json({ error: "Minimum order quantity must be at least 1" });
+
+  const packagingCheck = validateWholesalePublishFields({
+    wholesaleUnitType: body.wholesaleUnitType,
+    itemsPerPackage: body.itemsPerPackage,
+    minOrderQty: body.minOrderQty,
+    quantityIncrement: body.quantityIncrement,
+    unitPrice,
+  });
+  // Drafts may be incomplete; active publish must be full B2B config.
+  if (status === "active" && !packagingCheck.ok) {
+    res.status(400).json({ error: packagingCheck.error });
     return;
   }
+  const minOrderQty = packagingCheck.ok
+    ? packagingCheck.minOrderQty
+    : Math.max(1, Math.floor(Number(body.minOrderQty) || 1));
+  const itemsPerPackage = packagingCheck.ok
+    ? packagingCheck.itemsPerPackage
+    : Math.max(1, Math.floor(Number(body.itemsPerPackage) || 1));
+  const quantityIncrement = packagingCheck.ok
+    ? packagingCheck.quantityIncrement
+    : Math.max(1, Math.floor(Number(body.quantityIncrement) || 1));
+  const wholesaleUnitType = packagingCheck.ok
+    ? packagingCheck.packaging
+    : String(body.wholesaleUnitType ?? "unit").slice(0, 40) || "unit";
 
   let warehouse: typeof wholesaleWarehousesTable.$inferSelect | null = null;
   if (status === "active") {
@@ -780,7 +824,9 @@ router.post("/wholesale/products", requireWholesaleAuthAccess, async (req, res):
     warehouseName: warehouse?.name ?? (body.warehouseName ? String(body.warehouseName).slice(0, 120) : null),
     warehouseCity: warehouse?.city ?? (body.warehouseCity ? String(body.warehouseCity).slice(0, 80) : null),
     minOrderQty,
-    wholesaleUnitType: String(body.wholesaleUnitType ?? "unit").slice(0, 40) || "unit",
+    wholesaleUnitType,
+    itemsPerPackage,
+    quantityIncrement,
     stockQuantity,
     sku: body.sku ? String(body.sku).slice(0, 60) : null,
     status,
@@ -885,11 +931,37 @@ router.patch("/wholesale/products/:id", requireWholesaleAuthAccess, async (req, 
         res.status(400).json({ error: "At least one product image is required to publish" });
         return;
       }
+      const packagingCheck = validateWholesalePublishFields({
+        wholesaleUnitType: body.wholesaleUnitType ?? existing.wholesaleUnitType,
+        itemsPerPackage: body.itemsPerPackage ?? (existing as any).itemsPerPackage,
+        minOrderQty: body.minOrderQty ?? existing.minOrderQty,
+        quantityIncrement: body.quantityIncrement ?? (existing as any).quantityIncrement,
+        unitPrice: body.unitPrice ?? existing.unitPrice,
+      });
+      if (!packagingCheck.ok) {
+        res.status(400).json({ error: packagingCheck.error });
+        return;
+      }
+      patch.wholesaleUnitType = packagingCheck.packaging;
+      patch.itemsPerPackage = packagingCheck.itemsPerPackage;
+      patch.minOrderQty = packagingCheck.minOrderQty;
+      patch.quantityIncrement = packagingCheck.quantityIncrement;
     }
     patch.status = status;
   }
   if (body.stockQuantity != null) patch.stockQuantity = Math.max(0, Math.floor(Number(body.stockQuantity) || 0));
-  if (body.minOrderQty != null) patch.minOrderQty = Math.max(1, Math.floor(Number(body.minOrderQty) || 1));
+  if (body.minOrderQty != null && patch.minOrderQty == null) {
+    patch.minOrderQty = Math.max(1, Math.floor(Number(body.minOrderQty) || 1));
+  }
+  if (body.itemsPerPackage != null && patch.itemsPerPackage == null) {
+    patch.itemsPerPackage = Math.max(1, Math.floor(Number(body.itemsPerPackage) || 1));
+  }
+  if (body.quantityIncrement != null && patch.quantityIncrement == null) {
+    patch.quantityIncrement = Math.max(1, Math.floor(Number(body.quantityIncrement) || 1));
+  }
+  if (body.wholesaleUnitType != null && patch.wholesaleUnitType == null) {
+    patch.wholesaleUnitType = String(body.wholesaleUnitType).slice(0, 40);
+  }
   if (Array.isArray(body.images)) {
     patch.images = body.images.map((x: unknown) => String(x).trim()).filter(Boolean).slice(0, 8);
   }
@@ -1533,6 +1605,12 @@ router.post("/wholesale/conversations", requireWholesaleAuthAccess, async (req, 
   }
 
   const product = loaded.product;
+  if (!isWholesaleConfigComplete(product)) {
+    res.status(400).json({
+      error: "This listing is missing wholesale packaging configuration. The seller must complete it before chat quotes.",
+    });
+    return;
+  }
   const showStockBySeller = await loadShowStockBySellerIds([product.sellerId]);
   const includeStock = showStockBySeller.get(product.sellerId) !== false;
   const [sellerRow] = await db
@@ -1540,19 +1618,42 @@ router.post("/wholesale/conversations", requireWholesaleAuthAccess, async (req, 
     .from(usersTable)
     .where(eq(usersTable.id, product.sellerId))
     .limit(1);
+  // Resolve tier price for selected package qty.
+  const tiers = await db
+    .select()
+    .from(wholesalePriceTiersTable)
+    .where(eq(wholesalePriceTiersTable.productId, product.id));
+  const clampedQty = clampWholesaleQty(qty, {
+    minOrderQty: product.minOrderQty,
+    quantityIncrement: Math.max(1, Number((product as any).quantityIncrement) || 1),
+    stockQuantity: includeStock ? product.stockQuantity : null,
+  });
+  const sortedTiers = [...tiers].sort((a, b) => b.minQuantity - a.minQuantity);
+  let unitPrice = Number(product.unitPrice);
+  for (const tier of sortedTiers) {
+    const inMin = clampedQty >= tier.minQuantity;
+    const inMax = tier.maxQuantity == null || clampedQty <= tier.maxQuantity;
+    if (inMin && inMax) {
+      unitPrice = Number(tier.unitPrice);
+      break;
+    }
+  }
   const card = buildWholesaleCardPayload({
     productId: product.id,
     title: product.title || productTitle,
     image: Array.isArray(product.images) ? product.images[0] ?? null : null,
-    unitPrice: Number(product.unitPrice),
+    unitPrice,
     currency: product.currency,
     minOrderQty: product.minOrderQty,
     wholesaleUnitType: product.wholesaleUnitType,
+    itemsPerPackage: Math.max(1, Number((product as any).itemsPerPackage) || 1),
+    quantityIncrement: Math.max(1, Number((product as any).quantityIncrement) || 1),
     supplierName: sellerRow?.name ?? null,
     warehouseCity: loaded.warehouse?.city ?? product.warehouseCity ?? product.city ?? null,
     warehouseCountry: loaded.warehouse?.country ?? product.country ?? null,
+    warehouseName: loaded.warehouse?.name ?? product.warehouseName ?? null,
     stockQuantity: includeStock ? product.stockQuantity : null,
-    qty,
+    qty: clampedQty,
   });
   const cardContent = serializeWholesaleCard(card);
   const preview = wholesaleCardPreview(card);

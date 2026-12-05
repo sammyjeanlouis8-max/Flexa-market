@@ -69,6 +69,7 @@ const SettingsSecurity   = lazy(() => import("@/pages/SettingsSecurity"));
 const SettingsAddresses  = lazy(() => import("@/pages/SettingsAddresses"));
 const SettingsNotifications = lazy(() => import("@/pages/SettingsNotifications"));
 const SettingsPreferences   = lazy(() => import("@/pages/SettingsPreferences"));
+const SettingsCountryRegion = lazy(() => import("@/pages/SettingsCountryRegion"));
 const SettingsHelp       = lazy(() => import("@/pages/SettingsHelp"));
 const SettingsPayments   = lazy(() => import("@/pages/SettingsPayments"));
 const SettingsIdentity   = lazy(() => import("@/pages/SettingsIdentity"));
@@ -469,6 +470,7 @@ function LayoutRoutes() {
           <Route path="/settings/addresses" component={SettingsAddresses} />
           <Route path="/settings/notifications" component={SettingsNotifications} />
           <Route path="/settings/preferences" component={SettingsPreferences} />
+          <Route path="/settings/country-region" component={SettingsCountryRegion} />
           <Route path="/settings/help" component={SettingsHelp} />
           <Route path="/settings/payments" component={SettingsPayments} />
           <Route path="/settings/identity" component={SettingsIdentity} />

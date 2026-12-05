@@ -63,3 +63,15 @@ test("OTA-safe: engagement spinner fix uses Expo RN modules only", () => {
   assert.doesNotMatch(bar, /react-native-maps|expo-barcode|expo-camera/);
   assert.doesNotMatch(api, /react-native-maps|expo-barcode|expo-camera/);
 });
+
+test("web ProductEngagementBar resolves auth + soft-fails missing engagement API", () => {
+  const webRoot = path.join(root, "..", "marketplace", "src");
+  const bar = fs.readFileSync(path.join(webRoot, "components/ProductEngagementBar.tsx"), "utf8");
+  assert.match(bar, /@\/contexts\/auth/);
+  assert.doesNotMatch(bar, /@\/hooks\/use-auth/);
+  assert.match(bar, /status === 404/);
+  assert.match(bar, /retry:\s*1/);
+  const web = fs.readFileSync(path.join(webRoot, "pages/ListingDetail.tsx"), "utf8");
+  assert.match(web, /country: pdpCountry/);
+  assert.match(web, /pdp-emerald-benefits-strip/);
+});

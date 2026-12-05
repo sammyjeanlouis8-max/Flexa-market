@@ -104,7 +104,7 @@ export default function ListingDetail() {
   const [, setLocation] = useLocation();
   const { user, token } = useAuth();
   const { requireAuth } = useAuthRequired();
-  const { country: shoppingCountry, guestLocation } = useShoppingLocation();
+  const { country: shoppingCountry, guestLocation, detecting: shoppingDetecting } = useShoppingLocation();
   const deliveryDestination =
     (user?.location && user.location.trim()) ||
     (guestLocation?.manual && guestLocation.city?.trim()) ||
@@ -349,8 +349,34 @@ export default function ListingDetail() {
     }).catch(() => setBnplEligible(false));
   }, [buyNowOpen, token]);
 
+  // Production GET /api/listings/:id requires ?country= (COUNTRY_REQUIRED).
+  const pdpCountry = (shoppingCountry || user?.country || "").trim();
   const { data: listing, isLoading } = useGetListing(id, {
-    query: { enabled: !!id, queryKey: getGetListingQueryKey(id) },
+    query: {
+      enabled: !!id && (!!pdpCountry || !shoppingDetecting),
+      queryKey: [...getGetListingQueryKey(id), pdpCountry || "none"] as const,
+      queryFn: async ({ signal }: { signal?: AbortSignal }) => {
+        const qs = pdpCountry
+          ? `?${new URLSearchParams({ country: pdpCountry }).toString()}`
+          : "";
+        const res = await fetch(`/api/listings/${id}${qs}`, {
+          signal,
+          credentials: "include",
+          headers: { Accept: "application/json" },
+        });
+        const body = await res.json().catch(() => ({} as Record<string, unknown>));
+        if (!res.ok) {
+          const err = new Error(
+            (body as { error?: string })?.error || `Listing ${id} failed (${res.status})`,
+          ) as Error & { status?: number; code?: string };
+          err.status = res.status;
+          err.code = (body as { code?: string })?.code;
+          throw err;
+        }
+        // Generated ListingDetail shape — keep loose so OpenAPI client drift cannot block PDP.
+        return ((body as { listing?: unknown }).listing ?? body) as any;
+      },
+    },
   });
 
   useEffect(() => {

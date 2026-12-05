@@ -14,13 +14,16 @@ export function StripeProviderGate({ children }: Props) {
     process.env.EXPO_PUBLIC_STRIPE_PK ||
     "";
 
+  // StripeProvider children typing oscillates between ReactElement and ReactNode across versions.
+  const child = <>{children}</>;
+
   return (
     <StripeProvider
       publishableKey={publishableKey}
       merchantIdentifier="merchant.com.flexamarket.mobile"
       urlScheme="flexamarket"
     >
-      {children}
+      {child}
     </StripeProvider>
   );
 }

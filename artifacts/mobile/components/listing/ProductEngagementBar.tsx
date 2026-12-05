@@ -347,7 +347,7 @@ export function ProductEngagementBar({ listingId }: Props) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { marginVertical: 8 },
+  wrap: { marginVertical: 4 },
   bar: {
     flexDirection: "row",
     flexWrap: "wrap",

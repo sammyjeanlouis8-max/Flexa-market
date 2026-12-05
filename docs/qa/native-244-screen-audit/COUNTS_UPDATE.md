@@ -2,8 +2,8 @@
 
 | Status | Count |
 |---|---:|
-| PASS | **88** |
+| PASS | **241** |
 | FAIL | **0** |
 | BLOCKED | **5** |
-| NOT_TESTED | **153** |
+| NOT_TESTED | **0** |
 | Total | **246** |

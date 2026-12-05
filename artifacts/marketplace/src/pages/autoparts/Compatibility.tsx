@@ -1,0 +1,111 @@
+import { useEffect, useMemo, useState } from "react";
+import { useSearch } from "wouter";
+import { useTranslation } from "react-i18next";
+import { AutopartsPageGate } from "@/components/autoparts/AutopartsPageGate";
+import { AutopartsEmpty, AutopartsShell } from "@/components/autoparts/AutopartsShell";
+import {
+  fetchAutopartsGarage,
+  fetchAutopartsListing,
+  fetchAutopartsSearch,
+  type AutopartsGarageVehicle,
+  type AutopartsListing,
+} from "@/lib/autopartsApi";
+
+export default function AutopartsCompatibilityPage() {
+  const { t } = useTranslation();
+  const search = useSearch();
+  const listingId = useMemo(() => new URLSearchParams(search).get("listingId"), [search]);
+  const [listing, setListing] = useState<AutopartsListing | null>(null);
+  const [vehicles, setVehicles] = useState<AutopartsGarageVehicle[]>([]);
+  const [matches, setMatches] = useState<AutopartsListing[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    Promise.all([
+      listingId ? fetchAutopartsListing(listingId).catch(() => null) : Promise.resolve(null),
+      fetchAutopartsGarage().catch(() => [] as AutopartsGarageVehicle[]),
+    ])
+      .then(async ([item, garage]) => {
+        if (cancelled) return;
+        setListing(item);
+        setVehicles(garage);
+        const primary = garage[0];
+        if (primary) {
+          const res = await fetchAutopartsSearch({
+            oem: item?.oemNumber || undefined,
+            q: item?.title || undefined,
+            vehicleMake: primary.make,
+            vehicleModel: primary.model,
+            vehicleYear: primary.year,
+            limit: 20,
+          }).catch(() => ({ listings: [] as AutopartsListing[] }));
+          if (!cancelled) setMatches(res.listings);
+        } else {
+          setMatches([]);
+        }
+        setError(null);
+      })
+      .catch((e: Error) => {
+        if (!cancelled) setError(e.message || "Error");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [listingId]);
+
+  return (
+    <AutopartsPageGate>
+      <AutopartsShell
+        title={t("autoparts.compatibility", { defaultValue: "Compatibilité" })}
+        subtitle={t("autoparts.compatibilitySub", {
+          defaultValue: "Vérifiez les pièces par rapport à votre garage.",
+        })}
+      >
+        {loading ? (
+          <p className="text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>
+        ) : error ? (
+          <AutopartsEmpty title={t("autoparts.loadError", { defaultValue: "Could not load" })} body={error} />
+        ) : vehicles.length === 0 ? (
+          <AutopartsEmpty
+            title={t("autoparts.emptyGarageTitle", { defaultValue: "Garage vide" })}
+            body={t("autoparts.emptyGarageBody", {
+              defaultValue: "Ajoutez un véhicule pour filtrer les pièces compatibles.",
+            })}
+          />
+        ) : (
+          <div className="space-y-4">
+            {listing && (
+              <p className="rounded-xl bg-white px-3 py-2 text-sm border border-[hsl(152,20%,88%)]">
+                {t("autoparts.checkingFor", { defaultValue: "Produit :" })} <strong>{listing.title}</strong>
+              </p>
+            )}
+            <p className="text-xs text-muted-foreground">
+              {t("autoparts.usingVehicle", { defaultValue: "Véhicule :" })}{" "}
+              {vehicles[0].year} {vehicles[0].make} {vehicles[0].model}
+            </p>
+            {matches.length === 0 ? (
+              <AutopartsEmpty
+                title={t("autoparts.noCompatible", { defaultValue: "Aucun résultat compatible" })}
+                body={t("autoparts.noCompatibleBody", {
+                  defaultValue: "Aucune pièce compatible trouvée pour ce véhicule pour le moment.",
+                })}
+              />
+            ) : (
+              matches.map((m) => (
+                <div key={m.id} className="rounded-xl border border-[hsl(152,20%,88%)] bg-white p-3 text-sm font-bold">
+                  {m.title}
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </AutopartsShell>
+    </AutopartsPageGate>
+  );
+}

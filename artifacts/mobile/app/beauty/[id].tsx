@@ -116,7 +116,7 @@ export default function BeautyBusinessProfileScreen() {
 
   async function onMessage(serviceId?: number) {
     if (!token) {
-      router.push("/login" as any);
+      router.push("/auth/login" as any);
       return;
     }
     if (isOwner) {

@@ -82,6 +82,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
       { titleKey: "adminNav.deliveries", href: "/admin/deliveries", icon: Truck, hideFromModerator: true },
       { titleKey: "adminNav.drivers", href: "/admin/driver-applications", icon: Truck, hideFromModerator: true },
       { titleKey: "adminNav.agents", href: "/admin/agent-applications", icon: Briefcase, hideFromModerator: true },
+      { titleKey: "adminNav.servicesLive", href: "/admin/services/live", icon: Activity },
       { titleKey: "adminNav.subscriptions", href: "/admin/vip-subscriptions", icon: Crown, hideFromModerator: true },
     ],
   },

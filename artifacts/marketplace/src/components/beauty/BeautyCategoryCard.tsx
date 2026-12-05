@@ -45,7 +45,6 @@ export function BeautyCategoryCard({
 }) {
   const { t } = useTranslation();
   const Icon = ICONS[icon] || Scissors;
-  const label = t(labelKey, { defaultValue: fallback });
   return (
     <Link
       href={href}
@@ -54,30 +53,20 @@ export function BeautyCategoryCard({
         className,
       )}
       data-testid={`beauty-category-${href.replace(/\W+/g, "-")}`}
-      aria-label={label}
     >
       <div className="relative aspect-[5/4] w-full overflow-hidden">
-        {photo ? (
         <img
           src={photo}
           alt=""
           className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
           loading="lazy"
-          onError={(e) => {
-            (e.currentTarget as HTMLImageElement).style.display = "none";
-          }}
         />
-        ) : (
-          <div className="flex h-full w-full items-center justify-center bg-[hsl(350,30%,90%)]">
-            <Icon className="h-10 w-10 text-[hsl(350,45%,38%)]" aria-hidden />
-          </div>
-        )}
         {/* Soft bottom fade only — no heavy dark overlay */}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/25 to-transparent" />
         <div className="absolute inset-x-0 bottom-2.5 flex justify-center px-2">
           <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-[hsl(350,45%,28%)] shadow-sm backdrop-blur-sm sm:text-xs">
             <Icon className="h-3 w-3 shrink-0 text-[hsl(350,45%,38%)]" aria-hidden />
-            <span className="truncate">{label}</span>
+            <span className="truncate">{t(labelKey, { defaultValue: fallback })}</span>
           </span>
         </div>
       </div>

@@ -13,9 +13,6 @@ import NotificationsDropdown from "@/components/NotificationsDropdown";
 
 const GREEN = "hsl(152,65%,18%)";
 const GREEN_DARK = "hsl(152,65%,14%)";
-/** Create Listing reference: dark purple gradient header */
-const SELL_PURPLE = "#3B0764";
-const SELL_PURPLE_DARK = "#1E0538";
 
 type NavItem = {
   href: string;
@@ -63,13 +60,22 @@ export default function SellerCenterShell({
       icon: PlusCircle,
       match: (loc) => loc.startsWith("/sell"),
     },
-    { href: "/sales", label: t("nav.myProducts", { defaultValue: "My Products" }), icon: Package },
-    { href: "/sales", label: t("nav.inventory", { defaultValue: "Inventory" }), icon: Boxes },
+    {
+      href: "/my-drafts",
+      label: t("nav.myProducts", { defaultValue: "My Products" }),
+      icon: Package,
+      match: (loc) => loc.startsWith("/my-drafts") || loc.startsWith("/profile"),
+    },
     { href: "/orders", label: t("nav.orders", { defaultValue: "Orders" }), icon: ShoppingBag },
     { href: "/messages", label: t("nav.messages", { defaultValue: "Messages" }), icon: MessageCircle },
     { href: "/wallet", label: t("nav.earnings", { defaultValue: "Earnings" }), icon: Wallet },
     { href: "/settings", label: t("nav.storeSettings", { defaultValue: "Store Settings" }), icon: Settings },
-    { href: "/sales", label: t("nav.reports", { defaultValue: "Reports" }), icon: BarChart3 },
+    {
+      href: "/settings/analytics",
+      label: t("nav.reports", { defaultValue: "Reports" }),
+      icon: BarChart3,
+      match: (loc) => loc.startsWith("/settings/analytics"),
+    },
     { href: "/support", label: t("nav.helpSupport", { defaultValue: "Help & Support" }), icon: HelpCircle },
   ];
 
@@ -106,19 +112,17 @@ export default function SellerCenterShell({
   );
 
   const showSellHero = Boolean(onBack || heroTitle);
-  const headerTop = showSellHero ? SELL_PURPLE : GREEN;
-  const headerBottom = showSellHero ? SELL_PURPLE_DARK : GREEN_DARK;
 
   return (
     <div
-      className="h-full max-h-full min-h-0 flex flex-col bg-white overflow-hidden"
+      className="h-full max-h-full min-h-0 flex flex-col bg-[#F3F4F6] overflow-hidden"
       data-testid="seller-center-shell"
     >
       {/* Top header */}
       <header
         className="shrink-0 z-50 text-white shadow-sm"
         style={{
-          background: `linear-gradient(180deg, ${headerTop} 0%, ${headerBottom} 100%)`,
+          background: `linear-gradient(180deg, ${GREEN} 0%, ${GREEN_DARK} 100%)`,
           // Keep Back/logo/bell clear of iOS Dynamic Island / notch.
           paddingTop: "max(env(safe-area-inset-top, 0px), var(--sat, 0px))",
         }}

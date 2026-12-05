@@ -405,6 +405,16 @@ export async function createWholesaleQuotation(body: Record<string, unknown>): P
   return data.quotation;
 }
 
+export async function duplicateWholesaleQuotation(id: number): Promise<any> {
+  const res = await fetch(`/api/wholesale/quotations/${id}/duplicate`, {
+    method: "POST",
+    headers: authHeaders(),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Could not duplicate quotation");
+  return data.quotation;
+}
+
 export async function respondWholesaleQuotation(
   id: number,
   body: { action: "accept" | "decline" | "request_changes"; note?: string; acceptTerms?: boolean },

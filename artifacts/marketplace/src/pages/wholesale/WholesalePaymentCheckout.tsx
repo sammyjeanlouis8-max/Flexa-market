@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import { Link, useRoute } from "wouter";
 import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
+import { WholesaleStripePay } from "@/components/wholesale/WholesaleStripePay";
+import { useAuth } from "@/contexts/auth";
+import { fetchStripeConfig } from "@/lib/stripeBrowser";
 import {
   checkoutWholesalePayment,
   fetchWholesalePaymentMethods,
@@ -10,6 +13,7 @@ import {
 } from "@/lib/wholesaleApi";
 
 export default function WholesalePaymentCheckout() {
+  const { user } = useAuth();
   const [, params] = useRoute("/wholesale/payments/:id");
   const id = Number(params?.id);
   const [payment, setPayment] = useState<any>(null);
@@ -17,19 +21,27 @@ export default function WholesalePaymentCheckout() {
   const [method, setMethod] = useState<"stripe" | "fm_card">("stripe");
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<any>(null);
+  const [clientSecret, setClientSecret] = useState<string | null>(null);
+  const [publishableKey, setPublishableKey] = useState<string | null>(null);
+  const [paidHint, setPaidHint] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  const reload = async () => {
+    const pr = await fetchWholesalePaymentRequest(id);
+    setPayment(pr);
+    return pr;
+  };
 
   useEffect(() => {
     if (!Number.isFinite(id)) return;
     void (async () => {
       try {
-        const pr = await fetchWholesalePaymentRequest(id);
-        setPayment(pr);
+        const pr = await reload();
         const pm = await fetchWholesalePaymentMethods();
         const allowed = (pr.platformAllowedMethods || pr.allowedMethods || pm.methods || ["stripe"]) as string[];
         setMethods(allowed);
         setMethod(allowed.includes("stripe") ? "stripe" : (allowed[0] as any));
+        setError(null);
       } catch (e: any) {
         setError(e?.message || "Failed to load payment request");
       }
@@ -42,9 +54,20 @@ export default function WholesalePaymentCheckout() {
     setError(null);
     try {
       const data = await checkoutWholesalePayment(payment.id, { method, acceptTerms });
-      setResult(data);
       if (data.method === "fm_card" && data.orderId) {
         window.location.href = `/wholesale/orders/${data.orderId}`;
+        return;
+      }
+      if (data.clientSecret) {
+        const token = localStorage.getItem("flexamarket_token") ?? localStorage.getItem("token");
+        const cfg = await fetchStripeConfig({
+          country: user?.country,
+          token,
+        });
+        setClientSecret(data.clientSecret);
+        setPublishableKey(cfg.publishableKey);
+      } else {
+        setError("Stripe client secret missing");
       }
     } catch (e: any) {
       setError(e?.message || "Payment failed");
@@ -68,62 +91,90 @@ export default function WholesalePaymentCheckout() {
             <p className="text-3xl font-extrabold">{formatMoney(payment.amount, payment.currency)}</p>
             <p className="text-sm">Status: <strong>{payment.status}</strong></p>
 
-            <div className="space-y-2">
-              <p className="text-xs font-semibold uppercase text-muted-foreground">Payment method</p>
-              {methods.includes("stripe") && (
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="radio"
-                    name="method"
-                    checked={method === "stripe"}
-                    onChange={() => setMethod("stripe")}
-                  />
-                  Stripe credit/debit card
+            {!clientSecret && payment.status === "pending" && (
+              <>
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold uppercase text-muted-foreground">Payment method</p>
+                  {methods.includes("stripe") && (
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="radio"
+                        name="method"
+                        checked={method === "stripe"}
+                        onChange={() => setMethod("stripe")}
+                      />
+                      Stripe credit/debit card
+                    </label>
+                  )}
+                  {methods.includes("fm_card") && (
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="radio"
+                        name="method"
+                        checked={method === "fm_card"}
+                        onChange={() => setMethod("fm_card")}
+                      />
+                      FM Card (Haiti website only)
+                    </label>
+                  )}
+                  <p className="text-xs text-muted-foreground">
+                    Wallet is not available for wholesale. iOS/Android apps are Stripe-only.
+                  </p>
+                </div>
+
+                <label className="flex items-start gap-2 text-sm">
+                  <input type="checkbox" checked={acceptTerms} onChange={(e) => setAcceptTerms(e.target.checked)} className="mt-1" />
+                  <span>
+                    I accept the{" "}
+                    <Link href="/wholesale/terms" className="font-semibold underline">Wholesale Terms & Conditions</Link>
+                  </span>
                 </label>
-              )}
-              {methods.includes("fm_card") && (
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="radio"
-                    name="method"
-                    checked={method === "fm_card"}
-                    onChange={() => setMethod("fm_card")}
-                  />
-                  FM Card (Haiti website only)
-                </label>
-              )}
-              <p className="text-xs text-muted-foreground">
-                Wallet is not available for wholesale. iOS/Android apps are Stripe-only.
+
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void onPay()}
+                  className="h-12 w-full rounded-xl bg-[hsl(24,95%,45%)] text-sm font-bold text-white disabled:opacity-60"
+                  data-testid="wholesale-pay-now"
+                >
+                  {busy ? "Processing…" : "Pay Now"}
+                </button>
+              </>
+            )}
+
+            {clientSecret && publishableKey && payment.status === "pending" && (
+              <WholesaleStripePay
+                clientSecret={clientSecret}
+                publishableKey={publishableKey}
+                returnPath={`/wholesale/payments/${id}?paid=1`}
+                onPaid={() => {
+                  setPaidHint(true);
+                  void reload();
+                }}
+              />
+            )}
+
+            {paidHint && (
+              <p className="rounded-lg bg-[hsl(152,35%,96%)] px-3 py-2 text-xs text-[hsl(152,40%,28%)]">
+                Card confirmation submitted. Refreshing status from server (webhook may take a moment)…
+                {payment.orderId ? (
+                  <>
+                    {" "}
+                    <Link href={`/wholesale/orders/${payment.orderId}`} className="font-semibold underline">
+                      Open order
+                    </Link>
+                  </>
+                ) : null}
               </p>
-            </div>
+            )}
 
-            <label className="flex items-start gap-2 text-sm">
-              <input type="checkbox" checked={acceptTerms} onChange={(e) => setAcceptTerms(e.target.checked)} className="mt-1" />
-              <span>
-                I accept the{" "}
-                <Link href="/wholesale/terms" className="font-semibold underline">Wholesale Terms & Conditions</Link>
-              </span>
-            </label>
-
-            <button
-              type="button"
-              disabled={busy || payment.status !== "pending"}
-              onClick={() => void onPay()}
-              className="h-12 w-full rounded-xl bg-[hsl(24,95%,45%)] text-sm font-bold text-white disabled:opacity-60"
-            >
-              {busy ? "Processing…" : "Pay Now"}
-            </button>
-
-            {result?.clientSecret && (
-              <div className="rounded-xl border border-border/70 bg-muted/40 p-3 text-xs">
-                <p className="font-semibold">Stripe PaymentIntent ready</p>
-                <p className="mt-1 break-all">PI: {result.paymentIntentId}</p>
-                <p className="mt-2 text-muted-foreground">
-                  {result.settlementNote ||
-                    "Complete card confirmation with Stripe Elements / Payment Sheet. Order confirms only after verified webhook."}
-                </p>
-                <p className="mt-2">Connect ready: {String(!!result.connectReady)}</p>
-              </div>
+            {payment.status === "paid" && payment.orderId && (
+              <Link
+                href={`/wholesale/orders/${payment.orderId}`}
+                className="inline-flex h-11 items-center justify-center rounded-xl bg-[hsl(152,55%,28%)] px-4 text-sm font-bold text-white"
+              >
+                View confirmed order
+              </Link>
             )}
           </div>
         )}

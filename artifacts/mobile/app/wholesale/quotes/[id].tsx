@@ -1,6 +1,6 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
@@ -8,6 +8,7 @@ import {
   fetchWholesaleQuotation,
   formatMoney,
   respondWholesaleQuotation,
+  sendWholesalePaymentRequest,
 } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
@@ -20,6 +21,7 @@ export default function QuoteDetailsScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [acceptTerms, setAcceptTerms] = useState(false);
 
   const load = useCallback(async () => {
     if (!token || !Number.isFinite(quoteId)) return;
@@ -38,19 +40,39 @@ export default function QuoteDetailsScreen() {
 
   const quote = data?.quotation;
   const isBuyer = user?.id === quote?.buyerId;
+  const isSeller = user?.id === quote?.sellerId;
 
   const onRespond = async (action: "accept" | "decline" | "request_changes") => {
     if (!token || !quote || busy) return;
+    if (action === "accept" && !acceptTerms) {
+      Alert.alert("Terms required", "Accept Wholesale Terms before accepting.");
+      return;
+    }
     setBusy(true);
     try {
       await respondWholesaleQuotation(
         quote.id,
-        { action, acceptTerms: action === "accept" },
+        { action, acceptTerms: action === "accept" ? acceptTerms : undefined },
         { token },
       );
       await load();
     } catch (e: any) {
       Alert.alert("Quotation", e?.message || "Action failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onPaymentRequest = async () => {
+    if (!token || !quote || busy) return;
+    setBusy(true);
+    try {
+      const result = await sendWholesalePaymentRequest(quote.id, { token });
+      await load();
+      const payId = result?.paymentRequest?.id;
+      if (payId) router.push(`/wholesale/payments/${payId}`);
+    } catch (e: any) {
+      Alert.alert("Payment request", e?.message || "Failed");
     } finally {
       setBusy(false);
     }
@@ -78,8 +100,26 @@ export default function QuoteDetailsScreen() {
             <Text style={styles.meta}>
               Native checkout is Stripe card only. Wallet and FM Card are unavailable in the app.
             </Text>
+
+            {Array.isArray(data?.versions) && data.versions.length > 0 ? (
+              <View style={{ marginTop: 8 }}>
+                <Text style={styles.section}>Version history</Text>
+                {data.versions.slice(0, 5).map((v: any) => (
+                  <Text key={v.id} style={styles.meta}>
+                    v{v.version} · {v.changeNote || "Snapshot"}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
+
             {isBuyer && (quote.status === "pending" || quote.status === "change_requested") ? (
               <View style={{ gap: 8, marginTop: 12 }}>
+                <View style={styles.termsRow}>
+                  <Switch value={acceptTerms} onValueChange={setAcceptTerms} />
+                  <Pressable onPress={() => router.push("/wholesale/terms")}>
+                    <Text style={styles.link}>Accept Wholesale Terms</Text>
+                  </Pressable>
+                </View>
                 <Pressable
                   testID="wholesale-accept-quote"
                   style={styles.cta}
@@ -106,13 +146,25 @@ export default function QuoteDetailsScreen() {
                 </Pressable>
               </View>
             ) : null}
+
+            {isSeller && quote.status === "accepted" ? (
+              <Pressable
+                testID="wholesale-send-payment-request"
+                style={[styles.cta, { marginTop: 12 }]}
+                disabled={busy}
+                onPress={() => void onPaymentRequest()}
+              >
+                <Text style={styles.ctaText}>Send Payment Request</Text>
+              </Pressable>
+            ) : null}
+
             {quote.conversationId ? (
               <Pressable
                 testID="wholesale-open-quote-chat"
-                style={styles.link}
+                style={styles.linkWrap}
                 onPress={() => router.push(`/chat/${quote.conversationId}`)}
               >
-                <Text style={styles.linkText}>Open conversation</Text>
+                <Text style={styles.link}>Open conversation</Text>
               </Pressable>
             ) : null}
           </View>
@@ -133,9 +185,11 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 16, fontWeight: "800", color: T.ink },
   meta: { fontSize: 13, color: T.muted },
+  section: { fontSize: 12, fontWeight: "800", color: T.ink },
   price: { fontSize: 15, fontWeight: "700", color: T.accent },
   empty: { fontSize: 14, color: T.muted },
   error: { fontSize: 14, color: "#b91c1c" },
+  termsRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   cta: {
     backgroundColor: T.accent,
     borderRadius: 12,
@@ -151,6 +205,6 @@ const styles = StyleSheet.create({
     borderColor: T.line,
   },
   secondaryText: { color: T.ink, fontWeight: "700" },
-  link: { marginTop: 8 },
-  linkText: { color: T.accent, fontWeight: "700", textDecorationLine: "underline" },
+  linkWrap: { marginTop: 8 },
+  link: { color: T.accent, fontWeight: "700", textDecorationLine: "underline" },
 });

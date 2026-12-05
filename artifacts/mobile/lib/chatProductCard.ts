@@ -17,11 +17,15 @@ import {
 } from "@/lib/servicesChatCard";
 import {
   parseWholesaleCard,
+  parseWholesalePaymentCard,
+  parseWholesaleQuoteCard,
   type WholesaleProductCardPayload,
+  type WholesalePaymentCardPayload,
+  type WholesaleQuoteCardPayload,
 } from "@/lib/wholesaleChatCard";
 
 export type ChatProductPreview = {
-  module: "wholesale" | "autoparts" | "services" | "beauty";
+  module: "wholesale" | "wholesale_quote" | "wholesale_payment" | "autoparts" | "services" | "beauty";
   id: number;
   eyebrow: string;
   title: string;
@@ -69,6 +73,33 @@ function fromWholesale(card: WholesaleProductCardPayload): ChatProductPreview {
     priceLabel: price,
     metaLabel: meta || null,
     href: `/wholesale/products/${card.productId}`,
+  };
+}
+
+function fromWholesaleQuote(card: WholesaleQuoteCardPayload): ChatProductPreview {
+  const first = card.items[0];
+  return {
+    module: "wholesale_quote",
+    id: card.quotationId,
+    eyebrow: "Wholesale quotation",
+    title: card.publicRef,
+    imageUri: resolveMediaUrl(first?.imageUrl) ?? null,
+    priceLabel: money(card.total, card.currency),
+    metaLabel: [card.status, card.supplierName, `v${card.version}`].filter(Boolean).join(" · ") || null,
+    href: `/wholesale/quotes/${card.quotationId}`,
+  };
+}
+
+function fromWholesalePayment(card: WholesalePaymentCardPayload): ChatProductPreview {
+  return {
+    module: "wholesale_payment",
+    id: card.paymentRequestId,
+    eyebrow: "Payment request",
+    title: card.publicRef,
+    imageUri: null,
+    priceLabel: money(card.amount, card.currency),
+    metaLabel: [card.status, card.quotationRef, card.orderRef].filter(Boolean).join(" · ") || null,
+    href: `/wholesale/payments/${card.paymentRequestId}`,
   };
 }
 
@@ -123,6 +154,10 @@ export function parseChatProductPreview(
   content: string | null | undefined,
 ): ChatProductPreview | null {
   if (!content) return null;
+  const quote = parseWholesaleQuoteCard(content);
+  if (quote) return fromWholesaleQuote(quote);
+  const pay = parseWholesalePaymentCard(content);
+  if (pay) return fromWholesalePayment(pay);
   const wholesale = parseWholesaleCard(content);
   if (wholesale) return fromWholesale(wholesale);
   const autoparts = parseAutopartsCard(content);

@@ -187,23 +187,40 @@ function wireAppState() {
   });
 }
 
-async function ensureAudioMode() {
-  if (audioModeReady) return;
+const MUSIC_AUDIO_MODE = {
+  allowsRecordingIOS: false,
+  playsInSilentModeIOS: true,
+  staysActiveInBackground: true,
+  interruptionModeIOS: InterruptionModeIOS.DoNotMix,
+  shouldDuckAndroid: true,
+  interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
+  playThroughEarpieceAndroid: false,
+} as const;
+
+/**
+ * Re-apply the music AVAudioSession / Android audio focus after voice, video,
+ * or other features change Audio.setAudioModeAsync. Safe to call repeatedly.
+ */
+export async function applyMusicAudioSession() {
   try {
-    await Audio.setAudioModeAsync({
-      allowsRecordingIOS: false,
-      playsInSilentModeIOS: true,
-      staysActiveInBackground: true,
-      interruptionModeIOS: InterruptionModeIOS.DoNotMix,
-      shouldDuckAndroid: true,
-      interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
-      playThroughEarpieceAndroid: false,
-    });
+    await Audio.setAudioModeAsync({ ...MUSIC_AUDIO_MODE });
     audioModeReady = true;
     wireAppState();
   } catch {
     /* non-fatal on web/simulator */
   }
+}
+
+async function ensureAudioMode() {
+  if (audioModeReady) return;
+  await applyMusicAudioSession();
+}
+
+/** Pause music + reclaim session when another media surface takes focus. */
+export async function yieldToExternalAudio(reason?: string) {
+  void reason;
+  playbackIntent = false;
+  await pause();
 }
 
 /** Force-stop a Sound instance that may no longer be the active `sound` ref. */
@@ -473,6 +490,9 @@ export async function play() {
   return enqueueOp(async () => {
     if (adBreakActive) return;
     playbackIntent = true;
+    // Reclaim session in case voice/video left a non-background mode latched.
+    audioModeReady = false;
+    await ensureAudioMode();
     if (!sound && queue.length) await loadIndex(index, true, positionMillis);
     else if (sound) {
       try {

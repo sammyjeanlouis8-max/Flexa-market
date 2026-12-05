@@ -640,6 +640,9 @@ export default function ChatThreadScreen() {
             setPlaybackProgress(0);
             sound.unloadAsync().catch(() => {});
             if (soundRef.current === sound) soundRef.current = null;
+            void import("@/lib/musicPlayer").then(({ applyMusicAudioSession }) =>
+              applyMusicAudioSession(),
+            );
           }
         },
       );

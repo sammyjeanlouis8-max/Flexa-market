@@ -11,16 +11,20 @@ import {
   Alert,
   AppState,
   FlatList,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
   Share,
+  StatusBar,
   StyleSheet,
   Text,
   View,
+  type KeyboardEvent,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { ChatProductPreview } from "@/lib/chatProductCard";
 import { ChatBackground } from "@/components/chat/ChatBackground";
 import { ChatComposer } from "@/components/chat/ChatComposer";
 import { ChatHeader } from "@/components/chat/ChatHeader";
@@ -808,12 +812,46 @@ export default function ChatThreadScreen() {
     router.push(`/listing/${meta.listingId}`);
   }, [meta?.listingId, meta?.listingIsVideoOnly, router]);
 
+  // Android: translucent status bar breaks adjustResize — lift composer by
+  // keyboard height (OTA). iOS keeps KeyboardAvoidingView padding.
+  const [androidKeyboardPad, setAndroidKeyboardPad] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const onShow = (e: KeyboardEvent) => {
+      const h = Math.max(0, e.endCoordinates?.height ?? 0);
+      setAndroidKeyboardPad(h);
+      if (stickToBottom && !userScrolledUp.current) {
+        requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
+      }
+    };
+    const onHide = () => setAndroidKeyboardPad(0);
+    const showSub = Keyboard.addListener("keyboardDidShow", onShow);
+    const hideSub = Keyboard.addListener("keyboardDidHide", onHide);
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [stickToBottom]);
+
+  const composerBottomInset =
+    Platform.OS === "android" && androidKeyboardPad > 0
+      ? 8
+      : Math.max(insets.bottom, 8);
+
+  const openProductCard = useCallback(
+    (card: ChatProductPreview) => {
+      router.push(card.href as any);
+    },
+    [router],
+  );
+
   return (
     <KeyboardAvoidingView
       style={[styles.root, { paddingTop: insets.top }]}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
-      keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 0}
+      keyboardVerticalOffset={0}
     >
+      <StatusBar barStyle="dark-content" backgroundColor={T.cream} translucent={Platform.OS === "android"} />
       <ChatHeader
         title={title}
         subtitle={subtitle}
@@ -909,13 +947,21 @@ export default function ChatThreadScreen() {
                     : undefined
                 }
                 onSeekAudio={(fraction) => void seekAudio(fraction)}
+                onPressProduct={openProductCard}
               />
             )}
           />
         )}
       </View>
 
-      <View style={styles.composerWrap}>
+      <View
+        style={[
+          styles.composerWrap,
+          Platform.OS === "android" && androidKeyboardPad > 0
+            ? { paddingBottom: androidKeyboardPad }
+            : null,
+        ]}
+      >
         {recording ? (
           <VoiceRecordingOverlay
             visible
@@ -925,7 +971,7 @@ export default function ChatThreadScreen() {
             onCancel={() => void cancelRecording()}
             onStop={() => void stopToPreview()}
             onLock={() => setRecordLocked(true)}
-            bottomInset={insets.bottom}
+            bottomInset={composerBottomInset}
           />
         ) : voicePreview ? (
           <VoicePreviewBar
@@ -935,7 +981,7 @@ export default function ChatThreadScreen() {
             sending={voiceSending}
             onDelete={discardPreview}
             onSend={() => void sendPreview()}
-            bottomInset={insets.bottom}
+            bottomInset={composerBottomInset}
           />
         ) : (
           <ChatComposer
@@ -950,7 +996,7 @@ export default function ChatThreadScreen() {
             voiceAllowed={voiceAllowed}
             galleryTestID="auto-id-a275fa8f"
             sendTestID="auto-id-c2381167"
-            bottomInset={insets.bottom}
+            bottomInset={composerBottomInset}
             replyPreview={
               replyTo
                 ? replyTo.content ||

@@ -80,7 +80,7 @@ export default function BeautyMyAppointmentsScreen() {
         ) : rows.length === 0 ? (
           <>
             <Text style={styles.text}>{t("beauty_noAppointments")}</Text>
-            <Pressable style={styles.btn} onPress={() => router.push("/beauty/discover" as any)}>
+            <Pressable testID="auto-my-appointments-3cdbdd51" style={styles.btn} onPress={() => router.push("/beauty/discover" as any)}>
               <Text style={styles.btnText}>{t("beauty_tabDiscover")}</Text>
             </Pressable>
           </>
@@ -99,7 +99,7 @@ export default function BeautyMyAppointmentsScreen() {
                 <Text style={styles.muted}>{beautyStatusLabel(a.paymentStatus)}</Text>
               ) : null}
               {canCancel(a.status) ? (
-                <Pressable style={styles.cancel} onPress={() => void cancel(a.id)}>
+                <Pressable testID="auto-my-appointments-0ca0a842" style={styles.cancel} onPress={() => void cancel(a.id)}>
                   <Text style={styles.cancelText}>{t("beauty_cancel")}</Text>
                 </Pressable>
               ) : null}

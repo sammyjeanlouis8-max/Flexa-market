@@ -1,35 +1,45 @@
 {
-  "generatedAt": "2026-12-05T10:35:58Z",
-  "target": {
-    "supportedScreenCoverage": "225 PASS load / 238 verified routes on Expo Web; 13 BLOCKED dynamic; iOS/Android BLOCKED",
-    "interactionCoverage": "158/1352 PASS on Web; remainder NOT_TESTED/uninstrumented; iOS/Android BLOCKED",
-    "unresolvedFunctionalFailures": 0,
-    "mandatoryBlockedTests": "iOS+Android full matrices BLOCKED by missing simulators/emulators",
-    "nativeWalletAccess": 0,
-    "criticalSecurityDefectsOpen": 0
+  "generatedAt": "2026-12-05T11:04:30Z",
+  "baselineBranch": "main (+#385\u2013#391)",
+  "workingBranch": "cursor/final-100-functional-completion-9bb2",
+  "acceptance": {
+    "all238ScreenChecks": "PARTIAL \u2014 Expo Web verify-now 225 PASS load earlier; dynamic templates opened 21/21 shell PASS but several returned empty/forbidden content until API deploy",
+    "zeroUnresolvedFunctionalFailures": false,
+    "zeroNotTestedRequiredInteractions": false,
+    "nativeIosAndroidValidated": false,
+    "reason": "Linux Cloud Agent has no Xcode/Simulator or Android emulator; ~781 unique testIDs NOT_TESTED; inquiry detail API newly added (needs deploy); restaurant owner id type bug fix needs deploy"
   },
-  "web": {
-    "totalInteractions": 1352,
-    "executed": 158,
-    "PASS": 158,
-    "FAIL": 0,
-    "BLOCKED": 0,
-    "NOT_TESTED": 1264,
-    "REMOVED": 4,
-    "uniqueTestIdsCatalog": 216,
-    "uninstrumentedBindingsEstimate": 1136
+  "screens": {
+    "dynamicTemplatesOpened": 21,
+    "dynamicShellPASS": 21,
+    "dynamicShellFAIL": 0,
+    "dynamicContentEmptyOrForbidden": [
+      "/wholesale/inquiries/[id]",
+      "/wholesale/stores/[id]",
+      "/restaurant/[id]",
+      "/beauty/[id]",
+      "/autoparts/[id]",
+      "/autoparts/product/[id]",
+      "/track/[trackingNumber]",
+      "/wholesale/quotes/[id]",
+      "/delivery/job/[id]"
+    ]
   },
-  "ios": "BLOCKED",
-  "android": "BLOCKED",
-  "walletRemoval": true,
-  "infrastructure": "DigitalOcean PostgreSQL / App Platform / Wasabi / Stripe preserved; Neon not introduced",
-  "noTestFlightOrProdDeploy": true,
-  "screenVerifyNow": {
-    "planned": 238,
-    "PASS": 225,
+  "interactions": {
+    "catalogTotal": 1352,
+    "uniqueTestIds": 949,
+    "PASS": 230,
     "FAIL": 0,
-    "BLOCKED": 13,
-    "NOT_TESTED": 0,
-    "REMOVED": 5
-  }
+    "INFRA": 0,
+    "NOT_TESTED": 781,
+    "uninstrumentedEstimate": 403
+  },
+  "nativeBlocker": {
+    "ios": "Missing macOS host with Xcode + iOS Simulator (or physical device + internal QA build). This VM is Linux x86_64; xcrun unavailable.",
+    "android": "Missing Android SDK/adb/emulator on this VM.",
+    "note": "Expo Web must not be classified as native evidence."
+  },
+  "walletNativeAccess": 0,
+  "infrastructure": "DigitalOcean App Platform / PostgreSQL / Wasabi / Stripe preserved; Neon not introduced",
+  "noProductionPublishWithoutApproval": true
 }

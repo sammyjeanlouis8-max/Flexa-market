@@ -164,11 +164,11 @@ export default function NowPlayingScreen() {
   if (!track) {
     return (
       <View style={[styles.root, { paddingTop: insets.top + 24 }]}>
-        <Pressable onPress={minimize} hitSlop={12}>
+        <Pressable testID="auto-now-playing-52318e71" onPress={minimize} hitSlop={12}>
           <Feather name="chevron-down" size={28} color={musicTheme.text} />
         </Pressable>
         <Text style={styles.empty}>{t("music_nothingPlaying")}</Text>
-        <Pressable style={styles.cta} onPress={() => router.replace("/(tabs)/music")}>
+        <Pressable testID="auto-now-playing-e68b9804" style={styles.cta} onPress={() => router.replace("/(tabs)/music")}>
           <Text style={styles.ctaText}>{t("music_browse")}</Text>
         </Pressable>
       </View>
@@ -178,7 +178,7 @@ export default function NowPlayingScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + 4 }]} testID="music-now-playing">
       <View style={styles.topBar}>
-        <Pressable onPress={minimize} hitSlop={12} accessibilityLabel={t("music_minimize") || "Minimize"}>
+        <Pressable testID="auto-now-playing-16e000d9" onPress={minimize} hitSlop={12} accessibilityLabel={t("music_minimize") || "Minimize"}>
           <Feather name="chevron-down" size={28} color={musicTheme.text} />
         </Pressable>
         <View style={styles.brandRow}>
@@ -190,7 +190,7 @@ export default function NowPlayingScreen() {
           </View>
           <Text style={styles.brand}>Flexa Music</Text>
         </View>
-        <Pressable onPress={() => setShowMore(true)} hitSlop={12} accessibilityLabel={t("music_more") || "More"}>
+        <Pressable testID="auto-now-playing-94cbfa10" onPress={() => setShowMore(true)} hitSlop={12} accessibilityLabel={t("music_more") || "More"}>
           <Feather name="more-vertical" size={22} color={musicTheme.text} />
         </Pressable>
       </View>
@@ -214,7 +214,7 @@ export default function NowPlayingScreen() {
             {track.artist}
           </Text>
         </View>
-        <Pressable onPress={() => void onFavorite()} hitSlop={10} accessibilityLabel={t("music_favorite")}>
+        <Pressable testID="auto-now-playing-18f1b67b" onPress={() => void onFavorite()} hitSlop={10} accessibilityLabel={t("music_favorite")}>
           <Feather name="heart" size={24} color={liked ? musicTheme.emerald : musicTheme.white} fill={liked ? musicTheme.emerald : "transparent"} />
         </Pressable>
       </View>
@@ -225,7 +225,7 @@ export default function NowPlayingScreen() {
           scrubWidth.current = e.nativeEvent.layout.width || 1;
         }}
       >
-        <Pressable
+        <Pressable testID="auto-now-playing-5dbf4eb7"
           onPress={(e) => {
             const ratio = Math.max(0, Math.min(1, e.nativeEvent.locationX / scrubWidth.current));
             void seek(ratio * (state.durationMillis || 0));
@@ -244,41 +244,41 @@ export default function NowPlayingScreen() {
       </View>
 
       <View style={styles.controls}>
-        <Pressable onPress={() => setShuffle(!state.shuffle)} accessibilityLabel={t("music_shuffle")}>
+        <Pressable testID="auto-now-playing-28f20917" onPress={() => setShuffle(!state.shuffle)} accessibilityLabel={t("music_shuffle")}>
           <Feather name="shuffle" size={22} color={state.shuffle ? musicTheme.emerald : musicTheme.muted} />
         </Pressable>
-        <Pressable onPress={() => void previous()} accessibilityLabel={t("music_previous") || "Previous"}>
+        <Pressable testID="auto-now-playing-6e520a2f" onPress={() => void previous()} accessibilityLabel={t("music_previous") || "Previous"}>
           <Feather name="skip-back" size={32} color={musicTheme.white} />
         </Pressable>
-        <Pressable
+        <Pressable testID="auto-now-playing-fa9c6588"
           style={styles.bigPlay}
           onPress={() => void togglePlayPause()}
           accessibilityLabel={state.isPlaying ? t("music_pause") || "Pause" : t("music_play")}
         >
           <Feather name={state.isPlaying ? "pause" : "play"} size={30} color={musicTheme.white} />
         </Pressable>
-        <Pressable onPress={() => void next()} accessibilityLabel={t("music_next") || "Next"}>
+        <Pressable testID="auto-now-playing-b5bd1b82" onPress={() => void next()} accessibilityLabel={t("music_next") || "Next"}>
           <Feather name="skip-forward" size={32} color={musicTheme.white} />
         </Pressable>
-        <Pressable onPress={cycleRepeat} accessibilityLabel={t("music_repeat")}>
+        <Pressable testID="auto-now-playing-faf53b46" onPress={cycleRepeat} accessibilityLabel={t("music_repeat")}>
           <Feather name="repeat" size={22} color={state.repeat !== "off" ? musicTheme.emerald : musicTheme.muted} />
         </Pressable>
       </View>
 
       <View style={[styles.secondary, { paddingBottom: insets.bottom + 8 }]}>
-        <Pressable style={styles.secBtn} onPress={() => setShowLyrics(true)}>
+        <Pressable testID="auto-now-playing-a864a843" style={styles.secBtn} onPress={() => setShowLyrics(true)}>
           <Feather name="message-square" size={20} color={musicTheme.muted} />
           <Text style={styles.secLabel}>{t("music_lyrics") || "Lyrics"}</Text>
         </Pressable>
-        <Pressable style={styles.secBtn} onPress={() => setShowQueue(true)}>
+        <Pressable testID="auto-now-playing-2cf0df5d" style={styles.secBtn} onPress={() => setShowQueue(true)}>
           <Feather name="list" size={20} color={musicTheme.muted} />
           <Text style={styles.secLabel}>{t("music_queue") || "Queue"}</Text>
         </Pressable>
-        <Pressable style={styles.secBtn} onPress={onDownload}>
+        <Pressable testID="auto-now-playing-e80c9eb0" style={styles.secBtn} onPress={onDownload}>
           <Feather name="download" size={20} color={musicTheme.muted} />
           <Text style={styles.secLabel}>{t("music_download") || "Download"}</Text>
         </Pressable>
-        <Pressable style={styles.secBtn} onPress={() => void onShare()}>
+        <Pressable testID="auto-now-playing-992ba559" style={styles.secBtn} onPress={() => void onShare()}>
           <Feather name="share-2" size={20} color={musicTheme.muted} />
           <Text style={styles.secLabel}>{t("music_share") || "Share"}</Text>
         </Pressable>
@@ -289,7 +289,7 @@ export default function NowPlayingScreen() {
           <View style={styles.sheetCard}>
             <View style={styles.sheetHead}>
               <Text style={styles.sheetTitle}>{t("music_queue") || "Queue"}</Text>
-              <Pressable onPress={() => setShowQueue(false)}>
+              <Pressable testID="auto-now-playing-da27ab6c" onPress={() => setShowQueue(false)}>
                 <Feather name="x" size={22} color={musicTheme.text} />
               </Pressable>
             </View>
@@ -320,7 +320,7 @@ export default function NowPlayingScreen() {
           <View style={styles.sheetCard}>
             <View style={styles.sheetHead}>
               <Text style={styles.sheetTitle}>{t("music_lyrics") || "Lyrics"}</Text>
-              <Pressable onPress={() => setShowLyrics(false)}>
+              <Pressable testID="auto-now-playing-44f8d457" onPress={() => setShowLyrics(false)}>
                 <Feather name="x" size={22} color={musicTheme.text} />
               </Pressable>
             </View>
@@ -334,9 +334,9 @@ export default function NowPlayingScreen() {
       </Modal>
 
       <Modal visible={showMore} animationType="fade" transparent onRequestClose={() => setShowMore(false)}>
-        <Pressable style={styles.moreBackdrop} onPress={() => setShowMore(false)}>
+        <Pressable testID="auto-now-playing-f22859e3" style={styles.moreBackdrop} onPress={() => setShowMore(false)}>
           <View style={styles.moreCard}>
-            <Pressable
+            <Pressable testID="auto-now-playing-b7a5bfb1"
               style={styles.moreRow}
               onPress={() => {
                 setShowMore(false);
@@ -346,7 +346,7 @@ export default function NowPlayingScreen() {
               <Feather name="chevron-down" size={18} color={musicTheme.text} />
               <Text style={styles.moreText}>{t("music_minimize") || "Minimize"}</Text>
             </Pressable>
-            <Pressable
+            <Pressable testID="auto-now-playing-1db047c1"
               style={styles.moreRow}
               onPress={() => {
                 setShowMore(false);

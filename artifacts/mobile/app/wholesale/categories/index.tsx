@@ -66,7 +66,7 @@ export default function WholesaleCategoriesScreen() {
         ) : (
           <View style={styles.list}>
             {categories.map((c) => (
-              <Pressable
+              <Pressable testID="auto-index-4203911b"
                 key={c.name}
                 style={styles.row}
                 onPress={() =>

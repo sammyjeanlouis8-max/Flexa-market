@@ -34,7 +34,7 @@ export default function SettingsPrivacyScreen() {
           Control how Flexa Market uses your data. Review policies or request deletion.
         </Text>
         {LINKS.map((l) => (
-          <Pressable key={l.href} style={styles.row} onPress={() => router.push(l.href as any)}>
+          <Pressable testID="auto-privacy-d27d065b" key={l.href} style={styles.row} onPress={() => router.push(l.href as any)}>
             <Text style={styles.title}>{l.title}</Text>
             <Feather name="chevron-right" size={18} color="#94A3B8" />
           </Pressable>

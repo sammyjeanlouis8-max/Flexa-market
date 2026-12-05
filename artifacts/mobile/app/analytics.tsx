@@ -68,7 +68,7 @@ export default function AnalyticsScreen() {
       <AppHeader title="Analytics" showBrand={false} showBack showCart={false} />
       <View style={styles.tabs}>
         {RANGES.map((r) => (
-          <Pressable
+          <Pressable testID="auto-analytics-02df6281"
             key={r}
             style={[styles.tab, range === r && styles.tabOn]}
             onPress={() => setRange(r)}
@@ -126,7 +126,7 @@ export default function AnalyticsScreen() {
             </Text>
           }
           renderItem={({ item }) => (
-            <Pressable
+            <Pressable testID="auto-analytics-fcae6972"
               style={styles.card}
               onPress={() => router.push(`/listing/${item.id}`)}
             >

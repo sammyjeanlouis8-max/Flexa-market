@@ -45,7 +45,7 @@ export default function SellerEarningsScreen() {
             </View>
             <View style={styles.list}>
               {data.deals.map((d) => (
-                <Pressable key={d.id} style={styles.row} onPress={() => router.push(`/wholesale/inquiries/${d.id}`)}>
+                <Pressable testID="auto-earnings-9d7ea742" key={d.id} style={styles.row} onPress={() => router.push(`/wholesale/inquiries/${d.id}`)}>
                   <Text style={styles.title}>Inquiry #{d.id}</Text>
                   <Text style={styles.meta}>
                     Qty {d.qty}

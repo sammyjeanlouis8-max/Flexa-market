@@ -49,7 +49,7 @@ export default function AdminProductsScreen() {
         ) : (
           <View style={styles.list}>
             {rows.map((p) => (
-              <Pressable
+              <Pressable testID="auto-products-c28959d0"
                 key={p.id}
                 style={styles.row}
                 onPress={() => router.push(`/wholesale/products/${p.id}`)}

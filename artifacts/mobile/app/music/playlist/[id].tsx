@@ -58,7 +58,7 @@ export default function PlaylistDetailScreen() {
 
   return (
     <View style={styles.root}>
-      <Pressable style={styles.back} onPress={() => router.back()}>
+      <Pressable testID="auto-id-43bf5278" style={styles.back} onPress={() => router.back()}>
         <Feather name="chevron-left" size={24} color={musicTheme.white} />
       </Pressable>
       {loading ? (
@@ -78,7 +78,7 @@ export default function PlaylistDetailScreen() {
               <Text style={styles.desc}>{playlist.description}</Text>
             ) : null}
           </View>
-          <Pressable style={styles.playBtn} onPress={() => void playAll()}>
+          <Pressable testID="auto-id-3767383c" style={styles.playBtn} onPress={() => void playAll()}>
             <Feather name="play" size={18} color={musicTheme.white} />
             <Text style={styles.playText}>Play queue</Text>
           </Pressable>

@@ -193,7 +193,7 @@ export default function AdminScreen() {
   if (!authLoading && token && !isAdmin) {
     return (
       <View style={[styles.root, { paddingTop: insets.top + 12, backgroundColor: c.background }]}>
-        <Pressable onPress={() => router.back()} style={styles.back}>
+        <Pressable testID="auto-admin-hub-old-55d77c00" onPress={() => router.back()} style={styles.back}>
           <Feather name="arrow-left" size={22} color={c.foreground} />
         </Pressable>
         <View style={styles.denied}>
@@ -214,7 +214,7 @@ export default function AdminScreen() {
         style={[styles.headerStrip, { paddingTop: insets.top + 10 }]}
       >
         <View style={styles.topBar}>
-          <Pressable
+          <Pressable testID="auto-admin-hub-old-60875b71"
             onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
             style={styles.backOnGreen}
           >
@@ -229,7 +229,7 @@ export default function AdminScreen() {
             </View>
             <Text style={styles.topSub}>{t("admin_subtitle")}</Text>
           </View>
-          <Pressable onPress={() => void load("refresh")} style={styles.backOnGreen}>
+          <Pressable testID="auto-admin-hub-old-e5fde4be" onPress={() => void load("refresh")} style={styles.backOnGreen}>
             <Feather name="refresh-cw" size={18} color="#fff" />
           </Pressable>
         </View>
@@ -387,7 +387,7 @@ export default function AdminScreen() {
         <Text style={styles.sectionHeading}>{t("admin_sections")}</Text>
         <View style={styles.sectionCard}>
           {sections.map((s, idx) => (
-            <Pressable
+            <Pressable testID="auto-admin-hub-old-1fe0bf80"
               key={s.key}
               style={[styles.sectionRow, idx < sections.length - 1 && styles.sectionBorder]}
               onPress={() => s.href && router.push(s.href as any)}

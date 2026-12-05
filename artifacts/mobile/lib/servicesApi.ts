@@ -253,8 +253,14 @@ function normalizeServicesBusiness(raw: ServicesBusiness & {
   };
 }
 
-export async function fetchServicesBusiness(id: number, opts: AuthOpts): Promise<ServicesBusiness> {
-  const res = await fetch(`${getApiBase()}/services/businesses/${id}`, {
+export async function fetchServicesBusiness(
+  id: number,
+  opts: AuthOpts & { country?: string | null },
+): Promise<ServicesBusiness> {
+  const qs = new URLSearchParams();
+  if (opts.country) qs.set("country", opts.country);
+  const suffix = qs.toString() ? `?${qs}` : "";
+  const res = await fetch(`${getApiBase()}/services/businesses/${id}${suffix}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });

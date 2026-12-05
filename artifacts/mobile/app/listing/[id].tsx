@@ -788,7 +788,7 @@ export default function ListingDetailScreen() {
               </Pressable>
               {media.length > 1 ? (
                 <>
-                  <Pressable
+                  <Pressable testID="auto-id-6f5c9d99"
                     style={[styles.fullscreenNav, styles.fullscreenNavLeft]}
                     onPress={() =>
                       setImageIndex((i) => (i - 1 + media.length) % media.length)
@@ -797,7 +797,7 @@ export default function ListingDetailScreen() {
                   >
                     <Feather name="chevron-left" size={28} color="#0F172A" />
                   </Pressable>
-                  <Pressable
+                  <Pressable testID="auto-id-edf75caf"
                     style={[styles.fullscreenNav, styles.fullscreenNavRight]}
                     onPress={() =>
                       setImageIndex((i) => (i + 1) % media.length)

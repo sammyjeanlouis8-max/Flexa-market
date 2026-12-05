@@ -110,7 +110,7 @@ export default function CalculatorScreen() {
         <AppHeader title="CalcAI" showBack showCart={false} />
         <View style={styles.center}>
           <Text style={styles.emptyTitle}>Sign in to use CalcAI</Text>
-          <Pressable style={styles.cta} onPress={() => router.push("/auth/login")}>
+          <Pressable testID="auto-calculator-6f0f50cb" style={styles.cta} onPress={() => router.push("/auth/login")}>
             <Text style={styles.ctaText}>Log in</Text>
           </Pressable>
         </View>
@@ -163,7 +163,7 @@ export default function CalculatorScreen() {
         />
         <View style={styles.chips}>
           {SUGGESTIONS.map((s) => (
-            <Pressable key={s} style={styles.chip} onPress={() => void send(s)} disabled={sending}>
+            <Pressable testID="auto-calculator-a1d40684" key={s} style={styles.chip} onPress={() => void send(s)} disabled={sending}>
               <Text style={styles.chipText}>{s}</Text>
             </Pressable>
           ))}
@@ -179,7 +179,7 @@ export default function CalculatorScreen() {
             maxLength={2000}
             editable={!sending}
           />
-          <Pressable
+          <Pressable testID="auto-calculator-f55e4803"
             style={[styles.send, (!draft.trim() || sending) && { opacity: 0.5 }]}
             onPress={() => void send(draft)}
             disabled={!draft.trim() || sending}

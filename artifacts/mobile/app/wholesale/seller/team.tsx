@@ -55,7 +55,7 @@ export default function SellerTeamScreen() {
             autoCapitalize="none"
             keyboardType="email-address"
           />
-          <Pressable style={styles.btn} onPress={() => void invite()}>
+          <Pressable testID="auto-team-0f96e98e" style={styles.btn} onPress={() => void invite()}>
             <Text style={styles.btnText}>Invite</Text>
           </Pressable>
         </View>
@@ -73,7 +73,7 @@ export default function SellerTeamScreen() {
                   <Text style={styles.title}>{r.email}</Text>
                   <Text style={styles.meta}>{r.role} · {r.status}</Text>
                 </View>
-                <Pressable onPress={() => token && void removeSellerTeamMember(r.id, { token }).then(load)}>
+                <Pressable testID="auto-team-4da5af24" onPress={() => token && void removeSellerTeamMember(r.id, { token }).then(load)}>
                   <Text style={styles.remove}>Remove</Text>
                 </Pressable>
               </View>

@@ -80,7 +80,7 @@ export default function ServicesMyBookingsScreen() {
         ) : rows.length === 0 ? (
           <>
             <Text style={styles.text}>{t("services_noBookings")}</Text>
-            <Pressable style={styles.btn} onPress={() => router.push("/services/discover" as any)}>
+            <Pressable testID="auto-my-bookings-a684278a" style={styles.btn} onPress={() => router.push("/services/discover" as any)}>
               <Text style={styles.btnText}>{t("services_tabDiscover")}</Text>
             </Pressable>
           </>
@@ -100,7 +100,7 @@ export default function ServicesMyBookingsScreen() {
               ) : null}
               <View style={styles.actions}>
                 {["confirmed", "on_the_way", "arrived", "in_progress"].includes(a.status) ? (
-                  <Pressable
+                  <Pressable testID="auto-my-bookings-b7fd7d97"
                     style={styles.pinBtn}
                     onPress={() => router.push(`/services/pins?bookingId=${a.id}` as any)}
                   >
@@ -109,7 +109,7 @@ export default function ServicesMyBookingsScreen() {
                     </Text>
                   </Pressable>
                 ) : null}
-                <Pressable
+                <Pressable testID="auto-my-bookings-3ccf4471"
                   style={styles.safetyLink}
                   onPress={() => router.push("/services/safety" as any)}
                 >
@@ -118,7 +118,7 @@ export default function ServicesMyBookingsScreen() {
                   </Text>
                 </Pressable>
                 {canCancel(a.status) ? (
-                  <Pressable style={styles.cancel} onPress={() => void cancel(a.id)}>
+                  <Pressable testID="auto-my-bookings-489b1075" style={styles.cancel} onPress={() => void cancel(a.id)}>
                     <Text style={styles.cancelText}>{t("services_cancel")}</Text>
                   </Pressable>
                 ) : null}

@@ -54,7 +54,7 @@ export default function CheckoutSuccessScreen() {
 
         <View style={styles.list}>
           {orders.map((o) => (
-            <Pressable
+            <Pressable testID="auto-checkout-success-14db458b"
               key={o.txId}
               style={styles.row}
               onPress={() => router.push(`/orders/${o.txId}`)}
@@ -96,7 +96,7 @@ export default function CheckoutSuccessScreen() {
         </View>
 
         <View style={styles.actions}>
-          <Pressable
+          <Pressable testID="auto-checkout-success-255adede"
             style={styles.primaryBtn}
             onPress={() =>
               router.replace(
@@ -108,13 +108,13 @@ export default function CheckoutSuccessScreen() {
               {firstOrderId ? "View order details" : "View orders"}
             </Text>
           </Pressable>
-          <Pressable
+          <Pressable testID="auto-checkout-success-ece8e605"
             style={styles.secondaryBtn}
             onPress={() => router.replace("/orders")}
           >
             <Text style={styles.secondaryBtnText}>All orders</Text>
           </Pressable>
-          <Pressable
+          <Pressable testID="auto-checkout-success-1f98325b"
             style={styles.linkBtn}
             onPress={() => router.replace("/")}
           >

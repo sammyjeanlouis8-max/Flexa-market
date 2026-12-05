@@ -125,7 +125,7 @@ export default function ChatbotScreen() {
         <AppHeader title="FlexaBot" showBack showCart={false} />
         <View style={styles.center}>
           <Text style={styles.emptyTitle}>Sign in to chat with FlexaBot</Text>
-          <Pressable style={styles.cta} onPress={() => router.push("/auth/login")}>
+          <Pressable testID="auto-chatbot-1eeb54c8" style={styles.cta} onPress={() => router.push("/auth/login")}>
             <Text style={styles.ctaText}>Log in</Text>
           </Pressable>
         </View>
@@ -173,7 +173,7 @@ export default function ChatbotScreen() {
               {item.deepLinks?.length ? (
                 <View style={styles.links}>
                   {item.deepLinks.map((l) => (
-                    <Pressable key={l} style={styles.linkChip} onPress={() => openLink(l)}>
+                    <Pressable testID="auto-chatbot-cec0b0ae" key={l} style={styles.linkChip} onPress={() => openLink(l)}>
                       <Text style={styles.linkText}>{l}</Text>
                     </Pressable>
                   ))}
@@ -200,7 +200,7 @@ export default function ChatbotScreen() {
             multiline
             maxLength={2000}
           />
-          <Pressable
+          <Pressable testID="auto-chatbot-f96931d9"
             style={[styles.send, (!draft.trim() || sending) && { opacity: 0.5 }]}
             onPress={() => void send(draft)}
             disabled={!draft.trim() || sending}

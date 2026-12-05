@@ -247,10 +247,10 @@ export default function SellTab() {
       <View style={styles.header}>
         <Text style={styles.title}>Sell</Text>
         <View style={styles.headerActions}>
-          <Pressable style={styles.linkBtn} onPress={() => router.push("/my-listings")}>
+          <Pressable testID="auto-sell-1531ef2b" style={styles.linkBtn} onPress={() => router.push("/my-listings")}>
             <Text style={styles.linkText}>My listings</Text>
           </Pressable>
-          <Pressable style={styles.linkBtn} onPress={() => router.push("/sales")}>
+          <Pressable testID="auto-sell-6b2d451e" style={styles.linkBtn} onPress={() => router.push("/sales")}>
             <Text style={styles.linkText}>Sales</Text>
           </Pressable>
         </View>
@@ -268,25 +268,25 @@ export default function SellTab() {
               {img.status === "uploading" ? (
                 <View style={styles.progressOverlay}>
                   <Text style={styles.progressText}>{img.progress}%</Text>
-                  <Pressable onPress={() => img.abort?.abort()}>
+                  <Pressable testID="auto-sell-87842d07" onPress={() => img.abort?.abort()}>
                     <Text style={styles.cancelText}>Cancel</Text>
                   </Pressable>
                 </View>
               ) : null}
               {img.status === "error" ? (
                 <View style={styles.progressOverlay}>
-                  <Pressable onPress={() => retryImage(img)}>
+                  <Pressable testID="auto-sell-706e022a" onPress={() => retryImage(img)}>
                     <Text style={styles.retryText}>Retry</Text>
                   </Pressable>
                 </View>
               ) : null}
-              <Pressable style={styles.remove} onPress={() => removeImage(img.key)}>
+              <Pressable testID="auto-sell-66477295" style={styles.remove} onPress={() => removeImage(img.key)}>
                 <Feather name="x" size={14} color="#fff" />
               </Pressable>
             </View>
           ))}
           {images.length < 5 ? (
-            <Pressable style={styles.addThumb} onPress={() => void pickImages()}>
+            <Pressable testID="auto-sell-438f9e27" style={styles.addThumb} onPress={() => void pickImages()}>
               <Feather name="camera" size={22} color="#F97316" />
               <Text style={styles.addThumbText}>Add</Text>
             </Pressable>
@@ -295,7 +295,7 @@ export default function SellTab() {
 
         <Field label="Title" value={title} onChangeText={setTitle} placeholder="What are you selling?" />
         <View style={styles.aiRow}>
-          <Pressable
+          <Pressable testID="auto-sell-59060341"
             style={styles.aiBtn}
             disabled={!token || images.length < 1}
             onPress={async () => {
@@ -360,7 +360,7 @@ export default function SellTab() {
             <Feather name="camera" size={14} color="#0F766E" />
             <Text style={styles.aiBtnText}>Scan Image</Text>
           </Pressable>
-          <Pressable
+          <Pressable testID="auto-sell-624e6a8c"
             style={styles.aiBtn}
             disabled={!token || (!title.trim() && images.length < 1)}
             onPress={async () => {
@@ -426,7 +426,7 @@ export default function SellTab() {
         <Text style={styles.label}>Price</Text>
         <View style={styles.priceRow}>
           {(["USD", "HTG", "DOP"] as const).map((c) => (
-            <Pressable
+            <Pressable testID="auto-sell-389f1fcc"
               key={c}
               style={[styles.chip, currency === c && styles.chipOn]}
               onPress={() => setCurrency(c)}
@@ -447,7 +447,7 @@ export default function SellTab() {
         <Text style={styles.label}>Condition</Text>
         <View style={styles.wrapChips}>
           {CONDITIONS.map((c) => (
-            <Pressable
+            <Pressable testID="auto-sell-7cbabeaf"
               key={c}
               style={[styles.chip, condition === c && styles.chipOn]}
               onPress={() => setCondition(c)}
@@ -462,7 +462,7 @@ export default function SellTab() {
         <Text style={styles.label}>Category</Text>
         <View style={styles.wrapChips}>
           {categories.map((c) => (
-            <Pressable
+            <Pressable testID="auto-sell-627e3edd"
               key={c.id}
               style={[styles.chip, categoryId === c.id && styles.chipOn]}
               onPress={() => {
@@ -482,7 +482,7 @@ export default function SellTab() {
             <Text style={styles.label}>{t("market.subcategory")}</Text>
             <View style={styles.wrapChips}>
               {children.map((child) => (
-                <Pressable key={child.id} onPress={() => setSubcategoryId(child.id)}
+                <Pressable testID="auto-sell-ddca9945" key={child.id} onPress={() => setSubcategoryId(child.id)}
                   style={[styles.chip, child.id === subcategoryId && styles.chipOn]}>
                   <Text style={[styles.chipText, child.id === subcategoryId && styles.chipTextOn]}>
                     {["houses-for-rent", "houses-for-sale", "cars", "car-rentals", "motorcycles"].includes(child.slug ?? "") ? t(`market.${child.slug}`) : child.name}
@@ -508,7 +508,7 @@ export default function SellTab() {
           placeholder="1"
         />
 
-        <Pressable
+        <Pressable testID="auto-sell-ceb760d0"
           style={[styles.publish, publishing && { opacity: 0.7 }]}
           onPress={() => void onPublish()}
           disabled={publishing}

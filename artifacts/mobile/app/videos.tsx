@@ -378,7 +378,7 @@ function FeedItem({
       {/* Bottom left info */}
       <View style={styles.info}>
         <View style={styles.handleRow}>
-          <Pressable onPress={openSeller} style={styles.handlePress}>
+          <Pressable testID="auto-videos-2ab104e5" onPress={openSeller} style={styles.handlePress}>
             {item.sellerAvatar ? (
               <Image source={{ uri: item.sellerAvatar }} style={styles.handleAvatar} />
             ) : (
@@ -402,14 +402,14 @@ function FeedItem({
               </Text>
             </Pressable>
           ) : (
-            <Pressable style={styles.followChip} onPress={() => router.push("/my-videos" as any)}>
+            <Pressable testID="auto-videos-fcddae57" style={styles.followChip} onPress={() => router.push("/my-videos" as any)}>
               <Text style={styles.followChipText}>{t("pvOwnerManage")}</Text>
             </Pressable>
           )}
         </View>
 
         {!!desc && (
-          <Pressable onPress={() => longDesc && setExpanded((e) => !e)}>
+          <Pressable testID="auto-videos-7ff55cf3" onPress={() => longDesc && setExpanded((e) => !e)}>
             <Text style={styles.caption} numberOfLines={expanded ? undefined : 2}>
               {expanded || !longDesc ? desc : `${desc.slice(0, 72)}`}
               {longDesc ? (
@@ -455,7 +455,7 @@ function FeedItem({
               <Text style={styles.viewText}>{t("pvViewProduct")}</Text>
             </Pressable>
           ) : (
-            <Pressable style={styles.viewBtn} onPress={openSeller}>
+            <Pressable testID="auto-videos-c7c7f8c1" style={styles.viewBtn} onPress={openSeller}>
               <Feather name="user" size={16} color="#FFFFFF" />
               <Text style={styles.viewText}>{t("pvViewSeller")}</Text>
             </Pressable>
@@ -767,7 +767,7 @@ export default function VideosScreen() {
             <Feather name="users" size={48} color={colors.flexaGreen} />
             <Text style={styles.emptyTitle}>{t("pvSignInRequired")}</Text>
             <Text style={styles.emptyHint}>{t("pvNoFollowing")}</Text>
-            <Pressable
+            <Pressable testID="auto-videos-da04367c"
               style={styles.emptyPrimary}
               onPress={() => router.push("/auth/login" as any)}
             >
@@ -806,7 +806,7 @@ export default function VideosScreen() {
               </Pressable>
             </View>
             {error ? (
-              <Pressable style={{ marginTop: 12 }} onPress={() => void load("initial")}>
+              <Pressable testID="auto-videos-101baf3c" style={{ marginTop: 12 }} onPress={() => void load("initial")}>
                 <Text style={styles.retry}>{t("pvRetry")}</Text>
               </Pressable>
             ) : null}
@@ -876,7 +876,7 @@ export default function VideosScreen() {
       />
 
       <Modal visible={!!menuVideo} transparent animationType="fade" onRequestClose={() => setMenuVideo(null)}>
-        <Pressable style={styles.menuBackdrop} onPress={() => setMenuVideo(null)} />
+        <Pressable testID="auto-videos-5880fcee" style={styles.menuBackdrop} onPress={() => setMenuVideo(null)} />
         <View style={[styles.menuSheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
           {(user?.id && menuVideo?.sellerId === user.id
             ? [
@@ -909,7 +909,7 @@ export default function VideosScreen() {
       <Modal visible={searchOpen} animationType="slide" onRequestClose={() => setSearchOpen(false)}>
         <View style={[styles.searchRoot, { paddingTop: insets.top + 8 }]}>
           <View style={styles.searchHeader}>
-            <Pressable onPress={() => setSearchOpen(false)} style={styles.iconBtn}>
+            <Pressable testID="auto-videos-46cf550b" onPress={() => setSearchOpen(false)} style={styles.iconBtn}>
               <Feather name="arrow-left" size={22} color="#0F172A" />
             </Pressable>
             <TextInput
@@ -923,7 +923,7 @@ export default function VideosScreen() {
               onSubmitEditing={() => void runSearch()}
               testID="promo-search-input"
             />
-            <Pressable onPress={() => void runSearch()} style={styles.searchGo}>
+            <Pressable testID="auto-videos-c8dc3571" onPress={() => void runSearch()} style={styles.searchGo}>
               <Text style={styles.searchGoText}>{t("pvSearch")}</Text>
             </Pressable>
           </View>
@@ -942,7 +942,7 @@ export default function VideosScreen() {
                 )
               }
               renderItem={({ item }) => (
-                <Pressable
+                <Pressable testID="auto-videos-86b586d4"
                   style={styles.searchCard}
                   onPress={() => {
                     setSearchOpen(false);

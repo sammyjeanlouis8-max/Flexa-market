@@ -160,7 +160,7 @@ export default function BeautyCenterScreen() {
                 {mine.map((b) => {
                   const selected = b.id === active.id;
                   return (
-                    <Pressable
+                    <Pressable testID="auto-center-7555218a"
                       key={b.id}
                       style={[styles.chip, selected && styles.chipActive, { marginRight: 8 }]}
                       onPress={() => router.setParams({ businessId: String(b.id) } as any)}
@@ -179,13 +179,13 @@ export default function BeautyCenterScreen() {
                 {active.temporarilyClosed ? ` · ${t("beauty_closed")}` : ""}
               </Text>
               <View style={styles.actions}>
-                <Pressable style={styles.outlineBtn} onPress={() => void toggleClosed()}>
+                <Pressable testID="auto-center-3aa0ca6c" style={styles.outlineBtn} onPress={() => void toggleClosed()}>
                   <Text style={styles.outlineBtnText}>
                     {active.temporarilyClosed ? t("beauty_markOpen") : t("beauty_markClosed")}
                   </Text>
                 </Pressable>
                 {["draft", "additional_info_required", "rejected"].includes(active.status) ? (
-                  <Pressable style={styles.btn} onPress={() => void submitForReview()}>
+                  <Pressable testID="auto-center-4bc74b77" style={styles.btn} onPress={() => void submitForReview()}>
                     <Text style={styles.btnText}>{t("beauty_submitReview")}</Text>
                   </Pressable>
                 ) : null}
@@ -217,7 +217,7 @@ export default function BeautyCenterScreen() {
             </View>
 
             {LINKS.map((link) => (
-              <Pressable
+              <Pressable testID="auto-center-38bc16d4"
                 key={link.path}
                 style={styles.linkCard}
                 onPress={() =>
@@ -246,10 +246,10 @@ export default function BeautyCenterScreen() {
                   </Text>
                   {a.status === "pending_confirmation" ? (
                     <View style={styles.actions}>
-                      <Pressable style={styles.btn} onPress={() => void setApptStatus(a.id, "confirmed")}>
+                      <Pressable testID="auto-center-ff538fae" style={styles.btn} onPress={() => void setApptStatus(a.id, "confirmed")}>
                         <Text style={styles.btnText}>{t("beauty_confirm")}</Text>
                       </Pressable>
-                      <Pressable
+                      <Pressable testID="auto-center-c8ccd2bd"
                         style={styles.outlineBtn}
                         onPress={() => void setApptStatus(a.id, "cancelled_by_business")}
                       >
@@ -258,12 +258,12 @@ export default function BeautyCenterScreen() {
                     </View>
                   ) : null}
                   {a.status === "confirmed" ? (
-                    <Pressable style={styles.outlineBtn} onPress={() => void setApptStatus(a.id, "checked_in")}>
+                    <Pressable testID="auto-center-ede140cb" style={styles.outlineBtn} onPress={() => void setApptStatus(a.id, "checked_in")}>
                       <Text style={styles.outlineBtnText}>{t("beauty_checkIn")}</Text>
                     </Pressable>
                   ) : null}
                   {["checked_in", "in_progress"].includes(a.status) ? (
-                    <Pressable style={styles.btn} onPress={() => void setApptStatus(a.id, "completed")}>
+                    <Pressable testID="auto-center-0cb57d9d" style={styles.btn} onPress={() => void setApptStatus(a.id, "completed")}>
                       <Text style={styles.btnText}>{t("beauty_complete")}</Text>
                     </Pressable>
                   ) : null}

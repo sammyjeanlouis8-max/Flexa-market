@@ -83,7 +83,7 @@ export default function SponsoredAdsScreen() {
       showNav={false}
       headerRight={
         history.length ? (
-          <Pressable onPress={onClear} hitSlop={8}>
+          <Pressable testID="auto-sponsored-ads-4155f3e8" onPress={onClear} hitSlop={8}>
             <Text style={styles.clear}>Clear</Text>
           </Pressable>
         ) : null
@@ -116,12 +116,12 @@ export default function SponsoredAdsScreen() {
                   </Text>
                 </View>
               </View>
-              <Pressable style={styles.watch} onPress={() => openWatch(entry)}>
+              <Pressable testID="auto-sponsored-ads-59aed74a" style={styles.watch} onPress={() => openWatch(entry)}>
                 <Feather name="play" size={12} color={musicTheme.charcoal} />
                 <Text style={styles.watchText}>Watch</Text>
               </Pressable>
               {entry.productPath ? (
-                <Pressable onPress={() => openProduct(entry)} hitSlop={8}>
+                <Pressable testID="auto-sponsored-ads-99729b99" onPress={() => openProduct(entry)} hitSlop={8}>
                   <Feather name="shopping-bag" size={20} color={musicTheme.orange} />
                 </Pressable>
               ) : null}
@@ -132,7 +132,7 @@ export default function SponsoredAdsScreen() {
 
       <Modal visible={!!watch} animationType="slide" onRequestClose={closeWatch}>
         <View style={styles.modal}>
-          <Pressable style={styles.modalClose} onPress={closeWatch}>
+          <Pressable testID="auto-sponsored-ads-de18498b" style={styles.modalClose} onPress={closeWatch}>
             <Feather name="x" size={28} color={musicTheme.white} />
           </Pressable>
           {watch ? (

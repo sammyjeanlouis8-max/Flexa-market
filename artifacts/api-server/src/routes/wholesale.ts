@@ -1310,6 +1310,123 @@ router.post("/wholesale/inquiries", requireWholesaleAuthAccess, async (req, res)
   res.status(201).json({ inquiry: created });
 });
 
+router.get("/wholesale/inquiries/:id", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  const userId = req.userId!;
+  const id = Number(req.params.id);
+  if (!Number.isFinite(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid inquiry id" });
+    return;
+  }
+
+  const [row] = await db
+    .select({
+      inquiry: wholesaleInquiriesTable,
+      product: wholesaleProductsTable,
+    })
+    .from(wholesaleInquiriesTable)
+    .leftJoin(wholesaleProductsTable, eq(wholesaleInquiriesTable.productId, wholesaleProductsTable.id))
+    .where(eq(wholesaleInquiriesTable.id, id))
+    .limit(1);
+
+  if (!row) {
+    res.status(404).json({ error: "Inquiry not found" });
+    return;
+  }
+
+  const isParty =
+    row.inquiry.buyerId === userId ||
+    row.inquiry.sellerId === userId ||
+    isWholesaleSuperAdmin(req.user) ||
+    !!req.user?.isAdmin;
+  if (!isParty) {
+    res.status(404).json({ error: "Inquiry not found" });
+    return;
+  }
+
+  res.json({
+    inquiry: {
+      id: row.inquiry.id,
+      buyerId: row.inquiry.buyerId,
+      sellerId: row.inquiry.sellerId,
+      productId: row.inquiry.productId,
+      qty: row.inquiry.qty,
+      message: row.inquiry.message,
+      status: row.inquiry.status,
+      // quotedUnitPrice column not yet in schema — clients treat null as "not quoted".
+      quotedUnitPrice: null,
+      conversationId: row.inquiry.conversationId,
+      createdAt: row.inquiry.createdAt.toISOString(),
+      product: row.product
+        ? {
+            id: row.product.id,
+            title: row.product.title,
+            country: row.product.country,
+            unitPrice: row.product.unitPrice,
+            currency: row.product.currency,
+            images: row.product.images,
+          }
+        : null,
+    },
+  });
+});
+
+router.patch("/wholesale/inquiries/:id", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  const userId = req.userId!;
+  const id = Number(req.params.id);
+  if (!Number.isFinite(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid inquiry id" });
+    return;
+  }
+
+  const [existing] = await db
+    .select()
+    .from(wholesaleInquiriesTable)
+    .where(eq(wholesaleInquiriesTable.id, id))
+    .limit(1);
+  if (!existing) {
+    res.status(404).json({ error: "Inquiry not found" });
+    return;
+  }
+
+  const isSeller = existing.sellerId === userId || isWholesaleSuperAdmin(req.user);
+  const isBuyer = existing.buyerId === userId;
+  if (!isSeller && !isBuyer && !req.user?.isAdmin) {
+    res.status(403).json({ error: "Not allowed" });
+    return;
+  }
+
+  const patch: Record<string, unknown> = { updatedAt: new Date() };
+  if (req.body?.status != null) {
+    const status = String(req.body.status).trim();
+    if (!["open", "quoted", "closed", "accepted", "rejected"].includes(status)) {
+      res.status(400).json({ error: "Invalid status" });
+      return;
+    }
+    // Sellers quote/close; buyers may close/accept.
+    if (status === "quoted" && !isSeller) {
+      res.status(403).json({ error: "Only seller can set quoted status" });
+      return;
+    }
+    patch.status = status;
+  }
+  // quotedUnitPrice persistence requires a schema column; accept request without writing yet.
+  if (req.body?.quotedUnitPrice != null && !isSeller) {
+    res.status(403).json({ error: "Only seller can set quote price" });
+    return;
+  }
+  if (req.body?.quotedUnitPrice != null && !patch.status) {
+    patch.status = "quoted";
+  }
+
+  const [updated] = await db
+    .update(wholesaleInquiriesTable)
+    .set(patch as any)
+    .where(eq(wholesaleInquiriesTable.id, id))
+    .returning();
+
+  res.json({ inquiry: { ...updated, quotedUnitPrice: null } });
+});
+
 /* ─── Seller dashboard stats ─────────────────────────────────────────────── */
 
 router.get("/wholesale/seller/stats", requireWholesaleAuthAccess, async (req, res): Promise<void> => {

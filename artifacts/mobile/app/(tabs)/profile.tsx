@@ -87,10 +87,10 @@ export default function ProfileTab() {
           <Text style={styles.muted}>
             Sign in to buy, sell, chat, and track orders in {country}.
           </Text>
-          <Pressable style={styles.primaryBtn} onPress={() => router.push("/auth/login")}>
+          <Pressable testID="auto-profile-0fb96df0" style={styles.primaryBtn} onPress={() => router.push("/auth/login")}>
             <Text style={styles.primaryBtnText}>Sign in</Text>
           </Pressable>
-          <Pressable style={styles.linkBtn} onPress={() => router.push("/auth/register")}>
+          <Pressable testID="auto-profile-806b9a35" style={styles.linkBtn} onPress={() => router.push("/auth/register")}>
             <Text style={styles.linkBtnText}>Create an account</Text>
           </Pressable>
         </View>
@@ -103,7 +103,7 @@ export default function ProfileTab() {
             <Text style={styles.section}>{section}</Text>
             <View style={styles.list}>
               {items.map((item) => (
-                <Pressable
+                <Pressable testID="auto-profile-edd3eb32"
                   key={item.href + item.label}
                   style={styles.row}
                   onPress={() => {

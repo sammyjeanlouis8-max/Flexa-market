@@ -156,7 +156,7 @@ export default function AutopartsCategoriesScreen() {
       {showAllGrid ? (
         <View style={styles.grid}>
           {tiles.map((tile) => (
-            <Pressable
+            <Pressable testID="auto-categories-be001855"
               key={tile.slug}
               style={styles.tile}
               onPress={() =>
@@ -179,7 +179,7 @@ export default function AutopartsCategoriesScreen() {
           ) : error ? (
             <View style={styles.empty}>
               <Text style={styles.err}>{error}</Text>
-              <Pressable
+              <Pressable testID="auto-categories-ce3b21dd"
                 style={styles.retry}
                 onPress={() => {
                   setLoading(true);
@@ -214,7 +214,7 @@ export default function AutopartsCategoriesScreen() {
             </Text>
           ) : (
             rows.map((item) => (
-              <Pressable
+              <Pressable testID="auto-categories-70d26886"
                 key={item.id}
                 style={styles.row}
                 onPress={() => router.push(`/autoparts/product/${item.id}` as any)}

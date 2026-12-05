@@ -80,7 +80,7 @@ export default function SellerProfileScreen() {
             <TextInput style={styles.input} value={phone} onChangeText={setPhone} placeholderTextColor={T.muted} />
             <Text style={styles.label}>Website</Text>
             <TextInput style={styles.input} value={website} onChangeText={setWebsite} autoCapitalize="none" placeholderTextColor={T.muted} />
-            <Pressable style={styles.btn} onPress={() => void save()} disabled={saving}>
+            <Pressable testID="auto-profile-df76f501" style={styles.btn} onPress={() => void save()} disabled={saving}>
               <Text style={styles.btnText}>{saving ? "Saving…" : "Save profile"}</Text>
             </Pressable>
           </View>

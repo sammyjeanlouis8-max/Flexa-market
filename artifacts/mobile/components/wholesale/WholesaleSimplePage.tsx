@@ -47,7 +47,7 @@ export function WholesaleSimplePage({
         ) : (
           <View style={styles.list}>
             {items.map((item, i) => (
-              <Pressable
+              <Pressable testID="auto-wholesalesimplepage-c46ab5e9"
                 key={`${item.title}-${i}`}
                 style={styles.row}
                 onPress={() => item.href && router.push(item.href as any)}

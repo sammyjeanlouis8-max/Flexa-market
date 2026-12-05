@@ -240,8 +240,11 @@ export async function fetchBeautyBusinesses(
   return data.businesses ?? [];
 }
 
-export async function fetchBeautyBusiness(id: number, opts: AuthOpts): Promise<BeautyBusiness> {
-  const res = await fetch(`${getApiBase()}/beauty/businesses/${id}`, {
+export async function fetchBeautyBusiness(id: number, opts: AuthOpts & { country?: string | null }): Promise<BeautyBusiness> {
+  const qs = new URLSearchParams();
+  if (opts.country) qs.set("country", opts.country);
+  const suffix = qs.toString() ? `?${qs}` : "";
+  const res = await fetch(`${getApiBase()}/beauty/businesses/${id}${suffix}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });

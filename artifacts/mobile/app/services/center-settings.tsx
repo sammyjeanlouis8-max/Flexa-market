@@ -88,7 +88,7 @@ export default function ServicesCenterSettingsScreen() {
 
   return (
     <ServicesShell title={t("services_settings") || "Settings"}>
-      <Pressable
+      <Pressable testID="auto-center-settings-d47d939b"
         onPress={() =>
           router.push(
             biz?.id
@@ -141,7 +141,7 @@ export default function ServicesCenterSettingsScreen() {
           ))}
 
           {message ? <Text style={styles.msg}>{message}</Text> : null}
-          <Pressable style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void save()}>
+          <Pressable testID="auto-center-settings-5d8f1a19" style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void save()}>
             {saving ? (
               <ActivityIndicator color={T.white} />
             ) : (

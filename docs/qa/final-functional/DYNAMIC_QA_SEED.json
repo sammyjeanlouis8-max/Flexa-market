@@ -1,0 +1,71 @@
+{
+  "prefix": "QA-ISO-1796467867",
+  "created": {
+    "supportThread": 12,
+    "wholesaleProduct": 10,
+    "restaurant": 1,
+    "beauty": 1,
+    "services": 1,
+    "autopartsStore": 1,
+    "order": 70,
+    "delivery": 29,
+    "digitalOffering": 1
+  },
+  "errors": [
+    {
+      "step": "beauty",
+      "status": 403,
+      "body": {
+        "error": "USER_RESTRICTED",
+        "code": "USER_RESTRICTED"
+      }
+    },
+    {
+      "step": "services",
+      "status": 403,
+      "body": {
+        "error": "USER_RESTRICTED",
+        "code": "USER_RESTRICTED"
+      }
+    },
+    {
+      "step": "autoparts",
+      "status": 403,
+      "body": {
+        "error": "USER_RESTRICTED",
+        "code": "USER_RESTRICTED"
+      }
+    }
+  ],
+  "routes": {
+    "/support/[id]": "/support/12",
+    "/admin/support/[id]": "/admin/support/12",
+    "/wholesale/products/[id]": "/wholesale/products/10",
+    "/wholesale/seller/products/[id]/edit": "/wholesale/seller/products/10/edit",
+    "/wholesale/inquiries/[id]": "/wholesale/inquiries/6",
+    "/wholesale/stores/[id]": "/wholesale/stores/4",
+    "/wholesale/country/[code]": "/wholesale/country/HT",
+    "/wholesale/city/[city]": "/wholesale/city/Port-au-Prince",
+    "/wholesale/categories/[slug]": "/wholesale/categories/food",
+    "/restaurant/[id]": "/restaurant/1",
+    "/chat/[id]": "/chat/77",
+    "/sell-edit/[id]": "/sell-edit/70",
+    "/beauty/[id]": "/beauty/1",
+    "/services/[id]": "/services/1",
+    "/autoparts/[id]": "/autoparts/1",
+    "/autoparts/product/[id]": "/autoparts/product/1",
+    "/orders/[id]": "/orders/70",
+    "/track/[trackingNumber]": "/track/29",
+    "/wholesale/quotes/[id]": "/wholesale/quotes/6",
+    "/services/digital/[id]": "/services/digital/1",
+    "/delivery/job/[id]": "/delivery/job/29"
+  },
+  "generatedAt": "2026-12-05T10:51:43Z",
+  "isolationNote": "No separate QA Postgres available on this environment; used QA accounts + QA-ISO-* titles on DigitalOcean production API with cleanup responsibility. Not customer data edits.",
+  "prefix2": "QA-ISO-1796467899",
+  "blockers": {
+    "delivery_job": "POST /delivery requires a completed purchase transaction; QA buyer has no completed purchases. Creating fake paid orders would contaminate financial ledgers \u2014 blocked pending dedicated QA Stripe test purchase authorization.",
+    "digital_service": "POST offerings requires validated service image upload (Wasabi); Cloudinary sample rejected by validator.",
+    "orders_note": "Using live admin-visible transaction only if GET /orders/:id returns 200 for authorized user."
+  }
+}

@@ -97,7 +97,7 @@ export default function MusicLibraryScreen() {
         <ScrollView contentContainerStyle={styles.scroll}>
           {unseenAds > 0 && !bannerDismissed ? (
             <View style={styles.banner}>
-              <Pressable
+              <Pressable testID="auto-library-5b75e367"
                 style={styles.bannerBody}
                 onPress={() => router.push("/music/sponsored-ads")}
               >
@@ -106,7 +106,7 @@ export default function MusicLibraryScreen() {
                 </Text>
                 <Text style={styles.bannerLink}>View</Text>
               </Pressable>
-              <Pressable
+              <Pressable testID="auto-library-a8920f84"
                 onPress={() => {
                   setBannerDismissed(true);
                   void clearUnseenSponsoredAdCount();
@@ -120,14 +120,14 @@ export default function MusicLibraryScreen() {
             </View>
           ) : null}
 
-          <Pressable style={styles.sponsoredRow} onPress={() => router.push("/music/sponsored-ads")}>
+          <Pressable testID="auto-library-0e180323" style={styles.sponsoredRow} onPress={() => router.push("/music/sponsored-ads")}>
             <Text style={styles.section}>Recent sponsored ads</Text>
             <Text style={styles.link}>See all</Text>
           </Pressable>
 
           <View style={styles.rowHead}>
             <Text style={styles.section}>Saved & liked</Text>
-            <Pressable onPress={() => router.push("/music/playlists")}>
+            <Pressable testID="auto-library-9501b7c4" onPress={() => router.push("/music/playlists")}>
               <Text style={styles.link}>Playlists</Text>
             </Pressable>
           </View>

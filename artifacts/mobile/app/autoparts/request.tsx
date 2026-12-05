@@ -51,7 +51,7 @@ export default function AutopartsRequestScreen() {
         multiline
       />
       {error ? <Text style={styles.err}>{error}</Text> : null}
-      <Pressable style={styles.btn} disabled={busy} onPress={() => void submit()}>
+      <Pressable testID="auto-request-f11e4a5b" style={styles.btn} disabled={busy} onPress={() => void submit()}>
         <Text style={styles.btnText}>{busy ? "…" : (t("autoparts_submitRequest") || "Envoyer")}</Text>
       </Pressable>
     </AutopartsShell>

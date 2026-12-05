@@ -169,7 +169,7 @@ export default function OrderDetailScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.topBar}>
-        <Pressable
+        <Pressable testID="auto-id-62aedfc6"
           style={styles.iconBtn}
           onPress={() =>
             router.canGoBack() ? router.back() : router.replace("/orders")
@@ -190,7 +190,7 @@ export default function OrderDetailScreen() {
             You can only view orders you bought or sold. Access is enforced by
             the server.
           </Text>
-          <Pressable style={styles.primaryBtn} onPress={() => load("initial")}>
+          <Pressable testID="auto-id-d44ec802" style={styles.primaryBtn} onPress={() => load("initial")}>
             <Text style={styles.primaryBtnText}>Retry</Text>
           </Pressable>
         </View>
@@ -240,7 +240,7 @@ export default function OrderDetailScreen() {
                 ) : null}
               </View>
             </View>
-            <Pressable
+            <Pressable testID="auto-id-f12a6ed6"
               onPress={() => router.push(`/listing/${order.listing.id}`)}
             >
               <Text style={styles.link}>View product</Text>
@@ -318,7 +318,7 @@ export default function OrderDetailScreen() {
                 Request a Flexa Market driver or assign your own personal driver.
               </Text>
               <View style={styles.modeRow}>
-                <Pressable
+                <Pressable testID="auto-id-9235e7b7"
                   style={[styles.modeBtn, shipMode === "fm" && styles.modeBtnOn]}
                   onPress={() => setShipMode("fm")}
                 >
@@ -326,7 +326,7 @@ export default function OrderDetailScreen() {
                     FM driver
                   </Text>
                 </Pressable>
-                <Pressable
+                <Pressable testID="auto-id-220965cd"
                   style={[styles.modeBtn, shipMode === "personal" && styles.modeBtnOn]}
                   onPress={() => setShipMode("personal")}
                 >
@@ -341,7 +341,7 @@ export default function OrderDetailScreen() {
               {shipMode === "fm" ? (
                 <View style={styles.modeRow}>
                   {(["motorcycle", "car"] as const).map((v) => (
-                    <Pressable
+                    <Pressable testID="auto-id-7acb8ef3"
                       key={v}
                       style={[styles.modeBtn, vehicleType === v && styles.modeBtnOn]}
                       onPress={() => setVehicleType(v)}
@@ -404,7 +404,7 @@ export default function OrderDetailScreen() {
                   {order.fmDelivery.driverInfo?.name ?? order.driverName}
                 </Text>
               ) : null}
-              <Pressable
+              <Pressable testID="auto-id-e7363caa"
                 style={styles.secondaryBtn}
                 onPress={() =>
                   router.push({
@@ -447,7 +447,7 @@ export default function OrderDetailScreen() {
           (order.fmDelivery?.status === "arrived" ||
             order.trackingStatus === "delivered" ||
             order.orderStatus === "shipped") ? (
-            <Pressable
+            <Pressable testID="auto-id-7d7537df"
               style={[styles.primaryBtn, confirming && { opacity: 0.7 }]}
               onPress={onConfirm}
               disabled={confirming}

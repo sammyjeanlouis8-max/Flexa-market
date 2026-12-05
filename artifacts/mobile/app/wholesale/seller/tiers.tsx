@@ -42,7 +42,7 @@ export default function VolumePricingScreen() {
         ) : (
           <View style={styles.list}>
             {rows.map((p) => (
-              <Pressable key={p.id} style={styles.row} onPress={() => router.push(`/wholesale/seller/products/${p.id}/edit`)}>
+              <Pressable testID="auto-tiers-a59c6900" key={p.id} style={styles.row} onPress={() => router.push(`/wholesale/seller/products/${p.id}/edit`)}>
                 <Text style={styles.title} numberOfLines={1}>{p.title}</Text>
                 <Text style={styles.meta}>Base {formatMoney(p.unitPrice, p.currency)}</Text>
                 {(p.tiers || []).length === 0 ? (

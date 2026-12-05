@@ -25,23 +25,23 @@ export default function MusicProfileScreen() {
           </Text>
         </View>
 
-        <Pressable style={styles.row} onPress={() => router.push("/music/upload")}>
+        <Pressable testID="auto-profile-f122ec55" style={styles.row} onPress={() => router.push("/music/upload")}>
           <Feather name="upload-cloud" size={20} color={musicTheme.orange} />
           <Text style={styles.rowText}>{t("music_addMusic")}</Text>
           <Feather name="chevron-right" size={18} color={musicTheme.muted} />
         </Pressable>
-        <Pressable style={styles.row} onPress={() => router.push("/music/library")}>
+        <Pressable testID="auto-profile-0c278a3d" style={styles.row} onPress={() => router.push("/music/library")}>
           <Feather name="heart" size={20} color={musicTheme.emerald} />
           <Text style={styles.rowText}>{t("music_favorites")}</Text>
           <Feather name="chevron-right" size={18} color={musicTheme.muted} />
         </Pressable>
-        <Pressable style={styles.row} onPress={() => router.push("/music/playlists")}>
+        <Pressable testID="auto-profile-af8d21eb" style={styles.row} onPress={() => router.push("/music/playlists")}>
           <Feather name="list" size={20} color={musicTheme.emerald} />
           <Text style={styles.rowText}>{t("music_chipPlaylists")}</Text>
           <Feather name="chevron-right" size={18} color={musicTheme.muted} />
         </Pressable>
         {!token ? (
-          <Pressable style={styles.cta} onPress={() => router.push("/auth/login")}>
+          <Pressable testID="auto-profile-9a13f3d2" style={styles.cta} onPress={() => router.push("/auth/login")}>
             <Text style={styles.ctaText}>{t("music_signIn")}</Text>
           </Pressable>
         ) : null}

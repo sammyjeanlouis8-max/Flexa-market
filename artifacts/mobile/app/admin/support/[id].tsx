@@ -114,7 +114,7 @@ export default function AdminSupportTicketScreen() {
         keyboardVerticalOffset={80}
       >
         <View style={styles.head}>
-          <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={10}>
+          <Pressable testID="auto-id-fc9d29a5" onPress={() => router.back()} style={styles.backBtn} hitSlop={10}>
             <Feather name="arrow-left" size={20} color="#0F172A" />
           </Pressable>
           <View style={{ flex: 1 }}>
@@ -134,14 +134,14 @@ export default function AdminSupportTicketScreen() {
         ) : error ? (
           <View style={styles.center}>
             <Text style={styles.error}>{error}</Text>
-            <Pressable onPress={() => void load()}>
+            <Pressable testID="auto-id-5a778130" onPress={() => void load()}>
               <Text style={styles.retry}>Retry</Text>
             </Pressable>
           </View>
         ) : (
           <>
             <View style={styles.actions}>
-              <Pressable
+              <Pressable testID="auto-id-5a0c6bdb"
                 style={[styles.chip, !staffOk && styles.chipDisabled]}
                 disabled={!staffOk || busy}
                 onPress={() =>
@@ -150,7 +150,7 @@ export default function AdminSupportTicketScreen() {
               >
                 <Text style={styles.chipText}>Claim</Text>
               </Pressable>
-              <Pressable
+              <Pressable testID="auto-id-86dadc85"
                 style={[styles.chip, !staffOk && styles.chipDisabled]}
                 disabled={!staffOk || busy}
                 onPress={() =>
@@ -159,7 +159,7 @@ export default function AdminSupportTicketScreen() {
               >
                 <Text style={styles.chipText}>Close</Text>
               </Pressable>
-              <Pressable
+              <Pressable testID="auto-id-4e25ff76"
                 style={[styles.chip, !staffOk && styles.chipDisabled]}
                 disabled={!staffOk || busy}
                 onPress={() =>
@@ -202,7 +202,7 @@ export default function AdminSupportTicketScreen() {
                 placeholderTextColor="#94A3B8"
                 multiline
               />
-              <Pressable
+              <Pressable testID="auto-id-98f3404d"
                 style={[styles.send, (!draft.trim() || sending || !staffOk) && { opacity: 0.45 }]}
                 disabled={!draft.trim() || sending || !staffOk}
                 onPress={() => void send()}

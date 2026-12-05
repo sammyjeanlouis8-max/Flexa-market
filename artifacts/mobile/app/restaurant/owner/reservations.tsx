@@ -88,7 +88,7 @@ export default function OwnerReservationsScreen() {
               </Text>
               <View style={styles.row}>
                 {["confirmed", "canceled", "completed"].map((s) => (
-                  <Pressable key={s} style={styles.mini} onPress={() => void patch(Number(r.id), s)}>
+                  <Pressable testID="auto-reservations-ffcb651c" key={s} style={styles.mini} onPress={() => void patch(Number(r.id), s)}>
                     <Text style={styles.miniText}>{statusLabel(s)}</Text>
                   </Pressable>
                 ))}

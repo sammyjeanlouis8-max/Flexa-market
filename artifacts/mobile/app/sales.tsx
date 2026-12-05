@@ -68,7 +68,7 @@ export default function SalesScreen() {
       <AppHeader title="Sales" showBrand={false} showBack showCart={false} />
       <View style={styles.tabs}>
         {(["overview", "day", "week", "month", "year"] as Period[]).map((p) => (
-          <Pressable
+          <Pressable testID="auto-sales-42088120"
             key={p}
             style={[styles.tab, period === p && styles.tabOn]}
             onPress={() => setPeriod(p)}
@@ -107,7 +107,7 @@ export default function SalesScreen() {
             <Text style={styles.empty}>No product sales in this period.</Text>
           ) : (
             (data?.topProducts || []).map((p) => (
-              <Pressable
+              <Pressable testID="auto-sales-e03ba9f2"
                 key={p.listingId}
                 style={styles.row}
                 onPress={() => router.push(`/listing/${p.listingId}`)}
@@ -136,7 +136,7 @@ export default function SalesScreen() {
             <Text style={styles.empty}>No recent sales.</Text>
           ) : (
             (data?.recentSales || []).slice(0, 20).map((s) => (
-              <Pressable
+              <Pressable testID="auto-sales-338522a4"
                 key={s.id}
                 style={styles.row}
                 onPress={() => router.push(`/orders/${s.id}`)}

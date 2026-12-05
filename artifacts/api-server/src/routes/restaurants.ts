@@ -746,7 +746,8 @@ router.get("/restaurants/:id", requireRestaurantAccess, async (req, res): Promis
   if (!Number.isFinite(id)) { res.status(400).json({ error: "Invalid id" }); return; }
   const [row] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, id)).limit(1);
   if (!row) { res.status(404).json({ error: "Restaurant not found" }); return; }
-  const isOwner = req.userId === row.ownerId;
+  // Compare as numbers — JWT userId and DB ownerId types can differ (string vs number).
+  const isOwner = Number(req.userId) === Number(row.ownerId);
   if (!RESTAURANT_PUBLIC_LISTING_STATUSES.has(row.status) && !isOwner && !isStaff(req.user)) {
     res.status(404).json({ error: "Restaurant not found" }); return;
   }

@@ -150,7 +150,7 @@ export default function SubscriptionScreen() {
                     {f.count != null ? ` (${f.count})` : ""}
                   </Text>
                 ))}
-                <Pressable
+                <Pressable testID="auto-subscription-f5abcaa1"
                   style={[styles.cta, active && styles.ctaActive]}
                   onPress={() => onPurchaseAttempt(plan)}
                 >

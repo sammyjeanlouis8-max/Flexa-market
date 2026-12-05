@@ -130,7 +130,7 @@ export default function JobsScreen() {
                   {pay != null ? <Text style={styles.pay}>{money(pay)}</Text> : null}
                 </View>
                 <Text style={styles.when}>{formatWhen(item.createdAt)}</Text>
-                <Pressable
+                <Pressable testID="auto-jobs-3a9fd2f4"
                   style={[styles.btn, applying === item.id && { opacity: 0.6 }]}
                   onPress={() => void apply(item.id)}
                   disabled={applying === item.id}

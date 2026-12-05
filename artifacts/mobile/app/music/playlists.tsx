@@ -72,7 +72,7 @@ export default function MusicPlaylistsScreen() {
           renderItem={({ item }) => {
             const cover = absoluteMusicUrl(item.cover_url);
             return (
-              <Pressable
+              <Pressable testID="auto-playlists-f3a11344"
                 style={styles.row}
                 onPress={() => router.push(`/music/playlist/${item.id}`)}
               >
@@ -89,7 +89,7 @@ export default function MusicPlaylistsScreen() {
                     {item.track_count ?? 0} track{(item.track_count ?? 0) === 1 ? "" : "s"}
                   </Text>
                 </View>
-                <Pressable style={styles.playBtn} onPress={() => void playList(item)}>
+                <Pressable testID="auto-playlists-823cf378" style={styles.playBtn} onPress={() => void playList(item)}>
                   <Feather name="play" size={16} color={musicTheme.white} />
                   <Text style={styles.playText}>Play</Text>
                 </Pressable>

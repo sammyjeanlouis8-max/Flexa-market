@@ -71,7 +71,7 @@ export default function WarehouseHoursScreen() {
                 />
               </View>
             ))}
-            <Pressable style={styles.btn} onPress={() => void save()} disabled={saving}>
+            <Pressable testID="auto-hours-48d12d0d" style={styles.btn} onPress={() => void save()} disabled={saving}>
               <Text style={styles.btnText}>{saving ? "Saving…" : "Save hours"}</Text>
             </Pressable>
           </View>

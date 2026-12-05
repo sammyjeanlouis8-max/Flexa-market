@@ -46,7 +46,7 @@ export default function MediaLibraryScreen() {
             <Text style={styles.section}>Photos ({photos.length})</Text>
             <View style={styles.grid}>
               {photos.map((p, i) => (
-                <Pressable key={`${p.url}-${i}`} onPress={() => router.push(`/wholesale/seller/products/${p.productId}/edit`)}>
+                <Pressable testID="auto-media-0f77873a" key={`${p.url}-${i}`} onPress={() => router.push(`/wholesale/seller/products/${p.productId}/edit`)}>
                   <Image source={{ uri: p.url }} style={styles.thumb} contentFit="cover" />
                 </Pressable>
               ))}
@@ -55,7 +55,7 @@ export default function MediaLibraryScreen() {
             <Text style={[styles.section, { marginTop: 16 }]}>Videos ({videos.length})</Text>
             <View style={styles.grid}>
               {videos.map((v, i) => (
-                <Pressable
+                <Pressable testID="auto-media-44fae902"
                   key={`${v.url}-${i}`}
                   style={[styles.thumb, styles.video]}
                   onPress={() => router.push(`/wholesale/seller/products/${v.productId}/edit`)}

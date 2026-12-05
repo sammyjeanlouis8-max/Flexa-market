@@ -238,14 +238,14 @@ export default function SellScreen() {
           <Text style={styles.brandText}>Flexa Market</Text>
         </View>
         <View style={styles.navRow}>
-          <Pressable style={styles.backBtn} onPress={handleBack} hitSlop={10}>
+          <Pressable testID="auto-sell-dcf64790" style={styles.backBtn} onPress={handleBack} hitSlop={10}>
             <Feather name="arrow-left" size={22} color="#fff" />
           </Pressable>
           <View style={styles.titleBlock}>
             <Text style={styles.title}>Create Listing</Text>
             <Text style={styles.subtitle}>Sell your product on Flexa Market</Text>
           </View>
-          <Pressable style={styles.saveDraftBtn} onPress={handleSaveDraft}>
+          <Pressable testID="auto-sell-a3898c0d" style={styles.saveDraftBtn} onPress={handleSaveDraft}>
             <Feather name="save" size={14} color="#fff" />
             <Text style={styles.saveDraftText}>Save Draft</Text>
           </Pressable>

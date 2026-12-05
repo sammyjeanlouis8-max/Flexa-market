@@ -55,7 +55,7 @@ export default function AutopartsGarageScreen() {
             placeholderTextColor={T.muted}
           />
         ))}
-        <Pressable style={styles.btn} disabled={busy} onPress={() => void add()}>
+        <Pressable testID="auto-garage-8c03cdf1" style={styles.btn} disabled={busy} onPress={() => void add()}>
           <Text style={styles.btnText}>{t("autoparts_addVehicle") || "Ajouter"}</Text>
         </Pressable>
       </View>

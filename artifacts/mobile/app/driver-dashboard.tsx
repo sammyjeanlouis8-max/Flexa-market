@@ -113,7 +113,7 @@ export default function DriverDashboardScreen() {
       </View>
       <View style={styles.tabs}>
         {(["available", "mine"] as const).map((t) => (
-          <Pressable key={t} style={[styles.tab, tab === t && styles.tabOn]} onPress={() => setTab(t)}>
+          <Pressable testID="auto-driver-dashboard-8a9c46ec" key={t} style={[styles.tab, tab === t && styles.tabOn]} onPress={() => setTab(t)}>
             <Text style={[styles.tabText, tab === t && { color: "#fff" }]}>
               {t === "available" ? "Available" : "My jobs"}
             </Text>
@@ -138,7 +138,7 @@ export default function DriverDashboardScreen() {
                 <Text style={styles.bannerText}>{error}</Text>
               </View>
             ) : appStatus && appStatus !== "approved" && appStatus !== "active" ? (
-              <Pressable style={styles.banner} onPress={() => router.push("/driver-apply")}>
+              <Pressable testID="auto-driver-dashboard-6b2f8523" style={styles.banner} onPress={() => router.push("/driver-apply")}>
                 <Text style={styles.bannerText}>Application status: {appStatus}. Tap to review.</Text>
               </Pressable>
             ) : null
@@ -178,7 +178,7 @@ export default function DriverDashboardScreen() {
                     <Text style={styles.btnText}>Open job · milestones & PIN</Text>
                   </Pressable>
                   {item.trackingNumber ? (
-                    <Pressable onPress={() => router.push(`/track/${item.trackingNumber}`)}>
+                    <Pressable testID="auto-driver-dashboard-90e8422d" onPress={() => router.push(`/track/${item.trackingNumber}`)}>
                       <Text style={styles.link}>Track</Text>
                     </Pressable>
                   ) : null}

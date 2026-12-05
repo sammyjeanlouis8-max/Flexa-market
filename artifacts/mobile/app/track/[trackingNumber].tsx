@@ -91,10 +91,10 @@ export default function TrackDetailScreen() {
           {error ? (
             <View style={styles.banner}>
               <Text style={styles.bannerText}>{error}</Text>
-              <Pressable onPress={() => void load()}>
+              <Pressable testID="auto-trackingnumber-f43a237f" onPress={() => void load()}>
                 <Text style={styles.retry}>Retry</Text>
               </Pressable>
-              <Pressable onPress={() => router.replace("/track")}>
+              <Pressable testID="auto-trackingnumber-b69e3f3d" onPress={() => router.replace("/track")}>
                 <Text style={styles.retry}>Try another number</Text>
               </Pressable>
             </View>

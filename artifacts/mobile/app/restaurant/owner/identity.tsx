@@ -63,7 +63,7 @@ export default function OwnerIdentityScreen() {
       subtitle={t("restaurant_identityVerificationSubtitle") || ""}
     >
       <Text style={styles.note}>{t("restaurant_identityPrivacyBody")}</Text>
-      <Pressable style={styles.row} onPress={() => setReuseKyc((v) => !v)}>
+      <Pressable testID="auto-identity-5a856a91" style={styles.row} onPress={() => setReuseKyc((v) => !v)}>
         <Text style={{ fontSize: 18 }}>{reuseKyc ? "☑" : "☐"}</Text>
         <Text style={styles.p}>{t("restaurant_reuseMarketKyc") || "Reuse verified Flexa Market KYC"}</Text>
       </Pressable>
@@ -73,7 +73,7 @@ export default function OwnerIdentityScreen() {
           <TextInput value={legalName} onChangeText={setLegalName} placeholder="Legal name" placeholderTextColor={T.muted} style={styles.input} />
           <View style={styles.row}>
             {["national_id", "passport", "drivers_license"].map((d) => (
-              <Pressable key={d} style={[styles.chip, documentType === d && styles.chipOn]} onPress={() => setDocumentType(d)}>
+              <Pressable testID="auto-identity-70dd44e0" key={d} style={[styles.chip, documentType === d && styles.chipOn]} onPress={() => setDocumentType(d)}>
                 <Text style={[styles.chipText, documentType === d && styles.chipTextOn]}>{d}</Text>
               </Pressable>
             ))}
@@ -102,7 +102,7 @@ export default function OwnerIdentityScreen() {
         </View>
       ) : null}
 
-      <Pressable style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void submit()}>
+      <Pressable testID="auto-identity-b4f69052" style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void submit()}>
         {saving ? <ActivityIndicator color={T.white} /> : <Text style={styles.btnText}>{t("restaurant_submitIdentity") || "Submit identity"}</Text>}
       </Pressable>
       {msg ? <Text style={styles.msg}>{msg}</Text> : null}

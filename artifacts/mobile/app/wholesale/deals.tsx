@@ -51,7 +51,7 @@ export default function ClosedDealsScreen() {
         ) : (
           <View style={styles.list}>
             {rows.map((r) => (
-              <Pressable key={r.id} style={styles.row} onPress={() => router.push(`/wholesale/inquiries/${r.id}`)}>
+              <Pressable testID="auto-deals-670a6b76" key={r.id} style={styles.row} onPress={() => router.push(`/wholesale/inquiries/${r.id}`)}>
                 <Text style={styles.title} numberOfLines={1}>{r.productTitle || `Inquiry #${r.id}`}</Text>
                 <Text style={styles.meta}>Qty {r.qty} · Closed</Text>
               </Pressable>

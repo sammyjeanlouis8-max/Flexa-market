@@ -116,7 +116,7 @@ export default function ServicesCenterPortfolioScreen() {
     return (
       <ServicesShell title={t("services_portfolio") || "Portfolio"} scroll>
         <Text style={styles.muted}>{t("services_notFound")}</Text>
-        <Pressable style={styles.btn} onPress={() => router.push("/services/center" as any)}>
+        <Pressable testID="auto-center-portfolio-4ff82b33" style={styles.btn} onPress={() => router.push("/services/center" as any)}>
           <Text style={styles.btnText}>{t("services_tabCenter")}</Text>
         </Pressable>
       </ServicesShell>
@@ -177,7 +177,7 @@ export default function ServicesCenterPortfolioScreen() {
             helpText={t("services_portfolioPhotoHelp") || "Required. Gallery or camera."}
             testID="services-portfolio-photo"
           />
-          <Pressable style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void publish()}>
+          <Pressable testID="auto-center-portfolio-88468736" style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void publish()}>
             {saving ? <ActivityIndicator color={T.white} /> : <Text style={styles.btnText}>{t("services_publish") || "Publish"}</Text>}
           </Pressable>
         </View>
@@ -194,7 +194,7 @@ export default function ServicesCenterPortfolioScreen() {
               {item.mediaUrl ? <Image source={{ uri: item.mediaUrl }} style={styles.media} /> : null}
               <Text style={styles.title}>{item.title || t("services_portfolioDefaultTitle") || "Work sample"}</Text>
               {item.description ? <Text style={styles.muted}>{item.description}</Text> : null}
-              <Pressable style={styles.outlineBtn} onPress={() => void removeItem(item.id)}>
+              <Pressable testID="auto-center-portfolio-86babd04" style={styles.outlineBtn} onPress={() => void removeItem(item.id)}>
                 <Text style={styles.outlineBtnText}>{t("nativePhoto_remove") || "Remove"}</Text>
               </Pressable>
             </View>

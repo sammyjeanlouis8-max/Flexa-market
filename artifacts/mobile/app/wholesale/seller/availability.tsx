@@ -65,7 +65,7 @@ export default function StockAvailabilityScreen() {
                     keyboardType="number-pad"
                     placeholderTextColor={T.muted}
                   />
-                  <Pressable style={styles.btn} onPress={() => void save(r.id)}>
+                  <Pressable testID="auto-availability-9d5974be" style={styles.btn} onPress={() => void save(r.id)}>
                     <Text style={styles.btnText}>Update</Text>
                   </Pressable>
                 </View>

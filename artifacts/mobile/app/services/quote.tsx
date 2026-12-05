@@ -72,7 +72,7 @@ export default function ServicesQuoteScreen() {
           placeholderTextColor={T.muted}
           textAlignVertical="top"
         />
-        <Pressable
+        <Pressable testID="auto-quote-ed605e28"
           style={[styles.btn, submitting && { opacity: 0.6 }]}
           onPress={() => void submit()}
           disabled={submitting}

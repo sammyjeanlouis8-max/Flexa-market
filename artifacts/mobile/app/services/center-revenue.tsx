@@ -53,7 +53,7 @@ export default function ServicesCenterRevenueScreen() {
 
   return (
     <ServicesShell title={t("services_revenue") || "Revenue"}>
-      <Pressable
+      <Pressable testID="auto-center-revenue-babc856f"
         onPress={() =>
           router.push(
             businessId

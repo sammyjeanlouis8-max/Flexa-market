@@ -444,7 +444,7 @@ export default function WholesaleSellerNewScreen() {
             <Feather name="camera" size={16} color={T.forest} />
             <Text style={styles.mediaBtnText}>Camera</Text>
           </Pressable>
-          <Pressable style={styles.mediaBtn} onPress={() => void pickFromLibrary(true)}>
+          <Pressable testID="auto-new-c0b74523" style={styles.mediaBtn} onPress={() => void pickFromLibrary(true)}>
             <Feather name="video" size={16} color={T.forest} />
             <Text style={styles.mediaBtnText}>Video</Text>
           </Pressable>
@@ -454,13 +454,13 @@ export default function WholesaleSellerNewScreen() {
             <View key={m.key} style={styles.mediaCard}>
               <Image source={{ uri: m.uri }} style={styles.thumb} contentFit="cover" />
               {m.status === "uploading" ? (
-                <Pressable style={styles.overlay} onPress={() => cancelUpload(m)}>
+                <Pressable testID="auto-new-941bb5c6" style={styles.overlay} onPress={() => cancelUpload(m)}>
                   <Text style={styles.overlayText}>{Math.round(m.progress)}%</Text>
                   <Text style={styles.cancelText}>Cancel</Text>
                 </Pressable>
               ) : null}
               {m.status === "error" ? (
-                <Pressable style={styles.overlay} onPress={() => void uploadOne(m)}>
+                <Pressable testID="auto-new-73d51192" style={styles.overlay} onPress={() => void uploadOne(m)}>
                   <Text style={styles.overlayText}>Retry</Text>
                 </Pressable>
               ) : null}
@@ -492,7 +492,7 @@ export default function WholesaleSellerNewScreen() {
             <Text style={styles.fieldLabel}>Currency</Text>
             <View style={styles.currencyRow}>
               {CURRENCIES.map((c) => (
-                <Pressable
+                <Pressable testID="auto-new-0f699780"
                   key={c}
                   style={[styles.currencyChip, draft.currency === c && styles.currencyChipOn]}
                   onPress={() => updateDraft({ currency: c })}
@@ -528,12 +528,12 @@ export default function WholesaleSellerNewScreen() {
             <View style={{ flex: 1 }}>
               <Field label="Unit $" value={tier.unitPrice} onChange={(v) => updateTier(i, { unitPrice: v })} keyboard="decimal-pad" />
             </View>
-            <Pressable style={styles.tierRemove} onPress={() => removeTier(i)}>
+            <Pressable testID="auto-new-3256578a" style={styles.tierRemove} onPress={() => removeTier(i)}>
               <Feather name="x" size={16} color={T.danger} />
             </Pressable>
           </View>
         ))}
-        <Pressable style={styles.mediaBtn} onPress={addTier}>
+        <Pressable testID="auto-new-e092dc45" style={styles.mediaBtn} onPress={addTier}>
           <Feather name="plus" size={16} color={T.forest} />
           <Text style={styles.mediaBtnText}>Add volume tier</Text>
         </Pressable>
@@ -547,7 +547,7 @@ export default function WholesaleSellerNewScreen() {
             <Text style={styles.warn}>
               No verified warehouses. Register one under Seller → Warehouses and wait for admin verification.
             </Text>
-            <Pressable style={styles.linkBtn} onPress={() => router.push("/wholesale/seller/warehouse")}>
+            <Pressable testID="auto-new-a9c1c1a2" style={styles.linkBtn} onPress={() => router.push("/wholesale/seller/warehouse")}>
               <Text style={styles.linkBtnText}>Manage warehouses</Text>
             </Pressable>
           </View>
@@ -643,7 +643,7 @@ export default function WholesaleSellerNewScreen() {
         <View style={styles.modalRoot}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Product preview</Text>
-            <Pressable onPress={() => setPreviewOpen(false)}>
+            <Pressable testID="auto-new-571c5351" onPress={() => setPreviewOpen(false)}>
               <Feather name="x" size={22} color={T.ink} />
             </Pressable>
           </View>
@@ -674,7 +674,7 @@ export default function WholesaleSellerNewScreen() {
             ) : null}
             <Text style={[styles.previewMeta, { marginTop: 12 }]}>{draft.description || "No description"}</Text>
             <Text style={styles.footerNote}>Chat-only — no checkout on Flexa Wholesale.</Text>
-            <Pressable
+            <Pressable testID="auto-new-4617cad8"
               style={[styles.publish, { marginTop: 16 }]}
               onPress={() => {
                 setPreviewOpen(false);

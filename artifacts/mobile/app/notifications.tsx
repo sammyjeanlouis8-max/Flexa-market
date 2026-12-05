@@ -88,7 +88,7 @@ export default function NotificationsScreen() {
   const unread = (items ?? []).filter((n) => !n.isRead).length;
 
   const renderItem = ({ item }: { item: AppNotification }) => (
-    <Pressable
+    <Pressable testID="auto-notifications-e580ba07"
       style={[styles.card, !item.isRead && styles.cardUnread]}
       onPress={() => onOpen(item)}
     >
@@ -124,7 +124,7 @@ export default function NotificationsScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.topBar}>
-        <Pressable
+        <Pressable testID="auto-notifications-c00ab05b"
           style={styles.iconBtn}
           onPress={() =>
             router.canGoBack() ? router.back() : router.replace("/")
@@ -134,7 +134,7 @@ export default function NotificationsScreen() {
         </Pressable>
         <Text style={styles.topTitle}>Notifications</Text>
         {unread > 0 ? (
-          <Pressable onPress={onMarkAll} hitSlop={8}>
+          <Pressable testID="auto-notifications-b1c263b7" onPress={onMarkAll} hitSlop={8}>
             <Text style={styles.markAll}>Read all</Text>
           </Pressable>
         ) : (
@@ -158,7 +158,7 @@ export default function NotificationsScreen() {
       ) : error ? (
         <View style={styles.empty}>
           <Text style={styles.error}>{error}</Text>
-          <Pressable style={styles.retry} onPress={() => load("initial")}>
+          <Pressable testID="auto-notifications-79fee1f9" style={styles.retry} onPress={() => load("initial")}>
             <Text style={styles.retryText}>Retry</Text>
           </Pressable>
         </View>

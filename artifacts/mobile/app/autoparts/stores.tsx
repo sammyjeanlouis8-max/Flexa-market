@@ -101,7 +101,7 @@ export default function AutopartsStoresScreen() {
           returnKeyType="search"
           onSubmitEditing={() => void load()}
         />
-        <Pressable style={styles.apply} onPress={() => void load()}>
+        <Pressable testID="auto-stores-0ccda7f8" style={styles.apply} onPress={() => void load()}>
           <Text style={styles.applyText}>{t("autoparts_applyLocation") || "Apply"}</Text>
         </Pressable>
       </View>
@@ -111,7 +111,7 @@ export default function AutopartsStoresScreen() {
       ) : error ? (
         <View style={styles.empty}>
           <Text style={styles.err}>{error}</Text>
-          <Pressable style={styles.retry} onPress={() => void load()}>
+          <Pressable testID="auto-stores-2f2b7f74" style={styles.retry} onPress={() => void load()}>
             <Text style={styles.retryText}>{t("autoparts_retry") || "Retry"}</Text>
           </Pressable>
         </View>
@@ -128,7 +128,7 @@ export default function AutopartsStoresScreen() {
           const img = s.coverUrl || s.logoUrl;
           const hasRating = (s.ratingCount || 0) > 0 && (s.avgRating || 0) > 0;
           return (
-            <Pressable
+            <Pressable testID="auto-stores-72337fbc"
               key={s.id}
               style={styles.row}
               onPress={() => router.push(`/autoparts/${s.id}` as any)}

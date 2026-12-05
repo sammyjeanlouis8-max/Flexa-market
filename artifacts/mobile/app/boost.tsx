@@ -165,7 +165,7 @@ export default function BoostScreen() {
               </View>
             </View>
           ) : (
-            <Pressable style={styles.pick} onPress={() => router.push("/my-listings")}>
+            <Pressable testID="auto-boost-9862f32d" style={styles.pick} onPress={() => router.push("/my-listings")}>
               <Feather name="list" size={18} color={colors.flexaGreen} />
               <Text style={styles.pickText}>Choose a listing to boost</Text>
             </Pressable>
@@ -174,7 +174,7 @@ export default function BoostScreen() {
           <Text style={styles.label}>Plan</Text>
           <View style={styles.chipRow}>
             {plans.map((p) => (
-              <Pressable
+              <Pressable testID="auto-boost-12ec7ee2"
                 key={p.id}
                 style={[styles.chip, plan === p.id && styles.chipOn]}
                 onPress={() => {

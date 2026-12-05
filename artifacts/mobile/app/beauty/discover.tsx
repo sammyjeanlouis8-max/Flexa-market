@@ -126,7 +126,7 @@ export default function BeautyDiscoverScreen() {
           {TYPES.map((type) => {
             const active = businessType === type.id;
             return (
-              <Pressable
+              <Pressable testID="auto-discover-5b9b6fe9"
                 key={type.id}
                 style={[styles.chip, active && styles.chipActive]}
                 onPress={() => setBusinessType(type.id)}
@@ -135,7 +135,7 @@ export default function BeautyDiscoverScreen() {
               </Pressable>
             );
           })}
-          <Pressable
+          <Pressable testID="auto-discover-ae2f89bf"
             style={[styles.chip, openNow && styles.chipActive]}
             onPress={() => setOpenNow((v) => !v)}
           >
@@ -157,7 +157,7 @@ export default function BeautyDiscoverScreen() {
           <Text style={styles.muted}>{t("beauty_emptyTitle")}</Text>
         ) : (
           rows.map((r) => (
-            <Pressable key={r.id} style={styles.card} onPress={() => router.push(`/beauty/${r.id}` as any)}>
+            <Pressable testID="auto-discover-018abc37" key={r.id} style={styles.card} onPress={() => router.push(`/beauty/${r.id}` as any)}>
               <View style={styles.row}>
                 <View style={styles.thumb}>
                   {(r.coverUrl || r.logoUrl) ? (

@@ -30,6 +30,10 @@ test("PremiumListingDetail wires arrow presses above the pager", () => {
   assert.match(pdp, /disabled=\{!canGoNext\}/);
   assert.match(pdp, /thumbRailRef/);
   assert.match(pdp, /thumbScrollOffset/);
+  assert.match(pdp, /pagerWidthRef/);
+  assert.match(pdp, /scrollGalleryTo/);
+  assert.match(pdp, /nestedScrollEnabled/);
+  assert.match(pdp, /imageIndexRef/);
   // Must not wrap with modulo in stepGallery
   assert.doesNotMatch(
     pdp,
@@ -39,4 +43,10 @@ test("PremiumListingDetail wires arrow presses above the pager", () => {
 
 test("PremiumListingDetail hides arrows when only one image via media.length > 1", () => {
   assert.match(pdp, /media\.length > 1 \? \(/);
+});
+
+test("gallery page width uses measured layout, not only winW", () => {
+  assert.match(pdp, /onLayout/);
+  assert.match(pdp, /pagerWidth \|\| winW/);
+  assert.match(pdp, /nestedScrollEnabled/);
 });

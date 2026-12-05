@@ -3,7 +3,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { useSEO } from "@/hooks/useSEO";
 import { useRoute, useLocation, Link } from "wouter";
-import { Heart, MapPin, Star, MessageCircle, Tag, Zap, ArrowLeft, ChevronLeft, ChevronRight, Pencil, Trash2, Globe, Phone, CreditCard, Banknote, BadgeCheck, Share2, Copy, CheckCircle2, Shield, Gift, Ticket, Play, Film, Volume2, VolumeX, ShoppingCart, Truck, Users, Search, AlertTriangle, Send, ImageIcon, MoreHorizontal, Maximize2, Headphones, Minus, Plus, RefreshCw } from "lucide-react";
+import { Heart, MapPin, Star, MessageCircle, Tag, Zap, ArrowLeft, ChevronLeft, ChevronRight, Pencil, Trash2, Globe, Phone, CreditCard, Banknote, BadgeCheck, Share2, Copy, CheckCircle2, Shield, Gift, Ticket, Play, Film, Volume2, VolumeX, ShoppingCart, Truck, Users, Search, AlertTriangle, Send, ImageIcon, MoreHorizontal, Maximize2, Headphones, Minus, Plus, RefreshCw, BarChart2 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiFetch } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -2837,61 +2837,111 @@ export default function ListingDetail() {
           </div>
         )}
 
-        {/* ── OWNER ACTIONS ── */}
+        {/* ── OWNER ACTIONS — compact emerald toolbar ── */}
         {isOwner && (
-          <div className="px-4 py-3 space-y-2">
-            <div className="flex gap-2">
-              <Button variant="outline" className="flex-1 h-10" onClick={() => setLocation(`/sell?edit=${id}`)} data-testid="button-edit-listing">
-                <Pencil className="h-4 w-4 mr-1" /> {t("buttons.edit")}
-              </Button>
-              <Button variant="destructive" size="icon" className="h-10 w-10" onClick={() => setDeleteConfirmOpen(true)} data-testid="button-delete-listing">
-                <Trash2 className="h-4 w-4" />
-              </Button>
+          <div
+            className="mx-4 my-3 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-2.5 py-2 space-y-2"
+            data-testid="listing-owner-panel"
+          >
+            <div className="flex items-center gap-1.5 px-0.5">
+              <CheckCircle2 className="h-3.5 w-3.5 text-[#065F46]" aria-hidden="true" />
+              <p className="text-[13px] font-extrabold text-[#064E3B]">
+                {t("listing.yourProduct", { defaultValue: "Your Product" })}
+              </p>
             </div>
-            {/* Quick restock button — only shown when listing has a stock quantity */}
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={() => setLocation(`/sell?edit=${id}`)}
+                className="flex-1 min-w-0 h-11 min-h-[44px] max-h-12 rounded-[10px] border border-black/10 bg-white text-[#064E3B] text-[13px] font-bold inline-flex items-center justify-center gap-1.5"
+                data-testid="button-edit-listing"
+              >
+                <Pencil className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                <span className="truncate">{t("buttons.edit")}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setLocation(`/boost/${id}`)}
+                className="flex-1 min-w-0 h-11 min-h-[44px] max-h-12 rounded-[10px] bg-[#F97316] text-white text-[13px] font-extrabold inline-flex items-center justify-center gap-1.5"
+                data-testid="button-boost-listing"
+              >
+                <Zap className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                <span className="truncate">{t("buttons.boostListing", { defaultValue: "Boost" })}</span>
+              </button>
+            </div>
+            <div className="flex gap-1.5">
+              {listing.status === "available" ? (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await apiFetch(`/api/listings/${id}`, { method: "PUT", body: JSON.stringify({ status: "sold" }) });
+                      toast({ title: t("listing.markedSold", { defaultValue: "Marked as sold" }) });
+                      queryClient.invalidateQueries({ queryKey: getGetListingQueryKey(id) });
+                      queryClient.invalidateQueries({ queryKey: getGetListingsQueryKey() });
+                      queryClient.invalidateQueries({ queryKey: getGetFeaturedListingsQueryKey() });
+                      queryClient.invalidateQueries({ queryKey: getGetUserListingsQueryKey(listing.sellerId) });
+                      queryClient.invalidateQueries({ queryKey: getGetFavoritesQueryKey() });
+                    } catch { toast({ title: t("common.error", { defaultValue: "Error" }), variant: "destructive" }); }
+                  }}
+                  className="flex-1 min-w-0 h-11 min-h-[44px] max-h-12 rounded-[10px] border border-black/10 bg-white text-[#064E3B] text-[13px] font-bold inline-flex items-center justify-center gap-1.5"
+                  data-testid="button-mark-sold"
+                >
+                  <CheckCircle2 className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                  <span className="truncate">{t("buttons.markAsSold", { defaultValue: "Sold" })}</span>
+                </button>
+              ) : listing.status === "sold" ? (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await apiFetch(`/api/listings/${id}`, { method: "PUT", body: JSON.stringify({ status: "available" }) });
+                      toast({ title: t("listing.relisted", { defaultValue: "Re-listed as available" }) });
+                      queryClient.invalidateQueries({ queryKey: getGetListingQueryKey(id) });
+                      queryClient.invalidateQueries({ queryKey: getGetListingsQueryKey() });
+                      queryClient.invalidateQueries({ queryKey: getGetFeaturedListingsQueryKey() });
+                      queryClient.invalidateQueries({ queryKey: getGetUserListingsQueryKey(listing.sellerId) });
+                    } catch { toast({ title: t("common.error", { defaultValue: "Error" }), variant: "destructive" }); }
+                  }}
+                  className="flex-1 min-w-0 h-11 min-h-[44px] max-h-12 rounded-[10px] border border-black/10 bg-white text-[#064E3B] text-[13px] font-bold inline-flex items-center justify-center gap-1.5"
+                  data-testid="button-relist"
+                >
+                  <span className="truncate">{t("buttons.relist", { defaultValue: "Relist" })}</span>
+                </button>
+              ) : (
+                <div className="flex-1" />
+              )}
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmOpen(true)}
+                className="flex-1 min-w-0 h-11 min-h-[44px] max-h-12 rounded-[10px] border border-red-300/70 bg-white text-[#B91C1C] text-[13px] font-bold inline-flex items-center justify-center gap-1.5"
+                data-testid="button-delete-listing"
+              >
+                <Trash2 className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                <span className="truncate">{t("buttons.delete", { defaultValue: "Delete" })}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setLocation("/settings/analytics")}
+                className="flex-1 min-w-0 h-11 min-h-[44px] max-h-12 rounded-[10px] border border-black/10 bg-white text-[#064E3B] text-[13px] font-bold inline-flex items-center justify-center gap-1.5"
+                data-testid="button-owner-stats"
+              >
+                <BarChart2 className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                <span className="truncate">{t("listing.statistics", { defaultValue: "Stats" })}</span>
+              </button>
+            </div>
             {(listing as any).stockQuantity != null && (
               <button
                 onClick={() => { setRestockQty("10"); setRestockOpen(true); }}
-                className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl border border-dashed border-orange-400/60 bg-orange-50 dark:bg-orange-950/20 text-sm hover:bg-orange-100 dark:hover:bg-orange-950/40 transition-colors"
+                className="w-full flex items-center justify-between px-3 py-2 rounded-[10px] border border-dashed border-orange-400/60 bg-white text-sm hover:bg-orange-50 transition-colors"
                 data-testid="button-restock"
               >
-                <span className="text-orange-700 dark:text-orange-400 font-semibold">
+                <span className="text-orange-700 font-semibold text-[13px]">
                   {t("listing.stockCurrent", { count: (listing as any).stockQuantity })}
                 </span>
-                <span className="text-xs bg-orange-500 text-white px-2 py-0.5 rounded-full font-bold">{t("buttons.addStock")}</span>
+                <span className="text-[11px] bg-orange-500 text-white px-2 py-0.5 rounded-full font-bold">{t("buttons.addStock")}</span>
               </button>
             )}
-            {listing.status === "available" ? (
-              <Button variant="default" className="w-full bg-green-600 hover:bg-green-700 text-white" onClick={async () => {
-                try {
-                  await apiFetch(`/api/listings/${id}`, { method: "PUT", body: JSON.stringify({ status: "sold" }) });
-                  toast({ title: t("listing.markedSold", { defaultValue: "Marked as sold" }) });
-                  queryClient.invalidateQueries({ queryKey: getGetListingQueryKey(id) });
-                  queryClient.invalidateQueries({ queryKey: getGetListingsQueryKey() });
-                  queryClient.invalidateQueries({ queryKey: getGetFeaturedListingsQueryKey() });
-                  queryClient.invalidateQueries({ queryKey: getGetUserListingsQueryKey(listing.sellerId) });
-                  queryClient.invalidateQueries({ queryKey: getGetFavoritesQueryKey() });
-                } catch { toast({ title: t("common.error", { defaultValue: "Error" }), variant: "destructive" }); }
-              }} data-testid="button-mark-sold">
-                <CheckCircle2 className="h-4 w-4 mr-2" /> {t("buttons.markAsSold", { defaultValue: "Mark as sold" })}
-              </Button>
-            ) : listing.status === "sold" ? (
-              <Button variant="outline" className="w-full" onClick={async () => {
-                try {
-                  await apiFetch(`/api/listings/${id}`, { method: "PUT", body: JSON.stringify({ status: "available" }) });
-                  toast({ title: t("listing.relisted", { defaultValue: "Re-listed as available" }) });
-                  queryClient.invalidateQueries({ queryKey: getGetListingQueryKey(id) });
-                  queryClient.invalidateQueries({ queryKey: getGetListingsQueryKey() });
-                  queryClient.invalidateQueries({ queryKey: getGetFeaturedListingsQueryKey() });
-                  queryClient.invalidateQueries({ queryKey: getGetUserListingsQueryKey(listing.sellerId) });
-                } catch { toast({ title: t("common.error", { defaultValue: "Error" }), variant: "destructive" }); }
-              }} data-testid="button-relist">
-                {t("buttons.relist", { defaultValue: "Re-list as available" })}
-              </Button>
-            ) : null}
-            <Button variant="ghost" size="sm" className="w-full text-muted-foreground" onClick={() => setLocation(`/boost/${id}`)} data-testid="button-boost-listing">
-              <Zap className="h-4 w-4 mr-1" /> {t("buttons.boostListing")}
-            </Button>
           </div>
         )}
 

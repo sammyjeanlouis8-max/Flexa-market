@@ -3,11 +3,14 @@ import React, { useEffect, useMemo, useRef } from "react";
 import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
 import { chatTheme as T } from "./chatTheme";
 
+/** Soft ceiling for recording progress UI when no hard max is enforced. */
+export const VOICE_RECORD_SOFT_MAX_MS = 120_000;
+
 type Props = {
   visible: boolean;
   durationMs: number;
   locked: boolean;
-  /** Live 0..1 levels from microphone metering. */
+  /** Live 0..1 levels from microphone metering (unused visually — kept for API compat). */
   levels: number[];
   onCancel: () => void;
   onStop: () => void;
@@ -24,16 +27,14 @@ function formatDuration(ms: number) {
 }
 
 /**
- * Reference-matched recording chrome:
- * trash | live waveform + timer | orange stop
- * + floating "Recording… Slide to cancel" pill
- * + slide-left cancel / slide-up lock
+ * Recording chrome: trash | linear progress + timer | emerald stop
+ * (no waveform bars).
  */
 export function VoiceRecordingOverlay({
   visible,
   durationMs,
   locked,
-  levels,
+  levels: _levels,
   onCancel,
   onStop,
   onLock,
@@ -41,13 +42,7 @@ export function VoiceRecordingOverlay({
   bottomInset = 0,
 }: Props) {
   const slideX = useRef(new Animated.Value(0)).current;
-  const bars = useMemo(() => {
-    if (levels.length >= 24) return levels.slice(-28);
-    if (levels.length === 0) return Array.from({ length: 28 }, () => 0.15);
-    const padded = [...levels];
-    while (padded.length < 28) padded.unshift(0.12);
-    return padded.slice(-28);
-  }, [levels]);
+  const frac = Math.max(0, Math.min(1, durationMs / VOICE_RECORD_SOFT_MAX_MS));
 
   const pan = useMemo(
     () =>
@@ -98,10 +93,10 @@ export function VoiceRecordingOverlay({
             onPress={onLock}
             style={styles.lockBtn}
           >
-            <Feather name="lock" size={14} color={T.orangeDeep} />
+            <Feather name="lock" size={14} color={T.emerald} />
           </Pressable>
         ) : (
-          <Feather name="lock" size={14} color={T.orange} style={{ marginLeft: 4 }} />
+          <Feather name="lock" size={14} color={T.emerald} style={{ marginLeft: 4 }} />
         )}
       </Animated.View>
 
@@ -116,20 +111,9 @@ export function VoiceRecordingOverlay({
           <Feather name="trash-2" size={18} color={T.danger} />
         </Pressable>
 
-        <View style={styles.waveBlock}>
-          <View style={styles.wave}>
-            {bars.map((level, i) => (
-              <View
-                key={i}
-                style={[
-                  styles.barSeg,
-                  {
-                    height: Math.max(4, Math.round(4 + level * 22)),
-                    opacity: 0.55 + level * 0.45,
-                  },
-                ]}
-              />
-            ))}
+        <View style={styles.progressBlock}>
+          <View style={styles.progressTrack} testID="chat-voice-record-progress">
+            <View style={[styles.progressFill, { width: `${frac * 100}%` }]} />
           </View>
           <Text style={styles.time} testID="chat-voice-duration">
             {formatDuration(durationMs)}
@@ -167,7 +151,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 18,
-    backgroundColor: T.orangeSoft,
+    backgroundColor: T.emeraldSoft,
     maxWidth: "92%",
   },
   pillDot: {
@@ -199,31 +183,30 @@ const styles = StyleSheet.create({
     borderColor: "#FECACA",
     backgroundColor: "#FEF2F2",
   },
-  waveBlock: {
+  progressBlock: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 10,
     minHeight: 42,
     paddingHorizontal: 4,
   },
-  wave: {
+  progressTrack: {
     flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    height: 28,
-    gap: 2,
-  },
-  barSeg: {
-    width: 3,
+    height: 4,
     borderRadius: 2,
-    backgroundColor: T.orange,
+    backgroundColor: T.emeraldTrack,
+    overflow: "hidden",
+  },
+  progressFill: {
+    height: "100%",
+    borderRadius: 2,
+    backgroundColor: T.emerald,
   },
   time: {
     fontVariant: ["tabular-nums"],
     fontWeight: "700",
-    color: T.ink,
+    color: T.emeraldDark,
     minWidth: 36,
     fontSize: 14,
   },
@@ -231,7 +214,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: T.orange,
+    backgroundColor: T.emerald,
     alignItems: "center",
     justifyContent: "center",
   },

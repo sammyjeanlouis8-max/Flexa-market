@@ -1,7 +1,14 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
-import React, { useMemo } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import React, { useMemo, useRef } from "react";
+import {
+  ActivityIndicator,
+  LayoutChangeEvent,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import type { ChatMessage } from "@/lib/chatApi";
 import { formatMessageTime } from "@/lib/chatApi";
 import {
@@ -25,13 +32,6 @@ function formatDuration(ms?: number) {
   return `${m}:${String(r).padStart(2, "0")}`;
 }
 
-function synthWave(seed: number, count = 22): number[] {
-  return Array.from({ length: count }, (_, i) => {
-    const v = Math.abs(Math.sin((seed + i * 17) * 0.37));
-    return 0.2 + v * 0.75;
-  });
-}
-
 type Props = {
   message: ChatMessage;
   mine: boolean;
@@ -49,21 +49,31 @@ type Props = {
 };
 
 /** Real ticks only: clock while optimistic; single check when persisted; double when isRead. */
-function DeliveryTicks({ mine, message }: { mine: boolean; message: ChatMessage }) {
+function DeliveryTicks({
+  mine,
+  message,
+  voice,
+}: {
+  mine: boolean;
+  message: ChatMessage;
+  voice?: boolean;
+}) {
   if (!mine) return null;
+  const sent = voice ? T.emerald : T.tickSent;
+  const read = voice ? T.emerald : T.tickRead;
   const optimistic = message.id < 0;
   if (optimistic || message.uploadStatus === "uploading" || message.uploadStatus === "failed") {
-    return <Feather name="clock" size={11} color={T.tickSent} style={styles.tick} />;
+    return <Feather name="clock" size={11} color={sent} style={styles.tick} />;
   }
   if (message.isRead) {
     return (
       <View style={styles.tickRow}>
-        <Feather name="check" size={12} color={T.tickRead} style={styles.tickOverlap} />
-        <Feather name="check" size={12} color={T.tickRead} style={styles.tickSecond} />
+        <Feather name="check" size={12} color={read} style={styles.tickOverlap} />
+        <Feather name="check" size={12} color={read} style={styles.tickSecond} />
       </View>
     );
   }
-  return <Feather name="check" size={12} color={T.tickSent} style={styles.tick} />;
+  return <Feather name="check" size={12} color={sent} style={styles.tick} />;
 }
 
 function ProductPreviewCard({
@@ -152,20 +162,23 @@ export function MessageBubble({
   const deleted = message.isDeleted;
   const card = useMemo(() => parseChatProductPreview(message.content), [message.content]);
   const time = useMemo(() => formatMessageTime(message.createdAt), [message.createdAt]);
-  const bars = useMemo(() => {
-    const target = 16;
-    if (message.waveform && message.waveform.length > 0) {
-      const step = Math.max(1, Math.floor(message.waveform.length / target));
-      return Array.from(
-        { length: target },
-        (_, i) => message.waveform![Math.min(message.waveform!.length - 1, i * step)] ?? 0.25,
-      );
-    }
-    return synthWave(Math.abs(message.id) || 1, target);
-  }, [message.waveform, message.id]);
+  const progressTrackWidth = useRef(160);
+  const frac = Math.max(0, Math.min(1, playbackProgress || 0));
+  const totalMs = Math.max(0, Number(message.durationMs) || 0);
+  const elapsedMs = Math.round(frac * (totalMs || 0));
+  const showElapsed = Boolean(playing || frac > 0.001);
+  const durationLabel = showElapsed
+    ? `${formatDuration(elapsedMs)} / ${formatDuration(totalMs)}`
+    : formatDuration(totalMs);
 
   const isAudio = Boolean(audio || message.messageType === "audio");
   const isMediaOnly = Boolean(!deleted && (img || video) && !translation);
+
+  const seekFromEvent = (locationX: number) => {
+    if (!onSeekAudio) return;
+    const w = Math.max(1, progressTrackWidth.current);
+    onSeekAudio(Math.max(0, Math.min(1, locationX / w)));
+  };
 
   if (!deleted && card) {
     return (
@@ -190,6 +203,8 @@ export function MessageBubble({
           styles.bubble,
           mine ? styles.bubbleMine : styles.bubbleTheirs,
           isAudio && styles.bubbleAudio,
+          isAudio && mine && styles.bubbleVoiceMine,
+          isAudio && !mine && styles.bubbleVoiceTheirs,
           // Image/video: no orange/white padded frame — media fills the bubble edge-to-edge.
           isMediaOnly && styles.bubbleMedia,
           isMediaOnly && mine && styles.bubbleMediaMine,
@@ -226,63 +241,44 @@ export function MessageBubble({
             </View>
           </Pressable>
         ) : isAudio ? (
-          <View style={styles.audioBlock}>
+          <View style={styles.audioBlock} testID={`chat-audio-linear-${message.id}`}>
             <Pressable
               testID={`chat-audio-${message.id}`}
-              style={[styles.playBtn, !mine && styles.playBtnTheirs]}
+              style={styles.playBtnEmerald}
               onPress={onPressAudio}
               accessibilityRole="button"
               accessibilityLabel={playing ? "Pause voice message" : "Play voice message"}
               disabled={message.uploadStatus === "uploading"}
             >
               {message.uploadStatus === "uploading" ? (
-                <ActivityIndicator size="small" color={mine ? T.orange : T.white} />
+                <ActivityIndicator size="small" color={T.white} />
               ) : (
-                <Feather
-                  name={playing ? "pause" : "play"}
-                  size={13}
-                  color={mine ? T.orange : T.white}
-                />
+                <Feather name={playing ? "pause" : "play"} size={14} color={T.white} />
               )}
             </Pressable>
 
             <View style={styles.audioBody}>
               <Pressable
-                style={styles.wave}
-                onPress={(e) => {
-                  if (!onSeekAudio) return;
-                  const { locationX } = e.nativeEvent;
-                  onSeekAudio(Math.max(0, Math.min(1, locationX / 112)));
+                testID={`chat-audio-seek-${message.id}`}
+                style={styles.progressHit}
+                onLayout={(e: LayoutChangeEvent) => {
+                  progressTrackWidth.current = e.nativeEvent.layout.width;
                 }}
+                onPress={(e) => seekFromEvent(e.nativeEvent.locationX)}
+                accessibilityRole="adjustable"
+                accessibilityLabel="Seek voice message"
               >
-                {bars.map((level, i) => {
-                  const filled = i / bars.length <= playbackProgress;
-                  return (
-                    <View
-                      key={i}
-                      style={[
-                        styles.barSeg,
-                        {
-                          height: Math.max(3, Math.round(3 + level * 11)),
-                          backgroundColor: mine
-                            ? filled
-                              ? "#FFFFFF"
-                              : "rgba(255,255,255,0.4)"
-                            : filled
-                              ? T.orange
-                              : "rgba(15,23,42,0.2)",
-                        },
-                      ]}
-                    />
-                  );
-                })}
+                <View style={styles.progressTrack}>
+                  <View style={[styles.progressFill, { width: `${frac * 100}%` }]} />
+                  {frac > 0 ? (
+                    <View style={[styles.progressThumb, { left: `${Math.min(100, frac * 100)}%` }]} />
+                  ) : null}
+                </View>
               </Pressable>
               <View style={styles.audioMeta}>
-                <Text style={[styles.duration, mine && styles.durationMine]}>
-                  {formatDuration(message.durationMs)}
-                </Text>
+                <Text style={styles.durationEmerald}>{durationLabel}</Text>
                 {message.uploadStatus === "uploading" ? (
-                  <Text style={[styles.duration, mine && styles.durationMine]}>
+                  <Text style={styles.durationEmerald}>
                     {Math.round(message.uploadProgress || 0)}%
                   </Text>
                 ) : null}
@@ -293,17 +289,17 @@ export function MessageBubble({
                     style={styles.retryChip}
                     hitSlop={6}
                   >
-                    <Feather name="refresh-cw" size={10} color={mine ? T.white : T.orange} />
-                    <Text style={[styles.retryText, mine && styles.durationMine]}>Retry</Text>
+                    <Feather name="refresh-cw" size={10} color={T.emerald} />
+                    <Text style={styles.retryTextEmerald}>Retry</Text>
                   </Pressable>
                 ) : (
                   <Pressable
                     testID={`chat-audio-speed-${message.id}`}
                     onPress={onCycleSpeed}
                     hitSlop={8}
-                    style={styles.speedChip}
+                    style={styles.speedChipEmerald}
                   >
-                    <Text style={[styles.speedText, mine && styles.speedTextMine]}>{playbackRate}x</Text>
+                    <Text style={styles.speedTextEmerald}>{playbackRate}x</Text>
                   </Pressable>
                 )}
               </View>
@@ -319,8 +315,16 @@ export function MessageBubble({
 
         {!isMediaOnly ? (
           <View style={styles.metaRow}>
-            <Text style={[styles.msgTime, mine && styles.msgTimeMine]}>{time}</Text>
-            <DeliveryTicks mine={mine} message={message} />
+            <Text
+              style={[
+                styles.msgTime,
+                mine && !isAudio && styles.msgTimeMine,
+                isAudio && styles.msgTimeVoice,
+              ]}
+            >
+              {time}
+            </Text>
+            <DeliveryTicks mine={mine} message={message} voice={isAudio} />
           </View>
         ) : null}
       </Pressable>
@@ -487,36 +491,81 @@ const styles = StyleSheet.create({
   },
   msgTime: { fontSize: 10, color: T.muted, fontWeight: "600" },
   msgTimeMine: { color: "rgba(255,255,255,0.75)" },
+  msgTimeVoice: { color: T.emeraldDark },
   tick: { marginLeft: 2 },
   tickRow: { flexDirection: "row", width: 16 },
   tickOverlap: { marginRight: -6 },
   tickSecond: {},
-  wrapAudio: { maxWidth: "78%" },
-  bubbleAudio: { minWidth: 200, paddingRight: 10 },
-  audioBlock: { flexDirection: "row", alignItems: "center", gap: 8 },
-  playBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+  wrapAudio: { maxWidth: "82%" },
+  bubbleAudio: { minWidth: 220, paddingRight: 10, paddingTop: 10, paddingBottom: 8 },
+  bubbleVoiceMine: {
+    backgroundColor: T.voiceBubbleMine,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.emeraldTrack,
+  },
+  bubbleVoiceTheirs: {
     backgroundColor: T.white,
+  },
+  audioBlock: { flexDirection: "row", alignItems: "center", gap: 10 },
+  playBtnEmerald: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: T.emerald,
     alignItems: "center",
     justifyContent: "center",
   },
-  playBtnTheirs: { backgroundColor: T.orange },
-  audioBody: { flex: 1, minWidth: 0, gap: 4 },
-  wave: { flexDirection: "row", alignItems: "flex-end", height: 16, gap: 2, width: 112 },
-  barSeg: { width: 3, borderRadius: 2 },
-  audioMeta: { flexDirection: "row", alignItems: "center", gap: 8 },
-  duration: { fontSize: 11, color: T.muted, fontWeight: "700" },
-  durationMine: { color: "rgba(255,255,255,0.85)" },
-  speedChip: {
+  audioBody: { flex: 1, minWidth: 0, gap: 6 },
+  progressHit: {
+    height: 22,
+    justifyContent: "center",
+    width: "100%",
+  },
+  progressTrack: {
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: T.emeraldTrack,
+    overflow: "visible",
+    position: "relative",
+  },
+  progressFill: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    bottom: 0,
+    borderRadius: 2,
+    backgroundColor: T.emerald,
+  },
+  progressThumb: {
+    position: "absolute",
+    top: -4,
+    marginLeft: -6,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: T.white,
+    borderWidth: 2,
+    borderColor: T.emerald,
+  },
+  audioMeta: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  durationEmerald: {
+    fontSize: 11,
+    color: T.emeraldDark,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
+  speedChipEmerald: {
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 8,
-    backgroundColor: "rgba(15,23,42,0.06)",
+    backgroundColor: T.emeraldTrack,
   },
-  speedText: { fontSize: 10, fontWeight: "800", color: T.ink },
-  speedTextMine: { color: T.white },
+  speedTextEmerald: { fontSize: 10, fontWeight: "800", color: T.emeraldDark },
   retryChip: { flexDirection: "row", alignItems: "center", gap: 4 },
-  retryText: { fontSize: 11, fontWeight: "700", color: T.orange },
+  retryTextEmerald: { fontSize: 11, fontWeight: "700", color: T.emerald },
 });

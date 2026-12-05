@@ -37,8 +37,12 @@ test("promo videos and voice yield/restore music session", () => {
   const voice = read("lib/voiceRecorder.ts");
   assert.match(videos, /yieldToExternalAudio/);
   assert.match(videos, /applyMusicAudioSession/);
+  assert.match(videos, /resumeAfterInterruption/);
   assert.match(watch, /yieldToExternalAudio/);
+  assert.match(watch, /resumeAfterInterruption/);
   assert.match(voice, /applyMusicAudioSession/);
+  assert.match(voice, /pauseForInterruption/);
+  assert.match(voice, /resumeAfterInterruption/);
 });
 
 test("OTA scope: no new native media packages or media FGS in this change set markers", () => {

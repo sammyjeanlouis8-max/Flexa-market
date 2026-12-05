@@ -31,8 +31,8 @@ requireCondition(
 );
 requireCondition(
   /^\d+$/.test(appConfig.ios?.buildNumber ?? "") &&
-    Number(appConfig.ios.buildNumber) >= 4,
-  "iOS build number must be an integer at least 4.",
+    Number(appConfig.ios.buildNumber) >= 106,
+  "iOS build number must be an integer at least 106 (above latest TestFlight upload).",
 );
 requireCondition(
   appConfig.ios?.entitlements?.["aps-environment"] === "production",

@@ -155,10 +155,20 @@ export function GlobalMiniPlayer() {
           onPress={() => void togglePlayPause()}
           hitSlop={8}
           testID="music-mini-play"
-          accessibilityLabel={state.isPlaying ? t("music_pause") || "Pause" : t("music_play") || "Play"}
+          accessibilityLabel={
+            state.isPlaying || state.interrupted
+              ? t("music_pause") || "Pause"
+              : t("music_play") || "Play"
+          }
         >
           <Feather
-            name={state.loading ? "loader" : state.isPlaying ? "pause" : "play"}
+            name={
+              state.loading
+                ? "loader"
+                : state.isPlaying || state.interrupted
+                  ? "pause"
+                  : "play"
+            }
             size={16}
             color="#FFFFFF"
           />

@@ -63,7 +63,11 @@ import {
   presenceJoin,
 } from "@/lib/chatSocket";
 import { pickFromCamera, pickFromLibrary } from "@/lib/mediaPicker";
-import { pause as pauseMusic } from "@/lib/musicPlayer";
+import {
+  pauseForInterruption as pauseMusicForFocus,
+  resumeAfterInterruption as resumeMusicAfterFocus,
+  applyMusicAudioSession,
+} from "@/lib/musicPlayer";
 import {
   enqueueVoiceRecording,
   removeVoiceOutbox,
@@ -367,7 +371,7 @@ export default function ChatThreadScreen() {
     }
     if (recording || voicePreview) return;
     try {
-      await pauseMusic().catch(() => {});
+      // Soft-pause is handled inside startVoiceRecording (keeps resume latch).
       setVoiceMeterListener((sample) => {
         setRecordMs(sample.durationMs || Date.now() - recordStartedAt.current);
         setMeterLevels((prev) => {
@@ -626,9 +630,13 @@ export default function ChatThreadScreen() {
       if (playingId === msg.id) {
         setPlayingId(null);
         setPlaybackProgress(0);
+        void (async () => {
+          await applyMusicAudioSession();
+          await resumeMusicAfterFocus("chat-voice-playback-stop");
+        })();
         return;
       }
-      await pauseMusic().catch(() => {});
+      await pauseMusicForFocus("chat-voice-playback").catch(() => {});
       await Audio.setAudioModeAsync({
         allowsRecordingIOS: false,
         playsInSilentModeIOS: true,
@@ -646,9 +654,10 @@ export default function ChatThreadScreen() {
             setPlaybackProgress(0);
             sound.unloadAsync().catch(() => {});
             if (soundRef.current === sound) soundRef.current = null;
-            void import("@/lib/musicPlayer").then(({ applyMusicAudioSession }) =>
-              applyMusicAudioSession(),
-            );
+            void (async () => {
+              await applyMusicAudioSession();
+              await resumeMusicAfterFocus("chat-voice-playback-end");
+            })();
           }
         },
       );

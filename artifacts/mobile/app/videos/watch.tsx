@@ -121,8 +121,11 @@ export default function VideoWatchScreen() {
       shouldDuckAndroid: true,
     });
     return () => {
-      void import("@/lib/musicPlayer").then(({ applyMusicAudioSession }) =>
-        applyMusicAudioSession(),
+      void import("@/lib/musicPlayer").then(
+        async ({ applyMusicAudioSession, resumeAfterInterruption }) => {
+          await applyMusicAudioSession();
+          await resumeAfterInterruption("promo-video-watch-end");
+        },
       );
     };
   }, []);

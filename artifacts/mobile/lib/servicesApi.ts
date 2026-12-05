@@ -180,6 +180,14 @@ export async function fetchServicesLaunch(opts: AuthOpts = {}) {
     access: string;
     privacyNotice?: string;
     platformFees?: { commission: number; registrationFee?: number; monthlySubscription?: number };
+    businessTypes?: string[];
+    deliveryMethods?: string[];
+    subscription?: {
+      freeTrialDays?: number;
+      paymentGraceDays?: number;
+      authorizedLaunchPromotionActive?: boolean;
+      authorizedLaunchPromotionNote?: string;
+    };
   }>(res, "Launch config failed");
 }
 

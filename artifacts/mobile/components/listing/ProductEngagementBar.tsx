@@ -1,38 +1,33 @@
 /**
  * Like / dislike / comments / verified rating chrome for native PDP.
  * Optional API — never blocks the product page with an infinite spinner.
+ * Comments reuse PromoVideoCommentsSheet (bottom sheet) so music edge chrome
+ * cannot paint over the panel.
  */
 import { Feather } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import PromoVideoCommentsSheet from "@/components/videos/PromoVideoCommentsSheet";
 import { useAuth } from "@/context/AuthContext";
 import {
   emptyListingEngagement,
   fetchListingEngagement,
   formatCompactCount,
-  reportContent,
   setListingReaction,
   submitListingRating,
   type ListingEngagement,
 } from "@/lib/engagementApi";
-import {
-  deleteListingComment,
-  fetchListingComments,
-  postListingComment,
-} from "@/lib/videosApi";
+import { setMusicChromeSuppressed } from "@/lib/musicPlayer";
 
 type Props = {
   listingId: number;
@@ -40,13 +35,11 @@ type Props = {
 
 export function ProductEngagementBar({ listingId }: Props) {
   const { token, user } = useAuth();
-  const insets = useSafeAreaInsets();
+  const router = useRouter();
   const [eng, setEng] = useState<ListingEngagement>(() => emptyListingEngagement(listingId));
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [commentsOpen, setCommentsOpen] = useState(false);
-  const [comments, setComments] = useState<any[]>([]);
-  const [draft, setDraft] = useState("");
   const [ratingOpen, setRatingOpen] = useState(false);
   const [stars, setStars] = useState(5);
   const [ratingComment, setRatingComment] = useState("");
@@ -85,6 +78,12 @@ export function ProductEngagementBar({ listingId }: Props) {
     };
   }, [load]);
 
+  useEffect(() => {
+    if (!ratingOpen) return;
+    setMusicChromeSuppressed(true);
+    return () => setMusicChromeSuppressed(false);
+  }, [ratingOpen]);
+
   const onReact = async (reaction: "like" | "dislike") => {
     if (!token) {
       Alert.alert("Sign in", "Sign in to react to products.");
@@ -106,32 +105,6 @@ export function ProductEngagementBar({ listingId }: Props) {
       );
     } catch (e) {
       Alert.alert("Error", e instanceof Error ? e.message : "Could not update");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const openComments = async () => {
-    setCommentsOpen(true);
-    try {
-      const rows = await fetchListingComments(listingId, { token });
-      setComments(rows);
-    } catch {
-      setComments([]);
-    }
-  };
-
-  const sendComment = async () => {
-    if (!token || !draft.trim()) return;
-    setBusy(true);
-    try {
-      await postListingComment(listingId, draft.trim(), { token });
-      setDraft("");
-      const rows = await fetchListingComments(listingId, { token });
-      setComments(rows);
-      await load();
-    } catch (e) {
-      Alert.alert("Error", e instanceof Error ? e.message : "Could not post");
     } finally {
       setBusy(false);
     }
@@ -188,7 +161,11 @@ export function ProductEngagementBar({ listingId }: Props) {
           />
           <Text style={styles.count}>{formatCompactCount(eng.dislikeCount)}</Text>
         </Pressable>
-        <Pressable style={styles.btn} onPress={() => void openComments()} testID="product-comments">
+        <Pressable
+          style={styles.btn}
+          onPress={() => setCommentsOpen(true)}
+          testID="product-comments"
+        >
           <Feather name="message-circle" size={18} color="#64748B" />
           <Text style={styles.count}>{formatCompactCount(eng.commentCount)}</Text>
         </Pressable>
@@ -231,87 +208,24 @@ export function ProductEngagementBar({ listingId }: Props) {
         </View>
       ) : null}
 
-      {/* Comments sheet */}
-      <Modal visible={commentsOpen} animationType="slide" onRequestClose={() => setCommentsOpen(false)}>
-        <KeyboardAvoidingView
-          style={[styles.sheet, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8 }]}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-        >
-          <View style={styles.sheetHead}>
-            <Text style={styles.sheetTitle}>Comments</Text>
-            <Pressable onPress={() => setCommentsOpen(false)} hitSlop={8}>
-              <Feather name="x" size={22} color="#0F172A" />
-            </Pressable>
-          </View>
-          <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
-            {comments.length === 0 ? (
-              <Text style={styles.empty}>No comments yet. Start the conversation.</Text>
-            ) : (
-              comments.map((c) => (
-                <View key={c.id} style={styles.comment}>
-                  <Text style={styles.commentAuthor}>{c.userName || "User"}</Text>
-                  <Text style={styles.commentBody}>{c.content}</Text>
-                  <Text style={styles.commentMeta}>
-                    {c.likeCount ? `${c.likeCount} likes · ` : ""}
-                    {c.createdAt ? new Date(c.createdAt).toLocaleDateString() : ""}
-                  </Text>
-                  {(c.replies || []).map((r: any) => (
-                    <View key={r.id} style={styles.reply}>
-                      <Text style={styles.commentAuthor}>{r.userName}</Text>
-                      <Text style={styles.commentBody}>{r.content}</Text>
-                    </View>
-                  ))}
-                  <View style={{ flexDirection: "row", gap: 12, marginTop: 6 }}>
-                    {user?.id === c.userId ? (
-                      <Pressable
-                        onPress={() =>
-                          void deleteListingComment(c.id, { token: token! }).then(async () => {
-                            setComments(await fetchListingComments(listingId, { token }));
-                            await load();
-                          })
-                        }
-                      >
-                        <Text style={styles.delete}>Delete</Text>
-                      </Pressable>
-                    ) : token ? (
-                      <Pressable
-                        onPress={() =>
-                          void reportContent(
-                            {
-                              targetType: "comment",
-                              targetId: c.id,
-                              reason: "Reported product comment",
-                            },
-                            token,
-                          )
-                            .then(() => Alert.alert("Reported", "Thanks — moderators will review."))
-                            .catch((e) =>
-                              Alert.alert("Report", e instanceof Error ? e.message : "Failed"),
-                            )
-                        }
-                      >
-                        <Text style={styles.delete}>Report</Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-                </View>
-              ))
-            )}
-          </ScrollView>
-          <View style={styles.composer}>
-            <TextInput
-              style={styles.input}
-              placeholder="Write a comment…"
-              value={draft}
-              onChangeText={setDraft}
-              editable={!!token}
-            />
-            <Pressable style={styles.send} onPress={() => void sendComment()} disabled={busy || !token}>
-              <Feather name="send" size={18} color="#FFF" />
-            </Pressable>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+      <PromoVideoCommentsSheet
+        visible={commentsOpen}
+        listingId={listingId}
+        commentCount={eng.commentCount}
+        token={token}
+        currentUserId={user?.id ?? null}
+        onClose={() => {
+          setCommentsOpen(false);
+          void load();
+        }}
+        onCountChange={(count) =>
+          setEng((prev) => (prev ? { ...prev, commentCount: count } : prev))
+        }
+        onRequireAuth={() => {
+          setCommentsOpen(false);
+          router.push("/login" as any);
+        }}
+      />
 
       {/* Rating sheet */}
       <Modal visible={ratingOpen} transparent animationType="fade" onRequestClose={() => setRatingOpen(false)}>
@@ -393,17 +307,7 @@ const styles = StyleSheet.create({
   },
   distFill: { height: "100%", backgroundColor: "#F59E0B" },
   distPct: { width: 40, textAlign: "right", fontSize: 11, color: "#64748B" },
-  sheet: { flex: 1, backgroundColor: "#FFF", paddingHorizontal: 16 },
-  sheetHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
   sheetTitle: { fontSize: 18, fontWeight: "800", color: "#0F172A" },
-  empty: { color: "#94A3B8", textAlign: "center", marginTop: 40 },
-  comment: { paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#E2E8F0" },
-  commentAuthor: { fontWeight: "700", color: "#0F172A", marginBottom: 4 },
-  commentBody: { color: "#334155", lineHeight: 20 },
-  commentMeta: { color: "#94A3B8", fontSize: 12, marginTop: 6 },
-  reply: { marginLeft: 16, marginTop: 8, paddingLeft: 10, borderLeftWidth: 2, borderLeftColor: "#E2E8F0" },
-  delete: { color: "#DC2626", marginTop: 6, fontWeight: "600" },
-  composer: { flexDirection: "row", gap: 8, alignItems: "center", paddingTop: 8 },
   input: {
     flex: 1,
     borderWidth: 1,

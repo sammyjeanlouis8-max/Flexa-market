@@ -48,6 +48,7 @@ import {
   previous,
   seek,
   getMusicUiMode,
+  setMusicChromeSuppressed,
   setMusicUiMode,
   setRepeat,
   setShuffle,
@@ -96,6 +97,14 @@ export default function NowPlayingScreen() {
       if (getMusicUiMode() === "full") setMusicUiMode("mini");
     };
   }, []);
+
+  // Keep edge/floating vinyl from stacking over comments / queue / lyrics sheets.
+  useEffect(() => {
+    const overlayOpen = showComments || showQueue || showLyrics || showMore;
+    if (!overlayOpen) return;
+    setMusicChromeSuppressed(true);
+    return () => setMusicChromeSuppressed(false);
+  }, [showComments, showQueue, showLyrics, showMore]);
 
   useEffect(() => {
     const id = state.track?.id;

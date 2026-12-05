@@ -42,6 +42,11 @@ export type PlayerState = {
   floatX: number;
   floatY: number;
   edgeSide: EdgeSide;
+  /**
+   * When true, mini / floating / edge chrome must not paint (modals, comments
+   * sheets). Playback continues — presentation only. Not persisted.
+   */
+  chromeSuppressed: boolean;
 };
 
 export type MusicAdBreakRequest = {
@@ -79,6 +84,8 @@ let uiMode: MusicUiMode = "mini";
 let floatX = 24;
 let floatY = 120;
 let edgeSide: EdgeSide = "right";
+/** Ref-count so nested modals/sheets can suppress floating chrome safely. */
+let chromeSuppressDepth = 0;
 const listeners = new Set<Listener>();
 const adBreakListeners = new Set<AdBreakListener>();
 let audioModeReady = false;
@@ -164,6 +171,7 @@ function snapshot(): PlayerState {
     floatX,
     floatY,
     edgeSide,
+    chromeSuppressed: chromeSuppressDepth > 0,
   };
 }
 
@@ -848,6 +856,22 @@ export function setMusicUiMode(mode: MusicUiMode) {
   if (uiMode === mode) return;
   uiMode = mode;
   emit();
+}
+
+/**
+ * Hide mini/floating/edge music chrome while a modal or comments sheet is open.
+ * Uses a depth counter so nested sheets do not flash the edge handle back on.
+ * Does not stop playback.
+ */
+export function setMusicChromeSuppressed(suppressed: boolean) {
+  const next = Math.max(0, chromeSuppressDepth + (suppressed ? 1 : -1));
+  if (next === chromeSuppressDepth) return;
+  chromeSuppressDepth = next;
+  emit();
+}
+
+export function isMusicChromeSuppressed(): boolean {
+  return chromeSuppressDepth > 0;
 }
 
 export function setMusicFloatPosition(x: number, y: number, side?: EdgeSide) {

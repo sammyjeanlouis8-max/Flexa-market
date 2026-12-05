@@ -73,6 +73,8 @@ export function GlobalMiniPlayer() {
 
   const track = state.track;
   if (!track) return null;
+  // Comments / rating / other modals must not fight elevation with the mini bar.
+  if (state.chromeSuppressed) return null;
   // Full player owns the screen; floating vinyl is owned by MusicMiniPlayer.
   if (isNowPlayingPath(pathname) || state.uiMode === "full") return null;
   if (state.uiMode === "floating" || state.uiMode === "edge_hidden") return null;

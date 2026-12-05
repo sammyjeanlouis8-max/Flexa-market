@@ -168,6 +168,7 @@ export function MusicMiniPlayer() {
 
   const track = state.track;
   if (!track) return null;
+  if (state.chromeSuppressed) return null;
   if (pathname.includes("/music/now-playing") || state.uiMode === "full") return null;
   if (state.uiMode === "mini" || state.adBreakActive) return null;
 

@@ -16,6 +16,7 @@ import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import colors from "@/constants/colors";
 import { useLanguage } from "@/context/LanguageContext";
+import { setMusicChromeSuppressed } from "@/lib/musicPlayer";
 import {
   deleteListingComment,
   fetchListingComments,
@@ -71,6 +72,13 @@ export default function PromoVideoCommentsSheet({
   useEffect(() => {
     if (visible) void load();
   }, [visible, load]);
+
+  // Hide floating / edge music chrome so it cannot paint over this sheet (Android elevation).
+  useEffect(() => {
+    if (!visible) return;
+    setMusicChromeSuppressed(true);
+    return () => setMusicChromeSuppressed(false);
+  }, [visible]);
 
   const send = async () => {
     const content = text.trim();

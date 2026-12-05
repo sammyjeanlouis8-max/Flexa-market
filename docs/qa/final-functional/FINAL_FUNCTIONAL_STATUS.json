@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-05T10:18:38Z",
+  "generatedAt": "2026-12-05T10:35:58Z",
   "target": {
-    "supportedScreenCoverage": "241/241 inventory-supported (web open/layout prior + module shots); native iOS/Android BLOCKED",
+    "supportedScreenCoverage": "225 PASS load / 238 verified routes on Expo Web; 13 BLOCKED dynamic; iOS/Android BLOCKED",
     "interactionCoverage": "158/1352 PASS on Web; remainder NOT_TESTED/uninstrumented; iOS/Android BLOCKED",
     "unresolvedFunctionalFailures": 0,
     "mandatoryBlockedTests": "iOS+Android full matrices BLOCKED by missing simulators/emulators",
@@ -23,5 +23,13 @@
   "android": "BLOCKED",
   "walletRemoval": true,
   "infrastructure": "DigitalOcean PostgreSQL / App Platform / Wasabi / Stripe preserved; Neon not introduced",
-  "noTestFlightOrProdDeploy": true
+  "noTestFlightOrProdDeploy": true,
+  "screenVerifyNow": {
+    "planned": 238,
+    "PASS": 225,
+    "FAIL": 0,
+    "BLOCKED": 13,
+    "NOT_TESTED": 0,
+    "REMOVED": 5
+  }
 }

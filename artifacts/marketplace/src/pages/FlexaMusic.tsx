@@ -247,7 +247,7 @@ function MoreSheet({ track, liked, onClose, onLike, onDownload, onBuy, isAdmin, 
           { icon: liked ? <Heart size={19} fill="currentColor" /> : <Heart size={19} />, label: liked ? t("music.removeFromFavorites") : t("music.addToFavorites"), action: () => { onLike(); onClose(); } },
           ...(isPaidLocked ? [] : [{ icon: <Download size={19} />, label: t("music.download"), action: () => { onDownload(); onClose(); } }]),
           { icon: <Send size={19} />, label: t("music.shareTrack"),  action: () => {
-            const url = `${window.location.origin}/api/og/music/${track.id}`;
+            const url = `${window.location.origin}/music/play/${track.id}`;
             if (navigator.share) {
               navigator.share({ title: track.title, text: `${track.title} — ${track.artist}`, url }).catch(() => {});
             } else {
@@ -3098,11 +3098,17 @@ export default function FlexaMusic() {
     return () => setFlexaMusicMounted(false);
   }, []);
 
-  // ── Plan-activated / purchase-completed URL params ────────────────────────
+  // ── Plan-activated / purchase-completed / legacy ?track= URL params ───────
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const planResult = params.get("plan");
     const planSessionId = params.get("session_id");
+    const legacyTrack = params.get("track");
+    // Old WhatsApp shares used /music?track=:id — send humans to the public player.
+    if (legacyTrack && /^\d+$/.test(legacyTrack) && !planResult) {
+      window.location.replace(`/music/play/${legacyTrack}`);
+      return;
+    }
     window.history.replaceState({}, "", window.location.pathname);
 
     if (planResult === "activated" && artistToolsAvailable) {

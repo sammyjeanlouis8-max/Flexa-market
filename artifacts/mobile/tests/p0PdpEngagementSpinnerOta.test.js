@@ -74,4 +74,5 @@ test("web ProductEngagementBar resolves auth + soft-fails missing engagement API
   const web = fs.readFileSync(path.join(webRoot, "pages/ListingDetail.tsx"), "utf8");
   assert.match(web, /country: pdpCountry/);
   assert.match(web, /pdp-emerald-benefits-strip/);
+  assert.match(web, /pdp-engagement-slot/);
 });

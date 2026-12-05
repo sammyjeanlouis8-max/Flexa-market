@@ -2708,6 +2708,13 @@ export default function ListingDetail() {
           {/* WhatsApp CTA removed from PDP — Flexa messaging is the supported channel. */}
         </div>
 
+        {/* Social engagement — always visible (not buried only in Q&A). Soft-fails if API 404. */}
+        {id ? (
+          <div className="px-4 py-2 border-b border-border/60" data-testid="pdp-engagement-slot">
+            <ProductEngagementBar listingId={Number(id)} />
+          </div>
+        ) : null}
+
         {/* ── TAB PANELS ── */}
         <div
           ref={pdpTabPanelRef}
@@ -2858,7 +2865,6 @@ export default function ListingDetail() {
         {/* ── TAB: Q&A (comments) ── */}
         {pdpTab === "qa" && (
           <div className="px-4 pt-2 pb-2">
-            {id ? <ProductEngagementBar listingId={Number(id)} /> : null}
             <CommentsSection listingId={id} />
           </div>
         )}

@@ -218,9 +218,12 @@ router.put("/storage/uploads/put-proxy/:token", optionalAuth, async (req: Reques
   }
 
   try {
-    // Treat iOS voice labelled as video/mp4 the same as audio/mp4 (token may be either).
+    // Treat iOS/Android voice labels (m4a / aac / video/mp4 container) as audio/mp4.
     const normalizeVoiceMime = (value: string) =>
-      value === "video/mp4" || value === "audio/x-m4a" || value === "audio/aac"
+      value === "video/mp4" ||
+      value === "audio/x-m4a" ||
+      value === "audio/m4a" ||
+      value === "audio/aac"
         ? "audio/mp4"
         : value;
     const normalizedIncoming = normalizeVoiceMime(contentType);

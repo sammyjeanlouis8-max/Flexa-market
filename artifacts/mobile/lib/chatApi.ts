@@ -40,6 +40,12 @@ export type ChatMessage = {
   replyToMessageId?: number | null;
   createdAt: string;
   duplicate?: boolean;
+  /** Client-only pending voice upload fields (never persisted by API). */
+  localUri?: string | null;
+  uploadStatus?: "uploading" | "failed" | null;
+  uploadProgress?: number;
+  durationMs?: number;
+  waveform?: number[];
 };
 
 type AuthOpts = { token: string; signal?: AbortSignal };
@@ -155,59 +161,53 @@ export async function translateMessage(
   };
 }
 
-/** Upload image/audio for chat attachment via existing Wasabi put-proxy flow. */
+/** Upload image/audio for chat attachment via existing Wasabi put-proxy flow (with timeout). */
 export async function uploadChatImage(
   localUri: string,
-  opts: AuthOpts & { contentType?: string; fileName?: string },
+  opts: AuthOpts & {
+    contentType?: string;
+    fileName?: string;
+    onProgress?: (p: { loaded: number; total: number; percent: number }) => void;
+    timeoutMs?: number;
+  },
 ): Promise<string> {
-  const contentType = opts.contentType || "image/jpeg";
-  const fileName = opts.fileName || "chat.jpg";
-  const fileRes = await fetch(localUri);
-  const blob = await fileRes.blob();
-  const size = blob.size;
-  if (!size) throw new Error("Could not read file");
-
-  const reqRes = await authedFetch("/storage/uploads/request-url", {
-    ...opts,
-    method: "POST",
-    body: { name: fileName, size, contentType },
-  });
-  const reqData = await readJson(reqRes);
-  if (!reqRes.ok) throw new Error(reqData.error || "Upload request failed");
-  const uploadURL: string = reqData.uploadURL;
-  if (!uploadURL) throw new Error("No upload URL");
-
-  const absolutePut = uploadURL.startsWith("http")
-    ? uploadURL
-    : `${getApiBase().replace(/\/api$/, "")}${uploadURL}`;
-
-  const putRes = await fetch(absolutePut, {
-    method: "PUT",
-    headers: {
-      "Content-Type": contentType,
-      "Content-Length": String(size),
-      Authorization: `Bearer ${opts.token}`,
-    },
-    body: blob,
+  // Route through mediaUpload XHR path so hung PUTs cannot spin forever.
+  const { uploadLocalFile } = await import("./mediaUpload");
+  const result = await uploadLocalFile(localUri, {
+    token: opts.token,
     signal: opts.signal,
+    contentType: opts.contentType || "image/jpeg",
+    fileName: opts.fileName || "chat.jpg",
+    onProgress: opts.onProgress,
+    timeoutMs: opts.timeoutMs ?? 45_000,
   });
-  const putData = await readJson(putRes);
-  if (!putRes.ok) throw new Error(putData.error || `Upload failed (${putRes.status})`);
-  const url: string = putData.url || "";
-  if (!url) throw new Error("Upload succeeded but no URL returned");
-  if (url.startsWith("/")) return `https://flexamarket.com${url}`;
-  return url;
+  return result.url;
 }
 
-/** Upload a recorded voice note (m4a/caf/webm) for chat. */
+/**
+ * Upload a recorded voice note for chat.
+ * Always request + PUT as audio/mp4 so Wasabi token and Content-Type stay aligned
+ * (legacy audio/m4a labels caused silent PUT mismatches / hung clients waiting forever).
+ */
 export async function uploadChatAudio(
   localUri: string,
-  opts: AuthOpts & { contentType?: string; fileName?: string },
+  opts: AuthOpts & {
+    contentType?: string;
+    fileName?: string;
+    onProgress?: (p: { loaded: number; total: number; percent: number }) => void;
+    timeoutMs?: number;
+  },
 ): Promise<string> {
+  const raw = (opts.contentType || "audio/mp4").split(";")[0].trim().toLowerCase();
+  const contentType =
+    raw === "audio/m4a" || raw === "audio/x-m4a" || raw === "audio/aac" || raw === "video/mp4"
+      ? "audio/mp4"
+      : raw || "audio/mp4";
   return uploadChatImage(localUri, {
     ...opts,
-    contentType: opts.contentType || "audio/m4a",
+    contentType,
     fileName: opts.fileName || `voice-${Date.now()}.m4a`,
+    timeoutMs: opts.timeoutMs ?? 60_000,
   });
 }
 

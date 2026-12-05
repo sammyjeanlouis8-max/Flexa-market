@@ -1,15 +1,15 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import React, { useMemo } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import type { ChatMessage } from "@/lib/chatApi";
 import { formatMessageTime } from "@/lib/chatApi";
 import { chatTheme as T } from "./chatTheme";
 
 function mediaUri(msg: ChatMessage): string | null {
-  const raw = msg.imageUrl || msg.mediaUrl;
+  const raw = msg.imageUrl || msg.mediaUrl || msg.localUri;
   if (!raw) return null;
-  if (raw.startsWith("http")) return raw;
+  if (raw.startsWith("http") || raw.startsWith("file:") || raw.startsWith("content:")) return raw;
   if (raw.startsWith("/")) return `https://flexamarket.com${raw}`;
   return raw;
 }
@@ -37,6 +37,21 @@ function parseWholesaleCard(content: string | null | undefined): WholesaleCard |
   }
 }
 
+function formatDuration(ms?: number) {
+  if (!ms || ms < 0) return "0:00";
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}:${String(r).padStart(2, "0")}`;
+}
+
+function synthWave(seed: number, count = 22): number[] {
+  return Array.from({ length: count }, (_, i) => {
+    const v = Math.abs(Math.sin((seed + i * 17) * 0.37));
+    return 0.2 + v * 0.75;
+  });
+}
+
 type Props = {
   message: ChatMessage;
   mine: boolean;
@@ -48,13 +63,15 @@ type Props = {
   onPressImage?: (uri: string) => void;
   onPressAudio?: () => void;
   onCycleSpeed?: () => void;
+  onRetryUpload?: () => void;
+  onSeekAudio?: (fraction: number) => void;
 };
 
 /** Real ticks only: clock while optimistic; single check when persisted; double when isRead. */
 function DeliveryTicks({ mine, message }: { mine: boolean; message: ChatMessage }) {
   if (!mine) return null;
   const optimistic = message.id < 0;
-  if (optimistic) {
+  if (optimistic || message.uploadStatus === "uploading" || message.uploadStatus === "failed") {
     return <Feather name="clock" size={11} color={T.tickSent} style={styles.tick} />;
   }
   if (message.isRead) {
@@ -79,14 +96,28 @@ export function MessageBubble({
   onPressImage,
   onPressAudio,
   onCycleSpeed,
+  onRetryUpload,
+  onSeekAudio,
 }: Props) {
   const img = message.messageType === "image" ? mediaUri(message) : null;
   const video = message.messageType === "video" ? mediaUri(message) : null;
-  const audio = message.messageType === "audio" ? mediaUri(message) : null;
+  const audio =
+    message.messageType === "audio" || message.uploadStatus
+      ? mediaUri(message)
+      : null;
   const deleted = message.isDeleted;
   const card = useMemo(() => parseWholesaleCard(message.content), [message.content]);
-
   const time = useMemo(() => formatMessageTime(message.createdAt), [message.createdAt]);
+  const bars = useMemo(() => {
+    if (message.waveform && message.waveform.length > 0) {
+      const step = Math.max(1, Math.floor(message.waveform.length / 22));
+      return Array.from(
+        { length: 22 },
+        (_, i) => message.waveform![Math.min(message.waveform!.length - 1, i * step)] ?? 0.25,
+      );
+    }
+    return synthWave(Math.abs(message.id) || 1);
+  }, [message.waveform, message.id]);
 
   return (
     <View style={[styles.wrap, mine ? styles.mine : styles.theirs]}>
@@ -112,7 +143,7 @@ export function MessageBubble({
                 {card.minOrderQty ? ` · MOQ ${card.minOrderQty}` : ""}
               </Text>
             ) : null}
-            {(card.warehouseCity || card.warehouseCountry) ? (
+            {card.warehouseCity || card.warehouseCountry ? (
               <Text style={[styles.cardMeta, mine && styles.msgTimeMine]} numberOfLines={1}>
                 {[card.warehouseCity, card.warehouseCountry].filter(Boolean).join(", ")}
               </Text>
@@ -129,42 +160,90 @@ export function MessageBubble({
               <Text style={[styles.msgText, mine && styles.msgTextMine]}>Video</Text>
             </View>
           </Pressable>
-        ) : audio ? (
+        ) : audio || message.messageType === "audio" ? (
           <View style={styles.audioBlock}>
-            <Pressable
-              testID={`chat-audio-${message.id}`}
-              style={styles.audioRow}
-              onPress={onPressAudio}
-              accessibilityRole="button"
-              accessibilityLabel={playing ? "Pause voice message" : "Play voice message"}
-            >
-              <View style={[styles.playBtn, !mine && styles.playBtnTheirs]}>
-                <Feather
-                  name={playing ? "pause" : "play"}
-                  size={16}
-                  color={mine ? T.orange : T.white}
-                />
-              </View>
-              <View style={styles.waveTrack}>
-                <View
-                  style={[
-                    styles.waveFill,
-                    {
-                      width: `${Math.max(4, Math.min(100, playbackProgress * 100))}%`,
-                      backgroundColor: mine ? "rgba(255,255,255,0.9)" : T.orange,
-                    },
-                  ]}
-                />
-              </View>
-            </Pressable>
-            <Pressable
-              testID={`chat-audio-speed-${message.id}`}
-              onPress={onCycleSpeed}
-              hitSlop={6}
-              style={styles.speedChip}
-            >
-              <Text style={[styles.speedText, mine && styles.speedTextMine]}>{playbackRate}x</Text>
-            </Pressable>
+            <View style={styles.audioRow}>
+              <Pressable
+                testID={`chat-audio-${message.id}`}
+                style={[styles.playBtn, !mine && styles.playBtnTheirs]}
+                onPress={onPressAudio}
+                accessibilityRole="button"
+                accessibilityLabel={playing ? "Pause voice message" : "Play voice message"}
+                disabled={message.uploadStatus === "uploading"}
+              >
+                {message.uploadStatus === "uploading" ? (
+                  <ActivityIndicator size="small" color={mine ? T.orange : T.white} />
+                ) : (
+                  <Feather
+                    name={playing ? "pause" : "play"}
+                    size={16}
+                    color={mine ? T.orange : T.white}
+                  />
+                )}
+              </Pressable>
+
+              <Pressable
+                style={styles.wave}
+                onPress={(e) => {
+                  if (!onSeekAudio) return;
+                  const { locationX } = e.nativeEvent;
+                  // Approximate seek across ~140px waveform width
+                  onSeekAudio(Math.max(0, Math.min(1, locationX / 140)));
+                }}
+              >
+                {bars.map((level, i) => {
+                  const filled = i / bars.length <= playbackProgress;
+                  return (
+                    <View
+                      key={i}
+                      style={[
+                        styles.barSeg,
+                        {
+                          height: Math.max(4, Math.round(4 + level * 18)),
+                          backgroundColor: mine
+                            ? filled
+                              ? "#FFFFFF"
+                              : "rgba(255,255,255,0.45)"
+                            : filled
+                              ? T.orange
+                              : "rgba(15,23,42,0.22)",
+                        },
+                      ]}
+                    />
+                  );
+                })}
+              </Pressable>
+            </View>
+
+            <View style={styles.audioMeta}>
+              <Text style={[styles.duration, mine && styles.durationMine]}>
+                {formatDuration(message.durationMs)}
+              </Text>
+              {message.uploadStatus === "uploading" ? (
+                <Text style={[styles.duration, mine && styles.durationMine]}>
+                  {Math.round(message.uploadProgress || 0)}%
+                </Text>
+              ) : null}
+              {message.uploadStatus === "failed" && onRetryUpload ? (
+                <Pressable
+                  testID={`chat-audio-retry-${message.id}`}
+                  onPress={onRetryUpload}
+                  style={styles.retryChip}
+                >
+                  <Feather name="refresh-cw" size={11} color={mine ? T.white : T.orange} />
+                  <Text style={[styles.retryText, mine && styles.durationMine]}>Retry</Text>
+                </Pressable>
+              ) : (
+                <Pressable
+                  testID={`chat-audio-speed-${message.id}`}
+                  onPress={onCycleSpeed}
+                  hitSlop={6}
+                  style={styles.speedChip}
+                >
+                  <Text style={[styles.speedText, mine && styles.speedTextMine]}>{playbackRate}x</Text>
+                </Pressable>
+              )}
+            </View>
           </View>
         ) : (
           <Text style={[styles.msgText, mine && styles.msgTextMine]}>
@@ -235,28 +314,48 @@ const styles = StyleSheet.create({
     gap: 6,
     backgroundColor: "rgba(15,23,42,0.08)",
   },
-  audioBlock: { minWidth: 168, gap: 4 },
+  audioBlock: { minWidth: 180, gap: 4 },
   audioRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   playBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     backgroundColor: T.white,
     alignItems: "center",
     justifyContent: "center",
   },
   playBtnTheirs: { backgroundColor: T.orange },
-  waveTrack: {
+  wave: {
     flex: 1,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: "rgba(15,23,42,0.12)",
-    overflow: "hidden",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    height: 28,
+    minWidth: 120,
+    gap: 2,
   },
-  waveFill: { height: "100%", borderRadius: 2 },
-  speedChip: { alignSelf: "flex-end", paddingHorizontal: 4, paddingVertical: 1 },
+  barSeg: { width: 3, borderRadius: 2 },
+  audioMeta: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingLeft: 2,
+  },
+  duration: { fontSize: 11, fontWeight: "700", color: T.muted, fontVariant: ["tabular-nums"] },
+  durationMine: { color: "rgba(255,255,255,0.92)" },
+  speedChip: { paddingHorizontal: 4, paddingVertical: 1 },
   speedText: { fontSize: 11, fontWeight: "700", color: T.muted },
   speedTextMine: { color: "rgba(255,255,255,0.9)" },
+  retryChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 8,
+    backgroundColor: "rgba(15,23,42,0.12)",
+  },
+  retryText: { fontSize: 11, fontWeight: "800", color: T.orange },
   metaRow: {
     flexDirection: "row",
     alignItems: "center",

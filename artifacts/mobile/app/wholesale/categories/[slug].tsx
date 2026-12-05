@@ -10,11 +10,15 @@ import {
   formatMoney,
   type WholesaleProduct,
 } from "@/lib/wholesaleApi";
+import { findWholesaleCategory } from "@/lib/wholesaleTaxonomy";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function WholesaleCategorySlugScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
-  const category = decodeURIComponent(String(slug || ""));
+  const rawSlug = decodeURIComponent(String(slug || ""));
+  const cat = findWholesaleCategory(rawSlug);
+  const category = cat?.slug ?? rawSlug;
+  const title = cat?.name ?? rawSlug;
   const { token, user } = useAuth();
   const router = useRouter();
   const [rows, setRows] = useState<WholesaleProduct[]>([]);
@@ -51,7 +55,7 @@ export default function WholesaleCategorySlugScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title={category || "Category"} subtitle={`Verified depots in ${country || "—"}`}>
+      <WholesaleShell title={title || "Category"} subtitle={`Verified depots in ${country || "—"}`}>
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (

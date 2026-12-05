@@ -33,6 +33,13 @@ import {
   isWholesaleConfigComplete,
   validateWholesalePublishFields,
 } from "../lib/wholesalePackaging";
+import {
+  WHOLESALE_CATEGORIES,
+  canonicalizeWholesaleCategory,
+  findWholesaleCategory,
+  isWholesaleQaListing,
+  wholesaleCategoryMatchKeys,
+} from "../lib/wholesaleTaxonomy";
 import { emitConvUpdate, emitNewMessage } from "../lib/socketServer";
 import { publicDisplayName } from "../lib/publicDisplayName";
 
@@ -281,6 +288,7 @@ router.get("/wholesale/launch", (req, res): void => {
     native: true,
     publicLaunch: WHOLESALE_PUBLIC_LAUNCH,
     lang: lang || null,
+    categories: WHOLESALE_CATEGORIES,
   });
 });
 
@@ -531,7 +539,25 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
       conds.push(sql`lower(${wholesaleProductsTable.country}) = lower(${country})`);
     }
   }
-  if (category) conds.push(eq(wholesaleProductsTable.category, category));
+  if (category) {
+    const keys = wholesaleCategoryMatchKeys(category);
+    const catDef = findWholesaleCategory(category);
+    if (keys.length) {
+      const lowered = keys.map((k) => k.toLowerCase());
+      const prefix = (catDef?.name ?? keys[0] ?? "").toLowerCase();
+      // Match exact aliases OR "Canonical > Subcategory" stored values.
+      conds.push(
+        sql`(
+          lower(trim(coalesce(${wholesaleProductsTable.category}, ''))) in (${sql.join(
+            lowered.map((k) => sql`${k}`),
+            sql`, `,
+          )})
+          OR lower(trim(coalesce(${wholesaleProductsTable.category}, ''))) like ${`${prefix} >%`}
+          OR lower(trim(coalesce(${wholesaleProductsTable.category}, ''))) like ${`${prefix}|%`}
+        )`,
+      );
+    }
+  }
   if (warehouseId && Number.isFinite(warehouseId)) {
     conds.push(eq(wholesaleProductsTable.warehouseId, warehouseId));
   }
@@ -616,10 +642,24 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
 
   const showStockBySeller = await loadShowStockBySellerIds(rows.map((r) => r.product.sellerId));
 
-  // Public catalog: hide incomplete B2B packaging configs (do not invent packaging).
+  // Public catalog: hide incomplete packaging + QA/test listings (do not delete seller rows).
   const visibleRows = mine
     ? rows
-    : rows.filter((r) => isWholesaleConfigComplete(r.product) || isAdmin);
+    : rows.filter((r) => {
+        if (!(isWholesaleConfigComplete(r.product) || isAdmin)) return false;
+        if (
+          !isAdmin &&
+          isWholesaleQaListing({
+            title: r.product.title,
+            description: r.product.description,
+            sellerName: r.sellerName,
+            sku: r.product.sku,
+          })
+        ) {
+          return false;
+        }
+        return true;
+      });
 
   res.json({
     products: visibleRows.map((r) => {
@@ -672,6 +712,17 @@ router.get("/wholesale/products/:id", requireWholesaleAccess, async (req, res): 
   const isOwner = row.product.sellerId === req.userId;
   const isAdmin = !!req.user?.isSuperAdmin;
   if (!isOwner && !isAdmin) {
+    if (
+      isWholesaleQaListing({
+        title: row.product.title,
+        description: row.product.description,
+        sellerName: row.sellerName,
+        sku: row.product.sku,
+      })
+    ) {
+      res.status(404).json({ error: "Product not found" });
+      return;
+    }
     if (!isWholesaleConfigComplete(row.product) || row.product.status !== "active") {
       res.status(404).json({
         error: "Product not available — seller must complete wholesale packaging configuration",
@@ -726,7 +777,13 @@ router.post("/wholesale/products", requireWholesaleAuthAccess, async (req, res):
     ? body.images.map((x: unknown) => String(x).trim()).filter(Boolean).slice(0, 8)
     : [];
   const tiersInput = Array.isArray(body.tiers) ? body.tiers : [];
-  const category = body.category ? String(body.category).trim().slice(0, 80) : null;
+  const subcategoryRaw = body.subcategory ? String(body.subcategory).trim().slice(0, 80) : "";
+  const categoryResolved = canonicalizeWholesaleCategory(body.category);
+  const category = categoryResolved
+    ? subcategoryRaw
+      ? `${categoryResolved} > ${subcategoryRaw}`.slice(0, 80)
+      : categoryResolved
+    : null;
   const currency = String(body.currency ?? "USD").trim().slice(0, 8) || "USD";
   const status = String(body.status ?? "active");
   const warehouseId = body.warehouseId != null ? Number(body.warehouseId) : null;
@@ -735,8 +792,14 @@ router.post("/wholesale/products", requireWholesaleAuthAccess, async (req, res):
     res.status(400).json({ error: "Title and a valid wholesale package price are required" });
     return;
   }
-  if (!category) {
-    res.status(400).json({ error: "Category is required" });
+  if (!category || !findWholesaleCategory(body.category)) {
+    res.status(400).json({
+      error: "Choose a Flexa Wholesale B2B category (Food & Beverages, Clothing & Footwear, etc.)",
+    });
+    return;
+  }
+  if (isWholesaleQaListing({ title, description, sku: body.sku != null ? String(body.sku) : null })) {
+    res.status(400).json({ error: "QA/test listing titles are not allowed for publish" });
     return;
   }
   if (!["USD", "HTG", "EUR", "DOP"].includes(currency.toUpperCase()) && currency.length < 2) {
@@ -902,7 +965,17 @@ router.patch("/wholesale/products/:id", requireWholesaleAuthAccess, async (req, 
     }
     patch.unitPrice = unitPrice;
   }
-  if (body.category != null) patch.category = String(body.category).trim().slice(0, 80) || null;
+  if (body.category != null) {
+    if (!findWholesaleCategory(body.category)) {
+      res.status(400).json({
+        error: "Choose a Flexa Wholesale B2B category (Food & Beverages, Clothing & Footwear, etc.)",
+      });
+      return;
+    }
+    const main = canonicalizeWholesaleCategory(body.category)!;
+    const sub = body.subcategory ? String(body.subcategory).trim().slice(0, 80) : "";
+    patch.category = sub ? `${main} > ${sub}`.slice(0, 80) : main;
+  }
   if (body.currency != null) patch.currency = String(body.currency).trim().slice(0, 8).toUpperCase();
   if (body.status != null) {
     const status = String(body.status);
@@ -1189,8 +1262,24 @@ router.get("/wholesale/favorites", requireWholesaleAuthAccess, async (req, res):
 
   const showStockBySeller = await loadShowStockBySellerIds(rows.map((r) => r.product.sellerId));
 
+  const visibleFavs = rows.filter((r) => {
+    if (!(isWholesaleConfigComplete(r.product) || isAdmin)) return false;
+    if (
+      !isAdmin &&
+      isWholesaleQaListing({
+        title: r.product.title,
+        description: r.product.description,
+        sellerName: r.sellerName,
+        sku: r.product.sku,
+      })
+    ) {
+      return false;
+    }
+    return true;
+  });
+
   res.json({
-    favorites: rows.map((r) => {
+    favorites: visibleFavs.map((r) => {
       const isOwner = r.product.sellerId === userId;
       const hideStock = !isOwner && !isAdmin && showStockBySeller.get(r.product.sellerId) === false;
       return {
@@ -1205,7 +1294,12 @@ router.get("/wholesale/favorites", requireWholesaleAuthAccess, async (req, res):
         ),
       };
     }),
-    pagination: { limit, offset, total, hasMore: offset + rows.length < total },
+    pagination: {
+      limit,
+      offset,
+      total: Math.max(0, total - (rows.length - visibleFavs.length)),
+      hasMore: offset + rows.length < total,
+    },
     countryFilter: country,
   });
 });

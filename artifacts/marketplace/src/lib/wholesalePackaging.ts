@@ -11,6 +11,7 @@ export const WHOLESALE_PACKAGING_TYPES = [
   "bundle",
   "case",
   "pallet",
+  "bulk",
   "custom",
 ] as const;
 
@@ -38,6 +39,9 @@ export function normalizePackagingType(raw: unknown): WholesalePackagingType | n
     cases: "case",
     pallet: "pallet",
     pallets: "pallet",
+    bulk: "bulk",
+    bulkunit: "bulk",
+    bulkunits: "bulk",
     custom: "custom",
     customlot: "custom",
     lot: "custom",
@@ -101,7 +105,7 @@ export function validateWholesalePublishFields(body: {
     return {
       ok: false,
       error:
-        "Wholesale packaging type is required (dozen, carton, box, bag, bundle, case, pallet, or custom). Retail single-item units are not allowed.",
+        "Wholesale packaging type is required (dozen, carton, box, bag, bundle, case, pallet, bulk, or custom). Retail single-item units are not allowed.",
     };
   }
   const itemsPerPackage = Math.max(1, Math.floor(Number(body.itemsPerPackage) || 0));

@@ -30,7 +30,7 @@ import { MUSIC_TAB_BAR_CONTENT, musicTheme } from "@/lib/musicTheme";
 import { FLOATING_VINYL_SIZE, VinylDisc } from "@/components/music/VinylDisc";
 
 const FLOAT = FLOATING_VINYL_SIZE;
-/** Keep clear of Flexa AI / primary FABs in the bottom-right pocket. */
+/** Keep clear of home CalcAI FAB (`fab-calcai`, right:10 bottom:88) and similar FABs. */
 const FAB_CLEARANCE = 72;
 const EDGE_PAD = 10;
 

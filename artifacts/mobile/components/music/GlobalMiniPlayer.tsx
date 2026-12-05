@@ -26,7 +26,7 @@ import { MUSIC_TAB_BAR_CONTENT, musicTheme } from "@/lib/musicTheme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FLOATING_VINYL_SIZE, VinylDisc } from "@/components/music/VinylDisc";
 
-/** Reserved bottom-right pocket for Flexa AI / checkout FABs. */
+/** Reserved bottom-right pocket for home CalcAI FAB (`fab-calcai`) / checkout FABs. */
 const FAB_CLEARANCE = 72;
 
 function isMusicModulePath(pathname: string) {

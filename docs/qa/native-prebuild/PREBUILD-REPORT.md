@@ -1,98 +1,99 @@
-# Native pre-build hardening report
+# Native pre-build GO/NO-GO report (final)
 
 **Date:** 2026-12-04 (America/New_York)  
-**Branch:** `cursor/native-prebuild-hardening-9d45`  
-**Base tip:** `cursor/native-music-provider-fix-9d45` (includes unmerged PR #377)  
-**`main` status:** behind native stack (~43 commits on signin line); this work is **not** cherry-picked onto bare `main`.
+**PR:** https://github.com/sammyjeanlouis8-max/Flexa-market/pull/378  
+**Head:** `cursor/native-prebuild-hardening-9d45`  
+**CI (#378):** **PASS** — `Verify iOS release inputs` (Mobile release preflight)
 
-## 1) PR #377 verification
+## 1) Target branch of PR #378
 
-| Item | Result |
+| Field | Value |
 | --- | --- |
-| PR | https://github.com/sammyjeanlouis8-max/Flexa-market/pull/377 |
-| State | **OPEN — not merged** |
-| CI | success (prior notification) |
-| Included here? | Yes — this branch starts from #377 head (`aa021e59`) |
+| Base | **`cursor/signin-layout-inset-9d45`** |
+| Head | `cursor/native-prebuild-hardening-9d45` |
+| Mergeable | MERGEABLE |
+| Not targeting | `main` (directly) |
 
-## 2) Corrections implemented
+## 2) Integration into `main` without losing #377 / prior work
 
-### i18n
-- Added `artifacts/mobile/locales/extraEn.ts` (~780 keys) and merged into `T.en` via `LanguageContext`.
-- Missing `t()` / `labelKey` coverage for Services / Beauty / Restaurant / Autoparts / media helpers → **0 remaining** vs `T.en+EXTRA_EN`.
-- Other languages fall back to English through existing `t()` chain.
+| Check | Result |
+| --- | --- |
+| #377 merge commit `3ce1fbe3` ancestor of #378 head | **YES** |
+| #377 present on `signin-layout-inset` | **YES** |
+| Commits on #378 head not in `main` | **45** (full native stack + #378) |
 
-### Microphone / voice messaging
-- New `lib/voiceRecorder.ts` (`Audio.requestPermissionsAsync` + `Audio.Recording`).
-- Native chat `app/chat/[id].tsx`: record / stop-send, playback for audio bubbles.
-- `uploadChatAudio` in `chatApi.ts`.
-- `SafeWebView`: iOS mic request via expo-av for `/messages` and `/chat` (was Android-only).
-- `app.json`: `NSMicrophoneUsageDescription` mentions voice messages; `UIBackgroundModes` includes `audio`.
+**Safe path (no loss):**
+1. Merge **#378 → `signin-layout-inset-9d45`** (includes #377 already).
+2. Later merge **`signin-layout-inset-9d45` → `main`** as a dedicated integration PR (or stacked release), so the ~45-commit native line lands together.
 
-### Permissions audit (static)
-- iOS: camera, photo library (+ add), location when-in-use, microphone, Face ID — present.
-- Android: CAMERA, RECORD_AUDIO, FINE/COARSE location — present.
-- Runtime call sites: image picker / camera / location hubs / push / voice recorder / SafeWebView.
+**Unsafe / not done:** retargeting #378 alone onto `main` without the parent stack would either fail or drop intermediate native commits unless the full ancestry is included.
 
-### Wallet removal
-- `/wallet*` already unavailable.
-- `/agents` and `/bnpl` now render `NativeWalletUnavailable` (were still functional).
-- Regression tests updated/aligned.
+## 3) iOS `NSMicrophoneUsageDescription` (generated config)
 
-### Tests / tooling
-- New: `tests/i18nCoverage.test.js`, `tests/permissionsNative.test.js`.
-- Updated stale assertions in marketplace/auth/policy/phase3b/phase3c/wallet tests.
-- `npm run typecheck` — pass  
-- `npx expo-doctor` — **18/18 pass**  
-- `npm run release:check` — pass  
-- All `artifacts/mobile/tests/*.js` — pass  
+- Source of truth: `artifacts/mobile/app.json` → `expo.ios.infoPlist`
+- Value: *“Flexa Market uses your microphone to record voice messages in chat and short video clips of items you want to sell.”*
+- Confirmed via **`npx expo config` / introspect** (Expo merges this into generated `Info.plist` at prebuild).
+- Checked-in `ios/` folder: **absent** (CNG / prebuild-on-EAS); therefore verification is via Expo resolved config, not a committed plist.
+- `UIBackgroundModes` includes **`audio`**.
 
-## 3) Testing method (important)
+## 4) Android `RECORD_AUDIO`
 
-| Mode | What ran | Limitation |
-| --- | --- | --- |
-| **Browser / Expo web** (`127.0.0.1:8081`) | Route smoke via Puppeteer CDP + screenshots | Not a real iOS/Android permission dialog, camera, or mic hardware path |
-| **Static / unit** | Source + Jest/node tests | Cannot prove device OS permission sheets |
-| **True native device / emulator** | **BLOCKED** in this Cloud Agent VM (no Android SDK/emulator, no Mac/Xcode/iOS sim) | Voice mic grant, camera, gallery, location OS prompts **not** exercised on device |
+- `expo.android.permissions` includes **`android.permission.RECORD_AUDIO`**
+- Also present: `CAMERA`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`
+- Confirmed via Expo resolved config / introspect.
 
-## 4) Screenshot evidence
+## 5) Translation keys (EN + HT + FR + ES)
 
-Under `docs/qa/native-prebuild/` and `/opt/cursor/artifacts/native-prebuild/`:
+| Locale file | Keys |
+| --- | --- |
+| `locales/extraEn.ts` | **782** |
+| `locales/extraHt.ts` | **782** (parity) |
+| `locales/extraFr.ts` | **782** (parity) |
+| `locales/extraEs.ts` | **782** (parity) |
 
-- `home.png`, `services.png` / `services-i18n.png`, `beauty.png`, `restaurant.png`, `autoparts-i18n.png`
-- `music.png`, `wallet.png`, `agents.png`, `bnpl.png`, `admin.png`
+- Merged in `LanguageContext` via `Object.assign` onto `T.en` / `T.ht` / `T.fr` / `T.es`
+- `tests/i18nCoverage.test.js` asserts key-count parity + required hub keys
+- Used `t()` / `labelKey` keys missing from EN+EXTRA: **0**
+- Note: HT/FR/ES hub strings are glossary/phrase translations (not a full human linguistic review of every long sentence)
 
-## 5) Modified files (this branch)
+## 6) Native wallet inaccessible
 
-- `artifacts/mobile/app/_layout.tsx` (inherited MusicPlayerProvider from #377)
-- `artifacts/mobile/app.json`
-- `artifacts/mobile/app/agents.tsx`, `app/bnpl.tsx`, `app/chat/[id].tsx`
-- `artifacts/mobile/components/SafeWebView.tsx`
-- `artifacts/mobile/context/LanguageContext.tsx`
-- `artifacts/mobile/locales/extraEn.ts` (new)
-- `artifacts/mobile/lib/chatApi.ts`, `lib/voiceRecorder.ts` (new)
-- `artifacts/mobile/tests/*` (coverage + stale fixups)
-- `docs/qa/native-prebuild/*`
+Static + regression audit **PASS**:
+- Drawer: no `/wallet`, `/agents`, `/bnpl` consumer entries; no balance fetch
+- Profile: no wallet href / balance fetch
+- Routes: `wallet*`, `flex-card-repay`, `bnpl`, `agents` → `NativeWalletUnavailable`
+- `nativePath` remaps wallet deep links; notifications do not return bare `/wallet`
+- Checkout: no `paymentMethod: "wallet"` / `cartCheckout`
+- `walletRemovalNative.test.js` OK
 
-## 6) Unresolved / residual
+## 7) Tooling / regression
 
-1. **PR #377 still unmerged** into `signin-layout-inset` / `main`.
-2. **True device QA BLOCKED** — iOS mic prompt, voice send E2E, camera/gallery/location OS dialogs.
-3. Non-English locale strings for hub keys still **English fallback** (not HT/FR translations).
-4. Some hub note/category copy may still be generic humanized English where no in-code fallback existed.
-5. Admin Flexa Control deep modules still require staff credentials (auth gate only verified).
-6. Store / EAS build **not** produced (per instruction).
+| Check | Result |
+| --- | --- |
+| GitHub CI `Verify iOS release inputs` | **PASS** |
+| `npx expo-doctor` | **18/18 PASS** |
+| `npm run typecheck` | **PASS** |
+| `npm run release:check` | **PASS** |
+| All `artifacts/mobile/tests/*.js` | **PASS** |
 
-## 7) GO / NO-GO
+## 8) Testing distinction
 
-### Recommendation: **NO-GO for store/TestFlight build**
+| Mode | Status |
+| --- | --- |
+| Expo web / browser smoke | Done earlier (hubs, wallet shells, music) |
+| Static / unit / CI | **PASS** |
+| **True iOS/Android device** (OS permission sheets for mic/camera/gallery/location) | **BLOCKED** in this Cloud Agent VM |
 
-**GO** for merging this hardening into the native integration line (after #377), continuing CI, and preparing a later authorized EAS build.
+## 9) GO / NO-GO
 
-**NO-GO** for shipping a production native binary until:
-1. #377 + this PR are merged into the intended release branch / `main` as needed  
-2. At least one **real iOS device** pass for mic/voice + camera/gallery  
-3. At least one **real Android device/emulator** pass for the same permissions  
-4. Owner-authorized EAS build is explicitly requested  
+### Merge of #378 into `signin-layout-inset`: **GO**
+CI green, #377 retained, permissions + i18n + wallet regressions green.
 
-### Why NO-GO is honest
-Cloud Agent verified Expo web + static/CI only. Microphone permission and voice messaging cannot be fully certified without a physical/OS permission sheet.
+### Store / TestFlight / EAS binary: **NO-GO**
+Do **not** generate an EAS build yet. Remaining gates:
+1. Merge #378 → signin  
+2. Plan `signin` → `main` integration so the 45-commit stack is not lost  
+3. Real-device mic/camera/gallery/location pass  
+4. Explicit owner authorization for EAS  
+
+**EAS build:** not generated (per instruction).

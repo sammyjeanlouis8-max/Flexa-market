@@ -46,6 +46,7 @@ const PREFLIGHT_TESTS = [
   "messageSystemFlexaLogoOta.test.js",
   "wholesaleB2bQuantities.test.js",
   "chatImageBubbleNoBorderOta.test.js",
+  "voiceLinearProgressOta.test.js",
 ];
 
 const available = new Set(readdirSync(testsDir));

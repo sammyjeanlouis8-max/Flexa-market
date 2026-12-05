@@ -114,7 +114,10 @@ export default function ChatThreadScreen() {
   } | null>(null);
   const [voiceSending, setVoiceSending] = useState(false);
   const [playingId, setPlayingId] = useState<number | null>(null);
+  /** Keeps progress/seek target when paused or finished (bar stays at 100%). */
+  const [activeAudioId, setActiveAudioId] = useState<number | null>(null);
   const [playbackProgress, setPlaybackProgress] = useState(0);
+  const [playbackFinished, setPlaybackFinished] = useState(false);
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [metaReady, setMetaReady] = useState(false);
   const [viewerUri, setViewerUri] = useState<string | null>(null);
@@ -622,38 +625,74 @@ export default function ChatThreadScreen() {
     if (!uri || msg.uploadStatus === "uploading") return;
     const absolute = uri.startsWith("/") ? `https://flexamarket.com${uri}` : uri;
     try {
+      // Pause current playing bubble — keep position for resume.
+      if (playingId === msg.id && soundRef.current) {
+        const st = await soundRef.current.getStatusAsync();
+        if (st.isLoaded && st.isPlaying) {
+          await soundRef.current.pauseAsync();
+          setPlayingId(null);
+          return;
+        }
+      }
+
+      // Resume same bubble from paused position (not finished).
+      if (
+        activeAudioId === msg.id &&
+        soundRef.current &&
+        !playbackFinished &&
+        playingId !== msg.id
+      ) {
+        const st = await soundRef.current.getStatusAsync();
+        if (st.isLoaded) {
+          await pauseMusicForFocus("chat-voice-playback").catch(() => {});
+          await soundRef.current.playAsync();
+          setPlayingId(msg.id);
+          return;
+        }
+      }
+
+      // Finished → restart from beginning on next Play.
+      if (activeAudioId === msg.id && soundRef.current && playbackFinished) {
+        const st = await soundRef.current.getStatusAsync();
+        if (st.isLoaded) {
+          await pauseMusicForFocus("chat-voice-playback").catch(() => {});
+          await soundRef.current.setPositionAsync(0);
+          setPlaybackProgress(0);
+          setPlaybackFinished(false);
+          await soundRef.current.playAsync();
+          setPlayingId(msg.id);
+          return;
+        }
+      }
+
+      // Switch to a different message — unload previous.
       if (soundRef.current) {
         await soundRef.current.stopAsync().catch(() => {});
         await soundRef.current.unloadAsync().catch(() => {});
         soundRef.current = null;
       }
-      if (playingId === msg.id) {
-        setPlayingId(null);
-        setPlaybackProgress(0);
-        void (async () => {
-          await applyMusicAudioSession();
-          await resumeMusicAfterFocus("chat-voice-playback-stop");
-        })();
-        return;
-      }
+
       await pauseMusicForFocus("chat-voice-playback").catch(() => {});
       await Audio.setAudioModeAsync({
         allowsRecordingIOS: false,
         playsInSilentModeIOS: true,
         staysActiveInBackground: false,
       });
+      setActiveAudioId(msg.id);
+      setPlaybackProgress(0);
+      setPlaybackFinished(false);
       const { sound } = await Audio.Sound.createAsync(
         { uri: absolute },
         { shouldPlay: true, rate: playbackRate, shouldCorrectPitch: true },
         (status) => {
           if (!status.isLoaded) return;
           const dur = status.durationMillis || msg.durationMs || 1;
-          setPlaybackProgress(Math.min(1, (status.positionMillis || 0) / dur));
+          const next = Math.min(1, (status.positionMillis || 0) / dur);
+          setPlaybackProgress(next);
           if (status.didJustFinish) {
             setPlayingId(null);
-            setPlaybackProgress(0);
-            sound.unloadAsync().catch(() => {});
-            if (soundRef.current === sound) soundRef.current = null;
+            setPlaybackProgress(1);
+            setPlaybackFinished(true);
             void (async () => {
               await applyMusicAudioSession();
               await resumeMusicAfterFocus("chat-voice-playback-end");
@@ -673,12 +712,15 @@ export default function ChatThreadScreen() {
   };
 
   const seekAudio = async (fraction: number) => {
+    const clamped = Math.max(0, Math.min(1, fraction));
+    setPlaybackProgress(clamped);
+    setPlaybackFinished(clamped >= 0.999);
     if (!soundRef.current) return;
     try {
       const st = await soundRef.current.getStatusAsync();
       if (!st.isLoaded || !st.durationMillis) return;
-      await soundRef.current.setPositionAsync(Math.floor(st.durationMillis * fraction));
-      setPlaybackProgress(fraction);
+      await soundRef.current.setPositionAsync(Math.floor(st.durationMillis * clamped));
+      if (clamped < 0.999) setPlaybackFinished(false);
     } catch {
       /* ignore */
     }
@@ -962,7 +1004,7 @@ export default function ChatThreadScreen() {
                 mine={item.senderId === myId}
                 translation={translations[item.id]}
                 playing={playingId === item.id}
-                playbackProgress={playingId === item.id ? playbackProgress : 0}
+                playbackProgress={activeAudioId === item.id ? playbackProgress : 0}
                 playbackRate={playbackRate}
                 onLongPress={() => onLongPressMessage(item)}
                 onPressImage={(uri) => setViewerUri(uri)}

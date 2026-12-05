@@ -1,12 +1,13 @@
 import { Audio } from "expo-av";
 import { Feather } from "@expo/vector-icons";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { chatTheme as T } from "./chatTheme";
 
 type Props = {
   uri: string;
   durationMs: number;
+  /** Kept for API compatibility — waveform UI removed. */
   levels: number[];
   sending?: boolean;
   onDelete: () => void;
@@ -21,11 +22,11 @@ function formatDuration(ms: number) {
   return `${m}:${String(r).padStart(2, "0")}`;
 }
 
-/** Preview recorded audio before upload — play/pause, delete, send. */
+/** Preview recorded audio before upload — linear progress, no waveform. */
 export function VoicePreviewBar({
   uri,
   durationMs,
-  levels,
+  levels: _levels,
   sending,
   onDelete,
   onSend,
@@ -34,14 +35,7 @@ export function VoicePreviewBar({
   const soundRef = useRef<Audio.Sound | null>(null);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
-
-  const bars = useMemo(() => {
-    if (levels.length >= 24) {
-      const step = Math.max(1, Math.floor(levels.length / 28));
-      return Array.from({ length: 28 }, (_, i) => levels[Math.min(levels.length - 1, i * step)] ?? 0.2);
-    }
-    return Array.from({ length: 28 }, (_, i) => levels[i % Math.max(1, levels.length)] ?? 0.25);
-  }, [levels]);
+  const [finished, setFinished] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -60,8 +54,10 @@ export function VoicePreviewBar({
           return;
         }
         if (st.isLoaded) {
-          if ((st.positionMillis || 0) >= (st.durationMillis || durationMs) - 40) {
+          if (finished || (st.positionMillis || 0) >= (st.durationMillis || durationMs) - 40) {
             await soundRef.current.setPositionAsync(0);
+            setProgress(0);
+            setFinished(false);
           }
           await soundRef.current.playAsync();
           setPlaying(true);
@@ -81,16 +77,24 @@ export function VoicePreviewBar({
           setProgress(Math.min(1, (status.positionMillis || 0) / dur));
           if (status.didJustFinish) {
             setPlaying(false);
-            setProgress(0);
+            setProgress(1);
+            setFinished(true);
           }
         },
       );
       soundRef.current = sound;
       setPlaying(true);
+      setFinished(false);
     } catch {
       setPlaying(false);
     }
   };
+
+  const elapsedMs = Math.round(progress * (durationMs || 0));
+  const timeLabel =
+    playing || progress > 0.001
+      ? `${formatDuration(elapsedMs)} / ${formatDuration(durationMs)}`
+      : formatDuration(durationMs);
 
   return (
     <View
@@ -116,29 +120,17 @@ export function VoicePreviewBar({
         onPress={() => void togglePreview()}
         disabled={sending}
       >
-        <Feather name={playing ? "pause" : "play"} size={16} color={T.orange} />
+        <Feather name={playing ? "pause" : "play"} size={16} color={T.white} />
       </Pressable>
 
-      <View style={styles.waveBlock}>
-        <View style={styles.wave}>
-          {bars.map((level, i) => {
-            const filled = i / bars.length <= progress;
-            return (
-              <View
-                key={i}
-                style={[
-                  styles.barSeg,
-                  {
-                    height: Math.max(4, Math.round(4 + level * 22)),
-                    backgroundColor: filled ? T.orangeDeep : T.orange,
-                    opacity: filled ? 1 : 0.45,
-                  },
-                ]}
-              />
-            );
-          })}
+      <View style={styles.progressBlock}>
+        <View style={styles.progressTrack} testID="chat-voice-preview-progress">
+          <View style={[styles.progressFill, { width: `${progress * 100}%` }]} />
+          {progress > 0 ? (
+            <View style={[styles.progressThumb, { left: `${Math.min(100, progress * 100)}%` }]} />
+          ) : null}
         </View>
-        <Text style={styles.time}>{formatDuration(durationMs)}</Text>
+        <Text style={styles.time}>{timeLabel}</Text>
       </View>
 
       <Pressable
@@ -184,34 +176,50 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: T.white,
-    borderWidth: 1.5,
-    borderColor: T.orange,
+    backgroundColor: T.emerald,
     alignItems: "center",
     justifyContent: "center",
   },
-  waveBlock: { flex: 1, gap: 2 },
-  wave: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    height: 28,
-    gap: 2,
+  progressBlock: { flex: 1, gap: 4, minWidth: 0 },
+  progressTrack: {
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: T.emeraldTrack,
+    position: "relative",
+    overflow: "visible",
   },
-  barSeg: { width: 3, borderRadius: 2 },
+  progressFill: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    bottom: 0,
+    borderRadius: 2,
+    backgroundColor: T.emerald,
+  },
+  progressThumb: {
+    position: "absolute",
+    top: -4,
+    marginLeft: -6,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: T.white,
+    borderWidth: 2,
+    borderColor: T.emerald,
+  },
   time: {
     fontVariant: ["tabular-nums"],
     fontWeight: "700",
-    color: T.muted,
+    color: T.emeraldDark,
     fontSize: 12,
   },
   sendBtn: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: T.orange,
+    backgroundColor: T.emerald,
     alignItems: "center",
     justifyContent: "center",
   },
-  sendDisabled: { backgroundColor: "#FDBA74" },
+  sendDisabled: { backgroundColor: "#6EE7B7" },
 });

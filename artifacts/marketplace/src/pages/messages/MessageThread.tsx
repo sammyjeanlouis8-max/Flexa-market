@@ -1284,12 +1284,14 @@ function MsgBubble({
     ? `12px 12px ${hasText ? 0 : (isLastInGroup ? TAIL : 12)}px ${hasText ? 0 : 12}px`
     : `12px 12px ${hasText ? 0 : 12}px ${hasText ? 0 : (isLastInGroup ? TAIL : 12)}px`;
 
-  const bubbleBg = isMe ? c.bubbleOut : c.bubbleIn;
-  const bubbleBorder = (c as any)[isMe ? "bubbleOutBorder" : "bubbleInBorder"];
+  const mediaOnly = hasMedia && !hasText;
+  // Image/video-only: no orange/cream frame — media fills the bubble edge-to-edge.
+  const bubbleBg = mediaOnly ? "transparent" : isMe ? c.bubbleOut : c.bubbleIn;
+  const bubbleBorder = mediaOnly ? undefined : (c as any)[isMe ? "bubbleOutBorder" : "bubbleInBorder"];
   const textColor = isMe ? c.textOut : c.textIn;
   const timeColor = isMe ? c.timeOut : c.timeIn;
-  const mediaW = "min(200px, 72vw)";
-  const bubbleMaxW = isAudio ? "min(200px, 85%)" : hasMedia && !hasText ? mediaW : "79%";
+  const mediaW = "min(220px, 72vw)";
+  const bubbleMaxW = isAudio ? "min(200px, 85%)" : mediaOnly ? mediaW : "79%";
 
   const pressStartRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -1346,8 +1348,9 @@ function MsgBubble({
           borderRadius: br,
           background: bubbleBg,
           border: bubbleBorder ? `1px solid ${bubbleBorder}` : undefined,
-          boxShadow: !c.isDark ? "0 3px 10px rgba(34,55,41,0.055)" : undefined,
-          overflow: isAudio ? "hidden" : "visible",
+          boxShadow: mediaOnly || c.isDark ? undefined : "0 3px 10px rgba(34,55,41,0.055)",
+          overflow: isAudio || mediaOnly ? "hidden" : "visible",
+          padding: mediaOnly ? 0 : undefined,
           // Allow native vertical scroll even while long-press timer is running
           touchAction: "pan-y",
           WebkitUserSelect: "none",
@@ -1386,16 +1389,18 @@ function MsgBubble({
         {/* Image */}
         {mtype === "image" && mediaUrl && (
           <button
-            type="button" onClick={() => onMediaTap(mediaUrl, "image")}
+            type="button"
+            onClick={() => onMediaTap(mediaUrl, "image")}
+            data-testid="chat-image-message"
             style={{
-              display: "block", padding: 0, border: "none", cursor: "pointer",
-              background: "none", width: mediaW, borderRadius: mediaBR,
-              overflow: "hidden", flexShrink: 0,
+              display: "block", padding: 0, margin: 0, border: "none", cursor: "pointer",
+              background: "transparent", width: mediaW, borderRadius: mediaOnly ? br : mediaBR,
+              overflow: "hidden", flexShrink: 0, lineHeight: 0,
             } as React.CSSProperties}
           >
             <img
               src={mediaUrl} alt="foto" loading="lazy"
-              style={{ display: "block", width: "100%", height: "auto", maxHeight: 200, objectFit: "cover" }}
+              style={{ display: "block", width: "100%", height: "auto", maxHeight: 260, objectFit: "cover", verticalAlign: "top" }}
             />
           </button>
         )}

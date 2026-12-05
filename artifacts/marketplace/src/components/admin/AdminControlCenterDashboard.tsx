@@ -56,7 +56,7 @@ type TrafficResponse = {
     registeredVisitors?: number;
   };
   series: { date: string; visits: number; sessions?: number; pageViews?: number }[];
-  countries?: { country: string; visitors: number }[];
+  countries?: { country: string; visitors: number; iso?: string | null }[];
   devices?: { device: string; visitors: number }[];
   sources?: { source: string; visitors: number }[];
   note?: string;
@@ -337,8 +337,74 @@ export default function AdminControlCenterDashboard() {
         ))}
       </div>
 
-      {/* KPI row */}
-      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+      {/* KPI row — enterprise command metrics (real /admin/stats only) */}
+      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4 xl:grid-cols-6">
+        <KpiTile
+          label={t("adminControl.users", { defaultValue: "Users" })}
+          value={fmtInt(s?.totalUsers as number)}
+          tone="green"
+          icon={Users}
+        />
+        <KpiTile
+          label={t("adminControl.activeNow", { defaultValue: "Online Now" })}
+          value={fmtInt(traffic?.activeNow ?? traffic?.activeSessions ?? traffic?.onlineUsers ?? s?.onlineUsers as number)}
+          tone="blue"
+          icon={Wifi}
+        />
+        <KpiTile
+          label={t("adminControl.dau", { defaultValue: "DAU" })}
+          value={fmtInt(s?.dailyActiveUsers as number)}
+          tone="green"
+          icon={Users}
+        />
+        <KpiTile
+          label={t("adminControl.wau", { defaultValue: "WAU" })}
+          value={fmtInt(s?.weeklyActiveUsers as number)}
+          tone="blue"
+          icon={Users}
+        />
+        <KpiTile
+          label={t("adminControl.mau", { defaultValue: "MAU" })}
+          value={fmtInt(s?.monthlyActiveUsers as number)}
+          tone="purple"
+          icon={Users}
+        />
+        <KpiTile
+          label={t("adminControl.sellers", { defaultValue: "Sellers" })}
+          value={fmtInt(s?.sellers as number)}
+          tone="green"
+          icon={ShoppingBag}
+        />
+        <KpiTile
+          label={t("adminControl.listings", { defaultValue: "Active Listings" })}
+          value={fmtInt(s?.activeListings as number)}
+          tone="blue"
+          icon={Package}
+        />
+        <KpiTile
+          label={t("adminControl.pendingListings", { defaultValue: "Pending Listings" })}
+          value={fmtInt(s?.pendingListings as number)}
+          tone="orange"
+          icon={Package}
+        />
+        <KpiTile
+          label={t("adminControl.orders", { defaultValue: "Active Orders" })}
+          value={fmtInt((revenueQ.data?.summary?.orderCount ?? s?.activeOrders) as number)}
+          tone="orange"
+          icon={ShoppingBag}
+        />
+        <KpiTile
+          label={t("adminControl.deliveries", { defaultValue: "Deliveries" })}
+          value={fmtInt(s?.activeDeliveries as number)}
+          tone="blue"
+          icon={Truck}
+        />
+        <KpiTile
+          label={t("adminControl.support", { defaultValue: "Open Support" })}
+          value={fmtInt(s?.openSupportTickets as number)}
+          tone="blue"
+          icon={Headphones}
+        />
         <KpiTile
           label={t("adminControl.visitors", { defaultValue: "Visitors" })}
           value={fmtInt(visitors)}
@@ -347,24 +413,35 @@ export default function AdminControlCenterDashboard() {
           icon={Users}
         />
         <KpiTile
-          label={t("adminControl.activeNow", { defaultValue: "Active Now" })}
-          value={fmtInt(traffic?.activeNow ?? traffic?.activeSessions ?? traffic?.onlineUsers ?? s?.onlineUsers as number)}
-          tone="blue"
-          icon={Wifi}
+          label={t("adminControl.boosts", { defaultValue: "Active Ads" })}
+          value={fmtInt((s?.activeAdvertisements ?? s?.boostedListings) as number)}
+          tone="purple"
+          icon={Film}
         />
         <KpiTile
-          label={t("adminControl.orders", { defaultValue: "Orders" })}
-          value={fmtInt(revenueQ.data?.summary?.orderCount)}
+          label={t("adminControl.subscriptions", { defaultValue: "Subscriptions" })}
+          value={fmtInt(s?.activeSubscriptions as number)}
+          tone="green"
+          icon={CreditCard}
+        />
+        <KpiTile
+          label={t("adminControl.security", { defaultValue: "Security Alerts" })}
+          value={fmtInt((s?.criticalSecurityAlerts ?? s?.flaggedUsers) as number)}
           tone="orange"
-          icon={ShoppingBag}
+          icon={Shield}
         />
         <KpiTile
           label={t("adminControl.revenue", { defaultValue: "Revenue" })}
-          value={isSuperAdmin ? fmtMoney(revenueQ.data?.summary?.totalRevenue) : "—"}
+          value={isSuperAdmin ? fmtMoney((revenueQ.data?.summary?.totalRevenue ?? s?.totalRevenue) as number) : "—"}
           tone="purple"
           icon={Banknote}
         />
       </div>
+      {typeof s?.syncedAt === "string" ? (
+        <p className="text-[11px] text-muted-foreground">
+          Last sync · {new Date(String(s.syncedAt)).toLocaleString()}
+        </p>
+      ) : null}
 
       {/* Visitors overview chart */}
       <section className="rounded-2xl border border-border bg-card p-3 shadow-sm sm:p-4" data-testid="admin-visitors-chart">
@@ -454,10 +531,13 @@ export default function AdminControlCenterDashboard() {
           <ul className="space-y-2.5">
             {countries.slice(0, 5).map((c) => {
               const pct = Math.round((Number(c.visitors) / countryTotal) * 1000) / 10;
+              const flag = COUNTRY_FLAGS[c.country] || (c.iso ? COUNTRY_FLAGS[c.iso] : undefined) || "🌍";
               return (
-                <li key={c.country} className="flex items-center gap-2 text-sm">
-                  <span className="w-6 text-base">{COUNTRY_FLAGS[c.country] ?? "🌍"}</span>
-                  <span className="min-w-0 flex-1 font-semibold">{c.country}</span>
+                <li key={`${c.iso || c.country}`} className="flex items-center gap-2 text-sm">
+                  <span className="w-6 text-base">{flag}</span>
+                  <span className="min-w-0 flex-1 font-semibold">
+                    {c.country}{c.iso ? ` (${c.iso})` : ""}
+                  </span>
                   <span className="text-xs tabular-nums text-muted-foreground">{fmtInt(c.visitors)}</span>
                   <span className="w-12 text-right text-xs font-bold tabular-nums">{pct}%</span>
                 </li>
@@ -496,7 +576,7 @@ export default function AdminControlCenterDashboard() {
           <ModuleCard href="/admin/push-notifications" title="Push Notifications" desc="Campaigns & alerts" icon={BellRing} color="bg-emerald-600" />
           <ModuleCard href="/admin/stripe-transactions" title="Stripe Payments" desc="Charges & payouts" icon={CreditCard} color="bg-slate-800" />
           <ModuleCard href="/admin?tab=payments" title="Refunds & Disputes" desc="Payment recovery" icon={RotateCcw} color="bg-violet-600" />
-          <ModuleCard href="/videos" title="Promotional Videos" desc="Discover & analytics" icon={Film} color="bg-pink-600" />
+          <ModuleCard href="/admin?tab=boosts" title="Promotional Videos" desc="Campaigns & moderation" icon={Film} color="bg-pink-600" />
           <ModuleCard href="/admin/deliveries" title="Deliveries" desc="Drivers & tracking" icon={Truck} color="bg-orange-500" />
           <ModuleCard href="/admin/support" title="Support & Tickets" desc="Live help desk" icon={Headphones} color="bg-sky-500" />
           <ModuleCard href="/admin/users" title="Users" desc="Accounts & roles" icon={Users} color="bg-teal-600" />

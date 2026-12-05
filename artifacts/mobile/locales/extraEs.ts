@@ -789,4 +789,16 @@ export const EXTRA_ES: Record<string, string> = {
   services_yourPhone: "Teléfono",
   tabMessages: "Mensajes",
   tabProfile: "Mi cuenta",
+
+  ota_updateAvailableTitle: "Nueva actualización disponible",
+  ota_updateAvailableBody: "Una nueva actualización de Flexa Market está lista para instalarse.",
+  ota_whatsNew: "Novedades",
+  ota_updateNow: "Actualizar ahora",
+  ota_notNow: "Ahora no",
+  ota_preparing: "Preparando tu actualización…",
+  ota_updateFailedTitle: "No se pudo aplicar la actualización",
+  ota_updateFailedBody: "Inténtalo de nuevo cuando tengas una conexión estable.",
+  ota_tryAgain: "Reintentar",
+  ota_upToDate: "Flexa Market está actualizado.",
+  ota_finishActionFirst: "Termina primero tu acción actual y luego intenta Actualizar ahora.",
 };

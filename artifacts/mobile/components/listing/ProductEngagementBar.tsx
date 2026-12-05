@@ -1,8 +1,9 @@
 /**
  * Like / dislike / comments / verified rating chrome for native PDP.
+ * Optional API — never blocks the product page with an infinite spinner.
  */
 import { Feather } from "@expo/vector-icons";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -19,6 +20,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import {
+  emptyListingEngagement,
   fetchListingEngagement,
   formatCompactCount,
   reportContent,
@@ -39,7 +41,8 @@ type Props = {
 export function ProductEngagementBar({ listingId }: Props) {
   const { token, user } = useAuth();
   const insets = useSafeAreaInsets();
-  const [eng, setEng] = useState<ListingEngagement | null>(null);
+  const [eng, setEng] = useState<ListingEngagement>(() => emptyListingEngagement(listingId));
+  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [comments, setComments] = useState<any[]>([]);
@@ -47,18 +50,39 @@ export function ProductEngagementBar({ listingId }: Props) {
   const [ratingOpen, setRatingOpen] = useState(false);
   const [stars, setStars] = useState(5);
   const [ratingComment, setRatingComment] = useState("");
+  const abortRef = useRef<AbortController | null>(null);
 
   const load = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setLoading(true);
     try {
-      const data = await fetchListingEngagement(listingId, token);
-      setEng(data);
+      const data = await fetchListingEngagement(listingId, token, {
+        signal: controller.signal,
+        timeoutMs: 8_000,
+        retries: 1,
+      });
+      if (!controller.signal.aborted) {
+        setEng(data);
+      }
     } catch {
-      /* soft */
+      // Optional social chrome — keep empty counts so PDP stays usable.
+      if (!controller.signal.aborted) {
+        setEng(emptyListingEngagement(listingId));
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }, [listingId, token]);
 
   useEffect(() => {
     void load();
+    return () => {
+      abortRef.current?.abort();
+    };
   }, [load]);
 
   const onReact = async (reaction: "like" | "dislike") => {
@@ -127,21 +151,21 @@ export function ProductEngagementBar({ listingId }: Props) {
     }
   };
 
-  if (!eng) {
-    return (
-      <View style={styles.bar}>
-        <ActivityIndicator size="small" color="#64748B" />
-      </View>
-    );
-  }
-
   return (
     <View style={styles.wrap} testID="product-engagement-bar">
       <View style={styles.bar}>
+        {loading ? (
+          <ActivityIndicator
+            size="small"
+            color="#64748B"
+            style={styles.inlineSpinner}
+            testID="product-engagement-loading"
+          />
+        ) : null}
         <Pressable
           style={styles.btn}
           onPress={() => void onReact("like")}
-          disabled={busy}
+          disabled={busy || loading}
           testID="product-like"
         >
           <Feather
@@ -154,7 +178,7 @@ export function ProductEngagementBar({ listingId }: Props) {
         <Pressable
           style={styles.btn}
           onPress={() => void onReact("dislike")}
-          disabled={busy}
+          disabled={busy || loading}
           testID="product-dislike"
         >
           <Feather
@@ -331,6 +355,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     alignItems: "center",
   },
+  inlineSpinner: { marginRight: 4 },
   btn: {
     flexDirection: "row",
     alignItems: "center",

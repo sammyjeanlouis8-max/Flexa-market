@@ -397,6 +397,13 @@ export default function PremiumListingDetail() {
 
   useEffect(() => {
     if (!listingId || !marketReady) return;
+    const controller = new AbortController();
+    let timedOut = false;
+    let cancelled = false;
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 20_000);
     setLoading(true);
     setError(null);
     setImageIndex(0);
@@ -404,27 +411,41 @@ export default function PremiumListingDetail() {
     (async () => {
       try {
         const countryParam = country || user?.country || "Haiti";
-        const data = await fetchListing(listingId, { token, country: countryParam });
+        const data = await fetchListing(listingId, {
+          token,
+          country: countryParam,
+          signal: controller.signal,
+        });
+        if (cancelled) return;
         setListing(data);
         if (token) {
-          const liked = await isFavorite(listingId, { token });
-          setFavorited(liked);
+          const liked = await isFavorite(listingId, { token }).catch(() => false);
+          if (!cancelled) setFavorited(liked);
         } else {
           setFavorited(false);
         }
       } catch (e) {
+        if (cancelled && !timedOut) return;
         const msg = e instanceof Error ? e.message : "Could not load listing";
         setError(
-          /country|required/i.test(msg)
-            ? "Select a marketplace country to view this product, then try again."
-            : /not found/i.test(msg)
-              ? "This product is unavailable or was removed."
-              : msg,
+          timedOut
+            ? "Product details took too long to load. Check your connection and try again."
+            : /country|required/i.test(msg)
+              ? "Select a marketplace country to view this product, then try again."
+              : /not found/i.test(msg)
+                ? "This product is unavailable or was removed."
+                : msg,
         );
       } finally {
-        setLoading(false);
+        clearTimeout(timeout);
+        if (!cancelled || timedOut) setLoading(false);
       }
     })();
+    return () => {
+      cancelled = true;
+      clearTimeout(timeout);
+      controller.abort();
+    };
   }, [listingId, marketReady, token, country, user?.country]);
 
   const loadSellerAndExtras = useCallback(async () => {
@@ -571,12 +592,26 @@ export default function PremiumListingDetail() {
       return;
     }
     setMessageBusy(true);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15_000);
     try {
-      const conv = await createConversation({ listingId, sellerId: listing.sellerId }, { token });
+      const conv = await createConversation(
+        { listingId, sellerId: listing.sellerId },
+        { token, signal: controller.signal },
+      );
       router.push(`/chat/${conv.id}`);
     } catch (e) {
-      Alert.alert("Chat", e instanceof Error ? e.message : "Could not start conversation");
+      const timedOut = controller.signal.aborted;
+      Alert.alert(
+        "Chat",
+        timedOut
+          ? "Messaging took too long. Check your connection and try again."
+          : e instanceof Error
+            ? e.message
+            : "Could not start conversation",
+      );
     } finally {
+      clearTimeout(timeout);
       setMessageBusy(false);
     }
   };

@@ -1,6 +1,9 @@
 /** Product + music social engagement client (native). */
 import { getApiBase } from "./api";
 
+const ENGAGEMENT_TIMEOUT_MS = 8_000;
+const ENGAGEMENT_MAX_ATTEMPTS = 2;
+
 function authHeaders(token?: string | null, json = true): HeadersInit {
   return {
     ...(json ? { "Content-Type": "application/json" } : {}),
@@ -25,16 +28,84 @@ export type ListingEngagement = {
   distributionPct: Record<string, number>;
 };
 
+/** Safe zeroed engagement used when the optional social API is down / missing. */
+export function emptyListingEngagement(listingId: number): ListingEngagement {
+  return {
+    listingId,
+    likeCount: 0,
+    dislikeCount: 0,
+    commentCount: 0,
+    ratingAvg: 0,
+    ratingCount: 0,
+    myReaction: null,
+    myRating: null,
+    canRate: false,
+    distribution: { "1": 0, "2": 0, "3": 0, "4": 0, "5": 0 },
+    distributionPct: { "1": 0, "2": 0, "3": 0, "4": 0, "5": 0 },
+  };
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+  externalSignal?: AbortSignal | null,
+): Promise<Response> {
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener("abort", onAbort, { once: true });
+  }
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+    if (externalSignal) externalSignal.removeEventListener("abort", onAbort);
+  }
+}
+
 export async function fetchListingEngagement(
   listingId: number,
   token?: string | null,
+  opts?: { signal?: AbortSignal | null; timeoutMs?: number; retries?: number },
 ): Promise<ListingEngagement> {
-  const res = await fetch(`${getApiBase()}/listings/${listingId}/engagement`, {
-    headers: authHeaders(token, false),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "Failed to load engagement");
-  return data as ListingEngagement;
+  const timeoutMs = opts?.timeoutMs ?? ENGAGEMENT_TIMEOUT_MS;
+  const maxAttempts = Math.max(1, (opts?.retries ?? ENGAGEMENT_MAX_ATTEMPTS - 1) + 1);
+  let lastError: Error | null = null;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    if (opts?.signal?.aborted) {
+      throw new Error("Engagement request cancelled");
+    }
+    try {
+      const res = await fetchWithTimeout(
+        `${getApiBase()}/listings/${listingId}/engagement`,
+        { headers: authHeaders(token, false) },
+        timeoutMs,
+        opts?.signal,
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        // 404/501 = route not deployed yet — do not retry forever.
+        if (res.status === 404 || res.status === 501 || res.status === 502) {
+          throw new Error(data.error || `Engagement unavailable (${res.status})`);
+        }
+        throw new Error(data.error || "Failed to load engagement");
+      }
+      return data as ListingEngagement;
+    } catch (e) {
+      lastError = e instanceof Error ? e : new Error(String(e));
+      if (opts?.signal?.aborted) throw lastError;
+      // Only retry transient failures once.
+      const transient =
+        /abort|network|timeout|failed to fetch|503|504/i.test(lastError.message) ||
+        lastError.name === "AbortError";
+      if (!transient || attempt >= maxAttempts - 1) break;
+    }
+  }
+  throw lastError ?? new Error("Failed to load engagement");
 }
 
 export async function setListingReaction(

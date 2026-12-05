@@ -19,6 +19,9 @@ test("engagementApi covers product + music endpoints", () => {
   assert.match(api, /timestampMs/);
   assert.match(api, /toggleArtistFollow/);
   assert.match(api, /reportContent/);
+  assert.match(api, /emptyListingEngagement/);
+  assert.match(api, /AbortController/);
+  assert.match(api, /timeoutMs/);
 });
 
 test("ProductEngagementBar wired for native PDP", () => {
@@ -30,6 +33,19 @@ test("ProductEngagementBar wired for native PDP", () => {
   assert.match(bar, /rating-distribution/);
   assert.match(bar, /KeyboardAvoidingView/);
   assert.match(pdp, /ProductEngagementBar/);
+});
+
+test("ProductEngagementBar never hangs on missing engagement API", () => {
+  const bar = read("components/listing/ProductEngagementBar.tsx");
+  const api = read("lib/engagementApi.ts");
+  // Root cause fix: do not gate the whole bar on eng === null.
+  assert.doesNotMatch(bar, /if\s*\(\s*!eng\s*\)\s*\{[\s\S]*ActivityIndicator/);
+  assert.match(bar, /emptyListingEngagement/);
+  assert.match(bar, /setLoading\(false\)/);
+  assert.match(bar, /AbortController/);
+  assert.match(bar, /product-engagement-loading/);
+  assert.match(api, /ENGAGEMENT_TIMEOUT_MS|timeoutMs:\s*8_?000|8_000/);
+  assert.match(api, /ENGAGEMENT_MAX_ATTEMPTS|retries/);
 });
 
 test("now-playing shows Plays and timestamped comments without stopping audio", () => {

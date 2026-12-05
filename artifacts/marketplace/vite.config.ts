@@ -140,6 +140,15 @@ export default defineConfig({
       strict: true,
       deny: ["**/.*"],
     },
+    // Local Cloud Agent / laptop QA: proxy API to production so /api/* is not
+    // swallowed by the SPA fallback (which caused categories.slice crashes).
+    proxy: {
+      "/api": {
+        target: process.env.VITE_API_PROXY_TARGET || "https://flexamarket.com",
+        changeOrigin: true,
+        secure: true,
+      },
+    },
   },
   preview: {
     port,

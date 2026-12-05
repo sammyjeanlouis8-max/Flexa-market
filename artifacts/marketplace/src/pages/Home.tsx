@@ -258,7 +258,12 @@ export default function Home() {
   const feedFilterKey = `${activeCategory ?? "all"}__${isAdmin ? `admin-${effectiveAdminCountry ?? "all"}` : scope}__${activeCountry ?? "none"}`;
 
   // ── Queries ──
-  const { data: categories } = useGetCategories();
+  const { data: categoriesRaw } = useGetCategories();
+  const categories = Array.isArray(categoriesRaw)
+    ? categoriesRaw
+    : Array.isArray((categoriesRaw as { categories?: unknown } | undefined)?.categories)
+      ? ((categoriesRaw as { categories: typeof categoriesRaw }).categories as NonNullable<typeof categoriesRaw>)
+      : [];
 
   // ── Infinite scroll feed ──
   const {
@@ -923,7 +928,7 @@ export default function Home() {
         )}
 
         {/* === HORIZONTAL CATEGORY NAV (Amazon-style underline) === */}
-        {categories && categories.length > 0 && (
+        {categories.length > 0 && (
           <div className="-mx-3 md:-mx-4 border-b border-border bg-background">
             <div
               className="flex gap-1 overflow-x-auto px-3 md:px-4 scrollbar-none"
@@ -941,7 +946,7 @@ export default function Home() {
               >
                 {t("home.allCategories")}
               </button>
-              {categories.map(cat => (
+              {categories.map((cat) => (
                 <button
                   key={cat.id}
                   onClick={() => handleCategoryClick(cat.slug)}
@@ -1004,7 +1009,7 @@ export default function Home() {
         )}
 
         {/* === SHOP BY CATEGORY === */}
-        {categories && categories.length > 0 && (
+        {categories.length > 0 && (
           <section>
             <div className="flex items-center justify-between mb-2.5">
               <h2 className="text-base font-bold text-foreground">

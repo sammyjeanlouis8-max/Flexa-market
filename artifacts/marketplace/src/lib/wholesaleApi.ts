@@ -95,14 +95,123 @@ export async function fetchWholesaleProduct(id: number): Promise<WholesaleProduc
   return data.product;
 }
 
-export async function updateWholesaleProduct(id: number, changes: {
-  title: string; unitPrice: number; stockQuantity: number;
-}): Promise<WholesaleProduct> {
+export async function updateWholesaleProduct(
+  id: number,
+  changes: Record<string, unknown>,
+): Promise<WholesaleProduct> {
   const res = await fetch(`/api/wholesale/products/${id}`, {
-    method: "PATCH", headers: authHeaders(), body: JSON.stringify(changes),
+    method: "PATCH",
+    headers: authHeaders(),
+    body: JSON.stringify(changes),
   });
-  if (!res.ok) throw new Error("Could not save product");
-  return (await res.json()).product;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Could not save product");
+  return data.product;
+}
+
+export async function fetchWholesaleFavorites(params?: {
+  country?: string;
+  limit?: number;
+}): Promise<WholesaleProduct[]> {
+  const qs = new URLSearchParams();
+  if (params?.country) qs.set("country", params.country);
+  if (params?.limit != null) qs.set("limit", String(params.limit));
+  const res = await fetch(`/api/wholesale/favorites?${qs}`, { headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Failed to load favorites");
+  return (data.favorites ?? []).map((f: { product: WholesaleProduct }) => f.product).filter(Boolean);
+}
+
+export async function addWholesaleFavorite(productId: number): Promise<void> {
+  const res = await fetch("/api/wholesale/favorites", {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({ productId }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Could not save favorite");
+}
+
+export async function removeWholesaleFavorite(productId: number): Promise<void> {
+  const res = await fetch(`/api/wholesale/favorites/${productId}`, {
+    method: "DELETE",
+    headers: authHeaders(),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Could not remove favorite");
+}
+
+export type WholesaleInventoryRow = {
+  id: number;
+  warehouseId: number;
+  warehouseName: string;
+  warehouseCountry: string;
+  productId: number;
+  productTitle: string;
+  sku: string | null;
+  stockQuantity: number;
+  productStatus: string;
+  updatedAt: string;
+};
+
+export async function fetchWholesaleInventory(warehouseId?: number): Promise<{
+  inventory: WholesaleInventoryRow[];
+  warehouses: WholesaleWarehouse[];
+}> {
+  const qs = new URLSearchParams();
+  if (warehouseId) qs.set("warehouseId", String(warehouseId));
+  const res = await fetch(`/api/wholesale/inventory?${qs}`, { headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Failed to load inventory");
+  return { inventory: data.inventory ?? [], warehouses: data.warehouses ?? [] };
+}
+
+export async function patchWholesaleInventoryStock(id: number, stockQuantity: number): Promise<void> {
+  const res = await fetch(`/api/wholesale/inventory/${id}`, {
+    method: "PATCH",
+    headers: authHeaders(),
+    body: JSON.stringify({ stockQuantity }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Could not update stock");
+}
+
+export async function fetchWholesaleInquiry(id: number): Promise<Record<string, unknown>> {
+  const res = await fetch(`/api/wholesale/inquiries/${id}`, { headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Inquiry not found");
+  return data.inquiry;
+}
+
+export async function patchWholesaleInquiry(
+  id: number,
+  body: { status?: string; quotedUnitPrice?: number | null },
+): Promise<Record<string, unknown>> {
+  const res = await fetch(`/api/wholesale/inquiries/${id}`, {
+    method: "PATCH",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Could not update inquiry");
+  return data.inquiry;
+}
+
+export async function fetchWholesaleStore(sellerId: number): Promise<{
+  seller: { id: number; name: string; avatar: string | null; country: string | null };
+  profile: { businessName?: string | null; bio?: string | null } | null;
+  warehouses: WholesaleWarehouse[];
+  products: WholesaleProduct[];
+}> {
+  const res = await fetch(`/api/wholesale/stores/${sellerId}`, { headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Store not found");
+  return {
+    seller: data.seller,
+    profile: data.profile ?? null,
+    warehouses: data.warehouses ?? [],
+    products: data.products ?? [],
+  };
 }
 
 export type SellerSettings = { company: string; chatAuto: boolean; showStock: boolean };

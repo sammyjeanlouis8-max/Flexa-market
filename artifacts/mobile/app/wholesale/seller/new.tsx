@@ -37,6 +37,7 @@ import {
   normalizePackagingType,
   validateWholesalePublishFields,
 } from "@/lib/wholesalePackaging";
+import { WHOLESALE_CATEGORIES, findWholesaleCategory } from "@/lib/wholesaleTaxonomy";
 import {
   clearWholesaleDraft,
   loadWholesaleDraft,
@@ -71,6 +72,7 @@ function emptyDraft(): WholesaleProductDraft {
     itemsPerPackage: "12",
     quantityIncrement: "1",
     category: "",
+    subcategory: "",
     country: "",
     city: "",
     warehouseId: null,
@@ -113,6 +115,7 @@ export default function WholesaleSellerNewScreen() {
           setDraft({
             ...emptyDraft(),
             ...saved,
+            subcategory: (saved as WholesaleProductDraft).subcategory ?? "",
             warehouseId: saved.warehouseId ?? null,
             tiers: saved.tiers ?? [],
           });
@@ -374,6 +377,7 @@ export default function WholesaleSellerNewScreen() {
       itemsPerPackage: Math.max(1, Math.floor(Number(draft.itemsPerPackage) || 1)),
       quantityIncrement: Math.max(1, Math.floor(Number(draft.quantityIncrement) || 1)),
       category: draft.category.trim() || null,
+      subcategory: draft.subcategory.trim() || undefined,
       warehouseId: draft.warehouseId,
       sku: draft.sku || null,
       images: donePhotoUrls,
@@ -599,7 +603,43 @@ export default function WholesaleSellerNewScreen() {
             <Field label="Stock (packages)" value={draft.stockQuantity} onChange={(v) => updateDraft({ stockQuantity: v })} keyboard="number-pad" />
           </View>
         </View>
-        <Field label="Category" value={draft.category} onChange={(v) => updateDraft({ category: v })} placeholder="Food" />
+        <Text style={styles.fieldLabel}>B2B category</Text>
+        <View style={styles.currencyRow}>
+          {WHOLESALE_CATEGORIES.map((c) => {
+            const on = draft.category === c.slug || draft.category === c.name;
+            return (
+              <Pressable
+                key={c.slug}
+                testID={`wholesale-category-chip-${c.slug}`}
+                style={[styles.currencyChip, on && styles.currencyChipOn]}
+                onPress={() => updateDraft({ category: c.slug, subcategory: "" })}
+              >
+                <Text style={[styles.currencyText, on && styles.currencyTextOn]} numberOfLines={1}>
+                  {c.name}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        {findWholesaleCategory(draft.category) ? (
+          <>
+            <Text style={styles.fieldLabel}>Subcategory (optional)</Text>
+            <View style={styles.currencyRow}>
+              {findWholesaleCategory(draft.category)!.subcategories.map((s) => {
+                const on = draft.subcategory === s;
+                return (
+                  <Pressable
+                    key={s}
+                    style={[styles.currencyChip, on && styles.currencyChipOn]}
+                    onPress={() => updateDraft({ subcategory: on ? "" : s })}
+                  >
+                    <Text style={[styles.currencyText, on && styles.currencyTextOn]}>{s}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </>
+        ) : null}
         <Field label="SKU (optional)" value={draft.sku} onChange={(v) => updateDraft({ sku: v })} placeholder="WH-RICE-50" />
 
         <Text style={styles.section}>Volume pricing (optional)</Text>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useRoute } from "wouter";
 import { useTranslation } from "react-i18next";
-import { MessageCircle, Warehouse } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
 import {
   WholesaleEmpty,
@@ -10,8 +10,7 @@ import {
   WholesaleStat,
 } from "@/components/wholesale/WholesaleShell";
 import {
-  fetchWarehouses,
-  fetchWholesaleProducts,
+  fetchWholesaleStore,
   formatMoney,
   type WholesaleProduct,
   type WholesaleWarehouse,
@@ -20,30 +19,30 @@ import {
 export default function WholesaleStore() {
   const { t } = useTranslation();
   const [, params] = useRoute("/wholesale/stores/:id");
-  const id = Number(params?.id);
-  const [depot, setDepot] = useState<WholesaleWarehouse | null>(null);
+  const sellerId = Number(params?.id);
+  const [sellerName, setSellerName] = useState("");
+  const [businessName, setBusinessName] = useState<string | null>(null);
+  const [warehouses, setWarehouses] = useState<WholesaleWarehouse[]>([]);
   const [products, setProducts] = useState<WholesaleProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!Number.isFinite(id) || id <= 0) {
+    if (!Number.isFinite(sellerId) || sellerId <= 0) {
       setLoading(false);
-      setError(t("wholesale.depotNotFound", { defaultValue: "Depot not found" }));
+      setError(t("wholesale.storeNotFound", { defaultValue: "Store not found" }));
       return;
     }
     let cancelled = false;
     setLoading(true);
-    Promise.all([
-      fetchWarehouses({ admin: true, verified: false }),
-      fetchWholesaleProducts({ warehouseId: id, limit: 40 }),
-    ])
-      .then(([warehouses, rows]) => {
+    fetchWholesaleStore(sellerId)
+      .then((data) => {
         if (cancelled) return;
-        const match = warehouses.find((w) => w.id === id) ?? null;
-        setDepot(match);
-        setProducts(rows);
-        setError(match ? null : t("wholesale.depotNotFound", { defaultValue: "Depot not found" }));
+        setSellerName(data.seller.name);
+        setBusinessName(data.profile?.businessName ?? null);
+        setWarehouses(data.warehouses);
+        setProducts(data.products);
+        setError(null);
       })
       .catch((err: Error) => {
         if (!cancelled) setError(err.message);
@@ -54,22 +53,21 @@ export default function WholesaleStore() {
     return () => {
       cancelled = true;
     };
-  }, [id, t]);
+  }, [sellerId, t]);
 
   return (
     <WholesalePageGate>
       <WholesaleShell
-        title={depot?.sellerName || depot?.name || t("wholesale.depot", { defaultValue: "Depot" })}
-        subtitle={
-          depot
-            ? `${depot.name} · ${depot.city}, ${depot.country}`
-            : t("wholesale.loadingDepot", { defaultValue: "Loading depot…" })
-        }
+        title={businessName || sellerName || t("wholesale.store", { defaultValue: "Wholesale store" })}
+        subtitle={t("wholesale.storeSubtitle", {
+          defaultValue: "Chat-only storefront · verified depots",
+        })}
         actions={
-          depot ? (
+          Number.isFinite(sellerId) ? (
             <Link
-              href={`/messages?userId=${depot.sellerId}`}
+              href={`/messages?userId=${sellerId}`}
               className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-[12px] font-bold text-[hsl(152,65%,18%)]"
+              data-testid="wholesale-store-chat"
             >
               <MessageCircle className="h-3.5 w-3.5" />
               Chat
@@ -77,61 +75,63 @@ export default function WholesaleStore() {
           ) : undefined
         }
       >
-        {error && !loading && (
+        {error && !loading ? (
           <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             {error}
             <div className="mt-3">
-              <Link href="/wholesale/warehouses" className="font-semibold underline">
-                {t("wholesale.backDepots", { defaultValue: "Back to depots" })}
+              <Link href="/wholesale" className="font-semibold underline">
+                Catalog
               </Link>
             </div>
           </div>
-        )}
+        ) : null}
 
         {loading ? (
           <div className="space-y-3">
             <div className="h-20 animate-pulse rounded-2xl bg-muted/70" />
             <div className="h-16 animate-pulse rounded-2xl bg-muted/70" />
-            <div className="h-16 animate-pulse rounded-2xl bg-muted/70" />
           </div>
-        ) : depot ? (
+        ) : (
           <>
             <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
               <WholesaleStat label="Listings" value={products.length} />
-              <WholesaleStat label="Country" value={depot.country} />
-              <WholesaleStat label={t("wholesale.model")} value={t("wholesale.chatOnly")} />
+              <WholesaleStat label="Depots" value={warehouses.length} />
+              <WholesaleStat label="Mode" value="Chat" />
             </div>
-            <div className="mb-4 flex items-center gap-2 rounded-xl border border-[hsl(152,30%,80%)] bg-[hsl(152,40%,96%)] px-3 py-2 text-sm text-[hsl(152,40%,24%)]">
-              <Warehouse className="h-4 w-4" />
-              {depot.name} · {depot.city}
-            </div>
+
+            {warehouses.length ? (
+              <div className="mb-4 space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Depots</p>
+                {warehouses.map((w) => (
+                  <div key={w.id} className="rounded-xl border border-border/70 px-3 py-2 text-sm">
+                    {w.name} · {w.city}, {w.country} · {w.verificationStatus}
+                  </div>
+                ))}
+              </div>
+            ) : null}
+
             {products.length === 0 ? (
               <WholesaleEmpty
-                title={t("wholesale.emptyTitle", { defaultValue: "No wholesale products yet" })}
-                body={t("wholesale.emptyDepotBody", {
-                  defaultValue: "This depot has no active listings yet.",
+                title={t("wholesale.noStoreProducts", { defaultValue: "No products in your country" })}
+                body={t("wholesale.noStoreProductsBody", {
+                  defaultValue: "This seller has no active verified-depot stock for your marketplace country.",
                 })}
-                action={
-                  <Link href="/wholesale" className="font-semibold underline">
-                    {t("wholesale.backCatalog", { defaultValue: "Back to catalog" })}
-                  </Link>
-                }
               />
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-2" data-testid="wholesale-store-products">
                 {products.map((p) => (
                   <WholesaleListCard
                     key={p.id}
                     href={`/wholesale/products/${p.id}`}
                     title={p.title}
-                    meta={`${formatMoney(p.unitPrice, p.currency)} · min ${p.minOrderQty} ${p.wholesaleUnitType}`}
-                    badge={p.status}
+                    meta={`${formatMoney(p.unitPrice, p.currency)} / ${p.wholesaleUnitType} · MOQ ${p.minOrderQty}`}
+                    badge={p.category || "Wholesale"}
                   />
                 ))}
               </div>
             )}
           </>
-        ) : null}
+        )}
       </WholesaleShell>
     </WholesalePageGate>
   );

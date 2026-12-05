@@ -1,17 +1,24 @@
 import { useFocusEffect } from "expo-router";
 import React, { useCallback, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
-import { fetchSellerProfile, patchSellerProfile } from "@/lib/wholesaleApi";
+import { fetchSellerSettings, putSellerSettings } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function SellerSettingsScreen() {
   const { token } = useAuth();
-  const [notifyQuotes, setNotifyQuotes] = useState(true);
-  const [notifyChat, setNotifyChat] = useState(true);
-  const [autoReply, setAutoReply] = useState(false);
+  const [company, setCompany] = useState("");
+  const [showStock, setShowStock] = useState(true);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -20,12 +27,11 @@ export default function SellerSettingsScreen() {
   const load = useCallback(async () => {
     if (!token) return;
     setLoading(true);
+    setError(null);
     try {
-      const p = await fetchSellerProfile({ token });
-      const s = (p.settings || {}) as Record<string, unknown>;
-      setNotifyQuotes(s.notifyQuotes !== false);
-      setNotifyChat(s.notifyChat !== false);
-      setAutoReply(!!s.autoReply);
+      const s = await fetchSellerSettings({ token });
+      setCompany(s.company || "");
+      setShowStock(s.showStock !== false);
     } catch (e: any) {
       setError(e?.message || "Failed to load settings");
     } finally {
@@ -33,7 +39,11 @@ export default function SellerSettingsScreen() {
     }
   }, [token]);
 
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
 
   const save = async () => {
     if (!token) return;
@@ -41,8 +51,12 @@ export default function SellerSettingsScreen() {
     setError(null);
     setOk(false);
     try {
-      await patchSellerProfile(
-        { settings: { notifyQuotes, notifyChat, autoReply } },
+      await putSellerSettings(
+        {
+          company: company.trim().slice(0, 160),
+          showStock,
+          chatAuto: false,
+        },
         { token },
       );
       setOk(true);
@@ -55,17 +69,36 @@ export default function SellerSettingsScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Seller settings" subtitle="Notification and reply preferences">
+      <WholesaleShell
+        title="Seller settings"
+        subtitle="Company profile · stock visibility · chat-only (no auto-reply)"
+      >
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : (
-          <View style={styles.form}>
+          <View style={styles.form} testID="wholesale-seller-settings">
             {error ? <Text style={styles.error}>{error}</Text> : null}
             {ok ? <Text style={styles.ok}>Saved.</Text> : null}
-            <Row label="Quote notifications" value={notifyQuotes} onChange={setNotifyQuotes} />
-            <Row label="Chat notifications" value={notifyChat} onChange={setNotifyChat} />
-            <Row label="Suggest auto-reply opener" value={autoReply} onChange={setAutoReply} />
-            <Pressable testID="auto-settings-3f343dc0" style={styles.btn} onPress={() => void save()} disabled={saving}>
+            <Text style={styles.fieldLabel}>Company / store name</Text>
+            <TextInput
+              value={company}
+              onChangeText={setCompany}
+              placeholder="Official store name"
+              placeholderTextColor={T.muted}
+              style={styles.input}
+              testID="wholesale-settings-company"
+            />
+            <Row label="Show stock publicly" value={showStock} onChange={setShowStock} />
+            <Row label="Auto-reply (unavailable)" value={false} onChange={() => {}} disabled />
+            <Text style={styles.hint}>
+              Flexa Wholesale is chat-only. Auto-reply stays off — negotiate MOQ and packaging in chat.
+            </Text>
+            <Pressable
+              testID="wholesale-settings-save"
+              style={styles.btn}
+              onPress={() => void save()}
+              disabled={saving}
+            >
               <Text style={styles.btnText}>{saving ? "Saving…" : "Save settings"}</Text>
             </Pressable>
           </View>
@@ -75,17 +108,38 @@ export default function SellerSettingsScreen() {
   );
 }
 
-function Row({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+function Row({
+  label,
+  value,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  value: boolean;
+  onChange: (v: boolean) => void;
+  disabled?: boolean;
+}) {
   return (
     <View style={styles.row}>
       <Text style={styles.label}>{label}</Text>
-      <Switch value={value} onValueChange={onChange} />
+      <Switch value={value} onValueChange={onChange} disabled={disabled} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   form: { gap: 12 },
+  fieldLabel: { fontSize: 12, fontWeight: "700", color: T.muted, textTransform: "uppercase" },
+  input: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    backgroundColor: T.white,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    color: T.ink,
+    fontWeight: "600",
+  },
   row: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -97,6 +151,7 @@ const styles = StyleSheet.create({
     borderColor: T.line,
   },
   label: { fontSize: 14, fontWeight: "600", color: T.ink, flex: 1, paddingRight: 12 },
+  hint: { fontSize: 12, color: T.muted, lineHeight: 18 },
   btn: { backgroundColor: T.accent, borderRadius: 12, paddingVertical: 14, alignItems: "center" },
   btnText: { color: T.white, fontWeight: "800" },
   error: { color: T.danger, fontWeight: "700" },

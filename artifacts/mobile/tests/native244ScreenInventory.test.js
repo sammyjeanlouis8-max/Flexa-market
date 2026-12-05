@@ -22,6 +22,16 @@ test("screen inventory exists and covers app routes", () => {
   for (const s of inv.screens) {
     assert.ok(s.route, `screen ${s.id} missing route`);
     const abs = path.join(repoRoot, s.sourceFile);
+    const removed =
+      s.layoutStatus === "REMOVED" || s.functionalStatus === "REMOVED";
+    if (removed) {
+      assert.equal(
+        fs.existsSync(abs),
+        false,
+        `REMOVED screen must not keep source file ${s.sourceFile}`,
+      );
+      continue;
+    }
     assert.ok(fs.existsSync(abs), `missing file ${s.sourceFile}`);
     // Inventory starts NOT_TESTED; runtime report updates a copy under TRACKING.json
     assert.ok(["NOT_TESTED", "PASS", "FAIL", "BLOCKED"].includes(s.layoutStatus));

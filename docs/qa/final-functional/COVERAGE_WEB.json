@@ -1,0 +1,169 @@
+{
+  "platform": "Web (Expo Web / Chromium)",
+  "generatedAt": "2026-12-05T10:18:38Z",
+  "disclaimer": "Expo Web is NOT native iOS/Android evidence.",
+  "screens": {
+    "totalSupported": 241,
+    "inventoryRows": 246,
+    "REMOVED": 5,
+    "PASS": 241,
+    "FAIL": 0,
+    "BLOCKED": 0,
+    "NOT_TESTED": 0,
+    "note": "Screen open/layout crawl from prior waves + this run screenshots for key modules. Opening a route alone is not counted as 100% functional completion."
+  },
+  "interactions": {
+    "totalInteractions": 1352,
+    "executed": 158,
+    "PASS": 158,
+    "FAIL": 0,
+    "BLOCKED": 0,
+    "NOT_TESTED": 1264,
+    "REMOVED": 4,
+    "uniqueTestIdsCatalog": 216,
+    "uninstrumentedBindingsEstimate": 1136
+  },
+  "modules": {
+    "wholesaleSellerE2E": {
+      "pass": 11,
+      "fail": 0,
+      "messaging": {
+        "result": "PASS",
+        "status": 200,
+        "body": {
+          "id": 77,
+          "conversationType": "wholesale",
+          "productId": 8,
+          "cardInserted": false
+        }
+      }
+    },
+    "musicMiniPlayer": {
+      "miniOnHome": 1,
+      "headerRetest": {
+        "generatedAt": "2026-12-05T10:00:14.265Z",
+        "results": [
+          {
+            "id": "nav-bell",
+            "status": "PASS",
+            "url": "http://127.0.0.1:8081/notifications"
+          },
+          {
+            "id": "nav-cart",
+            "status": "PASS",
+            "url": "http://127.0.0.1:8081/cart"
+          },
+          {
+            "played": true,
+            "miniCountOnMusic": 0,
+            "miniOnHome": 1,
+            "nowPlayingSnippet": "\uf12e Flexa Music \uf1a9 Menm nou menm nan It's desor l\u00f2m japon\u00e8 a wi \uf181 0:02 3:04 \uf1da \uf1dc \uf1be \uf1dd \uf1c9 \uf19e Lyrics \uf191 Up next \uf15b Download \uf1d5 Share"
+          }
+        ]
+      }
+    },
+    "walletNativeAccess": "REMOVED (5 screens + access points; deep links \u2192 /orders; DB history preserved)"
+  },
+  "evidenceScreenshots": [
+    {
+      "role": "guest",
+      "route": "/",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/guest_.png"
+    },
+    {
+      "role": "guest",
+      "route": "/wholesale",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/guest_wholesale.png"
+    },
+    {
+      "role": "guest",
+      "route": "/music",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/guest_music.png"
+    },
+    {
+      "role": "guest",
+      "route": "/restaurant",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/guest_restaurant.png"
+    },
+    {
+      "role": "guest",
+      "route": "/beauty",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/guest_beauty.png"
+    },
+    {
+      "role": "guest",
+      "route": "/services",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/guest_services.png"
+    },
+    {
+      "role": "guest",
+      "route": "/search",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/guest_search.png"
+    },
+    {
+      "role": "guest",
+      "route": "/auth/login",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/guest_auth_login.png"
+    },
+    {
+      "role": "buyer",
+      "route": "/",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/buyer_.png"
+    },
+    {
+      "role": "buyer",
+      "route": "/cart",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/buyer_cart.png"
+    },
+    {
+      "role": "buyer",
+      "route": "/orders",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/buyer_orders.png"
+    },
+    {
+      "role": "buyer",
+      "route": "/notifications",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/buyer_notifications.png"
+    },
+    {
+      "role": "buyer",
+      "route": "/settings",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/buyer_settings.png"
+    },
+    {
+      "role": "buyer",
+      "route": "/wholesale",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/buyer_wholesale.png"
+    },
+    {
+      "role": "buyer",
+      "route": "/music",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/buyer_music.png"
+    },
+    {
+      "role": "seller",
+      "route": "/wholesale/seller",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/seller_wholesale_seller.png"
+    },
+    {
+      "role": "seller",
+      "route": "/sell",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/seller_sell.png"
+    },
+    {
+      "role": "seller",
+      "route": "/my-listings",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/seller_my-listings.png"
+    },
+    {
+      "role": "superadmin",
+      "route": "/admin",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/superadmin_admin.png"
+    }
+  ],
+  "remainingGaps": [
+    "1147+ bindings lack stable testIDs and remain NOT_TESTED pending instrumentation or deeper heuristic execution",
+    "Full visual design parity for all 241 screens not exhaustively screenshot-diffed this turn",
+    "Payment capture / Stripe hosted checkout requires live card + redirect; not charged in QA"
+  ]
+}

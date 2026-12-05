@@ -9,7 +9,6 @@ const root = path.join(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
 const PHASE3B_SCREENS = [
-  "app/wallet.tsx",
   "app/addresses.tsx",
   "app/edit-profile.tsx",
   "app/stripe-checkout.tsx",
@@ -29,16 +28,16 @@ test("Phase 3B screens are native (no WebView / no NativePlaceholder)", () => {
   }
 });
 
-test("wallet route redirects to Orders (no functional wallet UI)", () => {
-  const wallet = read("app/wallet.tsx");
+test("wallet screens removed from native; deep links remap to Orders", () => {
   const api = read("lib/walletApi.ts");
-  // API helpers may remain for admin/backend parity; the screen must not use them.
+  const pathMap = read("lib/nativePath.ts");
+  const notFound = read("app/+not-found.tsx");
   assert.match(api, /\/wallet\/balance/);
-  assert.match(wallet, /Redirect/);
-  assert.match(wallet, /\/orders/);
-  assert.equal(wallet.includes("fetchWalletBalance"), false);
-  assert.equal(wallet.includes("/wallet/topup"), false);
-  assert.equal(/FM Wallet|wallet balance|recharge/i.test(wallet), false);
+  assert.equal(fs.existsSync(path.join(root, "app/wallet.tsx")), false);
+  assert.equal(fs.existsSync(path.join(root, "app/wallet-transfer.tsx")), false);
+  assert.match(pathMap, /"\/wallet": "\/orders"/);
+  assert.match(notFound, /\/wallet/);
+  assert.match(notFound, /\/orders/);
 });
 
 test("addresses CRUD hits /me/addresses", () => {
@@ -112,8 +111,10 @@ test("root layout registers Phase 3B routes and LanguageProvider", () => {
     "stripe-checkout",
     "language-picker",
     "esim",
-    "wallet",
   ]) {
     assert.match(layout, new RegExp(`name="${name}"`));
   }
+  // Wallet screens fully removed from native — do not register Stack routes.
+  assert.equal(layout.includes('name="wallet"'), false);
+  assert.equal(layout.includes('name="wallet-transfer"'), false);
 });

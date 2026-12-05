@@ -5,10 +5,9 @@
  * Auto Parts / Messages / Account all keep chrome while audio continues.
  */
 import { Feather } from "@expo/vector-icons";
-import { Image } from "expo-image";
 import { usePathname, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Dimensions, Pressable, StyleSheet, Text, View } from "react-native";
 import { useLanguage } from "@/context/LanguageContext";
 import { useTabBarHeight } from "@/hooks/useTabContentInsets";
 import { absoluteMusicUrl } from "@/lib/musicApi";
@@ -16,6 +15,7 @@ import {
   getPlayerState,
   next,
   previous,
+  setMusicFloatPosition,
   setMusicUiMode,
   stopPlayer,
   subscribeMusicPlayer,
@@ -24,6 +24,10 @@ import {
 } from "@/lib/musicPlayer";
 import { MUSIC_TAB_BAR_CONTENT, musicTheme } from "@/lib/musicTheme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { FLOATING_VINYL_SIZE, VinylDisc } from "@/components/music/VinylDisc";
+
+/** Reserved bottom-right pocket for Flexa AI / checkout FABs. */
+const FAB_CLEARANCE = 72;
 
 function isMusicModulePath(pathname: string) {
   return (
@@ -38,6 +42,14 @@ function isNowPlayingPath(pathname: string) {
   return pathname.includes("/music/now-playing");
 }
 
+function defaultFloatingPosition(tabBarHeight: number) {
+  const { width: sw, height: sh } = Dimensions.get("window");
+  const size = FLOATING_VINYL_SIZE;
+  const x = Math.max(8, sw - size - 12 - FAB_CLEARANCE);
+  const y = Math.max(80, sh - size - tabBarHeight - 16);
+  return { x, y };
+}
+
 export function GlobalMiniPlayer() {
   const { t } = useLanguage();
   const marketTabBarHeight = useTabBarHeight();
@@ -50,18 +62,20 @@ export function GlobalMiniPlayer() {
 
   // Mirror web GlobalMusicPlayer: leaving full/now-playing restores mini chrome
   // without stopping playback (fixes controls vanishing after leaving Music).
+  // Do not override an intentional floating / edge-minimized session.
   useEffect(() => {
     if (isNowPlayingPath(pathname)) return;
-    if (state.track && state.uiMode === "full") {
+    if (!state.track) return;
+    if (state.uiMode === "full") {
       setMusicUiMode("mini");
     }
   }, [pathname, state.track, state.uiMode]);
 
   const track = state.track;
   if (!track) return null;
-  // Full player owns the screen — keep mini chrome visible everywhere else
-  // (including auth redirects from Messages/Account).
+  // Full player owns the screen; floating vinyl is owned by MusicMiniPlayer.
   if (isNowPlayingPath(pathname) || state.uiMode === "full") return null;
+  if (state.uiMode === "floating" || state.uiMode === "edge_hidden") return null;
 
   const inMusic = isMusicModulePath(pathname);
   const musicNav = MUSIC_TAB_BAR_CONTENT + (insets.bottom > 0 ? insets.bottom : 8);
@@ -69,10 +83,17 @@ export function GlobalMiniPlayer() {
   const cover = absoluteMusicUrl(track.cover_url);
   const pct =
     state.durationMillis > 0 ? Math.min(1, state.positionMillis / state.durationMillis) : 0;
+  const spinning = state.isPlaying && !state.loading;
 
   const openFull = () => {
     setMusicUiMode("full");
     router.push("/music/now-playing");
+  };
+
+  const onMinimize = () => {
+    const pos = defaultFloatingPosition(inMusic ? musicNav : marketTabBarHeight);
+    setMusicFloatPosition(pos.x, pos.y, "right");
+    setMusicUiMode("floating");
   };
 
   const onClose = () => {
@@ -103,13 +124,13 @@ export function GlobalMiniPlayer() {
           accessibilityRole="button"
           accessibilityLabel={t("music_expand") || "Open full player"}
         >
-          {cover ? (
-            <Image source={{ uri: cover }} style={styles.art} contentFit="cover" />
-          ) : (
-            <View style={[styles.art, styles.artFb]}>
-              <Feather name="music" size={18} color={musicTheme.muted} />
-            </View>
-          )}
+          <VinylDisc
+            uri={cover}
+            size={44}
+            spinning={spinning}
+            visible
+            testID="music-mini-vinyl"
+          />
           <View style={styles.meta}>
             <Text style={styles.title} numberOfLines={1}>
               {track.title}
@@ -161,6 +182,14 @@ export function GlobalMiniPlayer() {
           <Feather name="chevron-up" size={20} color={musicTheme.muted} />
         </Pressable>
         <Pressable
+          onPress={onMinimize}
+          hitSlop={8}
+          testID="music-mini-minimize"
+          accessibilityLabel={t("music_minimize") || "Minimize"}
+        >
+          <Feather name="minus" size={20} color={musicTheme.emerald} />
+        </Pressable>
+        <Pressable
           onPress={onClose}
           hitSlop={8}
           testID="music-mini-close"
@@ -202,18 +231,12 @@ const styles = StyleSheet.create({
   bar: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 10,
+    gap: 6,
+    paddingHorizontal: 8,
     paddingVertical: 10,
     minHeight: 64,
   },
   tap: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
-  art: { width: 44, height: 44, borderRadius: 8 },
-  artFb: {
-    backgroundColor: musicTheme.card,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   meta: { flex: 1, minWidth: 0 },
   title: { color: musicTheme.text, fontWeight: "700", fontSize: 13 },
   artist: { color: musicTheme.muted, fontSize: 11, marginTop: 1 },

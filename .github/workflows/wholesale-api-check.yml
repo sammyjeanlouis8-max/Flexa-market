@@ -1,0 +1,63 @@
+name: Wholesale API check
+
+on:
+  pull_request:
+    paths:
+      - "artifacts/api-server/src/lib/wholesale*"
+      - "artifacts/api-server/src/routes/wholesale*"
+      - "artifacts/api-server/src/tests/wholesale*"
+      - "artifacts/marketplace/src/i18n/wholesaleLocales.ts"
+      - "artifacts/marketplace/src/pages/wholesale/**"
+      - "artifacts/marketplace/src/components/wholesale/**"
+      - "artifacts/mobile/lib/wholesale*"
+      - "artifacts/mobile/app/wholesale/**"
+      - "artifacts/mobile/components/StripeProviderGate.tsx"
+      - "artifacts/mobile/package.json"
+      - "artifacts/mobile/app.json"
+      - "lib/db/src/schema/wholesale.ts"
+      - ".github/workflows/wholesale-api-check.yml"
+  push:
+    branches:
+      - "cursor/wholesale-*"
+
+jobs:
+  wholesale-static-and-unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - name: Install workspace
+        run: pnpm install --frozen-lockfile
+      - name: Build db declarations
+        run: pnpm --filter @workspace/db exec tsc -p tsconfig.json --declaration
+      - name: Wholesale unit / static tests
+        run: |
+          node --test \
+            artifacts/api-server/src/lib/wholesaleB2bQuotationPayment.test.cjs \
+            artifacts/api-server/src/lib/wholesalePaymentRules.runtime.test.cjs \
+            artifacts/marketplace/src/lib/wholesaleB2bQuantities.test.js
+      - name: Wholesale TypeScript (api-server lib/routes only)
+        run: |
+          set +e
+          OUT=$(pnpm --filter @workspace/api-server exec tsc -p tsconfig.json --noEmit 2>&1)
+          set -e
+          echo "$OUT" | tee /tmp/tsc-full.log | rg "src/(lib|routes)/wholesale" || true
+          # Fail only on diagnostics in wholesale implementation files (not cross-package locale rootDir noise).
+          if echo "$OUT" | rg -q "src/(lib|routes)/wholesale"; then
+            echo "::error::Wholesale implementation TypeScript diagnostics remain"
+            echo "$OUT" | rg "src/(lib|routes)/wholesale"
+            exit 1
+          fi
+          echo "No wholesale lib/routes TypeScript diagnostics."
+      - name: Wholesale vitest suite
+        run: |
+          pnpm --filter @workspace/api-server exec vitest run \
+            src/tests/wholesaleLaunch.test.ts \
+            src/tests/wholesaleLocalesParity.test.ts \
+            --passWithNoTests

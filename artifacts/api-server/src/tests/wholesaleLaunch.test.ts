@@ -61,10 +61,14 @@ describe("GET /api/wholesale/launch", () => {
     await withServer(async (baseUrl) => {
       const res = await fetch(`${baseUrl}/api/wholesale/launch`);
       expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(body.configured).toBe(true);
-      expect(body.url).toBe("https://wholesale.example.com");
-      expect(body.native).toBe(true);
+      const body: unknown = await res.json();
+      expect(body).toEqual(
+        expect.objectContaining({
+          configured: true,
+          url: "https://wholesale.example.com",
+          native: true,
+        }),
+      );
     });
   });
 
@@ -73,9 +77,13 @@ describe("GET /api/wholesale/launch", () => {
     await withServer(async (baseUrl) => {
       const res = await fetch(`${baseUrl}/api/wholesale/launch?lang=ht`);
       expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(body.url).toBe("https://wholesale.example.com?lang=ht");
-      expect(body.lang).toBe("ht");
+      const body: unknown = await res.json();
+      expect(body).toEqual(
+        expect.objectContaining({
+          url: "https://wholesale.example.com?lang=ht",
+          lang: "ht",
+        }),
+      );
     });
   });
 });

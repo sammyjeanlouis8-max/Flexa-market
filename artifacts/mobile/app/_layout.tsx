@@ -21,6 +21,7 @@ import { MarketplaceProvider } from "@/context/MarketplaceContext";
 import { MusicPlayerProvider } from "@/context/MusicPlayerContext";
 import { NavigationProvider } from "@/context/NavigationContext";
 import { ThemeProvider } from "@/context/ThemeContext";
+import { StripeProviderGate } from "@/components/StripeProviderGate";
 import { hydrateMusicPlayer } from "@/lib/musicPlayer";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -37,6 +38,7 @@ export default function RootLayout() {
         <AuthProvider>
           <ThemeProvider>
           <LanguageProvider>
+            <StripeProviderGate>
             <MarketplaceProvider>
               <CartProvider>
                 <MusicPlayerProvider>
@@ -134,6 +136,7 @@ export default function RootLayout() {
                 </MusicPlayerProvider>
               </CartProvider>
             </MarketplaceProvider>
+            </StripeProviderGate>
           </LanguageProvider>
           </ThemeProvider>
         </AuthProvider>

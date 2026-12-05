@@ -31,14 +31,15 @@ test("seller new form requires depot first + packaging chips", () => {
   assert.doesNotMatch(src, /wholesaleUnitType: "unit"/);
 });
 
-test("product detail enforces MOQ / increment / quote and chat-only CTA", () => {
+test("product detail enforces MOQ / increment / quote and supplier CTAs", () => {
   const src = read("app/wholesale/products/[id].tsx");
   assert.match(src, /clampWholesaleQty/);
   assert.match(src, /totalItemsForQty/);
   assert.match(src, /Estimated quote/);
   assert.match(src, /items per/);
   assert.match(src, /wholesale-qty-minus/);
-  assert.match(src, /Chat with seller/);
+  assert.match(src, /Request Quote/);
+  assert.match(src, /Message Supplier/);
   assert.doesNotMatch(src, /Buy now|Add to cart/i);
 });
 

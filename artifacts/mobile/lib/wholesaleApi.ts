@@ -470,6 +470,71 @@ export async function startWholesaleChat(
   return { id: Number(data.id) };
 }
 
+/** Buyer quotation request → existing buyer-seller wholesale conversation. */
+export async function requestWholesaleQuote(
+  input: {
+    sellerId: number;
+    productId: number;
+    qty: number;
+    deliveryLocation?: string;
+    preferredDeliveryDate?: string;
+    additionalRequirements?: string;
+  },
+  opts: AuthOpts,
+): Promise<{ conversationId: number; inquiry: { id: number } }> {
+  const res = await fetch(`${getApiBase()}/wholesale/quote-requests`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(input),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Could not send quotation request");
+  return { conversationId: Number(data.conversationId), inquiry: data.inquiry };
+}
+
+export async function fetchWholesaleQuotation(id: number, opts: AuthOpts): Promise<any> {
+  const res = await fetch(`${getApiBase()}/wholesale/quotations/${id}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Quotation not found");
+  return data;
+}
+
+export async function respondWholesaleQuotation(
+  id: number,
+  body: { action: "accept" | "decline" | "request_changes"; note?: string; acceptTerms?: boolean },
+  opts: AuthOpts,
+): Promise<any> {
+  const res = await fetch(`${getApiBase()}/wholesale/quotations/${id}/respond`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Could not respond");
+  return data.quotation;
+}
+
+export async function checkoutWholesalePayment(
+  id: number,
+  body: { method: "stripe" | "fm_card"; acceptTerms: boolean },
+  opts: AuthOpts,
+): Promise<any> {
+  const res = await fetch(`${getApiBase()}/wholesale/payment-requests/${id}/checkout`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Checkout failed");
+  return data;
+}
+
 export function priceForQty(product: WholesaleProduct, qty: number): number {
   const sorted = [...(product.tiers ?? [])].sort((a, b) => b.minQuantity - a.minQuantity);
   for (const tier of sorted) {

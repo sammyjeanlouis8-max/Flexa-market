@@ -8,6 +8,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
@@ -21,6 +22,7 @@ import {
   formatMoney,
   priceForQty,
   removeFavorite,
+  requestWholesaleQuote,
   startWholesaleChat,
   totalItemsForQty,
   type WholesaleProduct,
@@ -37,6 +39,11 @@ export default function WholesaleProductScreen() {
   const [loading, setLoading] = useState(true);
   const [qty, setQty] = useState(1);
   const [chatting, setChatting] = useState(false);
+  const [quoting, setQuoting] = useState(false);
+  const [showQuoteForm, setShowQuoteForm] = useState(false);
+  const [deliveryLocation, setDeliveryLocation] = useState("");
+  const [preferredDeliveryDate, setPreferredDeliveryDate] = useState("");
+  const [additionalRequirements, setAdditionalRequirements] = useState("");
   const [favorited, setFavorited] = useState(false);
 
   useEffect(() => {
@@ -116,6 +123,33 @@ export default function WholesaleProductScreen() {
       Alert.alert("Chat", e?.message || "Could not start chat");
     } finally {
       setChatting(false);
+    }
+  };
+
+  const onRequestQuote = async () => {
+    if (!token || !product) return;
+    if (user?.id === product.sellerId) {
+      Alert.alert("That's your listing", "Open Seller to edit this product.");
+      return;
+    }
+    setQuoting(true);
+    try {
+      const result = await requestWholesaleQuote(
+        {
+          sellerId: product.sellerId,
+          productId: product.id,
+          qty,
+          deliveryLocation,
+          preferredDeliveryDate,
+          additionalRequirements,
+        },
+        { token },
+      );
+      router.push(`/chat/${result.conversationId}`);
+    } catch (e: any) {
+      Alert.alert("Request Quote", e?.message || "Could not send quotation request");
+    } finally {
+      setQuoting(false);
     }
   };
 
@@ -217,20 +251,69 @@ export default function WholesaleProductScreen() {
             <Text style={styles.total} testID="wholesale-quote-total">
               Estimated quote: {formatMoney(total, product.currency)}
             </Text>
-            <Text style={styles.hint}>No online checkout — negotiate and confirm in chat.</Text>
+            <Text style={styles.hint}>
+              Request a formal quotation or message the supplier. Native apps use Stripe card only after acceptance — no Wallet or FM Card.
+            </Text>
+
+            {showQuoteForm ? (
+              <View style={{ gap: 8, marginBottom: 8 }}>
+                <TextInput
+                  placeholder="Delivery location"
+                  value={deliveryLocation}
+                  onChangeText={setDeliveryLocation}
+                  style={styles.input}
+                  testID="wholesale-quote-location"
+                />
+                <TextInput
+                  placeholder="Preferred delivery date (YYYY-MM-DD)"
+                  value={preferredDeliveryDate}
+                  onChangeText={setPreferredDeliveryDate}
+                  style={styles.input}
+                  testID="wholesale-quote-date"
+                />
+                <TextInput
+                  placeholder="Additional requirements"
+                  value={additionalRequirements}
+                  onChangeText={setAdditionalRequirements}
+                  style={[styles.input, { minHeight: 72, textAlignVertical: "top" }]}
+                  multiline
+                  testID="wholesale-quote-requirements"
+                />
+                <Pressable
+                  style={[styles.cta, quoting && { opacity: 0.7 }]}
+                  onPress={() => void onRequestQuote()}
+                  disabled={quoting}
+                  testID="wholesale-submit-quote-request"
+                >
+                  {quoting ? (
+                    <ActivityIndicator color={T.white} />
+                  ) : (
+                    <Text style={styles.ctaText}>Send quotation request</Text>
+                  )}
+                </Pressable>
+              </View>
+            ) : null}
 
             <Pressable
-              style={[styles.cta, chatting && { opacity: 0.7 }]}
+              style={styles.cta}
+              onPress={() => setShowQuoteForm((v) => !v)}
+              testID="wholesale-request-quote"
+            >
+              <Text style={styles.ctaText}>Request Quote</Text>
+            </Pressable>
+
+            <Pressable
+              style={[styles.secondaryCta, chatting && { opacity: 0.7 }]}
               onPress={() => void onChat()}
               disabled={chatting}
               testID="wholesale-chat-seller"
             >
               {chatting ? (
-                <ActivityIndicator color={T.white} />
+                <ActivityIndicator color={T.accent} />
               ) : (
                 <>
-                  <Feather name="message-circle" size={18} color={T.white} />
-                  <Text style={styles.ctaText}>Chat with seller</Text>
+                  <Feather name="message-circle" size={18} color={T.accent} />
+                  <Text style={styles.secondaryCtaText}>Message Supplier</Text>
                 </>
               )}
             </Pressable>
@@ -336,6 +419,29 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   ctaText: { color: T.white, fontSize: 15, fontWeight: "800" },
+  secondaryCta: {
+    marginTop: 10,
+    backgroundColor: T.white,
+    borderRadius: 14,
+    paddingVertical: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.accent,
+  },
+  secondaryCtaText: { color: T.accent, fontSize: 15, fontWeight: "800" },
+  input: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: T.white,
+    color: T.ink,
+    fontSize: 14,
+  },
   depot: { marginTop: 12, fontSize: 13, color: T.muted },
   descLabel: { marginTop: 18, fontSize: 14, fontWeight: "800", color: T.ink },
   desc: { marginTop: 6, fontSize: 14, color: T.muted, lineHeight: 20 },

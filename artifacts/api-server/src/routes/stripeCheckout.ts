@@ -1654,6 +1654,12 @@ async function handlePaymentIntentSucceeded(pi: Stripe.PaymentIntent): Promise<v
     await markServicesBookingPaidFromStripe(pi.id, pi.amount_received || pi.amount, pi.currency);
     return;
   }
+  // Flexa Wholesale B2B quotation payments
+  if (pi.metadata?.flexaModule === "wholesale" || pi.metadata?.wholesalePaymentRequestId) {
+    const { markWholesalePaymentPaidFromStripe } = await import("../lib/wholesaleStripe");
+    await markWholesalePaymentPaidFromStripe(pi.id, pi.amount_received || pi.amount, pi.currency);
+    return;
+  }
   await db.transaction(async tx => {
     const [locked] = await tx.select().from(transactionsTable)
       .where(eq(transactionsTable.stripePaymentIntentId, pi.id))

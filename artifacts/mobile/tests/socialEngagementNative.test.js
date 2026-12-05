@@ -27,12 +27,24 @@ test("engagementApi covers product + music endpoints", () => {
 test("ProductEngagementBar wired for native PDP", () => {
   const bar = read("components/listing/ProductEngagementBar.tsx");
   const pdp = read("components/listing/PremiumListingDetail.tsx");
+  const sheet = read("components/videos/PromoVideoCommentsSheet.tsx");
   assert.match(bar, /product-engagement-bar/);
   assert.match(bar, /thumbs-up/);
   assert.match(bar, /Verified purchase/);
   assert.match(bar, /rating-distribution/);
-  assert.match(bar, /KeyboardAvoidingView/);
+  assert.match(bar, /PromoVideoCommentsSheet/);
+  assert.match(sheet, /setMusicChromeSuppressed/);
   assert.match(pdp, /ProductEngagementBar/);
+});
+
+test("music chrome hides while comments sheet is open", () => {
+  const player = read("lib/musicPlayer.ts");
+  const mini = read("components/music/MusicMiniPlayer.tsx");
+  const global = read("components/music/GlobalMiniPlayer.tsx");
+  assert.match(player, /setMusicChromeSuppressed/);
+  assert.match(player, /chromeSuppressed/);
+  assert.match(mini, /chromeSuppressed/);
+  assert.match(global, /chromeSuppressed/);
 });
 
 test("ProductEngagementBar never hangs on missing engagement API", () => {

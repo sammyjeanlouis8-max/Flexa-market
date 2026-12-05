@@ -1,5 +1,5 @@
 /**
- * OTA: native PDP Details tab must stay dense (no sparse empty vertical gaps).
+ * OTA: native PDP Details — Pro Max 2027 density (Temu-tight, Flexa brand).
  */
 "use strict";
 
@@ -11,20 +11,34 @@ const test = require("node:test");
 const root = path.join(__dirname, "..");
 const pdp = fs.readFileSync(path.join(root, "components/listing/PremiumListingDetail.tsx"), "utf8");
 
-test("title and price share a tight block", () => {
+test("title/proof/price hero block stays dense", () => {
   assert.match(pdp, /titlePriceBlock/);
-  assert.match(pdp, /titlePriceBlock:\s*\{\s*gap:\s*2\s*\}/);
+  assert.match(pdp, /pdp-title-price/);
+  assert.match(pdp, /proofRow/);
+  assert.match(pdp, /priceRow/);
+  assert.match(pdp, /titlePriceBlock:\s*\{\s*gap:\s*4\s*\}/);
 });
 
-test("Details panel uses compact gap/padding", () => {
-  assert.match(pdp, /panel:\s*\{[^}]*gap:\s*8/);
-  assert.match(pdp, /paddingTop:\s*8/);
-  assert.match(pdp, /specRow:[\s\S]*?paddingVertical:\s*7/);
+test("Details panel uses Pro Max compact gap/padding", () => {
+  assert.match(pdp, /panel:\s*\{[^}]*gap:\s*6/);
+  assert.match(pdp, /paddingTop:\s*6/);
 });
 
-test("no filler checkout-only service card", () => {
+test("horizontal spec carousel + service pills (no filler checkout card)", () => {
+  assert.match(pdp, /pdp-spec-carousel/);
+  assert.match(pdp, /pdp-service-advantages/);
+  assert.match(pdp, /servicePill/);
   assert.doesNotMatch(pdp, /Details confirmed at checkout/);
-  assert.match(pdp, /shippingOptions\.length > 0 \|\| !!shippingReturn\?\.returnPolicy/);
+  assert.doesNotMatch(pdp, /free shipping|customs duties|before christmas/i);
+});
+
+test("dense seller strip + unchanged purchase bar CTAs", () => {
+  assert.match(pdp, /sellerStrip/);
+  assert.match(pdp, /pdp-seller-card/);
+  assert.match(pdp, /pdp-purchase-bar/);
+  assert.match(pdp, /pdp-add-to-cart/);
+  assert.match(pdp, /pdp-buy-now/);
+  assert.match(pdp, /pdp-message-seller/);
 });
 
 test("OTA-safe: no new native modules", () => {

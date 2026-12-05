@@ -118,7 +118,7 @@ export default function NowPlayingScreen() {
     if (!track) return;
     try {
       await Share.share({
-        message: `${track.title} — ${track.artist}\nhttps://flexamarket.com/music?track=${track.id}`,
+        message: `${track.title} — ${track.artist}\nhttps://flexamarket.com/music/play/${track.id}`,
       });
     } catch {
       /* */

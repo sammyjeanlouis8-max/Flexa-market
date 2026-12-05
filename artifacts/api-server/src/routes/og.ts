@@ -176,9 +176,17 @@ router.get("/og/music/:id", async (req, res) => {
     const baseUrl  = `${protocol}://${host}`;
     const trackUrl = `${baseUrl}/music/play/${id}`;
 
-    const coverUrl = row.cover_url
+    // WhatsApp rejects SVG og:image — prefer raster cover, else marketplace JPEG.
+    let coverUrl = row.cover_url
       ? (row.cover_url.startsWith("http") ? row.cover_url : `${baseUrl}${row.cover_url}`)
-      : `${baseUrl}/favicon.svg`;
+      : `${baseUrl}/opengraph.jpg`;
+    if (/\.svg(\?|$)/i.test(coverUrl)) {
+      coverUrl = `${baseUrl}/opengraph.jpg`;
+    }
+    // Cloudinary AVIF/WebP often fail in WhatsApp crawlers — force JPEG when possible.
+    if (coverUrl.includes("res.cloudinary.com") && coverUrl.includes("/upload/")) {
+      coverUrl = coverUrl.replace("/upload/", "/upload/f_jpg,q_auto:good/");
+    }
 
     const ogTitle = escapeHtml(`${row.title} — ${row.artist}`);
     const ogDesc  = escapeHtml(
@@ -186,6 +194,9 @@ router.get("/og/music/:id", async (req, res) => {
     );
     const ogImg   = escapeHtml(coverUrl);
     const urlSafe = escapeHtml(trackUrl);
+    const ogImgType = coverUrl.toLowerCase().includes(".png")
+      ? "image/png"
+      : "image/jpeg";
 
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
@@ -204,10 +215,14 @@ router.get("/og/music/:id", async (req, res) => {
   <meta property="og:title"             content="${ogTitle}" />
   <meta property="og:description"       content="${ogDesc}" />
   <meta property="og:image"             content="${ogImg}" />
+  <meta property="og:image:secure_url"  content="${ogImg}" />
+  <meta property="og:image:type"        content="${ogImgType}" />
   <meta property="og:image:width"       content="1200" />
   <meta property="og:image:height"      content="1200" />
   <meta property="og:image:alt"         content="${ogTitle}" />
+  <meta property="og:audio"             content="${urlSafe}" />
   <meta property="og:locale"            content="ht_HT" />
+  <meta property="music:musician"       content="${escapeHtml(row.artist)}" />
 
   <!-- Twitter / X Card -->
   <meta name="twitter:card"             content="summary_large_image" />

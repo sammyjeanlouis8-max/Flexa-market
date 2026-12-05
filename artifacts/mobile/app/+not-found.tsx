@@ -1,5 +1,5 @@
-import { Redirect, Stack, usePathname } from "expo-router";
-import { Link, StyleSheet, Text, View } from "react-native";
+import { Link, Redirect, Stack, usePathname } from "expo-router";
+import { StyleSheet, Text, View } from "react-native";
 
 /**
  * Unknown routes. Legacy Wallet / FM Card / BNPL deep links never render wallet UI —

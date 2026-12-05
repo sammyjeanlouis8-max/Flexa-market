@@ -4,7 +4,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ThumbsDown, ThumbsUp, MessageCircle, Star } from "lucide-react";
 import { useState } from "react";
-import { useAuth } from "@/hooks/use-auth";
+import { useAuth } from "@/contexts/auth";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -41,11 +41,44 @@ export default function ProductEngagementBar({ listingId }: { listingId: number 
 
   const { data } = useQuery<Engagement>({
     queryKey: ["/api/listings", listingId, "engagement"],
-    queryFn: async () => {
-      const res = await fetch(`/api/listings/${listingId}/engagement`, { credentials: "include" });
-      if (!res.ok) throw new Error("Failed");
-      return res.json();
+    queryFn: async ({ signal }) => {
+      const controller = new AbortController();
+      const onAbort = () => controller.abort();
+      if (signal) {
+        if (signal.aborted) controller.abort();
+        else signal.addEventListener("abort", onAbort, { once: true });
+      }
+      const timer = setTimeout(() => controller.abort(), 8_000);
+      try {
+        const res = await fetch(`/api/listings/${listingId}/engagement`, {
+          credentials: "include",
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          // Optional chrome — treat missing/undeployed route as empty counts.
+          if (res.status === 404 || res.status === 501 || res.status === 502) {
+            return {
+              likeCount: 0,
+              dislikeCount: 0,
+              commentCount: 0,
+              ratingAvg: 0,
+              ratingCount: 0,
+              myReaction: null,
+              myRating: null,
+              canRate: false,
+              distributionPct: { "1": 0, "2": 0, "3": 0, "4": 0, "5": 0 },
+            } satisfies Engagement;
+          }
+          throw new Error("Failed");
+        }
+        return res.json();
+      } finally {
+        clearTimeout(timer);
+        if (signal) signal.removeEventListener("abort", onAbort);
+      }
     },
+    retry: 1,
+    staleTime: 60_000,
   });
 
   const reactMut = useMutation({

@@ -6398,6 +6398,10 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
   }
 
   // ── Social engagement (product reactions, music plays, timestamped comments) ──
+  // CRITICAL: keep listings aggregate columns in their own try/transaction.
+  // A later unique-index failure must NOT roll back like_count / dislike_count —
+  // Drizzle selects those columns on every listings query and missing columns
+  // take down GET /listings (production 500 outage after #424 deploy).
   try {
     await client.query(`
       ALTER TABLE listings
@@ -6406,7 +6410,16 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
         ADD COLUMN IF NOT EXISTS comment_count INTEGER NOT NULL DEFAULT 0,
         ADD COLUMN IF NOT EXISTS rating_avg REAL NOT NULL DEFAULT 0,
         ADD COLUMN IF NOT EXISTS rating_count INTEGER NOT NULL DEFAULT 0;
+    `);
+    applied += 1;
+    logger.info("Migration: listings social aggregate columns");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: listings social aggregate columns failed (non-fatal)");
+  }
 
+  try {
+    await client.query(`
       CREATE TABLE IF NOT EXISTS listing_reactions (
         id SERIAL PRIMARY KEY,
         listing_id INTEGER NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
@@ -6426,11 +6439,45 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         UNIQUE (user_id, comment_id)
       );
+    `);
+    applied += 1;
+    logger.info("Migration: listing/comment reaction tables");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: listing/comment reaction tables failed (non-fatal)");
+  }
 
+  try {
+    await client.query(`
       ALTER TABLE reviews ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+    `);
+    applied += 1;
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: reviews.updated_at failed (non-fatal)");
+  }
+
+  try {
+    // Deduplicate before unique index so legacy duplicate reviews cannot block boot.
+    await client.query(`
+      DELETE FROM reviews a
+      USING reviews b
+      WHERE a.listing_id IS NOT NULL
+        AND a.listing_id = b.listing_id
+        AND a.reviewer_id = b.reviewer_id
+        AND a.id < b.id;
       CREATE UNIQUE INDEX IF NOT EXISTS reviews_reviewer_listing_uidx
         ON reviews(reviewer_id, listing_id) WHERE listing_id IS NOT NULL;
+    `);
+    applied += 1;
+    logger.info("Migration: reviews reviewer+listing unique index");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: reviews unique index failed (non-fatal)");
+  }
 
+  try {
+    await client.query(`
       CREATE TABLE IF NOT EXISTS music_dislikes (
         id SERIAL PRIMARY KEY,
         track_id INTEGER NOT NULL,
@@ -6475,10 +6522,10 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
         ADD COLUMN IF NOT EXISTS comment_count INTEGER NOT NULL DEFAULT 0;
     `);
     applied += 1;
-    logger.info("Migration: social engagement tables + aggregates");
+    logger.info("Migration: music engagement tables + aggregates");
   } catch (err: any) {
     failed += 1;
-    logger.warn({ err: err?.message }, "Migration: social engagement failed (non-fatal)");
+    logger.warn({ err: err?.message }, "Migration: music engagement failed (non-fatal)");
   }
 
   logger.info({ applied, failed }, "Startup migrations complete");

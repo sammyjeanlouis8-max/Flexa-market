@@ -34,8 +34,7 @@
       "channel": "preview",
       "autoIncrement": true,
       "ios": {
-        "credentialsSource": "remote",
-        "appleTeamId": "D782MM56VY"
+        "credentialsSource": "remote"
       },
       "android": {
         "buildType": "app-bundle",

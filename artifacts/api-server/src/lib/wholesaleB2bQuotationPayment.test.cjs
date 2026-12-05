@@ -156,3 +156,65 @@ test("routes registered in api index", () => {
   const index = read("src/routes/index.ts");
   assert.match(index, /wholesaleQuotesRouter/);
 });
+
+test("web checkout wires Stripe Payment Element", () => {
+  const checkout = fs.readFileSync(
+    path.join(root, "../marketplace/src/pages/wholesale/WholesalePaymentCheckout.tsx"),
+    "utf8",
+  );
+  const pay = fs.readFileSync(
+    path.join(root, "../marketplace/src/components/wholesale/WholesaleStripePay.tsx"),
+    "utf8",
+  );
+  assert.match(checkout, /WholesaleStripePay/);
+  assert.match(pay, /PaymentElement/);
+  assert.match(pay, /confirmPayment/);
+  assert.doesNotMatch(checkout, /Stripe PaymentIntent ready/);
+});
+
+test("native chat parsers include quote and payment cards", () => {
+  const chat = fs.readFileSync(
+    path.join(root, "../mobile/lib/wholesaleChatCard.ts"),
+    "utf8",
+  );
+  const preview = fs.readFileSync(
+    path.join(root, "../mobile/lib/chatProductCard.ts"),
+    "utf8",
+  );
+  assert.match(chat, /parseWholesaleQuoteCard/);
+  assert.match(chat, /parseWholesalePaymentCard/);
+  assert.match(preview, /wholesale_quote/);
+  assert.match(preview, /wholesale_payment/);
+});
+
+test("native payment/orders/terms screens exist", () => {
+  for (const rel of [
+    "../mobile/app/wholesale/payments/[id].tsx",
+    "../mobile/app/wholesale/orders/index.tsx",
+    "../mobile/app/wholesale/orders/[id].tsx",
+    "../mobile/app/wholesale/terms.tsx",
+    "../mobile/lib/wholesaleStripePay.ts",
+  ]) {
+    assert.ok(fs.existsSync(path.join(root, rel)), `missing ${rel}`);
+  }
+  const pay = fs.readFileSync(path.join(root, "../mobile/app/wholesale/payments/[id].tsx"), "utf8");
+  assert.match(pay, /presentWholesalePayment/);
+  assert.match(pay, /Stripe card only|Pay Now \(Stripe\)/);
+  assert.doesNotMatch(pay, /method: \"fm_card\"/);
+});
+
+test("seller quotations UI supports multi-line and duplicate", () => {
+  const src = fs.readFileSync(
+    path.join(root, "../marketplace/src/pages/wholesale/WholesaleSellerQuotations.tsx"),
+    "utf8",
+  );
+  assert.match(src, /Add product/);
+  assert.match(src, /duplicateWholesaleQuotation/);
+  assert.match(src, /lines\.map/);
+});
+
+test("paid inventory syncs depot stock", () => {
+  const wh = read("src/lib/wholesaleStripe.ts");
+  assert.match(wh, /wholesaleInventoryTable/);
+  assert.match(wh, /GREATEST\(0/);
+});

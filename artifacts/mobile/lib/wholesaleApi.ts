@@ -535,6 +535,66 @@ export async function checkoutWholesalePayment(
   return data;
 }
 
+export async function fetchWholesalePaymentRequest(id: number, opts: AuthOpts): Promise<any> {
+  const res = await fetch(`${getApiBase()}/wholesale/payment-requests/${id}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Payment request not found");
+  return data.paymentRequest;
+}
+
+export async function fetchWholesaleOrders(
+  role: "buyer" | "seller" | "all",
+  opts: AuthOpts,
+): Promise<any[]> {
+  const res = await fetch(`${getApiBase()}/wholesale/orders?role=${role}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Failed to load orders");
+  return data.orders ?? [];
+}
+
+export async function fetchWholesaleOrder(id: number, opts: AuthOpts): Promise<any> {
+  const res = await fetch(`${getApiBase()}/wholesale/orders/${id}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Order not found");
+  return data;
+}
+
+export async function patchWholesaleOrderStatus(
+  id: number,
+  body: { status: string; note?: string; trackingRef?: string },
+  opts: AuthOpts,
+): Promise<any> {
+  const res = await fetch(`${getApiBase()}/wholesale/orders/${id}/status`, {
+    method: "PATCH",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Could not update order");
+  return data.order;
+}
+
+export async function sendWholesalePaymentRequest(quotationId: number, opts: AuthOpts): Promise<any> {
+  const res = await fetch(`${getApiBase()}/wholesale/quotations/${quotationId}/payment-request`, {
+    method: "POST",
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Could not create payment request");
+  return data;
+}
+
 export function priceForQty(product: WholesaleProduct, qty: number): number {
   const sorted = [...(product.tiers ?? [])].sort((a, b) => b.minQuantity - a.minQuantity);
   for (const tier of sorted) {

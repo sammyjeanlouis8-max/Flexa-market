@@ -6,6 +6,7 @@ import {
   promoWalletTable,
   usersTable,
   walletTransactionsTable,
+  wholesaleInventoryTable,
   wholesaleOrdersTable,
   wholesaleOrderEventsTable,
   wholesalePaymentRequestsTable,
@@ -118,7 +119,7 @@ async function reserveInventoryForQuotation(quotationId: number): Promise<{ ok: 
 
   for (const item of items) {
     if (!item.productId) continue;
-    await db
+    const [updated] = await db
       .update(wholesaleProductsTable)
       .set({
         stockQuantity: sql`${wholesaleProductsTable.stockQuantity} - ${item.quantity}`,
@@ -129,7 +130,28 @@ async function reserveInventoryForQuotation(quotationId: number): Promise<{ ok: 
           eq(wholesaleProductsTable.id, item.productId),
           sql`${wholesaleProductsTable.stockQuantity} >= ${item.quantity}`,
         ),
-      );
+      )
+      .returning({ id: wholesaleProductsTable.id, warehouseId: wholesaleProductsTable.warehouseId });
+
+    if (!updated) {
+      return { ok: false, error: `Could not reserve inventory for product ${item.productId}` };
+    }
+
+    // Keep per-depot inventory in sync when the product is bound to a warehouse.
+    if (updated.warehouseId) {
+      await db
+        .update(wholesaleInventoryTable)
+        .set({
+          stockQuantity: sql`GREATEST(0, ${wholesaleInventoryTable.stockQuantity} - ${item.quantity})`,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(wholesaleInventoryTable.warehouseId, updated.warehouseId),
+            eq(wholesaleInventoryTable.productId, item.productId),
+          ),
+        );
+    }
   }
   return { ok: true };
 }

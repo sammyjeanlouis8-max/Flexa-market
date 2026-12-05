@@ -322,40 +322,37 @@ export default function SmartScanPage() {
               )}
               {mode === "code" && (
                 <form
-                  className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row"
+                  className="flex w-full min-w-0 flex-col gap-2"
                   onSubmit={(e) => {
                     e.preventDefault();
                     const fd = new FormData(e.currentTarget);
                     void runBarcodeOrQr(String(fd.get("code") || ""));
                   }}
                 >
-                  <p className="w-full text-[11px] text-muted-foreground sm:hidden">
-                    {t("autoparts.scanCodeHint", {
-                      defaultValue: "Point at a barcode or QR — detection is automatic.",
-                    })}
-                  </p>
-                  <input
-                    name="code"
-                    placeholder={t("autoparts.enterCode", {
-                      defaultValue: "Barcode or QR payload…",
-                    })}
-                    className="min-w-0 flex-1 rounded-xl border border-[hsl(152,20%,88%)] px-3 py-2.5 text-sm"
-                    autoCapitalize="off"
-                    autoCorrect="off"
-                  />
-                  <button
-                    type="submit"
-                    disabled={busy}
-                    className="rounded-xl bg-[hsl(152,45%,32%)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
-                  >
-                    {t("autoparts.lookup", { defaultValue: "Lookup" })}
-                  </button>
+                  <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
+                    <input
+                      name="code"
+                      placeholder={t("autoparts.enterCode", {
+                        defaultValue: "Barcode or QR payload…",
+                      })}
+                      className="min-w-0 flex-1 rounded-xl border border-[hsl(152,20%,88%)] px-3 py-2.5 text-sm"
+                      autoCapitalize="off"
+                      autoCorrect="off"
+                    />
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      className="rounded-xl bg-[hsl(152,45%,32%)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
+                    >
+                      {t("autoparts.lookup", { defaultValue: "Lookup" })}
+                    </button>
+                  </div>
                 </form>
               )}
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[hsl(152,20%,88%)] bg-white px-3 py-2.5 text-sm font-bold"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[hsl(152,20%,88%)] bg-white px-3 py-2.5 text-sm font-semibold sm:w-auto"
               >
                 <ImagePlus className="h-4 w-4" />
                 {t("autoparts.uploadPhoto", { defaultValue: "Importer une photo" })}

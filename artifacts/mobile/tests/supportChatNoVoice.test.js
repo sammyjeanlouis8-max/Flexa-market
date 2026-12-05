@@ -13,8 +13,9 @@ function assert(cond, msg) {
 }
 
 assert(chat.includes("isSupportChat"), "chat must detect support conversations");
-assert(chat.includes("!isSupportChat"), "voice control must be gated behind !isSupportChat");
-assert(chat.includes("|| isSupportChat"), "onToggleRecord must early-return for support chat");
+assert(chat.includes("voiceAllowed"), "voice control must wait for meta + non-support");
+assert(chat.includes("metaReady"), "mic must stay hidden until conversation meta loads");
+assert(chat.includes("!voiceAllowed") || chat.includes("|| !voiceAllowed"), "onToggleRecord must early-return when voice disallowed");
 assert(
   /conversationType/.test(chat),
   "support detection must use conversationType",

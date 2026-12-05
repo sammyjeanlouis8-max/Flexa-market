@@ -176,8 +176,8 @@ export function notificationNativeHref(n: AppNotification): string {
     case "transfer_sent":
     case "wallet_recharged":
     case "payment_refunded":
-      // Native apps do not expose Wallet — send users to payments info / orders.
-      return "/settings/payments";
+      // Native apps do not expose Wallet — land on Orders (no wallet UI).
+      return "/orders";
     case "identity_verified":
       return "/kyc";
     case "subscription_payment_failed":

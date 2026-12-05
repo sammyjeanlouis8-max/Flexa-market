@@ -75,6 +75,7 @@ export default function ChatThreadScreen() {
   const [translations, setTranslations] = useState<Record<number, string>>({});
   const [recording, setRecording] = useState(false);
   const [playingId, setPlayingId] = useState<number | null>(null);
+  const [metaReady, setMetaReady] = useState(false);
   const listRef = useRef<FlatList<ChatMessage>>(null);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const soundRef = useRef<Audio.Sound | null>(null);
@@ -90,13 +91,20 @@ export default function ChatThreadScreen() {
     );
   }, [meta?.conversationType]);
 
+  /** Hide mic until conversation meta resolves so support threads never flash a recorder. */
+  const voiceAllowed = metaReady && !isSupportChat;
+
   const loadMeta = useCallback(async () => {
     if (!token || !Number.isFinite(convId)) return;
+    setMetaReady(false);
     try {
       const list = await fetchConversations({ token });
       setMeta(list.find((c) => c.id === convId) ?? null);
     } catch {
       /* thread still usable without header meta */
+      setMeta(null);
+    } finally {
+      setMetaReady(true);
     }
   }, [token, convId]);
 
@@ -286,7 +294,7 @@ export default function ChatThreadScreen() {
   };
 
   const onToggleRecord = async () => {
-    if (!token || !user || !Number.isFinite(convId) || sending || isSupportChat) return;
+    if (!token || !user || !Number.isFinite(convId) || sending || !voiceAllowed) return;
     if (recording) {
       setRecording(false);
       setSending(true);
@@ -532,7 +540,7 @@ export default function ChatThreadScreen() {
         <Pressable style={styles.attach} onPress={() => void onPickImage()} disabled={sending || recording}>
           <Feather name="image" size={20} color="#0F172A" />
         </Pressable>
-        {!isSupportChat ? (
+        {voiceAllowed ? (
           <Pressable
             style={[styles.attach, recording && styles.attachRecording]}
             onPress={() => void onToggleRecord()}

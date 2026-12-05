@@ -43,7 +43,8 @@ Inventory artifact: `docs/qa/native-production-audit/` + `/tmp/native-inventory.
 | --- | --- | --- |
 | WALLET-REDIRECT | P0 | All wallet / FM Card / BNPL / agents native routes **Redirect → `/orders`** (no wallet UI copy) |
 | WALLET-DEEPLINK | P0 | `nativePath` + notification deep-links map wallet → `/orders` |
-| SUPPORT-NO-VOICE | P0 | Support chats hide mic + block `onToggleRecord` via `conversationType` |
+| SUPPORT-NO-VOICE | P0 | Support chats hide mic + block `onToggleRecord` via `conversationType`; mic stays hidden until conversation meta loads (no flash) |
+| WALLET-NOTIF | P0 | `wallet_recharged` / transfer notification deep-links → `/orders` (not settings/payments) |
 | REST-PAY | P1 | Restaurant checkout uses `presentRestaurantPayment`; clears cart after payment path |
 | DELIVERY-ID | P1 | Delivery tracking clears loading when `id` missing |
 | I18N-SCREENS | P2 | KYC / Subscription / Website wire `useLanguage` |

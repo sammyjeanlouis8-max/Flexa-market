@@ -60,5 +60,10 @@ assert(pathMap.includes('"/bnpl": "/orders"'), "nativePath must remap bnpl to /o
 
 const notif = read("lib/notificationsApi.ts");
 assert(!notif.includes('return "/wallet"'), "notificationsApi still deep-links to /wallet");
+assert(
+  /wallet_recharged[\s\S]*return "\/orders"/.test(notif),
+  "wallet_recharged must deep-link to /orders",
+);
+assert(!/wallet_recharged[\s\S]*return "\/settings\/payments"/.test(notif), "wallet_recharged must not open settings/payments");
 
 console.log("walletRemovalNative.test.js OK");

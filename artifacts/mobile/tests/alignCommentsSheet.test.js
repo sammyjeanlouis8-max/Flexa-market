@@ -25,3 +25,9 @@ test("promo variant keeps green send; listing uses orange icon send", () => {
   assert.match(sheet, /sendIcon/);
   assert.match(sheet, /listing \? styles\.sendIcon : styles\.send/);
 });
+
+test("promo FlatList does not use flex:1 (avoids collapsed sheet)", () => {
+  const sheet = read("components/videos/PromoVideoCommentsSheet.tsx");
+  assert.match(sheet, /style=\{listing \? styles\.listFlex : undefined\}/);
+  assert.match(sheet, /listEmptyPromo/);
+});

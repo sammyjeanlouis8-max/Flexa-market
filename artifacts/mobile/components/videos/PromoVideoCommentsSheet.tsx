@@ -188,20 +188,23 @@ export default function PromoVideoCommentsSheet({
           </View>
 
           {loading ? (
-            <View style={styles.loadingWrap}>
+            <View style={[styles.loadingWrap, listing && styles.loadingWrapListing]}>
               <ActivityIndicator color={listing ? "#F97316" : colors.flexaGreen} />
             </View>
           ) : (
             <FlatList
               data={comments}
               keyExtractor={(c) => String(c.id)}
-              style={styles.listFlex}
+              // Only listing (full-height) can flex-grow the list. Promo sheet
+              // sizes from min/max height — flex:1 there collapses the list.
+              style={listing ? styles.listFlex : undefined}
               contentContainerStyle={[
                 styles.list,
-                comments.length === 0 && styles.listEmpty,
+                listing && comments.length === 0 && styles.listEmpty,
+                !listing && comments.length === 0 && styles.listEmptyPromo,
               ]}
               ListEmptyComponent={
-                <View style={styles.emptyWrap}>
+                <View style={[styles.emptyWrap, !listing && styles.emptyWrapPromo]}>
                   <Text style={[styles.empty, listing && styles.emptyListing]}>{emptyMessage}</Text>
                 </View>
               }
@@ -306,17 +309,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  loadingWrap: { flex: 1, alignItems: "center", justifyContent: "center", minHeight: 160 },
+  loadingWrap: { alignItems: "center", justifyContent: "center", minHeight: 160, paddingVertical: 24 },
+  loadingWrapListing: { flex: 1 },
   listFlex: { flex: 1 },
-  list: { paddingHorizontal: 16, paddingBottom: 16, flexGrow: 1 },
+  list: { paddingHorizontal: 16, paddingBottom: 16 },
   listEmpty: { flexGrow: 1, justifyContent: "center" },
+  listEmptyPromo: { paddingVertical: 28 },
   emptyWrap: {
-    flexGrow: 1,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 24,
     paddingVertical: 32,
   },
+  emptyWrapPromo: { paddingVertical: 28, minHeight: 120 },
   empty: { textAlign: "center", color: "#64748B", fontSize: 13, lineHeight: 20 },
   emptyListing: { fontSize: 15, color: "#94A3B8", lineHeight: 22 },
   row: { flexDirection: "row", alignItems: "flex-start", gap: 10, marginBottom: 14 },

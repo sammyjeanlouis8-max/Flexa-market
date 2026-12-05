@@ -10,6 +10,10 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:preflight": "node scripts/run-mobile-tests.mjs",
     "release:check": "node scripts/release-preflight.mjs && node scripts/run-mobile-tests.mjs",
+    "ota:gate": "node scripts/ota-native-compat-gate.mjs",
+    "ota:publish:preview": "node scripts/ota-publish.mjs --channel preview",
+    "ota:publish:production": "node scripts/ota-publish.mjs --channel production --i-approve-production",
+    "ota:fingerprint": "npx expo-updates fingerprint:generate --platform ios && npx expo-updates fingerprint:generate --platform android",
     "postinstall": "node scripts/patch-expo-router-ctx.js",
     "android": "expo run:android",
     "ios": "expo run:ios"

@@ -62,7 +62,7 @@ export default function ServicesCategoriesScreen() {
               ["digital", t("services_digitalServices") || "Digital"],
             ] as const
           ).map(([key, label]) => (
-            <Pressable
+            <Pressable testID="auto-categories-f98c7984"
               key={key}
               style={[styles.chip, domain === key && styles.chipActive]}
               onPress={() =>
@@ -95,7 +95,7 @@ export default function ServicesCategoriesScreen() {
             || "Category photographs are illustrative and do not depict registered providers."}
         </Text>
 
-        <Pressable style={styles.back} onPress={() => router.push("/services" as any)}>
+        <Pressable testID="auto-categories-050fa868" style={styles.back} onPress={() => router.push("/services" as any)}>
           <Text style={styles.backText}>{t("services_backHome") || "Back to Flexa Services"}</Text>
         </Pressable>
       </ScrollView>

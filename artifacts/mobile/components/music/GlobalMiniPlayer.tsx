@@ -76,7 +76,7 @@ export function GlobalMiniPlayer() {
     <View style={[styles.wrap, { bottom: miniBottom }]} testID="music-mini-player">
       <View style={[styles.progressTop, { width: `${pct * 100}%` }]} />
       <View style={styles.bar}>
-        <Pressable
+        <Pressable testID="auto-globalminiplayer-cbd7812a"
           style={styles.tap}
           onPress={openFull}
           accessibilityRole="button"
@@ -113,7 +113,7 @@ export function GlobalMiniPlayer() {
         <Pressable onPress={() => void next()} hitSlop={8} testID="music-mini-next">
           <Feather name="skip-forward" size={18} color={musicTheme.text} />
         </Pressable>
-        <Pressable onPress={openFull} hitSlop={8} accessibilityLabel={t("music_expand") || "Expand"}>
+        <Pressable testID="auto-globalminiplayer-a38e1d23" onPress={openFull} hitSlop={8} accessibilityLabel={t("music_expand") || "Expand"}>
           <Feather name="chevron-up" size={20} color={musicTheme.muted} />
         </Pressable>
       </View>

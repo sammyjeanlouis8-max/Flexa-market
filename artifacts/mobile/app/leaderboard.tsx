@@ -115,13 +115,13 @@ export default function LeaderboardScreen() {
                   {mine.referralCode ? (
                     <Text style={styles.code}>Code: {mine.referralCode}</Text>
                   ) : null}
-                  <Pressable style={styles.share} onPress={() => void share()}>
+                  <Pressable testID="auto-leaderboard-095cf8e0" style={styles.share} onPress={() => void share()}>
                     <Feather name="share-2" size={16} color="#fff" />
                     <Text style={styles.shareText}>Share invite</Text>
                   </Pressable>
                 </View>
               ) : !authLoading && !token ? (
-                <Pressable style={styles.share} onPress={() => router.push("/auth/login")}>
+                <Pressable testID="auto-leaderboard-d4e24e90" style={styles.share} onPress={() => router.push("/auth/login")}>
                   <Text style={styles.shareText}>Log in to see your rank</Text>
                 </Pressable>
               ) : null}

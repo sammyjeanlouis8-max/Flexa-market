@@ -303,7 +303,7 @@ export default function AutopartsHubScreen() {
                     <Text style={styles.bannerBody}>
                       {t(slide.bodyKey) || slide.bodyFallback}
                     </Text>
-                    <Pressable
+                    <Pressable testID="auto-index-858f6738"
                       style={styles.bannerCta}
                       onPress={() => router.push("/autoparts/categories" as any)}
                     >
@@ -339,7 +339,7 @@ export default function AutopartsHubScreen() {
               returnKeyType="search"
               onSubmitEditing={runSearch}
             />
-            <Pressable
+            <Pressable testID="auto-index-7acf5a23"
               onPress={() => router.push("/smart-scan?mode=barcode" as any)}
               hitSlop={8}
               accessibilityLabel="Scan"
@@ -347,14 +347,14 @@ export default function AutopartsHubScreen() {
               <Feather name="maximize" size={18} color={T.green} />
             </Pressable>
           </View>
-          <Pressable style={styles.searchBtn} onPress={runSearch}>
+          <Pressable testID="auto-index-e191c9fe" style={styles.searchBtn} onPress={runSearch}>
             <Text style={styles.searchBtnText}>{t("autoparts_searchBtn") || "Search"}</Text>
           </Pressable>
         </View>
 
         {/* Three scan cards */}
         <View style={styles.scanRow}>
-          <Pressable
+          <Pressable testID="auto-index-f561a3df"
             style={[styles.scanCard, { backgroundColor: T.photoCard }]}
             onPress={() => router.push("/smart-scan?mode=photo" as any)}
           >
@@ -364,7 +364,7 @@ export default function AutopartsHubScreen() {
               {t("autoparts_searchByPhotoSub") || "Take or upload a part photo"}
             </Text>
           </Pressable>
-          <Pressable
+          <Pressable testID="auto-index-91d850d5"
             style={[styles.scanCard, { backgroundColor: T.barcodeCard }]}
             onPress={() => router.push("/smart-scan?mode=barcode" as any)}
           >
@@ -374,7 +374,7 @@ export default function AutopartsHubScreen() {
               {t("autoparts_scanBarcodeSub") || "Find by product barcode"}
             </Text>
           </Pressable>
-          <Pressable
+          <Pressable testID="auto-index-52db3876"
             style={[styles.scanCard, { backgroundColor: T.qrCard }]}
             onPress={() => router.push("/smart-scan?mode=qr" as any)}
           >
@@ -422,7 +422,7 @@ export default function AutopartsHubScreen() {
                 { kind: "year" as const, value: year, label: t("autoparts_year") || "Year", disabled: !model || years.length === 0 },
               ] as const
             ).map((sel) => (
-              <Pressable
+              <Pressable testID="auto-index-884f24ff"
                 key={sel.kind}
                 style={[styles.selector, sel.disabled && styles.selectorDisabled]}
                 disabled={sel.disabled}
@@ -436,7 +436,7 @@ export default function AutopartsHubScreen() {
             ))}
           </View>
 
-          <Pressable
+          <Pressable testID="auto-index-73eac5ef"
             style={[styles.findPartsBtn, (!make || !model) && styles.findPartsDisabled]}
             disabled={!make || !model}
             onPress={findPartsByVehicle}
@@ -450,7 +450,7 @@ export default function AutopartsHubScreen() {
           <Text style={styles.sectionTitle}>
             {t("autoparts_popularCategories") || "Popular Categories"}
           </Text>
-          <Pressable onPress={() => router.push("/autoparts/categories?all=1" as any)}>
+          <Pressable testID="auto-index-ccf4493a" onPress={() => router.push("/autoparts/categories?all=1" as any)}>
             <Text style={styles.seeAll}>
               {(t("autoparts_seeAllCount") || "See All ({count}) >").replace(
                 "{count}",
@@ -462,7 +462,7 @@ export default function AutopartsHubScreen() {
 
         <View style={styles.catGrid}>
           {homeCats.map((c) => (
-            <Pressable
+            <Pressable testID="auto-index-b4c095dc"
               key={c.slug}
               style={styles.catTile}
               onPress={() => router.push(`/autoparts/categories?c=${encodeURIComponent(c.slug)}` as any)}
@@ -489,7 +489,7 @@ export default function AutopartsHubScreen() {
               {manualCity ? ` · ${manualCity}` : ""}
             </Text>
           </View>
-          <Pressable onPress={() => router.push("/autoparts/stores" as any)}>
+          <Pressable testID="auto-index-f0dd7f44" onPress={() => router.push("/autoparts/stores" as any)}>
             <Text style={styles.seeAll}>{(t("autoparts_seeAll") || "See All") + " >"}</Text>
           </Pressable>
         </View>
@@ -503,7 +503,7 @@ export default function AutopartsHubScreen() {
               placeholder={t("autoparts_manualCity") || "City / commune"}
               placeholderTextColor={T.muted}
             />
-            <Pressable
+            <Pressable testID="auto-index-529a1b26"
               style={styles.manualBtn}
               onPress={() => {
                 setRefreshing(true);
@@ -520,7 +520,7 @@ export default function AutopartsHubScreen() {
         ) : error ? (
           <View style={styles.empty}>
             <Text style={styles.err}>{error}</Text>
-            <Pressable
+            <Pressable testID="auto-index-cce3f569"
               style={styles.retryBtn}
               onPress={() => {
                 setLoading(true);
@@ -550,7 +550,7 @@ export default function AutopartsHubScreen() {
               const hasRating = (store.ratingCount || 0) > 0 && (store.avgRating || 0) > 0;
               const img = store.coverUrl || store.logoUrl;
               return (
-                <Pressable
+                <Pressable testID="auto-index-95fe6df9"
                   key={store.id}
                   style={styles.storeCard}
                   onPress={() => router.push(`/autoparts/${store.id}` as any)}
@@ -592,7 +592,7 @@ export default function AutopartsHubScreen() {
         )}
 
         {/* Seller registration — preserved, below approved hierarchy */}
-        <Pressable
+        <Pressable testID="auto-index-d848e8cf"
           style={styles.registerCta}
           onPress={() => router.push("/autoparts/register" as any)}
         >
@@ -611,7 +611,7 @@ export default function AutopartsHubScreen() {
       </ScrollView>
 
       <Modal visible={picker != null} transparent animationType="fade" onRequestClose={() => setPicker(null)}>
-        <Pressable style={styles.modalBackdrop} onPress={() => setPicker(null)}>
+        <Pressable testID="auto-index-7712d520" style={styles.modalBackdrop} onPress={() => setPicker(null)}>
           <View style={styles.modalSheet}>
             <Text style={styles.modalTitle}>
               {picker === "make"
@@ -627,7 +627,7 @@ export default function AutopartsHubScreen() {
                 </Text>
               ) : (
                 pickerOptions.map((opt) => (
-                  <Pressable
+                  <Pressable testID="auto-index-19c3dccf"
                     key={opt}
                     style={styles.modalOption}
                     onPress={() => {

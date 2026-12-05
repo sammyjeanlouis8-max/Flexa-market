@@ -107,7 +107,7 @@ export default function WholesaleCatalogScreen() {
             { label: "Search", href: "/wholesale/search" },
             { label: "How it works", href: "/wholesale/help" },
           ].map((c) => (
-            <Pressable key={c.href} style={styles.chip} onPress={() => router.push(c.href as any)}>
+            <Pressable testID="auto-index-480d9283" key={c.href} style={styles.chip} onPress={() => router.push(c.href as any)}>
               <Text style={styles.chipText}>{c.label}</Text>
             </Pressable>
           ))}
@@ -124,7 +124,7 @@ export default function WholesaleCatalogScreen() {
             onSubmitEditing={() => void load(0, false)}
             testID="wholesale-search-input"
           />
-          <Pressable style={styles.searchBtn} onPress={() => void load(0, false)}>
+          <Pressable testID="auto-index-06fa79be" style={styles.searchBtn} onPress={() => void load(0, false)}>
             <Feather name="search" size={18} color={T.white} />
           </Pressable>
         </View>
@@ -140,7 +140,7 @@ export default function WholesaleCatalogScreen() {
             <Text style={styles.emptyBody}>
               Sellers need a verified warehouse here. Cross-country stock stays in its depot country.
             </Text>
-            <Pressable style={styles.primary} onPress={() => router.push("/wholesale/seller/new")}>
+            <Pressable testID="auto-index-43425378" style={styles.primary} onPress={() => router.push("/wholesale/seller/new")}>
               <Text style={styles.primaryText}>+ Create wholesale product</Text>
             </Pressable>
           </View>

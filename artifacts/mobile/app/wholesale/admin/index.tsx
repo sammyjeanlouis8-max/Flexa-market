@@ -62,7 +62,7 @@ export default function AdminWholesaleHome() {
                 { title: "Moderation flags", href: "/wholesale/admin/flags" },
                 { title: "Chats", href: "/wholesale/admin/chats" },
               ].map((item) => (
-                <Pressable key={item.href} style={styles.row} onPress={() => router.push(item.href as any)}>
+                <Pressable testID="auto-index-42b336f1" key={item.href} style={styles.row} onPress={() => router.push(item.href as any)}>
                   <Text style={styles.rowTitle}>{item.title}</Text>
                 </Pressable>
               ))}

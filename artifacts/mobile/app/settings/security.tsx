@@ -87,12 +87,12 @@ export default function SettingsSecurityScreen() {
           <TextInput style={styles.input} secureTextEntry value={confirm} onChangeText={setConfirm} placeholderTextColor="#94A3B8" placeholder="Repeat new password" />
           {error ? <Text style={styles.err}>{error}</Text> : null}
           {ok ? <Text style={styles.ok}>{ok}</Text> : null}
-          <Pressable style={[styles.btn, busy && { opacity: 0.6 }]} onPress={() => void changePassword()} disabled={busy}>
+          <Pressable testID="auto-security-52258b2b" style={[styles.btn, busy && { opacity: 0.6 }]} onPress={() => void changePassword()} disabled={busy}>
             <Text style={styles.btnText}>{busy ? "Saving…" : "Update password"}</Text>
           </Pressable>
         </View>
 
-        <Pressable style={styles.row} onPress={() => router.push("/auth/forgot-password")}>
+        <Pressable testID="auto-security-e6f46eac" style={styles.row} onPress={() => router.push("/auth/forgot-password")}>
           <Feather name="key" size={18} color={colors.flexaGreen} />
           <View style={{ flex: 1 }}>
             <Text style={styles.rowTitle}>Account recovery</Text>
@@ -111,7 +111,7 @@ export default function SettingsSecurityScreen() {
           </View>
         </View>
 
-        <Pressable
+        <Pressable testID="auto-security-4c02e74e"
           style={[styles.row, { borderColor: "#FECACA" }]}
           onPress={() => router.push("/delete-account")}
         >

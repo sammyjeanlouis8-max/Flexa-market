@@ -156,7 +156,7 @@ export default function RestaurantDiscoverScreen() {
           {CATEGORIES.map((cat) => {
             const active = businessType === cat.id;
             return (
-              <Pressable
+              <Pressable testID="auto-discover-cedf5978"
                 key={cat.id}
                 onPress={() => setBusinessType(cat.id)}
                 style={[styles.cat, active && styles.catActive]}
@@ -171,7 +171,7 @@ export default function RestaurantDiscoverScreen() {
         </ScrollView>
 
         <View style={styles.row}>
-          <Pressable style={[styles.chip, openNow && styles.chipOn]} onPress={() => setOpenNow((v) => !v)}>
+          <Pressable testID="auto-discover-6f2b99f5" style={[styles.chip, openNow && styles.chipOn]} onPress={() => setOpenNow((v) => !v)}>
             <Text style={[styles.chipText, openNow && styles.chipTextOn]}>{t("restaurant_openNow")}</Text>
           </Pressable>
         </View>
@@ -186,7 +186,7 @@ export default function RestaurantDiscoverScreen() {
         ) : error === "load" ? (
           <View>
             <Text style={styles.err}>Unable to load nearby businesses. Please try again.</Text>
-            <Pressable style={styles.retry} onPress={() => void load()}>
+            <Pressable testID="auto-discover-2c66851b" style={styles.retry} onPress={() => void load()}>
               <Text style={styles.retryText}>{t("common_retry") || "Retry"}</Text>
             </Pressable>
           </View>
@@ -206,7 +206,7 @@ export default function RestaurantDiscoverScreen() {
             {showLocationPicker ? (
               <View style={styles.row}>
                 {["Haiti", "United States", "Canada", "Dominican Republic"].map((c) => (
-                  <Pressable
+                  <Pressable testID="auto-discover-ad20b958"
                     key={c}
                     style={[styles.chip, country === c && styles.chipOn]}
                     onPress={() => {
@@ -220,12 +220,12 @@ export default function RestaurantDiscoverScreen() {
               </View>
             ) : null}
             <View style={styles.emptyActions}>
-              <Pressable style={styles.secondaryBtn} onPress={() => setShowLocationPicker(true)}>
+              <Pressable testID="auto-discover-bf6496d2" style={styles.secondaryBtn} onPress={() => setShowLocationPicker(true)}>
                 <Text style={styles.secondaryBtnText}>
                   {t("restaurant_changeLocation") || "Change location"}
                 </Text>
               </Pressable>
-              <Pressable
+              <Pressable testID="auto-discover-8d8d4a98"
                 style={styles.secondaryBtn}
                 onPress={() => setRadiusKm((r) => Math.min(200, r + 20))}
               >
@@ -233,12 +233,12 @@ export default function RestaurantDiscoverScreen() {
                   {t("restaurant_expandRadius") || "Expand search radius"}
                 </Text>
               </Pressable>
-              <Pressable style={styles.secondaryBtn} onPress={() => void useMyLocation()}>
+              <Pressable testID="auto-discover-736d0ba7" style={styles.secondaryBtn} onPress={() => void useMyLocation()}>
                 <Text style={styles.secondaryBtnText}>
                   {t("restaurant_useMyLocation") || "Use my current location"}
                 </Text>
               </Pressable>
-              <Pressable style={styles.retry} onPress={() => router.push("/restaurant" as any)}>
+              <Pressable testID="auto-discover-24612270" style={styles.retry} onPress={() => router.push("/restaurant" as any)}>
                 <Text style={styles.retryText}>
                   {t("restaurant_browseAvailable") || "Browse available businesses"}
                 </Text>
@@ -247,7 +247,7 @@ export default function RestaurantDiscoverScreen() {
           </View>
         ) : (
           rows.map((r) => (
-            <Pressable key={r.id} style={styles.card} onPress={() => router.push(`/restaurant/${r.id}` as any)}>
+            <Pressable testID="auto-discover-874faaa8" key={r.id} style={styles.card} onPress={() => router.push(`/restaurant/${r.id}` as any)}>
               <View style={styles.cardRow}>
                 <View style={styles.thumb}>
                   {(r.coverUrl || r.menuPreview?.[0]?.photos?.[0]) ? (

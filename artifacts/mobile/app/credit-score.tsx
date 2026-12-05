@@ -90,7 +90,7 @@ export default function CreditScoreScreen() {
           {error ? (
             <View style={styles.banner}>
               <Text style={styles.bannerText}>{error}</Text>
-              <Pressable onPress={() => void load()}>
+              <Pressable testID="auto-credit-score-50f4e92a" onPress={() => void load()}>
                 <Text style={styles.retry}>Retry</Text>
               </Pressable>
             </View>
@@ -117,7 +117,7 @@ export default function CreditScoreScreen() {
               </View>
             ))
           )}
-          <Pressable style={styles.link} onPress={() => router.push("/loans")}>
+          <Pressable testID="auto-credit-score-47bbec23" style={styles.link} onPress={() => router.push("/loans")}>
             <Text style={styles.linkText}>Check loan eligibility</Text>
           </Pressable>
         </ScrollView>

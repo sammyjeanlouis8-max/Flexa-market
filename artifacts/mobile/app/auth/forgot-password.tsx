@@ -294,7 +294,7 @@ export default function ForgotPasswordScreen() {
       ) : null}
 
       {step === "done" ? (
-        <Pressable style={styles.done} onPress={() => router.replace("/auth/login")}>
+        <Pressable testID="auto-forgot-password-7e172c8e" style={styles.done} onPress={() => router.replace("/auth/login")}>
           <Text style={styles.doneText}>Go to login</Text>
         </Pressable>
       ) : null}

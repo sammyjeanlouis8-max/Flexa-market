@@ -93,7 +93,7 @@ export default function OffersScreen() {
     const isReceived = tab === "received";
     return (
       <View style={styles.card}>
-        <Pressable onPress={() => router.push(`/listing/${item.listingId}`)}>
+        <Pressable testID="auto-offers-f4cf07c4" onPress={() => router.push(`/listing/${item.listingId}`)}>
           <Text style={styles.title} numberOfLines={2}>
             {item.listingTitle || `Listing #${item.listingId}`}
           </Text>
@@ -107,14 +107,14 @@ export default function OffersScreen() {
 
         {isReceived && item.status === "pending" ? (
           <View style={styles.actions}>
-            <Pressable
+            <Pressable testID="auto-offers-944b3071"
               style={[styles.btn, styles.btnOk]}
               disabled={busyId === item.id}
               onPress={() => void run(item.id, () => acceptOffer(item.id, { token: token! }))}
             >
               <Text style={styles.btnText}>Accept</Text>
             </Pressable>
-            <Pressable
+            <Pressable testID="auto-offers-b87303a2"
               style={[styles.btn, styles.btnNeutral]}
               disabled={busyId === item.id}
               onPress={() => {
@@ -125,7 +125,7 @@ export default function OffersScreen() {
             >
               <Text style={[styles.btnText, { color: colors.flexaGreen }]}>Counter</Text>
             </Pressable>
-            <Pressable
+            <Pressable testID="auto-offers-d46cbba4"
               style={[styles.btn, styles.btnDanger]}
               disabled={busyId === item.id}
               onPress={() => void run(item.id, () => rejectOffer(item.id, { token: token! }))}
@@ -136,7 +136,7 @@ export default function OffersScreen() {
         ) : null}
 
         {!isReceived && item.status === "counter" ? (
-          <Pressable
+          <Pressable testID="auto-offers-bae9c537"
             style={[styles.btn, styles.btnOk, { marginTop: 10 }]}
             disabled={busyId === item.id}
             onPress={() => void run(item.id, () => acceptCounter(item.id, { token: token! }))}
@@ -153,7 +153,7 @@ export default function OffersScreen() {
       <AppHeader title="Offers" showBrand={false} showBack showCart={false} />
       <View style={styles.tabs}>
         {(["received", "sent"] as Tab[]).map((t) => (
-          <Pressable
+          <Pressable testID="auto-offers-44aa9389"
             key={t}
             style={[styles.tab, tab === t && styles.tabOn]}
             onPress={() => setTab(t)}
@@ -189,7 +189,7 @@ export default function OffersScreen() {
       )}
 
       <Modal visible={!!counterFor} transparent animationType="slide">
-        <Pressable style={styles.backdrop} onPress={() => setCounterFor(null)} />
+        <Pressable testID="auto-offers-9ef5fd00" style={styles.backdrop} onPress={() => setCounterFor(null)} />
         <View style={styles.sheet}>
           <Text style={styles.sheetTitle}>Counter offer</Text>
           <TextInput
@@ -207,7 +207,7 @@ export default function OffersScreen() {
             placeholder="Message (optional)"
             placeholderTextColor="#94A3B8"
           />
-          <Pressable
+          <Pressable testID="auto-offers-8bd2ba66"
             style={[styles.btn, styles.btnOk, { marginTop: 14 }]}
             onPress={() => {
               if (!counterFor || !token) return;
@@ -223,7 +223,7 @@ export default function OffersScreen() {
           >
             <Text style={styles.btnText}>Send counter</Text>
           </Pressable>
-          <Pressable style={styles.cancel} onPress={() => setCounterFor(null)}>
+          <Pressable testID="auto-offers-23ee1d4f" style={styles.cancel} onPress={() => setCounterFor(null)}>
             <Feather name="x" size={16} color="#64748B" />
             <Text style={{ color: "#64748B", fontWeight: "600" }}>Cancel</Text>
           </Pressable>

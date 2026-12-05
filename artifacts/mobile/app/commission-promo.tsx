@@ -130,7 +130,7 @@ export default function CommissionPromoScreen() {
           {error ? (
             <View style={styles.banner}>
               <Text style={styles.bannerText}>{error}</Text>
-              <Pressable onPress={() => void load()}>
+              <Pressable testID="auto-commission-promo-8229828e" onPress={() => void load()}>
                 <Text style={styles.retry}>Retry</Text>
               </Pressable>
             </View>
@@ -160,7 +160,7 @@ export default function CommissionPromoScreen() {
               {data?.totalReferrals ?? 0} signups · {data?.buyersWhoSpent ?? 0} buyers
             </Text>
             <View style={styles.actions}>
-              <Pressable
+              <Pressable testID="auto-commission-promo-bf7aa47c"
                 style={styles.btn}
                 onPress={() =>
                   void Share.share({
@@ -173,11 +173,11 @@ export default function CommissionPromoScreen() {
                 <Feather name="share-2" size={16} color="#fff" />
                 <Text style={styles.btnText}>Share</Text>
               </Pressable>
-              <Pressable style={styles.btnGhost} onPress={() => void regen()} disabled={busy}>
+              <Pressable testID="auto-commission-promo-70682641" style={styles.btnGhost} onPress={() => void regen()} disabled={busy}>
                 <Text style={styles.btnGhostText}>New code</Text>
               </Pressable>
             </View>
-            <Pressable
+            <Pressable testID="auto-commission-promo-adf7d1bc"
               style={[styles.withdraw, (!(data?.availableAmount) || busy) && { opacity: 0.5 }]}
               disabled={!data?.availableAmount || busy}
               onPress={() => void withdraw()}

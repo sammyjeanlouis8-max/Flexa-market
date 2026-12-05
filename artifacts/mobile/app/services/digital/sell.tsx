@@ -75,7 +75,7 @@ export default function DigitalServiceSellScreen() {
   return (
     <ServicesShell title={t("services_createGig") || "Create gig"}>
       <View testID="digital-service-sell">
-      <Pressable onPress={() => router.push("/services/digital" as any)} style={{ marginBottom: 10 }}>
+      <Pressable testID="auto-sell-a611db1e" onPress={() => router.push("/services/digital" as any)} style={{ marginBottom: 10 }}>
         <Text style={styles.back}>← {t("services_digitalServices") || "Digital Services"}</Text>
       </Pressable>
 
@@ -95,7 +95,7 @@ export default function DigitalServiceSellScreen() {
         testID="digital-sell-photos"
       />
 
-      <Pressable
+      <Pressable testID="auto-sell-0cde331e"
         style={[styles.aiBtn, (aiLoading || !title.trim()) && styles.disabled]}
         disabled={aiLoading || !title.trim() || !token}
         onPress={async () => {
@@ -164,7 +164,7 @@ export default function DigitalServiceSellScreen() {
           <Text style={styles.muted}>
             {t("services_signInToSaveGig") || "Sign in to save this digital service draft."}
           </Text>
-          <Pressable style={styles.btn} onPress={() => router.push("/auth/login" as any)}>
+          <Pressable testID="auto-sell-470af16a" style={styles.btn} onPress={() => router.push("/auth/login" as any)}>
             <Text style={styles.btnText}>Log in</Text>
           </Pressable>
         </View>

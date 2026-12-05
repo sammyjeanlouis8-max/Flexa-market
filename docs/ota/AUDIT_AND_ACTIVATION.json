@@ -1,0 +1,61 @@
+{
+  "generatedAt": "2026-12-05T11:35:00Z",
+  "easProjectId": "45ba4fe9-5e46-42cc-aea4-7a15d9b45f7e",
+  "updateUrl": "https://u.expo.dev/45ba4fe9-5e46-42cc-aea4-7a15d9b45f7e",
+  "owner": "muelsa89",
+  "slug": "mobile",
+  "priorState": {
+    "expoUpdatesInstalled": true,
+    "version": "~29.0.20",
+    "runtimeVersionPolicy": "appVersion",
+    "updatesEnabled": true,
+    "channelsConfigured": {
+      "development": false,
+      "preview": false,
+      "production": true
+    },
+    "clientBootstrap": false
+  },
+  "newState": {
+    "runtimeVersionPolicy": "fingerprint",
+    "channels": ["development", "preview", "production"],
+    "previewTestflightProfile": true,
+    "clientBootstrap": true,
+    "previewWorkflow": ".github/workflows/eas-update-preview.yml",
+    "productionWorkflow": ".github/workflows/eas-update-production.yml",
+    "nativeCompatGate": "artifacts/mobile/scripts/ota-native-compat-gate.mjs"
+  },
+  "installedBuildsSupportFingerprintOta": false,
+  "activationRequired": {
+    "required": true,
+    "reason": "Existing binaries were built with runtimeVersion policy=appVersion. Fingerprint OTAs will not install until a new binary is built with policy=fingerprint for each target channel.",
+    "commands": {
+      "iosPreviewTestFlight": "cd artifacts/mobile && npx eas-cli build --platform ios --profile preview-testflight --auto-submit --non-interactive",
+      "androidPreview": "cd artifacts/mobile && npx eas-cli build --platform android --profile preview --non-interactive",
+      "iosProduction": "cd artifacts/mobile && npx eas-cli build --platform ios --profile production --non-interactive",
+      "androidProduction": "cd artifacts/mobile && npx eas-cli build --platform android --profile production --non-interactive"
+    }
+  },
+  "fingerprintsGeneratedHere": {
+    "ios": "33966fda30d7041836b743ae41c943328d13ca9c",
+    "android": "ddb25db034aedef3dacab811cfd45a50cba801e0",
+    "note": "Values change when native-sensitive inputs change; regenerate with pnpm ota:fingerprint"
+  },
+  "deviceOtaTest": {
+    "status": "BLOCKED",
+    "blocker": "This Cloud Agent is Linux without Xcode/Simulator or Android emulator/adb; cannot install a binary and verify OTA apply on-device. Expo Web does not exercise expo-updates native pipelines.",
+    "PASS": ["config_audit", "fingerprint_policy", "channel_mapping", "client_helpers_typecheck", "release_preflight", "workflows_added", "native_gate_dry_run"],
+    "FAIL": [],
+    "BLOCKED": ["ios_device_ota", "android_device_ota", "before_after_device_screenshots"],
+    "NOT_TESTED": ["production_ota_publish", "rollback_on_device"]
+  },
+  "infraPreserved": [
+    "DigitalOcean App Platform",
+    "DigitalOcean PostgreSQL",
+    "Wasabi",
+    "Stripe",
+    "server-side Gemini",
+    "EAS project id",
+    "bundle identifiers"
+  ]
+}

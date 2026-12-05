@@ -46,7 +46,7 @@ export default function RestaurantCartScreen() {
       {!cart || cart.lines.length === 0 ? (
         <>
           <Text style={styles.muted}>{t("restaurant_cartEmpty") || "Your restaurant cart is empty"}</Text>
-          <Pressable style={styles.btn} onPress={() => router.push("/restaurant/discover" as any)}>
+          <Pressable testID="auto-cart-528532c3" style={styles.btn} onPress={() => router.push("/restaurant/discover" as any)}>
             <Text style={styles.btnText}>{t("restaurant_discoverTitle")}</Text>
           </Pressable>
         </>
@@ -62,11 +62,11 @@ export default function RestaurantCartScreen() {
                 {formatMoney(line.price, line.currency)} × {line.quantity}
               </Text>
               <View style={styles.row}>
-                <Pressable style={styles.qty} onPress={() => void changeQty(idx, -1)}>
+                <Pressable testID="auto-cart-9405735d" style={styles.qty} onPress={() => void changeQty(idx, -1)}>
                   <Text style={styles.qtyText}>−</Text>
                 </Pressable>
                 <Text style={styles.qtyVal}>{line.quantity}</Text>
-                <Pressable style={styles.qty} onPress={() => void changeQty(idx, 1)}>
+                <Pressable testID="auto-cart-e5ad6353" style={styles.qty} onPress={() => void changeQty(idx, 1)}>
                   <Text style={styles.qtyText}>+</Text>
                 </Pressable>
               </View>
@@ -75,10 +75,10 @@ export default function RestaurantCartScreen() {
           <Text style={styles.total}>
             {t("restaurant_subtotal") || "Subtotal"}: {formatMoney(totals.subtotal, totals.currency)}
           </Text>
-          <Pressable style={styles.btn} onPress={() => router.push("/restaurant/checkout" as any)}>
+          <Pressable testID="auto-cart-c92ffb21" style={styles.btn} onPress={() => router.push("/restaurant/checkout" as any)}>
             <Text style={styles.btnText}>{t("restaurant_checkout") || "Checkout"}</Text>
           </Pressable>
-          <Pressable
+          <Pressable testID="auto-cart-fbee3d96"
             onPress={() => {
               void clearRestaurantCart().then(() => setCart(null));
             }}

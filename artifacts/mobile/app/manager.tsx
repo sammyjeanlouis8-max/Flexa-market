@@ -130,7 +130,7 @@ export default function ManagerScreen() {
           }
           renderItem={({ item }) => (
             <View style={styles.card}>
-              <Pressable onPress={() => router.push(`/orders/${item.id}`)}>
+              <Pressable testID="auto-manager-1475a1c8" onPress={() => router.push(`/orders/${item.id}`)}>
                 <Text style={styles.title}>
                   {item.listing?.title || `Order #${item.id}`}
                 </Text>
@@ -140,7 +140,7 @@ export default function ManagerScreen() {
                 <Text style={styles.amount}>{formatMoney(item.amount)}</Text>
               </Pressable>
               {!item.packageReady ? (
-                <Pressable
+                <Pressable testID="auto-manager-4da012fc"
                   style={styles.readyBtn}
                   disabled={busyId === item.id}
                   onPress={() => onReady(item)}

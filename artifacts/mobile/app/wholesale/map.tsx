@@ -122,7 +122,7 @@ export default function WholesaleMapScreen() {
                           ? 50
                           : ((bounds.maxLat - w.latitude!) / (bounds.maxLat - bounds.minLat)) * 100;
                       return (
-                        <Pressable
+                        <Pressable testID="auto-map-6a5ba65b"
                           key={w.id}
                           style={[styles.pin, { left: `${Math.min(94, Math.max(2, left))}%`, top: `${Math.min(88, Math.max(4, top))}%` }]}
                           onPress={() => openMaps(w)}
@@ -130,7 +130,7 @@ export default function WholesaleMapScreen() {
                       );
                     })}
                   </View>
-                  <Pressable style={styles.openAll} onPress={openAll}>
+                  <Pressable testID="auto-map-fc27f282" style={styles.openAll} onPress={openAll}>
                     <Text style={styles.openAllText}>Open region in Maps</Text>
                   </Pressable>
                 </>
@@ -140,7 +140,7 @@ export default function WholesaleMapScreen() {
             </View>
             <View style={styles.list}>
               {rows.map((w) => (
-                <Pressable key={w.id} style={styles.card} onPress={() => openMaps(w)}>
+                <Pressable testID="auto-map-f6ec4929" key={w.id} style={styles.card} onPress={() => openMaps(w)}>
                   <Text style={styles.title}>{w.name}</Text>
                   <Text style={styles.meta}>
                     {w.city}, {w.country}
@@ -150,7 +150,7 @@ export default function WholesaleMapScreen() {
                       ? `${w.latitude.toFixed(5)}, ${w.longitude.toFixed(5)} · Open in Maps`
                       : "Address directions · Open in Maps"}
                   </Text>
-                  <Pressable onPress={() => router.push(`/wholesale/stores/${w.sellerId}`)}>
+                  <Pressable testID="auto-map-7625c264" onPress={() => router.push(`/wholesale/stores/${w.sellerId}`)}>
                     <Text style={styles.link}>View store</Text>
                   </Pressable>
                 </Pressable>

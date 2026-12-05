@@ -17,7 +17,7 @@ export function TrackTile({
   const cover = absoluteMusicUrl(track.cover_url);
   const [failed, setFailed] = useState(false);
   return (
-    <Pressable style={[styles.tile, { width }]} onPress={onPress} accessibilityRole="button">
+    <Pressable testID="auto-trackrow-950a0e2f" style={[styles.tile, { width }]} onPress={onPress} accessibilityRole="button">
       <View style={styles.tileCoverWrap}>
         {cover && !failed ? (
           <Image
@@ -57,7 +57,7 @@ export function TrackListRow({
   const cover = absoluteMusicUrl(track.cover_url);
   const [failed, setFailed] = useState(false);
   return (
-    <Pressable style={styles.row} onPress={onPress} accessibilityRole="button">
+    <Pressable testID="auto-trackrow-5ba287c4" style={styles.row} onPress={onPress} accessibilityRole="button">
       {cover && !failed ? (
         <Image
           source={{ uri: cover }}
@@ -95,7 +95,7 @@ export function ArtistChip({
   const cover = absoluteMusicUrl(coverUrl);
   const [failed, setFailed] = useState(false);
   return (
-    <Pressable style={styles.artist} onPress={onPress} accessibilityRole="button">
+    <Pressable testID="auto-trackrow-e2eae25d" style={styles.artist} onPress={onPress} accessibilityRole="button">
       {cover && !failed ? (
         <Image
           source={{ uri: cover }}

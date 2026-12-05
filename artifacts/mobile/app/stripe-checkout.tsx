@@ -209,7 +209,7 @@ export default function StripeCheckoutScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
       <View style={styles.topBar}>
-        <Pressable
+        <Pressable testID="auto-stripe-checkout-8b55df5e"
           style={styles.back}
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
         >
@@ -262,7 +262,7 @@ export default function StripeCheckoutScreen() {
             <View style={styles.savedBlock}>
               <Text style={styles.section}>Saved addresses</Text>
               {addresses.slice(0, 3).map((a) => (
-                <Pressable
+                <Pressable testID="auto-stripe-checkout-873cd45a"
                   key={a.id}
                   style={styles.savedRow}
                   onPress={() => {
@@ -307,7 +307,7 @@ export default function StripeCheckoutScreen() {
                 ["pickup", "Pickup"],
               ] as const
             ).map(([key, label]) => (
-              <Pressable
+              <Pressable testID="auto-stripe-checkout-aca13a53"
                 key={key}
                 style={[styles.method, deliveryMethod === key && styles.methodOn]}
                 onPress={() => setDeliveryMethod(key)}
@@ -321,7 +321,7 @@ export default function StripeCheckoutScreen() {
             ))}
           </View>
 
-          <Pressable
+          <Pressable testID="auto-stripe-checkout-dac0ee9f"
             style={[styles.payBtn, submitting && { opacity: 0.7 }]}
             onPress={() => void onPay()}
             disabled={submitting}

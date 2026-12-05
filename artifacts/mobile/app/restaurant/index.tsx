@@ -86,25 +86,25 @@ export default function RestaurantHubScreen() {
 
         <View style={styles.row}>
           {CATEGORY_CHIPS.map((c) => (
-            <Pressable key={c.id} style={styles.chip} onPress={() => router.push(c.href as any)}>
+            <Pressable testID="auto-index-22115f84" key={c.id} style={styles.chip} onPress={() => router.push(c.href as any)}>
               <Text style={styles.chipText}>{t(c.labelKey)}</Text>
             </Pressable>
           ))}
         </View>
         <View style={styles.row}>
-          <Pressable style={styles.chipOutline} onPress={() => router.push("/restaurant/discover" as any)}>
+          <Pressable testID="auto-index-a6463c55" style={styles.chipOutline} onPress={() => router.push("/restaurant/discover" as any)}>
             <Text style={styles.chipOutlineText}>{t("restaurant_discoverTitle")}</Text>
           </Pressable>
-          <Pressable style={styles.chipOutline} onPress={() => router.push("/restaurant/add" as any)}>
+          <Pressable testID="auto-index-122608f6" style={styles.chipOutline} onPress={() => router.push("/restaurant/add" as any)}>
             <Text style={styles.chipOutlineText}>{t("restaurant_addRestaurant")}</Text>
           </Pressable>
-          <Pressable style={styles.chipOutline} onPress={() => router.push("/restaurant/owner" as any)}>
+          <Pressable testID="auto-index-a0524d98" style={styles.chipOutline} onPress={() => router.push("/restaurant/owner" as any)}>
             <Text style={styles.chipOutlineText}>{t("restaurant_tabOwner")}</Text>
           </Pressable>
-          <Pressable style={styles.chipOutline} onPress={() => router.push("/restaurant/my-reservations" as any)}>
+          <Pressable testID="auto-index-2263f81c" style={styles.chipOutline} onPress={() => router.push("/restaurant/my-reservations" as any)}>
             <Text style={styles.chipOutlineText}>{t("restaurant_myReservations")}</Text>
           </Pressable>
-          <Pressable style={styles.chipOutline} onPress={() => router.push("/restaurant/favorites" as any)}>
+          <Pressable testID="auto-index-bb4138ae" style={styles.chipOutline} onPress={() => router.push("/restaurant/favorites" as any)}>
             <Text style={styles.chipOutlineText}>{t("restaurant_favorites") || "Favorites"}</Text>
           </Pressable>
         </View>
@@ -114,7 +114,7 @@ export default function RestaurantHubScreen() {
         ) : error ? (
           <View>
             <Text style={styles.err}>{error}</Text>
-            <Pressable onPress={() => void load()} style={styles.retry}>
+            <Pressable testID="auto-index-8f346ada" onPress={() => void load()} style={styles.retry}>
               <Text style={styles.retryText}>{t("common_retry") || "Retry"}</Text>
             </Pressable>
           </View>
@@ -122,7 +122,7 @@ export default function RestaurantHubScreen() {
           <Text style={styles.muted}>{t("restaurant_emptyTitle")}</Text>
         ) : (
           rows.slice(0, 12).map((r) => (
-            <Pressable key={r.id} style={styles.card} onPress={() => router.push(`/restaurant/${r.id}` as any)}>
+            <Pressable testID="auto-index-71b789cc" key={r.id} style={styles.card} onPress={() => router.push(`/restaurant/${r.id}` as any)}>
               <View style={styles.cardRow}>
                 <View style={styles.thumb}>
                   {(r.coverUrl || r.menuPreview?.[0]?.photos?.[0]) ? (

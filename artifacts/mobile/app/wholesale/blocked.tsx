@@ -53,7 +53,7 @@ export default function BlockedSellersScreen() {
                   <Text style={styles.title}>{r.blockedName || `User #${r.blockedId}`}</Text>
                   <Text style={styles.meta}>{r.reason || "No reason listed"}</Text>
                 </View>
-                <Pressable onPress={() => void onUnblock(r.blockedId)}>
+                <Pressable testID="auto-blocked-8e4dd1c4" onPress={() => void onUnblock(r.blockedId)}>
                   <Text style={styles.unblock}>Unblock</Text>
                 </Pressable>
               </View>

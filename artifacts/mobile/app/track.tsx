@@ -38,10 +38,10 @@ export default function TrackScreen() {
           onSubmitEditing={go}
         />
         {error ? <Text style={styles.err}>{error}</Text> : null}
-        <Pressable style={styles.btn} onPress={go}>
+        <Pressable testID="auto-track-d33cfa03" style={styles.btn} onPress={go}>
           <Text style={styles.btnText}>Track</Text>
         </Pressable>
-        <Pressable onPress={() => router.push("/orders")}>
+        <Pressable testID="auto-track-385cb7a1" onPress={() => router.push("/orders")}>
           <Text style={styles.link}>Open my orders</Text>
         </Pressable>
       </View>

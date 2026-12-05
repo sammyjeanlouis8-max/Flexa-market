@@ -99,7 +99,7 @@ export default function MyDraftsScreen() {
       <AppHeader title="My drafts" showBrand={false} showBack showCart={false} />
       <View style={styles.tabs}>
         {(["listings", "boosts"] as Tab[]).map((t) => (
-          <Pressable
+          <Pressable testID="auto-my-drafts-a0e36f82"
             key={t}
             style={[styles.tab, tab === t && styles.tabOn]}
             onPress={() => setTab(t)}
@@ -138,7 +138,7 @@ export default function MyDraftsScreen() {
             if (tab === "listings") {
               const l = item as SellerListing;
               return (
-                <Pressable
+                <Pressable testID="auto-my-drafts-1a180748"
                   style={styles.card}
                   onPress={() => router.push(`/sell-edit/${l.id}`)}
                 >
@@ -166,7 +166,7 @@ export default function MyDraftsScreen() {
             }
             const b = item as BoostDraft;
             return (
-              <Pressable
+              <Pressable testID="auto-my-drafts-3da5b185"
                 style={styles.card}
                 onPress={() =>
                   router.push({ pathname: "/boost", params: { listingId: String(b.listingId) } })

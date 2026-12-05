@@ -74,7 +74,7 @@ export default function ServicesIncidentScreen() {
       <View style={styles.stack}>
         <Text style={styles.label}>{t("services_safetyActiveBookings") || "Booking"}</Text>
         <View style={styles.wrap}>
-          <Pressable
+          <Pressable testID="auto-incident-e4289d6c"
             style={[styles.chip, bookingId == null && styles.chipActive]}
             onPress={() => setBookingId(null)}
           >
@@ -83,7 +83,7 @@ export default function ServicesIncidentScreen() {
             </Text>
           </Pressable>
           {bookings.map((b) => (
-            <Pressable
+            <Pressable testID="auto-incident-edac9c4f"
               key={b.id}
               style={[styles.chip, bookingId === b.id && styles.chipActive]}
               onPress={() => setBookingId(b.id)}
@@ -98,7 +98,7 @@ export default function ServicesIncidentScreen() {
         <Text style={styles.label}>Type</Text>
         <View style={styles.wrap}>
           {TYPES.map((item) => (
-            <Pressable
+            <Pressable testID="auto-incident-06d8b426"
               key={item.id}
               style={[styles.chip, type === item.id && styles.chipActive]}
               onPress={() => setType(item.id)}
@@ -124,7 +124,7 @@ export default function ServicesIncidentScreen() {
           placeholderTextColor={T.muted}
         />
 
-        <Pressable
+        <Pressable testID="auto-incident-6a00ff63"
           style={[styles.btn, (busy || !description.trim()) && styles.disabled]}
           disabled={busy || !description.trim()}
           onPress={() => void submit()}
@@ -139,7 +139,7 @@ export default function ServicesIncidentScreen() {
         {msg ? <Text style={styles.ok}>{msg}</Text> : null}
         {err ? <Text style={styles.err}>{err}</Text> : null}
 
-        <Pressable onPress={() => router.push("/services/safety" as any)}>
+        <Pressable testID="auto-incident-97936b1a" onPress={() => router.push("/services/safety" as any)}>
           <Text style={styles.link}>{t("services_safetyCenter") || "Safety Center"}</Text>
         </Pressable>
       </View>

@@ -63,7 +63,7 @@ export default function CheckoutScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8 }]} testID="checkout-stripe-only">
       <View style={styles.topBar}>
-        <Pressable
+        <Pressable testID="auto-checkout-27d893b5"
           style={styles.back}
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/cart"))}
         >

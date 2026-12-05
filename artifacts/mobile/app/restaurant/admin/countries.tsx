@@ -104,13 +104,13 @@ export default function AdminCountriesScreen() {
                   status={c.status || "—"} · enabled={String(!!c.enabled)} · public={String(!!c.publiclyActive)}
                 </Text>
                 <View style={styles.row}>
-                  <Pressable style={styles.mini} onPress={() => void setStatus(code, "disabled", false)}>
+                  <Pressable testID="auto-countries-73442e42" style={styles.mini} onPress={() => void setStatus(code, "disabled", false)}>
                     <Text style={styles.miniText}>Disable</Text>
                   </Pressable>
-                  <Pressable style={styles.mini} onPress={() => void setStatus(code, "under_review", false)}>
+                  <Pressable testID="auto-countries-3a7c5784" style={styles.mini} onPress={() => void setStatus(code, "under_review", false)}>
                     <Text style={styles.miniText}>Under review</Text>
                   </Pressable>
-                  <Pressable style={styles.mini} onPress={() => void setStatus(code, "approved", true)}>
+                  <Pressable testID="auto-countries-fee0a665" style={styles.mini} onPress={() => void setStatus(code, "approved", true)}>
                     <Text style={styles.miniText}>Approve+enable</Text>
                   </Pressable>
                 </View>

@@ -160,7 +160,7 @@ export default function EditProfileScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
       <View style={styles.topBar}>
-        <Pressable
+        <Pressable testID="auto-edit-profile-29118baf"
           style={styles.back}
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
         >
@@ -174,7 +174,7 @@ export default function EditProfileScreen() {
         contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
         keyboardShouldPersistTaps="handled"
       >
-        <Pressable style={styles.avatarWrap} onPress={() => void onPickAvatar()}>
+        <Pressable testID="auto-edit-profile-10a4a738" style={styles.avatarWrap} onPress={() => void onPickAvatar()}>
           {avatar ? (
             <Image source={{ uri: avatar }} style={styles.avatar} contentFit="cover" />
           ) : (
@@ -221,7 +221,7 @@ export default function EditProfileScreen() {
           Country: {user?.country ?? "—"} (account country is set at registration)
         </Text>
 
-        <Pressable
+        <Pressable testID="auto-edit-profile-f340587a"
           style={[styles.saveBtn, saving && { opacity: 0.7 }]}
           onPress={() => void onSaveProfile()}
           disabled={saving}
@@ -236,7 +236,7 @@ export default function EditProfileScreen() {
         <Text style={styles.section}>Language</Text>
         <View style={styles.langGrid}>
           {LANGUAGES.map((l) => (
-            <Pressable
+            <Pressable testID="auto-edit-profile-33d38696"
               key={l.code}
               style={[styles.langChip, lang === l.code && styles.langChipOn]}
               onPress={() => void onChangeLanguage(l.code)}
@@ -271,7 +271,7 @@ export default function EditProfileScreen() {
           secureTextEntry
           autoCapitalize="none"
         />
-        <Pressable
+        <Pressable testID="auto-edit-profile-775fac91"
           style={[styles.secondaryBtn, pwdBusy && { opacity: 0.7 }]}
           onPress={() => void onChangePassword()}
           disabled={pwdBusy}

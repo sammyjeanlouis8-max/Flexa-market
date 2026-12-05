@@ -78,7 +78,7 @@ export default function WholesaleSearchScreen() {
             onSubmitEditing={() => void search(0, false)}
             testID="wholesale-native-search"
           />
-          <Pressable style={styles.searchBtn} onPress={() => void search(0, false)}>
+          <Pressable testID="auto-search-ab3f8f75" style={styles.searchBtn} onPress={() => void search(0, false)}>
             <Feather name="search" size={18} color={T.white} />
           </Pressable>
         </View>
@@ -95,7 +95,7 @@ export default function WholesaleSearchScreen() {
             onLoadMore={() => void search(offset, true)}
           />
         )}
-        <Pressable style={styles.link} onPress={() => router.push("/wholesale/featured")}>
+        <Pressable testID="auto-search-5a6a1f90" style={styles.link} onPress={() => router.push("/wholesale/featured")}>
           <Text style={styles.linkText}>Browse featured</Text>
         </Pressable>
       </WholesaleShell>

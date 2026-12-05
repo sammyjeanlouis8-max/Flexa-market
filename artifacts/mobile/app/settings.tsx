@@ -58,7 +58,7 @@ export default function SettingsScreen() {
 
   const renderRows = (rows: Row[]) =>
     rows.map((item) => (
-      <Pressable
+      <Pressable testID="auto-settings-91e21bdb"
         key={item.href + item.label}
         style={styles.row}
         onPress={() => router.push(item.href as any)}
@@ -77,7 +77,7 @@ export default function SettingsScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
       <View style={styles.topBar}>
-        <Pressable
+        <Pressable testID="auto-settings-ecbf5b35"
           style={styles.back}
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
         >
@@ -113,7 +113,7 @@ export default function SettingsScreen() {
         ) : null}
 
         <Text style={styles.section}>Marketplace</Text>
-        <Pressable style={styles.row} onPress={() => setOpen(true)}>
+        <Pressable testID="auto-settings-9d80ab01" style={styles.row} onPress={() => setOpen(true)}>
           <View style={styles.iconBox}>
             <Feather name="map-pin" size={16} color="#0F766E" />
           </View>
@@ -131,7 +131,7 @@ export default function SettingsScreen() {
 
         <Text style={styles.section}>Preferences</Text>
         {renderRows(PREF_ROWS)}
-        <Pressable style={styles.row} onPress={() => toggleDark()}>
+        <Pressable testID="auto-settings-332c36b2" style={styles.row} onPress={() => toggleDark()}>
           <View style={styles.iconBox}>
             <Feather name={isDark ? "sun" : "moon"} size={16} color="#0F766E" />
           </View>
@@ -145,7 +145,7 @@ export default function SettingsScreen() {
         {renderRows(SUPPORT_ROWS)}
 
         {user ? (
-          <Pressable
+          <Pressable testID="auto-settings-f13292c9"
             style={styles.signOut}
             onPress={async () => {
               await logout();
@@ -164,14 +164,14 @@ export default function SettingsScreen() {
       </ScrollView>
 
       <Modal visible={open} animationType="slide" transparent onRequestClose={() => setOpen(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setOpen(false)}>
+        <Pressable testID="auto-settings-fa270bba" style={styles.backdrop} onPress={() => setOpen(false)}>
           <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
             <Text style={styles.sheetTitle}>Select country</Text>
             <FlatList
               data={SUPPORTED_COUNTRIES}
               keyExtractor={(item) => item}
               renderItem={({ item }) => (
-                <Pressable
+                <Pressable testID="auto-settings-d7c69e60"
                   style={styles.countryRow}
                   onPress={async () => {
                     await setCountry(item);

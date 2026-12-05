@@ -182,14 +182,14 @@ export default function AddressesScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
       <View style={styles.topBar}>
-        <Pressable
+        <Pressable testID="auto-addresses-48dc0538"
           style={styles.back}
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/settings"))}
         >
           <Feather name="arrow-left" size={22} color="#0F172A" />
         </Pressable>
         <Text style={styles.title}>{screenTitle}</Text>
-        <Pressable style={styles.addBtn} onPress={openCreate}>
+        <Pressable testID="auto-addresses-0fd1905d" style={styles.addBtn} onPress={openCreate}>
           <Feather name="plus" size={20} color="#FFFFFF" />
         </Pressable>
       </View>
@@ -235,17 +235,17 @@ export default function AddressesScreen() {
               <Text style={styles.cardPhone}>{item.phone}</Text>
               <View style={styles.cardActions}>
                 {!item.isDefault ? (
-                  <Pressable onPress={() => void onSetDefault(item)}>
+                  <Pressable testID="auto-addresses-b367e7b2" onPress={() => void onSetDefault(item)}>
                     <Text style={styles.link}>Set default</Text>
                   </Pressable>
                 ) : (
                   <View />
                 )}
                 <View style={styles.cardActionsRight}>
-                  <Pressable onPress={() => openEdit(item)}>
+                  <Pressable testID="auto-addresses-f5d97d29" onPress={() => openEdit(item)}>
                     <Text style={styles.link}>Edit</Text>
                   </Pressable>
-                  <Pressable onPress={() => onDelete(item)}>
+                  <Pressable testID="auto-addresses-83c07d6e" onPress={() => onDelete(item)}>
                     <Text style={[styles.link, { color: "#B91C1C" }]}>Delete</Text>
                   </Pressable>
                 </View>
@@ -258,7 +258,7 @@ export default function AddressesScreen() {
       <Modal visible={editorOpen} animationType="slide" onRequestClose={() => setEditorOpen(false)}>
         <View style={[styles.modalRoot, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 }]}>
           <View style={styles.topBar}>
-            <Pressable style={styles.back} onPress={() => setEditorOpen(false)}>
+            <Pressable testID="auto-addresses-56a913d4" style={styles.back} onPress={() => setEditorOpen(false)}>
               <Feather name="x" size={22} color="#0F172A" />
             </Pressable>
             <Text style={styles.title}>{editingId ? "Edit address" : "Add address"}</Text>
@@ -293,7 +293,7 @@ export default function AddressesScreen() {
             <Text style={styles.fieldLabel}>Country</Text>
             <View style={styles.countryRow}>
               {COUNTRIES.map((c) => (
-                <Pressable
+                <Pressable testID="auto-addresses-1bc6a839"
                   key={c.code}
                   style={[styles.countryChip, form.country === c.code && styles.countryChipOn]}
                   onPress={() => setField("country", c.code)}
@@ -309,7 +309,7 @@ export default function AddressesScreen() {
                 </Pressable>
               ))}
             </View>
-            <Pressable
+            <Pressable testID="auto-addresses-43add42f"
               style={styles.checkRow}
               onPress={() => setField("isDefault", !form.isDefault)}
             >
@@ -320,7 +320,7 @@ export default function AddressesScreen() {
               />
               <Text style={styles.checkText}>Set as default delivery address</Text>
             </Pressable>
-            <Pressable
+            <Pressable testID="auto-addresses-28947f4b"
               style={[styles.saveBtn, saving && { opacity: 0.7 }]}
               onPress={() => void onSave()}
               disabled={saving}

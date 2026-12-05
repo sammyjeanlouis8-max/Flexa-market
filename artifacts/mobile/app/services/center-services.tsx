@@ -210,7 +210,7 @@ export default function ServicesCenterServicesScreen() {
     return (
       <ServicesShell title={t("services_services")} scroll>
         <Text style={styles.muted}>{t("services_notFound")}</Text>
-        <Pressable style={styles.btn} onPress={() => router.push("/services/center" as any)}>
+        <Pressable testID="auto-center-services-aa27d802" style={styles.btn} onPress={() => router.push("/services/center" as any)}>
           <Text style={styles.btnText}>{t("services_tabCenter")}</Text>
         </Pressable>
       </ServicesShell>
@@ -278,7 +278,7 @@ export default function ServicesCenterServicesScreen() {
             helpText={t("services_serviceImageHelp") || "Service photo required."}
             testID="services-service-photo"
           />
-          <Pressable style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void addService()}>
+          <Pressable testID="auto-center-services-c02e31a8" style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void addService()}>
             {saving ? <ActivityIndicator color={T.white} /> : <Text style={styles.btnText}>{t("services_save")}</Text>}
           </Pressable>
         </View>
@@ -359,10 +359,10 @@ export default function ServicesCenterServicesScreen() {
                     testID={`services-service-edit-${svc.id}`}
                   />
                   <View style={styles.row}>
-                    <Pressable style={[styles.btn, { flex: 1 }, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void saveEdit()}>
+                    <Pressable testID="auto-center-services-9d9dd600" style={[styles.btn, { flex: 1 }, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void saveEdit()}>
                       <Text style={styles.btnText}>{t("services_save")}</Text>
                     </Pressable>
-                    <Pressable style={styles.outlineBtn} onPress={() => setEditingId(null)}>
+                    <Pressable testID="auto-center-services-ec8a68a8" style={styles.outlineBtn} onPress={() => setEditingId(null)}>
                       <Text style={styles.outlineBtnText}>{t("nativePhoto_cancel") || "Cancel"}</Text>
                     </Pressable>
                   </View>

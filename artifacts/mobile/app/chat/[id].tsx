@@ -606,6 +606,8 @@ export default function ChatThreadScreen() {
             ? () => router.push(`/listing/${meta.listingId}`)
             : null
         }
+        backTestID="auto-id-14d95ea2"
+        productTestID="auto-id-537aea90"
       />
 
       <View style={styles.thread}>
@@ -616,7 +618,7 @@ export default function ChatThreadScreen() {
           <View style={styles.centered}>
             <Text style={styles.error}>{error}</Text>
             <Pressable
-              testID="chat-retry"
+              testID="auto-id-b7ac21f7"
               style={styles.retry}
               onPress={() => void loadMessages("initial")}
             >
@@ -697,6 +699,8 @@ export default function ChatThreadScreen() {
           sending={sending}
           recording={recording}
           voiceAllowed={voiceAllowed}
+          galleryTestID="auto-id-a275fa8f"
+          sendTestID="auto-id-c2381167"
           bottomInset={insets.bottom}
           replyPreview={
             replyTo

@@ -81,7 +81,7 @@ export default function MyBoostsScreen() {
 
   const renderItem = ({ item }: { item: ActiveBoost }) => (
     <View style={styles.card}>
-      <Pressable
+      <Pressable testID="auto-my-boosts-f2d7a2e5"
         style={styles.main}
         onPress={() => router.push(`/listing/${item.listingId}`)}
       >
@@ -111,18 +111,18 @@ export default function MyBoostsScreen() {
         </View>
       </Pressable>
       <View style={styles.actions}>
-        <Pressable
+        <Pressable testID="auto-my-boosts-7fb412e2"
           style={styles.actionBtn}
           onPress={() => router.push("/boost-analytics")}
         >
           <Text style={styles.actionText}>Analytics</Text>
         </Pressable>
         {!item.isExpired ? (
-          <Pressable style={styles.actionBtn} onPress={() => onCancel(item)}>
+          <Pressable testID="auto-my-boosts-8a52100b" style={styles.actionBtn} onPress={() => onCancel(item)}>
             <Text style={[styles.actionText, { color: "#B91C1C" }]}>Cancel</Text>
           </Pressable>
         ) : (
-          <Pressable
+          <Pressable testID="auto-my-boosts-9d3934dd"
             style={styles.actionBtn}
             onPress={() =>
               router.push({ pathname: "/boost", params: { listingId: String(item.listingId) } })

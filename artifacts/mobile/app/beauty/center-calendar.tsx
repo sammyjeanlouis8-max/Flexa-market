@@ -88,7 +88,7 @@ export default function BeautyCenterCalendarScreen() {
     return (
       <BeautyShell title={t("beauty_calendar")} scroll>
         <Text style={styles.muted}>{t("beauty_notFound")}</Text>
-        <Pressable style={styles.btn} onPress={() => router.push("/beauty/center" as any)}>
+        <Pressable testID="auto-center-calendar-57b8cc7c" style={styles.btn} onPress={() => router.push("/beauty/center" as any)}>
           <Text style={styles.btnText}>{t("beauty_tabCenter")}</Text>
         </Pressable>
       </BeautyShell>
@@ -113,13 +113,13 @@ export default function BeautyCenterCalendarScreen() {
         contentContainerStyle={{ paddingBottom: 28 }}
       >
         <View style={styles.nav}>
-          <Pressable style={styles.outlineBtn} onPress={() => setAnchor((d) => addDays(d, -7))}>
+          <Pressable testID="auto-center-calendar-9bc9e75d" style={styles.outlineBtn} onPress={() => setAnchor((d) => addDays(d, -7))}>
             <Text style={styles.outlineBtnText}>←</Text>
           </Pressable>
           <Text style={styles.rangeLabel}>
             {range.from.toLocaleDateString()} – {range.to.toLocaleDateString()}
           </Text>
-          <Pressable style={styles.outlineBtn} onPress={() => setAnchor((d) => addDays(d, 7))}>
+          <Pressable testID="auto-center-calendar-4c7ca754" style={styles.outlineBtn} onPress={() => setAnchor((d) => addDays(d, 7))}>
             <Text style={styles.outlineBtnText}>→</Text>
           </Pressable>
         </View>

@@ -102,23 +102,23 @@ export default function InquiryDetailsScreen() {
                   placeholderTextColor={T.muted}
                   style={styles.input}
                 />
-                <Pressable style={styles.btn} onPress={() => void onQuote()} disabled={saving}>
+                <Pressable testID="auto-id-8fefe639" style={styles.btn} onPress={() => void onQuote()} disabled={saving}>
                   <Text style={styles.btnText}>Send quote</Text>
                 </Pressable>
               </View>
             ) : null}
             {inquiry.status !== "closed" ? (
-              <Pressable style={[styles.btn, styles.secondary]} onPress={() => void onClose()} disabled={saving}>
+              <Pressable testID="auto-id-52e0043c" style={[styles.btn, styles.secondary]} onPress={() => void onClose()} disabled={saving}>
                 <Text style={[styles.btnText, { color: T.accent }]}>Mark closed</Text>
               </Pressable>
             ) : null}
             {inquiry.conversationId ? (
-              <Pressable style={styles.link} onPress={() => router.push(`/chat/${inquiry.conversationId}`)}>
+              <Pressable testID="auto-id-ec1dcfff" style={styles.link} onPress={() => router.push(`/chat/${inquiry.conversationId}`)}>
                 <Text style={styles.linkText}>Open chat</Text>
               </Pressable>
             ) : null}
             {inquiry.productId ? (
-              <Pressable style={styles.link} onPress={() => router.push(`/wholesale/products/${inquiry.productId}`)}>
+              <Pressable testID="auto-id-e10db9ea" style={styles.link} onPress={() => router.push(`/wholesale/products/${inquiry.productId}`)}>
                 <Text style={styles.linkText}>View product</Text>
               </Pressable>
             ) : null}

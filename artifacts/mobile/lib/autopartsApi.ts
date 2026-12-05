@@ -229,8 +229,14 @@ function normalizeListing(raw: any): AutopartsListing {
   } as AutopartsListing;
 }
 
-export async function fetchAutopartsListing(id: number | string, opts: AuthOpts = {}) {
-  const res = await fetch(`${getApiBase()}/autoparts/listings/${id}`, {
+export async function fetchAutopartsListing(
+  id: number | string,
+  opts: AuthOpts & { country?: string | null } = {},
+) {
+  const qs = new URLSearchParams();
+  if (opts.country) qs.set("country", opts.country);
+  const q = qs.toString() ? `?${qs}` : "";
+  const res = await fetch(`${getApiBase()}/autoparts/listings/${id}${q}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });

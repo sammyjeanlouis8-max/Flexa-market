@@ -77,7 +77,7 @@ export default function SellerHomeScreen() {
         ) : null}
         <View style={styles.list}>
           {items.map((item) => (
-            <Pressable key={item.href} style={styles.row} onPress={() => router.push(item.href as any)}>
+            <Pressable testID="auto-index-04156679" key={item.href} style={styles.row} onPress={() => router.push(item.href as any)}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.title}>{item.title}</Text>
                 <Text style={styles.meta}>{item.meta}</Text>

@@ -127,7 +127,7 @@ export function AppHeader({
         <View style={styles.right}>
           {rightExtra}
           {showProfile ? (
-            <Pressable
+            <Pressable testID="auto-appheader-7cb0f74f"
               onPress={() => router.push(token ? "/profile" : "/auth/login")}
               style={styles.iconBtn}
               accessibilityLabel="Account"

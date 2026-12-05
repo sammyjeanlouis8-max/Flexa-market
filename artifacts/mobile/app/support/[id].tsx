@@ -127,7 +127,7 @@ export default function SupportThreadScreen() {
       {error ? (
         <View style={styles.banner}>
           <Text style={styles.bannerText}>{error}</Text>
-          <Pressable onPress={() => void load()}>
+          <Pressable testID="auto-id-62ac4682" onPress={() => void load()}>
             <Text style={styles.retry}>Retry</Text>
           </Pressable>
         </View>
@@ -165,7 +165,7 @@ export default function SupportThreadScreen() {
         {thread?.status === "closed" ? (
           <View style={[styles.closedBar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
             <Text style={styles.closedText}>This ticket is closed.</Text>
-            <Pressable style={styles.reopen} onPress={() => void reopen()}>
+            <Pressable testID="auto-id-06ea669b" style={styles.reopen} onPress={() => void reopen()}>
               <Text style={styles.reopenText}>Reopen</Text>
             </Pressable>
           </View>
@@ -180,7 +180,7 @@ export default function SupportThreadScreen() {
               multiline
               maxLength={4000}
             />
-            <Pressable
+            <Pressable testID="auto-id-c87bfc56"
               style={[styles.send, (!draft.trim() || sending) && { opacity: 0.5 }]}
               onPress={() => void send()}
               disabled={!draft.trim() || sending}

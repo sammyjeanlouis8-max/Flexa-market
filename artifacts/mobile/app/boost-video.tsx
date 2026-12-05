@@ -365,14 +365,14 @@ export default function BoostVideoScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.header}>
-        <Pressable
+        <Pressable testID="auto-boost-video-8baf4a08"
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/videos"))}
           style={styles.iconBtn}
         >
           <Feather name="arrow-left" size={20} color="#FFFFFF" />
         </Pressable>
         <Text style={styles.brand}>Flexa Market</Text>
-        <Pressable style={styles.iconBtn} onPress={() => router.push("/my-listings" as any)}>
+        <Pressable testID="auto-boost-video-d9c5e5db" style={styles.iconBtn} onPress={() => router.push("/my-listings" as any)}>
           <Feather name="home" size={18} color="#FFFFFF" />
         </Pressable>
       </View>
@@ -421,10 +421,10 @@ export default function BoostVideoScreen() {
           )}
           {(videoUri || remoteVideoUrl) && !isRenew ? (
             <View style={styles.changeRow}>
-              <Pressable style={styles.changeVideo} onPress={() => void recordVideo()}>
+              <Pressable testID="auto-boost-video-a15bb1c6" style={styles.changeVideo} onPress={() => void recordVideo()}>
                 <Text style={styles.changeVideoText}>Record again</Text>
               </Pressable>
-              <Pressable style={styles.changeVideo} onPress={() => void pickVideo()}>
+              <Pressable testID="auto-boost-video-2d17acc9" style={styles.changeVideo} onPress={() => void pickVideo()}>
                 <Text style={styles.changeVideoText}>Choose from gallery</Text>
               </Pressable>
             </View>
@@ -473,7 +473,7 @@ export default function BoostVideoScreen() {
           <View style={styles.block}>
             <Text style={styles.section}>Select product</Text>
             {listings.slice(0, 8).map((l) => (
-              <Pressable
+              <Pressable testID="auto-boost-video-1064da81"
                 key={l.id}
                 style={[styles.listingRow, listingId === l.id && styles.listingRowActive]}
                 onPress={() => {
@@ -519,7 +519,7 @@ export default function BoostVideoScreen() {
                 {departments.map((d) => {
                   const on = selectedDepts.includes(d);
                   return (
-                    <Pressable
+                    <Pressable testID="auto-boost-video-35362cb0"
                       key={d}
                       style={[styles.chip, on && styles.chipOn]}
                       onPress={() => toggleDept(d)}
@@ -536,7 +536,7 @@ export default function BoostVideoScreen() {
                     {communeOptions.map((c) => {
                       const on = selectedCommunes.includes(c);
                       return (
-                        <Pressable
+                        <Pressable testID="auto-boost-video-02de9382"
                           key={c}
                           style={[styles.chip, on && styles.chipOn]}
                           onPress={() => toggleCommune(c)}
@@ -559,7 +559,7 @@ export default function BoostVideoScreen() {
           {plans.map((p) => {
             const on = plan === p.id;
             return (
-              <Pressable
+              <Pressable testID="auto-boost-video-78da529c"
                 key={p.id}
                 style={[styles.chip, on && styles.chipOn]}
                 onPress={() => {
@@ -608,7 +608,7 @@ export default function BoostVideoScreen() {
                 <Text style={styles.primaryText}>Wallet renew removed</Text>
               )}
             </Pressable>
-            <Pressable style={styles.secondaryBtn} onPress={() => setConfirmOpen(false)}>
+            <Pressable testID="auto-boost-video-d9883d96" style={styles.secondaryBtn} onPress={() => setConfirmOpen(false)}>
               <Text style={styles.secondaryText}>Cancel</Text>
             </Pressable>
           </View>

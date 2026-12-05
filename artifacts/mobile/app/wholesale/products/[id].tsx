@@ -150,14 +150,14 @@ export default function WholesaleProductScreen() {
 
             <Text style={styles.label}>QUANTITY</Text>
             <View style={styles.qtyRow}>
-              <Pressable
+              <Pressable testID="auto-id-69c8eeac"
                 style={styles.qtyBtn}
                 onPress={() => setQty((q) => Math.max(product.minOrderQty, q - 1))}
               >
                 <Feather name="minus" size={16} color={T.ink} />
               </Pressable>
               <Text style={styles.qty}>{qty}</Text>
-              <Pressable style={styles.qtyBtn} onPress={() => setQty((q) => q + 1)}>
+              <Pressable testID="auto-id-cd74dcd3" style={styles.qtyBtn} onPress={() => setQty((q) => q + 1)}>
                 <Feather name="plus" size={16} color={T.ink} />
               </Pressable>
             </View>
@@ -184,10 +184,10 @@ export default function WholesaleProductScreen() {
             </Pressable>
 
             <View style={styles.secondaryRow}>
-              <Pressable style={styles.secondaryBtn} onPress={() => void onCompare()}>
+              <Pressable testID="auto-id-13f05f9a" style={styles.secondaryBtn} onPress={() => void onCompare()}>
                 <Text style={styles.secondaryText}>Compare</Text>
               </Pressable>
-              <Pressable
+              <Pressable testID="auto-id-584ef838"
                 style={styles.secondaryBtn}
                 onPress={() => router.push(`/wholesale/stores/${product.sellerId}`)}
               >

@@ -301,7 +301,7 @@ export default function DriverApplyScreen() {
               ) : null}
               {adminNote ? <Text style={styles.note}>{adminNote}</Text> : null}
               {status === "approved" ? (
-                <Pressable style={styles.btn} onPress={() => router.push("/driver-dashboard")}>
+                <Pressable testID="auto-driver-apply-08622499" style={styles.btn} onPress={() => router.push("/driver-dashboard")}>
                   <Text style={styles.btnText}>Open driver dashboard</Text>
                 </Pressable>
               ) : null}
@@ -324,7 +324,7 @@ export default function DriverApplyScreen() {
           />
 
           <Text style={styles.label}>Residential department</Text>
-          <Pressable
+          <Pressable testID="auto-driver-apply-58842271"
             style={styles.select}
             disabled={locked}
             onPress={() => setPicker("residentialDept")}
@@ -336,7 +336,7 @@ export default function DriverApplyScreen() {
           </Pressable>
 
           <Text style={styles.label}>Residential commune</Text>
-          <Pressable
+          <Pressable testID="auto-driver-apply-c2edc4c6"
             style={styles.select}
             disabled={locked || !form.residentialDepartment}
             onPress={() => setPicker("residentialCommune")}
@@ -348,7 +348,7 @@ export default function DriverApplyScreen() {
           </Pressable>
 
           <Text style={styles.label}>Work department</Text>
-          <Pressable
+          <Pressable testID="auto-driver-apply-ade0265b"
             style={styles.select}
             disabled={locked}
             onPress={() => setPicker("workDept")}
@@ -365,7 +365,7 @@ export default function DriverApplyScreen() {
             {workCommunesOptions.map((c) => {
               const on = form.workCommunes.includes(c);
               return (
-                <Pressable
+                <Pressable testID="auto-driver-apply-a3b63182"
                   key={c}
                   disabled={locked}
                   style={[styles.chip, on && styles.chipOn]}
@@ -402,7 +402,7 @@ export default function DriverApplyScreen() {
           <Text style={styles.label}>Vehicle type</Text>
           <View style={styles.chips}>
             {VEHICLES.map((v) => (
-              <Pressable
+              <Pressable testID="auto-driver-apply-ad06bbee"
                 key={v}
                 disabled={locked}
                 style={[styles.chip, form.vehicleType === v && styles.chipOn]}
@@ -439,14 +439,14 @@ export default function DriverApplyScreen() {
 
           {!locked ? (
             <View style={{ gap: 10, marginTop: 16 }}>
-              <Pressable
+              <Pressable testID="auto-driver-apply-3e6f5a82"
                 style={[styles.btnGhost, busy && { opacity: 0.6 }]}
                 onPress={() => void saveDraft()}
                 disabled={busy}
               >
                 <Text style={styles.btnGhostText}>Save draft</Text>
               </Pressable>
-              <Pressable
+              <Pressable testID="auto-driver-apply-608357c9"
                 style={[styles.btn, busy && { opacity: 0.6 }]}
                 onPress={() => void submit()}
                 disabled={busy}
@@ -464,7 +464,7 @@ export default function DriverApplyScreen() {
         transparent
         onRequestClose={() => setPicker(null)}
       >
-        <Pressable style={styles.modalBackdrop} onPress={() => setPicker(null)} />
+        <Pressable testID="auto-driver-apply-44c40ce1" style={styles.modalBackdrop} onPress={() => setPicker(null)} />
         <View style={styles.modalSheet}>
           <Text style={styles.modalTitle}>
             {picker === "residentialDept"
@@ -475,7 +475,7 @@ export default function DriverApplyScreen() {
           </Text>
           <ScrollView>
             {pickerOptions.map((o) => (
-              <Pressable
+              <Pressable testID="auto-driver-apply-6dcc3d12"
                 key={o}
                 style={styles.modalRow}
                 onPress={() => {

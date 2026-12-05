@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mapWebPathToNative } from "./nativePath";
+import { mapWebPathToNative } from "./nativePath.ts";
 
 assert.equal(mapWebPathToNative("/faq"), "/help-center");
 // Wallet web paths resolve to Orders (no wallet UI on native)

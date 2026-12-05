@@ -28,6 +28,7 @@ import { useShoppingLocation } from "@/contexts/shopping-location";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import CommentsSection from "@/components/CommentsSection";
+import ProductEngagementBar from "@/components/ProductEngagementBar";
 import CommissionBreakdown, { type Quote } from "@/components/CommissionBreakdown";
 import ShareMenu from "@/components/ShareMenu";
 import { useTranslation } from "react-i18next";
@@ -2770,6 +2771,7 @@ export default function ListingDetail() {
         {/* ── TAB: Q&A (comments) ── */}
         {pdpTab === "qa" && (
           <div className="px-4 pt-2 pb-2">
+            {id ? <ProductEngagementBar listingId={Number(id)} /> : null}
             <CommentsSection listingId={id} />
           </div>
         )}

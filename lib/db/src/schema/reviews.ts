@@ -13,10 +13,13 @@ export const reviewsTable = pgTable("reviews", {
   comment: text("comment").notNull(),
   isVerifiedPurchase: boolean("is_verified_purchase").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
   reviewsSellerIdx: index("reviews_seller_id_idx").on(t.sellerId),
   reviewsListingIdx: index("reviews_listing_id_idx").on(t.listingId),
   reviewsReviewerIdx: index("reviews_reviewer_id_idx").on(t.reviewerId),
+  // Partial unique (reviewer_id, listing_id) WHERE listing_id IS NOT NULL
+  // is applied in api-server migrations — not expressible as a plain drizzle uniqueIndex.
 }));
 
 export const insertReviewSchema = createInsertSchema(reviewsTable).omit({ id: true, createdAt: true });

@@ -4,6 +4,7 @@
  */
 import { Audio, InterruptionModeAndroid, InterruptionModeIOS } from "expo-av";
 import { Platform } from "react-native";
+import { beginOtaBusy, endOtaBusy } from "./otaBusyGate";
 
 export type VoiceRecordingResult = {
   uri: string;
@@ -90,6 +91,7 @@ export async function startVoiceRecording(): Promise<void> {
   });
   await recording.startAsync();
   activeRecording = recording;
+  beginOtaBusy("voice_recording");
 }
 
 export function getLiveWaveform(barCount = 28): number[] {
@@ -106,7 +108,11 @@ export function getLiveWaveform(barCount = 28): number[] {
 export async function stopVoiceRecording(): Promise<VoiceRecordingResult | null> {
   const recording = activeRecording;
   activeRecording = null;
-  if (!recording) return null;
+  if (!recording) {
+    endOtaBusy("voice_recording");
+    return null;
+  }
+  endOtaBusy("voice_recording");
 
   let status: Audio.RecordingStatus | null = null;
   try {
@@ -156,6 +162,7 @@ export async function cancelVoiceRecording(): Promise<void> {
   activeRecording = null;
   meterSamples = [];
   meterListener = null;
+  endOtaBusy("voice_recording");
   if (!recording) return;
   try {
     await recording.stopAndUnloadAsync();

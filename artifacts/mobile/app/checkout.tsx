@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import colors from "@/constants/colors";
+import { beginOtaBusy, endOtaBusy } from "@/lib/otaBusyGate";
 
 export default function CheckoutScreen() {
   const insets = useSafeAreaInsets();
@@ -23,6 +24,11 @@ export default function CheckoutScreen() {
   const { ids } = useLocalSearchParams<{ ids?: string }>();
   const { token, user } = useAuth();
   const { items } = useCart();
+
+  useEffect(() => {
+    beginOtaBusy("checkout");
+    return () => endOtaBusy("checkout");
+  }, []);
 
   const selectedIds = useMemo(() => {
     if (!ids) return new Set(items.map((i) => i.listingId));

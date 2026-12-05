@@ -823,4 +823,16 @@ export const EXTRA_HT: Record<string, string> = {
   services_yourPhone: "Telefòn",
   tabMessages: "Mesaj",
   tabProfile: "Kont mwen",
+
+  ota_updateAvailableTitle: "Nouvo aktyalizasyon disponib",
+  ota_updateAvailableBody: "Yon nouvo aktyalizasyon Flexa Market pare pou enstale.",
+  ota_whatsNew: "Sa ki nouvo",
+  ota_updateNow: "Mete ajou kounye a",
+  ota_notNow: "Pa kounye a",
+  ota_preparing: "N ap prepare aktyalizasyon ou…",
+  ota_updateFailedTitle: "Pa t kapab aplike aktyalizasyon an",
+  ota_updateFailedBody: "Eseye ankò lè koneksyon ou stab.",
+  ota_tryAgain: "Eseye ankò",
+  ota_upToDate: "Flexa Market a jou.",
+  ota_finishActionFirst: "Fini aksyon w ap fè a anvan, epi eseye Mete ajou kounye a.",
 };

@@ -25,6 +25,11 @@ export type PlayerState = {
   index: number;
   track: MusicTrack | null;
   isPlaying: boolean;
+  /**
+   * Soft OS/in-app interruption is holding playback. UI should show Pause so the
+   * user can cancel auto-resume; vinyl stays still while `isPlaying` is false.
+   */
+  interrupted: boolean;
   positionMillis: number;
   durationMillis: number;
   shuffle: boolean;
@@ -58,6 +63,14 @@ let repeat: PlayerState["repeat"] = "off";
 let isPlaying = false;
 /** User/engine intent to keep playing (survives unload gaps during skip). */
 let playbackIntent = false;
+/**
+ * Soft interruption latch — true when music was paused for a call, voice note,
+ * Siri/Assistant, or another app's audio focus, AND the user had not manually
+ * paused/closed the player. Cleared on resume or explicit user pause/stop.
+ */
+let resumeEligible = false;
+/** True while an in-app or OS interruption is holding playback paused. */
+let interruptHeld = false;
 let positionMillis = 0;
 let durationMillis = 0;
 let loading = false;
@@ -73,11 +86,57 @@ let adBreakHandler: AdBreakHandler | null = null;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 let hydratePromise: Promise<void> | null = null;
 let appStateWired = false;
-let wasPlayingBeforeInterrupt = false;
 /** Monotonic load generation — stale createAsync results must be discarded. */
 let loadSeq = 0;
 /** Serialize setQueue / next / previous / toggle so they never overlap. */
 let opChain: Promise<void> = Promise.resolve();
+
+/** Play-count session — accumulates actual playback (not seeks/buffer gaps). */
+let playSessionId: string | null = null;
+let playSessionTrackId: number | null = null;
+let playListenedMs = 0;
+let playLastPos = 0;
+let playReportAt = 0;
+
+function startPlaySession(trackId: number) {
+  if (playSessionTrackId === trackId && playSessionId) return;
+  playSessionTrackId = trackId;
+  playSessionId = `ps-${trackId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  playListenedMs = 0;
+  playLastPos = 0;
+  playReportAt = 0;
+}
+
+function notePlayProgress(trackId: number, positionMs: number, durationMs: number, playing: boolean) {
+  if (!playing || !trackId) return;
+  startPlaySession(trackId);
+  const delta = positionMs - playLastPos;
+  // Count forward progress only (ignore seeks backward / large jumps).
+  if (delta > 0 && delta < 2500) playListenedMs += delta;
+  playLastPos = positionMs;
+  const now = Date.now();
+  if (now - playReportAt < 5000) return;
+  playReportAt = now;
+  const sessionId = playSessionId;
+  if (!sessionId) return;
+  void import("./engagementApi")
+    .then(({ reportMusicPlayProgress }) =>
+      reportMusicPlayProgress({
+        trackId,
+        sessionId,
+        listenedMs: playListenedMs,
+        durationMs,
+        completed: durationMs > 0 && positionMs >= durationMs - 500,
+      }),
+    )
+    .catch(() => undefined);
+}
+
+/** Clear auto-resume (user paused, closed player, or emptied queue). */
+function clearInterruptResume() {
+  resumeEligible = false;
+  interruptHeld = false;
+}
 
 function enqueueOp<T>(fn: () => Promise<T>): Promise<T> {
   const run = opChain.then(fn, fn);
@@ -94,6 +153,7 @@ function snapshot(): PlayerState {
     index,
     track: queue[index] ?? null,
     isPlaying,
+    interrupted: interruptHeld && playbackIntent,
     positionMillis,
     durationMillis,
     shuffle,
@@ -172,17 +232,16 @@ function wireAppState() {
   appStateWired = true;
   AppState.addEventListener("change", (next: AppStateStatus) => {
     if (next === "background" || next === "inactive") {
-      wasPlayingBeforeInterrupt = playbackIntent || isPlaying;
+      // Minimize / lock must keep background playback (UIBackgroundModes audio /
+      // Android staysActiveInBackground). Only persist — do not treat as a soft interrupt.
       void persistNow();
       return;
     }
     if (next === "active") {
-      // After calls / interruptions, resume if we intended to keep playing.
-      if (wasPlayingBeforeInterrupt && sound && !adBreakActive && playbackIntent) {
-        void sound.getStatusAsync().then((st) => {
-          if (st.isLoaded && !st.isPlaying) void sound?.playAsync();
-        });
-      }
+      // Phone/WhatsApp/Siri interruptions often end when the app becomes active again.
+      // expo-av native layers also try to resume when shouldPlay stayed true; this is
+      // the JS safety net for soft pauses (voice notes) and permanent focus loss.
+      void maybeResumeAfterInterruption("appstate-active");
     }
   });
 }
@@ -216,11 +275,110 @@ async function ensureAudioMode() {
   await applyMusicAudioSession();
 }
 
-/** Pause music + reclaim session when another media surface takes focus. */
+/**
+ * Soft-pause for another media surface (promo video, voice note, etc.).
+ * Preserves queue + position + playback intent so we can resume afterward.
+ * Does NOT clear resume eligibility the way user `pause()` / `stopPlayer()` do.
+ */
 export async function yieldToExternalAudio(reason?: string) {
+  await pauseForInterruption(reason || "external");
+}
+
+/**
+ * Soft-pause for OS / in-app audio interruptions.
+ * Same track + position; never advances the queue.
+ */
+export async function pauseForInterruption(reason?: string) {
   void reason;
-  playbackIntent = false;
-  await pause();
+  const shouldResumeLater = playbackIntent || isPlaying;
+  if (shouldResumeLater) {
+    resumeEligible = true;
+    interruptHeld = true;
+    playbackIntent = true;
+  }
+  if (sound) {
+    try {
+      const st = await sound.getStatusAsync();
+      if (st.isLoaded && typeof st.positionMillis === "number") {
+        positionMillis = st.positionMillis;
+      }
+    } catch {
+      /* keep last known positionMillis */
+    }
+    try {
+      await sound.pauseAsync();
+    } catch {
+      /* */
+    }
+  }
+  isPlaying = false;
+  emit();
+}
+
+/**
+ * Resume only if the interruption latch is set and the user did not manually
+ * pause/close during the interruption. Seeks to the saved position if needed.
+ */
+export async function resumeAfterInterruption(reason?: string) {
+  void reason;
+  if (!resumeEligible || !playbackIntent || adBreakActive) {
+    clearInterruptResume();
+    return;
+  }
+  if (isPlaying) {
+    clearInterruptResume();
+    return;
+  }
+
+  interruptHeld = false;
+  resumeEligible = false;
+  audioModeReady = false;
+  await ensureAudioMode();
+
+  const resumeAt = Math.max(0, positionMillis);
+  if (!sound && queue.length) {
+    await loadIndex(index, true, resumeAt);
+    return;
+  }
+  if (!sound) return;
+
+  try {
+    const st = await sound.getStatusAsync();
+    if (st.isLoaded) {
+      const current = st.positionMillis ?? 0;
+      // Keep the exact pre-interrupt position when the engine drifted or reset.
+      if (resumeAt > 0 && Math.abs(current - resumeAt) > 750) {
+        await sound.setPositionAsync(resumeAt);
+      }
+      await sound.playAsync();
+      isPlaying = true;
+      playbackIntent = true;
+      emit();
+      return;
+    }
+  } catch {
+    /* fall through to reload */
+  }
+  await loadIndex(index, true, resumeAt);
+}
+
+/** Internal resume helper used by AppState / status updates. */
+async function maybeResumeAfterInterruption(reason?: string) {
+  if (!resumeEligible || !playbackIntent || adBreakActive || loading) return;
+  if (isPlaying) {
+    clearInterruptResume();
+    return;
+  }
+  await resumeAfterInterruption(reason);
+}
+
+/** Whether music will auto-resume after the current interruption ends. */
+export function isMusicResumeEligible(): boolean {
+  return resumeEligible && playbackIntent;
+}
+
+export function isMusicInterruptHeld(): boolean {
+  return interruptHeld;
 }
 
 /** Force-stop a Sound instance that may no longer be the active `sound` ref. */
@@ -332,7 +490,26 @@ function onStatusUpdate(status: AVPlaybackStatus) {
     if (metaSec > 0 && durationMillis <= 0) durationMillis = Math.round(metaSec * 1000);
   }
   isPlaying = st.isPlaying;
-  if (st.isPlaying) playbackIntent = true;
+  const track = queue[index];
+  if (track?.id) {
+    notePlayProgress(track.id, positionMillis, durationMillis, !!st.isPlaying);
+  }
+  if (st.isPlaying) {
+    playbackIntent = true;
+    // Native AVAudioSession / AudioFocus already resumed — drop soft latch.
+    if (interruptHeld || resumeEligible) clearInterruptResume();
+  } else if (
+    playbackIntent &&
+    !loading &&
+    !adBreakActive &&
+    !st.didJustFinish &&
+    // OS interruption keeps shouldPlay true; user pauseAsync clears it.
+    st.shouldPlay === true &&
+    !st.isBuffering
+  ) {
+    interruptHeld = true;
+    resumeEligible = true;
+  }
   emit();
   if (adBreakActive) return;
   if (st.didJustFinish && !st.isLooping) {
@@ -419,6 +596,7 @@ export async function setQueue(tracks: MusicTrack[], startAt = 0) {
     if (!tracks.length) {
       loadSeq += 1;
       playbackIntent = false;
+      clearInterruptResume();
       await unload();
       index = 0;
       isPlaying = false;
@@ -449,10 +627,12 @@ export async function togglePlayPause() {
     if (loading) {
       if (playbackIntent || isPlaying) {
         playbackIntent = false;
+        clearInterruptResume();
         isPlaying = false;
         emit();
       } else {
         playbackIntent = true;
+        clearInterruptResume();
         emit();
       }
       return;
@@ -460,12 +640,17 @@ export async function togglePlayPause() {
     if (!sound) {
       if (queue.length) {
         playbackIntent = true;
+        clearInterruptResume();
         await loadIndex(index, true, positionMillis);
       }
       return;
     }
-    if (isPlaying || playbackIntent) {
+
+    // While interrupted, chrome shows Pause (`state.interrupted`) so the user can
+    // cancel auto-resume without waiting for the call/focus to end.
+    if (isPlaying || ((interruptHeld || resumeEligible) && playbackIntent)) {
       playbackIntent = false;
+      clearInterruptResume();
       try {
         await sound.pauseAsync();
       } catch {
@@ -475,7 +660,10 @@ export async function togglePlayPause() {
       emit();
       return;
     }
+
+    // Idle / user-paused → play
     playbackIntent = true;
+    clearInterruptResume();
     try {
       await sound.playAsync();
       isPlaying = true;
@@ -490,6 +678,7 @@ export async function play() {
   return enqueueOp(async () => {
     if (adBreakActive) return;
     playbackIntent = true;
+    clearInterruptResume();
     // Reclaim session in case voice/video left a non-background mode latched.
     audioModeReady = false;
     await ensureAudioMode();
@@ -508,7 +697,9 @@ export async function play() {
 
 export async function pause() {
   return enqueueOp(async () => {
+    // Explicit user/engine pause — never auto-resume afterward.
     playbackIntent = false;
+    clearInterruptResume();
     if (sound) {
       try {
         await sound.pauseAsync();
@@ -635,6 +826,7 @@ export async function stopPlayer() {
   return enqueueOp(async () => {
     loadSeq += 1;
     playbackIntent = false;
+    clearInterruptResume();
     await unload();
     queue = [];
     index = 0;

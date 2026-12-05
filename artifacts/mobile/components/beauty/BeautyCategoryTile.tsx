@@ -1,10 +1,14 @@
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import React, { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import React, { useMemo, useState } from "react";
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useLanguage } from "@/context/LanguageContext";
 import { BEAUTY_CATEGORY_LABELS } from "@/lib/beautyCategoriesCatalog";
 import { beautyTheme as T } from "@/lib/beautyTheme";
+
+/** Matches BeautyShell `body` horizontal padding (14 × 2). */
+const SHELL_H_PAD = 28;
+const GRID_GAP = 10;
 
 export function BeautyCategoryTile({
   href,
@@ -23,34 +27,47 @@ export function BeautyCategoryTile({
 }) {
   const { t } = useLanguage();
   const router = useRouter();
+  const { width: winW } = useWindowDimensions();
   const [imgFailed, setImgFailed] = useState(false);
+
+  // Fixed width — avoid flex-grow inside a wrapping ScrollView row (collapses / eats viewport).
+  const tileWidth = useMemo(
+    () => Math.max(140, (winW - SHELL_H_PAD - GRID_GAP) / 2),
+    [winW],
+  );
+
+  const translated = t(labelKey);
   const label =
-    t(labelKey) ||
+    (translated && translated !== labelKey ? translated : "") ||
     fallbackLabel ||
     BEAUTY_CATEGORY_LABELS[labelKey] ||
     labelKey.replace(/^beauty_cat/, "").replace(/([A-Z])/g, " $1").trim();
 
+  const showPhoto = Boolean(photo) && !imgFailed;
+
   return (
     <Pressable
-      style={styles.card}
+      style={[styles.card, { width: tileWidth }]}
       onPress={() => router.push(href as any)}
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      {!imgFailed && photo ? (
+      {/* Always-visible blush base so the tile never reads as empty white while loading. */}
+      <View style={[styles.img, styles.imgFallback]} pointerEvents="none">
+        <Text style={styles.fallbackGlyph}>{glyph || "✦"}</Text>
+      </View>
+      {showPhoto ? (
         <Image
           source={{ uri: photo }}
           style={styles.img}
           contentFit="cover"
+          transition={180}
+          recyclingKey={`beauty-cat-${href}-${photo.slice(-24)}`}
           onError={() => setImgFailed(true)}
         />
-      ) : (
-        <View style={[styles.img, styles.imgFallback]}>
-          <Text style={styles.fallbackGlyph}>{glyph || "✦"}</Text>
-        </View>
-      )}
-      <View style={styles.fade} />
+      ) : null}
+      <View style={styles.fade} pointerEvents="none" />
       <View style={styles.pill}>
         {glyph ? <Text style={styles.glyph}>{glyph}</Text> : null}
         <Text style={styles.label} numberOfLines={1}>
@@ -63,19 +80,18 @@ export function BeautyCategoryTile({
 
 const styles = StyleSheet.create({
   card: {
-    flex: 1,
-    minWidth: "46%",
-    maxWidth: "48%",
     aspectRatio: 5 / 4,
     borderRadius: 16,
     overflow: "hidden",
-    backgroundColor: "rgba(139,69,87,0.08)",
+    backgroundColor: "rgba(122,31,61,0.14)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
   },
   img: { ...StyleSheet.absoluteFillObject, width: "100%", height: "100%" },
   imgFallback: {
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(139,69,87,0.16)",
+    backgroundColor: "rgba(122,31,61,0.22)",
   },
   fallbackGlyph: { fontSize: 28 },
   fade: {
@@ -83,11 +99,8 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    height: "34%",
-    backgroundColor: "transparent",
-    // soft bottom read without heavy dark overlay
-    borderBottomLeftRadius: 16,
-    borderBottomRightRadius: 16,
+    height: "42%",
+    backgroundColor: "rgba(26,18,20,0.32)",
   },
   pill: {
     position: "absolute",

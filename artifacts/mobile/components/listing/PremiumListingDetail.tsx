@@ -1,7 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -13,7 +13,6 @@ import {
   Text,
   View,
   useWindowDimensions,
-  Animated,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Video, ResizeMode } from "expo-av";
@@ -228,9 +227,8 @@ export default function PremiumListingDetail() {
 
   const [tab, setTab] = useState<"details" | "reviews" | "similar">("details");
 
-  // Fullscreen media (image; video play later).
+  // Fullscreen media viewer (images + promo video with poster).
   const [fullscreen, setFullscreen] = useState(false);
-  const zoomScale = useRef(new Animated.Value(1)).current;
 
   const media: GalleryItem[] = useMemo(() => {
     if (!listing) return [];
@@ -247,7 +245,33 @@ export default function PremiumListingDetail() {
     return items;
   }, [listing]);
 
+  // Keep index in range when listing / media list changes (avoids empty black frame).
+  useEffect(() => {
+    if (!media.length) {
+      if (imageIndex !== 0) setImageIndex(0);
+      return;
+    }
+    if (imageIndex >= media.length) setImageIndex(media.length - 1);
+  }, [media.length, imageIndex]);
+
+  // Prefetch neighbors so next/prev in lightbox rarely flashes black.
+  useEffect(() => {
+    if (!media.length) return;
+    const uris = [media[imageIndex], media[(imageIndex + 1) % media.length], media[(imageIndex - 1 + media.length) % media.length]]
+      .filter(Boolean)
+      .map((item) => (item!.type === "image" ? item!.uri : item!.poster || item!.uri))
+      .filter(Boolean);
+    void Image.prefetch(uris);
+  }, [media, imageIndex]);
+
   const current = media[imageIndex] ?? null;
+  const stepGallery = useCallback(
+    (delta: number) => {
+      if (media.length <= 1) return;
+      setImageIndex((i) => (i + delta + media.length) % media.length);
+    },
+    [media.length],
+  );
 
   const listingStock = listing?.stockQuantity == null ? null : Number(listing.stockQuantity);
   const maxQty = useMemo(() => {
@@ -670,16 +694,39 @@ export default function PremiumListingDetail() {
           <View style={[styles.mediaMainWrap, { height: mainHeight }]}>
             <Pressable onPress={() => setFullscreen(true)} style={styles.mediaMainPress}>
               {current?.type === "image" ? (
-                <Image source={{ uri: current.uri }} style={styles.mediaMainImage} contentFit="cover" transition={150} />
-              ) : current?.type === "video" ? (
-                <Video
+                <Image
+                  key={`main-img-${current.uri}`}
+                  recyclingKey={current.uri}
                   source={{ uri: current.uri }}
                   style={styles.mediaMainImage}
-                  useNativeControls
-                  resizeMode={ResizeMode.COVER}
-                  shouldPlay={false}
-                  isLooping={false}
+                  contentFit="cover"
+                  transition={120}
                 />
+              ) : current?.type === "video" ? (
+                <View style={styles.mediaMainImage}>
+                  {current.poster ? (
+                    <Image
+                      key={`main-poster-${current.poster}`}
+                      recyclingKey={current.poster}
+                      source={{ uri: current.poster }}
+                      style={StyleSheet.absoluteFillObject}
+                      contentFit="cover"
+                    />
+                  ) : (
+                    <View style={[StyleSheet.absoluteFillObject, { backgroundColor: "#0F172A" }]} />
+                  )}
+                  <Video
+                    key={`main-vid-${current.uri}`}
+                    source={{ uri: current.uri }}
+                    style={StyleSheet.absoluteFillObject}
+                    posterSource={current.poster ? { uri: current.poster } : undefined}
+                    usePoster={Boolean(current.poster)}
+                    useNativeControls
+                    resizeMode={ResizeMode.COVER}
+                    shouldPlay={false}
+                    isLooping={false}
+                  />
+                </View>
               ) : (
                 <View style={styles.mediaPlaceholder}>
                   <Feather name="image" size={34} color="#94A3B8" />
@@ -700,14 +747,16 @@ export default function PremiumListingDetail() {
             {media.length > 1 ? (
               <>
                 <Pressable
-                  onPress={() => setImageIndex((i) => (i - 1 + media.length) % media.length)}
+                  onPress={() => stepGallery(-1)}
                   style={[styles.mediaNavBtn, { left: 10 }]}
+                  accessibilityLabel="Previous photo"
                 >
                   <Feather name="chevron-left" size={18} color="#0F172A" />
                 </Pressable>
                 <Pressable
-                  onPress={() => setImageIndex((i) => (i + 1) % media.length)}
+                  onPress={() => stepGallery(1)}
                   style={[styles.mediaNavBtn, { right: 10 }]}
+                  accessibilityLabel="Next photo"
                 >
                   <Feather name="chevron-right" size={18} color="#0F172A" />
                 </Pressable>
@@ -1068,28 +1117,63 @@ export default function PremiumListingDetail() {
           </Pressable>
           {media.length > 1 ? (
             <>
-              <Pressable style={[styles.fullscreenNav, { left: 14 }]} onPress={() => setImageIndex((i) => (i - 1 + media.length) % media.length)}>
+              <Pressable
+                style={[styles.fullscreenNav, { left: 14 }]}
+                onPress={() => stepGallery(-1)}
+                accessibilityLabel="Previous photo"
+              >
                 <Feather name="chevron-left" size={28} color="#0F172A" />
               </Pressable>
-              <Pressable style={[styles.fullscreenNav, { right: 14 }]} onPress={() => setImageIndex((i) => (i + 1) % media.length)}>
+              <Pressable
+                style={[styles.fullscreenNav, { right: 14 }]}
+                onPress={() => stepGallery(1)}
+                accessibilityLabel="Next photo"
+              >
                 <Feather name="chevron-right" size={28} color="#0F172A" />
               </Pressable>
             </>
           ) : null}
+          {/* Sized stage + absoluteFill media — unsized Animated parent made % Image collapse to black. */}
           <View style={styles.fullscreenStage}>
-            <Animated.View style={{ transform: [{ scale: zoomScale }] }}>
-              {current?.type === "image" ? (
-                <Image source={{ uri: current.uri }} style={styles.fullscreenImg} contentFit="contain" />
-              ) : current?.type === "video" ? (
+            {current?.type === "image" ? (
+              <Image
+                key={`fs-img-${current.uri}`}
+                recyclingKey={`fs-${current.uri}`}
+                source={{ uri: current.uri }}
+                style={styles.fullscreenImg}
+                contentFit="contain"
+                transition={100}
+              />
+            ) : current?.type === "video" ? (
+              <View style={styles.fullscreenImg}>
+                {current.poster ? (
+                  <Image
+                    key={`fs-poster-${current.poster}`}
+                    recyclingKey={`fs-poster-${current.poster}`}
+                    source={{ uri: current.poster }}
+                    style={StyleSheet.absoluteFillObject}
+                    contentFit="contain"
+                  />
+                ) : null}
                 <Video
+                  key={`fs-vid-${current.uri}`}
                   source={{ uri: current.uri }}
-                  style={styles.fullscreenImg}
+                  style={StyleSheet.absoluteFillObject}
+                  posterSource={current.poster ? { uri: current.poster } : undefined}
+                  usePoster={Boolean(current.poster)}
                   useNativeControls
-                  shouldPlay
+                  shouldPlay={false}
                   resizeMode={ResizeMode.CONTAIN}
                 />
-              ) : null}
-            </Animated.View>
+                <View pointerEvents="none" style={styles.fullscreenVideoHint}>
+                  <Feather name="play" size={28} color="#FFFFFF" />
+                </View>
+              </View>
+            ) : (
+              <View style={styles.fullscreenEmpty}>
+                <ActivityIndicator color="#FFFFFF" />
+              </View>
+            )}
           </View>
           {media.length ? (
             <Text style={styles.fullscreenCounter}>
@@ -1528,8 +1612,29 @@ const styles = StyleSheet.create({
 
   fullscreenRoot: { flex: 1, backgroundColor: "rgba(0,0,0,0.95)", justifyContent: "center", alignItems: "center" },
   fullscreenClose: { position: "absolute", top: 56, right: 16, width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center", zIndex: 2 },
-  fullscreenStage: { width: "100%", height: "70%", alignItems: "center", justifyContent: "center", paddingTop: 60 },
-  fullscreenImg: { width: "100%", height: "100%" },
+  fullscreenStage: {
+    width: "100%",
+    height: "70%",
+    marginTop: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    position: "relative",
+    overflow: "hidden",
+    backgroundColor: "#0F172A",
+  },
+  fullscreenImg: { ...StyleSheet.absoluteFillObject },
+  fullscreenEmpty: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
+  fullscreenVideoHint: {
+    position: "absolute",
+    alignSelf: "center",
+    top: "45%",
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: "rgba(15,23,42,0.45)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   fullscreenNav: { position: "absolute", top: "50%", width: 46, height: 46, borderRadius: 23, backgroundColor: "rgba(255,255,255,0.9)", alignItems: "center", justifyContent: "center", zIndex: 2 },
   fullscreenCounter: { position: "absolute", bottom: 64, color: "#FFFFFF", fontWeight: "800" },
   sheetBackdrop: {

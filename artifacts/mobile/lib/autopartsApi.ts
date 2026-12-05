@@ -28,16 +28,37 @@ export type AutopartsStore = {
   name: string;
   slug?: string | null;
   description?: string;
+  businessType?: string | null;
   logoUrl?: string | null;
   coverUrl?: string | null;
+  photos?: string[];
   phone?: string | null;
+  email?: string | null;
+  whatsapp?: string | null;
   country: string;
   region?: string | null;
   city: string;
+  streetAddress?: string | null;
   address?: string | null;
+  postalCode?: string | null;
   latitude?: number | null;
   longitude?: number | null;
+  hours?: Record<string, unknown>;
+  offersDelivery?: boolean;
+  offersPickup?: boolean;
+  specialties?: string[];
+  vehicleBrands?: string[];
+  vehicleTypes?: string[];
+  partsConditions?: string[];
+  onboardingStep?: number;
+  privacyConsentAt?: string | null;
+  termsAcceptedAt?: string | null;
+  docsPrivateKeys?: string[];
   status: string;
+  rejectionReason?: string | null;
+  adminNotes?: string | null;
+  subscriptionPlan?: string | null;
+  subscriptionTrialStartedAt?: string | null;
   identityStatus?: string;
   identityVerifiedBadge?: boolean;
   featured?: boolean;
@@ -176,6 +197,45 @@ export async function registerAutopartsStore(body: Record<string, unknown>, opts
   });
   const data = await parseJson<{ store?: AutopartsStore } | AutopartsStore>(res, "Registration failed");
   return (data as { store?: AutopartsStore }).store ?? (data as AutopartsStore);
+}
+
+export async function updateMyAutopartsStore(body: Record<string, unknown>, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/stores/me`, {
+    method: "PATCH",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ store?: AutopartsStore } | AutopartsStore>(res, "Failed to save store");
+  return (data as { store?: AutopartsStore }).store ?? (data as AutopartsStore);
+}
+
+export async function submitMyAutopartsStore(storeId: number, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/stores/${storeId}/submit`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify({}),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ store?: AutopartsStore } | AutopartsStore>(res, "Submit failed");
+  return (data as { store?: AutopartsStore }).store ?? (data as AutopartsStore);
+}
+
+export async function fetchAutopartsLaunch(opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/launch`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson<{
+    publicLaunch?: boolean;
+    module?: string;
+    subscription?: {
+      freeTrialDays?: number;
+      paymentGraceDays?: number;
+      freeTrialStartsOn?: string;
+      authorizedLaunchPromotionNote?: string;
+    };
+  }>(res, "Failed to load launch");
 }
 
 export async function fetchMyAutopartsStores(opts: AuthOpts = {}) {

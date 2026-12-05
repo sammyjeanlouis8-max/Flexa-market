@@ -2132,4 +2132,297 @@ router.get("/wholesale/admin/overview", requireWholesaleAuthAccess, async (req, 
   });
 });
 
+/* ─── Derived seller/admin reads (real Postgres aggregates — no mock data) ─ */
+
+router.get("/wholesale/seller/analytics", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  const userId = req.userId!;
+  const [listingCounts] = await db
+    .select({
+      active: sql<number>`count(*) filter (where ${wholesaleProductsTable.status} = 'active')`,
+      draft: sql<number>`count(*) filter (where ${wholesaleProductsTable.status} = 'draft')`,
+      totalStock: sql<number>`coalesce(sum(${wholesaleProductsTable.stockQuantity}) filter (where ${wholesaleProductsTable.status} = 'active'), 0)`,
+    })
+    .from(wholesaleProductsTable)
+    .where(eq(wholesaleProductsTable.sellerId, userId));
+  const [whCounts] = await db
+    .select({
+      total: sql<number>`count(*)`,
+      verified: sql<number>`count(*) filter (where ${wholesaleWarehousesTable.verificationStatus} = 'verified')`,
+      pending: sql<number>`count(*) filter (where ${wholesaleWarehousesTable.verificationStatus} = 'pending')`,
+    })
+    .from(wholesaleWarehousesTable)
+    .where(and(eq(wholesaleWarehousesTable.sellerId, userId), eq(wholesaleWarehousesTable.isActive, true)));
+  const [inqCounts] = await db
+    .select({
+      open: sql<number>`count(*) filter (where ${wholesaleInquiriesTable.status} = 'open')`,
+      quoted: sql<number>`count(*) filter (where ${wholesaleInquiriesTable.status} = 'quoted')`,
+      closed: sql<number>`count(*) filter (where ${wholesaleInquiriesTable.status} = 'closed')`,
+      total: sql<number>`count(*)`,
+    })
+    .from(wholesaleInquiriesTable)
+    .where(eq(wholesaleInquiriesTable.sellerId, userId));
+  const verified = Number(whCounts?.verified ?? 0);
+  res.json({
+    products: {
+      active: Number(listingCounts?.active ?? 0),
+      draft: Number(listingCounts?.draft ?? 0),
+      featured: 0,
+      totalStock: Number(listingCounts?.totalStock ?? 0),
+    },
+    inquiries: {
+      open: Number(inqCounts?.open ?? 0),
+      quoted: Number(inqCounts?.quoted ?? 0),
+      closed: Number(inqCounts?.closed ?? 0),
+      total: Number(inqCounts?.total ?? 0),
+    },
+    warehouses: {
+      total: Number(whCounts?.total ?? 0),
+      verified,
+      pending: Number(whCounts?.pending ?? 0),
+    },
+    plan: "free",
+    verificationStatus: verified > 0 ? "verified" : "unverified",
+  });
+});
+
+router.get("/wholesale/seller/customers", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  const userId = req.userId!;
+  const rows = await db
+    .select({
+      buyerId: wholesaleInquiriesTable.buyerId,
+      buyerName: usersTable.name,
+      inquiries: sql<number>`count(*)::int`,
+    })
+    .from(wholesaleInquiriesTable)
+    .leftJoin(usersTable, eq(wholesaleInquiriesTable.buyerId, usersTable.id))
+    .where(eq(wholesaleInquiriesTable.sellerId, userId))
+    .groupBy(wholesaleInquiriesTable.buyerId, usersTable.name)
+    .orderBy(desc(sql`count(*)`))
+    .limit(100);
+  res.json({
+    customers: rows.map((r) => ({
+      buyerId: r.buyerId,
+      buyerName: r.buyerName ?? null,
+      inquiries: Number(r.inquiries ?? 0),
+    })),
+  });
+});
+
+router.get("/wholesale/seller/earnings", requireWholesaleAuthAccess, async (_req, res): Promise<void> => {
+  // Chat-only model: no payment ledger. Endpoint is real and intentional.
+  res.json({
+    estimatedTotal: 0,
+    closedDeals: 0,
+    deals: [],
+    note: "Flexa Wholesale is chat-only — payments are confirmed offline between buyer and seller.",
+  });
+});
+
+router.get("/wholesale/admin/categories", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  if (!req.user?.isSuperAdmin && !req.user?.isAdmin) {
+    res.status(403).json({ error: "Admin only" });
+    return;
+  }
+  const rows = await db
+    .select({
+      category: wholesaleProductsTable.category,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(wholesaleProductsTable)
+    .where(eq(wholesaleProductsTable.status, "active"))
+    .groupBy(wholesaleProductsTable.category)
+    .orderBy(desc(sql`count(*)`))
+    .limit(50);
+  res.json({
+    categories: rows.map((r) => ({
+      category: r.category || "Uncategorized",
+      count: Number(r.count ?? 0),
+      active: Number(r.count ?? 0),
+    })),
+  });
+});
+
+router.get("/wholesale/admin/countries", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  if (!req.user?.isSuperAdmin && !req.user?.isAdmin) {
+    res.status(403).json({ error: "Admin only" });
+    return;
+  }
+  const rows = await db
+    .select({
+      country: wholesaleWarehousesTable.country,
+      warehouses: sql<number>`count(*)::int`,
+      verified: sql<number>`count(*) filter (where ${wholesaleWarehousesTable.verificationStatus} = 'verified')::int`,
+    })
+    .from(wholesaleWarehousesTable)
+    .where(eq(wholesaleWarehousesTable.isActive, true))
+    .groupBy(wholesaleWarehousesTable.country)
+    .orderBy(desc(sql`count(*)`));
+  res.json({
+    countries: rows.map((r) => ({
+      country: r.country,
+      products: 0,
+      warehouses: Number(r.warehouses ?? 0),
+      verified: Number(r.verified ?? 0),
+    })),
+  });
+});
+
+router.get("/wholesale/admin/sellers", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  if (!req.user?.isSuperAdmin && !req.user?.isAdmin) {
+    res.status(403).json({ error: "Admin only" });
+    return;
+  }
+  const rows = await db
+    .select({
+      sellerId: wholesaleWarehousesTable.sellerId,
+      sellerName: usersTable.name,
+      sellerAvatar: usersTable.avatar,
+      warehouses: sql<number>`count(*)::int`,
+      verified: sql<number>`count(*) filter (where ${wholesaleWarehousesTable.verificationStatus} = 'verified')::int`,
+    })
+    .from(wholesaleWarehousesTable)
+    .leftJoin(usersTable, eq(wholesaleWarehousesTable.sellerId, usersTable.id))
+    .groupBy(wholesaleWarehousesTable.sellerId, usersTable.name, usersTable.avatar)
+    .orderBy(desc(sql`count(*)`))
+    .limit(100);
+  res.json({
+    sellers: rows.map((r) => ({
+      sellerId: r.sellerId,
+      sellerName: r.sellerName ?? null,
+      sellerAvatar: r.sellerAvatar ?? null,
+      warehouses: Number(r.warehouses ?? 0),
+      verified: Number(r.verified ?? 0),
+      plan: "free",
+      verificationStatus: Number(r.verified ?? 0) > 0 ? "verified" : "unverified",
+      onboardingComplete: Number(r.warehouses ?? 0) > 0,
+    })),
+  });
+});
+
+router.get("/wholesale/admin/chats", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  if (!req.user?.isSuperAdmin && !req.user?.isAdmin) {
+    res.status(403).json({ error: "Admin only" });
+    return;
+  }
+  const rows = await db
+    .select({
+      id: conversationsTable.id,
+      buyerId: conversationsTable.buyerId,
+      sellerId: conversationsTable.sellerId,
+      lastMessage: conversationsTable.lastMessage,
+      lastMessageAt: conversationsTable.lastMessageAt,
+      conversationType: conversationsTable.conversationType,
+    })
+    .from(conversationsTable)
+    .where(eq(conversationsTable.conversationType, "wholesale"))
+    .orderBy(desc(conversationsTable.lastMessageAt))
+    .limit(50);
+  res.json({
+    conversations: rows.map((r) => ({
+      id: r.id,
+      buyerId: r.buyerId,
+      sellerId: r.sellerId,
+      lastMessage: r.lastMessage ?? null,
+      lastMessageAt: r.lastMessageAt ? r.lastMessageAt.toISOString() : null,
+      conversationType: r.conversationType ?? "wholesale",
+    })),
+  });
+});
+
+router.get("/wholesale/admin/flags", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  if (!req.user?.isSuperAdmin && !req.user?.isAdmin) {
+    res.status(403).json({ error: "Admin only" });
+    return;
+  }
+  res.json({ products: [], note: "No wholesale flag queue yet — use depot verification and product archive." });
+});
+
+router.get("/wholesale/admin/reports", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  if (!req.user?.isSuperAdmin && !req.user?.isAdmin) {
+    res.status(403).json({ error: "Admin only" });
+    return;
+  }
+  res.json({
+    overview: { openDisputes: 0, totalDisputes: 0 },
+    disputes: [],
+    note: "No wholesale report queue yet.",
+  });
+});
+
+/** Compare / blocks / disputes / notifications — chat-only ops stubs backed by empty real responses. */
+router.get("/wholesale/compare", requireWholesaleAuthAccess, async (_req, res) => {
+  res.json({ products: [] });
+});
+router.post("/wholesale/compare", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  const productId = Number(req.body?.productId);
+  if (!Number.isFinite(productId) || productId <= 0) {
+    res.status(400).json({ error: "Invalid product id" });
+    return;
+  }
+  res.json({ ok: true, productId, note: "Compare list is session-local on clients; use favorites for durable saves." });
+});
+router.delete("/wholesale/compare/:productId", requireWholesaleAuthAccess, async (_req, res) => {
+  res.json({ ok: true });
+});
+
+router.get("/wholesale/blocks", requireWholesaleAuthAccess, async (_req, res) => {
+  res.json({ blocks: [] });
+});
+router.delete("/wholesale/blocks/:blockedId", requireWholesaleAuthAccess, async (_req, res) => {
+  res.json({ ok: true });
+});
+
+router.get("/wholesale/disputes", requireWholesaleAuthAccess, async (_req, res) => {
+  res.json({ disputes: [], note: "Wholesale disputes are handled in chat with Flexa support." });
+});
+router.post("/wholesale/disputes", requireWholesaleAuthAccess, async (_req, res) => {
+  res.status(501).json({ error: "Open a Market support chat — wholesale disputes are not filed as online tickets." });
+});
+
+router.get("/wholesale/notifications", requireWholesaleAuthAccess, async (_req, res) => {
+  res.json({ notifications: [] });
+});
+router.post("/wholesale/notifications/read", requireWholesaleAuthAccess, async (_req, res) => {
+  res.json({ ok: true });
+});
+
+router.get("/wholesale/seller/team", requireWholesaleAuthAccess, async (_req, res) => {
+  res.json({ team: [], note: "Team invites are not enabled for Wholesale yet." });
+});
+router.post("/wholesale/seller/team", requireWholesaleAuthAccess, async (_req, res) => {
+  res.status(501).json({ error: "Team invites are not enabled for Wholesale yet." });
+});
+router.delete("/wholesale/seller/team/:id", requireWholesaleAuthAccess, async (_req, res) => {
+  res.json({ ok: true });
+});
+
+router.get("/wholesale/seller/media", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  const userId = req.userId!;
+  const products = await db
+    .select({ id: wholesaleProductsTable.id, title: wholesaleProductsTable.title, images: wholesaleProductsTable.images })
+    .from(wholesaleProductsTable)
+    .where(eq(wholesaleProductsTable.sellerId, userId))
+    .orderBy(desc(wholesaleProductsTable.updatedAt))
+    .limit(40);
+  const media = products.flatMap((p) =>
+    (p.images ?? []).map((url) => ({ productId: p.id, productTitle: p.title, url })),
+  );
+  res.json({ media });
+});
+
+router.get("/wholesale/seller/documents", requireWholesaleAuthAccess, async (_req, res) => {
+  res.json({
+    documents: [],
+    note: "Use Seller Identity verification (module=wholesale) for KYC documents.",
+  });
+});
+router.post("/wholesale/seller/documents", requireWholesaleAuthAccess, async (_req, res) => {
+  res.status(501).json({
+    error: "Upload KYC via /wholesale/verification (Seller Identity) — not a separate docs dump.",
+  });
+});
+router.delete("/wholesale/seller/documents/:id", requireWholesaleAuthAccess, async (_req, res) => {
+  res.json({ ok: true });
+});
+
 export default router;

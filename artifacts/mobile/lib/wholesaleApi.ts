@@ -499,29 +499,94 @@ export function formatMoney(amount: number, currency = "USD"): string {
   }
 }
 
-export async function fetchSellerProfile(opts: AuthOpts): Promise<WholesaleSellerProfile> {
-  const res = await fetch(`${getApiBase()}/wholesale/seller/profile`, {
+export type WholesaleSellerSettings = {
+  company: string;
+  chatAuto: boolean;
+  showStock: boolean;
+  logoUrl?: string | null;
+  coverUrl?: string | null;
+};
+
+/** Real SoT: GET/PUT /wholesale/seller/settings (not /seller/profile). */
+export async function fetchSellerSettings(opts: AuthOpts): Promise<WholesaleSellerSettings> {
+  const res = await fetch(`${getApiBase()}/wholesale/seller/settings`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
   const data = await readJson(res);
-  if (!res.ok) throw new Error(data.error || "Failed to load seller profile");
-  return data.profile;
+  if (!res.ok) throw new Error(data.error || "Failed to load seller settings");
+  return data.settings as WholesaleSellerSettings;
+}
+
+export async function putSellerSettings(
+  body: { company: string; chatAuto: boolean; showStock: boolean; logoUrl?: string | null; coverUrl?: string | null },
+  opts: AuthOpts,
+): Promise<WholesaleSellerSettings> {
+  const res = await fetch(`${getApiBase()}/wholesale/seller/settings`, {
+    method: "PUT",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Could not update settings");
+  return data.settings as WholesaleSellerSettings;
+}
+
+/** Compatibility: map settings → profile-shaped object for older screens. */
+export async function fetchSellerProfile(opts: AuthOpts): Promise<WholesaleSellerProfile> {
+  const settings = await fetchSellerSettings(opts);
+  const now = new Date().toISOString();
+  return {
+    id: 0,
+    userId: 0,
+    businessName: settings.company || "",
+    bio: "",
+    phone: null,
+    website: null,
+    plan: "free",
+    onboardingComplete: !!settings.company,
+    verificationStatus: "unverified",
+    hours: {},
+    settings: {
+      notifyQuotes: true,
+      notifyChat: true,
+      autoReply: false,
+      showStock: settings.showStock,
+    },
+    createdAt: now,
+    updatedAt: now,
+  };
 }
 
 export async function patchSellerProfile(
   body: Record<string, unknown>,
   opts: AuthOpts,
 ): Promise<WholesaleSellerProfile> {
-  const res = await fetch(`${getApiBase()}/wholesale/seller/profile`, {
-    method: "PATCH",
-    headers: headers(opts.token),
-    body: JSON.stringify(body),
-    signal: opts.signal,
-  });
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(data.error || "Could not update profile");
-  return data.profile;
+  const current = await fetchSellerSettings(opts);
+  const company =
+    typeof body.businessName === "string"
+      ? body.businessName
+      : typeof body.company === "string"
+        ? body.company
+        : current.company;
+  const showStock =
+    typeof (body as any).showStock === "boolean"
+      ? (body as any).showStock
+      : typeof (body.settings as any)?.showStock === "boolean"
+        ? (body.settings as any).showStock
+        : current.showStock;
+  await putSellerSettings(
+    {
+      company: String(company || "").trim().slice(0, 160),
+      chatAuto: false,
+      showStock: !!showStock,
+      logoUrl: current.logoUrl ?? null,
+      coverUrl: current.coverUrl ?? null,
+    },
+    opts,
+  );
+  return fetchSellerProfile(opts);
 }
 
 export async function fetchSellerAnalytics(opts: AuthOpts): Promise<{
@@ -537,7 +602,13 @@ export async function fetchSellerAnalytics(opts: AuthOpts): Promise<{
   });
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || "Failed to load analytics");
-  return data;
+  return {
+    products: data.products,
+    inquiries: data.inquiries,
+    warehouses: data.warehouses,
+    plan: data.plan ?? "free",
+    verificationStatus: data.verificationStatus ?? "unverified",
+  };
 }
 
 export async function fetchSellerCustomers(opts: AuthOpts): Promise<

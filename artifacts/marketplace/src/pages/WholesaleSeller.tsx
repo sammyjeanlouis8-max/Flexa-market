@@ -96,6 +96,7 @@ export default function WholesaleSeller() {
       if (typeof d.title === "string") setTitle(d.title);
       if (typeof d.description === "string") setDescription(d.description);
       if (typeof d.category === "string") setCategory(d.category);
+      if (typeof d.subcategory === "string") setSubcategory(d.subcategory);
       if (typeof d.unitPrice === "string") setUnitPrice(d.unitPrice);
       if (typeof d.minOrderQty === "string") setMinOrderQty(d.minOrderQty);
       if (typeof d.stockQuantity === "string") setStockQuantity(d.stockQuantity);

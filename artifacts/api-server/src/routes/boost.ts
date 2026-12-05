@@ -8,6 +8,7 @@ import {
   VALID_PLANS, VALID_PAY_METHODS, PLAN_META, HAITI_DEPARTMENTS, VALID_RADIUS_KM,
   getAllowedMethods, validateAudience, validateBudget, estimateReach,
   dailyBudgetFromTotal, LARGE_BOOST_BUDGET_USD,
+  NATIVE_VIDEO_BOOST_PLANS, validateNativeVideoBoostPricing,
   type Plan, type PayMethod,
 } from "../lib/boostTargeting";
 import { getStripeClient } from "../lib/stripeClient";
@@ -72,7 +73,40 @@ router.get("/boost/methods", requireAuth, async (req, res): Promise<void> => {
     allowedMethods: getAllowedMethods(country),
     haitiDepartments: country === "Haiti" ? HAITI_DEPARTMENTS : null,
     validRadiusKm: VALID_RADIUS_KM,
+    // Web / listing boost catalog (unchanged).
     plans: Object.entries(PLAN_META).map(([id, m]) => ({ id, days: m.days, basePrice: m.basePrice })),
+    // Native Boost Video fixed IAP catalog (does not alter web pricing).
+    nativeVideoPlans: Object.entries(NATIVE_VIDEO_BOOST_PLANS).map(([id, m]) => ({
+      id,
+      days: m.days,
+      basePrice: m.amountUsd,
+      amountUsd: m.amountUsd,
+      iapProductId: m.iapProductId,
+      label: m.label,
+    })),
+  });
+});
+
+/** Quote + IAP product mapping for native video boosts (store billing). */
+router.post("/boost/native-video/quote", requireAuth, async (req, res): Promise<void> => {
+  const check = validateNativeVideoBoostPricing({
+    planId: req.body?.planId ?? req.body?.plan,
+    budget: req.body?.budget,
+    durationDays: req.body?.durationDays,
+  });
+  if (!check.ok) {
+    res.status(400).json({ error: check.error, code: "NATIVE_VIDEO_BOOST_PRICING" });
+    return;
+  }
+  res.json({
+    pricingChannel: "native_video",
+    planId: check.planId,
+    durationDays: check.days,
+    amountUsd: check.amountUsd,
+    currency: "USD",
+    iapProductId: check.iapProductId,
+    paymentRequirement: "apple_or_google_iap",
+    note: "Native video boosts must use App Store / Google Play in-app purchase for the matched SKU. Wallet checkout is not permitted on store builds.",
   });
 });
 

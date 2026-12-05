@@ -78,7 +78,7 @@ export const HealthCheckResponse = zod.object({
 export const RegisterBody = zod.object({
   "name": zod.string(),
   "email": zod.string(),
-  "password": zod.string(),
+  "password": zod.string().min(8, "Password must be at least 8 characters"),
   "phone": zod.string().optional().describe('Full E.164 phone number (e.g. +50934455823)'),
   "country": zod.string().describe('Country name (e.g. Haiti, USA)'),
   "location": zod.string().optional(),

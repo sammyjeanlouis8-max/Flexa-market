@@ -27,7 +27,8 @@ export type ImageValidationErr = {
   code: "INVALID_TYPE" | "TOO_LARGE" | "TOO_SMALL" | "BAD_SIGNATURE" | "BAD_DIMENSIONS";
 };
 
-function detectMimeFromMagic(buf: Buffer): ImageValidationOk["mimeType"] | null {
+/** Exported for storage put-proxy content sniffing (CORE-013). */
+export function detectMimeFromMagic(buf: Buffer): ImageValidationOk["mimeType"] | null {
   if (buf.length < 12) return null;
   // JPEG
   if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "image/jpeg";

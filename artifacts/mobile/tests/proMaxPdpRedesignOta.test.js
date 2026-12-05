@@ -19,8 +19,9 @@ test("Pro Max PDP uses emerald palette tokens", () => {
 test("EmeraldBenefitsStrip is policy-backed (no fabricated free shipping)", () => {
   const strip = read("components/listing/EmeraldBenefitsStrip.tsx");
   assert.match(strip, /pdp-emerald-benefits-strip/);
-  assert.match(strip, /Secure checkout/);
-  assert.match(strip, /Buyer protection/);
+  // Compact single-line labels (anti-truncation) — still policy-backed
+  assert.match(strip, /title:\s*"Secure"/);
+  assert.match(strip, /title:\s*"Protected"/);
   const titles = [...strip.matchAll(/title:\s*"([^"]+)"/g)].map((m) => m[1]);
   assert.ok(titles.length >= 2);
   assert.ok(!titles.some((t) => /free shipping|duty|customs/i.test(t)));
@@ -51,10 +52,12 @@ test("Pro Max slice2: service card, seller card, expandable description", () => 
   assert.ok(descIdx > 0 && engagementIdx > descIdx, "engagement should follow description");
 });
 
-test("Web ListingDetail slice2: service card, seller, expandable desc, no fabricated free shipping UI", () => {
+test("Web ListingDetail slice2: price meta, seller, expandable desc, live return policy", () => {
   const webRoot = path.join(root, "..", "marketplace", "src", "pages", "ListingDetail.tsx");
   const web = fs.readFileSync(webRoot, "utf8");
-  assert.match(web, /pdp-service-advantages/);
+  // Dedupe: green service card removed; compact price meta + emerald strip remain
+  assert.match(web, /pdp-price-meta/);
+  assert.match(web, /\/api\/shipping\/return-policy/);
   assert.match(web, /pdp-seller-card/);
   assert.match(web, /pdp-description-toggle/);
   assert.match(web, /officialStore|#065F46/);

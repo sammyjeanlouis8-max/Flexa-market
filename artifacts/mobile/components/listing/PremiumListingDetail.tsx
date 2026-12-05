@@ -1037,26 +1037,28 @@ export default function PremiumListingDetail() {
             <Text style={styles.title}>{listing.title}</Text>
             <Text style={styles.price}>{money}</Text>
 
-            {/* Light-emerald service advantages — only real / policy-backed lines */}
+            {/* Compact meta under price — no duplicate escrow (emerald strip covers secure/protect) */}
             <View style={styles.serviceCard} testID="pdp-service-advantages">
-              <View style={styles.serviceRow}>
-                <Feather name="shield" size={15} color={colors.flexaEmerald} />
-                <Text style={styles.serviceText}>Secure checkout & buyer protection</Text>
-              </View>
               {shippingOptions.length > 0 ? (
                 <View style={styles.serviceRow}>
                   <Feather name="truck" size={15} color={colors.flexaEmerald} />
                   <Text style={styles.serviceText}>
-                    Shipping options available — confirmed at checkout
+                    Shipping options — confirmed at checkout
                   </Text>
                 </View>
               ) : null}
               {shippingReturn?.returnPolicy?.trim() ? (
                 <View style={styles.serviceRow}>
                   <Feather name="refresh-cw" size={15} color={colors.flexaEmerald} />
-                  <Text style={styles.serviceText} numberOfLines={2}>
-                    Returns: {shippingReturn.returnPolicy.trim()}
+                  <Text style={styles.serviceText} numberOfLines={3}>
+                    {shippingReturn.returnPolicy.trim()}
                   </Text>
+                </View>
+              ) : null}
+              {shippingOptions.length === 0 && !shippingReturn?.returnPolicy?.trim() ? (
+                <View style={styles.serviceRow}>
+                  <Feather name="info" size={15} color={colors.flexaEmerald} />
+                  <Text style={styles.serviceText}>Details confirmed at checkout</Text>
                 </View>
               ) : null}
             </View>

@@ -61,7 +61,12 @@ export const wholesaleProductsTable = pgTable("wholesale_products", {
   warehouseName: text("warehouse_name"),
   warehouseCity: text("warehouse_city"),
   minOrderQty: integer("min_order_qty").notNull().default(1),
+  /** Package kind: dozen | carton | box | bag | bundle | case | pallet | custom (never retail "unit"). */
   wholesaleUnitType: text("wholesale_unit_type").notNull().default("unit"),
+  /** Individual sellable pieces inside one wholesale package. */
+  itemsPerPackage: integer("items_per_package").notNull().default(1),
+  /** Buyer qty stepper (packages), relative to MOQ. */
+  quantityIncrement: integer("quantity_increment").notNull().default(1),
   stockQuantity: integer("stock_quantity").notNull().default(0),
   sku: text("sku"),
   status: text("status").notNull().default("active"),

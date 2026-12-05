@@ -36,7 +36,10 @@ export default function WholesaleSeller() {
   const [unitPrice, setUnitPrice] = useState("");
   const [minOrderQty, setMinOrderQty] = useState("10");
   const [stockQuantity, setStockQuantity] = useState("");
-  const [wholesaleUnitType, setWholesaleUnitType] = useState("unit");
+  const [wholesaleUnitType, setWholesaleUnitType] = useState("carton");
+  const [itemsPerPackage, setItemsPerPackage] = useState("12");
+  const [quantityIncrement, setQuantityIncrement] = useState("1");
+  const packagingTypes = ["dozen", "carton", "box", "bag", "bundle", "case", "pallet", "custom"] as const;
   const [country, setCountry] = useState(user?.country ?? "Haiti");
   const [city, setCity] = useState("");
   const [warehouseId, setWarehouseId] = useState<number | null>(null);
@@ -201,6 +204,8 @@ export default function WholesaleSeller() {
         minOrderQty: Number(minOrderQty) || 1,
         stockQuantity: Math.max(0, Math.floor(Number(stockQuantity))),
         wholesaleUnitType,
+        itemsPerPackage: Math.max(1, Math.floor(Number(itemsPerPackage) || 1)),
+        quantityIncrement: Math.max(1, Math.floor(Number(quantityIncrement) || 1)),
         country: selected?.country || country,
         city: city || selected?.city || null,
         warehouseId,
@@ -444,11 +449,39 @@ export default function WholesaleSeller() {
             </div>
             <div>
               <label className="text-xs font-semibold text-muted-foreground">
-                {t("wholesale.unitType", { defaultValue: "Unit" })}
+                {t("wholesale.unitType", { defaultValue: "Packaging" })}
               </label>
-              <input
+              <select
                 value={wholesaleUnitType}
                 onChange={(e) => setWholesaleUnitType(e.target.value)}
+                className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
+              >
+                {packagingTypes.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground">Items per package</label>
+              <input
+                type="number"
+                min="1"
+                value={itemsPerPackage}
+                onChange={(e) => setItemsPerPackage(e.target.value)}
+                className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground">Qty increment</label>
+              <input
+                type="number"
+                min="1"
+                value={quantityIncrement}
+                onChange={(e) => setQuantityIncrement(e.target.value)}
                 className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
               />
             </div>

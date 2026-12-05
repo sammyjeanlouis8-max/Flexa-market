@@ -43,6 +43,7 @@ const PREFLIGHT_TESTS = [
   "socialEngagementNative.test.js",
   "proMaxPdpRedesignOta.test.js",
   "ownerPdpActionsCompactOta.test.js",
+  "wholesaleB2bQuantities.test.js",
 ];
 
 const available = new Set(readdirSync(testsDir));

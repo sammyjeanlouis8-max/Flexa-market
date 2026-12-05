@@ -33,6 +33,11 @@ import {
   type WholesaleWarehouse,
 } from "@/lib/wholesaleApi";
 import {
+  WHOLESALE_PACKAGING_TYPES,
+  normalizePackagingType,
+  validateWholesalePublishFields,
+} from "@/lib/wholesalePackaging";
+import {
   clearWholesaleDraft,
   loadWholesaleDraft,
   saveWholesaleDraft,
@@ -60,9 +65,11 @@ function emptyDraft(): WholesaleProductDraft {
     description: "",
     unitPrice: "",
     currency: "USD",
-    minOrderQty: "10",
+    minOrderQty: "5",
     stockQuantity: "100",
-    wholesaleUnitType: "unit",
+    wholesaleUnitType: "carton",
+    itemsPerPackage: "12",
+    quantityIncrement: "1",
     category: "",
     country: "",
     city: "",
@@ -317,30 +324,37 @@ export default function WholesaleSellerNewScreen() {
   };
 
   const validateForPublish = (): string | null => {
+    if (!draft.warehouseId) {
+      return "Add/select a verified depot first — then publish the product.";
+    }
+    if (!selectedWarehouse || selectedWarehouse.verificationStatus !== "verified") {
+      return "Selected warehouse is not verified yet. Open Depots / Seller → Warehouses first.";
+    }
     if (draft.title.trim().length < 3) return "Enter a product title (at least 3 characters).";
     if (!draft.category.trim()) return "Category is required.";
-    const price = Number(draft.unitPrice);
-    if (!Number.isFinite(price) || price <= 0) return "Enter a valid wholesale unit price.";
+    const packCheck = validateWholesalePublishFields({
+      wholesaleUnitType: draft.wholesaleUnitType,
+      itemsPerPackage: draft.itemsPerPackage,
+      minOrderQty: draft.minOrderQty,
+      quantityIncrement: draft.quantityIncrement,
+      unitPrice: draft.unitPrice,
+    });
+    if (!packCheck.ok) return packCheck.error;
     if (!CURRENCIES.includes((draft.currency || "").toUpperCase())) {
       return `Currency must be one of: ${CURRENCIES.join(", ")}`;
     }
-    const moq = Math.floor(Number(draft.minOrderQty) || 0);
-    if (moq < 1) return "Minimum order quantity must be at least 1.";
     const stock = Math.floor(Number(draft.stockQuantity) || -1);
-    if (stock < 0) return "Stock quantity is required.";
+    if (stock < 0) return "Available wholesale stock (packages) is required.";
+    if (stock < packCheck.minOrderQty) {
+      return "Stock (packages) must be at least the minimum order quantity.";
+    }
     if (donePhotoUrls.length < 1) return "Add at least one valid product photo before publishing (videos do not count).";
     if (media.some((m) => m.status === "uploading")) return "Wait for uploads to finish.";
-    if (!draft.warehouseId) {
-      return "Select a verified warehouse. You can only sell in countries where you have a verified depot.";
-    }
-    if (!selectedWarehouse || selectedWarehouse.verificationStatus !== "verified") {
-      return "Selected warehouse is not verified yet. Register a depot and wait for admin verification.";
-    }
     for (const tier of draft.tiers) {
       const minQ = Number(tier.minQuantity);
       const tierPrice = Number(tier.unitPrice);
       if (!Number.isFinite(minQ) || minQ < 1 || !Number.isFinite(tierPrice) || tierPrice <= 0) {
-        return "Volume pricing tiers need valid min quantity and unit price.";
+        return "Volume pricing tiers need valid min package qty and package price.";
       }
     }
     return null;
@@ -348,6 +362,7 @@ export default function WholesaleSellerNewScreen() {
 
   const buildPayload = (status: "active" | "draft") => {
     const price = Number(draft.unitPrice) || 0;
+    const pack = normalizePackagingType(draft.wholesaleUnitType) || draft.wholesaleUnitType || "carton";
     return {
       title: draft.title.trim(),
       description: draft.description.trim(),
@@ -355,7 +370,9 @@ export default function WholesaleSellerNewScreen() {
       currency: (draft.currency || "USD").toUpperCase(),
       minOrderQty: Math.max(1, Math.floor(Number(draft.minOrderQty) || 1)),
       stockQuantity: Math.max(0, Math.floor(Number(draft.stockQuantity) || 0)),
-      wholesaleUnitType: draft.wholesaleUnitType || "unit",
+      wholesaleUnitType: pack,
+      itemsPerPackage: Math.max(1, Math.floor(Number(draft.itemsPerPackage) || 1)),
+      quantityIncrement: Math.max(1, Math.floor(Number(draft.quantityIncrement) || 1)),
       category: draft.category.trim() || null,
       warehouseId: draft.warehouseId,
       sku: draft.sku || null,
@@ -434,7 +451,52 @@ export default function WholesaleSellerNewScreen() {
         title="Add wholesale product"
         subtitle="Chat-only · verified depot · Wasabi media"
       >
-        <Text style={styles.section}>Photos & video</Text>
+        <Text style={styles.section}>1 · Verified depot (required first)</Text>
+        <Text style={styles.hint}>
+          Add a depot before the product. Publish only works with a verified warehouse in the selling country.
+        </Text>
+        {verifiedWarehouses.length === 0 ? (
+          <View style={styles.warnBox}>
+            <Text style={styles.warn}>
+              No verified warehouses yet. Create one under Depots / Seller → Warehouses, then return here.
+            </Text>
+            <Pressable testID="auto-new-a9c1c1a2" style={styles.linkBtn} onPress={() => router.push("/wholesale/seller/warehouse")}>
+              <Text style={styles.linkBtnText}>Add / manage depots</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <View style={styles.whList}>
+            {verifiedWarehouses.map((w) => {
+              const on = draft.warehouseId === w.id;
+              return (
+                <Pressable
+                  key={w.id}
+                  style={[styles.whCard, on && styles.whCardOn]}
+                  onPress={() =>
+                    updateDraft({
+                      warehouseId: w.id,
+                      warehouseName: w.name,
+                      warehouseCity: w.city,
+                      country: w.country,
+                      city: w.city,
+                    })
+                  }
+                  testID={`wholesale-select-warehouse-${w.id}`}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.whTitle}>{w.name}</Text>
+                    <Text style={styles.whMeta}>
+                      {w.city}, {w.country}
+                    </Text>
+                  </View>
+                  {on ? <Feather name="check-circle" size={18} color={T.accent} /> : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+
+        <Text style={styles.section}>2 · Photos & video</Text>
         <View style={styles.mediaActions}>
           <Pressable style={styles.mediaBtn} onPress={() => void pickFromLibrary(false)} testID="wholesale-pick-photos">
             <Feather name="image" size={16} color={T.forest} />
@@ -486,7 +548,7 @@ export default function WholesaleSellerNewScreen() {
         />
         <View style={styles.row2}>
           <View style={{ flex: 1 }}>
-            <Field label="Wholesale unit price" value={draft.unitPrice} onChange={(v) => updateDraft({ unitPrice: v })} placeholder="28.50" keyboard="decimal-pad" />
+            <Field label="Price per package" value={draft.unitPrice} onChange={(v) => updateDraft({ unitPrice: v })} placeholder="120.00" keyboard="decimal-pad" />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.fieldLabel}>Currency</Text>
@@ -503,20 +565,45 @@ export default function WholesaleSellerNewScreen() {
             </View>
           </View>
         </View>
+
+        <Text style={styles.fieldLabel}>Wholesale packaging type</Text>
+        <View style={styles.currencyRow}>
+          {WHOLESALE_PACKAGING_TYPES.map((p) => {
+            const on = (draft.wholesaleUnitType || "").toLowerCase() === p;
+            return (
+              <Pressable
+                key={p}
+                testID={`wholesale-packaging-${p}`}
+                style={[styles.currencyChip, on && styles.currencyChipOn]}
+                onPress={() => updateDraft({ wholesaleUnitType: p })}
+              >
+                <Text style={[styles.currencyText, on && styles.currencyTextOn]}>{p}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
         <View style={styles.row2}>
           <View style={{ flex: 1 }}>
-            <Field label="Min order qty" value={draft.minOrderQty} onChange={(v) => updateDraft({ minOrderQty: v })} keyboard="number-pad" />
+            <Field label="Items per package" value={draft.itemsPerPackage} onChange={(v) => updateDraft({ itemsPerPackage: v })} keyboard="number-pad" placeholder="12" />
           </View>
           <View style={{ flex: 1 }}>
-            <Field label="Stock" value={draft.stockQuantity} onChange={(v) => updateDraft({ stockQuantity: v })} keyboard="number-pad" />
+            <Field label="Qty increment" value={draft.quantityIncrement} onChange={(v) => updateDraft({ quantityIncrement: v })} keyboard="number-pad" placeholder="1" />
           </View>
         </View>
-        <Field label="Unit type" value={draft.wholesaleUnitType} onChange={(v) => updateDraft({ wholesaleUnitType: v })} placeholder="bag / carton / pallet" />
+        <View style={styles.row2}>
+          <View style={{ flex: 1 }}>
+            <Field label="Min order (packages)" value={draft.minOrderQty} onChange={(v) => updateDraft({ minOrderQty: v })} keyboard="number-pad" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Field label="Stock (packages)" value={draft.stockQuantity} onChange={(v) => updateDraft({ stockQuantity: v })} keyboard="number-pad" />
+          </View>
+        </View>
         <Field label="Category" value={draft.category} onChange={(v) => updateDraft({ category: v })} placeholder="Food" />
         <Field label="SKU (optional)" value={draft.sku} onChange={(v) => updateDraft({ sku: v })} placeholder="WH-RICE-50" />
 
-        <Text style={styles.section}>Volume pricing</Text>
-        <Text style={styles.hint}>Optional tiers (e.g. 50+ units at a lower price).</Text>
+        <Text style={styles.section}>Volume pricing (optional)</Text>
+        <Text style={styles.hint}>Example: 5–9 cartons $120 · 10–19 $110 · 20+ $100 (per package).</Text>
         {draft.tiers.map((tier, i) => (
           <View key={i} style={styles.tierRow}>
             <View style={{ flex: 1 }}>
@@ -538,50 +625,6 @@ export default function WholesaleSellerNewScreen() {
           <Text style={styles.mediaBtnText}>Add volume tier</Text>
         </Pressable>
 
-        <Text style={styles.section}>Verified warehouse</Text>
-        <Text style={styles.hint}>
-          Publish requires a verified depot in the selling country — not your residential address.
-        </Text>
-        {verifiedWarehouses.length === 0 ? (
-          <View style={styles.warnBox}>
-            <Text style={styles.warn}>
-              No verified warehouses. Register one under Seller → Warehouses and wait for admin verification.
-            </Text>
-            <Pressable testID="auto-new-a9c1c1a2" style={styles.linkBtn} onPress={() => router.push("/wholesale/seller/warehouse")}>
-              <Text style={styles.linkBtnText}>Manage warehouses</Text>
-            </Pressable>
-          </View>
-        ) : (
-          <View style={styles.whList}>
-            {verifiedWarehouses.map((w) => {
-              const on = draft.warehouseId === w.id;
-              return (
-                <Pressable
-                  key={w.id}
-                  style={[styles.whCard, on && styles.whCardOn]}
-                  onPress={() =>
-                    updateDraft({
-                      warehouseId: w.id,
-                      warehouseName: w.name,
-                      warehouseCity: w.city,
-                      country: w.country,
-                      city: w.city,
-                    })
-                  }
-                  testID={`wholesale-select-warehouse-${w.id}`}
-                >
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.whTitle}>{w.name}</Text>
-                    <Text style={styles.whMeta}>
-                      {w.city}, {w.country}
-                    </Text>
-                  </View>
-                  {on ? <Feather name="check-circle" size={18} color={T.accent} /> : null}
-                </Pressable>
-              );
-            })}
-          </View>
-        )}
         {warehouses.some((w) => w.verificationStatus === "pending") ? (
           <Text style={styles.hint}>
             Pending depots: {warehouses.filter((w) => w.verificationStatus === "pending").map((w) => w.name).join(", ")}

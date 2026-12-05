@@ -6384,6 +6384,19 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
     logger.warn({ err: err?.message }, "Migration: seller identity / intl business docs failed (non-fatal)");
   }
 
+  // Wholesale B2B packaging — additive columns; existing rows keep defaults until sellers complete config.
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE wholesale_products ADD COLUMN IF NOT EXISTS items_per_package integer NOT NULL DEFAULT 1;
+      ALTER TABLE wholesale_products ADD COLUMN IF NOT EXISTS quantity_increment integer NOT NULL DEFAULT 1;
+    `));
+    applied += 1;
+    logger.info("Migration: wholesale items_per_package + quantity_increment");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: wholesale packaging columns failed (non-fatal)");
+  }
+
   // ── Social engagement (product reactions, music plays, timestamped comments) ──
   try {
     await client.query(`

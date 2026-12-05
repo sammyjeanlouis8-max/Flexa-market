@@ -19,7 +19,20 @@ import { LANGUAGES, useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useNavigationChrome } from "@/context/NavigationContext";
 import { useTheme } from "@/context/ThemeContext";
+import { canAccessAutoparts } from "@/lib/autopartsAccess";
+import { photoForAutopartsCategory } from "@/lib/autopartsCategoriesCatalog";
+import { canAccessBeauty } from "@/lib/beautyAccess";
 import { apiRequest } from "@/lib/request";
+import { canAccessRestaurant } from "@/lib/restaurantAccess";
+import { canAccessServices } from "@/lib/servicesAccess";
+import { canAccessWholesale } from "@/lib/wholesaleAccess";
+
+const AUTOPARTS_COLLAGE = [
+  photoForAutopartsCategory("braking"),
+  photoForAutopartsCategory("lighting"),
+  photoForAutopartsCategory("engine"),
+  photoForAutopartsCategory("exhaust"),
+];
 
 type IconName = React.ComponentProps<typeof Feather>["name"];
 
@@ -161,6 +174,21 @@ export function AppDrawer() {
       heading: "HOME & DISCOVER",
       items: [
         { icon: "home", label: "Home", href: "/", testID: "drawer-home" },
+        ...(canAccessWholesale(user)
+          ? [{ icon: "package" as const, label: "Flexa Wholesale", href: "/wholesale", testID: "drawer-flexa-wholesale" }]
+          : []),
+        ...(canAccessRestaurant(user)
+          ? [{ icon: "coffee" as const, label: "Flexa Restaurant", href: "/restaurant", testID: "drawer-flexa-restaurant" }]
+          : []),
+        ...(canAccessBeauty(user)
+          ? [{ icon: "scissors" as const, label: "Séduire Beauty", href: "/beauty", testID: "drawer-seduire-beauty" }]
+          : []),
+        ...(canAccessServices(user)
+          ? [{ icon: "tool" as const, label: "Flexa Services", href: "/services", testID: "drawer-flexa-services" }]
+          : []),
+        ...(canAccessAutoparts(user)
+          ? [{ icon: "truck" as const, label: "Auto Parts", href: "/autoparts", testID: "drawer-flexa-autoparts" }]
+          : []),
         { icon: "grid", label: "Categories", href: "/search", testID: "drawer-categories" },
         { icon: "tag", label: "Offers & Promotions", href: "/offers", testID: "drawer-offers" },
         { icon: "star", label: "Flexa Picks", href: "/search?boosted=true", testID: "drawer-flexa-picks" },
@@ -410,6 +438,29 @@ export function AppDrawer() {
           showsVerticalScrollIndicator={false}
           testID="premium-menu-scroll"
         >
+          {canAccessAutoparts(user) ? (
+            <Pressable
+              style={styles.autopartsPromo}
+              onPress={() => onNavigate("/autoparts")}
+              testID="drawer-autoparts-featured"
+              accessibilityRole="button"
+              accessibilityLabel="Flexa Auto Parts"
+            >
+              <View style={styles.autopartsIcon}>
+                <Feather name="truck" size={18} color="#FFFFFF" />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.autopartsTitle}>Auto Parts</Text>
+                <Text style={styles.autopartsSub}>Parts · Accessories · Experts</Text>
+              </View>
+              <View style={styles.collage}>
+                {AUTOPARTS_COLLAGE.map((src) => (
+                  <Image key={src} source={{ uri: src }} style={styles.collageImg} contentFit="cover" />
+                ))}
+              </View>
+            </Pressable>
+          ) : null}
+
           {sections.map((section) => (
             <View key={section.id} style={styles.sectionBlock} testID={`drawer-section-${section.id}`}>
               <Text style={styles.sectionHeading}>{section.heading}</Text>
@@ -597,6 +648,30 @@ const styles = StyleSheet.create({
   },
   promoLabel: { color: "rgba(255,255,255,0.7)", fontSize: 10 },
   promoValue: { color: "#FFFFFF", fontSize: 13, fontWeight: "700", marginTop: 2 },
+  autopartsPromo: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    borderRadius: 16,
+    padding: 12,
+    backgroundColor: "#0A3D28",
+    borderWidth: 1,
+    borderColor: "hsla(152, 35%, 78%, 0.55)",
+  },
+  autopartsIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "#0A3D28",
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.2)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  autopartsTitle: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
+  autopartsSub: { color: "rgba(255,255,255,0.75)", fontSize: 11, marginTop: 2 },
+  collage: { flexDirection: "row", flexWrap: "wrap", width: 40, gap: 2 },
+  collageImg: { width: 18, height: 18, borderRadius: 4 },
   sectionBlock: { gap: 4 },
   sectionHeading: {
     color: "hsl(152, 55%, 28%)",

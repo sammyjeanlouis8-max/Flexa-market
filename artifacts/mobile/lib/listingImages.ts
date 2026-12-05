@@ -2,6 +2,7 @@
  * Native listing image URL rules — keep in sync with
  * artifacts/api-server/src/lib/listingMedia.ts
  */
+import { resolveMediaUrl } from "./mediaUrl";
 
 const PLACEHOLDER_HOSTS = ["placehold.co", "via.placeholder.com"];
 
@@ -43,17 +44,22 @@ export function isDisplayableListingImageUrl(url: unknown): boolean {
   return false;
 }
 
+/** Absolutize relative Wasabi / storage paths for native Image. */
+export function resolveListingImageUrl(url: unknown): string | undefined {
+  if (!isDisplayableListingImageUrl(url)) return undefined;
+  return resolveMediaUrl(String(url).trim());
+}
+
 export function cleanListingImageUrls(images: unknown): string[] {
   if (!Array.isArray(images)) return [];
   const out: string[] = [];
   const seen = new Set<string>();
   for (const image of images) {
-    if (typeof image !== "string") continue;
-    const trimmed = image.trim();
-    if (!isDisplayableListingImageUrl(trimmed)) continue;
-    if (seen.has(trimmed)) continue;
-    seen.add(trimmed);
-    out.push(trimmed);
+    const absolute = resolveListingImageUrl(image);
+    if (!absolute) continue;
+    if (seen.has(absolute)) continue;
+    seen.add(absolute);
+    out.push(absolute);
   }
   return out;
 }

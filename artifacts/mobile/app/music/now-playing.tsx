@@ -8,6 +8,7 @@ import { useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { useEffect, useRef, useState } from "react";
 import {
+  Alert,
   Modal,
   Pressable,
   ScrollView,
@@ -17,10 +18,16 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import * as FileSystem from "expo-file-system/legacy";
 import { TrackListRow } from "@/components/music/TrackRow";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { absoluteMusicUrl, fetchTrackLikes, toggleTrackLike } from "@/lib/musicApi";
+import {
+  absoluteMusicUrl,
+  fetchMusicStreamUrl,
+  fetchTrackLikes,
+  toggleTrackLike,
+} from "@/lib/musicApi";
 import {
   getPlayerState,
   next,
@@ -118,15 +125,40 @@ export default function NowPlayingScreen() {
     }
   };
 
-  const onDownload = () => {
-    // Entitlement-gated: free tracks may stream; paid downloads require purchase.
-    const sale = !!(track as any)?.is_for_sale || !!(track as any)?.price;
-    if (sale) {
+  const onDownload = async () => {
+    if (!track) return;
+    // Entitlement-gated: free / owned tracks only — never fake a paid download.
+    const price = Number((track as any)?.price_usd ?? (track as any)?.price ?? 0);
+    const sale = !!(track as any)?.is_for_sale || price > 0;
+    const owned = !!(track as any)?.owned || !!(track as any)?.purchased;
+    if (sale && !owned) {
       setShowMore(false);
-      // Keep honest — no fake download
+      Alert.alert(
+        t("music_download") || "Download",
+        "Purchase this track to download it for offline listening.",
+      );
       return;
     }
     setShowMore(false);
+    try {
+      const uri =
+        absoluteMusicUrl(track.audio_url) || (await fetchMusicStreamUrl(track.id, { token }));
+      if (!uri) throw new Error("Stream unavailable");
+      const dir = FileSystem.documentDirectory || FileSystem.cacheDirectory;
+      if (!dir) throw new Error("Storage unavailable");
+      const safe = String(track.title || track.id).replace(/[^a-z0-9-_]+/gi, "_").slice(0, 48);
+      const dest = `${dir}flexa-music-${track.id}-${safe}.mp3`;
+      const result = await FileSystem.downloadAsync(uri, dest);
+      Alert.alert(
+        t("music_download") || "Download",
+        result.uri ? `Saved for offline play:\n${result.uri}` : "Download complete.",
+      );
+    } catch (e) {
+      Alert.alert(
+        t("music_download") || "Download",
+        e instanceof Error ? e.message : "Download failed",
+      );
+    }
   };
 
   if (!track) {

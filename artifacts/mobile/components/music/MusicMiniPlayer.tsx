@@ -144,21 +144,11 @@ export function MusicMiniPlayer() {
   if (!track) return null;
   // Full player owns the screen — hide chrome
   if (pathname.includes("/music/now-playing") || state.uiMode === "full") return null;
+  // Market GlobalMiniPlayer owns the default mini bar — this component only
+  // renders floating / edge chrome to avoid a duplicate audio UI + session.
+  if (state.uiMode === "mini" || state.adBreakActive) return null;
 
   const cover = absoluteMusicUrl(track.cover_url);
-  const pct =
-    state.durationMillis > 0 ? Math.min(1, state.positionMillis / state.durationMillis) : 0;
-
-  if (state.adBreakActive) {
-    return (
-      <View style={[styles.miniWrap, { bottom: miniBottom, opacity: 0.55 }]} pointerEvents="none">
-        <View style={styles.miniBar}>
-          <Feather name="pause" size={18} color={musicTheme.muted} />
-          <Text style={[styles.title, { flex: 1 }]}>{t("music_sponsoredBreak") || "Sponsored break"}</Text>
-        </View>
-      </View>
-    );
-  }
 
   // ── EDGE_HIDDEN ────────────────────────────────────────────────────────────
   if (state.uiMode === "edge_hidden") {
@@ -257,74 +247,8 @@ export function MusicMiniPlayer() {
     );
   }
 
-  // ── MINI (bottom bar) ──────────────────────────────────────────────────────
-  return (
-    <View style={[styles.miniWrap, { bottom: miniBottom }]} testID="music-mini-player">
-      <View style={[styles.progressTop, { width: `${pct * 100}%` }]} />
-      <View style={styles.miniBar}>
-        <Pressable
-          style={styles.miniTap}
-          onPress={() => {
-            setMusicUiMode("full");
-            router.push("/music/now-playing");
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={t("music_expand") || "Open full player"}
-        >
-          {cover ? (
-            <Image source={{ uri: cover }} style={styles.art} contentFit="cover" />
-          ) : (
-            <View style={[styles.art, styles.artFb]}>
-              <Feather name="music" size={18} color={musicTheme.muted} />
-            </View>
-          )}
-          <View style={styles.meta}>
-            <Text style={styles.title} numberOfLines={1}>
-              {track.title}
-            </Text>
-            <Text style={styles.artist} numberOfLines={1}>
-              {track.artist}
-            </Text>
-          </View>
-        </Pressable>
-        <Pressable onPress={() => void previous()} hitSlop={8} accessibilityLabel={t("music_previous") || "Previous"}>
-          <Feather name="skip-back" size={18} color={musicTheme.text} />
-        </Pressable>
-        <Pressable
-          style={styles.playCircle}
-          onPress={() => void togglePlayPause()}
-          hitSlop={8}
-          accessibilityLabel={state.isPlaying ? t("music_pause") || "Pause" : t("music_play") || "Play"}
-        >
-          <Feather name={state.isPlaying ? "pause" : "play"} size={16} color={musicTheme.white} />
-        </Pressable>
-        <Pressable onPress={() => void next()} hitSlop={8} accessibilityLabel={t("music_next") || "Next"}>
-          <Feather name="skip-forward" size={18} color={musicTheme.text} />
-        </Pressable>
-        <Pressable
-          onPress={() => {
-            setMusicUiMode("full");
-            router.push("/music/now-playing");
-          }}
-          hitSlop={8}
-          accessibilityLabel={t("music_expand") || "Expand"}
-        >
-          <Feather name="chevron-up" size={20} color={musicTheme.muted} />
-        </Pressable>
-        <Pressable
-          onPress={() => {
-            const start = clampFloat(sw - FLOAT_W - 16, sh - FLOAT_H - marketTabBarHeight - 100);
-            setMusicFloatPosition(start.x, start.y, "right");
-            setMusicUiMode("floating");
-          }}
-          hitSlop={8}
-          accessibilityLabel={t("music_minimize") || "Minimize"}
-        >
-          <Feather name="minus" size={18} color={musicTheme.muted} />
-        </Pressable>
-      </View>
-    </View>
-  );
+  // Mini bar is owned by GlobalMiniPlayer (single engine, above tab bar).
+  return null;
 }
 
 const styles = StyleSheet.create({

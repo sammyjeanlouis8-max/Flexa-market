@@ -74,10 +74,13 @@ test("Market tab bar hides while Music is focused; Music owns nav", () => {
   assert.match(musicTab, /<MusicShell\s+showNav/);
   assert.match(musicTab, /Featured|music_featured/);
   assert.match(musicTab, /fetchMusicCatalog/);
-  const mini = read("components/music/MusicMiniPlayer.tsx");
+  const mini = read("components/music/GlobalMiniPlayer.tsx");
   assert.match(mini, /MUSIC_TAB_BAR_CONTENT/);
   assert.match(mini, /useTabBarHeight/);
   assert.match(mini, /music-mini-player/);
+  const float = read("components/music/MusicMiniPlayer.tsx");
+  assert.match(float, /MUSIC_TAB_BAR_CONTENT/);
+  assert.match(float, /useTabBarHeight/);
 });
 
 test("Now Playing wires shuffle, repeat, favorite, share, queue", () => {
@@ -100,5 +103,7 @@ test("Upload supports cover plus, album, progress, draft", () => {
 test("root layout registers music profile route", () => {
   const root = read("app/_layout.tsx");
   assert.match(root, /name="music\/profile"/);
-  assert.match(root, /MusicMiniPlayer/);
+  assert.match(root, /MusicMiniPlayer|GlobalMiniPlayer/);
+  assert.match(root, /MusicPlayerProvider/);
+  assert.match(root, /hydrateMusicPlayer/);
 });

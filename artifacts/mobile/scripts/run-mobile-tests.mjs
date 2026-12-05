@@ -30,6 +30,7 @@ const PREFLIGHT_TESTS = [
   "restaurantCheckoutCart.test.js",
   "nativeScreensI18n.test.js",
   "webviewPolicy.test.ts",
+  "galleryArrowNav.test.js",
 ];
 
 const available = new Set(readdirSync(testsDir));

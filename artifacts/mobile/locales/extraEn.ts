@@ -528,7 +528,7 @@ export const EXTRA_EN: Record<string, string> = {
   services_addPortfolio: "Add model / gallery photo",
   services_addService: "+ Add Service",
   services_addStaff: "Add Staff",
-  services_address: "Address",
+  services_address: "Business address",
   services_addressRequired: "Address Required",
   services_aiEditableNote: "AI suggestions filled empty fields only. Review before saving.",
   services_allCategoriesSubtitle: "Explore local trades and remote digital services.",
@@ -679,7 +679,6 @@ export const EXTRA_EN: Record<string, string> = {
   services_onboardingSubtitle:
     "Create your professional profile, showcase your expertise, and connect with customers.",
   services_onboardingTitle: "Become a Service Provider",
-  services_address: "Business address",
   services_back: "Back",
   services_businessTypeRequired: "Select a business type.",
   services_continue: "Continue",

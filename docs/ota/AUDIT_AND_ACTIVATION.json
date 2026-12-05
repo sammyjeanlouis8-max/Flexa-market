@@ -18,7 +18,11 @@
   },
   "newState": {
     "runtimeVersionPolicy": "fingerprint",
-    "channels": ["development", "preview", "production"],
+    "channels": [
+      "development",
+      "preview",
+      "production"
+    ],
     "previewTestflightProfile": true,
     "clientBootstrap": true,
     "previewWorkflow": ".github/workflows/eas-update-preview.yml",
@@ -37,17 +41,33 @@
     }
   },
   "fingerprintsGeneratedHere": {
-    "ios": "33966fda30d7041836b743ae41c943328d13ca9c",
-    "android": "ddb25db034aedef3dacab811cfd45a50cba801e0",
-    "note": "Values change when native-sensitive inputs change; regenerate with pnpm ota:fingerprint"
+    "ios": "2b38e03513224e57fe89b703a937bedd4e11a424",
+    "android": "288b5a083b05d1e7db2ab9cde273e933b46888e3",
+    "note": "After fingerprint.config.js ExpoConfigVersions skip; regenerate android with pnpm ota:fingerprint",
+    "buildNumberSkipped": true
   },
   "deviceOtaTest": {
     "status": "BLOCKED",
     "blocker": "This Cloud Agent is Linux without Xcode/Simulator or Android emulator/adb; cannot install a binary and verify OTA apply on-device. Expo Web does not exercise expo-updates native pipelines.",
-    "PASS": ["config_audit", "fingerprint_policy", "channel_mapping", "client_helpers_typecheck", "release_preflight", "workflows_added", "native_gate_dry_run"],
+    "PASS": [
+      "config_audit",
+      "fingerprint_policy",
+      "channel_mapping",
+      "client_helpers_typecheck",
+      "release_preflight",
+      "workflows_added",
+      "native_gate_dry_run"
+    ],
     "FAIL": [],
-    "BLOCKED": ["ios_device_ota", "android_device_ota", "before_after_device_screenshots"],
-    "NOT_TESTED": ["production_ota_publish", "rollback_on_device"]
+    "BLOCKED": [
+      "ios_device_ota",
+      "android_device_ota",
+      "before_after_device_screenshots"
+    ],
+    "NOT_TESTED": [
+      "production_ota_publish",
+      "rollback_on_device"
+    ]
   },
   "infraPreserved": [
     "DigitalOcean App Platform",
@@ -57,5 +77,10 @@
     "server-side Gemini",
     "EAS project id",
     "bundle identifiers"
-  ]
+  ],
+  "configureExpoUpdatesFix": {
+    "issue": "Runtime version mismatch local vs EAS due to ios.buildNumber (remote autoIncrement)",
+    "fix": "artifacts/mobile/fingerprint.config.js sourceSkips ExpoConfigVersions",
+    "failedBuild": "a5cb9f77-d315-42e5-a670-8f69aab460d7"
+  }
 }

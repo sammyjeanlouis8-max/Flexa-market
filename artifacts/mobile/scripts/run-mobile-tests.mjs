@@ -28,6 +28,8 @@ const PREFLIGHT_TESTS = [
   "phase3eKycSubscription.test.js",
   "seduireBeautyCategories.test.js",
   "seduireBeautyCategoriesImagesOta.test.js",
+  "autopartsPremiumSellerOnboardingOta.test.js",
+  "nativePhotoPickerAutoparts.test.js",
   "restaurantCheckoutCart.test.js",
   "nativeScreensI18n.test.js",
   "webviewPolicy.test.ts",

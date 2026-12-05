@@ -125,7 +125,7 @@ export default function AutopartsStoresScreen() {
         </View>
       ) : (
         rows.map((s) => {
-          const img = s.coverUrl || s.logoUrl;
+          const img = s.logoUrl || s.coverUrl;
           const hasRating = (s.ratingCount || 0) > 0 && (s.avgRating || 0) > 0;
           return (
             <Pressable testID="auto-stores-72337fbc"
@@ -133,7 +133,7 @@ export default function AutopartsStoresScreen() {
               style={styles.row}
               onPress={() => router.push(`/autoparts/${s.id}` as any)}
             >
-              <View style={styles.thumb}>
+              <View style={styles.logoWrap}>
                 {img ? (
                   <Image source={{ uri: img }} style={styles.thumbImg} contentFit="cover" />
                 ) : (
@@ -199,6 +199,15 @@ const styles = StyleSheet.create({
     padding: 10,
     marginBottom: 8,
     alignItems: "center",
+  },
+  logoWrap: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: T.blushSoft,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
   },
   thumb: {
     width: 64,

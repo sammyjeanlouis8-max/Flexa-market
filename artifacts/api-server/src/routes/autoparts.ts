@@ -32,6 +32,14 @@ import {
   canTransitionAutopartsListing,
 } from "../lib/autopartsAccess";
 import {
+  AUTOPARTS_SUBSCRIPTION,
+  sanitizeBusinessType,
+  sanitizePartsConditions,
+  sanitizeSpecialtySlugs,
+  sanitizeVehicleBrands,
+  sanitizeVehicleTypes,
+} from "../lib/autopartsSellerProfile";
+import {
   allowedAutopartsCurrencies,
   assertStoreOwner,
   canPublishListing,
@@ -175,6 +183,11 @@ router.get("/autoparts/launch", requireAutopartsAccess, (_req, res) => {
   res.json({
     publicLaunch: AUTOPARTS_PUBLIC_LAUNCH,
     module: "autoparts",
+    subscription: {
+      ...AUTOPARTS_SUBSCRIPTION,
+      authorizedLaunchPromotionNote:
+        "Free trial: 30 days starts when you publish your first product. 7-day payment grace after trial.",
+    },
   });
 });
 
@@ -392,7 +405,7 @@ router.post("/autoparts/stores/me", requireAutopartsAuthAccess, requireNotRestri
       name,
       slug,
       description: String(body.description || "").slice(0, 4000),
-      businessType: String(body.businessType || "parts_shop").slice(0, 40),
+      businessType: sanitizeBusinessType(body.businessType, "parts_shop"),
       legalName: body.legalName ? String(body.legalName).slice(0, 200) : null,
       taxId: body.taxId ? String(body.taxId).slice(0, 80) : null,
       phone: body.phone ? String(body.phone).slice(0, 40) : null,
@@ -413,8 +426,18 @@ router.post("/autoparts/stores/me", requireAutopartsAuthAccess, requireNotRestri
       offersDelivery: Boolean(body.offersDelivery),
       offersPickup: body.offersPickup === false ? false : true,
       paymentMethods: Array.isArray(body.paymentMethods) ? body.paymentMethods.map(String).slice(0, 20) : [],
+      specialties: sanitizeSpecialtySlugs(body.specialties),
+      vehicleBrands: sanitizeVehicleBrands(body.vehicleBrands),
+      vehicleTypes: sanitizeVehicleTypes(body.vehicleTypes),
+      partsConditions: sanitizePartsConditions(body.partsConditions),
+      onboardingStep:
+        body.onboardingStep != null
+          ? Math.min(5, Math.max(1, Number(body.onboardingStep) || 1))
+          : 1,
       status: "draft",
+      subscriptionPlan: "free_trial",
       termsAcceptedAt: body.termsAccepted === true ? new Date() : null,
+      privacyConsentAt: body.privacyConsent === true ? new Date() : null,
     })
     .returning();
 
@@ -458,7 +481,7 @@ router.patch("/autoparts/stores/me", requireAutopartsAuthAccess, requireNotRestr
 
   if (body.name != null) patch.name = String(body.name).trim().slice(0, 120);
   if (body.description != null) patch.description = String(body.description).slice(0, 4000);
-  if (body.businessType != null) patch.businessType = String(body.businessType).slice(0, 40);
+  if (body.businessType != null) patch.businessType = sanitizeBusinessType(body.businessType, store.businessType);
   if (body.legalName != null) patch.legalName = String(body.legalName).slice(0, 200);
   if (body.taxId != null) patch.taxId = String(body.taxId).slice(0, 80);
   if (body.phone != null) patch.phone = String(body.phone).slice(0, 40);
@@ -473,6 +496,16 @@ router.patch("/autoparts/stores/me", requireAutopartsAuthAccess, requireNotRestr
   if (body.postalCode != null) patch.postalCode = String(body.postalCode).slice(0, 30);
   if (body.latitude != null) patch.latitude = Number(body.latitude);
   if (body.longitude != null) patch.longitude = Number(body.longitude);
+  if (Array.isArray(body.specialties)) patch.specialties = sanitizeSpecialtySlugs(body.specialties);
+  if (Array.isArray(body.vehicleBrands)) patch.vehicleBrands = sanitizeVehicleBrands(body.vehicleBrands);
+  if (Array.isArray(body.vehicleTypes)) patch.vehicleTypes = sanitizeVehicleTypes(body.vehicleTypes);
+  if (Array.isArray(body.partsConditions)) patch.partsConditions = sanitizePartsConditions(body.partsConditions);
+  if (body.onboardingStep != null) {
+    patch.onboardingStep = Math.min(5, Math.max(1, Number(body.onboardingStep) || 1));
+  }
+  if (body.privacyConsent === true && !store.privacyConsentAt) {
+    patch.privacyConsentAt = new Date();
+  }
   if (body.logoUrl !== undefined) {
     if (body.logoUrl === null || body.logoUrl === "") {
       patch.logoUrl = null;
@@ -598,6 +631,18 @@ router.post("/autoparts/stores/:id/submit", requireAutopartsAuthAccess, requireN
     res.status(400).json({ error: "name, country, and city are required before submit" });
     return;
   }
+  if (!store.phone || !store.email) {
+    res.status(400).json({ error: "Business phone and email are required before submit" });
+    return;
+  }
+  if (!Array.isArray(store.specialties) || store.specialties.length === 0) {
+    res.status(400).json({ error: "Select at least one automotive specialty before submit" });
+    return;
+  }
+  if (!store.privacyConsentAt) {
+    res.status(400).json({ error: "Privacy consent is required before submit" });
+    return;
+  }
   if (!store.termsAcceptedAt) {
     res.status(400).json({ error: "Terms must be accepted before submit" });
     return;
@@ -605,7 +650,12 @@ router.post("/autoparts/stores/:id/submit", requireAutopartsAuthAccess, requireN
 
   const [updated] = await db
     .update(autopartsStoresTable)
-    .set({ status: "submitted", updatedAt: new Date(), rejectionReason: null })
+    .set({
+      status: "submitted",
+      updatedAt: new Date(),
+      rejectionReason: null,
+      onboardingStep: 5,
+    })
     .where(eq(autopartsStoresTable.id, store.id))
     .returning();
 
@@ -827,6 +877,28 @@ router.post("/autoparts/listings/:id/publish", requireAutopartsAuthAccess, requi
     .set({ status: "published", publishedAt: new Date(), updatedAt: new Date(), country: store.country, city: store.city })
     .where(eq(autopartsListingsTable.id, listing.id))
     .returning();
+
+  // Free trial begins on first published product — never at store registration.
+  if (!store.subscriptionTrialStartedAt) {
+    const trialStart = new Date();
+    const graceEnd = new Date(
+      trialStart.getTime() +
+        (AUTOPARTS_SUBSCRIPTION.freeTrialDays + AUTOPARTS_SUBSCRIPTION.paymentGraceDays) *
+          24 *
+          60 *
+          60 *
+          1000,
+    );
+    await db
+      .update(autopartsStoresTable)
+      .set({
+        subscriptionTrialStartedAt: trialStart,
+        subscriptionGraceEndsAt: graceEnd,
+        subscriptionPlan: "free_trial",
+        updatedAt: new Date(),
+      })
+      .where(eq(autopartsStoresTable.id, store.id));
+  }
 
   await writeAudit({
     actorId: req.userId!,

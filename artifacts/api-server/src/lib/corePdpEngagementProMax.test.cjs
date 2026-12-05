@@ -8,11 +8,11 @@ const test = require("node:test");
 const root = path.join(__dirname, "../..");
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
-test("comments schema has edit metadata columns", () => {
+test("comments Drizzle schema omits edit metadata (prevents POST 500 pre-migration)", () => {
   const schema = read("../../lib/db/src/schema/comments.ts");
-  assert.match(schema, /isEdited/);
-  assert.match(schema, /editedAt/);
-  assert.match(schema, /updatedAt/);
+  // Same class of fix as listings like_count omit (#432).
+  assert.doesNotMatch(schema, /isEdited|editedAt|updatedAt/);
+  assert.match(schema, /intentionally NOT mapped|NOT mapped/i);
 });
 
 test("migration adds comments edit metadata safely", () => {
@@ -28,9 +28,16 @@ test("comments API returns paging + isLiked dual fields + verified buyer", () =>
   assert.match(src, /isLikedByMe/);
   assert.match(src, /isLiked:/);
   assert.match(src, /isVerifiedBuyer/);
-  assert.match(src, /isEdited/);
+  assert.match(src, /loadCommentEditMeta/);
   assert.match(src, /verifiedBuyerIdsForListing/);
+  assert.match(src, /\.returning\(\{[\s\S]*id:\s*commentsTable\.id/);
   assert.doesNotMatch(src, /Buy Now|addToCart/);
+});
+
+test("POST comment does not Drizzle-select missing edit columns", () => {
+  const src = read("src/routes/comments.ts");
+  assert.doesNotMatch(src, /commentsTable\.isEdited|commentsTable\.editedAt|commentsTable\.updatedAt/);
+  assert.match(src, /is_edited = TRUE/);
 });
 
 test("listing reactions remain mutually exclusive", () => {

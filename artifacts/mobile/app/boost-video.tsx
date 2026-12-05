@@ -24,17 +24,21 @@ import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import {
+  estimateBoost,
   fetchBoostMethods,
   fetchBoosterMeta,
   NATIVE_VIDEO_BOOST_PLANS,
   quoteNativeVideoBoost,
   saveBoosterCampaign,
+  type BoostEstimate,
 } from "@/lib/boostApi";
 import { getApiBase } from "@/lib/api";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { formatMoney } from "@/lib/orderUi";
 import { apiRequest } from "@/lib/request";
 import { fetchSellerListings } from "@/lib/sellerListingsApi";
+import { BoostAudienceTargeting } from "@/components/boost/BoostAudienceTargeting";
+import type { GeoPlace } from "@/lib/geoPlaces";
 
 type Mode = "existing" | "new" | "video_only";
 const MAX_VIDEO_MS = 120_000;
@@ -77,10 +81,10 @@ export default function BoostVideoScreen() {
     () => NATIVE_VIDEO_BOOST_PLANS.find((p) => p.id === plan) ?? NATIVE_VIDEO_BOOST_PLANS[0],
     [plan],
   );
-  const [departments, setDepartments] = useState<string[]>([]);
-  const [communesByDept, setCommunesByDept] = useState<Record<string, string[]>>({});
-  const [selectedDepts, setSelectedDepts] = useState<string[]>([]);
-  const [selectedCommunes, setSelectedCommunes] = useState<string[]>([]);
+  const [estimate, setEstimate] = useState<BoostEstimate | null>(null);
+  const [places, setPlaces] = useState<GeoPlace[]>([]);
+  const [radiusKm, setRadiusKm] = useState(10);
+  const [nationwide, setNationwide] = useState(true);
   const [busy, setBusy] = useState(false);
   const [uploadPct, setUploadPct] = useState<number | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -104,13 +108,10 @@ export default function BoostVideoScreen() {
     let cancelled = false;
     (async () => {
       try {
-        // Still hit /boost/methods for Haiti departments; ignore web plan catalog.
-        const methods = await fetchBoostMethods({ token });
+        // Warm methods/meta; native plan catalog stays fixed (IAP SKUs).
+        await fetchBoostMethods({ token });
         if (cancelled) return;
-        const meta = await fetchBoosterMeta({ token });
-        if (cancelled) return;
-        setDepartments(meta.haitiDepartments || methods.haitiDepartments || []);
-        setCommunesByDept(meta.communesByDepartment || {});
+        await fetchBoosterMeta({ token });
       } catch {
         /* soft */
       }
@@ -136,6 +137,36 @@ export default function BoostVideoScreen() {
       cancelled = true;
     };
   }, [token, user?.id]);
+
+  useEffect(() => {
+    if (!token || !plan) return;
+    let cancelled = false;
+    const t = setTimeout(() => {
+      void estimateBoost(
+        {
+          plan,
+          budget: selectedPlan.amountUsd,
+          audience: {
+            country: user?.country || country || "Haiti",
+            audienceType: nationwide || places.length === 0 ? "advantage_plus" : "custom",
+            places: !nationwide && places.length > 0 ? places : undefined,
+            radiusKm: !nationwide && places.length > 0 ? radiusKm : undefined,
+          },
+        },
+        { token },
+      )
+        .then((e) => {
+          if (!cancelled) setEstimate(e);
+        })
+        .catch(() => {
+          if (!cancelled) setEstimate(null);
+        });
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [token, plan, selectedPlan.amountUsd, places, radiusKm, nationwide, user?.country, country]);
 
   const accountCountry = user?.country || country || "Haiti";
 
@@ -280,15 +311,15 @@ export default function BoostVideoScreen() {
     throw new Error("Video processing timed out");
   };
 
-  const audiencePayload = useMemo(
-    () => ({
+  const audiencePayload = useMemo(() => {
+    const custom = !nationwide && places.length > 0;
+    return {
       country: accountCountry,
-      state: selectedDepts.length === 1 ? selectedDepts[0] : selectedDepts.join(",") || undefined,
-      cities: selectedCommunes.length ? selectedCommunes : undefined,
-      audienceType: "advantage_plus",
-    }),
-    [accountCountry, selectedDepts, selectedCommunes],
-  );
+      audienceType: custom ? ("custom" as const) : ("advantage_plus" as const),
+      places: custom ? places : undefined,
+      radiusKm: custom ? radiusKm : undefined,
+    };
+  }, [accountCountry, nationwide, places, radiusKm]);
 
   const onSaveDraft = async () => {
     if (!token) return;
@@ -363,25 +394,6 @@ export default function BoostVideoScreen() {
       `Renewals use the same fixed plans (1 day $5 / 7 days $15) via App Store or Google Play IAP (${selectedPlan.iapProductId}). Wallet renew is not available in the native apps.`,
     );
   };
-
-  const toggleDept = (d: string) => {
-    setSelectedDepts((prev) =>
-      prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d],
-    );
-  };
-  const toggleCommune = (c: string) => {
-    setSelectedCommunes((prev) =>
-      prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c],
-    );
-  };
-
-  const communeOptions = useMemo(() => {
-    const set = new Set<string>();
-    for (const d of selectedDepts) {
-      for (const c of communesByDept[d] || []) set.add(c);
-    }
-    return Array.from(set);
-  }, [selectedDepts, communesByDept]);
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
@@ -533,52 +545,16 @@ export default function BoostVideoScreen() {
         />
 
         <Text style={styles.section}>Audience</Text>
-        <View style={styles.audienceCard}>
-          <View style={styles.audienceRow}>
-            <Feather name="map-pin" size={14} color={colors.flexaGreen} />
-            <Text style={styles.audienceCountry}>{accountCountry}</Text>
-          </View>
-          {accountCountry === "Haiti" && departments.length > 0 ? (
-            <>
-              <Text style={styles.audienceLabel}>Departments (multi-select)</Text>
-              <View style={styles.chipWrap}>
-                {departments.map((d) => {
-                  const on = selectedDepts.includes(d);
-                  return (
-                    <Pressable testID="auto-boost-video-35362cb0"
-                      key={d}
-                      style={[styles.chip, on && styles.chipOn]}
-                      onPress={() => toggleDept(d)}
-                    >
-                      <Text style={[styles.chipText, on && styles.chipTextOn]}>{d}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              {communeOptions.length > 0 ? (
-                <>
-                  <Text style={styles.audienceLabel}>Communes (multi-select)</Text>
-                  <View style={styles.chipWrap}>
-                    {communeOptions.map((c) => {
-                      const on = selectedCommunes.includes(c);
-                      return (
-                        <Pressable testID="auto-boost-video-02de9382"
-                          key={c}
-                          style={[styles.chip, on && styles.chipOn]}
-                          onPress={() => toggleCommune(c)}
-                        >
-                          <Text style={[styles.chipText, on && styles.chipTextOn]}>{c}</Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </>
-              ) : null}
-            </>
-          ) : (
-            <Text style={styles.hint}>Audience defaults to your account country.</Text>
-          )}
-        </View>
+        <BoostAudienceTargeting
+          country={accountCountry}
+          token={token}
+          places={places}
+          onPlacesChange={setPlaces}
+          radiusKm={radiusKm}
+          onRadiusChange={setRadiusKm}
+          nationwide={nationwide}
+          onNationwideChange={setNationwide}
+        />
 
         <Text style={styles.section}>Plan</Text>
         <View style={styles.planRow}>
@@ -612,6 +588,11 @@ export default function BoostVideoScreen() {
             {selectedPlan.days} day{selectedPlan.days === 1 ? "" : "s"} · fixed price ·{" "}
             {selectedPlan.iapProductId}
           </Text>
+          {estimate ? (
+            <Text style={styles.hint}>
+              Est. reach {estimate.estimatedReach.toLocaleString()}
+            </Text>
+          ) : null}
         </View>
 
         {confirmOpen ? (

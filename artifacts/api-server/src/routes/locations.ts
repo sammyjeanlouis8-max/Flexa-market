@@ -18,7 +18,9 @@ const locationSearchLimiter = rateLimit({
  * GET /api/locations/autocomplete?q=&country=&limit=&lang=
  * Worldwide geographic autocomplete for Booster audience targeting.
  * Restricted to authenticated advertisers; results filtered to account country when provided.
- * No third-party API keys are required or exposed (Photon + Haiti local index).
+ * Providers (server-side only): Haiti local index → optional Google Places
+ * (GOOGLE_PLACES_API_KEY) → Photon/OSM. Keys are never sent to clients.
+ * Debounce on clients; 40 req/min rate limit + 10min result cache server-side.
  */
 router.get("/locations/autocomplete", requireAuth, locationSearchLimiter, async (req, res): Promise<void> => {
   const q = typeof req.query.q === "string" ? req.query.q.trim() : "";

@@ -8,13 +8,14 @@ import {
   boostsTable,
   boostSavedAudiencesTable,
   categoriesTable,
+  usersTable,
 } from "@workspace/db";
 import { eq, and, desc, sql } from "drizzle-orm";
 import { requireAuth, optionalAuth, requireNotRestricted, requireCardNotBlocked } from "../middlewares/auth";
 import {
   validateAudience,
   validateBudget,
-  estimateReach,
+  countEligibleAudienceUsers,
   dailyBudgetFromTotal,
   PLAN_META,
   NATIVE_VIDEO_BOOST_PLANS,
@@ -51,7 +52,7 @@ router.get("/booster/meta", requireAuth, async (req, res): Promise<void> => {
     budgetPresets: BUDGET_PRESETS,
     haitiDepartments: HAITI_DEPARTMENT_NAMES,
     communesByDepartment: HAITI_COMMUNES_BY_DEPARTMENT,
-    radiusKm: [5, 10, 20, 25, 50, 100],
+    radiusKm: [1, 5, 10, 20, 25, 50],
   });
 });
 
@@ -411,7 +412,12 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
     listingId = created.id;
   }
 
-  const reach = estimateReach(budget, plan, audience);
+  let reach = 0;
+  try {
+    reach = (await countEligibleAudienceUsers(db, usersTable, audience)).eligibleUsers;
+  } catch (err) {
+    logger.warn({ err }, "boosterPro audience count failed");
+  }
   const dailyBudget = dailyBudgetFromTotal(budget, plan);
 
   if (mode === "draft") {

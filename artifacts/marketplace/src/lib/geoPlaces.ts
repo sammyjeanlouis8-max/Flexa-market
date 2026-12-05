@@ -11,6 +11,8 @@ export type GeoPlaceKind =
   | "postcode"
   | "other";
 
+export type GeoPolygonRing = [number, number][];
+
 export type GeoPlace = {
   id: string;
   name: string;
@@ -24,7 +26,9 @@ export type GeoPlace = {
   lat?: number | null;
   lng?: number | null;
   radiusKm?: number | null;
-  provider: "haiti" | "photon" | "static";
+  polygon?: GeoPolygonRing | null;
+  bbox?: [number, number, number, number] | null;
+  provider: "haiti" | "photon" | "static" | "google" | "manual";
 };
 
 export const MAX_GEO_PLACES = 50;

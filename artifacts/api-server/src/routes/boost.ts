@@ -6,7 +6,7 @@ import { requireAuth, optionalAuth, requireNotRestricted, requireCardNotBlocked,
 import { getAdminScopeCountries, hasGlobalCountryAdminScope } from "../lib/adminScope";
 import {
   VALID_PLANS, VALID_PAY_METHODS, PLAN_META, HAITI_DEPARTMENTS, VALID_RADIUS_KM,
-  getAllowedMethods, validateAudience, validateBudget, estimateReach,
+  getAllowedMethods, validateAudience, validateBudget, countEligibleAudienceUsers,
   dailyBudgetFromTotal, LARGE_BOOST_BUDGET_USD,
   NATIVE_VIDEO_BOOST_PLANS, validateNativeVideoBoostPricing,
   type Plan, type PayMethod,
@@ -17,6 +17,7 @@ import { logger } from "../lib/logger";
 import { extractWasabiKey } from "../lib/s3";
 import { verifyAndCanonicalizeBoostVideoUrl } from "../lib/boostVideoAsset";
 import {
+  isInterstitialEligibleForGeoPlaces,
   listingAudienceFieldsForActivation,
   resolveBoostInitiateGeo,
   resolveInterstitialViewerScope,
@@ -126,16 +127,28 @@ router.post("/boost/estimate", requireAuth, async (req, res): Promise<void> => {
   const budget = budgetCheck.budget;
   const durationDays = PLAN_META[plan].days;
   const dailyBudget = dailyBudgetFromTotal(budget, plan);
+  let eligibleUsers = 0;
+  try {
+    const counted = await countEligibleAudienceUsers(db, usersTable, audienceCheck.audience);
+    eligibleUsers = counted.eligibleUsers;
+  } catch (err) {
+    logger.warn({ err }, "boost/estimate audience count failed");
+    eligibleUsers = 0;
+  }
   res.json({
-    estimatedReach: estimateReach(budget, plan, audienceCheck.audience),
+    /** Real eligible Flexa Market users matching this geo audience (Postgres). */
+    estimatedReach: eligibleUsers,
+    eligibleUsers,
+    reachSource: "users",
     durationDays,
     budget,
     dailyBudget,
     platformFeeUsd: 0,
     amountPayable: budget,
     largeBudget: budgetCheck.largeBudget,
-    // Reach is an estimate only — never a guarantee of views, clicks, or sales.
-    estimateDisclaimer: "Estimated reach only. Views, clicks, and sales are not guaranteed.",
+    // Reach is eligible-user count only — never a guarantee of views, clicks, or sales.
+    estimateDisclaimer:
+      "Estimated eligible audience from real Flexa Market users. Views, clicks, and sales are not guaranteed.",
   });
 });
 
@@ -252,7 +265,12 @@ router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, r
   const planMeta = PLAN_META[plan];
   const dailyBudget = dailyBudgetFromTotal(budget, plan);
   const expiresAt = new Date(Date.now() + planMeta.days * 24 * 60 * 60 * 1000);
-  const reach = estimateReach(budget, plan, audience);
+  let reach = 0;
+  try {
+    reach = (await countEligibleAudienceUsers(db, usersTable, audience)).eligibleUsers;
+  } catch (err) {
+    logger.warn({ err }, "boost/initiate audience count failed");
+  }
   if (budgetCheck.largeBudget) {
     logger.warn(
       { userId: req.userId, listingId, budget, threshold: LARGE_BOOST_BUDGET_USD },
@@ -565,6 +583,14 @@ router.get("/boost/random-video", optionalAuth, async (req, res): Promise<void> 
     : (previewCity || scope.city || null);
   const applyRegionalFilters = !isAdminViewer || !!previewState || !!previewCity;
   const viewerId = req.userId ?? -1;
+  const viewerLatRaw = parseFloat(String(req.query.lat ?? (req.user as { latitude?: number | null } | undefined)?.latitude ?? ""));
+  const viewerLngRaw = parseFloat(String(req.query.lng ?? (req.user as { longitude?: number | null } | undefined)?.longitude ?? ""));
+  const viewerLat = Number.isFinite(viewerLatRaw) ? viewerLatRaw : (req.user as { latitude?: number | null } | undefined)?.latitude ?? null;
+  const viewerLng = Number.isFinite(viewerLngRaw) ? viewerLngRaw : (req.user as { longitude?: number | null } | undefined)?.longitude ?? null;
+  const viewerCountry =
+    (allowedCountries.length === 1 ? allowedCountries[0] : null) ||
+    req.user?.country ||
+    null;
 
   const now = new Date();
   const excludeRaw = String(req.query.exclude ?? "");
@@ -698,9 +724,9 @@ router.get("/boost/random-video", optionalAuth, async (req, res): Promise<void> 
       : null;
 
   try {
-    const pickRow = async (extraExclude: number[] = []) => {
-      // One eligibility pool for Sellers, Admins, and Super Admins. Soft-rank by
-      // viewer rotation history (unseen → least recently shown), then random.
+    const pickCandidates = async (extraExclude: number[] = [], limit = 24) => {
+      // Soft-rank by viewer rotation history, then random. Pull a batch so we can
+      // apply structured places / radius / polygon filters in application code.
       const base = db
         .select({
           id: listingsTable.id,
@@ -711,6 +737,11 @@ router.get("/boost/random-video", optionalAuth, async (req, res): Promise<void> 
           boostImageUrl: listingsTable.boostImageUrl,
           boostAdFormat: listingsTable.boostAdFormat,
           boostAudienceType: listingsTable.boostAudienceType,
+          boostAudienceState: listingsTable.boostAudienceState,
+          boostAudienceCity: listingsTable.boostAudienceCity,
+          boostAudienceCities: listingsTable.boostAudienceCities,
+          boostAudienceInterests: listingsTable.boostAudienceInterests,
+          boostAudienceRadiusKm: listingsTable.boostAudienceRadiusKm,
           sellerId: listingsTable.sellerId,
           sellerName: usersTable.name,
           boostCtaType: listingsTable.boostCtaType,
@@ -727,8 +758,41 @@ router.get("/boost/random-video", optionalAuth, async (req, res): Promise<void> 
         ? base.orderBy(rotationPreferSql, sql`random()`)
         : base.orderBy(sql`random()`);
 
-      const [row] = await ordered.limit(1);
-      return row ?? null;
+      return ordered.limit(limit);
+    };
+
+    const geoFilter = <T extends {
+      boostAudienceType: string | null;
+      boostAudienceState: string | null;
+      boostAudienceCity: string | null;
+      boostAudienceCities: string[] | null;
+      boostAudienceInterests: string[] | null;
+      boostAudienceRadiusKm: number | null;
+    }>(rows: T[]): T[] => {
+      if (!applyRegionalFilters) return rows;
+      return rows.filter((row) =>
+        isInterstitialEligibleForGeoPlaces({
+          audienceType: row.boostAudienceType,
+          boostAudienceInterests: row.boostAudienceInterests,
+          boostAudienceRadiusKm: row.boostAudienceRadiusKm,
+          boostAudienceState: row.boostAudienceState,
+          boostAudienceCity: row.boostAudienceCity,
+          boostAudienceCities: row.boostAudienceCities,
+          viewer: {
+            country: viewerCountry,
+            state: viewerState,
+            city: viewerCity,
+            lat: viewerLat,
+            lng: viewerLng,
+          },
+        }),
+      );
+    };
+
+    const pickRow = async (extraExclude: number[] = []) => {
+      const candidates = await pickCandidates(extraExclude);
+      const eligible = geoFilter(candidates);
+      return eligible[0] ?? null;
     };
 
     let row = await pickRow();
@@ -851,9 +915,14 @@ router.post("/boost/video-only", requireAuth, requireNotRestricted, requireCardN
   const budget = budgetCheck.ok ? budgetCheck.budget : planMeta.basePrice;
   const dailyBudget = dailyBudgetFromTotal(budget, plan);
   const expiresAt = new Date(Date.now() + planMeta.days * 24 * 60 * 60 * 1000);
-  const reach = estimateReach(budget, plan, {
-    country, state, city, audienceType: "advantage_plus", ageMin, ageMax, gender, objective: "auto",
-  });
+  let reach = 0;
+  try {
+    reach = (await countEligibleAudienceUsers(db, usersTable, {
+      country, state, city, audienceType: "advantage_plus", ageMin, ageMax, gender, objective: "auto",
+    })).eligibleUsers;
+  } catch (err) {
+    logger.warn({ err }, "boost/video-only audience count failed");
+  }
   if (budgetCheck.ok && budgetCheck.largeBudget) {
     logger.warn({ userId: req.userId, budget, threshold: LARGE_BOOST_BUDGET_USD }, "Large video-only booster budget");
   }

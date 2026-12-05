@@ -51,7 +51,11 @@ test("inbox and thread wire realtime + polling fallback", () => {
   assert.match(chat, /setInterval/);
   assert.match(chat, /uploadChatImage|ImagePicker/);
   assert.match(chat, /startVoiceRecording|uploadChatAudio/);
-  assert.match(chat, /chat-voice-record/);
+  const composer = read("components/chat/ChatComposer.tsx");
+  assert.ok(
+    /chat-voice-record/.test(chat) || /chat-voice-record/.test(composer),
+    "chat or ChatComposer must expose chat-voice-record",
+  );
 });
 
 test("listing Message creates conversation then opens chat", () => {

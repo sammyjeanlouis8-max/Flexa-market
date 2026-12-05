@@ -24,12 +24,48 @@ import {
   type SmartScanResult,
 } from "@/lib/smartScanApi";
 
+const CODE_BARCODE_TYPES = [
+  "qr",
+  "ean13",
+  "ean8",
+  "upc_a",
+  "upc_e",
+  "code128",
+  "code39",
+] as const;
+
 const MODES: Array<{ id: SmartScanMode; labelKey: string; fallback: string; icon: React.ComponentProps<typeof Feather>["name"] }> = [
   { id: "photo", labelKey: "autoparts_searchByPhoto", fallback: "Photo", icon: "camera" },
-  { id: "barcode", labelKey: "autoparts_scanBarcode", fallback: "Barcode", icon: "maximize" },
-  { id: "qr", labelKey: "autoparts_scanQr", fallback: "QR", icon: "grid" },
+  { id: "code", labelKey: "autoparts_scanCode", fallback: "Scan Code", icon: "maximize" },
   { id: "manual", labelKey: "autoparts_lookup", fallback: "Manual", icon: "edit-3" },
 ];
+
+function isQrScanType(type?: string | null): boolean {
+  const t = String(type || "").toLowerCase();
+  return t === "qr" || t.includes("qr");
+}
+
+async function lookupScannedCode(
+  value: string,
+  opts: { token?: string | null; preferQr?: boolean },
+) {
+  const trimmed = value.trim();
+  if (!trimmed) throw new Error("Empty code");
+  if (opts.preferQr) {
+    try {
+      return await smartScanQr(trimmed, { token: opts.token });
+    } catch {
+      return await smartScanBarcode(trimmed, { token: opts.token });
+    }
+  }
+  try {
+    const barcode = await smartScanBarcode(trimmed, { token: opts.token });
+    if (barcode.matches?.length) return barcode;
+    return await smartScanQr(trimmed, { token: opts.token });
+  } catch {
+    return await smartScanQr(trimmed, { token: opts.token });
+  }
+}
 
 function isSafeInternalHref(href: string | null | undefined): href is string {
   if (!href) return false;
@@ -45,7 +81,9 @@ export default function SmartScanScreen() {
   const params = useLocalSearchParams<{ mode?: string }>();
   const initialMode = useMemo<SmartScanMode>(() => {
     const m = String(params.mode || "").toLowerCase();
-    if (m === "photo" || m === "barcode" || m === "qr" || m === "manual") return m;
+    if (m === "photo" || m === "code" || m === "manual") return m;
+    // Legacy deep links from older hubs / bookmarks
+    if (m === "barcode" || m === "qr") return "code";
     return "photo";
   }, [params.mode]);
   const [permission, requestPermission] = useCameraPermissions();
@@ -126,9 +164,7 @@ export default function SmartScanScreen() {
     setBusy(true);
     setError(null);
     try {
-      const scan = mode === "qr"
-        ? await smartScanQr(code.trim(), { token })
-        : await smartScanBarcode(code.trim(), { token });
+      const scan = await lookupScannedCode(code, { token });
       await handleResult(scan);
     } catch (e: any) {
       setError(e?.message || "Lookup failed");
@@ -158,7 +194,7 @@ export default function SmartScanScreen() {
         </Pressable>
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>{t("autoparts_smartScan") || "Smart Scan"}</Text>
-          <Text style={styles.sub}>{t("autoparts_smartScanSub") || "Photo · Barcode · QR · Manuel"}</Text>
+          <Text style={styles.sub}>{t("autoparts_smartScanSub") || "Photo · Scan Code · Manual"}</Text>
         </View>
       </View>
 
@@ -178,7 +214,7 @@ export default function SmartScanScreen() {
       </View>
 
       <View style={styles.body}>
-        {(mode === "photo" || mode === "barcode" || mode === "qr") && (
+        {(mode === "photo" || mode === "code") && (
           <View style={styles.cameraBox}>
             {!permission?.granted ? (
               <View style={styles.perm}>
@@ -194,21 +230,22 @@ export default function SmartScanScreen() {
                 style={StyleSheet.absoluteFill}
                 facing="back"
                 barcodeScannerSettings={
-                  mode === "barcode" || mode === "qr"
-                    ? { barcodeTypes: mode === "qr" ? ["qr"] : ["ean13", "ean8", "upc_a", "upc_e", "code128", "code39"] }
+                  mode === "code"
+                    ? { barcodeTypes: [...CODE_BARCODE_TYPES] }
                     : undefined
                 }
                 onBarcodeScanned={
-                  (mode === "barcode" || mode === "qr") && !scannedOnce && !busy
-                    ? ({ data }) => {
+                  mode === "code" && !scannedOnce && !busy
+                    ? ({ data, type }) => {
                         setScannedOnce(true);
                         setCode(data);
                         void (async () => {
                           setBusy(true);
                           try {
-                            const scan = mode === "qr"
-                              ? await smartScanQr(data, { token })
-                              : await smartScanBarcode(data, { token });
+                            const scan = await lookupScannedCode(data, {
+                              token,
+                              preferQr: isQrScanType(type),
+                            });
                             await handleResult(scan);
                           } catch (e: any) {
                             setError(e?.message || "Lookup failed");
@@ -236,17 +273,22 @@ export default function SmartScanScreen() {
           </View>
         )}
 
-        {(mode === "barcode" || mode === "qr") && (
+        {mode === "code" && (
           <View style={styles.actions}>
+            <Text style={styles.hint}>
+              {t("autoparts_scanCodeHint") || "Point at a barcode or QR — detection is automatic."}
+            </Text>
             <TextInput
               style={styles.input}
               value={code}
               onChangeText={setCode}
-              placeholder={mode === "qr" ? "QR payload…" : "Barcode…"}
+              placeholder={t("autoparts_enterCode") || "Barcode or QR payload…"}
               placeholderTextColor={T.muted}
+              autoCapitalize="none"
+              autoCorrect={false}
             />
             <Pressable testID="auto-smart-scan-fc39fc20" style={styles.btn} disabled={busy} onPress={() => void runCodeLookup()}>
-              <Text style={styles.btnText}>{t("autoparts_lookup") || "Rechercher"}</Text>
+              <Text style={styles.btnText}>{t("autoparts_lookup") || "Lookup"}</Text>
             </Pressable>
             <Pressable testID="auto-smart-scan-497c1a6e" style={styles.btnSecondary} disabled={busy} onPress={() => void pickAndUpload()}>
               <Text style={styles.btnSecondaryText}>
@@ -334,6 +376,7 @@ const styles = StyleSheet.create({
   perm: { flex: 1, alignItems: "center", justifyContent: "center", padding: 16 },
   permText: { color: T.white, textAlign: "center", marginBottom: 12 },
   actions: { marginTop: 12, gap: 8 },
+  hint: { fontSize: 12, color: T.muted, lineHeight: 16, fontWeight: "500" },
   input: {
     backgroundColor: T.white,
     borderWidth: 1,

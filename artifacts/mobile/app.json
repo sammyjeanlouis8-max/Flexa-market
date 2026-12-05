@@ -17,7 +17,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.flexamarket.mobile",
-      "buildNumber": "5",
+      "buildNumber": "109",
       "privacyManifests": {
         "NSPrivacyAccessedAPITypes": [
           {

@@ -26,6 +26,9 @@ import {
 } from "@workspace/db";
 import { eq, and, gte, ne, sql, inArray, count } from "drizzle-orm";
 import { logger } from "./logger";
+import { isIsolatedQaEmail } from "./isoQa";
+
+export { isIsolatedQaEmail } from "./isoQa";
 
 // ── Anthropic client ──────────────────────────────────────────────────────────
 const baseURL = process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL;
@@ -50,18 +53,6 @@ function computeRiskScore(
 
 // ── Shared helpers ────────────────────────────────────────────────────────────
 const SYSTEM_ADMIN_ID = 1; // used as the "admin" for auto-actions in the restrictions table
-
-/**
- * Isolated Flexa QA accounts (Cloud Agent / TestFlight harness).
- * Pattern: local-part contains `+qa.` (e.g. owner+qa.buyer.9bb2@…).
- * These share one egress IP by design — never auto-restrict them for IP clustering.
- * Production customer accounts never match this pattern.
- */
-export function isIsolatedQaEmail(email: string | null | undefined): boolean {
-  if (!email) return false;
-  const normalized = String(email).trim().toLowerCase();
-  return /\+qa\./.test(normalized);
-}
 
 async function autoRestrict(
   userId: number,

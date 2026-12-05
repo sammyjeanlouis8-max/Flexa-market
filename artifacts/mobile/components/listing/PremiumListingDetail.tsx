@@ -67,6 +67,32 @@ function conditionLabel(raw?: string | null): string | null {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
+const DESC_COLLAPSE_LEN = 280;
+
+function DescriptionBlock({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  if (!text) {
+    return <Text style={styles.sectionBodyText}>—</Text>;
+  }
+  const needsToggle = text.length > DESC_COLLAPSE_LEN;
+  const shown = !needsToggle || expanded ? text : `${text.slice(0, DESC_COLLAPSE_LEN).trimEnd()}…`;
+  return (
+    <View>
+      <Text style={styles.sectionBodyText}>{shown}</Text>
+      {needsToggle ? (
+        <Pressable
+          onPress={() => setExpanded((v) => !v)}
+          hitSlop={8}
+          accessibilityRole="button"
+          testID="pdp-description-toggle"
+        >
+          <Text style={styles.seeMore}>{expanded ? "See less" : "See more"}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
 function clampInt(n: number, min: number, max: number) {
   if (!Number.isFinite(n)) return min;
   return Math.max(min, Math.min(max, Math.floor(n)));
@@ -927,7 +953,30 @@ export default function PremiumListingDetail() {
           <View style={styles.panel}>
             <Text style={styles.title}>{listing.title}</Text>
             <Text style={styles.price}>{money}</Text>
-            {listing.id ? <ProductEngagementBar listingId={listing.id} /> : null}
+
+            {/* Light-emerald service advantages — only real / policy-backed lines */}
+            <View style={styles.serviceCard} testID="pdp-service-advantages">
+              <View style={styles.serviceRow}>
+                <Feather name="shield" size={15} color={colors.flexaEmerald} />
+                <Text style={styles.serviceText}>Secure checkout & buyer protection</Text>
+              </View>
+              {shippingOptions.length > 0 ? (
+                <View style={styles.serviceRow}>
+                  <Feather name="truck" size={15} color={colors.flexaEmerald} />
+                  <Text style={styles.serviceText}>
+                    Shipping options available — confirmed at checkout
+                  </Text>
+                </View>
+              ) : null}
+              {shippingReturn?.returnPolicy?.trim() ? (
+                <View style={styles.serviceRow}>
+                  <Feather name="refresh-cw" size={15} color={colors.flexaEmerald} />
+                  <Text style={styles.serviceText} numberOfLines={2}>
+                    Returns: {shippingReturn.returnPolicy.trim()}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
 
             <View style={styles.specList} accessibilityRole="summary">
               {(
@@ -1037,8 +1086,13 @@ export default function PremiumListingDetail() {
               </View>
             ) : null}
 
-            <View style={styles.sellerBlock}>
-              <View style={styles.sellerTop}>
+            <View style={styles.sellerBlock} testID="pdp-seller-card">
+              <Pressable
+                style={styles.sellerTop}
+                onPress={() => router.push(`/shop/${listing.sellerId}`)}
+                accessibilityRole="link"
+                accessibilityLabel="View seller profile"
+              >
                 {seller?.avatar ? (
                   <Image source={{ uri: seller.avatar }} style={styles.sellerAvatar} contentFit="cover" />
                 ) : (
@@ -1047,23 +1101,26 @@ export default function PremiumListingDetail() {
                   </View>
                 )}
                 <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.sellerStoreLabel}>Official store</Text>
                   <View style={styles.sellerNameRow}>
                     <Text style={styles.sellerName} numberOfLines={1}>
                       {seller?.name ?? "Seller"}
                     </Text>
-                    {sellerVerified ? <Feather name="check-circle" size={14} color="#3B82F6" /> : null}
+                    {sellerVerified ? <Feather name="check-circle" size={14} color="#2563EB" /> : null}
                   </View>
                   <Text style={styles.sellerMeta} numberOfLines={1}>
                     ★ {Number(seller?.rating ?? 0).toFixed(1)} ({seller?.reviewCount ?? sellerReviewsCount ?? 0}) ·{" "}
                     {seller?.totalSales ?? 0} sales
                   </Text>
                 </View>
-              </View>
+                <Feather name="chevron-right" size={18} color="#94A3B8" />
+              </Pressable>
               <View style={styles.sellerActions}>
                 <Pressable
                   style={styles.sellerTextAction}
                   onPress={() => router.push(`/shop/${listing.sellerId}`)}
                   accessibilityRole="link"
+                  testID="pdp-view-seller"
                 >
                   <Text style={styles.sellerTextActionPrimary}>View profile</Text>
                 </Pressable>
@@ -1074,6 +1131,7 @@ export default function PremiumListingDetail() {
                       style={styles.sellerTextAction}
                       onPress={() => void onMessageSeller()}
                       accessibilityRole="button"
+                      testID="pdp-seller-message"
                     >
                       <Text style={styles.sellerTextActionSecondary}>Message</Text>
                     </Pressable>
@@ -1084,10 +1142,10 @@ export default function PremiumListingDetail() {
 
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Product description</Text>
-              <Text style={styles.sectionBodyText}>
-                {listing.description?.trim() ? listing.description.trim() : "—"}
-              </Text>
+              <DescriptionBlock text={listing.description?.trim() || ""} />
             </View>
+
+            {listing.id ? <ProductEngagementBar listingId={listing.id} /> : null}
 
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Shipping & delivery</Text>
@@ -1752,18 +1810,48 @@ const styles = StyleSheet.create({
   },
   ownerDangerText: { color: "#B91C1C", fontWeight: "600", fontSize: 12 },
 
+  serviceCard: {
+    marginTop: 10,
+    marginBottom: 4,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: colors.flexaEmeraldLight,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#A7F3D0",
+    gap: 8,
+  },
+  serviceRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  serviceText: { flex: 1, color: colors.flexaEmeraldDark, fontSize: 12, fontWeight: "600", lineHeight: 17 },
+  seeMore: {
+    marginTop: 6,
+    color: colors.flexaEmerald,
+    fontWeight: "800",
+    fontSize: 13,
+  },
+
   sellerBlock: {
-    paddingTop: 4,
-    paddingBottom: 2,
+    marginTop: 8,
+    paddingTop: 12,
+    paddingBottom: 4,
+    paddingHorizontal: 2,
     gap: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "#E2E8F0",
+    borderTopColor: "#E5E7EB",
+  },
+  sellerStoreLabel: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: colors.flexaEmerald,
+    textTransform: "uppercase",
+    letterSpacing: 0.3,
+    marginBottom: 2,
   },
   sellerTop: { flexDirection: "row", gap: 10, alignItems: "center" },
-  sellerAvatar: { width: 40, height: 40, borderRadius: 20 },
+  sellerAvatar: { width: 44, height: 44, borderRadius: 22 },
   sellerAvatarEmpty: { alignItems: "center", justifyContent: "center", backgroundColor: "#E2E8F0" },
   sellerNameRow: { flexDirection: "row", alignItems: "center", gap: 5 },
-  sellerName: { fontWeight: "700", fontSize: 15, color: "#0F172A", flexShrink: 1 },
+  sellerName: { fontWeight: "800", fontSize: 15, color: "#111827", flexShrink: 1 },
   sellerMeta: { marginTop: 2, color: "#64748B", fontWeight: "500", fontSize: 12 },
   sellerActions: { flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 50 },
   sellerTextAction: { paddingVertical: 2 },

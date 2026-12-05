@@ -37,6 +37,33 @@ test("PremiumListingDetail wires emerald strip + Message in purchase bar", () =>
   assert.match(pdp, /createConversation/);
 });
 
+test("Pro Max slice2: service card, seller card, expandable description", () => {
+  const pdp = read("components/listing/PremiumListingDetail.tsx");
+  assert.match(pdp, /pdp-service-advantages/);
+  assert.match(pdp, /pdp-seller-card/);
+  assert.match(pdp, /DescriptionBlock/);
+  assert.match(pdp, /pdp-description-toggle/);
+  assert.match(pdp, /See more/);
+  assert.match(pdp, /Official store/);
+  assert.match(pdp, /ProductEngagementBar/);
+  const engagementIdx = pdp.indexOf("{listing.id ? <ProductEngagementBar");
+  const descIdx = pdp.indexOf("<DescriptionBlock");
+  assert.ok(descIdx > 0 && engagementIdx > descIdx, "engagement should follow description");
+});
+
+test("Web ListingDetail slice2: service card, seller, expandable desc, no fabricated free shipping UI", () => {
+  const webRoot = path.join(root, "..", "marketplace", "src", "pages", "ListingDetail.tsx");
+  const web = fs.readFileSync(webRoot, "utf8");
+  assert.match(web, /pdp-service-advantages/);
+  assert.match(web, /pdp-seller-card/);
+  assert.match(web, /pdp-description-toggle/);
+  assert.match(web, /officialStore|#065F46/);
+  assert.match(web, /shippingAtCheckout/);
+  assert.doesNotMatch(web, /dangerouslySetInnerHTML=\{\{\s*__html:\s*t\("listing\.standardFreeShipping"\)/);
+  assert.match(web, /WhatsApp CTA removed from PDP/);
+  assert.doesNotMatch(web, /button-whatsapp|handleWhatsApp\(/);
+});
+
 test("OTA: Pro Max PDP redesign uses existing RN / Expo modules only", () => {
   const pdp = read("components/listing/PremiumListingDetail.tsx");
   assert.doesNotMatch(pdp, /react-native-maps|expo-barcode|expo-camera/);

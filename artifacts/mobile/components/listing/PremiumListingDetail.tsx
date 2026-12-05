@@ -844,48 +844,43 @@ export default function PremiumListingDetail() {
             <Text style={styles.price}>{money}</Text>
             <Text style={styles.title}>{listing.title}</Text>
 
-            <View style={styles.infoCards}>
-              <View style={styles.infoCard}>
-                <Feather name="check-circle" size={16} color="#F97316" />
-                <Text style={styles.infoLabel}>Condition</Text>
-                <Text style={styles.infoValue}>{conditionLabel(listing.condition) ?? "—"}</Text>
-              </View>
-              <View style={styles.infoCard}>
-                <Feather name="tag" size={16} color="#F97316" />
-                <Text style={styles.infoLabel}>Category</Text>
-                <Text style={styles.infoValue}>{listing.category ?? "—"}</Text>
-              </View>
-              {listing.itemSize ? (
-                <View style={styles.infoCard}>
-                  <Feather name={"ruler" as any} size={16} color="#F97316" />
-                  <Text style={styles.infoLabel}>Size</Text>
-                  <Text style={styles.infoValue}>{listing.itemSize}</Text>
-                </View>
-              ) : null}
-              <View style={styles.infoCard}>
-                <Feather name="map-pin" size={16} color="#F97316" />
-                <Text style={styles.infoLabel}>Location</Text>
-                <Text style={styles.infoValue}>{listing.city ?? listing.location ?? listing.country ?? "—"}</Text>
-              </View>
-              <View style={styles.infoCard}>
-                <Feather name="package" size={16} color="#F97316" />
-                <Text style={styles.infoLabel}>Availability</Text>
-                <Text style={styles.infoValue}>
-                  {listing.status === "removed"
-                    ? "Hidden"
-                    : listing.moderationStatus === "pending"
-                      ? "Under Review"
-                      : listing.moderationStatus === "rejected"
-                        ? "Rejected"
-                        : availability.status === "in"
-                    ? "In Stock"
-                    : availability.status === "low"
-                      ? "Low Stock"
-                      : availability.status === "out"
-                        ? "Out of Stock"
-                        : "Unavailable"}
-                </Text>
-              </View>
+            <View style={styles.specList} accessibilityRole="summary">
+              {(
+                [
+                  ["Condition", conditionLabel(listing.condition) ?? "—"],
+                  ["Category", listing.category ?? "—"],
+                  listing.itemSize ? ["Size", listing.itemSize] : null,
+                  ["Location", listing.city ?? listing.location ?? listing.country ?? "—"],
+                  [
+                    "Availability",
+                    listing.status === "removed"
+                      ? "Hidden"
+                      : listing.moderationStatus === "pending"
+                        ? "Under Review"
+                        : listing.moderationStatus === "rejected"
+                          ? "Rejected"
+                          : availability.status === "in"
+                            ? "In Stock"
+                            : availability.status === "low"
+                              ? "Low Stock"
+                              : availability.status === "out"
+                                ? "Out of Stock"
+                                : "Unavailable",
+                  ],
+                ] as Array<[string, string] | null>
+              )
+                .filter((row): row is [string, string] => !!row)
+                .map(([label, value], idx, arr) => (
+                  <View
+                    key={label}
+                    style={[styles.specRow, idx < arr.length - 1 && styles.specRowBorder]}
+                  >
+                    <Text style={styles.specLabel}>{label}</Text>
+                    <Text style={styles.specValue} numberOfLines={2}>
+                      {value}
+                    </Text>
+                  </View>
+                ))}
             </View>
 
             {isOwnListing ? (
@@ -949,7 +944,7 @@ export default function PremiumListingDetail() {
               </View>
             ) : null}
 
-            <View style={styles.sellerCard}>
+            <View style={styles.sellerBlock}>
               <View style={styles.sellerTop}>
                 {seller?.avatar ? (
                   <Image source={{ uri: seller.avatar }} style={styles.sellerAvatar} contentFit="cover" />
@@ -970,27 +965,39 @@ export default function PremiumListingDetail() {
                     {seller?.totalSales ?? 0} sales
                   </Text>
                 </View>
-                <Pressable style={styles.viewProfileBtn} onPress={() => router.push(`/shop/${listing.sellerId}`)}>
-                  <Text style={styles.viewProfileBtnText}>Profile</Text>
-                </Pressable>
               </View>
-              {!isOwnListing ? (
-                <Pressable style={styles.messageBtn} onPress={() => void onMessageSeller()}>
-                  <Feather name="message-circle" size={16} color="#0F172A" />
-                  <Text style={styles.messageBtnText}>Message seller</Text>
+              <View style={styles.sellerActions}>
+                <Pressable
+                  style={styles.sellerTextAction}
+                  onPress={() => router.push(`/shop/${listing.sellerId}`)}
+                  accessibilityRole="link"
+                >
+                  <Text style={styles.sellerTextActionPrimary}>View profile</Text>
                 </Pressable>
-              ) : null}
+                {!isOwnListing ? (
+                  <>
+                    <Text style={styles.sellerActionSep}>·</Text>
+                    <Pressable
+                      style={styles.sellerTextAction}
+                      onPress={() => void onMessageSeller()}
+                      accessibilityRole="button"
+                    >
+                      <Text style={styles.sellerTextActionSecondary}>Message</Text>
+                    </Pressable>
+                  </>
+                ) : null}
+              </View>
             </View>
 
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Description</Text>
+              <Text style={styles.sectionTitle}>Product description</Text>
               <Text style={styles.sectionBodyText}>
                 {listing.description?.trim() ? listing.description.trim() : "—"}
               </Text>
             </View>
 
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Shipping</Text>
+              <Text style={styles.sectionTitle}>Shipping & delivery</Text>
               {shippingOptions.length ? (
                 <View style={styles.shipList}>
                   {shippingOptions.map((opt, idx) => (
@@ -1012,7 +1019,7 @@ export default function PremiumListingDetail() {
             </View>
 
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Returns</Text>
+              <Text style={styles.sectionTitle}>Return policy</Text>
               <Text style={styles.sectionBodyText}>
                 {shippingReturn?.returnPolicy?.trim()
                   ? shippingReturn.returnPolicy.trim()
@@ -1028,7 +1035,7 @@ export default function PremiumListingDetail() {
 
             <View style={styles.section}>
               <View style={styles.sectionHeaderRow}>
-                <Text style={styles.sectionTitle}>Reviews</Text>
+                <Text style={styles.sectionTitle}>Customer reviews</Text>
                 <Pressable onPress={() => setTab("reviews")}>
                   <Text style={styles.seeAllLink}>See all</Text>
                 </Pressable>
@@ -1042,7 +1049,7 @@ export default function PremiumListingDetail() {
 
             <View style={styles.section}>
               <View style={styles.sectionHeaderRow}>
-                <Text style={styles.sectionTitle}>Similar</Text>
+                <Text style={styles.sectionTitle}>Similar products</Text>
                 <Pressable onPress={() => setTab("similar")}>
                   <Text style={styles.seeAllLink}>See all</Text>
                 </Pressable>
@@ -1518,19 +1525,31 @@ const styles = StyleSheet.create({
   price: { fontSize: 24, fontWeight: "700", color: "#0F172A", letterSpacing: -0.3 },
   title: { fontSize: 16, fontWeight: "600", color: "#0F172A", lineHeight: 22 },
 
-  infoCards: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  infoCard: {
-    width: "48%",
-    backgroundColor: "#F8FAFC",
-    borderWidth: StyleSheet.hairlineWidth,
+  /** Classic marketplace specs: hairline rows, no card chrome. */
+  specList: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: "#E2E8F0",
-    borderRadius: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 10,
-    gap: 2,
   },
-  infoLabel: { color: "#94A3B8", fontSize: 11, fontWeight: "600" },
-  infoValue: { color: "#0F172A", fontSize: 13, fontWeight: "600" },
+  specRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 16,
+    paddingVertical: 11,
+  },
+  specRowBorder: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "#E2E8F0",
+  },
+  specLabel: { color: "#64748B", fontSize: 13, fontWeight: "500", flexShrink: 0 },
+  specValue: {
+    color: "#0F172A",
+    fontSize: 13,
+    fontWeight: "600",
+    textAlign: "right",
+    flex: 1,
+  },
   ownerPanel: {
     backgroundColor: "#F5F3FF",
     borderRadius: 24,
@@ -1591,42 +1610,24 @@ const styles = StyleSheet.create({
   },
   ownerDangerText: { color: "#DC2626", fontWeight: "900", fontSize: 15 },
 
-  sellerCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#E2E8F0",
-    padding: 12,
-    gap: 10,
+  sellerBlock: {
+    paddingTop: 4,
+    paddingBottom: 2,
+    gap: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "#E2E8F0",
   },
   sellerTop: { flexDirection: "row", gap: 10, alignItems: "center" },
-  sellerAvatar: { width: 36, height: 36, borderRadius: 18 },
+  sellerAvatar: { width: 40, height: 40, borderRadius: 20 },
   sellerAvatarEmpty: { alignItems: "center", justifyContent: "center", backgroundColor: "#E2E8F0" },
   sellerNameRow: { flexDirection: "row", alignItems: "center", gap: 5 },
-  sellerName: { fontWeight: "700", fontSize: 14, color: "#0F172A", flexShrink: 1 },
+  sellerName: { fontWeight: "700", fontSize: 15, color: "#0F172A", flexShrink: 1 },
   sellerMeta: { marginTop: 2, color: "#64748B", fontWeight: "500", fontSize: 12 },
-  viewProfileBtn: {
-    borderWidth: 1,
-    borderColor: "#FDBA74",
-    borderRadius: 999,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-  },
-  viewProfileBtnText: { color: "#F97316", fontWeight: "700", fontSize: 12 },
-
-  messageBtn: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#E2E8F0",
-    borderRadius: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    flexDirection: "row",
-    gap: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#F8FAFC",
-  },
-  messageBtnText: { fontWeight: "600", color: "#0F172A", fontSize: 14 },
+  sellerActions: { flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 50 },
+  sellerTextAction: { paddingVertical: 2 },
+  sellerTextActionPrimary: { color: "#F97316", fontWeight: "700", fontSize: 13 },
+  sellerTextActionSecondary: { color: "#0F172A", fontWeight: "600", fontSize: 13 },
+  sellerActionSep: { color: "#CBD5E1", fontWeight: "700" },
 
   section: { gap: 8 },
   sectionTitle: {

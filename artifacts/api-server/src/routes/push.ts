@@ -298,7 +298,7 @@ router.post("/push/manual-send", requireRole("superadmin"), async (req, res): Pr
     res.status(400).json({ error: "A valid country is required" });
     return;
   }
-  if (audience === "countries" && (countries.length < 2 || countries.length > 50 || countries.some((value) => value.length > 100))) {
+  if (audience === "countries" && (countries.length < 2 || countries.length > 50 || countries.some((value: string) => value.length > 100))) {
     res.status(400).json({ error: "At least two valid countries are required" });
     return;
   }

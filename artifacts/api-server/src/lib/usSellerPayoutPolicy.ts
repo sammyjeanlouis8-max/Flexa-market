@@ -47,9 +47,8 @@ export async function requireSupportedStripeSellerCountry(country?: string | nul
   const code = getStripeOnlySellerCountryCode(country);
   if (!code) throw new Error("STRIPE_COUNTRY_UNSUPPORTED");
   if (code !== "MX") return;
-  const stripe = await getStripeClient();
-  const platform = await stripe.accounts.retrieve();
-  if (platform.country !== "MX") throw new Error("STRIPE_COUNTRY_UNSUPPORTED");
+  const platformCountry = (process.env.STRIPE_PLATFORM_COUNTRY || "US").trim().toUpperCase();
+  if (platformCountry !== "MX") throw new Error("STRIPE_COUNTRY_UNSUPPORTED");
 }
 
 /** Check provider readiness, not just the cached "connected" label. Fail closed. */

@@ -29,7 +29,8 @@ router.get("/me/addresses", requireAuth, async (req: any, res) => {
   try {
     const kind = String(req.query.kind || "delivery");
     if (kind !== "delivery" && kind !== "ship_from") {
-      return res.status(400).json({ error: "Invalid kind" });
+      res.status(400).json({ error: "Invalid kind" });
+      return;
     }
     const rows = await db
       .select()
@@ -57,8 +58,11 @@ router.get("/me/addresses", requireAuth, async (req: any, res) => {
 router.post("/me/addresses", requireAuth, async (req: any, res) => {
   try {
     const parsed = normalizeAddressInput(req.body ?? {});
-    if (!parsed.ok) return res.status(400).json({ error: parsed.error });
-    const value = parsed.value;
+    if (parsed.ok !== true) {
+      res.status(400).json({ error: "error" in parsed ? parsed.error : "Invalid address" });
+      return;
+    }
+    const value = parsed.ok === true ? parsed.value : (() => { throw new Error("unreachable"); })();
 
     const existing = await db
       .select({ id: userAddressesTable.id })
@@ -101,7 +105,10 @@ router.post("/me/addresses", requireAuth, async (req: any, res) => {
 router.patch("/me/addresses/:id", requireAuth, async (req: any, res) => {
   try {
     const id = Number(req.params.id);
-    if (!id || Number.isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+    if (!id || Number.isNaN(id)) {
+      res.status(400).json({ error: "Invalid id" });
+      return;
+    }
 
     const [owned] = await db
       .select()
@@ -110,7 +117,10 @@ router.patch("/me/addresses/:id", requireAuth, async (req: any, res) => {
         eq(userAddressesTable.id, id),
         eq(userAddressesTable.userId, req.userId),
       ));
-    if (!owned) return res.status(404).json({ error: "Address not found" });
+    if (!owned) {
+      res.status(404).json({ error: "Address not found" });
+      return;
+    }
 
     const parsed = normalizeAddressInput({
       kind: owned.kind,
@@ -126,8 +136,11 @@ router.patch("/me/addresses/:id", requireAuth, async (req: any, res) => {
       country: req.body?.country ?? owned.country,
       isDefault: req.body?.isDefault !== undefined ? !!req.body.isDefault : owned.isDefault,
     });
-    if (!parsed.ok) return res.status(400).json({ error: parsed.error });
-    const value = parsed.value;
+    if (parsed.ok !== true) {
+      res.status(400).json({ error: "error" in parsed ? parsed.error : "Invalid address" });
+      return;
+    }
+    const value = parsed.ok === true ? parsed.value : (() => { throw new Error("unreachable"); })();
 
     if (value.isDefault) await clearDefault(req.userId, owned.kind as AddressKind);
 
@@ -162,7 +175,10 @@ router.patch("/me/addresses/:id", requireAuth, async (req: any, res) => {
 router.post("/me/addresses/:id/default", requireAuth, async (req: any, res) => {
   try {
     const id = Number(req.params.id);
-    if (!id || Number.isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+    if (!id || Number.isNaN(id)) {
+      res.status(400).json({ error: "Invalid id" });
+      return;
+    }
 
     const [owned] = await db
       .select()
@@ -171,7 +187,10 @@ router.post("/me/addresses/:id/default", requireAuth, async (req: any, res) => {
         eq(userAddressesTable.id, id),
         eq(userAddressesTable.userId, req.userId),
       ));
-    if (!owned) return res.status(404).json({ error: "Address not found" });
+    if (!owned) {
+      res.status(404).json({ error: "Address not found" });
+      return;
+    }
 
     await clearDefault(req.userId, owned.kind as AddressKind);
     const [row] = await db.update(userAddressesTable).set({
@@ -196,7 +215,10 @@ router.post("/me/addresses/:id/default", requireAuth, async (req: any, res) => {
 router.delete("/me/addresses/:id", requireAuth, async (req: any, res) => {
   try {
     const id = Number(req.params.id);
-    if (!id || Number.isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+    if (!id || Number.isNaN(id)) {
+      res.status(400).json({ error: "Invalid id" });
+      return;
+    }
 
     const [owned] = await db
       .select()
@@ -205,7 +227,10 @@ router.delete("/me/addresses/:id", requireAuth, async (req: any, res) => {
         eq(userAddressesTable.id, id),
         eq(userAddressesTable.userId, req.userId),
       ));
-    if (!owned) return res.status(404).json({ error: "Address not found" });
+    if (!owned) {
+      res.status(404).json({ error: "Address not found" });
+      return;
+    }
 
     await db.delete(userAddressesTable).where(and(
       eq(userAddressesTable.id, id),

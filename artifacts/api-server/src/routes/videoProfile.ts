@@ -13,6 +13,7 @@ import {
   promoVideoSavesTable,
 } from "@workspace/db";
 import { optionalAuth, requireAuth } from "../middlewares/auth";
+import { routeParam } from "../lib/routeParams";
 import {
   isValidUsernameCandidate,
   normalizeUsername,
@@ -96,7 +97,7 @@ function mapVideoCard(row: {
 
 /** GET /api/videos/profile/:userId */
 router.get("/videos/profile/:userId", optionalAuth, async (req, res): Promise<void> => {
-  const userId = parseInt(req.params.userId, 10);
+  const userId = parseInt(routeParam(req.params.userId), 10);
   if (!Number.isFinite(userId) || userId <= 0) {
     res.status(400).json({ error: "Invalid user id" });
     return;
@@ -271,7 +272,7 @@ async function paginateVideos(
 
 /** GET /api/videos/profile/:userId/videos */
 router.get("/videos/profile/:userId/videos", optionalAuth, async (req, res): Promise<void> => {
-  const userId = parseInt(req.params.userId, 10);
+  const userId = parseInt(routeParam(req.params.userId), 10);
   if (!Number.isFinite(userId)) {
     res.status(400).json({ error: "Invalid user id" });
     return;
@@ -305,7 +306,7 @@ router.get("/videos/profile/:userId/videos", optionalAuth, async (req, res): Pro
 
 /** GET /api/videos/profile/:userId/liked */
 router.get("/videos/profile/:userId/liked", optionalAuth, async (req, res): Promise<void> => {
-  const userId = parseInt(req.params.userId, 10);
+  const userId = parseInt(routeParam(req.params.userId), 10);
   if (!Number.isFinite(userId)) {
     res.status(400).json({ error: "Invalid user id" });
     return;
@@ -371,7 +372,7 @@ router.get("/videos/profile/:userId/liked", optionalAuth, async (req, res): Prom
 
 /** GET /api/videos/profile/:userId/saved — owner only */
 router.get("/videos/profile/:userId/saved", requireAuth, async (req, res): Promise<void> => {
-  const userId = parseInt(req.params.userId, 10);
+  const userId = parseInt(routeParam(req.params.userId), 10);
   if (!Number.isFinite(userId)) {
     res.status(400).json({ error: "Invalid user id" });
     return;

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { routeParam } from "../lib/routeParams";
 import { db, usersTable, fintechVendorsTable, fintechOrdersTable, fintechPayoutsTable } from "@workspace/db";
 import { eq, sql, sum, count } from "drizzle-orm";
 import { requireAuth, requireFinanceAdmin } from "../middlewares/auth";
@@ -276,7 +277,7 @@ router.post("/fintech/orders", requireAuth, async (req, res) => {
 // ─── Complete order (finance admin) ──────────────────────────────────────────
 router.post("/fintech/orders/:id/complete", requireFinanceAdmin, async (req, res) => {
 
-  const orderId = parseInt(req.params.id);
+  const orderId = parseInt(routeParam(req.params.id), 10);
   const [order] = await db
     .select()
     .from(fintechOrdersTable)
@@ -355,7 +356,7 @@ router.get("/fintech/admin/vendors", requireFinanceAdmin, async (req, res) => {
 // ─── Admin: pay vendor ────────────────────────────────────────────────────────
 router.post("/fintech/admin/vendors/:id/pay", requireFinanceAdmin, async (req, res) => {
 
-  const vendorId = parseInt(req.params.id);
+  const vendorId = parseInt(routeParam(req.params.id), 10);
   const { notes } = req.body as { notes?: string };
 
   const [vendor] = await db

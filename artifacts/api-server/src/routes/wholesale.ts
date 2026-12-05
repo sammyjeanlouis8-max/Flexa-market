@@ -919,7 +919,7 @@ router.post("/wholesale/products", requireWholesaleAuthAccess, async (req, res):
       maxQuantity: t.maxQuantity == null || t.maxQuantity === "" ? null : Math.floor(Number(t.maxQuantity)),
       unitPrice: Number(t.unitPrice),
     }))
-    .filter((t) => Number.isFinite(t.unitPrice) && t.unitPrice > 0);
+    .filter((t: { unitPrice: number }) => Number.isFinite(t.unitPrice) && t.unitPrice > 0);
 
   let tiers: Array<typeof wholesalePriceTiersTable.$inferSelect> = [];
   if (tierRows.length) {

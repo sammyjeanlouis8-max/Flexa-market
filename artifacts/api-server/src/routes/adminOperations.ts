@@ -139,7 +139,15 @@ router.post("/admin/:kind/bulk", requireRole("moderator"), async (req, res): Pro
   const durationDays = req.body?.durationDays == null ? null : Number(req.body.durationDays);
   if (action === "restrict" && durationDays !== null && (!Number.isInteger(durationDays) || durationDays < 1 || durationDays > 3650)) { res.status(400).json({ error: "durationDays must be 1-3650" }); return; }
   const restrictedUntil = req.body?.restrictedUntil == null ? null : new Date(req.body.restrictedUntil);
-  if (action === "restrict" && req.body?.restrictedUntil != null && (Number.isNaN(restrictedUntil.getTime()) || restrictedUntil <= new Date() || durationDays !== null)) { res.status(400).json({ error: "restrictedUntil must be a future date and cannot be combined with durationDays" }); return; }
+  if (
+    action === "restrict"
+    && req.body?.restrictedUntil != null
+    && restrictedUntil != null
+    && (Number.isNaN(restrictedUntil.getTime()) || restrictedUntil <= new Date() || durationDays !== null)
+  ) {
+    res.status(400).json({ error: "restrictedUntil must be a future date and cannot be combined with durationDays" });
+    return;
+  }
   const results: any[] = [];
   for (const id of parsed.ids!) {
     try {

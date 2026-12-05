@@ -270,6 +270,10 @@ export default function PremiumListingDetail() {
   const [fullscreen, setFullscreen] = useState(false);
   const galleryRef = useRef<ScrollView>(null);
   const thumbRailRef = useRef<ScrollView>(null);
+  /** Measured pager width — do not assume winW (safe-area / layout lag broke scrollTo). */
+  const [pagerWidth, setPagerWidth] = useState(winW);
+  const pagerWidthRef = useRef(winW);
+  const imageIndexRef = useRef(0);
   /** When true, next imageIndex change came from the pager — skip programmatic scrollTo. */
   const skipGalleryScrollSync = useRef(false);
 
@@ -312,38 +316,63 @@ export default function PremiumListingDetail() {
   const current = media[imageIndex] ?? null;
   const canGoPrev = canStepGallery(imageIndex, -1, media.length);
   const canGoNext = canStepGallery(imageIndex, 1, media.length);
+  imageIndexRef.current = imageIndex;
+
+  const scrollGalleryTo = useCallback(
+    (index: number, animated: boolean) => {
+      const w = Math.max(1, pagerWidthRef.current || pagerWidth || winW);
+      galleryRef.current?.scrollTo({ x: index * w, y: 0, animated });
+      thumbRailRef.current?.scrollTo({
+        x: thumbScrollOffset(index, THUMB_STRIDE, winW),
+        animated,
+      });
+    },
+    [pagerWidth, winW],
+  );
 
   const goToImage = useCallback(
     (nextIndex: number, opts?: { fromPager?: boolean }) => {
       if (!media.length) return;
       const next = clampGalleryIndex(nextIndex, media.length);
-      if (opts?.fromPager) skipGalleryScrollSync.current = true;
+      if (next === imageIndexRef.current && opts?.fromPager) return;
+      imageIndexRef.current = next;
+      if (opts?.fromPager) {
+        skipGalleryScrollSync.current = true;
+        setImageIndex(next);
+        return;
+      }
+      // Arrows / thumbs: update index and scroll immediately (do not wait on useEffect).
+      skipGalleryScrollSync.current = true;
       setImageIndex(next);
+      scrollGalleryTo(next, true);
     },
-    [media.length],
+    [media.length, scrollGalleryTo],
   );
 
   const stepGallery = useCallback(
     (delta: number) => {
       if (media.length <= 1) return;
-      setImageIndex((i) => stepGalleryIndex(i, delta, media.length));
+      const next = stepGalleryIndex(imageIndexRef.current, delta, media.length);
+      if (next === imageIndexRef.current) return;
+      goToImage(next);
     },
-    [media.length],
+    [media.length, goToImage],
   );
 
-  // Single sync path: arrows / thumbs / clamp update imageIndex → scroll pager + thumb rail.
+  // Keep thumbs / pager synced when index changes from clamp or external paths.
   useEffect(() => {
     if (!media.length) return;
     if (skipGalleryScrollSync.current) {
       skipGalleryScrollSync.current = false;
-    } else {
-      galleryRef.current?.scrollTo({ x: imageIndex * winW, animated: true });
+      // Still sync thumb rail when pager reported the page.
+      thumbRailRef.current?.scrollTo({
+        x: thumbScrollOffset(imageIndex, THUMB_STRIDE, winW),
+        animated: true,
+      });
+      return;
     }
-    thumbRailRef.current?.scrollTo({
-      x: thumbScrollOffset(imageIndex, THUMB_STRIDE, winW),
-      animated: true,
-    });
-  }, [imageIndex, winW, media.length]);
+    scrollGalleryTo(imageIndex, true);
+  }, [imageIndex, media.length, scrollGalleryTo, winW]);
 
   const listingStock = listing?.stockQuantity == null ? null : Number(listing.stockQuantity);
   const maxQty = useMemo(() => {
@@ -775,17 +804,36 @@ export default function PremiumListingDetail() {
           <View
             style={[styles.mediaMainWrap, { height: mainHeight, width: winW }]}
             pointerEvents="box-none"
+            onLayout={(e) => {
+              const w = Math.round(e.nativeEvent.layout.width);
+              if (w > 0 && w !== pagerWidthRef.current) {
+                pagerWidthRef.current = w;
+                setPagerWidth(w);
+                // Re-align current page after width settles (rotation / first layout).
+                requestAnimationFrame(() => {
+                  galleryRef.current?.scrollTo({
+                    x: imageIndexRef.current * w,
+                    y: 0,
+                    animated: false,
+                  });
+                });
+              }
+            }}
           >
             {media.length ? (
               <ScrollView
                 ref={galleryRef}
                 horizontal
                 pagingEnabled
+                nestedScrollEnabled
+                directionalLockEnabled
+                disableIntervalMomentum
                 showsHorizontalScrollIndicator={false}
                 decelerationRate="fast"
                 style={styles.mediaPager}
                 onMomentumScrollEnd={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
-                  const page = Math.round(e.nativeEvent.contentOffset.x / Math.max(1, winW));
+                  const w = Math.max(1, pagerWidthRef.current || winW);
+                  const page = Math.round(e.nativeEvent.contentOffset.x / w);
                   if (page >= 0 && page < media.length) goToImage(page, { fromPager: true });
                 }}
               >
@@ -793,7 +841,7 @@ export default function PremiumListingDetail() {
                   <Pressable
                     key={`${item.type}-${idx}-${item.uri}`}
                     onPress={() => setFullscreen(true)}
-                    style={{ width: winW, height: mainHeight }}
+                    style={{ width: pagerWidth || winW, height: mainHeight }}
                   >
                     {item.type === "image" ? (
                       <Image
@@ -1020,32 +1068,35 @@ export default function PremiumListingDetail() {
             {isOwnListing ? (
               <View style={styles.ownerPanel} testID="listing-owner-panel">
                 <View style={styles.ownerHeaderRow}>
-                  <View style={styles.ownerIconWrap}>
-                    <Feather name="package" size={14} color={colors.flexaGreen} />
-                  </View>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={styles.ownerTitle}>Your Product</Text>
-                    <Text style={styles.ownerSubtitle}>You are the owner of this product.</Text>
-                  </View>
+                  <Feather name="package" size={16} color={colors.flexaEmerald} />
+                  <Text style={styles.ownerTitle}>Your Product</Text>
                 </View>
 
                 <View style={styles.ownerActionsRow}>
                   <Pressable
                     style={[styles.ownerGhostBtn, styles.ownerActionHalf]}
                     onPress={onEditProduct}
+                    accessibilityRole="button"
+                    accessibilityLabel="Edit product"
                     testID="listing-owner-edit"
                   >
-                    <Feather name="edit-2" size={13} color={colors.flexaGreen} />
-                    <Text style={styles.ownerGhostText}>Edit</Text>
+                    <Feather name="edit-2" size={18} color={colors.flexaEmerald} />
+                    <Text style={styles.ownerGhostText} numberOfLines={1}>
+                      Edit
+                    </Text>
                   </Pressable>
                   <Pressable
                     style={[styles.ownerBoostBtn, styles.ownerActionHalf]}
                     onPress={() => setBoostMenuOpen(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Boost product"
                     testID="listing-owner-boost"
                   >
-                    <Feather name="zap" size={13} color="#FFFFFF" />
-                    <Text style={styles.ownerBoostText}>Boost</Text>
-                    <Feather name="chevron-down" size={13} color="#FFFFFF" />
+                    <Feather name="zap" size={18} color="#FFFFFF" />
+                    <Text style={styles.ownerBoostText} numberOfLines={1}>
+                      Boost
+                    </Text>
+                    <Feather name="chevron-down" size={16} color="#FFFFFF" />
                   </Pressable>
                 </View>
 
@@ -1054,14 +1105,16 @@ export default function PremiumListingDetail() {
                     style={[styles.ownerGhostBtn, styles.ownerActionThird]}
                     onPress={() => void onToggleVisibility()}
                     disabled={ownerActionBusy === "hide"}
+                    accessibilityRole="button"
+                    accessibilityLabel={listing.status === "removed" ? "Unhide product" : "Hide product"}
                     testID="listing-owner-hide"
                   >
                     <Feather
                       name={listing.status === "removed" ? "eye" : "eye-off"}
-                      size={13}
-                      color={colors.flexaGreen}
+                      size={18}
+                      color={colors.flexaEmerald}
                     />
-                    <Text style={styles.ownerGhostText}>
+                    <Text style={styles.ownerGhostText} numberOfLines={1}>
                       {listing.status === "removed" ? "Unhide" : "Hide"}
                     </Text>
                   </Pressable>
@@ -1069,18 +1122,26 @@ export default function PremiumListingDetail() {
                     style={[styles.ownerDangerBtn, styles.ownerActionThird]}
                     onPress={() => setDeleteConfirmOpen(true)}
                     disabled={ownerActionBusy === "delete"}
+                    accessibilityRole="button"
+                    accessibilityLabel="Delete product"
                     testID="listing-owner-delete"
                   >
-                    <Feather name="trash-2" size={13} color="#B91C1C" />
-                    <Text style={styles.ownerDangerText}>Delete</Text>
+                    <Feather name="trash-2" size={18} color="#B91C1C" />
+                    <Text style={styles.ownerDangerText} numberOfLines={1}>
+                      Delete
+                    </Text>
                   </Pressable>
                   <Pressable
                     style={[styles.ownerGhostBtn, styles.ownerActionThird]}
                     onPress={() => void onOpenStatistics()}
+                    accessibilityRole="button"
+                    accessibilityLabel="Product statistics"
                     testID="listing-owner-stats"
                   >
-                    <Feather name="bar-chart-2" size={13} color={colors.flexaGreen} />
-                    <Text style={styles.ownerGhostText}>Stats</Text>
+                    <Feather name="bar-chart-2" size={18} color={colors.flexaEmerald} />
+                    <Text style={styles.ownerGhostText} numberOfLines={1}>
+                      Stats
+                    </Text>
                   </Pressable>
                 </View>
               </View>
@@ -1747,68 +1808,82 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   ownerPanel: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    gap: 10,
+    backgroundColor: colors.flexaEmeraldLight,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#A7F3D0",
+  },
+  ownerHeaderRow: { flexDirection: "row", gap: 6, alignItems: "center" },
+  ownerTitle: {
+    color: colors.flexaEmeraldDark,
+    fontSize: 13,
+    fontWeight: "800",
+    letterSpacing: 0.2,
+  },
+  ownerActionsRow: { flexDirection: "row", gap: 6 },
+  ownerActionHalf: { flex: 1, minWidth: 0 },
+  ownerActionThird: { flex: 1, minWidth: 0 },
+  ownerGhostBtn: {
+    minHeight: 44,
+    maxHeight: 48,
+    borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "rgba(15, 23, 42, 0.12)",
-  },
-  ownerHeaderRow: { flexDirection: "row", gap: 8, alignItems: "center" },
-  ownerIconWrap: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    backgroundColor: "rgba(22, 163, 74, 0.08)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  ownerTitle: { color: "#0F172A", fontSize: 14, fontWeight: "700", letterSpacing: 0.1 },
-  ownerSubtitle: { color: "#64748B", fontSize: 11, fontWeight: "500", marginTop: 1 },
-  ownerActionsRow: { flexDirection: "row", gap: 6 },
-  ownerActionHalf: { flex: 1 },
-  ownerActionThird: { flex: 1 },
-  ownerGhostBtn: {
-    minHeight: 34,
-    borderRadius: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(15, 23, 42, 0.14)",
-    backgroundColor: "#FAFAFA",
+    backgroundColor: "#FFFFFF",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 5,
+    gap: 6,
     paddingHorizontal: 8,
-    paddingVertical: 7,
+    paddingVertical: 8,
   },
-  ownerGhostText: { color: "#14532D", fontWeight: "600", fontSize: 12 },
+  ownerGhostText: {
+    color: colors.flexaEmeraldDark,
+    fontWeight: "700",
+    fontSize: 13,
+    flexShrink: 1,
+  },
   ownerBoostBtn: {
-    minHeight: 34,
-    borderRadius: 8,
+    minHeight: 44,
+    maxHeight: 48,
+    borderRadius: 10,
     backgroundColor: colors.flexaOrange,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 5,
+    gap: 6,
     paddingHorizontal: 8,
-    paddingVertical: 7,
+    paddingVertical: 8,
   },
-  ownerBoostText: { color: "#FFFFFF", fontWeight: "700", fontSize: 12 },
+  ownerBoostText: {
+    color: "#FFFFFF",
+    fontWeight: "800",
+    fontSize: 13,
+    flexShrink: 1,
+  },
   ownerDangerBtn: {
-    minHeight: 34,
-    borderRadius: 8,
+    minHeight: 44,
+    maxHeight: 48,
+    borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "rgba(185, 28, 28, 0.28)",
-    backgroundColor: "#FFFAFA",
+    backgroundColor: "#FFFFFF",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 5,
+    gap: 6,
     paddingHorizontal: 8,
-    paddingVertical: 7,
+    paddingVertical: 8,
   },
-  ownerDangerText: { color: "#B91C1C", fontWeight: "600", fontSize: 12 },
+  ownerDangerText: {
+    color: "#B91C1C",
+    fontWeight: "700",
+    fontSize: 13,
+    flexShrink: 1,
+  },
 
   serviceCard: {
     marginTop: 10,

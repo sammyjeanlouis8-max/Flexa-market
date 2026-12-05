@@ -92,12 +92,14 @@ export const listingsTable = pgTable("listings", {
   itemSize: text("item_size"),
   viewCount: integer("view_count").notNull().default(0),
   favoriteCount: integer("favorite_count").notNull().default(0),
-  /** Social engagement aggregates (maintained by engagement routes). */
-  likeCount: integer("like_count").notNull().default(0),
-  dislikeCount: integer("dislike_count").notNull().default(0),
-  commentCount: integer("comment_count").notNull().default(0),
-  ratingAvg: real("rating_avg").notNull().default(0),
-  ratingCount: integer("rating_count").notNull().default(0),
+  /**
+   * Social engagement aggregates live in Postgres (`like_count`, etc.) and are
+   * maintained by engagement routes via raw SQL.
+   *
+   * IMPORTANT: do NOT map those columns on this Drizzle table until production
+   * migrations have definitely applied them. Selecting missing columns via
+   * `listings: listingsTable` takes down GET /listings with 500s (2026-12-05).
+   */
   sharesCount: integer("shares_count").notNull().default(0),
   /** When set, this promo video is pinned at the top of the creator's Videos grid. */
   videoPinnedAt: timestamp("video_pinned_at", { withTimezone: true }),

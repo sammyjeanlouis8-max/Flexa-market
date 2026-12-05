@@ -884,29 +884,34 @@ export default function PremiumListingDetail() {
             </View>
 
             {isOwnListing ? (
-              <View style={styles.ownerPanel}>
+              <View style={styles.ownerPanel} testID="listing-owner-panel">
                 <View style={styles.ownerHeaderRow}>
                   <View style={styles.ownerIconWrap}>
-                    <Feather name="package" size={20} color={colors.flexaGreen} />
+                    <Feather name="package" size={14} color={colors.flexaGreen} />
                   </View>
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={styles.ownerTitle}>Your Product</Text>
                     <Text style={styles.ownerSubtitle}>You are the owner of this product.</Text>
                   </View>
                 </View>
 
                 <View style={styles.ownerActionsRow}>
-                  <Pressable style={[styles.ownerGhostBtn, styles.ownerActionHalf]} onPress={onEditProduct}>
-                    <Feather name="edit-2" size={18} color={colors.flexaGreen} />
-                    <Text style={styles.ownerGhostText}>Edit Product</Text>
+                  <Pressable
+                    style={[styles.ownerGhostBtn, styles.ownerActionHalf]}
+                    onPress={onEditProduct}
+                    testID="listing-owner-edit"
+                  >
+                    <Feather name="edit-2" size={13} color={colors.flexaGreen} />
+                    <Text style={styles.ownerGhostText}>Edit</Text>
                   </Pressable>
                   <Pressable
                     style={[styles.ownerBoostBtn, styles.ownerActionHalf]}
                     onPress={() => setBoostMenuOpen(true)}
+                    testID="listing-owner-boost"
                   >
-                    <Feather name="zap" size={18} color="#FFFFFF" />
+                    <Feather name="zap" size={13} color="#FFFFFF" />
                     <Text style={styles.ownerBoostText}>Boost</Text>
-                    <Feather name="chevron-down" size={18} color="#FFFFFF" />
+                    <Feather name="chevron-down" size={13} color="#FFFFFF" />
                   </Pressable>
                 </View>
 
@@ -915,10 +920,11 @@ export default function PremiumListingDetail() {
                     style={[styles.ownerGhostBtn, styles.ownerActionThird]}
                     onPress={() => void onToggleVisibility()}
                     disabled={ownerActionBusy === "hide"}
+                    testID="listing-owner-hide"
                   >
                     <Feather
                       name={listing.status === "removed" ? "eye" : "eye-off"}
-                      size={18}
+                      size={13}
                       color={colors.flexaGreen}
                     />
                     <Text style={styles.ownerGhostText}>
@@ -929,16 +935,18 @@ export default function PremiumListingDetail() {
                     style={[styles.ownerDangerBtn, styles.ownerActionThird]}
                     onPress={() => setDeleteConfirmOpen(true)}
                     disabled={ownerActionBusy === "delete"}
+                    testID="listing-owner-delete"
                   >
-                    <Feather name="trash-2" size={18} color="#DC2626" />
+                    <Feather name="trash-2" size={13} color="#B91C1C" />
                     <Text style={styles.ownerDangerText}>Delete</Text>
                   </Pressable>
                   <Pressable
                     style={[styles.ownerGhostBtn, styles.ownerActionThird]}
                     onPress={() => void onOpenStatistics()}
+                    testID="listing-owner-stats"
                   >
-                    <Feather name="bar-chart-2" size={18} color={colors.flexaGreen} />
-                    <Text style={styles.ownerGhostText}>Statistics</Text>
+                    <Feather name="bar-chart-2" size={13} color={colors.flexaGreen} />
+                    <Text style={styles.ownerGhostText}>Stats</Text>
                   </Pressable>
                 </View>
               </View>
@@ -1551,64 +1559,68 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   ownerPanel: {
-    backgroundColor: "#F5F3FF",
-    borderRadius: 24,
-    padding: 16,
-    gap: 12,
-    borderWidth: 1,
-    borderColor: "#E9D5FF",
-  },
-  ownerHeaderRow: { flexDirection: "row", gap: 12, alignItems: "center" },
-  ownerIconWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
     backgroundColor: "#FFFFFF",
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    gap: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(15, 23, 42, 0.12)",
+  },
+  ownerHeaderRow: { flexDirection: "row", gap: 8, alignItems: "center" },
+  ownerIconWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: "rgba(22, 163, 74, 0.08)",
     alignItems: "center",
     justifyContent: "center",
   },
-  ownerTitle: { color: colors.flexaGreen, fontSize: 26, fontWeight: "900" },
-  ownerSubtitle: { color: colors.flexaGreen, fontSize: 14, fontWeight: "600" },
-  ownerActionsRow: { flexDirection: "row", gap: 10 },
+  ownerTitle: { color: "#0F172A", fontSize: 14, fontWeight: "700", letterSpacing: 0.1 },
+  ownerSubtitle: { color: "#64748B", fontSize: 11, fontWeight: "500", marginTop: 1 },
+  ownerActionsRow: { flexDirection: "row", gap: 6 },
   ownerActionHalf: { flex: 1 },
   ownerActionThird: { flex: 1 },
   ownerGhostBtn: {
-    minHeight: 56,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: "#A855F7",
-    backgroundColor: "#FFFFFF",
+    minHeight: 34,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(15, 23, 42, 0.14)",
+    backgroundColor: "#FAFAFA",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
-    paddingHorizontal: 10,
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 7,
   },
-  ownerGhostText: { color: colors.flexaGreen, fontWeight: "900", fontSize: 15 },
+  ownerGhostText: { color: "#14532D", fontWeight: "600", fontSize: 12 },
   ownerBoostBtn: {
-    minHeight: 56,
-    borderRadius: 16,
+    minHeight: 34,
+    borderRadius: 8,
     backgroundColor: colors.flexaOrange,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
-    paddingHorizontal: 10,
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 7,
   },
-  ownerBoostText: { color: "#FFFFFF", fontWeight: "900", fontSize: 15 },
+  ownerBoostText: { color: "#FFFFFF", fontWeight: "700", fontSize: 12 },
   ownerDangerBtn: {
-    minHeight: 56,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: "#FCA5A5",
-    backgroundColor: "#FFFFFF",
+    minHeight: 34,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(185, 28, 28, 0.28)",
+    backgroundColor: "#FFFAFA",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
-    paddingHorizontal: 10,
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 7,
   },
-  ownerDangerText: { color: "#DC2626", fontWeight: "900", fontSize: 15 },
+  ownerDangerText: { color: "#B91C1C", fontWeight: "600", fontSize: 12 },
 
   sellerBlock: {
     paddingTop: 4,

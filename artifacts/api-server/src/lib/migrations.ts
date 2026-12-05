@@ -6371,6 +6371,90 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
     logger.warn({ err: err?.message }, "Migration: seller identity / intl business docs failed (non-fatal)");
   }
 
+  // ── Social engagement (product reactions, music plays, timestamped comments) ──
+  try {
+    await client.query(`
+      ALTER TABLE listings
+        ADD COLUMN IF NOT EXISTS like_count INTEGER NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS dislike_count INTEGER NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS comment_count INTEGER NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS rating_avg REAL NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS rating_count INTEGER NOT NULL DEFAULT 0;
+
+      CREATE TABLE IF NOT EXISTS listing_reactions (
+        id SERIAL PRIMARY KEY,
+        listing_id INTEGER NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        reaction TEXT NOT NULL CHECK (reaction IN ('like','dislike')),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (user_id, listing_id)
+      );
+      CREATE INDEX IF NOT EXISTS listing_reactions_listing_idx ON listing_reactions(listing_id);
+
+      CREATE TABLE IF NOT EXISTS comment_reactions (
+        id SERIAL PRIMARY KEY,
+        comment_id INTEGER NOT NULL REFERENCES comments(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        reaction TEXT NOT NULL CHECK (reaction IN ('like','dislike')),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (user_id, comment_id)
+      );
+
+      ALTER TABLE reviews ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+      CREATE UNIQUE INDEX IF NOT EXISTS reviews_reviewer_listing_uidx
+        ON reviews(reviewer_id, listing_id) WHERE listing_id IS NOT NULL;
+
+      CREATE TABLE IF NOT EXISTS music_dislikes (
+        id SERIAL PRIMARY KEY,
+        track_id INTEGER NOT NULL,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (user_id, track_id)
+      );
+      CREATE INDEX IF NOT EXISTS music_dislikes_track_idx ON music_dislikes(track_id);
+
+      ALTER TABLE music_comments
+        ADD COLUMN IF NOT EXISTS parent_id INTEGER,
+        ADD COLUMN IF NOT EXISTS timestamp_ms INTEGER,
+        ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+        ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+      CREATE INDEX IF NOT EXISTS music_comments_parent_idx ON music_comments(parent_id);
+
+      CREATE TABLE IF NOT EXISTS music_comment_reactions (
+        id SERIAL PRIMARY KEY,
+        comment_id INTEGER NOT NULL,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        reaction TEXT NOT NULL CHECK (reaction IN ('like','dislike')),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (user_id, comment_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS music_play_events (
+        id SERIAL PRIMARY KEY,
+        track_id INTEGER NOT NULL,
+        user_id INTEGER,
+        session_id TEXT NOT NULL UNIQUE,
+        listened_ms INTEGER NOT NULL DEFAULT 0,
+        counted BOOLEAN NOT NULL DEFAULT FALSE,
+        client_ip_hash TEXT,
+        user_agent TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        counted_at TIMESTAMPTZ
+      );
+      CREATE INDEX IF NOT EXISTS music_play_events_track_idx ON music_play_events(track_id);
+
+      ALTER TABLE music_tracks
+        ADD COLUMN IF NOT EXISTS dislike_count INTEGER NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS comment_count INTEGER NOT NULL DEFAULT 0;
+    `);
+    applied += 1;
+    logger.info("Migration: social engagement tables + aggregates");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: social engagement failed (non-fatal)");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

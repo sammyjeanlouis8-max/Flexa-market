@@ -38,6 +38,7 @@ const PREFLIGHT_TESTS = [
   "androidChatKeyboardProductCards.test.js",
   "musicVinylFloatingOta.test.js",
   "musicAudioInterruptionOta.test.js",
+  "socialEngagementNative.test.js",
 ];
 
 const available = new Set(readdirSync(testsDir));

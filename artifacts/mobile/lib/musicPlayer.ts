@@ -91,6 +91,47 @@ let loadSeq = 0;
 /** Serialize setQueue / next / previous / toggle so they never overlap. */
 let opChain: Promise<void> = Promise.resolve();
 
+/** Play-count session — accumulates actual playback (not seeks/buffer gaps). */
+let playSessionId: string | null = null;
+let playSessionTrackId: number | null = null;
+let playListenedMs = 0;
+let playLastPos = 0;
+let playReportAt = 0;
+
+function startPlaySession(trackId: number) {
+  if (playSessionTrackId === trackId && playSessionId) return;
+  playSessionTrackId = trackId;
+  playSessionId = `ps-${trackId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  playListenedMs = 0;
+  playLastPos = 0;
+  playReportAt = 0;
+}
+
+function notePlayProgress(trackId: number, positionMs: number, durationMs: number, playing: boolean) {
+  if (!playing || !trackId) return;
+  startPlaySession(trackId);
+  const delta = positionMs - playLastPos;
+  // Count forward progress only (ignore seeks backward / large jumps).
+  if (delta > 0 && delta < 2500) playListenedMs += delta;
+  playLastPos = positionMs;
+  const now = Date.now();
+  if (now - playReportAt < 5000) return;
+  playReportAt = now;
+  const sessionId = playSessionId;
+  if (!sessionId) return;
+  void import("./engagementApi")
+    .then(({ reportMusicPlayProgress }) =>
+      reportMusicPlayProgress({
+        trackId,
+        sessionId,
+        listenedMs: playListenedMs,
+        durationMs,
+        completed: durationMs > 0 && positionMs >= durationMs - 500,
+      }),
+    )
+    .catch(() => undefined);
+}
+
 /** Clear auto-resume (user paused, closed player, or emptied queue). */
 function clearInterruptResume() {
   resumeEligible = false;
@@ -449,6 +490,10 @@ function onStatusUpdate(status: AVPlaybackStatus) {
     if (metaSec > 0 && durationMillis <= 0) durationMillis = Math.round(metaSec * 1000);
   }
   isPlaying = st.isPlaying;
+  const track = queue[index];
+  if (track?.id) {
+    notePlayProgress(track.id, positionMillis, durationMillis, !!st.isPlaying);
+  }
   if (st.isPlaying) {
     playbackIntent = true;
     // Native AVAudioSession / AudioFocus already resumed — drop soft latch.

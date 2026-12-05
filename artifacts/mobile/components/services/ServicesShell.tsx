@@ -20,6 +20,8 @@ export function ServicesShell({
   subtitle,
   scroll = true,
   compactHeader = false,
+  hideTabs = false,
+  progress,
 }: {
   children: ReactNode;
   title?: string;
@@ -27,6 +29,10 @@ export function ServicesShell({
   scroll?: boolean;
   /** Hub homepage uses a tighter brand row (matches reference). */
   compactHeader?: boolean;
+  /** Onboarding: hide module tabs to avoid accidental exits / clipped nav. */
+  hideTabs?: boolean;
+  /** Optional step progress 0–1 for multi-step flows. */
+  progress?: { step: number; total: number } | null;
 }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -88,35 +94,61 @@ export function ServicesShell({
           </View>
         ) : null}
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabs}>
-          {TABS.map((tab) => {
-            const active =
-              tab.href === "/services"
-                ? pathname === "/services" || pathname === "/services/"
-                : tab.href === "/services/center"
-                  ? pathname === "/services/center"
-                    || pathname.startsWith("/services/center/")
-                    || pathname.startsWith("/services/center-")
-                  : tab.href === "/services/safety"
-                    ? pathname.startsWith("/services/safety")
-                      || pathname.startsWith("/services/pins")
-                      || pathname.startsWith("/services/incident")
-                    : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
-            return (
-              <Pressable
-                key={tab.key}
-                onPress={() => router.push(tab.href as any)}
-                style={[styles.tab, active && styles.tabActive]}
-                accessibilityRole="button"
-              >
-                <Feather name={tab.icon} size={13} color={active ? T.roseDark : "rgba(255,255,255,0.85)"} />
-                <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>
-                  {t(tab.labelKey) || tab.key}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+        {progress && progress.total > 0 ? (
+          <View style={styles.progressWrap} accessibilityRole="progressbar">
+            <Text style={styles.progressLabel}>
+              {t("services_stepOf")
+                ?.replace("{current}", String(progress.step))
+                ?.replace("{total}", String(progress.total)) ||
+                `Step ${progress.step} of ${progress.total}`}
+            </Text>
+            <View style={styles.progressTrack}>
+              <View
+                style={[
+                  styles.progressFill,
+                  { width: `${Math.min(100, Math.max(0, (progress.step / progress.total) * 100))}%` },
+                ]}
+              />
+            </View>
+          </View>
+        ) : null}
+
+        {!hideTabs ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.tabs}
+            contentContainerStyle={styles.tabsContent}
+          >
+            {TABS.map((tab) => {
+              const active =
+                tab.href === "/services"
+                  ? pathname === "/services" || pathname === "/services/"
+                  : tab.href === "/services/center"
+                    ? pathname === "/services/center"
+                      || pathname.startsWith("/services/center/")
+                      || pathname.startsWith("/services/center-")
+                    : tab.href === "/services/safety"
+                      ? pathname.startsWith("/services/safety")
+                        || pathname.startsWith("/services/pins")
+                        || pathname.startsWith("/services/incident")
+                      : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
+              return (
+                <Pressable
+                  key={tab.key}
+                  onPress={() => router.push(tab.href as any)}
+                  style={[styles.tab, active && styles.tabActive]}
+                  accessibilityRole="button"
+                >
+                  <Feather name={tab.icon} size={13} color={active ? T.roseDark : "rgba(255,255,255,0.85)"} />
+                  <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>
+                    {t(tab.labelKey) || tab.key}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
       </View>
       {body}
     </View>
@@ -159,13 +191,24 @@ const styles = StyleSheet.create({
   titleBlock: { marginTop: 8 },
   pageTitle: { color: T.white, fontSize: 16, fontWeight: "800" },
   pageSub: { color: "rgba(255,255,255,0.75)", fontSize: 12, marginTop: 2 },
-  tabs: { marginTop: 10, maxHeight: 36 },
+  progressWrap: { marginTop: 10, gap: 6 },
+  progressLabel: { color: "rgba(255,255,255,0.9)", fontSize: 12, fontWeight: "700" },
+  progressTrack: {
+    height: 6,
+    borderRadius: 999,
+    backgroundColor: "rgba(255,255,255,0.2)",
+    overflow: "hidden",
+  },
+  progressFill: { height: "100%", backgroundColor: T.white, borderRadius: 999 },
+  tabs: { marginTop: 10, maxHeight: 40 },
+  tabsContent: { paddingRight: 8, alignItems: "center" },
   tab: {
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    minHeight: 36,
     borderRadius: 10,
     marginRight: 7,
     backgroundColor: "rgba(255,255,255,0.08)",

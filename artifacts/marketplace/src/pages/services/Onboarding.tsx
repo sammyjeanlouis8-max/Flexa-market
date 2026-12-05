@@ -46,7 +46,7 @@ type Draft = {
 const emptyDraft = (country = ""): Draft => ({
   step: 1,
   name: "",
-  businessType: "independent",
+  businessType: "independent_professional",
   description: "",
   phone: "",
   whatsapp: "",
@@ -69,8 +69,8 @@ export default function ServicesOnboarding() {
   return (
     <ServicesPageGate requireAuth>
       <ServicesShell
-        title="Register"
-        subtitle="6-step setup"
+        title="Become a Service Provider"
+        subtitle="Create your professional profile, showcase your expertise, and connect with customers."
       >
         <OnboardingBody />
       </ServicesShell>
@@ -124,8 +124,7 @@ function OnboardingBody() {
         }
         const offersMobile =
           draft.homeServiceAvailable
-          || draft.categorySlugs.includes("mobile-beauty")
-          || draft.businessType.startsWith("mobile_");
+          || draft.businessType === "mobile_service_provider";
         const created = await createServicesBusiness({
           name: draft.name.trim(),
           businessType: draft.businessType,
@@ -149,8 +148,7 @@ function OnboardingBody() {
       } else {
         const offersMobile =
           draft.homeServiceAvailable
-          || draft.categorySlugs.includes("mobile-beauty")
-          || draft.businessType.startsWith("mobile_");
+          || draft.businessType === "mobile_service_provider";
         await updateMyServicesBusiness(businessId, {
           name: draft.name.trim(),
           businessType: draft.businessType,
@@ -229,7 +227,7 @@ function OnboardingBody() {
       if (draft.staffName.trim() && businessId) {
         await createServicesProfessional(businessId, {
           fullName: draft.staffName.trim(),
-          role: "stylist",
+          role: "professional",
         });
       }
 
@@ -306,10 +304,12 @@ function OnboardingBody() {
               onChange={(e) => patch({ businessType: e.target.value })}
               className="w-full rounded-xl border border-[hsl(152,20%,88%)] px-3 py-2.5"
             >
-              <option value="independent">{t("services.catIndependent", { defaultValue: "Independent" })}</option>
-              <option value="company">{t("services.catCompany", { defaultValue: "Company" })}</option>
-              <option value="franchise">{t("services.catFranchise", { defaultValue: "Franchise" })}</option>
-              <option value="mobile">{t("services.catMobile", { defaultValue: "Mobile" })}</option>
+              <option value="service_company">{t("services.typeServiceCompany", { defaultValue: "Service Company" })}</option>
+              <option value="independent_professional">{t("services.typeIndependentProfessional", { defaultValue: "Independent Professional" })}</option>
+              <option value="mobile_service_provider">{t("services.typeMobileServiceProvider", { defaultValue: "Mobile Service Provider" })}</option>
+              <option value="repair_maintenance_shop">{t("services.typeRepairMaintenanceShop", { defaultValue: "Repair & Maintenance Shop" })}</option>
+              <option value="digital_agency">{t("services.typeDigitalAgency", { defaultValue: "Digital Agency" })}</option>
+              <option value="freelancer">{t("services.typeFreelancer", { defaultValue: "Freelancer" })}</option>
             </select>
           </label>
           <div className="space-y-2">
@@ -329,10 +329,6 @@ function OnboardingBody() {
                         : [...draft.categorySlugs, cat.slug];
                       patch({
                         categorySlugs: next.length ? next.slice(0, 12) : draft.categorySlugs,
-                        homeServiceAvailable:
-                          cat.slug === "mobile-beauty" && !active
-                            ? true
-                            : draft.homeServiceAvailable,
                       });
                     }}
                     className={cn(

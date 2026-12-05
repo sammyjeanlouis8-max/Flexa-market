@@ -1034,34 +1034,32 @@ export default function PremiumListingDetail() {
 
         {tab === "details" && (
           <View style={styles.panel}>
-            <Text style={styles.title}>{listing.title}</Text>
-            <Text style={styles.price}>{money}</Text>
-
-            {/* Compact meta under price — no duplicate escrow (emerald strip covers secure/protect) */}
-            <View style={styles.serviceCard} testID="pdp-service-advantages">
-              {shippingOptions.length > 0 ? (
-                <View style={styles.serviceRow}>
-                  <Feather name="truck" size={15} color={colors.flexaEmerald} />
-                  <Text style={styles.serviceText}>
-                    Shipping options — confirmed at checkout
-                  </Text>
-                </View>
-              ) : null}
-              {shippingReturn?.returnPolicy?.trim() ? (
-                <View style={styles.serviceRow}>
-                  <Feather name="refresh-cw" size={15} color={colors.flexaEmerald} />
-                  <Text style={styles.serviceText} numberOfLines={3}>
-                    {shippingReturn.returnPolicy.trim()}
-                  </Text>
-                </View>
-              ) : null}
-              {shippingOptions.length === 0 && !shippingReturn?.returnPolicy?.trim() ? (
-                <View style={styles.serviceRow}>
-                  <Feather name="info" size={15} color={colors.flexaEmerald} />
-                  <Text style={styles.serviceText}>Details confirmed at checkout</Text>
-                </View>
-              ) : null}
+            <View style={styles.titlePriceBlock}>
+              <Text style={styles.title}>{listing.title}</Text>
+              <Text style={styles.price}>{money}</Text>
             </View>
+
+            {/* Real shipping/return meta only — no filler card (emerald strip already covers secure) */}
+            {(shippingOptions.length > 0 || !!shippingReturn?.returnPolicy?.trim()) ? (
+              <View style={styles.serviceCard} testID="pdp-service-advantages">
+                {shippingOptions.length > 0 ? (
+                  <View style={styles.serviceRow}>
+                    <Feather name="truck" size={14} color={colors.flexaEmerald} />
+                    <Text style={styles.serviceText}>
+                      Shipping options — confirmed at checkout
+                    </Text>
+                  </View>
+                ) : null}
+                {shippingReturn?.returnPolicy?.trim() ? (
+                  <View style={styles.serviceRow}>
+                    <Feather name="refresh-cw" size={14} color={colors.flexaEmerald} />
+                    <Text style={styles.serviceText} numberOfLines={2}>
+                      {shippingReturn.returnPolicy.trim()}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
 
             <View style={styles.specList} accessibilityRole="summary">
               {(
@@ -1807,17 +1805,18 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
 
-  tabs: { paddingHorizontal: 14, marginTop: 2 },
+  tabs: { paddingHorizontal: 14, marginTop: 0 },
   tabRow: { flexDirection: "row", justifyContent: "space-between" },
   tabBtn: { flex: 1, alignItems: "center" },
-  tabActiveWrap: { alignItems: "center", paddingVertical: 8, position: "relative" },
+  tabActiveWrap: { alignItems: "center", paddingVertical: 6, position: "relative" },
   tabText: { color: "#64748B", fontWeight: "600", fontSize: 14 },
   tabTextActive: { color: "#F97316", fontWeight: "700" },
   tabUnderline: { position: "absolute", bottom: -2, height: 2, width: 48, borderRadius: 2, backgroundColor: "#F97316" },
 
-  panel: { padding: 14, gap: 14 },
-  price: { fontSize: 24, fontWeight: "700", color: "#0F172A", letterSpacing: -0.3 },
-  title: { fontSize: 16, fontWeight: "600", color: "#0F172A", lineHeight: 22 },
+  panel: { paddingHorizontal: 14, paddingTop: 8, paddingBottom: 10, gap: 8 },
+  titlePriceBlock: { gap: 2 },
+  price: { fontSize: 22, fontWeight: "700", color: "#0F172A", letterSpacing: -0.3, lineHeight: 26 },
+  title: { fontSize: 16, fontWeight: "600", color: "#0F172A", lineHeight: 20 },
 
   /** Classic marketplace specs: hairline rows, no card chrome. */
   specList: {
@@ -1827,10 +1826,10 @@ const styles = StyleSheet.create({
   },
   specRow: {
     flexDirection: "row",
-    alignItems: "flex-start",
+    alignItems: "center",
     justifyContent: "space-between",
-    gap: 16,
-    paddingVertical: 11,
+    gap: 12,
+    paddingVertical: 7,
   },
   specRowBorder: {
     borderBottomWidth: StyleSheet.hairlineWidth,
@@ -1923,69 +1922,69 @@ const styles = StyleSheet.create({
   },
 
   serviceCard: {
-    marginTop: 10,
-    marginBottom: 4,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 12,
+    marginTop: 0,
+    marginBottom: 0,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 10,
     backgroundColor: colors.flexaEmeraldLight,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "#A7F3D0",
-    gap: 8,
+    gap: 6,
   },
   serviceRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
-  serviceText: { flex: 1, color: colors.flexaEmeraldDark, fontSize: 12, fontWeight: "600", lineHeight: 17 },
+  serviceText: { flex: 1, color: colors.flexaEmeraldDark, fontSize: 12, fontWeight: "600", lineHeight: 16 },
   seeMore: {
-    marginTop: 6,
+    marginTop: 4,
     color: colors.flexaEmerald,
     fontWeight: "800",
     fontSize: 13,
   },
 
   sellerBlock: {
-    marginTop: 8,
-    paddingTop: 12,
-    paddingBottom: 4,
-    paddingHorizontal: 2,
-    gap: 8,
+    marginTop: 2,
+    paddingTop: 8,
+    paddingBottom: 2,
+    paddingHorizontal: 0,
+    gap: 6,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: "#E5E7EB",
   },
   sellerStoreLabel: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: "700",
     color: colors.flexaEmerald,
     textTransform: "uppercase",
     letterSpacing: 0.3,
-    marginBottom: 2,
+    marginBottom: 0,
   },
-  sellerTop: { flexDirection: "row", gap: 10, alignItems: "center" },
-  sellerAvatar: { width: 44, height: 44, borderRadius: 22 },
+  sellerTop: { flexDirection: "row", gap: 8, alignItems: "center" },
+  sellerAvatar: { width: 36, height: 36, borderRadius: 18 },
   sellerAvatarEmpty: { alignItems: "center", justifyContent: "center", backgroundColor: "#E2E8F0" },
-  sellerNameRow: { flexDirection: "row", alignItems: "center", gap: 5 },
-  sellerName: { fontWeight: "800", fontSize: 15, color: "#111827", flexShrink: 1 },
-  sellerMeta: { marginTop: 2, color: "#64748B", fontWeight: "500", fontSize: 12 },
-  sellerActions: { flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 50 },
-  sellerTextAction: { paddingVertical: 2 },
+  sellerNameRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+  sellerName: { fontWeight: "800", fontSize: 14, color: "#111827", flexShrink: 1 },
+  sellerMeta: { marginTop: 1, color: "#64748B", fontWeight: "500", fontSize: 11 },
+  sellerActions: { flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 44 },
+  sellerTextAction: { paddingVertical: 0 },
   sellerTextActionPrimary: { color: "#F97316", fontWeight: "700", fontSize: 13 },
   sellerTextActionSecondary: { color: "#0F172A", fontWeight: "600", fontSize: 13 },
   sellerActionSep: { color: "#CBD5E1", fontWeight: "700" },
 
-  section: { gap: 8 },
+  section: { gap: 4 },
   sectionTitle: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "700",
     color: "#94A3B8",
     textTransform: "uppercase",
-    letterSpacing: 0.6,
+    letterSpacing: 0.5,
   },
   sectionHeaderRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  sectionBodyText: { color: "#334155", fontWeight: "400", lineHeight: 20, fontSize: 14 },
-  shipList: { gap: 8 },
-  shipRow: { flexDirection: "row", gap: 10, alignItems: "center", paddingVertical: 6 },
-  shipTitle: { fontWeight: "600", color: "#0F172A", fontSize: 14 },
-  shipSub: { fontSize: 12, color: "#64748B", fontWeight: "500", marginTop: 2 },
-  shipPrice: { fontWeight: "600", color: "#0F172A", fontSize: 13 },
+  sectionBodyText: { color: "#334155", fontWeight: "400", lineHeight: 18, fontSize: 13 },
+  shipList: { gap: 4 },
+  shipRow: { flexDirection: "row", gap: 8, alignItems: "center", paddingVertical: 4 },
+  shipTitle: { fontWeight: "600", color: "#0F172A", fontSize: 13 },
+  shipSub: { fontSize: 11, color: "#64748B", fontWeight: "500", marginTop: 1 },
+  shipPrice: { fontWeight: "600", color: "#0F172A", fontSize: 12 },
 
   distWrap: { gap: 10 },
   distHeader: { flexDirection: "row", alignItems: "center", gap: 8 },

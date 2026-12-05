@@ -62,6 +62,14 @@ export async function startVoiceRecording(): Promise<void> {
     );
   }
 
+  // Soft-pause Flexa Music (keep queue + position + resume latch) before mic focus.
+  try {
+    const { pauseForInterruption } = await import("./musicPlayer");
+    await pauseForInterruption("voice-recording");
+  } catch {
+    /* music module optional during early boot */
+  }
+
   await Audio.setAudioModeAsync({
     allowsRecordingIOS: true,
     playsInSilentModeIOS: true,
@@ -127,11 +135,11 @@ export async function stopVoiceRecording(): Promise<VoiceRecordingResult | null>
     /* already stopped */
   }
 
-  // Restore music-compatible background session (DoNotMix) so Flexa Music can
-  // resume after a voice note without a cold restart.
+  // Restore music-compatible background session and auto-resume if eligible.
   try {
-    const { applyMusicAudioSession } = await import("@/lib/musicPlayer");
+    const { applyMusicAudioSession, resumeAfterInterruption } = await import("@/lib/musicPlayer");
     await applyMusicAudioSession();
+    await resumeAfterInterruption("voice-recording-end");
   } catch {
     await Audio.setAudioModeAsync({
       allowsRecordingIOS: false,
@@ -177,8 +185,9 @@ export async function cancelVoiceRecording(): Promise<void> {
     /* ignore */
   }
   try {
-    const { applyMusicAudioSession } = await import("@/lib/musicPlayer");
+    const { applyMusicAudioSession, resumeAfterInterruption } = await import("@/lib/musicPlayer");
     await applyMusicAudioSession();
+    await resumeAfterInterruption("voice-recording-cancel");
   } catch {
     await Audio.setAudioModeAsync({
       allowsRecordingIOS: false,

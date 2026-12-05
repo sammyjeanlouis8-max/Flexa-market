@@ -270,10 +270,20 @@ export default function NowPlayingScreen() {
           testID="auto-now-playing-fa9c6588"
           style={[styles.bigPlay, state.loading ? { opacity: 0.7 } : null]}
           onPress={() => void togglePlayPause()}
-          accessibilityLabel={state.isPlaying ? t("music_pause") || "Pause" : t("music_play")}
+          accessibilityLabel={
+            state.isPlaying || state.interrupted
+              ? t("music_pause") || "Pause"
+              : t("music_play")
+          }
         >
           <Feather
-            name={state.loading ? "loader" : state.isPlaying ? "pause" : "play"}
+            name={
+              state.loading
+                ? "loader"
+                : state.isPlaying || state.interrupted
+                  ? "pause"
+                  : "play"
+            }
             size={30}
             color={musicTheme.white}
           />

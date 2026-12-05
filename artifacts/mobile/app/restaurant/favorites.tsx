@@ -63,13 +63,13 @@ export default function RestaurantFavoritesScreen() {
         ) : rows.length === 0 ? (
           <>
             <Text style={styles.muted}>{t("restaurant_noFavorites") || "No favorites yet."}</Text>
-            <Pressable style={styles.btn} onPress={() => router.push("/restaurant/discover" as any)}>
+            <Pressable testID="auto-favorites-05544789" style={styles.btn} onPress={() => router.push("/restaurant/discover" as any)}>
               <Text style={styles.btnText}>{t("restaurant_discoverTitle")}</Text>
             </Pressable>
           </>
         ) : (
           rows.map((r) => (
-            <Pressable key={r.id} style={styles.card} onPress={() => router.push(`/restaurant/${r.id}` as any)}>
+            <Pressable testID="auto-favorites-f98b760c" key={r.id} style={styles.card} onPress={() => router.push(`/restaurant/${r.id}` as any)}>
               <Text style={styles.title}>{r.name}</Text>
               <Text style={styles.muted}>
                 {r.city}, {r.country}

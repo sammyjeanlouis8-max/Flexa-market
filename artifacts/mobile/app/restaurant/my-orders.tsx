@@ -79,7 +79,7 @@ export default function RestaurantMyOrdersScreen() {
         ) : orders.length === 0 ? (
           <>
             <Text style={styles.text}>{t("restaurant_noOrders")}</Text>
-            <Pressable style={styles.btn} onPress={() => router.push("/restaurant/discover" as any)}>
+            <Pressable testID="auto-my-orders-c1474164" style={styles.btn} onPress={() => router.push("/restaurant/discover" as any)}>
               <Text style={styles.btnText}>{t("restaurant_discoverTitle")}</Text>
             </Pressable>
           </>
@@ -96,7 +96,7 @@ export default function RestaurantMyOrdersScreen() {
               </Text>
               <Text style={styles.muted}>{new Date(o.createdAt).toLocaleString()}</Text>
               {["order_placed", "pending_payment", "confirmed", "pending"].includes(o.status) ? (
-                <Pressable style={styles.cancel} onPress={() => void cancel(o.id)}>
+                <Pressable testID="auto-my-orders-d0794398" style={styles.cancel} onPress={() => void cancel(o.id)}>
                   <Text style={styles.cancelText}>{t("restaurant_orderCancelled") || "Cancel"}</Text>
                 </Pressable>
               ) : null}

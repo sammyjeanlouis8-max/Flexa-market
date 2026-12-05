@@ -134,7 +134,7 @@ export default function ServicesOnboardingScreen() {
           {TYPES.map((type) => {
             const active = businessType === type.id;
             return (
-              <Pressable
+              <Pressable testID="auto-onboarding-651921ac"
                 key={type.id}
                 style={[styles.chip, active && styles.chipActive]}
                 onPress={() => {
@@ -153,7 +153,7 @@ export default function ServicesOnboardingScreen() {
           {SERVICES_PRIMARY_CATEGORIES.map((cat) => {
             const active = categorySlugs.includes(cat.slug);
             return (
-              <Pressable
+              <Pressable testID="auto-onboarding-ce5ea20d"
                 key={cat.slug}
                 style={[styles.chip, active && styles.chipActive]}
                 onPress={() => toggleCategory(cat.slug)}
@@ -166,7 +166,7 @@ export default function ServicesOnboardingScreen() {
           })}
         </View>
 
-        <Pressable style={styles.termsRow} onPress={() => setHomeService((v) => !v)}>
+        <Pressable testID="auto-onboarding-015bed68" style={styles.termsRow} onPress={() => setHomeService((v) => !v)}>
           <View style={[styles.checkbox, homeService && styles.checkboxOn]} />
           <Text style={styles.termsText}>
             {t("services_offerMobile") || "Also offer mobile / home service delivery"}
@@ -232,14 +232,14 @@ export default function ServicesOnboardingScreen() {
           testID="services-onboarding-cover"
         />
 
-        <Pressable style={styles.termsRow} onPress={() => setTerms((v) => !v)}>
+        <Pressable testID="auto-onboarding-ba3c576d" style={styles.termsRow} onPress={() => setTerms((v) => !v)}>
           <View style={[styles.checkbox, terms && styles.checkboxOn]} />
           <Text style={styles.termsText}>{t("services_acceptTerms")}</Text>
         </Pressable>
 
         {error ? <Text style={styles.err}>{error}</Text> : null}
 
-        <Pressable
+        <Pressable testID="auto-onboarding-18b49b1a"
           style={[styles.submit, submitting && { opacity: 0.6 }]}
           disabled={submitting}
           onPress={() => void submit()}

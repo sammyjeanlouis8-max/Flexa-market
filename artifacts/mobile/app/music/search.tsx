@@ -95,21 +95,21 @@ export default function MusicSearchScreen() {
           autoCorrect={false}
         />
         {query.length > 0 ? (
-          <Pressable onPress={() => setQuery("")} hitSlop={8}>
+          <Pressable testID="auto-search-c29ff6e5" onPress={() => setQuery("")} hitSlop={8}>
             <Feather name="x" size={18} color={musicTheme.muted} />
           </Pressable>
         ) : null}
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filters}>
-        <Pressable
+        <Pressable testID="auto-search-d4de5e1c"
           style={[styles.chip, !genre && styles.chipOn]}
           onPress={() => setGenre(null)}
         >
           <Text style={[styles.chipText, !genre && styles.chipTextOn]}>All</Text>
         </Pressable>
         {genres.map((g) => (
-          <Pressable
+          <Pressable testID="auto-search-e5c1343c"
             key={g}
             style={[styles.chip, genre === g && styles.chipOn]}
             onPress={() => setGenre(g)}
@@ -119,7 +119,7 @@ export default function MusicSearchScreen() {
         ))}
       </ScrollView>
 
-      <Pressable style={styles.goBtn} onPress={() => void runSearch()}>
+      <Pressable testID="auto-search-97bf6ff4" style={styles.goBtn} onPress={() => void runSearch()}>
         <Text style={styles.goBtnText}>Search</Text>
       </Pressable>
 
@@ -131,7 +131,7 @@ export default function MusicSearchScreen() {
             <View style={styles.block}>
               <Text style={styles.blockTitle}>Recent searches</Text>
               {recent.map((r) => (
-                <Pressable
+                <Pressable testID="auto-search-a34d5f7e"
                   key={r}
                   style={styles.recentRow}
                   onPress={() => {

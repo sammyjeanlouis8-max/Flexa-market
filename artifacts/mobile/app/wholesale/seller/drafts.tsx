@@ -49,7 +49,7 @@ export default function WholesaleDraftsScreen() {
         ) : (
           <View style={styles.list}>
             {rows.map((p) => (
-              <Pressable
+              <Pressable testID="auto-drafts-035cfe3f"
                 key={p.id}
                 style={styles.row}
                 onPress={() => router.push(`/wholesale/seller/products/${p.id}/edit` as any)}

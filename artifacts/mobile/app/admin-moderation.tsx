@@ -132,7 +132,7 @@ export default function AdminModerationScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8, backgroundColor: c.background }]} testID="admin-moderation">
       <View style={styles.topBar}>
-        <Pressable onPress={() => router.back()} style={styles.back}>
+        <Pressable testID="auto-admin-moderation-908d766e" onPress={() => router.back()} style={styles.back}>
           <Feather name="arrow-left" size={20} color={c.foreground} />
         </Pressable>
         <View style={{ flex: 1 }}>
@@ -144,7 +144,7 @@ export default function AdminModerationScreen() {
       {error ? (
         <View style={styles.errorBox}>
           <Text style={styles.errorText}>{error}</Text>
-          <Pressable onPress={() => void load("initial")}>
+          <Pressable testID="auto-admin-moderation-93ee2112" onPress={() => void load("initial")}>
             <Text style={styles.retry}>{t("common_retry")}</Text>
           </Pressable>
         </View>
@@ -194,7 +194,7 @@ export default function AdminModerationScreen() {
                   </View>
                 </View>
                 <View style={styles.actions}>
-                  <Pressable
+                  <Pressable testID="auto-admin-moderation-24090bde"
                     style={[styles.btn, styles.approveBtn, busy && { opacity: 0.6 }]}
                     disabled={busy}
                     onPress={() => onApprove(item)}
@@ -205,7 +205,7 @@ export default function AdminModerationScreen() {
                       <Text style={styles.btnText}>{t("admin_mod_approve")}</Text>
                     )}
                   </Pressable>
-                  <Pressable
+                  <Pressable testID="auto-admin-moderation-9996bdd3"
                     style={[styles.btn, styles.rejectBtn, busy && { opacity: 0.6 }]}
                     disabled={busy}
                     onPress={() => onReject(item)}

@@ -153,7 +153,7 @@ export default function SmartScanScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.backBtn}>
+        <Pressable testID="auto-smart-scan-e80b98a1" onPress={() => router.back()} style={styles.backBtn}>
           <Feather name="arrow-left" size={18} color={T.white} />
         </Pressable>
         <View style={{ flex: 1 }}>
@@ -164,7 +164,7 @@ export default function SmartScanScreen() {
 
       <View style={styles.modes}>
         {MODES.map((m) => (
-          <Pressable
+          <Pressable testID="auto-smart-scan-1052829f"
             key={m.id}
             onPress={() => { setMode(m.id); setScannedOnce(false); setResult(null); }}
             style={[styles.mode, mode === m.id && styles.modeActive]}
@@ -185,7 +185,7 @@ export default function SmartScanScreen() {
                 <Text style={styles.permText}>
                   {t("autoparts_cameraDenied") || "Camera permission required for live scan."}
                 </Text>
-                <Pressable style={styles.btn} onPress={() => void requestPermission()}>
+                <Pressable testID="auto-smart-scan-b0152ee3" style={styles.btn} onPress={() => void requestPermission()}>
                   <Text style={styles.btnText}>Grant camera</Text>
                 </Pressable>
               </View>
@@ -227,10 +227,10 @@ export default function SmartScanScreen() {
 
         {mode === "photo" && (
           <View style={styles.actions}>
-            <Pressable style={styles.btn} disabled={busy} onPress={() => void captureAndUpload()}>
+            <Pressable testID="auto-smart-scan-35be7af5" style={styles.btn} disabled={busy} onPress={() => void captureAndUpload()}>
               <Text style={styles.btnText}>{t("autoparts_capturePhoto") || "Capturer"}</Text>
             </Pressable>
-            <Pressable style={styles.btnSecondary} disabled={busy} onPress={() => void pickAndUpload()}>
+            <Pressable testID="auto-smart-scan-0b197814" style={styles.btnSecondary} disabled={busy} onPress={() => void pickAndUpload()}>
               <Text style={styles.btnSecondaryText}>{t("autoparts_uploadPhoto") || "Importer"}</Text>
             </Pressable>
           </View>
@@ -245,10 +245,10 @@ export default function SmartScanScreen() {
               placeholder={mode === "qr" ? "QR payload…" : "Barcode…"}
               placeholderTextColor={T.muted}
             />
-            <Pressable style={styles.btn} disabled={busy} onPress={() => void runCodeLookup()}>
+            <Pressable testID="auto-smart-scan-fc39fc20" style={styles.btn} disabled={busy} onPress={() => void runCodeLookup()}>
               <Text style={styles.btnText}>{t("autoparts_lookup") || "Rechercher"}</Text>
             </Pressable>
-            <Pressable style={styles.btnSecondary} disabled={busy} onPress={() => void pickAndUpload()}>
+            <Pressable testID="auto-smart-scan-497c1a6e" style={styles.btnSecondary} disabled={busy} onPress={() => void pickAndUpload()}>
               <Text style={styles.btnSecondaryText}>
                 {t("autoparts_uploadPhoto") || "Photo → server decode"}
               </Text>
@@ -261,7 +261,7 @@ export default function SmartScanScreen() {
             <TextInput style={styles.input} value={manual.q} onChangeText={(v) => setManual((m) => ({ ...m, q: v }))} placeholder="Search…" placeholderTextColor={T.muted} />
             <TextInput style={styles.input} value={manual.barcode} onChangeText={(v) => setManual((m) => ({ ...m, barcode: v }))} placeholder="Barcode" placeholderTextColor={T.muted} />
             <TextInput style={styles.input} value={manual.oem} onChangeText={(v) => setManual((m) => ({ ...m, oem: v }))} placeholder="OEM" placeholderTextColor={T.muted} />
-            <Pressable style={styles.btn} disabled={busy} onPress={() => void runManual()}>
+            <Pressable testID="auto-smart-scan-ad2015eb" style={styles.btn} disabled={busy} onPress={() => void runManual()}>
               <Text style={styles.btnText}>{t("autoparts_lookup") || "Rechercher"}</Text>
             </Pressable>
           </View>

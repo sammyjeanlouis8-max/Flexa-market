@@ -137,7 +137,7 @@ export function WholesaleShell({
               <Feather name="arrow-left" size={18} color={T.white} />
             </Pressable>
           ) : null}
-          <Pressable
+          <Pressable testID="auto-wholesaleshell-1501d91d"
             style={styles.brandBlock}
             onPress={() => router.push("/wholesale")}
             accessibilityRole="header"

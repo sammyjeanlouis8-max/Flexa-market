@@ -56,7 +56,7 @@ export default function QuoteDetailsScreen() {
             ) : (
               <Text style={styles.empty}>Seller has not quoted yet.</Text>
             )}
-            <Pressable style={styles.link} onPress={() => router.push(`/wholesale/inquiries/${inquiry.id}`)}>
+            <Pressable testID="auto-id-79d760c0" style={styles.link} onPress={() => router.push(`/wholesale/inquiries/${inquiry.id}`)}>
               <Text style={styles.linkText}>Open inquiry</Text>
             </Pressable>
           </View>

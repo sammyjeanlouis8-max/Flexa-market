@@ -31,7 +31,7 @@ export function WholesaleProductList({
   return (
     <View style={styles.list}>
       {products.map((p) => (
-        <Pressable
+        <Pressable testID="auto-wholesaleproductlist-57805513"
           key={p.id}
           style={styles.row}
           onPress={() => router.push(`/wholesale/products/${p.id}`)}
@@ -55,7 +55,7 @@ export function WholesaleProductList({
         </Pressable>
       ))}
       {hasMore && onLoadMore ? (
-        <Pressable style={styles.moreBtn} onPress={onLoadMore} disabled={loadingMore}>
+        <Pressable testID="auto-wholesaleproductlist-c0311dab" style={styles.moreBtn} onPress={onLoadMore} disabled={loadingMore}>
           {loadingMore ? (
             <ActivityIndicator color={T.white} />
           ) : (

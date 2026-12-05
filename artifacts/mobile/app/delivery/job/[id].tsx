@@ -147,7 +147,7 @@ export default function DriverJobDetailScreen() {
         <AppHeader title="Delivery details" showBack />
         <View style={styles.center}>
           <Text style={styles.err}>{error}</Text>
-          <Pressable style={styles.btn} onPress={() => router.back()}>
+          <Pressable testID="auto-id-7b6d0ca1" style={styles.btn} onPress={() => router.back()}>
             <Text style={styles.btnText}>Back</Text>
           </Pressable>
         </View>

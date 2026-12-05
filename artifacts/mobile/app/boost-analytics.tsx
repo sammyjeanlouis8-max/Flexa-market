@@ -63,7 +63,7 @@ export default function BoostAnalyticsScreen() {
       <AppHeader title="Boost analytics" showBrand={false} showBack showCart={false} />
       <View style={styles.tabs}>
         {RANGES.map((r) => (
-          <Pressable
+          <Pressable testID="auto-boost-analytics-8bf700e6"
             key={r}
             style={[styles.tab, range === r && styles.tabOn]}
             onPress={() => setRange(r)}
@@ -101,7 +101,7 @@ export default function BoostAnalyticsScreen() {
             <Text style={styles.empty}>{error || "No boost campaigns yet."}</Text>
           }
           renderItem={({ item }) => (
-            <Pressable
+            <Pressable testID="auto-boost-analytics-0dbc97d6"
               style={styles.card}
               onPress={() => router.push(`/listing/${item.listingId}`)}
             >

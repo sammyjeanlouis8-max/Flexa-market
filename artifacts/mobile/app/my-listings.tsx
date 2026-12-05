@@ -110,7 +110,7 @@ export default function MyListingsScreen() {
     const currency = item.currency || currencyFallback();
     return (
       <View style={styles.card}>
-        <Pressable
+        <Pressable testID="auto-my-listings-a0389d60"
           style={styles.cardMain}
           onPress={() => router.push(`/listing/${item.id}`)}
         >
@@ -137,28 +137,28 @@ export default function MyListingsScreen() {
           </View>
         </Pressable>
         <View style={styles.actions}>
-          <Pressable
+          <Pressable testID="auto-my-listings-497e6657"
             style={styles.actionBtn}
             onPress={() => router.push(`/listing/${item.id}`)}
           >
             <Feather name="eye" size={16} color={colors.flexaGreen} />
             <Text style={styles.actionText}>View</Text>
           </Pressable>
-          <Pressable
+          <Pressable testID="auto-my-listings-f8da2c65"
             style={styles.actionBtn}
             onPress={() => router.push(`/sell-edit/${item.id}`)}
           >
             <Feather name="edit-2" size={16} color={colors.flexaGreen} />
             <Text style={styles.actionText}>Edit</Text>
           </Pressable>
-          <Pressable
+          <Pressable testID="auto-my-listings-f4fa0c9f"
             style={styles.actionBtn}
             onPress={() => router.push({ pathname: "/boost", params: { listingId: String(item.id) } })}
           >
             <Feather name="zap" size={16} color={colors.flexaOrange} />
             <Text style={[styles.actionText, { color: colors.flexaOrange }]}>Boost</Text>
           </Pressable>
-          <Pressable style={styles.actionBtn} onPress={() => void onToggleVisibility(item)}>
+          <Pressable testID="auto-my-listings-97bb138c" style={styles.actionBtn} onPress={() => void onToggleVisibility(item)}>
             <Feather
               name={item.status === "removed" ? "eye" : "eye-off"}
               size={16}
@@ -168,14 +168,14 @@ export default function MyListingsScreen() {
           </Pressable>
         </View>
         <View style={[styles.actions, styles.actionsSecondRow]}>
-          <Pressable
+          <Pressable testID="auto-my-listings-fc2cd785"
             style={styles.actionBtn}
             onPress={() => router.push({ pathname: "/analytics", params: { listingId: String(item.id) } })}
           >
             <Feather name="bar-chart-2" size={16} color={colors.flexaGreen} />
             <Text style={styles.actionText}>Statistics</Text>
           </Pressable>
-          <Pressable style={styles.actionBtn} onPress={() => onDelete(item)}>
+          <Pressable testID="auto-my-listings-eb100790" style={styles.actionBtn} onPress={() => onDelete(item)}>
             <Feather name="trash-2" size={16} color="#B91C1C" />
             <Text style={[styles.actionText, { color: "#B91C1C" }]}>Delete</Text>
           </Pressable>
@@ -192,7 +192,7 @@ export default function MyListingsScreen() {
         showBack
         showCart={false}
         rightExtra={
-          <Pressable onPress={() => router.push("/sell")} style={styles.headerAdd}>
+          <Pressable testID="auto-my-listings-017befd1" onPress={() => router.push("/sell")} style={styles.headerAdd}>
             <Feather name="plus" size={20} color="#fff" />
           </Pressable>
         }

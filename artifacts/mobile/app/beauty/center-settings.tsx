@@ -88,7 +88,7 @@ export default function BeautyCenterSettingsScreen() {
 
   return (
     <BeautyShell title={t("beauty_settings") || "Settings"}>
-      <Pressable
+      <Pressable testID="auto-center-settings-0ce31d23"
         onPress={() =>
           router.push(
             biz?.id
@@ -141,7 +141,7 @@ export default function BeautyCenterSettingsScreen() {
           ))}
 
           {message ? <Text style={styles.msg}>{message}</Text> : null}
-          <Pressable style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void save()}>
+          <Pressable testID="auto-center-settings-218e1219" style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void save()}>
             {saving ? (
               <ActivityIndicator color={T.white} />
             ) : (

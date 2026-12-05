@@ -116,7 +116,7 @@ export default function OwnerMenuScreen() {
           <>
             <Text style={styles.section}>{t("restaurant_addToMenu") || "Add from dish models"}</Text>
             {dishes.map((d) => (
-              <Pressable
+              <Pressable testID="auto-menu-e3ae39a0"
                 key={d.id}
                 style={[styles.card, selectedDish === d.id && styles.cardOn]}
                 onPress={() => {
@@ -141,7 +141,7 @@ export default function OwnerMenuScreen() {
                   keyboardType="decimal-pad"
                   style={styles.input}
                 />
-                <Pressable style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void addItem()}>
+                <Pressable testID="auto-menu-568b8361" style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void addItem()}>
                   <Text style={styles.btnText}>{t("restaurant_addToDailyMenu") || "Add to today's menu"}</Text>
                 </Pressable>
               </View>

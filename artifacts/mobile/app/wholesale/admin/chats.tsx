@@ -41,7 +41,7 @@ export default function AdminChatModerationScreen() {
         ) : (
           <View style={styles.list}>
             {rows.map((r) => (
-              <Pressable key={r.id} style={styles.row} onPress={() => router.push(`/chat/${r.id}`)}>
+              <Pressable testID="auto-chats-b23179ba" key={r.id} style={styles.row} onPress={() => router.push(`/chat/${r.id}`)}>
                 <Text style={styles.title}>Chat #{r.id}</Text>
                 <Text style={styles.meta} numberOfLines={2}>
                   Buyer {r.buyerId} ↔ Seller {r.sellerId}

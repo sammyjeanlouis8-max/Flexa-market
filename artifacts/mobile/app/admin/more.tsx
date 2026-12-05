@@ -39,7 +39,7 @@ export default function AdminMore() {
           {me?.scopeLevel ? ` · ${me.scopeLevel}` : ""}
         </Text>
         {modules.map((m) => (
-          <Pressable
+          <Pressable testID="auto-more-2dc4c4b1"
             key={m.slug}
             style={styles.row}
             onPress={() => router.push(m.href as any)}

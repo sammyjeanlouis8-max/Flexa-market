@@ -25,7 +25,7 @@ import { servicesTheme as T } from "@/lib/servicesTheme";
 
 export default function ServicesBusinessProfileScreen() {
   const { t } = useLanguage();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const businessId = Number(id);
@@ -39,9 +39,9 @@ export default function ServicesBusinessProfileScreen() {
   const load = useCallback(async () => {
     if (!Number.isFinite(businessId)) return;
     setError(null);
-    const biz = await fetchServicesBusiness(businessId, { token });
+    const biz = await fetchServicesBusiness(businessId, { token, country: user?.country ?? undefined });
     setRow(biz);
-  }, [businessId, token]);
+  }, [businessId, token, user?.country]);
 
   useEffect(() => {
     setLoading(true);
@@ -128,7 +128,7 @@ export default function ServicesBusinessProfileScreen() {
               </Text>
             ) : null}
 
-            <Pressable
+            <Pressable testID="auto-id-039602e2"
               style={[styles.messageBtn, messaging && { opacity: 0.7 }]}
               disabled={messaging}
               onPress={() => void onMessage()}
@@ -153,10 +153,10 @@ export default function ServicesBusinessProfileScreen() {
                       ) : null}
                     </View>
                     <View style={{ gap: 6 }}>
-                      <Pressable style={styles.messageBtnSmall} onPress={() => void onMessage(svc.id)}>
+                      <Pressable testID="auto-id-0a4ad09c" style={styles.messageBtnSmall} onPress={() => void onMessage(svc.id)}>
                         <Text style={styles.messageBtnSmallText}>{t("services_message") || "Message"}</Text>
                       </Pressable>
-                      <Pressable style={styles.bookBtn} onPress={() => bookService(svc)}>
+                      <Pressable testID="auto-id-ff2826e9" style={styles.bookBtn} onPress={() => bookService(svc)}>
                         <Text style={styles.bookBtnText}>{t("services_book")}</Text>
                       </Pressable>
                     </View>

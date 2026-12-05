@@ -57,7 +57,7 @@ export default function MyReservationsScreen() {
         ) : rows.length === 0 ? (
           <>
             <Text style={styles.muted}>{t("restaurant_noReservations") || "No reservations yet."}</Text>
-            <Pressable style={styles.btn} onPress={() => router.push("/restaurant/discover" as any)}>
+            <Pressable testID="auto-my-reservations-dc92437a" style={styles.btn} onPress={() => router.push("/restaurant/discover" as any)}>
               <Text style={styles.btnText}>{t("restaurant_discoverTitle")}</Text>
             </Pressable>
           </>

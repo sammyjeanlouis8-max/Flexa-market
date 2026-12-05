@@ -132,15 +132,15 @@ export default function HelpCenterScreen() {
         </View>
 
         <View style={styles.quickRow}>
-          <Pressable style={styles.quick} onPress={() => router.push("/support")}>
+          <Pressable testID="auto-help-center-1b6ddcb7" style={styles.quick} onPress={() => router.push("/support")}>
             <Feather name="message-circle" size={18} color={colors.flexaGreen} />
             <Text style={styles.quickText}>Support</Text>
           </Pressable>
-          <Pressable style={styles.quick} onPress={() => router.push("/chatbot")}>
+          <Pressable testID="auto-help-center-fd6fb1ca" style={styles.quick} onPress={() => router.push("/chatbot")}>
             <Feather name="cpu" size={18} color={colors.flexaGreen} />
             <Text style={styles.quickText}>FlexaBot</Text>
           </Pressable>
-          <Pressable style={styles.quick} onPress={() => router.push("/track")}>
+          <Pressable testID="auto-help-center-780a8a6e" style={styles.quick} onPress={() => router.push("/track")}>
             <Feather name="map-pin" size={18} color={colors.flexaGreen} />
             <Text style={styles.quickText}>Track</Text>
           </Pressable>
@@ -155,7 +155,7 @@ export default function HelpCenterScreen() {
               <Text style={styles.catTitle}>{cat.title}</Text>
             </View>
             {cat.articles.map((a) => (
-              <Pressable
+              <Pressable testID="auto-help-center-3082d0ec"
                 key={a.title}
                 style={styles.article}
                 onPress={() => router.push(a.href as any)}
@@ -169,7 +169,7 @@ export default function HelpCenterScreen() {
 
         <Text style={styles.section}>FAQ</Text>
         {FAQ.map((item, i) => (
-          <Pressable
+          <Pressable testID="auto-help-center-1b64a9f8"
             key={item.q}
             style={styles.faq}
             onPress={() => setOpenFaq(openFaq === i ? null : i)}

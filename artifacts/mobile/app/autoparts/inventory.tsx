@@ -117,7 +117,7 @@ export default function AutopartsInventoryScreen() {
         }
         contentContainerStyle={{ paddingBottom: 28 }}
       >
-        <Pressable
+        <Pressable testID="auto-inventory-db77afde"
           style={styles.addBtn}
           onPress={() =>
             router.push(
@@ -139,7 +139,7 @@ export default function AutopartsInventoryScreen() {
             const published = String(item.status).toLowerCase() === "published";
             return (
               <View key={item.id} style={styles.row}>
-                <Pressable onPress={() => router.push(`/autoparts/product/${item.id}` as any)}>
+                <Pressable testID="auto-inventory-8c92c881" onPress={() => router.push(`/autoparts/product/${item.id}` as any)}>
                   <Text style={styles.title}>{item.title}</Text>
                   <Text style={styles.meta}>
                     {formatAutopartsMoney(item.price, item.currency)} · {item.status}

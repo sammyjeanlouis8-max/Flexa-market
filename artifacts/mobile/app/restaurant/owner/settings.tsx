@@ -192,22 +192,22 @@ export default function OwnerSettingsScreen() {
             Shown for Call / WhatsApp. Never uses private identity-verification phones.
           </Text>
           <Field label="Business phone *" value={phone} onChange={setPhone} />
-          <Pressable style={styles.row} onPress={() => setEnableWhatsapp((v) => !v)}>
+          <Pressable testID="auto-settings-e4855538" style={styles.row} onPress={() => setEnableWhatsapp((v) => !v)}>
             <Text style={{ fontSize: 18 }}>{enableWhatsapp ? "☑" : "☐"}</Text>
             <Text style={styles.p}>Show WhatsApp on public profile</Text>
           </Pressable>
           {enableWhatsapp ? <Field label="WhatsApp number" value={whatsapp} onChange={setWhatsapp} /> : null}
 
           <Text style={styles.label}>Delivery methods</Text>
-          <Pressable style={styles.row} onPress={() => setPickupEnabled((v) => !v)}>
+          <Pressable testID="auto-settings-08901fd1" style={styles.row} onPress={() => setPickupEnabled((v) => !v)}>
             <Text style={{ fontSize: 18 }}>{pickupEnabled ? "☑" : "☐"}</Text>
             <Text style={styles.p}>Customer Pickup</Text>
           </Pressable>
-          <Pressable style={styles.row} onPress={() => setMerchantDeliveryEnabled((v) => !v)}>
+          <Pressable testID="auto-settings-28c61b09" style={styles.row} onPress={() => setMerchantDeliveryEnabled((v) => !v)}>
             <Text style={{ fontSize: 18 }}>{merchantDeliveryEnabled ? "☑" : "☐"}</Text>
             <Text style={styles.p}>Merchant Delivery (restaurant personnel)</Text>
           </Pressable>
-          <Pressable
+          <Pressable testID="auto-settings-4a605a52"
             style={[styles.row, !flexaFeatureOn && { opacity: 0.5 }]}
             disabled={!flexaFeatureOn}
             onPress={() => setFlexaDeliveryEnabled((v) => !v)}
@@ -217,7 +217,7 @@ export default function OwnerSettingsScreen() {
               Flexa Delivery{!flexaFeatureOn ? " (not enabled for restaurant food yet)" : ""}
             </Text>
           </Pressable>
-          <Pressable style={styles.row} onPress={() => setDeliverySuspended((v) => !v)}>
+          <Pressable testID="auto-settings-91009e7e" style={styles.row} onPress={() => setDeliverySuspended((v) => !v)}>
             <Text style={{ fontSize: 18 }}>{deliverySuspended ? "☑" : "☐"}</Text>
             <Text style={styles.p}>{t("restaurant_suspendDelivery") || "Temporarily suspend delivery"}</Text>
           </Pressable>
@@ -225,7 +225,7 @@ export default function OwnerSettingsScreen() {
           <Text style={styles.label}>Fee model</Text>
           <View style={styles.row}>
             {(["fixed", "distance"] as const).map((m) => (
-              <Pressable key={m} style={[styles.chip, feeMode === m && styles.chipOn]} onPress={() => setFeeMode(m)}>
+              <Pressable testID="auto-settings-3d7722bb" key={m} style={[styles.chip, feeMode === m && styles.chipOn]} onPress={() => setFeeMode(m)}>
                 <Text style={[styles.chipText, feeMode === m && styles.chipTextOn]}>{m}</Text>
               </Pressable>
             ))}
@@ -243,7 +243,7 @@ export default function OwnerSettingsScreen() {
           <Text style={styles.label}>{t("restaurant_businessHours") || "Business hours"}</Text>
           {hours.map((h, i) => (
             <View key={h.weekday} style={styles.hourRow}>
-              <Pressable onPress={() => setHours((prev) => prev.map((x, j) => (j === i ? { ...x, isClosed: !x.isClosed } : x)))}>
+              <Pressable testID="auto-settings-07f3df31" onPress={() => setHours((prev) => prev.map((x, j) => (j === i ? { ...x, isClosed: !x.isClosed } : x)))}>
                 <Text style={styles.day}>
                   {h.isClosed ? "☐" : "☑"} {DAY_LABELS[h.weekday]}
                 </Text>
@@ -268,7 +268,7 @@ export default function OwnerSettingsScreen() {
             </View>
           ))}
 
-          <Pressable style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void save()}>
+          <Pressable testID="auto-settings-c625e58a" style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void save()}>
             <Text style={styles.btnText}>{saving ? "…" : t("save") || "Save"}</Text>
           </Pressable>
           {msg ? <Text style={styles.msg}>{msg}</Text> : null}

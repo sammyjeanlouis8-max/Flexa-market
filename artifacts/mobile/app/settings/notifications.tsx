@@ -92,7 +92,7 @@ export default function SettingsNotificationsScreen() {
               />
             </View>
           ))}
-          <Pressable onPress={() => router.push("/notifications")}>
+          <Pressable testID="auto-notifications-2456a59c" onPress={() => router.push("/notifications")}>
             <Text style={styles.link}>Open notification center</Text>
           </Pressable>
         </View>

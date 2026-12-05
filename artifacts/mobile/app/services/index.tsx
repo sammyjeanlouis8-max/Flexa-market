@@ -117,7 +117,7 @@ export default function ServicesHubScreen() {
             returnKeyType="search"
             onSubmitEditing={() => goDiscover()}
           />
-          <Pressable style={styles.discoverBtn} onPress={() => goDiscover()}>
+          <Pressable testID="auto-index-23be7340" style={styles.discoverBtn} onPress={() => goDiscover()}>
             <Text style={styles.discoverBtnText}>{t("services_tabDiscover") || "Search"}</Text>
           </Pressable>
         </View>
@@ -233,7 +233,7 @@ export default function ServicesHubScreen() {
           <Text style={styles.sectionTitle}>
             {t("services_popularLocalServices") || "Popular Local Services"}
           </Text>
-          <Pressable onPress={() => router.push("/services/categories?domain=local" as any)}>
+          <Pressable testID="auto-index-05211b7a" onPress={() => router.push("/services/categories?domain=local" as any)}>
             <Text style={styles.seeAll}>
               {(t("services_seeAll") || "See all") + ` (${SERVICES_LOCAL_CATEGORIES.length})`}
             </Text>
@@ -258,7 +258,7 @@ export default function ServicesHubScreen() {
           <Text style={styles.sectionTitle}>
             {t("services_popularDigitalServices") || "Popular Digital Services"}
           </Text>
-          <Pressable onPress={() => router.push("/services/digital" as any)}>
+          <Pressable testID="auto-index-a6feaf6b" onPress={() => router.push("/services/digital" as any)}>
             <Text style={styles.seeAll}>
               {(t("services_seeAll") || "See all") + ` (${SERVICES_DIGITAL_CATEGORIES.length})`}
             </Text>
@@ -297,7 +297,7 @@ export default function ServicesHubScreen() {
 
         <View style={[styles.sectionHead, { marginTop: 18 }]}>
           <Text style={styles.sectionTitle}>{t("services_topRated") || "Top rated"}</Text>
-          <Pressable onPress={() => goDiscover("local")}>
+          <Pressable testID="auto-index-32b43139" onPress={() => goDiscover("local")}>
             <Text style={styles.seeAll}>{t("services_seeAll") || "See all"}</Text>
           </Pressable>
         </View>
@@ -307,7 +307,7 @@ export default function ServicesHubScreen() {
         ) : error ? (
           <View>
             <Text style={styles.err}>{error}</Text>
-            <Pressable onPress={() => void load()} style={styles.retry}>
+            <Pressable testID="auto-index-46eea1c7" onPress={() => void load()} style={styles.retry}>
               <Text style={styles.retryText}>{t("common_retry") || "Retry"}</Text>
             </Pressable>
           </View>
@@ -321,7 +321,7 @@ export default function ServicesHubScreen() {
         ) : (
           rows.slice(0, 6).map((r) => (
             <View key={r.id} style={styles.card}>
-              <Pressable
+              <Pressable testID="auto-index-3be72f32"
                 style={styles.cardRow}
                 onPress={() => router.push(`/services/${r.id}` as any)}
               >
@@ -345,7 +345,7 @@ export default function ServicesHubScreen() {
                 </View>
               </Pressable>
               <View style={styles.cardActions}>
-                <Pressable
+                <Pressable testID="auto-index-74cc9df2"
                   style={[styles.actionBtn, styles.callBtn]}
                   onPress={() => callBiz(r.phone)}
                   disabled={!r.phone}
@@ -353,7 +353,7 @@ export default function ServicesHubScreen() {
                   <Feather name="phone" size={14} color={T.green} />
                   <Text style={styles.callText}>{t("services_call") || "Call"}</Text>
                 </Pressable>
-                <Pressable
+                <Pressable testID="auto-index-66b59aa7"
                   style={[styles.actionBtn, styles.bookBtn]}
                   onPress={() => router.push(`/services/book?businessId=${r.id}` as any)}
                 >
@@ -371,12 +371,12 @@ export default function ServicesHubScreen() {
               <Text style={styles.sectionTitle}>
                 {t("services_remoteProfessionals") || "Remote professionals"}
               </Text>
-              <Pressable onPress={() => goDiscover("digital")}>
+              <Pressable testID="auto-index-488fe03a" onPress={() => goDiscover("digital")}>
                 <Text style={styles.seeAll}>{t("services_seeAll") || "See all"}</Text>
               </Pressable>
             </View>
             {digitalRows.slice(0, 4).map((r) => (
-              <Pressable
+              <Pressable testID="auto-index-691910cd"
                 key={`d-${r.id}`}
                 style={styles.card}
                 onPress={() => router.push(`/services/${r.id}` as any)}

@@ -123,7 +123,7 @@ export function MusicShell({
           {tabs.map((item) => {
             const on = tab === item.key;
             return (
-              <Pressable
+              <Pressable testID="auto-musicshell-9d6eafde"
                 key={item.key}
                 style={styles.navItem}
                 onPress={() => router.push(item.href as any)}

@@ -41,7 +41,7 @@ export default function AdminFlaggedProductsScreen() {
         ) : (
           <View style={styles.list}>
             {rows.map((p) => (
-              <Pressable key={p.id} style={styles.row} onPress={() => router.push(`/wholesale/products/${p.id}`)}>
+              <Pressable testID="auto-flags-84b8b607" key={p.id} style={styles.row} onPress={() => router.push(`/wholesale/products/${p.id}`)}>
                 <Text style={styles.title}>{p.title}</Text>
                 <Text style={styles.meta}>
                   {(p.images?.length || 0) < 1 ? "Missing photo · " : ""}

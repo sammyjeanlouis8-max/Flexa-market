@@ -107,10 +107,10 @@ export default function DeleteAccountScreen() {
           placeholderTextColor="#94A3B8"
         />
         {error ? <Text style={styles.err}>{error}</Text> : null}
-        <Pressable style={[styles.btn, busy && { opacity: 0.6 }]} onPress={submit} disabled={busy}>
+        <Pressable testID="auto-delete-account-a55cd5b4" style={[styles.btn, busy && { opacity: 0.6 }]} onPress={submit} disabled={busy}>
           <Text style={styles.btnText}>{busy ? "Deleting…" : "Delete my account"}</Text>
         </Pressable>
-        <Pressable onPress={() => router.push("/support")}>
+        <Pressable testID="auto-delete-account-4927e75d" onPress={() => router.push("/support")}>
           <Text style={styles.link}>Need help? Contact support</Text>
         </Pressable>
       </ScrollView>

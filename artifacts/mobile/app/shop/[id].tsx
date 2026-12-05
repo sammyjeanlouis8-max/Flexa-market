@@ -105,7 +105,7 @@ export default function ShopScreen() {
         {shop?.listingCount ?? listings.length} listings · {shop?.totalSales ?? 0} sales
       </Text>
       {user?.id !== shop?.id ? (
-        <Pressable
+        <Pressable testID="auto-id-b1679c4a"
           style={[styles.follow, shop?.isFollowing && styles.following]}
           disabled={followBusy}
           onPress={() => void onFollow()}
@@ -142,7 +142,7 @@ export default function ShopScreen() {
           }
           ListEmptyComponent={<Text style={styles.empty}>No public listings.</Text>}
           renderItem={({ item }) => (
-            <Pressable
+            <Pressable testID="auto-id-3b7f3881"
               style={styles.card}
               onPress={() => router.push(`/listing/${item.id}`)}
             >

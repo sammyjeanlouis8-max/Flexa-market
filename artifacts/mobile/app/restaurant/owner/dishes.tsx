@@ -281,7 +281,7 @@ export default function OwnerDishesScreen() {
             testID="restaurant-dish-photos"
           />
           <TextInput value={allergens} onChangeText={setAllergens} placeholder="Allergens" placeholderTextColor={T.muted} style={styles.input} />
-          <Pressable style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void create()}>
+          <Pressable testID="auto-dishes-402ed278" style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void create()}>
             <Text style={styles.btnText}>{t("restaurant_saveDish") || "Save dish"}</Text>
           </Pressable>
         </View>
@@ -291,7 +291,7 @@ export default function OwnerDishesScreen() {
         ) : (
           dishes.map((d) => (
             <View key={d.id} style={styles.card}>
-              <Pressable onPress={() => void openOptions(d.id)}>
+              <Pressable testID="auto-dishes-3fb2aec7" onPress={() => void openOptions(d.id)}>
                 <View style={styles.dishHead}>
                   {d.photos?.[0] ? (
                     <Image source={{ uri: d.photos[0] }} style={styles.dishThumb} />
@@ -356,10 +356,10 @@ export default function OwnerDishesScreen() {
                     testID={`restaurant-dish-edit-${d.id}`}
                   />
                   <View style={styles.row}>
-                    <Pressable style={[styles.btn, { flex: 1 }, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void saveEdit()}>
+                    <Pressable testID="auto-dishes-1dd962fb" style={[styles.btn, { flex: 1 }, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void saveEdit()}>
                       <Text style={styles.btnText}>{t("restaurant_saveDish") || "Save dish"}</Text>
                     </Pressable>
-                    <Pressable style={styles.secondary} onPress={() => setEditingId(null)}>
+                    <Pressable testID="auto-dishes-dac0700f" style={styles.secondary} onPress={() => setEditingId(null)}>
                       <Text style={styles.secondaryText}>{t("nativePhoto_cancel") || "Cancel"}</Text>
                     </Pressable>
                   </View>
@@ -412,14 +412,14 @@ export default function OwnerDishesScreen() {
                           style={[styles.input, { width: 70, marginBottom: 0 }]}
                           keyboardType="decimal-pad"
                         />
-                        <Pressable style={styles.mini} onPress={() => void addOption(g.id)}>
+                        <Pressable testID="auto-dishes-9e57cd37" style={styles.mini} onPress={() => void addOption(g.id)}>
                           <Text style={styles.miniText}>Add</Text>
                         </Pressable>
                       </View>
                     </View>
                   ))}
                   <TextInput value={groupName} onChangeText={setGroupName} placeholder="New group name" placeholderTextColor={T.muted} style={styles.input} />
-                  <Pressable style={styles.secondary} onPress={() => void addGroup()}>
+                  <Pressable testID="auto-dishes-5aed1948" style={styles.secondary} onPress={() => void addGroup()}>
                     <Text style={styles.secondaryText}>{t("restaurant_addOptionGroup") || "Add option group"}</Text>
                   </Pressable>
                 </View>

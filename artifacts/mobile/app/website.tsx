@@ -16,7 +16,7 @@ export default function WebsiteScreen() {
           {t("website_body") ||
             "The native app is the primary experience. Open the public website in your browser if you need a desktop page."}
         </Text>
-        <Pressable
+        <Pressable testID="auto-website-62b204d1"
           style={styles.btn}
           onPress={() => void WebBrowser.openBrowserAsync("https://flexamarket.com")}
         >

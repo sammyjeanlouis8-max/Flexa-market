@@ -117,7 +117,7 @@ export default function SupportListScreen() {
         title="Support"
         showBack
         rightExtra={
-          <Pressable style={styles.headerBtn} onPress={() => setCompose(true)}>
+          <Pressable testID="auto-support-9c3e7ef3" style={styles.headerBtn} onPress={() => setCompose(true)}>
             <Feather name="plus" size={20} color="#fff" />
           </Pressable>
         }
@@ -146,7 +146,7 @@ export default function SupportListScreen() {
             error ? (
               <View style={styles.banner}>
                 <Text style={styles.bannerText}>{error}</Text>
-                <Pressable onPress={() => void load("initial")}>
+                <Pressable testID="auto-support-cd494252" onPress={() => void load("initial")}>
                   <Text style={styles.retry}>Retry</Text>
                 </Pressable>
               </View>
@@ -159,16 +159,16 @@ export default function SupportListScreen() {
               <Text style={styles.emptySub}>
                 Open a ticket and our team will reply in-app.
               </Text>
-              <Pressable style={styles.cta} onPress={() => setCompose(true)}>
+              <Pressable testID="auto-support-e534a2d7" style={styles.cta} onPress={() => setCompose(true)}>
                 <Text style={styles.ctaText}>New ticket</Text>
               </Pressable>
-              <Pressable onPress={() => router.push("/chatbot")}>
+              <Pressable testID="auto-support-cabfb5fc" onPress={() => router.push("/chatbot")}>
                 <Text style={styles.link}>Or ask FlexaBot</Text>
               </Pressable>
             </View>
           }
           renderItem={({ item }) => (
-            <Pressable
+            <Pressable testID="auto-support-6ccd487c"
               style={styles.row}
               onPress={() => router.push(`/support/${item.id}`)}
             >
@@ -208,11 +208,11 @@ export default function SupportListScreen() {
       <Modal visible={compose} animationType="slide" onRequestClose={() => setCompose(false)}>
         <View style={[styles.modal, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}>
           <View style={styles.modalBar}>
-            <Pressable onPress={() => setCompose(false)}>
+            <Pressable testID="auto-support-7c3d262c" onPress={() => setCompose(false)}>
               <Text style={styles.cancel}>Cancel</Text>
             </Pressable>
             <Text style={styles.modalTitle}>New ticket</Text>
-            <Pressable onPress={() => void createTicket()} disabled={creating}>
+            <Pressable testID="auto-support-88a39fee" onPress={() => void createTicket()} disabled={creating}>
               <Text style={[styles.send, creating && { opacity: 0.5 }]}>
                 {creating ? "…" : "Send"}
               </Text>

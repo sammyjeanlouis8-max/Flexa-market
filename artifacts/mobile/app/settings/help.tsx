@@ -25,7 +25,7 @@ export default function SettingsHelpScreen() {
       <ScrollView contentContainerStyle={{ padding: 16 }}>
         <Text style={styles.intro}>Get answers fast or talk to a human agent.</Text>
         {LINKS.map((l) => (
-          <Pressable key={l.href} style={styles.row} onPress={() => router.push(l.href as any)}>
+          <Pressable testID="auto-help-99f5617d" key={l.href} style={styles.row} onPress={() => router.push(l.href as any)}>
             <Feather name={l.icon} size={18} color={colors.flexaGreen} />
             <Text style={styles.title}>{l.title}</Text>
             <Feather name="chevron-right" size={18} color="#94A3B8" />

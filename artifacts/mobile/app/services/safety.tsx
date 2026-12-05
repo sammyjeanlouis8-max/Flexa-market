@@ -164,12 +164,12 @@ export default function ServicesSafetyScreen() {
                         || t("services_safetyEligibilityGate")
                         || "Complete identity and phone verification to book."}
                     </Text>
-                    <Pressable style={styles.btnGreen} onPress={() => router.push("/kyc" as any)}>
+                    <Pressable testID="auto-safety-b5c09da0" style={styles.btnGreen} onPress={() => router.push("/kyc" as any)}>
                       <Text style={styles.btnText}>
                         {t("services_safetyGoKyc") || "Verify identity (KYC)"}
                       </Text>
                     </Pressable>
-                    <Pressable
+                    <Pressable testID="auto-safety-f5508183"
                       style={styles.btnOutline}
                       onPress={() => router.push("/settings" as any)}
                     >
@@ -194,7 +194,7 @@ export default function ServicesSafetyScreen() {
                   <Text style={styles.muted}>{new Date(b.startsAt).toLocaleString()}</Text>
                   <Text style={styles.status}>{String(b.status).replace(/_/g, " ")}</Text>
                   <View style={styles.actions}>
-                    <Pressable
+                    <Pressable testID="auto-safety-f1f37b8a"
                       style={styles.btnOrange}
                       onPress={() =>
                         router.push(`/services/pins?bookingId=${b.id}` as any)
@@ -204,7 +204,7 @@ export default function ServicesSafetyScreen() {
                         {t("services_safetyEnterPins") || "Enter PINs"}
                       </Text>
                     </Pressable>
-                    <Pressable style={styles.btnOutline} onPress={() => void shareBooking(b)}>
+                    <Pressable testID="auto-safety-e6a3a072" style={styles.btnOutline} onPress={() => void shareBooking(b)}>
                       <Text style={styles.btnOutlineText}>{t("services_share") || "Share"}</Text>
                     </Pressable>
                   </View>
@@ -229,7 +229,7 @@ export default function ServicesSafetyScreen() {
               placeholderTextColor={T.muted}
               multiline
             />
-            <Pressable
+            <Pressable testID="auto-safety-a333b45c"
               style={styles.checkRow}
               onPress={() => setEmergencyAck((v) => !v)}
             >
@@ -243,7 +243,7 @@ export default function ServicesSafetyScreen() {
                   || "I will also call local emergency services if in danger."}
               </Text>
             </Pressable>
-            <Pressable
+            <Pressable testID="auto-safety-15d95620"
               style={[styles.btnOrange, (!emergencyAck || emergencyBusy) && styles.disabled]}
               disabled={!emergencyAck || emergencyBusy}
               onPress={() => void sendEmergency()}
@@ -257,7 +257,7 @@ export default function ServicesSafetyScreen() {
             {emergencyResult ? <Text style={styles.muted}>{emergencyResult}</Text> : null}
           </View>
 
-          <Pressable
+          <Pressable testID="auto-safety-cb07dc9d"
             style={styles.card}
             onPress={() => router.push("/services/incident" as any)}
           >
@@ -306,7 +306,7 @@ export default function ServicesSafetyScreen() {
               placeholderTextColor={T.muted}
               keyboardType="phone-pad"
             />
-            <Pressable
+            <Pressable testID="auto-safety-c01f4662"
               style={[styles.btnOrange, contactBusy && styles.disabled]}
               disabled={contactBusy}
               onPress={() => void addContact()}
@@ -318,14 +318,14 @@ export default function ServicesSafetyScreen() {
             {contactMsg ? <Text style={styles.muted}>{contactMsg}</Text> : null}
           </View>
 
-          <Pressable style={styles.linkCard} onPress={() => void Linking.openURL("tel:911")}>
+          <Pressable testID="auto-safety-ac3b4c45" style={styles.linkCard} onPress={() => void Linking.openURL("tel:911")}>
             <Feather name="phone-call" size={18} color="#991B1B" />
             <Text style={styles.linkDanger}>
               {t("services_safetyCallEmergency") || "Call local emergency services"}
             </Text>
           </Pressable>
 
-          <Pressable style={styles.linkCard} onPress={() => router.push("/support" as any)}>
+          <Pressable testID="auto-safety-e8795b0a" style={styles.linkCard} onPress={() => router.push("/support" as any)}>
             <Feather name="life-buoy" size={18} color={T.green} />
             <Text style={styles.link}>
               {t("services_safetySupport") || "Contact support"}

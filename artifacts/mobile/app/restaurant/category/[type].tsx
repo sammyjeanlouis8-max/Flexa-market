@@ -85,7 +85,7 @@ export default function RestaurantCategoryScreen() {
           <Text style={styles.muted}>{t("restaurant_emptyTitle")}</Text>
         ) : (
           rows.map((r) => (
-            <Pressable key={r.id} style={styles.card} onPress={() => router.push(`/restaurant/${r.id}` as any)}>
+            <Pressable testID="auto-type-4373fec2" key={r.id} style={styles.card} onPress={() => router.push(`/restaurant/${r.id}` as any)}>
               <View style={styles.cardRow}>
                 <View style={styles.thumb}>
                   {(r.coverUrl || r.menuPreview?.[0]?.photos?.[0]) ? (

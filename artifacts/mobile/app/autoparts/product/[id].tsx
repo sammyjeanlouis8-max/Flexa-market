@@ -26,7 +26,7 @@ export default function AutopartsProductScreen() {
 
   useEffect(() => {
     if (!id) return;
-    fetchAutopartsListing(id, { token })
+    fetchAutopartsListing(id, { token, country: user?.country ?? undefined })
       .then((r) => {
         setItem(r);
         setError(null);
@@ -36,7 +36,7 @@ export default function AutopartsProductScreen() {
         setError(e?.message || "Error");
       })
       .finally(() => setLoading(false));
-  }, [id, token]);
+  }, [id, token, user?.country]);
 
   const image = item?.imageUrl || item?.imageUrls?.[0];
   const sellerId = item?.store?.ownerId;
@@ -87,7 +87,7 @@ export default function AutopartsProductScreen() {
           {item.store?.name ? <Text style={styles.meta}>{item.store.name}</Text> : null}
           {item.description ? <Text style={styles.body}>{item.description}</Text> : null}
           {item.storeId ? (
-            <Pressable onPress={() => router.push(`/autoparts/${item.storeId}` as any)}>
+            <Pressable testID="auto-id-b7b49596" onPress={() => router.push(`/autoparts/${item.storeId}` as any)}>
               <Text style={styles.link}>{t("autoparts_viewStore") || "Voir la boutique"} →</Text>
             </Pressable>
           ) : null}

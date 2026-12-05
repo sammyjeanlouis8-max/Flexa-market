@@ -16,7 +16,7 @@ export default function EsimDeferredScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 24 }]}>
       <View style={styles.topBar}>
-        <Pressable
+        <Pressable testID="auto-esim-c4076e92"
           style={styles.back}
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
         >
@@ -39,7 +39,7 @@ export default function EsimDeferredScreen() {
           Existing eSIM-related backend code is preserved and left inactive. This
           feature will be enabled in a later phase once the provider is approved.
         </Text>
-        <Pressable style={styles.btn} onPress={() => router.replace("/")}>
+        <Pressable testID="auto-esim-74e031e7" style={styles.btn} onPress={() => router.replace("/")}>
           <Text style={styles.btnText}>Back to marketplace</Text>
         </Pressable>
       </View>

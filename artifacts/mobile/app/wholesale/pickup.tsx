@@ -58,12 +58,12 @@ export default function DepotPickupScreen() {
           <View style={styles.list}>
             {rows.map((w) => (
               <View key={w.id} style={styles.card}>
-                <Pressable onPress={() => router.push(`/wholesale/stores/${w.sellerId}`)}>
+                <Pressable testID="auto-pickup-ac405b90" onPress={() => router.push(`/wholesale/stores/${w.sellerId}`)}>
                   <Text style={styles.title}>{w.name}</Text>
                 </Pressable>
                 <Text style={styles.meta}>{w.address || "Address on request"}</Text>
                 <Text style={styles.meta}>{w.city}, {w.country}</Text>
-                <Pressable onPress={() => openMaps(w)}>
+                <Pressable testID="auto-pickup-5fb0a5a6" onPress={() => openMaps(w)}>
                   <Text style={styles.link}>Open directions</Text>
                 </Pressable>
               </View>

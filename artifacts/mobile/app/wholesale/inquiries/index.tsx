@@ -45,7 +45,7 @@ export default function BuyerInquiriesScreen() {
         ) : (
           <View style={styles.list}>
             {rows.map((r) => (
-              <Pressable
+              <Pressable testID="auto-index-445840ce"
                 key={r.id}
                 style={styles.row}
                 onPress={() => {

@@ -85,7 +85,7 @@ export default function ServicesPinsScreen() {
 
           <View style={styles.tabs}>
             {(["start", "end"] as const).map((m) => (
-              <Pressable
+              <Pressable testID="auto-pins-8aa791db"
                 key={m}
                 style={[styles.tab, mode === m && styles.tabActive]}
                 onPress={() => setMode(m)}
@@ -110,7 +110,7 @@ export default function ServicesPinsScreen() {
             secureTextEntry
           />
 
-          <Pressable
+          <Pressable testID="auto-pins-91e075a0"
             style={[styles.btnOrange, (busy || pin.length < 4) && styles.disabled]}
             disabled={busy || pin.length < 4}
             onPress={() => void submit()}
@@ -120,7 +120,7 @@ export default function ServicesPinsScreen() {
             </Text>
           </Pressable>
 
-          <Pressable style={styles.btnOutline} disabled={busy} onPress={() => void recover()}>
+          <Pressable testID="auto-pins-11f28b2c" style={styles.btnOutline} disabled={busy} onPress={() => void recover()}>
             <Text style={styles.btnOutlineText}>
               {t("services_safetyPinRecovery") || "Forgot PIN — request recovery"}
             </Text>
@@ -129,7 +129,7 @@ export default function ServicesPinsScreen() {
           {msg ? <Text style={styles.ok}>{msg}</Text> : null}
           {err ? <Text style={styles.err}>{err}</Text> : null}
 
-          <Pressable onPress={() => router.push("/services/safety" as any)}>
+          <Pressable testID="auto-pins-8bc2b574" onPress={() => router.push("/services/safety" as any)}>
             <Text style={styles.link}>{t("services_safetyCenter") || "Safety Center"}</Text>
           </Pressable>
         </View>

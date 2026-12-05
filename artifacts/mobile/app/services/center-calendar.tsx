@@ -88,7 +88,7 @@ export default function ServicesCenterCalendarScreen() {
     return (
       <ServicesShell title={t("services_calendar")} scroll>
         <Text style={styles.muted}>{t("services_notFound")}</Text>
-        <Pressable style={styles.btn} onPress={() => router.push("/services/center" as any)}>
+        <Pressable testID="auto-center-calendar-166f4c60" style={styles.btn} onPress={() => router.push("/services/center" as any)}>
           <Text style={styles.btnText}>{t("services_tabCenter")}</Text>
         </Pressable>
       </ServicesShell>
@@ -113,13 +113,13 @@ export default function ServicesCenterCalendarScreen() {
         contentContainerStyle={{ paddingBottom: 28 }}
       >
         <View style={styles.nav}>
-          <Pressable style={styles.outlineBtn} onPress={() => setAnchor((d) => addDays(d, -7))}>
+          <Pressable testID="auto-center-calendar-f900bfe9" style={styles.outlineBtn} onPress={() => setAnchor((d) => addDays(d, -7))}>
             <Text style={styles.outlineBtnText}>←</Text>
           </Pressable>
           <Text style={styles.rangeLabel}>
             {range.from.toLocaleDateString()} – {range.to.toLocaleDateString()}
           </Text>
-          <Pressable style={styles.outlineBtn} onPress={() => setAnchor((d) => addDays(d, 7))}>
+          <Pressable testID="auto-center-calendar-97baa8df" style={styles.outlineBtn} onPress={() => setAnchor((d) => addDays(d, 7))}>
             <Text style={styles.outlineBtnText}>→</Text>
           </Pressable>
         </View>

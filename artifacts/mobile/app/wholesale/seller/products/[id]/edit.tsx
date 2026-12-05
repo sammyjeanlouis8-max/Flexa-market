@@ -181,7 +181,7 @@ export default function EditProductScreen() {
               {images.map((url) => (
                 <Image key={url} source={{ uri: url }} style={styles.thumb} contentFit="cover" />
               ))}
-              <Pressable style={styles.add} onPress={() => void pickPhoto()}>
+              <Pressable testID="auto-edit-be1a186c" style={styles.add} onPress={() => void pickPhoto()}>
                 <Feather name="image" size={18} color={T.forest} />
               </Pressable>
             </View>
@@ -192,7 +192,7 @@ export default function EditProductScreen() {
                   <Feather name="video" size={18} color={T.white} />
                 </View>
               ))}
-              <Pressable style={styles.add} onPress={() => void pickVideo()}>
+              <Pressable testID="auto-edit-639a3aa2" style={styles.add} onPress={() => void pickVideo()}>
                 <Feather name="video" size={18} color={T.forest} />
               </Pressable>
             </View>
@@ -206,7 +206,7 @@ export default function EditProductScreen() {
             <Field label="SKU" value={sku} onChange={setSku} />
             <Text style={styles.label}>Warehouse</Text>
             {verified.map((w) => (
-              <Pressable
+              <Pressable testID="auto-edit-3ea8bf96"
                 key={w.id}
                 style={[styles.wh, warehouseId === w.id && styles.whOn]}
                 onPress={() => setWarehouseId(w.id)}
@@ -226,13 +226,13 @@ export default function EditProductScreen() {
               <Text style={styles.label}>Warehouse pickup</Text>
               <Switch value={offersWarehousePickup} onValueChange={setOffersWarehousePickup} />
             </View>
-            <Pressable style={styles.btn} onPress={() => void save("draft")} disabled={saving}>
+            <Pressable testID="auto-edit-d50d92ba" style={styles.btn} onPress={() => void save("draft")} disabled={saving}>
               <Text style={styles.btnText}>{saving ? "Saving…" : "Save draft / Unpublish"}</Text>
             </Pressable>
-            <Pressable style={[styles.btn, styles.btnPrimary]} onPress={() => void save("active")} disabled={saving}>
+            <Pressable testID="auto-edit-ab8466dd" style={[styles.btn, styles.btnPrimary]} onPress={() => void save("active")} disabled={saving}>
               <Text style={styles.btnText}>Publish</Text>
             </Pressable>
-            <Pressable
+            <Pressable testID="auto-edit-f525011c"
               style={[styles.btn, { backgroundColor: "#FEE2E2" }]}
               onPress={() => void save("archived")}
               disabled={saving}

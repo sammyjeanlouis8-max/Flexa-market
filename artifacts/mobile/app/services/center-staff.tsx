@@ -105,7 +105,7 @@ export default function ServicesCenterStaffScreen() {
     return (
       <ServicesShell title={t("services_staff")} scroll>
         <Text style={styles.muted}>{t("services_notFound")}</Text>
-        <Pressable style={styles.btn} onPress={() => router.push("/services/center" as any)}>
+        <Pressable testID="auto-center-staff-96213a33" style={styles.btn} onPress={() => router.push("/services/center" as any)}>
           <Text style={styles.btnText}>{t("services_tabCenter")}</Text>
         </Pressable>
       </ServicesShell>
@@ -156,7 +156,7 @@ export default function ServicesCenterStaffScreen() {
             label={t("services_staffPhoto") || "Profile photo"}
             testID="services-staff-photo"
           />
-          <Pressable style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void addStaff()}>
+          <Pressable testID="auto-center-staff-c132ae3f" style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void addStaff()}>
             {saving ? <ActivityIndicator color={T.white} /> : <Text style={styles.btnText}>{t("services_save")}</Text>}
           </Pressable>
         </View>

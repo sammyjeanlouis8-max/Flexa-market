@@ -133,7 +133,7 @@ export default function CartScreen() {
     const dominican = isDominicanListingCountry(item.country);
     return (
       <View style={[styles.row, dominican && styles.rowWarn]}>
-        <Pressable
+        <Pressable testID="auto-cart-3d6ee53d"
           onPress={() => toggleSelect(item.listingId)}
           style={styles.check}
           accessibilityRole="checkbox"
@@ -145,7 +145,7 @@ export default function CartScreen() {
             color={checked ? "#F97316" : "#94A3B8"}
           />
         </Pressable>
-        <Pressable
+        <Pressable testID="auto-cart-409fc972"
           style={styles.thumbWrap}
           onPress={() => router.push(`/listing/${item.listingId}`)}
         >
@@ -162,7 +162,7 @@ export default function CartScreen() {
           )}
         </Pressable>
         <View style={styles.meta}>
-          <Pressable onPress={() => router.push(`/listing/${item.listingId}`)}>
+          <Pressable testID="auto-cart-233c8f92" onPress={() => router.push(`/listing/${item.listingId}`)}>
             <Text style={styles.title} numberOfLines={2}>
               {item.title}
             </Text>
@@ -174,14 +174,14 @@ export default function CartScreen() {
             <Text style={styles.warnText}>Buy on listing page</Text>
           ) : null}
           <View style={styles.qtyRow}>
-            <Pressable
+            <Pressable testID="auto-cart-536bbb8a"
               style={styles.qtyBtn}
               onPress={() => setQtyPickerFor(item.listingId)}
             >
               <Text style={styles.qtyBtnText}>Qty {item.quantity}</Text>
               <Feather name="chevron-down" size={14} color="#475569" />
             </Pressable>
-            <Pressable
+            <Pressable testID="auto-cart-8c08f06a"
               onPress={() => removeItem(item.listingId)}
               hitSlop={8}
               accessibilityLabel="Remove from cart"
@@ -200,7 +200,7 @@ export default function CartScreen() {
       <View style={styles.topBar}>
         <Text style={styles.topTitle}>Your cart</Text>
         {items.length > 0 ? (
-          <Pressable onPress={onClear} hitSlop={8}>
+          <Pressable testID="auto-cart-ef4095d5" onPress={onClear} hitSlop={8}>
             <Text style={styles.clearText}>Clear</Text>
           </Pressable>
         ) : (
@@ -219,7 +219,7 @@ export default function CartScreen() {
               ? `${hiddenCount} item(s) are hidden because they belong to another marketplace country (${country}).`
               : "Browse listings and tap Add to Cart."}
           </Text>
-          <Pressable style={styles.primaryBtn} onPress={() => router.replace("/")}>
+          <Pressable testID="auto-cart-1c2ff2e8" style={styles.primaryBtn} onPress={() => router.replace("/")}>
             <Text style={styles.primaryBtnText}>Continue shopping</Text>
           </Pressable>
         </View>
@@ -256,7 +256,7 @@ export default function CartScreen() {
                 Dominican items use Stripe card checkout with seller shipping.
               </Text>
             ) : null}
-            <Pressable
+            <Pressable testID="auto-cart-cc35c590"
               style={[
                 styles.checkoutBtn,
                 selectedItems.length === 0 && styles.checkoutBtnDisabled,
@@ -274,7 +274,7 @@ export default function CartScreen() {
 
       {qtyPickerFor != null ? (
         <View style={styles.sheetBackdrop}>
-          <Pressable
+          <Pressable testID="auto-cart-9342b66a"
             style={StyleSheet.absoluteFill}
             onPress={() => setQtyPickerFor(null)}
           />
@@ -282,7 +282,7 @@ export default function CartScreen() {
             <Text style={styles.sheetTitle}>Quantity</Text>
             <View style={styles.qtyGrid}>
               {QTY_OPTIONS.map((q) => (
-                <Pressable
+                <Pressable testID="auto-cart-bed64e69"
                   key={q}
                   style={styles.qtyChip}
                   onPress={() => {

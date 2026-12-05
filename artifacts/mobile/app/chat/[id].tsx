@@ -420,7 +420,7 @@ export default function ChatThreadScreen() {
       keyboardVerticalOffset={0}
     >
       <View style={styles.topBar}>
-        <Pressable
+        <Pressable testID="auto-id-14d95ea2"
           style={styles.back}
           onPress={() =>
             router.canGoBack() ? router.back() : router.replace("/(tabs)/inbox")
@@ -439,7 +439,7 @@ export default function ChatThreadScreen() {
           ) : null}
         </View>
         {meta?.listingId ? (
-          <Pressable
+          <Pressable testID="auto-id-537aea90"
             style={styles.back}
             onPress={() => router.push(`/listing/${meta.listingId}`)}
           >
@@ -455,7 +455,7 @@ export default function ChatThreadScreen() {
       ) : error && !messages?.length ? (
         <View style={styles.centered}>
           <Text style={styles.error}>{error}</Text>
-          <Pressable style={styles.retry} onPress={() => void loadMessages("initial")}>
+          <Pressable testID="auto-id-b7ac21f7" style={styles.retry} onPress={() => void loadMessages("initial")}>
             <Text style={styles.retryText}>Retry</Text>
           </Pressable>
         </View>
@@ -487,7 +487,7 @@ export default function ChatThreadScreen() {
             const deleted = item.isDeleted;
             return (
               <View style={[styles.bubbleWrap, mine ? styles.mine : styles.theirs]}>
-                <Pressable
+                <Pressable testID="auto-id-7f9de953"
                   onLongPress={() => {
                     if (!mine && item.messageType === "text" && item.content) {
                       void onTranslate(item);
@@ -500,7 +500,7 @@ export default function ChatThreadScreen() {
                   ) : img ? (
                     <Image source={{ uri: img }} style={styles.msgImage} contentFit="cover" />
                   ) : audio ? (
-                    <Pressable
+                    <Pressable testID="auto-id-ec080ed4"
                       style={styles.audioRow}
                       onPress={() => void playAudio(item)}
                       accessibilityRole="button"
@@ -537,7 +537,7 @@ export default function ChatThreadScreen() {
       )}
 
       <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
-        <Pressable style={styles.attach} onPress={() => void onPickImage()} disabled={sending || recording}>
+        <Pressable testID="auto-id-a275fa8f" style={styles.attach} onPress={() => void onPickImage()} disabled={sending || recording}>
           <Feather name="image" size={20} color="#0F172A" />
         </Pressable>
         {voiceAllowed ? (
@@ -562,7 +562,7 @@ export default function ChatThreadScreen() {
           maxLength={4000}
           editable={!recording}
         />
-        <Pressable
+        <Pressable testID="auto-id-c2381167"
           style={[styles.send, (!draft.trim() || sending || recording) && styles.sendDisabled]}
           onPress={() => void onSend()}
           disabled={!draft.trim() || sending || recording}

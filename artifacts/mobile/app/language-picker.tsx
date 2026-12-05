@@ -44,7 +44,7 @@ export default function LanguagePickerScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
       <View style={styles.topBar}>
-        <Pressable
+        <Pressable testID="auto-language-picker-62ef9fd6"
           style={styles.back}
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/settings"))}
         >
@@ -59,7 +59,7 @@ export default function LanguagePickerScreen() {
         keyExtractor={(item) => item.code}
         contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
         renderItem={({ item }) => (
-          <Pressable style={styles.row} onPress={() => void onSelect(item.code)}>
+          <Pressable testID="auto-language-picker-b9643ac8" style={styles.row} onPress={() => void onSelect(item.code)}>
             <Text style={styles.flag}>{item.flag}</Text>
             <View style={styles.meta}>
               <Text style={styles.native}>{item.native}</Text>

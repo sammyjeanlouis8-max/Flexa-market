@@ -30,17 +30,17 @@ export default function AutopartsCenterScreen() {
       {loading ? <ActivityIndicator color={T.accent} /> : error ? (
         <Text style={styles.err}>{error}</Text>
       ) : !store ? (
-        <Pressable style={styles.btn} onPress={() => router.push("/autoparts/register" as any)}>
+        <Pressable testID="auto-center-8c7887ce" style={styles.btn} onPress={() => router.push("/autoparts/register" as any)}>
           <Text style={styles.btnText}>{t("autoparts_register") || "S'inscrire"}</Text>
         </Pressable>
       ) : (
         <View>
           <Text style={styles.title}>{store.name}</Text>
           <Text style={styles.meta}>{store.status} · {store.city}</Text>
-          <Pressable style={styles.row} onPress={() => router.push(`/autoparts/add-product?storeId=${store.id}` as any)}>
+          <Pressable testID="auto-center-02464006" style={styles.row} onPress={() => router.push(`/autoparts/add-product?storeId=${store.id}` as any)}>
             <Text style={styles.rowText}>{t("autoparts_addProduct") || "Ajouter un produit"}</Text>
           </Pressable>
-          <Pressable style={styles.row} onPress={() => router.push(`/autoparts/inventory?storeId=${store.id}` as any)}>
+          <Pressable testID="auto-center-c8c1e967" style={styles.row} onPress={() => router.push(`/autoparts/inventory?storeId=${store.id}` as any)}>
             <Text style={styles.rowText}>{t("autoparts_inventory") || "Inventaire"}</Text>
           </Pressable>
         </View>

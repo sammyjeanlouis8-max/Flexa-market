@@ -61,13 +61,13 @@ export default function ServicesFavoritesScreen() {
             <Text style={styles.emptyBody}>
               {t("services_emptyFavoritesBody") || "Save pros you love to find them quickly."}
             </Text>
-            <Pressable style={styles.cta} onPress={() => router.push("/services/discover" as any)}>
+            <Pressable testID="auto-favorites-f4aab6f3" style={styles.cta} onPress={() => router.push("/services/discover" as any)}>
               <Text style={styles.ctaText}>{t("services_tabDiscover") || "Discover"}</Text>
             </Pressable>
           </View>
         ) : (
           rows.map((r) => (
-            <Pressable
+            <Pressable testID="auto-favorites-2247058b"
               key={r.id}
               style={styles.card}
               onPress={() => router.push(`/services/${r.id}` as any)}

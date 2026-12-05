@@ -67,7 +67,7 @@ export default function WholesaleSellerDashboardScreen() {
                 { title: "Buyer inquiries", meta: "Quote requests", href: "/wholesale/seller/inquiries", icon: "message-circle" as const },
                 { title: "My listings", meta: "Active depot stock", href: "/wholesale/seller", icon: "package" as const },
               ].map((item) => (
-                <Pressable key={item.href} style={styles.row} onPress={() => router.push(item.href as any)}>
+                <Pressable testID="auto-dashboard-1685e6c5" key={item.href} style={styles.row} onPress={() => router.push(item.href as any)}>
                   <Feather name={item.icon} size={18} color={T.accent} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.rowTitle}>{item.title}</Text>

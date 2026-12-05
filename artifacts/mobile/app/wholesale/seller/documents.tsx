@@ -79,7 +79,7 @@ export default function SellerDocumentsScreen() {
             placeholder="Document title"
             placeholderTextColor={T.muted}
           />
-          <Pressable style={styles.btn} onPress={() => void upload()}>
+          <Pressable testID="auto-documents-d09f70de" style={styles.btn} onPress={() => void upload()}>
             <Text style={styles.btnText}>Upload</Text>
           </Pressable>
         </View>
@@ -97,7 +97,7 @@ export default function SellerDocumentsScreen() {
                   <Text style={styles.title}>{r.title}</Text>
                   <Text style={styles.meta}>{r.docType} · {r.status}</Text>
                 </View>
-                <Pressable onPress={() => token && void deleteSellerDocument(r.id, { token }).then(load)}>
+                <Pressable testID="auto-documents-1c7611ea" onPress={() => token && void deleteSellerDocument(r.id, { token }).then(load)}>
                   <Text style={styles.remove}>Delete</Text>
                 </Pressable>
               </View>

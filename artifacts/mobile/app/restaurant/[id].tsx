@@ -54,8 +54,13 @@ export default function RestaurantDetailScreen() {
     setError(null);
     const r = await fetchRestaurant(restaurantId, { token });
     setRow(r);
-    const menu = await fetchDailyMenu(restaurantId, undefined, { token });
-    setItems(menu.items || []);
+    try {
+      const menu = await fetchDailyMenu(restaurantId, undefined, { token });
+      setItems(menu.items || []);
+    } catch {
+      // Owner GET /daily-menu can 404 on production until ownerId Number() compare deploys.
+      setItems([]);
+    }
   }, [restaurantId, token]);
 
   useEffect(() => {
@@ -204,7 +209,7 @@ export default function RestaurantDetailScreen() {
                       <Text style={styles.cardTitle}>{item.name}</Text>
                       <Text style={styles.price}>{formatMoney(item.price, item.currency)}</Text>
                       {item.allergens ? <Text style={styles.muted}>{item.allergens}</Text> : null}
-                      <Pressable
+                      <Pressable testID="auto-id-00b53e8a"
                         style={[styles.addBtn, !item.orderableNow && styles.addDisabled]}
                         disabled={!item.orderableNow}
                         onPress={() => void openCustomize(item)}
@@ -217,7 +222,7 @@ export default function RestaurantDetailScreen() {
               ))
             )}
             {msg ? <Text style={styles.msg}>{msg}</Text> : null}
-            <Pressable style={styles.cartBar} onPress={() => router.push("/restaurant/cart" as any)}>
+            <Pressable testID="auto-id-664fd0a5" style={styles.cartBar} onPress={() => router.push("/restaurant/cart" as any)}>
               <Text style={styles.cartBarText}>{t("restaurant_viewCart") || "View cart"}</Text>
             </Pressable>
           </>
@@ -234,7 +239,7 @@ export default function RestaurantDetailScreen() {
                   {g.name}{g.required ? " *" : ""}
                 </Text>
                 {g.options.map((o) => (
-                  <Pressable
+                  <Pressable testID="auto-id-0551b028"
                     key={o.id}
                     disabled={o.soldOut}
                     onPress={() => toggleOption(g, o.id)}
@@ -256,10 +261,10 @@ export default function RestaurantDetailScreen() {
               placeholderTextColor={T.muted}
               style={styles.input}
             />
-            <Pressable style={styles.addBtn} onPress={() => void confirmCustomize()}>
+            <Pressable testID="auto-id-fb135eef" style={styles.addBtn} onPress={() => void confirmCustomize()}>
               <Text style={styles.addText}>{t("restaurant_addToCart") || "Add to cart"}</Text>
             </Pressable>
-            <Pressable onPress={() => setCustomize(null)} style={{ marginTop: 10 }}>
+            <Pressable testID="auto-id-9a3cdd5f" onPress={() => setCustomize(null)} style={{ marginTop: 10 }}>
               <Text style={{ textAlign: "center", color: T.muted, fontWeight: "700" }}>
                 {t("common_close") || "Close"}
               </Text>

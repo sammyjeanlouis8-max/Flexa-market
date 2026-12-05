@@ -334,7 +334,7 @@ export default function RestaurantAddScreen() {
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.steps}>
         {STEPS.map((label, i) => (
-          <Pressable
+          <Pressable testID="auto-add-feb1352b"
             key={label}
             style={[styles.stepChip, step === i && styles.stepChipOn]}
             onPress={() => { if (i <= step) setStep(i); }}
@@ -351,7 +351,7 @@ export default function RestaurantAddScreen() {
           <Text style={styles.label}>Business category *</Text>
           <View style={styles.row}>
             {TYPES.map((ty) => (
-              <Pressable
+              <Pressable testID="auto-add-87c87b1d"
                 key={ty.id}
                 style={[styles.chip, form.businessType === ty.id && styles.chipOn]}
                 onPress={() => setForm((f) => ({ ...f, businessType: ty.id }))}
@@ -399,7 +399,7 @@ export default function RestaurantAddScreen() {
           <Text style={styles.label}>Country * (US/CA unavailable)</Text>
           <View style={styles.row}>
             {COUNTRIES.map((c) => (
-              <Pressable key={c} style={[styles.chip, form.country === c && styles.chipOn]} onPress={() => setForm((f) => ({ ...f, country: c }))}>
+              <Pressable testID="auto-add-66ba910f" key={c} style={[styles.chip, form.country === c && styles.chipOn]} onPress={() => setForm((f) => ({ ...f, country: c }))}>
                 <Text style={[styles.chipText, form.country === c && styles.chipTextOn]}>{c}</Text>
               </Pressable>
             ))}
@@ -419,7 +419,7 @@ export default function RestaurantAddScreen() {
             error={showErr && form.businessType !== "home_kitchen" && !form.publicPickupAddress.trim()}
           />
           <Input label="WhatsApp (optional)" value={form.whatsapp} onChange={(v) => setForm((f) => ({ ...f, whatsapp: v }))} />
-          <Pressable style={styles.chip} onPress={() => void useCurrentLocation()}>
+          <Pressable testID="auto-add-39d9288f" style={styles.chip} onPress={() => void useCurrentLocation()}>
             <Text style={styles.chipText}>Use current location</Text>
           </Pressable>
           {(form.latitude || form.longitude) ? (
@@ -437,7 +437,7 @@ export default function RestaurantAddScreen() {
           <Text style={styles.label}>Fulfillment *</Text>
           <View style={styles.row}>
             {(["pickup", "delivery", "both"] as const).map((f) => (
-              <Pressable key={f} style={[styles.chip, form.fulfillment === f && styles.chipOn]} onPress={() => setForm((x) => ({ ...x, fulfillment: f }))}>
+              <Pressable testID="auto-add-a4c57deb" key={f} style={[styles.chip, form.fulfillment === f && styles.chipOn]} onPress={() => setForm((x) => ({ ...x, fulfillment: f }))}>
                 <Text style={[styles.chipText, form.fulfillment === f && styles.chipTextOn]}>{f}</Text>
               </Pressable>
             ))}
@@ -448,7 +448,7 @@ export default function RestaurantAddScreen() {
               <View key={wd.id} style={styles.dayCard}>
                 <View style={styles.row}>
                   <Text style={[styles.label, { marginBottom: 0, flex: 1 }]}>{wd.label}</Text>
-                  <Pressable
+                  <Pressable testID="auto-add-7c024aab"
                     onPress={() =>
                       setForm((f) => ({
                         ...f,
@@ -514,7 +514,7 @@ export default function RestaurantAddScreen() {
         <View style={styles.block}>
           <Text style={styles.p}>{t("restaurant_identityPrivacyBody")}</Text>
           <Input label="Owner’s legal name *" value={form.legalName} onChange={(v) => setForm((f) => ({ ...f, legalName: v }))} error={showErr && form.legalName.trim().length < 2} />
-          <Pressable style={styles.row} onPress={() => setForm((f) => ({ ...f, identityAck: !f.identityAck }))}>
+          <Pressable testID="auto-add-69e8f97f" style={styles.row} onPress={() => setForm((f) => ({ ...f, identityAck: !f.identityAck }))}>
             <Text style={{ fontSize: 18 }}>{form.identityAck ? "☑" : "☐"}</Text>
             <Text style={[styles.p, { flex: 1, marginBottom: 0 }]}>
               I understand identity documents stay private and publishing requires verification.
@@ -528,11 +528,11 @@ export default function RestaurantAddScreen() {
           <Text style={styles.note}>
             Licensing depends on country and business type. Identity verification is not food safety certification.
           </Text>
-          <Pressable style={styles.row} onPress={() => setForm((f) => ({ ...f, foodAck: !f.foodAck }))}>
+          <Pressable testID="auto-add-4a37549b" style={styles.row} onPress={() => setForm((f) => ({ ...f, foodAck: !f.foodAck }))}>
             <Text style={{ fontSize: 18 }}>{form.foodAck ? "☑" : "☐"}</Text>
             <Text style={[styles.p, { flex: 1, marginBottom: 0 }]}>{t("restaurant_foodResponsibilityAck")}</Text>
           </Pressable>
-          <Pressable style={styles.row} onPress={() => setForm((f) => ({ ...f, termsAck: !f.termsAck }))}>
+          <Pressable testID="auto-add-66e77f1d" style={styles.row} onPress={() => setForm((f) => ({ ...f, termsAck: !f.termsAck }))}>
             <Text style={{ fontSize: 18 }}>{form.termsAck ? "☑" : "☐"}</Text>
             <Text style={[styles.p, { flex: 1, marginBottom: 0 }]}>I accept the food safety terms</Text>
           </Pressable>
@@ -566,7 +566,7 @@ export default function RestaurantAddScreen() {
 
       <View style={[styles.row, { paddingBottom: Math.max(12, insets.bottom) }]}>
         {step > 0 ? (
-          <Pressable
+          <Pressable testID="auto-add-5d529ef2"
             style={styles.secondary}
             onPress={() => {
               setError(null);
@@ -578,7 +578,7 @@ export default function RestaurantAddScreen() {
           </Pressable>
         ) : null}
         {step < 5 ? (
-          <Pressable style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void next()}>
+          <Pressable testID="auto-add-e6872778" style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void next()}>
             {saving ? (
               <ActivityIndicator color={T.white} />
             ) : (
@@ -586,7 +586,7 @@ export default function RestaurantAddScreen() {
             )}
           </Pressable>
         ) : (
-          <Pressable style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void onSubmit()}>
+          <Pressable testID="auto-add-40f26e88" style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void onSubmit()}>
             {saving ? (
               <ActivityIndicator color={T.white} />
             ) : (

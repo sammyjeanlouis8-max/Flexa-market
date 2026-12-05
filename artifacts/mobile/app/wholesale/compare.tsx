@@ -48,14 +48,14 @@ export default function CompareProductsScreen() {
           <View style={styles.grid}>
             {products.map((p) => (
               <View key={p.id} style={styles.card}>
-                <Pressable onPress={() => router.push(`/wholesale/products/${p.id}`)}>
+                <Pressable testID="auto-compare-31bf00c6" onPress={() => router.push(`/wholesale/products/${p.id}`)}>
                   <Text style={styles.title} numberOfLines={2}>{p.title}</Text>
                 </Pressable>
                 <Text style={styles.meta}>{formatMoney(p.unitPrice, p.currency)}</Text>
                 <Text style={styles.meta}>MOQ {p.minOrderQty} · Stock {p.stockQuantity}</Text>
                 <Text style={styles.meta}>{p.city || "—"}, {p.country || "—"}</Text>
                 <Text style={styles.meta}>{p.warehouseName || "Warehouse TBD"}</Text>
-                <Pressable onPress={() => void onRemove(p.id)}>
+                <Pressable testID="auto-compare-d9cc0fc7" onPress={() => void onRemove(p.id)}>
                   <Text style={styles.remove}>Remove</Text>
                 </Pressable>
               </View>

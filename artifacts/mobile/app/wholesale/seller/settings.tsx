@@ -65,7 +65,7 @@ export default function SellerSettingsScreen() {
             <Row label="Quote notifications" value={notifyQuotes} onChange={setNotifyQuotes} />
             <Row label="Chat notifications" value={notifyChat} onChange={setNotifyChat} />
             <Row label="Suggest auto-reply opener" value={autoReply} onChange={setAutoReply} />
-            <Pressable style={styles.btn} onPress={() => void save()} disabled={saving}>
+            <Pressable testID="auto-settings-3f343dc0" style={styles.btn} onPress={() => void save()} disabled={saving}>
               <Text style={styles.btnText}>{saving ? "Saving…" : "Save settings"}</Text>
             </Pressable>
           </View>

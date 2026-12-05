@@ -50,7 +50,13 @@ export default function TrackDetailScreen() {
       if (mode === "refresh") setRefreshing(true);
       else setLoading(true);
       try {
-        const res = await apiRequest<{ delivery: Delivery }>(`/track/${encodeURIComponent(tn)}`);
+        // Public track codes are FM-…; numeric route params are delivery ids (auth tracking).
+        const path = /^FM-/i.test(tn)
+          ? `/track/${encodeURIComponent(tn)}`
+          : /^\d+$/.test(tn)
+            ? `/delivery/tracking/${encodeURIComponent(tn)}`
+            : `/track/${encodeURIComponent(tn)}`;
+        const res = await apiRequest<{ delivery: Delivery }>(path);
         setDelivery(res.delivery);
         setError(null);
       } catch (e) {

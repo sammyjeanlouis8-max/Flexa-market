@@ -1708,6 +1708,185 @@ router.post("/wholesale/conversations", requireWholesaleAuthAccess, async (req, 
   });
 });
 
+function shapeStoreProfileFromSettings(
+  sellerId: number,
+  sellerName: string,
+  settings: typeof wholesaleSellerSettingsTable.$inferSelect | null | undefined,
+) {
+  if (!settings) return null;
+  const now = new Date().toISOString();
+  return {
+    id: sellerId,
+    userId: sellerId,
+    businessName: settings.company || sellerName || "",
+    bio: "",
+    phone: null as string | null,
+    website: null as string | null,
+    plan: "free",
+    onboardingComplete: !!(settings.company && settings.company.trim()),
+    verificationStatus: "unverified",
+    hours: {} as Record<string, unknown>,
+    settings: {
+      chatAuto: settings.chatAuto !== false,
+      showStock: settings.showStock !== false,
+      logoUrl: settings.logoUrl ?? null,
+      coverUrl: settings.coverUrl ?? null,
+    },
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+/* ─── Storefront (seller store) ──────────────────────────────────────────── */
+
+router.get("/wholesale/stores/:sellerId", requireWholesaleAccess, async (req, res): Promise<void> => {
+  const sellerId = Number(req.params.sellerId);
+  if (!Number.isFinite(sellerId) || sellerId <= 0) {
+    res.status(400).json({ error: "Invalid seller id" });
+    return;
+  }
+
+  const [seller] = await db
+    .select({
+      id: usersTable.id,
+      name: usersTable.name,
+      avatar: usersTable.avatar,
+      country: usersTable.country,
+    })
+    .from(usersTable)
+    .where(eq(usersTable.id, sellerId))
+    .limit(1);
+  if (!seller) {
+    res.status(404).json({ error: "Seller not found" });
+    return;
+  }
+
+  const [settingsRow] = await db
+    .select()
+    .from(wholesaleSellerSettingsTable)
+    .where(eq(wholesaleSellerSettingsTable.sellerId, sellerId))
+    .limit(1);
+  const profileRow = shapeStoreProfileFromSettings(sellerId, seller.name ?? "", settingsRow);
+
+  const buyerCountry = normalizeWholesaleCountry(req.user?.country ?? null);
+  const isAdmin = !!req.user?.isSuperAdmin;
+  const isStoreOwner = Number(req.userId) === Number(sellerId);
+  const { limit, offset } = parsePagination(req.query);
+
+  const productConds = [
+    eq(wholesaleProductsTable.sellerId, sellerId),
+    eq(wholesaleProductsTable.status, "active"),
+  ];
+  const buyerJoinRequired = !isAdmin;
+  if (!isAdmin) {
+    if (!buyerCountry) {
+      res.status(400).json({ error: "Your account country is required" });
+      return;
+    }
+    productConds.push(...buyerVisibleWarehouseConds(buyerCountry));
+  }
+
+  const productWhere = and(...productConds);
+  const [countRow] = buyerJoinRequired
+    ? await db
+        .select({ total: sql<number>`count(distinct ${wholesaleProductsTable.id})::int` })
+        .from(wholesaleProductsTable)
+        .innerJoin(
+          wholesaleWarehousesTable,
+          eq(wholesaleProductsTable.warehouseId, wholesaleWarehousesTable.id),
+        )
+        .where(productWhere)
+    : await db
+        .select({ total: sql<number>`count(*)::int` })
+        .from(wholesaleProductsTable)
+        .where(productWhere);
+  const total = Number(countRow?.total ?? 0);
+
+  const baseProductSelect = db
+    .select({
+      product: wholesaleProductsTable,
+      sellerUserId: usersTable.id,
+      sellerName: usersTable.name,
+      sellerAvatar: usersTable.avatar,
+      warehouse: wholesaleWarehousesTable,
+    })
+    .from(wholesaleProductsTable)
+    .leftJoin(usersTable, eq(wholesaleProductsTable.sellerId, usersTable.id));
+
+  const productRows = await (buyerJoinRequired
+    ? baseProductSelect.innerJoin(
+        wholesaleWarehousesTable,
+        eq(wholesaleProductsTable.warehouseId, wholesaleWarehousesTable.id),
+      )
+    : baseProductSelect.leftJoin(
+        wholesaleWarehousesTable,
+        eq(wholesaleProductsTable.warehouseId, wholesaleWarehousesTable.id),
+      )
+  )
+    .where(productWhere)
+    .orderBy(desc(wholesaleProductsTable.createdAt))
+    .limit(limit)
+    .offset(offset);
+
+  const productIds = productRows.map((r) => r.product.id);
+  const tiers = productIds.length
+    ? await db.select().from(wholesalePriceTiersTable).where(inArray(wholesalePriceTiersTable.productId, productIds))
+    : [];
+  const tiersByProduct = new Map<number, typeof tiers>();
+  for (const tier of tiers) {
+    const list = tiersByProduct.get(tier.productId) ?? [];
+    list.push(tier);
+    tiersByProduct.set(tier.productId, list);
+  }
+
+  const showStockBySeller = await loadShowStockBySellerIds([sellerId]);
+  const hideStockDefault =
+    !isStoreOwner && !isAdmin && showStockBySeller.get(sellerId) === false;
+
+  const warehouseConds = [
+    eq(wholesaleWarehousesTable.sellerId, sellerId),
+    eq(wholesaleWarehousesTable.isActive, true),
+    sql`${wholesaleWarehousesTable.verificationStatus} != 'rejected'`,
+  ];
+  if (!isAdmin && buyerCountry) {
+    warehouseConds.push(sql`lower(${wholesaleWarehousesTable.country}) = lower(${buyerCountry})`);
+  }
+
+  const warehouseRows = await db
+    .select()
+    .from(wholesaleWarehousesTable)
+    .where(and(...warehouseConds))
+    .orderBy(
+      sql`case when ${wholesaleWarehousesTable.verificationStatus} = 'verified' then 0 else 1 end`,
+      desc(wholesaleWarehousesTable.createdAt),
+    );
+
+  const sellerCard = {
+    id: seller.id,
+    name: seller.name ?? "",
+    avatar: seller.avatar,
+    country: seller.country,
+  };
+
+  res.json({
+    seller: sellerCard,
+    profile: profileRow,
+    warehouses: warehouseRows.map((w) => shapeWarehouse(w, sellerCard.name)),
+    products: productRows.map((r) =>
+      shapeProduct(
+        r.product,
+        r.sellerUserId
+          ? { id: r.sellerUserId, name: r.sellerName ?? "", avatar: r.sellerAvatar }
+          : sellerCard,
+        tiersByProduct.get(r.product.id) ?? [],
+        r.warehouse,
+        { hideStock: hideStockDefault },
+      ),
+    ),
+    pagination: { limit, offset, total, hasMore: offset + productRows.length < total },
+  });
+});
+
 /* ─── Admin overview ─────────────────────────────────────────────────────── */
 
 router.get("/wholesale/admin/overview", requireWholesaleAuthAccess, async (req, res): Promise<void> => {

@@ -1,29 +1,34 @@
 {
-  "generatedAt": "2026-12-05T11:04:30Z",
-  "baselineBranch": "main (+#385\u2013#391)",
+  "generatedAt": "2026-12-05T11:15:00Z",
+  "baselineBranch": "main (+#385–#391)",
   "workingBranch": "cursor/final-100-functional-completion-9bb2",
+  "pr": "https://github.com/sammyjeanlouis8-max/Flexa-market/pull/392",
   "acceptance": {
-    "all238ScreenChecks": "PARTIAL \u2014 Expo Web verify-now 225 PASS load earlier; dynamic templates opened 21/21 shell PASS but several returned empty/forbidden content until API deploy",
+    "all238ScreenChecks": "PARTIAL — Expo Web shells open; dynamic content improved after payload-map seed; several routes still EMPTY until DigitalOcean API deploy",
     "zeroUnresolvedFunctionalFailures": false,
     "zeroNotTestedRequiredInteractions": false,
     "nativeIosAndroidValidated": false,
-    "reason": "Linux Cloud Agent has no Xcode/Simulator or Android emulator; ~781 unique testIDs NOT_TESTED; inquiry detail API newly added (needs deploy); restaurant owner id type bug fix needs deploy"
+    "reason": "Linux Cloud Agent has no Xcode/Simulator or Android emulator; ~781 unique testIDs NOT_TESTED; GET /wholesale/inquiries/:id and GET /wholesale/stores/:sellerId exist in repo but not on production App Platform yet; delivery/track blocked without QA paid purchase + FM tracking numbers"
   },
   "screens": {
-    "dynamicTemplatesOpened": 21,
-    "dynamicShellPASS": 21,
-    "dynamicShellFAIL": 0,
-    "dynamicContentEmptyOrForbidden": [
+    "dynamicRetest": {
+      "shellPASS": 14,
+      "contentOK": 9,
+      "emptyOrForbidden": 3,
+      "shellOnly": 2,
+      "fail": 0,
+      "source": "DYNAMIC_SCREEN_RETEST.json"
+    },
+    "stillEmptyOrForbiddenUntilApiDeploy": [
       "/wholesale/inquiries/[id]",
-      "/wholesale/stores/[id]",
-      "/restaurant/[id]",
-      "/beauty/[id]",
-      "/autoparts/[id]",
-      "/autoparts/product/[id]",
-      "/track/[trackingNumber]",
       "/wholesale/quotes/[id]",
-      "/delivery/job/[id]"
-    ]
+      "/wholesale/stores/[id]"
+    ],
+    "blockedWithoutPaidQaOrder": [
+      "/track/[trackingNumber] (Unauthorized for delivery #29 party mismatch; no FM- codes on admin deliveries)",
+      "/delivery/job/[id] (Not your delivery — QA driver not assigned)"
+    ],
+    "restaurantOwnerDetail": "Client fetchRestaurant falls back to /restaurants/mine when GET /restaurants/:id 404s (prod ownerId type mismatch until Number() compare deploys)"
   },
   "interactions": {
     "catalogTotal": 1352,
@@ -33,6 +38,16 @@
     "INFRA": 0,
     "NOT_TESTED": 781,
     "uninstrumentedEstimate": 403
+  },
+  "apiFixesInRepoPendingDeploy": [
+    "GET/PATCH /wholesale/inquiries/:id",
+    "GET /wholesale/stores/:sellerId (derived from seller settings; no new table)",
+    "Number(ownerId) comparisons in restaurants/beauty/services"
+  ],
+  "seed": {
+    "script": "scripts/qa/seed-dynamic-iso.mjs",
+    "prefix": "QA-ISO-1796469102",
+    "payloadMapSource": "subagent Map QA seed API payloads (bc-879cda2f-2016-5ae2-af0e-5c7c48cde0f5)"
   },
   "nativeBlocker": {
     "ios": "Missing macOS host with Xcode + iOS Simulator (or physical device + internal QA build). This VM is Linux x86_64; xcrun unavailable.",

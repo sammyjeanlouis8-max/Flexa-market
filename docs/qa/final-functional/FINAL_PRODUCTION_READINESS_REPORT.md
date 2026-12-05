@@ -1,6 +1,6 @@
 # FINAL PRODUCTION READINESS REPORT
 
-Generated: 2026-12-05T11:04:30Z (UTC; America/New_York = UTC−5)
+Generated: 2026-12-05T11:15:00Z (UTC; America/New_York = UTC−5)
 
 Branch: `cursor/final-100-functional-completion-9bb2`  
 Baseline: `main (+#385–#391)`
@@ -19,11 +19,11 @@ Baseline: `main (+#385–#391)`
 - **Limitations:** Stale open PRs left untouched on purpose.
 
 ### 2. Complete the 13 dynamic screens
-- **Problems:** Missing live IDs; seller/buyer `USER_RESTRICTED`; module create gates (images, category, country).
-- **Corrections:** Unrestricted QA users; seeded QA-ISO entities (support, wholesale product/inquiry, restaurant, beauty, services, autoparts, digital offering); mapped all 13 templates; opened shells in Expo Web.
-- **Files:** `DYNAMIC_QA_SEED.json`, `COMPLETION_EXECUTION.json`
-- **Tests:** Dynamic shell open **21 PASS / 0 FAIL** (includes extras). Content empty/forbidden on: /wholesale/inquiries/[id], /wholesale/stores/[id], /restaurant/[id], /beauty/[id], /autoparts/[id], /autoparts/product/[id], /track/[trackingNumber], /wholesale/quotes/[id], /delivery/job/[id].
-- **Limitations:** No isolated QA Postgres — used QA accounts + QA-ISO titles on DigitalOcean production API with cleanup responsibility. Restaurant owner GET still 404 on production until ownerId type-fix deploys. Inquiry detail GET was missing in API (fixed in repo; needs deploy). Delivery job uses existing admin delivery #29 (not QA-created paid order).
+- **Problems:** Missing live IDs; seller/buyer `USER_RESTRICTED`; module create gates (images, category, country); wrong store id (warehouse vs sellerId); warehouse country `HT` vs `Haiti` blocked inquiries; no wholesale quotes entity.
+- **Corrections:** Applied API payload map from [Map QA seed API payloads](bc-879cda2f-2016-5ae2-af0e-5c7c48cde0f5). Added `scripts/qa/seed-dynamic-iso.mjs`. Reseeded `QA-ISO-1796469102`. Prefer Haiti-verified warehouse; store route uses sellerId `3812`; services quotes via `POST /services/quotes`. Client: restaurant mine fallback; track numeric → `/delivery/tracking/:id`; autoparts listing passes `country`.
+- **Files:** `DYNAMIC_QA_SEED.json`, `DYNAMIC_SCREEN_RETEST.json`, `scripts/qa/seed-dynamic-iso.mjs`, mobile restaurant/track/autoparts clients, API wholesale stores + ownerId Number() hardening.
+- **Tests (Expo Web retest):** shell **14 PASS / 0 FAIL**; content **CONTENT_OK 9**, **EMPTY_OR_FORBIDDEN 3** (inquiry/quote/store — API not deployed), **SHELL_ONLY 2** (track/delivery party mismatch).
+- **Limitations:** No isolated QA Postgres. Inquiry/store GET still missing on production until App Platform deploy. Delivery/track need QA paid purchase + FM tracking (not fabricated).
 
 ### 3. Resolve 349 technical failures
 - **Problems:** Prior click “failures” were largely stale/detached elements after navigation.
@@ -49,7 +49,7 @@ Baseline: `main (+#385–#391)`
 ### 8. API / infrastructure
 - Preserved DO App Platform, DO PostgreSQL, Wasabi, Stripe.
 - Neon not introduced.
-- API code fixes: inquiry GET/PATCH; restaurant ownerId numeric compare.
+- API code fixes in repo (pending DigitalOcean deploy): inquiry GET/PATCH; `GET /wholesale/stores/:sellerId` (from seller settings, no new table); Number(ownerId) across restaurants/beauty/services.
 
 ### 9. Store compliance
 - Wallet screens remain removed (from #390). Deep links → `/orders`.

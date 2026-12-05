@@ -54,8 +54,13 @@ export default function RestaurantDetailScreen() {
     setError(null);
     const r = await fetchRestaurant(restaurantId, { token });
     setRow(r);
-    const menu = await fetchDailyMenu(restaurantId, undefined, { token });
-    setItems(menu.items || []);
+    try {
+      const menu = await fetchDailyMenu(restaurantId, undefined, { token });
+      setItems(menu.items || []);
+    } catch {
+      // Owner GET /daily-menu can 404 on production until ownerId Number() compare deploys.
+      setItems([]);
+    }
   }, [restaurantId, token]);
 
   useEffect(() => {

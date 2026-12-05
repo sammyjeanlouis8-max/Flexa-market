@@ -627,7 +627,7 @@ router.patch("/restaurants/me/orders/:orderId", requireRestaurantAuthAccess, asy
   const [order] = await db.select().from(restaurantOrdersTable).where(eq(restaurantOrdersTable.id, orderId)).limit(1);
   if (!order) { res.status(404).json({ error: "Not found" }); return; }
   const [restaurant] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, order.restaurantId)).limit(1);
-  const isOwner = restaurant?.ownerId === req.userId;
+  const isOwner = Number(restaurant?.ownerId) === Number(req.userId);
   const isCustomer = order.customerId === req.userId;
   if (!isOwner && !isCustomer && !isStaff(req.user)) { res.status(403).json({ error: "Forbidden" }); return; }
 
@@ -713,7 +713,7 @@ router.patch("/restaurants/me/reservations/:reservationId", requireAuth, async (
   const [row] = await db.select().from(restaurantReservationsTable).where(eq(restaurantReservationsTable.id, reservationId)).limit(1);
   if (!row) { res.status(404).json({ error: "Not found" }); return; }
   const [restaurant] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, row.restaurantId)).limit(1);
-  const isOwner = restaurant?.ownerId === req.userId;
+  const isOwner = Number(restaurant?.ownerId) === Number(req.userId);
   if (!isOwner && row.customerId !== req.userId && !isStaff(req.user)) {
     res.status(403).json({ error: "Forbidden" }); return;
   }
@@ -801,7 +801,7 @@ router.post("/restaurants/:id/conversations", requireAuth, requireNotRestricted,
   if (!Number.isFinite(id)) { res.status(400).json({ error: "Invalid id" }); return; }
   const [restaurant] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, id)).limit(1);
   if (!restaurant) { res.status(404).json({ error: "Restaurant not found" }); return; }
-  const isOwner = req.userId === restaurant.ownerId;
+  const isOwner = Number(req.userId) === Number(restaurant.ownerId);
   if (!RESTAURANT_PUBLIC_LISTING_STATUSES.has(restaurant.status) && !isOwner && !isStaff(req.user)) {
     res.status(404).json({ error: "Restaurant not found" }); return;
   }
@@ -865,7 +865,7 @@ router.get("/restaurants/:id/daily-menu", requireRestaurantAccess, async (req, r
   if (!restaurant) {
     res.status(404).json({ error: "Restaurant not found" }); return;
   }
-  const isOwner = req.userId === restaurant.ownerId;
+  const isOwner = Number(req.userId) === Number(restaurant.ownerId);
   const publiclyListed = RESTAURANT_PUBLIC_LISTING_STATUSES.has(restaurant.status);
   if (!publiclyListed && !isOwner && !isStaff(req.user)) {
     res.status(404).json({ error: "Restaurant not found" }); return;
@@ -2056,7 +2056,7 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
       return;
     }
   }
-  if (restaurant.ownerId === req.userId) {
+  if (Number(restaurant.ownerId) === Number(req.userId)) {
     res.status(400).json({ error: "Owners cannot order from their own restaurant" }); return;
   }
   const orderCountry = await getRestaurantCountry(restaurant.country);
@@ -2373,7 +2373,7 @@ router.post("/restaurants/me/orders/:orderId/confirm-pin", requireRestaurantAuth
   const [order] = await db.select().from(restaurantOrdersTable).where(eq(restaurantOrdersTable.id, orderId)).limit(1);
   if (!order) { res.status(404).json({ error: "Not found" }); return; }
   const [restaurant] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, order.restaurantId)).limit(1);
-  const isOwner = restaurant?.ownerId === req.userId;
+  const isOwner = Number(restaurant?.ownerId) === Number(req.userId);
   const isCustomer = order.customerId === req.userId;
   if (!isOwner && !isCustomer && !isStaff(req.user)) {
     res.status(403).json({ error: "Forbidden" }); return;
@@ -2428,7 +2428,7 @@ router.post("/restaurants/me/orders/:orderId/refund", requireRestaurantAuthAcces
   const [order] = await db.select().from(restaurantOrdersTable).where(eq(restaurantOrdersTable.id, orderId)).limit(1);
   if (!order) { res.status(404).json({ error: "Not found" }); return; }
   const [restaurant] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, order.restaurantId)).limit(1);
-  const isOwner = restaurant?.ownerId === req.userId;
+  const isOwner = Number(restaurant?.ownerId) === Number(req.userId);
   if (!isOwner && !isStaff(req.user)) {
     res.status(403).json({ error: "Only the business owner or Super Admin may refund" }); return;
   }
@@ -2630,7 +2630,7 @@ router.post("/restaurants/:id/ratings", requireAuth, async (req, res): Promise<v
     res.status(400).json({ error: "Completed order required for rating" }); return;
   }
   const [restaurant] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, id)).limit(1);
-  if (restaurant?.ownerId === req.userId) {
+  if (Number(restaurant?.ownerId) === Number(req.userId)) {
     res.status(400).json({ error: "Owners cannot rate their own restaurant" }); return;
   }
   try {

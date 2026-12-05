@@ -26,7 +26,7 @@ export default function AutopartsProductScreen() {
 
   useEffect(() => {
     if (!id) return;
-    fetchAutopartsListing(id, { token })
+    fetchAutopartsListing(id, { token, country: user?.country ?? undefined })
       .then((r) => {
         setItem(r);
         setError(null);
@@ -36,7 +36,7 @@ export default function AutopartsProductScreen() {
         setError(e?.message || "Error");
       })
       .finally(() => setLoading(false));
-  }, [id, token]);
+  }, [id, token, user?.country]);
 
   const image = item?.imageUrl || item?.imageUrls?.[0];
   const sellerId = item?.store?.ownerId;

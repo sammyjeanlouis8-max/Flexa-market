@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isIsolatedQaEmail } from "../lib/isoQa.ts";
+import { isIsolatedQaEmail } from "../lib/isoQa";
 
 describe("isIsolatedQaEmail", () => {
   it("matches Flexa ISO QA plus-addressing emails", () => {

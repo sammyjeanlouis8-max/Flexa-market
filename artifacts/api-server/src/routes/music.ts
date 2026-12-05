@@ -1980,89 +1980,332 @@ router.get("/music/:id/likes", optionalAuth, async (req, res) => {
   } catch (err: any) { res.status(500).json({ error: err?.message }); }
 });
 
-// POST /api/music/:id/like  — toggle (auth required)
+// ── Music engagement summary ──────────────────────────────────────────────────
+
+router.get("/music/:id/engagement", optionalAuth, async (req, res) => {
+  const trackId = Number(req.params.id);
+  if (!trackId) return res.status(400).json({ error: "Invalid track" });
+  try {
+    const [track] = await q(`
+      SELECT id, play_count, COALESCE(dislike_count,0) AS dislike_count,
+             COALESCE(comment_count,0) AS comment_count, artist_user_id, artist
+      FROM music_tracks WHERE id = ${trackId} AND is_active = TRUE`);
+    if (!track) return res.status(404).json({ error: "Track not found" });
+    const [likes] = await q(`SELECT COUNT(*)::int AS c FROM music_likes WHERE track_id = ${trackId}`);
+    let liked = false;
+    let disliked = false;
+    let following = false;
+    let followerCount = 0;
+    if (track.artist_user_id) {
+      const [fc] = await q(
+        `SELECT COUNT(*)::int AS c FROM follows WHERE following_id = ${Number(track.artist_user_id)}`,
+      );
+      followerCount = fc?.c ?? 0;
+    }
+    if (req.userId) {
+      const [l] = await q(
+        `SELECT 1 FROM music_likes WHERE track_id = ${trackId} AND user_id = ${req.userId}`,
+      );
+      liked = !!l;
+      const [d] = await q(
+        `SELECT 1 FROM music_dislikes WHERE track_id = ${trackId} AND user_id = ${req.userId}`,
+      );
+      disliked = !!d;
+      if (track.artist_user_id) {
+        const [f] = await q(
+          `SELECT 1 FROM follows WHERE follower_id = ${req.userId} AND following_id = ${Number(track.artist_user_id)}`,
+        );
+        following = !!f;
+      }
+    }
+    res.json({
+      playCount: track.play_count ?? 0,
+      likeCount: likes?.c ?? 0,
+      dislikeCount: track.dislike_count ?? 0,
+      commentCount: track.comment_count ?? 0,
+      followerCount,
+      liked,
+      disliked,
+      following,
+      artistUserId: track.artist_user_id ?? null,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message });
+  }
+});
+
+/** Reliable play tracking — count after ≥30s listened (or track completion if shorter). */
+router.post("/music/:id/play-progress", optionalAuth, async (req, res) => {
+  const trackId = Number(req.params.id);
+  if (!trackId) return res.status(400).json({ error: "Invalid track" });
+  const sessionId = String(req.body?.sessionId || "").trim().slice(0, 80);
+  const listenedMs = Math.max(0, Math.min(Number(req.body?.listenedMs) || 0, 4 * 60 * 60 * 1000));
+  const durationMs = Math.max(0, Number(req.body?.durationMs) || 0);
+  const completed = !!req.body?.completed;
+  if (!sessionId || sessionId.length < 8) {
+    return res.status(400).json({ error: "sessionId required" });
+  }
+  try {
+    const [track] = await q(
+      `SELECT id, play_count FROM music_tracks WHERE id = ${trackId} AND is_active = TRUE`,
+    );
+    if (!track) return res.status(404).json({ error: "Track not found" });
+
+    await q(`
+      INSERT INTO music_play_events (track_id, user_id, session_id, listened_ms)
+      VALUES (${trackId}, ${req.userId ?? "NULL"}, ${nullOr(sessionId)}, ${listenedMs})
+      ON CONFLICT (session_id) DO UPDATE SET
+        listened_ms = GREATEST(music_play_events.listened_ms, EXCLUDED.listened_ms)
+    `);
+
+    const [ev] = await q(
+      `SELECT id, listened_ms, counted FROM music_play_events WHERE session_id = ${nullOr(sessionId)}`,
+    );
+    if (!ev) return res.json({ counted: false, playCount: track.play_count ?? 0 });
+
+    const threshold = durationMs > 0 && durationMs < 30_000 ? durationMs : 30_000;
+    const shouldCount =
+      !ev.counted && (Number(ev.listened_ms) >= threshold || (completed && durationMs > 0 && durationMs < 30_000));
+
+    if (shouldCount) {
+      await q(`UPDATE music_play_events SET counted = TRUE, counted_at = NOW() WHERE id = ${ev.id} AND counted = FALSE`);
+      await q(`UPDATE music_tracks SET play_count = play_count + 1 WHERE id = ${trackId}`);
+    }
+
+    const [fresh] = await q(`SELECT play_count FROM music_tracks WHERE id = ${trackId}`);
+    res.json({ counted: shouldCount || !!ev.counted, playCount: fresh?.play_count ?? track.play_count ?? 0 });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message });
+  }
+});
+
+// Dislike toggle (mutually exclusive with like)
+router.post("/music/:id/dislike", requireAuth, async (req, res) => {
+  const trackId = Number(req.params.id);
+  if (!trackId) return res.status(400).json({ error: "Invalid track" });
+  try {
+    const [existing] = await q(
+      `SELECT 1 FROM music_dislikes WHERE track_id = ${trackId} AND user_id = ${req.userId}`,
+    );
+    if (existing) {
+      await q(`DELETE FROM music_dislikes WHERE track_id = ${trackId} AND user_id = ${req.userId}`);
+    } else {
+      await q(`DELETE FROM music_likes WHERE track_id = ${trackId} AND user_id = ${req.userId}`);
+      await q(
+        `INSERT INTO music_dislikes (track_id, user_id) VALUES (${trackId}, ${req.userId}) ON CONFLICT DO NOTHING`,
+      );
+    }
+    const [likes] = await q(`SELECT COUNT(*)::int AS c FROM music_likes WHERE track_id = ${trackId}`);
+    const [dislikes] = await q(`SELECT COUNT(*)::int AS c FROM music_dislikes WHERE track_id = ${trackId}`);
+    await q(`UPDATE music_tracks SET dislike_count = ${dislikes?.c ?? 0} WHERE id = ${trackId}`);
+    res.json({ disliked: !existing, likeCount: likes?.c ?? 0, dislikeCount: dislikes?.c ?? 0 });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message });
+  }
+});
+
+// When liking, clear dislike
 router.post("/music/:id/like", requireAuth, async (req, res) => {
   const trackId = Number(req.params.id);
   if (!trackId) return res.status(400).json({ error: "Invalid track" });
   try {
     const [existing] = await q(
-      `SELECT 1 FROM music_likes WHERE track_id = ${trackId} AND user_id = ${req.userId}`
+      `SELECT 1 FROM music_likes WHERE track_id = ${trackId} AND user_id = ${req.userId}`,
     );
     if (existing) {
       await q(`DELETE FROM music_likes WHERE track_id = ${trackId} AND user_id = ${req.userId}`);
     } else {
+      await q(`DELETE FROM music_dislikes WHERE track_id = ${trackId} AND user_id = ${req.userId}`);
       await q(
-        `INSERT INTO music_likes (track_id, user_id) VALUES (${trackId}, ${req.userId}) ON CONFLICT DO NOTHING`
+        `INSERT INTO music_likes (track_id, user_id) VALUES (${trackId}, ${req.userId}) ON CONFLICT DO NOTHING`,
       );
     }
-    const [row] = await q(`SELECT COUNT(*)::int AS count FROM music_likes WHERE track_id = ${trackId}`);
-    res.json({ liked: !existing, count: row?.count ?? 0 });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    const [likes] = await q(`SELECT COUNT(*)::int AS c FROM music_likes WHERE track_id = ${trackId}`);
+    const [dislikes] = await q(`SELECT COUNT(*)::int AS c FROM music_dislikes WHERE track_id = ${trackId}`);
+    await q(`UPDATE music_tracks SET dislike_count = ${dislikes?.c ?? 0} WHERE id = ${trackId}`);
+    res.json({ liked: !existing, likeCount: likes?.c ?? 0, dislikeCount: dislikes?.c ?? 0 });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message });
+  }
 });
 
-// ── Music Comments ────────────────────────────────────────────────────────────
+// ── Music Comments (general + timestamped + replies) ──────────────────────────
 
 // GET /api/music/:id/comments
-router.get("/music/:id/comments", async (req, res) => {
+router.get("/music/:id/comments", optionalAuth, async (req, res) => {
   const trackId = Number(req.params.id);
   if (!trackId) return res.status(400).json({ error: "Invalid track" });
+  const sort = String(req.query.sort || "newest");
+  const order =
+    sort === "oldest" ? "mc.created_at ASC" : sort === "liked" ? "like_count DESC, mc.created_at DESC" : "mc.created_at DESC";
   try {
     const rows = await q(`
-      SELECT mc.id, mc.content, mc.created_at,
+      SELECT mc.id, mc.content, mc.created_at, mc.parent_id, mc.timestamp_ms,
+             mc.is_deleted,
              u.id          AS user_id,
              u.name        AS user_name,
              u.avatar      AS user_avatar,
-             u.is_verified AS user_is_verified
+             u.is_verified AS user_is_verified,
+             COALESCE((SELECT COUNT(*) FROM music_comment_reactions mcr
+               WHERE mcr.comment_id = mc.id AND mcr.reaction = 'like'), 0)::int AS like_count,
+             COALESCE((SELECT COUNT(*) FROM music_comment_reactions mcr
+               WHERE mcr.comment_id = mc.id AND mcr.reaction = 'dislike'), 0)::int AS dislike_count
       FROM music_comments mc
       JOIN users u ON u.id = mc.user_id
       WHERE mc.track_id = ${trackId}
-      ORDER BY mc.created_at ASC
-      LIMIT 100
+      ORDER BY ${order}
+      LIMIT 200
     `);
-    res.json({ comments: rows });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    const mapped = rows.map((r: any) => ({
+      ...r,
+      content: r.is_deleted ? "[deleted]" : r.content,
+    }));
+    const top = mapped.filter((r: any) => !r.parent_id);
+    const replies = mapped.filter((r: any) => r.parent_id);
+    const nested = top.map((c: any) => ({
+      ...c,
+      replies: replies.filter((r: any) => r.parent_id === c.id),
+    }));
+    res.json({ comments: nested });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message });
+  }
 });
 
 // POST /api/music/:id/comments
 router.post("/music/:id/comments", requireAuth, async (req, res) => {
   const trackId = Number(req.params.id);
   if (!trackId) return res.status(400).json({ error: "Invalid track" });
-  const { content } = req.body as { content?: string };
-  if (!content?.trim())          return res.status(400).json({ error: "Comment cannot be empty" });
+  const { content, parentId, timestampMs } = req.body as {
+    content?: string;
+    parentId?: number;
+    timestampMs?: number;
+  };
+  if (!content?.trim()) return res.status(400).json({ error: "Comment cannot be empty" });
   if (content.trim().length > 500) return res.status(400).json({ error: "Comment too long (max 500)" });
   try {
-    const [track] = await q(`SELECT id FROM music_tracks WHERE id = ${trackId} AND is_active = TRUE`);
-    if (!track) return res.status(404).json({ error: "Track not found" });
-    const [row] = await q(`
-      INSERT INTO music_comments (track_id, user_id, content)
-      VALUES (${trackId}, ${req.userId}, ${nullOr(content.trim())})
-      RETURNING id, content, created_at
-    `);
-    const [actor] = await q(
-      `SELECT name, avatar, is_verified FROM users WHERE id = ${req.userId}`
+    const [track] = await q(
+      `SELECT id, artist_user_id FROM music_tracks WHERE id = ${trackId} AND is_active = TRUE`,
     );
+    if (!track) return res.status(404).json({ error: "Track not found" });
+    const ts =
+      typeof timestampMs === "number" && Number.isFinite(timestampMs) && timestampMs >= 0
+        ? Math.floor(timestampMs)
+        : null;
+    const parent = parentId ? Number(parentId) : null;
+    const [row] = await q(`
+      INSERT INTO music_comments (track_id, user_id, content, parent_id, timestamp_ms)
+      VALUES (${trackId}, ${req.userId}, ${nullOr(content.trim())}, ${parent ?? "NULL"}, ${ts ?? "NULL"})
+      RETURNING id, content, created_at, parent_id, timestamp_ms
+    `);
+    await q(
+      `UPDATE music_tracks SET comment_count = (
+         SELECT COUNT(*) FROM music_comments WHERE track_id = ${trackId} AND COALESCE(is_deleted,FALSE) = FALSE
+       ) WHERE id = ${trackId}`,
+    );
+    const [actor] = await q(
+      `SELECT name, avatar, is_verified FROM users WHERE id = ${req.userId}`,
+    );
+
+    // Notify parent author on reply (dedupe best-effort)
+    if (parent) {
+      const [parentRow] = await q(`SELECT user_id FROM music_comments WHERE id = ${parent}`);
+      if (parentRow?.user_id && parentRow.user_id !== req.userId) {
+        await q(`
+          INSERT INTO notifications (user_id, actor_id, type, message, is_read)
+          VALUES (${parentRow.user_id}, ${req.userId}, 'music_comment_reply', 'replied to your music comment', FALSE)
+        `).catch(() => {});
+      }
+    }
+
     res.status(201).json({
-      id: row.id, content: row.content, created_at: row.created_at,
+      id: row.id,
+      content: row.content,
+      created_at: row.created_at,
+      parent_id: row.parent_id,
+      timestamp_ms: row.timestamp_ms,
       user_id: req.userId,
-      user_name: actor?.name ?? "Utilisateur",
+      user_name: actor?.name ?? "User",
       user_avatar: actor?.avatar ?? null,
       user_is_verified: actor?.is_verified ?? false,
+      like_count: 0,
+      dislike_count: 0,
+      replies: [],
     });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message });
+  }
 });
 
-// DELETE /api/music/comments/:commentId  — owner or admin only
+/** POST /api/music/comments/:commentId/reactions */
+router.post("/music/comments/:commentId/reactions", requireAuth, async (req, res) => {
+  const commentId = Number(req.params.commentId);
+  if (!commentId) return res.status(400).json({ error: "Invalid comment" });
+  const reaction = (req.body?.reaction ?? null) as string | null;
+  if (reaction !== null && reaction !== "like" && reaction !== "dislike") {
+    return res.status(400).json({ error: "reaction must be like, dislike, or null" });
+  }
+  try {
+    const [comment] = await q(
+      `SELECT id, user_id FROM music_comments WHERE id = ${commentId} AND COALESCE(is_deleted,FALSE) = FALSE`,
+    );
+    if (!comment) return res.status(404).json({ error: "Comment not found" });
+    if (reaction === null) {
+      await q(
+        `DELETE FROM music_comment_reactions WHERE comment_id = ${commentId} AND user_id = ${req.userId}`,
+      );
+    } else {
+      await q(`
+        INSERT INTO music_comment_reactions (comment_id, user_id, reaction)
+        VALUES (${commentId}, ${req.userId}, ${nullOr(reaction)})
+        ON CONFLICT (user_id, comment_id) DO UPDATE SET reaction = EXCLUDED.reaction
+      `);
+      if (reaction === "like" && comment.user_id !== req.userId) {
+        await q(`
+          INSERT INTO notifications (user_id, actor_id, type, message, is_read)
+          VALUES (${comment.user_id}, ${req.userId}, 'music_comment_like', 'liked your music comment', FALSE)
+        `).catch(() => {});
+      }
+    }
+    const [likes] = await q(
+      `SELECT COUNT(*)::int AS c FROM music_comment_reactions WHERE comment_id = ${commentId} AND reaction = 'like'`,
+    );
+    const [dislikes] = await q(
+      `SELECT COUNT(*)::int AS c FROM music_comment_reactions WHERE comment_id = ${commentId} AND reaction = 'dislike'`,
+    );
+    res.json({
+      myReaction: reaction,
+      likeCount: likes?.c ?? 0,
+      dislikeCount: dislikes?.c ?? 0,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message });
+  }
+});
+
+// DELETE /api/music/comments/:commentId  — soft-delete; owner or admin only
 router.delete("/music/comments/:commentId", requireAuth, async (req, res) => {
   const commentId = Number(req.params.commentId);
   if (!commentId) return res.status(400).json({ error: "Invalid comment" });
   try {
-    const [comment] = await q(`SELECT user_id FROM music_comments WHERE id = ${commentId}`);
+    const [comment] = await q(
+      `SELECT user_id, track_id FROM music_comments WHERE id = ${commentId}`,
+    );
     if (!comment) return res.status(404).json({ error: "Comment not found" });
     if (comment.user_id !== req.userId && !req.user?.isAdmin)
       return res.status(403).json({ error: "Not allowed" });
-    await q(`DELETE FROM music_comments WHERE id = ${commentId}`);
+    await q(
+      `UPDATE music_comments SET is_deleted = TRUE, content = '[deleted]', updated_at = NOW() WHERE id = ${commentId}`,
+    );
+    await q(
+      `UPDATE music_tracks SET comment_count = (
+         SELECT COUNT(*) FROM music_comments WHERE track_id = ${comment.track_id} AND COALESCE(is_deleted,FALSE) = FALSE
+       ) WHERE id = ${comment.track_id}`,
+    );
     res.json({ ok: true });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message });
+  }
 });
 
 // ══════════════════════════════════════════════════════════════════════════════

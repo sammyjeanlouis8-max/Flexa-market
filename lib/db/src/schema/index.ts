@@ -8,6 +8,7 @@ export * from "./reports";
 export * from "./otp";
 export * from "./admin_logs";
 export * from "./comments";
+export * from "./engagement";
 export * from "./notifications";
 export * from "./transactions";
 export * from "./login_logs";

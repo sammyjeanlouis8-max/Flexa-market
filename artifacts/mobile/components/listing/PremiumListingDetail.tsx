@@ -41,6 +41,7 @@ import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { createConversation } from "@/lib/chatApi";
 import colors from "@/constants/colors";
 import { formatMoney } from "@/lib/orderUi";
+import { ProductEngagementBar } from "@/components/listing/ProductEngagementBar";
 import { deleteListing, setListingVisibility } from "@/lib/sellerListingsApi";
 import { fetchSellerAnalytics, type SellerAnalytics } from "@/lib/sellerAnalyticsApi";
 import { fetchBoostAnalytics, type BoostAnalyticsSummary } from "@/lib/boostApi";
@@ -914,6 +915,7 @@ export default function PremiumListingDetail() {
           <View style={styles.panel}>
             <Text style={styles.price}>{money}</Text>
             <Text style={styles.title}>{listing.title}</Text>
+            {listing.id ? <ProductEngagementBar listingId={listing.id} /> : null}
 
             <View style={styles.specList} accessibilityRole="summary">
               {(

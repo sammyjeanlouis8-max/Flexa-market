@@ -109,23 +109,31 @@ export function MessageBubble({
   const card = useMemo(() => parseWholesaleCard(message.content), [message.content]);
   const time = useMemo(() => formatMessageTime(message.createdAt), [message.createdAt]);
   const bars = useMemo(() => {
+    const target = 16;
     if (message.waveform && message.waveform.length > 0) {
-      const step = Math.max(1, Math.floor(message.waveform.length / 22));
+      const step = Math.max(1, Math.floor(message.waveform.length / target));
       return Array.from(
-        { length: 22 },
+        { length: target },
         (_, i) => message.waveform![Math.min(message.waveform!.length - 1, i * step)] ?? 0.25,
       );
     }
-    return synthWave(Math.abs(message.id) || 1);
+    return synthWave(Math.abs(message.id) || 1, target);
   }, [message.waveform, message.id]);
 
+  const isAudio = Boolean(audio || message.messageType === "audio");
+
   return (
-    <View style={[styles.wrap, mine ? styles.mine : styles.theirs]}>
+    <View style={[styles.wrap, mine ? styles.mine : styles.theirs, isAudio && styles.wrapAudio]}>
       <Pressable
         testID={`chat-bubble-${message.id}`}
         onLongPress={onLongPress}
         delayLongPress={280}
-        style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, card && styles.bubbleCard]}
+        style={[
+          styles.bubble,
+          mine ? styles.bubbleMine : styles.bubbleTheirs,
+          card && styles.bubbleCard,
+          isAudio && styles.bubbleAudio,
+        ]}
       >
         {deleted ? (
           <Text style={styles.deleted}>Message deleted</Text>
@@ -160,35 +168,34 @@ export function MessageBubble({
               <Text style={[styles.msgText, mine && styles.msgTextMine]}>Video</Text>
             </View>
           </Pressable>
-        ) : audio || message.messageType === "audio" ? (
+        ) : isAudio ? (
           <View style={styles.audioBlock}>
-            <View style={styles.audioRow}>
-              <Pressable
-                testID={`chat-audio-${message.id}`}
-                style={[styles.playBtn, !mine && styles.playBtnTheirs]}
-                onPress={onPressAudio}
-                accessibilityRole="button"
-                accessibilityLabel={playing ? "Pause voice message" : "Play voice message"}
-                disabled={message.uploadStatus === "uploading"}
-              >
-                {message.uploadStatus === "uploading" ? (
-                  <ActivityIndicator size="small" color={mine ? T.orange : T.white} />
-                ) : (
-                  <Feather
-                    name={playing ? "pause" : "play"}
-                    size={16}
-                    color={mine ? T.orange : T.white}
-                  />
-                )}
-              </Pressable>
+            <Pressable
+              testID={`chat-audio-${message.id}`}
+              style={[styles.playBtn, !mine && styles.playBtnTheirs]}
+              onPress={onPressAudio}
+              accessibilityRole="button"
+              accessibilityLabel={playing ? "Pause voice message" : "Play voice message"}
+              disabled={message.uploadStatus === "uploading"}
+            >
+              {message.uploadStatus === "uploading" ? (
+                <ActivityIndicator size="small" color={mine ? T.orange : T.white} />
+              ) : (
+                <Feather
+                  name={playing ? "pause" : "play"}
+                  size={13}
+                  color={mine ? T.orange : T.white}
+                />
+              )}
+            </Pressable>
 
+            <View style={styles.audioBody}>
               <Pressable
                 style={styles.wave}
                 onPress={(e) => {
                   if (!onSeekAudio) return;
                   const { locationX } = e.nativeEvent;
-                  // Approximate seek across ~140px waveform width
-                  onSeekAudio(Math.max(0, Math.min(1, locationX / 140)));
+                  onSeekAudio(Math.max(0, Math.min(1, locationX / 112)));
                 }}
               >
                 {bars.map((level, i) => {
@@ -199,50 +206,50 @@ export function MessageBubble({
                       style={[
                         styles.barSeg,
                         {
-                          height: Math.max(4, Math.round(4 + level * 18)),
+                          height: Math.max(3, Math.round(3 + level * 11)),
                           backgroundColor: mine
                             ? filled
                               ? "#FFFFFF"
-                              : "rgba(255,255,255,0.45)"
+                              : "rgba(255,255,255,0.4)"
                             : filled
                               ? T.orange
-                              : "rgba(15,23,42,0.22)",
+                              : "rgba(15,23,42,0.2)",
                         },
                       ]}
                     />
                   );
                 })}
               </Pressable>
-            </View>
-
-            <View style={styles.audioMeta}>
-              <Text style={[styles.duration, mine && styles.durationMine]}>
-                {formatDuration(message.durationMs)}
-              </Text>
-              {message.uploadStatus === "uploading" ? (
+              <View style={styles.audioMeta}>
                 <Text style={[styles.duration, mine && styles.durationMine]}>
-                  {Math.round(message.uploadProgress || 0)}%
+                  {formatDuration(message.durationMs)}
                 </Text>
-              ) : null}
-              {message.uploadStatus === "failed" && onRetryUpload ? (
-                <Pressable
-                  testID={`chat-audio-retry-${message.id}`}
-                  onPress={onRetryUpload}
-                  style={styles.retryChip}
-                >
-                  <Feather name="refresh-cw" size={11} color={mine ? T.white : T.orange} />
-                  <Text style={[styles.retryText, mine && styles.durationMine]}>Retry</Text>
-                </Pressable>
-              ) : (
-                <Pressable
-                  testID={`chat-audio-speed-${message.id}`}
-                  onPress={onCycleSpeed}
-                  hitSlop={6}
-                  style={styles.speedChip}
-                >
-                  <Text style={[styles.speedText, mine && styles.speedTextMine]}>{playbackRate}x</Text>
-                </Pressable>
-              )}
+                {message.uploadStatus === "uploading" ? (
+                  <Text style={[styles.duration, mine && styles.durationMine]}>
+                    {Math.round(message.uploadProgress || 0)}%
+                  </Text>
+                ) : null}
+                {message.uploadStatus === "failed" && onRetryUpload ? (
+                  <Pressable
+                    testID={`chat-audio-retry-${message.id}`}
+                    onPress={onRetryUpload}
+                    style={styles.retryChip}
+                    hitSlop={6}
+                  >
+                    <Feather name="refresh-cw" size={10} color={mine ? T.white : T.orange} />
+                    <Text style={[styles.retryText, mine && styles.durationMine]}>Retry</Text>
+                  </Pressable>
+                ) : (
+                  <Pressable
+                    testID={`chat-audio-speed-${message.id}`}
+                    onPress={onCycleSpeed}
+                    hitSlop={8}
+                    style={styles.speedChip}
+                  >
+                    <Text style={[styles.speedText, mine && styles.speedTextMine]}>{playbackRate}x</Text>
+                  </Pressable>
+                )}
+              </View>
             </View>
           </View>
         ) : (
@@ -314,54 +321,67 @@ const styles = StyleSheet.create({
     gap: 6,
     backgroundColor: "rgba(15,23,42,0.08)",
   },
-  audioBlock: { minWidth: 180, gap: 4 },
-  audioRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  wrapAudio: { maxWidth: "78%" },
+  bubbleAudio: {
+    paddingHorizontal: 8,
+    paddingTop: 6,
+    paddingBottom: 4,
+    minWidth: 168,
+  },
+  /** Compact WhatsApp-like: play | (wave + duration/speed) */
+  audioBlock: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minWidth: 156,
+    maxWidth: 210,
+  },
   playBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     backgroundColor: T.white,
     alignItems: "center",
     justifyContent: "center",
   },
   playBtnTheirs: { backgroundColor: T.orange },
+  audioBody: { flex: 1, gap: 2, minWidth: 112 },
   wave: {
-    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    height: 28,
-    minWidth: 120,
-    gap: 2,
+    height: 18,
+    width: "100%",
+    gap: 1.5,
   },
-  barSeg: { width: 3, borderRadius: 2 },
+  barSeg: { width: 2.5, borderRadius: 1.5 },
   audioMeta: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingLeft: 2,
+    paddingRight: 1,
   },
-  duration: { fontSize: 11, fontWeight: "700", color: T.muted, fontVariant: ["tabular-nums"] },
-  durationMine: { color: "rgba(255,255,255,0.92)" },
-  speedChip: { paddingHorizontal: 4, paddingVertical: 1 },
-  speedText: { fontSize: 11, fontWeight: "700", color: T.muted },
-  speedTextMine: { color: "rgba(255,255,255,0.9)" },
+  duration: { fontSize: 10, fontWeight: "700", color: T.muted, fontVariant: ["tabular-nums"] },
+  durationMine: { color: "rgba(255,255,255,0.9)" },
+  speedChip: { paddingHorizontal: 2, paddingVertical: 0 },
+  speedText: { fontSize: 10, fontWeight: "700", color: T.muted },
+  speedTextMine: { color: "rgba(255,255,255,0.88)" },
   retryChip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 8,
+    gap: 3,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 6,
     backgroundColor: "rgba(15,23,42,0.12)",
   },
-  retryText: { fontSize: 11, fontWeight: "800", color: T.orange },
+  retryText: { fontSize: 10, fontWeight: "800", color: T.orange },
   metaRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "flex-end",
-    gap: 4,
-    marginTop: 3,
+    gap: 3,
+    marginTop: 2,
   },
   msgTime: { fontSize: 10, color: T.muted },
   msgTimeMine: { color: "rgba(255,255,255,0.82)" },

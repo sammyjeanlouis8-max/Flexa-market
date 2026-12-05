@@ -176,26 +176,38 @@ export function musicTogglePlay(): void {
   else musicRequestPause();
 }
 
-export function musicPlayNext(): void {
-  if (_s.repeat === "one" && _s.track) {
-    gAudio.currentTime = 0;
-    patchMusicState({ currentTime: 0 });
-    musicRequestPlay().catch(() => {});
+/**
+ * Advance queue.
+ * - wrap=true: user / MediaSession / Bluetooth Next — circular when 2+ tracks
+ * - wrap=false: natural track end — only wraps when repeat === "all"
+ */
+export function musicPlayNext(opts?: { wrap?: boolean }): void {
+  const wrap = opts?.wrap === true;
+  const q = _s.queue;
+  if (!q.length) return;
+
+  if (q.length === 1) {
+    if (wrap || _s.repeat === "all" || _s.repeat === "one") {
+      const only = q[0];
+      if (only?.audio_url) {
+        gAudio.currentTime = 0;
+        patchMusicState({ currentTime: 0, queueIdx: 0 });
+        musicRequestPlay().catch(() => {});
+      }
+    }
     return;
   }
-  const nextIdx = _s.queueIdx + 1;
-  const next = _s.queue[nextIdx];
-  if (next?.audio_url) {
-    playQueueTrack(next, nextIdx);
-    return;
+
+  let nextIdx = _s.queueIdx + 1;
+  if (nextIdx >= q.length) {
+    if (wrap || _s.repeat === "all") nextIdx = 0;
+    else return;
   }
-  if (_s.repeat === "all" && _s.queue.length > 0) {
-    const first = _s.queue[0];
-    if (first?.audio_url) playQueueTrack(first, 0);
-    return;
-  }
+  const next = q[nextIdx];
+  if (next?.audio_url) playQueueTrack(next, nextIdx);
 }
 
+/** User / remote Previous — circular at the first track (after the >3s restart rule). */
 export function musicPlayPrev(): void {
   // If more than 3s into track, restart it; otherwise go to previous
   if (gAudio.currentTime > 3) {
@@ -203,17 +215,28 @@ export function musicPlayPrev(): void {
     patchMusicState({ currentTime: 0 });
     return;
   }
-  const prevIdx = _s.queueIdx - 1;
-  const prev = _s.queue[prevIdx];
-  if (prev?.audio_url) {
-    playQueueTrack(prev, prevIdx);
+  const q = _s.queue;
+  if (!q.length) return;
+
+  if (q.length === 1) {
+    const only = q[0];
+    if (only?.audio_url) {
+      gAudio.currentTime = 0;
+      patchMusicState({ currentTime: 0, queueIdx: 0 });
+      musicRequestPlay().catch(() => {});
+    }
     return;
   }
-  if (_s.repeat === "all" && _s.queue.length > 0) {
-    const lastIdx = _s.queue.length - 1;
-    const last = _s.queue[lastIdx];
-    if (last?.audio_url) playQueueTrack(last, lastIdx);
-  }
+
+  let prevIdx = _s.queueIdx - 1;
+  if (prevIdx < 0) prevIdx = q.length - 1;
+  const prev = q[prevIdx];
+  if (prev?.audio_url) playQueueTrack(prev, prevIdx);
+}
+
+/** User / remote Next — always circular when the queue has multiple tracks. */
+export function musicSkipNext(): void {
+  musicPlayNext({ wrap: true });
 }
 
 export function musicStop(): void {
@@ -494,7 +517,7 @@ if (typeof window !== "undefined") {
     navigator.mediaSession.setActionHandler("pause",         () => musicRequestPause());
     // FlexaMusic re-registers these handlers on every track/play change using
     // the same global functions, so the _flexaMounted guard is no longer needed.
-    navigator.mediaSession.setActionHandler("nexttrack",     () => musicPlayNext());
+    navigator.mediaSession.setActionHandler("nexttrack",     () => musicSkipNext());
     navigator.mediaSession.setActionHandler("previoustrack", () => musicPlayPrev());
     navigator.mediaSession.setActionHandler("seekto", d => {
       if (d.seekTime != null) musicSeek(d.seekTime);

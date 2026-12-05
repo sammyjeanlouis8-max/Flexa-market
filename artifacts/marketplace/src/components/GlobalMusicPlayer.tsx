@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import {
   getMusicState,
-  musicPlayNext,
+  musicSkipNext,
   musicPlayPrev,
   musicSetFloatPos,
   musicSetUiMode,
@@ -320,7 +320,7 @@ export default function GlobalMusicPlayer() {
         >
           {playing ? <Pause size={15} fill="#fff" /> : <Play size={15} fill="#fff" className="ml-0.5" />}
         </button>
-        <button type="button" aria-label={t("music.next", { defaultValue: "Next" })} onClick={() => musicPlayNext()}>
+        <button type="button" aria-label={t("music.next", { defaultValue: "Next" })} onClick={() => musicSkipNext()}>
           <SkipForward size={18} />
         </button>
         <button type="button" aria-label={t("music.expand", { defaultValue: "Expand" })} onClick={openFull}>

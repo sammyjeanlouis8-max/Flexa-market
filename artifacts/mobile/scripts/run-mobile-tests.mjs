@@ -16,6 +16,7 @@ const PREFLIGHT_TESTS = [
   "permissionsNative.test.js",
   "i18nCoverage.test.js",
   "supportChatNoVoice.test.js",
+  "voiceMessagingNative.test.js",
   "nativePolicy.test.js",
   "criticalNativeDeepLinks.test.js",
   "nativeCartCheckout.test.js",

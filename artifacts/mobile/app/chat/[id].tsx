@@ -36,6 +36,12 @@ import { chatTheme as T } from "@/components/chat/chatTheme";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
+  isMessageSystemConversation,
+  MESSAGE_SYSTEM_NAME,
+  MESSAGE_SYSTEM_SUBTITLE,
+  resolveChatAvatarSource,
+} from "@/lib/messageSystemAvatar";
+import {
   fetchConversations,
   fetchMessages,
   sendMessage,
@@ -812,8 +818,16 @@ export default function ChatThreadScreen() {
   };
 
   const myId = user?.id;
-  const title = meta?.otherUserName || "Chat";
-  const subtitle = meta?.listingTitle;
+  const isSystemThread = isMessageSystemConversation(meta || {});
+  const title = isSystemThread
+    ? MESSAGE_SYSTEM_NAME
+    : meta?.otherUserName || "Chat";
+  const subtitle = isSystemThread
+    ? MESSAGE_SYSTEM_SUBTITLE
+    : meta?.listingTitle && meta.listingTitle !== meta.otherUserName
+      ? meta.listingTitle
+      : null;
+  const avatarSource = resolveChatAvatarSource(meta || { otherUserName: title });
   const data = useMemo(() => messages ?? [], [messages]);
   const openProduct = useCallback(() => {
     if (!meta?.listingId) return;
@@ -867,11 +881,12 @@ export default function ChatThreadScreen() {
       <ChatHeader
         title={title}
         subtitle={subtitle}
-        avatarUrl={meta?.otherUserAvatar}
+        avatarSource={avatarSource}
+        avatarUrl={isSystemThread ? null : meta?.otherUserAvatar}
         onBack={() =>
           router.canGoBack() ? router.back() : router.replace("/(tabs)/inbox")
         }
-        onOpenProduct={meta?.listingId ? openProduct : null}
+        onOpenProduct={meta?.listingId && !isSystemThread ? openProduct : null}
         backTestID="auto-id-14d95ea2"
         productTestID="auto-id-537aea90"
       />

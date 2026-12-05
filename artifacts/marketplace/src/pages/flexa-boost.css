@@ -739,3 +739,77 @@
 .bpv-saved-panel {
   margin-top: 0.35rem;
 }
+
+/* Audience geo targeting — professional map / chips */
+.fb-tag-green {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.fb-selected-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #166534;
+  padding: 0.35rem 0;
+}
+
+.geo-map {
+  border: 1px solid var(--fb-border);
+  border-radius: 14px;
+  overflow: hidden;
+  background: #f8fafc;
+}
+
+.geo-map-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.55rem 0.65rem;
+  background: #fff;
+  border-bottom: 1px solid var(--fb-border);
+}
+
+.geo-map-tool {
+  border: 1px solid var(--fb-border);
+  background: #fff;
+  border-radius: 999px;
+  padding: 0.35rem 0.7rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--fb-muted);
+}
+
+.geo-map-tool.on {
+  background: #dcfce7;
+  border-color: #86efac;
+  color: #166534;
+}
+
+.geo-map-tool.accent {
+  background: #16a34a;
+  border-color: #16a34a;
+  color: #fff;
+}
+
+.geo-map-canvas {
+  width: 100%;
+  height: 220px;
+  z-index: 0;
+}
+
+.geo-map-hint {
+  font-size: 0.7rem;
+  color: var(--fb-muted);
+  padding: 0.45rem 0.65rem 0.55rem;
+  margin: 0;
+}
+
+.geo-map-error {
+  color: #b91c1c;
+  font-size: 0.75rem;
+  padding: 0.4rem 0.65rem;
+  margin: 0;
+}

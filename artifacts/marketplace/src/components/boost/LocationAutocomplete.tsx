@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "@/contexts/auth";
 import { cn } from "@/lib/utils";
 import {
+  collapseOverlappingPlaces,
   fetchLocationSuggestions,
   MAX_GEO_PLACES,
   type GeoPlace,
@@ -15,6 +16,8 @@ type Props = {
   onChange: (places: GeoPlace[]) => void;
   className?: string;
   placeholder?: string;
+  /** When false, parent renders removable chips (e.g. Audience targeting layout). */
+  showSelected?: boolean;
 };
 
 export function LocationAutocomplete({
@@ -23,6 +26,7 @@ export function LocationAutocomplete({
   onChange,
   className,
   placeholder,
+  showSelected = true,
 }: Props) {
   const { t } = useTranslation();
   const { token } = useAuth();
@@ -84,7 +88,7 @@ export function LocationAutocomplete({
   const addPlace = (place: GeoPlace) => {
     if (selected.some((p) => p.id === place.id)) return;
     if (selected.length >= MAX_GEO_PLACES) return;
-    onChange([...selected, place]);
+    onChange(collapseOverlappingPlaces([...selected, place]));
     setQuery("");
     setSuggestions([]);
     setOpen(false);
@@ -96,7 +100,7 @@ export function LocationAutocomplete({
 
   return (
     <div ref={wrapRef} className={cn("space-y-2", className)} data-testid="boost-location-autocomplete">
-      {selected.length > 0 && (
+      {showSelected && selected.length > 0 && (
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-slate-500">

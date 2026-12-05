@@ -112,13 +112,13 @@ export default function SettingsScreen() {
           </View>
         ) : null}
 
-        <Text style={styles.section}>Marketplace</Text>
+        <Text style={styles.section}>Country & Region</Text>
         <Pressable testID="auto-settings-9d80ab01" style={styles.row} onPress={() => setOpen(true)}>
           <View style={styles.iconBox}>
-            <Feather name="map-pin" size={16} color="#0F766E" />
+            <Feather name="globe" size={16} color="#0F766E" />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.label}>Account country</Text>
+            <Text style={styles.label}>Country & Region</Text>
             <Text style={styles.value}>
               {COUNTRY_FLAGS[country] ?? ""} {country}
             </Text>
@@ -166,7 +166,7 @@ export default function SettingsScreen() {
       <Modal visible={open} animationType="slide" transparent onRequestClose={() => setOpen(false)}>
         <Pressable testID="auto-settings-fa270bba" style={styles.backdrop} onPress={() => setOpen(false)}>
           <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
-            <Text style={styles.sheetTitle}>Select country</Text>
+            <Text style={styles.sheetTitle}>Country & Region</Text>
             <FlatList
               data={SUPPORTED_COUNTRIES}
               keyExtractor={(item) => item}

@@ -175,29 +175,16 @@ export default function HomeTab() {
   const listPadBottom = useTabContentPaddingBottom(88);
 
   // Essential top sections MUST stay above the product feed (website parity).
+  // Country selection lives in My Account → Settings → Country & Region.
   const header = (
     <View style={styles.homeBody}>
-      <View style={styles.topTools}>
-        <Pressable
-          style={styles.countryChip}
-          onPress={() => router.push(user ? "/addresses" : "/settings")}
-          accessibilityLabel={`Deliver to ${country}`}
-          testID="button-deliver-to"
-        >
-          <Feather name="map-pin" size={12} color={colors.flexaOrange} />
-          <Text style={styles.countryText} numberOfLines={1}>
-            Deliver to {COUNTRY_FLAGS[country] ?? ""} {user?.city || country}
-          </Text>
-          <Feather name="chevron-right" size={12} color={colors.flexaGreen} />
-        </Pressable>
-        <View style={styles.searchWrap}>
-          <SearchBar
-            value={query}
-            onChangeText={setQuery}
-            onSubmit={runSearch}
-            placeholder="Search products..."
-          />
-        </View>
+      <View style={styles.searchWrap}>
+        <SearchBar
+          value={query}
+          onChangeText={setQuery}
+          onSubmit={runSearch}
+          placeholder="Search products..."
+        />
       </View>
 
       {showAdminView ? (
@@ -392,30 +379,10 @@ export default function HomeTab() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#FFFFFF" },
-  homeBody: { paddingHorizontal: 12, paddingTop: 2, gap: 4 },
-  topTools: { gap: 4 },
+  homeBody: { paddingHorizontal: 12, paddingTop: 4, gap: 8 },
   searchWrap: { width: "100%" },
-  countryChip: {
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    borderWidth: 1.5,
-    borderColor: colors.flexaOrange,
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    backgroundColor: "#FFF7ED",
-  },
-  countryText: {
-    color: colors.flexaGreen,
-    fontWeight: "700",
-    fontSize: 11,
-    flexShrink: 1,
-    maxWidth: 220,
-  },
   adminBanner: {
-    marginTop: 6,
+    marginTop: 2,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,

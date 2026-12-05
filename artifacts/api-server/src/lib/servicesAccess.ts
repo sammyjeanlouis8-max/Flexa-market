@@ -53,14 +53,40 @@ export type ServicesApplicationStatus = (typeof SERVICES_APPLICATION_STATUSES)[n
 /** Statuses that may appear in public discover listings. */
 export const SERVICES_PUBLIC_LISTING_STATUSES = new Set(["approved"]);
 
+/**
+ * Canonical Flexa Services business types (not Séduire Beauty).
+ * Legacy independent/company/franchise/mobile map via normalizeBusinessType aliases.
+ */
 export const SERVICES_BUSINESS_TYPES = [
-  "independent",
-  "company",
-  "franchise",
-  "mobile",
+  "service_company",
+  "independent_professional",
+  "mobile_service_provider",
+  "repair_maintenance_shop",
+  "digital_agency",
+  "freelancer",
 ] as const;
 
 export type ServicesBusinessType = (typeof SERVICES_BUSINESS_TYPES)[number];
+
+/** Beauty-only types — never creatable via Flexa Services APIs. */
+export const SERVICES_FORBIDDEN_BEAUTY_TYPES = new Set([
+  "barbershop",
+  "independent_barber",
+  "mobile_barber",
+  "services_studio",
+  "beauty_studio",
+  "independent_beauty",
+  "mobile_beauty",
+]);
+
+export const SERVICES_DELIVERY_METHODS = [
+  "at_business",
+  "at_customer",
+  "remote",
+  "multiple",
+] as const;
+
+export type ServicesDeliveryMethod = (typeof SERVICES_DELIVERY_METHODS)[number];
 
 /**
  * Booking lifecycle transitions (server-validated).

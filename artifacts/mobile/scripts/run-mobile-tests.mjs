@@ -31,6 +31,10 @@ const PREFLIGHT_TESTS = [
   "nativeScreensI18n.test.js",
   "webviewPolicy.test.ts",
   "galleryArrowNav.test.js",
+  "androidHomeSafeArea.test.js",
+  "musicGlobalPlayerOta.test.js",
+  "musicCircularSkip.test.js",
+  "androidChatKeyboardProductCards.test.js",
 ];
 
 const available = new Set(readdirSync(testsDir));

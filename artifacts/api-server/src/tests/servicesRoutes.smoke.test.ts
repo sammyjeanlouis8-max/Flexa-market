@@ -66,7 +66,9 @@ describe("services routes smoke", () => {
     expect(routes).toContain("professionals: extras?.staff");
     expect(routes).toContain("services: extras?.offerings");
     expect(routes).toContain("professionalId: row.staffId");
-    expect(routes).toContain('independent_beauty: "independent"');
+    expect(routes).toContain("BEAUTY_TYPE_FORBIDDEN");
+    expect(routes).toContain("independent_professional");
+    expect(routes).toContain("__forbidden_beauty__");
   });
 
   it("returns soft empty discovery when country is missing", () => {

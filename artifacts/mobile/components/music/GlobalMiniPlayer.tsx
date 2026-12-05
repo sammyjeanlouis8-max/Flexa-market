@@ -1,6 +1,8 @@
 /**
  * Persistent mini player above bottom navigation.
  * Shares the singleton musicPlayer.ts engine (no second Audio.Sound).
+ * Mounted at app root so Market / Wholesale / Restaurant / Beauty / Services /
+ * Auto Parts / Messages / Account all keep chrome while audio continues.
  */
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
@@ -15,6 +17,7 @@ import {
   next,
   previous,
   setMusicUiMode,
+  stopPlayer,
   subscribeMusicPlayer,
   togglePlayPause,
   type PlayerState,
@@ -31,6 +34,10 @@ function isMusicModulePath(pathname: string) {
   );
 }
 
+function isNowPlayingPath(pathname: string) {
+  return pathname.includes("/music/now-playing");
+}
+
 export function GlobalMiniPlayer() {
   const { t } = useLanguage();
   const marketTabBarHeight = useTabBarHeight();
@@ -41,11 +48,20 @@ export function GlobalMiniPlayer() {
 
   useEffect(() => subscribeMusicPlayer(setState), []);
 
+  // Mirror web GlobalMusicPlayer: leaving full/now-playing restores mini chrome
+  // without stopping playback (fixes controls vanishing after leaving Music).
+  useEffect(() => {
+    if (isNowPlayingPath(pathname)) return;
+    if (state.track && state.uiMode === "full") {
+      setMusicUiMode("mini");
+    }
+  }, [pathname, state.track, state.uiMode]);
+
   const track = state.track;
   if (!track) return null;
-  // Full player owns the screen — keep mini chrome visible on auth screens so
-  // playback remains controllable after Messages/Account guest redirects.
-  if (pathname.includes("/music/now-playing") || state.uiMode === "full") return null;
+  // Full player owns the screen — keep mini chrome visible everywhere else
+  // (including auth redirects from Messages/Account).
+  if (isNowPlayingPath(pathname) || state.uiMode === "full") return null;
 
   const inMusic = isMusicModulePath(pathname);
   const musicNav = MUSIC_TAB_BAR_CONTENT + (insets.bottom > 0 ? insets.bottom : 8);
@@ -57,6 +73,10 @@ export function GlobalMiniPlayer() {
   const openFull = () => {
     setMusicUiMode("full");
     router.push("/music/now-playing");
+  };
+
+  const onClose = () => {
+    void stopPlayer();
   };
 
   if (state.adBreakActive) {
@@ -76,7 +96,8 @@ export function GlobalMiniPlayer() {
     <View style={[styles.wrap, { bottom: miniBottom }]} testID="music-mini-player">
       <View style={[styles.progressTop, { width: `${pct * 100}%` }]} />
       <View style={styles.bar}>
-        <Pressable testID="auto-globalminiplayer-cbd7812a"
+        <Pressable
+          testID="auto-globalminiplayer-cbd7812a"
           style={styles.tap}
           onPress={openFull}
           accessibilityRole="button"
@@ -131,8 +152,21 @@ export function GlobalMiniPlayer() {
         >
           <Feather name="skip-forward" size={18} color={musicTheme.text} />
         </Pressable>
-        <Pressable testID="auto-globalminiplayer-a38e1d23" onPress={openFull} hitSlop={8} accessibilityLabel={t("music_expand") || "Expand"}>
+        <Pressable
+          testID="auto-globalminiplayer-a38e1d23"
+          onPress={openFull}
+          hitSlop={8}
+          accessibilityLabel={t("music_expand") || "Expand"}
+        >
           <Feather name="chevron-up" size={20} color={musicTheme.muted} />
+        </Pressable>
+        <Pressable
+          onPress={onClose}
+          hitSlop={8}
+          testID="music-mini-close"
+          accessibilityLabel={t("music_closePlayer") || "Close player"}
+        >
+          <Feather name="x" size={18} color={musicTheme.muted} />
         </Pressable>
       </View>
     </View>

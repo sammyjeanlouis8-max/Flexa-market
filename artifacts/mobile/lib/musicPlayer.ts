@@ -187,23 +187,40 @@ function wireAppState() {
   });
 }
 
-async function ensureAudioMode() {
-  if (audioModeReady) return;
+const MUSIC_AUDIO_MODE = {
+  allowsRecordingIOS: false,
+  playsInSilentModeIOS: true,
+  staysActiveInBackground: true,
+  interruptionModeIOS: InterruptionModeIOS.DoNotMix,
+  shouldDuckAndroid: true,
+  interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
+  playThroughEarpieceAndroid: false,
+} as const;
+
+/**
+ * Re-apply the music AVAudioSession / Android audio focus after voice, video,
+ * or other features change Audio.setAudioModeAsync. Safe to call repeatedly.
+ */
+export async function applyMusicAudioSession() {
   try {
-    await Audio.setAudioModeAsync({
-      allowsRecordingIOS: false,
-      playsInSilentModeIOS: true,
-      staysActiveInBackground: true,
-      interruptionModeIOS: InterruptionModeIOS.DoNotMix,
-      shouldDuckAndroid: true,
-      interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
-      playThroughEarpieceAndroid: false,
-    });
+    await Audio.setAudioModeAsync({ ...MUSIC_AUDIO_MODE });
     audioModeReady = true;
     wireAppState();
   } catch {
     /* non-fatal on web/simulator */
   }
+}
+
+async function ensureAudioMode() {
+  if (audioModeReady) return;
+  await applyMusicAudioSession();
+}
+
+/** Pause music + reclaim session when another media surface takes focus. */
+export async function yieldToExternalAudio(reason?: string) {
+  void reason;
+  playbackIntent = false;
+  await pause();
 }
 
 /** Force-stop a Sound instance that may no longer be the active `sound` ref. */
@@ -473,6 +490,9 @@ export async function play() {
   return enqueueOp(async () => {
     if (adBreakActive) return;
     playbackIntent = true;
+    // Reclaim session in case voice/video left a non-background mode latched.
+    audioModeReady = false;
+    await ensureAudioMode();
     if (!sound && queue.length) await loadIndex(index, true, positionMillis);
     else if (sound) {
       try {
@@ -501,13 +521,44 @@ export async function pause() {
   });
 }
 
-async function nextInternal(autoplay = true) {
+/**
+ * Advance the queue.
+ * - `wrap: true` (user / remote Next): circular when queue has 2+ tracks.
+ * - `wrap: false` (natural track end): only wraps when repeat === "all".
+ * Shuffle always picks another track when the queue has 2+ items.
+ */
+async function nextInternal(autoplay = true, opts?: { wrap?: boolean }) {
   if (adBreakActive) return;
   if (!queue.length) return;
+
+  const wrap = opts?.wrap === true;
+
+  if (shuffle && queue.length > 1) {
+    let r = index;
+    let guard = 0;
+    while (r === index && guard++ < 32) {
+      r = Math.floor(Math.random() * queue.length);
+    }
+    await loadIndex(r, autoplay);
+    return;
+  }
+
+  if (queue.length === 1) {
+    if (wrap || repeat === "all" || repeat === "one") {
+      await loadIndex(0, autoplay, 0);
+    } else {
+      playbackIntent = false;
+      isPlaying = false;
+      emit();
+    }
+    return;
+  }
+
   let nextIndex = index + 1;
   if (nextIndex >= queue.length) {
-    if (repeat === "all") nextIndex = 0;
-    else {
+    if (wrap || repeat === "all") {
+      nextIndex = 0;
+    } else {
       playbackIntent = false;
       await unload();
       isPlaying = false;
@@ -515,20 +566,17 @@ async function nextInternal(autoplay = true) {
       return;
     }
   }
-  if (shuffle && queue.length > 1) {
-    let r = index;
-    while (r === index) r = Math.floor(Math.random() * queue.length);
-    nextIndex = r;
-  }
   await loadIndex(nextIndex, autoplay);
 }
 
+/** User / remote Next — always circular when the queue has multiple tracks. */
 export async function next() {
   return enqueueOp(async () => {
-    await nextInternal(true);
+    await nextInternal(true, { wrap: true });
   });
 }
 
+/** User / remote Previous — circular at the first track (after the >3s restart rule). */
 export async function previous() {
   return enqueueOp(async () => {
     if (adBreakActive) return;
@@ -543,8 +591,24 @@ export async function previous() {
       return;
     }
     if (!queue.length) return;
+
+    if (queue.length === 1) {
+      await loadIndex(0, true, 0);
+      return;
+    }
+
+    if (shuffle && queue.length > 1) {
+      let r = index;
+      let guard = 0;
+      while (r === index && guard++ < 32) {
+        r = Math.floor(Math.random() * queue.length);
+      }
+      await loadIndex(r, true);
+      return;
+    }
+
     let prev = index - 1;
-    if (prev < 0) prev = repeat === "all" ? queue.length - 1 : 0;
+    if (prev < 0) prev = queue.length - 1;
     await loadIndex(prev, true);
   });
 }

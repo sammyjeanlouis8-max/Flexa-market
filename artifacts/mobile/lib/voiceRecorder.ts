@@ -4,6 +4,7 @@
  */
 import { Audio, InterruptionModeAndroid, InterruptionModeIOS } from "expo-av";
 import { Platform } from "react-native";
+import { beginOtaBusy, endOtaBusy } from "./otaBusyGate";
 
 export type VoiceRecordingResult = {
   uri: string;
@@ -90,6 +91,7 @@ export async function startVoiceRecording(): Promise<void> {
   });
   await recording.startAsync();
   activeRecording = recording;
+  beginOtaBusy("voice_recording");
 }
 
 export function getLiveWaveform(barCount = 28): number[] {
@@ -106,7 +108,11 @@ export function getLiveWaveform(barCount = 28): number[] {
 export async function stopVoiceRecording(): Promise<VoiceRecordingResult | null> {
   const recording = activeRecording;
   activeRecording = null;
-  if (!recording) return null;
+  if (!recording) {
+    endOtaBusy("voice_recording");
+    return null;
+  }
+  endOtaBusy("voice_recording");
 
   let status: Audio.RecordingStatus | null = null;
   try {
@@ -121,15 +127,22 @@ export async function stopVoiceRecording(): Promise<VoiceRecordingResult | null>
     /* already stopped */
   }
 
-  await Audio.setAudioModeAsync({
-    allowsRecordingIOS: false,
-    playsInSilentModeIOS: true,
-    staysActiveInBackground: true,
-    interruptionModeIOS: InterruptionModeIOS.DuckOthers,
-    interruptionModeAndroid: InterruptionModeAndroid.DuckOthers,
-    shouldDuckAndroid: true,
-    playThroughEarpieceAndroid: false,
-  });
+  // Restore music-compatible background session (DoNotMix) so Flexa Music can
+  // resume after a voice note without a cold restart.
+  try {
+    const { applyMusicAudioSession } = await import("@/lib/musicPlayer");
+    await applyMusicAudioSession();
+  } catch {
+    await Audio.setAudioModeAsync({
+      allowsRecordingIOS: false,
+      playsInSilentModeIOS: true,
+      staysActiveInBackground: true,
+      interruptionModeIOS: InterruptionModeIOS.DuckOthers,
+      interruptionModeAndroid: InterruptionModeAndroid.DuckOthers,
+      shouldDuckAndroid: true,
+      playThroughEarpieceAndroid: false,
+    });
+  }
 
   const uri = recording.getURI();
   if (!uri) return null;
@@ -156,21 +169,27 @@ export async function cancelVoiceRecording(): Promise<void> {
   activeRecording = null;
   meterSamples = [];
   meterListener = null;
+  endOtaBusy("voice_recording");
   if (!recording) return;
   try {
     await recording.stopAndUnloadAsync();
   } catch {
     /* ignore */
   }
-  await Audio.setAudioModeAsync({
-    allowsRecordingIOS: false,
-    playsInSilentModeIOS: true,
-    staysActiveInBackground: true,
-    interruptionModeIOS: InterruptionModeIOS.DuckOthers,
-    interruptionModeAndroid: InterruptionModeAndroid.DuckOthers,
-    shouldDuckAndroid: true,
-    playThroughEarpieceAndroid: false,
-  }).catch(() => {});
+  try {
+    const { applyMusicAudioSession } = await import("@/lib/musicPlayer");
+    await applyMusicAudioSession();
+  } catch {
+    await Audio.setAudioModeAsync({
+      allowsRecordingIOS: false,
+      playsInSilentModeIOS: true,
+      staysActiveInBackground: true,
+      interruptionModeIOS: InterruptionModeIOS.DuckOthers,
+      interruptionModeAndroid: InterruptionModeAndroid.DuckOthers,
+      shouldDuckAndroid: true,
+      playThroughEarpieceAndroid: false,
+    }).catch(() => {});
+  }
 }
 
 export function isVoiceRecordingActive(): boolean {

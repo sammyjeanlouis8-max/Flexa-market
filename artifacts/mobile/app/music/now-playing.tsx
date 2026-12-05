@@ -33,6 +33,7 @@ import {
   next,
   previous,
   seek,
+  getMusicUiMode,
   setMusicUiMode,
   setRepeat,
   setShuffle,
@@ -67,7 +68,13 @@ export default function NowPlayingScreen() {
 
   useEffect(() => {
     setMusicUiMode("full");
-    return subscribeMusicPlayer(setState);
+    const unsub = subscribeMusicPlayer(setState);
+    return () => {
+      unsub();
+      // Leaving the full player (back gesture, deep link, module switch) must
+      // restore mini chrome — otherwise GlobalMiniPlayer stays hidden forever.
+      if (getMusicUiMode() === "full") setMusicUiMode("mini");
+    };
   }, []);
 
   useEffect(() => {

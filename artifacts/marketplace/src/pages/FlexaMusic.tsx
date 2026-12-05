@@ -20,7 +20,7 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "@/contexts/auth";
 import { useLocation } from "wouter";
 import { useMusicUpload } from "@/contexts/MusicUpload";
-import { gAudio, getMusicState, patchMusicState, subscribeMusicState, setFlexaMusicMounted, musicPlayNext, musicPlayPrev, musicRequestPause, musicRequestPlay, musicSeek, musicToggleShuffle, musicCycleRepeat, musicSetSleepTimer, clearSleepTimer, musicSetPlaybackRate, musicShareTrack, musicSetUiMode, musicSetFloatPos, musicStop, type MusicRepeatMode } from "@/lib/musicStore";
+import { gAudio, getMusicState, patchMusicState, subscribeMusicState, setFlexaMusicMounted, musicPlayNext, musicSkipNext, musicPlayPrev, musicRequestPause, musicRequestPlay, musicSeek, musicToggleShuffle, musicCycleRepeat, musicSetSleepTimer, clearSleepTimer, musicSetPlaybackRate, musicShareTrack, musicSetUiMode, musicSetFloatPos, musicStop, type MusicRepeatMode } from "@/lib/musicStore";
 import { areNativeDigitalPurchasesDisabled } from "@/lib/androidPurchasePolicy";
 import { isNativeMobileApp } from "@/lib/nativeMobileApp";
 import { musicListeningIsFree, musicUploadsAreFree, MUSIC_COMMERCE_ENABLED } from "@/lib/musicCommerce";
@@ -3326,7 +3326,8 @@ export default function FlexaMusic() {
     // stay valid after FlexaMusic unmounts (user navigates away mid-song).
     navigator.mediaSession.setActionHandler("play",          () => musicRequestPlay().catch(() => {}));
     navigator.mediaSession.setActionHandler("pause",         () => musicRequestPause());
-    navigator.mediaSession.setActionHandler("nexttrack",     () => musicPlayNext());
+    // Global circular skips — stay valid after FlexaMusic unmounts.
+    navigator.mediaSession.setActionHandler("nexttrack",     () => musicSkipNext());
     navigator.mediaSession.setActionHandler("previoustrack", () => musicPlayPrev());
     navigator.mediaSession.setActionHandler("seekto",        d  => { if (d.seekTime != null) musicSeek(d.seekTime); });
     // iOS lock screen shows ±10s skip buttons
@@ -3406,9 +3407,11 @@ export default function FlexaMusic() {
     }
   }, [playerState.muted, playerState.volume]);
 
-  const playNext = useCallback(() => {
+  const playNext = useCallback((opts?: { wrap?: boolean }) => {
+    const wrap = opts?.wrap === true;
     const store = getMusicState();
-    if (store.repeat === "one" && playerState.track) {
+    // Natural end + repeat-one: restart same track. User Next always advances.
+    if (!wrap && store.repeat === "one" && playerState.track) {
       const audio = audioRef.current;
       if (audio) {
         audio.currentTime = 0;
@@ -3418,13 +3421,15 @@ export default function FlexaMusic() {
     }
 
     const freeListen = musicListeningIsFree();
+    const isPlayable = (candidate: (typeof queue)[number]) =>
+      freeListen ||
+      candidate.monetization_type !== "sale" ||
+      purchasedIdsRef.current.has(candidate.id) ||
+      isPurchasedLocally(userRef.current?.id, candidate.id);
+
     // Skip locked sale tracks only when commerce paywalls are active.
     const next = queue.findIndex((candidate, index) =>
-      index > queueIdx &&
-      (freeListen ||
-        candidate.monetization_type !== "sale" ||
-        purchasedIdsRef.current.has(candidate.id) ||
-        isPurchasedLocally(userRef.current?.id, candidate.id))
+      index > queueIdx && isPlayable(candidate),
     );
     if (next >= 0) {
       setQueueIdx(next);
@@ -3432,11 +3437,17 @@ export default function FlexaMusic() {
       return;
     }
 
-    if (store.repeat === "all" && queue.length > 0) {
-      setQueueIdx(0);
-      playTrack(queue[0], queue, 0);
-      return;
+    // User Next / repeat-all: wrap to the first playable track in the queue.
+    if ((wrap || store.repeat === "all") && queue.length > 0) {
+      const first = queue.findIndex((candidate) => isPlayable(candidate));
+      if (first >= 0) {
+        setQueueIdx(first);
+        playTrack(queue[first], queue, first);
+        return;
+      }
     }
+
+    if (wrap) return;
 
     // Queue exhausted: auto-play from same genre (only in radio mode)
     const cur = playerState.track;
@@ -3487,13 +3498,21 @@ export default function FlexaMusic() {
 
   // ── Keep playNextRef fresh so the audio "ended" handler never captures a stale closure
   // (must appear AFTER playNext is declared to avoid a TDZ crash in production builds)
-  useEffect(() => { playNextRef.current = playNext; }, [playNext]);
+  useEffect(() => { playNextRef.current = () => playNext({ wrap: false }); }, [playNext]);
   useEffect(() => { playNextFreeRef.current = playNextFree; }, [playNextFree]);
+
+  const skipNext = useCallback(() => playNext({ wrap: true }), [playNext]);
 
   const playPrev = useCallback(() => {
     if (!queue.length) return;
+    // Restart current track if >3s in (Spotify-style), else circular previous.
+    if ((audioRef.current?.currentTime ?? 0) > 3) {
+      musicSeek(0);
+      return;
+    }
     const prev = (queueIdx - 1 + queue.length) % queue.length;
-    setQueueIdx(prev); playTrack(queue[prev], queue, prev);
+    setQueueIdx(prev);
+    playTrack(queue[prev], queue, prev);
   }, [queue, queueIdx, playTrack]);
 
   const togglePlay = () => {
@@ -3754,7 +3773,7 @@ export default function FlexaMusic() {
           onToggleLike={toggleLike}
           onDownload={downloadTrack}
           onShuffle={shuffleQueue}
-          onNext={playNext}
+          onNext={skipNext}
           onPrev={playPrev}
           onEdit={handleEdit}
           onDelete={handleDelete}
@@ -3787,7 +3806,7 @@ export default function FlexaMusic() {
         state={playerState}
         audioRef={audioRef}
         onPrev={playPrev}
-        onNext={playNext}
+        onNext={skipNext}
         onClose={closePlayer}
         onToggle={togglePlay}
         onMute={toggleMute}
@@ -3811,7 +3830,7 @@ export default function FlexaMusic() {
           }}
           onToggle={togglePlay}
           onPrev={playPrev}
-          onNext={playNext}
+          onNext={skipNext}
           onToggleLike={toggleLike}
           onSeek={seek}
           onShuffle={shuffleQueue}

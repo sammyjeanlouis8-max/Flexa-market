@@ -23,6 +23,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { listAddresses, type UserAddress } from "@/lib/addressesApi";
 import { calculateDeliveryPrice, isDominicanListingCountry } from "@/lib/checkoutApi";
+import { beginOtaBusy, endOtaBusy } from "@/lib/otaBusyGate";
 import { fetchListing, type Listing } from "@/lib/api";
 import { createStripeCheckoutSession } from "@/lib/stripeCheckoutApi";
 
@@ -57,6 +58,11 @@ export default function StripeCheckoutScreen() {
   useEffect(() => {
     if (!authLoading && !token) router.replace("/auth/login");
   }, [authLoading, token, router]);
+
+  useEffect(() => {
+    beginOtaBusy("payment");
+    return () => endOtaBusy("payment");
+  }, []);
 
   useEffect(() => {
     if (canceled === "1") {

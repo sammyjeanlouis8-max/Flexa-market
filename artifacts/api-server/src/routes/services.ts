@@ -192,19 +192,37 @@ async function writeAudit(input: {
 
 function normalizeBusinessType(raw: string | null | undefined): string {
   const v = String(raw || "").toLowerCase().replace(/[\s-]+/g, "_");
+  // Reject Beauty module types — do not silently map into Services.
+  if (
+    v === "barbershop" ||
+    v === "independent_barber" ||
+    v === "mobile_barber" ||
+    v === "services_studio" ||
+    v === "beauty_studio" ||
+    v === "independent_beauty" ||
+    v === "mobile_beauty"
+  ) {
+    return "__forbidden_beauty__";
+  }
   const aliases: Record<string, string> = {
-    solo: "independent",
-    freelancer: "independent",
-    individual: "independent",
-    business: "company",
-    corp: "company",
-    corporation: "company",
-    llc: "company",
-    // Legacy beauty-era onboarding values still sent by some clients.
-    independent_beauty: "independent",
-    mobile_beauty: "mobile",
-    services_studio: "independent",
-    barbershop: "company",
+    // New canonical ids pass through.
+    service_company: "service_company",
+    independent_professional: "independent_professional",
+    mobile_service_provider: "mobile_service_provider",
+    repair_maintenance_shop: "repair_maintenance_shop",
+    digital_agency: "digital_agency",
+    freelancer: "freelancer",
+    // Legacy Services ids → new catalog.
+    independent: "independent_professional",
+    solo: "independent_professional",
+    individual: "independent_professional",
+    company: "service_company",
+    business: "service_company",
+    corp: "service_company",
+    corporation: "service_company",
+    llc: "service_company",
+    franchise: "service_company",
+    mobile: "mobile_service_provider",
   };
   return aliases[v] || v;
 }
@@ -642,11 +660,25 @@ router.get("/services/launch", async (_req, res) => {
     defaultRadiusKm: SERVICES_DEFAULT_RADIUS_KM,
     defaultRadiusMi: SERVICES_DEFAULT_RADIUS_MI,
     domains: ["local", "digital"],
+    businessTypes: [...SERVICES_BUSINESS_TYPES],
+    deliveryMethods: ["at_business", "at_customer", "remote", "multiple"],
     illustrativePhotosNotice:
       "Category photographs are illustrative and do not depict registered providers.",
     digitalPaymentPolicy:
       "Digital freelance transactions on iOS/Android require per-type store policy review before native checkout.",
     platformFees: { commission: 0, registrationFee: 0, monthlySubscription: 0 },
+    /** Subscription policy for provider onboarding banners (not hardcoded in clients). */
+    subscription: {
+      freeTrialDays: 30,
+      freeTrialStartsOn: "first_eligible_listing_publish",
+      paymentGraceDays: 7,
+      remindersEnabled: true,
+      listingRestrictedAfterGraceIfUnpaid: true,
+      authorizedLaunchPromotionActive: true,
+      authorizedLaunchPromotionNote:
+        "Authorized launch promotion: eligible providers may publish during the free trial without subscription fees.",
+      storeBillingRequiredForDigitalIap: true,
+    },
   });
 });
 
@@ -1439,9 +1471,16 @@ router.post("/services/businesses", requireServicesAuthAccess, requireNotRestric
   const name = String(body.name || "").trim().slice(0, 120);
   const country = String(body.country || "").trim();
   const city = String(body.city || "").trim();
-  const businessType = normalizeBusinessType(String(body.businessType || "independent"));
+  const businessType = normalizeBusinessType(String(body.businessType || "independent_professional"));
   if (name.length < 2 || !country || !city) {
     res.status(400).json({ error: "Name, country, and city are required" }); return;
+  }
+  if (businessType === "__forbidden_beauty__") {
+    res.status(400).json({
+      error: "Beauty business types belong to Séduire Beauty, not Flexa Services",
+      code: "BEAUTY_TYPE_FORBIDDEN",
+    });
+    return;
   }
   if (!ALLOWED_BUSINESS_TYPES.has(businessType)) {
     res.status(400).json({
@@ -1645,6 +1684,13 @@ router.patch("/services/my-businesses/:id", requireServicesAuthAccess, async (re
   if (body.onboardingStep != null) patch.onboardingStep = Math.max(1, Math.floor(Number(body.onboardingStep)));
   if (body.businessType != null) {
     const bt = normalizeBusinessType(String(body.businessType));
+    if (bt === "__forbidden_beauty__") {
+      res.status(400).json({
+        error: "Beauty business types belong to Séduire Beauty, not Flexa Services",
+        code: "BEAUTY_TYPE_FORBIDDEN",
+      });
+      return;
+    }
     if (!ALLOWED_BUSINESS_TYPES.has(bt)) {
       res.status(400).json({ error: "Invalid business type" }); return;
     }

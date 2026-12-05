@@ -43,7 +43,7 @@ export const SERVICES_PRIMARY_CATEGORIES: ServicesPrimaryCategoryDef[] = [
   { slug: "locksmith", id: "locksmith", labelKey: "services.catLocksmith", href: "/services/c/locksmith", photo: catImg("locksmith"), featuredOnHome: false, icon: "key", color: "#CA8A04", domain: "local" },
   { slug: "roofing", id: "roofing", labelKey: "services.catRoofing", href: "/services/c/roofing", photo: catImg("roofing"), featuredOnHome: false, icon: "home", color: "#B45309", domain: "local" },
   { slug: "pest-control", id: "pest_control", labelKey: "services.catPestControl", href: "/services/c/pest-control", photo: catImg("pest-control"), featuredOnHome: false, icon: "bug", color: "#65A30D", domain: "local" },
-  { slug: "other-services", id: "other_services", labelKey: "services.catOtherServices", href: "/services/c/other-services", photo: catImg("other-services"), featuredOnHome: false, icon: "more-horizontal", color: "#475569", domain: "local" },
+  { slug: "other-services", id: "other_services", labelKey: "services.catOtherLocalServices", href: "/services/c/other-services", photo: catImg("other-services"), featuredOnHome: false, icon: "more-horizontal", color: "#475569", domain: "local" },
 
   { slug: "graphic-design", id: "graphic_design", labelKey: "services.catGraphicDesign", href: "/services/c/graphic-design", photo: catImg("graphic-design"), featuredOnHome: true, icon: "pen-tool", color: "#EC4899", domain: "digital" },
   { slug: "logo-design", id: "logo_design", labelKey: "services.catLogoDesign", href: "/services/c/logo-design", photo: catImg("logo-design"), featuredOnHome: true, icon: "aperture", color: "#F43F5E", domain: "digital" },
@@ -59,6 +59,8 @@ export const SERVICES_PRIMARY_CATEGORIES: ServicesPrimaryCategoryDef[] = [
   { slug: "virtual-assistant", id: "virtual_assistant", labelKey: "services.catVirtualAssistant", href: "/services/c/virtual-assistant", photo: catImg("virtual-assistant"), featuredOnHome: false, icon: "headphones", color: "#0891B2", domain: "digital" },
   { slug: "seo", id: "seo", labelKey: "services.catSeo", href: "/services/c/seo", photo: catImg("seo"), featuredOnHome: false, icon: "search", color: "#16A34A", domain: "digital" },
   { slug: "ai-services", id: "ai_services", labelKey: "services.catAiServices", href: "/services/c/ai-services", photo: catImg("ai-services"), featuredOnHome: false, icon: "cpu", color: "#4F46E5", domain: "digital" },
+  { slug: "software-development", id: "software_development", labelKey: "services.catSoftwareDevelopment", href: "/services/c/software-development", photo: catImg("website-development"), featuredOnHome: true, icon: "cpu", color: "#1D4ED8", domain: "digital" },
+  { slug: "other-digital-services", id: "other_digital_services", labelKey: "services.catOtherDigitalServices", href: "/services/c/other-digital-services", photo: catImg("other-services"), featuredOnHome: false, icon: "more-horizontal", color: "#64748B", domain: "digital" },
   { slug: "it-support", id: "it_support", labelKey: "services.catItSupport", href: "/services/c/it-support", photo: catImg("it-support"), featuredOnHome: false, icon: "life-buoy", color: "#0F766E", domain: "digital" },
 ];
 

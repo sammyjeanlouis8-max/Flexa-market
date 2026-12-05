@@ -6,7 +6,7 @@ import path from "node:path";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const src = readFileSync(path.join(here, "../lib/isoQa.ts"), "utf8");
-assert.match(src, /\\+qa\\\./);
+assert.ok(src.includes("+qa."), "isoQa.ts must reference +qa. pattern");
 
 function isIsolatedQaEmail(email) {
   if (!email) return false;

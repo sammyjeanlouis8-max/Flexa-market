@@ -98,19 +98,37 @@ export function GlobalMiniPlayer() {
             </Text>
           </View>
         </Pressable>
-        <Pressable onPress={() => void previous()} hitSlop={8} testID="music-mini-prev">
+        <Pressable
+          onPress={() => void previous()}
+          hitSlop={8}
+          testID="music-mini-prev"
+          disabled={state.loading}
+          style={state.loading ? { opacity: 0.4 } : undefined}
+          accessibilityLabel={t("music_previous") || "Previous"}
+        >
           <Feather name="skip-back" size={18} color={musicTheme.text} />
         </Pressable>
         <Pressable
-          style={styles.play}
+          style={[styles.play, state.loading ? { opacity: 0.7 } : null]}
           onPress={() => void togglePlayPause()}
           hitSlop={8}
           testID="music-mini-play"
           accessibilityLabel={state.isPlaying ? t("music_pause") || "Pause" : t("music_play") || "Play"}
         >
-          <Feather name={state.isPlaying ? "pause" : "play"} size={16} color="#FFFFFF" />
+          <Feather
+            name={state.loading ? "loader" : state.isPlaying ? "pause" : "play"}
+            size={16}
+            color="#FFFFFF"
+          />
         </Pressable>
-        <Pressable onPress={() => void next()} hitSlop={8} testID="music-mini-next">
+        <Pressable
+          onPress={() => void next()}
+          hitSlop={8}
+          testID="music-mini-next"
+          disabled={state.loading}
+          style={state.loading ? { opacity: 0.4 } : undefined}
+          accessibilityLabel={t("music_next") || "Next"}
+        >
           <Feather name="skip-forward" size={18} color={musicTheme.text} />
         </Pressable>
         <Pressable testID="auto-globalminiplayer-a38e1d23" onPress={openFull} hitSlop={8} accessibilityLabel={t("music_expand") || "Expand"}>

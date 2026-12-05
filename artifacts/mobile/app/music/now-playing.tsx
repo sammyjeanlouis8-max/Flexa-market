@@ -247,17 +247,34 @@ export default function NowPlayingScreen() {
         <Pressable testID="auto-now-playing-28f20917" onPress={() => setShuffle(!state.shuffle)} accessibilityLabel={t("music_shuffle")}>
           <Feather name="shuffle" size={22} color={state.shuffle ? musicTheme.emerald : musicTheme.muted} />
         </Pressable>
-        <Pressable testID="auto-now-playing-6e520a2f" onPress={() => void previous()} accessibilityLabel={t("music_previous") || "Previous"}>
+        <Pressable
+          testID="auto-now-playing-6e520a2f"
+          onPress={() => void previous()}
+          disabled={state.loading}
+          style={state.loading ? { opacity: 0.4 } : undefined}
+          accessibilityLabel={t("music_previous") || "Previous"}
+        >
           <Feather name="skip-back" size={32} color={musicTheme.white} />
         </Pressable>
-        <Pressable testID="auto-now-playing-fa9c6588"
-          style={styles.bigPlay}
+        <Pressable
+          testID="auto-now-playing-fa9c6588"
+          style={[styles.bigPlay, state.loading ? { opacity: 0.7 } : null]}
           onPress={() => void togglePlayPause()}
           accessibilityLabel={state.isPlaying ? t("music_pause") || "Pause" : t("music_play")}
         >
-          <Feather name={state.isPlaying ? "pause" : "play"} size={30} color={musicTheme.white} />
+          <Feather
+            name={state.loading ? "loader" : state.isPlaying ? "pause" : "play"}
+            size={30}
+            color={musicTheme.white}
+          />
         </Pressable>
-        <Pressable testID="auto-now-playing-b5bd1b82" onPress={() => void next()} accessibilityLabel={t("music_next") || "Next"}>
+        <Pressable
+          testID="auto-now-playing-b5bd1b82"
+          onPress={() => void next()}
+          disabled={state.loading}
+          style={state.loading ? { opacity: 0.4 } : undefined}
+          accessibilityLabel={t("music_next") || "Next"}
+        >
           <Feather name="skip-forward" size={32} color={musicTheme.white} />
         </Pressable>
         <Pressable testID="auto-now-playing-faf53b46" onPress={cycleRepeat} accessibilityLabel={t("music_repeat")}>

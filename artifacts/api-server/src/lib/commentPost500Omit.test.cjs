@@ -13,9 +13,13 @@ test("root cause guard: Drizzle comments schema must not map is_edited", () => {
     path.join(root, "../../lib/db/src/schema/comments.ts"),
     "utf8",
   );
-  assert.doesNotMatch(schema, /is_edited|isEdited/);
-  assert.doesNotMatch(schema, /edited_at|editedAt/);
-  assert.doesNotMatch(schema, /updated_at|updatedAt/);
+  // Allow documenting the omit in comments; forbid actual column mappings.
+  assert.doesNotMatch(schema, /isEdited\s*:/);
+  assert.doesNotMatch(schema, /editedAt\s*:/);
+  assert.doesNotMatch(schema, /updatedAt\s*:/);
+  assert.doesNotMatch(schema, /boolean\(\s*["']is_edited["']\s*\)/);
+  assert.doesNotMatch(schema, /timestamp\(\s*["']edited_at["']/);
+  assert.doesNotMatch(schema, /timestamp\(\s*["']updated_at["']/);
 });
 
 test("POST insert returns only base comment columns", () => {

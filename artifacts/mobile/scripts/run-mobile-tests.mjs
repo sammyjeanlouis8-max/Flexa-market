@@ -28,6 +28,8 @@ const PREFLIGHT_TESTS = [
   "phase3eKycSubscription.test.js",
   "seduireBeautyCategories.test.js",
   "seduireBeautyCategoriesImagesOta.test.js",
+  "autopartsPremiumSellerOnboardingOta.test.js",
+  "nativePhotoPickerAutoparts.test.js",
   "restaurantCheckoutCart.test.js",
   "nativeScreensI18n.test.js",
   "webviewPolicy.test.ts",
@@ -39,6 +41,7 @@ const PREFLIGHT_TESTS = [
   "musicVinylFloatingOta.test.js",
   "musicAudioInterruptionOta.test.js",
   "socialEngagementNative.test.js",
+  "proMaxPdpRedesignOta.test.js",
   "wholesaleB2bQuantities.test.js",
 ];
 

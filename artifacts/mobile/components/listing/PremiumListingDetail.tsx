@@ -42,6 +42,7 @@ import { createConversation } from "@/lib/chatApi";
 import colors from "@/constants/colors";
 import { formatMoney } from "@/lib/orderUi";
 import { ProductEngagementBar } from "@/components/listing/ProductEngagementBar";
+import { EmeraldBenefitsStrip } from "@/components/listing/EmeraldBenefitsStrip";
 import { deleteListing, setListingVisibility } from "@/lib/sellerListingsApi";
 import { fetchSellerAnalytics, type SellerAnalytics } from "@/lib/sellerAnalyticsApi";
 import { fetchBoostAnalytics, type BoostAnalyticsSummary } from "@/lib/boostApi";
@@ -218,6 +219,7 @@ export default function PremiumListingDetail() {
   const [favorited, setFavorited] = useState(false);
   const [favBusy, setFavBusy] = useState(false);
   const [purchaseBusy, setPurchaseBusy] = useState(false);
+  const [messageBusy, setMessageBusy] = useState(false);
   const [boostMenuOpen, setBoostMenuOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [ownerActionBusy, setOwnerActionBusy] = useState<null | "hide" | "delete">(null);
@@ -500,6 +502,7 @@ export default function PremiumListingDetail() {
   };
 
   const onMessageSeller = async () => {
+    if (messageBusy) return;
     if (!token) {
       router.push("/auth/login");
       return;
@@ -512,11 +515,14 @@ export default function PremiumListingDetail() {
       Alert.alert("Your listing", "You cannot message yourself.");
       return;
     }
+    setMessageBusy(true);
     try {
       const conv = await createConversation({ listingId, sellerId: listing.sellerId }, { token });
       router.push(`/chat/${conv.id}`);
     } catch (e) {
       Alert.alert("Chat", e instanceof Error ? e.message : "Could not start conversation");
+    } finally {
+      setMessageBusy(false);
     }
   };
 
@@ -669,7 +675,7 @@ export default function PremiumListingDetail() {
       <View style={styles.root}>
         <View style={[styles.header, { paddingTop: insets.top }]}>
           <LinearGradient
-            colors={["#2F1B68", "#6D28D9"]}
+            colors={[colors.flexaEmeraldDark, colors.flexaEmerald]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFillObject}
@@ -697,7 +703,7 @@ export default function PremiumListingDetail() {
     <View style={styles.root}>
       <View style={[styles.header, { paddingTop: insets.top }]}>
         <LinearGradient
-          colors={["#2F1B68", "#6D28D9"]}
+          colors={[colors.flexaEmeraldDark, colors.flexaEmerald]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={StyleSheet.absoluteFillObject}
@@ -892,6 +898,12 @@ export default function PremiumListingDetail() {
               })}
             </ScrollView>
           ) : null}
+
+          <EmeraldBenefitsStrip
+            hasSecureCheckout
+            hasLocalShipping={shippingOptions.length > 0}
+            hasReturns={!!shippingReturn?.returnPolicy?.trim()}
+          />
         </View>
 
         <View style={styles.tabs}>
@@ -913,8 +925,8 @@ export default function PremiumListingDetail() {
 
         {tab === "details" && (
           <View style={styles.panel}>
-            <Text style={styles.price}>{money}</Text>
             <Text style={styles.title}>{listing.title}</Text>
+            <Text style={styles.price}>{money}</Text>
             {listing.id ? <ProductEngagementBar listingId={listing.id} /> : null}
 
             <View style={styles.specList} accessibilityRole="summary">
@@ -1230,7 +1242,17 @@ export default function PremiumListingDetail() {
       </ScrollView>
 
       {!isOwnListing && listing.status === "available" ? (
-        <View style={[styles.purchaseBar, { paddingBottom: Math.max(10, insets.bottom) }]}>
+        <View style={[styles.purchaseBar, { paddingBottom: Math.max(10, insets.bottom) }]} testID="pdp-purchase-bar">
+          <Pressable
+            style={[styles.messageBtn, messageBusy && styles.btnDisabled]}
+            onPress={() => void onMessageSeller()}
+            disabled={messageBusy}
+            accessibilityLabel="Message seller"
+            testID="pdp-message-seller"
+          >
+            <Feather name="message-circle" size={18} color={colors.flexaEmerald} />
+          </Pressable>
+
           <View style={styles.qtyBox} accessibilityLabel={`Quantity ${qty}`}>
             <Pressable
               style={[styles.qtyBtn, qty <= 1 && styles.qtyBtnDisabled]}
@@ -1255,6 +1277,7 @@ export default function PremiumListingDetail() {
             style={[styles.addCartBtn, inCart ? styles.addCartBtnInCart : null, soldOut && styles.btnDisabled]}
             onPress={() => onAddToCart()}
             disabled={soldOut || !canPurchase}
+            testID="pdp-add-to-cart"
           >
             <Feather name="shopping-cart" size={16} color="#FFFFFF" />
             <Text style={styles.addCartText}>{inCart ? "In cart" : "Add to cart"}</Text>
@@ -1264,6 +1287,7 @@ export default function PremiumListingDetail() {
             style={[styles.buyNowBtn, soldOut && styles.btnDisabled]}
             onPress={() => onBuyNow()}
             disabled={soldOut || !canPurchase}
+            testID="pdp-buy-now"
           >
             <Text style={styles.buyNowText}>Buy now</Text>
             <Text style={styles.buyNowPrice}>{lineTotalMoney}</Text>
@@ -1480,7 +1504,7 @@ const styles = StyleSheet.create({
   header: {
     position: "relative",
     paddingBottom: 10,
-    backgroundColor: colors.flexaGreen,
+    backgroundColor: colors.flexaEmerald,
     shadowColor: "#000",
     shadowOpacity: 0.15,
     shadowRadius: 10,
@@ -1794,21 +1818,33 @@ const styles = StyleSheet.create({
     bottom: 0,
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 6,
     paddingHorizontal: 10,
     paddingTop: 8,
     backgroundColor: "#FFFFFF",
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "#E2E8F0",
+    borderTopColor: "#E5E7EB",
+  },
+  messageBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 999,
+    borderWidth: 2,
+    borderColor: colors.flexaEmerald,
+    backgroundColor: colors.flexaEmeraldLight,
+    alignItems: "center",
+    justifyContent: "center",
+    flexGrow: 0,
+    flexShrink: 0,
   },
   qtyBox: {
     flexDirection: "row",
     alignItems: "center",
     height: 44,
-    width: 108,
+    width: 96,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: "#E5E7EB",
     backgroundColor: "#F8FAFC",
     flexGrow: 0,
     flexShrink: 0,

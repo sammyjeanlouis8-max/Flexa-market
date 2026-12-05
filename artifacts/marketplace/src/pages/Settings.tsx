@@ -19,9 +19,9 @@ import {
   Film,
   Lock,
   Pencil,
-  Info,
   Layers,
   MapPin,
+  Globe,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -80,6 +80,16 @@ export default function Settings() {
       to: "/settings/security",
       testid: "row-security",
       tone: "violet",
+    },
+    {
+      icon: Globe,
+      label: t("settings.countryRegion", { defaultValue: "Country & Region" }),
+      sub: t("settings.countryRegionSub", {
+        defaultValue: "Marketplace country for product filtering",
+      }),
+      to: "/settings/country-region",
+      testid: "row-country-region",
+      tone: "emerald",
     },
     {
       icon: MapPin,
@@ -195,15 +205,18 @@ export default function Settings() {
             <Pencil className="h-4 w-4" />
           </Link>
         </div>
-        {user.country && (
-          <div className="mx-4 mb-4 rounded-xl bg-muted/70 px-3 py-2.5 flex items-center gap-2 text-sm">
-            <span aria-hidden>{countryFlag}</span>
-            <span className="flex-1 text-muted-foreground">
-              {t("accountCenter.accountCountry")}: <span className="font-medium text-foreground">{user.country}</span>
-            </span>
-            <Info className="h-4 w-4 text-muted-foreground" aria-hidden />
-          </div>
-        )}
+        <Link
+          href="/settings/country-region"
+          className="mx-4 mb-4 rounded-xl bg-muted/70 px-3 py-2.5 flex items-center gap-2 text-sm hover:bg-muted"
+          data-testid="settings-country-region-chip"
+        >
+          <span aria-hidden>{countryFlag}</span>
+          <span className="flex-1 text-muted-foreground">
+            {t("settings.countryRegion", { defaultValue: "Country & Region" })}:{" "}
+            <span className="font-medium text-foreground">{user.country || t("settings.noCountryYet", { defaultValue: "Not set" })}</span>
+          </span>
+          <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden />
+        </Link>
       </Card>
 
       {/* Quick actions — 2×2 on narrow screens, 4-col from sm up */}

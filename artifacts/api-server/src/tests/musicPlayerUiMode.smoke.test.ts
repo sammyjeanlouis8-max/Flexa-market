@@ -12,6 +12,11 @@ describe("Flexa Music 4-state player contracts", () => {
     expect(player).toMatch(/staysActiveInBackground: true/);
     // Still a single Sound instance
     expect(player).toMatch(/let sound: Audio\.Sound \| null = null/);
+    // Skip/pause races must not orphan playing Sounds
+    expect(player).toMatch(/let loadSeq = 0/);
+    expect(player).toMatch(/let playbackIntent = false/);
+    expect(player).toMatch(/disposeSoundInstance/);
+    expect(player).toMatch(/enqueueOp/);
   });
 
   it("mobile chrome implements mini, floating, and edge-hidden states", () => {

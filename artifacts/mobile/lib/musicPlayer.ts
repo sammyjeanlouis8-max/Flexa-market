@@ -1,6 +1,9 @@
 /**
  * Singleton Expo AV queue player for Flexa Music.
  * One Audio.Sound only — shared by Mini Player, Full Player, and Music tab.
+ *
+ * Load serialization: every loadIndex bumps loadSeq; stale creates are
+ * force-stopped so next/prev/pause never leave two songs playing.
  */
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Audio, AVPlaybackStatus, AVPlaybackStatusSuccess, InterruptionModeAndroid, InterruptionModeIOS } from "expo-av";
@@ -53,6 +56,8 @@ let index = 0;
 let shuffle = false;
 let repeat: PlayerState["repeat"] = "off";
 let isPlaying = false;
+/** User/engine intent to keep playing (survives unload gaps during skip). */
+let playbackIntent = false;
 let positionMillis = 0;
 let durationMillis = 0;
 let loading = false;
@@ -69,6 +74,19 @@ let persistTimer: ReturnType<typeof setTimeout> | null = null;
 let hydratePromise: Promise<void> | null = null;
 let appStateWired = false;
 let wasPlayingBeforeInterrupt = false;
+/** Monotonic load generation — stale createAsync results must be discarded. */
+let loadSeq = 0;
+/** Serialize setQueue / next / previous / toggle so they never overlap. */
+let opChain: Promise<void> = Promise.resolve();
+
+function enqueueOp<T>(fn: () => Promise<T>): Promise<T> {
+  const run = opChain.then(fn, fn);
+  opChain = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
 
 function snapshot(): PlayerState {
   return {
@@ -114,7 +132,7 @@ async function persistNow() {
       floatX,
       floatY,
       edgeSide,
-      wasPlaying: isPlaying,
+      wasPlaying: playbackIntent || isPlaying,
     };
     await AsyncStorage.setItem(PERSIST_KEY, JSON.stringify(payload));
   } catch {
@@ -154,13 +172,13 @@ function wireAppState() {
   appStateWired = true;
   AppState.addEventListener("change", (next: AppStateStatus) => {
     if (next === "background" || next === "inactive") {
-      wasPlayingBeforeInterrupt = isPlaying;
+      wasPlayingBeforeInterrupt = playbackIntent || isPlaying;
       void persistNow();
       return;
     }
     if (next === "active") {
       // After calls / interruptions, resume if we intended to keep playing.
-      if (wasPlayingBeforeInterrupt && sound && !adBreakActive) {
+      if (wasPlayingBeforeInterrupt && sound && !adBreakActive && playbackIntent) {
         void sound.getStatusAsync().then((st) => {
           if (st.isLoaded && !st.isPlaying) void sound?.playAsync();
         });
@@ -188,16 +206,31 @@ async function ensureAudioMode() {
   }
 }
 
-async function unload() {
-  if (sound) {
-    try {
-      sound.setOnPlaybackStatusUpdate(null);
-      await sound.unloadAsync();
-    } catch {
-      /* */
-    }
-    sound = null;
+/** Force-stop a Sound instance that may no longer be the active `sound` ref. */
+async function disposeSoundInstance(instance: Audio.Sound | null) {
+  if (!instance) return;
+  try {
+    instance.setOnPlaybackStatusUpdate(null);
+  } catch {
+    /* */
   }
+  try {
+    await instance.stopAsync();
+  } catch {
+    /* may already be stopped / unloaded */
+  }
+  try {
+    await instance.unloadAsync();
+  } catch {
+    /* */
+  }
+}
+
+async function unload() {
+  const current = sound;
+  sound = null;
+  isPlaying = false;
+  await disposeSoundInstance(current);
 }
 
 function queueHasNextAfterCurrent(): boolean {
@@ -214,12 +247,14 @@ async function continueAfterAdBreak() {
 }
 
 async function handleNaturalTrackEnd() {
-  const intendsPlay = isPlaying;
+  const intendsPlay = playbackIntent || isPlaying;
 
   if (repeat === "one" && sound) {
     try {
       await sound.setPositionAsync(0);
       await sound.playAsync();
+      playbackIntent = true;
+      isPlaying = true;
     } catch {
       /* */
     }
@@ -238,7 +273,12 @@ async function handleNaturalTrackEnd() {
   const hasNext = queueHasNextAfterCurrent();
 
   // Queue ending into silence — never burn an ad; leave the counter as-is.
-  if (!hasNext) return;
+  if (!hasNext) {
+    playbackIntent = false;
+    isPlaying = false;
+    emit();
+    return;
+  }
 
   if (adBreakActive) {
     await nextInternal(intendsPlay);
@@ -275,6 +315,7 @@ function onStatusUpdate(status: AVPlaybackStatus) {
     if (metaSec > 0 && durationMillis <= 0) durationMillis = Math.round(metaSec * 1000);
   }
   isPlaying = st.isPlaying;
+  if (st.isPlaying) playbackIntent = true;
   emit();
   if (adBreakActive) return;
   if (st.didJustFinish && !st.isLooping) {
@@ -302,47 +343,75 @@ async function loadIndex(nextIndex: number, autoplay = true, resumeAt?: number) 
   const i = Math.max(0, Math.min(nextIndex, queue.length - 1));
   index = i;
   const track = queue[i];
+  const seq = ++loadSeq;
+  playbackIntent = autoplay;
   loading = true;
+  isPlaying = false;
   emit();
   await unload();
+  if (seq !== loadSeq) return;
   await ensureAudioMode();
+  if (seq !== loadSeq) return;
   try {
     const uri = await resolvePlayableUrl(track);
+    if (seq !== loadSeq) return;
     const { sound: s } = await Audio.Sound.createAsync(
       { uri },
       {
-        shouldPlay: autoplay,
+        shouldPlay: autoplay && playbackIntent,
         progressUpdateIntervalMillis: 500,
         isLooping: repeat === "one",
         positionMillis: resumeAt && resumeAt > 0 ? resumeAt : 0,
       },
     );
+    // Newer next/prev/play won the race — kill this orphan immediately.
+    if (seq !== loadSeq) {
+      await disposeSoundInstance(s);
+      return;
+    }
+    // User paused while this load was in flight.
+    if (!playbackIntent) {
+      try {
+        await s.pauseAsync();
+      } catch {
+        /* */
+      }
+    }
     sound = s;
     sound.setOnPlaybackStatusUpdate(onStatusUpdate);
-    isPlaying = autoplay;
-    if (resumeAt && resumeAt > 0 && !autoplay) {
+    isPlaying = !!(playbackIntent && autoplay);
+    if (resumeAt && resumeAt > 0 && !playbackIntent) {
       positionMillis = resumeAt;
     }
   } catch {
-    isPlaying = false;
+    if (seq === loadSeq) {
+      isPlaying = false;
+      playbackIntent = false;
+    }
   } finally {
-    loading = false;
-    emit();
+    if (seq === loadSeq) {
+      loading = false;
+      emit();
+    }
   }
 }
 
 export async function setQueue(tracks: MusicTrack[], startAt = 0) {
-  queue = tracks;
-  if (!tracks.length) {
-    await unload();
-    index = 0;
-    isPlaying = false;
-    positionMillis = 0;
-    durationMillis = 0;
-    emit();
-    return;
-  }
-  await loadIndex(startAt, true);
+  return enqueueOp(async () => {
+    queue = tracks;
+    if (!tracks.length) {
+      loadSeq += 1;
+      playbackIntent = false;
+      await unload();
+      index = 0;
+      isPlaying = false;
+      positionMillis = 0;
+      durationMillis = 0;
+      emit();
+      return;
+    }
+    await loadIndex(startAt, true);
+  });
 }
 
 export async function playTrack(track: MusicTrack, more?: MusicTrack[]) {
@@ -357,23 +426,79 @@ export async function playTrack(track: MusicTrack, more?: MusicTrack[]) {
 }
 
 export async function togglePlayPause() {
-  if (adBreakActive) return;
-  if (!sound) {
-    if (queue.length) await loadIndex(index, true, positionMillis);
-    return;
-  }
-  if (isPlaying) await sound.pauseAsync();
-  else await sound.playAsync();
+  return enqueueOp(async () => {
+    if (adBreakActive) return;
+    // Pause while a skip/load is in flight — cancel autoplay intent.
+    if (loading) {
+      if (playbackIntent || isPlaying) {
+        playbackIntent = false;
+        isPlaying = false;
+        emit();
+      } else {
+        playbackIntent = true;
+        emit();
+      }
+      return;
+    }
+    if (!sound) {
+      if (queue.length) {
+        playbackIntent = true;
+        await loadIndex(index, true, positionMillis);
+      }
+      return;
+    }
+    if (isPlaying || playbackIntent) {
+      playbackIntent = false;
+      try {
+        await sound.pauseAsync();
+      } catch {
+        /* */
+      }
+      isPlaying = false;
+      emit();
+      return;
+    }
+    playbackIntent = true;
+    try {
+      await sound.playAsync();
+      isPlaying = true;
+    } catch {
+      await loadIndex(index, true, positionMillis);
+    }
+    emit();
+  });
 }
 
 export async function play() {
-  if (adBreakActive) return;
-  if (!sound && queue.length) await loadIndex(index, true, positionMillis);
-  else if (sound) await sound.playAsync();
+  return enqueueOp(async () => {
+    if (adBreakActive) return;
+    playbackIntent = true;
+    if (!sound && queue.length) await loadIndex(index, true, positionMillis);
+    else if (sound) {
+      try {
+        await sound.playAsync();
+        isPlaying = true;
+      } catch {
+        await loadIndex(index, true, positionMillis);
+      }
+      emit();
+    }
+  });
 }
 
 export async function pause() {
-  if (sound) await sound.pauseAsync();
+  return enqueueOp(async () => {
+    playbackIntent = false;
+    if (sound) {
+      try {
+        await sound.pauseAsync();
+      } catch {
+        /* */
+      }
+    }
+    isPlaying = false;
+    emit();
+  });
 }
 
 async function nextInternal(autoplay = true) {
@@ -383,7 +508,10 @@ async function nextInternal(autoplay = true) {
   if (nextIndex >= queue.length) {
     if (repeat === "all") nextIndex = 0;
     else {
-      await pause();
+      playbackIntent = false;
+      await unload();
+      isPlaying = false;
+      emit();
       return;
     }
   }
@@ -396,19 +524,29 @@ async function nextInternal(autoplay = true) {
 }
 
 export async function next() {
-  await nextInternal(true);
+  return enqueueOp(async () => {
+    await nextInternal(true);
+  });
 }
 
 export async function previous() {
-  if (adBreakActive) return;
-  if (positionMillis > 3000 && sound) {
-    await sound.setPositionAsync(0);
-    return;
-  }
-  if (!queue.length) return;
-  let prev = index - 1;
-  if (prev < 0) prev = repeat === "all" ? queue.length - 1 : 0;
-  await loadIndex(prev, true);
+  return enqueueOp(async () => {
+    if (adBreakActive) return;
+    if (positionMillis > 3000 && sound && !loading) {
+      try {
+        await sound.setPositionAsync(0);
+        positionMillis = 0;
+        emit();
+      } catch {
+        /* */
+      }
+      return;
+    }
+    if (!queue.length) return;
+    let prev = index - 1;
+    if (prev < 0) prev = repeat === "all" ? queue.length - 1 : 0;
+    await loadIndex(prev, true);
+  });
 }
 
 export async function seek(ms: number) {
@@ -430,19 +568,23 @@ export function setRepeat(mode: PlayerState["repeat"]) {
 }
 
 export async function stopPlayer() {
-  await unload();
-  queue = [];
-  index = 0;
-  isPlaying = false;
-  positionMillis = 0;
-  durationMillis = 0;
-  uiMode = "mini";
-  emit();
-  try {
-    await AsyncStorage.removeItem(PERSIST_KEY);
-  } catch {
-    /* */
-  }
+  return enqueueOp(async () => {
+    loadSeq += 1;
+    playbackIntent = false;
+    await unload();
+    queue = [];
+    index = 0;
+    isPlaying = false;
+    positionMillis = 0;
+    durationMillis = 0;
+    uiMode = "mini";
+    emit();
+    try {
+      await AsyncStorage.removeItem(PERSIST_KEY);
+    } catch {
+      /* */
+    }
+  });
 }
 
 /** Change presentation without touching playback. Closing stops audio. */
@@ -484,6 +626,8 @@ export async function hydrateMusicPlayer(opts?: { autoplay?: boolean }): Promise
         wasPlaying?: boolean;
       };
       if (!Array.isArray(data.queue) || !data.queue.length) return;
+      // If user already started playback, do not clobber with hydrate.
+      if (sound || loading || queue.length) return;
       queue = data.queue;
       index = Math.max(0, Math.min(data.index ?? 0, queue.length - 1));
       shuffle = !!data.shuffle;

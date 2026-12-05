@@ -3,11 +3,10 @@ import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
 import {
   BadgeCheck,
-  Barcode,
   Camera,
   Car,
   MapPin,
-  QrCode,
+  Scan,
   Search,
   Star,
 } from "lucide-react";
@@ -322,61 +321,46 @@ function HubBody() {
             placeholder={t("autoparts.searchPlaceholder", {
               defaultValue: "Search parts, OEM, brand…",
             })}
-            className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+            className="min-w-0 flex-1 bg-transparent text-sm font-normal outline-none"
             data-testid="autoparts-search-input"
           />
-          <Link
-            href="/smart-scan?mode=barcode"
-            aria-label={t("autoparts.scanBarcode", { defaultValue: "Scan Barcode" })}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#E8F3EC] text-[#0B3929]"
-          >
-            <Barcode className="h-4 w-4" />
-          </Link>
         </label>
         <Link
           href={searchHref}
-          className="inline-flex items-center rounded-xl bg-[#087445] px-4 py-2.5 text-sm font-bold text-white"
+          className="inline-flex items-center rounded-full bg-[#087445] px-5 py-2.5 text-sm font-bold text-white"
         >
           {t("buttons.search", { defaultValue: "Search" })}
         </Link>
       </form>
 
-      {/* Scan actions */}
-      <div className="grid grid-cols-3 gap-2" data-testid="autoparts-scan-actions">
+      {/* Photo + unified Scan Code */}
+      <div className="grid grid-cols-2 gap-2.5" data-testid="autoparts-scan-actions">
         <Link
           href="/smart-scan?mode=photo"
-          className="rounded-xl border border-[rgba(11,57,41,0.1)] bg-[#E8F5EE] px-2.5 py-3 text-center shadow-sm"
+          className="rounded-xl border border-[rgba(11,57,41,0.1)] bg-[#E8F5EE] px-3 py-3.5 text-center shadow-sm"
         >
-          <Camera className="mx-auto h-5 w-5 text-[#287A55]" />
-          <p className="mt-1.5 text-[11px] font-extrabold leading-tight text-[#0B3929]">
+          <span className="mx-auto flex h-9 w-9 items-center justify-center rounded-full bg-[rgba(40,122,85,0.12)]">
+            <Camera className="h-4 w-4 text-[#287A55]" />
+          </span>
+          <p className="mt-2 text-[13px] font-bold leading-tight text-[#0B3929]">
             {t("autoparts.searchByPhoto", { defaultValue: "Search by Photo" })}
           </p>
-          <p className="mt-0.5 text-[10px] leading-snug text-[#64748B]">
+          <p className="mt-1 text-[11px] font-normal leading-snug text-[#64748B]">
             {t("autoparts.searchByPhotoSub", { defaultValue: "Take or upload a part photo." })}
           </p>
         </Link>
         <Link
-          href="/smart-scan?mode=barcode"
-          className="rounded-xl border border-[rgba(11,57,41,0.1)] bg-[#FFF3E8] px-2.5 py-3 text-center shadow-sm"
+          href="/smart-scan?mode=code"
+          className="rounded-xl border border-[rgba(11,57,41,0.1)] bg-[#FFF3E8] px-3 py-3.5 text-center shadow-sm"
         >
-          <Barcode className="mx-auto h-5 w-5 text-[#FF7518]" />
-          <p className="mt-1.5 text-[11px] font-extrabold leading-tight text-[#0B3929]">
-            {t("autoparts.scanBarcode", { defaultValue: "Scan Barcode" })}
+          <span className="mx-auto flex h-9 w-9 items-center justify-center rounded-full bg-[rgba(15,23,42,0.08)]">
+            <Scan className="h-4 w-4 text-[#0F172A]" />
+          </span>
+          <p className="mt-2 text-[13px] font-bold leading-tight text-[#0B3929]">
+            {t("autoparts.scanCode", { defaultValue: "Scan Code" })}
           </p>
-          <p className="mt-0.5 text-[10px] leading-snug text-[#64748B]">
-            {t("autoparts.scanBarcodeSub", { defaultValue: "Find by product barcode." })}
-          </p>
-        </Link>
-        <Link
-          href="/smart-scan?mode=qr"
-          className="rounded-xl border border-[rgba(11,57,41,0.1)] bg-[#EEF0FF] px-2.5 py-3 text-center shadow-sm"
-        >
-          <QrCode className="mx-auto h-5 w-5 text-[#4F46E5]" />
-          <p className="mt-1.5 text-[11px] font-extrabold leading-tight text-[#0B3929]">
-            {t("autoparts.scanQr", { defaultValue: "Scan QR Code" })}
-          </p>
-          <p className="mt-0.5 text-[10px] leading-snug text-[#64748B]">
-            {t("autoparts.scanQrSub", { defaultValue: "Quick product search." })}
+          <p className="mt-1 text-[11px] font-normal leading-snug text-[#64748B]">
+            {t("autoparts.scanCodeSub", { defaultValue: "Barcode or QR — auto detect." })}
           </p>
         </Link>
       </div>

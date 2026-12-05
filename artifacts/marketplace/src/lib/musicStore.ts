@@ -303,10 +303,15 @@ export function musicSetSleepTimer(minutes: number): void {
   }, minutes * 60_000);
 }
 
+/** Canonical share URL — bots get OG via nginx → /api/og/music/:id; humans open the player. */
+export function musicShareUrl(trackId: number | string, origin = typeof window !== "undefined" ? window.location.origin : "https://flexamarket.com"): string {
+  return `${origin}/music/play/${trackId}`;
+}
+
 export function musicShareTrack(track?: MusicTrack | null): Promise<void> {
   const t = track ?? _s.track;
   if (!t) return Promise.resolve();
-  const url = `${window.location.origin}/music?track=${t.id}`;
+  const url = musicShareUrl(t.id);
   const payload = { title: t.title, text: `${t.title} — ${t.artist}`, url };
   if (navigator.share) {
     return navigator.share(payload).catch(() => {

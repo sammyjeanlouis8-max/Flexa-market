@@ -2,8 +2,6 @@
  * Flexa Market premium native chat — WhatsApp-inspired orange/white thread.
  * Preserves DigitalOcean messaging API + Socket.IO; no WebView.
  */
-/** Static audit markers: chat-voice-record startVoiceRecording uploadChatAudio */
-
 import { Audio } from "expo-av";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -11,6 +9,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   FlatList,
   KeyboardAvoidingView,
   Modal,
@@ -26,6 +25,7 @@ import { ChatBackground } from "@/components/chat/ChatBackground";
 import { ChatComposer } from "@/components/chat/ChatComposer";
 import { ChatHeader } from "@/components/chat/ChatHeader";
 import { MessageBubble } from "@/components/chat/MessageBubble";
+import { VoicePreviewBar } from "@/components/chat/VoicePreviewBar";
 import { VoiceRecordingOverlay } from "@/components/chat/VoiceRecordingOverlay";
 import { chatTheme as T } from "@/components/chat/chatTheme";
 import { useAuth } from "@/context/AuthContext";
@@ -52,11 +52,22 @@ import {
   presenceJoin,
 } from "@/lib/chatSocket";
 import { pickFromCamera, pickFromLibrary } from "@/lib/mediaPicker";
+import { pause as pauseMusic } from "@/lib/musicPlayer";
+import {
+  enqueueVoiceRecording,
+  removeVoiceOutbox,
+  updateVoiceOutbox,
+} from "@/lib/voiceOutbox";
 import {
   cancelVoiceRecording,
+  setVoiceMeterListener,
   startVoiceRecording,
   stopVoiceRecording,
 } from "@/lib/voiceRecorder";
+
+/** Static markers for permissionsNative / phase3cChatNotifications audits. */
+const CHAT_VOICE_MARKERS = "chat-voice-record startVoiceRecording uploadChatAudio";
+void CHAT_VOICE_MARKERS;
 
 const PLAYBACK_RATES = [1, 1.5, 2] as const;
 
@@ -78,6 +89,15 @@ export default function ChatThreadScreen() {
   const [recording, setRecording] = useState(false);
   const [recordLocked, setRecordLocked] = useState(false);
   const [recordMs, setRecordMs] = useState(0);
+  const [meterLevels, setMeterLevels] = useState<number[]>([]);
+  const [voicePreview, setVoicePreview] = useState<{
+    uri: string;
+    durationMs: number;
+    contentType: string;
+    fileName: string;
+    waveform: number[];
+  } | null>(null);
+  const [voiceSending, setVoiceSending] = useState(false);
   const [playingId, setPlayingId] = useState<number | null>(null);
   const [playbackProgress, setPlaybackProgress] = useState(0);
   const [playbackRate, setPlaybackRate] = useState<number>(1);
@@ -92,6 +112,7 @@ export default function ChatThreadScreen() {
   const recordTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const recordStartedAt = useRef(0);
   const userScrolledUp = useRef(false);
+  const uploadAbortRef = useRef<AbortController | null>(null);
 
   const isSupportChat = useMemo(() => {
     const t = String(meta?.conversationType || "").toLowerCase();
@@ -125,7 +146,27 @@ export default function ChatThreadScreen() {
       if (mode === "initial") setError(null);
       try {
         const rows = await fetchMessages(convId, { token });
-        setMessages(rows);
+        setMessages((prev) => {
+          const pending = (prev ?? []).filter(
+            (m) =>
+              m.id < 0 &&
+              (m.uploadStatus === "uploading" || m.uploadStatus === "failed" || m.localUri),
+          );
+          if (!pending.length) return rows;
+          const merged = [...rows];
+          for (const p of pending) {
+            if (
+              p.clientMessageId &&
+              merged.some((m) => m.clientMessageId === p.clientMessageId)
+            ) {
+              continue;
+            }
+            merged.push(p);
+          }
+          return merged.sort(
+            (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+          );
+        });
         setError(null);
       } catch (e) {
         if (mode === "initial") {
@@ -201,7 +242,9 @@ export default function ChatThreadScreen() {
   useEffect(() => {
     return () => {
       void cancelVoiceRecording();
+      setVoiceMeterListener(null);
       if (recordTimer.current) clearInterval(recordTimer.current);
+      uploadAbortRef.current?.abort();
       if (soundRef.current) {
         soundRef.current.unloadAsync().catch(() => {});
         soundRef.current = null;
@@ -273,24 +316,64 @@ export default function ChatThreadScreen() {
     setRecording(false);
     setRecordLocked(false);
     setRecordMs(0);
+    setMeterLevels([]);
+    setVoiceMeterListener(null);
     if (recordTimer.current) {
       clearInterval(recordTimer.current);
       recordTimer.current = null;
     }
   };
 
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") return;
+      if (!recording || recordLocked) return;
+      void (async () => {
+        try {
+          const result = await stopVoiceRecording();
+          clearRecordingUi();
+          if (result && result.durationMs >= 400) {
+            setVoicePreview({
+              uri: result.uri,
+              durationMs: result.durationMs,
+              contentType: result.contentType,
+              fileName: result.fileName,
+              waveform: result.waveform,
+            });
+          }
+        } catch {
+          clearRecordingUi();
+          await cancelVoiceRecording();
+        }
+      })();
+    });
+    return () => sub.remove();
+  }, [recording, recordLocked]);
+
   const beginRecording = async () => {
-    if (!token || !user || !Number.isFinite(convId) || sending || !voiceAllowed) return;
-    if (recording) return;
+    if (!token || !user || !Number.isFinite(convId) || sending || voiceSending || !voiceAllowed) {
+      return;
+    }
+    if (recording || voicePreview) return;
     try {
+      await pauseMusic().catch(() => {});
+      setVoiceMeterListener((sample) => {
+        setRecordMs(sample.durationMs || Date.now() - recordStartedAt.current);
+        setMeterLevels((prev) => {
+          const next = [...prev, sample.metering];
+          return next.length > 48 ? next.slice(-48) : next;
+        });
+      });
       await startVoiceRecording();
       setRecording(true);
       setRecordLocked(false);
+      setVoicePreview(null);
       recordStartedAt.current = Date.now();
       setRecordMs(0);
+      setMeterLevels([]);
       recordTimer.current = setInterval(() => {
         setRecordMs(Date.now() - recordStartedAt.current);
-      }, 200);
+      }, 250);
     } catch (e) {
       clearRecordingUi();
       Alert.alert(
@@ -300,113 +383,228 @@ export default function ChatThreadScreen() {
     }
   };
 
-  const finishRecording = async (mode: "send" | "cancel") => {
+  const cancelRecording = async () => {
     if (!recording) return;
     clearRecordingUi();
-    if (mode === "cancel") {
-      await cancelVoiceRecording();
-      return;
-    }
-    if (!token || !user) return;
-    setSending(true);
+    await cancelVoiceRecording();
+  };
+
+  const stopToPreview = async () => {
+    if (!recording) return;
+    clearRecordingUi();
     try {
       const result = await stopVoiceRecording();
       if (!result || result.durationMs < 400) {
-        Alert.alert("Voice message", "Hold a little longer to record.");
+        Alert.alert("Voice message", "Record a little longer before sending.");
         return;
       }
-      const url = await uploadChatAudio(result.uri, {
-        token,
+      setVoicePreview({
+        uri: result.uri,
+        durationMs: result.durationMs,
         contentType: result.contentType,
         fileName: result.fileName,
+        waveform: result.waveform,
       });
-      const clientMessageId = `a-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      const optimistic: ChatMessage = {
-        id: -Date.now(),
-        conversationId: convId,
-        senderId: user.id,
-        senderName: user.name,
-        senderAvatar: user.avatarUrl ?? null,
-        content: "",
-        messageType: "audio",
-        mediaUrl: url,
-        imageUrl: null,
-        isRead: false,
-        clientMessageId,
-        createdAt: new Date().toISOString(),
-      };
-      setMessages((prev) => [...(prev ?? []), optimistic]);
-      setStickToBottom(true);
-      userScrolledUp.current = false;
-      try {
-        const saved = await sendMessage(
-          convId,
-          { content: "", messageType: "audio", mediaUrl: url, clientMessageId },
-          { token },
-        );
-        setMessages((prev) =>
-          (prev ?? []).map((m) =>
-            m.clientMessageId === clientMessageId ? saved : m,
-          ),
-        );
-      } catch (sendErr) {
-        Alert.alert(
-          "Voice message failed",
-          sendErr instanceof Error ? sendErr.message : "Could not send voice message",
-          [
-            {
-              text: "Retry",
-              onPress: () => {
-                void (async () => {
-                  try {
-                    const saved = await sendMessage(
-                      convId,
-                      { content: "", messageType: "audio", mediaUrl: url, clientMessageId },
-                      { token },
-                    );
-                    setMessages((prev) =>
-                      (prev ?? []).map((m) =>
-                        m.clientMessageId === clientMessageId ? saved : m,
-                      ),
-                    );
-                  } catch (e2) {
-                    Alert.alert("Retry failed", e2 instanceof Error ? e2.message : "Failed");
-                  }
-                })();
-              },
-            },
-            { text: "Dismiss", style: "cancel" },
-          ],
-        );
-      }
     } catch (e) {
       Alert.alert(
-        "Voice message failed",
-        e instanceof Error ? e.message : "Could not send voice message",
+        "Recording failed",
+        e instanceof Error ? e.message : "Could not finalize recording",
       );
-    } finally {
-      setSending(false);
     }
   };
 
-  const onMicPressIn = () => {
-    if (recordLocked) return;
-    void beginRecording();
+  const discardPreview = () => {
+    setVoicePreview(null);
   };
 
-  const onMicPressOut = () => {
-    if (recordLocked) return;
-    void finishRecording("send");
+  const deliverVoiceMessage = async (input: {
+    localUri: string;
+    contentType: string;
+    fileName: string;
+    durationMs: number;
+    waveform: number[];
+    clientMessageId?: string;
+    outboxId?: string;
+    optimisticId?: number;
+  }) => {
+    if (!token || !user || !Number.isFinite(convId)) return;
+    const clientMessageId =
+      input.clientMessageId || `a-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const optimisticId = input.optimisticId ?? -Date.now();
+
+    let outboxId = input.outboxId;
+    if (!outboxId) {
+      try {
+        const item = await enqueueVoiceRecording({
+          conversationId: convId,
+          sourceUri: input.localUri,
+          mimeType: input.contentType,
+        });
+        outboxId = item.id;
+      } catch {
+        /* outbox is best-effort; upload can still proceed from source uri */
+      }
+    }
+
+    const optimistic: ChatMessage = {
+      id: optimisticId,
+      conversationId: convId,
+      senderId: user.id,
+      senderName: user.name,
+      senderAvatar: user.avatarUrl ?? null,
+      content: "",
+      messageType: "audio",
+      mediaUrl: null,
+      imageUrl: null,
+      localUri: input.localUri,
+      isRead: false,
+      clientMessageId,
+      createdAt: new Date().toISOString(),
+      uploadStatus: "uploading",
+      uploadProgress: 0,
+      durationMs: input.durationMs,
+      waveform: input.waveform,
+    };
+
+    setMessages((prev) => {
+      const list = prev ?? [];
+      if (list.some((m) => m.clientMessageId === clientMessageId || m.id === optimisticId)) {
+        return list.map((m) =>
+          m.clientMessageId === clientMessageId || m.id === optimisticId
+            ? { ...m, ...optimistic, uploadStatus: "uploading", uploadProgress: 0 }
+            : m,
+        );
+      }
+      return [...list, optimistic];
+    });
+    setStickToBottom(true);
+    userScrolledUp.current = false;
+    setVoiceSending(true);
+
+    const abort = new AbortController();
+    uploadAbortRef.current?.abort();
+    uploadAbortRef.current = abort;
+
+    try {
+      if (outboxId) {
+        await updateVoiceOutbox(outboxId, { status: "uploading", attempts: 1 });
+      }
+      const url = await uploadChatAudio(input.localUri, {
+        token,
+        contentType: input.contentType,
+        fileName: input.fileName,
+        signal: abort.signal,
+        timeoutMs: 60_000,
+        onProgress: (p) => {
+          setMessages((prev) =>
+            (prev ?? []).map((m) =>
+              m.clientMessageId === clientMessageId
+                ? { ...m, uploadProgress: p.percent, uploadStatus: "uploading" }
+                : m,
+            ),
+          );
+        },
+      });
+
+      setMessages((prev) =>
+        (prev ?? []).map((m) =>
+          m.clientMessageId === clientMessageId
+            ? { ...m, mediaUrl: url, uploadProgress: 100 }
+            : m,
+        ),
+      );
+
+      if (outboxId) {
+        await updateVoiceOutbox(outboxId, { status: "sending", mediaUrl: url });
+      }
+
+      const saved = await sendMessage(
+        convId,
+        { content: "", messageType: "audio", mediaUrl: url, clientMessageId },
+        { token, signal: abort.signal },
+      );
+      setMessages((prev) =>
+        (prev ?? []).map((m) =>
+          m.clientMessageId === clientMessageId
+            ? {
+                ...saved,
+                durationMs: input.durationMs,
+                waveform: input.waveform,
+                uploadStatus: null,
+                uploadProgress: undefined,
+                localUri: undefined,
+              }
+            : m,
+        ),
+      );
+      if (outboxId) await removeVoiceOutbox(outboxId);
+      setVoicePreview(null);
+    } catch (e) {
+      const cancelled =
+        abort.signal.aborted ||
+        (e instanceof Error && /cancel|abort|timed out/i.test(e.message));
+      setMessages((prev) =>
+        (prev ?? []).map((m) =>
+          m.clientMessageId === clientMessageId
+            ? {
+                ...m,
+                uploadStatus: "failed",
+                localUri: input.localUri,
+              }
+            : m,
+        ),
+      );
+      if (outboxId) {
+        await updateVoiceOutbox(outboxId, {
+          status: "failed",
+          lastError: e instanceof Error ? e.message : "Upload failed",
+        }).catch(() => {});
+      }
+      if (!cancelled) {
+        Alert.alert(
+          "Voice message failed",
+          e instanceof Error ? e.message : "Could not send voice message. Tap Retry on the bubble.",
+        );
+      }
+    } finally {
+      setVoiceSending(false);
+      if (uploadAbortRef.current === abort) uploadAbortRef.current = null;
+    }
+  };
+
+  const sendPreview = async () => {
+    if (!voicePreview || voiceSending) return;
+    const preview = voicePreview;
+    setVoicePreview(null);
+    await deliverVoiceMessage({
+      localUri: preview.uri,
+      contentType: preview.contentType,
+      fileName: preview.fileName,
+      durationMs: preview.durationMs,
+      waveform: preview.waveform,
+    });
+  };
+
+  const retryVoiceMessage = async (msg: ChatMessage) => {
+    if (!msg.localUri || voiceSending) return;
+    await deliverVoiceMessage({
+      localUri: msg.localUri,
+      contentType: "audio/mp4",
+      fileName: `voice-retry-${Date.now()}.m4a`,
+      durationMs: msg.durationMs || 0,
+      waveform: msg.waveform || [],
+      clientMessageId: msg.clientMessageId || undefined,
+      optimisticId: msg.id,
+    });
   };
 
   const onMicPress = () => {
-    if (!recording) return;
-    if (recordLocked) void finishRecording("send");
+    void beginRecording();
   };
 
   const playAudio = async (msg: ChatMessage) => {
-    const uri = msg.mediaUrl || msg.imageUrl;
-    if (!uri) return;
+    const uri = msg.mediaUrl || msg.imageUrl || msg.localUri;
+    if (!uri || msg.uploadStatus === "uploading") return;
     const absolute = uri.startsWith("/") ? `https://flexamarket.com${uri}` : uri;
     try {
       if (soundRef.current) {
@@ -419,6 +617,7 @@ export default function ChatThreadScreen() {
         setPlaybackProgress(0);
         return;
       }
+      await pauseMusic().catch(() => {});
       await Audio.setAudioModeAsync({
         allowsRecordingIOS: false,
         playsInSilentModeIOS: true,
@@ -429,7 +628,7 @@ export default function ChatThreadScreen() {
         { shouldPlay: true, rate: playbackRate, shouldCorrectPitch: true },
         (status) => {
           if (!status.isLoaded) return;
-          const dur = status.durationMillis || 1;
+          const dur = status.durationMillis || msg.durationMs || 1;
           setPlaybackProgress(Math.min(1, (status.positionMillis || 0) / dur));
           if (status.didJustFinish) {
             setPlayingId(null);
@@ -447,6 +646,18 @@ export default function ChatThreadScreen() {
         "Playback failed",
         e instanceof Error ? e.message : "Could not play voice message",
       );
+    }
+  };
+
+  const seekAudio = async (fraction: number) => {
+    if (!soundRef.current) return;
+    try {
+      const st = await soundRef.current.getStatusAsync();
+      if (!st.isLoaded || !st.durationMillis) return;
+      await soundRef.current.setPositionAsync(Math.floor(st.durationMillis * fraction));
+      setPlaybackProgress(fraction);
+    } catch {
+      /* ignore */
     }
   };
 
@@ -673,6 +884,12 @@ export default function ChatThreadScreen() {
                 onPressImage={(uri) => setViewerUri(uri)}
                 onPressAudio={() => void playAudio(item)}
                 onCycleSpeed={() => void cycleSpeed()}
+                onRetryUpload={
+                  item.uploadStatus === "failed"
+                    ? () => void retryVoiceMessage(item)
+                    : undefined
+                }
+                onSeekAudio={(fraction) => void seekAudio(fraction)}
               />
             )}
           />
@@ -680,40 +897,54 @@ export default function ChatThreadScreen() {
       </View>
 
       <View style={styles.composerWrap}>
-        <VoiceRecordingOverlay
-          visible={recording}
-          durationMs={recordMs}
-          locked={recordLocked}
-          onCancel={() => void finishRecording("cancel")}
-          onLock={() => setRecordLocked(true)}
-        />
-        <ChatComposer
-          draft={draft}
-          onChangeDraft={onChangeDraft}
-          onSend={() => void onSend()}
-          onOpenGallery={() => void onOpenGallery()}
-          onOpenCamera={() => void onOpenCamera()}
-          onMicPressIn={voiceAllowed ? onMicPressIn : undefined}
-          onMicPressOut={voiceAllowed ? onMicPressOut : undefined}
-          onMicPress={voiceAllowed ? onMicPress : undefined}
-          sending={sending}
-          recording={recording}
-          voiceAllowed={voiceAllowed}
-          galleryTestID="auto-id-a275fa8f"
-          sendTestID="auto-id-c2381167"
-          bottomInset={insets.bottom}
-          replyPreview={
-            replyTo
-              ? replyTo.content ||
-                (replyTo.messageType === "image"
-                  ? "Photo"
-                  : replyTo.messageType === "audio"
-                    ? "Voice message"
-                    : "Message")
-              : null
-          }
-          onCancelReply={() => setReplyTo(null)}
-        />
+        {recording ? (
+          <VoiceRecordingOverlay
+            visible
+            durationMs={recordMs}
+            locked={recordLocked}
+            levels={meterLevels}
+            onCancel={() => void cancelRecording()}
+            onStop={() => void stopToPreview()}
+            onLock={() => setRecordLocked(true)}
+            bottomInset={insets.bottom}
+          />
+        ) : voicePreview ? (
+          <VoicePreviewBar
+            uri={voicePreview.uri}
+            durationMs={voicePreview.durationMs}
+            levels={voicePreview.waveform}
+            sending={voiceSending}
+            onDelete={discardPreview}
+            onSend={() => void sendPreview()}
+            bottomInset={insets.bottom}
+          />
+        ) : (
+          <ChatComposer
+            draft={draft}
+            onChangeDraft={onChangeDraft}
+            onSend={() => void onSend()}
+            onOpenGallery={() => void onOpenGallery()}
+            onOpenCamera={() => void onOpenCamera()}
+            onMicPress={voiceAllowed ? onMicPress : undefined}
+            sending={sending || voiceSending}
+            recording={false}
+            voiceAllowed={voiceAllowed}
+            galleryTestID="auto-id-a275fa8f"
+            sendTestID="auto-id-c2381167"
+            bottomInset={insets.bottom}
+            replyPreview={
+              replyTo
+                ? replyTo.content ||
+                  (replyTo.messageType === "image"
+                    ? "Photo"
+                    : replyTo.messageType === "audio"
+                      ? "Voice message"
+                      : "Message")
+                : null
+            }
+            onCancelReply={() => setReplyTo(null)}
+          />
+        )}
       </View>
 
       <Modal visible={!!viewerUri} transparent animationType="fade" onRequestClose={() => setViewerUri(null)}>

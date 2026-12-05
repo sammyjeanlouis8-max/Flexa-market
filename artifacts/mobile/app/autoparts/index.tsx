@@ -339,49 +339,38 @@ export default function AutopartsHubScreen() {
               returnKeyType="search"
               onSubmitEditing={runSearch}
             />
-            <Pressable testID="auto-index-7acf5a23"
-              onPress={() => router.push("/smart-scan?mode=barcode" as any)}
-              hitSlop={8}
-              accessibilityLabel="Scan"
-            >
-              <Feather name="maximize" size={18} color={T.green} />
-            </Pressable>
           </View>
           <Pressable testID="auto-index-e191c9fe" style={styles.searchBtn} onPress={runSearch}>
             <Text style={styles.searchBtnText}>{t("autoparts_searchBtn") || "Search"}</Text>
           </Pressable>
         </View>
 
-        {/* Three scan cards */}
+        {/* Photo + unified Scan Code */}
         <View style={styles.scanRow}>
-          <Pressable testID="auto-index-f561a3df"
+          <Pressable
+            testID="auto-index-f561a3df"
             style={[styles.scanCard, { backgroundColor: T.photoCard }]}
             onPress={() => router.push("/smart-scan?mode=photo" as any)}
           >
-            <Feather name="camera" size={22} color={T.greenSoft} />
+            <View style={[styles.scanIconWrap, { backgroundColor: "rgba(40,122,85,0.12)" }]}>
+              <Feather name="camera" size={18} color={T.greenSoft} />
+            </View>
             <Text style={styles.scanTitle}>{t("autoparts_searchByPhoto") || "Search by Photo"}</Text>
             <Text style={styles.scanSub}>
               {t("autoparts_searchByPhotoSub") || "Take or upload a part photo"}
             </Text>
           </Pressable>
-          <Pressable testID="auto-index-91d850d5"
+          <Pressable
+            testID="auto-index-91d850d5"
             style={[styles.scanCard, { backgroundColor: T.barcodeCard }]}
-            onPress={() => router.push("/smart-scan?mode=barcode" as any)}
+            onPress={() => router.push("/smart-scan?mode=code" as any)}
           >
-            <Feather name="maximize" size={22} color={T.ink} />
-            <Text style={styles.scanTitle}>{t("autoparts_scanBarcode") || "Scan Barcode"}</Text>
+            <View style={[styles.scanIconWrap, { backgroundColor: "rgba(15,23,42,0.08)" }]}>
+              <Feather name="maximize" size={18} color={T.ink} />
+            </View>
+            <Text style={styles.scanTitle}>{t("autoparts_scanCode") || "Scan Code"}</Text>
             <Text style={styles.scanSub}>
-              {t("autoparts_scanBarcodeSub") || "Find by product barcode"}
-            </Text>
-          </Pressable>
-          <Pressable testID="auto-index-52db3876"
-            style={[styles.scanCard, { backgroundColor: T.qrCard }]}
-            onPress={() => router.push("/smart-scan?mode=qr" as any)}
-          >
-            <Feather name="grid" size={22} color="#4338CA" />
-            <Text style={styles.scanTitle}>{t("autoparts_scanQr") || "Scan QR Code"}</Text>
-            <Text style={styles.scanSub}>
-              {t("autoparts_scanQrSub") || "Quick product search"}
+              {t("autoparts_scanCodeSub") || "Barcode or QR — auto detect"}
             </Text>
           </Pressable>
         </View>
@@ -699,32 +688,42 @@ const styles = StyleSheet.create({
     gap: 8,
     backgroundColor: T.white,
     borderRadius: 14,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.border,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 11,
   },
-  searchInput: { flex: 1, fontSize: 13, color: T.ink, paddingVertical: 0 },
+  searchInput: { flex: 1, fontSize: 14, color: T.ink, paddingVertical: 0, fontWeight: "400" },
   searchBtn: {
     backgroundColor: T.green,
     borderRadius: 999,
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     paddingVertical: 12,
   },
-  searchBtnText: { color: T.white, fontWeight: "800", fontSize: 13 },
+  searchBtnText: { color: T.white, fontWeight: "700", fontSize: 13 },
 
-  scanRow: { flexDirection: "row", gap: 8, marginBottom: 14 },
+  scanRow: { flexDirection: "row", gap: 10, marginBottom: 14 },
   scanCard: {
     flex: 1,
     borderRadius: 14,
-    padding: 10,
-    minHeight: 108,
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    minHeight: 104,
     justifyContent: "center",
     alignItems: "center",
     gap: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(11,57,41,0.08)",
   },
-  scanTitle: { fontSize: 12, fontWeight: "800", color: T.ink, marginTop: 4, textAlign: "center" },
-  scanSub: { fontSize: 10, color: T.muted, lineHeight: 13, textAlign: "center" },
+  scanIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  scanTitle: { fontSize: 13, fontWeight: "700", color: T.ink, textAlign: "center" },
+  scanSub: { fontSize: 11, color: T.muted, lineHeight: 14, textAlign: "center", fontWeight: "400" },
 
   vehicleCard: {
     backgroundColor: T.vehicleCard,

@@ -1,8 +1,7 @@
 import { Feather } from "@expo/vector-icons";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useState } from "react";
 import {
   ActivityIndicator,
-  Animated,
   Modal,
   Pressable,
   StyleSheet,
@@ -18,8 +17,7 @@ type Props = {
   onSend: () => void;
   onOpenGallery: () => void;
   onOpenCamera: () => void;
-  onMicPressIn?: () => void;
-  onMicPressOut?: () => void;
+  /** Tap mic to start recording (dedicated recording UI replaces composer). */
   onMicPress?: () => void;
   sending?: boolean;
   recording?: boolean;
@@ -34,8 +32,8 @@ type Props = {
 };
 
 /**
- * WhatsApp-inspired composer: [+] [input] [gallery] [mic|send]
- * Mic and Send never show simultaneously. One gallery shortcut only.
+ * Reference composer: [+] [input + gallery] [mic|send]
+ * Mic and Send never show simultaneously. Attachment menu has Camera only (no gallery duplicate).
  */
 export function ChatComposer({
   draft,
@@ -43,14 +41,12 @@ export function ChatComposer({
   onSend,
   onOpenGallery,
   onOpenCamera,
-  onMicPressIn,
-  onMicPressOut,
   onMicPress,
   sending,
   recording,
   voiceAllowed = true,
   bottomInset = 0,
-  placeholder = "Message",
+  placeholder = "Type a message",
   replyPreview,
   onCancelReply,
   galleryTestID = "chat-gallery",
@@ -59,22 +55,6 @@ export function ChatComposer({
   const [attachOpen, setAttachOpen] = useState(false);
   const hasText = draft.trim().length > 0;
   const showSend = hasText || !voiceAllowed;
-  const pulse = useRef(new Animated.Value(1)).current;
-
-  useEffect(() => {
-    if (!recording) {
-      pulse.setValue(1);
-      return;
-    }
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, { toValue: 1.12, duration: 420, useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 1, duration: 420, useNativeDriver: true }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [recording, pulse]);
 
   return (
     <View style={[styles.wrap, { paddingBottom: Math.max(bottomInset, 8) }]}>
@@ -95,36 +75,37 @@ export function ChatComposer({
           testID="chat-attach-plus"
           accessibilityRole="button"
           accessibilityLabel="Attachments"
-          style={styles.roundBtn}
+          style={styles.plusBtn}
           onPress={() => setAttachOpen(true)}
           disabled={sending || recording}
         >
-          <Feather name="plus" size={22} color={T.ink} />
+          <Feather name="plus" size={22} color={T.orange} />
         </Pressable>
 
-        <TextInput
-          testID="chat-input"
-          style={styles.input}
-          value={draft}
-          onChangeText={onChangeDraft}
-          placeholder={recording ? "Recording…" : placeholder}
-          placeholderTextColor="#94A3B8"
-          multiline
-          maxLength={4000}
-          editable={!recording}
-          textAlignVertical="center"
-        />
-
-        <Pressable
-          testID={galleryTestID}
-          accessibilityRole="button"
-          accessibilityLabel="Photo library"
-          style={styles.roundBtn}
-          onPress={onOpenGallery}
-          disabled={sending || recording}
-        >
-          <Feather name="image" size={20} color={T.ink} />
-        </Pressable>
+        <View style={styles.inputShell}>
+          <TextInput
+            testID="chat-input"
+            style={styles.input}
+            value={draft}
+            onChangeText={onChangeDraft}
+            placeholder={placeholder}
+            placeholderTextColor="#94A3B8"
+            multiline
+            maxLength={4000}
+            editable={!recording}
+            textAlignVertical="center"
+          />
+          <Pressable
+            testID={galleryTestID}
+            accessibilityRole="button"
+            accessibilityLabel="Photo library"
+            style={styles.galleryInInput}
+            onPress={onOpenGallery}
+            disabled={sending || recording}
+          >
+            <Feather name="image" size={20} color={T.orange} />
+          </Pressable>
+        </View>
 
         {showSend ? (
           <Pressable
@@ -142,20 +123,16 @@ export function ChatComposer({
             )}
           </Pressable>
         ) : (
-          <Animated.View style={{ transform: [{ scale: recording ? pulse : 1 }] }}>
-            <Pressable
-              testID="chat-voice-record"
-              accessibilityRole="button"
-              accessibilityLabel={recording ? "Release to send voice message" : "Hold to record voice message"}
-              style={[styles.sendBtn, recording && styles.micRecording]}
-              onPress={onMicPress}
-              onPressIn={onMicPressIn}
-              onPressOut={onMicPressOut}
-              disabled={sending}
-            >
-              <Feather name={recording ? "mic" : "mic"} size={18} color="#fff" />
-            </Pressable>
-          </Animated.View>
+          <Pressable
+            testID="chat-voice-record"
+            accessibilityRole="button"
+            accessibilityLabel="Record voice message"
+            style={styles.sendBtn}
+            onPress={onMicPress}
+            disabled={sending}
+          >
+            <Feather name="mic" size={18} color="#fff" />
+          </Pressable>
         )}
       </View>
 
@@ -220,31 +197,48 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
     gap: 6,
   },
-  roundBtn: {
+  plusBtn: {
     width: 40,
     height: 40,
     borderRadius: 20,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: T.inputBg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    backgroundColor: T.white,
+    borderWidth: 1.5,
+    borderColor: T.orange,
     marginBottom: 1,
   },
-  input: {
+  inputShell: {
     flex: 1,
+    flexDirection: "row",
+    alignItems: "flex-end",
     minHeight: 40,
     maxHeight: 120,
     borderRadius: 20,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
-    backgroundColor: T.inputBg,
-    paddingHorizontal: 14,
-    paddingTop: 10,
-    paddingBottom: 10,
+    backgroundColor: T.white,
+    paddingLeft: 14,
+    paddingRight: 6,
+    paddingVertical: 2,
+  },
+  input: {
+    flex: 1,
+    minHeight: 36,
+    maxHeight: 112,
+    paddingTop: 8,
+    paddingBottom: 8,
+    paddingRight: 4,
     color: T.ink,
     fontSize: 15,
     lineHeight: 20,
+  },
+  galleryInInput: {
+    width: 36,
+    height: 36,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 1,
   },
   sendBtn: {
     width: 40,
@@ -256,7 +250,6 @@ const styles = StyleSheet.create({
     marginBottom: 1,
   },
   sendDisabled: { backgroundColor: "#FDBA74" },
-  micRecording: { backgroundColor: T.danger },
   sheetBackdrop: {
     flex: 1,
     backgroundColor: "rgba(15,23,42,0.35)",

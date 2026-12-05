@@ -1,15 +1,19 @@
 import { Feather } from "@expo/vector-icons";
 import React, { useEffect, useMemo, useRef } from "react";
-import { Animated, PanResponder, StyleSheet, Text, View } from "react-native";
+import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
 import { chatTheme as T } from "./chatTheme";
 
 type Props = {
   visible: boolean;
   durationMs: number;
   locked: boolean;
+  /** Live 0..1 levels from microphone metering. */
+  levels: number[];
   onCancel: () => void;
+  onStop: () => void;
   onLock: () => void;
   onSlideCancelProgress?: (p: number) => void;
+  bottomInset?: number;
 };
 
 function formatDuration(ms: number) {
@@ -19,23 +23,38 @@ function formatDuration(ms: number) {
   return `${m}:${String(r).padStart(2, "0")}`;
 }
 
-/** In-composer recording chrome: duration, fake waveform, slide-to-cancel, lock. */
+/**
+ * Reference-matched recording chrome:
+ * trash | live waveform + timer | orange stop
+ * + floating "Recording… Slide to cancel" pill
+ * + slide-left cancel / slide-up lock
+ */
 export function VoiceRecordingOverlay({
   visible,
   durationMs,
   locked,
+  levels,
   onCancel,
+  onStop,
   onLock,
   onSlideCancelProgress,
+  bottomInset = 0,
 }: Props) {
-  const bars = useMemo(() => Array.from({ length: 18 }, (_, i) => 6 + ((i * 7) % 14)), []);
   const slideX = useRef(new Animated.Value(0)).current;
+  const bars = useMemo(() => {
+    if (levels.length >= 24) return levels.slice(-28);
+    if (levels.length === 0) return Array.from({ length: 28 }, () => 0.15);
+    const padded = [...levels];
+    while (padded.length < 28) padded.unshift(0.12);
+    return padded.slice(-28);
+  }, [levels]);
 
   const pan = useMemo(
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => visible && !locked,
-        onMoveShouldSetPanResponder: (_, g) => visible && !locked && Math.abs(g.dx) > 4,
+        onMoveShouldSetPanResponder: (_, g) =>
+          visible && !locked && (Math.abs(g.dx) > 6 || Math.abs(g.dy) > 6),
         onPanResponderMove: (_, g) => {
           const dx = Math.min(0, g.dx);
           slideX.setValue(dx);
@@ -61,78 +80,165 @@ export function VoiceRecordingOverlay({
   if (!visible) return null;
 
   return (
-    <View style={styles.bar} {...pan.panHandlers}>
-      <PressableHit onPress={onCancel} label="Cancel recording">
-        <Feather name="trash-2" size={18} color={T.danger} />
-      </PressableHit>
-      <View style={styles.wave}>
-        {bars.map((h, i) => (
-          <View
-            key={i}
-            style={[
-              styles.barSeg,
-              {
-                height: h + (Math.floor(durationMs / 180) + i) % 8,
-                opacity: 0.55 + (i % 3) * 0.15,
-              },
-            ]}
-          />
-        ))}
-      </View>
-      <Text style={styles.time}>{formatDuration(durationMs)}</Text>
-      <Animated.Text style={[styles.hint, { transform: [{ translateX: slideX }] }]}>
-        {locked ? "Locked · tap mic to send" : "‹ Slide to cancel"}
-      </Animated.Text>
-      {!locked ? (
-        <PressableHit onPress={onLock} label="Lock recording">
-          <Feather name="lock" size={16} color={T.muted} />
-        </PressableHit>
-      ) : (
-        <Feather name="lock" size={16} color={T.orange} />
-      )}
-    </View>
-  );
-}
-
-function PressableHit({
-  children,
-  onPress,
-  label,
-}: {
-  children: React.ReactNode;
-  onPress: () => void;
-  label: string;
-}) {
-  return (
     <View
-      accessible
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onStartShouldSetResponder={() => true}
-      onResponderRelease={onPress}
-      style={styles.hit}
+      style={[styles.wrap, { paddingBottom: Math.max(bottomInset, 8) }]}
+      testID="chat-voice-recording"
     >
-      {children}
+      <Animated.View style={[styles.pill, { transform: [{ translateX: slideX }] }]}>
+        <View style={styles.pillDot} />
+        <Text style={styles.pillText} numberOfLines={1}>
+          {locked ? "Recording… Locked" : "Recording… Slide to cancel ‹"}
+        </Text>
+        {!locked ? (
+          <Pressable
+            testID="chat-voice-lock"
+            accessibilityRole="button"
+            accessibilityLabel="Lock recording for hands-free"
+            hitSlop={8}
+            onPress={onLock}
+            style={styles.lockBtn}
+          >
+            <Feather name="lock" size={14} color={T.orangeDeep} />
+          </Pressable>
+        ) : (
+          <Feather name="lock" size={14} color={T.orange} style={{ marginLeft: 4 }} />
+        )}
+      </Animated.View>
+
+      <View style={styles.bar} {...pan.panHandlers}>
+        <Pressable
+          testID="chat-voice-delete"
+          accessibilityRole="button"
+          accessibilityLabel="Delete recording"
+          style={styles.trashBtn}
+          onPress={onCancel}
+        >
+          <Feather name="trash-2" size={18} color={T.danger} />
+        </Pressable>
+
+        <View style={styles.waveBlock}>
+          <View style={styles.wave}>
+            {bars.map((level, i) => (
+              <View
+                key={i}
+                style={[
+                  styles.barSeg,
+                  {
+                    height: Math.max(4, Math.round(4 + level * 22)),
+                    opacity: 0.55 + level * 0.45,
+                  },
+                ]}
+              />
+            ))}
+          </View>
+          <Text style={styles.time} testID="chat-voice-duration">
+            {formatDuration(durationMs)}
+          </Text>
+        </View>
+
+        <Pressable
+          testID="chat-voice-stop"
+          accessibilityRole="button"
+          accessibilityLabel="Stop recording"
+          style={styles.stopBtn}
+          onPress={onStop}
+        >
+          <View style={styles.stopSquare} />
+        </Pressable>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  wrap: {
+    backgroundColor: T.composerBg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: T.line,
+    paddingHorizontal: 10,
+    paddingTop: 8,
+    gap: 8,
+  },
+  pill: {
+    alignSelf: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 18,
+    backgroundColor: T.orangeSoft,
+    maxWidth: "92%",
+  },
+  pillDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: T.danger,
+  },
+  pillText: {
+    flexShrink: 1,
+    fontSize: 13,
+    fontWeight: "600",
+    color: T.ink,
+  },
+  lockBtn: { padding: 2 },
   bar: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    marginBottom: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    borderRadius: 14,
-    backgroundColor: T.creamDeep,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    gap: 10,
+    paddingBottom: 4,
   },
-  hit: { padding: 4 },
-  wave: { flexDirection: "row", alignItems: "flex-end", gap: 2, height: 22, flexShrink: 1 },
-  barSeg: { width: 3, borderRadius: 2, backgroundColor: T.orange },
-  time: { fontVariant: ["tabular-nums"], fontWeight: "800", color: T.ink, minWidth: 40 },
-  hint: { flex: 1, color: T.muted, fontSize: 12, fontWeight: "600" },
+  trashBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1.5,
+    borderColor: "#FECACA",
+    backgroundColor: "#FEF2F2",
+  },
+  waveBlock: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 42,
+    paddingHorizontal: 4,
+  },
+  wave: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    height: 28,
+    gap: 2,
+  },
+  barSeg: {
+    width: 3,
+    borderRadius: 2,
+    backgroundColor: T.orange,
+  },
+  time: {
+    fontVariant: ["tabular-nums"],
+    fontWeight: "700",
+    color: T.ink,
+    minWidth: 36,
+    fontSize: 14,
+  },
+  stopBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: T.orange,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stopSquare: {
+    width: 14,
+    height: 14,
+    borderRadius: 2,
+    backgroundColor: T.white,
+  },
 });

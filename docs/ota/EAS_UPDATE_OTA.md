@@ -22,6 +22,8 @@ OTA **never** changes native modules, permissions, or store metadata. Native cap
 Fingerprint OTAs only install on binaries built with the same native fingerprint.  
 **Installed builds that used `policy: appVersion` will not receive fingerprint OTAs.** One new iOS + Android binary per target channel is required to activate OTA after this change.
 
+`artifacts/mobile/fingerprint.config.js` skips `ExpoConfigVersions` (and related defaults) so `ios.buildNumber` / `android.versionCode` from remote `autoIncrement` do not cause local-vs-EAS fingerprint mismatch in **Configure expo-updates**.
+
 ## Client behavior
 
 `OtaUpdateBootstrap` (root layout):

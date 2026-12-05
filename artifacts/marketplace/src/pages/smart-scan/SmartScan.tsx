@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
-import { Camera, ImagePlus, QrCode, ScanBarcode, Keyboard } from "lucide-react";
+import { Camera, ImagePlus, Keyboard, Scan } from "lucide-react";
 import { AutopartsPageGate } from "@/components/autoparts/AutopartsPageGate";
 import { AutopartsEmpty, AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import {
@@ -17,14 +17,48 @@ import {
 
 const MODES: Array<{ id: SmartScanMode; labelKey: string; fallback: string; icon: typeof Camera }> = [
   { id: "photo", labelKey: "autoparts.scanPhoto", fallback: "Photo", icon: Camera },
-  { id: "barcode", labelKey: "autoparts.scanBarcode", fallback: "Barcode", icon: ScanBarcode },
-  { id: "qr", labelKey: "autoparts.scanQr", fallback: "QR", icon: QrCode },
+  { id: "code", labelKey: "autoparts.scanCode", fallback: "Scan Code", icon: Scan },
   { id: "manual", labelKey: "autoparts.scanManual", fallback: "Manual", icon: Keyboard },
 ];
 
+const LIVE_CODE_FORMATS = [
+  "qr_code",
+  "ean_13",
+  "ean_8",
+  "upc_a",
+  "upc_e",
+  "code_128",
+  "code_39",
+];
+
 function parseScanMode(raw: string | null): SmartScanMode {
-  if (raw === "photo" || raw === "barcode" || raw === "qr" || raw === "manual") return raw;
+  if (raw === "photo" || raw === "code" || raw === "manual") return raw;
+  if (raw === "barcode" || raw === "qr") return "code";
   return "photo";
+}
+
+function isQrFormat(format?: string | null): boolean {
+  const f = String(format || "").toLowerCase();
+  return f.includes("qr");
+}
+
+async function lookupScannedCode(value: string, preferQr?: boolean): Promise<SmartScanResult> {
+  const trimmed = value.trim();
+  if (!trimmed) throw new Error("Empty code");
+  if (preferQr) {
+    try {
+      return await smartScanQr(trimmed);
+    } catch {
+      return await smartScanBarcode(trimmed);
+    }
+  }
+  try {
+    const barcode = await smartScanBarcode(trimmed);
+    if (barcode.matches?.length) return barcode;
+    return await smartScanQr(trimmed);
+  } catch {
+    return await smartScanQr(trimmed);
+  }
 }
 
 export default function SmartScanPage() {
@@ -98,13 +132,60 @@ export default function SmartScanPage() {
   }, [stopCamera, t]);
 
   useEffect(() => {
-    if (mode === "photo" || mode === "barcode" || mode === "qr") {
+    if (mode === "photo" || mode === "code") {
       void startCamera();
     } else {
       stopCamera();
     }
     return () => stopCamera();
   }, [mode, startCamera, stopCamera]);
+
+  // Live barcode + QR detection when the browser supports BarcodeDetector.
+  useEffect(() => {
+    if (mode !== "code" || !cameraReady || busy) return;
+    const Detector = (window as any).BarcodeDetector;
+    if (!Detector || !videoRef.current) return;
+
+    let cancelled = false;
+    let detector: { detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue?: string; format?: string }>> };
+    try {
+      detector = new Detector({ formats: LIVE_CODE_FORMATS });
+    } catch {
+      return;
+    }
+
+    const tick = async () => {
+      if (cancelled || !videoRef.current) return;
+      try {
+        const codes = await detector.detect(videoRef.current);
+        const hit = codes.find((c) => c.rawValue);
+        if (hit?.rawValue) {
+          cancelled = true;
+          setBusy(true);
+          setError(null);
+          try {
+            const scan = await lookupScannedCode(hit.rawValue, isQrFormat(hit.format));
+            goToResults(scan);
+          } catch (e) {
+            setError(e instanceof Error ? e.message : "Lookup failed");
+            cancelled = false;
+          } finally {
+            setBusy(false);
+          }
+          return;
+        }
+      } catch {
+        // keep polling
+      }
+      if (!cancelled) window.setTimeout(() => void tick(), 450);
+    };
+
+    const timer = window.setTimeout(() => void tick(), 500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [mode, cameraReady, busy]);
 
   useEffect(() => {
     fetchSmartScanHistory()
@@ -163,7 +244,7 @@ export default function SmartScanPage() {
     setBusy(true);
     setError(null);
     try {
-      const scan = mode === "qr" ? await smartScanQr(value.trim()) : await smartScanBarcode(value.trim());
+      const scan = await lookupScannedCode(value);
       goToResults(scan);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Lookup failed");
@@ -191,7 +272,7 @@ export default function SmartScanPage() {
       <AutopartsShell
         title={t("autoparts.smartScan", { defaultValue: "Smart Scan" })}
         subtitle={t("autoparts.smartScanSub", {
-          defaultValue: "Photo, barcode, QR ou saisie manuelle.",
+          defaultValue: "Photo · Scan Code · Manual",
         })}
       >
         <div className="mb-4 flex gap-1 overflow-x-auto">
@@ -217,7 +298,7 @@ export default function SmartScanPage() {
           })}
         </div>
 
-        {(mode === "photo" || mode === "barcode" || mode === "qr") && (
+        {(mode === "photo" || mode === "code") && (
           <div className="space-y-3">
             <div className="relative overflow-hidden rounded-2xl border border-[hsl(152,20%,88%)] bg-black aspect-[4/3]">
               <video ref={videoRef} className="h-full w-full object-cover" playsInline muted />
@@ -239,37 +320,39 @@ export default function SmartScanPage() {
                   {t("autoparts.capturePhoto", { defaultValue: "Capturer" })}
                 </button>
               )}
-              {(mode === "barcode" || mode === "qr") && (
+              {mode === "code" && (
                 <form
-                  className="flex min-w-0 flex-1 gap-2"
+                  className="flex w-full min-w-0 flex-col gap-2"
                   onSubmit={(e) => {
                     e.preventDefault();
                     const fd = new FormData(e.currentTarget);
                     void runBarcodeOrQr(String(fd.get("code") || ""));
                   }}
                 >
-                  <input
-                    name="code"
-                    placeholder={
-                      mode === "qr"
-                        ? t("autoparts.enterQr", { defaultValue: "Coller / saisir QR…" })
-                        : t("autoparts.enterBarcode", { defaultValue: "Saisir le code-barres…" })
-                    }
-                    className="min-w-0 flex-1 rounded-xl border border-[hsl(152,20%,88%)] px-3 py-2.5 text-sm"
-                  />
-                  <button
-                    type="submit"
-                    disabled={busy}
-                    className="rounded-xl bg-[hsl(152,45%,32%)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
-                  >
-                    {t("buttons.search", { defaultValue: "Search" })}
-                  </button>
+                  <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
+                    <input
+                      name="code"
+                      placeholder={t("autoparts.enterCode", {
+                        defaultValue: "Barcode or QR payload…",
+                      })}
+                      className="min-w-0 flex-1 rounded-xl border border-[hsl(152,20%,88%)] px-3 py-2.5 text-sm"
+                      autoCapitalize="off"
+                      autoCorrect="off"
+                    />
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      className="rounded-xl bg-[hsl(152,45%,32%)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
+                    >
+                      {t("autoparts.lookup", { defaultValue: "Lookup" })}
+                    </button>
+                  </div>
                 </form>
               )}
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[hsl(152,20%,88%)] bg-white px-3 py-2.5 text-sm font-bold"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[hsl(152,20%,88%)] bg-white px-3 py-2.5 text-sm font-semibold sm:w-auto"
               >
                 <ImagePlus className="h-4 w-4" />
                 {t("autoparts.uploadPhoto", { defaultValue: "Importer une photo" })}
@@ -287,10 +370,14 @@ export default function SmartScanPage() {
               />
             </div>
             <p className="text-[11px] text-muted-foreground">
-              {t("autoparts.scanServerDecodeHint", {
-                defaultValue:
-                  "Live decode uses the server when available. Photo upload always works as a fallback.",
-              })}
+              {mode === "code"
+                ? t("autoparts.scanCodeHint", {
+                    defaultValue: "Point at a barcode or QR — detection is automatic.",
+                  })
+                : t("autoparts.scanServerDecodeHint", {
+                    defaultValue:
+                      "Live decode uses the server when available. Photo upload always works as a fallback.",
+                  })}
             </p>
           </div>
         )}

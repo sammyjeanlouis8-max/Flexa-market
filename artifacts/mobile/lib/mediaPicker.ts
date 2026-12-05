@@ -96,3 +96,27 @@ export async function pickVideosFromLibrary(opts?: {
     quality: opts?.quality ?? 1,
   });
 }
+
+/** Open the native photo/video library directly (no Alert chooser). */
+export async function pickFromLibrary(opts?: {
+  mediaTypes?: ImagePicker.MediaType[];
+  allowsMultipleSelection?: boolean;
+  quality?: number;
+}): Promise<PickedAsset[]> {
+  return fromLibrary({
+    mediaTypes: opts?.mediaTypes ?? ["images", "videos"],
+    allowsMultipleSelection: opts?.allowsMultipleSelection ?? false,
+    quality: opts?.quality ?? 0.85,
+  });
+}
+
+/** Open the native camera directly (photo by default). */
+export async function pickFromCamera(opts?: {
+  mediaTypes?: ImagePicker.MediaType[];
+  quality?: number;
+}): Promise<PickedAsset[]> {
+  return fromCamera({
+    mediaTypes: opts?.mediaTypes ?? ["images"],
+    quality: opts?.quality ?? 0.85,
+  });
+}

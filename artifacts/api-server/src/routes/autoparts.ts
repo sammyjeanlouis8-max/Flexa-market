@@ -299,6 +299,344 @@ router.get("/autoparts/vehicles/trims", requireAutopartsAccess, async (req, res)
   }
 });
 
+/* ─── Vehicle fitment (seller-confirmed rows only — never AI-invented) ───── */
+
+const FITMENT_SELLER_STATUSES = new Set(["verified", "possible", "unknown"]);
+
+function shapeFitment(row: typeof autopartsFitmentTable.$inferSelect) {
+  return {
+    id: row.id,
+    catalogProductId: row.catalogProductId,
+    make: row.make,
+    model: row.model,
+    yearFrom: row.yearFrom,
+    yearTo: row.yearTo,
+    engine: row.engine,
+    trim: row.trim,
+    transmission: row.transmission,
+    drivetrain: row.drivetrain,
+    status: row.status,
+    source: row.status === "verified" ? "seller_confirmed" : "seller_declared",
+    note:
+      row.status === "verified"
+        ? "Seller-confirmed vehicle compatibility. Not an AI guarantee."
+        : "Seller-declared fitment. Confirm with the seller before purchase.",
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+async function requireListingCatalogOwnedByUser(listingId: number, userId: number) {
+  const [listing] = await db
+    .select()
+    .from(autopartsListingsTable)
+    .where(eq(autopartsListingsTable.id, listingId))
+    .limit(1);
+  if (!listing) return { error: "Listing not found" as const, status: 404 as const };
+  const store = await assertStoreOwner(listing.storeId, userId);
+  if (!store) return { error: "Not authorized for this listing" as const, status: 403 as const };
+
+  let catalogProductId = listing.catalogProductId;
+  if (!catalogProductId) {
+    // Auto-create a seller catalog shell so structured fitment can persist.
+    const [catalog] = await db
+      .insert(autopartsCatalogProductsTable)
+      .values({
+        canonicalName: listing.title.slice(0, 200),
+        brand: listing.brand,
+        categoryId: listing.categoryId,
+        description: listing.description || "",
+        verificationStatus: "pending",
+        provenance: "merchant",
+        createdBy: userId,
+        specs: listing.oem ? { oem: listing.oem } : {},
+      })
+      .returning();
+    catalogProductId = catalog.id;
+    if (listing.oem) {
+      try {
+        await db.insert(autopartsCatalogIdentifiersTable).values({
+          catalogProductId,
+          idType: "oem",
+          value: normalizeIdentifier(listing.oem),
+        });
+      } catch {
+        /* duplicate OEM ok */
+      }
+    }
+    await db
+      .update(autopartsListingsTable)
+      .set({ catalogProductId, updatedAt: new Date() })
+      .where(eq(autopartsListingsTable.id, listing.id));
+  }
+  return { listing, store, catalogProductId };
+}
+
+/** Aggregated make/model/year facets from seller-confirmed fitment only. */
+router.get("/autoparts/fitment/vehicles", requireAutopartsAccess, async (_req, res): Promise<void> => {
+  const rows = await db
+    .select({
+      make: autopartsFitmentTable.make,
+      model: autopartsFitmentTable.model,
+      yearFrom: autopartsFitmentTable.yearFrom,
+      yearTo: autopartsFitmentTable.yearTo,
+      status: autopartsFitmentTable.status,
+    })
+    .from(autopartsFitmentTable)
+    .where(eq(autopartsFitmentTable.status, "verified"))
+    .limit(5000);
+
+  const makesSet = new Set<string>();
+  const modelsByMake: Record<string, Set<string>> = {};
+  const yearsByMakeModel: Record<string, Set<number>> = {};
+
+  for (const row of rows) {
+    const make = String(row.make || "").trim();
+    const model = String(row.model || "").trim();
+    if (!make || !model) continue;
+    makesSet.add(make);
+    if (!modelsByMake[make]) modelsByMake[make] = new Set();
+    modelsByMake[make].add(model);
+    const key = `${make}||${model}`;
+    if (!yearsByMakeModel[key]) yearsByMakeModel[key] = new Set();
+    const from = row.yearFrom && Number.isFinite(row.yearFrom) ? row.yearFrom : null;
+    const to = row.yearTo && Number.isFinite(row.yearTo) ? row.yearTo : from;
+    if (from != null && to != null) {
+      const start = Math.min(from, to);
+      const end = Math.max(from, to);
+      for (let y = start; y <= end && y - start < 80; y++) yearsByMakeModel[key].add(y);
+    }
+  }
+
+  const makes = [...makesSet].sort((a, b) => a.localeCompare(b));
+  const modelsOut: Record<string, string[]> = {};
+  for (const [make, set] of Object.entries(modelsByMake)) {
+    modelsOut[make] = [...set].sort((a, b) => a.localeCompare(b));
+  }
+  const yearsOut: Record<string, number[]> = {};
+  for (const [key, set] of Object.entries(yearsByMakeModel)) {
+    yearsOut[key] = [...set].sort((a, b) => a - b);
+  }
+
+  res.json({
+    makes,
+    modelsByMake: modelsOut,
+    yearsByMakeModel: yearsOut,
+    source: "seller_confirmed_fitment",
+    note: "Only seller-confirmed (verified) fitment rows. AI suggestions are never included.",
+  });
+});
+
+router.get("/autoparts/listings/:id/fitment", requireAutopartsAccess, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const [listing] = await db
+    .select()
+    .from(autopartsListingsTable)
+    .where(eq(autopartsListingsTable.id, id))
+    .limit(1);
+  if (!listing) {
+    res.status(404).json({ error: "Listing not found", fitment: [] });
+    return;
+  }
+  if (!listing.catalogProductId) {
+    res.json({
+      fitment: [],
+      note: "No catalog product linked — seller has not published structured fitment.",
+    });
+    return;
+  }
+  const rows = await db
+    .select()
+    .from(autopartsFitmentTable)
+    .where(eq(autopartsFitmentTable.catalogProductId, listing.catalogProductId))
+    .orderBy(asc(autopartsFitmentTable.make), asc(autopartsFitmentTable.model));
+  res.json({
+    catalogProductId: listing.catalogProductId,
+    fitment: rows.map(shapeFitment),
+    note: "Seller-declared vehicle compatibility. AI predictions are never treated as verified.",
+  });
+});
+
+router.post(
+  "/autoparts/listings/me/:id/fitment",
+  requireAutopartsAuthAccess,
+  requireNotRestricted,
+  async (req, res): Promise<void> => {
+    const listingId = Number(req.params.id);
+    const owned = await requireListingCatalogOwnedByUser(listingId, req.userId!);
+    if ("error" in owned && owned.error) {
+      res.status(owned.status).json({ error: owned.error });
+      return;
+    }
+    const body = req.body || {};
+    const make = String(body.make || "").trim().slice(0, 80);
+    const model = String(body.model || "").trim().slice(0, 80);
+    if (!make || !model) {
+      res.status(400).json({ error: "make and model are required" });
+      return;
+    }
+    const yearFrom = body.yearFrom != null ? Math.round(Number(body.yearFrom)) : body.year != null ? Math.round(Number(body.year)) : null;
+    const yearTo = body.yearTo != null ? Math.round(Number(body.yearTo)) : yearFrom;
+    if (yearFrom != null && (!Number.isFinite(yearFrom) || yearFrom < 1900 || yearFrom > 2100)) {
+      res.status(400).json({ error: "Invalid yearFrom" });
+      return;
+    }
+    if (yearTo != null && (!Number.isFinite(yearTo) || yearTo < 1900 || yearTo > 2100)) {
+      res.status(400).json({ error: "Invalid yearTo" });
+      return;
+    }
+    // Sellers may declare verified/possible/unknown — never accept "ai_*" statuses.
+    let status = String(body.status || "verified").toLowerCase().slice(0, 40);
+    if (!FITMENT_SELLER_STATUSES.has(status)) status = "verified";
+    if (body.aiGenerated === true || body.source === "ai") {
+      res.status(400).json({
+        error: "AI-generated fitment cannot be saved as confirmed compatibility",
+        code: "FITMENT_AI_NOT_ALLOWED",
+      });
+      return;
+    }
+
+    const [created] = await db
+      .insert(autopartsFitmentTable)
+      .values({
+        catalogProductId: owned.catalogProductId!,
+        make,
+        model,
+        yearFrom,
+        yearTo,
+        engine: body.engine ? String(body.engine).slice(0, 120) : null,
+        trim: body.trim ? String(body.trim).slice(0, 120) : null,
+        transmission: body.transmission ? String(body.transmission).slice(0, 80) : null,
+        drivetrain: body.drivetrain ? String(body.drivetrain).slice(0, 80) : null,
+        status,
+      })
+      .returning();
+
+    await writeAudit({
+      actorId: req.userId!,
+      action: "fitment_create",
+      entityType: "fitment",
+      entityId: created.id,
+      meta: { listingId, catalogProductId: owned.catalogProductId, make, model, status },
+    });
+
+    res.status(201).json({
+      fitment: shapeFitment(created),
+      note: "Seller-confirmed fitment saved. Not an AI guarantee.",
+    });
+  },
+);
+
+router.patch(
+  "/autoparts/fitment/:id",
+  requireAutopartsAuthAccess,
+  requireNotRestricted,
+  async (req, res): Promise<void> => {
+    const id = Number(req.params.id);
+    const [row] = await db
+      .select()
+      .from(autopartsFitmentTable)
+      .where(eq(autopartsFitmentTable.id, id))
+      .limit(1);
+    if (!row) {
+      res.status(404).json({ error: "Fitment not found" });
+      return;
+    }
+    const [listing] = await db
+      .select()
+      .from(autopartsListingsTable)
+      .where(eq(autopartsListingsTable.catalogProductId, row.catalogProductId))
+      .limit(1);
+    if (!listing) {
+      res.status(404).json({ error: "No listing linked to this fitment catalog product" });
+      return;
+    }
+    const store = await assertStoreOwner(listing.storeId, req.userId!);
+    if (!store) {
+      res.status(403).json({ error: "Not authorized" });
+      return;
+    }
+    const body = req.body || {};
+    if (body.aiGenerated === true || body.source === "ai") {
+      res.status(400).json({ error: "AI-generated fitment cannot be saved", code: "FITMENT_AI_NOT_ALLOWED" });
+      return;
+    }
+    const patch: Partial<typeof autopartsFitmentTable.$inferInsert> = { updatedAt: new Date() };
+    if (body.make != null) patch.make = String(body.make).trim().slice(0, 80);
+    if (body.model != null) patch.model = String(body.model).trim().slice(0, 80);
+    if (body.yearFrom != null) patch.yearFrom = Math.round(Number(body.yearFrom)) || null;
+    if (body.yearTo != null) patch.yearTo = Math.round(Number(body.yearTo)) || null;
+    if (body.year != null && body.yearFrom == null) {
+      patch.yearFrom = Math.round(Number(body.year)) || null;
+      patch.yearTo = patch.yearFrom;
+    }
+    if (body.engine != null) patch.engine = body.engine ? String(body.engine).slice(0, 120) : null;
+    if (body.trim != null) patch.trim = body.trim ? String(body.trim).slice(0, 120) : null;
+    if (body.transmission != null) patch.transmission = body.transmission ? String(body.transmission).slice(0, 80) : null;
+    if (body.drivetrain != null) patch.drivetrain = body.drivetrain ? String(body.drivetrain).slice(0, 80) : null;
+    if (body.status != null) {
+      const status = String(body.status).toLowerCase();
+      if (!FITMENT_SELLER_STATUSES.has(status)) {
+        res.status(400).json({ error: "Invalid status", allowed: [...FITMENT_SELLER_STATUSES] });
+        return;
+      }
+      patch.status = status;
+    }
+    const [updated] = await db
+      .update(autopartsFitmentTable)
+      .set(patch)
+      .where(eq(autopartsFitmentTable.id, id))
+      .returning();
+    await writeAudit({
+      actorId: req.userId!,
+      action: "fitment_update",
+      entityType: "fitment",
+      entityId: id,
+    });
+    res.json({ fitment: shapeFitment(updated) });
+  },
+);
+
+router.delete(
+  "/autoparts/fitment/:id",
+  requireAutopartsAuthAccess,
+  requireNotRestricted,
+  async (req, res): Promise<void> => {
+    const id = Number(req.params.id);
+    const [row] = await db
+      .select()
+      .from(autopartsFitmentTable)
+      .where(eq(autopartsFitmentTable.id, id))
+      .limit(1);
+    if (!row) {
+      res.status(404).json({ error: "Fitment not found" });
+      return;
+    }
+    const [listing] = await db
+      .select()
+      .from(autopartsListingsTable)
+      .where(eq(autopartsListingsTable.catalogProductId, row.catalogProductId))
+      .limit(1);
+    if (!listing) {
+      res.status(404).json({ error: "No listing linked to this fitment catalog product" });
+      return;
+    }
+    const store = await assertStoreOwner(listing.storeId, req.userId!);
+    if (!store) {
+      res.status(403).json({ error: "Not authorized" });
+      return;
+    }
+    await db.delete(autopartsFitmentTable).where(eq(autopartsFitmentTable.id, id));
+    await writeAudit({
+      actorId: req.userId!,
+      action: "fitment_delete",
+      entityType: "fitment",
+      entityId: id,
+    });
+    res.json({ ok: true, deletedId: id });
+  },
+);
+
 /* ─── Public stores ──────────────────────────────────────────────────────── */
 
 router.get("/autoparts/stores", requireAutopartsAccess, async (req, res): Promise<void> => {
@@ -723,7 +1061,7 @@ router.post("/autoparts/listings/me", requireAutopartsAuthAccess, requireNotRest
     body.priceMinor != null
       ? Math.round(Number(body.priceMinor))
       : toMinorUnits(Number(body.price ?? 0), currency);
-  const quantityRaw = body.quantity ?? body.stockQuantity ?? 0;
+  const quantityRaw = body.quantity ?? body.stockQuantity ?? body.stockQty ?? 0;
   const oemRaw = body.oem ?? body.oemNumber ?? null;
   const photos = Array.isArray(body.photos) ? body.photos.map(String).filter(Boolean).slice(0, 20) : [];
 
@@ -811,8 +1149,8 @@ router.patch("/autoparts/listings/me/:id", requireAutopartsAuthAccess, requireNo
   if (Array.isArray(body.photos)) patch.photos = body.photos.map(String).filter(Boolean).slice(0, 20);
   if (body.offersDelivery != null) patch.offersDelivery = Boolean(body.offersDelivery);
   if (body.offersPickup != null) patch.offersPickup = Boolean(body.offersPickup);
-  if (body.quantity != null || body.stockQuantity != null) {
-    patch.quantity = Math.max(0, Math.round(Number(body.quantity ?? body.stockQuantity)));
+  if (body.quantity != null || body.stockQuantity != null || body.stockQty != null) {
+    patch.quantity = Math.max(0, Math.round(Number(body.quantity ?? body.stockQuantity ?? body.stockQty)));
   }
   if (body.priceMinor != null || body.price != null) {
     const allowed = allowedAutopartsCurrencies(store.country);
@@ -1424,7 +1762,7 @@ router.get("/autoparts/admin/stores", requireAdminOrModerator, async (req, res):
   res.json({ stores: rows });
 });
 
-router.post("/autoparts/admin/stores/:id/review", requireAdminOrModerator, async (req, res): Promise<void> => {
+router.post("/autoparts/admin/stores/:id/review", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const [store] = await db.select().from(autopartsStoresTable).where(eq(autopartsStoresTable.id, id)).limit(1);
   if (!store) {
@@ -1503,7 +1841,7 @@ router.post("/autoparts/admin/stores/:id/review", requireAdminOrModerator, async
   res.json({ store: updated });
 });
 
-router.post("/autoparts/admin/stores/:id/suspend", requireAdminOrModerator, async (req, res): Promise<void> => {
+router.post("/autoparts/admin/stores/:id/suspend", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
   req.body = { ...(req.body || {}), decision: "suspend" };
   // Delegate to review handler by reusing logic via redirect-style call
   const id = Number(req.params.id);
@@ -1549,7 +1887,7 @@ router.get("/autoparts/admin/catalog", requireAdminOrModerator, async (req, res)
   res.json({ products: rows });
 });
 
-router.post("/autoparts/admin/catalog/:id/moderate", requireAdminOrModerator, async (req, res): Promise<void> => {
+router.post("/autoparts/admin/catalog/:id/moderate", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const [product] = await db
     .select()

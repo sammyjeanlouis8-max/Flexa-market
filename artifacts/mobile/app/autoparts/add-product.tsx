@@ -21,6 +21,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import {
   allowedAutopartsCurrencies,
   createAutopartsListing,
+  createAutopartsListingFitment,
   currencyForAutopartsCountry,
   fetchAutopartsCategories,
   fetchMyAutopartsStores,
@@ -50,6 +51,11 @@ type DraftForm = {
   stockQuantity: string;
   categoryId: string;
   compatibilityNotes: string;
+  vehicleMake: string;
+  vehicleModel: string;
+  vehicleYearFrom: string;
+  vehicleYearTo: string;
+  vehicleEngine: string;
   photos: string[];
   catalogProductId: number | null;
   storeId: number | null;
@@ -68,6 +74,11 @@ const emptyForm = (): DraftForm => ({
   stockQuantity: "",
   categoryId: "",
   compatibilityNotes: "",
+  vehicleMake: "",
+  vehicleModel: "",
+  vehicleYearFrom: "",
+  vehicleYearTo: "",
+  vehicleEngine: "",
   photos: [],
   catalogProductId: null,
   storeId: null,
@@ -329,6 +340,26 @@ export default function AutopartsAddProductScreen() {
       let listing = await createAutopartsListing(payload, { token });
       listing = await updateAutopartsListing(listing.id, payload, { token });
       listing = await publishAutopartsListing(listing.id, { token });
+      const make = form.vehicleMake.trim();
+      const model = form.vehicleModel.trim();
+      if (make && model) {
+        await createAutopartsListingFitment(
+          listing.id,
+          {
+            make,
+            model,
+            yearFrom: form.vehicleYearFrom ? Number(form.vehicleYearFrom) : null,
+            yearTo: form.vehicleYearTo
+              ? Number(form.vehicleYearTo)
+              : form.vehicleYearFrom
+                ? Number(form.vehicleYearFrom)
+                : null,
+            engine: form.vehicleEngine.trim() || null,
+            status: "verified",
+          },
+          { token },
+        ).catch(() => undefined);
+      }
       await AsyncStorage.removeItem(DRAFT_KEY).catch(() => undefined);
       router.replace(`/autoparts/product/${listing.id}` as any);
     } catch (e: any) {
@@ -571,7 +602,53 @@ export default function AutopartsAddProductScreen() {
           placeholderTextColor={T.muted}
         />
         <Text style={styles.label}>
-          {t("autoparts_compatibilityOptional") || "Compatibility notes (optional, verified only)"}
+          {t("autoparts_fitmentVehicle") || "Vehicle fitment (seller-confirmed)"}
+        </Text>
+        <Text style={styles.hint}>
+          {t("autoparts_compatibilityPlaceholder") ||
+            "Only list fitment you can verify. Do not rely on AI guesses."}
+        </Text>
+        <TextInput
+          style={styles.input}
+          value={form.vehicleMake}
+          onChangeText={(v) => setForm((f) => ({ ...f, vehicleMake: v }))}
+          placeholder={t("autoparts_vehicleMake") || "Make (e.g. Toyota)"}
+          placeholderTextColor={T.muted}
+        />
+        <TextInput
+          style={styles.input}
+          value={form.vehicleModel}
+          onChangeText={(v) => setForm((f) => ({ ...f, vehicleModel: v }))}
+          placeholder={t("autoparts_vehicleModel") || "Model (e.g. Corolla)"}
+          placeholderTextColor={T.muted}
+        />
+        <View style={styles.row}>
+          <TextInput
+            style={[styles.input, { flex: 1 }]}
+            keyboardType="number-pad"
+            value={form.vehicleYearFrom}
+            onChangeText={(v) => setForm((f) => ({ ...f, vehicleYearFrom: v }))}
+            placeholder={t("autoparts_yearFrom") || "Year from"}
+            placeholderTextColor={T.muted}
+          />
+          <TextInput
+            style={[styles.input, { flex: 1 }]}
+            keyboardType="number-pad"
+            value={form.vehicleYearTo}
+            onChangeText={(v) => setForm((f) => ({ ...f, vehicleYearTo: v }))}
+            placeholder={t("autoparts_yearTo") || "Year to"}
+            placeholderTextColor={T.muted}
+          />
+        </View>
+        <TextInput
+          style={styles.input}
+          value={form.vehicleEngine}
+          onChangeText={(v) => setForm((f) => ({ ...f, vehicleEngine: v }))}
+          placeholder={t("autoparts_engineOptional") || "Engine (optional)"}
+          placeholderTextColor={T.muted}
+        />
+        <Text style={styles.label}>
+          {t("autoparts_compatibilityOptional") || "Extra compatibility notes (optional)"}
         </Text>
         <TextInput
           style={[styles.input, { minHeight: 60, textAlignVertical: "top" }]}
@@ -676,6 +753,7 @@ export default function AutopartsAddProductScreen() {
 
 const styles = StyleSheet.create({
   label: { fontSize: 12, fontWeight: "800", color: T.muted, marginTop: 12, marginBottom: 6 },
+  hint: { fontSize: 11, color: T.muted, marginBottom: 8, lineHeight: 15 },
   input: {
     backgroundColor: T.white,
     borderWidth: 1,

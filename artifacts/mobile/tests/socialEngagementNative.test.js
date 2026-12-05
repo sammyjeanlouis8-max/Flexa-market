@@ -27,12 +27,12 @@ test("engagementApi covers product + music endpoints", () => {
 test("ProductEngagementBar wired for native PDP", () => {
   const bar = read("components/listing/ProductEngagementBar.tsx");
   const pdp = read("components/listing/PremiumListingDetail.tsx");
-  const sheet = read("components/videos/PromoVideoCommentsSheet.tsx");
+  const sheet = read("components/listing/CoreCommentsSheet.tsx");
   assert.match(bar, /product-engagement-bar/);
   assert.match(bar, /thumbs-up/);
   assert.match(bar, /Verified purchase/);
   assert.match(bar, /rating-distribution/);
-  assert.match(bar, /PromoVideoCommentsSheet/);
+  assert.match(bar, /CoreCommentsSheet/);
   assert.match(sheet, /setMusicChromeSuppressed/);
   assert.match(pdp, /ProductEngagementBar/);
 });

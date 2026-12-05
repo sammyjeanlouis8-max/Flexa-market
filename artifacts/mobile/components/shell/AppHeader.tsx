@@ -1,19 +1,20 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { PixelRatio, Platform, Pressable, StatusBar, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { useNavigationChrome } from "@/context/NavigationContext";
-import { fetchUnreadCount as fetchNotifUnread } from "@/lib/notificationsApi";
 
 type Props = {
   title?: string;
   showBrand?: boolean;
   showBack?: boolean;
+  /** When set with showBack, called instead of router.back(). */
+  onBack?: () => void;
   showMenu?: boolean;
   showBell?: boolean;
   showCart?: boolean;
@@ -48,6 +49,7 @@ export function AppHeader({
   title,
   showBrand = true,
   showBack = false,
+  onBack,
   showMenu = true,
   showBell = true,
   showCart = true,
@@ -59,29 +61,15 @@ export function AppHeader({
   const { token } = useAuth();
   const { count } = useCart();
   const { openDrawer } = useNavigationChrome();
-  const [notifUnread, setNotifUnread] = useState(0);
 
-  useEffect(() => {
-    if (!token || !showBell) {
-      setNotifUnread(0);
+  const handleBack = () => {
+    if (onBack) {
+      onBack();
       return;
     }
-    let cancelled = false;
-    const tick = async () => {
-      try {
-        const n = await fetchNotifUnread({ token });
-        if (!cancelled) setNotifUnread(n);
-      } catch {
-        /* keep previous */
-      }
-    };
-    void tick();
-    const id = setInterval(tick, 60000);
-    return () => {
-      cancelled = true;
-      clearInterval(id);
-    };
-  }, [showBell, token]);
+    if (router.canGoBack()) router.back();
+    else router.replace("/");
+  };
 
   return (
     <View style={[styles.wrap, { paddingTop: topInset }]} testID="app-header">
@@ -94,9 +82,10 @@ export function AppHeader({
         <View style={styles.left}>
           {showBack ? (
             <Pressable
-              onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+              onPress={handleBack}
               style={styles.iconBtn}
               accessibilityLabel="Go back"
+              testID="app-header-back"
             >
               <Feather name="arrow-left" size={22} color="#FFFFFF" />
             </Pressable>
@@ -154,13 +143,6 @@ export function AppHeader({
               testID="nav-bell"
             >
               <Feather name="bell" size={20} color="#FFFFFF" />
-              {notifUnread > 0 ? (
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>
-                    {notifUnread > 99 ? "99+" : String(notifUnread)}
-                  </Text>
-                </View>
-              ) : null}
             </Pressable>
           ) : null}
           {showCart ? (

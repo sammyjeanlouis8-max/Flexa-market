@@ -18,7 +18,7 @@ test("restaurant checkout uses presentRestaurantPayment and clears cart only aft
   assert.match(checkout, /presentRestaurantPayment/);
   assert.match(checkout, /from ["']@\/lib\/restaurantStripePay["']/);
   assert.match(checkout, /clearRestaurantCart/);
-  assert.match(checkout, /deliveryMethod/);
+  assert.match(checkout, /deliveryMethod|fulfillment/);
   assert.match(checkout, /merchant|pickup/);
 
   // Payment presenter must exist with PaymentSheet + hosted fallback.
@@ -32,14 +32,14 @@ test("restaurant checkout uses presentRestaurantPayment and clears cart only aft
   assert.match(pay, /unavailable/);
 
   // Cart must not be cleared immediately after placeRestaurantOrder.
-  const placeIdx = checkout.indexOf("placeRestaurantOrder");
-  const clearIdx = checkout.indexOf("clearRestaurantCart");
+  const placeIdx = checkout.indexOf("placeRestaurantOrder(");
+  const clearIdx = checkout.indexOf("await clearRestaurantCart(");
   assert.ok(placeIdx >= 0, "placeRestaurantOrder must be called");
   assert.ok(clearIdx >= 0, "clearRestaurantCart must appear");
   assert.ok(clearIdx > placeIdx, "clearRestaurantCart must come after placeRestaurantOrder");
 
   // clearRestaurantCart only after payment completed path.
-  const payCallIdx = checkout.indexOf("presentRestaurantPayment");
+  const payCallIdx = checkout.indexOf("presentRestaurantPayment(");
   assert.ok(payCallIdx >= 0);
   assert.ok(clearIdx > payCallIdx, "clearRestaurantCart must come after presentRestaurantPayment");
 

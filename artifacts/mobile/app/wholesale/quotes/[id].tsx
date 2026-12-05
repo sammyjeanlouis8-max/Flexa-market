@@ -1,77 +1,85 @@
-import { useLanguage } from "@/context/LanguageContext";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useMemo } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import React, { useCallback, useState } from "react";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
+import { useAuth } from "@/context/AuthContext";
+import { fetchInquiry, formatMoney, type WholesaleInquiryDetail } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
-export default function WholesaleQuoteDetailScreen() {
-  const { t } = useLanguage();
+export default function QuoteDetailsScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const inquiryId = Number(id);
+  const { token } = useAuth();
   const router = useRouter();
-  const params = useLocalSearchParams<{ id?: string }>();
-  const quoteId = useMemo(() => {
-    const raw = Array.isArray(params.id) ? params.id[0] : params.id;
-    return raw || "—";
-  }, [params.id]);
+  const [inquiry, setInquiry] = useState<WholesaleInquiryDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!token || !Number.isFinite(inquiryId)) return;
+    setLoading(true);
+    setError(null);
+    try {
+      setInquiry(await fetchInquiry(inquiryId, { token }));
+    } catch (e: any) {
+      setError(e?.message || "Failed to load quote");
+    } finally {
+      setLoading(false);
+    }
+  }, [token, inquiryId]);
+
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
+
+  const quoted = inquiry?.quotedUnitPrice;
+  const total = quoted != null && inquiry ? quoted * inquiry.qty : null;
 
   return (
     <WholesaleGate>
-      <WholesaleShell
-        title={`${t("wholesale_quoteTitle")} #${quoteId}`}
-        subtitle={t("wholesale_quoteSubtitle")}
-      >
-        <View style={styles.empty}>
-          <Text style={styles.emptyTitle}>
-            {t("wholesale_quoteUnavailable") || "Quote detail unavailable"}
-          </Text>
-          <Text style={styles.emptyBody}>
-            {t("wholesale_quoteUnavailableBody") ||
-              "Flexa Wholesale does not store fabricated quote ledgers. Continue negotiation in Market chat with the supplier."}
-          </Text>
-        </View>
-
-        <View style={styles.ctas}>
-          <Pressable style={styles.primary} onPress={() => router.push("/(tabs)/inbox" as any)}>
-            <Text style={styles.primaryText}>{t("wholesale_openInbox") || "Open inbox"}</Text>
-          </Pressable>
-          <Pressable style={styles.secondary} onPress={() => router.push("/wholesale/inquiries")}>
-            <Text style={styles.secondaryText}>{t("wholesale_openInquiries") || "Open inquiries"}</Text>
-          </Pressable>
-        </View>
+      <WholesaleShell title="Quote details" subtitle="Seller unit price for this inquiry">
+        {loading ? (
+          <ActivityIndicator color={T.accent} />
+        ) : error ? (
+          <Text style={styles.error}>{error}</Text>
+        ) : !inquiry ? (
+          <Text style={styles.empty}>Quote not found.</Text>
+        ) : (
+          <View style={styles.card}>
+            <Text style={styles.title}>{inquiry.product?.title || `Inquiry #${inquiry.id}`}</Text>
+            <Text style={styles.meta}>Status: {inquiry.status}</Text>
+            <Text style={styles.meta}>Quantity: {inquiry.qty}</Text>
+            {quoted != null ? (
+              <>
+                <Text style={styles.price}>Unit quote: {formatMoney(quoted)}</Text>
+                <Text style={styles.price}>Estimated total: {formatMoney(total!)}</Text>
+              </>
+            ) : (
+              <Text style={styles.empty}>Seller has not quoted yet.</Text>
+            )}
+            <Pressable style={styles.link} onPress={() => router.push(`/wholesale/inquiries/${inquiry.id}`)}>
+              <Text style={styles.linkText}>Open inquiry</Text>
+            </Pressable>
+          </View>
+        )}
       </WholesaleShell>
     </WholesaleGate>
   );
 }
 
 const styles = StyleSheet.create({
-  empty: {
-    alignItems: "center",
-    paddingVertical: 36,
-    paddingHorizontal: 16,
-    borderWidth: 1,
-    borderStyle: "dashed",
-    borderColor: T.line,
-    borderRadius: 16,
+  card: {
     backgroundColor: T.white,
-  },
-  emptyTitle: { fontSize: 15, fontWeight: "800", color: T.ink, textAlign: "center" },
-  emptyBody: { marginTop: 6, fontSize: 13, color: T.muted, textAlign: "center", lineHeight: 18 },
-  ctas: { marginTop: 16, flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  primary: {
-    backgroundColor: T.accent,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  primaryText: { color: T.white, fontWeight: "800", fontSize: 13 },
-  secondary: {
-    backgroundColor: T.white,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    borderRadius: 14,
+    padding: 16,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
+    gap: 8,
   },
-  secondaryText: { color: T.ink, fontWeight: "800", fontSize: 13 },
+  title: { fontSize: 16, fontWeight: "800", color: T.ink },
+  meta: { fontSize: 13, color: T.muted },
+  price: { fontSize: 15, fontWeight: "700", color: T.accent },
+  link: { marginTop: 8 },
+  linkText: { color: T.accent, fontWeight: "700" },
+  empty: { color: T.muted },
+  error: { color: T.danger, fontWeight: "700" },
 });

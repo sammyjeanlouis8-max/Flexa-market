@@ -186,7 +186,7 @@ export default function OrdersScreen() {
               </Text>
               <Text style={styles.emptySub}>
                 {user
-                  ? "When you buy with Flexa Wallet or card, orders appear here."
+                  ? "Purchases paid with card appear here after checkout."
                   : "Sign in to view your purchases."}
               </Text>
               <Pressable

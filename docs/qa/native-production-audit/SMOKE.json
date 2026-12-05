@@ -1,0 +1,146 @@
+[
+  {
+    "name": "home",
+    "route": "/",
+    "href": "http://127.0.0.1:8081/",
+    "status": "PASS",
+    "walletLeak": true,
+    "text": " Flexa Market     Deliver to 🇭🇹 Haiti   Today's Picks Boosted  1/2 4-Pack Men's Polyester Micro-Elastic Breathable Muscle Tank Tops, Durable Fitness Apparel for All $15.0",
+    "shot": "/opt/cursor/artifacts/native-prod-audit/expo-web-home.png"
+  },
+  {
+    "name": "orders",
+    "route": "/orders",
+    "href": "http://127.0.0.1:8081/auth/login",
+    "status": "PASS_GATE",
+    "walletLeak": false,
+    "text": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and chat Email Password Fo",
+    "shot": "/opt/cursor/artifacts/native-prod-audit/expo-web-orders.png"
+  },
+  {
+    "name": "wallet",
+    "route": "/wallet",
+    "href": "http://127.0.0.1:8081/auth/login",
+    "status": "PASS",
+    "walletLeak": false,
+    "text": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and chat Email Password Fo",
+    "shot": "/opt/cursor/artifacts/native-prod-audit/expo-web-wallet.png"
+  },
+  {
+    "name": "agents",
+    "route": "/agents",
+    "href": "http://127.0.0.1:8081/auth/login",
+    "status": "PASS",
+    "walletLeak": false,
+    "text": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and chat Email Password Fo",
+    "shot": "/opt/cursor/artifacts/native-prod-audit/expo-web-agents.png"
+  },
+  {
+    "name": "bnpl",
+    "route": "/bnpl",
+    "href": "http://127.0.0.1:8081/auth/login",
+    "status": "PASS",
+    "walletLeak": false,
+    "text": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and chat Email Password Fo",
+    "shot": "/opt/cursor/artifacts/native-prod-audit/expo-web-bnpl.png"
+  },
+  {
+    "name": "wholesale",
+    "route": "/wholesale",
+    "href": "http://127.0.0.1:8081/auth/login",
+    "status": "PASS_GATE",
+    "walletLeak": false,
+    "text": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and chat Email Password Fo",
+    "shot": "/opt/cursor/artifacts/native-prod-audit/expo-web-wholesale.png"
+  },
+  {
+    "name": "restaurant",
+    "route": "/restaurant",
+    "href": "http://127.0.0.1:8081/restaurant",
+    "status": "PASS",
+    "walletLeak": false,
+    "text": " Flexa Market Flexa Restaurant Flexa Restaurant Order food nearby  Discover  Discover  Cart  My Orders  Owner Free launch period — listing is open without subscription fees. ",
+    "shot": "/opt/cursor/artifacts/native-prod-audit/expo-web-restaurant.png"
+  },
+  {
+    "name": "beauty",
+    "route": "/beauty",
+    "href": "http://127.0.0.1:8081/beauty",
+    "status": "PASS",
+    "walletLeak": false,
+    "text": " Séduire Beauty Beauty · Studio · Barbershop  Flexa Market  Home  Appointments  Center  Favorites Private residential addresses are never shown publicly.  HT Map Discover Of",
+    "shot": "/opt/cursor/artifacts/native-prod-audit/expo-web-beauty.png"
+  },
+  {
+    "name": "services",
+    "route": "/services",
+    "href": "http://127.0.0.1:8081/services",
+    "status": "PASS",
+    "walletLeak": false,
+    "text": " Flexa Services Local & Digital Professionals  Flexa Market  Home  Bookings  Safety  Center  Favorites Category photographs are illustrative and do not depict registered pro",
+    "shot": "/opt/cursor/artifacts/native-prod-audit/expo-web-services.png"
+  },
+  {
+    "name": "autoparts",
+    "route": "/autoparts",
+    "href": "http://127.0.0.1:8081/autoparts",
+    "status": "PASS",
+    "walletLeak": false,
+    "text": "  Flexa Auto Parts Auto Parts · Accessories · Experts    Home  Stores  Products  Request  Orders Find the Right Part for Your Vehicle Quality auto parts, top brands and tr",
+    "shot": "/opt/cursor/artifacts/native-prod-audit/expo-web-autoparts.png"
+  },
+  {
+    "name": "videos",
+    "route": "/videos",
+    "href": "http://127.0.0.1:8081/videos",
+    "status": "PASS",
+    "walletLeak": false,
+    "text": " Promotional Videos  Following For You Trending  No promotional videos yet Create a promotional video or explore products on Flexa Market. Create Promotional Video My Videos Exp",
+    "shot": "/opt/cursor/artifacts/native-prod-audit/expo-web-videos.png"
+  },
+  {
+    "name": "music",
+    "route": "/music",
+    "href": "http://127.0.0.1:8081/music",
+    "status": "PASS",
+    "walletLeak": false,
+    "text": " Flexa Music     Go Menm nou menm nan It's desor lòm japonè a wi · 0:00   syans se mizik Chelot goat · 0:00   All white Stanleystfleur · 0:00 · $0.99   Wendyy king compi",
+    "shot": "/opt/cursor/artifacts/native-prod-audit/expo-web-music.png"
+  },
+  {
+    "name": "support",
+    "route": "/support",
+    "href": "http://127.0.0.1:8081/auth/login",
+    "status": "PASS_GATE",
+    "walletLeak": false,
+    "text": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and chat Email Password Fo",
+    "shot": "/opt/cursor/artifacts/native-prod-audit/expo-web-support.png"
+  },
+  {
+    "name": "admin",
+    "route": "/admin",
+    "href": "http://127.0.0.1:8081/admin",
+    "status": "PASS",
+    "walletLeak": false,
+    "text": " Flexa Control  Sign in required Sign in with a staff account to open Flexa Control. Sign in",
+    "shot": "/opt/cursor/artifacts/native-prod-audit/expo-web-admin.png"
+  },
+  {
+    "name": "login",
+    "route": "/auth/login",
+    "href": "http://127.0.0.1:8081/auth/login",
+    "status": "PASS_GATE",
+    "walletLeak": false,
+    "text": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and chat Email Password Fo",
+    "shot": "/opt/cursor/artifacts/native-prod-audit/expo-web-login.png"
+  },
+  {
+    "name": "chat-sample",
+    "route": "/chat/1",
+    "href": "http://127.0.0.1:8081/auth/login",
+    "status": "PASS_GATE",
+    "walletLeak": false,
+    "text": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and chat Email Password Fo",
+    "shot": "/opt/cursor/artifacts/native-prod-audit/expo-web-chat-sample.png"
+  }
+]

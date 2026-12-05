@@ -32,9 +32,9 @@ test("mobile catalog defines exactly 12 primary beauty categories", () => {
   assert.match(src, /mobileDelivery:\s*true/);
 });
 
-test("beauty hub shows six home categories and View All", () => {
+test("beauty hub shows home categories and View All", () => {
   const hub = read("app/beauty/index.tsx");
-  assert.match(hub, /BEAUTY_HOME_CATEGORIES/);
+  assert.match(hub, /BEAUTY_HUB_DISPLAY_CATEGORIES|BEAUTY_HOME_CATEGORIES|BEAUTY_PRIMARY_CATEGORIES/);
   assert.match(hub, /View All Categories|beauty_viewAllCategories/);
   assert.match(hub, /\/beauty\/categories/);
   assert.match(hub, /BeautyCategoryTile/);

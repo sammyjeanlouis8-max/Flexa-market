@@ -1,109 +1,141 @@
-import { useLanguage } from "@/context/LanguageContext";
-import { Feather } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import * as ImagePicker from "expo-image-picker";
+import { useFocusEffect } from "expo-router";
+import React, { useCallback, useState } from "react";
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
+import { useAuth } from "@/context/AuthContext";
+import { uploadLocalFile } from "@/lib/mediaUpload";
+import {
+  createSellerDocument,
+  deleteSellerDocument,
+  fetchSellerDocuments,
+} from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
-const CHECKLIST = [
-  {
-    title: "Business registration",
-    meta: "Company papers for seller verification",
-    href: "/wholesale/verification",
-    done: false,
-  },
-  {
-    title: "Depot lease / ownership",
-    meta: "Proof of warehouse control",
-    href: "/wholesale/seller/warehouse",
-    done: false,
-  },
-  {
-    title: "Pickup confirmation form",
-    meta: "Optional for chat deals",
-    href: "/wholesale/pickup",
-    done: false,
-  },
-];
+type Row = Awaited<ReturnType<typeof fetchSellerDocuments>>[number];
 
-export default function WholesaleSellerDocumentsScreen() {
-  const { t } = useLanguage();
-  const router = useRouter();
+export default function SellerDocumentsScreen() {
+  const { token } = useAuth();
+  const [rows, setRows] = useState<Row[]>([]);
+  const [title, setTitle] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    setError(null);
+    try {
+      setRows(await fetchSellerDocuments({ token }));
+    } catch (e: any) {
+      setError(e?.message || "Failed to load documents");
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
+
+  const upload = async () => {
+    if (!token) return;
+    if (!title.trim()) {
+      setError("Enter a document title first");
+      return;
+    }
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert("Permission needed", "Allow photo access to upload verification documents.");
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      quality: 0.9,
+    });
+    if (result.canceled || !result.assets[0]) return;
+    try {
+      const asset = result.assets[0];
+      const up = await uploadLocalFile(asset.uri, {
+        token,
+        contentType: asset.mimeType || "image/jpeg",
+        fileName: asset.fileName || `doc-${Date.now()}.jpg`,
+      });
+      await createSellerDocument({ title: title.trim(), fileUrl: up.url, docType: "business" }, { token });
+      setTitle("");
+      await load();
+    } catch (e: any) {
+      setError(e?.message || "Upload failed");
+    }
+  };
 
   return (
     <WholesaleGate>
-      <WholesaleShell title={t("wholesale_documentsTitle")} subtitle={t("wholesale_documentsSubtitle")}>
-        <Text style={styles.intro}>Document checklist for chat-only wholesale deals and depot verification.</Text>
-        <View style={styles.list}>
-          {CHECKLIST.map((item) => (
-            <Pressable
-              key={item.title}
-              style={styles.row}
-              onPress={() => router.push(item.href as any)}
-            >
-              <View style={[styles.check, item.done && styles.checkOn]}>
-                <Feather name={item.done ? "check" : "circle"} size={14} color={item.done ? T.white : T.muted} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.title}>{item.title}</Text>
-                <Text style={styles.meta}>{item.meta}</Text>
-              </View>
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{item.done ? "Ready" : "Needed"}</Text>
-              </View>
-            </Pressable>
-          ))}
+      <WholesaleShell title="Documents" subtitle="Business docs for warehouse verification">
+        <View style={styles.invite}>
+          <TextInput
+            style={styles.input}
+            value={title}
+            onChangeText={setTitle}
+            placeholder="Document title"
+            placeholderTextColor={T.muted}
+          />
+          <Pressable style={styles.btn} onPress={() => void upload()}>
+            <Text style={styles.btnText}>Upload</Text>
+          </Pressable>
         </View>
-        <Pressable style={styles.cta} onPress={() => router.push("/wholesale/verification")}>
-          <Text style={styles.ctaText}>Continue verification</Text>
-        </Pressable>
+        {loading ? (
+          <ActivityIndicator color={T.accent} />
+        ) : error ? (
+          <Text style={styles.error}>{error}</Text>
+        ) : rows.length === 0 ? (
+          <Text style={styles.empty}>No documents uploaded.</Text>
+        ) : (
+          <View style={styles.list}>
+            {rows.map((r) => (
+              <View key={r.id} style={styles.row}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.title}>{r.title}</Text>
+                  <Text style={styles.meta}>{r.docType} · {r.status}</Text>
+                </View>
+                <Pressable onPress={() => token && void deleteSellerDocument(r.id, { token }).then(load)}>
+                  <Text style={styles.remove}>Delete</Text>
+                </Pressable>
+              </View>
+            ))}
+          </View>
+        )}
       </WholesaleShell>
     </WholesaleGate>
   );
 }
 
 const styles = StyleSheet.create({
-  intro: { marginBottom: 14, fontSize: 13, color: T.muted, lineHeight: 18 },
+  invite: { flexDirection: "row", gap: 8, marginBottom: 14 },
+  input: {
+    flex: 1,
+    backgroundColor: T.white,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    color: T.ink,
+  },
+  btn: { backgroundColor: T.accent, borderRadius: 10, paddingHorizontal: 14, justifyContent: "center" },
+  btnText: { color: T.white, fontWeight: "800" },
   list: { gap: 8 },
   row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
     backgroundColor: T.white,
     borderRadius: 12,
     padding: 12,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
   },
-  check: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: T.mintSoft,
-  },
-  checkOn: { backgroundColor: T.accent, borderColor: T.accent },
   title: { fontSize: 14, fontWeight: "700", color: T.ink },
-  meta: { marginTop: 2, fontSize: 12, color: T.muted },
-  badge: {
-    backgroundColor: T.accentSoft,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  badgeText: { fontSize: 10, fontWeight: "800", color: T.accent, textTransform: "uppercase" },
-  cta: {
-    marginTop: 16,
-    backgroundColor: T.accent,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    alignItems: "center",
-  },
-  ctaText: { color: T.white, fontWeight: "800", fontSize: 13 },
+  meta: { fontSize: 12, color: T.muted },
+  remove: { color: T.danger, fontWeight: "700" },
+  empty: { color: T.muted },
+  error: { color: T.danger, fontWeight: "700" },
 });

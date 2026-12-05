@@ -44,7 +44,7 @@ export default function AutopartsProductScreen() {
   const onMessageSeller = async () => {
     if (!item || chatting) return;
     if (!token || !user) {
-      router.push("/login" as any);
+      router.push("/auth/login" as any);
       return;
     }
     if (sellerId && Number(user.id) === Number(sellerId)) {

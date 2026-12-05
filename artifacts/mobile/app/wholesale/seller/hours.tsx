@@ -1,73 +1,50 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useLanguage } from "@/context/LanguageContext";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import React, { useCallback, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
+import { useAuth } from "@/context/AuthContext";
+import { fetchSellerProfile, patchSellerProfile } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
-const STORAGE_KEY = "@wholesale/depot-hours";
+const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
-type HoursForm = {
-  monFri: string;
-  saturday: string;
-  sunday: string;
-  notes: string;
-};
-
-const DEFAULTS: HoursForm = {
-  monFri: "8:00–17:00",
-  saturday: "9:00–13:00",
-  sunday: "Closed",
-  notes: "Pickup only after chat confirmation",
-};
-
-export default function WholesaleSellerHoursScreen() {
-  const { t } = useLanguage();
-  const router = useRouter();
-  const [form, setForm] = useState<HoursForm>(DEFAULTS);
+export default function WarehouseHoursScreen() {
+  const { token } = useAuth();
+  const [hours, setHours] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [ok, setOk] = useState(false);
 
-  useFocusEffect(
-    useCallback(() => {
-      let alive = true;
-      (async () => {
-        setLoading(true);
-        try {
-          const raw = await AsyncStorage.getItem(STORAGE_KEY);
-          if (raw && alive) {
-            const parsed = JSON.parse(raw) as Partial<HoursForm>;
-            setForm({ ...DEFAULTS, ...parsed });
-          }
-        } catch {
-          // keep defaults
-        } finally {
-          if (alive) setLoading(false);
-        }
-      })();
-      return () => {
-        alive = false;
-      };
-    }, []),
-  );
+  const load = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    try {
+      const p = await fetchSellerProfile({ token });
+      const h = (p.hours || {}) as Record<string, string>;
+      const next: Record<string, string> = {};
+      for (const d of DAYS) next[d] = h[d] || "09:00-17:00";
+      setHours(next);
+    } catch (e: any) {
+      setError(e?.message || "Failed to load hours");
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   const save = async () => {
+    if (!token) return;
     setSaving(true);
+    setError(null);
+    setOk(false);
     try {
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(form));
-      Alert.alert("Saved", "Depot hours saved on this device.");
+      await patchSellerProfile({ hours }, { token });
+      setOk(true);
     } catch (e: any) {
-      Alert.alert("Error", e?.message || "Could not save hours");
+      setError(e?.message || "Save failed");
     } finally {
       setSaving(false);
     }
@@ -75,44 +52,27 @@ export default function WholesaleSellerHoursScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title={t("wholesale_hoursTitle")} subtitle={t("wholesale_hoursSubtitle")}>
+      <WholesaleShell title="Warehouse hours" subtitle="Pickup window shown to buyers in your country">
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : (
           <View style={styles.form}>
-            <Field
-              label="Mon–Fri"
-              value={form.monFri}
-              onChange={(v) => setForm((f) => ({ ...f, monFri: v }))}
-            />
-            <Field
-              label="Saturday"
-              value={form.saturday}
-              onChange={(v) => setForm((f) => ({ ...f, saturday: v }))}
-            />
-            <Field
-              label="Sunday"
-              value={form.sunday}
-              onChange={(v) => setForm((f) => ({ ...f, sunday: v }))}
-            />
-            <Field
-              label="Buyer notes"
-              value={form.notes}
-              onChange={(v) => setForm((f) => ({ ...f, notes: v }))}
-            />
-            <Text style={styles.hint}>
-              Hours are stored locally for now. Buyers still confirm pickup windows in chat.
-            </Text>
-            <Pressable
-              style={[styles.primary, saving && { opacity: 0.7 }]}
-              onPress={() => void save()}
-              disabled={saving}
-              testID="wholesale-hours-save"
-            >
-              <Text style={styles.primaryText}>{saving ? "Saving…" : "Save hours"}</Text>
-            </Pressable>
-            <Pressable style={styles.secondary} onPress={() => router.push("/wholesale/seller/warehouse")}>
-              <Text style={styles.secondaryText}>Manage depots</Text>
+            {error ? <Text style={styles.error}>{error}</Text> : null}
+            {ok ? <Text style={styles.ok}>Saved.</Text> : null}
+            {DAYS.map((d) => (
+              <View key={d} style={styles.row}>
+                <Text style={styles.day}>{d.toUpperCase()}</Text>
+                <TextInput
+                  style={styles.input}
+                  value={hours[d] || ""}
+                  onChangeText={(v) => setHours((prev) => ({ ...prev, [d]: v }))}
+                  placeholder="09:00-17:00 or closed"
+                  placeholderTextColor={T.muted}
+                />
+              </View>
+            ))}
+            <Pressable style={styles.btn} onPress={() => void save()} disabled={saving}>
+              <Text style={styles.btnText}>{saving ? "Saving…" : "Save hours"}</Text>
             </Pressable>
           </View>
         )}
@@ -121,69 +81,22 @@ export default function WholesaleSellerHoursScreen() {
   );
 }
 
-function Field({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  return (
-    <View>
-      <Text style={styles.label}>{label}</Text>
-      <TextInput
-        value={value}
-        onChangeText={onChange}
-        style={styles.input}
-        placeholderTextColor={T.muted}
-      />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  form: {
-    backgroundColor: T.white,
-    borderRadius: 16,
-    padding: 16,
-    gap: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-  },
-  label: {
-    fontSize: 11,
-    fontWeight: "800",
-    color: T.muted,
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
-    marginBottom: 6,
-  },
+  form: { gap: 8 },
+  row: { flexDirection: "row", alignItems: "center", gap: 10 },
+  day: { width: 42, fontWeight: "800", color: T.ink },
   input: {
-    height: 44,
-    borderRadius: 12,
+    flex: 1,
+    backgroundColor: T.white,
+    borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
     paddingHorizontal: 12,
-    fontSize: 14,
+    paddingVertical: 10,
     color: T.ink,
-    backgroundColor: T.mintSoft,
   },
-  hint: { fontSize: 12, color: T.muted, lineHeight: 17 },
-  primary: {
-    backgroundColor: T.accent,
-    borderRadius: 12,
-    paddingVertical: 12,
-    alignItems: "center",
-  },
-  primaryText: { color: T.white, fontWeight: "800", fontSize: 13 },
-  secondary: {
-    borderRadius: 12,
-    paddingVertical: 12,
-    alignItems: "center",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-  },
-  secondaryText: { color: T.ink, fontWeight: "800", fontSize: 13 },
+  btn: { backgroundColor: T.accent, borderRadius: 12, paddingVertical: 14, alignItems: "center", marginTop: 8 },
+  btnText: { color: T.white, fontWeight: "800" },
+  error: { color: T.danger, fontWeight: "700" },
+  ok: { color: T.accent, fontWeight: "700" },
 });

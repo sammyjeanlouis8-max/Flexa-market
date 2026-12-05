@@ -1,470 +1,1221 @@
 /**
- * Native Video Discover — promo feed grid (mirrors web VideoDiscover).
+ * Promotional Videos — TikTok-style vertical feed matching approved reference.
+ * Following / For You / Trending + engagement rail + product CTAs + promo bottom nav.
  */
 import { Feather } from "@expo/vector-icons";
+import { Audio, ResizeMode, Video, AVPlaybackStatus } from "expo-av";
 import { Image } from "expo-image";
-import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useRef, useState } from "react";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
+  AppState,
   FlatList,
+  Modal,
   Pressable,
-  RefreshControl,
+  Share,
   StyleSheet,
   Text,
   TextInput,
   View,
   useWindowDimensions,
+  ViewToken,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { friendlyApiError } from "@/i18n/nativeScreens";
+import { useMarketplace } from "@/context/MarketplaceContext";
+import PromoVideoCommentsSheet from "@/components/videos/PromoVideoCommentsSheet";
+import PromoVideosBottomNav from "@/components/videos/PromoVideosBottomNav";
+import { addFavorite, removeFavorite } from "@/lib/favoritesApi";
+import { createConversation } from "@/lib/chatApi";
+import { followShop, unfollowShop } from "@/lib/shopApi";
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 import {
-  DiscoverSort,
-  DiscoverVideo,
-  fetchVideoFeed,
-  formatPrice,
-  formatViews,
+  buildPromoShareUrl,
+  fetchVideosFeed,
+  formatCompactCount,
+  formatDuration,
+  reportListing,
+  sellerHandle,
+  sharePromoVideo,
+  trackBoosterEvent,
+  trackBuyClick,
+  trackVideoImpression,
+  type FeedSort,
+  type PromoVideo,
 } from "@/lib/videosApi";
-import colors from "@/constants/colors";
 
-const SORT_KEYS: DiscoverSort[] = ["all", "trending", "new", "mine"];
+type HubTab = "following" | "foryou" | "trending";
 
-export default function VideosDiscoverScreen() {
-  const insets = useSafeAreaInsets();
+function tabToSort(tab: HubTab): FeedSort {
+  if (tab === "following") return "following";
+  if (tab === "trending") return "trending";
+  return "all";
+}
+
+function formatMoney(price?: number | null, currency?: string | null): string {
+  if (price == null || !Number.isFinite(Number(price))) return "";
+  const cur = (currency || "USD").toUpperCase();
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency: cur,
+      maximumFractionDigits: 2,
+    }).format(Number(price));
+  } catch {
+    return `${Number(price).toFixed(2)} ${cur}`;
+  }
+}
+
+type FeedItemProps = {
+  item: PromoVideo;
+  index: number;
+  active: boolean;
+  height: number;
+  muted: boolean;
+  onToggleMute: () => void;
+  onOpenComments: (v: PromoVideo) => void;
+  onOpenMenu: (v: PromoVideo) => void;
+  onUpdate: (id: number, patch: Partial<PromoVideo>) => void;
+  playbackPositions: React.MutableRefObject<Record<number, number>>;
+};
+
+function FeedItem({
+  item,
+  active,
+  height,
+  muted,
+  onToggleMute,
+  onOpenComments,
+  onOpenMenu,
+  onUpdate,
+  playbackPositions,
+}: FeedItemProps) {
   const router = useRouter();
-  const { width } = useWindowDimensions();
-  const { token, user, isLoading: authLoading } = useAuth();
+  const { token, user } = useAuth();
   const { t } = useLanguage();
-  const [sort, setSort] = useState<DiscoverSort>("all");
-  const [query, setQuery] = useState("");
-  const [debouncedQ, setDebouncedQ] = useState("");
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [videos, setVideos] = useState<DiscoverVideo[]>([]);
-  const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(true);
+  const videoRef = useRef<Video>(null);
+  const [paused, setPaused] = useState(false);
+  const [position, setPosition] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+  const [likeBusy, setLikeBusy] = useState(false);
+  const [followBusy, setFollowBusy] = useState(false);
+  const lastTap = useRef(0);
+  const impressed = useRef(false);
+
+  const listingId = item.listingId || item.id;
+  const uri = resolveMediaUrl(item.videoUrl) || item.videoUrl || "";
+  const thumb = resolveMediaUrl(item.thumbnail || item.thumbnailUrl) || undefined;
+  const isOwner = !!user?.id && !!item.sellerId && user.id === item.sellerId;
+  const desc = (item.description || item.title || "").trim();
+  const longDesc = desc.length > 72;
+
+  useEffect(() => {
+    if (!active) {
+      void videoRef.current?.pauseAsync();
+      return;
+    }
+    if (!impressed.current && listingId) {
+      impressed.current = true;
+      void trackVideoImpression(listingId, { token });
+      void trackBoosterEvent(listingId, "view", { token });
+      void trackBoosterEvent(listingId, "video_view", { token });
+    }
+    if (!paused) {
+      void videoRef.current?.playAsync().catch(() => {});
+    }
+  }, [active, listingId, paused, token]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active") void videoRef.current?.pauseAsync();
+      else if (active && !paused) void videoRef.current?.playAsync().catch(() => {});
+    });
+    return () => sub.remove();
+  }, [active, paused]);
+
+  const onStatus = (status: AVPlaybackStatus) => {
+    if (!status.isLoaded) return;
+    const posSec = (status.positionMillis || 0) / 1000;
+    const durSec = (status.durationMillis || 0) / 1000;
+    setPosition(posSec);
+    setDuration(durSec);
+    playbackPositions.current[listingId] = posSec;
+    if (status.didJustFinish) {
+      void videoRef.current?.setPositionAsync(0);
+      void videoRef.current?.playAsync().catch(() => {});
+    }
+  };
+
+  const togglePlay = () => {
+    setPaused((p) => {
+      const next = !p;
+      if (next) void videoRef.current?.pauseAsync();
+      else void videoRef.current?.playAsync().catch(() => {});
+      return next;
+    });
+  };
+
+  const onTapVideo = () => {
+    const now = Date.now();
+    if (now - lastTap.current < 280) {
+      lastTap.current = 0;
+      void toggleLike(true);
+      return;
+    }
+    lastTap.current = now;
+    setTimeout(() => {
+      if (Date.now() - lastTap.current >= 260) togglePlay();
+    }, 260);
+  };
+
+  const requireAuth = () => {
+    router.push({ pathname: "/auth/login", params: { next: "/videos" } } as any);
+  };
+
+  const toggleLike = async (forceLike = false) => {
+    if (!token) {
+      requireAuth();
+      return;
+    }
+    if (likeBusy) return;
+    const wasLiked = !!item.isLiked;
+    if (forceLike && wasLiked) return;
+    const nextLiked = forceLike ? true : !wasLiked;
+    const prevCount = item.likeCount || 0;
+    onUpdate(item.id, {
+      isLiked: nextLiked,
+      likeCount: Math.max(0, prevCount + (nextLiked ? 1 : -1)),
+    });
+    setLikeBusy(true);
+    try {
+      if (nextLiked) await addFavorite(listingId, { token });
+      else await removeFavorite(listingId, { token });
+    } catch {
+      onUpdate(item.id, { isLiked: wasLiked, likeCount: prevCount });
+    } finally {
+      setLikeBusy(false);
+    }
+  };
+
+  const toggleFollow = async () => {
+    if (!item.sellerId) return;
+    if (!token) {
+      requireAuth();
+      return;
+    }
+    if (isOwner) {
+      Alert.alert(t("pvSelfFollow"));
+      return;
+    }
+    if (followBusy) return;
+    const was = !!item.sellerIsFollowing;
+    onUpdate(item.id, { sellerIsFollowing: !was });
+    setFollowBusy(true);
+    try {
+      if (was) await unfollowShop(item.sellerId, { token });
+      else await followShop(item.sellerId, { token });
+    } catch {
+      onUpdate(item.id, { sellerIsFollowing: was });
+    } finally {
+      setFollowBusy(false);
+    }
+  };
+
+  const openSeller = () => {
+    if (!item.sellerId) return;
+    void videoRef.current?.pauseAsync();
+    setPaused(true);
+    router.push(`/shop/${item.sellerId}` as any);
+  };
+
+  const openProduct = () => {
+    if (item.isVideoOnly) return;
+    void trackBuyClick(listingId, { token });
+    void trackBoosterEvent(listingId, "click", { token });
+    void videoRef.current?.pauseAsync();
+    setPaused(true);
+    router.push(`/listing/${listingId}` as any);
+  };
+
+  const openMessage = async () => {
+    if (isOwner) {
+      router.push("/my-videos" as any);
+      return;
+    }
+    if (!token) {
+      requireAuth();
+      return;
+    }
+    if (!item.sellerId) return;
+    void videoRef.current?.pauseAsync();
+    setPaused(true);
+    try {
+      const conv = await createConversation(
+        { listingId, sellerId: item.sellerId },
+        { token },
+      );
+      router.push({
+        pathname: "/chat/[id]",
+        params: {
+          id: String(conv.id),
+          draft: item.isVideoOnly
+            ? `Hi — I saw your promotional video "${item.title || ""}" on Flexa Market.`
+            : `Hi — I'm interested in "${item.title || ""}" from your promo video.`,
+        },
+      } as any);
+    } catch {
+      router.push({
+        pathname: "/chat/[id]",
+        params: {
+          id: String(item.sellerId),
+          draft: `Hi — I'm interested in "${item.title || ""}" from your promo video.`,
+        },
+      } as any);
+    }
+  };
+
+  const seekRatio = duration > 0 ? Math.min(1, position / duration) : 0;
+
+  return (
+    <View style={{ height, backgroundColor: "#000" }}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={onTapVideo} testID={`promo-feed-video-${item.id}`}>
+        {uri ? (
+          <Video
+            ref={videoRef}
+            style={StyleSheet.absoluteFill}
+            source={{ uri }}
+            resizeMode={ResizeMode.CONTAIN}
+            shouldPlay={active && !paused}
+            isLooping
+            isMuted={muted}
+            volume={1}
+            posterSource={thumb ? { uri: thumb } : undefined}
+            usePoster={!!thumb}
+            onPlaybackStatusUpdate={onStatus}
+          />
+        ) : (
+          <View style={styles.missing}>
+            <Text style={styles.missingText}>{t("pvUnavailable")}</Text>
+          </View>
+        )}
+      </Pressable>
+
+      {paused ? (
+        <View pointerEvents="none" style={styles.playOverlay}>
+          <View style={styles.playCircle}>
+            <Feather name="play" size={36} color="#FFFFFF" />
+          </View>
+        </View>
+      ) : null}
+
+      {/* Right engagement rail */}
+      <View style={styles.rail}>
+        <Pressable onPress={openSeller} style={styles.avatarWrap} testID={`promo-seller-avatar-${item.id}`}>
+          {item.sellerAvatar ? (
+            <Image source={{ uri: item.sellerAvatar }} style={styles.avatar} />
+          ) : (
+            <View style={[styles.avatar, styles.avatarEmpty]}>
+              <Feather name="user" size={18} color="#fff" />
+            </View>
+          )}
+          {!isOwner ? (
+            <Pressable
+              style={[styles.plusBadge, item.sellerIsFollowing && styles.plusBadgeDone]}
+              onPress={() => void toggleFollow()}
+              testID={`promo-follow-icon-${item.id}`}
+            >
+              <Feather
+                name={item.sellerIsFollowing ? "check" : "plus"}
+                size={12}
+                color="#fff"
+              />
+            </Pressable>
+          ) : null}
+        </Pressable>
+
+        <Pressable style={styles.railBtn} onPress={() => void toggleLike(false)} testID={`promo-like-${item.id}`}>
+          <Feather name="heart" size={26} color={item.isLiked ? "#EF4444" : "#FFFFFF"} />
+          <Text style={styles.railCount}>{formatCompactCount(item.likeCount)}</Text>
+        </Pressable>
+
+        <Pressable
+          style={styles.railBtn}
+          onPress={() => onOpenComments(item)}
+          testID={`promo-comment-${item.id}`}
+        >
+          <Feather name="message-circle" size={26} color="#FFFFFF" />
+          <Text style={styles.railCount}>{formatCompactCount(item.commentCount)}</Text>
+        </Pressable>
+
+        <Pressable
+          style={styles.railBtn}
+          onPress={async () => {
+            const url = buildPromoShareUrl(listingId);
+            void sharePromoVideo(listingId, { token });
+            onUpdate(item.id, { sharesCount: (item.sharesCount || 0) + 1 });
+            try {
+              await Share.share({ message: `${item.title || "Flexa Market"}\n${url}`, url });
+            } catch {
+              /* dismissed */
+            }
+          }}
+          testID={`promo-share-${item.id}`}
+        >
+          <Feather name="share" size={26} color="#FFFFFF" />
+          <Text style={styles.railCount}>{formatCompactCount(item.sharesCount)}</Text>
+        </Pressable>
+
+        <Pressable style={styles.railBtn} onPress={() => onOpenMenu(item)} testID={`promo-more-${item.id}`}>
+          <Feather name="more-horizontal" size={26} color="#FFFFFF" />
+        </Pressable>
+      </View>
+
+      {/* Bottom left info */}
+      <View style={styles.info}>
+        <View style={styles.handleRow}>
+          <Pressable onPress={openSeller} style={styles.handlePress}>
+            {item.sellerAvatar ? (
+              <Image source={{ uri: item.sellerAvatar }} style={styles.handleAvatar} />
+            ) : (
+              <View style={[styles.handleAvatar, styles.avatarEmpty]}>
+                <Feather name="user" size={12} color="#fff" />
+              </View>
+            )}
+            <Text style={styles.handle}>{sellerHandle(item.sellerName, item.sellerId)}</Text>
+            {item.sellerIsVerified ? (
+              <Feather name="check-circle" size={14} color={colors.flexaGreen} />
+            ) : null}
+          </Pressable>
+          {!isOwner ? (
+            <Pressable
+              style={styles.followChip}
+              onPress={() => void toggleFollow()}
+              testID={`promo-follow-btn-${item.id}`}
+            >
+              <Text style={styles.followChipText}>
+                {item.sellerIsFollowing ? t("pvFollowingBtn") : t("pvFollow")}
+              </Text>
+            </Pressable>
+          ) : (
+            <Pressable style={styles.followChip} onPress={() => router.push("/my-videos" as any)}>
+              <Text style={styles.followChipText}>{t("pvOwnerManage")}</Text>
+            </Pressable>
+          )}
+        </View>
+
+        {!!desc && (
+          <Pressable onPress={() => longDesc && setExpanded((e) => !e)}>
+            <Text style={styles.caption} numberOfLines={expanded ? undefined : 2}>
+              {expanded || !longDesc ? desc : `${desc.slice(0, 72)}`}
+              {longDesc ? (
+                <Text style={styles.moreLink}>
+                  {expanded ? t("pvLessDesc") : t("pvMoreDesc")}
+                </Text>
+              ) : null}
+            </Text>
+          </Pressable>
+        )}
+
+        {!item.isVideoOnly ? (
+          <Pressable style={styles.productCard} onPress={openProduct} testID={`promo-product-card-${item.id}`}>
+            {thumb ? (
+              <Image source={{ uri: thumb }} style={styles.productThumb} contentFit="cover" />
+            ) : (
+              <View style={[styles.productThumb, styles.avatarEmpty]}>
+                <Feather name="image" size={16} color="#94A3B8" />
+              </View>
+            )}
+            <View style={styles.productMeta}>
+              <Text style={styles.productTitle} numberOfLines={1}>
+                {item.title || "Product"}
+              </Text>
+              <Text style={styles.productPrice}>
+                {formatMoney(item.price, item.currency) || "—"}
+              </Text>
+            </View>
+            <Feather name="chevron-right" size={18} color="#64748B" />
+          </Pressable>
+        ) : null}
+
+        <View style={styles.ctaRow}>
+          <Pressable style={styles.messageBtn} onPress={() => void openMessage()} testID={`promo-message-${item.id}`}>
+            <Feather name="message-circle" size={16} color="#0F172A" />
+            <Text style={styles.messageText}>
+              {isOwner ? t("pvOwnerManage") : t("pvMessage")}
+            </Text>
+          </Pressable>
+          {!item.isVideoOnly ? (
+            <Pressable style={styles.viewBtn} onPress={openProduct} testID={`promo-view-product-${item.id}`}>
+              <Feather name="shopping-cart" size={16} color="#FFFFFF" />
+              <Text style={styles.viewText}>{t("pvViewProduct")}</Text>
+            </Pressable>
+          ) : (
+            <Pressable style={styles.viewBtn} onPress={openSeller}>
+              <Feather name="user" size={16} color="#FFFFFF" />
+              <Text style={styles.viewText}>{t("pvViewSeller")}</Text>
+            </Pressable>
+          )}
+        </View>
+
+        <View style={styles.progressRow}>
+          <Text style={styles.timeText}>
+            {formatDuration(position)} / {formatDuration(duration || item.durationSec)}
+          </Text>
+          <View style={styles.progressTrack}>
+            <View style={[styles.progressFill, { width: `${seekRatio * 100}%` }]} />
+          </View>
+          <Pressable onPress={onToggleMute} hitSlop={10} testID={`promo-mute-${item.id}`}>
+            <Feather name={muted ? "volume-x" : "volume-2"} size={18} color="#fff" />
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              void videoRef.current?.presentFullscreenPlayer?.();
+            }}
+            hitSlop={10}
+            testID={`promo-fullscreen-${item.id}`}
+          >
+            <Feather name="maximize" size={18} color="#fff" />
+          </Pressable>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+export default function VideosScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { height: winH } = useWindowDimensions();
+  const { token, user } = useAuth();
+  const { country } = useMarketplace();
+  const { t } = useLanguage();
+  const params = useLocalSearchParams<{ tab?: string; selected?: string; q?: string }>();
+
+  const initialTab: HubTab =
+    params.tab === "following"
+      ? "following"
+      : params.tab === "trending"
+        ? "trending"
+        : "foryou";
+
+  const [tab, setTab] = useState<HubTab>(initialTab);
+  const [videos, setVideos] = useState<PromoVideo[]>([]);
+  const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [totalHint, setTotalHint] = useState(0);
-  const seedRef = useRef(Math.floor(Math.random() * 1_000_000) + 1);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [muted, setMuted] = useState(false);
+  const [commentsVideo, setCommentsVideo] = useState<PromoVideo | null>(null);
+  const [menuVideo, setMenuVideo] = useState<PromoVideo | null>(null);
+  const [searchOpen, setSearchOpen] = useState(!!params.q);
+  const [searchQ, setSearchQ] = useState(String(params.q || ""));
+  const [searchResults, setSearchResults] = useState<PromoVideo[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  const seedRef = useRef(Math.floor(Math.random() * 10_000) + 1);
+  const playbackPositions = useRef<Record<number, number>>({});
+  const listRef = useRef<FlatList<PromoVideo>>(null);
+  const videosRef = useRef<PromoVideo[]>([]);
+  videosRef.current = videos;
 
-  const colGap = 12;
-  const pad = 16;
-  const colW = (width - pad * 2 - colGap) / 2;
+  const feedHeight = Math.max(480, winH - insets.top - 96 - 64 - Math.max(insets.bottom, 8));
 
-  React.useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => setDebouncedQ(query.trim()), 280);
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-  }, [query]);
+  useEffect(() => {
+    void Audio.setAudioModeAsync({
+      playsInSilentModeIOS: true,
+      staysActiveInBackground: false,
+      shouldDuckAndroid: true,
+    });
+  }, []);
 
-  const loadPage = useCallback(
-    async (p: number, replace: boolean, mode: "initial" | "refresh" | "more" = "initial") => {
-      if (mode === "refresh") setRefreshing(true);
-      else if (mode === "more") setLoadingMore(true);
-      else if (replace) setLoading(true);
+  const updateVideo = useCallback((id: number, patch: Partial<PromoVideo>) => {
+    setVideos((prev) => prev.map((v) => (v.id === id ? { ...v, ...patch } : v)));
+  }, []);
 
-      try {
-        const country = user?.country ?? null;
-        const data = await fetchVideoFeed({
-          token,
-          page: p,
-          sort,
-          seed: seedRef.current,
-          q: debouncedQ || undefined,
-          country: country || undefined,
-        });
-        if (replace) {
-          setVideos(data.videos);
-          setTotalHint(data.total ?? data.videos.length + (data.hasMore ? 1 : 0));
-        } else {
-          setVideos((prev) => {
-            const seen = new Set(prev.map((v) => v.id));
-            return [...prev, ...data.videos.filter((v) => !seen.has(v.id))];
-          });
-        }
-        setHasMore(data.hasMore);
-        setPage(p);
+  const load = useCallback(
+    async (mode: "initial" | "refresh" | "more" = "initial") => {
+      if (tab === "following" && !token) {
+        setVideos([]);
         setError(null);
+        setLoading(false);
+        setHasMore(false);
+        return;
+      }
+      if (mode === "more") setLoadingMore(true);
+      else if (mode === "initial") setLoading(true);
+      try {
+        const nextPage = mode === "more" ? page + 1 : 1;
+        const exclude =
+          mode === "more"
+            ? videosRef.current.map((v) => v.id).slice(-40)
+            : undefined;
+        let data = await fetchVideosFeed(
+          {
+            country,
+            page: nextPage,
+            limit: 8,
+            sort: tabToSort(tab),
+            seed: seedRef.current,
+            exclude,
+            selected: params.selected ? Number(params.selected) : undefined,
+          },
+          { token },
+        );
+        if (
+          mode !== "more" &&
+          tab === "foryou" &&
+          (!data.videos || data.videos.length === 0) &&
+          country
+        ) {
+          data = await fetchVideosFeed(
+            { page: nextPage, limit: 8, sort: "all", seed: seedRef.current },
+            { token },
+          );
+        }
+        if (
+          mode !== "more" &&
+          tab === "foryou" &&
+          token &&
+          (!data.videos || data.videos.length === 0)
+        ) {
+          data = await fetchVideosFeed(
+            { country, page: nextPage, limit: 8, sort: "all", seed: seedRef.current },
+            { token: null },
+          );
+        }
+        const incoming = data.videos;
+        setVideos((prev) => {
+          if (mode !== "more") return incoming;
+          const seen = new Set(prev.map((v) => v.id));
+          return [...prev, ...incoming.filter((v) => !seen.has(v.id))];
+        });
+        setPage(nextPage);
+        setHasMore(data.hasMore);
+        setError(null);
+        if (mode !== "more") setActiveIndex(0);
       } catch (e) {
-        setError(friendlyApiError(e instanceof Error ? e.message : undefined, t) || t("videos_loadError"));
-        if (replace) setVideos((prev) => prev);
+        setError(e instanceof Error ? e.message : t("pvLoadError"));
+        if (mode !== "more") setVideos([]);
       } finally {
         setLoading(false);
         setLoadingMore(false);
-        setRefreshing(false);
       }
     },
-    [token, user?.country, sort, debouncedQ, t],
+    [tab, token, country, page, params.selected, t],
   );
 
   useFocusEffect(
     useCallback(() => {
-      void loadPage(1, true, "initial");
-    }, [loadPage]),
+      void load("initial");
+      // intentionally only re-fetch when feed inputs change
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [tab, country, token]),
   );
 
-  const onSort = (key: DiscoverSort) => {
-    if (key === "mine" && !authLoading && !token) {
-      router.push("/auth/login");
+  const onViewableItemsChanged = useRef(
+    ({ viewableItems }: { viewableItems: ViewToken[] }) => {
+      const first = viewableItems.find((v) => v.isViewable);
+      if (first?.index != null) setActiveIndex(first.index);
+    },
+  ).current;
+
+  const viewabilityConfig = useMemo(
+    () => ({ itemVisiblePercentThreshold: 80 }),
+    [],
+  );
+
+  const runSearch = async () => {
+    const q = searchQ.trim();
+    if (!q) {
+      setSearchResults([]);
       return;
     }
-    setSort(key);
+    setSearching(true);
+    try {
+      const data = await fetchVideosFeed(
+        { country, page: 1, limit: 30, sort: "all", q },
+        { token },
+      );
+      setSearchResults(data.videos);
+    } catch (e) {
+      Alert.alert(t("pvLoadError"), e instanceof Error ? e.message : undefined);
+    } finally {
+      setSearching(false);
+    }
   };
 
-  const openWatch = (video: DiscoverVideo) => {
-    router.push({
-      pathname: "/videos/watch",
-      params: {
-        video: String(video.id),
-        sort,
-        seed: String(seedRef.current),
-        ...(debouncedQ ? { q: debouncedQ } : {}),
-        url: video.videoUrl,
-        title: video.title,
-        thumb: video.thumbnailUrl ?? "",
-        seller: video.sellerName,
-        price: String(video.price ?? 0),
-        currency: video.currency ?? "",
-        views: String(video.viewCount ?? 0),
-        listingId: String(video.id),
-        isVideoOnly: video.isVideoOnly ? "1" : "0",
-      },
-    } as never);
+  const openMenuAction = async (action: string) => {
+    if (!menuVideo) return;
+    const listingId = menuVideo.listingId || menuVideo.id;
+    const isOwner = !!user?.id && user.id === menuVideo.sellerId;
+    setMenuVideo(null);
+    switch (action) {
+      case "copy": {
+        const url = buildPromoShareUrl(listingId);
+        try {
+          await Share.share({ message: url, url });
+          Alert.alert(t("pvLinkCopied"));
+        } catch {
+          Alert.alert(t("pvCopyLink"), url);
+        }
+        break;
+      }
+      case "seller":
+        if (menuVideo.sellerId) router.push(`/shop/${menuVideo.sellerId}` as any);
+        break;
+      case "report":
+        if (!token) {
+          router.push("/auth/login" as any);
+          return;
+        }
+        try {
+          await reportListing(listingId, "Inappropriate or abusive content", { token });
+          Alert.alert(t("pvReportSent"));
+        } catch (e) {
+          Alert.alert(t("pvLoadError"), e instanceof Error ? e.message : undefined);
+        }
+        break;
+      case "hide":
+      case "not_interested":
+        setVideos((prev) => prev.filter((v) => v.id !== menuVideo.id));
+        break;
+      case "edit":
+      case "manage":
+        router.push("/boost-video" as any);
+        break;
+      case "stats":
+        router.push("/boost-analytics" as any);
+        break;
+      case "my":
+        router.push("/my-videos" as any);
+        break;
+      default:
+        if (isOwner) router.push("/my-videos" as any);
+        break;
+    }
   };
 
-  const renderItem = ({ item }: { item: DiscoverVideo }) => {
-    const priceLabel = formatPrice(item.price, item.currency);
-    const canBuy = !item.isVideoOnly && item.price > 0;
-    return (
-      <Pressable
-        style={[styles.card, { width: colW }]}
-        onPress={() => openWatch(item)}
-        testID={`video-card-${item.id}`}
-      >
-        <View style={styles.poster}>
-          {item.thumbnailUrl ? (
-            <Image source={{ uri: item.thumbnailUrl }} style={styles.posterImg} contentFit="cover" />
-          ) : (
-            <View style={[styles.posterImg, styles.posterFallback]}>
-              <Feather name="film" size={28} color="#94A3B8" />
-            </View>
-          )}
-          <View style={styles.playOverlay}>
-            <View style={styles.playBtn}>
-              <Feather name="play" size={18} color="#fff" />
-            </View>
-          </View>
-          <View style={styles.sponsored}>
-            <Text style={styles.sponsoredText}>Promo</Text>
-          </View>
-        </View>
-        <Text style={styles.cardTitle} numberOfLines={2}>
-          {item.title}
-        </Text>
-        <Text style={styles.seller} numberOfLines={1}>
-          {item.sellerName}
-          {item.sellerIsVerified ? " ✓" : ""}
-        </Text>
-        <View style={styles.metaRow}>
-          <Feather name="eye" size={12} color="#64748B" />
-          <Text style={styles.meta}>{formatViews(item.viewCount)} {t("videos_views")}</Text>
-        </View>
-        {canBuy && priceLabel ? <Text style={styles.price}>{priceLabel}</Text> : null}
-      </Pressable>
-    );
-  };
+  const tabs = [
+    { id: "following" as const, label: t("pvFollowing") },
+    { id: "foryou" as const, label: t("pvForYou") },
+    { id: "trending" as const, label: t("pvTrending") },
+  ];
 
-  const sortLabel = (key: DiscoverSort) => {
-    if (key === "all") return t("videos_all");
-    if (key === "trending") return t("videos_trending");
-    if (key === "new") return t("videos_new");
-    return t("videos_mine");
-  };
-  const allLabel =
-    sort === "all" && totalHint > 0
-      ? `${t("videos_all")} (${Math.max(totalHint, videos.length)})`
-      : t("videos_all");
+  const emptyFollowing = tab === "following" && !token;
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 8 }]} testID="video-discover-page">
-      <View style={styles.topBar}>
+    <View style={[styles.root, { paddingTop: insets.top }]}>
+      <View style={styles.header}>
         <Pressable
-          style={styles.back}
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+          style={styles.iconBtn}
+          accessibilityLabel={t("back")}
+          testID="promo-videos-back"
         >
           <Feather name="arrow-left" size={22} color="#0F172A" />
         </Pressable>
-        <View style={styles.badge}>
-          <Feather name="play" size={14} color="#fff" />
+        <View style={styles.brandRow}>
+          <Image
+            source={require("../assets/images/flexa-logo-v2.png")}
+            style={styles.logo}
+            contentFit="contain"
+          />
+          <View style={styles.brandDivider} />
+          <Text style={styles.brandTitle} numberOfLines={1}>
+            {t("pvTitle")}
+          </Text>
         </View>
-        <Text style={styles.title} numberOfLines={1}>
-          {t("videos_title")}
-        </Text>
-        <Pressable style={styles.iconBtn} onPress={() => setSearchOpen((v) => !v)}>
-          <Feather name="search" size={20} color="#0F172A" />
+        <Pressable
+          onPress={() => setSearchOpen(true)}
+          style={styles.iconBtn}
+          accessibilityLabel={t("pvSearch")}
+          testID="promo-videos-search"
+        >
+          <Feather name="search" size={22} color="#0F172A" />
         </Pressable>
       </View>
 
-      {searchOpen ? (
-        <TextInput
-          style={styles.search}
-          value={query}
-          onChangeText={setQuery}
-          placeholder={t("videos_searchPlaceholder")}
-          placeholderTextColor="#94A3B8"
-          autoFocus
-        />
-      ) : null}
-
-      <View style={styles.chips}>
-        {SORT_KEYS.map((key) => {
-          const active = sort === key;
-          const label = key === "all" ? allLabel : sortLabel(key);
+      <View style={styles.tabRow}>
+        {tabs.map((item) => {
+          const active = tab === item.id;
           return (
             <Pressable
-              key={key}
-              style={[styles.chip, active && styles.chipOn]}
-              onPress={() => onSort(key)}
-              testID={`video-filter-${key}`}
+              key={item.id}
+              onPress={() => setTab(item.id)}
+              style={[styles.tab, active && styles.tabActive]}
+              testID={`promo-tab-${item.id}`}
             >
-              <Text style={[styles.chipText, active && styles.chipTextOn]}>{label}</Text>
+              <Text style={[styles.tabText, active && styles.tabTextActive]}>{item.label}</Text>
             </Pressable>
           );
         })}
       </View>
 
-      {loading && videos.length === 0 ? (
-        <ActivityIndicator color={colors.flexaGreen} style={{ marginTop: 48 }} />
-      ) : (
-        <FlatList
-          data={videos}
-          keyExtractor={(item) => String(item.id)}
-          numColumns={2}
-          columnWrapperStyle={{ gap: colGap, paddingHorizontal: pad }}
-          contentContainerStyle={{ paddingBottom: insets.bottom + 24, gap: colGap }}
-          renderItem={renderItem}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => void loadPage(1, true, "refresh")}
-              tintColor={colors.flexaGreen}
-            />
-          }
-          onEndReached={() => {
-            if (!loading && !loadingMore && hasMore) void loadPage(page + 1, false, "more");
-          }}
-          onEndReachedThreshold={0.4}
-          ListHeaderComponent={
-            error ? (
-              <View style={styles.errorBox}>
-                <Feather name="alert-circle" size={14} color="#B91C1C" />
-                <Text style={styles.error}>{error}</Text>
-              </View>
-            ) : null
-          }
-          ListEmptyComponent={
-            <View style={styles.empty} testID="video-discover-empty">
-              <View style={styles.emptyIcon}>
-                <Feather name="film" size={36} color={colors.flexaGreen} />
-              </View>
-              <Text style={styles.emptyTitle}>{t("videos_empty")}</Text>
-              <Text style={styles.emptyDesc}>{t("videos_emptyHint")}</Text>
+      <View style={{ flex: 1, backgroundColor: "#000" }}>
+        {loading ? (
+          <View style={styles.center}>
+            <ActivityIndicator color={colors.flexaGreen} />
+          </View>
+        ) : emptyFollowing ? (
+          <View style={styles.emptyWrap}>
+            <Feather name="users" size={48} color={colors.flexaGreen} />
+            <Text style={styles.emptyTitle}>{t("pvSignInRequired")}</Text>
+            <Text style={styles.emptyHint}>{t("pvNoFollowing")}</Text>
+            <Pressable
+              style={styles.emptyPrimary}
+              onPress={() => router.push("/auth/login" as any)}
+            >
+              <Text style={styles.emptyPrimaryText}>{t("loginBtn")}</Text>
+            </Pressable>
+          </View>
+        ) : videos.length === 0 ? (
+          <View style={styles.emptyWrap}>
+            <Feather name="video" size={48} color={colors.flexaGreen} />
+            <Text style={styles.emptyTitle}>{error || t("pvEmptyTitle")}</Text>
+            <Text style={styles.emptyHint}>{t("pvEmptyHint")}</Text>
+            <Pressable
+              style={styles.emptyPrimary}
+              onPress={() => {
+                if (!token) router.push("/auth/login" as any);
+                else router.push("/boost-video" as any);
+              }}
+              testID="promo-empty-create"
+            >
+              <Text style={styles.emptyPrimaryText}>{t("pvCreateVideo")}</Text>
+            </Pressable>
+            <View style={styles.emptyRow}>
+              <Pressable
+                style={styles.emptySecondary}
+                onPress={() => router.push("/my-videos" as any)}
+                testID="promo-empty-my"
+              >
+                <Text style={styles.emptySecondaryText}>{t("pvMyVideos")}</Text>
+              </Pressable>
+              <Pressable
+                style={styles.emptySecondary}
+                onPress={() => router.push("/(tabs)/search" as any)}
+                testID="promo-empty-explore"
+              >
+                <Text style={styles.emptySecondaryText}>{t("pvExploreProducts")}</Text>
+              </Pressable>
             </View>
-          }
-          ListFooterComponent={
-            loadingMore ? (
-              <ActivityIndicator color={colors.flexaGreen} style={{ marginVertical: 16 }} />
-            ) : null
-          }
-        />
-      )}
+            {error ? (
+              <Pressable style={{ marginTop: 12 }} onPress={() => void load("initial")}>
+                <Text style={styles.retry}>{t("pvRetry")}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : (
+          <FlatList
+            ref={listRef}
+            data={videos}
+            keyExtractor={(item) => String(item.id)}
+            pagingEnabled
+            showsVerticalScrollIndicator={false}
+            snapToInterval={feedHeight}
+            decelerationRate="fast"
+            getItemLayout={(_, index) => ({
+              length: feedHeight,
+              offset: feedHeight * index,
+              index,
+            })}
+            onViewableItemsChanged={onViewableItemsChanged}
+            viewabilityConfig={viewabilityConfig}
+            onEndReached={() => {
+              if (hasMore && !loadingMore) void load("more");
+            }}
+            onEndReachedThreshold={0.6}
+            ListFooterComponent={
+              loadingMore ? (
+                <ActivityIndicator color={colors.flexaGreen} style={{ marginVertical: 16 }} />
+              ) : null
+            }
+            renderItem={({ item, index }) => (
+              <FeedItem
+                item={item}
+                index={index}
+                active={index === activeIndex}
+                height={feedHeight}
+                muted={muted}
+                onToggleMute={() => setMuted((m) => !m)}
+                onOpenComments={setCommentsVideo}
+                onOpenMenu={setMenuVideo}
+                onUpdate={updateVideo}
+                playbackPositions={playbackPositions}
+              />
+            )}
+          />
+        )}
+      </View>
+
+      <PromoVideosBottomNav
+        active="home"
+        onAdd={() => {
+          if (!token) router.push("/auth/login" as any);
+          else router.push("/boost-video" as any);
+        }}
+      />
+
+      <PromoVideoCommentsSheet
+        visible={!!commentsVideo}
+        listingId={commentsVideo ? commentsVideo.listingId || commentsVideo.id : 0}
+        commentCount={commentsVideo?.commentCount || 0}
+        token={token}
+        currentUserId={user?.id}
+        onClose={() => setCommentsVideo(null)}
+        onCountChange={(count) => {
+          if (commentsVideo) updateVideo(commentsVideo.id, { commentCount: count });
+        }}
+        onRequireAuth={() => router.push("/auth/login" as any)}
+      />
+
+      <Modal visible={!!menuVideo} transparent animationType="fade" onRequestClose={() => setMenuVideo(null)}>
+        <Pressable style={styles.menuBackdrop} onPress={() => setMenuVideo(null)} />
+        <View style={[styles.menuSheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+          {(user?.id && menuVideo?.sellerId === user.id
+            ? [
+                ["edit", t("pvEditVideo")],
+                ["stats", t("pvStats")],
+                ["manage", t("pvManageCampaign")],
+                ["my", t("pvMyVideos")],
+                ["copy", t("pvCopyLink")],
+              ]
+            : [
+                ["report", t("pvReport")],
+                ["not_interested", t("pvNotInterested")],
+                ["hide", t("pvHide")],
+                ["copy", t("pvCopyLink")],
+                ["seller", t("pvViewSeller")],
+              ]
+          ).map(([key, label]) => (
+            <Pressable
+              key={key}
+              style={styles.menuItem}
+              onPress={() => void openMenuAction(key)}
+              testID={`promo-menu-${key}`}
+            >
+              <Text style={styles.menuText}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </Modal>
+
+      <Modal visible={searchOpen} animationType="slide" onRequestClose={() => setSearchOpen(false)}>
+        <View style={[styles.searchRoot, { paddingTop: insets.top + 8 }]}>
+          <View style={styles.searchHeader}>
+            <Pressable onPress={() => setSearchOpen(false)} style={styles.iconBtn}>
+              <Feather name="arrow-left" size={22} color="#0F172A" />
+            </Pressable>
+            <TextInput
+              style={styles.searchInput}
+              value={searchQ}
+              onChangeText={setSearchQ}
+              placeholder={t("pvSearchPlaceholder")}
+              placeholderTextColor="#94A3B8"
+              autoFocus
+              returnKeyType="search"
+              onSubmitEditing={() => void runSearch()}
+              testID="promo-search-input"
+            />
+            <Pressable onPress={() => void runSearch()} style={styles.searchGo}>
+              <Text style={styles.searchGoText}>{t("pvSearch")}</Text>
+            </Pressable>
+          </View>
+          {searching ? (
+            <ActivityIndicator color={colors.flexaGreen} style={{ marginTop: 24 }} />
+          ) : (
+            <FlatList
+              data={searchResults ?? []}
+              keyExtractor={(item) => String(item.id)}
+              contentContainerStyle={{ padding: 16 }}
+              ListEmptyComponent={
+                searchResults ? (
+                  <Text style={styles.emptyHint}>{t("searchNoResults")}</Text>
+                ) : (
+                  <Text style={styles.emptyHint}>{t("pvSearchPlaceholder")}</Text>
+                )
+              }
+              renderItem={({ item }) => (
+                <Pressable
+                  style={styles.searchCard}
+                  onPress={() => {
+                    setSearchOpen(false);
+                    setTab("foryou");
+                    setVideos((prev) => {
+                      const rest = prev.filter((v) => v.id !== item.id);
+                      return [item, ...rest];
+                    });
+                    setActiveIndex(0);
+                    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+                  }}
+                >
+                  {item.thumbnail ? (
+                    <Image source={{ uri: item.thumbnail }} style={styles.searchThumb} />
+                  ) : (
+                    <View style={[styles.searchThumb, styles.avatarEmpty]}>
+                      <Feather name="video" size={18} color="#94A3B8" />
+                    </View>
+                  )}
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.searchTitle} numberOfLines={1}>
+                      {item.title || "Video"}
+                    </Text>
+                    <Text style={styles.searchMeta} numberOfLines={1}>
+                      {sellerHandle(item.sellerName, item.sellerId)}
+                    </Text>
+                  </View>
+                </Pressable>
+              )}
+            />
+          )}
+        </View>
+      </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#F8FAFC" },
-  topBar: {
+  root: { flex: 1, backgroundColor: "#FFFFFF" },
+  header: {
+    height: 48,
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 16,
-    marginBottom: 8,
-  },
-  back: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
+    paddingHorizontal: 4,
     backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
   },
-  badge: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: colors.flexaGreen,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  title: { flex: 1, fontSize: 16, fontWeight: "800", color: "#0F172A" },
   iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
   },
-  search: {
-    marginHorizontal: 16,
-    marginBottom: 8,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    backgroundColor: "#F1F5F9",
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-    color: "#0F172A",
-  },
-  chips: {
+  brandRow: {
+    flex: 1,
     flexDirection: "row",
-    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 4,
+  },
+  logo: { width: 22, height: 22 },
+  brandDivider: { width: 1, height: 16, backgroundColor: "#CBD5E1" },
+  brandTitle: { fontSize: 14, fontWeight: "800", color: "#0F172A", maxWidth: 180 },
+  tabRow: {
+    flexDirection: "row",
+    justifyContent: "center",
     gap: 8,
     paddingHorizontal: 16,
-    marginBottom: 12,
+    paddingBottom: 10,
+    backgroundColor: "#FFFFFF",
   },
-  chip: {
+  tab: {
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 999,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
+    minHeight: 36,
+    justifyContent: "center",
   },
-  chipOn: { backgroundColor: colors.flexaGreen, borderColor: colors.flexaGreen },
-  chipText: { fontWeight: "700", color: "#64748B", fontSize: 12 },
-  chipTextOn: { color: "#FFFFFF" },
-  errorBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginHorizontal: 16,
-    marginBottom: 10,
-    backgroundColor: "#FEF2F2",
-    borderWidth: 1,
-    borderColor: "#FECACA",
-    borderRadius: 12,
-    padding: 12,
-  },
-  error: {
-    flex: 1,
-    color: "#B91C1C",
-    fontWeight: "600",
-    fontSize: 13,
-  },
-  card: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    overflow: "hidden",
-    marginBottom: 4,
-  },
-  poster: {
-    aspectRatio: 3 / 4,
-    backgroundColor: "#E2E8F0",
-    position: "relative",
-  },
-  posterImg: { width: "100%", height: "100%" },
-  posterFallback: { alignItems: "center", justifyContent: "center" },
+  tabActive: { backgroundColor: colors.flexaGreen },
+  tabText: { fontSize: 13, fontWeight: "700", color: "#0F172A" },
+  tabTextActive: { color: "#FFFFFF" },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#fff" },
+  missing: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#0F172A" },
+  missingText: { color: "#fff", fontWeight: "700" },
   playOverlay: {
     ...StyleSheet.absoluteFillObject,
     alignItems: "center",
     justifyContent: "center",
   },
-  playBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "rgba(0,0,0,0.35)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.7)",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingLeft: 2,
-  },
-  sponsored: {
-    position: "absolute",
-    bottom: 8,
-    left: 8,
-    backgroundColor: "#6D28D9",
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  sponsoredText: {
-    color: "#fff",
-    fontSize: 9,
-    fontWeight: "800",
-    textTransform: "uppercase",
-  },
-  cardTitle: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#0F172A",
-    paddingHorizontal: 10,
-    paddingTop: 8,
-    lineHeight: 17,
-  },
-  seller: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: "#64748B",
-    paddingHorizontal: 10,
-    marginTop: 4,
-  },
-  metaRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 10,
-    marginTop: 4,
-    marginBottom: 4,
-  },
-  meta: { fontSize: 11, color: "#64748B" },
-  price: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: colors.flexaGreen,
-    paddingHorizontal: 10,
-    paddingBottom: 10,
-  },
-  empty: { alignItems: "center", paddingHorizontal: 32, paddingTop: 48 },
-  emptyIcon: {
+  playCircle: {
     width: 72,
     height: 72,
-    borderRadius: 20,
-    backgroundColor: "#ECFDF5",
+    borderRadius: 36,
+    backgroundColor: "rgba(255,255,255,0.35)",
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 16,
+    paddingLeft: 4,
   },
-  emptyTitle: { fontSize: 17, fontWeight: "800", color: "#0F172A", textAlign: "center" },
-  emptyDesc: {
-    marginTop: 8,
-    fontSize: 14,
-    color: "#64748B",
+  rail: {
+    position: "absolute",
+    right: 10,
+    bottom: 168,
+    alignItems: "center",
+    gap: 16,
+  },
+  avatarWrap: { marginBottom: 4 },
+  avatar: { width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderColor: "#fff" },
+  avatarEmpty: { backgroundColor: "#334155", alignItems: "center", justifyContent: "center" },
+  plusBadge: {
+    position: "absolute",
+    bottom: -4,
+    alignSelf: "center",
+    left: 15,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: colors.flexaGreen,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  plusBadgeDone: { backgroundColor: "#64748B" },
+  railBtn: { alignItems: "center", gap: 2 },
+  railCount: { color: "#fff", fontSize: 12, fontWeight: "700" },
+  info: {
+    position: "absolute",
+    left: 12,
+    right: 72,
+    bottom: 12,
+    gap: 8,
+  },
+  handleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  handlePress: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
+  handleAvatar: { width: 28, height: 28, borderRadius: 14 },
+  handle: { color: "#fff", fontWeight: "800", fontSize: 14 },
+  followChip: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  followChipText: { color: colors.flexaGreen, fontWeight: "800", fontSize: 12 },
+  caption: { color: "#fff", fontSize: 13, lineHeight: 18 },
+  moreLink: { color: "rgba(255,255,255,0.7)", fontWeight: "700" },
+  productCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 12,
+    padding: 8,
+    gap: 10,
+  },
+  productThumb: { width: 44, height: 44, borderRadius: 8, backgroundColor: "#E2E8F0" },
+  productMeta: { flex: 1 },
+  productTitle: { fontSize: 13, fontWeight: "800", color: "#0F172A" },
+  productPrice: { fontSize: 12, fontWeight: "700", color: colors.flexaGreen, marginTop: 2 },
+  ctaRow: { flexDirection: "row", gap: 8 },
+  messageBtn: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: "#0F172A",
+    backgroundColor: "#FFFFFF",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  messageText: { fontWeight: "800", color: "#0F172A", fontSize: 13 },
+  viewBtn: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 12,
+    backgroundColor: colors.flexaGreen,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  viewText: { fontWeight: "800", color: "#FFFFFF", fontSize: 13 },
+  progressRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  timeText: { color: "#fff", fontSize: 11, fontWeight: "600", minWidth: 72 },
+  progressTrack: {
+    flex: 1,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: "rgba(255,255,255,0.35)",
+    overflow: "hidden",
+  },
+  progressFill: { height: "100%", backgroundColor: "#FFFFFF" },
+  emptyWrap: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 28,
+    backgroundColor: "#FFFFFF",
+    gap: 10,
+  },
+  emptyTitle: {
+    fontSize: 18,
+    fontWeight: "800",
+    color: "#0F172A",
     textAlign: "center",
-    lineHeight: 20,
+    marginTop: 8,
   },
+  emptyHint: { fontSize: 13, color: "#64748B", textAlign: "center", lineHeight: 18 },
+  emptyPrimary: {
+    marginTop: 8,
+    backgroundColor: colors.flexaGreen,
+    borderRadius: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+  },
+  emptyPrimaryText: { color: "#fff", fontWeight: "800" },
+  emptyRow: { flexDirection: "row", gap: 10, marginTop: 4 },
+  emptySecondary: {
+    borderWidth: 1.5,
+    borderColor: colors.flexaGreen,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  emptySecondaryText: { color: colors.flexaGreen, fontWeight: "800", fontSize: 13 },
+  retry: { color: colors.flexaGreen, fontWeight: "800" },
+  menuBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)" },
+  menuSheet: {
+    backgroundColor: "#fff",
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    paddingTop: 8,
+  },
+  menuItem: {
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "#E2E8F0",
+  },
+  menuText: { fontSize: 15, fontWeight: "700", color: "#0F172A" },
+  searchRoot: { flex: 1, backgroundColor: "#fff" },
+  searchHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 4,
+    gap: 4,
+  },
+  searchInput: {
+    flex: 1,
+    minHeight: 42,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    fontSize: 14,
+    color: "#0F172A",
+  },
+  searchGo: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  searchGoText: { color: colors.flexaGreen, fontWeight: "800" },
+  searchCard: {
+    flexDirection: "row",
+    gap: 12,
+    alignItems: "center",
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "#E2E8F0",
+  },
+  searchThumb: { width: 56, height: 72, borderRadius: 8, backgroundColor: "#E2E8F0" },
+  searchTitle: { fontWeight: "800", color: "#0F172A", fontSize: 14 },
+  searchMeta: { color: "#64748B", fontSize: 12, marginTop: 2 },
 });

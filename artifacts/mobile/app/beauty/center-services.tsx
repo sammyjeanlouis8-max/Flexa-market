@@ -2,6 +2,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Pressable,
   RefreshControl,
@@ -13,12 +14,16 @@ import {
 } from "react-native";
 import { BeautyShell } from "@/components/beauty/BeautyShell";
 import { NativePhotoField } from "@/components/media/NativePhotoField";
+import { OwnerManageBar } from "@/components/owner/OwnerManageBar";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   createBeautyService,
+  deleteBeautyService,
   fetchMyBeautyBusiness,
   formatBeautyMoney,
+  publishBeautyService,
+  unpublishBeautyService,
   updateBeautyService,
   type BeautyService,
 } from "@/lib/beautyApi";
@@ -46,6 +51,11 @@ export default function BeautyCenterServicesScreen() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editImages, setEditImages] = useState<string[]>([]);
   const [editImageError, setEditImageError] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editPrice, setEditPrice] = useState("");
+  const [editDuration, setEditDuration] = useState("60");
+  const [editDescription, setEditDescription] = useState("");
+  const [busyId, setBusyId] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     if (!Number.isFinite(businessId) || businessId <= 0) {
@@ -54,7 +64,7 @@ export default function BeautyCenterServicesScreen() {
     }
     setError(null);
     const data = await fetchMyBeautyBusiness(businessId, { token });
-    setServices(data.services || []);
+    setServices((data.services || []).filter((s) => s.status !== "deleted"));
     setCurrency(data.business.currency || "USD");
   }, [businessId, token, t]);
 
@@ -128,6 +138,10 @@ export default function BeautyCenterServicesScreen() {
     setEditingId(svc.id);
     setEditImages(svc.imageUrl && isHttpsImageUrl(svc.imageUrl) ? [svc.imageUrl] : []);
     setEditImageError(false);
+    setEditName(svc.name || "");
+    setEditPrice(String(svc.price ?? ""));
+    setEditDuration(String(svc.durationMinutes || 60));
+    setEditDescription(svc.description || "");
   }
 
   async function saveEdit() {
@@ -139,12 +153,22 @@ export default function BeautyCenterServicesScreen() {
       return;
     }
     setSaving(true);
+    setBusyId(editingId);
     setError(null);
     try {
+      const priceNum = Number(editPrice);
       const updated = await updateBeautyService(
         businessId,
         editingId,
-        { imageUrl, status: "active" },
+        {
+          imageUrl,
+          name: editName.trim() || undefined,
+          description: editDescription.trim(),
+          durationMinutes: Math.max(5, Math.floor(Number(editDuration) || 60)),
+          priceMinor: Number.isFinite(priceNum) ? Math.round(priceNum * 100) : undefined,
+          price: Number.isFinite(priceNum) ? priceNum : undefined,
+          status: "active",
+        },
         { token },
       );
       setServices((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
@@ -154,7 +178,32 @@ export default function BeautyCenterServicesScreen() {
       setError(e?.message || t("beauty_saveFailed"));
     } finally {
       setSaving(false);
+      setBusyId(null);
     }
+  }
+
+  function confirmDelete(svc: BeautyService) {
+    Alert.alert(t("beauty_deleteService") || "Delete service?", svc.name, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () => {
+          void (async () => {
+            if (!token) return;
+            setBusyId(svc.id);
+            try {
+              await deleteBeautyService(businessId, svc.id, { token });
+              setServices((prev) => prev.filter((s) => s.id !== svc.id));
+            } catch (e: any) {
+              setError(e?.message || t("beauty_saveFailed"));
+            } finally {
+              setBusyId(null);
+            }
+          })();
+        },
+      },
+    ]);
   }
 
   if (!Number.isFinite(businessId) || businessId <= 0) {
@@ -258,14 +307,42 @@ export default function BeautyCenterServicesScreen() {
                     </Text>
                   </View>
                 </View>
-                <Pressable style={styles.outlineBtn} onPress={() => void toggleActive(svc)}>
-                  <Text style={styles.outlineBtnText}>
-                    {svc.status === "active" ? t("beauty_deactivate") : t("beauty_activate")}
-                  </Text>
-                </Pressable>
               </View>
               {editingId === svc.id ? (
-                <View style={{ marginTop: 10 }}>
+                <View style={{ marginTop: 10, gap: 8 }}>
+                  <TextInput
+                    style={styles.input}
+                    value={editName}
+                    onChangeText={setEditName}
+                    placeholder={t("beauty_serviceName")}
+                    placeholderTextColor={T.muted}
+                  />
+                  <TextInput
+                    style={styles.input}
+                    value={editDescription}
+                    onChangeText={setEditDescription}
+                    placeholder="Description"
+                    placeholderTextColor={T.muted}
+                    multiline
+                  />
+                  <View style={styles.row}>
+                    <TextInput
+                      style={[styles.input, { flex: 1 }]}
+                      value={editPrice}
+                      onChangeText={setEditPrice}
+                      placeholder={t("beauty_price")}
+                      placeholderTextColor={T.muted}
+                      keyboardType="decimal-pad"
+                    />
+                    <TextInput
+                      style={[styles.input, { flex: 1 }]}
+                      value={editDuration}
+                      onChangeText={setEditDuration}
+                      placeholder={t("beauty_durationMin")}
+                      placeholderTextColor={T.muted}
+                      keyboardType="number-pad"
+                    />
+                  </View>
                   <NativePhotoField
                     token={token}
                     value={editImages}
@@ -291,9 +368,39 @@ export default function BeautyCenterServicesScreen() {
                   </View>
                 </View>
               ) : (
-                <Pressable style={[styles.outlineBtn, { marginTop: 8, alignSelf: "flex-start" }]} onPress={() => startEdit(svc)}>
-                  <Text style={styles.outlineBtnText}>{t("beauty_editPhoto") || "Edit photo"}</Text>
-                </Pressable>
+                <OwnerManageBar
+                  busy={busyId === svc.id}
+                  accent={T.accent}
+                  actions={[
+                    { key: "edit", onPress: () => startEdit(svc) },
+                    { key: "photos", onPress: () => startEdit(svc) },
+                    {
+                      key: svc.status === "active" ? "deactivate" : "activate",
+                      onPress: () => void toggleActive(svc),
+                    },
+                    {
+                      key: svc.status === "active" ? "unpublish" : "publish",
+                      onPress: () => {
+                        void (async () => {
+                          if (!token) return;
+                          setBusyId(svc.id);
+                          try {
+                            const updated =
+                              svc.status === "active"
+                                ? await unpublishBeautyService(businessId, svc.id, { token })
+                                : await publishBeautyService(businessId, svc.id, { token });
+                            setServices((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+                          } catch (e: any) {
+                            setError(e?.message || t("beauty_saveFailed"));
+                          } finally {
+                            setBusyId(null);
+                          }
+                        })();
+                      },
+                    },
+                    { key: "delete", onPress: () => confirmDelete(svc) },
+                  ]}
+                />
               )}
             </View>
           ))

@@ -1,7 +1,3 @@
-/**
- * Restaurant checkout — cart clears only after successful payment.
- * Place order → presentRestaurantPayment (PaymentSheet or hosted) → clear cart on completed.
- */
 import { useRouter } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
@@ -78,12 +74,10 @@ export default function RestaurantCheckoutScreen() {
     setSubmitting(true);
     setError(null);
     try {
-      const deliveryMethod = cart.fulfillment === "delivery" ? "merchant" : "pickup";
       const result = await placeRestaurantOrder(
         cart.restaurantId,
         {
           fulfillment: cart.fulfillment,
-          deliveryMethod,
           items: cart.lines
             .filter((l) => l.mode === "order")
             .map((l) => ({
@@ -100,46 +94,38 @@ export default function RestaurantCheckoutScreen() {
       );
 
       const clientSecret = result.payment?.clientSecret;
-      if (!clientSecret) {
-        // Keep cart — payment was not started; order may be pending_payment.
-        setError(
-          `${t("restaurant_paymentRequiredKeepCart")
-            || "Order created but payment is still required. Your cart was kept."} (${t("restaurant_pendingPayment") || "Pending payment"} · ${t("restaurant_pendingOrderRef") || "Order"} #${result.order.id})`,
+      if (clientSecret) {
+        const payResult = await presentRestaurantPayment({
+          clientSecret,
+          orderId: result.order.id,
+          token,
+          country: user?.country,
+          merchantDisplayName: restaurant?.name || "Flexa Restaurant",
+        });
+        if (payResult.status === "canceled") {
+          setError(t("restaurant_paymentCanceled") || "Payment canceled. Your order is pending payment.");
+          setDone(`#${result.order.id}`);
+          return;
+        }
+        if (payResult.status === "failed") {
+          setError(payResult.message || "Payment failed");
+          setDone(`#${result.order.id}`);
+          return;
+        }
+        // completed or unavailable (hosted fallback opened) — clear local cart
+        await clearRestaurantCart();
+        setCart(null);
+        setDone(
+          payResult.status === "completed"
+            ? `#${result.order.id} · ${t("restaurant_orderPlaced") || "Order placed"}`
+            : `#${result.order.id} · ${t("restaurant_completePayment") || "Complete payment to confirm."}`,
         );
         return;
       }
 
-      const payResult = await presentRestaurantPayment({
-        clientSecret,
-        orderId: result.order.id,
-        token,
-        country: restaurant?.country || user.country,
-        merchantDisplayName: restaurant?.name || cart.restaurantName || "Flexa Restaurant",
-      });
-
-      if (payResult.status === "canceled") {
-        setError(
-          t("restaurant_paymentCanceledKeepCart")
-            || "Payment canceled. Your cart was kept so you can try again.",
-        );
-        return;
-      }
-      if (payResult.status === "failed" || payResult.status === "unavailable") {
-        setError(
-          payResult.status === "failed"
-            ? payResult.message
-            : (t("restaurant_paymentCanceledKeepCart")
-              || "Payment unavailable. Your cart was kept so you can try again."),
-        );
-        return;
-      }
-
-      // Cart clears only after payment status completed.
       await clearRestaurantCart();
       setCart(null);
-      setDone(
-        `${t("restaurant_paymentReceived") || "Payment received"} · #${result.order.id}`,
-      );
+      setDone(`#${result.order.id} · ${t("restaurant_orderPlaced") || "Order placed"}`);
     } catch (e: any) {
       setError(e?.message || "Checkout failed");
     } finally {
@@ -150,17 +136,9 @@ export default function RestaurantCheckoutScreen() {
   if (done) {
     return (
       <RestaurantShell title={t("restaurant_checkout") || "Checkout"}>
-        <Text style={styles.doneTitle}>
-          {done.includes("Pending") || done.includes(t("restaurant_pendingPayment") || "Pending")
-            ? (t("restaurant_pendingPayment") || "Pending payment")
-            : (t("restaurant_paymentReceived") || "Payment received")}
-        </Text>
+        <Text style={styles.doneTitle}>{t("restaurant_orderPlaced") || "Request sent"}</Text>
         <Text style={styles.muted}>{done}</Text>
         <Text style={styles.note}>{t("restaurant_deliveryManagedByBusiness")}</Text>
-        <Text style={styles.note}>
-          {t("restaurant_paymentBeforeClearCart")
-            || "Your cart clears only after payment succeeds."}
-        </Text>
         <Pressable style={styles.btn} onPress={() => router.replace("/restaurant/my-orders" as any)}>
           <Text style={styles.btnText}>{t("restaurant_myOrdersTitle")}</Text>
         </Pressable>
@@ -180,10 +158,6 @@ export default function RestaurantCheckoutScreen() {
     <RestaurantShell title={t("restaurant_placeOrderTitle") || "Place order"} subtitle={cart.restaurantName}>
       <Text style={styles.note}>{t("restaurant_deliveryManagedByBusiness")}</Text>
       <Text style={styles.note}>{t("restaurant_driverPolicyNote")}</Text>
-      <Text style={styles.note}>
-        {t("restaurant_paymentBeforeClearCart")
-          || "Your cart clears only after payment succeeds."}
-      </Text>
 
       <View style={styles.row}>
         <Pressable

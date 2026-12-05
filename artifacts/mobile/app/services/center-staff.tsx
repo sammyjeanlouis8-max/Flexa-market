@@ -2,6 +2,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Pressable,
   RefreshControl,
@@ -13,10 +14,12 @@ import {
 } from "react-native";
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { NativePhotoField } from "@/components/media/NativePhotoField";
+import { OwnerManageBar } from "@/components/owner/OwnerManageBar";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   createServicesProfessional,
+  deleteServicesProfessional,
   fetchMyServicesBusiness,
   updateServicesProfessional,
   type ServicesProfessional,
@@ -183,12 +186,38 @@ export default function ServicesCenterStaffScreen() {
                     </Text>
                   </View>
                 </View>
-                <Pressable style={styles.outlineBtn} onPress={() => void toggleActive(pro)}>
-                  <Text style={styles.outlineBtnText}>
-                    {pro.isActive === false ? t("services_activate") : t("services_deactivate")}
-                  </Text>
-                </Pressable>
               </View>
+              <OwnerManageBar
+                accent={T.accent}
+                actions={[
+                  {
+                    key: pro.isActive === false ? "activate" : "deactivate",
+                    onPress: () => void toggleActive(pro),
+                  },
+                  {
+                    key: "delete",
+                    onPress: () =>
+                      Alert.alert(t("services_deleteStaff") || "Delete staff?", pro.fullName, [
+                        { text: "Cancel", style: "cancel" },
+                        {
+                          text: "Delete",
+                          style: "destructive",
+                          onPress: () => {
+                            void (async () => {
+                              if (!token) return;
+                              try {
+                                await deleteServicesProfessional(businessId, pro.id, { token });
+                                setStaff((prev) => prev.filter((p) => p.id !== pro.id));
+                              } catch (e: any) {
+                                setError(e?.message || t("services_saveFailed"));
+                              }
+                            })();
+                          },
+                        },
+                      ]),
+                  },
+                ]}
+              />
             </View>
           ))
         )}

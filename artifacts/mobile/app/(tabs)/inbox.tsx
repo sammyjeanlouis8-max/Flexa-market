@@ -15,9 +15,8 @@ import {
   Text,
   View,
 } from "react-native";
-import { AppHeader } from "@/components/shell/AppHeader";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
-import { useTabContentPaddingBottom } from "@/hooks/useTabContentInsets";
 import {
   fetchConversations,
   formatMessageTime,
@@ -33,7 +32,7 @@ import {
 type RoleFilter = "all" | "buyer" | "seller";
 
 export default function InboxTab() {
-  const listPadBottom = useTabContentPaddingBottom();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const { token, user, isLoading: authLoading } = useAuth();
   const [rows, setRows] = useState<Conversation[] | null>(null);
@@ -127,38 +126,9 @@ export default function InboxTab() {
             </Text>
             <Text style={styles.time}>{formatMessageTime(item.lastMessageAt)}</Text>
           </View>
-          <View style={styles.listingRow}>
-            {item.conversationType === "wholesale" ? (
-              <View style={styles.wholesaleBadge}>
-                <Text style={styles.wholesaleBadgeText}>Wholesale</Text>
-              </View>
-            ) : item.conversationType === "beauty" || item.beautyBusinessId != null ? (
-              <View style={[styles.wholesaleBadge, { backgroundColor: "#FCE7F3" }]}>
-                <Text style={[styles.wholesaleBadgeText, { color: "#9D174D" }]}>Beauty</Text>
-              </View>
-            ) : null}
-            {item.conversationType === "services" || item.servicesBusinessId ? (
-              <View style={styles.wholesaleBadge}>
-                <Text style={styles.wholesaleBadgeText}>Services</Text>
-              </View>
-            ) : null}
-            {item.conversationType === "autoparts" ? (
-              <View style={styles.wholesaleBadge}>
-                <Text style={styles.wholesaleBadgeText}>Auto Parts</Text>
-              </View>
-            ) : null}
-            <Text style={styles.listing} numberOfLines={1}>
-              {item.conversationType === "wholesale"
-                ? item.listingTitle || "From Flexa Wholesale"
-                : item.conversationType === "services" || item.servicesBusinessId
-                  ? item.listingTitle || "From Flexa Services"
-                  : item.conversationType === "beauty" || item.beautyBusinessId != null
-                    ? item.sourceLabel || item.listingTitle || "From Séduire Beauty"
-                    : item.conversationType === "autoparts"
-                      ? item.listingTitle || "From Auto Parts"
-                      : item.listingTitle}
-            </Text>
-          </View>
+          <Text style={styles.listing} numberOfLines={1}>
+            {item.listingTitle}
+          </Text>
           <Text style={[styles.preview, unread && styles.previewUnread]} numberOfLines={1}>
             {item.lastMessage || "No messages yet"}
           </Text>
@@ -177,8 +147,19 @@ export default function InboxTab() {
   };
 
   return (
-    <View style={styles.root}>
-      <AppHeader title="Messages" showBrand={false} />
+    <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
+      <View style={styles.header}>
+        <View>
+          <Text style={styles.title}>Flexa Chat</Text>
+          <Text style={styles.subtitle}>
+            {totalUnread > 0 ? `${totalUnread} unread` : "Messages with buyers & sellers"}
+          </Text>
+        </View>
+        <Pressable style={styles.notifBtn} onPress={() => router.push("/notifications")}>
+          <Feather name="bell" size={18} color="#0F172A" />
+        </Pressable>
+      </View>
+
       <View style={styles.filters}>
         {(
           [
@@ -211,7 +192,7 @@ export default function InboxTab() {
               tintColor="#F97316"
             />
           }
-          contentContainerStyle={{ paddingBottom: listPadBottom }}
+          contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
           ListHeaderComponent={error ? <Text style={styles.error}>{error}</Text> : null}
           ListEmptyComponent={
             <View style={styles.empty}>
@@ -248,13 +229,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#E2E8F0",
   },
-  filters: {
-    flexDirection: "row",
-    gap: 8,
-    marginBottom: 12,
-    paddingHorizontal: 12,
-    paddingTop: 10,
-  },
+  filters: { flexDirection: "row", gap: 8, marginBottom: 12 },
   chip: {
     paddingHorizontal: 14,
     paddingVertical: 8,
@@ -290,20 +265,7 @@ const styles = StyleSheet.create({
   name: { flex: 1, fontSize: 15, fontWeight: "700", color: "#0F172A" },
   nameUnread: { fontWeight: "800" },
   time: { fontSize: 11, color: "#94A3B8", fontWeight: "600" },
-  listingRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 },
-  listing: { flex: 1, fontSize: 12, color: "#F97316", fontWeight: "600" },
-  wholesaleBadge: {
-    backgroundColor: "#D6EFE3",
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  wholesaleBadgeText: {
-    fontSize: 9,
-    fontWeight: "800",
-    color: "#1B7A4E",
-    textTransform: "uppercase",
-  },
+  listing: { fontSize: 12, color: "#F97316", fontWeight: "600", marginTop: 2 },
   preview: { fontSize: 13, color: "#64748B", marginTop: 2 },
   previewUnread: { color: "#0F172A", fontWeight: "600" },
   badge: {

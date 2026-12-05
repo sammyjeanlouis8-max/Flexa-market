@@ -2,6 +2,7 @@ import { useLocalSearchParams } from "expo-router";
 import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Pressable,
   RefreshControl,
@@ -13,6 +14,7 @@ import {
 } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { NativePhotoField } from "@/components/media/NativePhotoField";
+import { OwnerManageBar } from "@/components/owner/OwnerManageBar";
 import { RestaurantShell } from "@/components/restaurant/RestaurantShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -21,9 +23,11 @@ import {
   createDishModel,
   createDishOption,
   createDishOptionGroup,
+  deleteDishModel,
   fetchDishModels,
   fetchDishOptions,
   formatMoney,
+  setDishAvailability,
   updateDishModel,
   type DishModel,
   type DishOptionGroup,
@@ -49,6 +53,11 @@ export default function OwnerDishesScreen() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editPhotos, setEditPhotos] = useState<string[]>([]);
   const [editPhotoError, setEditPhotoError] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [editPrice, setEditPrice] = useState("");
+  const [editCategory, setEditCategory] = useState("");
+  const [busyId, setBusyId] = useState<number | null>(null);
   const [expanded, setExpanded] = useState<number | null>(null);
   const [groups, setGroups] = useState<DishOptionGroup[]>([]);
   const [groupName, setGroupName] = useState("Size");
@@ -84,12 +93,6 @@ export default function OwnerDishesScreen() {
       setError(t("restaurant_dishNameRequired") || "Dish name is required.");
       return;
     }
-    const trimmedPrice = String(price || "").trim();
-    const parsedPrice = Number(trimmedPrice);
-    if (!trimmedPrice || !Number.isFinite(parsedPrice) || parsedPrice < 0) {
-      setError(t("restaurant_invalidPrice") || "Enter a valid price.");
-      return;
-    }
     setSaving(true);
     setError(null);
     setPhotoError(false);
@@ -99,7 +102,7 @@ export default function OwnerDishesScreen() {
         {
           name: name.trim(),
           description: description.trim(),
-          price: parsedPrice,
+          price: Number(price) || 0,
           photos: validPhotos.slice(0, 8),
           allergens: allergens.trim(),
           defaultAvailable: true,
@@ -123,6 +126,10 @@ export default function OwnerDishesScreen() {
     setEditingId(dish.id);
     setEditPhotos((dish.photos || []).filter(isHttpsImageUrl));
     setEditPhotoError(false);
+    setEditName(dish.name || "");
+    setEditDescription(dish.description || "");
+    setEditPrice(String(dish.price ?? ""));
+    setEditCategory(String((dish as any).category || (dish as any).foodCategory || ""));
     setError(null);
   }
 
@@ -135,22 +142,67 @@ export default function OwnerDishesScreen() {
       return;
     }
     setSaving(true);
+    setBusyId(editingId);
     setError(null);
     try {
-      await updateDishModel(
-        restaurantId,
-        editingId,
-        { photos: validPhotos.slice(0, 8), defaultAvailable: true },
-        { token },
-      );
+      const body: Record<string, unknown> = {
+        photos: validPhotos.slice(0, 8),
+        name: editName.trim() || undefined,
+        description: editDescription.trim(),
+        price: Number(editPrice) || 0,
+      };
+      if (editCategory.trim()) body.category = editCategory.trim();
+      await updateDishModel(restaurantId, editingId, body, { token });
       setEditingId(null);
       setEditPhotos([]);
       await load();
     } catch (e: any) {
-      setError(e?.message || "Could not update dish photos");
+      setError(e?.message || "Could not update dish");
     } finally {
       setSaving(false);
+      setBusyId(null);
     }
+  }
+
+  async function toggleAvailability(dish: DishModel) {
+    if (!token) return;
+    setBusyId(dish.id);
+    try {
+      await setDishAvailability(restaurantId, dish.id, !dish.defaultAvailable, { token });
+      await load();
+    } catch (e: any) {
+      setError(e?.message || "Could not update availability");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  function confirmDelete(dish: DishModel) {
+    Alert.alert(
+      t("restaurant_deleteDish") || "Delete dish?",
+      dish.name,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => {
+            void (async () => {
+              if (!token) return;
+              setBusyId(dish.id);
+              try {
+                await deleteDishModel(restaurantId, dish.id, { token });
+                await load();
+              } catch (e: any) {
+                setError(e?.message || "Could not delete dish");
+              } finally {
+                setBusyId(null);
+              }
+            })();
+          },
+        },
+      ],
+    );
   }
 
   async function openOptions(dishId: number) {
@@ -258,7 +310,37 @@ export default function OwnerDishesScreen() {
                 </View>
               </Pressable>
               {editingId === d.id ? (
-                <View style={{ marginTop: 10 }}>
+                <View style={{ marginTop: 10, gap: 8 }}>
+                  <TextInput
+                    value={editName}
+                    onChangeText={setEditName}
+                    placeholder="Name"
+                    placeholderTextColor={T.muted}
+                    style={styles.input}
+                  />
+                  <TextInput
+                    value={editDescription}
+                    onChangeText={setEditDescription}
+                    placeholder="Description"
+                    placeholderTextColor={T.muted}
+                    style={styles.input}
+                    multiline
+                  />
+                  <TextInput
+                    value={editPrice}
+                    onChangeText={setEditPrice}
+                    placeholder="Price"
+                    placeholderTextColor={T.muted}
+                    style={styles.input}
+                    keyboardType="decimal-pad"
+                  />
+                  <TextInput
+                    value={editCategory}
+                    onChangeText={setEditCategory}
+                    placeholder="Category"
+                    placeholderTextColor={T.muted}
+                    style={styles.input}
+                  />
                   <NativePhotoField
                     token={token}
                     value={editPhotos}
@@ -275,7 +357,7 @@ export default function OwnerDishesScreen() {
                   />
                   <View style={styles.row}>
                     <Pressable style={[styles.btn, { flex: 1 }, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void saveEdit()}>
-                      <Text style={styles.btnText}>{t("restaurant_savePhotos") || "Save photos"}</Text>
+                      <Text style={styles.btnText}>{t("restaurant_saveDish") || "Save dish"}</Text>
                     </Pressable>
                     <Pressable style={styles.secondary} onPress={() => setEditingId(null)}>
                       <Text style={styles.secondaryText}>{t("nativePhoto_cancel") || "Cancel"}</Text>
@@ -283,9 +365,23 @@ export default function OwnerDishesScreen() {
                   </View>
                 </View>
               ) : (
-                <Pressable style={[styles.secondary, { marginTop: 8 }]} onPress={() => startEdit(d)}>
-                  <Text style={styles.secondaryText}>{t("restaurant_editPhotos") || "Edit photos"}</Text>
-                </Pressable>
+                <OwnerManageBar
+                  busy={busyId === d.id}
+                  accent={T.accent}
+                  actions={[
+                    { key: "edit", onPress: () => startEdit(d) },
+                    { key: "photos", onPress: () => startEdit(d) },
+                    {
+                      key: d.defaultAvailable ? "sold_out" : "available",
+                      onPress: () => void toggleAvailability(d),
+                    },
+                    {
+                      key: d.defaultAvailable ? "deactivate" : "activate",
+                      onPress: () => void toggleAvailability(d),
+                    },
+                    { key: "delete", onPress: () => confirmDelete(d) },
+                  ]}
+                />
               )}
               {expanded === d.id ? (
                 <View style={{ marginTop: 10 }}>

@@ -1,152 +1,382 @@
-/**
- * Promo video discover feed — GET /api/videos/feed
- */
 import { getApiBase } from "./api";
+import { resolveMediaUrl } from "./mediaUrl";
 
-export type DiscoverSort = "all" | "trending" | "new" | "mine";
-
-export type DiscoverVideo = {
+export type PromoVideo = {
   id: number;
-  videoUrl: string;
-  thumbnailUrl: string | null;
+  listingId?: number;
+  title?: string | null;
+  description?: string | null;
+  videoUrl?: string | null;
+  thumbnail?: string | null;
+  thumbnailUrl?: string | null;
+  posterUrl?: string | null;
+  sellerId?: number | null;
+  sellerName?: string | null;
+  sellerAvatar?: string | null;
+  sellerIsVerified?: boolean;
+  sellerIsFollowing?: boolean;
+  price?: number | null;
+  currency?: string | null;
+  impressions?: number;
+  clicks?: number;
+  viewCount?: number;
+  likeCount?: number;
+  isLiked?: boolean;
+  commentCount?: number;
+  sharesCount?: number;
+  saveCount?: number;
+  isSaved?: boolean;
+  isVideoOnly?: boolean;
+  isBoosted?: boolean;
+  durationSec?: number | null;
+  country?: string | null;
+  stockQuantity?: number | null;
+};
+
+export type RandomBoostAd = {
+  id: number;
   title: string;
-  description: string;
-  price: number;
-  currency: string | null;
-  country?: string | null;
-  sellerId: number | null;
-  sellerName: string;
-  sellerAvatar: string | null;
-  sellerIsVerified: boolean;
-  viewCount: number;
-  likeCount: number;
-  commentCount: number;
-  isVideoOnly: boolean;
-  boostEndAt: string | null;
-  boostStartAt: string | null;
+  price?: number | null;
+  thumbnail: string | null;
+  boostVideoUrl: string | null;
+  boostImageUrl?: string | null;
+  adFormat?: string | null;
+  sellerName: string | null;
+  sellerId?: number | null;
+  boostCtaType: string | null;
+  boostExternalLink: string | null;
+  boostWhatsappNumber: string | null;
+  boostCtaText: string | null;
+  status?: string | null;
+  isVideoOnly?: boolean;
 };
 
-export type VideoFeedPage = {
-  videos: DiscoverVideo[];
-  hasMore: boolean;
-  total: number | null;
-  page: number;
+export type PromoComment = {
+  id: number;
+  listingId: number;
+  userId: number;
+  userName: string;
+  userAvatar: string | null;
+  content: string;
+  parentId?: number | null;
+  likeCount?: number;
+  isLiked?: boolean;
+  isDeleted?: boolean;
+  createdAt?: string;
+  replies?: PromoComment[];
 };
 
-type FeedOpts = {
-  token?: string | null;
-  signal?: AbortSignal;
-  page?: number;
-  limit?: number;
-  sort?: DiscoverSort;
-  seed?: number;
-  q?: string;
-  country?: string | null;
-  allCountries?: boolean;
-};
+export type FeedSort = "all" | "following" | "trending" | "new" | "mine";
 
-function mediaOrigin(): string {
-  return getApiBase().replace(/\/api\/?$/, "");
-}
+type AuthOpts = { token?: string | null; signal?: AbortSignal };
 
-export function resolveMediaUrl(raw: string | null | undefined): string | null {
-  if (!raw?.trim()) return null;
-  const value = raw.trim();
-  if (/^https?:\/\//i.test(value)) return value;
-  if (value.startsWith("/api/")) return `${mediaOrigin()}${value}`;
-  if (value.startsWith("/objects/")) {
-    return `${mediaOrigin()}/api/storage/objects/${value.slice("/objects/".length)}`;
+async function readJson(res: Response): Promise<any> {
+  try {
+    return await res.json();
+  } catch {
+    return {};
   }
-  if (value.startsWith("/")) return `${mediaOrigin()}${value}`;
-  return `${mediaOrigin()}/api/storage/objects/${value}`;
 }
 
-/** Public Discover tabs only keep live boosts (boostEndAt > now OR null). */
-export function isLiveBoost(v: { boostEndAt: string | null }): boolean {
-  if (!v.boostEndAt) return true;
-  const t = new Date(v.boostEndAt).getTime();
-  if (Number.isNaN(t)) return true;
-  return t > Date.now();
+function authHeaders(token?: string | null, json = false): Record<string, string> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (json) headers["Content-Type"] = "application/json";
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
 }
 
-function mapVideo(raw: any): DiscoverVideo {
+function normalizeVideo(raw: any): PromoVideo {
+  const id = Number(raw.id);
+  const videoUrl = resolveMediaUrl(raw.videoUrl || raw.boostVideoUrl) ?? raw.videoUrl ?? null;
+  const thumb =
+    resolveMediaUrl(raw.thumbnailUrl || raw.thumbnail || raw.posterUrl || raw.images?.[0]) ?? null;
   return {
-    id: Number(raw.id),
-    videoUrl: resolveMediaUrl(raw.videoUrl) ?? String(raw.videoUrl ?? ""),
-    thumbnailUrl: resolveMediaUrl(raw.thumbnailUrl ?? raw.thumbnail ?? null),
-    title: String(raw.title ?? ""),
-    description: String(raw.description ?? ""),
-    price: Number(raw.price ?? 0),
+    id,
+    listingId: raw.listingId != null ? Number(raw.listingId) : id,
+    title: raw.title ?? null,
+    description: raw.description ?? null,
+    videoUrl,
+    thumbnail: thumb,
+    thumbnailUrl: thumb,
+    posterUrl: thumb,
+    sellerId: raw.sellerId ?? null,
+    sellerName: raw.sellerName ?? null,
+    sellerAvatar: resolveMediaUrl(raw.sellerAvatar) ?? raw.sellerAvatar ?? null,
+    sellerIsVerified: !!raw.sellerIsVerified,
+    sellerIsFollowing: !!raw.sellerIsFollowing,
+    price: raw.price ?? null,
     currency: raw.currency ?? null,
-    country: raw.country ?? null,
-    sellerId: raw.sellerId != null ? Number(raw.sellerId) : null,
-    sellerName: String(raw.sellerName ?? "Seller"),
-    sellerAvatar: resolveMediaUrl(raw.sellerAvatar),
-    sellerIsVerified: Boolean(raw.sellerIsVerified),
-    viewCount: Number(raw.viewCount ?? 0),
-    likeCount: Number(raw.likeCount ?? 0),
+    impressions: raw.impressions ?? raw.viewCount ?? 0,
+    clicks: raw.clicks ?? 0,
+    viewCount: Number(raw.viewCount ?? raw.impressions ?? 0),
+    likeCount: Number(raw.likeCount ?? raw.favoriteCount ?? 0),
+    isLiked: !!raw.isLiked,
     commentCount: Number(raw.commentCount ?? 0),
-    isVideoOnly: Boolean(raw.isVideoOnly),
-    boostEndAt: raw.boostEndAt ?? null,
-    boostStartAt: raw.boostStartAt ?? null,
+    sharesCount: Number(raw.sharesCount ?? 0),
+    saveCount: Number(raw.saveCount ?? 0),
+    isSaved: !!raw.isSaved,
+    isVideoOnly: !!raw.isVideoOnly || raw.status === "hidden",
+    isBoosted: raw.isBoosted !== false,
+    durationSec: raw.durationSec ?? raw.duration ?? null,
+    country: raw.country ?? null,
+    stockQuantity: raw.stockQuantity ?? null,
   };
 }
 
-export async function fetchVideoFeed(opts: FeedOpts = {}): Promise<VideoFeedPage> {
-  const sort: DiscoverSort = opts.sort ?? "all";
-  const page = Math.max(1, opts.page ?? 1);
-  const params = new URLSearchParams({
-    page: String(page),
-    limit: String(opts.limit ?? 12),
-    seed: String(opts.seed && opts.seed > 0 ? opts.seed : 1),
-    sort,
+export async function fetchVideosFeed(
+  params: {
+    country?: string;
+    page?: number;
+    limit?: number;
+    sort?: FeedSort | string;
+    q?: string;
+    seed?: number;
+    exclude?: number[];
+    selected?: number;
+  } = {},
+  opts: AuthOpts = {},
+): Promise<{
+  videos: PromoVideo[];
+  hasMore: boolean;
+  nextPage: number | null;
+  requiresAuth?: boolean;
+}> {
+  const q = new URLSearchParams({
+    page: String(params.page ?? 1),
+    limit: String(params.limit ?? 12),
   });
-  if (opts.q?.trim()) params.set("q", opts.q.trim());
-  if (opts.country) params.set("country", opts.country);
-  if (opts.allCountries) params.set("allCountries", "1");
+  if (params.country) q.set("country", params.country);
+  if (params.sort) q.set("sort", params.sort);
+  if (params.q) q.set("q", params.q);
+  if (params.seed != null) q.set("seed", String(params.seed));
+  if (params.selected) q.set("selected", String(params.selected));
+  if (params.exclude?.length) q.set("exclude", params.exclude.join(","));
 
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
-
-  const res = await fetch(`${getApiBase()}/videos/feed?${params}`, {
-    headers,
+  const res = await fetch(`${getApiBase()}/videos/feed?${q}`, {
+    headers: authHeaders(opts.token),
     signal: opts.signal,
   });
-  let data: any = {};
-  try {
-    data = await res.json();
-  } catch {
-    data = {};
-  }
-  if (!res.ok) throw new Error(data.error || `Video feed failed (${res.status})`);
-
-  const incoming: DiscoverVideo[] = (Array.isArray(data.videos) ? data.videos : [])
-    .map(mapVideo)
-    .filter((v: DiscoverVideo) => (sort === "mine" ? true : isLiveBoost(v)));
-
-  const serverTotal =
-    typeof data.total === "number" && Number.isFinite(data.total)
-      ? Math.max(0, data.total)
-      : null;
-
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `Videos feed failed (${res.status})`);
+  const videos = (Array.isArray(data.videos) ? data.videos : []).map(normalizeVideo);
   return {
-    videos: incoming,
-    hasMore: Boolean(data.hasMore),
-    total: serverTotal,
-    page,
+    videos,
+    hasMore: !!data.hasMore,
+    nextPage: data.nextPage ?? null,
+    requiresAuth: !!data.requiresAuth,
   };
 }
 
-export function formatViews(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
-  return String(n);
+export async function fetchRandomBoostAd(
+  params: { country?: string } = {},
+  opts: AuthOpts = {},
+): Promise<RandomBoostAd | null> {
+  const q = new URLSearchParams();
+  if (params.country) q.set("country", params.country);
+  const res = await fetch(`${getApiBase()}/boost/random-video?${q}`, {
+    headers: authHeaders(opts.token),
+    signal: opts.signal,
+  });
+  if (res.status === 204 || res.status === 404) return null;
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `Random boost failed (${res.status})`);
+  const listing = data.listing || data;
+  if (!listing?.id) return null;
+  return {
+    id: Number(listing.id),
+    title: listing.title || "Sponsored",
+    price: listing.price ?? null,
+    thumbnail: resolveMediaUrl(listing.thumbnail) ?? listing.thumbnail ?? null,
+    boostVideoUrl: resolveMediaUrl(listing.boostVideoUrl) ?? listing.boostVideoUrl ?? null,
+    boostImageUrl: resolveMediaUrl(listing.boostImageUrl) ?? listing.boostImageUrl ?? null,
+    adFormat: listing.adFormat ?? null,
+    sellerName: listing.sellerName ?? null,
+    sellerId: listing.sellerId ?? null,
+    boostCtaType: listing.boostCtaType ?? null,
+    boostExternalLink: listing.boostExternalLink ?? null,
+    boostWhatsappNumber: listing.boostWhatsappNumber ?? null,
+    boostCtaText: listing.boostCtaText ?? null,
+    status: listing.status ?? null,
+    isVideoOnly: !!listing.isVideoOnly || listing.status === "hidden",
+  };
 }
 
-export function formatPrice(price: number, currency?: string | null): string {
-  if (!Number.isFinite(price) || price <= 0) return "";
-  const c = (currency || "USD").toUpperCase();
-  if (c === "HTG") return `${Math.round(price).toLocaleString()} HTG`;
-  if (c === "DOP") return `RD$${price.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
-  return `$${price.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+export async function trackVideoImpression(
+  listingId: number,
+  opts: AuthOpts = {},
+): Promise<void> {
+  await fetch(`${getApiBase()}/videos/${listingId}/impression`, {
+    method: "POST",
+    headers: authHeaders(opts.token, true),
+    body: JSON.stringify({ source: "promo_feed" }),
+    signal: opts.signal,
+  }).catch(() => {});
+}
+
+export async function trackBoosterEvent(
+  listingId: number,
+  type: "view" | "click" | "skip" | "video_view",
+  opts: AuthOpts = {},
+): Promise<void> {
+  await fetch(`${getApiBase()}/booster/events`, {
+    method: "POST",
+    headers: authHeaders(opts.token, true),
+    body: JSON.stringify({ listingId, type }),
+    signal: opts.signal,
+  }).catch(() => {});
+}
+
+export async function trackBuyClick(
+  listingId: number,
+  opts: AuthOpts = {},
+): Promise<void> {
+  await fetch(`${getApiBase()}/videos/${listingId}/buy-click`, {
+    method: "POST",
+    headers: authHeaders(opts.token, true),
+    body: "{}",
+    signal: opts.signal,
+  }).catch(() => {});
+}
+
+export async function sharePromoVideo(
+  listingId: number,
+  opts: AuthOpts = {},
+): Promise<void> {
+  await fetch(`${getApiBase()}/listings/${listingId}/share`, {
+    method: "POST",
+    headers: authHeaders(opts.token),
+    signal: opts.signal,
+  }).catch(() => {});
+}
+
+export async function fetchListingComments(
+  listingId: number,
+  opts: AuthOpts = {},
+): Promise<PromoComment[]> {
+  const res = await fetch(`${getApiBase()}/listings/${listingId}/comments`, {
+    headers: authHeaders(opts.token),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `Comments failed (${res.status})`);
+  const list = Array.isArray(data) ? data : Array.isArray(data.comments) ? data.comments : [];
+  return list.map((c: any) => ({
+    id: Number(c.id),
+    listingId: Number(c.listingId ?? listingId),
+    userId: Number(c.userId),
+    userName: c.userName || c.user?.name || "User",
+    userAvatar: resolveMediaUrl(c.userAvatar || c.user?.avatar) ?? null,
+    content: c.content || "",
+    parentId: c.parentId ?? null,
+    likeCount: Number(c.likeCount ?? 0),
+    isLiked: !!c.isLiked,
+    isDeleted: !!c.isDeleted,
+    createdAt: c.createdAt,
+    replies: Array.isArray(c.replies)
+      ? c.replies.map((r: any) => ({
+          id: Number(r.id),
+          listingId: Number(r.listingId ?? listingId),
+          userId: Number(r.userId),
+          userName: r.userName || r.user?.name || "User",
+          userAvatar: resolveMediaUrl(r.userAvatar || r.user?.avatar) ?? null,
+          content: r.content || "",
+          parentId: r.parentId ?? Number(c.id),
+          likeCount: Number(r.likeCount ?? 0),
+          isLiked: !!r.isLiked,
+          isDeleted: !!r.isDeleted,
+          createdAt: r.createdAt,
+        }))
+      : [],
+  }));
+}
+
+export async function postListingComment(
+  listingId: number,
+  content: string,
+  opts: AuthOpts & { parentId?: number | null },
+): Promise<PromoComment> {
+  if (!opts.token) throw new Error("Sign in required");
+  const res = await fetch(`${getApiBase()}/listings/${listingId}/comments`, {
+    method: "POST",
+    headers: authHeaders(opts.token, true),
+    body: JSON.stringify({ content, parentId: opts.parentId ?? undefined }),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `Could not post comment (${res.status})`);
+  return {
+    id: Number(data.id),
+    listingId,
+    userId: Number(data.userId),
+    userName: data.userName || "You",
+    userAvatar: resolveMediaUrl(data.userAvatar) ?? null,
+    content: data.content || content,
+    parentId: data.parentId ?? opts.parentId ?? null,
+    likeCount: 0,
+    isLiked: false,
+    createdAt: data.createdAt,
+  };
+}
+
+export async function deleteListingComment(
+  commentId: number,
+  opts: AuthOpts & { token: string },
+): Promise<void> {
+  const res = await fetch(`${getApiBase()}/comments/${commentId}`, {
+    method: "DELETE",
+    headers: authHeaders(opts.token),
+    signal: opts.signal,
+  });
+  if (!res.ok) {
+    const data = await readJson(res);
+    throw new Error(data.error || `Could not delete comment (${res.status})`);
+  }
+}
+
+export async function reportListing(
+  listingId: number,
+  reason: string,
+  opts: AuthOpts & { token: string },
+): Promise<void> {
+  const res = await fetch(`${getApiBase()}/reports`, {
+    method: "POST",
+    headers: authHeaders(opts.token, true),
+    body: JSON.stringify({
+      targetType: "listing",
+      targetId: listingId,
+      reason,
+    }),
+    signal: opts.signal,
+  });
+  if (!res.ok && res.status !== 409) {
+    const data = await readJson(res);
+    throw new Error(data.error || `Report failed (${res.status})`);
+  }
+}
+
+export function formatDuration(sec?: number | null): string {
+  if (sec == null || !Number.isFinite(sec) || sec < 0) return "0:00";
+  const s = Math.round(sec);
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}:${String(r).padStart(2, "0")}`;
+}
+
+export function formatCompactCount(n?: number | null): string {
+  const v = Number(n ?? 0);
+  if (!Number.isFinite(v) || v <= 0) return "0";
+  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+  if (v >= 1_000) return `${(v / 1_000).toFixed(1).replace(/\.0$/, "")}K`;
+  return String(Math.round(v));
+}
+
+export function sellerHandle(name?: string | null, sellerId?: number | null): string {
+  const raw = (name || "").trim().replace(/\s+/g, "");
+  if (raw) return `@${raw}`;
+  if (sellerId) return `@seller${sellerId}`;
+  return "@seller";
+}
+
+export function buildPromoShareUrl(listingId: number): string {
+  return `https://flexamarket.com/videos/watch?selected=${listingId}`;
 }

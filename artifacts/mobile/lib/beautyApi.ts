@@ -479,71 +479,21 @@ export async function fetchBeautyAppointment(id: number, opts: AuthOpts): Promis
   return data.appointment;
 }
 
-export type BeautyPagination = {
-  limit: number;
-  offset: number;
-  total: number;
-  hasMore: boolean;
-  nextOffset: number | null;
-};
-
 export async function fetchBeautyPortfolio(
   businessId: number,
-  opts: AuthOpts & { limit?: number; offset?: number } = {},
-): Promise<{
-  items: Array<{ id: number; mediaUrl?: string | null; title?: string | null; caption?: string | null }>;
-  pagination: BeautyPagination;
-}> {
-  const qs = new URLSearchParams();
-  if (opts.limit != null) qs.set("limit", String(opts.limit));
-  if (opts.offset != null) qs.set("offset", String(opts.offset));
-  const suffix = qs.toString() ? `?${qs}` : "";
-  const res = await fetch(`${getApiBase()}/beauty/businesses/${businessId}/portfolio${suffix}`, {
+  opts: AuthOpts = {},
+): Promise<Array<{ id: number; mediaUrl?: string | null; title?: string | null; caption?: string | null }>> {
+  const res = await fetch(`${getApiBase()}/beauty/businesses/${businessId}/portfolio`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
-  const data = await parseJson<{
-    items?: Array<Record<string, unknown>>;
-    pagination?: Partial<BeautyPagination>;
-  }>(res, "Failed to load portfolio");
-  const items = (data.items ?? []).map((item) => ({
+  const data = await parseJson<{ items?: Array<Record<string, unknown>> }>(res, "Failed to load portfolio");
+  return (data.items ?? []).map((item) => ({
     id: Number(item.id),
     mediaUrl: (item.mediaUrl as string | null | undefined) ?? null,
     title: (item.title as string | null | undefined) ?? null,
     caption: (item.caption as string | null | undefined) ?? null,
   }));
-  const limit = data.pagination?.limit ?? opts.limit ?? items.length;
-  const offset = data.pagination?.offset ?? opts.offset ?? 0;
-  const total = data.pagination?.total ?? items.length;
-  const hasMore = data.pagination?.hasMore ?? offset + items.length < total;
-  return {
-    items,
-    pagination: {
-      limit,
-      offset,
-      total,
-      hasMore,
-      nextOffset: data.pagination?.nextOffset ?? (hasMore ? offset + items.length : null),
-    },
-  };
-}
-
-export async function verifyBeautyAppointmentPayment(
-  id: number,
-  opts: AuthOpts,
-): Promise<{
-  appointment: BeautyAppointment | null;
-  paymentStatus?: string;
-  status?: string;
-  reconciled?: boolean;
-}> {
-  const res = await fetch(`${getApiBase()}/beauty/appointments/${id}/verify-payment`, {
-    method: "POST",
-    headers: headers(opts.token),
-    body: JSON.stringify({}),
-    signal: opts.signal,
-  });
-  return parseJson(res, "Could not verify payment");
 }
 
 export async function fetchBeautyReviews(
@@ -665,4 +615,93 @@ export async function patchBeautyAppointmentStatus(
   });
   const data = await parseJson<{ appointment: BeautyAppointment }>(res, "Could not update appointment");
   return data.appointment;
+}
+
+/* ─── Owner soft-delete / lifecycle ─────────────────────────────────────── */
+
+export async function deleteBeautyService(
+  businessId: number,
+  serviceId: number,
+  opts: AuthOpts,
+): Promise<BeautyService> {
+  return updateBeautyService(businessId, serviceId, { status: "deleted" }, opts);
+}
+
+export async function publishBeautyService(
+  businessId: number,
+  serviceId: number,
+  opts: AuthOpts,
+): Promise<BeautyService> {
+  return updateBeautyService(businessId, serviceId, { status: "active" }, opts);
+}
+
+export async function unpublishBeautyService(
+  businessId: number,
+  serviceId: number,
+  opts: AuthOpts,
+): Promise<BeautyService> {
+  return updateBeautyService(businessId, serviceId, { status: "inactive" }, opts);
+}
+
+export async function deleteBeautyProfessional(
+  businessId: number,
+  proId: number,
+  opts: AuthOpts,
+): Promise<BeautyProfessional> {
+  return updateBeautyProfessional(businessId, proId, { isActive: false, status: "deleted" }, opts);
+}
+
+/* ─── Admin ─────────────────────────────────────────────────────────────── */
+
+export async function fetchBeautyAdminOverview(opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/beauty/admin/overview`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Failed to load beauty admin overview");
+}
+
+export async function fetchBeautyAdminBusinesses(opts: AuthOpts, status?: string) {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  const res = await fetch(`${getApiBase()}/beauty/admin/businesses${qs}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ businesses?: BeautyBusiness[] }>(res, "Failed to load businesses");
+  return data.businesses ?? [];
+}
+
+export async function decideBeautyBusiness(
+  id: number,
+  body: { decision: string; notes?: string },
+  opts: AuthOpts,
+): Promise<BeautyBusiness> {
+  const res = await fetch(`${getApiBase()}/beauty/admin/businesses/${id}/decide`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ business: BeautyBusiness }>(res, "Decision failed");
+  return data.business;
+}
+
+export async function fetchBeautyAdminReports(opts: AuthOpts, status?: string) {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  const res = await fetch(`${getApiBase()}/beauty/admin/reports${qs}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ reports?: unknown[] }>(res, "Failed to load reports");
+  return data.reports ?? [];
+}
+
+export async function fetchBeautyAdminAudit(opts: AuthOpts, businessId?: number) {
+  const qs = businessId != null ? `?businessId=${businessId}` : "";
+  const res = await fetch(`${getApiBase()}/beauty/admin/audit${qs}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ logs?: unknown[] }>(res, "Failed to load audit");
+  return data.logs ?? [];
 }

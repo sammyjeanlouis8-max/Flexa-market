@@ -123,6 +123,37 @@ export default function ServicesHubScreen() {
         </View>
 
         <Pressable
+          style={styles.sellCta}
+          onPress={() => {
+            if (!token) {
+              router.push("/auth/login" as any);
+              return;
+            }
+            router.push("/services/onboarding" as any);
+          }}
+          testID="services-sell-service"
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={styles.sellTitle}>{t("services_sellService") || "Sell a Service"}</Text>
+            <Text style={styles.sellBody}>
+              {t("services_sellServiceHint") ||
+                "Register as a local or digital provider, publish offerings, and manage bookings."}
+            </Text>
+          </View>
+          <Feather name="plus-circle" size={28} color={T.white} />
+        </Pressable>
+
+        <Pressable
+          style={styles.digitalSell}
+          onPress={() => router.push("/services/digital/sell" as any)}
+          testID="services-sell-digital"
+        >
+          <Text style={styles.digitalSellText}>
+            {t("services_sellDigital") || "Sell a Digital Service →"}
+          </Text>
+        </Pressable>
+
+        <Pressable
           style={styles.safetyBanner}
           onPress={() => router.push("/services/safety" as any)}
           testID="services-hub-safety"
@@ -180,7 +211,7 @@ export default function ServicesHubScreen() {
           </Pressable>
           <Pressable
             style={styles.domainCard}
-            onPress={() => router.push("/services/categories?domain=digital" as any)}
+            onPress={() => router.push("/services/digital" as any)}
             testID="services-domain-digital"
           >
             <Image source={SERVICES_DIGITAL_COVER} style={styles.domainImg} />
@@ -227,7 +258,7 @@ export default function ServicesHubScreen() {
           <Text style={styles.sectionTitle}>
             {t("services_popularDigitalServices") || "Popular Digital Services"}
           </Text>
-          <Pressable onPress={() => router.push("/services/categories?domain=digital" as any)}>
+          <Pressable onPress={() => router.push("/services/digital" as any)}>
             <Text style={styles.seeAll}>
               {(t("services_seeAll") || "See all") + ` (${SERVICES_DIGITAL_CATEGORIES.length})`}
             </Text>
@@ -393,6 +424,24 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   discoverBtnText: { color: T.white, fontWeight: "800", fontSize: 13 },
+  sellCta: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: T.accent,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    marginBottom: 10,
+  },
+  sellTitle: { color: T.white, fontWeight: "900", fontSize: 15 },
+  sellBody: { color: "rgba(255,255,255,0.9)", fontSize: 12, marginTop: 3, lineHeight: 16 },
+  digitalSell: {
+    alignItems: "center",
+    paddingVertical: 10,
+    marginBottom: 12,
+  },
+  digitalSellText: { color: T.accent, fontWeight: "800", fontSize: 13 },
   safetyBanner: {
     flexDirection: "row",
     alignItems: "center",

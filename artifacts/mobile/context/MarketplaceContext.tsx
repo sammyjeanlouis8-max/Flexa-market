@@ -10,6 +10,7 @@ import React, {
 import { useAuth } from "./AuthContext";
 
 const COUNTRY_KEY = "flexamarket_marketplace_country";
+const DEFAULT_COUNTRY = "Haiti";
 
 type MarketplaceContextType = {
   country: string;
@@ -18,15 +19,14 @@ type MarketplaceContextType = {
 };
 
 const MarketplaceContext = createContext<MarketplaceContextType>({
-  country: "",
+  country: DEFAULT_COUNTRY,
   setCountry: async () => {},
   isReady: false,
 });
 
 export function MarketplaceProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
-  // Empty until profile country or explicit guest selection — never silently default to Haiti.
-  const [country, setCountryState] = useState("");
+  const [country, setCountryState] = useState(DEFAULT_COUNTRY);
   const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
@@ -36,7 +36,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         const stored = await AsyncStorage.getItem(COUNTRY_KEY);
         if (!cancelled && stored) setCountryState(stored);
       } catch {
-        /* keep empty until user selects or profile country resolves */
+        /* keep default */
       } finally {
         if (!cancelled) setIsReady(true);
       }

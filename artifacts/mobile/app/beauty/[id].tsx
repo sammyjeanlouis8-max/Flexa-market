@@ -22,14 +22,12 @@ import {
   formatBeautyMoney,
   startBeautyConversation,
   type BeautyBusiness,
-  type BeautyPagination,
   type BeautyService,
 } from "@/lib/beautyApi";
 import { saveBeautyNavContext } from "@/lib/beautyNavContext";
 import { beautyTheme as T } from "@/lib/beautyTheme";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const PORTFOLIO_PAGE = 24;
 
 function isValidPublicPhone(phone?: string | null): boolean {
   if (!phone) return false;
@@ -46,8 +44,6 @@ export default function BeautyBusinessProfileScreen() {
 
   const [row, setRow] = useState<BeautyBusiness | null>(null);
   const [portfolio, setPortfolio] = useState<Array<{ id: number; mediaUrl?: string | null; title?: string | null }>>([]);
-  const [portfolioPagination, setPortfolioPagination] = useState<BeautyPagination | null>(null);
-  const [portfolioLoadingMore, setPortfolioLoadingMore] = useState(false);
   const [reviews, setReviews] = useState<Array<{ id: number; overallRating: number; comment?: string; ownerReply?: string | null }>>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -58,46 +54,15 @@ export default function BeautyBusinessProfileScreen() {
   const load = useCallback(async () => {
     if (!Number.isFinite(businessId)) return;
     setError(null);
-    const [biz, folio, revs] = await Promise.all([
+    const [biz, items, revs] = await Promise.all([
       fetchBeautyBusiness(businessId, { token }),
-      fetchBeautyPortfolio(businessId, { token, limit: PORTFOLIO_PAGE, offset: 0 }).catch(() => ({
-        items: [] as Array<{ id: number; mediaUrl?: string | null; title?: string | null }>,
-        pagination: {
-          limit: PORTFOLIO_PAGE,
-          offset: 0,
-          total: 0,
-          hasMore: false,
-          nextOffset: null,
-        },
-      })),
+      fetchBeautyPortfolio(businessId, { token }).catch(() => []),
       fetchBeautyReviews(businessId, { token }).catch(() => []),
     ]);
     setRow(biz);
-    setPortfolio(folio.items.filter((i) => !!i.mediaUrl));
-    setPortfolioPagination(folio.pagination);
+    setPortfolio(items.filter((i) => !!i.mediaUrl));
     setReviews(revs);
   }, [businessId, token]);
-
-  async function loadMorePortfolio() {
-    if (!portfolioPagination?.hasMore || portfolioPagination.nextOffset == null) return;
-    setPortfolioLoadingMore(true);
-    try {
-      const next = await fetchBeautyPortfolio(businessId, {
-        token,
-        limit: PORTFOLIO_PAGE,
-        offset: portfolioPagination.nextOffset,
-      });
-      setPortfolio((prev) => {
-        const seen = new Set(prev.map((p) => p.id));
-        return [...prev, ...next.items.filter((item) => !!item.mediaUrl && !seen.has(item.id))];
-      });
-      setPortfolioPagination(next.pagination);
-    } catch {
-      /* keep current page */
-    } finally {
-      setPortfolioLoadingMore(false);
-    }
-  }
 
   useEffect(() => {
     setLoading(true);
@@ -151,7 +116,7 @@ export default function BeautyBusinessProfileScreen() {
 
   async function onMessage(serviceId?: number) {
     if (!token) {
-      router.push("/login" as any);
+      router.push("/auth/login" as any);
       return;
     }
     if (isOwner) {
@@ -355,19 +320,6 @@ export default function BeautyBusinessProfileScreen() {
                     </Pressable>
                   ))}
                 </ScrollView>
-                {portfolioPagination?.hasMore ? (
-                  <Pressable
-                    style={[styles.msgBtn, { marginTop: 10, alignSelf: "flex-start" }]}
-                    disabled={portfolioLoadingMore}
-                    onPress={() => void loadMorePortfolio()}
-                  >
-                    {portfolioLoadingMore ? (
-                      <ActivityIndicator color={T.accent} />
-                    ) : (
-                      <Text style={styles.msgBtnText}>{t("beauty_loadMore") || "Load more"}</Text>
-                    )}
-                  </Pressable>
-                ) : null}
               </>
             ) : null}
 

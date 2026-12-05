@@ -20,6 +20,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import { listAddresses, type UserAddress } from "@/lib/addressesApi";
 import { calculateDeliveryPrice, isDominicanListingCountry } from "@/lib/checkoutApi";
 import { fetchListing, type Listing } from "@/lib/api";
@@ -28,20 +29,13 @@ import { createStripeCheckoutSession } from "@/lib/stripeCheckoutApi";
 export default function StripeCheckoutScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const {
-    listingId: listingIdParam,
-    offerId: offerIdParam,
-    offerAmount,
-    canceled,
-  } = useLocalSearchParams<{
+  const { listingId: listingIdParam, canceled } = useLocalSearchParams<{
     listingId?: string;
-    offerId?: string;
-    offerAmount?: string;
     canceled?: string;
   }>();
   const listingId = Number(listingIdParam);
-  const offerId = offerIdParam ? Number(offerIdParam) : undefined;
   const { token, user, isLoading: authLoading } = useAuth();
+  const { country: marketplaceCountry } = useMarketplace();
 
   const [listing, setListing] = useState<Listing | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -78,7 +72,10 @@ export default function StripeCheckoutScreen() {
     let cancelled = false;
     (async () => {
       try {
-        const row = await fetchListing(listingId);
+        const row = await fetchListing(listingId, {
+          // Prefer shopper marketplace country (guest/local) over account country
+          country: marketplaceCountry || user?.country || "Haiti",
+        });
         if (!cancelled) {
           setListing(row);
           setLoadError(null);
@@ -92,7 +89,7 @@ export default function StripeCheckoutScreen() {
     return () => {
       cancelled = true;
     };
-  }, [listingId]);
+  }, [listingId, marketplaceCountry, user?.country]);
 
   useEffect(() => {
     if (!token) return;
@@ -113,12 +110,6 @@ export default function StripeCheckoutScreen() {
       .catch(() => {});
   }, [token]);
 
-  const dominican = isDominicanListingCountry(listing?.country);
-  const listPrice = Number(listing?.price ?? 0) || 0;
-  const negotiated = offerAmount != null ? Number(offerAmount) : NaN;
-  const price =
-    offerId && Number.isFinite(negotiated) && negotiated > 0 ? negotiated : listPrice;
-
   const refreshDelivery = useCallback(async () => {
     if (!token || !listing || !city.trim()) {
       setDeliveryFee(0);
@@ -129,8 +120,7 @@ export default function StripeCheckoutScreen() {
       return;
     }
     const sellerCity = listing.city || listing.location || "";
-    const listingCountry = (listing.country || user?.country || "").trim();
-    if (!sellerCity || !listingCountry) {
+    if (!sellerCity) {
       setDeliveryFee(0);
       return;
     }
@@ -140,9 +130,9 @@ export default function StripeCheckoutScreen() {
         {
           sellerCity,
           buyerCity: city.trim(),
-          country: listingCountry,
+          country: listing.country || user?.country || "Haiti",
           method: deliveryMethod,
-          listingPriceUsd: price,
+          listingPriceUsd: Number(listing.price) || 0,
         },
         { token },
       );
@@ -152,7 +142,7 @@ export default function StripeCheckoutScreen() {
     } finally {
       setDeliveryLoading(false);
     }
-  }, [token, listing, city, deliveryMethod, user?.country, price]);
+  }, [token, listing, city, deliveryMethod, user?.country]);
 
   useEffect(() => {
     void refreshDelivery();
@@ -164,21 +154,11 @@ export default function StripeCheckoutScreen() {
       Alert.alert("Shipping required", "Name, phone, street, and city are required.");
       return;
     }
-    const listingCountry = (listing.country || user?.country || "").trim();
-    if (!listingCountry) {
-      Alert.alert(
-        "Country required",
-        "A valid marketplace country is required before checkout.",
-      );
-      return;
-    }
     setSubmitting(true);
     try {
       const session = await createStripeCheckoutSession(
         {
           listingId: listing.id,
-          offerId: offerId && Number.isFinite(offerId) ? offerId : undefined,
-          quantity: 1,
           shippingName: name.trim(),
           shippingPhone: phone.trim(),
           shippingEmail: email.trim() || undefined,
@@ -186,33 +166,35 @@ export default function StripeCheckoutScreen() {
           shippingCity: city.trim(),
           shippingRegion: region.trim() || undefined,
           shippingZip: zip.trim() || undefined,
-          shippingCountry: listingCountry,
+          shippingCountry: listing.country || user?.country || undefined,
           deliveryFeeUsd: deliveryFee > 0 ? deliveryFee : undefined,
           deliveryMethod,
-          deliveryPickupCity: listing.city || listing.location || undefined,
         },
         { token },
       );
-      if (!session.url || !session.sessionId) {
+      if (!session.url) {
         throw new Error("Stripe did not return a checkout URL");
       }
-      // Browser dismiss / cancel is NOT payment proof — always verify via session API.
-      await WebBrowser.openBrowserAsync(session.url, {
+      const result = await WebBrowser.openBrowserAsync(session.url, {
         enableBarCollapsing: true,
         showInRecents: true,
       });
-      router.replace({
-        pathname: "/checkout-success",
-        params: { sessionId: session.sessionId },
-      });
+      if (result.type === "cancel" || result.type === "dismiss") {
+        Alert.alert(
+          "Returned from Stripe",
+          "If you completed payment, your order will appear under Orders shortly. If not, you can try again.",
+          [
+            { text: "View orders", onPress: () => router.replace("/orders") },
+            { text: "OK" },
+          ],
+        );
+      }
     } catch (e) {
       const err = e as Error & { code?: string };
       if (err.code === "PAYMENT_METHOD_UNAVAILABLE") {
         Alert.alert("Card unavailable", err.message);
       } else if (err.code === "ANDROID_DIGITAL_PURCHASE_UNAVAILABLE") {
         Alert.alert("Not available", err.message);
-      } else if (err.code === "OUT_OF_STOCK" || err.code === "INVALID_COUNTRY") {
-        Alert.alert("Checkout blocked", err.message);
       } else {
         Alert.alert("Checkout failed", err.message || "Could not start Stripe checkout");
       }
@@ -220,6 +202,9 @@ export default function StripeCheckoutScreen() {
       setSubmitting(false);
     }
   };
+
+  const dominican = isDominicanListingCountry(listing?.country);
+  const price = Number(listing?.price ?? 0) || 0;
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
@@ -260,13 +245,7 @@ export default function StripeCheckoutScreen() {
                 )
               </Text>
             </Text>
-            {offerId ? (
-              <Text style={styles.drNote}>
-                Private offer #{offerId}: paying negotiated ${price.toFixed(2)} (listed $
-                {listPrice.toFixed(2)}). Public listing price is unchanged. Server validates
-                the accepted offer before charging.
-              </Text>
-            ) : dominican ? (
+            {dominican ? (
               <Text style={styles.drNote}>
                 Dominican Republic listings use Stripe card checkout with seller shipping
                 (wallet cart checkout is not available).

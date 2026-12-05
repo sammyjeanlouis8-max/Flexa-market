@@ -1,179 +1,157 @@
 /**
- * Native account deletion — App Store / Play compliance.
- * Uses existing DELETE /api/users/me (password confirmation).
+ * Account deletion — DELETE /api/users/me { password }
  */
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppHeader } from "@/components/shell/AppHeader";
+import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
-import { useLanguage } from "@/context/LanguageContext";
-import { friendlyApiError } from "@/i18n/nativeScreens";
-import { getApiBase } from "@/lib/api";
-
-const REQUIRED = "DELETE";
+import { apiRequest } from "@/lib/request";
 
 export default function DeleteAccountScreen() {
-  const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { token, logout } = useAuth();
-  const { t } = useLanguage();
+  const { token, logout, isLoading: authLoading } = useAuth();
   const [password, setPassword] = useState("");
-  const [confirmText, setConfirmText] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  async function submit() {
-    if (!token) {
-      router.replace("/auth/login");
+  useEffect(() => {
+    if (!authLoading && !token) router.replace("/auth/login");
+  }, [authLoading, token, router]);
+
+  const submit = () => {
+    if (confirm.trim().toUpperCase() !== "DELETE") {
+      setError('Type DELETE to confirm');
       return;
     }
-    if (confirmText !== REQUIRED) {
-      Alert.alert(t("delete_account_title"), t("delete_account_confirmLabel"));
+    if (!password.trim()) {
+      setError("Password is required");
       return;
     }
-    if (!password) {
-      Alert.alert(t("delete_account_title"), t("delete_account_password"));
-      return;
-    }
-    setBusy(true);
-    try {
-      const res = await fetch(`${getApiBase()}/users/me`, {
-        method: "DELETE",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ password }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error || `Delete failed (${res.status})`);
-      }
-      Alert.alert(t("delete_account_title"), t("delete_account_success"), [
+    Alert.alert(
+      "Delete account permanently?",
+      "This anonymizes your profile. Some transaction records may be retained for legal reasons.",
+      [
+        { text: "Cancel", style: "cancel" },
         {
-          text: t("common_ok"),
+          text: "Delete",
+          style: "destructive",
           onPress: async () => {
-            await logout?.();
-            router.replace("/");
+            if (!token) return;
+            setBusy(true);
+            setError(null);
+            try {
+              await apiRequest("/users/me", {
+                token,
+                method: "DELETE",
+                body: { password },
+              });
+              await logout();
+              Alert.alert("Account deleted", "Your account has been removed.");
+              router.replace("/");
+            } catch (e) {
+              setError(e instanceof Error ? e.message : "Deletion failed");
+            } finally {
+              setBusy(false);
+            }
           },
         },
-      ]);
-    } catch (e) {
-      Alert.alert(
-        t("common_error"),
-        friendlyApiError(e instanceof Error ? e.message : undefined, t),
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
+      ],
+    );
+  };
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 }]}>
-      <View style={styles.topBar}>
-        <Pressable
-          style={styles.back}
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/settings"))}
-        >
-          <Feather name="arrow-left" size={20} color="#0F172A" />
+    <View style={styles.root}>
+      <AppHeader title="Delete account" showBack showCart={false} />
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+        <View style={styles.warn}>
+          <Feather name="alert-triangle" size={22} color="#B45309" />
+          <Text style={styles.warnText}>
+            Account deletion is permanent. Listings and messages become inaccessible. Promo balances are not refundable.
+          </Text>
+        </View>
+        <Text style={styles.section}>What gets removed</Text>
+        {["Profile & photos", "Listings visibility", "Notifications", "Login access"].map((t) => (
+          <Text key={t} style={styles.bullet}>
+            • {t}
+          </Text>
+        ))}
+        <Text style={styles.section}>Confirm</Text>
+        <Text style={styles.label}>Type DELETE</Text>
+        <TextInput
+          style={styles.input}
+          value={confirm}
+          onChangeText={setConfirm}
+          autoCapitalize="characters"
+          placeholder="DELETE"
+          placeholderTextColor="#94A3B8"
+        />
+        <Text style={styles.label}>Password</Text>
+        <TextInput
+          style={styles.input}
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+          placeholder="Current password"
+          placeholderTextColor="#94A3B8"
+        />
+        {error ? <Text style={styles.err}>{error}</Text> : null}
+        <Pressable style={[styles.btn, busy && { opacity: 0.6 }]} onPress={submit} disabled={busy}>
+          <Text style={styles.btnText}>{busy ? "Deleting…" : "Delete my account"}</Text>
         </Pressable>
-        <Text style={styles.title}>{t("delete_account_title")}</Text>
-        <View style={{ width: 40 }} />
-      </View>
-
-      <View style={styles.card}>
-        <Feather name="alert-triangle" size={28} color="#DC2626" />
-        <Text style={styles.warning}>{t("delete_account_warning")}</Text>
-      </View>
-
-      <Text style={styles.label}>{t("delete_account_password")}</Text>
-      <TextInput
-        style={styles.input}
-        value={password}
-        onChangeText={setPassword}
-        secureTextEntry
-        autoCapitalize="none"
-        placeholder="••••••••"
-        placeholderTextColor="#94A3B8"
-      />
-
-      <Text style={styles.label}>{t("delete_account_confirmLabel")}</Text>
-      <TextInput
-        style={styles.input}
-        value={confirmText}
-        onChangeText={setConfirmText}
-        autoCapitalize="characters"
-        placeholder={REQUIRED}
-        placeholderTextColor="#94A3B8"
-      />
-
-      <Pressable
-        style={[styles.dangerBtn, busy && { opacity: 0.7 }]}
-        disabled={busy || confirmText !== REQUIRED || !password}
-        onPress={() => void submit()}
-      >
-        {busy ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={styles.dangerBtnText}>{t("delete_account_submit")}</Text>
-        )}
-      </Pressable>
+        <Pressable onPress={() => router.push("/support")}>
+          <Text style={styles.link}>Need help? Contact support</Text>
+        </Pressable>
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#F8FAFC", paddingHorizontal: 16 },
-  topBar: { flexDirection: "row", alignItems: "center", marginBottom: 16 },
-  back: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+  root: { flex: 1, backgroundColor: colors.light.background },
+  warn: {
+    flexDirection: "row",
+    gap: 10,
+    backgroundColor: "#FFFBEB",
+    borderWidth: 1,
+    borderColor: "#FDE68A",
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 16,
+  },
+  warnText: { flex: 1, color: "#92400E", lineHeight: 20 },
+  section: { fontWeight: "800", fontSize: 15, marginTop: 8, marginBottom: 6, color: colors.light.text },
+  bullet: { color: "#475569", marginBottom: 4 },
+  label: { fontSize: 12, fontWeight: "700", color: "#94A3B8", marginTop: 10, marginBottom: 4 },
+  input: {
     backgroundColor: "#fff",
     borderWidth: 1,
-    borderColor: "#E2E8F0",
-    alignItems: "center",
-    justifyContent: "center",
+    borderColor: colors.light.border,
+    borderRadius: 12,
+    height: 46,
+    paddingHorizontal: 12,
+    color: colors.light.text,
   },
-  title: { flex: 1, textAlign: "center", fontSize: 18, fontWeight: "900", color: "#0F172A" },
-  card: {
-    backgroundColor: "#FEF2F2",
-    borderColor: "#FECACA",
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 16,
-    gap: 12,
-    marginBottom: 20,
-  },
-  warning: { fontSize: 14, color: "#991B1B", lineHeight: 20, fontWeight: "600" },
-  label: { fontSize: 12, fontWeight: "800", color: "#475569", marginBottom: 8, marginTop: 8 },
-  input: {
+  err: { color: colors.light.destructive, marginTop: 8 },
+  btn: {
+    marginTop: 18,
     height: 48,
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    backgroundColor: "#fff",
-    paddingHorizontal: 14,
-    fontSize: 15,
-    color: "#0F172A",
-  },
-  dangerBtn: {
-    marginTop: 24,
-    height: 48,
-    borderRadius: 14,
     backgroundColor: "#DC2626",
     alignItems: "center",
     justifyContent: "center",
   },
-  dangerBtnText: { color: "#fff", fontWeight: "800", fontSize: 16 },
+  btnText: { color: "#fff", fontWeight: "800" },
+  link: { marginTop: 16, textAlign: "center", color: colors.flexaGreen, fontWeight: "700" },
 });

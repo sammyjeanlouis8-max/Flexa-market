@@ -2,6 +2,7 @@
  * Registers Expo push token after auth and routes notification taps
  * into native Expo Router screens (chat, orders, wallet, …).
  * Does not invent credentials or claim delivery success.
+ * Web: Expo Notifications cold-start/response APIs are unavailable — skip safely.
  */
 import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
@@ -17,7 +18,6 @@ export function PushBootstrap() {
   const lastJwt = useRef<string | null>(null);
 
   useEffect(() => {
-    // Push registration is native-only (FCM/APNs); skip on web Metro.
     if (Platform.OS === "web") return;
     if (!token || token === lastJwt.current) return;
     lastJwt.current = token;
@@ -52,7 +52,7 @@ export function PushBootstrap() {
         go(data);
       })
       .catch(() => {
-        /* unavailable on some hosts */
+        /* web / unsupported native modules */
       });
 
     return () => {

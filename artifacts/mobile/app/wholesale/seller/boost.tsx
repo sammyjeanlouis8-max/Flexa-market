@@ -1,55 +1,84 @@
-import { useLanguage } from "@/context/LanguageContext";
-import { useRouter } from "expo-router";
-import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { WholesaleSimplePage } from "@/components/wholesale/WholesaleSimplePage";
+import { useFocusEffect } from "expo-router";
+import React, { useCallback, useState } from "react";
+import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
+import { useAuth } from "@/context/AuthContext";
+import {
+  fetchWholesaleProducts,
+  patchWholesaleProduct,
+  type WholesaleProduct,
+} from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
-export default function WholesaleSellerBoostScreen() {
-  const { t } = useLanguage();
-  const router = useRouter();
+export default function SellerBoostScreen() {
+  const { token } = useAuth();
+  const [rows, setRows] = useState<WholesaleProduct[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    setError(null);
+    try {
+      setRows(await fetchWholesaleProducts({ mine: true, status: "active", limit: 50 }, { token }));
+    } catch (e: any) {
+      setError(e?.message || "Failed to load products");
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
+
+  const toggle = async (p: WholesaleProduct, featured: boolean) => {
+    if (!token) return;
+    await patchWholesaleProduct(p.id, { featured }, { token });
+    await load();
+  };
 
   return (
-    <WholesaleSimplePage
-      title={t("wholesale_boostTitle")}
-      subtitle={t("wholesale_boostSubtitle")}
-      items={[]}
-      empty="No active boosts"
-      emptyBody="Featured boost campaigns for your depot listings will appear here. Demo boost rows are not shown."
-      actions={
-        <View style={styles.wrap}>
-          <View style={styles.tip}>
-            <Text style={styles.tipTitle}>How boost works</Text>
-            <Text style={styles.tipBody}>
-              Featured slots surface depot stock at the top of the wholesale catalog for your country. Buyers still close deals in chat — no cart checkout.
-            </Text>
+    <WholesaleGate>
+      <WholesaleShell title="Boost" subtitle="Feature active products in your country catalog">
+        {loading ? (
+          <ActivityIndicator color={T.accent} />
+        ) : error ? (
+          <Text style={styles.error}>{error}</Text>
+        ) : rows.length === 0 ? (
+          <Text style={styles.empty}>Publish an active product to boost it.</Text>
+        ) : (
+          <View style={styles.list}>
+            {rows.map((p) => (
+              <View key={p.id} style={styles.row}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.title} numberOfLines={1}>{p.title}</Text>
+                  <Text style={styles.meta}>{p.featured ? "Featured" : "Not featured"}</Text>
+                </View>
+                <Switch value={!!p.featured} onValueChange={(v) => void toggle(p, v)} />
+              </View>
+            ))}
           </View>
-          <Pressable style={styles.cta} onPress={() => router.push("/wholesale/featured")}>
-            <Text style={styles.ctaText}>View featured feed</Text>
-          </Pressable>
-        </View>
-      }
-    />
+        )}
+      </WholesaleShell>
+    </WholesaleGate>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 10 },
-  tip: {
-    backgroundColor: T.mint,
+  list: { gap: 8 },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: T.white,
     borderRadius: 12,
-    padding: 14,
+    padding: 12,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
   },
-  tipTitle: { fontSize: 13, fontWeight: "800", color: T.ink },
-  tipBody: { marginTop: 6, fontSize: 13, color: T.muted, lineHeight: 18 },
-  cta: {
-    backgroundColor: T.accent,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    alignItems: "center",
-  },
-  ctaText: { color: T.white, fontWeight: "800", fontSize: 13 },
+  title: { fontSize: 14, fontWeight: "700", color: T.ink },
+  meta: { fontSize: 12, color: T.muted },
+  empty: { color: T.muted },
+  error: { color: T.danger, fontWeight: "700" },
 });

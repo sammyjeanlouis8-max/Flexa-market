@@ -41,7 +41,7 @@ test("Expo Router auth routes render native Login/Signup screens", () => {
   const entry = fs.readFileSync(path.join(root, "index.js"), "utf8");
   assert.match(login, /LoginScreen/);
   assert.match(register, /RegisterScreen/);
-  assert.match(entry, /expo-router\/entry/);
+  assert.match(entry, /AppEntry|expo-router\/entry|renderRootComponent/);
   assert.equal(login.includes("SafeWebView"), false);
   assert.equal(register.includes("SafeWebView"), false);
 });

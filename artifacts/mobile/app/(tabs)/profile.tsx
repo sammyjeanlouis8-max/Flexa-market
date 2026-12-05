@@ -2,47 +2,32 @@ import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { AppHeader } from "@/components/shell/AppHeader";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
-import { useTabContentPaddingBottom } from "@/hooks/useTabContentInsets";
 
 const LINKS: { label: string; href: string; icon: keyof typeof Feather.glyphMap }[] = [
-  { label: "Flexa Music", href: "/(tabs)/music", icon: "music" },
   { label: "Edit profile", href: "/edit-profile", icon: "edit-2" },
-  { label: "Identity verification", href: "/kyc", icon: "shield" },
-  { label: "Subscription", href: "/subscription", icon: "award" },
   { label: "My orders", href: "/orders", icon: "package" },
-  { label: "Seller sales", href: "/sales", icon: "bar-chart-2" },
-  { label: "My listings", href: "/my-listings", icon: "grid" },
-  { label: "My boosts", href: "/my-boosts", icon: "zap" },
-  { label: "Private offers", href: "/offers", icon: "tag" },
   { label: "Favorites", href: "/favorites", icon: "heart" },
+  { label: "Flexa Wholesale", href: "/wholesale", icon: "package" },
   { label: "Addresses", href: "/addresses", icon: "map-pin" },
-  { label: "Support", href: "/support", icon: "life-buoy" },
   { label: "Notifications", href: "/notifications", icon: "bell" },
   { label: "Settings", href: "/settings", icon: "settings" },
   { label: "Delivery tracking", href: "/delivery-tracking", icon: "map" },
-  { label: "Driver apply", href: "/driver-apply", icon: "truck" },
 ];
 
 export default function ProfileTab() {
-  const listPadBottom = useTabContentPaddingBottom();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user, token, logout, isLoading } = useAuth();
   const { country } = useMarketplace();
 
   return (
-    <View style={styles.root}>
-      <AppHeader title="My Account" showBrand={false} showProfile={false} />
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={{
-          paddingTop: 12,
-          paddingBottom: listPadBottom,
-          paddingHorizontal: 16,
-        }}
-      >
+    <ScrollView
+      style={styles.root}
+      contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + 24 }}
+    >
       <Text style={styles.title}>Account</Text>
 
       {isLoading ? (
@@ -90,12 +75,11 @@ export default function ProfileTab() {
         ))}
       </View>
     </ScrollView>
-    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#F8FAFC" },
+  root: { flex: 1, backgroundColor: "#F8FAFC", paddingHorizontal: 16 },
   title: {
     fontSize: 22,
     fontWeight: "800",

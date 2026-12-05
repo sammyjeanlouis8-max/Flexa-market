@@ -1,0 +1,108 @@
+#!/usr/bin/env node
+/**
+ * Runs static/unit mobile regression tests that must pass before a release build.
+ * Uses Node's built-in test runner + --experimental-strip-types (no tsx required in CI).
+ */
+import { spawnSync } from "node:child_process";
+import { readdirSync, existsSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const mobileDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const testsDir = path.join(mobileDir, "tests");
+
+const PREFLIGHT_TESTS = [
+  "walletRemovalNative.test.js",
+  "permissionsNative.test.js",
+  "i18nCoverage.test.js",
+  "supportChatNoVoice.test.js",
+  "nativePolicy.test.js",
+  "criticalNativeDeepLinks.test.js",
+  "nativeCartCheckout.test.js",
+  "nativeMarketplace.test.js",
+  "phase3MigrationInventory.test.js",
+  "phase3bWalletAddressesProfileStripe.test.js",
+  "phase3cChatNotifications.test.js",
+  "phase3aOrdersFavoritesNotifications.test.js",
+  "phase3eKycSubscription.test.js",
+  "seduireBeautyCategories.test.js",
+  "restaurantCheckoutCart.test.js",
+  "nativeScreensI18n.test.js",
+  "webviewPolicy.test.ts",
+];
+
+const available = new Set(readdirSync(testsDir));
+const queue = PREFLIGHT_TESTS.filter((name) => available.has(name));
+const missing = PREFLIGHT_TESTS.filter((name) => !available.has(name));
+
+if (missing.length) {
+  console.warn("Preflight test files missing (skipped):", missing.join(", "));
+}
+
+function runNodeTest(file) {
+  const isTs = file.endsWith(".ts") || file.endsWith(".tsx");
+  const args = isTs
+    ? ["--experimental-strip-types", "--test", file]
+    : ["--test", file];
+  // Files that are plain assert scripts (not node:test) still work under --test in Node 22
+  // for many cases; fall back to direct execution if --test fails for non-test scripts.
+  let result = spawnSync(process.execPath, args, {
+    cwd: mobileDir,
+    encoding: "utf8",
+    env: { ...process.env, NODE_OPTIONS: "" },
+  });
+  if (result.status !== 0 && !isTs) {
+    result = spawnSync(process.execPath, [file], {
+      cwd: mobileDir,
+      encoding: "utf8",
+    });
+  }
+  if (result.status !== 0 && isTs) {
+    // Some .ts files are plain scripts (not node:test)
+    result = spawnSync(
+      process.execPath,
+      ["--experimental-strip-types", file],
+      { cwd: mobileDir, encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "" } },
+    );
+  }
+  return result;
+}
+
+let failed = 0;
+for (const name of queue) {
+  const file = path.join(testsDir, name);
+  const result = runNodeTest(file);
+  const out = `${result.stdout || ""}${result.stderr || ""}`.trim();
+  if (result.status === 0) {
+    console.log(`PASS  ${name}`);
+  } else {
+    failed += 1;
+    console.error(`FAIL  ${name}`);
+    if (out) console.error(out.split("\n").slice(-40).join("\n"));
+  }
+}
+
+{
+  const file = path.join(mobileDir, "lib/nativePath.test.ts");
+  if (existsSync(file)) {
+    const result = spawnSync(
+      process.execPath,
+      ["--experimental-strip-types", file],
+      { cwd: mobileDir, encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "" } },
+    );
+    const out = `${result.stdout || ""}${result.stderr || ""}`.trim();
+    if (result.status === 0) console.log("PASS  lib/nativePath.test.ts");
+    else {
+      failed += 1;
+      console.error("FAIL  lib/nativePath.test.ts");
+      if (out) console.error(out.split("\n").slice(-30).join("\n"));
+    }
+  }
+}
+
+if (failed > 0) {
+  console.error(`\nMobile preflight tests failed: ${failed}`);
+  process.exit(1);
+}
+
+console.log(`\nMobile preflight tests passed (${queue.length + 1} files).`);

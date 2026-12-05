@@ -5,6 +5,7 @@
  * Requires ≥1 image + verified warehouse. Chat-only publish (contactOnly).
  */
 import { Feather } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -12,6 +13,7 @@ import {
   ActivityIndicator,
   Alert,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -20,12 +22,10 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { NativePhotoField } from "@/components/media/NativePhotoField";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { uploadLocalFile } from "@/lib/mediaUpload";
-import { presentPhotoSourceMenu } from "@/lib/nativePhotoPicker";
 import {
   createWholesaleProduct,
   fetchWarehouses,
@@ -61,7 +61,7 @@ function emptyDraft(): WholesaleProductDraft {
     unitPrice: "",
     currency: "USD",
     minOrderQty: "10",
-    stockQuantity: "",
+    stockQuantity: "100",
     wholesaleUnitType: "unit",
     category: "",
     country: "",
@@ -83,8 +83,7 @@ export default function WholesaleSellerNewScreen() {
   const router = useRouter();
   const mounted = useRef(true);
   const [draft, setDraft] = useState<WholesaleProductDraft>(emptyDraft());
-  const [imageUrls, setImageUrls] = useState<string[]>([]);
-  const [media, setMedia] = useState<LocalMedia[]>([]); // optional short videos only
+  const [media, setMedia] = useState<LocalMedia[]>([]);
   const [warehouses, setWarehouses] = useState<WholesaleWarehouse[]>([]);
   const [publishing, setPublishing] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
@@ -111,7 +110,16 @@ export default function WholesaleSellerNewScreen() {
             tiers: saved.tiers ?? [],
           });
           if (saved.imageUrls?.length) {
-            setImageUrls(saved.imageUrls.filter(Boolean).slice(0, 8));
+            setMedia(
+              saved.imageUrls.map((url, i) => ({
+                key: `remote-${i}`,
+                uri: url,
+                kind: "image" as const,
+                remoteUrl: url,
+                progress: 100,
+                status: "done" as const,
+              })),
+            );
           }
         }
         if (token) {
@@ -131,10 +139,12 @@ export default function WholesaleSellerNewScreen() {
 
   const persist = useCallback(
     async (next: WholesaleProductDraft, urls?: string[]) => {
-      const nextUrls = urls ?? imageUrls;
-      await saveWholesaleDraft({ ...next, imageUrls: nextUrls });
+      const imageUrls =
+        urls ??
+        media.filter((m) => m.status === "done" && m.remoteUrl).map((m) => m.remoteUrl!);
+      await saveWholesaleDraft({ ...next, imageUrls });
     },
-    [imageUrls],
+    [media],
   );
 
   const updateDraft = (patch: Partial<WholesaleProductDraft>) => {
@@ -145,7 +155,21 @@ export default function WholesaleSellerNewScreen() {
     });
   };
 
-  const doneUrls = imageUrls;
+  const donePhotoUrls = useMemo(
+    () =>
+      media
+        .filter((m) => m.kind === "image" && m.status === "done" && m.remoteUrl)
+        .map((m) => m.remoteUrl!),
+    [media],
+  );
+  const doneVideoUrls = useMemo(
+    () =>
+      media
+        .filter((m) => m.kind === "video" && m.status === "done" && m.remoteUrl)
+        .map((m) => m.remoteUrl!),
+    [media],
+  );
+  const doneUrls = donePhotoUrls;
 
   const verifiedWarehouses = useMemo(
     () => warehouses.filter((w) => w.verificationStatus === "verified" && w.isActive),
@@ -166,10 +190,11 @@ export default function WholesaleSellerNewScreen() {
       ),
     );
     try {
+      const contentType = item.kind === "video" ? "video/mp4" : "image/jpeg";
       const result = await uploadLocalFile(item.uri, {
         token,
-        contentType: "video/mp4",
-        fileName: "wholesale.mp4",
+        contentType,
+        fileName: item.kind === "video" ? "wholesale.mp4" : "wholesale.jpg",
         signal: abort.signal,
         onProgress: (p) => {
           if (!mounted.current) return;
@@ -179,15 +204,28 @@ export default function WholesaleSellerNewScreen() {
         },
       });
       if (!mounted.current) return;
-      setMedia((prev) =>
-        prev.map((m) =>
+      setMedia((prev) => {
+        const next = prev.map((m) =>
           m.key === item.key
             ? { ...m, status: "done" as const, progress: 100, remoteUrl: result.url, abort: undefined }
             : m,
-        ),
-      );
+        );
+        void saveWholesaleDraft({
+          ...draft,
+          imageUrls: next.filter((m) => m.status === "done" && m.remoteUrl).map((m) => m.remoteUrl!),
+        });
+        return next;
+      });
     } catch (e: any) {
       if (!mounted.current) return;
+      if (e?.name === "AbortError") {
+        setMedia((prev) =>
+          prev.map((m) =>
+            m.key === item.key ? { ...m, status: "error", error: "Cancelled", abort: undefined } : m,
+          ),
+        );
+        return;
+      }
       setMedia((prev) =>
         prev.map((m) =>
           m.key === item.key
@@ -195,6 +233,7 @@ export default function WholesaleSellerNewScreen() {
             : m,
         ),
       );
+      await persist(draft);
     }
   };
 
@@ -202,30 +241,62 @@ export default function WholesaleSellerNewScreen() {
     item.abort?.abort();
   };
 
-  const addVideoClip = async () => {
-    const picked = await presentPhotoSourceMenu({
-      includeVideo: true,
-      multiple: false,
-      selectionLimit: 1,
-      copy: {
-        title: "Add video",
-        gallery: "Choose from Photos",
-        camera: "Record Video",
-        cancel: "Cancel",
-        permPhotos: "Allow access to attach a short wholesale video.",
-        permCamera: "Camera access is required to record a short video.",
-      },
-    });
-    if (!picked[0]) return;
-    const item: LocalMedia = {
-      key: `${Date.now()}`,
-      uri: picked[0].localUri,
-      kind: "video",
+  const enqueueAssets = async (
+    assets: ImagePicker.ImagePickerAsset[],
+    kind: "image" | "video",
+  ) => {
+    const next: LocalMedia[] = assets.slice(0, Math.max(0, 8 - media.length)).map((a, idx) => ({
+      key: `${Date.now()}-${idx}`,
+      uri: a.uri,
+      kind: a.type === "video" || kind === "video" ? "video" : "image",
       progress: 0,
-      status: "pending",
-    };
-    setMedia((prev) => [...prev.filter((m) => m.kind === "video"), item].slice(0, 1));
-    await uploadOne(item);
+      status: "pending" as const,
+    }));
+    if (!next.length) return;
+    setMedia((prev) => [...prev, ...next].slice(0, 8));
+    for (const item of next) {
+      await uploadOne(item);
+    }
+  };
+
+  const pickFromLibrary = async (videos = false) => {
+    if (Platform.OS === "ios") {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert(
+          "Photos access",
+          "Allow photo access so you can attach wholesale product images. You can also use the camera.",
+        );
+        return;
+      }
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: videos ? ["videos"] : ["images"],
+      allowsMultipleSelection: !videos,
+      selectionLimit: videos ? 1 : Math.max(1, 8 - media.length),
+      quality: 0.75,
+      videoMaxDuration: 60,
+    });
+    if (result.canceled || !result.assets?.length) return;
+    await enqueueAssets(result.assets, videos ? "video" : "image");
+  };
+
+  const captureCamera = async (videos = false) => {
+    const cam = await ImagePicker.requestCameraPermissionsAsync();
+    if (!cam.granted) {
+      Alert.alert(
+        "Camera access",
+        "Flexa Wholesale needs the camera only when you take a product photo or short depot video.",
+      );
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: videos ? ["videos"] : ["images"],
+      quality: 0.75,
+      videoMaxDuration: 60,
+    });
+    if (result.canceled || !result.assets?.length) return;
+    await enqueueAssets(result.assets, videos ? "video" : "image");
   };
 
   const addTier = () => {
@@ -257,7 +328,7 @@ export default function WholesaleSellerNewScreen() {
     if (moq < 1) return "Minimum order quantity must be at least 1.";
     const stock = Math.floor(Number(draft.stockQuantity) || -1);
     if (stock < 0) return "Stock quantity is required.";
-    if (doneUrls.length < 1) return "Add at least one product image before publishing.";
+    if (donePhotoUrls.length < 1) return "Add at least one valid product photo before publishing (videos do not count).";
     if (media.some((m) => m.status === "uploading")) return "Wait for uploads to finish.";
     if (!draft.warehouseId) {
       return "Select a verified warehouse. You can only sell in countries where you have a verified depot.";
@@ -288,7 +359,8 @@ export default function WholesaleSellerNewScreen() {
       category: draft.category.trim() || null,
       warehouseId: draft.warehouseId,
       sku: draft.sku || null,
-      images: doneUrls,
+      images: donePhotoUrls,
+      videos: doneVideoUrls,
       offersLocalDelivery: draft.offersLocalDelivery,
       offersWarehousePickup: draft.offersWarehousePickup,
       contactOnly: true,
@@ -363,26 +435,18 @@ export default function WholesaleSellerNewScreen() {
         subtitle="Chat-only · verified depot · Wasabi media"
       >
         <Text style={styles.section}>Photos & video</Text>
-        <NativePhotoField
-          token={token}
-          value={imageUrls}
-          onChange={(urls) => {
-            setImageUrls(urls);
-            void persist(draft, urls);
-          }}
-          max={8}
-          multiple
-          required
-          showError={!!validation && imageUrls.length < 1}
-          label="Product photos"
-          addLabel="Add Photos"
-          helpText="Native photo picker · Take Photo or Choose from Photos · Wasabi upload"
-          testID="wholesale-product-photos"
-        />
         <View style={styles.mediaActions}>
-          <Pressable style={styles.mediaBtn} onPress={() => void addVideoClip()} testID="wholesale-add-video">
+          <Pressable style={styles.mediaBtn} onPress={() => void pickFromLibrary(false)} testID="wholesale-pick-photos">
+            <Feather name="image" size={16} color={T.forest} />
+            <Text style={styles.mediaBtnText}>Photo Picker</Text>
+          </Pressable>
+          <Pressable style={styles.mediaBtn} onPress={() => void captureCamera(false)} testID="wholesale-camera">
+            <Feather name="camera" size={16} color={T.forest} />
+            <Text style={styles.mediaBtnText}>Camera</Text>
+          </Pressable>
+          <Pressable style={styles.mediaBtn} onPress={() => void pickFromLibrary(true)}>
             <Feather name="video" size={16} color={T.forest} />
-            <Text style={styles.mediaBtnText}>Add Video</Text>
+            <Text style={styles.mediaBtnText}>Video</Text>
           </Pressable>
         </View>
         <View style={styles.mediaRow}>
@@ -405,20 +469,11 @@ export default function WholesaleSellerNewScreen() {
                   <Feather name="check" size={12} color={T.white} />
                 </View>
               ) : null}
-              <Pressable
-                style={styles.remove}
-                onPress={() => {
-                  cancelUpload(m);
-                  setMedia((prev) => prev.filter((x) => x.key !== m.key));
-                }}
-              >
-                <Feather name="x" size={12} color="#fff" />
-              </Pressable>
             </View>
           ))}
         </View>
-        {doneUrls.length < 1 ? (
-          <Text style={styles.warn}>At least one product image is required to publish.</Text>
+        {donePhotoUrls.length < 1 ? (
+          <Text style={styles.warn}>At least one valid product photo is required to publish (videos do not count).</Text>
         ) : null}
 
         <Field label="Title" value={draft.title} onChange={(v) => updateDraft({ title: v })} placeholder="Rice 50lb bags" />
@@ -710,17 +765,6 @@ const styles = StyleSheet.create({
     height: 18,
     borderRadius: 9,
     backgroundColor: T.accent,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  remove: {
-    position: "absolute",
-    top: 4,
-    right: 4,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: "rgba(0,0,0,0.65)",
     alignItems: "center",
     justifyContent: "center",
   },

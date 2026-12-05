@@ -1,243 +1,324 @@
-import { useLanguage } from "@/context/LanguageContext";
-import { useLocalSearchParams } from "expo-router";
-import React, { useEffect, useState } from "react";
+import * as ImagePicker from "expo-image-picker";
+import { Image } from "expo-image";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
 } from "react-native";
-import { NativePhotoField } from "@/components/media/NativePhotoField";
+import { Feather } from "@expo/vector-icons";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
+import { uploadLocalFile } from "@/lib/mediaUpload";
 import {
+  fetchWarehouses,
   fetchWholesaleProduct,
   patchWholesaleProduct,
-  type WholesaleProduct,
+  type WholesaleWarehouse,
 } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
-export default function WholesaleSellerEditScreen() {
-  const { t } = useLanguage();
-  const { id: idParam } = useLocalSearchParams<{ id: string }>();
-  const id = Number(idParam);
+export default function EditProductScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const productId = Number(id);
   const { token } = useAuth();
-
-  const [product, setProduct] = useState<WholesaleProduct | null>(null);
-  const [title, setTitle] = useState("");
-  const [unitPrice, setUnitPrice] = useState("");
-  const [stockQuantity, setStockQuantity] = useState("");
-  const [images, setImages] = useState<string[]>([]);
+  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [warehouses, setWarehouses] = useState<WholesaleWarehouse[]>([]);
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [unitPrice, setUnitPrice] = useState("");
+  const [currency, setCurrency] = useState("USD");
+  const [minOrderQty, setMinOrderQty] = useState("1");
+  const [stockQuantity, setStockQuantity] = useState("0");
+  const [category, setCategory] = useState("");
+  const [sku, setSku] = useState("");
+  const [status, setStatus] = useState("draft");
+  const [warehouseId, setWarehouseId] = useState<number | null>(null);
+  const [images, setImages] = useState<string[]>([]);
+  const [videos, setVideos] = useState<string[]>([]);
+  const [featured, setFeatured] = useState(false);
+  const [offersLocalDelivery, setOffersLocalDelivery] = useState(false);
+  const [offersWarehousePickup, setOffersWarehousePickup] = useState(true);
 
-  useEffect(() => {
-    if (!token || !Number.isSafeInteger(id) || id <= 0) {
-      setLoading(false);
-      setError(t("wholesale_failedLoad"));
-      return;
-    }
-    let alive = true;
+  const load = useCallback(async () => {
+    if (!token || !Number.isFinite(productId)) return;
     setLoading(true);
     setError(null);
-    fetchWholesaleProduct(id, { token })
-      .then((p) => {
-        if (!alive) return;
-        setProduct(p);
-        setTitle(p.title);
-        setUnitPrice(String(p.unitPrice));
-        setStockQuantity(String(p.stockQuantity));
-        setImages(Array.isArray(p.images) ? p.images.filter(Boolean).slice(0, 8) : []);
-      })
-      .catch((e: any) => {
-        if (alive) setError(e?.message || t("wholesale_failedLoad"));
-      })
-      .finally(() => {
-        if (alive) setLoading(false);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [token, id, t]);
+    try {
+      const [product, wh] = await Promise.all([
+        fetchWholesaleProduct(productId, { token }),
+        fetchWarehouses({ mine: true, limit: 50 }, { token }),
+      ]);
+      setTitle(product.title);
+      setDescription(product.description || "");
+      setUnitPrice(String(product.unitPrice));
+      setCurrency(product.currency || "USD");
+      setMinOrderQty(String(product.minOrderQty));
+      setStockQuantity(String(product.stockQuantity));
+      setCategory(product.category || "");
+      setSku(product.sku || "");
+      setStatus(product.status);
+      setWarehouseId(product.warehouseId);
+      setImages(product.images || []);
+      setVideos(product.videos || []);
+      setFeatured(!!product.featured);
+      setOffersLocalDelivery(!!product.offersLocalDelivery);
+      setOffersWarehousePickup(product.offersWarehousePickup !== false);
+      setWarehouses(wh);
+    } catch (e: any) {
+      setError(e?.message || "Failed to load product");
+    } finally {
+      setLoading(false);
+    }
+  }, [token, productId]);
 
-  const save = async () => {
-    if (!token || !product) return;
-    const trimmed = title.trim();
-    if (trimmed.length < 3) {
-      setNotice("Title must be at least 3 characters.");
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
+
+  const pickPhoto = async () => {
+    if (!token) return;
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert("Permission needed", "Allow photo access to update product photos.");
       return;
     }
-    const price = Number(unitPrice);
-    const stock = Math.floor(Number(stockQuantity));
-    if (!Number.isFinite(price) || price <= 0) {
-      setNotice("Enter a valid unit price.");
-      return;
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      allowsMultipleSelection: true,
+      selectionLimit: Math.max(1, 8 - images.length),
+      quality: 0.85,
+    });
+    if (result.canceled) return;
+    for (const asset of result.assets) {
+      const up = await uploadLocalFile(asset.uri, {
+        token,
+        contentType: asset.mimeType || "image/jpeg",
+        fileName: asset.fileName || `photo-${Date.now()}.jpg`,
+      });
+      setImages((prev) => [...prev, up.url].slice(0, 8));
     }
-    if (!Number.isFinite(stock) || stock < 0) {
-      setNotice("Enter a valid stock quantity.");
-      return;
-    }
-    if (images.length < 1) {
-      setNotice("At least one product image is required.");
+  };
+
+  const pickVideo = async () => {
+    if (!token) return;
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) return;
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["videos"],
+      allowsMultipleSelection: false,
+      quality: 0.8,
+    });
+    if (result.canceled || !result.assets[0]) return;
+    const asset = result.assets[0];
+    const up = await uploadLocalFile(asset.uri, {
+      token,
+      contentType: asset.mimeType || "video/mp4",
+      fileName: asset.fileName || `video-${Date.now()}.mp4`,
+    });
+    setVideos((prev) => [...prev, up.url].slice(0, 4));
+  };
+
+  const save = async (nextStatus?: string) => {
+    if (!token) return;
+    const publishStatus = nextStatus || status;
+    if (publishStatus === "active" && images.length < 1) {
+      setError("At least one valid product photo is required to publish (videos do not count).");
       return;
     }
     setSaving(true);
-    setNotice(null);
+    setError(null);
     try {
-      const updated = await patchWholesaleProduct(
-        id,
-        { title: trimmed, unitPrice: price, stockQuantity: stock, images },
+      await patchWholesaleProduct(
+        productId,
+        {
+          title: title.trim(),
+          description: description.trim(),
+          unitPrice: Number(unitPrice),
+          currency,
+          minOrderQty: Math.max(1, Math.floor(Number(minOrderQty) || 1)),
+          stockQuantity: Math.max(0, Math.floor(Number(stockQuantity) || 0)),
+          category: category.trim() || null,
+          sku: sku.trim() || null,
+          warehouseId,
+          images,
+          videos,
+          featured,
+          offersLocalDelivery,
+          offersWarehousePickup,
+          status: publishStatus,
+        },
         { token },
       );
-      setProduct(updated);
-      setTitle(updated.title);
-      setUnitPrice(String(updated.unitPrice));
-      setStockQuantity(String(updated.stockQuantity));
-      setImages(Array.isArray(updated.images) ? updated.images.filter(Boolean).slice(0, 8) : images);
-      setNotice("Changes saved.");
+      router.replace(`/wholesale/products/${productId}`);
     } catch (e: any) {
-      setNotice(e?.message || "Could not save changes.");
+      setError(e?.message || "Save failed");
     } finally {
       setSaving(false);
     }
   };
 
-  const warehouseName =
-    product?.warehouse?.name ?? product?.warehouseName ?? "—";
+  const verified = warehouses.filter((w) => w.verificationStatus === "verified" && w.isActive);
 
   return (
     <WholesaleGate>
-      <WholesaleShell title={t("wholesale_editTitle")} subtitle={`#${idParam || id}`}>
+      <WholesaleShell title="Edit product" subtitle="Photos required to publish · videos optional">
         {loading ? (
           <ActivityIndicator color={T.accent} />
-        ) : error ? (
-          <Text style={styles.error}>{error}</Text>
-        ) : product ? (
-          <View style={styles.card}>
-            <Text style={styles.label}>{t("wholesale_formTitle")}</Text>
-            <TextInput
-              value={title}
-              onChangeText={(v) => {
-                setTitle(v);
-                setNotice(null);
-              }}
-              style={styles.input}
-              maxLength={160}
-              editable={!saving}
-              testID="wholesale-edit-title"
-            />
-
-            <Text style={styles.label}>
-              {t("wholesale_unitPrice")} ({product.currency})
-            </Text>
-            <TextInput
-              value={unitPrice}
-              onChangeText={(v) => {
-                setUnitPrice(v);
-                setNotice(null);
-              }}
-              style={styles.input}
-              keyboardType="decimal-pad"
-              editable={!saving}
-              testID="wholesale-edit-price"
-            />
-
-            <Text style={styles.label}>{t("wholesale_stock")}</Text>
-            <TextInput
-              value={stockQuantity}
-              onChangeText={(v) => {
-                setStockQuantity(v);
-                setNotice(null);
-              }}
-              style={styles.input}
-              keyboardType="number-pad"
-              editable={!saving}
-              testID="wholesale-edit-stock"
-            />
-
-            <NativePhotoField
-              token={token}
-              value={images}
-              onChange={(next) => {
-                setImages(next);
-                setNotice(null);
-              }}
-              max={8}
-              multiple
-              required
-              label="Product photos"
-              addLabel="Add Photos"
-              testID="wholesale-edit-photos"
-            />
-
-            <Text style={styles.depot}>
-              {t("wholesale_depot")} · {warehouseName}
-            </Text>
-
+        ) : (
+          <View style={styles.form}>
+            {error ? <Text style={styles.error}>{error}</Text> : null}
+            <Text style={styles.label}>Photos</Text>
+            <View style={styles.mediaRow}>
+              {images.map((url) => (
+                <Image key={url} source={{ uri: url }} style={styles.thumb} contentFit="cover" />
+              ))}
+              <Pressable style={styles.add} onPress={() => void pickPhoto()}>
+                <Feather name="image" size={18} color={T.forest} />
+              </Pressable>
+            </View>
+            <Text style={styles.label}>Videos</Text>
+            <View style={styles.mediaRow}>
+              {videos.map((url) => (
+                <View key={url} style={[styles.thumb, styles.videoThumb]}>
+                  <Feather name="video" size={18} color={T.white} />
+                </View>
+              ))}
+              <Pressable style={styles.add} onPress={() => void pickVideo()}>
+                <Feather name="video" size={18} color={T.forest} />
+              </Pressable>
+            </View>
+            <Field label="Title" value={title} onChange={setTitle} />
+            <Field label="Description" value={description} onChange={setDescription} multiline />
+            <Field label="Unit price" value={unitPrice} onChange={setUnitPrice} keyboard="decimal-pad" />
+            <Field label="Currency" value={currency} onChange={setCurrency} />
+            <Field label="Min order qty" value={minOrderQty} onChange={setMinOrderQty} keyboard="number-pad" />
+            <Field label="Stock" value={stockQuantity} onChange={setStockQuantity} keyboard="number-pad" />
+            <Field label="Category" value={category} onChange={setCategory} />
+            <Field label="SKU" value={sku} onChange={setSku} />
+            <Text style={styles.label}>Warehouse</Text>
+            {verified.map((w) => (
+              <Pressable
+                key={w.id}
+                style={[styles.wh, warehouseId === w.id && styles.whOn]}
+                onPress={() => setWarehouseId(w.id)}
+              >
+                <Text style={styles.whText}>{w.name} · {w.city}, {w.country}</Text>
+              </Pressable>
+            ))}
+            <View style={styles.switchRow}>
+              <Text style={styles.label}>Featured</Text>
+              <Switch value={featured} onValueChange={setFeatured} />
+            </View>
+            <View style={styles.switchRow}>
+              <Text style={styles.label}>Local delivery</Text>
+              <Switch value={offersLocalDelivery} onValueChange={setOffersLocalDelivery} />
+            </View>
+            <View style={styles.switchRow}>
+              <Text style={styles.label}>Warehouse pickup</Text>
+              <Switch value={offersWarehousePickup} onValueChange={setOffersWarehousePickup} />
+            </View>
+            <Pressable style={styles.btn} onPress={() => void save("draft")} disabled={saving}>
+              <Text style={styles.btnText}>{saving ? "Saving…" : "Save draft / Unpublish"}</Text>
+            </Pressable>
+            <Pressable style={[styles.btn, styles.btnPrimary]} onPress={() => void save("active")} disabled={saving}>
+              <Text style={styles.btnText}>Publish</Text>
+            </Pressable>
             <Pressable
-              style={[styles.save, saving && styles.saveDisabled]}
-              onPress={() => void save()}
+              style={[styles.btn, { backgroundColor: "#FEE2E2" }]}
+              onPress={() => void save("archived")}
               disabled={saving}
-              testID="wholesale-edit-save"
             >
-              {saving ? (
-                <ActivityIndicator color={T.white} />
-              ) : (
-                <Text style={styles.saveText}>{t("wholesale_saveChanges")}</Text>
-              )}
+              <Text style={[styles.btnText, { color: "#B91C1C" }]}>
+                {saving ? "Saving…" : "Archive / Delete"}
+              </Text>
             </Pressable>
           </View>
-        ) : (
-          <Text style={styles.error}>{t("wholesale_failedLoad")}</Text>
         )}
-        {notice ? (
-          <Text style={styles.notice} accessibilityRole="text">
-            {notice}
-          </Text>
-        ) : null}
       </WholesaleShell>
     </WholesaleGate>
   );
 }
 
+function Field({
+  label,
+  value,
+  onChange,
+  multiline,
+  keyboard,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  multiline?: boolean;
+  keyboard?: any;
+}) {
+  return (
+    <View style={{ gap: 4 }}>
+      <Text style={styles.label}>{label}</Text>
+      <TextInput
+        value={value}
+        onChangeText={onChange}
+        multiline={multiline}
+        keyboardType={keyboard}
+        placeholderTextColor={T.muted}
+        style={[styles.input, multiline && { minHeight: 80, textAlignVertical: "top" }]}
+      />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: T.white,
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-    gap: 6,
-  },
-  label: { marginTop: 8, fontSize: 13, fontWeight: "700", color: T.ink },
+  form: { gap: 10 },
+  label: { fontSize: 12, fontWeight: "800", color: T.muted, textTransform: "uppercase" },
   input: {
-    marginTop: 4,
-    height: 44,
-    borderRadius: 12,
+    backgroundColor: T.white,
+    borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
-    backgroundColor: T.mintSoft,
     paddingHorizontal: 12,
-    fontSize: 15,
-    fontWeight: "600",
+    paddingVertical: 10,
     color: T.ink,
   },
-  depot: { marginTop: 12, fontSize: 13, color: T.muted, fontWeight: "600" },
-  save: {
-    marginTop: 16,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: T.accent,
+  mediaRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  thumb: { width: 64, height: 64, borderRadius: 10, backgroundColor: T.mint },
+  videoThumb: { alignItems: "center", justifyContent: "center", backgroundColor: T.forest },
+  add: {
+    width: 64,
+    height: 64,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderStyle: "dashed",
+    borderColor: T.line,
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: T.white,
   },
-  saveDisabled: { opacity: 0.7 },
-  saveText: { color: T.white, fontWeight: "800", fontSize: 15 },
-  notice: { marginTop: 12, fontSize: 13, fontWeight: "700", color: T.accent },
+  wh: {
+    backgroundColor: T.white,
+    borderRadius: 10,
+    padding: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+  },
+  whOn: { borderColor: T.accent, backgroundColor: T.accentSoft },
+  whText: { color: T.ink, fontWeight: "600" },
+  switchRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  btn: {
+    backgroundColor: T.forest,
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: "center",
+  },
+  btnPrimary: { backgroundColor: T.accent },
+  btnText: { color: T.white, fontWeight: "800" },
   error: { color: T.danger, fontWeight: "700" },
 });

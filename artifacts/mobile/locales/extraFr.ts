@@ -823,4 +823,16 @@ export const EXTRA_FR: Record<string, string> = {
   services_yourPhone: "Téléphone",
   tabMessages: "Messages",
   tabProfile: "Mon compte",
+
+  ota_updateAvailableTitle: "Nouvelle mise à jour disponible",
+  ota_updateAvailableBody: "Une nouvelle mise à jour Flexa Market est prête à être installée.",
+  ota_whatsNew: "Nouveautés",
+  ota_updateNow: "Mettre à jour",
+  ota_notNow: "Pas maintenant",
+  ota_preparing: "Préparation de votre mise à jour…",
+  ota_updateFailedTitle: "La mise à jour n'a pas pu être appliquée",
+  ota_updateFailedBody: "Réessayez lorsque votre connexion est stable.",
+  ota_tryAgain: "Réessayer",
+  ota_upToDate: "Flexa Market est à jour.",
+  ota_finishActionFirst: "Terminez d'abord votre action en cours, puis réessayez.",
 };

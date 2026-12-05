@@ -521,13 +521,44 @@ export async function pause() {
   });
 }
 
-async function nextInternal(autoplay = true) {
+/**
+ * Advance the queue.
+ * - `wrap: true` (user / remote Next): circular when queue has 2+ tracks.
+ * - `wrap: false` (natural track end): only wraps when repeat === "all".
+ * Shuffle always picks another track when the queue has 2+ items.
+ */
+async function nextInternal(autoplay = true, opts?: { wrap?: boolean }) {
   if (adBreakActive) return;
   if (!queue.length) return;
+
+  const wrap = opts?.wrap === true;
+
+  if (shuffle && queue.length > 1) {
+    let r = index;
+    let guard = 0;
+    while (r === index && guard++ < 32) {
+      r = Math.floor(Math.random() * queue.length);
+    }
+    await loadIndex(r, autoplay);
+    return;
+  }
+
+  if (queue.length === 1) {
+    if (wrap || repeat === "all" || repeat === "one") {
+      await loadIndex(0, autoplay, 0);
+    } else {
+      playbackIntent = false;
+      isPlaying = false;
+      emit();
+    }
+    return;
+  }
+
   let nextIndex = index + 1;
   if (nextIndex >= queue.length) {
-    if (repeat === "all") nextIndex = 0;
-    else {
+    if (wrap || repeat === "all") {
+      nextIndex = 0;
+    } else {
       playbackIntent = false;
       await unload();
       isPlaying = false;
@@ -535,20 +566,17 @@ async function nextInternal(autoplay = true) {
       return;
     }
   }
-  if (shuffle && queue.length > 1) {
-    let r = index;
-    while (r === index) r = Math.floor(Math.random() * queue.length);
-    nextIndex = r;
-  }
   await loadIndex(nextIndex, autoplay);
 }
 
+/** User / remote Next — always circular when the queue has multiple tracks. */
 export async function next() {
   return enqueueOp(async () => {
-    await nextInternal(true);
+    await nextInternal(true, { wrap: true });
   });
 }
 
+/** User / remote Previous — circular at the first track (after the >3s restart rule). */
 export async function previous() {
   return enqueueOp(async () => {
     if (adBreakActive) return;
@@ -563,8 +591,24 @@ export async function previous() {
       return;
     }
     if (!queue.length) return;
+
+    if (queue.length === 1) {
+      await loadIndex(0, true, 0);
+      return;
+    }
+
+    if (shuffle && queue.length > 1) {
+      let r = index;
+      let guard = 0;
+      while (r === index && guard++ < 32) {
+        r = Math.floor(Math.random() * queue.length);
+      }
+      await loadIndex(r, true);
+      return;
+    }
+
     let prev = index - 1;
-    if (prev < 0) prev = repeat === "all" ? queue.length - 1 : 0;
+    if (prev < 0) prev = queue.length - 1;
     await loadIndex(prev, true);
   });
 }

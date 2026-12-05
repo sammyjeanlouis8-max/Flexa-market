@@ -31,6 +31,7 @@ const PREFLIGHT_TESTS = [
   "nativeScreensI18n.test.js",
   "webviewPolicy.test.ts",
   "musicGlobalPlayerOta.test.js",
+  "musicCircularSkip.test.js",
 ];
 
 const available = new Set(readdirSync(testsDir));

@@ -1,0 +1,521 @@
+{
+  "generatedAt": "2026-12-05T09:14:43.364Z",
+  "platform": "expo-web",
+  "notIosSimulator": true,
+  "notPhysicalDevice": true,
+  "inventoryTotalScreens": 246,
+  "openedAndTested": 50,
+  "pass": 37,
+  "fail": 0,
+  "blocked": 13,
+  "loginSuperAdmin": {
+    "ok": false,
+    "reason": "still_on_auth url=http://127.0.0.1:8081/auth/login"
+  },
+  "results": [
+    {
+      "route": "/",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/market/open_home.png",
+      "snippet": " Flexa Market     Deliver to 🇭🇹 Haiti   Sign in for a personalized feed in your country  Multi-Head Body Massager – Deep Tissue Muscle Relief (Portable $98.99 Shop Now  Shop by Category See all  ⚡ Appliances 🎨 Art & Collectible",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/auth/login",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/auth/open_auth__login.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and chat Email Password Forgot password?  I agree to the EULA and Terms of Service. S",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/auth/register",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/auth/open_auth__register.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Create Account Join to buy and sell in your country or anywhere in the world. YOUR ACCOUNT Full Name Email Password  Con",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/auth/forgot-password",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/auth/open_auth__forgot-password.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Reset password We'll email a code to verify it's you. Email or phone Continue Back to login",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/auth/login-phone",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/auth/open_auth__login-phone.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Sign in with phone No password needed — we'll text you a code. Country 🇭🇹 +509 🇺🇸 +1 🇨🇦 +1 🇩🇴 +1 Phone +509 Send ",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/search",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/market/open_search.png",
+      "snippet": " Categories     All ⚡ Appliances 🎨 Art & Collectibles 🍼 Baby & Kids 💄 Beauty & Health 📚 Books & Education 📱 Electronics 👗 Fashion 🌽 Food & Agriculture 🎮 Gaming 🛋️ Home & Furniture 💼 Jobs 🎵 Music & Entertainment \ud83c",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/music",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/music/open_music.png",
+      "snippet": " Flexa Music   Featured Track Menm nou menm nan It's desor lòm japonè a wi  Play   Featured Track syans se mizik Chelot goat  Play   Featured Track All white Stanleystfleur  Play   Featured Track Wendyy king compilation Chelot ",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/music/search",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/music/open_music__search.png",
+      "snippet": " Flexa Music  All Search Search the Flexa Music catalog.  Home  Explore  Library  Profile",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/music/playlists",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/music/open_music__playlists.png",
+      "snippet": " Flexa Music  Playlists API not available yet — check back soon.  Home  Explore  Library  Profile",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/cart",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/market/open_cart.png",
+      "snippet": " Cart    Your cart  Your cart is empty Browse listings and tap Add to Cart. Continue shopping   Home   Categories   Messages   Music   My Account",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/offers",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/market/open_offers.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and chat Email Password Forgot password?  I agree to the EULA and Terms of Service. S",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/videos",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/market/open_videos.png",
+      "snippet": " Promotional Videos  Following For You Trending  No promotional videos yet Create a promotional video or explore products on Flexa Market. Create Promotional Video My Videos Explore Products  Home  Products   Messages  My Account",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/tv",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/market/open_tv.png",
+      "snippet": " Flexa TV    Now playing Nothing scheduled right now Schedule & catalog Lady Boss'S Revenge | New Movie 2026 Full Episode | CineLatino Drama program · 64 min  Essai Harley-Davidson Street Bob : Avis complet, avantages, inconvénients et",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/wholesale",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/wholesale/open_wholesale.png",
+      "snippet": " Flexa Wholesale Wholesale · chat only · country depots  Flexa Market  Sell Wholesale only — chat vendors stocking a verified warehouse in Haiti. Strict country filter · no buy button · depot pickup · page 20 Categories Depots Search How",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/wholesale/search",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/wholesale/open_wholesale__search.png",
+      "snippet": "  Flexa Wholesale Wholesale · chat only · country depots  Flexa Market Search wholesale Depot stock in Haiti  Search verified warehouse stock in Haiti. Browse featured  Catalog  Depots  Chat  Seller",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/wholesale/help",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/wholesale/open_wholesale__help.png",
+      "snippet": "  Flexa Wholesale Wholesale · chat only · country depots  Flexa Market Help Flexa Wholesale is chat-only — no cart or Buy Now Buyers only see products from verified, active warehouses in their account country. Sellers living abroad can s",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/wholesale/featured",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/wholesale/open_wholesale__featured.png",
+      "snippet": "  Flexa Wholesale Wholesale · chat only · country depots  Flexa Market Featured products Highlighted depot stock in your country  Catalog  Depots  Chat  Seller",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/restaurant",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/restaurant/open_restaurant.png",
+      "snippet": " Flexa Market Flexa Restaurant Flexa Restaurant Order food nearby  Discover  Discover  Cart  My Orders  Owner Free launch period — listing is open without subscription fees. Delivery is managed directly by this business. Delivery is m",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/restaurant/discover",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/restaurant/open_restaurant__discover.png",
+      "snippet": " Flexa Market Flexa Restaurant Discover Order food nearby  Discover  Discover  Cart  My Orders  Owner All Restaurants Home Kitchen Food Truck Bakery Catering Open Near You (0) No restaurants available near you yet. Try another locatio",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/restaurant/restaurants",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/restaurant/open_restaurant__restaurants.png",
+      "snippet": " Flexa Market Flexa Restaurant Restaurants restaurant_nearYouRestaurants  Discover  Discover  Cart  My Orders  Owner No restaurants available near you yet.",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/beauty",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/beauty/open_beauty.png",
+      "snippet": " Séduire Beauty Beauty · Studio · Barbershop  Flexa Market  Home  Appointments  Center  Favorites Private residential addresses are never shown publicly.  HT Map Discover Offer a Beauty Service Create your business, add services & mo",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/beauty/discover",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/beauty/open_beauty__discover.png",
+      "snippet": " Séduire Beauty Beauty · Studio · Barbershop  Flexa Market Discover Title Discover Subtitle  Home  Appointments  Center  Favorites All Studio Barbershop Independent Mobile Open now Empty Title",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/beauty/categories",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/beauty/open_beauty__categories.png",
+      "snippet": " Séduire Beauty Beauty · Studio · Barbershop  Flexa Market All Beauty Categories Explore all beauty and wellness services.  Home  Appointments  Center  Favorites All Beauty Categories Explore all beauty and wellness services. ✂ Beauty",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/services",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/services/open_services.png",
+      "snippet": " Flexa Services Local & Digital Professionals  Flexa Market  Home  Bookings  Safety  Center  Favorites Category photographs are illustrative and do not depict registered providers.  Search Sell a Service Register as a local or digit",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/services/discover",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/services/open_services__discover.png",
+      "snippet": " Flexa Services Local & Digital Professionals  Flexa Market Discover Title Discover Subtitle  Home  Bookings  Safety  Center  Favorites Location is optional. Browse by country or enable location for nearby local pros. All Local Servi",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/services/categories",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/services/open_services__categories.png",
+      "snippet": " Flexa Services Local & Digital Professionals  Flexa Market All Services Categories Explore local trades and remote digital services.  Home  Bookings  Safety  Center  Favorites All Services Categories Explore local trades and remote ",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/services/digital",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/services/open_services__digital.png",
+      "snippet": " Flexa Services Local & Digital Professionals  Flexa Market Digital Services Freelance marketplace  Home  Bookings  Safety  Center  Favorites Browsing and listing are available. Paid checkout stays disabled until Apple App Store and ",
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 400 ()"
+      ],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/autoparts",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/autoparts/open_autoparts.png",
+      "snippet": "  Flexa Auto Parts Auto Parts · Accessories · Experts    Home  Stores  Products  Request  Orders Find the Right Part for Your Vehicle Quality auto parts, top brands and trusted sellers. Explore Parts → Stopping Power You Can Trust ",
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 404 ()"
+      ],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/autoparts/categories",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/autoparts/open_autoparts__categories.png",
+      "snippet": "  Flexa Auto Parts Auto Parts · Accessories · Experts   All Categories  Home  Stores  Products  Request  Orders Brakes Suspension Batteries Lubricants Lighting Tires & Wheels Engine Parts Filters Electrical Body Interior Tools Acce",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/autoparts/stores",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/autoparts/open_autoparts__stores.png",
+      "snippet": "  Flexa Auto Parts Auto Parts · Accessories · Experts   Auto Parts stores Stores near your location  Home  Stores  Products  Request  Orders Apply No stores yet Approved Auto Parts stores for your country will appear here.",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/settings",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/account/open_settings.png",
+      "snippet": " Settings MARKETPLACE  Account country 🇭🇹 Haiti  ACCOUNT  Profile & Identity Edit profile & KYC   Security & Login Password & recovery   Delivery addresses Address book   Add a product Create a listing   My videos Promotional ",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/help-center",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/market/open_help-center.png",
+      "snippet": " Help Center    How can we help? Browse topics or search for an answer.   Support  FlexaBot  Track  Orders & delivery Place an order  Track a delivery  Returns & refunds  Open a support ticket   Payments & orders How card chec",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/track",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/market/open_track.png",
+      "snippet": " Track order    Public delivery tracking Enter the FM tracking number from your receipt or SMS. Track Open my orders",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/esim",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/market/open_esim.png",
+      "snippet": " Flexa eSIM DEFERRED eSIM purchases are not available yet The mobile carrier / eSIM provider integration is not ready. Flexa Market will not show fake plans, fake prices, or fake QR codes. Existing eSIM-related backend code is preserved an",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/language-picker",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/market/open_language-picker.png",
+      "snippet": " Languages Select your language 🇭🇹 Kreyòl Ayisyen Kreyòl Ayisyen 🇫🇷 Français Français 🇪🇸 Español Español 🇺🇸 English English  🇧🇷 Português Português 🇩🇪 Deutsch Deutsch 🇮🇳 हिन्दी Hindi 🇵🇭 Filipino Filipino 🇳🇬 Hausa Hausa \ud83c",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/login",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/auth/open_login.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and chat Email Password Forgot password?  I agree to the EULA and Terms of Service. S",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/saved",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/market/open_saved.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and chat Email Password Forgot password?  I agree to the EULA and Terms of Service. S",
+      "consoleErrors": [],
+      "role": "guest",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/admin",
+      "status": "BLOCKED",
+      "problems": [
+        "still_on_auth url=http://127.0.0.1:8081/auth/login"
+      ],
+      "evidence": null,
+      "role": "superadmin",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/admin/more",
+      "status": "BLOCKED",
+      "problems": [
+        "still_on_auth url=http://127.0.0.1:8081/auth/login"
+      ],
+      "evidence": null,
+      "role": "superadmin",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/admin/analytics",
+      "status": "BLOCKED",
+      "problems": [
+        "still_on_auth url=http://127.0.0.1:8081/auth/login"
+      ],
+      "evidence": null,
+      "role": "superadmin",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/admin/orders",
+      "status": "BLOCKED",
+      "problems": [
+        "still_on_auth url=http://127.0.0.1:8081/auth/login"
+      ],
+      "evidence": null,
+      "role": "superadmin",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/admin/payments",
+      "status": "BLOCKED",
+      "problems": [
+        "still_on_auth url=http://127.0.0.1:8081/auth/login"
+      ],
+      "evidence": null,
+      "role": "superadmin",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/wholesale/admin",
+      "status": "BLOCKED",
+      "problems": [
+        "still_on_auth url=http://127.0.0.1:8081/auth/login"
+      ],
+      "evidence": null,
+      "role": "superadmin",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/profile",
+      "status": "BLOCKED",
+      "problems": [
+        "still_on_auth url=http://127.0.0.1:8081/auth/login"
+      ],
+      "evidence": null,
+      "role": "superadmin",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/settings",
+      "status": "BLOCKED",
+      "problems": [
+        "still_on_auth url=http://127.0.0.1:8081/auth/login"
+      ],
+      "evidence": null,
+      "role": "superadmin",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/notifications",
+      "status": "BLOCKED",
+      "problems": [
+        "still_on_auth url=http://127.0.0.1:8081/auth/login"
+      ],
+      "evidence": null,
+      "role": "superadmin",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/orders",
+      "status": "BLOCKED",
+      "problems": [
+        "still_on_auth url=http://127.0.0.1:8081/auth/login"
+      ],
+      "evidence": null,
+      "role": "superadmin",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/my-listings",
+      "status": "BLOCKED",
+      "problems": [
+        "still_on_auth url=http://127.0.0.1:8081/auth/login"
+      ],
+      "evidence": null,
+      "role": "superadmin",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/analytics",
+      "status": "BLOCKED",
+      "problems": [
+        "still_on_auth url=http://127.0.0.1:8081/auth/login"
+      ],
+      "evidence": null,
+      "role": "superadmin",
+      "platform": "expo-web"
+    },
+    {
+      "route": "/support",
+      "status": "BLOCKED",
+      "problems": [
+        "still_on_auth url=http://127.0.0.1:8081/auth/login"
+      ],
+      "evidence": null,
+      "role": "superadmin",
+      "platform": "expo-web"
+    }
+  ]
+}

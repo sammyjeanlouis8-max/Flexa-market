@@ -65,7 +65,7 @@ export default function PlaylistDetailScreen() {
         <ActivityIndicator color={musicTheme.orange} style={{ marginTop: 80 }} />
       ) : (
         <ScrollView contentContainerStyle={styles.scroll}>
-          <Pressable onPress={() => {}} accessibilityRole="header">
+          <View accessibilityRole="header">
             {cover ? (
               <Image source={{ uri: cover }} style={styles.hero} contentFit="cover" />
             ) : (
@@ -77,7 +77,7 @@ export default function PlaylistDetailScreen() {
             {playlist?.description ? (
               <Text style={styles.desc}>{playlist.description}</Text>
             ) : null}
-          </Pressable>
+          </View>
           <Pressable style={styles.playBtn} onPress={() => void playAll()}>
             <Feather name="play" size={18} color={musicTheme.white} />
             <Text style={styles.playText}>Play queue</Text>

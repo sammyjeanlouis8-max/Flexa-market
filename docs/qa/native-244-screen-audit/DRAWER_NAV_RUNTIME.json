@@ -1,0 +1,90 @@
+{
+  "generatedAt": "2026-12-05T09:18:57.858Z",
+  "platform": "expo-web",
+  "guestDrawerOrderOk": false,
+  "expected": [
+    "Home",
+    "Flexa Wholesale",
+    "Flexa Restaurant",
+    "Séduire Beauty",
+    "Flexa Services",
+    "Auto Parts",
+    "Categories",
+    "Offers & Promotions",
+    "Flexa Picks",
+    "Promotional Videos"
+  ],
+  "taps": [
+    {
+      "id": "drawer-home",
+      "url": "/",
+      "ok": true,
+      "snippet": " Flexa Market     Deliver to 🇭🇹 Haiti   Sign in for a personalized feed in your country  M",
+      "evidence": "/opt/cursor/artifacts/native-244-qa/market/guest_from_drawer-home.png"
+    },
+    {
+      "id": "drawer-flexa-wholesale",
+      "url": "/wholesale",
+      "ok": true,
+      "snippet": " Flexa Wholesale Chat-only · country depots  Market  Sell Wholesale only — chat vendors stocking ",
+      "evidence": "/opt/cursor/artifacts/native-244-qa/market/guest_from_drawer-flexa-wholesale.png"
+    },
+    {
+      "id": "drawer-flexa-restaurant",
+      "url": "/restaurant",
+      "ok": true,
+      "snippet": " Flexa Market Flexa Restaurant Flexa Restaurant Order food nearby  Discover  Discover  Cart  My",
+      "evidence": "/opt/cursor/artifacts/native-244-qa/market/guest_from_drawer-flexa-restaurant.png"
+    },
+    {
+      "id": "drawer-seduire-beauty",
+      "url": "/beauty",
+      "ok": true,
+      "snippet": " Séduire Beauty Beauty · Studio · Barbershop  Flexa Market  Home  Appointments  Center  Favori",
+      "evidence": "/opt/cursor/artifacts/native-244-qa/market/guest_from_drawer-seduire-beauty.png"
+    },
+    {
+      "id": "drawer-flexa-services",
+      "url": "/services",
+      "ok": true,
+      "snippet": " Flexa Services Local & Digital Professionals  Flexa Market  Home  Bookings  Safety  Center  ",
+      "evidence": "/opt/cursor/artifacts/native-244-qa/market/guest_from_drawer-flexa-services.png"
+    },
+    {
+      "id": "drawer-flexa-autoparts",
+      "url": "/autoparts",
+      "ok": true,
+      "snippet": "  Flexa Auto Parts Auto Parts · Accessories · Experts    Home  Stores  Products  Request  O",
+      "evidence": "/opt/cursor/artifacts/native-244-qa/market/guest_from_drawer-flexa-autoparts.png"
+    },
+    {
+      "id": "drawer-categories",
+      "url": "/search",
+      "ok": true,
+      "snippet": " Flexa Market     Deliver to 🇭🇹 Haiti   Sign in for a personalized feed in your country  M",
+      "evidence": "/opt/cursor/artifacts/native-244-qa/market/guest_from_drawer-categories.png"
+    },
+    {
+      "id": "drawer-offers",
+      "url": "/auth/login",
+      "ok": true,
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, dr",
+      "evidence": "/opt/cursor/artifacts/native-244-qa/market/guest_from_drawer-offers.png"
+    },
+    {
+      "id": "drawer-flexa-picks",
+      "url": "/search?boosted=true",
+      "ok": true,
+      "snippet": " Flexa Market     Deliver to 🇭🇹 Haiti   Sign in for a personalized feed in your country  M",
+      "evidence": "/opt/cursor/artifacts/native-244-qa/market/guest_from_drawer-flexa-picks.png"
+    },
+    {
+      "id": "drawer-promo-videos",
+      "url": "/videos",
+      "ok": true,
+      "snippet": " Promotional Videos  Following For You Trending  No promotional videos yet Create a promotional v",
+      "evidence": "/opt/cursor/artifacts/native-244-qa/market/guest_from_drawer-promo-videos.png"
+    }
+  ],
+  "superAdminDrawerHasWholesale": true
+}

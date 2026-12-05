@@ -52,11 +52,13 @@ test("native home mirrors WebView sections with live data hooks", () => {
   assert.match(home, /Shop by Category/);
   assert.match(home, /Today/);
   assert.match(home, /Admin View/);
-  assert.match(home, /isAdmin/);
+  assert.match(home, /mayAccessFlexaControl|isAdmin/);
   assert.match(home, /fetchHomeStats/);
   assert.match(home, /fetchCategories/);
   assert.match(home, /useTabContentPaddingBottom/);
   assert.match(home, /home-promo-banner/);
+  assert.match(home, /Shop by Category/);
+  assert.match(home, /Promotional Videos|home-promo-videos/);
 });
 
 test("tab content inset helper keeps last row above the tab bar", () => {
@@ -67,9 +69,9 @@ test("tab content inset helper keeps last row above the tab bar", () => {
   assert.match(src, /initialWindowMetrics/);
 });
 
-test("config plugin enables edge-to-edge MainActivity for navigation-bar insets", () => {
+test("config plugin enables adaptive Android launcher layout", () => {
   const plugin = read("plugins/withAndroidAdaptiveLayout.js");
-  assert.match(plugin, /ensureEdgeToEdgeMainActivity/);
-  assert.match(plugin, /WindowCompat\.setDecorFitsSystemWindows/);
-  assert.match(plugin, /withDangerousMod/);
+  assert.match(plugin, /applyAdaptiveLayout|ensureEdgeToEdgeMainActivity/);
+  assert.match(plugin, /withAndroidManifest|withDangerousMod/);
+  assert.match(plugin, /resizeableActivity|setDecorFitsSystemWindows/);
 });

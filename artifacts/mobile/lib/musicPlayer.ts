@@ -1,7 +1,10 @@
 /**
- * Lightweight Expo AV queue player for Flexa Music.
+ * Singleton Expo AV queue player for Flexa Music.
+ * One Audio.Sound only — shared by Mini Player, Full Player, and Music tab.
  */
-import { Audio, AVPlaybackStatus, AVPlaybackStatusSuccess } from "expo-av";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Audio, AVPlaybackStatus, AVPlaybackStatusSuccess, InterruptionModeAndroid, InterruptionModeIOS } from "expo-av";
+import { AppState, AppStateStatus } from "react-native";
 import {
   absoluteMusicUrl,
   fetchMusicStreamUrl,
@@ -42,6 +45,8 @@ type Listener = (state: PlayerState) => void;
 type AdBreakListener = (active: boolean) => void;
 type AdBreakHandler = (req: MusicAdBreakRequest) => Promise<void>;
 
+const PERSIST_KEY = "flexa_music_player_v1";
+
 let sound: Audio.Sound | null = null;
 let queue: MusicTrack[] = [];
 let index = 0;
@@ -60,6 +65,10 @@ const listeners = new Set<Listener>();
 const adBreakListeners = new Set<AdBreakListener>();
 let audioModeReady = false;
 let adBreakHandler: AdBreakHandler | null = null;
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+let hydratePromise: Promise<void> | null = null;
+let appStateWired = false;
+let wasPlayingBeforeInterrupt = false;
 
 function snapshot(): PlayerState {
   return {
@@ -83,6 +92,34 @@ function snapshot(): PlayerState {
 function emit() {
   const s = snapshot();
   for (const l of listeners) l(s);
+  schedulePersist();
+}
+
+function schedulePersist() {
+  if (persistTimer) clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => {
+    void persistNow();
+  }, 400);
+}
+
+async function persistNow() {
+  try {
+    const payload = {
+      queue,
+      index,
+      positionMillis,
+      shuffle,
+      repeat,
+      uiMode: uiMode === "full" ? "mini" : uiMode,
+      floatX,
+      floatY,
+      edgeSide,
+      wasPlaying: isPlaying,
+    };
+    await AsyncStorage.setItem(PERSIST_KEY, JSON.stringify(payload));
+  } catch {
+    /* non-fatal */
+  }
 }
 
 function setAdBreakActive(on: boolean) {
@@ -112,16 +149,40 @@ export function setMusicAdBreakHandler(handler: AdBreakHandler | null) {
   adBreakHandler = handler;
 }
 
+function wireAppState() {
+  if (appStateWired) return;
+  appStateWired = true;
+  AppState.addEventListener("change", (next: AppStateStatus) => {
+    if (next === "background" || next === "inactive") {
+      wasPlayingBeforeInterrupt = isPlaying;
+      void persistNow();
+      return;
+    }
+    if (next === "active") {
+      // After calls / interruptions, resume if we intended to keep playing.
+      if (wasPlayingBeforeInterrupt && sound && !adBreakActive) {
+        void sound.getStatusAsync().then((st) => {
+          if (st.isLoaded && !st.isPlaying) void sound?.playAsync();
+        });
+      }
+    }
+  });
+}
+
 async function ensureAudioMode() {
   if (audioModeReady) return;
   try {
     await Audio.setAudioModeAsync({
+      allowsRecordingIOS: false,
       playsInSilentModeIOS: true,
       staysActiveInBackground: true,
+      interruptionModeIOS: InterruptionModeIOS.DoNotMix,
       shouldDuckAndroid: true,
+      interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
       playThroughEarpieceAndroid: false,
     });
     audioModeReady = true;
+    wireAppState();
   } catch {
     /* non-fatal on web/simulator */
   }
@@ -130,6 +191,7 @@ async function ensureAudioMode() {
 async function unload() {
   if (sound) {
     try {
+      sound.setOnPlaybackStatusUpdate(null);
       await sound.unloadAsync();
     } catch {
       /* */
@@ -140,6 +202,7 @@ async function unload() {
 
 function queueHasNextAfterCurrent(): boolean {
   if (!queue.length) return false;
+  if (repeat === "one") return true;
   const nextIndex = index + 1;
   if (nextIndex < queue.length) return true;
   return repeat === "all" && queue.length > 0;
@@ -152,7 +215,16 @@ async function continueAfterAdBreak() {
 
 async function handleNaturalTrackEnd() {
   const intendsPlay = isPlaying;
-  const hasNext = queueHasNextAfterCurrent();
+
+  if (repeat === "one" && sound) {
+    try {
+      await sound.setPositionAsync(0);
+      await sound.playAsync();
+    } catch {
+      /* */
+    }
+    return;
+  }
 
   // Always count natural completions — including the final song in a queue.
   // Skips / next() never reach here (only didJustFinish).
@@ -163,18 +235,17 @@ async function handleNaturalTrackEnd() {
     shouldBreak = false;
   }
 
+  const hasNext = queueHasNextAfterCurrent();
+
   // Queue ending into silence — never burn an ad; leave the counter as-is.
   if (!hasNext) return;
 
-  // Avoid back-to-back breaks if a prior ad is still winding down.
   if (adBreakActive) {
     await nextInternal(intendsPlay);
     return;
   }
 
   if (shouldBreak && adBreakHandler) {
-    // Reset only when we attempt a break (fail-open still clears the slot —
-    // do not stack missed ads).
     await resetAdCounter();
     await pause();
     setAdBreakActive(true);
@@ -199,7 +270,6 @@ function onStatusUpdate(status: AVPlaybackStatus) {
   if (reported > 0) {
     durationMillis = reported;
   } else {
-    // Prefer server metadata over a stuck 0:00 display while metadata loads.
     const track = queue[index];
     const metaSec = Number((track as any)?.duration_seconds ?? (track as any)?.duration ?? 0);
     if (metaSec > 0 && durationMillis <= 0) durationMillis = Math.round(metaSec * 1000);
@@ -218,7 +288,16 @@ async function resolvePlayableUrl(track: MusicTrack): Promise<string> {
   return fetchMusicStreamUrl(track.id);
 }
 
-async function loadIndex(nextIndex: number, autoplay = true) {
+async function applyLooping() {
+  if (!sound) return;
+  try {
+    await sound.setIsLoopingAsync(repeat === "one");
+  } catch {
+    /* */
+  }
+}
+
+async function loadIndex(nextIndex: number, autoplay = true, resumeAt?: number) {
   if (!queue.length) return;
   const i = Math.max(0, Math.min(nextIndex, queue.length - 1));
   index = i;
@@ -231,11 +310,19 @@ async function loadIndex(nextIndex: number, autoplay = true) {
     const uri = await resolvePlayableUrl(track);
     const { sound: s } = await Audio.Sound.createAsync(
       { uri },
-      { shouldPlay: autoplay, progressUpdateIntervalMillis: 500 },
+      {
+        shouldPlay: autoplay,
+        progressUpdateIntervalMillis: 500,
+        isLooping: repeat === "one",
+        positionMillis: resumeAt && resumeAt > 0 ? resumeAt : 0,
+      },
     );
     sound = s;
     sound.setOnPlaybackStatusUpdate(onStatusUpdate);
     isPlaying = autoplay;
+    if (resumeAt && resumeAt > 0 && !autoplay) {
+      positionMillis = resumeAt;
+    }
   } catch {
     isPlaying = false;
   } finally {
@@ -262,18 +349,26 @@ export async function playTrack(track: MusicTrack, more?: MusicTrack[]) {
   const list = more?.length ? more : [track];
   const idx = list.findIndex((t) => t.id === track.id);
   await setQueue(list, idx >= 0 ? idx : 0);
+  if (uiMode === "full") {
+    /* keep full */
+  } else {
+    setMusicUiMode("mini");
+  }
 }
 
 export async function togglePlayPause() {
   if (adBreakActive) return;
-  if (!sound) return;
+  if (!sound) {
+    if (queue.length) await loadIndex(index, true, positionMillis);
+    return;
+  }
   if (isPlaying) await sound.pauseAsync();
   else await sound.playAsync();
 }
 
 export async function play() {
   if (adBreakActive) return;
-  if (!sound && queue.length) await loadIndex(index, true);
+  if (!sound && queue.length) await loadIndex(index, true, positionMillis);
   else if (sound) await sound.playAsync();
 }
 
@@ -319,6 +414,8 @@ export async function previous() {
 export async function seek(ms: number) {
   if (adBreakActive) return;
   if (sound) await sound.setPositionAsync(Math.max(0, ms));
+  else positionMillis = Math.max(0, ms);
+  emit();
 }
 
 export function setShuffle(on: boolean) {
@@ -328,6 +425,7 @@ export function setShuffle(on: boolean) {
 
 export function setRepeat(mode: PlayerState["repeat"]) {
   repeat = mode;
+  void applyLooping();
   emit();
 }
 
@@ -340,6 +438,11 @@ export async function stopPlayer() {
   durationMillis = 0;
   uiMode = "mini";
   emit();
+  try {
+    await AsyncStorage.removeItem(PERSIST_KEY);
+  } catch {
+    /* */
+  }
 }
 
 /** Change presentation without touching playback. Closing stops audio. */
@@ -358,4 +461,44 @@ export function setMusicFloatPosition(x: number, y: number, side?: EdgeSide) {
 
 export function getMusicUiMode(): MusicUiMode {
   return uiMode;
+}
+
+/** Restore queue + position after cold start (does not autoplay by default). */
+export async function hydrateMusicPlayer(opts?: { autoplay?: boolean }): Promise<void> {
+  if (hydratePromise) return hydratePromise;
+  hydratePromise = (async () => {
+    await ensureAudioMode();
+    try {
+      const raw = await AsyncStorage.getItem(PERSIST_KEY);
+      if (!raw) return;
+      const data = JSON.parse(raw) as {
+        queue?: MusicTrack[];
+        index?: number;
+        positionMillis?: number;
+        shuffle?: boolean;
+        repeat?: PlayerState["repeat"];
+        uiMode?: MusicUiMode;
+        floatX?: number;
+        floatY?: number;
+        edgeSide?: EdgeSide;
+        wasPlaying?: boolean;
+      };
+      if (!Array.isArray(data.queue) || !data.queue.length) return;
+      queue = data.queue;
+      index = Math.max(0, Math.min(data.index ?? 0, queue.length - 1));
+      shuffle = !!data.shuffle;
+      repeat = data.repeat === "all" || data.repeat === "one" ? data.repeat : "off";
+      uiMode = data.uiMode === "floating" || data.uiMode === "edge_hidden" ? data.uiMode : "mini";
+      if (typeof data.floatX === "number") floatX = data.floatX;
+      if (typeof data.floatY === "number") floatY = data.floatY;
+      if (data.edgeSide === "left" || data.edgeSide === "right") edgeSide = data.edgeSide;
+      const resumeAt = Math.max(0, Number(data.positionMillis) || 0);
+      positionMillis = resumeAt;
+      const shouldPlay = !!(opts?.autoplay ?? data.wasPlaying);
+      await loadIndex(index, shouldPlay, resumeAt);
+    } catch {
+      /* ignore corrupt cache */
+    }
+  })();
+  return hydratePromise;
 }

@@ -4,6 +4,10 @@ import { EXTRA_EN } from "@/locales/extraEn";
 import { EXTRA_ES } from "@/locales/extraEs";
 import { EXTRA_FR } from "@/locales/extraFr";
 import { EXTRA_HT } from "@/locales/extraHt";
+import { MUSIC_EN } from "@/locales/musicEn";
+import { MUSIC_ES } from "@/locales/musicEs";
+import { MUSIC_FR } from "@/locales/musicFr";
+import { MUSIC_HT } from "@/locales/musicHt";
 
 export type Lang = "en" | "ht" | "fr" | "es" | "pt" | "de" | "hi" | "fil" | "ha" | "zu" | "af";
 
@@ -25,7 +29,9 @@ export const LANGUAGES: { code: Lang; label: string; native: string; flag: strin
 
 const T: Record<Lang, Record<string, string>> = {
   en: {
-    tabHome: "Home", tabSearch: "Search", tabSell: "Sell", tabMessages: "Messages", tabProfile: "Profile",
+    tabHome: "Home", tabSearch: "Search", tabCategories: "Categories", tabSell: "Sell",
+    tabMessages: "Messages", tabMusic: "Music", tabCart: "Cart", tabProfile: "Profile",
+    tabAccount: "My Account",
     back: "Back", loading: "Loading...", cancel: "Cancel", save: "Save", ok: "OK", greeting: "Hello",
     allCategories: "All", noListings: "No listings",
     sponsored: "Sponsored", description: "Description", seller: "Seller", profile: "Profile",
@@ -130,7 +136,7 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   ht: {
-    tabHome: "Akèy", tabSearch: "Chèche", tabSell: "Vann", tabMessages: "Mesaj", tabProfile: "Pwofil",
+    tabHome: "Akèy", tabSearch: "Chèche", tabCategories: "Kategori", tabSell: "Vann", tabMessages: "Mesaj", tabMusic: "Mizik", tabCart: "Panye", tabProfile: "Pwofil", tabAccount: "Kont mwen",
     back: "Retounen", loading: "Ap chaje...", cancel: "Anile", save: "Sove", ok: "OK", greeting: "Bonjou",
     allCategories: "Tout", noListings: "Pa gen annons",
     sponsored: "Sponsorisé", description: "Deskripsyon", seller: "Vandè", profile: "Pwofil",
@@ -235,7 +241,7 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   fr: {
-    tabHome: "Accueil", tabSearch: "Rechercher", tabSell: "Vendre", tabMessages: "Messages", tabProfile: "Profil",
+    tabHome: "Accueil", tabSearch: "Rechercher", tabCategories: "Catégories", tabSell: "Vendre", tabMessages: "Messages", tabMusic: "Musique", tabCart: "Panier", tabProfile: "Profil", tabAccount: "Mon compte",
     back: "Retour", loading: "Chargement...", cancel: "Annuler", save: "Enregistrer", ok: "OK", greeting: "Bonjour",
     allCategories: "Tout", noListings: "Aucune annonce",
     sponsored: "Sponsorisé", description: "Description", seller: "Vendeur", profile: "Profil",
@@ -340,7 +346,7 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   es: {
-    tabHome: "Inicio", tabSearch: "Buscar", tabSell: "Vender", tabMessages: "Mensajes", tabProfile: "Perfil",
+    tabHome: "Inicio", tabSearch: "Buscar", tabCategories: "Categorías", tabSell: "Vender", tabMessages: "Mensajes", tabMusic: "Música", tabCart: "Carrito", tabProfile: "Perfil", tabAccount: "Mi cuenta",
     back: "Atrás", loading: "Cargando...", cancel: "Cancelar", save: "Guardar", ok: "OK", greeting: "Hola",
     allCategories: "Todo", noListings: "Sin anuncios",
     sponsored: "Patrocinado", description: "Descripción", seller: "Vendedor", profile: "Perfil",
@@ -445,7 +451,7 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   pt: {
-    tabHome: "Início", tabSearch: "Pesquisar", tabSell: "Vender", tabMessages: "Mensagens", tabProfile: "Perfil",
+    tabHome: "Início", tabSearch: "Pesquisar", tabCategories: "Categorias", tabSell: "Vender", tabMessages: "Mensagens", tabMusic: "Música", tabCart: "Carrinho", tabProfile: "Perfil", tabAccount: "Minha conta",
     back: "Voltar", loading: "Carregando...", cancel: "Cancelar", save: "Salvar", ok: "OK", greeting: "Olá",
     allCategories: "Tudo", noListings: "Sem anúncios",
     sponsored: "Patrocinado", description: "Descrição", seller: "Vendedor", profile: "Perfil",
@@ -523,7 +529,7 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   de: {
-    tabHome: "Startseite", tabSearch: "Suchen", tabSell: "Verkaufen", tabMessages: "Nachrichten", tabProfile: "Profil",
+    tabHome: "Startseite", tabSearch: "Suchen", tabCategories: "Kategorien", tabSell: "Verkaufen", tabMessages: "Nachrichten", tabMusic: "Musik", tabCart: "Warenkorb", tabProfile: "Profil", tabAccount: "Mein Konto",
     back: "Zurück", loading: "Laden...", cancel: "Abbrechen", save: "Speichern", ok: "OK", greeting: "Hallo",
     allCategories: "Alle", noListings: "Keine Anzeigen",
     sponsored: "Gesponsert", description: "Beschreibung", seller: "Verkäufer", profile: "Profil",
@@ -601,7 +607,7 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   hi: {
-    tabHome: "होम", tabSearch: "खोजें", tabSell: "बेचें", tabMessages: "संदेश", tabProfile: "प्रोफाइल",
+    tabHome: "होम", tabSearch: "खोजें", tabCategories: "श्रेणियाँ", tabSell: "बेचें", tabMessages: "संदेश", tabMusic: "संगीत", tabCart: "कार्ट", tabProfile: "प्रोफाइल", tabAccount: "मेरा खाता",
     back: "वापस", loading: "लोड हो रहा है...", cancel: "रद्द करें", save: "सहेजें", ok: "ठीक है", greeting: "नमस्ते",
     allCategories: "सभी", noListings: "कोई लिस्टिंग नहीं",
     sponsored: "प्रायोजित", description: "विवरण", seller: "विक्रेता", profile: "प्रोफाइल",
@@ -679,7 +685,7 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   fil: {
-    tabHome: "Tahanan", tabSearch: "Maghanap", tabSell: "Ibenta", tabMessages: "Mga Mensahe", tabProfile: "Profile",
+    tabHome: "Tahanan", tabSearch: "Maghanap", tabCategories: "Mga Kategorya", tabSell: "Ibenta", tabMessages: "Mga Mensahe", tabMusic: "Musika", tabCart: "Cart", tabProfile: "Profile", tabAccount: "Aking Account",
     back: "Bumalik", loading: "Naglo-load...", cancel: "Kanselahin", save: "I-save", ok: "OK", greeting: "Kumusta",
     allCategories: "Lahat", noListings: "Walang listahan",
     sponsored: "Sponsor", description: "Paglalarawan", seller: "Nagbebenta", profile: "Profile",
@@ -757,7 +763,7 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   ha: {
-    tabHome: "Gida", tabSearch: "Bincika", tabSell: "Siyar", tabMessages: "Saƙonni", tabProfile: "Bayani",
+    tabHome: "Gida", tabSearch: "Bincika", tabCategories: "Rukuni", tabSell: "Siyar", tabMessages: "Saƙonni", tabMusic: "Waƙa", tabCart: "Kaya", tabProfile: "Bayani", tabAccount: "Asusuna",
     back: "Komawa", loading: "Ana lodawa...", cancel: "Soke", save: "Ajiye", ok: "Yawwa", greeting: "Sannu",
     allCategories: "Duka", noListings: "Babu tallace-tallace",
     sponsored: "Mai tallafi", description: "Bayanai", seller: "Mai siyarwa", profile: "Bayani",
@@ -835,7 +841,7 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   zu: {
-    tabHome: "Ikhaya", tabSearch: "Sesha", tabSell: "Thengisa", tabMessages: "Imiyalezo", tabProfile: "Iphrofayili",
+    tabHome: "Ikhaya", tabSearch: "Sesha", tabCategories: "Izigaba", tabSell: "Thengisa", tabMessages: "Imiyalezo", tabMusic: "Umculo", tabCart: "Inqola", tabProfile: "Iphrofayili", tabAccount: "I-akhawunti yami",
     back: "Emuva", loading: "Iyalayisha...", cancel: "Khansela", save: "Londoloza", ok: "KULUNGILE", greeting: "Sawubona",
     allCategories: "Konke", noListings: "Ayikho imikhangiso",
     sponsored: "Ukukhuthazwa", description: "Incazelo", seller: "Umthengisi", profile: "Iphrofayili",
@@ -913,7 +919,7 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   af: {
-    tabHome: "Tuis", tabSearch: "Soek", tabSell: "Verkoop", tabMessages: "Boodskappe", tabProfile: "Profiel",
+    tabHome: "Tuis", tabSearch: "Soek", tabCategories: "Kategorieë", tabSell: "Verkoop", tabMessages: "Boodskappe", tabMusic: "Musiek", tabCart: "Mandjie", tabProfile: "Profiel", tabAccount: "My rekening",
     back: "Terug", loading: "Laai...", cancel: "Kanselleer", save: "Stoor", ok: "OK", greeting: "Hallo",
     allCategories: "Almal", noListings: "Geen lyste",
     sponsored: "Geborg", description: "Beskrywing", seller: "Verkoper", profile: "Profiel",
@@ -996,6 +1002,10 @@ Object.assign(T.en, EXTRA_EN);
 Object.assign(T.ht, EXTRA_HT);
 Object.assign(T.fr, EXTRA_FR);
 Object.assign(T.es, EXTRA_ES);
+Object.assign(T.en, MUSIC_EN);
+Object.assign(T.ht, MUSIC_HT);
+Object.assign(T.fr, MUSIC_FR);
+Object.assign(T.es, MUSIC_ES);
 
 const ALL_LANGS = new Set<string>(["en","ht","fr","es","pt","de","hi","fil","ha","zu","af"]);
 

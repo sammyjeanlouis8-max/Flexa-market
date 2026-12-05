@@ -29,6 +29,7 @@ import {
   isFavorite,
   removeFavorite,
 } from "@/lib/favoritesApi";
+import { cleanListingImageUrls } from "@/lib/listingImages";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { createConversation } from "@/lib/chatApi";
 import { ListingCard } from "@/components/ListingCard";
@@ -234,14 +235,15 @@ export default function PremiumListingDetail() {
   const media: GalleryItem[] = useMemo(() => {
     if (!listing) return [];
     const items: GalleryItem[] = [];
-    const poster = listing.images?.[0] ? resolveMediaUrl(listing.images[0]) : undefined;
+    const images = cleanListingImageUrls(listing.images ?? []);
+    // Images first so the primary frame always has a photo; promo video follows.
+    for (const uri of images) {
+      items.push({ type: "image", uri });
+    }
+    const poster = images[0];
     const promoVideo = (listing as any).boostVideoUrl || listing.listingVideoUrl;
     const promoResolved = promoVideo ? resolveMediaUrl(promoVideo) : null;
     if (promoResolved) items.push({ type: "video", uri: promoResolved, poster });
-    for (const u of listing.images ?? []) {
-      const uri = resolveMediaUrl(u);
-      if (uri) items.push({ type: "image", uri });
-    }
     return items;
   }, [listing]);
 
@@ -271,7 +273,8 @@ export default function PremiumListingDetail() {
     setQty(1);
     (async () => {
       try {
-        const data = await fetchListing(listingId, { token });
+        const countryParam = country || user?.country || "Haiti";
+        const data = await fetchListing(listingId, { token, country: countryParam });
         setListing(data);
         if (token) {
           const liked = await isFavorite(listingId, { token });
@@ -1255,9 +1258,15 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: "#F1F5F9",
   },
-  mediaMainPress: { width: "100%", justifyContent: "center" },
-  mediaMainImage: { ...StyleSheet.absoluteFillObject, width: "100%", height: "100%" },
-  mediaPlaceholder: { width: "100%", height: 420, alignItems: "center", justifyContent: "center" },
+  // Pressable must fill wrap height — absoluteFill images alone collapse to 0 height.
+  mediaMainPress: { width: "100%", height: "100%" },
+  mediaMainImage: { width: "100%", height: "100%" },
+  mediaPlaceholder: {
+    width: "100%",
+    height: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   videoPlayOverlay: {
     position: "absolute",
     alignSelf: "center",

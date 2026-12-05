@@ -1,15 +1,15 @@
 import { Feather } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Dimensions, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import colors from "@/constants/colors";
-import {
-  HOME_METRICS,
-  bottomTabBarHeight,
-} from "@/constants/layoutMetrics";
 import { useAuth } from "@/context/AuthContext";
-import { useCart } from "@/context/CartContext";
+import { useLanguage } from "@/context/LanguageContext";
+import {
+  TAB_BAR_CONTENT_HEIGHT,
+  TAB_BAR_TOP_PAD,
+  useBottomSafeInset,
+} from "@/hooks/useTabContentInsets";
 import { fetchUnreadCount } from "@/lib/chatApi";
 
 const NARROW = Dimensions.get("window").width < 360;
@@ -35,18 +35,24 @@ function TabLabel({ label, color }: { label: string; color: string }) {
 
 export default function TabLayout() {
   const { token } = useAuth();
-  const { count: cartCount } = useCart();
-  const insets = useSafeAreaInsets();
+  const { t } = useLanguage();
   const [unread, setUnread] = useState(0);
 
-  // Match WebView: 56px content row + max(safe-area, gesture floor) so
-  // every label — especially "Messages" — sits clearly above the Android
-  // system gesture bar.
-  const padBottom = Math.max(
-    insets.bottom,
-    HOME_METRICS.bottomBarGestureFloor,
+  // Safe-area applied once via tabBarStyle — never double-count with Tabs insets.
+  const tabBarPaddingBottom = useBottomSafeInset();
+  const tabBarHeight = TAB_BAR_CONTENT_HEIGHT + TAB_BAR_TOP_PAD + tabBarPaddingBottom;
+
+  const tabBarStyle = useMemo(
+    () => ({
+      backgroundColor: "#FFFFFF",
+      borderTopColor: "#E2E8F0",
+      borderTopWidth: 1,
+      height: tabBarHeight,
+      paddingTop: TAB_BAR_TOP_PAD,
+      paddingBottom: tabBarPaddingBottom,
+    }),
+    [tabBarHeight, tabBarPaddingBottom],
   );
-  const tabBarHeight = bottomTabBarHeight(insets.bottom);
 
   useEffect(() => {
     if (!token) {
@@ -72,50 +78,37 @@ export default function TabLayout() {
 
   return (
     <Tabs
+      safeAreaInsets={{ bottom: 0 }}
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.flexaGreen,
         tabBarInactiveTintColor: "#94A3B8",
-        tabBarStyle: {
-          backgroundColor: "#FFFFFF",
-          borderTopColor: "#E2E8F0",
-          height: tabBarHeight,
-          paddingBottom: padBottom,
-          paddingTop: 4,
-        },
-        tabBarIconStyle: { marginTop: 2 },
+        tabBarStyle,
         tabBarAllowFontScaling: false,
+        tabBarItemStyle: { paddingVertical: 2 },
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
-          title: "Home",
-          tabBarLabel: ({ color }) => <TabLabel label="Home" color={color} />,
-          tabBarIcon: ({ color, size }) => (
-            <Feather name="home" color={color} size={size} />
-          ),
+          title: t("tabHome"),
+          tabBarLabel: ({ color }) => <TabLabel label={t("tabHome")} color={color} />,
+          tabBarIcon: ({ color, size }) => <Feather name="home" color={color} size={size} />,
         }}
       />
       <Tabs.Screen
         name="search"
         options={{
-          title: "Categories",
-          tabBarLabel: ({ color }) => (
-            <TabLabel label="Categories" color={color} />
-          ),
-          tabBarIcon: ({ color, size }) => (
-            <Feather name="grid" color={color} size={size} />
-          ),
+          title: t("tabCategories"),
+          tabBarLabel: ({ color }) => <TabLabel label={t("tabCategories")} color={color} />,
+          tabBarIcon: ({ color, size }) => <Feather name="grid" color={color} size={size} />,
         }}
       />
       <Tabs.Screen
         name="inbox"
         options={{
-          title: "Messages",
-          tabBarLabel: ({ color }) => (
-            <TabLabel label="Messages" color={color} />
-          ),
+          title: t("tabMessages"),
+          tabBarLabel: ({ color }) => <TabLabel label={t("tabMessages")} color={color} />,
           tabBarBadge: unread > 0 ? (unread > 99 ? "99+" : unread) : undefined,
           tabBarBadgeStyle: {
             backgroundColor: colors.flexaOrange,
@@ -131,35 +124,26 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="cart"
+        name="music"
         options={{
-          title: "Cart",
-          tabBarLabel: ({ color }) => <TabLabel label="Cart" color={color} />,
-          tabBarBadge:
-            cartCount > 0 ? (cartCount > 99 ? "99+" : cartCount) : undefined,
-          tabBarBadgeStyle: {
-            backgroundColor: colors.flexaOrange,
-            color: "#FFFFFF",
-            fontSize: 10,
-            fontWeight: "800",
-          },
-          tabBarIcon: ({ color, size }) => (
-            <Feather name="shopping-cart" color={color} size={size} />
-          ),
+          title: t("tabMusic"),
+          // Music owns its chrome — hide Market tabs while Music is focused.
+          tabBarStyle: { display: "none" },
+          tabBarLabel: ({ color }) => <TabLabel label={t("tabMusic")} color={color} />,
+          tabBarIcon: ({ color, size }) => <Feather name="music" color={color} size={size} />,
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
-          title: "My Account",
-          tabBarLabel: ({ color }) => (
-            <TabLabel label="My Account" color={color} />
-          ),
-          tabBarIcon: ({ color, size }) => (
-            <Feather name="user" color={color} size={size} />
-          ),
+          title: t("tabAccount"),
+          tabBarLabel: ({ color }) => <TabLabel label={t("tabAccount")} color={color} />,
+          tabBarIcon: ({ color, size }) => <Feather name="user" color={color} size={size} />,
         }}
       />
+      {/* Cart + Sell stay reachable from header / drawer — not bottom tabs. */}
+      <Tabs.Screen name="cart" options={{ href: null, title: t("tabCart") }} />
+      <Tabs.Screen name="sell" options={{ href: null, title: t("tabSell") }} />
     </Tabs>
   );
 }

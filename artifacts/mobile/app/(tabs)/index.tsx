@@ -31,6 +31,7 @@ import {
 } from "@/lib/api";
 import { mayAccessFlexaControl } from "@/lib/adminAccess";
 import { COUNTRY_FLAGS } from "@/lib/countries";
+import { useTabContentPaddingBottom } from "@/hooks/useTabContentInsets";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 
 type Category = {
@@ -171,20 +172,21 @@ export default function HomeTab() {
   }, [featured, listings]);
 
   const showAdminView = mayAccessFlexaControl(user);
+  const listPadBottom = useTabContentPaddingBottom(88);
 
+  // Essential top sections MUST stay above the product feed (website parity).
   const header = (
     <View style={styles.homeBody}>
-      {/* Compact Deliver to + search — matches web mobile home chrome. */}
       <View style={styles.topTools}>
         <Pressable
           style={styles.countryChip}
-          onPress={() => router.push("/settings")}
+          onPress={() => router.push(user ? "/addresses" : "/settings")}
           accessibilityLabel={`Deliver to ${country}`}
           testID="button-deliver-to"
         >
           <Feather name="map-pin" size={12} color={colors.flexaOrange} />
           <Text style={styles.countryText} numberOfLines={1}>
-            Deliver to {COUNTRY_FLAGS[country] ?? ""} {country}
+            Deliver to {COUNTRY_FLAGS[country] ?? ""} {user?.city || country}
           </Text>
           <Feather name="chevron-right" size={12} color={colors.flexaGreen} />
         </Pressable>
@@ -217,8 +219,102 @@ export default function HomeTab() {
         </Pressable>
       ) : null}
 
-      {/* Category filter chips live under Shop by Category / Categories tab so the
-          first viewport can show a full 2×2 product grid without scrolling. */}
+      {!user ? (
+        <Pressable
+          style={styles.signInBanner}
+          onPress={() => router.push("/auth/login")}
+        >
+          <Text style={styles.signInText}>
+            Sign in for a personalized feed in your country
+          </Text>
+          <Feather name="chevron-right" size={16} color={colors.flexaOrange} />
+        </Pressable>
+      ) : null}
+
+      {hero ? (
+        <Pressable
+          onPress={() =>
+            router.push({ pathname: "/listing/[id]", params: { id: String(hero.id) } })
+          }
+          style={{ marginTop: 8 }}
+          testID="home-promo-banner"
+        >
+          <LinearGradient
+            colors={[colors.flexaGreen, "#1F8A54"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.hero}
+          >
+            <View style={styles.heroCopy}>
+              {hero.isBoosted ? (
+                <View style={styles.boostBadge}>
+                  <Text style={styles.boostBadgeText}>BOOSTED</Text>
+                </View>
+              ) : null}
+              <Text style={styles.heroTitle} numberOfLines={2}>
+                {hero.title}
+              </Text>
+              <Text style={styles.heroPrice}>{formatPrice(hero)}</Text>
+              <View style={styles.shopNow}>
+                <Text style={styles.shopNowText}>Shop Now</Text>
+                <Feather name="chevron-right" size={16} color="#FFFFFF" />
+              </View>
+            </View>
+            {resolveMediaUrl(hero.images?.[0]) ? (
+              <Image
+                source={{ uri: resolveMediaUrl(hero.images?.[0]) }}
+                style={styles.heroImage}
+                contentFit="cover"
+              />
+            ) : (
+              <View style={[styles.heroImage, { backgroundColor: "rgba(255,255,255,0.12)" }]} />
+            )}
+          </LinearGradient>
+        </Pressable>
+      ) : null}
+
+      {categories.length > 0 ? (
+        <View style={[styles.section, { marginTop: 10 }]}>
+          <View style={styles.sectionHead}>
+            <Text style={styles.sectionTitle}>Shop by Category</Text>
+            <Pressable onPress={() => router.push("/search")} style={styles.seeAll}>
+              <Text style={styles.seeAllText}>See all</Text>
+              <Feather name="chevron-right" size={14} color={colors.flexaGreen} />
+            </Pressable>
+          </View>
+          <View style={styles.catGrid}>
+            {categories.slice(0, 8).map((cat) => (
+              <Pressable
+                key={String(cat.id)}
+                style={styles.catTile}
+                onPress={() => {
+                  setActiveCategory(cat.slug);
+                  router.push({ pathname: "/search", params: { category: cat.slug } } as any);
+                }}
+              >
+                <Text style={styles.catTileIcon}>{cat.icon || "📦"}</Text>
+                <Text style={styles.catTileName} numberOfLines={2}>
+                  {cat.name}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      ) : null}
+
+      <Pressable
+        style={styles.videosCard}
+        onPress={() => router.push("/videos")}
+        testID="home-promo-videos"
+      >
+        <Feather name="film" size={18} color={colors.flexaGreen} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.videosTitle}>Promotional Videos</Text>
+          <Text style={styles.videosSub}>Watch boosted seller clips</Text>
+        </View>
+        <Feather name="chevron-right" size={16} color={colors.flexaGreen} />
+      </Pressable>
+
       <View style={styles.sectionHead}>
         <Text style={styles.sectionTitle}>Today&apos;s Picks</Text>
         <Pressable
@@ -235,77 +331,6 @@ export default function HomeTab() {
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
   );
-
-  const heroBanner = hero ? (
-    <Pressable
-      onPress={() =>
-        router.push({ pathname: "/listing/[id]", params: { id: String(hero.id) } })
-      }
-      style={{ marginHorizontal: 12, marginTop: 8 }}
-    >
-      <LinearGradient
-        colors={[colors.flexaGreen, "#1F8A54"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.hero}
-      >
-        <View style={styles.heroCopy}>
-          {hero.isBoosted ? (
-            <View style={styles.boostBadge}>
-              <Text style={styles.boostBadgeText}>BOOSTED</Text>
-            </View>
-          ) : null}
-          <Text style={styles.heroTitle} numberOfLines={2}>
-            {hero.title}
-          </Text>
-          <Text style={styles.heroPrice}>{formatPrice(hero)}</Text>
-          <View style={styles.shopNow}>
-            <Text style={styles.shopNowText}>Shop Now</Text>
-            <Feather name="chevron-right" size={16} color="#FFFFFF" />
-          </View>
-        </View>
-        {resolveMediaUrl(hero.images?.[0]) ? (
-          <Image
-            source={{ uri: resolveMediaUrl(hero.images?.[0]) }}
-            style={styles.heroImage}
-            contentFit="cover"
-          />
-        ) : (
-          <View style={[styles.heroImage, { backgroundColor: "rgba(255,255,255,0.12)" }]} />
-        )}
-      </LinearGradient>
-    </Pressable>
-  ) : null;
-
-  const categoryFooter =
-    categories.length > 0 ? (
-      <View style={[styles.section, { paddingHorizontal: 12, marginTop: 8 }]}>
-        <View style={styles.sectionHead}>
-          <Text style={styles.sectionTitle}>Shop by Category</Text>
-          <Pressable onPress={() => router.push("/search")} style={styles.seeAll}>
-            <Text style={styles.seeAllText}>See all</Text>
-            <Feather name="chevron-right" size={14} color={colors.flexaGreen} />
-          </Pressable>
-        </View>
-        <View style={styles.catGrid}>
-          {categories.slice(0, 6).map((cat) => (
-            <Pressable
-              key={String(cat.id)}
-              style={styles.catTile}
-              onPress={() => {
-                setActiveCategory(cat.slug);
-                router.push({ pathname: "/search", params: { category: cat.slug } } as any);
-              }}
-            >
-              <Text style={styles.catTileIcon}>{cat.icon || "📦"}</Text>
-              <Text style={styles.catTileName} numberOfLines={2}>
-                {cat.name}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      </View>
-    ) : null;
 
   return (
     <View style={styles.root}>
@@ -326,7 +351,7 @@ export default function HomeTab() {
           keyExtractor={(item) => String(item.id)}
           numColumns={2}
           columnWrapperStyle={styles.gridRow}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[styles.listContent, { paddingBottom: listPadBottom }]}
           ListHeaderComponent={header}
           renderItem={({ item }) => <ListingCard item={item} />}
           refreshControl={
@@ -339,26 +364,11 @@ export default function HomeTab() {
           onEndReached={() => void loadMore()}
           onEndReachedThreshold={0.4}
           ListFooterComponent={
-            <>
-              {heroBanner}
-              {!user ? (
-                <Pressable
-                  style={[styles.signInBanner, { marginHorizontal: 12, marginTop: 8 }]}
-                  onPress={() => router.push("/auth/login")}
-                >
-                  <Text style={styles.signInText}>
-                    Sign in for a personalized feed in your country
-                  </Text>
-                  <Feather name="chevron-right" size={16} color={colors.flexaOrange} />
-                </Pressable>
-              ) : null}
-              {categoryFooter}
-              {loadingMore ? (
-                <ActivityIndicator style={{ marginVertical: 16 }} color={colors.flexaGreen} />
-              ) : (
-                <View style={{ height: 88 }} />
-              )}
-            </>
+            loadingMore ? (
+              <ActivityIndicator style={{ marginVertical: 16 }} color={colors.flexaGreen} />
+            ) : (
+              <View style={{ height: 24 }} />
+            )
           }
           ListEmptyComponent={
             !loading ? (
@@ -418,6 +428,21 @@ const styles = StyleSheet.create({
   },
   adminBannerTitle: { fontSize: 13, fontWeight: "800", color: "#1E1B4B" },
   adminBannerSub: { fontSize: 11, fontWeight: "600", color: "#6D28D9", marginTop: 1 },
+  videosCard: {
+    marginTop: 10,
+    marginBottom: 4,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#D1FAE5",
+    backgroundColor: "#ECFDF5",
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+  },
+  videosTitle: { fontSize: 14, fontWeight: "800", color: "#064E3B" },
+  videosSub: { fontSize: 11, color: "#047857", marginTop: 1 },
   catTabs: { gap: 2, paddingVertical: 0 },
   catTab: {
     paddingHorizontal: 10,

@@ -11,6 +11,7 @@ import { PushBootstrap } from "@/components/PushBootstrap";
 import { BoostAdOverlayHost } from "@/components/BoostAdOverlay";
 import { FullMusicPlayer } from "@/components/music/FullMusicPlayer";
 import { GlobalMiniPlayer } from "@/components/music/GlobalMiniPlayer";
+import { MusicMiniPlayer } from "@/components/music/MusicMiniPlayer";
 import { AppDrawer } from "@/components/shell/AppDrawer";
 import { AuthProvider } from "@/context/AuthContext";
 import { CartProvider } from "@/context/CartContext";
@@ -19,12 +20,14 @@ import { MarketplaceProvider } from "@/context/MarketplaceContext";
 import { MusicPlayerProvider } from "@/context/MusicPlayerContext";
 import { NavigationProvider } from "@/context/NavigationContext";
 import { ThemeProvider } from "@/context/ThemeContext";
+import { hydrateMusicPlayer } from "@/lib/musicPlayer";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
   useEffect(() => {
     SplashScreen.hideAsync().catch(() => {});
+    void hydrateMusicPlayer({ autoplay: false });
   }, []);
 
   return (
@@ -107,6 +110,14 @@ export default function RootLayout() {
                     <Stack.Screen name="credit-score" />
                     <Stack.Screen name="tv" />
                     <Stack.Screen name="music" />
+                    <Stack.Screen name="music/now-playing" options={{ animation: "slide_from_bottom" }} />
+                    <Stack.Screen name="music/search" />
+                    <Stack.Screen name="music/library" />
+                    <Stack.Screen name="music/playlists" />
+                    <Stack.Screen name="music/playlist/[id]" />
+                    <Stack.Screen name="music/upload" />
+                    <Stack.Screen name="music/profile" />
+                    <Stack.Screen name="music/sponsored-ads" />
                     <Stack.Screen name="bnpl" />
                     <Stack.Screen name="flex-card-repay" />
                     <Stack.Screen name="shop/[id]" />
@@ -118,7 +129,9 @@ export default function RootLayout() {
                     <Stack.Screen name="+not-found" />
                   </Stack>
                   <AppDrawer />
+                  {/* GlobalMiniPlayer is the market chrome; MusicMiniPlayer adds floating/edge modes. */}
                   <GlobalMiniPlayer />
+                  <MusicMiniPlayer />
                   <FullMusicPlayer />
                 </NavigationProvider>
                 </MusicPlayerProvider>

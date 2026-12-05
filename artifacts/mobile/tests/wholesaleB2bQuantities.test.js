@@ -1,0 +1,51 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+
+const root = path.join(__dirname, "..");
+const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
+
+test("wholesale packaging helpers reject retail unit and clamp MOQ", async () => {
+  const mod = await import("../lib/wholesalePackaging.ts");
+  assert.equal(mod.normalizePackagingType("unit"), null);
+  assert.equal(mod.normalizePackagingType("Carton"), "carton");
+  assert.equal(mod.isWholesaleConfigComplete({ wholesaleUnitType: "unit", itemsPerPackage: 1, minOrderQty: 1, quantityIncrement: 1, unitPrice: 10 }), false);
+  assert.equal(mod.isWholesaleConfigComplete({ wholesaleUnitType: "carton", itemsPerPackage: 12, minOrderQty: 5, quantityIncrement: 1, unitPrice: 120 }), true);
+  assert.equal(mod.clampWholesaleQty(1, { minOrderQty: 5, quantityIncrement: 1, stockQuantity: 100 }), 5);
+  assert.equal(mod.clampWholesaleQty(7, { minOrderQty: 5, quantityIncrement: 2, stockQuantity: 100 }), 7); // 5+1*2=7
+  assert.equal(mod.totalItemsForQty(5, 12), 60);
+  const bad = mod.validateWholesalePublishFields({ wholesaleUnitType: "unit", itemsPerPackage: 1, minOrderQty: 1, quantityIncrement: 1, unitPrice: 10 });
+  assert.equal(bad.ok, false);
+});
+
+test("seller new form requires depot first + packaging chips", () => {
+  const src = read("app/wholesale/seller/new.tsx");
+  assert.match(src, /Verified depot \(required first\)/);
+  assert.match(src, /WHOLESALE_PACKAGING_TYPES/);
+  assert.match(src, /itemsPerPackage/);
+  assert.match(src, /quantityIncrement/);
+  assert.match(src, /validateWholesalePublishFields/);
+  assert.doesNotMatch(src, /wholesaleUnitType: "unit"/);
+});
+
+test("product detail enforces MOQ / increment / quote and chat-only CTA", () => {
+  const src = read("app/wholesale/products/[id].tsx");
+  assert.match(src, /clampWholesaleQty/);
+  assert.match(src, /totalItemsForQty/);
+  assert.match(src, /Estimated quote/);
+  assert.match(src, /items per/);
+  assert.match(src, /wholesale-qty-minus/);
+  assert.match(src, /Chat with seller/);
+  assert.doesNotMatch(src, /Buy now|Add to cart/i);
+});
+
+test("Admin tab remains staff-gated in WholesaleShell", () => {
+  const shell = read("components/wholesale/WholesaleShell.tsx");
+  const access = read("lib/wholesaleAccess.ts");
+  assert.match(shell, /canAccessWholesaleAdmin/);
+  assert.match(access, /canAccessWholesaleAdmin/);
+  assert.match(access, /isSuperAdmin \|\| user\.isAdmin/);
+});

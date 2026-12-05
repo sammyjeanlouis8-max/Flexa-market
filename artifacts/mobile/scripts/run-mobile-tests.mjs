@@ -34,6 +34,7 @@ const PREFLIGHT_TESTS = [
   "musicGlobalPlayerOta.test.js",
   "musicCircularSkip.test.js",
   "androidChatKeyboardProductCards.test.js",
+  "wholesaleB2bQuantities.test.js",
 ];
 
 const available = new Set(readdirSync(testsDir));

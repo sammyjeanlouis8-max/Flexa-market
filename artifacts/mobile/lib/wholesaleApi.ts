@@ -48,6 +48,9 @@ export type WholesaleProduct = {
   warehouse?: WholesaleWarehouse | null;
   minOrderQty: number;
   wholesaleUnitType: string;
+  itemsPerPackage: number;
+  quantityIncrement: number;
+  wholesaleConfigComplete?: boolean;
   stockQuantity: number;
   sku: string | null;
   status: string;
@@ -475,6 +478,14 @@ export function priceForQty(product: WholesaleProduct, qty: number): number {
   }
   return product.unitPrice;
 }
+
+export {
+  WHOLESALE_PACKAGING_TYPES,
+  clampWholesaleQty,
+  totalItemsForQty,
+  isWholesaleConfigComplete,
+  normalizePackagingType,
+} from "./wholesalePackaging";
 
 export function formatMoney(amount: number, currency = "USD"): string {
   try {

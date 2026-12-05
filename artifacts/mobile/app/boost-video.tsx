@@ -8,8 +8,10 @@ import * as ImagePicker from "expo-image-picker";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActionSheetIOS,
   ActivityIndicator,
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -176,9 +178,14 @@ export default function BoostVideoScreen() {
   const accountCountry = user?.country || country || "Haiti";
 
   const applyPickedVideo = (asset: ImagePicker.ImagePickerAsset) => {
-    if (asset.duration && asset.duration > MAX_VIDEO_MS) {
-      Alert.alert("Too long", "Videos must be 2 minutes or less.");
-      return;
+    // expo-image-picker reports duration in ms; some Android builds return seconds.
+    const raw = Number(asset.duration);
+    if (Number.isFinite(raw) && raw > 0) {
+      const durationMs = raw > 1000 ? raw : raw * 1000;
+      if (durationMs > MAX_VIDEO_MS) {
+        Alert.alert("Too long", "Videos must be 2 minutes or less.");
+        return;
+      }
     }
     setVideoUri(asset.uri);
     setRemoteVideoUrl(null);
@@ -214,6 +221,35 @@ export default function BoostVideoScreen() {
     });
     if (result.canceled || !result.assets?.[0]) return;
     applyPickedVideo(result.assets[0]);
+  };
+
+  /** Single Add Video entry — native sheet offers Record or Library (OTA-safe, no new native modules). */
+  const openAddVideoPicker = () => {
+    if (Platform.OS === "ios") {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          options: ["Cancel", "Record video", "Choose from library"],
+          cancelButtonIndex: 0,
+          userInterfaceStyle: "light",
+        },
+        (buttonIndex) => {
+          if (buttonIndex === 1) void recordVideo();
+          if (buttonIndex === 2) void pickVideo();
+        },
+      );
+      return;
+    }
+    Alert.alert("Add Video", "Record with the camera or choose a clip from your library (max 2 min).", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Record video", onPress: () => void recordVideo() },
+      { text: "Choose from library", onPress: () => void pickVideo() },
+    ]);
+  };
+
+  const clearVideo = () => {
+    setVideoUri(null);
+    setRemoteVideoUrl(null);
+    setUploadPct(null);
   };
 
   const uploadLocalVideo = async (): Promise<string | null> => {
@@ -387,48 +423,53 @@ export default function BoostVideoScreen() {
 
         <View style={styles.preview}>
           {videoUri || remoteVideoUrl ? (
-            <Video
-              style={styles.previewVideo}
-              source={{ uri: (videoUri || remoteVideoUrl)! }}
-              resizeMode={ResizeMode.CONTAIN}
-              shouldPlay
-              isLooping
-              useNativeControls
-            />
+            <>
+              <Video
+                style={styles.previewVideo}
+                source={{ uri: (videoUri || remoteVideoUrl)! }}
+                resizeMode={ResizeMode.CONTAIN}
+                shouldPlay={false}
+                isLooping
+                useNativeControls
+              />
+              {!isRenew ? (
+                <View style={styles.previewActions}>
+                  <Pressable
+                    testID="boost-replace-video"
+                    style={styles.previewActionBtn}
+                    onPress={openAddVideoPicker}
+                    accessibilityLabel="Replace video"
+                  >
+                    <Feather name="refresh-cw" size={13} color="#FFFFFF" />
+                    <Text style={styles.previewActionText}>Replace</Text>
+                  </Pressable>
+                  <Pressable
+                    testID="boost-remove-video"
+                    style={[styles.previewActionBtn, styles.previewActionDanger]}
+                    onPress={clearVideo}
+                    accessibilityLabel="Remove video"
+                  >
+                    <Feather name="trash-2" size={13} color="#FFFFFF" />
+                    <Text style={styles.previewActionText}>Remove</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+            </>
           ) : (
             <View style={styles.previewEmpty}>
-              <Feather name="video" size={28} color="#94A3B8" />
-              <Text style={styles.previewEmptyText}>Add a promotional video (max 2 min)</Text>
-              <View style={styles.pickRow}>
-                <Pressable
-                  style={styles.pickBtn}
-                  onPress={() => void recordVideo()}
-                  testID="boost-record-video"
-                >
-                  <Feather name="camera" size={16} color="#fff" />
-                  <Text style={styles.pickBtnText}>Record</Text>
-                </Pressable>
-                <Pressable
-                  style={[styles.pickBtn, styles.pickBtnSecondary]}
-                  onPress={() => void pickVideo()}
-                  testID="boost-pick-video"
-                >
-                  <Feather name="folder" size={16} color={colors.flexaGreen} />
-                  <Text style={styles.pickBtnTextSecondary}>Gallery</Text>
-                </Pressable>
-              </View>
+              <Feather name="video" size={22} color="#94A3B8" />
+              <Text style={styles.previewEmptyText}>Promotional video · max 2 min</Text>
+              <Pressable
+                style={styles.addVideoBtn}
+                onPress={openAddVideoPicker}
+                testID="boost-add-video"
+                accessibilityLabel="Add Video"
+              >
+                <Feather name="plus" size={16} color="#FFFFFF" />
+                <Text style={styles.addVideoBtnText}>Add Video</Text>
+              </Pressable>
             </View>
           )}
-          {(videoUri || remoteVideoUrl) && !isRenew ? (
-            <View style={styles.changeRow}>
-              <Pressable testID="auto-boost-video-a15bb1c6" style={styles.changeVideo} onPress={() => void recordVideo()}>
-                <Text style={styles.changeVideoText}>Record again</Text>
-              </Pressable>
-              <Pressable testID="auto-boost-video-2d17acc9" style={styles.changeVideo} onPress={() => void pickVideo()}>
-                <Text style={styles.changeVideoText}>Choose from gallery</Text>
-              </Pressable>
-            </View>
-          ) : null}
         </View>
         {uploadPct != null ? (
           <Text style={styles.uploadPct}>Upload {uploadPct}%</Text>
@@ -655,46 +696,58 @@ const styles = StyleSheet.create({
   iconBtn: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   brand: { color: "#fff", fontSize: 14, fontWeight: "700" },
   body: { flex: 1, backgroundColor: "#fff", paddingHorizontal: 16 },
-  title: { fontSize: 18, fontWeight: "800", color: "#0F172A", marginTop: 14 },
-  sub: { fontSize: 12, color: "#64748B", marginTop: 6, marginBottom: 12, lineHeight: 17 },
+  title: { fontSize: 18, fontWeight: "800", color: "#0F172A", marginTop: 12 },
+  sub: { fontSize: 12, color: "#64748B", marginTop: 4, marginBottom: 10, lineHeight: 17 },
   preview: {
     width: "100%",
-    aspectRatio: 16 / 9,
+    minHeight: 132,
+    aspectRatio: 2.35,
     borderRadius: 12,
     overflow: "hidden",
     backgroundColor: "#0F172A",
+    position: "relative",
   },
   previewVideo: { width: "100%", height: "100%" },
-  previewEmpty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 12 },
-  previewEmptyText: { color: "#94A3B8", fontSize: 12, textAlign: "center" },
-  pickRow: { flexDirection: "row", gap: 8, marginTop: 4 },
-  pickBtn: {
+  previewEmpty: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  previewEmptyText: { color: "#94A3B8", fontSize: 12, textAlign: "center", fontWeight: "500" },
+  addVideoBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     backgroundColor: colors.flexaGreen,
-    borderRadius: 10,
-    paddingHorizontal: 12,
+    borderRadius: 999,
+    paddingHorizontal: 16,
     paddingVertical: 10,
+    marginTop: 2,
   },
-  pickBtnSecondary: {
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1.5,
-    borderColor: colors.flexaGreen,
-  },
-  pickBtnText: { color: "#fff", fontSize: 12, fontWeight: "800" },
-  pickBtnTextSecondary: { color: colors.flexaGreen, fontSize: 12, fontWeight: "800" },
-  changeRow: {
+  addVideoBtnText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  previewActions: {
     position: "absolute",
     right: 8,
     bottom: 8,
     flexDirection: "row",
     gap: 6,
   },
-  changeVideo: { backgroundColor: "rgba(0,0,0,0.55)", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },
-  changeVideoText: { color: "#fff", fontSize: 11, fontWeight: "700" },
+  previewActionBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "rgba(15,23,42,0.72)",
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  previewActionDanger: { backgroundColor: "rgba(185,28,28,0.85)" },
+  previewActionText: { color: "#FFFFFF", fontSize: 11, fontWeight: "700" },
   uploadPct: { marginTop: 6, fontSize: 12, color: colors.flexaGreen, fontWeight: "700" },
-  section: { marginTop: 16, marginBottom: 8, fontSize: 13, fontWeight: "800", color: "#0F172A" },
+  section: { marginTop: 14, marginBottom: 8, fontSize: 13, fontWeight: "800", color: "#0F172A" },
   modeRow: { flexDirection: "row", gap: 8 },
   modeCard: {
     flex: 1,

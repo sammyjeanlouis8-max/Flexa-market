@@ -1,7 +1,25 @@
-import { Link, Stack } from "expo-router";
-import { StyleSheet, Text, View } from "react-native";
+import { Redirect, Stack, usePathname } from "expo-router";
+import { Link, StyleSheet, Text, View } from "react-native";
 
+/**
+ * Unknown routes. Legacy Wallet / FM Card / BNPL deep links never render wallet UI —
+ * they bounce to Orders. Wallet route files were removed from the native app.
+ */
 export default function NotFoundScreen() {
+  const pathname = usePathname() || "";
+  const path = pathname.split("?")[0] || "";
+  if (
+    path === "/wallet" ||
+    path.startsWith("/wallet/") ||
+    path === "/wallet-transfer" ||
+    path === "/wallet-history" ||
+    path === "/wallet-card" ||
+    path === "/wallet-cashout" ||
+    path.startsWith("/wallet-")
+  ) {
+    return <Redirect href="/orders" />;
+  }
+
   return (
     <>
       <Stack.Screen options={{ title: "Oops!" }} />

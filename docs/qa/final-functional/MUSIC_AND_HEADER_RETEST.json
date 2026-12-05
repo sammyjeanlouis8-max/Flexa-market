@@ -1,0 +1,26 @@
+{
+  "generatedAt": "2026-12-05T10:18:56Z",
+  "results": [
+    {
+      "id": "nav-bell",
+      "status": "PASS",
+      "url": "http://127.0.0.1:8081/notifications"
+    },
+    {
+      "id": "nav-cart",
+      "status": "PASS",
+      "url": "http://127.0.0.1:8081/cart"
+    },
+    {
+      "played": true,
+      "miniCountOnMusic": 0,
+      "miniOnHome": 1,
+      "nowPlayingSnippet": "\uf12e Flexa Music \uf1a9 Menm nou menm nan It's desor l\u00f2m japon\u00e8 a wi \uf181 0:02 3:04 \uf1da \uf1dc \uf1be \uf1dd \uf1c9 \uf19e Lyrics \uf191 Up next \uf15b Download \uf1d5 Share"
+    }
+  ],
+  "miniPlayer": {
+    "miniOnHome": 1,
+    "evidence": "/opt/cursor/artifacts/final-functional/web-screens/home_mini_player.png",
+    "video": "/opt/cursor/artifacts/music_persistence_navigation_demo.webm"
+  }
+}

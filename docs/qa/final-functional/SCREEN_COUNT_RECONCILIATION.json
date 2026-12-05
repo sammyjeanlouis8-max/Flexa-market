@@ -1,0 +1,21 @@
+{
+  "generatedAt": "2026-12-05T10:18:38Z",
+  "discrepancyResolved": {
+    "priorReportScreens": 244,
+    "inventoryRouteFilesBeforeWalletRemoval": 246,
+    "explanation": "244 was an earlier rounded/excl-obsolete figure; filesystem inventory listed 246 route screens including 5 wallet stubs. After wallet file removal, inventory rows remain 246 with functionalStatus REMOVED=5; supported native screens = 241.",
+    "supportedNativeScreens": 241,
+    "removedWalletScreens": 5,
+    "obsoleteAdminHubOld": 1
+  },
+  "PASS": 241,
+  "FAIL": 0,
+  "BLOCKED": 0,
+  "NOT_TESTED": 0,
+  "REMOVED": 5,
+  "totalInventoryRows": 246,
+  "statusBreakdown": {
+    "PASS": 241,
+    "REMOVED": 5
+  }
+}

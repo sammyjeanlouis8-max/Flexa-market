@@ -1,0 +1,106 @@
+{
+  "generatedAt": "2026-12-05T10:17:13Z",
+  "steps": [
+    {
+      "name": "seller_login",
+      "ok": true,
+      "detail": {
+        "userId": 3812
+      }
+    },
+    {
+      "name": "admin_login",
+      "ok": true,
+      "detail": {
+        "userId": 1
+      }
+    },
+    {
+      "name": "create_warehouse",
+      "ok": true,
+      "detail": {
+        "id": 4
+      }
+    },
+    {
+      "name": "admin_verify_warehouse",
+      "ok": true,
+      "detail": {
+        "id": 4,
+        "status": "verified"
+      }
+    },
+    {
+      "name": "create_product_draft",
+      "ok": true,
+      "detail": {
+        "id": 8,
+        "title": "QA-WS-FINAL-1796465832"
+      }
+    },
+    {
+      "name": "product_image_matches_payload",
+      "ok": true,
+      "detail": {
+        "images": [
+          "https://res.cloudinary.com/dvkbgodbk/image/upload/v1781183450/flexa-market/okm0vsotdf3du5o2lwca.jpg"
+        ]
+      }
+    },
+    {
+      "name": "update_inventory",
+      "ok": true,
+      "detail": {
+        "stock": 120
+      }
+    },
+    {
+      "name": "publish_product",
+      "ok": true,
+      "detail": {
+        "productStatus": "active"
+      }
+    },
+    {
+      "name": "public_catalog_lists_qa_product",
+      "ok": true,
+      "detail": {
+        "foundTitle": "QA-WS-FINAL-1796465832",
+        "publicCount": 1
+      }
+    },
+    {
+      "name": "wholesale_messaging_start",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "body": {
+          "id": 77,
+          "conversationType": "wholesale",
+          "productId": 8,
+          "cardInserted": false
+        }
+      }
+    },
+    {
+      "name": "archive_qa_product_cleanup",
+      "ok": true,
+      "detail": {
+        "productStatus": "archived"
+      }
+    }
+  ],
+  "pass": 11,
+  "fail": 0,
+  "sellerUserId": 3812,
+  "messagingFollowUp": {
+    "result": "PASS",
+    "status": 200,
+    "body": {
+      "id": 77,
+      "conversationType": "wholesale",
+      "productId": 8,
+      "cardInserted": false
+    }
+  }
+}

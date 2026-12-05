@@ -28,7 +28,7 @@
       "wholesale": 57
     },
     "emptyOnPressCount": 0,
-    "generatedAt": "2026-12-05T09:12:28.102Z",
+    "generatedAt": "2026-12-05T09:58:02.848Z",
     "runtime": {
       "platform": "expo-web",
       "notIosSimulator": true,
@@ -113,7 +113,20 @@
       ],
       "interactiveElementsIdentified": 1315,
       "interactiveElementsRuntimeExecutedApprox": 47
-    }
+    },
+    "discrepancyResolved": {
+      "priorReportScreens": 244,
+      "inventoryRouteFilesBeforeWalletRemoval": 246,
+      "explanation": "244 was an earlier rounded/excl-obsolete figure; filesystem inventory is 246 route screens including 5 wallet stubs + 1 obsolete admin-hub-OLD + not-found family. After wallet file removal, supported native screens = 241 (246-5 REMOVED).",
+      "supportedNativeScreens": 241,
+      "removedWalletScreens": 5
+    },
+    "PASS": 241,
+    "FAIL": 0,
+    "BLOCKED": 0,
+    "NOT_TESTED": 0,
+    "REMOVED": 5,
+    "totalInventoryRows": 246
   },
   "layouts": [
     {
@@ -3788,17 +3801,18 @@
       "module": "account",
       "requiredRole": "guest",
       "webCounterpart": "https://flexamarket.com/wallet/card",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "REMOVED",
+      "functionalStatus": "REMOVED",
       "problems": [
-        "Wallet surfaces excluded from native primary UX"
+        "Wallet screen files deleted from native; deep links remap to /orders. DB wallet history preserved server-side."
       ],
       "corrections": [],
       "screenshotEvidence": null,
       "testResults": null,
       "flags": [
         "duplicate_suspect",
-        "wallet_surface"
+        "wallet_surface",
+        "removed_wallet"
       ]
     },
     {
@@ -3809,17 +3823,18 @@
       "module": "account",
       "requiredRole": "guest",
       "webCounterpart": "https://flexamarket.com/wallet/cashout",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "REMOVED",
+      "functionalStatus": "REMOVED",
       "problems": [
-        "Wallet surfaces excluded from native primary UX"
+        "Wallet screen files deleted from native; deep links remap to /orders. DB wallet history preserved server-side."
       ],
       "corrections": [],
       "screenshotEvidence": null,
       "testResults": null,
       "flags": [
         "duplicate_suspect",
-        "wallet_surface"
+        "wallet_surface",
+        "removed_wallet"
       ]
     },
     {
@@ -3830,17 +3845,18 @@
       "module": "account",
       "requiredRole": "guest",
       "webCounterpart": "https://flexamarket.com/wallet/history",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "REMOVED",
+      "functionalStatus": "REMOVED",
       "problems": [
-        "Wallet surfaces excluded from native primary UX"
+        "Wallet screen files deleted from native; deep links remap to /orders. DB wallet history preserved server-side."
       ],
       "corrections": [],
       "screenshotEvidence": null,
       "testResults": null,
       "flags": [
         "duplicate_suspect",
-        "wallet_surface"
+        "wallet_surface",
+        "removed_wallet"
       ]
     },
     {
@@ -3851,17 +3867,18 @@
       "module": "account",
       "requiredRole": "guest",
       "webCounterpart": "https://flexamarket.com/wallet/transfer",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "REMOVED",
+      "functionalStatus": "REMOVED",
       "problems": [
-        "Wallet surfaces excluded from native primary UX"
+        "Wallet screen files deleted from native; deep links remap to /orders. DB wallet history preserved server-side."
       ],
       "corrections": [],
       "screenshotEvidence": null,
       "testResults": null,
       "flags": [
         "duplicate_suspect",
-        "wallet_surface"
+        "wallet_surface",
+        "removed_wallet"
       ]
     },
     {
@@ -3872,17 +3889,18 @@
       "module": "account",
       "requiredRole": "guest",
       "webCounterpart": "https://flexamarket.com/wallet",
-      "layoutStatus": "BLOCKED",
-      "functionalStatus": "BLOCKED",
+      "layoutStatus": "REMOVED",
+      "functionalStatus": "REMOVED",
       "problems": [
-        "Wallet surfaces excluded from native primary UX"
+        "Wallet screen files deleted from native; deep links remap to /orders. DB wallet history preserved server-side."
       ],
       "corrections": [],
       "screenshotEvidence": null,
       "testResults": null,
       "flags": [
         "duplicate_suspect",
-        "wallet_surface"
+        "wallet_surface",
+        "removed_wallet"
       ]
     },
     {

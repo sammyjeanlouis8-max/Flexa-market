@@ -1,6 +1,6 @@
 import { Router } from "express";
 import crypto from "node:crypto";
-import { db, usersTable, listingsTable, boostsTable, reportsTable, adminLogsTable, adminAuditLogsTable, categoriesTable, loginLogsTable, notificationsTable, transactionsTable, jobsTable, platformSettingsTable, messagesTable, conversationsTable, listingViewsTable, userRestrictionsTable, deliveriesTable, vendorSubscriptionsTable, promoWalletTable, flexCardDebtsTable, siteDailyVisitsTable, adminAppealsTable } from "@workspace/db";
+import { db, usersTable, listingsTable, boostsTable, reportsTable, adminLogsTable, adminAuditLogsTable, categoriesTable, loginLogsTable, notificationsTable, transactionsTable, jobsTable, platformSettingsTable, messagesTable, conversationsTable, listingViewsTable, userRestrictionsTable, deliveriesTable, vendorSubscriptionsTable, promoWalletTable, flexCardDebtsTable, siteDailyVisitsTable, adminAppealsTable, walletTransactionsTable } from "@workspace/db";
 import { eq, count, sql, desc, and, ilike, or, ne, inArray, gte, lte, like, isNotNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { requireAdmin, requireSuperAdmin, requireRole, requireFinanceAdmin, getRole, getOnlineUserCount, hasFinanceAdminAccess } from "../middlewares/auth";
@@ -55,6 +55,11 @@ import {
 const router = Router();
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function routeParam(value: string | string[] | undefined): string {
+  if (Array.isArray(value)) return String(value[0] ?? "");
+  return String(value ?? "");
+}
 
 function formatUser(user: typeof usersTable.$inferSelect) {
   const { passwordHash: _, ...rest } = user;
@@ -1153,7 +1158,7 @@ function rejectAdminCountryMutation(res: import("express").Response): void {
 
 /** Flexa Control user detail — Overview / Sales / Activity / Audit payload. */
 router.get("/admin/users/:id", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   if (!Number.isFinite(id)) { res.status(400).json({ error: "Invalid user id" }); return; }
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!user) { res.status(404).json({ error: "User not found" }); return; }
@@ -1455,7 +1460,7 @@ router.get("/admin/users/:id", requireAdmin, async (req, res): Promise<void> => 
 
 /** Devices & Sessions — login-history devices + live socket session counts. */
 router.get("/admin/users/:id/devices", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   if (!Number.isFinite(id)) { res.status(400).json({ error: "Invalid user id" }); return; }
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!user) { res.status(404).json({ error: "User not found" }); return; }
@@ -1530,7 +1535,7 @@ router.get("/admin/users/:id/devices", requireAdmin, async (req, res): Promise<v
 
 /** Invalidate all JWTs for the user (sign out every session). */
 router.post("/admin/users/:id/sign-out-all", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   if (!Number.isFinite(id)) { res.status(400).json({ error: "Invalid user id" }); return; }
   const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!target) { res.status(404).json({ error: "User not found" }); return; }
@@ -1559,7 +1564,7 @@ router.post("/admin/users/:id/sign-out-all", requireAdmin, async (req, res): Pro
 
 /** Add an internal admin note to the audit trail. */
 router.post("/admin/users/:id/internal-note", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   if (!Number.isFinite(id)) { res.status(400).json({ error: "Invalid user id" }); return; }
   const note = typeof req.body?.note === "string" ? req.body.note.trim() : "";
   if (!note || note.length < 3) {
@@ -1583,7 +1588,7 @@ router.post("/admin/users/:id/internal-note", requireAdmin, async (req, res): Pr
 });
 
 router.get("/admin/users/:id/activity", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!user) { res.status(404).json({ error: "User not found" }); return; }
   const scopeErr = assertUserInScope(req.user!, user);
@@ -1699,7 +1704,7 @@ function parseUserAgent(ua: string | null): { device: string; os: string; browse
 }
 
 router.get("/admin/users/:id/security", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const isSuperAdmin = !!(req.user as any)?.isSuperAdmin;
 
   const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
@@ -1776,7 +1781,7 @@ router.get("/admin/users/:id/security", requireAdmin, async (req, res): Promise<
 
 // PATCH /admin/users/:id/phone — any admin can override a user's phone number
 router.patch("/admin/users/:id/phone", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const phone = typeof req.body?.phone === "string" ? req.body.phone.trim() : null;
   if (!phone) { res.status(400).json({ error: "phone is required" }); return; }
 
@@ -1795,7 +1800,7 @@ router.patch("/admin/users/:id/phone", requireAdmin, async (req, res): Promise<v
 });
 
 router.post("/admin/users/:id/trust", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!target) { res.status(404).json({ error: "User not found" }); return; }
   const scopeErr = assertUserInScope(req.user!, target);
@@ -1806,7 +1811,7 @@ router.post("/admin/users/:id/trust", requireAdmin, async (req, res): Promise<vo
 });
 
 router.post("/admin/users/:id/untrust", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!target) { res.status(404).json({ error: "User not found" }); return; }
   const scopeErr = assertUserInScope(req.user!, target);
@@ -1817,7 +1822,7 @@ router.post("/admin/users/:id/untrust", requireAdmin, async (req, res): Promise<
 });
 
 router.post("/admin/users/:id/ban", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!target) { res.status(404).json({ error: "User not found" }); return; }
   if (target.isSuperAdmin) { res.status(403).json({ error: "Cannot ban a Super Admin" }); return; }
@@ -1852,7 +1857,7 @@ router.post("/admin/users/:id/ban", requireAdmin, async (req, res): Promise<void
 });
 
 router.post("/admin/users/:id/unban", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!target) { res.status(404).json({ error: "User not found" }); return; }
   if (!target.isBanned) { res.status(409).json({ error: "User is not blocked" }); return; }
@@ -1865,7 +1870,7 @@ router.post("/admin/users/:id/unban", requireAdmin, async (req, res): Promise<vo
 });
 
 router.post("/admin/users/:id/restrict", requireRole("moderator"), async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!target) { res.status(404).json({ error: "User not found" }); return; }
   if (target.isSuperAdmin) { res.status(403).json({ error: "Cannot suspend a Super Admin" }); return; }
@@ -1939,7 +1944,7 @@ router.post("/admin/users/:id/restrict", requireRole("moderator"), async (req, r
 });
 
 router.post("/admin/users/:id/unrestrict", requireRole("moderator"), async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!target) { res.status(404).json({ error: "User not found" }); return; }
   if (!target.isRestricted) { res.status(409).json({ error: "User is not suspended" }); return; }
@@ -1961,7 +1966,7 @@ router.post("/admin/users/:id/unrestrict", requireRole("moderator"), async (req,
 
 // ── Admin / Moderator Suspension (Super Admin only) ────────────────────────
 router.post("/admin/users/:id/admin-suspend", requireSuperAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const { reason, durationDays } = req.body as { reason?: string; durationDays?: number };
 
   const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id)).limit(1);
@@ -1987,7 +1992,7 @@ router.post("/admin/users/:id/admin-suspend", requireSuperAdmin, async (req, res
 });
 
 router.post("/admin/users/:id/admin-unsuspend", requireSuperAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id)).limit(1);
   if (!target) { res.status(404).json({ error: "User not found" }); return; }
 
@@ -2004,7 +2009,7 @@ router.post("/admin/users/:id/admin-unsuspend", requireSuperAdmin, async (req, r
 });
 
 router.post("/admin/users/:id/reset-country-lock", requireSuperAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!target) { res.status(404).json({ error: "User not found" }); return; }
   const scopeErr = assertUserInScope(req.user!, target);
@@ -2018,7 +2023,7 @@ router.post("/admin/users/:id/set-country", requireAdmin, async (_req, res): Pro
 });
 
 router.post("/admin/users/:id/unflag", requireRole("moderator"), async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!target) { res.status(404).json({ error: "User not found" }); return; }
   const scopeErr = assertUserInScope(req.user!, target);
@@ -2030,7 +2035,7 @@ router.post("/admin/users/:id/unflag", requireRole("moderator"), async (req, res
 });
 
 router.delete("/admin/users/:id", requireSuperAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const body = (req.body ?? {}) as { confirm?: boolean; reason?: string; mfaCode?: string };
   const reason = typeof body.reason === "string" ? body.reason.trim() : "";
   if (body.confirm !== true) {
@@ -2179,7 +2184,7 @@ async function hasActiveLoan(userId: number): Promise<{ blocked: boolean; status
 }
 
 router.get("/admin/users/:id/loan-status", requireSuperAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const loan = await hasActiveLoan(id);
   const histRes = await db.execute(sql`
     SELECT status, amount_requested, term_months, created_at, amount_paid_usd, total_repayment_usd
@@ -2190,7 +2195,7 @@ router.get("/admin/users/:id/loan-status", requireSuperAdmin, async (req, res): 
 });
 
 router.post("/admin/users/:id/set-role", requireSuperAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const { role, scopeCountry, scopeCountries, scopeDepartment, scopeCity } = req.body as {
     role: "user" | "support" | "moderator" | "admin" | "superadmin";
     scopeCountry?: string; scopeCountries?: string[]; scopeDepartment?: string; scopeCity?: string;
@@ -2247,7 +2252,7 @@ router.post("/admin/users/:id/set-role", requireSuperAdmin, async (req, res): Pr
 });
 
 router.post("/admin/users/:id/set-scope", requireSuperAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const { scopeCountry, scopeCountries, scopeDepartment, scopeCity } = req.body as {
     scopeCountry?: string; scopeCountries?: string[]; scopeDepartment?: string; scopeCity?: string;
   };
@@ -2336,7 +2341,7 @@ router.get("/admin/listings", requireRole("moderator"), async (req, res): Promis
 });
 
 router.put("/admin/listings/:id", requireRole("moderator"), async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [existing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Listing not found" }); return; }
   const scopeErr = assertListingInScope(req.user!, existing);
@@ -2397,7 +2402,7 @@ router.put("/admin/listings/:id", requireRole("moderator"), async (req, res): Pr
 });
 
 router.post("/admin/listings/:id/remove", requireRole("moderator"), async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
   const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!listing) { res.status(404).json({ error: "Listing not found" }); return; }
@@ -2518,7 +2523,7 @@ router.get("/admin/jobs", requireAdmin, async (req, res): Promise<void> => {
 
 /** PUT /api/admin/jobs/:id — admin can edit any field. */
 router.put("/admin/jobs/:id", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   if (!Number.isFinite(id)) { res.status(400).json({ error: "Invalid id" }); return; }
   // Scope guard: fetch job country and check against full multi-country scope
   if (!req.user!.isSuperAdmin) {
@@ -2563,7 +2568,7 @@ router.put("/admin/jobs/:id", requireAdmin, async (req, res): Promise<void> => {
  *  Verifies the row was actually deleted (returning()) so we never log a
  *  ghost deletion under concurrent requests. */
 router.delete("/admin/jobs/:id", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   if (!Number.isFinite(id)) { res.status(400).json({ error: "Invalid id" }); return; }
   // Scope guard: full multi-country scope check
   if (!req.user!.isSuperAdmin) {
@@ -2837,7 +2842,7 @@ router.get("/admin/moderation", requireRole("moderator"), async (req, res): Prom
 });
 
 router.post("/admin/moderation/:id/approve", requireRole("moderator"), async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!listing) { res.status(404).json({ error: "Listing not found" }); return; }
   const scopeErr = assertListingInScope(req.user!, listing);
@@ -2874,7 +2879,7 @@ router.post("/admin/moderation/:id/approve", requireRole("moderator"), async (re
 });
 
 router.post("/admin/moderation/:id/reject", requireRole("moderator"), async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const { reason } = req.body as { reason?: string };
   const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   // Rejection is idempotent. A stale admin detail/queue can outlive a
@@ -2925,7 +2930,7 @@ router.post("/admin/moderation/:id/reject", requireRole("moderator"), async (req
 
 /** Suspend a listing from discovery without deleting history (UGC enforcement). */
 router.post("/admin/moderation/:id/suspend", requireRole("moderator"), async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const reason = String((req.body as { reason?: string })?.reason ?? "Suspended by moderator").slice(0, 500);
   const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!listing) { res.status(404).json({ error: "Listing not found" }); return; }
@@ -2955,7 +2960,7 @@ router.post("/admin/moderation/:id/suspend", requireRole("moderator"), async (re
 });
 
 router.post("/admin/listings/:id/feature", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [existing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Listing not found" }); return; }
   const scopeErr = assertListingInScope(req.user!, existing);
@@ -3046,7 +3051,7 @@ router.get("/admin/free-boost-quota", requireAdmin, async (req, res): Promise<vo
 });
 
 router.post("/admin/listings/:id/boost", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
 
   const isSuperAdmin = !!req.user?.isSuperAdmin;
 
@@ -3177,7 +3182,7 @@ router.post("/admin/listings/:id/boost", requireAdmin, async (req, res): Promise
 });
 
 router.delete("/admin/listings/:id/boost", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!listing) { res.status(404).json({ error: "Listing not found" }); return; }
   const scopeErr = assertListingInScope(req.user!, listing);
@@ -3188,7 +3193,7 @@ router.delete("/admin/listings/:id/boost", requireAdmin, async (req, res): Promi
 });
 
 router.post("/admin/listings/:id/boost/extend", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const days = parseInt(req.body.days ?? "3", 10);
   const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!listing) { res.status(404).json({ error: "Listing not found" }); return; }
@@ -3209,7 +3214,7 @@ router.post("/admin/listings/:id/boost/extend", requireAdmin, async (req, res): 
 // Approve a pending_review boost: verify the payment reference against the
 // stated method, then activate the listing boost.
 router.post("/admin/boosts/:boostId/approve", requireAdmin, async (req, res): Promise<void> => {
-  const boostId = parseInt(req.params.boostId, 10);
+  const boostId = parseInt(routeParam(req.params.boostId), 10);
   const [boost] = await db.select().from(boostsTable).where(eq(boostsTable.id, boostId));
   if (!boost) { res.status(404).json({ error: "Boost not found" }); return; }
   if (boost.paymentStatus !== "pending_review") {
@@ -3277,7 +3282,7 @@ router.post("/admin/boosts/:boostId/approve", requireAdmin, async (req, res): Pr
 
 // Reject a pending_review boost: payment could not be verified.
 router.post("/admin/boosts/:boostId/reject", requireAdmin, async (req, res): Promise<void> => {
-  const boostId = parseInt(req.params.boostId, 10);
+  const boostId = parseInt(routeParam(req.params.boostId), 10);
   const reason  = String(req.body?.reason ?? "Payment could not be verified").trim();
 
   const [boost] = await db.select().from(boostsTable).where(eq(boostsTable.id, boostId));
@@ -3360,7 +3365,7 @@ router.get("/admin/logs", requireRole("moderator"), async (req, res): Promise<vo
 // Moderators cannot bypass KYC. Use PATCH /api/admin/kyc/:userId/decide for the review workflow.
 
 router.post("/admin/users/:id/verify", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const { reason, decision } = (req.body ?? {}) as { reason?: string; decision?: string };
   const [target] = await db
     .select({
@@ -3455,7 +3460,7 @@ router.post("/admin/users/:id/verify", requireAdmin, async (req, res): Promise<v
 });
 
 router.post("/admin/users/:id/unverify", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const { reason } = (req.body ?? {}) as { reason?: string };
   if (!reason || !String(reason).trim()) {
     res.status(400).json({ error: "A reason is required to remove verified status" }); return;
@@ -3492,7 +3497,7 @@ router.post("/admin/users/:id/unverify", requireAdmin, async (req, res): Promise
 // to the user's verified email; revokes sessions; user chooses their own password.
 
 router.post("/admin/users/:id/reset-password", requireSuperAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const mfaErr = await requireAdminMfaIfEnrolled(
     req.userId!,
     (req.body as any)?.mfaCode ?? (req.headers["x-admin-mfa-code"] as string | undefined),
@@ -3649,7 +3654,7 @@ router.get("/admin/payments", requireRole("admin"), async (req, res): Promise<vo
 });
 
 router.post("/admin/payments/:id/mark-verified", requireFinanceAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const admin = req.user!;
   const body = (req.body ?? {}) as {
     evidenceReason?: string;
@@ -3797,7 +3802,7 @@ router.post("/admin/payments/:id/mark-verified", requireFinanceAdmin, async (req
 });
 
 router.post("/admin/payments/:id/refund", requireSuperAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const { reason } = (req.body ?? {}) as { reason?: string };
   const [tx] = await db.select().from(transactionsTable).where(eq(transactionsTable.id, id));
   if (!tx) { res.status(404).json({ error: "Transaction not found" }); return; }
@@ -3836,7 +3841,7 @@ router.post("/admin/payments/:id/refund", requireSuperAdmin, async (req, res): P
 // ─── Admin Audit Trail (super-admin only) ────────────────────────────────────
 
 router.get("/admin/users/:id/admin-audit", requireSuperAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [target] = await db.select({ id: usersTable.id, name: usersTable.name, isAdmin: usersTable.isAdmin, isSuperAdmin: usersTable.isSuperAdmin, role: usersTable.role })
     .from(usersTable).where(eq(usersTable.id, id));
   if (!target || (!target.isAdmin && !target.isSuperAdmin)) {
@@ -4027,7 +4032,7 @@ router.get("/admin/chargebacks", requireSuperAdmin, async (req, res): Promise<vo
 });
 
 router.post("/admin/chargebacks/:id/resolve", requireSuperAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const { notes, restoreWallet, unrestrictUser, banUser } = req.body as {
     notes?: string; restoreWallet?: boolean; unrestrictUser?: boolean; banUser?: boolean;
   };
@@ -4130,7 +4135,7 @@ router.get("/admin/orders-overview", requireAdmin, async (req, res): Promise<voi
     LIMIT ${lim} OFFSET ${off}
   `);
 
-  res.json((rows as any[]).map(r => ({
+  res.json(rows.rows.map(r => ({
     id: r.id,
     orderRef: `BZH-${String(r.id).padStart(6, "0")}`,
     orderStatus: r.order_status,
@@ -4162,7 +4167,7 @@ router.get("/admin/orders-overview", requireAdmin, async (req, res): Promise<voi
 
 // ── Super Admin: Cancel any order ─────────────────────────────────────────
 router.post("/admin/orders/:id/cancel", requireSuperAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id);
+  const id = parseInt(routeParam(req.params.id), 10);
   const order = await db.select().from(transactionsTable).where(eq(transactionsTable.id, id)).then(r => r[0]);
   if (!order) { res.status(404).json({ error: "Oder pa jwenn" }); return; }
   if (["cancelled", "completed", "return_refunded"].includes(order.orderStatus ?? "")) {
@@ -4458,7 +4463,7 @@ router.put("/admin/product-verification-policy", requireSuperAdmin, async (req, 
     if (body[key] !== undefined) partial[key] = body[key];
   }
   const policy = await saveProductVerificationPolicy(partial as any);
-  await log(req.userId!, "product_verification_policy", "settings", null, `Updated product verification policy mode=${policy.mode}`);
+  await log(req.userId!, "product_verification_policy", "settings", undefined, `Updated product verification policy mode=${policy.mode}`);
   res.json({ policy, mandatoryBlocks: MANDATORY_BLOCKS });
 });
 

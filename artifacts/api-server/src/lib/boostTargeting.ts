@@ -19,6 +19,77 @@ export const PLAN_META: Record<Plan, { days: number; basePrice: number }> = {
   "7day": { days: 7, basePrice: 10.00 },
 };
 
+/**
+ * Native iOS/Android Boost Video only — fixed store-billing SKUs.
+ * Web / PLAN_META stay on the flexible $2/$5/$10 catalog.
+ */
+export const NATIVE_VIDEO_BOOST_PLAN_IDS = ["1day", "7day"] as const;
+export type NativeVideoBoostPlanId = (typeof NATIVE_VIDEO_BOOST_PLAN_IDS)[number];
+
+export const NATIVE_VIDEO_BOOST_PLANS: Record<
+  NativeVideoBoostPlanId,
+  { days: number; amountUsd: number; iapProductId: string; label: string }
+> = {
+  "1day": {
+    days: 1,
+    amountUsd: 5.0,
+    iapProductId: "com.flexamarket.boost.video.1day",
+    label: "1 day",
+  },
+  "7day": {
+    days: 7,
+    amountUsd: 15.0,
+    iapProductId: "com.flexamarket.boost.video.7day",
+    label: "7 days",
+  },
+};
+
+export function isNativeVideoBoostPlanId(raw: unknown): raw is NativeVideoBoostPlanId {
+  return raw === "1day" || raw === "7day";
+}
+
+/** Strict fixed-price validation for native video boosts (no custom budget). */
+export function validateNativeVideoBoostPricing(input: {
+  planId?: unknown;
+  budget?: unknown;
+  durationDays?: unknown;
+}):
+  | {
+      ok: true;
+      planId: NativeVideoBoostPlanId;
+      days: number;
+      amountUsd: number;
+      iapProductId: string;
+    }
+  | { ok: false; error: string } {
+  if (!isNativeVideoBoostPlanId(input.planId)) {
+    return { ok: false, error: "Native video boosts only support 1-day ($5) or 7-day ($15) plans" };
+  }
+  const meta = NATIVE_VIDEO_BOOST_PLANS[input.planId];
+  if (input.durationDays != null && input.durationDays !== "") {
+    const days = Number(input.durationDays);
+    if (!Number.isFinite(days) || Math.round(days) !== meta.days) {
+      return { ok: false, error: `Duration must be ${meta.days} day(s) for the selected plan` };
+    }
+  }
+  if (input.budget != null && input.budget !== "") {
+    const budget = roundUsdCents(typeof input.budget === "number" ? input.budget : parseFloat(String(input.budget)));
+    if (!Number.isFinite(budget) || Math.abs(budget - meta.amountUsd) > 0.009) {
+      return {
+        ok: false,
+        error: `Payable amount must be $${meta.amountUsd.toFixed(2)} USD for the ${meta.label} plan`,
+      };
+    }
+  }
+  return {
+    ok: true,
+    planId: input.planId,
+    days: meta.days,
+    amountUsd: meta.amountUsd,
+    iapProductId: meta.iapProductId,
+  };
+}
+
 /** Preset chips shown in UI; continuous 1–50 km also accepted on validate. */
 export const VALID_RADIUS_KM = [1, 5, 10, 20, 25, 50] as const;
 export const MIN_RADIUS_KM = 1;

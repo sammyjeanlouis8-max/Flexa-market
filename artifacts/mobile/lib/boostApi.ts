@@ -6,10 +6,49 @@ import { getApiBase } from "./api";
 
 export type BoostPlan = { id: string; days: number; basePrice: number };
 
+/** Native Boost Video fixed plans (store IAP) — independent of web PLAN_META. */
+export const NATIVE_VIDEO_BOOST_PLANS: Array<{
+  id: "1day" | "7day";
+  days: number;
+  basePrice: number;
+  amountUsd: number;
+  iapProductId: string;
+  label: string;
+}> = [
+  {
+    id: "1day",
+    days: 1,
+    basePrice: 5,
+    amountUsd: 5,
+    iapProductId: "com.flexamarket.boost.video.1day",
+    label: "1 day",
+  },
+  {
+    id: "7day",
+    days: 7,
+    basePrice: 15,
+    amountUsd: 15,
+    iapProductId: "com.flexamarket.boost.video.7day",
+    label: "7 days",
+  },
+];
+
+export type NativeVideoBoostQuote = {
+  pricingChannel: "native_video";
+  planId: "1day" | "7day";
+  durationDays: number;
+  amountUsd: number;
+  currency: string;
+  iapProductId: string;
+  paymentRequirement: string;
+  note?: string;
+};
+
 export type BoostMethods = {
   country: string | null;
   allowedMethods: string[];
   plans: BoostPlan[];
+  nativeVideoPlans?: Array<BoostPlan & { amountUsd?: number; iapProductId?: string; label?: string }>;
   haitiDepartments?: string[] | null;
   validRadiusKm?: number[];
 };
@@ -119,6 +158,16 @@ export async function estimateBoost(
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || `Boost estimate failed (${res.status})`);
   return data as BoostEstimate;
+}
+
+export async function quoteNativeVideoBoost(
+  body: { planId: "1day" | "7day"; budget?: number; durationDays?: number },
+  opts: AuthOpts,
+): Promise<NativeVideoBoostQuote> {
+  const res = await authed("/boost/native-video/quote", { ...opts, method: "POST", body });
+  const data = await readJson(res);
+  if (!res.ok) throw new ApiError(data.error || `Native boost quote failed (${res.status})`, res.status, data);
+  return data as NativeVideoBoostQuote;
 }
 
 export async function initiateBoostWallet(

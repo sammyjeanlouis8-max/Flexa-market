@@ -47,7 +47,6 @@ const Home               = lazy(() => import("@/pages/Home"));
 const BoostedDealPreview = lazy(() => import("@/pages/dev/BoostedDealPreview"));
 const FlexaControlPreview = lazy(() => import("@/pages/dev/FlexaControlPreview"));
 const CheckoutRedesignPreview = lazy(() => import("@/pages/dev/CheckoutRedesignPreview"));
-const MusicSponsoredAdsPreview = lazy(() => import("@/pages/dev/MusicSponsoredAdsPreview"));
 const Search             = lazy(() => import("@/pages/Search"));
 const ListingDetail      = lazy(() => import("@/pages/ListingDetail"));
 const Sell               = lazy(() => import("@/pages/Sell"));
@@ -64,14 +63,11 @@ const OrderDetail        = lazy(() => import("@/pages/OrderDetail"));
 const OrderDelivered     = lazy(() => import("@/pages/OrderDelivered"));
 const OrderLabel         = lazy(() => import("@/pages/OrderLabel"));
 const Admin              = lazy(() => import("@/pages/Admin"));
-const AdminUsers         = lazy(() => import("@/pages/AdminUsers"));
-const AdminMore          = lazy(() => import("@/pages/AdminMore"));
 const AdminLiveSupport   = lazy(() => import("@/pages/AdminLiveSupport"));
 const Settings           = lazy(() => import("@/pages/Settings"));
 const SettingsSecurity   = lazy(() => import("@/pages/SettingsSecurity"));
 const SettingsAddresses  = lazy(() => import("@/pages/SettingsAddresses"));
 const SettingsNotifications = lazy(() => import("@/pages/SettingsNotifications"));
-const NotificationDetail = lazy(() => import("@/pages/NotificationDetail"));
 const SettingsPreferences   = lazy(() => import("@/pages/SettingsPreferences"));
 const SettingsHelp       = lazy(() => import("@/pages/SettingsHelp"));
 const SettingsPayments   = lazy(() => import("@/pages/SettingsPayments"));
@@ -100,11 +96,9 @@ const SubscriptionPage   = lazy(() => import("@/pages/Subscription"));
 const VideoPost          = lazy(() => import("@/pages/VideoPost"));
 const VideoFeed          = lazy(() => import("@/pages/VideoFeed"));
 const VideoDiscover      = lazy(() => import("@/pages/VideoDiscover"));
-const VideoProfile       = lazy(() => import("@/pages/VideoProfile"));
 const VideoFavorites     = lazy(() => import("@/pages/VideoFavorites"));
 const MyBoosts           = lazy(() => import("@/pages/MyBoosts"));
 const BoosterMyBoosts    = lazy(() => import("@/pages/booster/BoosterMyBoosts"));
-const BoosterMediaReviews = lazy(() => import("@/pages/booster/BoosterMediaReviews"));
 const BoosterCreate      = lazy(() => import("@/pages/booster/BoosterCreate"));
 const BoostAnalytics     = lazy(() => import("@/pages/BoostAnalytics"));
 const BoostAnalyticsDetail = lazy(() => import("@/pages/BoostAnalyticsDetail"));
@@ -159,6 +153,24 @@ const BNPLPage                       = lazy(() => import("@/pages/BNPLPage"));
 const Leaderboard                    = lazy(() => import("@/pages/Leaderboard"));
 const FlexaTV                        = lazy(() => import("@/pages/FlexaTV"));
 const FlexaMusic                     = lazy(() => import("@/pages/FlexaMusic"));
+const MusicPublicPlayer              = lazy(() => import("@/pages/MusicPublicPlayer"));
+const AdminMusic                     = lazy(() => import("@/pages/AdminMusic"));
+const AdminTransactions              = lazy(() => import("@/pages/AdminTransactions"));
+const AdminStripeTransactions        = lazy(() => import("@/pages/AdminStripeTransactions"));
+const AdminHaitiTransactions         = lazy(() => import("@/pages/AdminHaitiTransactions"));
+const AdminVipSubscriptions          = lazy(() => import("@/pages/AdminVipSubscriptions"));
+const FlexaMusicEarnings             = lazy(() => import("@/pages/FlexaMusicEarnings"));
+const FlexaMusicUpload               = lazy(() => import("@/pages/FlexaMusicUpload"));
+const AdminTV                        = lazy(() => import("@/pages/AdminTV"));
+const AdminTVProgramForm             = lazy(() => import("@/pages/AdminTVProgramForm"));
+const AdminActivityPage              = lazy(() => import("@/pages/AdminActivityPage"));
+const AdminActionsPage               = lazy(() => import("@/pages/AdminActionsPage"));
+const MusicSponsoredAdsPreview = lazy(() => import("@/pages/dev/MusicSponsoredAdsPreview"));
+const AdminUsers         = lazy(() => import("@/pages/AdminUsers"));
+const AdminMore          = lazy(() => import("@/pages/AdminMore"));
+const NotificationDetail = lazy(() => import("@/pages/NotificationDetail"));
+const VideoProfile       = lazy(() => import("@/pages/VideoProfile"));
+const BoosterMediaReviews = lazy(() => import("@/pages/booster/BoosterMediaReviews"));
 const FlexaWholesale                 = lazy(() => import("@/pages/FlexaWholesale"));
 const WholesaleProduct               = lazy(() => import("@/pages/WholesaleProduct"));
 const WholesaleSeller                = lazy(() => import("@/pages/WholesaleSeller"));
@@ -212,11 +224,6 @@ const WholesaleDisputes              = lazy(() => import("@/pages/wholesale/Whol
 const WholesaleBlocked               = lazy(() => import("@/pages/wholesale/WholesaleBlocked"));
 const FlexaRestaurant                = lazy(() => import("@/pages/FlexaRestaurant"));
 const RestaurantDiscover             = lazy(() => import("@/pages/restaurant/Discover"));
-const RestaurantCategoryPage         = lazy(() => import("@/pages/restaurant/CategoryDiscover").then((m) => ({ default: m.RestaurantCategoryPage })));
-const FoodTruckCategoryPage          = lazy(() => import("@/pages/restaurant/CategoryDiscover").then((m) => ({ default: m.FoodTruckCategoryPage })));
-const HomeKitchenCategoryPage        = lazy(() => import("@/pages/restaurant/CategoryDiscover").then((m) => ({ default: m.HomeKitchenCategoryPage })));
-const BakeryCategoryPage             = lazy(() => import("@/pages/restaurant/CategoryDiscover").then((m) => ({ default: m.BakeryCategoryPage })));
-const CateringCategoryPage           = lazy(() => import("@/pages/restaurant/CategoryDiscover").then((m) => ({ default: m.CateringCategoryPage })));
 const RestaurantMapPage              = lazy(() => import("@/pages/restaurant/RestaurantMap"));
 const RestaurantDetail               = lazy(() => import("@/pages/restaurant/RestaurantDetail"));
 const RestaurantAdd                  = lazy(() => import("@/pages/restaurant/AddRestaurant"));
@@ -239,16 +246,9 @@ const WholesaleAdminChats            = lazy(() => import("@/pages/wholesale/Whol
 const WholesaleAdminReports          = lazy(() => import("@/pages/wholesale/WholesaleAdminReports"));
 const WholesaleAdminFlags            = lazy(() => import("@/pages/wholesale/WholesaleAdminFlags"));
 const MusicSponsoredAds              = lazy(() => import("@/pages/MusicSponsoredAds"));
-const MusicSponsoredBreakHost        = lazy(() => import("@/components/music/MusicSponsoredBreak"));
-const MusicPublicPlayer              = lazy(() => import("@/pages/MusicPublicPlayer"));
-const AdminMusic                     = lazy(() => import("@/pages/AdminMusic"));
 const AdminRestaurants               = lazy(() => import("@/pages/AdminRestaurants"));
 const AdminRestaurantCountries       = lazy(() => import("@/pages/AdminRestaurantCountries"));
 const SedureBeauty                   = lazy(() => import("@/pages/SedureBeauty"));
-const BeautyDiscover                 = lazy(() => import("@/pages/beauty/Discover").then((m) => ({ default: m.BeautyDiscoverPage })));
-const BeautyStudioCategoryPage       = lazy(() => import("@/pages/beauty/CategoryDiscover").then((m) => ({ default: m.BeautyStudioCategoryPage })));
-const BarbershopCategoryPage         = lazy(() => import("@/pages/beauty/CategoryDiscover").then((m) => ({ default: m.BarbershopCategoryPage })));
-const BeautyCategoryBySlugPage       = lazy(() => import("@/pages/beauty/CategoryDiscover").then((m) => ({ default: m.BeautyCategoryBySlugPage })));
 const BeautyCategoriesPage           = lazy(() => import("@/pages/beauty/Categories"));
 const BeautyMapPage                  = lazy(() => import("@/pages/beauty/Map"));
 const BeautyBusinessDetail           = lazy(() => import("@/pages/beauty/BusinessDetail"));
@@ -269,10 +269,6 @@ const BeautyCenterReviews            = lazy(() => import("@/pages/beauty/center/
 const BeautyCenterSettings           = lazy(() => import("@/pages/beauty/center/Settings"));
 const AdminBeauty                    = lazy(() => import("@/pages/AdminBeauty"));
 const FlexaServices                  = lazy(() => import("@/pages/FlexaServices"));
-const ServicesDiscover               = lazy(() => import("@/pages/services/Discover").then((m) => ({ default: m.ServicesDiscoverPage })));
-const ServicesCategoryBySlugPage     = lazy(() => import("@/pages/services/CategoryDiscover").then((m) => ({ default: m.ServicesCategoryBySlugPage })));
-const ServicesStudioRedirectPage     = lazy(() => import("@/pages/services/CategoryDiscover").then((m) => ({ default: m.ServicesStudioRedirectPage })));
-const ServicesBarbershopRedirectPage = lazy(() => import("@/pages/services/CategoryDiscover").then((m) => ({ default: m.ServicesBarbershopRedirectPage })));
 const ServicesCategoriesPage         = lazy(() => import("@/pages/services/Categories"));
 const ServicesMapPage                = lazy(() => import("@/pages/services/Map"));
 const ServicesBusinessDetail         = lazy(() => import("@/pages/services/BusinessDetail"));
@@ -320,16 +316,19 @@ const AutopartsCompatibilityPage     = lazy(() => import("@/pages/autoparts/Comp
 const AutopartsScanResultsPage       = lazy(() => import("@/pages/autoparts/ScanResults"));
 const SmartScanPage                  = lazy(() => import("@/pages/smart-scan/SmartScan"));
 const AdminAutoparts                 = lazy(() => import("@/pages/AdminAutoparts"));
-const AdminTransactions              = lazy(() => import("@/pages/AdminTransactions"));
-const AdminStripeTransactions        = lazy(() => import("@/pages/AdminStripeTransactions"));
-const AdminHaitiTransactions         = lazy(() => import("@/pages/AdminHaitiTransactions"));
-const AdminVipSubscriptions          = lazy(() => import("@/pages/AdminVipSubscriptions"));
-const FlexaMusicEarnings             = lazy(() => import("@/pages/FlexaMusicEarnings"));
-const FlexaMusicUpload               = lazy(() => import("@/pages/FlexaMusicUpload"));
-const AdminTV                        = lazy(() => import("@/pages/AdminTV"));
-const AdminTVProgramForm             = lazy(() => import("@/pages/AdminTVProgramForm"));
-const AdminActivityPage              = lazy(() => import("@/pages/AdminActivityPage"));
-const AdminActionsPage               = lazy(() => import("@/pages/AdminActionsPage"));
+const BakeryCategoryPage = lazy(() => import("@/pages/restaurant/CategoryDiscover").then((m) => ({ default: m.BakeryCategoryPage })));
+const BarbershopCategoryPage = lazy(() => import("@/pages/beauty/CategoryDiscover").then((m) => ({ default: m.BarbershopCategoryPage })));
+const BeautyCategoryBySlugPage = lazy(() => import("@/pages/beauty/CategoryDiscover").then((m) => ({ default: m.BeautyCategoryBySlugPage })));
+const BeautyDiscover = lazy(() => import("@/pages/beauty/Discover").then((m) => ({ default: m.BeautyDiscoverPage })));
+const BeautyStudioCategoryPage = lazy(() => import("@/pages/beauty/CategoryDiscover").then((m) => ({ default: m.BeautyStudioCategoryPage })));
+const CateringCategoryPage = lazy(() => import("@/pages/restaurant/CategoryDiscover").then((m) => ({ default: m.CateringCategoryPage })));
+const FoodTruckCategoryPage = lazy(() => import("@/pages/restaurant/CategoryDiscover").then((m) => ({ default: m.FoodTruckCategoryPage })));
+const HomeKitchenCategoryPage = lazy(() => import("@/pages/restaurant/CategoryDiscover").then((m) => ({ default: m.HomeKitchenCategoryPage })));
+const RestaurantCategoryPage = lazy(() => import("@/pages/restaurant/CategoryDiscover").then((m) => ({ default: m.RestaurantCategoryPage })));
+const ServicesBarbershopRedirectPage = lazy(() => import("@/pages/services/CategoryDiscover").then((m) => ({ default: m.ServicesBarbershopRedirectPage })));
+const ServicesCategoryBySlugPage = lazy(() => import("@/pages/services/CategoryDiscover").then((m) => ({ default: m.ServicesCategoryBySlugPage })));
+const ServicesDiscover = lazy(() => import("@/pages/services/Discover").then((m) => ({ default: m.ServicesDiscoverPage })));
+const ServicesStudioRedirectPage = lazy(() => import("@/pages/services/CategoryDiscover").then((m) => ({ default: m.ServicesStudioRedirectPage })));
 
 
 // ── Query client ──────────────────────────────────────────────────────────────
@@ -399,6 +398,9 @@ function LayoutRoutes() {
               page redirects to sign-in. The root router still owns browser URLs. */}
           <Route path="/auth/login" component={Login} />
           <Route path="/auth/login-phone" component={LoginPhone} />
+          <Route path="/login">
+            {() => { setLocation("/auth/login"); return null; }}
+          </Route>
           <Route path="/auth/register" component={Register} />
           <Route path="/auth/forgot-password" component={ForgotPassword} />
           <Route path="/auth/suspended" component={SuspendedScreen} />
@@ -408,18 +410,14 @@ function LayoutRoutes() {
           <Route path="/dev/settings-quick-actions-preview" component={DevSettingsQuickActionsPreview} />
           <Route path="/dev/flexa-control-preview" component={FlexaControlPreview} />
           <Route path="/dev/checkout-redesign-preview" component={CheckoutRedesignPreview} />
-          <Route path="/dev/music-sponsored-ads-preview" component={MusicSponsoredAdsPreview} />
           <Route path="/search" component={Search} />
-          <Route path="/categories/:slug" component={Search} />
           <Route path="/listings/create">
             {() => { setLocation("/sell"); return null; }}
           </Route>
           <Route path="/videos/watch" component={VideoFeed} />
           <Route path="/videos/favorites" component={VideoFavorites} />
-          <Route path="/videos/profile/:id" component={VideoProfile} />
           <Route path="/videos" component={VideoDiscover} />
           <Route path="/booster/create" component={BoosterCreate} />
-          <Route path="/booster/media" component={BoosterMediaReviews} />
           <Route path="/booster/analytics">
             {() => { setLocation("/boost-analytics"); return null; }}
           </Route>
@@ -457,9 +455,7 @@ function LayoutRoutes() {
           {/* Flexa Control dedicated section routes (same Admin shell, path-driven panels) */}
           <Route path="/admin/operations" component={Admin} />
           <Route path="/admin/appeals" component={Admin} />
-          <Route path="/admin/more" component={AdminMore} />
-          <Route path="/admin/users/:id" component={AdminUsers} />
-          <Route path="/admin/users" component={AdminUsers} />
+          <Route path="/admin/users" component={Admin} />
           <Route path="/admin/team" component={Admin} />
           <Route path="/admin/support" component={Admin} />
           <Route path="/admin/live-support" component={AdminLiveSupport} />
@@ -472,7 +468,6 @@ function LayoutRoutes() {
           <Route path="/settings/security" component={SettingsSecurity} />
           <Route path="/settings/addresses" component={SettingsAddresses} />
           <Route path="/settings/notifications" component={SettingsNotifications} />
-          <Route path="/notifications/:id" component={NotificationDetail} />
           <Route path="/settings/preferences" component={SettingsPreferences} />
           <Route path="/settings/help" component={SettingsHelp} />
           <Route path="/settings/payments" component={SettingsPayments} />
@@ -546,172 +541,11 @@ function LayoutRoutes() {
           <Route path="/admin/vehicles" component={AdminVehiclePanel} />
           <Route path="/admin/drivers/live" component={AdminDriversLiveMap} />
           <Route path="/leaderboard" component={Leaderboard} />
-          <Route path="/wholesale/admin/warehouses" component={WholesaleAdminWarehouses} />
-          <Route path="/wholesale/admin/categories" component={WholesaleAdminCategories} />
-          <Route path="/wholesale/admin/countries" component={WholesaleAdminCountries} />
-          <Route path="/wholesale/admin/chats" component={WholesaleAdminChats} />
-          <Route path="/wholesale/admin/reports" component={WholesaleAdminReports} />
-          <Route path="/wholesale/admin/flags" component={WholesaleAdminFlags} />
-          <Route path="/wholesale/seller/inventory" component={WholesaleSellerInventory} />
-          <Route path="/wholesale/seller/drafts" component={WholesaleSellerDrafts} />
-          <Route path="/wholesale/seller/archived" component={WholesaleSellerArchived} />
-          <Route path="/wholesale/seller/media" component={WholesaleSellerMedia} />
-          <Route path="/wholesale/seller/tiers" component={WholesaleSellerTiers} />
-          <Route path="/wholesale/seller/hours" component={WholesaleSellerHours} />
-          <Route path="/wholesale/seller/team" component={WholesaleSellerTeam} />
-          <Route path="/wholesale/seller/analytics" component={WholesaleSellerAnalytics} />
-          <Route path="/wholesale/seller/boost" component={WholesaleSellerBoost} />
-          <Route path="/wholesale/seller/reviews" component={WholesaleSellerReviews} />
-          <Route path="/wholesale/seller/documents" component={WholesaleSellerDocuments} />
-          <Route path="/wholesale/seller/availability" component={WholesaleSellerAvailability} />
-          <Route path="/wholesale/seller/profile" component={WholesaleSellerProfile} />
-          <Route path="/wholesale/quotes/:id" component={WholesaleQuoteDetail} />
-          <Route path="/wholesale/inquiries/:id" component={WholesaleInquiryDetail} />
-          <Route path="/wholesale/deals" component={WholesaleDeals} />
-          <Route path="/wholesale/recent" component={WholesaleRecent} />
-          <Route path="/wholesale/compare" component={WholesaleCompare} />
-          <Route path="/wholesale/map" component={WholesaleMap} />
-          <Route path="/wholesale/city/:city" component={WholesaleCity} />
-          <Route path="/wholesale/featured" component={WholesaleFeatured} />
-          <Route path="/wholesale/pickup" component={WholesalePickup} />
-          <Route path="/wholesale/verification" component={WholesaleVerification} />
-          <Route path="/wholesale/disputes" component={WholesaleDisputes} />
-          <Route path="/wholesale/blocked" component={WholesaleBlocked} />
-          <Route path="/wholesale/admin/sellers" component={WholesaleAdminSellers} />
-          <Route path="/wholesale/admin/products" component={WholesaleAdminProducts} />
-          <Route path="/wholesale/admin" component={WholesaleAdmin} />
-          <Route path="/wholesale/seller/products/:id/edit" component={WholesaleSellerEdit} />
-          <Route path="/wholesale/seller/onboarding" component={WholesaleOnboarding} />
-          <Route path="/wholesale/seller/dashboard" component={WholesaleSellerDashboard} />
-          <Route path="/wholesale/seller/warehouse" component={WholesaleSellerWarehouse} />
-          <Route path="/wholesale/seller/customers" component={WholesaleSellerCustomers} />
-          <Route path="/wholesale/seller/inquiries" component={WholesaleSellerInquiries} />
-          <Route path="/wholesale/seller/earnings" component={WholesaleSellerEarnings} />
-          <Route path="/wholesale/seller/settings" component={WholesaleSellerSettings} />
-          <Route path="/wholesale/seller/plans" component={WholesaleSellerPlans} />
-          <Route path="/wholesale/seller" component={WholesaleSeller} />
-          <Route path="/wholesale/stores/:id" component={WholesaleStore} />
-          <Route path="/wholesale/warehouses" component={WholesaleWarehouses} />
-          <Route path="/wholesale/country/:code" component={WholesaleCountry} />
-          <Route path="/wholesale/categories/:slug" component={WholesaleCategory} />
-          <Route path="/wholesale/categories" component={WholesaleCategories} />
-          <Route path="/wholesale/favorites" component={WholesaleFavorites} />
-          <Route path="/wholesale/inquiries" component={WholesaleInquiries} />
-          <Route path="/wholesale/notifications" component={WholesaleNotifications} />
-          <Route path="/wholesale/search" component={WholesaleSearch} />
-          <Route path="/wholesale/help" component={WholesaleHelp} />
-          <Route path="/wholesale/products/:id" component={WholesaleProduct} />
-          <Route path="/wholesale" component={FlexaWholesale} />
-          <Route path="/restaurant/owner/food-safety" component={RestaurantFoodSafetyQuiz} />
-          <Route path="/restaurant/owner/identity" component={RestaurantIdentityVerification} />
-          <Route path="/restaurant/owner/reservations" component={RestaurantReservations} />
-          <Route path="/restaurant/owner/orders" component={RestaurantOrders} />
-          <Route path="/restaurant/owner/menu" component={RestaurantDailyMenu} />
-          <Route path="/restaurant/owner/dishes" component={RestaurantDishModels} />
-          <Route path="/restaurant/owner/settings" component={RestaurantOwnerSettings} />
-          <Route path="/restaurant/owner" component={RestaurantOwnerDashboard} />
-          <Route path="/restaurant/add" component={RestaurantAdd} />
-          <Route path="/restaurant/my-reservations" component={RestaurantMyReservations} />
-          <Route path="/restaurant/my-orders" component={RestaurantMyOrders} />
-          <Route path="/restaurant/checkout" component={RestaurantCheckout} />
-          <Route path="/restaurant/cart" component={RestaurantCart} />
-          <Route path="/restaurant/favorites" component={RestaurantFavorites} />
-          <Route path="/restaurant/discover" component={RestaurantDiscover} />
-          <Route path="/restaurant/map" component={RestaurantMapPage} />
-          <Route path="/restaurant/restaurants" component={RestaurantCategoryPage} />
-          <Route path="/restaurant/food-trucks" component={FoodTruckCategoryPage} />
-          <Route path="/restaurant/home-kitchens" component={HomeKitchenCategoryPage} />
-          <Route path="/restaurant/bakeries" component={BakeryCategoryPage} />
-          <Route path="/restaurant/catering" component={CateringCategoryPage} />
-          <Route path="/restaurant/:id" component={RestaurantDetail} />
-          <Route path="/restaurant" component={FlexaRestaurant} />
-          <Route path="/beauty/center/:businessId/services" component={BeautyCenterServices} />
-          <Route path="/beauty/center/:businessId/staff" component={BeautyCenterStaff} />
-          <Route path="/beauty/center/:businessId/calendar" component={BeautyCenterCalendar} />
-          <Route path="/beauty/center/:businessId/portfolio" component={BeautyCenterPortfolio} />
-          <Route path="/beauty/center/:businessId/revenue" component={BeautyCenterRevenue} />
-          <Route path="/beauty/center/:businessId/reviews" component={BeautyCenterReviews} />
-          <Route path="/beauty/center/:businessId/settings" component={BeautyCenterSettings} />
-          <Route path="/beauty/center/:businessId" component={BeautyCenterDashboard} />
-          <Route path="/beauty/center" component={BeautyCenterDashboard} />
-          <Route path="/beauty/onboarding" component={BeautyOnboarding} />
-          <Route path="/beauty/my-appointments" component={BeautyMyAppointments} />
-          <Route path="/beauty/favorites" component={BeautyFavorites} />
-          <Route path="/beauty/booking/:id" component={BeautyBookingConfirmation} />
-          <Route path="/beauty/book/:id" component={BeautyBook} />
-          <Route path="/beauty/service/:id" component={BeautyServiceDetail} />
-          <Route path="/beauty/pro/:id" component={BeautyProfessionalDetail} />
-          <Route path="/beauty/discover" component={BeautyDiscover} />
-          <Route path="/beauty/map" component={BeautyMapPage} />
-          <Route path="/beauty/categories" component={BeautyCategoriesPage} />
-          <Route path="/beauty/c/:slug" component={BeautyCategoryBySlugPage} />
-          <Route path="/beauty/studio" component={BeautyStudioCategoryPage} />
-          <Route path="/beauty/barbershop" component={BarbershopCategoryPage} />
-          <Route path="/beauty/:id" component={BeautyBusinessDetail} />
-          <Route path="/beauty" component={SedureBeauty} />
-          <Route path="/services/center/:businessId/services" component={ServicesCenterServices} />
-          <Route path="/services/center/:businessId/staff" component={ServicesCenterStaff} />
-          <Route path="/services/center/:businessId/calendar" component={ServicesCenterCalendar} />
-          <Route path="/services/center/:businessId/portfolio" component={ServicesCenterPortfolio} />
-          <Route path="/services/center/:businessId/revenue" component={ServicesCenterRevenue} />
-          <Route path="/services/center/:businessId/reviews" component={ServicesCenterReviews} />
-          <Route path="/services/center/:businessId/settings" component={ServicesCenterSettings} />
-          <Route path="/services/center/:businessId" component={ServicesCenterDashboard} />
-          <Route path="/services/center" component={ServicesCenterDashboard} />
-          <Route path="/services/onboarding" component={ServicesOnboarding} />
-          <Route path="/services/my-bookings" component={ServicesMyBookings} />
-          <Route path="/services/favorites" component={ServicesFavorites} />
-          <Route path="/services/safety" component={ServicesSafetyCenter} />
-          <Route path="/services/bookings/:id/pins" component={ServicesBookingPins} />
-          <Route path="/services/booking/:id" component={ServicesBookingConfirmation} />
-          <Route path="/services/book/:id" component={ServicesBook} />
-          <Route path="/services/service/:id" component={ServicesServiceDetail} />
-          <Route path="/services/pro/:id" component={ServicesProfessionalDetail} />
-          <Route path="/services/discover" component={ServicesDiscover} />
-          <Route path="/services/map" component={ServicesMapPage} />
-          <Route path="/services/categories" component={ServicesCategoriesPage} />
-          <Route path="/services/c/:slug" component={ServicesCategoryBySlugPage} />
-          <Route path="/services/studio" component={ServicesStudioRedirectPage} />
-          <Route path="/services/barbershop" component={ServicesBarbershopRedirectPage} />
-          <Route path="/services/digital/sell" component={DigitalServiceSell} />
-          <Route path="/services/digital/:id" component={DigitalServiceDetail} />
-          <Route path="/services/digital" component={DigitalServicesHome} />
-          <Route path="/services/:id" component={ServicesBusinessDetail} />
-          <Route path="/services" component={FlexaServices} />
-          <Route path="/autoparts/merchant/edit-product/:id" component={AutopartsEditProductPage} />
-          <Route path="/autoparts/merchant/add-product" component={AutopartsAddProductPage} />
-          <Route path="/autoparts/add-product" component={AutopartsAddProductPage} />
-          <Route path="/autoparts/merchant/inventory" component={AutopartsInventoryPage} />
-          <Route path="/autoparts/merchant/edit" component={AutopartsEditStorePage} />
-          <Route path="/autoparts/merchant" component={AutopartsMerchantDashboardPage} />
-          <Route path="/autoparts/register/status" component={AutopartsRegisterStatusPage} />
-          <Route path="/autoparts/register" component={AutopartsRegisterPage} />
-          <Route path="/autoparts/verification" component={AutopartsVerificationPage} />
-          <Route path="/admin/international-business-documents" component={AdminInternationalBusinessDocuments} />
-          <Route path="/autoparts/product/:id" component={AutopartsProductDetailPage} />
-          <Route path="/autoparts/store/:id" component={AutopartsStoreDetailPage} />
-          <Route path="/autoparts/stores" component={AutopartsStoresPage} />
-          <Route path="/autoparts/categories" component={AutopartsCategoriesPage} />
-          <Route path="/autoparts/request" component={AutopartsRequestPartPage} />
-          <Route path="/autoparts/requests" component={AutopartsRequestsPage} />
-          <Route path="/autoparts/garage" component={AutopartsGaragePage} />
-          <Route path="/autoparts/compatibility" component={AutopartsCompatibilityPage} />
-          <Route path="/autoparts/scan-results" component={AutopartsScanResultsPage} />
-          <Route path="/autoparts" component={FlexaAutoparts} />
-          <Route path="/smart-scan" component={SmartScanPage} />
           <Route path="/tv" component={FlexaTV} />
           <Route path="/music" component={FlexaMusic} />
-          <Route path="/music/sponsored-ads" component={MusicSponsoredAds} />
           <Route path="/music/upload" component={FlexaMusicUpload} />
           <Route path="/music/earnings" component={FlexaMusicEarnings} />
           <Route path="/admin/music" component={AdminMusic} />
-          <Route path="/admin/restaurants/countries" component={AdminRestaurantCountries} />
-          <Route path="/admin/restaurants" component={AdminRestaurants} />
-          <Route path="/admin/beauty" component={AdminBeauty} />
-          <Route path="/admin/services/live" component={AdminServicesLive} />
-          <Route path="/admin/services" component={AdminServices} />
-          <Route path="/admin/ai" component={AdminAiControl} />
-          <Route path="/admin/autoparts" component={AdminAutoparts} />
           <Route path="/admin/transactions" component={AdminTransactions} />
           <Route path="/admin/stripe-transactions" component={AdminStripeTransactions} />
           <Route path="/admin/moncash-transactions" component={AdminHaitiTransactions} />
@@ -725,7 +559,177 @@ function LayoutRoutes() {
           <Route path="/admin/push-notifications" component={AdminPushNotificationsPage} />
           <Route path="/admin/activity" component={AdminActivityPage} />
           <Route path="/admin/actions" component={AdminActionsPage} />
-          <Route component={NotFound} />
+          
+            {/* Restored vertical routes from main (P0 audit) */}
+            <Route path="/dev/music-sponsored-ads-preview" component={MusicSponsoredAdsPreview} />
+            <Route path="/categories/:slug" component={Search} />
+            <Route path="/videos/profile/:id" component={VideoProfile} />
+            <Route path="/booster/media" component={BoosterMediaReviews} />
+            <Route path="/admin/more" component={AdminMore} />
+            <Route path="/admin/users/:id" component={AdminUsers} />
+            <Route path="/notifications/:id" component={NotificationDetail} />
+            <Route path="/wholesale/admin/warehouses" component={WholesaleAdminWarehouses} />
+            <Route path="/wholesale/admin/categories" component={WholesaleAdminCategories} />
+            <Route path="/wholesale/admin/countries" component={WholesaleAdminCountries} />
+            <Route path="/wholesale/admin/chats" component={WholesaleAdminChats} />
+            <Route path="/wholesale/admin/reports" component={WholesaleAdminReports} />
+            <Route path="/wholesale/admin/flags" component={WholesaleAdminFlags} />
+            <Route path="/wholesale/seller/inventory" component={WholesaleSellerInventory} />
+            <Route path="/wholesale/seller/drafts" component={WholesaleSellerDrafts} />
+            <Route path="/wholesale/seller/archived" component={WholesaleSellerArchived} />
+            <Route path="/wholesale/seller/media" component={WholesaleSellerMedia} />
+            <Route path="/wholesale/seller/tiers" component={WholesaleSellerTiers} />
+            <Route path="/wholesale/seller/hours" component={WholesaleSellerHours} />
+            <Route path="/wholesale/seller/team" component={WholesaleSellerTeam} />
+            <Route path="/wholesale/seller/analytics" component={WholesaleSellerAnalytics} />
+            <Route path="/wholesale/seller/boost" component={WholesaleSellerBoost} />
+            <Route path="/wholesale/seller/reviews" component={WholesaleSellerReviews} />
+            <Route path="/wholesale/seller/documents" component={WholesaleSellerDocuments} />
+            <Route path="/wholesale/seller/availability" component={WholesaleSellerAvailability} />
+            <Route path="/wholesale/seller/profile" component={WholesaleSellerProfile} />
+            <Route path="/wholesale/quotes/:id" component={WholesaleQuoteDetail} />
+            <Route path="/wholesale/inquiries/:id" component={WholesaleInquiryDetail} />
+            <Route path="/wholesale/deals" component={WholesaleDeals} />
+            <Route path="/wholesale/recent" component={WholesaleRecent} />
+            <Route path="/wholesale/compare" component={WholesaleCompare} />
+            <Route path="/wholesale/map" component={WholesaleMap} />
+            <Route path="/wholesale/city/:city" component={WholesaleCity} />
+            <Route path="/wholesale/featured" component={WholesaleFeatured} />
+            <Route path="/wholesale/pickup" component={WholesalePickup} />
+            <Route path="/wholesale/verification" component={WholesaleVerification} />
+            <Route path="/wholesale/disputes" component={WholesaleDisputes} />
+            <Route path="/wholesale/blocked" component={WholesaleBlocked} />
+            <Route path="/wholesale/admin/sellers" component={WholesaleAdminSellers} />
+            <Route path="/wholesale/admin/products" component={WholesaleAdminProducts} />
+            <Route path="/wholesale/admin" component={WholesaleAdmin} />
+            <Route path="/wholesale/seller/products/:id/edit" component={WholesaleSellerEdit} />
+            <Route path="/wholesale/seller/onboarding" component={WholesaleOnboarding} />
+            <Route path="/wholesale/seller/dashboard" component={WholesaleSellerDashboard} />
+            <Route path="/wholesale/seller/warehouse" component={WholesaleSellerWarehouse} />
+            <Route path="/wholesale/seller/customers" component={WholesaleSellerCustomers} />
+            <Route path="/wholesale/seller/inquiries" component={WholesaleSellerInquiries} />
+            <Route path="/wholesale/seller/earnings" component={WholesaleSellerEarnings} />
+            <Route path="/wholesale/seller/settings" component={WholesaleSellerSettings} />
+            <Route path="/wholesale/seller/plans" component={WholesaleSellerPlans} />
+            <Route path="/wholesale/seller" component={WholesaleSeller} />
+            <Route path="/wholesale/stores/:id" component={WholesaleStore} />
+            <Route path="/wholesale/warehouses" component={WholesaleWarehouses} />
+            <Route path="/wholesale/country/:code" component={WholesaleCountry} />
+            <Route path="/wholesale/categories/:slug" component={WholesaleCategory} />
+            <Route path="/wholesale/categories" component={WholesaleCategories} />
+            <Route path="/wholesale/favorites" component={WholesaleFavorites} />
+            <Route path="/wholesale/inquiries" component={WholesaleInquiries} />
+            <Route path="/wholesale/notifications" component={WholesaleNotifications} />
+            <Route path="/wholesale/search" component={WholesaleSearch} />
+            <Route path="/wholesale/help" component={WholesaleHelp} />
+            <Route path="/wholesale/products/:id" component={WholesaleProduct} />
+            <Route path="/wholesale" component={FlexaWholesale} />
+            <Route path="/restaurant/owner/food-safety" component={RestaurantFoodSafetyQuiz} />
+            <Route path="/restaurant/owner/identity" component={RestaurantIdentityVerification} />
+            <Route path="/restaurant/owner/reservations" component={RestaurantReservations} />
+            <Route path="/restaurant/owner/orders" component={RestaurantOrders} />
+            <Route path="/restaurant/owner/menu" component={RestaurantDailyMenu} />
+            <Route path="/restaurant/owner/dishes" component={RestaurantDishModels} />
+            <Route path="/restaurant/owner/settings" component={RestaurantOwnerSettings} />
+            <Route path="/restaurant/owner" component={RestaurantOwnerDashboard} />
+            <Route path="/restaurant/add" component={RestaurantAdd} />
+            <Route path="/restaurant/my-reservations" component={RestaurantMyReservations} />
+            <Route path="/restaurant/my-orders" component={RestaurantMyOrders} />
+            <Route path="/restaurant/checkout" component={RestaurantCheckout} />
+            <Route path="/restaurant/cart" component={RestaurantCart} />
+            <Route path="/restaurant/favorites" component={RestaurantFavorites} />
+            <Route path="/restaurant/discover" component={RestaurantDiscover} />
+            <Route path="/restaurant/map" component={RestaurantMapPage} />
+            <Route path="/restaurant/restaurants" component={RestaurantCategoryPage} />
+            <Route path="/restaurant/food-trucks" component={FoodTruckCategoryPage} />
+            <Route path="/restaurant/home-kitchens" component={HomeKitchenCategoryPage} />
+            <Route path="/restaurant/bakeries" component={BakeryCategoryPage} />
+            <Route path="/restaurant/catering" component={CateringCategoryPage} />
+            <Route path="/restaurant/:id" component={RestaurantDetail} />
+            <Route path="/restaurant" component={FlexaRestaurant} />
+            <Route path="/beauty/center/:businessId/services" component={BeautyCenterServices} />
+            <Route path="/beauty/center/:businessId/staff" component={BeautyCenterStaff} />
+            <Route path="/beauty/center/:businessId/calendar" component={BeautyCenterCalendar} />
+            <Route path="/beauty/center/:businessId/portfolio" component={BeautyCenterPortfolio} />
+            <Route path="/beauty/center/:businessId/revenue" component={BeautyCenterRevenue} />
+            <Route path="/beauty/center/:businessId/reviews" component={BeautyCenterReviews} />
+            <Route path="/beauty/center/:businessId/settings" component={BeautyCenterSettings} />
+            <Route path="/beauty/center/:businessId" component={BeautyCenterDashboard} />
+            <Route path="/beauty/center" component={BeautyCenterDashboard} />
+            <Route path="/beauty/onboarding" component={BeautyOnboarding} />
+            <Route path="/beauty/my-appointments" component={BeautyMyAppointments} />
+            <Route path="/beauty/favorites" component={BeautyFavorites} />
+            <Route path="/beauty/booking/:id" component={BeautyBookingConfirmation} />
+            <Route path="/beauty/book/:id" component={BeautyBook} />
+            <Route path="/beauty/service/:id" component={BeautyServiceDetail} />
+            <Route path="/beauty/pro/:id" component={BeautyProfessionalDetail} />
+            <Route path="/beauty/discover" component={BeautyDiscover} />
+            <Route path="/beauty/map" component={BeautyMapPage} />
+            <Route path="/beauty/categories" component={BeautyCategoriesPage} />
+            <Route path="/beauty/c/:slug" component={BeautyCategoryBySlugPage} />
+            <Route path="/beauty/studio" component={BeautyStudioCategoryPage} />
+            <Route path="/beauty/barbershop" component={BarbershopCategoryPage} />
+            <Route path="/beauty/:id" component={BeautyBusinessDetail} />
+            <Route path="/beauty" component={SedureBeauty} />
+            <Route path="/services/center/:businessId/services" component={ServicesCenterServices} />
+            <Route path="/services/center/:businessId/staff" component={ServicesCenterStaff} />
+            <Route path="/services/center/:businessId/calendar" component={ServicesCenterCalendar} />
+            <Route path="/services/center/:businessId/portfolio" component={ServicesCenterPortfolio} />
+            <Route path="/services/center/:businessId/revenue" component={ServicesCenterRevenue} />
+            <Route path="/services/center/:businessId/reviews" component={ServicesCenterReviews} />
+            <Route path="/services/center/:businessId/settings" component={ServicesCenterSettings} />
+            <Route path="/services/center/:businessId" component={ServicesCenterDashboard} />
+            <Route path="/services/center" component={ServicesCenterDashboard} />
+            <Route path="/services/onboarding" component={ServicesOnboarding} />
+            <Route path="/services/my-bookings" component={ServicesMyBookings} />
+            <Route path="/services/favorites" component={ServicesFavorites} />
+            <Route path="/services/safety" component={ServicesSafetyCenter} />
+            <Route path="/services/bookings/:id/pins" component={ServicesBookingPins} />
+            <Route path="/services/booking/:id" component={ServicesBookingConfirmation} />
+            <Route path="/services/book/:id" component={ServicesBook} />
+            <Route path="/services/service/:id" component={ServicesServiceDetail} />
+            <Route path="/services/pro/:id" component={ServicesProfessionalDetail} />
+            <Route path="/services/discover" component={ServicesDiscover} />
+            <Route path="/services/map" component={ServicesMapPage} />
+            <Route path="/services/categories" component={ServicesCategoriesPage} />
+            <Route path="/services/c/:slug" component={ServicesCategoryBySlugPage} />
+            <Route path="/services/studio" component={ServicesStudioRedirectPage} />
+            <Route path="/services/barbershop" component={ServicesBarbershopRedirectPage} />
+            <Route path="/services/digital/sell" component={DigitalServiceSell} />
+            <Route path="/services/digital/:id" component={DigitalServiceDetail} />
+            <Route path="/services/digital" component={DigitalServicesHome} />
+            <Route path="/services/:id" component={ServicesBusinessDetail} />
+            <Route path="/services" component={FlexaServices} />
+            <Route path="/autoparts/merchant/edit-product/:id" component={AutopartsEditProductPage} />
+            <Route path="/autoparts/merchant/add-product" component={AutopartsAddProductPage} />
+            <Route path="/autoparts/add-product" component={AutopartsAddProductPage} />
+            <Route path="/autoparts/merchant/inventory" component={AutopartsInventoryPage} />
+            <Route path="/autoparts/merchant/edit" component={AutopartsEditStorePage} />
+            <Route path="/autoparts/merchant" component={AutopartsMerchantDashboardPage} />
+            <Route path="/autoparts/register/status" component={AutopartsRegisterStatusPage} />
+            <Route path="/autoparts/register" component={AutopartsRegisterPage} />
+            <Route path="/autoparts/verification" component={AutopartsVerificationPage} />
+            <Route path="/admin/international-business-documents" component={AdminInternationalBusinessDocuments} />
+            <Route path="/autoparts/product/:id" component={AutopartsProductDetailPage} />
+            <Route path="/autoparts/store/:id" component={AutopartsStoreDetailPage} />
+            <Route path="/autoparts/stores" component={AutopartsStoresPage} />
+            <Route path="/autoparts/categories" component={AutopartsCategoriesPage} />
+            <Route path="/autoparts/request" component={AutopartsRequestPartPage} />
+            <Route path="/autoparts/requests" component={AutopartsRequestsPage} />
+            <Route path="/autoparts/garage" component={AutopartsGaragePage} />
+            <Route path="/autoparts/compatibility" component={AutopartsCompatibilityPage} />
+            <Route path="/autoparts/scan-results" component={AutopartsScanResultsPage} />
+            <Route path="/autoparts" component={FlexaAutoparts} />
+            <Route path="/smart-scan" component={SmartScanPage} />
+            <Route path="/music/sponsored-ads" component={MusicSponsoredAds} />
+            <Route path="/admin/restaurants/countries" component={AdminRestaurantCountries} />
+            <Route path="/admin/restaurants" component={AdminRestaurants} />
+            <Route path="/admin/beauty" component={AdminBeauty} />
+            <Route path="/admin/services/live" component={AdminServicesLive} />
+            <Route path="/admin/services" component={AdminServices} />
+            <Route path="/admin/ai" component={AdminAiControl} />
+            <Route path="/admin/autoparts" component={AdminAutoparts} />
+<Route component={NotFound} />
         </Switch>
     </Suspense>
   );
@@ -864,6 +868,9 @@ function Router() {
     <Switch>
       <Route path="/auth/login" component={Login} />
       <Route path="/auth/login-phone" component={LoginPhone} />
+      <Route path="/login">
+        {() => { setLocation("/auth/login"); return null; }}
+      </Route>
       <Route path="/auth/register" component={Register} />
       <Route path="/auth/forgot-password" component={ForgotPassword} />
       <Route path="/auth/suspended" component={SuspendedScreen} />
@@ -903,9 +910,6 @@ function App() {
                     <Router />
                     <GlobalBroadcastPlayer />
                     <GlobalMusicPlayer />
-                    <Suspense fallback={null}>
-                      <MusicSponsoredBreakHost />
-                    </Suspense>
                   </WouterRouter>
                 </MusicUploadProvider>
               </BroadcastProvider>

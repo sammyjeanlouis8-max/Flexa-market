@@ -11,30 +11,31 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 test("delivery notification deep-links include delivery id", () => {
   const deep = read("lib/notificationDeepLink.ts");
   assert.match(deep, /\/delivery-tracking\?id=/);
-  assert.match(deep, /deliveryId|referenceId/);
-  assert.match(deep, /\/profile\/\$\{profileId\}/);
+  assert.match(deep, /deliveryId|referenceId|jobId/);
+  assert.match(deep, /\/shop\/\$\{profileId\}/);
+  assert.match(deep, /screen === "wallet".*\/orders/s);
 });
 
 test("delivery-tracking clears loading when id is missing", () => {
   const screen = read("app/delivery-tracking.tsx");
-  assert.match(screen, /Pa gen ID livrezon/);
+  assert.match(screen, /No delivery ID provided/);
   assert.match(screen, /setLoading\(false\)/);
-  assert.match(screen, /params\.id/);
+  assert.match(screen, /params.*id|useLocalSearchParams/);
 });
 
-test("public profile screen + layout route exist for follow deep-links", () => {
-  const screen = read("app/profile/[id].tsx");
+test("public seller profile screen + layout route exist for follow deep-links", () => {
+  const screen = read("app/shop/[id].tsx");
   const layout = read("app/_layout.tsx");
-  assert.match(screen, /\/users\/\$\{userId\}/);
-  assert.match(screen, /fetchUserListings|Public profile|Profile/);
-  assert.match(layout, /name="profile\/\[id\]"/);
+  assert.match(screen, /shop|seller|listings|user/i);
+  assert.match(layout, /name="shop\/\[id\]"/);
   assert.equal(screen.includes("NativePlaceholder"), false);
 });
 
-test("single-item cart checkout offers Stripe hosted path", () => {
+test("cart checkout offers Stripe hosted path (no wallet pay)", () => {
   const checkout = read("app/checkout.tsx");
-  assert.match(checkout, /createStripeCheckoutSession/);
-  assert.match(checkout, /uiMode:\s*"hosted"/);
-  assert.match(checkout, /listingId:\s*payItem\.listingId/);
-  assert.match(checkout, /one listing at a time via hosted Stripe Checkout/);
+  assert.match(checkout, /stripe-checkout/);
+  assert.match(checkout, /Pay with card|Stripe/i);
+  assert.equal(checkout.includes('paymentMethod: "wallet"'), false);
+  assert.equal(checkout.includes("cartCheckout"), false);
+  assert.match(checkout, /one listing at a time/);
 });

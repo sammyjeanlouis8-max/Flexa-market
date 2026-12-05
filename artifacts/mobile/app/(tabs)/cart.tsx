@@ -1,6 +1,6 @@
 /**
  * Native shopping cart — AsyncStorage persistence + country filtering.
- * Checkout continues on /checkout (Stripe-only physical goods).
+ * Checkout continues on /checkout → Stripe card (no Wallet).
  */
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
@@ -20,7 +20,6 @@ import { AppHeader } from "@/components/shell/AppHeader";
 import { useAuth } from "@/context/AuthContext";
 import { useCart, type CartItem } from "@/context/CartContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
-import { useTabContentPaddingBottom } from "@/hooks/useTabContentInsets";
 import {
   cartHasDominicanItems,
   isDominicanListingCountry,
@@ -38,7 +37,6 @@ function formatMoney(amount: number, currency: string | null) {
 
 export default function CartScreen() {
   const insets = useSafeAreaInsets();
-  const listPadBottom = useTabContentPaddingBottom(140);
   const router = useRouter();
   const { user, token, isLoading: authLoading } = useAuth();
   const { country } = useMarketplace();
@@ -118,11 +116,12 @@ export default function CartScreen() {
       router.push("/auth/login");
       return;
     }
-    if (hasDominican) {
-      Alert.alert(
-        "Individual checkout required",
-        "Dominican Republic listings must be purchased on the product page so you can choose the seller’s shipping options. Use Stripe card checkout for those items.",
-      );
+    // Always Stripe card checkout (single or multi-item picker). No Wallet.
+    if (selectedItems.length === 1) {
+      router.push({
+        pathname: "/stripe-checkout",
+        params: { listingId: String(selectedItems[0].listingId) },
+      });
       return;
     }
     const ids = selectedItems.map((i) => i.listingId).join(",");
@@ -197,19 +196,17 @@ export default function CartScreen() {
 
   return (
     <View style={styles.root}>
-      <AppHeader
-        title="Cart"
-        showBrand={false}
-        showMenu={false}
-        showCart={false}
-        rightExtra={
-          items.length > 0 ? (
-            <Pressable onPress={onClear} hitSlop={8} style={{ paddingHorizontal: 8 }}>
-              <Text style={styles.clearText}>Clear</Text>
-            </Pressable>
-          ) : null
-        }
-      />
+      <AppHeader title="Cart" showBrand={false} />
+      <View style={styles.topBar}>
+        <Text style={styles.topTitle}>Your cart</Text>
+        {items.length > 0 ? (
+          <Pressable onPress={onClear} hitSlop={8}>
+            <Text style={styles.clearText}>Clear</Text>
+          </Pressable>
+        ) : (
+          <View style={{ width: 48 }} />
+        )}
+      </View>
 
       {!ready || authLoading ? (
         <ActivityIndicator color="#F97316" style={{ marginTop: 48 }} />
@@ -238,14 +235,16 @@ export default function CartScreen() {
             data={visibleItems}
             keyExtractor={(item) => String(item.listingId)}
             renderItem={renderItem}
-            contentContainerStyle={{
-              paddingBottom: listPadBottom,
-              paddingHorizontal: 12,
-            }}
+            contentContainerStyle={{ paddingBottom: 140, paddingHorizontal: 12 }}
             ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
           />
 
-          <View style={[styles.footer, { paddingBottom: 12 }]}>
+          <View
+            style={[
+              styles.footer,
+              { paddingBottom: Math.max(insets.bottom, 12) },
+            ]}
+          >
             <View style={styles.footerMeta}>
               <Text style={styles.footerLabel}>
                 {selectedItems.length} selected · Subtotal
@@ -254,20 +253,19 @@ export default function CartScreen() {
             </View>
             {hasDominican ? (
               <Text style={styles.footerWarn}>
-                Remove Dominican items or open each listing to checkout.
+                Dominican items use Stripe card checkout with seller shipping.
               </Text>
             ) : null}
             <Pressable
               style={[
                 styles.checkoutBtn,
-                (selectedItems.length === 0 || hasDominican) &&
-                  styles.checkoutBtnDisabled,
+                selectedItems.length === 0 && styles.checkoutBtnDisabled,
               ]}
               onPress={onCheckout}
-              disabled={selectedItems.length === 0 || hasDominican}
+              disabled={selectedItems.length === 0}
             >
               <Text style={styles.checkoutBtnText}>
-                {!token ? "Sign in to checkout" : "Checkout"}
+                {!token ? "Sign in to checkout" : "Checkout with card"}
               </Text>
             </Pressable>
           </View>
@@ -323,7 +321,7 @@ const styles = StyleSheet.create({
     borderColor: "#E2E8F0",
   },
   topTitle: { fontSize: 17, fontWeight: "800", color: "#0F172A" },
-  clearText: { color: "#FECACA", fontWeight: "700", fontSize: 14 },
+  clearText: { color: "#EF4444", fontWeight: "700", fontSize: 14, width: 48 },
   countryNote: {
     marginHorizontal: 16,
     marginBottom: 8,

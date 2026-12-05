@@ -1,94 +1,93 @@
-import { useLanguage } from "@/context/LanguageContext";
-import { useRouter } from "expo-router";
-import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useFocusEffect, useRouter } from "expo-router";
+import React, { useCallback, useState } from "react";
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
+import { useAuth } from "@/context/AuthContext";
+import { fetchWarehouses, type WholesaleWarehouse } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
-export default function WholesalePickupScreen() {
-  const { t } = useLanguage();
+export default function DepotPickupScreen() {
+  const { token, user } = useAuth();
   const router = useRouter();
+  const [rows, setRows] = useState<WholesaleWarehouse[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const country = user?.country || "";
 
-  const steps = [
-    {
-      title: "1. Agree in chat",
-      body: "Confirm qty + pickup window with the seller before you travel to the depot.",
-      href: "/wholesale/help",
-    },
-    {
-      title: "2. Go to depot",
-      body: "Bring ID · seller confirms stock at the warehouse address.",
-      href: "/wholesale/warehouses",
-    },
-    {
-      title: "3. Load & pay",
-      body: "Payment arranged offline / wallet — no Buy Now cart on Flexa Wholesale.",
-      href: "/wholesale/deals",
-    },
-  ];
+  const load = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    setError(null);
+    try {
+      if (!country) {
+        setError("Set your profile country to see pickup depots.");
+        setRows([]);
+        return;
+      }
+      const list = await fetchWarehouses({ verified: true, country, limit: 50 }, { token });
+      setRows(list);
+    } catch (e: any) {
+      setError(e?.message || "Failed to load depots");
+    } finally {
+      setLoading(false);
+    }
+  }, [token, country]);
+
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
+
+  const openMaps = (w: WholesaleWarehouse) => {
+    if (w.latitude != null && w.longitude != null) {
+      void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${w.latitude},${w.longitude}`);
+      return;
+    }
+    const q = encodeURIComponent(`${w.address || w.name}, ${w.city}, ${w.country}`);
+    void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${q}`);
+  };
 
   return (
     <WholesaleGate>
-      <WholesaleShell title={t("wholesale_pickupTitle")} subtitle={t("wholesale_pickupSubtitle")}>
-        <View style={styles.steps}>
-          {steps.map((s, i) => (
-            <Pressable key={s.title} style={styles.card} onPress={() => router.push(s.href as any)}>
-              <Text style={styles.stepLabel}>{t("wholesale_step").replace("{{n}}", String(i + 1))}</Text>
-              <Text style={styles.stepTitle}>{s.title}</Text>
-              <Text style={styles.stepBody}>{s.body}</Text>
-            </Pressable>
-          ))}
-        </View>
-        <View style={styles.ctas}>
-          <Pressable style={styles.primary} onPress={() => router.push("/wholesale/warehouses")}>
-            <Text style={styles.primaryText}>Browse depots</Text>
-          </Pressable>
-          <Pressable style={styles.secondary} onPress={() => router.push("/wholesale/help")}>
-            <Text style={styles.secondaryText}>How wholesale works</Text>
-          </Pressable>
-          <Pressable style={styles.secondary} onPress={() => router.push("/wholesale/deals")}>
-            <Text style={styles.secondaryText}>Closed deals</Text>
-          </Pressable>
-        </View>
+      <WholesaleShell title="Depot pickup" subtitle={`Verified warehouses in ${country || "your country"}`}>
+        {loading ? (
+          <ActivityIndicator color={T.accent} />
+        ) : error ? (
+          <Text style={styles.error}>{error}</Text>
+        ) : rows.length === 0 ? (
+          <Text style={styles.empty}>No verified pickup depots in your country yet.</Text>
+        ) : (
+          <View style={styles.list}>
+            {rows.map((w) => (
+              <View key={w.id} style={styles.card}>
+                <Pressable onPress={() => router.push(`/wholesale/stores/${w.sellerId}`)}>
+                  <Text style={styles.title}>{w.name}</Text>
+                </Pressable>
+                <Text style={styles.meta}>{w.address || "Address on request"}</Text>
+                <Text style={styles.meta}>{w.city}, {w.country}</Text>
+                <Pressable onPress={() => openMaps(w)}>
+                  <Text style={styles.link}>Open directions</Text>
+                </Pressable>
+              </View>
+            ))}
+          </View>
+        )}
       </WholesaleShell>
     </WholesaleGate>
   );
 }
 
 const styles = StyleSheet.create({
-  steps: { gap: 12 },
+  list: { gap: 10 },
   card: {
     backgroundColor: T.white,
-    borderRadius: 16,
-    padding: 16,
+    borderRadius: 12,
+    padding: 14,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
+    gap: 4,
   },
-  stepLabel: {
-    fontSize: 11,
-    fontWeight: "800",
-    color: T.accent,
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
-  },
-  stepTitle: { marginTop: 6, fontSize: 15, fontWeight: "800", color: T.ink },
-  stepBody: { marginTop: 6, fontSize: 13, color: T.muted, lineHeight: 18 },
-  ctas: { marginTop: 20, flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  primary: {
-    backgroundColor: T.accent,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  primaryText: { color: T.white, fontWeight: "800", fontSize: 13 },
-  secondary: {
-    backgroundColor: T.white,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-  },
-  secondaryText: { color: T.ink, fontWeight: "800", fontSize: 13 },
+  title: { fontSize: 15, fontWeight: "800", color: T.ink },
+  meta: { fontSize: 12, color: T.muted },
+  link: { marginTop: 6, color: T.accent, fontWeight: "700" },
+  empty: { color: T.muted },
+  error: { color: T.danger, fontWeight: "700" },
 });

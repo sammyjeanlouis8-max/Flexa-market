@@ -1,4 +1,3 @@
-import { useLanguage } from "@/context/LanguageContext";
 import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
@@ -14,7 +13,6 @@ import {
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function WholesaleFavoritesScreen() {
-  const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
   const [rows, setRows] = useState<WholesaleProduct[]>([]);
@@ -50,7 +48,7 @@ export default function WholesaleFavoritesScreen() {
   return (
     <WholesaleGate>
       <WholesaleShell
-        title={t("wholesale_favoritesTitle")}
+        title="Favorites"
         subtitle={country ? `Saved in ${country} only` : "Saved wholesale products"}
       >
         {loading ? (

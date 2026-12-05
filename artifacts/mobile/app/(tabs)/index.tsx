@@ -1,8 +1,6 @@
 /**
- * Native Home — matches mobile WebView layout:
- * sticky green AppHeader, search + Deliver to strip, category nav,
- * promotional banner, Shop by Category, two-column Today's Picks.
- * Live marketplace data via /api/stats/home + /api/listings + /api/categories.
+ * Native Home — matches mobile web layout (green chrome via AppHeader/drawer,
+ * category strip, boosted hero, Shop by Category, Today's Picks 2-col grid, FAB CalcAI).
  */
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
@@ -14,51 +12,44 @@ import {
   FlatList,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { ListingCard } from "@/components/ListingCard";
+import { SearchBar } from "@/components/SearchBar";
 import { SkeletonCard } from "@/components/SkeletonCard";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
-import { useTabBarHeight, useTabContentPaddingBottom } from "@/hooks/useTabContentInsets";
 import {
   fetchCategories,
   fetchHomeStats,
   fetchListings,
   type Listing,
 } from "@/lib/api";
-import { COUNTRY_FLAGS, SUPPORTED_COUNTRIES } from "@/lib/countries";
+import { mayAccessFlexaControl } from "@/lib/adminAccess";
+import { COUNTRY_FLAGS } from "@/lib/countries";
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 
 type Category = {
   id: number | string;
   name: string;
   slug: string;
   icon?: string;
-  parentId?: number | null;
-  listingCount?: number;
 };
 
 function formatPrice(listing: Listing) {
   const n = Number(listing.price || 0);
-  const cur = listing.currency === "HTG" ? "G" : listing.currency === "DOP" ? "RD$" : "$";
-  return `${cur}${n.toLocaleString(undefined, {
-    minimumFractionDigits: n % 1 ? 2 : 0,
-    maximumFractionDigits: 2,
-  })}`;
+  const cur = listing.currency === "HTG" ? "G" : "$";
+  return `${cur}${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 }
 
 export default function HomeTab() {
   const router = useRouter();
   const { token, user } = useAuth();
-  const { country, setCountry, isReady } = useMarketplace();
-  const listPadBottom = useTabContentPaddingBottom();
-  const tabBarHeight = useTabBarHeight();
+  const { country, isReady } = useMarketplace();
 
   const [query, setQuery] = useState("");
   const [categories, setCategories] = useState<Category[]>([]);
@@ -71,10 +62,6 @@ export default function HomeTab() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [adminPickerOpen, setAdminPickerOpen] = useState(false);
-
-  const isAdmin = !!(user?.isAdmin || user?.isSuperAdmin);
-  const deliverLabel = user?.city || user?.location || country;
 
   const loadHome = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
@@ -83,7 +70,7 @@ export default function HomeTab() {
       else setLoading(true);
       setError(null);
       try {
-        const [stats, page1, catsRaw] = await Promise.all([
+        const [stats, page1, cats] = await Promise.all([
           fetchHomeStats(country, { token }),
           fetchListings(
             {
@@ -104,16 +91,12 @@ export default function HomeTab() {
         setListings(rows);
         setPage(page1.page ?? 1);
         setTotalPages(page1.totalPages ?? 1);
-        const catList = Array.isArray(catsRaw)
-          ? catsRaw
-          : Array.isArray((catsRaw as { categories?: Category[] })?.categories)
-            ? (catsRaw as { categories: Category[] }).categories
+        const catList = Array.isArray(cats)
+          ? cats
+          : Array.isArray((cats as any)?.categories)
+            ? (cats as any).categories
             : [];
-        setCategories(
-          (catList as Category[])
-            .filter((c) => c.parentId == null)
-            .slice(0, 16),
-        );
+        setCategories(catList as Category[]);
       } catch (e) {
         setError(e instanceof Error ? e.message : "Could not load marketplace");
       } finally {
@@ -128,13 +111,29 @@ export default function HomeTab() {
     void loadHome("initial");
   }, [loadHome]);
 
-  const runSearch = useCallback(() => {
-    const q = query.trim();
-    router.push({
-      pathname: "/search",
-      params: q ? { q } : {},
-    } as never);
-  }, [query, router]);
+  const runSearch = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const page1 = await fetchListings(
+        {
+          country,
+          q: query.trim() || undefined,
+          page: 1,
+          limit: 20,
+          category: activeCategory || undefined,
+        },
+        { token },
+      );
+      setListings(page1.listings ?? []);
+      setPage(page1.page ?? 1);
+      setTotalPages(page1.totalPages ?? 1);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Search failed");
+    } finally {
+      setLoading(false);
+    }
+  }, [activeCategory, country, query, token]);
 
   const loadMore = useCallback(async () => {
     if (loading || loadingMore || page >= totalPages) return;
@@ -144,6 +143,7 @@ export default function HomeTab() {
       const data = await fetchListings(
         {
           country,
+          q: query.trim() || undefined,
           page: next,
           limit: 20,
           category: activeCategory || undefined,
@@ -158,7 +158,7 @@ export default function HomeTab() {
     } finally {
       setLoadingMore(false);
     }
-  }, [activeCategory, country, loading, loadingMore, page, token, totalPages]);
+  }, [activeCategory, country, loading, loadingMore, page, query, token, totalPages]);
 
   const hero = useMemo(() => {
     return (
@@ -170,369 +170,207 @@ export default function HomeTab() {
     );
   }, [featured, listings]);
 
-  const todaysPicks = useMemo(() => {
-    const boosted = [
-      ...featured.filter((l) => l.isBoosted),
-      ...listings.filter((l) => l.isBoosted && !featured.some((f) => f.id === l.id)),
-    ];
-    const pool = boosted.length >= 2 ? boosted : [...featured, ...listings];
-    const seen = new Set<number>();
-    const out: Listing[] = [];
-    for (const item of pool) {
-      if (seen.has(item.id)) continue;
-      seen.add(item.id);
-      out.push(item);
-      if (out.length >= 4) break;
-    }
-    return out;
-  }, [featured, listings]);
+  const showAdminView = mayAccessFlexaControl(user);
 
-  const feedListings = useMemo(() => {
-    const pickIds = new Set(todaysPicks.map((l) => l.id));
-    if (hero) pickIds.add(hero.id);
-    return listings.filter((l) => !pickIds.has(l.id));
-  }, [hero, listings, todaysPicks]);
-
-  const listHeader = (
+  const header = (
     <View style={styles.homeBody}>
-      {/* Green search + Deliver to — matches WebView amazon-style strip */}
-      <View style={styles.searchStrip}>
-        <View style={styles.searchRow}>
-          <View style={styles.searchField}>
-            <Feather name="search" size={16} color="#94A3B8" />
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              onSubmitEditing={runSearch}
-              placeholder="Search for anything..."
-              placeholderTextColor="#94A3B8"
-              returnKeyType="search"
-              style={styles.searchInput}
-              autoCorrect={false}
-              autoCapitalize="none"
-              testID="input-search-hero-mobile"
-            />
-            <Pressable
-              onPress={() => router.push("/smart-scan" as any)}
-              accessibilityLabel="Smart Scan"
-              testID="button-home-smart-scan"
-              hitSlop={8}
-            >
-              <Feather name="camera" size={18} color="#0F766E" />
-            </Pressable>
-          </View>
-          <Pressable
-            style={styles.searchBtn}
-            onPress={runSearch}
-            accessibilityLabel="Search"
-            testID="button-search-hero-mobile"
-          >
-            <Feather name="search" size={20} color="#FFFFFF" />
-          </Pressable>
-        </View>
+      {/* Compact Deliver to + search — matches web mobile home chrome. */}
+      <View style={styles.topTools}>
         <Pressable
-          style={styles.deliverRow}
+          style={styles.countryChip}
           onPress={() => router.push("/settings")}
-          accessibilityRole="button"
+          accessibilityLabel={`Deliver to ${country}`}
           testID="button-deliver-to"
         >
-          <Feather name="map-pin" size={14} color="#FFFFFF" />
-          <Text style={styles.deliverText} numberOfLines={1}>
-            Deliver to <Text style={styles.deliverStrong}>{deliverLabel}</Text>
+          <Feather name="map-pin" size={12} color={colors.flexaOrange} />
+          <Text style={styles.countryText} numberOfLines={1}>
+            Deliver to {COUNTRY_FLAGS[country] ?? ""} {country}
           </Text>
-          <Feather name="chevron-right" size={14} color="rgba(255,255,255,0.85)" />
+          <Feather name="chevron-right" size={12} color={colors.flexaGreen} />
+        </Pressable>
+        <View style={styles.searchWrap}>
+          <SearchBar
+            value={query}
+            onChangeText={setQuery}
+            onSubmit={runSearch}
+            placeholder="Search products..."
+          />
+        </View>
+      </View>
+
+      {showAdminView ? (
+        <Pressable
+          style={styles.adminBanner}
+          onPress={() => router.push("/admin")}
+          accessibilityRole="button"
+          accessibilityLabel="Admin View — open Flexa Control"
+          testID="home-admin-view"
+        >
+          <Feather name="shield" size={16} color="#7C3AED" />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.adminBannerTitle}>Admin View</Text>
+            <Text style={styles.adminBannerSub} numberOfLines={1}>
+              Flexa Control · {COUNTRY_FLAGS[country] ?? ""} {country}
+            </Text>
+          </View>
+          <Feather name="chevron-right" size={16} color="#7C3AED" />
+        </Pressable>
+      ) : null}
+
+      {/* Category filter chips live under Shop by Category / Categories tab so the
+          first viewport can show a full 2×2 product grid without scrolling. */}
+      <View style={styles.sectionHead}>
+        <Text style={styles.sectionTitle}>Today&apos;s Picks</Text>
+        <Pressable
+          onPress={() =>
+            router.push({ pathname: "/search", params: { boosted: "true" } } as any)
+          }
+          style={styles.seeAll}
+        >
+          <Text style={styles.seeAllText}>Boosted</Text>
+          <Feather name="chevron-right" size={14} color={colors.flexaGreen} />
         </Pressable>
       </View>
 
-      <View style={styles.contentPad}>
-        <View style={styles.brandBlock}>
-          <Text style={styles.brandH1}>Flexa Market</Text>
-          <Text style={styles.brandSub}>
-            Buy and sell online across Haiti and other supported markets.
-          </Text>
-        </View>
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+    </View>
+  );
 
-        {/* Role-based Admin View — same visibility gate as WebView */}
-        {isAdmin ? (
-          <View style={styles.adminBanner} testID="admin-view-banner">
-            <View style={styles.adminTitleRow}>
-              <Feather name="shield" size={16} color="#7C3AED" />
-              <Text style={styles.adminTitle}>Admin View</Text>
-              <Text style={styles.adminMeta} numberOfLines={1}>
-                — {COUNTRY_FLAGS[country] ?? ""} {country}
-              </Text>
+  const heroBanner = hero ? (
+    <Pressable
+      onPress={() =>
+        router.push({ pathname: "/listing/[id]", params: { id: String(hero.id) } })
+      }
+      style={{ marginHorizontal: 12, marginTop: 8 }}
+    >
+      <LinearGradient
+        colors={[colors.flexaGreen, "#1F8A54"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.hero}
+      >
+        <View style={styles.heroCopy}>
+          {hero.isBoosted ? (
+            <View style={styles.boostBadge}>
+              <Text style={styles.boostBadgeText}>BOOSTED</Text>
             </View>
-            <Pressable
-              style={styles.adminSelect}
-              onPress={() => setAdminPickerOpen((v) => !v)}
-              testID="select-admin-country"
-            >
-              <Text style={styles.adminSelectText}>
-                🌍 {country || "All Countries"}
-              </Text>
-              <Feather name="chevron-down" size={16} color="#475569" />
-            </Pressable>
-            {adminPickerOpen ? (
-              <View style={styles.adminMenu}>
-                {SUPPORTED_COUNTRIES.map((c) => (
-                  <Pressable
-                    key={c}
-                    style={styles.adminMenuItem}
-                    onPress={() => {
-                      void setCountry(c);
-                      setAdminPickerOpen(false);
-                    }}
-                  >
-                    <Text style={styles.adminMenuText}>
-                      {COUNTRY_FLAGS[c] ?? ""} {c}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            ) : null}
-          </View>
-        ) : null}
-
-        {!user ? (
-          <Pressable
-            style={styles.signInBanner}
-            onPress={() => router.push("/auth/login")}
-          >
-            <Text style={styles.signInText}>
-              Sign in for a personalized feed in your country
-            </Text>
-            <Feather name="chevron-right" size={16} color={colors.flexaOrange} />
-          </Pressable>
-        ) : null}
-
-        {/* Horizontal category nav */}
-        {categories.length > 0 ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.catNav}
-            style={styles.catNavWrap}
-          >
-            <Pressable
-              onPress={() => setActiveCategory(null)}
-              style={[styles.catTab, !activeCategory && styles.catTabActive]}
-              testID="button-category-all"
-            >
-              <Text
-                style={[styles.catTabText, !activeCategory && styles.catTabTextActive]}
-              >
-                All
-              </Text>
-            </Pressable>
-            {categories.map((cat) => (
-              <Pressable
-                key={String(cat.id)}
-                onPress={() =>
-                  setActiveCategory((prev) => (prev === cat.slug ? null : cat.slug))
-                }
-                style={[
-                  styles.catTab,
-                  activeCategory === cat.slug && styles.catTabActive,
-                ]}
-                testID={`button-category-${cat.slug}`}
-              >
-                {cat.icon ? <Text style={styles.catEmoji}>{cat.icon}</Text> : null}
-                <Text
-                  style={[
-                    styles.catTabText,
-                    activeCategory === cat.slug && styles.catTabTextActive,
-                  ]}
-                >
-                  {cat.name}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        ) : null}
-
-        {/* Promotional / boosted hero banner */}
-        {hero ? (
-          <Pressable
-            onPress={() => router.push(`/listing/${hero.id}`)}
-            style={styles.heroWrap}
-            testID="home-promo-banner"
-          >
-            <LinearGradient
-              colors={[colors.flexaGreen, "#1F8A54"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.hero}
-            >
-              <View style={styles.heroCopy}>
-                {hero.isBoosted ? (
-                  <View style={styles.boostBadge}>
-                    <Text style={styles.boostBadgeText}>BOOSTED</Text>
-                  </View>
-                ) : (
-                  <View style={styles.forYouBadge}>
-                    <Text style={styles.boostBadgeText}>FOR YOU</Text>
-                  </View>
-                )}
-                <Text style={styles.heroTitle} numberOfLines={2}>
-                  {hero.title}
-                </Text>
-                <Text style={styles.heroPrice}>{formatPrice(hero)}</Text>
-                <View style={styles.shopNow}>
-                  <Text style={styles.shopNowText}>Shop Now</Text>
-                  <Feather name="chevron-right" size={16} color="#FFFFFF" />
-                </View>
-              </View>
-              {hero.images?.[0] ? (
-                <Image
-                  source={{ uri: hero.images[0] }}
-                  style={styles.heroImage}
-                  contentFit="cover"
-                />
-              ) : (
-                <View
-                  style={[styles.heroImage, { backgroundColor: "rgba(255,255,255,0.12)" }]}
-                />
-              )}
-            </LinearGradient>
-          </Pressable>
-        ) : null}
-
-        {/* Shop by Category */}
-        {categories.length > 0 ? (
-          <View style={styles.section} testID="shop-by-category">
-            <View style={styles.sectionHead}>
-              <Text style={styles.sectionTitle}>Shop by Category</Text>
-              <Pressable
-                onPress={() => router.push("/search")}
-                style={styles.seeAll}
-              >
-                <Text style={styles.seeAllText}>See all</Text>
-                <Feather name="chevron-right" size={14} color={colors.flexaGreen} />
-              </Pressable>
-            </View>
-            <View style={styles.catGrid}>
-              {categories.slice(0, 8).map((cat) => (
-                <Pressable
-                  key={String(cat.id)}
-                  style={[
-                    styles.catTile,
-                    activeCategory === cat.slug && styles.catTileActive,
-                  ]}
-                  onPress={() => {
-                    setActiveCategory(cat.slug);
-                    router.push({
-                      pathname: "/search",
-                      params: { category: cat.slug },
-                    } as never);
-                  }}
-                  testID={`link-shop-category-${cat.slug}`}
-                >
-                  <Text style={styles.catTileIcon}>{cat.icon || "📦"}</Text>
-                  <Text style={styles.catTileName} numberOfLines={2}>
-                    {cat.name}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-        ) : null}
-
-        {/* Today's Picks heading */}
-        <View style={styles.picksHead} testID="todays-deals-section">
-          <Text style={styles.sectionTitle}>Today&apos;s Picks</Text>
-          {todaysPicks.some((l) => l.isBoosted) ? (
-            <Text style={styles.picksHint}>⚡ Boosted listings</Text>
           ) : null}
+          <Text style={styles.heroTitle} numberOfLines={2}>
+            {hero.title}
+          </Text>
+          <Text style={styles.heroPrice}>{formatPrice(hero)}</Text>
+          <View style={styles.shopNow}>
+            <Text style={styles.shopNowText}>Shop Now</Text>
+            <Feather name="chevron-right" size={16} color="#FFFFFF" />
+          </View>
         </View>
+        {resolveMediaUrl(hero.images?.[0]) ? (
+          <Image
+            source={{ uri: resolveMediaUrl(hero.images?.[0]) }}
+            style={styles.heroImage}
+            contentFit="cover"
+          />
+        ) : (
+          <View style={[styles.heroImage, { backgroundColor: "rgba(255,255,255,0.12)" }]} />
+        )}
+      </LinearGradient>
+    </Pressable>
+  ) : null;
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+  const categoryFooter =
+    categories.length > 0 ? (
+      <View style={[styles.section, { paddingHorizontal: 12, marginTop: 8 }]}>
+        <View style={styles.sectionHead}>
+          <Text style={styles.sectionTitle}>Shop by Category</Text>
+          <Pressable onPress={() => router.push("/search")} style={styles.seeAll}>
+            <Text style={styles.seeAllText}>See all</Text>
+            <Feather name="chevron-right" size={14} color={colors.flexaGreen} />
+          </Pressable>
+        </View>
+        <View style={styles.catGrid}>
+          {categories.slice(0, 6).map((cat) => (
+            <Pressable
+              key={String(cat.id)}
+              style={styles.catTile}
+              onPress={() => {
+                setActiveCategory(cat.slug);
+                router.push({ pathname: "/search", params: { category: cat.slug } } as any);
+              }}
+            >
+              <Text style={styles.catTileIcon}>{cat.icon || "📦"}</Text>
+              <Text style={styles.catTileName} numberOfLines={2}>
+                {cat.name}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
+    ) : null;
 
-        {loading && listings.length === 0 ? (
+  return (
+    <View style={styles.root}>
+      <AppHeader />
+      {loading && listings.length === 0 ? (
+        <View style={styles.skeletons}>
+          {header}
           <View style={styles.grid}>
             <SkeletonCard />
             <SkeletonCard />
             <SkeletonCard />
             <SkeletonCard />
           </View>
-        ) : null}
-
-        {/* First 2×2 picks rendered in header so section sits above infinite feed */}
-        {!loading || todaysPicks.length > 0 ? (
-          <View style={styles.picksWrap}>
-            <View style={styles.picksGrid}>
-              {todaysPicks.map((item) => (
-                <ListingCard
-                  key={`pick-${item.id}`}
-                  item={item}
-                  style={styles.pickCard}
-                />
-              ))}
-            </View>
-            <Pressable
-              style={styles.viewBoosted}
-              onPress={() =>
-                router.push({ pathname: "/search", params: { boosted: "true" } } as never)
-              }
-              testID="view-all-boosted-listings"
-            >
-              <Text style={styles.viewBoostedText}>View All Boosted Listings</Text>
-              <Text style={styles.viewBoostedArrow}>→</Text>
-            </Pressable>
-          </View>
-        ) : null}
-
-        {feedListings.length > 0 ? (
-          <Text style={[styles.sectionTitle, { marginTop: 8, marginBottom: 8 }]}>
-            Featured Products
-          </Text>
-        ) : null}
-      </View>
-    </View>
-  );
-
-  return (
-    <View style={styles.root}>
-      <AppHeader />
-      <FlatList
-        data={feedListings}
-        keyExtractor={(item) => String(item.id)}
-        numColumns={2}
-        columnWrapperStyle={styles.gridRow}
-        contentContainerStyle={[styles.listContent, { paddingBottom: listPadBottom }]}
-        ListHeaderComponent={listHeader}
-        renderItem={({ item }) => <ListingCard item={item} />}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void loadHome("refresh")}
-            tintColor={colors.flexaGreen}
-          />
-        }
-        onEndReached={() => void loadMore()}
-        onEndReachedThreshold={0.4}
-        ListFooterComponent={
-          loadingMore ? (
-            <ActivityIndicator style={{ marginVertical: 16 }} color={colors.flexaGreen} />
-          ) : (
-            <View style={{ height: 8 }} />
-          )
-        }
-        ListEmptyComponent={
-          !loading ? (
-            <Text style={styles.empty}>
-              No products for {country}. Try another country.
-            </Text>
-          ) : null
-        }
-        removeClippedSubviews
-        windowSize={7}
-        maxToRenderPerBatch={8}
-        initialNumToRender={6}
-      />
+        </View>
+      ) : (
+        <FlatList
+          data={listings}
+          keyExtractor={(item) => String(item.id)}
+          numColumns={2}
+          columnWrapperStyle={styles.gridRow}
+          contentContainerStyle={styles.listContent}
+          ListHeaderComponent={header}
+          renderItem={({ item }) => <ListingCard item={item} />}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => void loadHome("refresh")}
+              tintColor={colors.flexaGreen}
+            />
+          }
+          onEndReached={() => void loadMore()}
+          onEndReachedThreshold={0.4}
+          ListFooterComponent={
+            <>
+              {heroBanner}
+              {!user ? (
+                <Pressable
+                  style={[styles.signInBanner, { marginHorizontal: 12, marginTop: 8 }]}
+                  onPress={() => router.push("/auth/login")}
+                >
+                  <Text style={styles.signInText}>
+                    Sign in for a personalized feed in your country
+                  </Text>
+                  <Feather name="chevron-right" size={16} color={colors.flexaOrange} />
+                </Pressable>
+              ) : null}
+              {categoryFooter}
+              {loadingMore ? (
+                <ActivityIndicator style={{ marginVertical: 16 }} color={colors.flexaGreen} />
+              ) : (
+                <View style={{ height: 88 }} />
+              )}
+            </>
+          }
+          ListEmptyComponent={
+            !loading ? (
+              <Text style={styles.empty}>No products for {country}. Try another country.</Text>
+            ) : null
+          }
+        />
+      )}
 
       <Pressable
-        style={[styles.fab, { bottom: tabBarHeight + 12 }]}
-        onPress={() => router.push("/chatbot")}
+        style={styles.fab}
+        onPress={() => router.push("/calculator")}
         accessibilityLabel="CalcAI"
         testID="fab-calcai"
       >
@@ -544,109 +382,46 @@ export default function HomeTab() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#FFFFFF" },
-  homeBody: { backgroundColor: "#FFFFFF" },
-  searchStrip: {
-    backgroundColor: colors.flexaGreen,
-    paddingHorizontal: 12,
-    paddingBottom: 10,
-    paddingTop: 4,
-    gap: 8,
-  },
-  searchRow: { flexDirection: "row", alignItems: "stretch", gap: 8 },
-  searchField: {
-    flex: 1,
+  homeBody: { paddingHorizontal: 12, paddingTop: 2, gap: 4 },
+  topTools: { gap: 4 },
+  searchWrap: { width: "100%" },
+  countryChip: {
+    alignSelf: "flex-start",
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    height: 44,
+    gap: 3,
+    borderWidth: 1.5,
+    borderColor: colors.flexaOrange,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    backgroundColor: "#FFF7ED",
   },
-  searchInput: { flex: 1, fontSize: 14, color: "#0F172A", height: "100%" },
-  searchBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
-    backgroundColor: colors.flexaOrange,
-    alignItems: "center",
-    justifyContent: "center",
+  countryText: {
+    color: colors.flexaGreen,
+    fontWeight: "700",
+    fontSize: 11,
+    flexShrink: 1,
+    maxWidth: 220,
   },
-  deliverRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  deliverText: { flex: 1, color: "rgba(255,255,255,0.95)", fontSize: 12 },
-  deliverStrong: { fontWeight: "800", color: "#FFFFFF" },
-  contentPad: { paddingHorizontal: 12, paddingTop: 10, gap: 12 },
-  brandBlock: { gap: 4, paddingTop: 2 },
-  brandH1: {
-    fontSize: 22,
-    fontWeight: "800",
-    color: "#0F172A",
-    letterSpacing: -0.3,
-  },
-  brandSub: { fontSize: 13, color: "#64748B", lineHeight: 18 },
   adminBanner: {
+    marginTop: 6,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
     backgroundColor: "#F5F3FF",
     borderWidth: 1,
     borderColor: "#DDD6FE",
-    borderRadius: 14,
-    padding: 12,
-    gap: 8,
-  },
-  adminTitleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  adminTitle: { fontSize: 13, fontWeight: "700", color: "#0F172A" },
-  adminMeta: { flex: 1, fontSize: 12, color: "#64748B" },
-  adminSelect: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    borderRadius: 10,
+    borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
-  adminSelectText: { fontSize: 13, fontWeight: "600", color: "#0F172A" },
-  adminMenu: {
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    borderRadius: 10,
-    overflow: "hidden",
-    maxHeight: 220,
-  },
-  adminMenuItem: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#E2E8F0",
-  },
-  adminMenuText: { fontSize: 13, color: "#0F172A", fontWeight: "600" },
-  signInBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    backgroundColor: "#FFF7ED",
-    borderColor: "#FDBA74",
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  signInText: { flex: 1, color: "#9A3412", fontSize: 13, fontWeight: "600" },
-  catNavWrap: {
-    marginHorizontal: -12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#E2E8F0",
-  },
-  catNav: { paddingHorizontal: 12, gap: 4 },
+  adminBannerTitle: { fontSize: 13, fontWeight: "800", color: "#1E1B4B" },
+  adminBannerSub: { fontSize: 11, fontWeight: "600", color: "#6D28D9", marginTop: 1 },
+  catTabs: { gap: 2, paddingVertical: 0 },
   catTab: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderBottomWidth: 2,
     borderBottomColor: "transparent",
     flexDirection: "row",
@@ -657,14 +432,14 @@ const styles = StyleSheet.create({
   catTabText: { fontSize: 13, color: "#64748B", fontWeight: "600" },
   catTabTextActive: { color: colors.flexaGreen, fontWeight: "800" },
   catEmoji: { fontSize: 13 },
-  heroWrap: { borderRadius: 16, overflow: "hidden" },
   hero: {
-    borderRadius: 16,
+    borderRadius: 14,
     overflow: "hidden",
-    minHeight: 148,
+    minHeight: 96,
+    maxHeight: 110,
     flexDirection: "row",
   },
-  heroCopy: { flex: 1, padding: 14, justifyContent: "center", gap: 6 },
+  heroCopy: { flex: 1, padding: 10, justifyContent: "center", gap: 2 },
   boostBadge: {
     alignSelf: "flex-start",
     backgroundColor: colors.flexaOrange,
@@ -672,43 +447,33 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
-  forYouBadge: {
-    alignSelf: "flex-start",
-    backgroundColor: "rgba(255,255,255,0.2)",
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  boostBadgeText: {
-    color: "#FFFFFF",
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 0.5,
-  },
-  heroTitle: { color: "#FFFFFF", fontSize: 17, fontWeight: "800", lineHeight: 22 },
-  heroPrice: { color: "rgba(255,255,255,0.9)", fontSize: 14, fontWeight: "700" },
+  boostBadgeText: { color: "#FFFFFF", fontSize: 10, fontWeight: "800", letterSpacing: 0.5 },
+  heroTitle: { color: "#FFFFFF", fontSize: 15, fontWeight: "800", lineHeight: 18 },
+  heroPrice: { color: "rgba(255,255,255,0.9)", fontSize: 13, fontWeight: "700" },
   shopNow: {
-    marginTop: 4,
+    marginTop: 2,
     alignSelf: "flex-start",
     backgroundColor: colors.flexaOrange,
     borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     flexDirection: "row",
     alignItems: "center",
     gap: 2,
   },
-  shopNowText: { color: "#FFFFFF", fontWeight: "800", fontSize: 13 },
-  heroImage: { width: "42%", maxWidth: 180 },
+  shopNowText: { color: "#FFFFFF", fontWeight: "800", fontSize: 12 },
+  heroImage: { width: "38%", maxWidth: 140 },
   section: { gap: 10 },
   sectionHead: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    marginTop: 0,
+    marginBottom: 0,
   },
-  sectionTitle: { fontSize: 16, fontWeight: "800", color: "#0F172A" },
+  sectionTitle: { fontSize: 14, fontWeight: "800", color: "#0F172A" },
   seeAll: { flexDirection: "row", alignItems: "center", gap: 2 },
-  seeAllText: { color: colors.flexaGreen, fontSize: 12, fontWeight: "700" },
+  seeAllText: { color: colors.flexaGreen, fontSize: 11, fontWeight: "700" },
   catGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   catTile: {
     width: "23%",
@@ -724,84 +489,40 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
   },
-  catTileActive: {
-    borderColor: colors.flexaOrange,
-    backgroundColor: "#FFF7ED",
-  },
   catTileIcon: { fontSize: 22 },
-  catTileName: {
-    fontSize: 10,
-    fontWeight: "700",
-    textAlign: "center",
-    color: "#0F172A",
-  },
-  picksHead: {
+  catTileName: { fontSize: 10, fontWeight: "700", textAlign: "center", color: "#0F172A" },
+  signInBanner: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: 4,
-  },
-  picksHint: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: colors.flexaOrange,
-    textTransform: "uppercase",
-  },
-  picksWrap: {
-    backgroundColor: "#FBF6EC",
+    gap: 8,
+    backgroundColor: "#FFF7ED",
+    borderColor: "#FDBA74",
     borderWidth: 1,
-    borderColor: "rgba(253,186,116,0.7)",
-    borderRadius: 16,
-    padding: 10,
-    gap: 10,
-  },
-  picksGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    rowGap: 8,
-  },
-  pickCard: {
-    width: "48.5%",
-  },
-  viewBoosted: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-    borderWidth: 1,
-    borderColor: "rgba(249,115,22,0.8)",
-    borderRadius: 999,
+    borderRadius: 10,
+    paddingHorizontal: 12,
     paddingVertical: 10,
   },
-  viewBoostedText: {
-    color: colors.flexaOrange,
-    fontSize: 13,
-    fontWeight: "800",
-  },
-  viewBoostedArrow: { color: colors.flexaOrange, fontWeight: "800" },
+  signInText: { flex: 1, color: "#9A3412", fontSize: 13, fontWeight: "600" },
   error: { color: "#B91C1C", fontSize: 13 },
-  empty: {
-    textAlign: "center",
-    color: "#64748B",
-    marginTop: 24,
-    marginBottom: 40,
-    paddingHorizontal: 24,
-  },
-  listContent: { paddingBottom: 24 },
-  gridRow: { paddingHorizontal: 8, gap: 8, marginBottom: 8 },
+  empty: { textAlign: "center", color: "#64748B", marginTop: 24, marginBottom: 40 },
+  listContent: { paddingBottom: 8 },
+  // Match web home-product-grid: gap 10, inset 12 (remeasured 2026-11-14)
+  gridRow: { paddingHorizontal: 12, gap: 10, marginBottom: 10 },
   grid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    justifyContent: "space-between",
-    gap: 8,
+    paddingHorizontal: 12,
+    gap: 10,
   },
+  skeletons: { flex: 1 },
   fab: {
     position: "absolute",
-    right: 16,
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    right: 10,
+    // Keep FAB clear of the 2×2 product meta on short viewports
+    bottom: 88,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
     backgroundColor: colors.flexaOrange,
     alignItems: "center",
     justifyContent: "center",

@@ -49,7 +49,9 @@ test("inbox and thread wire realtime + polling fallback", () => {
   assert.match(chat, /sendMessage/);
   assert.match(chat, /joinConversation/);
   assert.match(chat, /setInterval/);
-  assert.match(chat, /uploadChatMedia|uploadChatImage|pickFromGallery|captureFromCamera|ImagePicker|nativePhotoPicker/);
+  assert.match(chat, /uploadChatImage|ImagePicker/);
+  assert.match(chat, /startVoiceRecording|uploadChatAudio/);
+  assert.match(chat, /chat-voice-record/);
 });
 
 test("listing Message creates conversation then opens chat", () => {

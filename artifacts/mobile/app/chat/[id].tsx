@@ -1,17 +1,15 @@
 /**
- * Flexa Chat — native conversation thread (iOS / Android).
- * + opens Camera/Gallery; voice uses a persistent outbox with actionable statuses;
- * long-press opens an action sheet without native text selection.
+ * Flexa Chat Pro Max — conversation thread
+ * GET/POST /api/conversations/:id/messages + Socket.IO realtime + polling fallback.
  */
 import { Feather } from "@expo/vector-icons";
-import { Audio, ResizeMode, Video } from "expo-av";
 import { Image } from "expo-image";
+import { Audio } from "expo-av";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  AppState,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -27,39 +25,14 @@ import { useLanguage } from "@/context/LanguageContext";
 import {
   fetchConversations,
   fetchMessages,
-  formatBubbleClock,
   formatMessageTime,
   sendMessage,
   translateMessage,
-  uploadChatMedia,
+  uploadChatAudio,
+  uploadChatImage,
   type ChatMessage,
   type Conversation,
 } from "@/lib/chatApi";
-import { captureFromCamera, pickFromGallery } from "@/lib/nativePhotoPicker";
-import {
-  WHOLESALE_CARD_MESSAGE_TYPE,
-  parseWholesaleCard,
-} from "@/lib/wholesaleChatCard";
-import { consumeWholesaleChatReturn } from "@/lib/wholesaleNavContext";
-import {
-  BEAUTY_CARD_MESSAGE_TYPE,
-  BEAUTY_SOURCE_LABEL,
-  parseBeautyCard,
-} from "@/lib/beautyChatCard";
-import { consumeBeautyChatReturn } from "@/lib/beautyNavContext";
-import { formatBeautyMoney } from "@/lib/beautyApi";
-import { formatMoney } from "@/lib/wholesaleApi";
-import {
-  SERVICES_CARD_MESSAGE_TYPE,
-  SERVICES_INBOX_LABEL,
-  parseServicesCard,
-} from "@/lib/servicesChatCard";
-import {
-  AUTOPARTS_CARD_MESSAGE_TYPE,
-  parseAutopartsCard,
-} from "@/lib/autopartsChatCard";
-import { consumeAutopartsChatReturn } from "@/lib/autopartsNavContext";
-import { formatAutopartsMoney } from "@/lib/autopartsApi";
 import {
   emitStopTyping,
   emitTyping,
@@ -72,16 +45,10 @@ import {
   presenceJoin,
 } from "@/lib/chatSocket";
 import {
-  enqueueVoiceRecording,
-  listVoiceOutbox,
-  removeVoiceOutbox,
-  updateVoiceOutbox,
-  type VoiceOutboxItem,
-} from "@/lib/voiceOutbox";
-
-const GREEN = "#146C43";
-const MINT = "#D1FAE5";
-const ORANGE = "#F97316";
+  cancelVoiceRecording,
+  startVoiceRecording,
+  stopVoiceRecording,
+} from "@/lib/voiceRecorder";
 
 function mediaUri(msg: ChatMessage): string | null {
   const raw = msg.imageUrl || msg.mediaUrl;
@@ -91,71 +58,37 @@ function mediaUri(msg: ChatMessage): string | null {
   return raw;
 }
 
-function normalizeAudioMime(raw?: string | null): string {
-  const base = String(raw || "audio/mp4").split(";")[0].trim().toLowerCase();
-  if (base === "audio/m4a" || base === "audio/x-m4a") return "audio/mp4";
-  if (base.startsWith("audio/")) return base;
-  return "audio/mp4";
-}
-
-type Row =
-  | { kind: "server"; key: string; message: ChatMessage }
-  | { kind: "voice"; key: string; item: VoiceOutboxItem };
-
 export default function ChatThreadScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const convId = Number(id);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { token, user, isLoading: authLoading } = useAuth();
-  const { t, lang } = useLanguage();
+  const { lang } = useLanguage();
 
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
   const [meta, setMeta] = useState<Conversation | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  const [sendingText, setSendingText] = useState(false);
-  const [mediaBusy, setMediaBusy] = useState(false);
+  const [sending, setSending] = useState(false);
   const [peerTyping, setPeerTyping] = useState(false);
   const [translations, setTranslations] = useState<Record<number, string>>({});
-  const [recording, setRecording] = useState<Audio.Recording | null>(null);
-  const [recordingBusy, setRecordingBusy] = useState(false);
-  const [pendingVoices, setPendingVoices] = useState<VoiceOutboxItem[]>([]);
-  const [flushingVoiceId, setFlushingVoiceId] = useState<string | null>(null);
-  const [online, setOnline] = useState(true);
-
-  const listRef = useRef<FlatList<Row>>(null);
+  const [recording, setRecording] = useState(false);
+  const [playingId, setPlayingId] = useState<number | null>(null);
+  const listRef = useRef<FlatList<ChatMessage>>(null);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const soundRef = useRef<Audio.Sound | null>(null);
-  const voiceFlushBusy = useRef(false);
-  const cancelledVoiceIds = useRef<Set<string>>(new Set());
 
-  const tr = (key: string, fallback: string) => {
-    const value = t(key);
-    return !value || value === key ? fallback : value;
-  };
-  const copy = {
-    attach: tr("chatAttach", "Attach"),
-    camera: tr("chatCamera", "Camera"),
-    gallery: tr("chatGallery", "Gallery"),
-    cancel: tr("cancel", "Cancel"),
-    permPhotos: tr("chatPermPhotos", "Allow photo access to send images and videos."),
-    permCamera: tr("chatPermCamera", "Allow camera access to take a photo."),
-    permMic: tr("chatPermMic", "Allow microphone access for voice messages."),
-    waitingConnection: tr("chatWaitingConnection", "Waiting for connection"),
-    uploading: tr("chatUploading", "Uploading…"),
-    sending: tr("chatSending", "Sending…"),
-    failed: tr("chatFailed", "Failed"),
-    tryAgain: tr("chatTryAgain", "Try again"),
-    cancelSend: tr("chatCancelSend", "Cancel send"),
-    sent: tr("chatSent", "Sent"),
-    delivered: tr("chatDelivered", "Delivered"),
-    played: tr("chatPlayed", "Played"),
-    copyMsg: tr("chatCopy", "Copy"),
-    translate: tr("chatTranslate", "Translate"),
-    typeMessage: tr("chatTypeMessage", "Type a message"),
-    voice: tr("chatVoice", "Voice message"),
-  };
+  const isSupportChat = useMemo(() => {
+    const t = String(meta?.conversationType || "").toLowerCase();
+    return (
+      t.includes("support") ||
+      t === "ticket" ||
+      t === "admin" ||
+      t === "staff" ||
+      t === "helpdesk"
+    );
+  }, [meta?.conversationType]);
 
   const loadMeta = useCallback(async () => {
     if (!token || !Number.isFinite(convId)) return;
@@ -163,7 +96,7 @@ export default function ChatThreadScreen() {
       const list = await fetchConversations({ token });
       setMeta(list.find((c) => c.id === convId) ?? null);
     } catch {
-      /* header meta optional */
+      /* thread still usable without header meta */
     }
   }, [token, convId]);
 
@@ -185,92 +118,6 @@ export default function ChatThreadScreen() {
     [token, convId],
   );
 
-  const refreshVoiceOutbox = useCallback(async () => {
-    if (!Number.isFinite(convId)) return;
-    const rows = await listVoiceOutbox(convId);
-    setPendingVoices(rows);
-  }, [convId]);
-
-  const flushVoiceOutbox = useCallback(async () => {
-    if (!token || !user || !Number.isFinite(convId) || voiceFlushBusy.current) return;
-    voiceFlushBusy.current = true;
-    try {
-      const pending = await listVoiceOutbox(convId);
-      setPendingVoices(pending);
-      if (!online) {
-        for (const item of pending) {
-          if (item.status !== "waiting_connection") {
-            await updateVoiceOutbox(item.id, { status: "waiting_connection" });
-          }
-        }
-        setPendingVoices(await listVoiceOutbox(convId));
-        return;
-      }
-
-      for (const item of pending) {
-        if (cancelledVoiceIds.current.has(item.id)) {
-          await removeVoiceOutbox(item.id);
-          continue;
-        }
-        setFlushingVoiceId(item.id);
-        try {
-          let mediaUrl = item.mediaUrl;
-          if (!mediaUrl) {
-            await updateVoiceOutbox(item.id, { status: "uploading", lastError: undefined });
-            setPendingVoices(await listVoiceOutbox(convId));
-            mediaUrl = await uploadChatMedia(item.localUri, {
-              token,
-              contentType: normalizeAudioMime(item.mimeType),
-              fileName: item.fileName || "voice.m4a",
-            });
-            if (cancelledVoiceIds.current.has(item.id)) {
-              await removeVoiceOutbox(item.id);
-              continue;
-            }
-            await updateVoiceOutbox(item.id, { mediaUrl, status: "sending" });
-          } else {
-            await updateVoiceOutbox(item.id, { status: "sending", lastError: undefined });
-          }
-          setPendingVoices(await listVoiceOutbox(convId));
-
-          const saved = await sendMessage(
-            convId,
-            {
-              content: "",
-              messageType: "audio",
-              mediaUrl,
-              clientMessageId: item.id,
-            },
-            { token },
-          );
-          await removeVoiceOutbox(item.id);
-          setMessages((prev) => {
-            const list = prev ?? [];
-            if (list.some((m) => m.id === saved.id || m.clientMessageId === item.id)) {
-              return list.map((m) =>
-                m.clientMessageId === item.id || m.id === saved.id ? saved : m,
-              );
-            }
-            return [...list, saved];
-          });
-          setPendingVoices(await listVoiceOutbox(convId));
-        } catch (e) {
-          await updateVoiceOutbox(item.id, {
-            attempts: item.attempts + 1,
-            status: "failed",
-            lastError: e instanceof Error ? e.message : "Voice delivery failed",
-          });
-          setPendingVoices(await listVoiceOutbox(convId));
-          break;
-        } finally {
-          setFlushingVoiceId(null);
-        }
-      }
-    } finally {
-      voiceFlushBusy.current = false;
-    }
-  }, [token, user, convId, online]);
-
   useEffect(() => {
     if (!authLoading && !token) {
       router.replace("/auth/login");
@@ -280,7 +127,6 @@ export default function ChatThreadScreen() {
 
     void loadMeta();
     void loadMessages("initial");
-    void refreshVoiceOutbox().then(() => flushVoiceOutbox());
     if (user?.id) presenceJoin(user.id);
     getChatSocket().connect();
     joinConversation(convId);
@@ -300,9 +146,6 @@ export default function ChatThreadScreen() {
         }
         return [...list, msg as ChatMessage];
       });
-      if (msg.clientMessageId) {
-        void removeVoiceOutbox(String(msg.clientMessageId)).then(refreshVoiceOutbox);
-      }
     });
 
     const offTyping = onTyping((data) => {
@@ -317,15 +160,7 @@ export default function ChatThreadScreen() {
 
     const poll = setInterval(() => {
       void loadMessages("silent");
-      void flushVoiceOutbox();
     }, 12000);
-
-    const appSub = AppState.addEventListener("change", (state) => {
-      if (state === "active") {
-        setOnline(true);
-        void refreshVoiceOutbox().then(() => flushVoiceOutbox());
-      }
-    });
 
     return () => {
       leaveConversation(convId);
@@ -333,38 +168,31 @@ export default function ChatThreadScreen() {
       offTyping();
       offStop();
       clearInterval(poll);
-      appSub.remove();
       if (user?.id) emitStopTyping(convId, user.id);
     };
-  }, [
-    authLoading,
-    token,
-    user?.id,
-    convId,
-    router,
-    loadMeta,
-    loadMessages,
-    refreshVoiceOutbox,
-    flushVoiceOutbox,
-  ]);
+  }, [authLoading, token, user?.id, convId, router, loadMeta, loadMessages]);
 
   useEffect(() => {
-    if (!(messages?.length || pendingVoices.length)) return;
-    requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
-  }, [messages?.length, pendingVoices.length, peerTyping]);
+    if (!messages?.length) return;
+    requestAnimationFrame(() => {
+      listRef.current?.scrollToEnd({ animated: true });
+    });
+  }, [messages?.length, peerTyping]);
 
   const onChangeDraft = (text: string) => {
     setDraft(text);
     if (!user?.id || !Number.isFinite(convId)) return;
     emitTyping(convId, user.id);
     if (typingTimer.current) clearTimeout(typingTimer.current);
-    typingTimer.current = setTimeout(() => emitStopTyping(convId, user.id), 1200);
+    typingTimer.current = setTimeout(() => {
+      emitStopTyping(convId, user.id);
+    }, 1200);
   };
 
   const onSend = async () => {
     if (!token || !user || !Number.isFinite(convId)) return;
     const content = draft.trim();
-    if (!content || sendingText) return;
+    if (!content || sending) return;
     const clientMessageId = `c-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const optimistic: ChatMessage = {
       id: -Date.now(),
@@ -382,7 +210,7 @@ export default function ChatThreadScreen() {
     };
     setDraft("");
     setMessages((prev) => [...(prev ?? []), optimistic]);
-    setSendingText(true);
+    setSending(true);
     emitStopTyping(convId, user.id);
     try {
       const saved = await sendMessage(
@@ -391,34 +219,151 @@ export default function ChatThreadScreen() {
         { token },
       );
       setMessages((prev) =>
-        (prev ?? []).map((m) => (m.clientMessageId === clientMessageId ? saved : m)),
+        (prev ?? []).map((m) =>
+          m.clientMessageId === clientMessageId ? saved : m,
+        ),
       );
     } catch (e) {
-      setMessages((prev) => (prev ?? []).filter((m) => m.clientMessageId !== clientMessageId));
+      setMessages((prev) =>
+        (prev ?? []).filter((m) => m.clientMessageId !== clientMessageId),
+      );
       setDraft(content);
       Alert.alert("Send failed", e instanceof Error ? e.message : "Could not send");
     } finally {
-      setSendingText(false);
+      setSending(false);
     }
   };
 
-  const sendPickedMedia = async (
-    localUri: string,
-    messageType: "image" | "video",
-    contentType: string,
-    fileName: string,
-  ) => {
-    if (!token || !user || !Number.isFinite(convId)) return;
-    setMediaBusy(true);
+  useEffect(() => {
+    return () => {
+      void cancelVoiceRecording();
+      if (soundRef.current) {
+        soundRef.current.unloadAsync().catch(() => {});
+        soundRef.current = null;
+      }
+    };
+  }, []);
+
+  const playAudio = async (msg: ChatMessage) => {
+    const uri = mediaUri(msg);
+    if (!uri) return;
     try {
-      const url = await uploadChatMedia(localUri, { token, contentType, fileName });
-      const clientMessageId = `m-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      if (soundRef.current) {
+        await soundRef.current.stopAsync().catch(() => {});
+        await soundRef.current.unloadAsync().catch(() => {});
+        soundRef.current = null;
+      }
+      if (playingId === msg.id) {
+        setPlayingId(null);
+        return;
+      }
+      await Audio.setAudioModeAsync({
+        allowsRecordingIOS: false,
+        playsInSilentModeIOS: true,
+        staysActiveInBackground: false,
+      });
+      const { sound } = await Audio.Sound.createAsync(
+        { uri },
+        { shouldPlay: true },
+        (status) => {
+          if (!status.isLoaded) return;
+          if (status.didJustFinish) {
+            setPlayingId(null);
+            sound.unloadAsync().catch(() => {});
+            if (soundRef.current === sound) soundRef.current = null;
+          }
+        },
+      );
+      soundRef.current = sound;
+      setPlayingId(msg.id);
+    } catch (e) {
+      setPlayingId(null);
+      Alert.alert(
+        "Playback failed",
+        e instanceof Error ? e.message : "Could not play voice message",
+      );
+    }
+  };
+
+  const onToggleRecord = async () => {
+    if (!token || !user || !Number.isFinite(convId) || sending || isSupportChat) return;
+    if (recording) {
+      setRecording(false);
+      setSending(true);
+      try {
+        const result = await stopVoiceRecording();
+        if (!result || result.durationMs < 400) {
+          Alert.alert("Voice message", "Hold a little longer to record.");
+          return;
+        }
+        const url = await uploadChatAudio(result.uri, {
+          token,
+          contentType: result.contentType,
+          fileName: result.fileName,
+        });
+        const clientMessageId = `a-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const saved = await sendMessage(
+          convId,
+          {
+            content: "",
+            messageType: "audio",
+            mediaUrl: url,
+            clientMessageId,
+          },
+          { token },
+        );
+        setMessages((prev) => {
+          const list = prev ?? [];
+          if (list.some((m) => m.id === saved.id)) return list;
+          return [...list, saved];
+        });
+      } catch (e) {
+        Alert.alert(
+          "Voice message failed",
+          e instanceof Error ? e.message : "Could not send voice message",
+        );
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
+
+    try {
+      await startVoiceRecording();
+      setRecording(true);
+    } catch (e) {
+      setRecording(false);
+      Alert.alert(
+        "Microphone",
+        e instanceof Error ? e.message : "Microphone permission is required",
+      );
+    }
+  };
+
+  const onPickImage = async () => {
+    if (!token || !user || !Number.isFinite(convId) || sending) return;
+    const { pickImagesWithSource } = await import("@/lib/mediaPicker");
+    const assets = await pickImagesWithSource({
+      title: "Send photo",
+      allowsMultipleSelection: false,
+      quality: 0.8,
+    });
+    if (!assets[0]) return;
+    const asset = assets[0];
+    setSending(true);
+    try {
+      const url = await uploadChatImage(asset.uri, {
+        token,
+        contentType: asset.mimeType || "image/jpeg",
+        fileName: asset.fileName || "chat.jpg",
+      });
+      const clientMessageId = `i-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const saved = await sendMessage(
         convId,
         {
           content: "",
-          messageType,
-          imageUrl: messageType === "image" ? url : undefined,
+          messageType: "image",
+          imageUrl: url,
           mediaUrl: url,
           clientMessageId,
         },
@@ -430,160 +375,10 @@ export default function ChatThreadScreen() {
         return [...list, saved];
       });
     } catch (e) {
-      Alert.alert("Send failed", e instanceof Error ? e.message : "Could not send media");
+      Alert.alert("Image failed", e instanceof Error ? e.message : "Could not send image");
     } finally {
-      setMediaBusy(false);
+      setSending(false);
     }
-  };
-
-  const onPickGallery = async () => {
-    const picked = await pickFromGallery({
-      includeVideo: true,
-      selectionLimit: 1,
-      quality: 0.8,
-      copy: {
-        title: copy.attach,
-        gallery: copy.attach,
-        camera: copy.camera,
-        cancel: "Cancel",
-        permPhotos: copy.permPhotos,
-        permCamera: copy.permCamera,
-      },
-    });
-    if (!picked[0]) return;
-    const asset = picked[0];
-    const isVideo = (asset.mimeType || "").startsWith("video/");
-    await sendPickedMedia(
-      asset.localUri,
-      isVideo ? "video" : "image",
-      asset.mimeType || (isVideo ? "video/mp4" : "image/jpeg"),
-      asset.fileName || (isVideo ? "chat.mp4" : "chat.jpg"),
-    );
-  };
-
-  const onPickCamera = async () => {
-    const picked = await captureFromCamera({
-      quality: 0.85,
-      copy: {
-        title: copy.camera,
-        gallery: copy.attach,
-        camera: copy.camera,
-        cancel: "Cancel",
-        permPhotos: copy.permPhotos,
-        permCamera: copy.permCamera,
-      },
-    });
-    if (!picked[0]) return;
-    const asset = picked[0];
-    await sendPickedMedia(
-      asset.localUri,
-      "image",
-      asset.mimeType || "image/jpeg",
-      asset.fileName || "camera.jpg",
-    );
-  };
-
-  const onPlus = () => {
-    Alert.alert(copy.attach, undefined, [
-      { text: copy.camera, onPress: () => void onPickCamera() },
-      { text: copy.gallery, onPress: () => void onPickGallery() },
-      { text: copy.cancel, style: "cancel" },
-    ]);
-  };
-
-  const finishRecordingAndEnqueue = async (rec: Audio.Recording) => {
-    setRecordingBusy(true);
-    try {
-      await rec.stopAndUnloadAsync();
-      const uri = rec.getURI();
-      setRecording(null);
-      if (!uri || !Number.isFinite(convId)) return;
-      const item = await enqueueVoiceRecording({
-        conversationId: convId,
-        sourceUri: uri,
-        mimeType: "audio/mp4",
-      });
-      setPendingVoices((prev) => [...prev.filter((row) => row.id !== item.id), item]);
-      void flushVoiceOutbox();
-    } catch (e) {
-      Alert.alert("Voice", e instanceof Error ? e.message : "Could not save recording");
-    } finally {
-      setRecordingBusy(false);
-    }
-  };
-
-  const toggleRecording = async () => {
-    if (recordingBusy) return;
-    try {
-      if (recording) {
-        await finishRecordingAndEnqueue(recording);
-        return;
-      }
-      const perm = await Audio.requestPermissionsAsync();
-      if (!perm.granted) {
-        Alert.alert(copy.attach, copy.permMic);
-        return;
-      }
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: true,
-        playsInSilentModeIOS: true,
-      });
-      const rec = new Audio.Recording();
-      await rec.prepareToRecordAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY);
-      await rec.startAsync();
-      setRecording(rec);
-    } catch (e) {
-      setRecording(null);
-      setRecordingBusy(false);
-      Alert.alert("Voice", e instanceof Error ? e.message : "Recording failed");
-    }
-  };
-
-  const playAudio = async (uri: string) => {
-    try {
-      if (soundRef.current) {
-        await soundRef.current.unloadAsync();
-        soundRef.current = null;
-      }
-      const { sound } = await Audio.Sound.createAsync({ uri });
-      soundRef.current = sound;
-      await sound.playAsync();
-    } catch {
-      Alert.alert("Playback", "Could not play voice message");
-    }
-  };
-
-  const cancelVoice = async (id: string) => {
-    cancelledVoiceIds.current.add(id);
-    await removeVoiceOutbox(id);
-    setPendingVoices((prev) => prev.filter((row) => row.id !== id));
-    if (flushingVoiceId === id) setFlushingVoiceId(null);
-    // Unstick the outbox if cancel happened while a hung upload held the lock.
-    voiceFlushBusy.current = false;
-  };
-
-  const onLongPressMessage = (item: ChatMessage) => {
-    const buttons: { text: string; onPress?: () => void; style?: "cancel" | "destructive" }[] = [];
-    if (item.messageType === "text" && item.content) {
-      buttons.push({
-        text: copy.copyMsg,
-        onPress: () => {
-          // Clipboard API not guaranteed; keep translate primary on native.
-        },
-      });
-      if (item.senderId !== user?.id) {
-        buttons.push({
-          text: copy.translate,
-          onPress: () => void onTranslate(item),
-        });
-      }
-    }
-    if (item.messageType === "audio") {
-      const uri = mediaUri(item);
-      if (uri) buttons.push({ text: copy.voice, onPress: () => void playAudio(uri) });
-    }
-    buttons.push({ text: copy.cancel, style: "cancel" });
-    if (buttons.length > 1) Alert.alert("Message", undefined, buttons);
   };
 
   const onTranslate = async (msg: ChatMessage) => {
@@ -606,37 +401,9 @@ export default function ChatThreadScreen() {
 
   const myId = user?.id;
   const title = meta?.otherUserName || "Chat";
-  const isBeautyChat = meta?.conversationType === "beauty" || meta?.beautyBusinessId != null;
-  const subtitle =
-    meta?.conversationType === "services" || meta?.servicesBusinessId
-      ? SERVICES_INBOX_LABEL
-      : meta?.conversationType === "autoparts"
-        ? meta?.listingTitle || "From Auto Parts"
-        : isBeautyChat
-          ? (meta?.sourceLabel || meta?.listingTitle || BEAUTY_SOURCE_LABEL)
-          : meta?.listingTitle;
+  const subtitle = meta?.listingTitle;
 
-  const rows: Row[] = useMemo(() => {
-    const server = (messages ?? []).map((message) => ({
-      kind: "server" as const,
-      key: `m-${message.id}-${message.clientMessageId || ""}`,
-      message,
-    }));
-    const pending = pendingVoices.map((item) => ({
-      kind: "voice" as const,
-      key: `v-${item.id}`,
-      item,
-    }));
-    return [...server, ...pending];
-  }, [messages, pendingVoices]);
-
-  const voiceStatusLabel = (item: VoiceOutboxItem) => {
-    if (!online || item.status === "waiting_connection") return copy.waitingConnection;
-    if (flushingVoiceId === item.id || item.status === "uploading") return copy.uploading;
-    if (item.status === "sending") return copy.sending;
-    if (item.status === "failed") return copy.failed;
-    return copy.sending;
-  };
+  const data = useMemo(() => messages ?? [], [messages]);
 
   return (
     <KeyboardAvoidingView
@@ -647,27 +414,9 @@ export default function ChatThreadScreen() {
       <View style={styles.topBar}>
         <Pressable
           style={styles.back}
-          onPress={() => {
-            void (async () => {
-              const beautyReturn = await consumeBeautyChatReturn();
-              if (beautyReturn) {
-                router.replace(beautyReturn as any);
-                return;
-              }
-              const autopartsReturn = await consumeAutopartsChatReturn();
-              if (autopartsReturn) {
-                router.replace(autopartsReturn as any);
-                return;
-              }
-              const wholesaleReturn = await consumeWholesaleChatReturn();
-              if (wholesaleReturn) {
-                router.replace(wholesaleReturn as any);
-                return;
-              }
-              if (router.canGoBack()) router.back();
-              else router.replace("/(tabs)/inbox");
-            })();
-          }}
+          onPress={() =>
+            router.canGoBack() ? router.back() : router.replace("/(tabs)/inbox")
+          }
         >
           <Feather name="arrow-left" size={22} color="#0F172A" />
         </Pressable>
@@ -694,7 +443,7 @@ export default function ChatThreadScreen() {
       </View>
 
       {messages === null && !error ? (
-        <ActivityIndicator color={ORANGE} style={{ marginTop: 40 }} />
+        <ActivityIndicator color="#F97316" style={{ marginTop: 40 }} />
       ) : error && !messages?.length ? (
         <View style={styles.centered}>
           <Text style={styles.error}>{error}</Text>
@@ -705,8 +454,8 @@ export default function ChatThreadScreen() {
       ) : (
         <FlatList
           ref={listRef}
-          data={rows}
-          keyExtractor={(item) => item.key}
+          data={data}
+          keyExtractor={(item) => String(item.id)}
           contentContainerStyle={{
             paddingHorizontal: 12,
             paddingBottom: 12,
@@ -717,363 +466,60 @@ export default function ChatThreadScreen() {
             <Text style={styles.empty}>Say hello — this chat is empty.</Text>
           }
           ListFooterComponent={
-            peerTyping ? <Text style={styles.typing}>typing…</Text> : <View style={{ height: 4 }} />
+            peerTyping ? (
+              <Text style={styles.typing}>typing…</Text>
+            ) : (
+              <View style={{ height: 4 }} />
+            )
           }
           renderItem={({ item }) => {
-            if (item.kind === "voice") {
-              const pending = item.item;
-              const busy =
-                flushingVoiceId === pending.id
-                || pending.status === "uploading"
-                || pending.status === "sending";
-              const failed = pending.status === "failed" && flushingVoiceId !== pending.id;
-              const statusHint = voiceStatusLabel(pending);
-              return (
-                <View style={[styles.bubbleWrap, styles.mine]}>
-                  <View style={[styles.bubble, styles.bubbleMine, styles.voiceBubble]}>
-                    {/* WhatsApp-style: progress+X while sending; no "Sending…" / "Cancel send" text */}
-                    <View style={styles.audioBtn}>
-                      {busy ? (
-                        <Pressable
-                          onPress={() => void cancelVoice(pending.id)}
-                          hitSlop={8}
-                          accessibilityLabel={copy.cancelSend}
-                          style={styles.waCancelBtn}
-                        >
-                          <ActivityIndicator size="small" color="#ECFDF5" style={styles.waSpin} />
-                          <View style={styles.waCancelInner}>
-                            <Feather name="x" size={14} color="#14532D" />
-                          </View>
-                        </Pressable>
-                      ) : failed ? (
-                        <Pressable
-                          onPress={() => void flushVoiceOutbox()}
-                          hitSlop={8}
-                          accessibilityLabel={copy.tryAgain}
-                          style={styles.waFailBtn}
-                        >
-                          <Text style={styles.waFailMark}>!</Text>
-                        </Pressable>
-                      ) : (
-                        <View style={styles.waPlayIdle}>
-                          <Feather name="play" size={14} color="#14532D" />
-                        </View>
-                      )}
-                      <View style={styles.waWave}>
-                        {[0.35, 0.7, 0.45, 1, 0.55, 0.85, 0.4, 0.75].map((h, i) => (
-                          <View key={i} style={[styles.waBar, { height: 8 + h * 14 }]} />
-                        ))}
-                      </View>
-                      <Text style={[styles.msgTime, styles.msgTimeMine]} selectable={false}>
-                        {formatBubbleClock(new Date(pending.createdAt).toISOString())}
-                      </Text>
-                      {failed ? null : (
-                        <Feather
-                          name="clock"
-                          size={12}
-                          color="rgba(255,255,255,0.9)"
-                          accessibilityLabel={statusHint}
-                        />
-                      )}
-                    </View>
-                  </View>
-                </View>
-              );
-            }
-
-            const msg = item.message;
-            const mine = msg.senderId === myId;
-            const media = mediaUri(msg);
-            const deleted = msg.isDeleted;
-            const status =
-              mine && msg.id > 0
-                ? msg.isListened && msg.messageType === "audio"
-                  ? copy.played
-                  : msg.isRead
-                    ? copy.delivered
-                    : copy.sent
-                : "";
-
-            const servicesCard =
-              !deleted &&
-              (msg.messageType === SERVICES_CARD_MESSAGE_TYPE || msg.messageType === "services_card")
-                ? parseServicesCard(msg.content)
-                : null;
-
-            if (servicesCard) {
-              const cardImg = servicesCard.image || media || null;
-              const priceLabel =
-                servicesCard.price != null && servicesCard.price > 0 && servicesCard.currency
-                  ? `${formatMoney(servicesCard.price, servicesCard.currency)}${
-                      servicesCard.priceType === "hourly" ? " / hr" : ""
-                    }`
-                  : servicesCard.priceType === "quote"
-                    ? "Quote"
-                    : null;
-              return (
-                <View
-                  style={[styles.bubbleWrap, mine ? styles.mine : styles.theirs]}
-                  testID="services-offering-card"
-                >
-                  <View style={styles.wholesaleCard}>
-                    {cardImg ? (
-                      <Image source={{ uri: cardImg }} style={styles.wholesaleCardImage} contentFit="cover" />
-                    ) : (
-                      <View style={[styles.wholesaleCardImage, styles.wholesaleCardImageEmpty]}>
-                        <Feather name="tool" size={28} color="#64748B" />
-                      </View>
-                    )}
-                    <Text style={styles.wholesaleCardEyebrow}>{SERVICES_INBOX_LABEL}</Text>
-                    <Text style={styles.wholesaleCardTitle} numberOfLines={2}>
-                      {servicesCard.title}
-                    </Text>
-                    <Text style={styles.wholesaleCardMeta}>{servicesCard.businessName}</Text>
-                    {priceLabel ? <Text style={styles.wholesaleCardPrice}>{priceLabel}</Text> : null}
-                    <Pressable
-                      style={styles.wholesaleCardCta}
-                      onPress={() =>
-                        router.push(
-                          servicesCard.offeringId
-                            ? (`/services/service/${servicesCard.offeringId}` as any)
-                            : (`/services/${servicesCard.businessId}` as any),
-                        )
-                      }
-                    >
-                      <Text style={styles.wholesaleCardCtaText}>View Service</Text>
-                      <Feather name="chevron-right" size={14} color="#F97316" />
-                    </Pressable>
-                  </View>
-                </View>
-              );
-            }
-
-            const autopartsCard =
-              !deleted &&
-              (msg.messageType === AUTOPARTS_CARD_MESSAGE_TYPE ||
-                msg.messageType === "autoparts_card")
-                ? parseAutopartsCard(msg.content)
-                : null;
-
-            if (autopartsCard) {
-              const cardImg = autopartsCard.image || media || null;
-              const priceLabel =
-                autopartsCard.price > 0
-                  ? formatAutopartsMoney(autopartsCard.price, autopartsCard.currency)
-                  : null;
-              const metaBits = [
-                autopartsCard.brand,
-                autopartsCard.oem ? `OEM ${autopartsCard.oem}` : null,
-                autopartsCard.condition,
-                autopartsCard.storeName,
-              ].filter(Boolean);
-              return (
-                <View
-                  style={[styles.bubbleWrap, mine ? styles.mine : styles.theirs]}
-                  testID="autoparts-product-card"
-                >
-                  <View style={styles.wholesaleCard}>
-                    {cardImg ? (
-                      <Image source={{ uri: cardImg }} style={styles.wholesaleCardImage} contentFit="cover" />
-                    ) : (
-                      <View style={[styles.wholesaleCardImage, styles.wholesaleCardImageEmpty]}>
-                        <Feather name="tool" size={28} color="#64748B" />
-                      </View>
-                    )}
-                    <Text style={styles.wholesaleCardEyebrow}>
-                      {t("autoparts_fromAutoParts") || "From Auto Parts"}
-                    </Text>
-                    <Text style={styles.wholesaleCardTitle} numberOfLines={2}>
-                      {autopartsCard.title}
-                    </Text>
-                    {priceLabel ? <Text style={styles.wholesaleCardPrice}>{priceLabel}</Text> : null}
-                    {metaBits.length ? (
-                      <Text style={styles.wholesaleCardMeta}>{metaBits.join(" · ")}</Text>
-                    ) : null}
-                    <Pressable
-                      style={styles.wholesaleCardCta}
-                      onPress={() => router.push(`/autoparts/product/${autopartsCard.listingId}` as any)}
-                    >
-                      <Text style={styles.wholesaleCardCtaText}>
-                        {t("autoparts_viewProduct") || "View Product"}
-                      </Text>
-                      <Feather name="chevron-right" size={14} color="#F97316" />
-                    </Pressable>
-                  </View>
-                </View>
-              );
-            }
-
-            const wholesaleCard =
-              !deleted &&
-              (msg.messageType === WHOLESALE_CARD_MESSAGE_TYPE ||
-                msg.messageType === "wholesale_card" ||
-                (msg.messageType === "text" && msg.content?.includes("[wholesale:")))
-                ? parseWholesaleCard(msg.content)
-                : null;
-
-            if (wholesaleCard) {
-              const cardImg = wholesaleCard.image || media || null;
-              const priceLabel =
-                wholesaleCard.unitPrice > 0
-                  ? `${formatMoney(wholesaleCard.unitPrice, wholesaleCard.currency)} / ${wholesaleCard.wholesaleUnitType}`
-                  : null;
-              return (
-                <View
-                  style={[styles.bubbleWrap, mine ? styles.mine : styles.theirs]}
-                  testID="wholesale-product-card"
-                >
-                  <View style={styles.wholesaleCard}>
-                    {cardImg ? (
-                      <Image source={{ uri: cardImg }} style={styles.wholesaleCardImage} contentFit="cover" />
-                    ) : (
-                      <View style={[styles.wholesaleCardImage, styles.wholesaleCardImageEmpty]}>
-                        <Feather name="package" size={28} color="#64748B" />
-                      </View>
-                    )}
-                    <Text style={styles.wholesaleCardEyebrow}>{t("wholesale_cardEyebrow")}</Text>
-                    <Text style={styles.wholesaleCardTitle} numberOfLines={2}>
-                      {wholesaleCard.title}
-                    </Text>
-                    {priceLabel ? <Text style={styles.wholesaleCardPrice}>{priceLabel}</Text> : null}
-                    <Text style={styles.wholesaleCardMeta}>
-                      {t("wholesale_moqLabel")
-                        .replace("{{qty}}", String(wholesaleCard.minOrderQty))
-                        .replace("{{unit}}", wholesaleCard.wholesaleUnitType)}
-                      {wholesaleCard.qty
-                        ? ` · ${t("wholesale_quoteQtyLabel").replace("{{qty}}", String(wholesaleCard.qty))}`
-                        : ""}
-                    </Text>
-                    {wholesaleCard.supplierName ||
-                    wholesaleCard.warehouseCity ||
-                    wholesaleCard.warehouseCountry ? (
-                      <Text style={styles.wholesaleCardMeta} numberOfLines={2}>
-                        {[
-                          wholesaleCard.supplierName,
-                          wholesaleCard.warehouseCity,
-                          wholesaleCard.warehouseCountry,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </Text>
-                    ) : null}
-                    {wholesaleCard.stockQuantity != null ? (
-                      <Text style={styles.wholesaleCardMeta}>
-                        {(t("wholesale_stockLabel") || "Stock {{qty}}").replace(
-                          "{{qty}}",
-                          String(wholesaleCard.stockQuantity),
-                        )}
-                      </Text>
-                    ) : null}
-                    <Pressable
-                      style={styles.wholesaleCardCta}
-                      onPress={() => router.push(`/wholesale/products/${wholesaleCard.productId}`)}
-                    >
-                      <Text style={styles.wholesaleCardCtaText}>{t("wholesale_viewProduct")}</Text>
-                      <Feather name="chevron-right" size={14} color="#F97316" />
-                    </Pressable>
-                  </View>
-                </View>
-              );
-            }
-
-            const beautyCard =
-              !deleted &&
-              (msg.messageType === BEAUTY_CARD_MESSAGE_TYPE ||
-                msg.messageType === "beauty_card" ||
-                (msg.messageType === "text" && msg.content?.includes("[beauty-service:")))
-                ? parseBeautyCard(msg.content)
-                : null;
-
-            if (beautyCard) {
-              const cardImg = beautyCard.image || media || null;
-              const priceLabel =
-                beautyCard.priceMinor > 0
-                  ? formatBeautyMoney(beautyCard.priceMinor / 100, beautyCard.currency)
-                  : null;
-              return (
-                <View
-                  style={[styles.bubbleWrap, mine ? styles.mine : styles.theirs]}
-                  testID="beauty-service-card"
-                >
-                  <View style={styles.wholesaleCard}>
-                    {cardImg ? (
-                      <Image source={{ uri: cardImg }} style={styles.wholesaleCardImage} contentFit="cover" />
-                    ) : (
-                      <View style={[styles.wholesaleCardImage, styles.wholesaleCardImageEmpty]}>
-                        <Feather name="scissors" size={28} color="#9D174D" />
-                      </View>
-                    )}
-                    <Text style={[styles.wholesaleCardEyebrow, { color: "#9D174D" }]}>
-                      {BEAUTY_SOURCE_LABEL}
-                    </Text>
-                    <Text style={styles.wholesaleCardTitle} numberOfLines={2}>
-                      {beautyCard.title}
-                    </Text>
-                    <Text style={styles.wholesaleCardMeta}>
-                      {beautyCard.businessName}
-                      {beautyCard.professionalName ? ` · ${beautyCard.professionalName}` : ""}
-                    </Text>
-                    {priceLabel ? <Text style={styles.wholesaleCardPrice}>{priceLabel}</Text> : null}
-                    <Text style={styles.wholesaleCardMeta}>
-                      {beautyCard.durationMinutes} min
-                    </Text>
-                    <Pressable
-                      style={[styles.wholesaleCardCta, { borderColor: "#9D174D" }]}
-                      onPress={() => router.push(`/beauty/book?businessId=${beautyCard.businessId}&serviceId=${beautyCard.serviceId}` as any)}
-                    >
-                      <Text style={[styles.wholesaleCardCtaText, { color: "#9D174D" }]}>
-                        {t("beauty_viewService") || "View Service"}
-                      </Text>
-                      <Feather name="chevron-right" size={14} color="#9D174D" />
-                    </Pressable>
-                  </View>
-                </View>
-              );
-            }
-
+            const mine = item.senderId === myId;
+            const img = item.messageType === "image" ? mediaUri(item) : null;
+            const audio = item.messageType === "audio" ? mediaUri(item) : null;
+            const deleted = item.isDeleted;
             return (
               <View style={[styles.bubbleWrap, mine ? styles.mine : styles.theirs]}>
                 <Pressable
-                  onLongPress={() => onLongPressMessage(msg)}
-                  delayLongPress={420}
+                  onLongPress={() => {
+                    if (!mine && item.messageType === "text" && item.content) {
+                      void onTranslate(item);
+                    }
+                  }}
                   style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]}
                 >
                   {deleted ? (
-                    <Text style={styles.deleted} selectable={false}>
-                      Message deleted
-                    </Text>
-                  ) : msg.messageType === "image" && media ? (
-                    <Image source={{ uri: media }} style={styles.msgImage} contentFit="cover" />
-                  ) : msg.messageType === "video" && media ? (
-                    <Video
-                      source={{ uri: media }}
-                      style={styles.msgVideo}
-                      useNativeControls
-                      resizeMode={ResizeMode.CONTAIN}
-                    />
-                  ) : msg.messageType === "audio" && media ? (
-                    <Pressable style={styles.audioBtn} onPress={() => void playAudio(media)}>
-                      <Feather name="play" size={16} color={mine ? "#fff" : "#0F172A"} />
-                      <Text style={[styles.msgText, mine && styles.msgTextMine]} selectable={false}>
-                        {copy.voice}
+                    <Text style={styles.deleted}>Message deleted</Text>
+                  ) : img ? (
+                    <Image source={{ uri: img }} style={styles.msgImage} contentFit="cover" />
+                  ) : audio ? (
+                    <Pressable
+                      style={styles.audioRow}
+                      onPress={() => void playAudio(item)}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        playingId === item.id ? "Pause voice message" : "Play voice message"
+                      }
+                    >
+                      <Feather
+                        name={playingId === item.id ? "pause" : "play"}
+                        size={18}
+                        color={mine ? "#fff" : "#0F172A"}
+                      />
+                      <Text style={[styles.msgText, mine && styles.msgTextMine]}>
+                        Voice message
                       </Text>
                     </Pressable>
                   ) : (
-                    <Text
-                      style={[styles.msgText, mine && styles.msgTextMine]}
-                      selectable={false}
-                    >
-                      {msg.content || ""}
+                    <Text style={[styles.msgText, mine && styles.msgTextMine]}>
+                      {item.content ||
+                        (item.messageType === "video" ? "🎥 Video" : "")}
                     </Text>
                   )}
-                  {translations[msg.id] ? (
-                    <Text style={styles.translated} selectable={false}>
-                      {translations[msg.id]}
-                    </Text>
+                  {translations[item.id] ? (
+                    <Text style={styles.translated}>{translations[item.id]}</Text>
                   ) : null}
-                  <Text style={[styles.msgTime, mine && styles.msgTimeMine]} selectable={false}>
-                    {formatBubbleClock(msg.createdAt) || formatMessageTime(msg.createdAt)}
-                    {status ? ` · ${status}` : ""}
+                  <Text style={[styles.msgTime, mine && styles.msgTimeMine]}>
+                    {formatMessageTime(item.createdAt)}
                   </Text>
                 </Pressable>
               </View>
@@ -1083,53 +529,42 @@ export default function ChatThreadScreen() {
       )}
 
       <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
-        <Pressable
-          style={styles.plus}
-          onPress={onPlus}
-          disabled={mediaBusy}
-          testID="chat-attach"
-          accessibilityLabel={copy.attach}
-        >
-          <Feather name="plus" size={22} color={GREEN} />
+        <Pressable style={styles.attach} onPress={() => void onPickImage()} disabled={sending || recording}>
+          <Feather name="image" size={20} color="#0F172A" />
         </Pressable>
+        {!isSupportChat ? (
+          <Pressable
+            style={[styles.attach, recording && styles.attachRecording]}
+            onPress={() => void onToggleRecord()}
+            disabled={sending}
+            accessibilityRole="button"
+            accessibilityLabel={recording ? "Stop and send voice message" : "Record voice message"}
+            testID="chat-voice-record"
+          >
+            <Feather name={recording ? "stop-circle" : "mic"} size={20} color={recording ? "#fff" : "#0F172A"} />
+          </Pressable>
+        ) : null}
         <TextInput
           style={styles.input}
           value={draft}
           onChangeText={onChangeDraft}
-          placeholder={
-            recording
-              ? "Recording… tap mic to send"
-              : mediaBusy
-                ? copy.uploading
-                : copy.typeMessage
-          }
+          placeholder={recording ? "Recording… tap stop to send" : "Type a message"}
           placeholderTextColor="#94A3B8"
           multiline
           maxLength={4000}
           editable={!recording}
         />
-        {draft.trim() ? (
-          <Pressable
-            style={[styles.send, sendingText && styles.sendDisabled]}
-            onPress={() => void onSend()}
-            disabled={sendingText}
-          >
-            {sendingText ? (
-              <ActivityIndicator color="#fff" size="small" />
-            ) : (
-              <Feather name="send" size={18} color="#fff" />
-            )}
-          </Pressable>
-        ) : (
-          <Pressable
-            style={[styles.send, recording && styles.sendRecording]}
-            onPress={() => void toggleRecording()}
-            disabled={recordingBusy}
-            accessibilityLabel="Record voice"
-          >
-            <Feather name={recording ? "send" : "mic"} size={18} color="#fff" />
-          </Pressable>
-        )}
+        <Pressable
+          style={[styles.send, (!draft.trim() || sending || recording) && styles.sendDisabled]}
+          onPress={() => void onSend()}
+          disabled={!draft.trim() || sending || recording}
+        >
+          {sending ? (
+            <ActivityIndicator color="#fff" size="small" />
+          ) : (
+            <Feather name="send" size={18} color="#fff" />
+          )}
+        </Pressable>
       </View>
     </KeyboardAvoidingView>
   );
@@ -1159,11 +594,11 @@ const styles = StyleSheet.create({
   },
   headerMeta: { flex: 1, minWidth: 0 },
   title: { fontSize: 16, fontWeight: "800", color: "#0F172A" },
-  subtitle: { fontSize: 12, color: ORANGE, fontWeight: "600", marginTop: 1 },
+  subtitle: { fontSize: 12, color: "#F97316", fontWeight: "600", marginTop: 1 },
   centered: { alignItems: "center", paddingTop: 48, gap: 12 },
   error: { color: "#B91C1C", fontWeight: "600" },
   retry: {
-    backgroundColor: ORANGE,
+    backgroundColor: "#F97316",
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 10,
@@ -1187,14 +622,13 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 6,
   },
-  bubbleMine: { backgroundColor: GREEN, borderBottomRightRadius: 4 },
+  bubbleMine: { backgroundColor: "#F97316", borderBottomRightRadius: 4 },
   bubbleTheirs: {
     backgroundColor: "#FFFFFF",
     borderBottomLeftRadius: 4,
     borderWidth: 1,
     borderColor: "#E2E8F0",
   },
-  voiceBubble: { minWidth: 200, paddingTop: 8, paddingBottom: 8 },
   msgText: { color: "#0F172A", fontSize: 15, lineHeight: 21 },
   msgTextMine: { color: "#FFFFFF" },
   deleted: { color: "#94A3B8", fontStyle: "italic", fontSize: 13 },
@@ -1208,63 +642,13 @@ const styles = StyleSheet.create({
     fontStyle: "italic",
   },
   msgImage: { width: 220, height: 220, borderRadius: 12 },
-  msgVideo: { width: 220, height: 160, borderRadius: 12, backgroundColor: "#0F172A" },
-  audioBtn: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 34 },
-  waCancelBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  waSpin: { position: "absolute" },
-  waCancelInner: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: "#BBF7D0",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  waFailBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: "#DC2626",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  waFailMark: { color: "#fff", fontWeight: "900", fontSize: 14, lineHeight: 16 },
-  waPlayIdle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: "#BBF7D0",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingLeft: 2,
-  },
-  waWave: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 2,
-    height: 24,
-    minWidth: 72,
-  },
-  waBar: {
-    flex: 1,
-    minWidth: 2,
-    borderRadius: 99,
-    backgroundColor: "rgba(255,255,255,0.55)",
-  },
   msgTime: {
     alignSelf: "flex-end",
     fontSize: 10,
     color: "#94A3B8",
     marginTop: 4,
   },
-  msgTimeMine: { color: "rgba(255,255,255,0.85)", marginTop: 0 },
+  msgTimeMine: { color: "rgba(255,255,255,0.8)" },
   composer: {
     flexDirection: "row",
     alignItems: "flex-end",
@@ -1275,23 +659,35 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: "#E2E8F0",
   },
-  plus: {
+  attach: {
     width: 40,
     height: 40,
     borderRadius: 20,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: MINT,
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
     marginBottom: 2,
+  },
+  attachRecording: {
+    backgroundColor: "#DC2626",
+    borderColor: "#DC2626",
+  },
+  audioRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minWidth: 140,
   },
   input: {
     flex: 1,
     minHeight: 40,
     maxHeight: 120,
-    borderRadius: 22,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
-    backgroundColor: "#F3F4F6",
+    borderColor: "#E2E8F0",
+    backgroundColor: "#F8FAFC",
     paddingHorizontal: 14,
     paddingVertical: 10,
     color: "#0F172A",
@@ -1301,65 +697,10 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: ORANGE,
+    backgroundColor: "#F97316",
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 2,
   },
   sendDisabled: { backgroundColor: "#FDBA74" },
-  sendRecording: { backgroundColor: "#EF4444" },
-  wholesaleCard: {
-    width: 260,
-    borderRadius: 14,
-    overflow: "hidden",
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    paddingBottom: 12,
-  },
-  wholesaleCardImage: { width: "100%", height: 132, backgroundColor: "#F1F5F4" },
-  wholesaleCardImageEmpty: { alignItems: "center", justifyContent: "center" },
-  wholesaleCardEyebrow: {
-    marginTop: 10,
-    marginHorizontal: 12,
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-    color: GREEN,
-  },
-  wholesaleCardTitle: {
-    marginTop: 4,
-    marginHorizontal: 12,
-    fontSize: 15,
-    fontWeight: "800",
-    color: "#0F172A",
-  },
-  wholesaleCardPrice: {
-    marginTop: 6,
-    marginHorizontal: 12,
-    fontSize: 14,
-    fontWeight: "800",
-    color: ORANGE,
-  },
-  wholesaleCardMeta: {
-    marginTop: 4,
-    marginHorizontal: 12,
-    fontSize: 12,
-    color: "#64748B",
-  },
-  wholesaleCardCta: {
-    marginTop: 10,
-    marginHorizontal: 12,
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 2,
-    minHeight: 34,
-    paddingHorizontal: 12,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: ORANGE,
-  },
-  wholesaleCardCtaText: { color: ORANGE, fontSize: 12, fontWeight: "700" },
 });

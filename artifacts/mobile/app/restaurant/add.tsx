@@ -79,7 +79,6 @@ type FormState = {
   whatsapp: string;
   logoUrl: string;
   coverUrl: string;
-  galleryPhotos: string[];
   latitude: string;
   longitude: string;
   fulfillment: "pickup" | "delivery" | "both";
@@ -106,8 +105,8 @@ export default function RestaurantAddScreen() {
   const { token, user } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const suggestedCountry =
-    user?.country && !isRestaurantCountryHardDisabled(user.country) ? user.country : "";
+  const defaultCountry =
+    user?.country && !isRestaurantCountryHardDisabled(user.country) ? user.country : "Haiti";
 
   const [step, setStep] = useState(0);
   const [attempted, setAttempted] = useState(false);
@@ -118,7 +117,7 @@ export default function RestaurantAddScreen() {
     name: "",
     businessType: "traditional",
     description: "",
-    country: suggestedCountry,
+    country: defaultCountry,
     region: "",
     city: "",
     streetAddress: "",
@@ -129,7 +128,6 @@ export default function RestaurantAddScreen() {
     whatsapp: "",
     logoUrl: "",
     coverUrl: "",
-    galleryPhotos: [],
     latitude: "",
     longitude: "",
     fulfillment: "pickup",
@@ -151,9 +149,6 @@ export default function RestaurantAddScreen() {
           ...f,
           ...parsed.form,
           dayHours: Array.isArray(parsed.form?.dayHours) ? parsed.form.dayHours : f.dayHours,
-          galleryPhotos: Array.isArray(parsed.form?.galleryPhotos)
-            ? parsed.form.galleryPhotos
-            : f.galleryPhotos,
         }));
         if (typeof parsed.step === "number") setStep(Math.min(5, Math.max(0, parsed.step)));
       } catch {
@@ -243,7 +238,6 @@ export default function RestaurantAddScreen() {
         contactEmail: form.email.trim() || undefined,
         logoUrl: form.logoUrl || undefined,
         coverUrl: form.coverUrl || undefined,
-        galleryPhotos: form.galleryPhotos.filter(Boolean).slice(0, 12),
         latitude: form.latitude ? Number(form.latitude) : undefined,
         longitude: form.longitude ? Number(form.longitude) : undefined,
         fulfillment: form.fulfillment,
@@ -396,19 +390,6 @@ export default function RestaurantAddScreen() {
             showError={showErr && !form.logoUrl && !form.coverUrl}
             label={t("restaurant_cover") || "Cover photo (16:9)"}
             testID="restaurant-add-cover"
-          />
-          <NativePhotoField
-            token={token}
-            value={form.galleryPhotos}
-            onChange={(urls) => setForm((f) => ({ ...f, galleryPhotos: urls.slice(0, 12) }))}
-            max={12}
-            multiple
-            label={t("restaurant_businessPhotos") || "Business photos"}
-            helpText={
-              t("restaurant_businessPhotosHelp")
-              || "Optional gallery of your space, kitchen, or storefront (up to 12)."
-            }
-            testID="restaurant-add-gallery"
           />
         </View>
       )}

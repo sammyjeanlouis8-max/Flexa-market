@@ -1,50 +1,25 @@
-import { usePathname, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import React, { useEffect, type ReactNode } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { useAuth } from "@/context/AuthContext";
-import {
-  canAccessWholesale,
-  canAccessWholesaleAdmin,
-  WHOLESALE_PUBLIC_LAUNCH,
-} from "@/lib/wholesaleAccess";
+import { canAccessWholesale } from "@/lib/wholesaleAccess";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 import { WholesaleShell } from "./WholesaleShell";
 
-/** Public browse when WHOLESALE_PUBLIC_LAUNCH; seller/admin paths still require login. */
-export function WholesaleGate({
-  children,
-  requireAuth = false,
-}: {
-  children: ReactNode;
-  requireAuth?: boolean;
-}) {
+/** Super Admin gate until WHOLESALE_PUBLIC_LAUNCH. Shared Market auth session. */
+export function WholesaleGate({ children }: { children: ReactNode }) {
   const { user, token, isLoading } = useAuth();
   const router = useRouter();
-  const pathname = usePathname() || "";
   const allowed = canAccessWholesale(user);
-  const isAdminPath = pathname.includes("/admin");
-  const adminAllowed = !isAdminPath || canAccessWholesaleAdmin(user);
-  const pathNeedsAuth =
-    pathname.includes("/seller") ||
-    isAdminPath ||
-    pathname.includes("/favorites") ||
-    pathname.includes("/inquiries") ||
-    pathname.includes("/quotes") ||
-    pathname.includes("/verification");
-  const needsAuth = requireAuth || pathNeedsAuth || !WHOLESALE_PUBLIC_LAUNCH;
 
   useEffect(() => {
     if (isLoading) return;
-    if (needsAuth && !token) {
+    if (!token) {
       router.replace("/auth/login");
-      return;
     }
-    if (token && isAdminPath && !canAccessWholesaleAdmin(user)) {
-      router.replace("/wholesale");
-    }
-  }, [isLoading, needsAuth, token, router, isAdminPath, user]);
+  }, [isLoading, token, router]);
 
-  if (isLoading || (needsAuth && !token)) {
+  if (isLoading || !token) {
     return (
       <View style={styles.center}>
         <ActivityIndicator color={T.accent} />
@@ -56,20 +31,13 @@ export function WholesaleGate({
     return (
       <WholesaleShell title="Flexa Wholesale" subtitle="Preview access restricted">
         <View style={styles.card}>
-          <Text style={styles.title}>Staff preview only</Text>
+          <Text style={styles.title}>Super Admin only</Text>
           <Text style={styles.body}>
-            Flexa Wholesale is not publicly available yet.
+            Flexa Wholesale is in preview on the shared Market database. Flip
+            WHOLESALE_PUBLIC_LAUNCH when ready for all users.
           </Text>
         </View>
       </WholesaleShell>
-    );
-  }
-
-  if (!adminAllowed) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator color={T.accent} />
-      </View>
     );
   }
 

@@ -74,11 +74,8 @@ export type DailyMenuItem = {
   category: string | null;
   allergens?: string;
   soldOut: boolean;
-  paused?: boolean;
   availableFrom: string;
   availableUntil: string;
-  availablePortions?: number | null;
-  recurringWeekdays?: number[];
   orderableNow?: boolean;
   acceptsReservations?: boolean;
   availability?: string;
@@ -322,27 +319,6 @@ export async function addDailyMenuItem(
   return parseJson(res, "Could not add menu item");
 }
 
-export async function patchDailyMenuItem(
-  restaurantId: number,
-  itemId: number,
-  body: Record<string, unknown>,
-  opts: AuthOpts,
-) {
-  const res = await fetch(
-    `${getApiBase()}/restaurants/${restaurantId}/daily-menu/items/${itemId}`,
-    {
-      method: "PATCH",
-      headers: headers(opts.token),
-      body: JSON.stringify(body),
-      signal: opts.signal,
-    },
-  );
-  return parseJson<{ item?: DailyMenuItem; ok?: boolean; deleted?: boolean }>(
-    res,
-    "Could not update menu item",
-  );
-}
-
 export async function fetchMyReservations(opts: AuthOpts) {
   const res = await fetch(`${getApiBase()}/restaurants/me/reservations`, {
     headers: headers(opts.token),
@@ -573,6 +549,48 @@ export async function updateDishModel(
   return data.dish;
 }
 
+
+export async function deleteDishModel(
+  restaurantId: number,
+  dishId: number,
+  opts: AuthOpts,
+): Promise<{ ok: boolean }> {
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/dish-models/${dishId}`, {
+    method: "PATCH",
+    headers: headers(opts.token),
+    body: JSON.stringify({ delete: true }),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ ok?: boolean }>(res, "Could not delete dish");
+  return { ok: data.ok !== false };
+}
+
+export async function setDishAvailability(
+  restaurantId: number,
+  dishId: number,
+  available: boolean,
+  opts: AuthOpts,
+): Promise<DishModel> {
+  return updateDishModel(restaurantId, dishId, { defaultAvailable: available }, opts);
+}
+
+export async function duplicateDishModel(
+  restaurantId: number,
+  dishId: number,
+  opts: AuthOpts,
+): Promise<DishModel> {
+  return updateDishModel(restaurantId, dishId, { duplicate: true }, opts);
+}
+
+export async function unpublishRestaurant(id: number, opts: AuthOpts): Promise<Restaurant> {
+  // Owners cannot force status demotion; temporarily close removes them from active ordering.
+  return updateRestaurant(id, { temporarilyClosed: true }, opts);
+}
+
+export async function publishRestaurantListing(id: number, opts: AuthOpts): Promise<Restaurant> {
+  return updateRestaurant(id, { publish: true, temporarilyClosed: false }, opts);
+}
+
 export async function createDishOptionGroup(
   restaurantId: number,
   dishId: number,
@@ -648,4 +666,66 @@ export async function fetchAdminCountries(opts: AuthOpts) {
 
 export function statusLabel(status: string): string {
   return String(status || "").replace(/_/g, " ");
+}
+
+/* ─── Admin ─────────────────────────────────────────────────────────────── */
+
+export async function fetchAdminRestaurants(opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/admin/restaurants`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ restaurants?: Restaurant[] }>(res, "Failed to load restaurants");
+  return data.restaurants ?? [];
+}
+
+export async function decideRestaurantApplication(
+  id: number,
+  body: { decision: string; note?: string; reason?: string },
+  opts: AuthOpts,
+) {
+  const res = await fetch(`${getApiBase()}/admin/restaurants/${id}/application`, {
+    method: "PATCH",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Application decision failed");
+}
+
+export async function suspendRestaurantAdmin(
+  id: number,
+  body: { reason?: string; note?: string },
+  opts: AuthOpts,
+) {
+  const res = await fetch(`${getApiBase()}/admin/restaurants/${id}/suspend`, {
+    method: "PATCH",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Suspend failed");
+}
+
+export async function fetchRestaurantIdentityPending(opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/admin/restaurants/identity/pending`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ submissions?: any[] }>(res, "Failed to load identity queue");
+  return data.submissions ?? [];
+}
+
+export async function decideRestaurantIdentity(
+  idvId: number,
+  body: { decision: "verified" | "rejected"; rejectionReason?: string },
+  opts: AuthOpts,
+) {
+  const res = await fetch(`${getApiBase()}/admin/restaurants/identity/${idvId}/decide`, {
+    method: "PATCH",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Identity decision failed");
 }

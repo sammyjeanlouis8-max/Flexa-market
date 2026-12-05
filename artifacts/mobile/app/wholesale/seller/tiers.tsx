@@ -1,22 +1,16 @@
-import { useLanguage } from "@/context/LanguageContext";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
-import {
-  fetchWholesaleProducts,
-  formatMoney,
-  type WholesaleProduct,
-} from "@/lib/wholesaleApi";
+import { fetchWholesaleProducts, formatMoney, type WholesaleProduct } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
-export default function WholesaleSellerTiersScreen() {
-  const { t } = useLanguage();
+export default function VolumePricingScreen() {
   const { token } = useAuth();
   const router = useRouter();
-  const [products, setProducts] = useState<WholesaleProduct[]>([]);
+  const [rows, setRows] = useState<WholesaleProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -25,56 +19,42 @@ export default function WholesaleSellerTiersScreen() {
     setLoading(true);
     setError(null);
     try {
-      setProducts(await fetchWholesaleProducts({ mine: true, limit: 50 }, { token }));
+      const products = await fetchWholesaleProducts({ mine: true, limit: 50 }, { token });
+      setRows(products.filter((p) => (p.tiers?.length || 0) > 0 || p.status !== "archived"));
     } catch (e: any) {
-      setError(e?.message || t("wholesale_failedLoad"));
-      setProducts([]);
+      setError(e?.message || "Failed to load volume pricing");
     } finally {
       setLoading(false);
     }
-  }, [token, t]);
+  }, [token]);
 
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   return (
     <WholesaleGate>
-      <WholesaleShell title={t("wholesale_tiersTitle")} subtitle={t("wholesale_tiersSubtitle")}>
+      <WholesaleShell title="Volume pricing" subtitle="Tier prices by MOQ — edit on each product">
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
           <Text style={styles.error}>{error}</Text>
-        ) : products.length === 0 ? (
-          <Text style={styles.empty}>{t("wholesale_sellerEmptyTitle")}</Text>
+        ) : rows.length === 0 ? (
+          <Text style={styles.empty}>No products yet. Add volume tiers when creating or editing a product.</Text>
         ) : (
           <View style={styles.list}>
-            {products.map((p) => (
-              <Pressable
-                key={p.id}
-                style={styles.card}
-                onPress={() => router.push(`/wholesale/seller/products/${p.id}/edit`)}
-                testID={`wholesale-tiers-product-${p.id}`}
-              >
-                <Text style={styles.title}>{p.title}</Text>
-                <Text style={styles.meta}>
-                  {formatMoney(p.unitPrice, p.currency)} · {t("wholesale_stock")} {p.stockQuantity}
-                </Text>
-                {(p.tiers ?? []).length === 0 ? (
-                  <Text style={styles.tierEmpty}>No volume tiers yet — edit to add pricing.</Text>
+            {rows.map((p) => (
+              <Pressable key={p.id} style={styles.row} onPress={() => router.push(`/wholesale/seller/products/${p.id}/edit`)}>
+                <Text style={styles.title} numberOfLines={1}>{p.title}</Text>
+                <Text style={styles.meta}>Base {formatMoney(p.unitPrice, p.currency)}</Text>
+                {(p.tiers || []).length === 0 ? (
+                  <Text style={styles.meta}>No tiers — tap to edit</Text>
                 ) : (
-                  <View style={styles.tiers}>
-                    {p.tiers.map((tier, i) => (
-                      <Text key={tier.id ?? i} style={styles.tier}>
-                        {tier.minQuantity}–{tier.maxQuantity ?? "∞"} ·{" "}
-                        {formatMoney(tier.unitPrice, p.currency)}
-                      </Text>
-                    ))}
-                  </View>
+                  (p.tiers || []).map((t, i) => (
+                    <Text key={i} style={styles.meta}>
+                      ≥{t.minQuantity}
+                      {t.maxQuantity != null ? `–${t.maxQuantity}` : "+"}: {formatMoney(t.unitPrice, p.currency)}
+                    </Text>
+                  ))
                 )}
-                <Text style={styles.editLink}>Edit listing →</Text>
               </Pressable>
             ))}
           </View>
@@ -85,30 +65,17 @@ export default function WholesaleSellerTiersScreen() {
 }
 
 const styles = StyleSheet.create({
-  list: { gap: 10 },
-  card: {
+  list: { gap: 8 },
+  row: {
     backgroundColor: T.white,
-    borderRadius: 14,
-    padding: 14,
+    borderRadius: 12,
+    padding: 12,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
+    gap: 2,
   },
-  title: { fontSize: 15, fontWeight: "800", color: T.ink },
-  meta: { marginTop: 4, fontSize: 12, color: T.muted },
-  tiers: { marginTop: 10, gap: 4 },
-  tier: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: T.forest,
-    backgroundColor: T.accentSoft,
-    alignSelf: "flex-start",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-    overflow: "hidden",
-  },
-  tierEmpty: { marginTop: 8, fontSize: 12, color: T.muted, fontStyle: "italic" },
-  editLink: { marginTop: 10, fontSize: 12, fontWeight: "800", color: T.accent },
-  empty: { color: T.muted, fontSize: 14 },
+  title: { fontSize: 14, fontWeight: "700", color: T.ink },
+  meta: { fontSize: 12, color: T.muted },
+  empty: { color: T.muted },
   error: { color: T.danger, fontWeight: "700" },
 });

@@ -1,15 +1,12 @@
 /**
- * Flexa Wholesale immersive shell — brand chrome + 5 tabs + Flexa Market exit.
+ * Flexa Wholesale immersive shell — brand chrome + shared bottom nav + Flexa Market exit.
  * Zero WebView. Safe-area aware for Android/iOS.
  */
 import { Feather } from "@expo/vector-icons";
 import { usePathname, useRouter } from "expo-router";
-import React, { useMemo, type ReactNode } from "react";
+import React, { type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useAuth } from "@/context/AuthContext";
-import { useLanguage } from "@/context/LanguageContext";
-import { canAccessWholesaleAdmin } from "@/lib/wholesaleAccess";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 type Tab = {
@@ -19,6 +16,63 @@ type Tab = {
   href: string;
   match: (p: string) => boolean;
 };
+
+const TABS: Tab[] = [
+  {
+    key: "catalog",
+    label: "Catalog",
+    icon: "grid",
+    href: "/wholesale",
+    match: (p) =>
+      p === "/wholesale" ||
+      p.startsWith("/wholesale/search") ||
+      p.startsWith("/wholesale/categories") ||
+      p.startsWith("/wholesale/products") ||
+      p.startsWith("/wholesale/country") ||
+      p.startsWith("/wholesale/city") ||
+      p.startsWith("/wholesale/featured") ||
+      p.startsWith("/wholesale/compare") ||
+      p.startsWith("/wholesale/recent") ||
+      p.startsWith("/wholesale/help") ||
+      p.startsWith("/wholesale/pickup") ||
+      p.startsWith("/wholesale/map"),
+  },
+  {
+    key: "depots",
+    label: "Depots",
+    icon: "home",
+    href: "/wholesale/warehouses",
+    match: (p) => p.startsWith("/wholesale/warehouses") || p.startsWith("/wholesale/stores"),
+  },
+  {
+    key: "chat",
+    label: "Chat",
+    icon: "message-circle",
+    href: "/wholesale/inquiries",
+    match: (p) =>
+      p.startsWith("/wholesale/inquiries") ||
+      p.startsWith("/wholesale/favorites") ||
+      p.startsWith("/wholesale/notifications") ||
+      p.startsWith("/wholesale/deals") ||
+      p.startsWith("/wholesale/quotes") ||
+      p.startsWith("/wholesale/disputes") ||
+      p.startsWith("/wholesale/blocked"),
+  },
+  {
+    key: "seller",
+    label: "Seller",
+    icon: "package",
+    href: "/wholesale/seller",
+    match: (p) => p.startsWith("/wholesale/seller") || p.startsWith("/wholesale/verification"),
+  },
+  {
+    key: "admin",
+    label: "Admin",
+    icon: "shield",
+    href: "/wholesale/admin",
+    match: (p) => p.startsWith("/wholesale/admin"),
+  },
+];
 
 export function WholesaleShell({
   children,
@@ -36,71 +90,7 @@ export function WholesaleShell({
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const pathname = usePathname();
-  const { t } = useLanguage();
-  const { user } = useAuth();
   const atHome = pathname === "/wholesale" || pathname === "/wholesale/";
-  const showAdmin = canAccessWholesaleAdmin(user);
-  const tabs: Tab[] = useMemo(() => {
-    const list: Tab[] = [
-      {
-        key: "catalog",
-        label: t("wholesale_tabCatalog") || "Catalog",
-        icon: "grid",
-        href: "/wholesale",
-        match: (p) =>
-          p === "/wholesale" ||
-          p.startsWith("/wholesale/search") ||
-          p.startsWith("/wholesale/categories") ||
-          p.startsWith("/wholesale/products") ||
-          p.startsWith("/wholesale/country") ||
-          p.startsWith("/wholesale/city") ||
-          p.startsWith("/wholesale/featured") ||
-          p.startsWith("/wholesale/compare") ||
-          p.startsWith("/wholesale/recent") ||
-          p.startsWith("/wholesale/help") ||
-          p.startsWith("/wholesale/pickup") ||
-          p.startsWith("/wholesale/map"),
-      },
-      {
-        key: "depots",
-        label: t("wholesale_tabDepots") || "Depots",
-        icon: "home",
-        href: "/wholesale/warehouses",
-        match: (p) => p.startsWith("/wholesale/warehouses") || p.startsWith("/wholesale/stores"),
-      },
-      {
-        key: "products",
-        label: t("wholesale_tabMyProducts") || "My Products",
-        icon: "package",
-        href: "/wholesale/seller",
-        match: (p) => p.startsWith("/wholesale/seller") || p.startsWith("/wholesale/verification"),
-      },
-      {
-        key: "chat",
-        label: t("wholesale_tabInquiries") || "Chat",
-        icon: "message-circle",
-        href: "/wholesale/inquiries",
-        match: (p) =>
-          p.startsWith("/wholesale/inquiries") ||
-          p.startsWith("/wholesale/favorites") ||
-          p.startsWith("/wholesale/notifications") ||
-          p.startsWith("/wholesale/deals") ||
-          p.startsWith("/wholesale/quotes") ||
-          p.startsWith("/wholesale/disputes") ||
-          p.startsWith("/wholesale/blocked"),
-      },
-    ];
-    if (showAdmin) {
-      list.push({
-        key: "admin",
-        label: t("wholesale_tabAdmin") || "Admin",
-        icon: "shield",
-        href: "/wholesale/admin",
-        match: (p) => p.startsWith("/wholesale/admin"),
-      });
-    }
-    return list;
-  }, [t, showAdmin]);
 
   const body = scroll ? (
     <ScrollView
@@ -136,7 +126,7 @@ export function WholesaleShell({
             <Pressable
               onPress={() => router.push("/wholesale")}
               style={styles.iconBtn}
-              accessibilityLabel={t("wholesale_backHome")}
+              accessibilityLabel="Back to Flexa Wholesale"
               testID="wholesale-back"
             >
               <Feather name="arrow-left" size={18} color={T.white} />
@@ -152,47 +142,47 @@ export function WholesaleShell({
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.brand} numberOfLines={1}>
-                {t("wholesale_cardEyebrow")}
+                Flexa Wholesale
               </Text>
               <Text style={styles.brandLine} numberOfLines={1}>
-                {t("wholesale_brandLine")}
+                Wholesale · chat only · country depots
               </Text>
             </View>
           </Pressable>
           <Pressable
             onPress={() => router.replace("/(tabs)")}
             style={styles.marketBtn}
-            accessibilityLabel={t("wholesale_exitToMarket")}
+            accessibilityLabel="Back to Flexa Market"
             testID="wholesale-exit-to-market"
           >
             <Feather name="home" size={14} color={T.forest} />
-            <Text style={styles.marketBtnText}>{t("wholesale_toFlexaMarket")}</Text>
+            <Text style={styles.marketBtnText}>Flexa Market</Text>
           </Pressable>
           {headerRight}
         </View>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.tabs}
-        >
-          {tabs.map((tab) => {
-            const on = tab.match(pathname);
-            return (
-              <Pressable
-                key={tab.key}
-                onPress={() => router.push(tab.href as any)}
-                style={[styles.tab, on && styles.tabOn]}
-                testID={`wholesale-tab-${tab.key}`}
-              >
-                <Feather name={tab.icon} size={14} color={on ? T.forest : "rgba(255,255,255,0.85)"} />
-                <Text style={[styles.tabLabel, on && styles.tabLabelOn]}>{tab.label}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
       </View>
       {body}
-      <View style={{ height: insets.bottom }} />
+      <View
+        style={[styles.bottomNav, { paddingBottom: Math.max(insets.bottom, 8) }]}
+        testID="wholesale-bottom-nav"
+      >
+        {TABS.map((tab) => {
+          const on = tab.match(pathname);
+          return (
+            <Pressable
+              key={tab.key}
+              onPress={() => router.push(tab.href as any)}
+              style={[styles.tab, on && styles.tabOn]}
+              testID={`wholesale-tab-${tab.key}`}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on }}
+            >
+              <Feather name={tab.icon} size={18} color={on ? T.accent : T.muted} />
+              <Text style={[styles.tabLabel, on && styles.tabLabelOn]}>{tab.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -240,21 +230,28 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   marketBtnText: { color: T.forest, fontSize: 11, fontWeight: "800" },
-  tabs: { paddingHorizontal: 12, paddingBottom: 10, gap: 6 },
-  tab: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 10,
-  },
-  tabOn: { backgroundColor: T.white },
-  tabLabel: { color: "rgba(255,255,255,0.85)", fontSize: 12, fontWeight: "700" },
-  tabLabelOn: { color: T.forest },
   body: { flex: 1 },
-  bodyContent: { padding: 16, paddingBottom: 40 },
+  bodyContent: { padding: 16, paddingBottom: 24 },
   pageHead: { marginBottom: 14 },
   pageTitle: { fontSize: 22, fontWeight: "800", color: T.ink, letterSpacing: -0.3 },
   pageSub: { marginTop: 4, fontSize: 13, color: T.muted, fontWeight: "500" },
+  bottomNav: {
+    flexDirection: "row",
+    backgroundColor: T.white,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: T.line,
+    paddingTop: 8,
+    paddingHorizontal: 4,
+  },
+  tab: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 3,
+    paddingVertical: 6,
+    borderRadius: 10,
+  },
+  tabOn: { backgroundColor: T.accentSoft },
+  tabLabel: { color: T.muted, fontSize: 10, fontWeight: "700" },
+  tabLabelOn: { color: T.accent },
 });

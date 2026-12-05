@@ -11,6 +11,7 @@ export type AutopartsCategory = {
   nameHt?: string | null;
   nameEs?: string | null;
   imageUrl?: string | null;
+  sortOrder?: number | null;
 };
 
 export type AutopartsProductThumb = {
@@ -29,16 +30,13 @@ export type AutopartsStore = {
   description?: string;
   logoUrl?: string | null;
   coverUrl?: string | null;
-  photos?: string[];
   phone?: string | null;
-  email?: string | null;
-  streetAddress?: string | null;
-  latitude?: number | null;
-  longitude?: number | null;
-  hours?: Record<string, unknown>;
   country: string;
   region?: string | null;
   city: string;
+  address?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   status: string;
   identityStatus?: string;
   identityVerifiedBadge?: boolean;
@@ -47,6 +45,8 @@ export type AutopartsStore = {
   ratingCount?: number;
   productThumbs?: AutopartsProductThumb[];
   currency?: string;
+  /** Client-computed when GPS available — never invented. */
+  distanceKm?: number | null;
 };
 
 export type AutopartsListing = {
@@ -84,14 +84,8 @@ export type AutopartsGarageVehicle = {
   make: string;
   model: string;
   year: number;
-  engine?: string | null;
-  trim?: string | null;
   nickname?: string | null;
 };
-
-export type AutopartsVehicleMake = { id: number | null; name: string };
-export type AutopartsVehicleModel = { id: number | null; name: string };
-export type AutopartsVehicleTrim = { name: string };
 
 type AuthOpts = { token?: string | null; signal?: AbortSignal };
 
@@ -130,11 +124,12 @@ export async function fetchAutopartsCategories(opts: AuthOpts = {}) {
 }
 
 export async function fetchAutopartsStores(
-  params: { country?: string; q?: string; limit?: number } = {},
+  params: { country?: string; city?: string; q?: string; limit?: number } = {},
   opts: AuthOpts = {},
 ) {
   const qs = new URLSearchParams();
   if (params.country) qs.set("country", params.country);
+  if (params.city) qs.set("city", params.city);
   if (params.q) qs.set("q", params.q);
   if (params.limit != null) qs.set("limit", String(params.limit));
   const res = await fetch(`${getApiBase()}/autoparts/stores?${qs}`, {
@@ -180,27 +175,6 @@ export async function registerAutopartsStore(body: Record<string, unknown>, opts
     signal: opts.signal,
   });
   const data = await parseJson<{ store?: AutopartsStore } | AutopartsStore>(res, "Registration failed");
-  return (data as { store?: AutopartsStore }).store ?? (data as AutopartsStore);
-}
-
-export async function updateMyAutopartsStore(body: Record<string, unknown>, opts: AuthOpts = {}) {
-  const res = await fetch(`${getApiBase()}/autoparts/stores/me`, {
-    method: "PATCH",
-    headers: headers(opts.token),
-    body: JSON.stringify(body),
-    signal: opts.signal,
-  });
-  const data = await parseJson<{ store?: AutopartsStore } | AutopartsStore>(res, "Failed to update store");
-  return (data as { store?: AutopartsStore }).store ?? (data as AutopartsStore);
-}
-
-export async function submitMyAutopartsStore(storeId: number, opts: AuthOpts = {}) {
-  const res = await fetch(`${getApiBase()}/autoparts/stores/${storeId}/submit`, {
-    method: "POST",
-    headers: headers(opts.token),
-    signal: opts.signal,
-  });
-  const data = await parseJson<{ store?: AutopartsStore } | AutopartsStore>(res, "Failed to submit store");
   return (data as { store?: AutopartsStore }).store ?? (data as AutopartsStore);
 }
 
@@ -351,6 +325,19 @@ export async function publishAutopartsListing(id: number | string, opts: AuthOpt
   return normalizeListing((data as { listing?: AutopartsListing }).listing ?? (data as AutopartsListing));
 }
 
+
+export async function unpublishAutopartsListing(id: number | string, opts: AuthOpts = {}) {
+  return updateAutopartsListing(id, { status: "unpublished" }, opts);
+}
+
+export async function activateAutopartsListing(id: number | string, opts: AuthOpts = {}) {
+  return publishAutopartsListing(id, opts);
+}
+
+export async function deactivateAutopartsListing(id: number | string, opts: AuthOpts = {}) {
+  return updateAutopartsListing(id, { status: "unpublished" }, opts);
+}
+
 export async function scanAutopartsProductImageUri(
   uri: string,
   opts: AuthOpts & {
@@ -390,7 +377,25 @@ export async function scanAutopartsProductImageUri(
   };
 }
 
-/** Haversine distance in km; returns null when either coordinate pair is missing. */
+/** Distinct make/model/year options from verified fitment rows only — never invented. */
+export async function fetchAutopartsFitmentVehicles(opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/fitment/vehicles`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{
+    makes?: string[];
+    modelsByMake?: Record<string, string[]>;
+    yearsByMakeModel?: Record<string, number[]>;
+  }>(res, "Failed to load vehicle fitment options");
+  return {
+    makes: data.makes ?? [],
+    modelsByMake: data.modelsByMake ?? {},
+    yearsByMakeModel: data.yearsByMakeModel ?? {},
+  };
+}
+
+/** Haversine distance in km; returns null if coords missing. */
 export function distanceKmBetween(
   a: { latitude?: number | null; longitude?: number | null },
   b: { latitude?: number | null; longitude?: number | null },
@@ -408,55 +413,6 @@ export function distanceKmBetween(
     Math.sin(dLat / 2) ** 2 +
     Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
   return Math.round(R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x)) * 10) / 10;
-}
-
-export async function fetchAutopartsVehicleMakes(opts: AuthOpts = {}) {
-  const res = await fetch(`${getApiBase()}/autoparts/vehicles/makes`, {
-    headers: headers(opts.token),
-    signal: opts.signal,
-  });
-  const data = await parseJson<{ makes?: AutopartsVehicleMake[] }>(res, "Failed to load makes");
-  return data.makes ?? [];
-}
-
-export async function fetchAutopartsVehicleModels(make: string, opts: AuthOpts = {}) {
-  const qs = new URLSearchParams({ make });
-  const res = await fetch(`${getApiBase()}/autoparts/vehicles/models?${qs}`, {
-    headers: headers(opts.token),
-    signal: opts.signal,
-  });
-  const data = await parseJson<{ models?: AutopartsVehicleModel[] }>(res, "Failed to load models");
-  return data.models ?? [];
-}
-
-export async function fetchAutopartsVehicleYears(opts: AuthOpts = {}) {
-  const res = await fetch(`${getApiBase()}/autoparts/vehicles/years`, {
-    headers: headers(opts.token),
-    signal: opts.signal,
-  });
-  const data = await parseJson<{ years?: number[] }>(res, "Failed to load years");
-  return data.years ?? [];
-}
-
-export async function fetchAutopartsVehicleTrims(
-  params: { make: string; model: string; year: number },
-  opts: AuthOpts = {},
-) {
-  const qs = new URLSearchParams({
-    make: params.make,
-    model: params.model,
-    year: String(params.year),
-  });
-  const res = await fetch(`${getApiBase()}/autoparts/vehicles/trims?${qs}`, {
-    headers: headers(opts.token),
-    signal: opts.signal,
-  });
-  return parseJson<{
-    trims: AutopartsVehicleTrim[];
-    freeText?: boolean;
-    note?: string;
-    source?: string;
-  }>(res, "Failed to load trims");
 }
 
 export async function fetchAutopartsGarage(opts: AuthOpts = {}) {
@@ -509,4 +465,77 @@ export async function createAutopartsRequest(body: Record<string, unknown>, opts
     "Failed to create request",
   );
   return (data as { request?: AutopartsPartRequest }).request ?? (data as AutopartsPartRequest);
+}
+
+/* ─── Admin ─────────────────────────────────────────────────────────────── */
+
+export async function fetchAutopartsAdminMetrics(opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/admin/metrics`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Failed to load autoparts metrics");
+}
+
+export async function fetchAutopartsAdminStores(opts: AuthOpts = {}, status?: string) {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  const res = await fetch(`${getApiBase()}/autoparts/admin/stores${qs}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ stores?: any[] }>(res, "Failed to load stores");
+  return data.stores ?? [];
+}
+
+export async function reviewAutopartsStore(
+  id: number | string,
+  body: { decision: string; notes?: string },
+  opts: AuthOpts = {},
+) {
+  const res = await fetch(`${getApiBase()}/autoparts/admin/stores/${id}/review`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ store?: any }>(res, "Store review failed");
+  return data.store;
+}
+
+export async function suspendAutopartsStore(
+  id: number | string,
+  notes: string,
+  opts: AuthOpts = {},
+) {
+  const res = await fetch(`${getApiBase()}/autoparts/admin/stores/${id}/suspend`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify({ notes }),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ store?: any }>(res, "Suspend failed");
+  return data.store;
+}
+
+export async function fetchAutopartsAdminCatalog(opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/admin/catalog`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ products?: any[]; listings?: any[]; items?: any[] }>(res, "Failed to load catalog");
+  return data.products ?? data.listings ?? data.items ?? [];
+}
+
+export async function moderateAutopartsCatalog(
+  id: number | string,
+  body: { decision: string; notes?: string },
+  opts: AuthOpts = {},
+) {
+  const res = await fetch(`${getApiBase()}/autoparts/admin/catalog/${id}/moderate`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Catalog moderation failed");
 }

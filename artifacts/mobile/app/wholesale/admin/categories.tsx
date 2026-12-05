@@ -1,82 +1,60 @@
-import { useLanguage } from "@/context/LanguageContext";
-import { useRouter } from "expo-router";
-import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useFocusEffect } from "expo-router";
+import React, { useCallback, useState } from "react";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
+import { useAuth } from "@/context/AuthContext";
+import { fetchAdminCategories } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
-const CATEGORIES = [
-  { title: "Food & Grocery", meta: "48 listings", slug: "food-grocery" },
-  { title: "Construction", meta: "31 listings", slug: "construction" },
-  { title: "Beverages", meta: "22 listings", slug: "beverages" },
-  { title: "Household", meta: "18 listings", slug: "household" },
-  { title: "Electronics", meta: "14 listings", slug: "electronics" },
-  { title: "Apparel", meta: "9 listings", slug: "apparel" },
-];
+export default function AdminCategoriesScreen() {
+  const { token } = useAuth();
+  const [rows, setRows] = useState<Awaited<ReturnType<typeof fetchAdminCategories>>>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-export default function WholesaleAdminCategoriesScreen() {
-  const { t } = useLanguage();
-  const router = useRouter();
+  const load = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    setError(null);
+    try {
+      setRows(await fetchAdminCategories({ token }));
+    } catch (e: any) {
+      setError(e?.message || "Failed to load categories");
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   return (
     <WholesaleGate>
-      <WholesaleShell title={t("wholesale_adminCategories")} subtitle={t("wholesale_adminSubtitle")}>
-        <View style={styles.stats}>
-          <View style={styles.stat}>
-            <Text style={styles.statLabel}>{t("wholesale_categoriesTitle")}</Text>
-            <Text style={styles.statValue}>{CATEGORIES.length}</Text>
+      <WholesaleShell title="Categories" subtitle="Super Admin · product category counts">
+        {loading ? (
+          <ActivityIndicator color={T.accent} />
+        ) : error ? (
+          <Text style={styles.error}>{error}</Text>
+        ) : rows.length === 0 ? (
+          <Text style={styles.empty}>No categorized products.</Text>
+        ) : (
+          <View style={styles.list}>
+            {rows.map((r) => (
+              <View key={String(r.category)} style={styles.row}>
+                <Text style={styles.title}>{r.category || "Uncategorized"}</Text>
+                <Text style={styles.meta}>{r.active} active · {r.count} total</Text>
+              </View>
+            ))}
           </View>
-        </View>
-        <View style={styles.list}>
-          {CATEGORIES.map((c) => (
-            <Pressable
-              key={c.slug}
-              style={styles.row}
-              onPress={() => router.push(`/wholesale/categories/${encodeURIComponent(c.title)}` as any)}
-            >
-              <View style={{ flex: 1 }}>
-                <Text style={styles.title}>{c.title}</Text>
-                <Text style={styles.meta}>{c.meta}</Text>
-              </View>
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>Edit</Text>
-              </View>
-            </Pressable>
-          ))}
-        </View>
-        <Text style={styles.hint}>
-          Taxonomy preview — chat-only catalog categories. Editing persists when admin APIs ship.
-        </Text>
+        )}
       </WholesaleShell>
     </WholesaleGate>
   );
 }
 
 const styles = StyleSheet.create({
-  stats: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 14 },
-  stat: {
-    flexGrow: 1,
-    minWidth: "45%",
-    backgroundColor: T.white,
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-  },
-  statLabel: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: T.muted,
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
-  },
-  statValue: { marginTop: 4, fontSize: 24, fontWeight: "800", color: T.accent },
   list: { gap: 8 },
   row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
     backgroundColor: T.white,
     borderRadius: 12,
     padding: 12,
@@ -85,12 +63,6 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 14, fontWeight: "700", color: T.ink },
   meta: { marginTop: 2, fontSize: 12, color: T.muted },
-  badge: {
-    backgroundColor: T.accentSoft,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  badgeText: { fontSize: 10, fontWeight: "800", color: T.accent, textTransform: "uppercase" },
-  hint: { marginTop: 14, fontSize: 12, color: T.muted, lineHeight: 17 },
+  empty: { color: T.muted },
+  error: { color: T.danger, fontWeight: "700" },
 });

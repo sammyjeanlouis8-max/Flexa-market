@@ -19,7 +19,6 @@ import {
   fetchBeautyBusiness,
   formatBeautyMoney,
   payBeautyAppointment,
-  verifyBeautyAppointmentPayment,
   type BeautyBusiness,
   type BeautyService,
 } from "@/lib/beautyApi";
@@ -190,29 +189,13 @@ export default function BeautyBookScreen() {
         setPendingPayApptId(appointmentId);
         return;
       }
-      // completed + pending_verification both refresh server status — never claim paid without it.
-      if (result.status === "completed" || result.status === "pending_verification") {
-        const verified = await verifyBeautyAppointmentPayment(appointmentId, { token }).catch(() => null);
-        const refreshed =
-          verified?.appointment
-          ?? (await fetchBeautyAppointment(appointmentId, { token }).catch(() => null));
-        if (refreshed && isPaidStatus(refreshed.paymentStatus)) {
-          setMsg(t("beauty_paymentSuccess") || "Payment confirmed.");
-          setTimeout(() => router.replace("/beauty/my-appointments" as any), 700);
-        } else {
-          setPendingPayApptId(appointmentId);
-          setMsg(
-            result.status === "pending_verification"
-              ? (result.message
-                || t("beauty_paymentPendingVerify")
-                || "Payment pending verification. Stay here to retry if unpaid.")
-              : (t("beauty_paymentPendingConfirm") || "Payment submitted. Confirmation arrives after Stripe webhook."),
-          );
-          if (result.status !== "pending_verification") {
-            setTimeout(() => router.replace("/beauty/my-appointments" as any), 900);
-          }
-        }
-        return;
+      const refreshed = await fetchBeautyAppointment(appointmentId, { token }).catch(() => null);
+      if (refreshed && isPaidStatus(refreshed.paymentStatus)) {
+        setMsg(t("beauty_paymentSuccess") || "Payment confirmed.");
+        setTimeout(() => router.replace("/beauty/my-appointments" as any), 700);
+      } else {
+        setMsg(t("beauty_paymentPendingConfirm") || "Payment submitted. Confirmation arrives after Stripe webhook.");
+        setTimeout(() => router.replace("/beauty/my-appointments" as any), 900);
       }
     } catch (e: any) {
       setError(e?.message || t("beauty_bookFailed"));
@@ -291,29 +274,13 @@ export default function BeautyBookScreen() {
         return;
       }
 
-      // completed + pending_verification: refresh/verify only; never claim paid without server status.
-      if (payResult.status === "completed" || payResult.status === "pending_verification") {
-        const verified = await verifyBeautyAppointmentPayment(appointmentId, { token }).catch(() => null);
-        const refreshed =
-          verified?.appointment
-          ?? (await fetchBeautyAppointment(appointmentId, { token }).catch(() => null));
-        if (refreshed && isPaidStatus(refreshed.paymentStatus)) {
-          setMsg(t("beauty_paymentSuccess") || "Payment confirmed. Appointment booked.");
-          setTimeout(() => router.replace("/beauty/my-appointments" as any), 800);
-        } else {
-          setPendingPayApptId(appointmentId);
-          setMsg(
-            payResult.status === "pending_verification"
-              ? (payResult.message
-                || t("beauty_paymentPendingVerify")
-                || "Payment pending verification. Stay here to retry if unpaid.")
-              : (t("beauty_paymentPendingConfirm") || "Payment submitted. Final confirmation follows Stripe webhook."),
-          );
-          if (payResult.status !== "pending_verification") {
-            setTimeout(() => router.replace("/beauty/my-appointments" as any), 800);
-          }
-        }
+      const refreshed = await fetchBeautyAppointment(appointmentId, { token }).catch(() => null);
+      if (refreshed && isPaidStatus(refreshed.paymentStatus)) {
+        setMsg(t("beauty_paymentSuccess") || "Payment confirmed. Appointment booked.");
+      } else {
+        setMsg(t("beauty_paymentPendingConfirm") || "Payment submitted. Final confirmation follows Stripe webhook.");
       }
+      setTimeout(() => router.replace("/beauty/my-appointments" as any), 800);
     } catch (e: any) {
       setError(e?.message || t("beauty_bookFailed"));
     } finally {

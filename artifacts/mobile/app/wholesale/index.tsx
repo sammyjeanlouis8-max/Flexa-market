@@ -1,62 +1,48 @@
 import { Feather } from "@expo/vector-icons";
+import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import { useLanguage } from "@/context/LanguageContext";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  FlatList,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
-import { WholesaleHeroBanner } from "@/components/wholesale/WholesaleHeroBanner";
-import { WholesaleProductCard } from "@/components/wholesale/WholesaleProductCard";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
-import { COUNTRY_FLAGS, SUPPORTED_COUNTRIES } from "@/lib/countries";
 import {
   fetchWholesaleProductsPage,
+  formatMoney,
   type WholesalePagination,
   type WholesaleProduct,
 } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 const PAGE_SIZE = 20;
-const GRID_GAP = 12;
 
 export default function WholesaleCatalogScreen() {
-  const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
-  const { width } = useWindowDimensions();
-  const cardWidth = Math.floor((width - 32 - GRID_GAP) / 2);
-
   const [q, setQ] = useState("");
-  const [country, setCountry] = useState(user?.country ?? "");
-  const [countryOpen, setCountryOpen] = useState(false);
-  const [minPrice, setMinPrice] = useState("");
-  const [maxPrice, setMaxPrice] = useState("");
-  const [maxMoq, setMaxMoq] = useState("");
-  const [inStockOnly, setInStockOnly] = useState(false);
-  const [filtersOpen, setFiltersOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [products, setProducts] = useState<WholesaleProduct[]>([]);
   const [pagination, setPagination] = useState<WholesalePagination | null>(null);
-
-  useEffect(() => {
-    if (user?.country && !country) setCountry(user.country);
-  }, [user?.country, country]);
+  const marketplaceCountry = user?.country || "";
 
   const load = useCallback(
     async (offset = 0, append = false) => {
       if (!token) return;
+      if (!marketplaceCountry) {
+        setError("Set your profile country to browse Flexa Wholesale in your marketplace.");
+        setLoading(false);
+        setProducts([]);
+        return;
+      }
       if (append) setLoadingMore(true);
       else setLoading(true);
       setError(null);
@@ -64,7 +50,7 @@ export default function WholesaleCatalogScreen() {
         const page = await fetchWholesaleProductsPage(
           {
             q: q.trim() || undefined,
-            country: country || undefined,
+            country: marketplaceCountry,
             limit: PAGE_SIZE,
             offset,
           },
@@ -80,36 +66,12 @@ export default function WholesaleCatalogScreen() {
         setLoadingMore(false);
       }
     },
-    [token, q, country],
+    [token, q, marketplaceCountry],
   );
 
   useEffect(() => {
     void load(0, false);
   }, [load]);
-
-  const filtered = useMemo(() => {
-    return products.filter((p) => {
-      const minP = minPrice.trim() ? Number(minPrice) : null;
-      const maxP = maxPrice.trim() ? Number(maxPrice) : null;
-      const moq = maxMoq.trim() ? Number(maxMoq) : null;
-      if (minP != null && Number.isFinite(minP) && p.unitPrice < minP) return false;
-      if (maxP != null && Number.isFinite(maxP) && p.unitPrice > maxP) return false;
-      if (moq != null && Number.isFinite(moq) && p.minOrderQty > moq) return false;
-      if (inStockOnly) {
-        const visible = (p as any).stockVisible !== false;
-        if (!visible || p.stockQuantity == null || p.stockQuantity <= 0) return false;
-      }
-      return true;
-    });
-  }, [products, minPrice, maxPrice, maxMoq, inStockOnly]);
-
-  const countryLabel = country
-    ? `${COUNTRY_FLAGS[country] ? `${COUNTRY_FLAGS[country]} ` : ""}${country}`
-    : t("wholesale_allCountries");
-
-  const leadText = country
-    ? `Wholesale only — chat with verified vendors in ${country} who stock a warehouse.`
-    : t("wholesale_tagline");
 
   return (
     <WholesaleGate>
@@ -121,28 +83,28 @@ export default function WholesaleCatalogScreen() {
             testID="wholesale-sell-cta"
           >
             <Feather name="plus" size={14} color={T.forest} />
-            <Text style={styles.sellBtnText}>{t("wholesale_sellCta") || "Sell Wholesale"}</Text>
+            <Text style={styles.sellBtnText}>Sell</Text>
           </Pressable>
         }
       >
-        <WholesaleHeroBanner />
-
-        <Text style={styles.lead}>{leadText}</Text>
+        <Text style={styles.lead}>
+          Wholesale only — chat vendors stocking a verified warehouse in{" "}
+          {marketplaceCountry || "your country"}.
+        </Text>
+        <View style={styles.banner}>
+          <Text style={styles.bannerText}>
+            Strict country filter · no buy button · depot pickup · page {PAGE_SIZE}
+          </Text>
+        </View>
 
         <View style={styles.chips}>
           {[
-            { label: t("wholesale_categoriesTitle") || "Categories", href: "/wholesale/categories", icon: "tag" as const },
-            { label: t("wholesale_depotsTitle") || "Warehouses & Depots", href: "/wholesale/warehouses", icon: "home" as const },
-            { label: t("wholesale_searchTitle") || "Search", href: "/wholesale/search", icon: "search" as const },
-            { label: t("wholesale_helpTitle") || "How it works", href: "/wholesale/help", icon: "info" as const },
-            {
-              label: countryLabel || "Haiti",
-              href: `/wholesale/country/${encodeURIComponent(country || "Haiti")}`,
-              icon: "globe" as const,
-            },
+            { label: "Categories", href: "/wholesale/categories" },
+            { label: "Depots", href: "/wholesale/warehouses" },
+            { label: "Search", href: "/wholesale/search" },
+            { label: "How it works", href: "/wholesale/help" },
           ].map((c) => (
             <Pressable key={c.href} style={styles.chip} onPress={() => router.push(c.href as any)}>
-              <Feather name={c.icon} size={12} color={T.accent} />
               <Text style={styles.chipText}>{c.label}</Text>
             </Pressable>
           ))}
@@ -152,7 +114,7 @@ export default function WholesaleCatalogScreen() {
           <TextInput
             value={q}
             onChangeText={setQ}
-            placeholder={t("wholesale_searchPlaceholder") || "Search wholesale products..."}
+            placeholder={`Search in ${marketplaceCountry || "your country"}…`}
             placeholderTextColor={T.muted}
             style={styles.search}
             returnKeyType="search"
@@ -164,82 +126,62 @@ export default function WholesaleCatalogScreen() {
           </Pressable>
         </View>
 
-        <View style={styles.filterRow}>
-          <Pressable
-            style={styles.countryBtn}
-            onPress={() => setCountryOpen(true)}
-            testID="wholesale-country-filter"
-          >
-            <Feather name="globe" size={16} color={T.accent} />
-            <Text style={styles.countryBtnText} numberOfLines={1}>
-              {countryLabel}
-            </Text>
-            <Feather name="chevron-down" size={16} color={T.muted} />
-          </Pressable>
-          <Pressable style={styles.filterToggle} onPress={() => setFiltersOpen((v) => !v)}>
-            <Feather name="sliders" size={14} color={T.forest} />
-            <Text style={styles.filterToggleText}>{filtersOpen ? "Hide" : "Filters"}</Text>
-          </Pressable>
-        </View>
-
-        {filtersOpen ? (
-          <View style={styles.filtersPanel}>
-            <TextInput
-              value={minPrice}
-              onChangeText={setMinPrice}
-              placeholder="Min price"
-              placeholderTextColor={T.muted}
-              keyboardType="decimal-pad"
-              style={styles.filterInput}
-            />
-            <TextInput
-              value={maxPrice}
-              onChangeText={setMaxPrice}
-              placeholder="Max price"
-              placeholderTextColor={T.muted}
-              keyboardType="decimal-pad"
-              style={styles.filterInput}
-            />
-            <TextInput
-              value={maxMoq}
-              onChangeText={setMaxMoq}
-              placeholder="Max MOQ"
-              placeholderTextColor={T.muted}
-              keyboardType="number-pad"
-              style={styles.filterInput}
-            />
-            <Pressable style={styles.stockToggle} onPress={() => setInStockOnly((v) => !v)}>
-              <Feather name={inStockOnly ? "check-square" : "square"} size={16} color={T.accent} />
-              <Text style={styles.stockToggleText}>In stock only</Text>
-            </Pressable>
-          </View>
-        ) : null}
-
         {loading ? (
           <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} />
         ) : error ? (
           <Text style={styles.error}>{error}</Text>
-        ) : filtered.length === 0 ? (
+        ) : products.length === 0 ? (
           <View style={styles.empty}>
             <Feather name="package" size={28} color={T.accent} />
-            <Text style={styles.emptyTitle}>
-              {t("wholesale_emptyTitle") || "No wholesale products available yet."}
-            </Text>
+            <Text style={styles.emptyTitle}>No wholesale products in {marketplaceCountry || "this country"}</Text>
             <Text style={styles.emptyBody}>
-              {t("wholesale_emptyBody") || "Live depot stock will appear here. Demo catalogs are never shown."}
+              Sellers need a verified warehouse here. Cross-country stock stays in its depot country.
             </Text>
             <Pressable style={styles.primary} onPress={() => router.push("/wholesale/seller/new")}>
-              <Text style={styles.primaryText}>+ {t("wholesale_createFirst") || "Create wholesale product"}</Text>
+              <Text style={styles.primaryText}>+ Create wholesale product</Text>
             </Pressable>
           </View>
         ) : (
           <View style={styles.grid}>
-            {filtered.map((p) => (
-              <WholesaleProductCard key={p.id} product={p} width={cardWidth} />
+            {products.map((p) => (
+              <Pressable
+                key={p.id}
+                style={styles.card}
+                onPress={() => router.push(`/wholesale/products/${p.id}`)}
+                testID={`wholesale-product-${p.id}`}
+              >
+                <View style={styles.thumbWrap}>
+                  {p.images?.[0] ? (
+                    <Image source={{ uri: p.images[0] }} style={styles.thumb} contentFit="cover" />
+                  ) : (
+                    <View style={[styles.thumb, styles.thumbEmpty]}>
+                      <Feather name="package" size={28} color={T.accent} />
+                    </View>
+                  )}
+                  <View style={styles.tag}>
+                    <Text style={styles.tagText}>WHOLESALE</Text>
+                  </View>
+                </View>
+                <Text style={styles.cardTitle} numberOfLines={2}>
+                  {p.title}
+                </Text>
+                <Text style={styles.price}>
+                  {formatMoney(p.unitPrice, p.currency)} / {p.wholesaleUnitType}
+                </Text>
+                <Text style={styles.meta}>
+                  Min {p.minOrderQty} · {p.sellerName || "Seller"} · {p.country}
+                </Text>
+                {p.warehouseName ? (
+                  <Text style={styles.depot} numberOfLines={1}>
+                    {p.warehouseName}
+                    {p.warehouseCity ? ` · ${p.warehouseCity}` : ""}
+                  </Text>
+                ) : null}
+              </Pressable>
             ))}
             {pagination?.hasMore ? (
               <Pressable
-                style={[styles.loadMore, { width: "100%" }]}
+                style={styles.loadMore}
                 onPress={() => void load(products.length, true)}
                 disabled={loadingMore}
                 testID="wholesale-load-more"
@@ -253,62 +195,30 @@ export default function WholesaleCatalogScreen() {
                 )}
               </Pressable>
             ) : pagination ? (
-              <Text style={[styles.footer, { width: "100%" }]}>
-                Showing {filtered.length} of {pagination.total}
-                {country ? ` · ${country}` : ""}
+              <Text style={styles.footer}>
+                Showing {products.length} of {pagination.total} in {marketplaceCountry}
               </Text>
             ) : null}
           </View>
         )}
 
-        <Text style={styles.footer}>{t("wholesale_nativeNote")}</Text>
+        <Text style={styles.footer}>Flexa Wholesale · chat-only · country warehouses</Text>
       </WholesaleShell>
-
-      <Modal
-        visible={countryOpen}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setCountryOpen(false)}
-      >
-        <Pressable style={styles.backdrop} onPress={() => setCountryOpen(false)}>
-          <View style={styles.sheet}>
-            <Text style={styles.sheetTitle}>{t("wholesale_allCountries")}</Text>
-            <FlatList
-              data={["", ...SUPPORTED_COUNTRIES]}
-              keyExtractor={(item) => item || "__all__"}
-              renderItem={({ item }) => {
-                const selected = item === country;
-                const label = item
-                  ? `${COUNTRY_FLAGS[item] ? `${COUNTRY_FLAGS[item]} ` : ""}${item}`
-                  : t("wholesale_allCountries");
-                return (
-                  <Pressable
-                    style={styles.countryRow}
-                    onPress={() => {
-                      setCountry(item);
-                      setCountryOpen(false);
-                    }}
-                  >
-                    <Text style={styles.countryName}>{label}</Text>
-                    {selected ? <Feather name="check" size={18} color={T.accent} /> : null}
-                  </Pressable>
-                );
-              }}
-            />
-          </View>
-        </Pressable>
-      </Modal>
     </WholesaleGate>
   );
 }
 
 const styles = StyleSheet.create({
-  lead: { fontSize: 13, color: T.muted, fontWeight: "600", marginBottom: 12, textAlign: "center" },
+  lead: { fontSize: 14, color: T.ink, fontWeight: "600", marginBottom: 10 },
+  banner: {
+    backgroundColor: T.accentSoft,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
+  },
+  bannerText: { color: T.accent, fontSize: 12, fontWeight: "700" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
   chip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
     backgroundColor: T.white,
     borderRadius: 999,
     paddingHorizontal: 12,
@@ -317,11 +227,11 @@ const styles = StyleSheet.create({
     borderColor: T.line,
   },
   chipText: { fontSize: 12, fontWeight: "700", color: T.ink },
-  searchRow: { flexDirection: "row", gap: 8, marginBottom: 10 },
+  searchRow: { flexDirection: "row", gap: 8, marginBottom: 16 },
   search: {
     flex: 1,
     backgroundColor: T.white,
-    borderRadius: 999,
+    borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 14,
@@ -331,47 +241,11 @@ const styles = StyleSheet.create({
   },
   searchBtn: {
     width: 46,
-    borderRadius: 999,
+    borderRadius: 12,
     backgroundColor: T.accent,
     alignItems: "center",
     justifyContent: "center",
   },
-  filterRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
-  countryBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    backgroundColor: T.white,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-  },
-  countryBtnText: { flex: 1, fontSize: 14, fontWeight: "700", color: T.ink },
-  filterToggle: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: T.mint,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-  },
-  filterToggleText: { fontSize: 12, fontWeight: "800", color: T.forest },
-  filtersPanel: { gap: 8, marginBottom: 14 },
-  filterInput: {
-    backgroundColor: T.white,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-    color: T.ink,
-  },
-  stockToggle: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
-  stockToggleText: { fontSize: 13, fontWeight: "700", color: T.ink },
   sellBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -382,7 +256,31 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   sellBtnText: { color: T.forest, fontSize: 11, fontWeight: "800" },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: GRID_GAP },
+  grid: { gap: 12 },
+  card: {
+    backgroundColor: T.white,
+    borderRadius: 16,
+    overflow: "hidden",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+  },
+  thumbWrap: { position: "relative" },
+  thumb: { width: "100%", height: 160, backgroundColor: T.mint },
+  thumbEmpty: { alignItems: "center", justifyContent: "center" },
+  tag: {
+    position: "absolute",
+    top: 10,
+    left: 10,
+    backgroundColor: T.forest,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  tagText: { color: T.white, fontSize: 10, fontWeight: "800" },
+  cardTitle: { paddingHorizontal: 12, paddingTop: 10, fontSize: 15, fontWeight: "800", color: T.ink },
+  price: { paddingHorizontal: 12, marginTop: 4, fontSize: 15, fontWeight: "800", color: T.accent },
+  meta: { paddingHorizontal: 12, marginTop: 2, fontSize: 12, color: T.muted },
+  depot: { paddingHorizontal: 12, paddingBottom: 12, marginTop: 4, fontSize: 12, color: T.muted },
   loadMore: {
     marginTop: 4,
     backgroundColor: T.mint,
@@ -412,33 +310,4 @@ const styles = StyleSheet.create({
   primaryText: { color: T.white, fontWeight: "800", fontSize: 13 },
   error: { color: T.danger, marginTop: 16, fontWeight: "700" },
   footer: { marginTop: 24, textAlign: "center", fontSize: 11, color: T.muted },
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.4)",
-    justifyContent: "flex-end",
-  },
-  sheet: {
-    maxHeight: "70%",
-    backgroundColor: T.white,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
-    paddingTop: 16,
-    paddingBottom: 24,
-  },
-  sheetTitle: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: T.ink,
-    paddingHorizontal: 16,
-    marginBottom: 8,
-  },
-  countryRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: T.line,
-  },
-  countryName: { flex: 1, fontSize: 15, fontWeight: "600", color: T.ink },
 });

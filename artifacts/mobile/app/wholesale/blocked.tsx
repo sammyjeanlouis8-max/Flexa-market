@@ -1,53 +1,85 @@
-import { useLanguage } from "@/context/LanguageContext";
-import { Feather } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useFocusEffect } from "expo-router";
+import React, { useCallback, useState } from "react";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
+import { useAuth } from "@/context/AuthContext";
+import { fetchBlocks, unblockSeller } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
-export default function WholesaleBlockedScreen() {
-  const { t } = useLanguage();
-  const router = useRouter();
+type Row = Awaited<ReturnType<typeof fetchBlocks>>[number];
+
+export default function BlockedSellersScreen() {
+  const { token } = useAuth();
+  const [rows, setRows] = useState<Row[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    setError(null);
+    try {
+      setRows(await fetchBlocks({ token }));
+    } catch (e: any) {
+      setError(e?.message || "Failed to load blocked sellers");
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
+
+  const onUnblock = async (blockedId: number) => {
+    if (!token) return;
+    await unblockSeller(blockedId, { token });
+    await load();
+  };
 
   return (
     <WholesaleGate>
-      <WholesaleShell title={t("wholesale_blockedTitle")} subtitle={t("wholesale_blockedSubtitle")}>
-        <View style={styles.empty}>
-          <Feather name="slash" size={28} color={T.accent} />
-          <Text style={styles.title}>No blocked sellers</Text>
-          <Text style={styles.body}>
-            When you block a wholesale seller from chat, they appear here. Blocking stops new inquiries on depot listings — existing closed deals stay in your history.
-          </Text>
-          <Pressable style={styles.cta} onPress={() => router.push("/wholesale/inquiries")}>
-            <Text style={styles.ctaText}>Back to inquiries</Text>
-          </Pressable>
-        </View>
+      <WholesaleShell title="Blocked sellers" subtitle="Sellers you have blocked in Flexa Wholesale">
+        {loading ? (
+          <ActivityIndicator color={T.accent} />
+        ) : error ? (
+          <Text style={styles.error}>{error}</Text>
+        ) : rows.length === 0 ? (
+          <Text style={styles.empty}>No blocked sellers.</Text>
+        ) : (
+          <View style={styles.list}>
+            {rows.map((r) => (
+              <View key={r.id} style={styles.row}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.title}>{r.blockedName || `User #${r.blockedId}`}</Text>
+                  <Text style={styles.meta}>{r.reason || "No reason listed"}</Text>
+                </View>
+                <Pressable onPress={() => void onUnblock(r.blockedId)}>
+                  <Text style={styles.unblock}>Unblock</Text>
+                </Pressable>
+              </View>
+            ))}
+          </View>
+        )}
       </WholesaleShell>
     </WholesaleGate>
   );
 }
 
 const styles = StyleSheet.create({
-  empty: {
+  list: { gap: 8 },
+  row: {
+    flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 36,
-    paddingHorizontal: 16,
-    borderWidth: 1,
-    borderStyle: "dashed",
-    borderColor: T.line,
-    borderRadius: 16,
+    gap: 10,
     backgroundColor: T.white,
-  },
-  title: { marginTop: 10, fontSize: 15, fontWeight: "800", color: T.ink },
-  body: { marginTop: 6, fontSize: 13, color: T.muted, textAlign: "center", lineHeight: 18 },
-  cta: {
-    marginTop: 16,
-    backgroundColor: T.accent,
     borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    padding: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
   },
-  ctaText: { color: T.white, fontWeight: "800", fontSize: 13 },
+  title: { fontSize: 14, fontWeight: "700", color: T.ink },
+  meta: { marginTop: 2, fontSize: 12, color: T.muted },
+  unblock: { color: T.accent, fontWeight: "800" },
+  empty: { color: T.muted },
+  error: { color: T.danger, fontWeight: "700" },
 });

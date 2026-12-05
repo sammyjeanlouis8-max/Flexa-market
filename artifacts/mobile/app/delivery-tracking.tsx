@@ -330,8 +330,7 @@ function DriverCard({ driver, isMoto }: { driver: Driver; isMoto: boolean }) {
 
 // ── Main Screen ───────────────────────────────────────────────────────────────
 export default function DeliveryTrackingScreen() {
-  const params = useLocalSearchParams<{ id?: string }>();
-  const id = typeof params.id === "string" ? params.id : Array.isArray(params.id) ? params.id[0] : undefined;
+  const { id } = useLocalSearchParams<{ id: string }>();
   const { token, user } = useAuth();
   const router = useRouter();
 
@@ -344,10 +343,8 @@ export default function DeliveryTrackingScreen() {
 
   const fetchData = useCallback(async (silent = false) => {
     if (!id) {
-      if (!silent) {
-        setError("Pa gen ID livrezon.");
-        setLoading(false);
-      }
+      setError("No delivery ID provided.");
+      setLoading(false);
       return;
     }
     if (!silent) setLoading(true);

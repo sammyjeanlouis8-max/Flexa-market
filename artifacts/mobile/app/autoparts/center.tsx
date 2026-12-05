@@ -37,9 +37,6 @@ export default function AutopartsCenterScreen() {
         <View>
           <Text style={styles.title}>{store.name}</Text>
           <Text style={styles.meta}>{store.status} · {store.city}</Text>
-          <Pressable style={styles.row} onPress={() => router.push("/autoparts/register" as any)}>
-            <Text style={styles.rowText}>{t("autoparts_editStore") || "Edit store profile"}</Text>
-          </Pressable>
           <Pressable style={styles.row} onPress={() => router.push(`/autoparts/add-product?storeId=${store.id}` as any)}>
             <Text style={styles.rowText}>{t("autoparts_addProduct") || "Ajouter un produit"}</Text>
           </Pressable>

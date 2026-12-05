@@ -11,18 +11,11 @@ export type Conversation = {
   listingImage: string | null;
   listingPrice: number;
   listingIsVideoOnly?: boolean;
-  restaurantId?: number | null;
-  servicesBusinessId?: number | null;
-  servicesBusinessName?: string | null;
-  beautyBusinessId?: number | null;
-  autopartsListingId?: number | null;
-  autopartsStoreId?: number | null;
   otherUserId: number | null;
   otherUserName: string;
   otherUserAvatar: string | null;
   otherUserIsVerified?: boolean;
   conversationType?: string | null;
-  sourceLabel?: string | null;
   myRole?: "buyer" | "seller";
   lastMessage: string | null;
   lastMessageAt: string | null;
@@ -162,27 +155,60 @@ export async function translateMessage(
   };
 }
 
-/** Upload chat media (image/video/audio) via Wasabi put-proxy. */
-export async function uploadChatMedia(
-  localUri: string,
-  opts: AuthOpts & { contentType?: string; fileName?: string },
-): Promise<string> {
-  const { uploadLocalFile } = await import("./mediaUpload");
-  const result = await uploadLocalFile(localUri, {
-    token: opts.token,
-    signal: opts.signal,
-    contentType: opts.contentType || "image/jpeg",
-    fileName: opts.fileName || "chat.bin",
-  });
-  return result.url;
-}
-
-/** @deprecated prefer uploadChatMedia */
+/** Upload image/audio for chat attachment via existing Wasabi put-proxy flow. */
 export async function uploadChatImage(
   localUri: string,
   opts: AuthOpts & { contentType?: string; fileName?: string },
 ): Promise<string> {
-  return uploadChatMedia(localUri, opts);
+  const contentType = opts.contentType || "image/jpeg";
+  const fileName = opts.fileName || "chat.jpg";
+  const fileRes = await fetch(localUri);
+  const blob = await fileRes.blob();
+  const size = blob.size;
+  if (!size) throw new Error("Could not read file");
+
+  const reqRes = await authedFetch("/storage/uploads/request-url", {
+    ...opts,
+    method: "POST",
+    body: { name: fileName, size, contentType },
+  });
+  const reqData = await readJson(reqRes);
+  if (!reqRes.ok) throw new Error(reqData.error || "Upload request failed");
+  const uploadURL: string = reqData.uploadURL;
+  if (!uploadURL) throw new Error("No upload URL");
+
+  const absolutePut = uploadURL.startsWith("http")
+    ? uploadURL
+    : `${getApiBase().replace(/\/api$/, "")}${uploadURL}`;
+
+  const putRes = await fetch(absolutePut, {
+    method: "PUT",
+    headers: {
+      "Content-Type": contentType,
+      "Content-Length": String(size),
+      Authorization: `Bearer ${opts.token}`,
+    },
+    body: blob,
+    signal: opts.signal,
+  });
+  const putData = await readJson(putRes);
+  if (!putRes.ok) throw new Error(putData.error || `Upload failed (${putRes.status})`);
+  const url: string = putData.url || "";
+  if (!url) throw new Error("Upload succeeded but no URL returned");
+  if (url.startsWith("/")) return `https://flexamarket.com${url}`;
+  return url;
+}
+
+/** Upload a recorded voice note (m4a/caf/webm) for chat. */
+export async function uploadChatAudio(
+  localUri: string,
+  opts: AuthOpts & { contentType?: string; fileName?: string },
+): Promise<string> {
+  return uploadChatImage(localUri, {
+    ...opts,
+    contentType: opts.contentType || "audio/m4a",
+    fileName: opts.fileName || `voice-${Date.now()}.m4a`,
+  });
 }
 
 export function formatMessageTime(iso: string | null | undefined): string {
@@ -198,16 +224,4 @@ export function formatMessageTime(iso: string | null | undefined): string {
     return d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
   }
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
-
-/** Bubble clock e.g. "11:48". */
-export function formatBubbleClock(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleTimeString(undefined, {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
 }

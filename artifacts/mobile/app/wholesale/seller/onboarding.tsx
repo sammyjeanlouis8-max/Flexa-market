@@ -1,96 +1,113 @@
-import { useLanguage } from "@/context/LanguageContext";
-import { useRouter } from "expo-router";
-import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useFocusEffect, useRouter } from "expo-router";
+import React, { useCallback, useState } from "react";
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
+import { useAuth } from "@/context/AuthContext";
+import { fetchSellerProfile, fetchWarehouses, patchSellerProfile } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
-export default function WholesaleSellerOnboardingScreen() {
-  const { t } = useLanguage();
+export default function SellerOnboardingScreen() {
+  const { token } = useAuth();
   const router = useRouter();
+  const [businessName, setBusinessName] = useState("");
+  const [bio, setBio] = useState("");
+  const [phone, setPhone] = useState("");
+  const [warehouseCount, setWarehouseCount] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const steps = [
-    {
-      href: "/wholesale/seller/warehouse",
-      title: t("wholesale_stepAddDepot"),
-      body: t("wholesale_stepAddDepotBody"),
-    },
-    {
-      href: "/wholesale/seller/new",
-      title: t("wholesale_stepPublish"),
-      body: t("wholesale_stepPublishBody"),
-    },
-    {
-      href: "/wholesale/verification",
-      title: t("wholesale_verificationTitle"),
-      body: t("wholesale_verificationSubtitle"),
-    },
-  ];
+  const load = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    try {
+      const [profile, wh] = await Promise.all([
+        fetchSellerProfile({ token }),
+        fetchWarehouses({ mine: true, limit: 20 }, { token }),
+      ]);
+      setBusinessName(profile.businessName || "");
+      setBio(profile.bio || "");
+      setPhone(profile.phone || "");
+      setWarehouseCount(wh.length);
+    } catch (e: any) {
+      setError(e?.message || "Failed to load onboarding");
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
+
+  const complete = async () => {
+    if (!token) return;
+    if (!businessName.trim()) {
+      setError("Business name is required");
+      return;
+    }
+    if (warehouseCount < 1) {
+      setError("Add at least one warehouse before finishing onboarding");
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await patchSellerProfile(
+        { businessName: businessName.trim(), bio: bio.trim(), phone: phone.trim() || null, onboardingComplete: true },
+        { token },
+      );
+      router.replace("/wholesale/seller");
+    } catch (e: any) {
+      setError(e?.message || "Could not complete onboarding");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <WholesaleGate>
-      <WholesaleShell title={t("wholesale_onboardingTitle")} subtitle={t("wholesale_onboardingSubtitle")}>
-        <View style={styles.steps}>
-          {steps.map((s, i) => (
-            <Pressable
-              key={s.href}
-              style={styles.card}
-              onPress={() => router.push(s.href as any)}
-              testID={`wholesale-onboarding-step-${i + 1}`}
-            >
-              <Text style={styles.stepLabel}>{t("wholesale_step").replace("{{n}}", String(i + 1))}</Text>
-              <Text style={styles.stepTitle}>{s.title}</Text>
-              <Text style={styles.stepBody}>{s.body}</Text>
+      <WholesaleShell title="Seller onboarding" subtitle="Business profile + verified depot required to sell">
+        {loading ? (
+          <ActivityIndicator color={T.accent} />
+        ) : (
+          <View style={styles.form}>
+            {error ? <Text style={styles.error}>{error}</Text> : null}
+            <Text style={styles.label}>Business name</Text>
+            <TextInput style={styles.input} value={businessName} onChangeText={setBusinessName} placeholderTextColor={T.muted} />
+            <Text style={styles.label}>Bio</Text>
+            <TextInput style={[styles.input, { minHeight: 80 }]} value={bio} onChangeText={setBio} multiline placeholderTextColor={T.muted} />
+            <Text style={styles.label}>Phone</Text>
+            <TextInput style={styles.input} value={phone} onChangeText={setPhone} placeholderTextColor={T.muted} />
+            <Text style={styles.meta}>Warehouses registered: {warehouseCount}</Text>
+            <Pressable style={styles.linkBtn} onPress={() => router.push("/wholesale/seller/warehouse")}>
+              <Text style={styles.link}>Add / manage warehouse</Text>
             </Pressable>
-          ))}
-        </View>
-        <View style={styles.ctas}>
-          <Pressable style={styles.primary} onPress={() => router.push("/wholesale/seller/warehouse")}>
-            <Text style={styles.primaryText}>Start with depot</Text>
-          </Pressable>
-          <Pressable style={styles.secondary} onPress={() => router.push("/wholesale/seller/dashboard")}>
-            <Text style={styles.secondaryText}>Seller dashboard</Text>
-          </Pressable>
-        </View>
+            <Pressable style={styles.btn} onPress={() => void complete()} disabled={saving}>
+              <Text style={styles.btnText}>{saving ? "Saving…" : "Finish onboarding"}</Text>
+            </Pressable>
+          </View>
+        )}
       </WholesaleShell>
     </WholesaleGate>
   );
 }
 
 const styles = StyleSheet.create({
-  steps: { gap: 12 },
-  card: {
+  form: { gap: 8 },
+  label: { fontSize: 12, fontWeight: "800", color: T.muted, textTransform: "uppercase" },
+  input: {
     backgroundColor: T.white,
-    borderRadius: 16,
-    padding: 16,
+    borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    color: T.ink,
   },
-  stepLabel: {
-    fontSize: 11,
-    fontWeight: "800",
-    color: T.accent,
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
-  },
-  stepTitle: { marginTop: 6, fontSize: 15, fontWeight: "800", color: T.ink },
-  stepBody: { marginTop: 6, fontSize: 13, color: T.muted, lineHeight: 18 },
-  ctas: { marginTop: 20, flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  primary: {
-    backgroundColor: T.accent,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  primaryText: { color: T.white, fontWeight: "800", fontSize: 13 },
-  secondary: {
-    backgroundColor: T.white,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-  },
-  secondaryText: { color: T.ink, fontWeight: "800", fontSize: 13 },
+  meta: { color: T.muted, marginTop: 4 },
+  linkBtn: { marginVertical: 4 },
+  link: { color: T.accent, fontWeight: "700" },
+  btn: { backgroundColor: T.accent, borderRadius: 12, paddingVertical: 14, alignItems: "center", marginTop: 8 },
+  btnText: { color: T.white, fontWeight: "800" },
+  error: { color: T.danger, fontWeight: "700" },
 });

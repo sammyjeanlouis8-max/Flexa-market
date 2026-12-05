@@ -155,7 +155,7 @@ export async function translateMessage(
   };
 }
 
-/** Upload image for chat attachment via existing Wasabi put-proxy flow. */
+/** Upload image/audio for chat attachment via existing Wasabi put-proxy flow. */
 export async function uploadChatImage(
   localUri: string,
   opts: AuthOpts & { contentType?: string; fileName?: string },
@@ -165,7 +165,7 @@ export async function uploadChatImage(
   const fileRes = await fetch(localUri);
   const blob = await fileRes.blob();
   const size = blob.size;
-  if (!size) throw new Error("Could not read image");
+  if (!size) throw new Error("Could not read file");
 
   const reqRes = await authedFetch("/storage/uploads/request-url", {
     ...opts,
@@ -197,6 +197,18 @@ export async function uploadChatImage(
   if (!url) throw new Error("Upload succeeded but no URL returned");
   if (url.startsWith("/")) return `https://flexamarket.com${url}`;
   return url;
+}
+
+/** Upload a recorded voice note (m4a/caf/webm) for chat. */
+export async function uploadChatAudio(
+  localUri: string,
+  opts: AuthOpts & { contentType?: string; fileName?: string },
+): Promise<string> {
+  return uploadChatImage(localUri, {
+    ...opts,
+    contentType: opts.contentType || "audio/m4a",
+    fileName: opts.fileName || `voice-${Date.now()}.m4a`,
+  });
 }
 
 export function formatMessageTime(iso: string | null | undefined): string {

@@ -50,6 +50,8 @@ test("inbox and thread wire realtime + polling fallback", () => {
   assert.match(chat, /joinConversation/);
   assert.match(chat, /setInterval/);
   assert.match(chat, /uploadChatImage|ImagePicker/);
+  assert.match(chat, /startVoiceRecording|uploadChatAudio/);
+  assert.match(chat, /chat-voice-record/);
 });
 
 test("listing Message creates conversation then opens chat", () => {
@@ -72,7 +74,7 @@ test("inventory marks inbox and chat-thread FULLY_NATIVE", () => {
   assert.equal(byId.inbox.status, "FULLY_NATIVE");
   assert.equal(byId["chat-thread"].status, "FULLY_NATIVE");
   assert.equal(byId["smart-notifications"].status, "FULLY_NATIVE");
-  assert.equal(byId.sell.status, "PLACEHOLDER");
+  assert.equal(byId.sell.status, "FULLY_NATIVE");
   assert.ok(data.summaryCounts.FULLY_NATIVE >= 22);
 });
 

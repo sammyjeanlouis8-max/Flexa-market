@@ -37,7 +37,7 @@ test("wallet route is unavailable in native apps (no functional wallet UI)", () 
   assert.match(wallet, /WalletUnavailable/);
   assert.equal(wallet.includes("fetchWalletBalance"), false);
   assert.equal(wallet.includes("/wallet/topup"), false);
-  assert.match(wallet, /not available in the app/i);
+  assert.match(wallet, /not available on mobile/i);
 });
 
 test("addresses CRUD hits /me/addresses", () => {

@@ -17,7 +17,7 @@ const drawer = read("components/shell/AppDrawer.tsx");
 assert(!drawer.includes('href: "/wallet"'), "drawer still links /wallet");
 assert(!drawer.includes("drawer-wallet"), "drawer-wallet testID still present");
 assert(!drawer.includes("fetchWalletBalance"), "drawer still fetches wallet balance");
-assert(drawer.includes('href: "/wholesale"'), "drawer missing Wholesale hub");
+assert(!drawer.includes("drawer-agents"), "drawer must not expose MonCash agents entry");
 
 // Profile
 const profile = read("app/(tabs)/profile.tsx");

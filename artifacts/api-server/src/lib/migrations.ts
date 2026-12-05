@@ -6528,6 +6528,21 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
     logger.warn({ err: err?.message }, "Migration: music engagement failed (non-fatal)");
   }
 
+  // Core product comments — edit metadata (backward-compatible ADD COLUMN).
+  try {
+    await client.query(`
+      ALTER TABLE comments
+        ADD COLUMN IF NOT EXISTS is_edited BOOLEAN NOT NULL DEFAULT FALSE,
+        ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+    `);
+    applied += 1;
+    logger.info("Migration: comments edit metadata columns");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: comments edit metadata failed (non-fatal)");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

@@ -61,9 +61,22 @@ export type PromoComment = {
   parentId?: number | null;
   likeCount?: number;
   isLiked?: boolean;
+  isLikedByMe?: boolean;
   isDeleted?: boolean;
+  isEdited?: boolean;
+  isVerifiedBuyer?: boolean;
+  userIsVerified?: boolean;
   createdAt?: string;
+  editedAt?: string | null;
   replies?: PromoComment[];
+};
+
+export type ListingCommentsPage = {
+  comments: PromoComment[];
+  total: number;
+  hasMore: boolean;
+  limit: number;
+  offset: number;
 };
 
 export type FeedSort = "all" | "following" | "trending" | "new" | "mine";
@@ -249,45 +262,61 @@ export async function sharePromoVideo(
   }).catch(() => {});
 }
 
-export async function fetchListingComments(
-  listingId: number,
-  opts: AuthOpts = {},
-): Promise<PromoComment[]> {
-  const res = await fetch(`${getApiBase()}/listings/${listingId}/comments`, {
-    headers: authHeaders(opts.token),
-    signal: opts.signal,
-  });
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(data.error || `Comments failed (${res.status})`);
-  const list = Array.isArray(data) ? data : Array.isArray(data.comments) ? data.comments : [];
-  return list.map((c: any) => ({
+function mapComment(c: any, listingId: number, parentFallback?: number): PromoComment {
+  const liked = !!(c.isLikedByMe ?? c.isLiked);
+  return {
     id: Number(c.id),
     listingId: Number(c.listingId ?? listingId),
     userId: Number(c.userId),
     userName: c.userName || c.user?.name || "User",
     userAvatar: resolveMediaUrl(c.userAvatar || c.user?.avatar) ?? null,
     content: c.content || "",
-    parentId: c.parentId ?? null,
+    parentId: c.parentId ?? parentFallback ?? null,
     likeCount: Number(c.likeCount ?? 0),
-    isLiked: !!c.isLiked,
+    isLiked: liked,
+    isLikedByMe: liked,
     isDeleted: !!c.isDeleted,
+    isEdited: !!c.isEdited,
+    isVerifiedBuyer: !!c.isVerifiedBuyer,
+    userIsVerified: !!c.userIsVerified,
     createdAt: c.createdAt,
-    replies: Array.isArray(c.replies)
-      ? c.replies.map((r: any) => ({
-          id: Number(r.id),
-          listingId: Number(r.listingId ?? listingId),
-          userId: Number(r.userId),
-          userName: r.userName || r.user?.name || "User",
-          userAvatar: resolveMediaUrl(r.userAvatar || r.user?.avatar) ?? null,
-          content: r.content || "",
-          parentId: r.parentId ?? Number(c.id),
-          likeCount: Number(r.likeCount ?? 0),
-          isLiked: !!r.isLiked,
-          isDeleted: !!r.isDeleted,
-          createdAt: r.createdAt,
-        }))
-      : [],
-  }));
+    editedAt: c.editedAt ?? null,
+    replies: Array.isArray(c.replies) ? c.replies.map((r: any) => mapComment(r, listingId, Number(c.id))) : [],
+  };
+}
+
+export async function fetchListingComments(
+  listingId: number,
+  opts: AuthOpts & { limit?: number; offset?: number; sort?: string } = {},
+): Promise<PromoComment[]> {
+  const page = await fetchListingCommentsPage(listingId, opts);
+  return page.comments;
+}
+
+export async function fetchListingCommentsPage(
+  listingId: number,
+  opts: AuthOpts & { limit?: number; offset?: number; sort?: string } = {},
+): Promise<ListingCommentsPage> {
+  const q = new URLSearchParams();
+  if (opts.limit != null) q.set("limit", String(opts.limit));
+  if (opts.offset != null) q.set("offset", String(opts.offset));
+  if (opts.sort) q.set("sort", opts.sort);
+  const qs = q.toString();
+  const res = await fetch(`${getApiBase()}/listings/${listingId}/comments${qs ? `?${qs}` : ""}`, {
+    headers: authHeaders(opts.token),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `Comments failed (${res.status})`);
+  const list = Array.isArray(data) ? data : Array.isArray(data.comments) ? data.comments : [];
+  const comments = list.map((c: any) => mapComment(c, listingId));
+  return {
+    comments,
+    total: Number(data.total ?? comments.length),
+    hasMore: !!data.hasMore,
+    limit: Number(data.limit ?? opts.limit ?? comments.length),
+    offset: Number(data.offset ?? opts.offset ?? 0),
+  };
 }
 
 export async function postListingComment(
@@ -331,6 +360,45 @@ export async function deleteListingComment(
     const data = await readJson(res);
     throw new Error(data.error || `Could not delete comment (${res.status})`);
   }
+}
+
+export async function patchListingComment(
+  commentId: number,
+  content: string,
+  opts: AuthOpts & { token: string },
+): Promise<{ id: number; content: string; isEdited: boolean; editedAt?: string }> {
+  const res = await fetch(`${getApiBase()}/comments/${commentId}`, {
+    method: "PATCH",
+    headers: authHeaders(opts.token, true),
+    body: JSON.stringify({ content }),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `Could not edit comment (${res.status})`);
+  return {
+    id: Number(data.id),
+    content: data.content || content,
+    isEdited: data.isEdited !== false,
+    editedAt: data.editedAt,
+  };
+}
+
+export async function likeListingComment(
+  commentId: number,
+  liked: boolean,
+  opts: AuthOpts & { token: string },
+): Promise<{ likeCount: number; isLikedByMe: boolean }> {
+  const res = await fetch(`${getApiBase()}/comments/${commentId}/like`, {
+    method: liked ? "POST" : "DELETE",
+    headers: authHeaders(opts.token),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `Could not update like (${res.status})`);
+  return {
+    likeCount: Number(data.likeCount ?? 0),
+    isLikedByMe: !!(data.isLikedByMe ?? data.isLiked ?? liked),
+  };
 }
 
 export async function reportListing(

@@ -38,19 +38,28 @@ test("PremiumListingDetail wires emerald strip + Message in purchase bar", () =>
   assert.match(pdp, /createConversation/);
 });
 
-test("Pro Max 2027: dense title/proof, pills, spec carousel, seller strip", () => {
+test("Pro Max 2027: dense title/proof, protection banner, info rows, seller card", () => {
   const pdp = read("components/listing/PremiumListingDetail.tsx");
   assert.match(pdp, /titlePriceBlock/);
-  assert.match(pdp, /pdp-service-advantages/);
-  assert.match(pdp, /pdp-spec-carousel/);
+  // Engagement Pro Max reference layout (replaces service pills + horizontal spec carousel)
+  assert.match(pdp, /pdp-buyer-protection/);
+  assert.match(pdp, /Secure checkout & buyer protection/);
+  assert.match(pdp, /pdp-info-rows/);
   assert.match(pdp, /pdp-seller-card/);
-  assert.match(pdp, /sellerStrip/);
+  assert.match(pdp, /sellerCard/);
+  assert.match(pdp, /View profile/);
+  assert.match(pdp, /pdp-shipping-accordion/);
+  assert.match(pdp, /pdp-returns-accordion/);
   assert.match(pdp, /DescriptionBlock/);
   assert.match(pdp, /pdp-description-toggle/);
   assert.match(pdp, /See more/);
-  assert.match(pdp, /Official store/);
+  assert.match(pdp, /OFFICIAL STORE/);
   assert.match(pdp, /ProductEngagementBar/);
   assert.match(pdp, /pdp-purchase-bar/);
+  // Engagement comments sheet is owned by ProductEngagementBar (CoreCommentsSheet).
+  const engBar = read("components/listing/ProductEngagementBar.tsx");
+  assert.match(engBar, /CoreCommentsSheet/);
+  assert.match(engBar, /product-comments/);
   assert.doesNotMatch(pdp, /Details confirmed at checkout/);
   const engagementIdx = pdp.indexOf("{listing.id ? <ProductEngagementBar");
   const descIdx = pdp.indexOf("<DescriptionBlock");

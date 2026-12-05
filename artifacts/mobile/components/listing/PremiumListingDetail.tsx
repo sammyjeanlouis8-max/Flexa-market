@@ -265,6 +265,9 @@ export default function PremiumListingDetail() {
   const [similar, setSimilar] = useState<Listing[]>([]);
 
   const [tab, setTab] = useState<"details" | "reviews" | "similar">("details");
+  const [openShip, setOpenShip] = useState(false);
+  const [openReturns, setOpenReturns] = useState(false);
+  const [openReviewsPreview, setOpenReviewsPreview] = useState(false);
 
   // Fullscreen media viewer (images + promo video with poster).
   const [fullscreen, setFullscreen] = useState(false);
@@ -1039,122 +1042,77 @@ export default function PremiumListingDetail() {
               <Text style={styles.title} numberOfLines={3}>
                 {listing.title}
               </Text>
-              <View style={styles.proofRow}>
-                <Text style={styles.proofRating}>
-                  ★ {Number(seller?.rating ?? sellerReviewsAvg ?? 0).toFixed(1)}
-                </Text>
-                <Text style={styles.proofDot}>·</Text>
-                <Pressable onPress={() => setTab("reviews")} hitSlop={6}>
-                  <Text style={styles.proofLink}>
-                    {seller?.reviewCount ?? sellerReviewsCount ?? 0} reviews
-                  </Text>
-                </Pressable>
-                <Text style={styles.proofDot}>·</Text>
-                <Text style={styles.proofMuted}>{seller?.totalSales ?? 0} sales</Text>
-              </View>
               <View style={styles.priceRow}>
                 <Text style={styles.price}>{money}</Text>
-                <View
-                  style={[
-                    styles.stockChip,
-                    availability.status === "out" || soldOut
-                      ? styles.stockChipOut
-                      : availability.status === "low"
-                        ? styles.stockChipLow
-                        : styles.stockChipIn,
-                  ]}
-                >
-                  <Text style={styles.stockChipText}>
-                    {listing.status === "removed"
+              </View>
+              <View style={styles.proofRow} testID="pdp-engagement-proof">
+                <Feather name="star" size={14} color="#F59E0B" />
+                <Text style={styles.proofRating}>
+                  {Number(sellerReviewsAvg ?? seller?.rating ?? 0).toFixed(1)}
+                </Text>
+                <Pressable onPress={() => setTab("reviews")} hitSlop={6}>
+                  <Text style={styles.proofLink}>
+                    ({sellerReviewsCount || seller?.reviewCount || 0} reviews)
+                  </Text>
+                </Pressable>
+                <Text style={styles.proofDot}>|</Text>
+                <Feather name="message-circle" size={14} color="#64748B" />
+                <Text style={styles.proofMuted}>
+                  {Number((listing as any).commentCount ?? 0)} comments
+                </Text>
+              </View>
+            </View>
+
+            <Pressable style={styles.protectBanner} testID="pdp-buyer-protection" accessibilityRole="button">
+              <Feather name="shield" size={16} color="#0B5F4B" />
+              <Text style={styles.protectText}>Secure checkout & buyer protection</Text>
+              <Feather name="chevron-right" size={16} color="#0B5F4B" />
+            </Pressable>
+
+            {/* Icon info rows — real listing fields only */}
+            <View style={styles.infoRows} testID="pdp-info-rows">
+              {(
+                [
+                  ["settings", "Condition", conditionLabel(listing.condition) ?? "—", false],
+                  ["tag", "Category", listing.category ?? "—", false],
+                  [
+                    "map-pin",
+                    "Location",
+                    listing.city ?? listing.location ?? listing.country ?? "—",
+                    false,
+                  ],
+                  [
+                    "package",
+                    "Availability",
+                    listing.status === "removed"
                       ? "Hidden"
                       : listing.moderationStatus === "pending"
-                        ? "Under review"
+                        ? "Under Review"
                         : listing.moderationStatus === "rejected"
                           ? "Rejected"
                           : availability.status === "in"
-                            ? "In stock"
+                            ? listingStock != null && listingStock > 0
+                              ? `In Stock (${listingStock} units)`
+                              : "In Stock"
                             : availability.status === "low"
-                              ? "Low stock"
-                              : availability.status === "out" || soldOut
-                                ? "Out of stock"
-                                : "Unavailable"}
+                              ? listingStock != null
+                                ? `Low Stock (${listingStock} units)`
+                                : "Low Stock"
+                              : availability.status === "out"
+                                ? "Out of Stock"
+                                : "Unavailable",
+                    availability.status === "in" || availability.status === "low",
+                  ],
+                ] as Array<[string, string, string, boolean]>
+              ).map(([icon, label, value, highlight]) => (
+                <View key={label} style={styles.infoRow}>
+                  <Feather name={icon as any} size={16} color="#64748B" />
+                  <Text style={styles.infoLabel}>{label}</Text>
+                  <Text style={[styles.infoValue, highlight && styles.infoValueIn]} numberOfLines={1}>
+                    {value}
                   </Text>
                 </View>
-              </View>
-            </View>
-
-            {/* Service / advantages — policy-backed emerald pills only (no fabricated claims) */}
-            <View style={styles.serviceBlock} testID="pdp-service-advantages">
-              <Text style={styles.sectionTitle}>Service / advantages</Text>
-              <View style={styles.servicePills}>
-                <View style={styles.servicePill}>
-                  <Feather name="check" size={12} color={colors.flexaEmerald} />
-                  <Text style={styles.servicePillText}>Secure checkout</Text>
-                </View>
-                {shippingOptions.length > 0 ? (
-                  <View style={styles.servicePill}>
-                    <Feather name="check" size={12} color={colors.flexaEmerald} />
-                    <Text style={styles.servicePillText}>Shipping options</Text>
-                  </View>
-                ) : null}
-                {shippingReturn?.returnPolicy?.trim() ? (
-                  <View style={styles.servicePill}>
-                    <Feather name="check" size={12} color={colors.flexaEmerald} />
-                    <Text style={styles.servicePillText}>Returns available</Text>
-                  </View>
-                ) : null}
-                <View style={styles.servicePill}>
-                  <Feather name="check" size={12} color={colors.flexaEmerald} />
-                  <Text style={styles.servicePillText}>Buyer protected</Text>
-                </View>
-              </View>
-            </View>
-
-            {/* Horizontal spec cards (Temu-style density) */}
-            <View style={styles.specSection}>
-              <Text style={styles.sectionTitle}>Product details</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.specCarousel}
-                testID="pdp-spec-carousel"
-              >
-                {(
-                  [
-                    ["Condition", conditionLabel(listing.condition) ?? "—"],
-                    ["Category", listing.category ?? "—"],
-                    listing.itemSize ? ["Size", listing.itemSize] : null,
-                    ["Location", listing.city ?? listing.location ?? listing.country ?? "—"],
-                    [
-                      "Availability",
-                      listing.status === "removed"
-                        ? "Hidden"
-                        : listing.moderationStatus === "pending"
-                          ? "Under Review"
-                          : listing.moderationStatus === "rejected"
-                            ? "Rejected"
-                            : availability.status === "in"
-                              ? "In Stock"
-                              : availability.status === "low"
-                                ? "Low Stock"
-                                : availability.status === "out"
-                                  ? "Out of Stock"
-                                  : "Unavailable",
-                    ],
-                  ] as Array<[string, string] | null>
-                )
-                  .filter((row): row is [string, string] => !!row)
-                  .map(([label, value]) => (
-                    <View key={label} style={styles.specCard}>
-                      <Text style={styles.specCardLabel} numberOfLines={1}>
-                        {label}
-                      </Text>
-                      <Text style={styles.specCardValue} numberOfLines={2}>
-                        {value}
-                      </Text>
-                    </View>
-                  ))}
-              </ScrollView>
+              ))}
             </View>
 
             {isOwnListing ? (
@@ -1239,10 +1197,10 @@ export default function PremiumListingDetail() {
               </View>
             ) : null}
 
-            {/* Dense store strip */}
-            <View style={styles.sellerStrip} testID="pdp-seller-card">
+            {/* Premium seller card */}
+            <View style={styles.sellerCard} testID="pdp-seller-card">
               <Pressable
-                style={styles.sellerStripMain}
+                style={styles.sellerCardTop}
                 onPress={() => router.push(`/shop/${listing.sellerId}`)}
                 accessibilityRole="link"
                 accessibilityLabel="View seller profile"
@@ -1252,47 +1210,64 @@ export default function PremiumListingDetail() {
                   <Image source={{ uri: seller.avatar }} style={styles.sellerAvatar} contentFit="cover" />
                 ) : (
                   <View style={[styles.sellerAvatar, styles.sellerAvatarEmpty]}>
-                    <Feather name="user" size={16} color="#A7F3D0" />
+                    <Feather name="shopping-bag" size={16} color="#0B5F4B" />
                   </View>
                 )}
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.sellerStoreLabel}>Official store</Text>
+                  {sellerVerified ? <Text style={styles.sellerStoreLabel}>OFFICIAL STORE</Text> : null}
                   <View style={styles.sellerNameRow}>
                     <Text style={styles.sellerName} numberOfLines={1}>
                       {seller?.name ?? "Seller"}
                     </Text>
-                    {sellerVerified ? <Feather name="check-circle" size={13} color="#93C5FD" /> : null}
+                    {sellerVerified ? <Feather name="check-circle" size={13} color="#0B5F4B" /> : null}
                   </View>
                   <Text style={styles.sellerMeta} numberOfLines={1}>
-                    ★ {Number(seller?.rating ?? 0).toFixed(1)} · {seller?.totalSales ?? 0} sales
+                    ★ {Number(seller?.rating ?? 0).toFixed(1)} ({seller?.totalSales ?? 0} sales)
                   </Text>
                 </View>
+                <Feather name="chevron-right" size={18} color="#94A3B8" />
               </Pressable>
-              {!isOwnListing ? (
+              <View style={styles.sellerActions}>
                 <Pressable
-                  style={styles.sellerChatBtn}
-                  onPress={() => void onMessageSeller()}
-                  accessibilityRole="button"
-                  testID="pdp-seller-message"
+                  style={styles.sellerOutlineOrange}
+                  onPress={() => router.push(`/shop/${listing.sellerId}`)}
+                  testID="pdp-seller-view-profile"
                 >
-                  <Feather name="message-circle" size={14} color="#FFFFFF" />
-                  <Text style={styles.sellerChatBtnText}>Chat</Text>
+                  <Feather name="user" size={14} color="#F97316" />
+                  <Text style={styles.sellerOutlineOrangeText}>View profile</Text>
                 </Pressable>
-              ) : null}
+                {!isOwnListing ? (
+                  <Pressable
+                    style={styles.sellerOutlineGreen}
+                    onPress={() => void onMessageSeller()}
+                    testID="pdp-seller-message"
+                  >
+                    <Feather name="message-circle" size={14} color="#0B5F4B" />
+                    <Text style={styles.sellerOutlineGreenText}>Message</Text>
+                  </Pressable>
+                ) : null}
+              </View>
             </View>
 
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Product description</Text>
+              <View style={styles.accordionHead}>
+                <Feather name="file-text" size={16} color="#0F172A" />
+                <Text style={[styles.sectionTitle, { flex: 1, marginBottom: 0 }]}>Product description</Text>
+              </View>
               <DescriptionBlock text={listing.description?.trim() || ""} />
             </View>
 
             {listing.id ? <ProductEngagementBar listingId={listing.id} /> : null}
 
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Shipping & delivery</Text>
-              {shippingOptions.length ? (
-                <View style={styles.shipList}>
-                  {shippingOptions.map((opt, idx) => (
+            <Pressable style={styles.accordionRow} onPress={() => setOpenShip((v) => !v)} testID="pdp-shipping-accordion">
+              <Feather name="truck" size={16} color="#0F172A" />
+              <Text style={styles.accordionLabel}>Shipping & Delivery</Text>
+              <Feather name={openShip ? "chevron-up" : "chevron-down"} size={18} color="#94A3B8" />
+            </Pressable>
+            {openShip ? (
+              <View style={styles.accordionBody}>
+                {shippingOptions.length ? (
+                  shippingOptions.map((opt, idx) => (
                     <View key={idx} style={styles.shipRow}>
                       <Feather name="truck" size={14} color={colors.flexaEmerald} />
                       <View style={{ flex: 1 }}>
@@ -1303,54 +1278,55 @@ export default function PremiumListingDetail() {
                       </View>
                       <Text style={styles.shipPrice}>{opt.priceLabel}</Text>
                     </View>
-                  ))}
-                </View>
-              ) : (
-                <View style={styles.shipRow}>
-                  <Feather name="truck" size={14} color={colors.flexaEmerald} />
-                  <Text style={styles.sectionBodyText}>Calculated at checkout</Text>
-                </View>
-              )}
-              <View style={styles.shipRow}>
-                <Feather name="shield" size={14} color={colors.flexaEmerald} />
-                <Text style={styles.sectionBodyText}>Secure payment · Data protection</Text>
+                  ))
+                ) : (
+                  <Text style={styles.sectionBodyText}>Calculated at checkout for your country.</Text>
+                )}
               </View>
-            </View>
+            ) : null}
 
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Return policy</Text>
-              <Text style={styles.sectionBodyText}>
-                {shippingReturn?.returnPolicy?.trim()
-                  ? shippingReturn.returnPolicy.trim()
-                  : "Return policy will be confirmed at checkout."}
-              </Text>
-              {shippingReturn?.returnWindowDays != null && shippingReturn.returnWindowDays > 0 ? (
-                <Text style={styles.shipSub}>
-                  Return window: {shippingReturn.returnWindowDays} day
-                  {shippingReturn.returnWindowDays === 1 ? "" : "s"}
+            <Pressable style={styles.accordionRow} onPress={() => setOpenReturns((v) => !v)} testID="pdp-returns-accordion">
+              <Feather name="rotate-ccw" size={16} color="#0F172A" />
+              <Text style={styles.accordionLabel}>Return Policy</Text>
+              <Feather name={openReturns ? "chevron-up" : "chevron-down"} size={18} color="#94A3B8" />
+            </Pressable>
+            {openReturns ? (
+              <View style={styles.accordionBody}>
+                <Text style={styles.sectionBodyText}>
+                  {shippingReturn?.returnPolicy?.trim()
+                    ? shippingReturn.returnPolicy.trim()
+                    : "Return policy will be confirmed at checkout."}
                 </Text>
-              ) : null}
-            </View>
-
-            <View style={styles.section}>
-              <View style={styles.sectionHeaderRow}>
-                <View style={styles.reviewSummaryInline}>
-                  <Text style={styles.reviewSummaryScore}>
-                    {Number(sellerReviewsAvg ?? seller?.rating ?? 0).toFixed(1)}
+                {shippingReturn?.returnWindowDays != null && shippingReturn.returnWindowDays > 0 ? (
+                  <Text style={styles.shipSub}>
+                    Return window: {shippingReturn.returnWindowDays} day
+                    {shippingReturn.returnWindowDays === 1 ? "" : "s"}
                   </Text>
-                  <Text style={styles.proofRating}>★</Text>
-                  <Text style={styles.proofMuted}>({sellerReviewsCount})</Text>
-                </View>
-                <Pressable onPress={() => setTab("reviews")}>
-                  <Text style={styles.seeAllLink}>See all</Text>
-                </Pressable>
+                ) : null}
               </View>
-              {sellerReviews && sellerReviews.length ? (
-                <RatingDistributionBars reviews={sellerReviews} average={sellerReviewsAvg} />
-              ) : (
-                <Text style={styles.sectionBodyText}>No reviews yet.</Text>
-              )}
-            </View>
+            ) : null}
+
+            <Pressable
+              style={styles.accordionRow}
+              onPress={() => setOpenReviewsPreview((v) => !v)}
+              testID="pdp-reviews-accordion"
+            >
+              <Feather name="star" size={16} color="#0F172A" />
+              <Text style={styles.accordionLabel}>Customer Reviews ({sellerReviewsCount})</Text>
+              <Pressable onPress={() => setTab("reviews")} hitSlop={8}>
+                <Text style={styles.seeAllLink}>See all</Text>
+              </Pressable>
+              <Feather name={openReviewsPreview ? "chevron-up" : "chevron-down"} size={18} color="#94A3B8" />
+            </Pressable>
+            {openReviewsPreview ? (
+              <View style={styles.accordionBody}>
+                {sellerReviews && sellerReviews.length ? (
+                  <RatingDistributionBars reviews={sellerReviews} average={sellerReviewsAvg} />
+                ) : (
+                  <Text style={styles.sectionBodyText}>No reviews yet.</Text>
+                )}
+              </View>
+            ) : null}
 
             <View style={styles.section}>
               <View style={styles.sectionHeaderRow}>
@@ -2033,39 +2009,88 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
 
-  sellerStrip: {
+  protectBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#ECFDF5",
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  protectText: { flex: 1, color: "#0B5F4B", fontWeight: "600", fontSize: 13 },
+  infoRows: { gap: 0, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "#E2E8F0" },
+  infoRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: colors.flexaEmeraldDark,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "#E2E8F0",
   },
-  sellerStripMain: { flex: 1, flexDirection: "row", gap: 8, alignItems: "center", minWidth: 0 },
+  infoLabel: { flex: 1, color: "#64748B", fontSize: 13, fontWeight: "500" },
+  infoValue: { color: "#0F172A", fontWeight: "700", fontSize: 13, maxWidth: "48%", textAlign: "right" },
+  infoValueIn: { color: "#0B5F4B" },
+  sellerCard: {
+    borderRadius: 14,
+    backgroundColor: "#F8FAFC",
+    padding: 12,
+    gap: 10,
+  },
+  sellerCardTop: { flexDirection: "row", alignItems: "center", gap: 10 },
   sellerStoreLabel: {
     fontSize: 9,
-    fontWeight: "700",
-    color: "#6EE7B7",
+    fontWeight: "800",
+    color: "#0B5F4B",
     textTransform: "uppercase",
     letterSpacing: 0.4,
     marginBottom: 1,
   },
-  sellerAvatar: { width: 36, height: 36, borderRadius: 18 },
-  sellerAvatarEmpty: { alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.15)" },
+  sellerAvatar: { width: 40, height: 40, borderRadius: 20 },
+  sellerAvatarEmpty: { alignItems: "center", justifyContent: "center", backgroundColor: "#D1FAE5" },
   sellerNameRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  sellerName: { fontWeight: "800", fontSize: 14, color: "#FFFFFF", flexShrink: 1 },
-  sellerMeta: { marginTop: 1, color: "rgba(255,255,255,0.72)", fontWeight: "500", fontSize: 11 },
-  sellerChatBtn: {
+  sellerName: { fontWeight: "800", fontSize: 15, color: "#0F172A", flexShrink: 1 },
+  sellerMeta: { marginTop: 1, color: "#64748B", fontWeight: "500", fontSize: 12 },
+  sellerActions: { flexDirection: "row", gap: 8 },
+  sellerOutlineOrange: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: colors.flexaOrange,
+    justifyContent: "center",
+    gap: 6,
+    borderWidth: 1.5,
+    borderColor: "#F97316",
+    borderRadius: 10,
+    paddingVertical: 10,
+    backgroundColor: "#FFFFFF",
   },
-  sellerChatBtnText: { color: "#FFFFFF", fontWeight: "800", fontSize: 12 },
+  sellerOutlineOrangeText: { color: "#F97316", fontWeight: "700", fontSize: 13 },
+  sellerOutlineGreen: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    borderWidth: 1.5,
+    borderColor: "#0B5F4B",
+    borderRadius: 10,
+    paddingVertical: 10,
+    backgroundColor: "#FFFFFF",
+  },
+  sellerOutlineGreenText: { color: "#0B5F4B", fontWeight: "700", fontSize: 13 },
+  accordionHead: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 },
+  accordionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "#E2E8F0",
+  },
+  accordionLabel: { flex: 1, fontWeight: "700", fontSize: 14, color: "#0F172A" },
+  accordionBody: { paddingBottom: 12, gap: 8 },
   reviewSummaryInline: { flexDirection: "row", alignItems: "center", gap: 4 },
   reviewSummaryScore: { fontSize: 18, fontWeight: "900", color: "#0F172A" },
 

@@ -1,11 +1,10 @@
 /**
  * Like / dislike / comments / verified rating chrome for native PDP.
  * Optional API — never blocks the product page with an infinite spinner.
- * Comments reuse PromoVideoCommentsSheet (bottom sheet) so music edge chrome
+ * Comments open CoreCommentsSheet (premium bottom sheet) so music edge chrome
  * cannot paint over the panel.
  */
 import { Feather } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -17,7 +16,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import PromoVideoCommentsSheet from "@/components/videos/PromoVideoCommentsSheet";
+import CoreCommentsSheet from "@/components/listing/CoreCommentsSheet";
 import { useAuth } from "@/context/AuthContext";
 import {
   emptyListingEngagement,
@@ -34,8 +33,7 @@ type Props = {
 };
 
 export function ProductEngagementBar({ listingId }: Props) {
-  const { token, user } = useAuth();
-  const router = useRouter();
+  const { token } = useAuth();
   const [eng, setEng] = useState<ListingEngagement>(() => emptyListingEngagement(listingId));
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -208,13 +206,10 @@ export function ProductEngagementBar({ listingId }: Props) {
         </View>
       ) : null}
 
-      <PromoVideoCommentsSheet
+      <CoreCommentsSheet
         visible={commentsOpen}
         listingId={listingId}
         commentCount={eng.commentCount}
-        token={token}
-        currentUserId={user?.id ?? null}
-        variant="listing"
         onClose={() => {
           setCommentsOpen(false);
           void load();
@@ -222,10 +217,6 @@ export function ProductEngagementBar({ listingId }: Props) {
         onCountChange={(count) =>
           setEng((prev) => (prev ? { ...prev, commentCount: count } : prev))
         }
-        onRequireAuth={() => {
-          setCommentsOpen(false);
-          router.push("/login" as any);
-        }}
       />
 
       {/* Rating sheet */}

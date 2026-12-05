@@ -9,6 +9,10 @@ export const commentsTable = pgTable("comments", {
   content: text("content").notNull(),
   parentId: integer("parent_id"),
   isDeleted: boolean("is_deleted").notNull().default(false),
+  /** Set when the owner successfully edits content (PATCH). */
+  isEdited: boolean("is_edited").notNull().default(false),
+  editedAt: timestamp("edited_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

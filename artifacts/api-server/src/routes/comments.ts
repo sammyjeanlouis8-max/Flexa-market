@@ -7,6 +7,7 @@ import {
   notificationsTable,
   commentLikesTable,
   commentReactionsTable,
+  transactionsTable,
 } from "@workspace/db";
 import { eq, isNull, and, desc, count, sql, inArray } from "drizzle-orm";
 import { requireAuth, optionalAuth, requireNotRestricted } from "../middlewares/auth";
@@ -20,95 +21,215 @@ const MAX_COMMENT_LENGTH = 1000;
 const commentLog = new Map<number, number[]>();
 function checkRateLimit(userId: number): boolean {
   const now = Date.now();
-  const times = (commentLog.get(userId) ?? []).filter(t => now - t < 3_600_000);
+  const times = (commentLog.get(userId) ?? []).filter((t) => now - t < 3_600_000);
   if (times.length >= 10) return false;
   times.push(now);
   commentLog.set(userId, times);
   return true;
 }
 
+async function verifiedBuyerIdsForListing(listingId: number, userIds: number[]): Promise<Set<number>> {
+  if (!userIds.length) return new Set();
+  try {
+    const rows = await db
+      .select({ buyerId: transactionsTable.userId })
+      .from(transactionsTable)
+      .where(
+        and(
+          eq(transactionsTable.listingId, listingId),
+          inArray(transactionsTable.userId, userIds),
+          eq(transactionsTable.paymentStatus, "completed"),
+          inArray(transactionsTable.orderStatus, ["delivered", "completed"]),
+        ),
+      );
+    return new Set(rows.map((r) => r.buyerId).filter((id): id is number => typeof id === "number"));
+  } catch {
+    return new Set();
+  }
+}
+
+function mapCommentRow(r: {
+  id: number;
+  content: string;
+  parentId: number | null;
+  isDeleted: boolean;
+  createdAt: Date;
+  userId: number;
+  userName: string | null;
+  userAvatar: string | null;
+  userIsVerified: boolean | null;
+  isEdited?: boolean | null;
+  editedAt?: Date | null;
+  updatedAt?: Date | null;
+}, extras: { likeCount: number; isLikedByMe: boolean; isVerifiedBuyer: boolean }) {
+  return {
+    id: r.id,
+    content: r.isDeleted ? "[deleted]" : r.content,
+    parentId: r.parentId,
+    isDeleted: r.isDeleted,
+    createdAt: r.createdAt instanceof Date ? r.createdAt.toISOString() : r.createdAt,
+    updatedAt: r.updatedAt instanceof Date ? r.updatedAt.toISOString() : r.updatedAt ?? null,
+    editedAt: r.editedAt instanceof Date ? r.editedAt.toISOString() : r.editedAt ?? null,
+    isEdited: !!r.isEdited,
+    userId: r.userId,
+    userName: r.userName,
+    userAvatar: r.userAvatar,
+    userIsVerified: !!r.userIsVerified,
+    isVerifiedBuyer: extras.isVerifiedBuyer,
+    likeCount: extras.likeCount,
+    isLikedByMe: extras.isLikedByMe,
+    isLiked: extras.isLikedByMe,
+  };
+}
+
 // GET /api/listings/:id/comments?sort=newest|oldest|liked&limit=&offset=
 router.get("/listings/:id/comments", optionalAuth, async (req, res): Promise<void> => {
   const listingId = parseInt(req.params.id as string, 10);
-  if (!listingId) { res.status(400).json({ error: "Invalid listing" }); return; }
+  if (!listingId) {
+    res.status(400).json({ error: "Invalid listing" });
+    return;
+  }
   const sort = String(req.query.sort || "newest");
-  const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit || "50"), 10) || 50));
+  const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit || "20"), 10) || 20));
   const offset = Math.max(0, parseInt(String(req.query.offset || "0"), 10) || 0);
 
-  const rows = await db
-    .select({
-      id: commentsTable.id,
-      content: commentsTable.content,
-      parentId: commentsTable.parentId,
-      isDeleted: commentsTable.isDeleted,
-      createdAt: commentsTable.createdAt,
-      userId: commentsTable.userId,
-      userName: usersTable.name,
-      userAvatar: usersTable.avatar,
-      userIsVerified: usersTable.isVerified,
-    })
+  const whereListing = req.userId
+    ? and(
+        eq(commentsTable.listingId, listingId),
+        sql`NOT EXISTS (SELECT 1 FROM user_blocks ub WHERE ub.blocker_id = ${req.userId} AND ub.blocked_id = ${commentsTable.userId})`,
+      )
+    : eq(commentsTable.listingId, listingId);
+
+  const [totalRow] = await db
+    .select({ c: count() })
     .from(commentsTable)
-    .leftJoin(usersTable, eq(commentsTable.userId, usersTable.id))
-    .where(req.userId
-      ? and(eq(commentsTable.listingId, listingId), sql`NOT EXISTS (SELECT 1 FROM user_blocks ub WHERE ub.blocker_id = ${req.userId} AND ub.blocked_id = ${commentsTable.userId})`)
-      : eq(commentsTable.listingId, listingId))
-    .orderBy(sort === "oldest" ? commentsTable.createdAt : desc(commentsTable.createdAt))
-    .limit(limit)
-    .offset(offset);
+    .where(and(eq(commentsTable.listingId, listingId), eq(commentsTable.isDeleted, false), isNull(commentsTable.parentId)));
+  const total = Number(totalRow?.c ?? 0);
 
-  const allIds = rows.map(r => r.id);
-
-  // Fetch like counts for all comments in one query
-  const likeCounts = allIds.length
-    ? await db.select({ commentId: commentLikesTable.commentId, cnt: count() })
-        .from(commentLikesTable).where(inArray(commentLikesTable.commentId, allIds))
-        .groupBy(commentLikesTable.commentId)
-    : [];
-  const likeCountMap = new Map(likeCounts.map(l => [l.commentId, Number(l.cnt)]));
-
-  // Fetch current user's liked comment IDs
-  let userLikedSet = new Set<number>();
-  if (req.userId && allIds.length) {
-    const userLikes = await db.select({ commentId: commentLikesTable.commentId })
-      .from(commentLikesTable)
-      .where(and(eq(commentLikesTable.userId, req.userId), inArray(commentLikesTable.commentId, allIds)));
-    userLikedSet = new Set(userLikes.map(l => l.commentId));
+  let rows: any[];
+  try {
+    rows = await db
+      .select({
+        id: commentsTable.id,
+        content: commentsTable.content,
+        parentId: commentsTable.parentId,
+        isDeleted: commentsTable.isDeleted,
+        createdAt: commentsTable.createdAt,
+        updatedAt: commentsTable.updatedAt,
+        editedAt: commentsTable.editedAt,
+        isEdited: commentsTable.isEdited,
+        userId: commentsTable.userId,
+        userName: usersTable.name,
+        userAvatar: usersTable.avatar,
+        userIsVerified: usersTable.isVerified,
+      })
+      .from(commentsTable)
+      .leftJoin(usersTable, eq(commentsTable.userId, usersTable.id))
+      .where(whereListing)
+      .orderBy(sort === "oldest" ? commentsTable.createdAt : desc(commentsTable.createdAt))
+      .limit(limit)
+      .offset(offset);
+  } catch (err: any) {
+    // Columns may not exist yet on older DBs — fall back without edit metadata.
+    if (String(err?.message || "").includes("is_edited") || String(err?.message || "").includes("edited_at") || String(err?.message || "").includes("updated_at")) {
+      rows = await db
+        .select({
+          id: commentsTable.id,
+          content: commentsTable.content,
+          parentId: commentsTable.parentId,
+          isDeleted: commentsTable.isDeleted,
+          createdAt: commentsTable.createdAt,
+          userId: commentsTable.userId,
+          userName: usersTable.name,
+          userAvatar: usersTable.avatar,
+          userIsVerified: usersTable.isVerified,
+        })
+        .from(commentsTable)
+        .leftJoin(usersTable, eq(commentsTable.userId, usersTable.id))
+        .where(whereListing)
+        .orderBy(sort === "oldest" ? commentsTable.createdAt : desc(commentsTable.createdAt))
+        .limit(limit)
+        .offset(offset);
+    } else {
+      req.log?.error?.({ err }, "GET LISTING COMMENTS ERROR");
+      res.status(500).json({ error: "Internal server error" });
+      return;
+    }
   }
 
-  // Build threaded structure: top-level + replies
-  const topLevel = rows.filter(r => !r.parentId);
-  const replies = rows.filter(r => r.parentId);
+  const allIds = rows.map((r) => r.id);
+  const authorIds = [...new Set(rows.map((r) => r.userId))];
 
-  const enrich = (r: typeof rows[0]) => ({
-    ...r,
-    content: r.isDeleted ? "[deleted]" : r.content,
-    likeCount: likeCountMap.get(r.id) ?? 0,
-    isLikedByMe: userLikedSet.has(r.id),
-  });
+  const likeCounts = allIds.length
+    ? await db
+        .select({ commentId: commentLikesTable.commentId, cnt: count() })
+        .from(commentLikesTable)
+        .where(inArray(commentLikesTable.commentId, allIds))
+        .groupBy(commentLikesTable.commentId)
+    : [];
+  const likeCountMap = new Map(likeCounts.map((l) => [l.commentId, Number(l.cnt)]));
 
-  let nested = topLevel.map(c => ({
+  let userLikedSet = new Set<number>();
+  if (req.userId && allIds.length) {
+    const userLikes = await db
+      .select({ commentId: commentLikesTable.commentId })
+      .from(commentLikesTable)
+      .where(and(eq(commentLikesTable.userId, req.userId), inArray(commentLikesTable.commentId, allIds)));
+    userLikedSet = new Set(userLikes.map((l) => l.commentId));
+  }
+
+  const verifiedBuyers = await verifiedBuyerIdsForListing(listingId, authorIds);
+
+  const topLevel = rows.filter((r) => !r.parentId);
+  const replies = rows.filter((r) => r.parentId);
+
+  const enrich = (r: (typeof rows)[0]) =>
+    mapCommentRow(r, {
+      likeCount: likeCountMap.get(r.id) ?? 0,
+      isLikedByMe: userLikedSet.has(r.id),
+      isVerifiedBuyer: verifiedBuyers.has(r.userId),
+    });
+
+  let nested = topLevel.map((c) => ({
     ...enrich(c),
-    replies: replies.filter(r => r.parentId === c.id).map(enrich),
+    replies: replies.filter((r) => r.parentId === c.id).map(enrich),
   }));
 
   if (sort === "liked") {
     nested = [...nested].sort((a, b) => (b.likeCount || 0) - (a.likeCount || 0));
   }
 
+  const hasMore = offset + nested.length < total;
+
   res.set("Cache-Control", "no-store");
-  res.json(nested);
+  // Backward compatible: array clients still work; object clients get paging meta.
+  res.json({
+    comments: nested,
+    total,
+    limit,
+    offset,
+    hasMore,
+  });
 });
 
 // POST /api/listings/:id/comments
 router.post("/listings/:id/comments", requireAuth, requireNotRestricted, async (req, res): Promise<void> => {
   const listingId = parseInt(req.params.id as string, 10);
-  if (!listingId) { res.status(400).json({ error: "Invalid listing" }); return; }
+  if (!listingId) {
+    res.status(400).json({ error: "Invalid listing" });
+    return;
+  }
 
   const { content, parentId } = req.body as { content: string; parentId?: number };
-  if (!content || !content.trim()) { res.status(400).json({ error: "Comment cannot be empty" }); return; }
-  if (content.trim().length > MAX_COMMENT_LENGTH) { res.status(400).json({ error: `Comment too long (max ${MAX_COMMENT_LENGTH} chars)` }); return; }
+  if (!content || !content.trim()) {
+    res.status(400).json({ error: "Comment cannot be empty" });
+    return;
+  }
+  if (content.trim().length > MAX_COMMENT_LENGTH) {
+    res.status(400).json({ error: `Comment too long (max ${MAX_COMMENT_LENGTH} chars)` });
+    return;
+  }
 
-  // Lightweight scam / malicious-link gate (full AI moderation reuses existing listing pipelines)
   const lower = content.trim().toLowerCase();
   const blockedPatterns = [
     /bit\.ly\//i,
@@ -126,37 +247,55 @@ router.post("/listings/:id/comments", requireAuth, requireNotRestricted, async (
     return;
   }
 
-  // Validate listing exists
-  const [listing] = await db.select({ id: listingsTable.id, sellerId: listingsTable.sellerId, title: listingsTable.title })
-    .from(listingsTable).where(eq(listingsTable.id, listingId));
-  if (!listing) { res.status(404).json({ error: "Listing not found" }); return; }
+  const [listing] = await db
+    .select({ id: listingsTable.id, sellerId: listingsTable.sellerId, title: listingsTable.title })
+    .from(listingsTable)
+    .where(eq(listingsTable.id, listingId));
+  if (!listing) {
+    res.status(404).json({ error: "Listing not found" });
+    return;
+  }
 
-  // Validate parent comment if reply
   if (parentId) {
-    const [parent] = await db.select({ id: commentsTable.id }).from(commentsTable)
+    const [parent] = await db
+      .select({ id: commentsTable.id })
+      .from(commentsTable)
       .where(and(eq(commentsTable.id, parentId), eq(commentsTable.listingId, listingId)));
-    if (!parent) { res.status(400).json({ error: "Parent comment not found" }); return; }
+    if (!parent) {
+      res.status(400).json({ error: "Parent comment not found" });
+      return;
+    }
   }
 
-  const [comment] = await db.insert(commentsTable).values({
-    listingId, userId: req.userId!, content: content.trim(),
-    parentId: parentId ?? null,
-  }).returning();
+  const [comment] = await db
+    .insert(commentsTable)
+    .values({
+      listingId,
+      userId: req.userId!,
+      content: content.trim(),
+      parentId: parentId ?? null,
+    })
+    .returning();
 
-  // Fetch user for response
-  const [actor] = await db.select({ name: usersTable.name, avatar: usersTable.avatar, isVerified: usersTable.isVerified })
-    .from(usersTable).where(eq(usersTable.id, req.userId!));
+  const [actor] = await db
+    .select({ name: usersTable.name, avatar: usersTable.avatar, isVerified: usersTable.isVerified })
+    .from(usersTable)
+    .where(eq(usersTable.id, req.userId!));
 
-  // Notify seller (if commenter is not the seller) — top-level product comments
   if (!parentId && listing.sellerId !== req.userId) {
-    await db.insert(notificationsTable).values({
-      userId: listing.sellerId, actorId: req.userId!, type: "comment",
-      listingId: listing.id, commentId: comment.id,
-      message: "commented on your listing",
-    }).catch(() => {});
+    await db
+      .insert(notificationsTable)
+      .values({
+        userId: listing.sellerId,
+        actorId: req.userId!,
+        type: "comment",
+        listingId: listing.id,
+        commentId: comment.id,
+        message: "commented on your listing",
+      })
+      .catch(() => {});
   }
 
-  // Reply notifications: notify parent author (seller replies included)
   if (parentId) {
     const [parent] = await db
       .select({ userId: commentsTable.userId })
@@ -164,28 +303,42 @@ router.post("/listings/:id/comments", requireAuth, requireNotRestricted, async (
       .where(eq(commentsTable.id, parentId));
     if (parent && parent.userId !== req.userId) {
       const isSellerReply = listing.sellerId === req.userId;
-      await db.insert(notificationsTable).values({
-        userId: parent.userId,
-        actorId: req.userId!,
-        type: isSellerReply ? "seller_comment_reply" : "comment_reply",
-        listingId: listing.id,
-        commentId: comment.id,
-        message: isSellerReply ? "Seller replied to your comment" : "replied to your comment",
-      }).catch(() => {});
+      await db
+        .insert(notificationsTable)
+        .values({
+          userId: parent.userId,
+          actorId: req.userId!,
+          type: isSellerReply ? "seller_comment_reply" : "comment_reply",
+          listingId: listing.id,
+          commentId: comment.id,
+          message: isSellerReply ? "Seller replied to your comment" : "replied to your comment",
+        })
+        .catch(() => {});
     }
   }
 
+  const verified = await verifiedBuyerIdsForListing(listingId, [req.userId!]);
   const payload = {
-    id: comment.id, content: comment.content, parentId: comment.parentId,
-    isDeleted: false, createdAt: comment.createdAt.toISOString(),
-    userId: req.userId!, userName: actor.name, userAvatar: actor.avatar,
-    userIsVerified: actor.isVerified, listingId, replies: [],
+    id: comment.id,
+    content: comment.content,
+    parentId: comment.parentId,
+    isDeleted: false,
+    isEdited: false,
+    createdAt: comment.createdAt.toISOString(),
+    userId: req.userId!,
+    userName: actor.name,
+    userAvatar: actor.avatar,
+    userIsVerified: actor.isVerified,
+    isVerifiedBuyer: verified.has(req.userId!),
+    listingId,
+    likeCount: 0,
+    isLikedByMe: false,
+    isLiked: false,
+    replies: [],
   };
 
-  // Broadcast to all clients watching this listing's video post page
   emitNewListingComment(listingId, payload);
 
-  // Keep listing.comment_count in sync for engagement chrome.
   try {
     const { refreshListingCommentCount } = await import("./engagement");
     await refreshListingCommentCount(listingId);
@@ -200,26 +353,74 @@ router.post("/listings/:id/comments", requireAuth, requireNotRestricted, async (
 router.patch("/comments/:id", requireAuth, async (req, res): Promise<void> => {
   const id = parseInt(req.params.id as string, 10);
   const { content } = req.body as { content: string };
-  if (!content?.trim()) { res.status(400).json({ error: "Content required" }); return; }
-  if (content.trim().length > MAX_COMMENT_LENGTH) { res.status(400).json({ error: "Comment too long" }); return; }
+  if (!content?.trim()) {
+    res.status(400).json({ error: "Content required" });
+    return;
+  }
+  if (content.trim().length > MAX_COMMENT_LENGTH) {
+    res.status(400).json({ error: "Comment too long" });
+    return;
+  }
 
   const [comment] = await db.select().from(commentsTable).where(eq(commentsTable.id, id));
-  if (!comment) { res.status(404).json({ error: "Comment not found" }); return; }
-  if (comment.isDeleted) { res.status(400).json({ error: "Cannot edit deleted comment" }); return; }
-  if (comment.userId !== req.userId) { res.status(403).json({ error: "Not allowed" }); return; }
+  if (!comment) {
+    res.status(404).json({ error: "Comment not found" });
+    return;
+  }
+  if (comment.isDeleted) {
+    res.status(400).json({ error: "Cannot edit deleted comment" });
+    return;
+  }
+  if (comment.userId !== req.userId) {
+    res.status(403).json({ error: "Not allowed" });
+    return;
+  }
 
-  const [updated] = await db.update(commentsTable)
-    .set({ content: content.trim() })
-    .where(eq(commentsTable.id, id))
-    .returning();
-  res.json({ id: updated.id, content: updated.content });
+  const now = new Date();
+  let updated: any;
+  try {
+    [updated] = await db
+      .update(commentsTable)
+      .set({
+        content: content.trim(),
+        isEdited: true,
+        editedAt: now,
+        updatedAt: now,
+      })
+      .where(eq(commentsTable.id, id))
+      .returning();
+  } catch (err: any) {
+    // Pre-migration DBs: content-only update.
+    if (String(err?.message || "").includes("is_edited") || String(err?.message || "").includes("edited_at")) {
+      [updated] = await db
+        .update(commentsTable)
+        .set({ content: content.trim() })
+        .where(eq(commentsTable.id, id))
+        .returning();
+    } else {
+      req.log?.error?.({ err }, "PATCH COMMENT ERROR");
+      res.status(500).json({ error: "Internal server error" });
+      return;
+    }
+  }
+
+  res.json({
+    id: updated.id,
+    content: updated.content,
+    isEdited: updated.isEdited ?? true,
+    editedAt: updated.editedAt instanceof Date ? updated.editedAt.toISOString() : updated.editedAt ?? now.toISOString(),
+    updatedAt: updated.updatedAt instanceof Date ? updated.updatedAt.toISOString() : updated.updatedAt ?? now.toISOString(),
+  });
 });
 
 // DELETE /api/comments/:id  — owner or admin only (sellers may reply, not delete criticism)
 router.delete("/comments/:id", requireAuth, async (req, res): Promise<void> => {
   const id = parseInt(req.params.id as string, 10);
   const [comment] = await db.select().from(commentsTable).where(eq(commentsTable.id, id));
-  if (!comment) { res.status(404).json({ error: "Comment not found" }); return; }
+  if (!comment) {
+    res.status(404).json({ error: "Comment not found" });
+    return;
+  }
 
   const allowed = comment.userId === req.userId || !!req.user?.isAdmin;
   if (!allowed) {
@@ -259,10 +460,7 @@ router.post("/comments/:id/reactions", requireAuth, requireNotRestricted, async 
   if (reaction === null) {
     if (existing) await db.delete(commentReactionsTable).where(eq(commentReactionsTable.id, existing.id));
   } else if (existing) {
-    await db
-      .update(commentReactionsTable)
-      .set({ reaction })
-      .where(eq(commentReactionsTable.id, existing.id));
+    await db.update(commentReactionsTable).set({ reaction }).where(eq(commentReactionsTable.id, existing.id));
   } else {
     await db.insert(commentReactionsTable).values({ commentId: id, userId: req.userId!, reaction });
     if (reaction === "like" && comment.userId !== req.userId) {
@@ -280,7 +478,6 @@ router.post("/comments/:id/reactions", requireAuth, requireNotRestricted, async 
     }
   }
 
-  // Keep legacy comment_likes in sync for clients that only read likes
   if (reaction === "like") {
     const [liked] = await db
       .select()
@@ -306,6 +503,8 @@ router.post("/comments/:id/reactions", requireAuth, requireNotRestricted, async 
     myReaction: reaction,
     likeCount: Number(likes?.c ?? 0),
     dislikeCount: Number(dislikes?.c ?? 0),
+    isLikedByMe: reaction === "like",
+    isLiked: reaction === "like",
   });
 });
 
@@ -313,38 +512,45 @@ router.post("/comments/:id/reactions", requireAuth, requireNotRestricted, async 
 router.post("/comments/:id/like", requireAuth, async (req, res): Promise<void> => {
   const id = parseInt(req.params.id as string, 10);
   const [comment] = await db.select().from(commentsTable).where(eq(commentsTable.id, id));
-  if (!comment || comment.isDeleted) { res.status(404).json({ error: "Comment not found" }); return; }
+  if (!comment || comment.isDeleted) {
+    res.status(404).json({ error: "Comment not found" });
+    return;
+  }
 
-  // Upsert: ignore if already liked
-  const [existing] = await db.select().from(commentLikesTable)
+  const [existing] = await db
+    .select()
+    .from(commentLikesTable)
     .where(and(eq(commentLikesTable.commentId, id), eq(commentLikesTable.userId, req.userId!)));
 
   if (!existing) {
     await db.insert(commentLikesTable).values({ commentId: id, userId: req.userId! });
-
-    // Notify comment author (not if liking own comment)
     if (comment.userId !== req.userId) {
-      await db.insert(notificationsTable).values({
-        userId: comment.userId, actorId: req.userId!, type: "comment_like",
-        listingId: comment.listingId, commentId: id,
-      }).catch(() => {});
+      await db
+        .insert(notificationsTable)
+        .values({
+          userId: comment.userId,
+          actorId: req.userId!,
+          type: "comment_like",
+          listingId: comment.listingId,
+          commentId: id,
+        })
+        .catch(() => {});
     }
   }
 
-  const [{ cnt }] = await db.select({ cnt: count() }).from(commentLikesTable)
-    .where(eq(commentLikesTable.commentId, id));
-  res.json({ likeCount: Number(cnt), isLikedByMe: true });
+  const [{ cnt }] = await db.select({ cnt: count() }).from(commentLikesTable).where(eq(commentLikesTable.commentId, id));
+  res.json({ likeCount: Number(cnt), isLikedByMe: true, isLiked: true });
 });
 
 // DELETE /api/comments/:id/like  — unlike a comment
 router.delete("/comments/:id/like", requireAuth, async (req, res): Promise<void> => {
   const id = parseInt(req.params.id as string, 10);
-  await db.delete(commentLikesTable)
+  await db
+    .delete(commentLikesTable)
     .where(and(eq(commentLikesTable.commentId, id), eq(commentLikesTable.userId, req.userId!)));
 
-  const [{ cnt }] = await db.select({ cnt: count() }).from(commentLikesTable)
-    .where(eq(commentLikesTable.commentId, id));
-  res.json({ likeCount: Number(cnt), isLikedByMe: false });
+  const [{ cnt }] = await db.select({ cnt: count() }).from(commentLikesTable).where(eq(commentLikesTable.commentId, id));
+  res.json({ likeCount: Number(cnt), isLikedByMe: false, isLiked: false });
 });
 
 export default router;

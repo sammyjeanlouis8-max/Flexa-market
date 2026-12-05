@@ -7,6 +7,8 @@ import { usePathname, useRouter } from "expo-router";
 import React, { type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAuth } from "@/context/AuthContext";
+import { canAccessWholesaleAdmin } from "@/lib/wholesaleAccess";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 type Tab = {
@@ -90,6 +92,9 @@ export function WholesaleShell({
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const pathname = usePathname();
+  const { user } = useAuth();
+  const showAdmin = canAccessWholesaleAdmin(user);
+  const tabs = showAdmin ? TABS : TABS.filter((t) => t.key !== "admin");
   const atHome = pathname === "/wholesale" || pathname === "/wholesale/";
 
   const body = scroll ? (
@@ -166,7 +171,7 @@ export function WholesaleShell({
         style={[styles.bottomNav, { paddingBottom: Math.max(insets.bottom, 8) }]}
         testID="wholesale-bottom-nav"
       >
-        {TABS.map((tab) => {
+        {tabs.map((tab) => {
           const on = tab.match(pathname);
           return (
             <Pressable

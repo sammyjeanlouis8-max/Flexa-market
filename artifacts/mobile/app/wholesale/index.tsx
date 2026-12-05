@@ -13,6 +13,7 @@ import {
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import {
   fetchWholesaleProductsPage,
   formatMoney,
@@ -25,6 +26,7 @@ const PAGE_SIZE = 20;
 
 export default function WholesaleCatalogScreen() {
   const { token, user } = useAuth();
+  const { country, isReady } = useMarketplace();
   const router = useRouter();
   const [q, setQ] = useState("");
   const [loading, setLoading] = useState(true);
@@ -32,13 +34,14 @@ export default function WholesaleCatalogScreen() {
   const [error, setError] = useState<string | null>(null);
   const [products, setProducts] = useState<WholesaleProduct[]>([]);
   const [pagination, setPagination] = useState<WholesalePagination | null>(null);
-  const marketplaceCountry = user?.country || "";
+  // Guests use marketplace country picker; signed-in prefer account country.
+  const marketplaceCountry = user?.country || country || "Haiti";
 
   const load = useCallback(
     async (offset = 0, append = false) => {
-      if (!token) return;
+      if (!isReady) return;
       if (!marketplaceCountry) {
-        setError("Set your profile country to browse Flexa Wholesale in your marketplace.");
+        setError("Set your marketplace country to browse Flexa Wholesale.");
         setLoading(false);
         setProducts([]);
         return;
@@ -54,7 +57,7 @@ export default function WholesaleCatalogScreen() {
             limit: PAGE_SIZE,
             offset,
           },
-          { token },
+          { token: token ?? null },
         );
         setProducts((prev) => (append ? [...prev, ...page.products] : page.products));
         setPagination(page.pagination);
@@ -66,7 +69,7 @@ export default function WholesaleCatalogScreen() {
         setLoadingMore(false);
       }
     },
-    [token, q, marketplaceCountry],
+    [token, q, marketplaceCountry, isReady],
   );
 
   useEffect(() => {

@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { EXTRA_EN } from "@/locales/extraEn";
 
 export type Lang = "en" | "ht" | "fr" | "es" | "pt" | "de" | "hi" | "fil" | "ha" | "zu" | "af";
 
@@ -986,6 +987,9 @@ const T: Record<Lang, Record<string, string>> = {
     errConnection: "Verbindingsfout", alreadyAccount: "Het jy reeds 'n rekening?",
   },
 };
+
+// Hub / media keys used across Services, Beauty, Restaurant, Autoparts, chat media.
+Object.assign(T.en, EXTRA_EN);
 
 const ALL_LANGS = new Set<string>(["en","ht","fr","es","pt","de","hi","fil","ha","zu","af"]);
 

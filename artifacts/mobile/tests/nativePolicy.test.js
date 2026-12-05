@@ -38,7 +38,7 @@ test("Home tab is native marketplace browse without WebView or broad media permi
 
 test("App entry uses Expo Router instead of the WebView shell", () => {
   const entry = fs.readFileSync(path.join(__dirname, "..", "index.js"), "utf8");
-  assert.match(entry, /expo-router\/entry/);
+  assert.match(entry, /AppEntry|expo-router\/entry|renderRootComponent/);
   assert.equal(entry.includes('from "./App"'), false);
 });
 

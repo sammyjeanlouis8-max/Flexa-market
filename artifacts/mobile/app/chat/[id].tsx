@@ -4,6 +4,7 @@
  */
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
+import { Audio } from "expo-av";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -27,6 +28,7 @@ import {
   formatMessageTime,
   sendMessage,
   translateMessage,
+  uploadChatAudio,
   uploadChatImage,
   type ChatMessage,
   type Conversation,
@@ -42,6 +44,11 @@ import {
   onTyping,
   presenceJoin,
 } from "@/lib/chatSocket";
+import {
+  cancelVoiceRecording,
+  startVoiceRecording,
+  stopVoiceRecording,
+} from "@/lib/voiceRecorder";
 
 function mediaUri(msg: ChatMessage): string | null {
   const raw = msg.imageUrl || msg.mediaUrl;
@@ -66,8 +73,11 @@ export default function ChatThreadScreen() {
   const [sending, setSending] = useState(false);
   const [peerTyping, setPeerTyping] = useState(false);
   const [translations, setTranslations] = useState<Record<number, string>>({});
+  const [recording, setRecording] = useState(false);
+  const [playingId, setPlayingId] = useState<number | null>(null);
   const listRef = useRef<FlatList<ChatMessage>>(null);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const soundRef = useRef<Audio.Sound | null>(null);
 
   const loadMeta = useCallback(async () => {
     if (!token || !Number.isFinite(convId)) return;
@@ -213,6 +223,112 @@ export default function ChatThreadScreen() {
     }
   };
 
+  useEffect(() => {
+    return () => {
+      void cancelVoiceRecording();
+      if (soundRef.current) {
+        soundRef.current.unloadAsync().catch(() => {});
+        soundRef.current = null;
+      }
+    };
+  }, []);
+
+  const playAudio = async (msg: ChatMessage) => {
+    const uri = mediaUri(msg);
+    if (!uri) return;
+    try {
+      if (soundRef.current) {
+        await soundRef.current.stopAsync().catch(() => {});
+        await soundRef.current.unloadAsync().catch(() => {});
+        soundRef.current = null;
+      }
+      if (playingId === msg.id) {
+        setPlayingId(null);
+        return;
+      }
+      await Audio.setAudioModeAsync({
+        allowsRecordingIOS: false,
+        playsInSilentModeIOS: true,
+        staysActiveInBackground: false,
+      });
+      const { sound } = await Audio.Sound.createAsync(
+        { uri },
+        { shouldPlay: true },
+        (status) => {
+          if (!status.isLoaded) return;
+          if (status.didJustFinish) {
+            setPlayingId(null);
+            sound.unloadAsync().catch(() => {});
+            if (soundRef.current === sound) soundRef.current = null;
+          }
+        },
+      );
+      soundRef.current = sound;
+      setPlayingId(msg.id);
+    } catch (e) {
+      setPlayingId(null);
+      Alert.alert(
+        "Playback failed",
+        e instanceof Error ? e.message : "Could not play voice message",
+      );
+    }
+  };
+
+  const onToggleRecord = async () => {
+    if (!token || !user || !Number.isFinite(convId) || sending) return;
+    if (recording) {
+      setRecording(false);
+      setSending(true);
+      try {
+        const result = await stopVoiceRecording();
+        if (!result || result.durationMs < 400) {
+          Alert.alert("Voice message", "Hold a little longer to record.");
+          return;
+        }
+        const url = await uploadChatAudio(result.uri, {
+          token,
+          contentType: result.contentType,
+          fileName: result.fileName,
+        });
+        const clientMessageId = `a-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const saved = await sendMessage(
+          convId,
+          {
+            content: "",
+            messageType: "audio",
+            mediaUrl: url,
+            clientMessageId,
+          },
+          { token },
+        );
+        setMessages((prev) => {
+          const list = prev ?? [];
+          if (list.some((m) => m.id === saved.id)) return list;
+          return [...list, saved];
+        });
+      } catch (e) {
+        Alert.alert(
+          "Voice message failed",
+          e instanceof Error ? e.message : "Could not send voice message",
+        );
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
+
+    try {
+      await startVoiceRecording();
+      setRecording(true);
+    } catch (e) {
+      setRecording(false);
+      Alert.alert(
+        "Microphone",
+        e instanceof Error ? e.message : "Microphone permission is required",
+      );
+    }
+  };
+
   const onPickImage = async () => {
     if (!token || !user || !Number.isFinite(convId) || sending) return;
     const { pickImagesWithSource } = await import("@/lib/mediaPicker");
@@ -348,6 +464,7 @@ export default function ChatThreadScreen() {
           renderItem={({ item }) => {
             const mine = item.senderId === myId;
             const img = item.messageType === "image" ? mediaUri(item) : null;
+            const audio = item.messageType === "audio" ? mediaUri(item) : null;
             const deleted = item.isDeleted;
             return (
               <View style={[styles.bubbleWrap, mine ? styles.mine : styles.theirs]}>
@@ -363,14 +480,28 @@ export default function ChatThreadScreen() {
                     <Text style={styles.deleted}>Message deleted</Text>
                   ) : img ? (
                     <Image source={{ uri: img }} style={styles.msgImage} contentFit="cover" />
+                  ) : audio ? (
+                    <Pressable
+                      style={styles.audioRow}
+                      onPress={() => void playAudio(item)}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        playingId === item.id ? "Pause voice message" : "Play voice message"
+                      }
+                    >
+                      <Feather
+                        name={playingId === item.id ? "pause" : "play"}
+                        size={18}
+                        color={mine ? "#fff" : "#0F172A"}
+                      />
+                      <Text style={[styles.msgText, mine && styles.msgTextMine]}>
+                        Voice message
+                      </Text>
+                    </Pressable>
                   ) : (
                     <Text style={[styles.msgText, mine && styles.msgTextMine]}>
                       {item.content ||
-                        (item.messageType === "audio"
-                          ? "🎤 Voice message"
-                          : item.messageType === "video"
-                            ? "🎥 Video"
-                            : "")}
+                        (item.messageType === "video" ? "🎥 Video" : "")}
                     </Text>
                   )}
                   {translations[item.id] ? (
@@ -387,22 +518,33 @@ export default function ChatThreadScreen() {
       )}
 
       <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
-        <Pressable style={styles.attach} onPress={() => void onPickImage()} disabled={sending}>
+        <Pressable style={styles.attach} onPress={() => void onPickImage()} disabled={sending || recording}>
           <Feather name="image" size={20} color="#0F172A" />
+        </Pressable>
+        <Pressable
+          style={[styles.attach, recording && styles.attachRecording]}
+          onPress={() => void onToggleRecord()}
+          disabled={sending}
+          accessibilityRole="button"
+          accessibilityLabel={recording ? "Stop and send voice message" : "Record voice message"}
+          testID="chat-voice-record"
+        >
+          <Feather name={recording ? "stop-circle" : "mic"} size={20} color={recording ? "#fff" : "#0F172A"} />
         </Pressable>
         <TextInput
           style={styles.input}
           value={draft}
           onChangeText={onChangeDraft}
-          placeholder="Type a message"
+          placeholder={recording ? "Recording… tap stop to send" : "Type a message"}
           placeholderTextColor="#94A3B8"
           multiline
           maxLength={4000}
+          editable={!recording}
         />
         <Pressable
-          style={[styles.send, (!draft.trim() || sending) && styles.sendDisabled]}
+          style={[styles.send, (!draft.trim() || sending || recording) && styles.sendDisabled]}
           onPress={() => void onSend()}
-          disabled={!draft.trim() || sending}
+          disabled={!draft.trim() || sending || recording}
         >
           {sending ? (
             <ActivityIndicator color="#fff" size="small" />
@@ -514,6 +656,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#E2E8F0",
     marginBottom: 2,
+  },
+  attachRecording: {
+    backgroundColor: "#DC2626",
+    borderColor: "#DC2626",
+  },
+  audioRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minWidth: 140,
   },
   input: {
     flex: 1,

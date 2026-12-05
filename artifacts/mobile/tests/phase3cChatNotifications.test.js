@@ -64,6 +64,16 @@ test("listing Message creates conversation then opens chat", () => {
   assert.match(listing, /\/chat\//);
 });
 
+test("chat thread shows sticky product context (web parity, OTA-safe)", () => {
+  const chat = read("app/chat/[id].tsx");
+  const bar = read("components/chat/ProductContextBar.tsx");
+  assert.match(chat, /ProductContextBar/);
+  assert.match(chat, /listingImage/);
+  assert.match(chat, /listingPrice/);
+  assert.match(bar, /View product/);
+  assert.match(bar, /listingImage/);
+});
+
 test("smart notification deep-links map messages URL to /chat/:id", () => {
   const deep = read("lib/notificationDeepLink.ts");
   const push = read("components/PushBootstrap.tsx");

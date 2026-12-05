@@ -25,6 +25,7 @@ import { ChatBackground } from "@/components/chat/ChatBackground";
 import { ChatComposer } from "@/components/chat/ChatComposer";
 import { ChatHeader } from "@/components/chat/ChatHeader";
 import { MessageBubble } from "@/components/chat/MessageBubble";
+import { ProductContextBar } from "@/components/chat/ProductContextBar";
 import { VoicePreviewBar } from "@/components/chat/VoicePreviewBar";
 import { VoiceRecordingOverlay } from "@/components/chat/VoiceRecordingOverlay";
 import { chatTheme as T } from "@/components/chat/chatTheme";
@@ -798,6 +799,14 @@ export default function ChatThreadScreen() {
   const title = meta?.otherUserName || "Chat";
   const subtitle = meta?.listingTitle;
   const data = useMemo(() => messages ?? [], [messages]);
+  const openProduct = useCallback(() => {
+    if (!meta?.listingId) return;
+    if (meta.listingIsVideoOnly) {
+      router.push(`/videos/watch?video=${meta.listingId}` as any);
+      return;
+    }
+    router.push(`/listing/${meta.listingId}`);
+  }, [meta?.listingId, meta?.listingIsVideoOnly, router]);
 
   return (
     <KeyboardAvoidingView
@@ -812,14 +821,24 @@ export default function ChatThreadScreen() {
         onBack={() =>
           router.canGoBack() ? router.back() : router.replace("/(tabs)/inbox")
         }
-        onOpenProduct={
-          meta?.listingId
-            ? () => router.push(`/listing/${meta.listingId}`)
-            : null
-        }
+        onOpenProduct={meta?.listingId ? openProduct : null}
         backTestID="auto-id-14d95ea2"
         productTestID="auto-id-537aea90"
       />
+
+      {meta?.listingId ? (
+        <ProductContextBar
+          product={{
+            listingId: meta.listingId,
+            listingTitle: meta.listingTitle,
+            listingImage: meta.listingImage,
+            listingPrice: meta.listingPrice,
+            listingIsVideoOnly: meta.listingIsVideoOnly,
+          }}
+          onOpen={openProduct}
+          testID="chat-product-context"
+        />
+      ) : null}
 
       <View style={styles.thread}>
         <ChatBackground />

@@ -301,7 +301,12 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
   const unread = useUnreadMessageCount();
   const boostAd = useBoostAdTrigger();
   const bs = useBroadcast();
-  const { data: marketCategories } = useGetCategories();
+  const { data: marketCategoriesRaw } = useGetCategories();
+  const marketCategories = Array.isArray(marketCategoriesRaw)
+    ? marketCategoriesRaw
+    : Array.isArray((marketCategoriesRaw as { categories?: unknown } | undefined)?.categories)
+      ? ((marketCategoriesRaw as { categories: Array<{ id: number; name: string; slug: string }> }).categories)
+      : [];
   const [moreOpen, setMoreOpen] = useState(false);
   const [showInlineSell, setShowInlineSell] = useState(false);
   const [showInlineMessages, setShowInlineMessages] = useState(false);
@@ -761,7 +766,7 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
           </div>
 
           {/* Secondary category nav — Amazon-style under green header */}
-          {isMarketGreenHeader && marketCategories && marketCategories.length > 0 && (
+          {isMarketGreenHeader && marketCategories.length > 0 && (
             <div className="hidden md:block bg-[hsl(152,65%,14%)] border-t border-white/10">
               <div className="max-w-7xl mx-auto px-3 flex items-center gap-1 overflow-x-auto scrollbar-none h-10" data-testid="header-category-nav">
                 <button
@@ -779,7 +784,7 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
                 >
                   {t("home.todaysDeals", { defaultValue: "Today's Deals" })}
                 </Link>
-                {(marketCategories as Array<{ id: number; name: string; slug: string }>).slice(0, 10).map((cat) => (
+                {marketCategories.slice(0, 10).map((cat) => (
                   <Link
                     key={cat.id}
                     href={`/search?category=${encodeURIComponent(cat.slug || cat.name)}`}

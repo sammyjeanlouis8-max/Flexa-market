@@ -42,6 +42,7 @@ const PREFLIGHT_TESTS = [
   "musicAudioInterruptionOta.test.js",
   "socialEngagementNative.test.js",
   "proMaxPdpRedesignOta.test.js",
+  "ownerPdpActionsCompactOta.test.js",
 ];
 
 const available = new Set(readdirSync(testsDir));

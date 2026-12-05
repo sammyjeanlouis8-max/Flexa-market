@@ -144,4 +144,38 @@ describe("geoPlaces", () => {
     );
     expect(far).toBe(false);
   });
+
+  it("matches custom polygon geometry", () => {
+    const poly: GeoPlace = {
+      ...delmas,
+      id: "manual:poly:test",
+      provider: "manual",
+      polygon: [
+        [-72.32, 18.54],
+        [-72.26, 18.54],
+        [-72.26, 18.57],
+        [-72.32, 18.57],
+        [-72.32, 18.54],
+      ],
+    };
+    expect(
+      viewerMatchesGeoPlaces([poly], { country: "Haiti", lat: 18.55, lng: -72.29 }),
+    ).toBe(true);
+    expect(
+      viewerMatchesGeoPlaces([poly], { country: "Haiti", lat: 19.7, lng: -72.2 }),
+    ).toBe(false);
+  });
+
+  it("accepts continuous radius 1–50 km", () => {
+    const ok = validateAudience(
+      { country: "Haiti", audienceType: "custom", places: [delmas], radiusKm: 7 },
+      "Haiti",
+    );
+    expect(ok.ok).toBe(true);
+    const bad = validateAudience(
+      { country: "Haiti", audienceType: "custom", places: [delmas], radiusKm: 75 },
+      "Haiti",
+    );
+    expect(bad.ok).toBe(false);
+  });
 });

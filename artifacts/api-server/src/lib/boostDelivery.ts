@@ -5,6 +5,11 @@
  * advertiser's home department/city. Custom targeting keeps explicit geo.
  */
 
+import {
+  parseGeoPlacesFromInterests,
+  viewerMatchesGeoPlaces,
+} from "./geoPlaces";
+
 export type BoostAudienceType = "advantage_plus" | "custom" | string | null | undefined;
 
 /** True when regional (department/city) filters should apply for this campaign. */
@@ -190,6 +195,47 @@ export function isInterstitialEligibleForRegionalGeo(opts: {
     opts.boostAudienceCity,
     opts.boostAudienceCities,
   );
+}
+
+/**
+ * Structured places / radius / polygon gate for Custom campaigns.
+ * When places are present, they are authoritative (OR semantics).
+ * Falls back to legacy state/city columns when no places payload exists.
+ */
+export function isInterstitialEligibleForGeoPlaces(opts: {
+  audienceType?: string | null;
+  boostAudienceInterests?: string[] | null;
+  boostAudienceRadiusKm?: number | null;
+  boostAudienceState?: string | null;
+  boostAudienceCity?: string | null;
+  boostAudienceCities?: string[] | null;
+  viewer: {
+    country?: string | null;
+    state?: string | null;
+    city?: string | null;
+    lat?: number | null;
+    lng?: number | null;
+  };
+}): boolean {
+  if (!usesRegionalBoostGeo(opts.audienceType)) return true;
+
+  const places = parseGeoPlacesFromInterests(opts.boostAudienceInterests ?? null);
+  if (places.length > 0) {
+    return viewerMatchesGeoPlaces(
+      places,
+      opts.viewer,
+      opts.boostAudienceRadiusKm ?? null,
+    );
+  }
+
+  return isInterstitialEligibleForRegionalGeo({
+    audienceType: opts.audienceType,
+    boostAudienceState: opts.boostAudienceState,
+    boostAudienceCity: opts.boostAudienceCity,
+    boostAudienceCities: opts.boostAudienceCities,
+    viewerState: opts.viewer.state,
+    viewerCity: opts.viewer.city,
+  });
 }
 
 export type InterstitialViewerScope = {

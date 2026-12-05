@@ -102,7 +102,7 @@ export default function BoosterCreate() {
   const [departments, setDepartments] = useState<string[]>([]);
   const [cities, setCities] = useState<string[]>([]);
   const [places, setPlaces] = useState<import("@/lib/geoPlaces").GeoPlace[]>([]);
-  const [radiusKm, setRadiusKm] = useState(25);
+  const [radiusKm, setRadiusKm] = useState(10);
   const [ageMin, setAgeMin] = useState(18);
   const [ageMax, setAgeMax] = useState(65);
   const [gender, setGender] = useState<"all" | "male" | "female">("all");

@@ -27,6 +27,7 @@ const PREFLIGHT_TESTS = [
   "phase3aOrdersFavoritesNotifications.test.js",
   "phase3eKycSubscription.test.js",
   "seduireBeautyCategories.test.js",
+  "seduireBeautyCategoriesImagesOta.test.js",
   "restaurantCheckoutCart.test.js",
   "nativeScreensI18n.test.js",
   "webviewPolicy.test.ts",

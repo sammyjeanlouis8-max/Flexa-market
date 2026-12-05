@@ -55,6 +55,7 @@ describe("autoparts smoke", () => {
       "smart_scan_events.create",
       "smart_scan_external_cache.create",
       "autoparts_admin_audit_logs.create",
+      "autoparts_stores.seller_onboarding_profile.v1",
       "conversations.autoparts_refs.v1",
     ];
     const loopPos = migrations.indexOf("for (const m of migrations)");

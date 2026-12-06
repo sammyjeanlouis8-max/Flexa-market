@@ -744,3 +744,18 @@ export async function decideRestaurantIdentity(
   });
   return parseJson(res, "Identity decision failed");
 }
+
+/** Rate a completed restaurant order (1–5). Owners cannot rate their own restaurant. */
+export async function rateRestaurant(
+  restaurantId: number,
+  body: { orderId: number; stars: number; comment?: string },
+  opts: AuthOpts,
+) {
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/ratings`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Could not submit rating");
+}

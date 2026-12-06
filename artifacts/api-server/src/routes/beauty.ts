@@ -28,6 +28,7 @@ import {
   beautyAuditLogsTable,
   beautyNotificationsTable,
   beautyRecentlyViewedTable,
+  beautyIdentityVerificationsTable,
 } from "@workspace/db";
 import { requireAuth, requireNotRestricted, requireSuperAdmin } from "../middlewares/auth";
 import { publicDisplayName } from "../lib/publicDisplayName";
@@ -72,6 +73,14 @@ import {
   buildBeautyCardPayload,
   serializeBeautyCard,
 } from "../lib/beautyChatCard";
+import {
+  assertOwnedBeautyIdvKey,
+  beautyDocUpload,
+  latestIdentityForBusiness,
+  publicIdentityStatus,
+  serveBeautyIdentityDocument,
+  uploadBeautyIdentityDoc,
+} from "../lib/beautyDocAccess";
 
 const router = Router();
 
@@ -1713,6 +1722,172 @@ router.delete("/beauty/my-businesses/:id/portfolio/:itemId", requireBeautyAuthAc
   res.json({ ok: true });
 });
 
+/* ─── Identity verification ───────────────────────────────────────────────── */
+
+router.get("/beauty/identity/privacy-notice", requireBeautyAccess, (_req, res) => {
+  res.json({ notice: BEAUTY_PRIVACY_NOTICE });
+});
+
+router.get("/beauty/identity/document", requireAuth, serveBeautyIdentityDocument);
+
+router.get("/beauty/my-businesses/:id/identity", requireBeautyAuthAccess, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const business = await loadOwnerBusiness(req.userId!, id);
+  if (!business) { res.status(404).json({ error: "Not found" }); return; }
+  const latest = await latestIdentityForBusiness(id);
+  res.json({
+    identityStatus: business.identityStatus,
+    identityRejectionReason: business.identityRejectionReason,
+    notice: BEAUTY_PRIVACY_NOTICE,
+    identity: publicIdentityStatus(latest),
+  });
+});
+
+router.post(
+  "/beauty/my-businesses/:id/identity",
+  requireBeautyAuthAccess,
+  (req, res, next) => {
+    const ct = String(req.headers["content-type"] || "");
+    if (ct.includes("multipart/form-data")) {
+      return beautyDocUpload.fields([
+        { name: "documentFront", maxCount: 1 },
+        { name: "documentBack", maxCount: 1 },
+        { name: "selfie", maxCount: 1 },
+        { name: "businessDoc", maxCount: 1 },
+      ])(req, res, next);
+    }
+    next();
+  },
+  async (req, res): Promise<void> => {
+    const id = Number(req.params.id);
+    const business = await loadOwnerBusiness(req.userId!, id);
+    if (!business) { res.status(404).json({ error: "Not found" }); return; }
+
+    if (req.body?.reuseMarketKyc === "true" || req.body?.reuseMarketKyc === true) {
+      res.status(400).json({
+        error: "Market KYC reuse is not available for Séduire Beauty; submit documents for staff review",
+      });
+      return;
+    }
+
+    const privacyOk =
+      req.body?.privacyAccepted === "true"
+      || req.body?.privacyAccepted === true
+      || req.body?.privacyNoticeAccepted === true
+      || req.body?.privacyNoticeAccepted === "true";
+    if (!privacyOk) {
+      res.status(400).json({ error: "Privacy notice must be accepted", notice: BEAUTY_PRIVACY_NOTICE });
+      return;
+    }
+
+    const legalName = String(req.body?.legalName || "").trim();
+    const countryOfResidence = String(req.body?.countryOfResidence || business.country || "").trim();
+    const documentIssuingCountry = String(req.body?.documentIssuingCountry || business.country || "").trim();
+    const documentType = String(req.body?.documentType || "").trim();
+    if (
+      !legalName
+      || !countryOfResidence
+      || !documentIssuingCountry
+      || !["passport", "national_id", "driving_license", "other"].includes(documentType)
+    ) {
+      res.status(400).json({ error: "Invalid identity fields" });
+      return;
+    }
+
+    const userId = req.userId!;
+    let documentFrontKey: string | null = null;
+    let documentBackKey: string | null = null;
+    let selfieKey: string | null = null;
+    let businessDocKey: string | null = null;
+
+    const files = req.files as { [k: string]: Express.Multer.File[] } | undefined;
+    const front = files?.documentFront?.[0];
+    const selfie = files?.selfie?.[0];
+
+    if (front || selfie) {
+      if (!front || !selfie) {
+        res.status(400).json({ error: "Document front and selfie are required" });
+        return;
+      }
+      const [frontUp, selfieUp] = await Promise.all([
+        uploadBeautyIdentityDoc(userId, front.buffer, front.mimetype),
+        uploadBeautyIdentityDoc(userId, selfie.buffer, selfie.mimetype),
+      ]);
+      if (!frontUp.key || !selfieUp.key) {
+        res.status(500).json({ error: "Could not store documents privately" });
+        return;
+      }
+      documentFrontKey = frontUp.key;
+      selfieKey = selfieUp.key;
+      const back = files?.documentBack?.[0];
+      if (back) {
+        const backUp = await uploadBeautyIdentityDoc(userId, back.buffer, back.mimetype);
+        documentBackKey = backUp.key;
+      }
+      const businessDoc = files?.businessDoc?.[0];
+      if (businessDoc) {
+        const bizUp = await uploadBeautyIdentityDoc(userId, businessDoc.buffer, businessDoc.mimetype);
+        businessDocKey = bizUp.key;
+      }
+    } else {
+      documentFrontKey = assertOwnedBeautyIdvKey(userId, req.body?.documentFrontKey);
+      selfieKey = assertOwnedBeautyIdvKey(userId, req.body?.selfieKey);
+      if (!documentFrontKey || !selfieKey) {
+        res.status(400).json({
+          error: "documentFrontKey and selfieKey must be private keys under your beauty-idv prefix",
+        });
+        return;
+      }
+      if (req.body?.documentBackKey) {
+        documentBackKey = assertOwnedBeautyIdvKey(userId, req.body.documentBackKey);
+        if (!documentBackKey) {
+          res.status(400).json({ error: "Invalid documentBackKey" });
+          return;
+        }
+      }
+      if (req.body?.businessDocKey) {
+        businessDocKey = assertOwnedBeautyIdvKey(userId, req.body.businessDocKey);
+        if (!businessDocKey) {
+          res.status(400).json({ error: "Invalid businessDocKey" });
+          return;
+        }
+      }
+    }
+
+    const [created] = await db.insert(beautyIdentityVerificationsTable).values({
+      businessId: id,
+      userId,
+      legalName,
+      countryOfResidence,
+      documentIssuingCountry,
+      documentType,
+      documentFrontKey,
+      documentBackKey,
+      selfieKey,
+      businessDocKey,
+      privacyNoticeAcceptedAt: new Date(),
+      status: "pending_review",
+      reusedMarketKyc: false,
+    }).returning();
+
+    await db.update(beautyBusinessesTable).set({
+      identityStatus: "pending_review",
+      identityRejectionReason: null,
+      updatedAt: new Date(),
+    }).where(eq(beautyBusinessesTable.id, id));
+
+    await writeAudit({
+      actorId: userId,
+      businessId: id,
+      action: "identity_submitted",
+      entityType: "identity_verification",
+      entityId: created.id,
+    });
+
+    res.status(201).json({ identity: publicIdentityStatus(created), notice: BEAUTY_PRIVACY_NOTICE });
+  },
+);
+
 /* ─── BOOKING ────────────────────────────────────────────────────────────── */
 
 async function createAppointmentCore(input: {
@@ -3145,6 +3320,77 @@ router.post("/beauty/reports", requireBeautyAuthAccess, requireNotRestricted, as
 });
 
 /* ─── ADMIN ──────────────────────────────────────────────────────────────── */
+
+router.get("/beauty/admin/identity/pending", requireAuth, requireSuperAdmin, async (_req, res) => {
+  const rows = await db.select().from(beautyIdentityVerificationsTable)
+    .where(eq(beautyIdentityVerificationsTable.status, "pending_review"))
+    .orderBy(desc(beautyIdentityVerificationsTable.createdAt))
+    .limit(100);
+  const businessIds = [...new Set(rows.map((r) => r.businessId))];
+  const businesses = businessIds.length
+    ? await db.select({ id: beautyBusinessesTable.id, name: beautyBusinessesTable.name })
+      .from(beautyBusinessesTable)
+      .where(inArray(beautyBusinessesTable.id, businessIds))
+    : [];
+  const nameById = Object.fromEntries(businesses.map((b) => [b.id, b.name]));
+  res.json({
+    submissions: rows.map((r) => ({
+      ...publicIdentityStatus(r),
+      businessName: nameById[r.businessId] ?? null,
+      documentFrontUrl: `/api/beauty/identity/document?key=${encodeURIComponent(r.documentFrontKey)}`,
+      documentBackUrl: r.documentBackKey
+        ? `/api/beauty/identity/document?key=${encodeURIComponent(r.documentBackKey)}`
+        : null,
+      selfieUrl: `/api/beauty/identity/document?key=${encodeURIComponent(r.selfieKey)}`,
+      businessDocUrl: r.businessDocKey
+        ? `/api/beauty/identity/document?key=${encodeURIComponent(r.businessDocKey)}`
+        : null,
+    })),
+  });
+});
+
+router.patch("/beauty/admin/identity/:idvId/decide", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+  const idvId = Number(req.params.idvId);
+  const decision = String(req.body?.decision || "");
+  if (!["verified", "rejected"].includes(decision)) {
+    res.status(400).json({ error: "decision must be verified or rejected" });
+    return;
+  }
+  const [row] = await db.select().from(beautyIdentityVerificationsTable)
+    .where(eq(beautyIdentityVerificationsTable.id, idvId)).limit(1);
+  if (!row) { res.status(404).json({ error: "Not found" }); return; }
+  const rejectionReason = decision === "rejected"
+    ? String(req.body?.rejectionReason || "Documents unclear").slice(0, 500)
+    : null;
+  await db.update(beautyIdentityVerificationsTable).set({
+    status: decision,
+    rejectionReason,
+    reviewedBy: req.userId!,
+    reviewedAt: new Date(),
+    updatedAt: new Date(),
+  }).where(eq(beautyIdentityVerificationsTable.id, idvId));
+  await db.update(beautyBusinessesTable).set({
+    identityStatus: decision,
+    identityRejectionReason: rejectionReason,
+    updatedAt: new Date(),
+  }).where(eq(beautyBusinessesTable.id, row.businessId));
+  await writeAudit({
+    actorId: req.userId!,
+    businessId: row.businessId,
+    action: `identity_${decision}`,
+    entityType: "identity_verification",
+    entityId: idvId,
+    meta: { rejectionReason },
+  });
+  await notify(row.userId, {
+    businessId: row.businessId,
+    type: "identity_decision",
+    title: decision === "verified" ? "Séduire Beauty identity verified" : "Séduire Beauty identity rejected",
+    body: rejectionReason || "You can continue onboarding once your documents are approved.",
+    href: "/beauty/my-businesses",
+  });
+  res.json({ ok: true, identityStatus: decision });
+});
 
 router.get("/beauty/admin/overview", requireAuth, requireSuperAdmin, async (_req, res) => {
   const [bizCounts] = await db.select({

@@ -103,21 +103,8 @@ export default function SmartScanScreen() {
   }, [initialMode]);
 
   async function handleResult(scan: SmartScanResult) {
+    // Never auto-open the first approximate match — show results for explicit user choice.
     setResult(scan);
-    const first = scan.matches[0];
-    if (!first) return;
-    if (first.listingId) {
-      router.push(`/autoparts/product/${first.listingId}` as any);
-      return;
-    }
-    if (first.storeId) {
-      router.push(`/autoparts/${first.storeId}` as any);
-      return;
-    }
-    // Never auto-open untrusted external URLs from QR payloads.
-    if (isSafeInternalHref(first.href)) {
-      router.push(first.href as any);
-    }
   }
 
   async function pickAndUpload() {
@@ -316,14 +303,31 @@ export default function SmartScanScreen() {
         )}
         {result && result.matches.length > 0 && (
           <View style={{ marginTop: 12, gap: 8 }}>
-            {result.matches.map((m, idx) => (
-              <View key={`${m.title}-${idx}`} style={styles.match}>
-                <Text style={styles.matchTitle}>{m.title}</Text>
-                {m.subtitle || m.oemNumber ? (
-                  <Text style={styles.matchSub}>{m.subtitle || m.oemNumber}</Text>
-                ) : null}
-              </View>
-            ))}
+            {result.matches.map((m, idx) => {
+              const href =
+                m.href
+                || (m.listingId ? `/autoparts/product/${m.listingId}` : null)
+                || (m.storeId ? `/autoparts/${m.storeId}` : null);
+              const canOpen = href && isSafeInternalHref(href);
+              return (
+                <Pressable
+                  key={`${m.title}-${idx}`}
+                  style={styles.match}
+                  disabled={!canOpen}
+                  onPress={() => {
+                    if (canOpen) router.push(href as any);
+                  }}
+                >
+                  <Text style={styles.matchTitle}>{m.title}</Text>
+                  {m.subtitle || m.oemNumber ? (
+                    <Text style={styles.matchSub}>{m.subtitle || m.oemNumber}</Text>
+                  ) : null}
+                  {canOpen ? (
+                    <Text style={styles.matchSub}>Tap to open</Text>
+                  ) : null}
+                </Pressable>
+              );
+            })}
           </View>
         )}
       </View>

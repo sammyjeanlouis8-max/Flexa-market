@@ -89,7 +89,12 @@ export default function ListingDetail() {
   const [, setLocation] = useLocation();
   const { user, token } = useAuth();
   const { requireAuth } = useAuthRequired();
-  const { country: shoppingCountry, guestLocation, detecting: shoppingDetecting } = useShoppingLocation();
+  const {
+    country: shoppingCountry,
+    guestLocation,
+    detecting: shoppingDetecting,
+    setGuestCountry,
+  } = useShoppingLocation();
   const deliveryDestination =
     (user?.location && user.location.trim()) ||
     (guestLocation?.manual && guestLocation.city?.trim()) ||
@@ -337,27 +342,56 @@ export default function ListingDetail() {
   }, [buyNowOpen, token]);
 
   // Production GET /api/listings/:id requires ?country= (COUNTRY_REQUIRED).
+  // Never fetch without a country — that yields 400 and used to render as "Listing not found".
   const pdpCountry = (shoppingCountry || user?.country || "").trim();
-  const { data: listing, isLoading } = useGetListing(id, {
+  const waitingForCountry = !pdpCountry && !user && shoppingDetecting;
+  const {
+    data: listing,
+    isLoading,
+    isFetching,
+    isError,
+    error: listingError,
+    refetch: refetchListing,
+  } = useGetListing(id, {
     query: {
-      enabled: !!id && (!!pdpCountry || !shoppingDetecting),
+      enabled: Number.isFinite(id) && id > 0 && !!pdpCountry,
       queryKey: [...getGetListingQueryKey(id), pdpCountry || "none"] as const,
+      retry: (failureCount, err) => {
+        const status = (err as { status?: number })?.status;
+        const code = (err as { code?: string })?.code;
+        if (status === 404 || status === 403 || status === 400) return false;
+        if (code === "COUNTRY_REQUIRED" || code === "LISTING_COUNTRY_MISMATCH") return false;
+        return failureCount < 2;
+      },
       queryFn: async ({ signal }: { signal?: AbortSignal }) => {
-        const qs = pdpCountry
-          ? `?${new URLSearchParams({ country: pdpCountry }).toString()}`
-          : "";
+        const qs = `?${new URLSearchParams({ country: pdpCountry }).toString()}`;
+        const headers: Record<string, string> = { Accept: "application/json" };
+        // Auth is Bearer in localStorage (not cookies). Owner/admin bypasses need it.
+        const bearer =
+          token ||
+          (typeof window !== "undefined"
+            ? localStorage.getItem("flexamarket_token") || sessionStorage.getItem("flexamarket_token")
+            : null);
+        if (bearer) headers.Authorization = `Bearer ${bearer}`;
         const res = await fetch(`/api/listings/${id}${qs}`, {
           signal,
           credentials: "include",
-          headers: { Accept: "application/json" },
+          headers,
         });
         const body = await res.json().catch(() => ({} as Record<string, unknown>));
         if (!res.ok) {
           const err = new Error(
             (body as { error?: string })?.error || `Listing ${id} failed (${res.status})`,
-          ) as Error & { status?: number; code?: string };
+          ) as Error & {
+            status?: number;
+            code?: string;
+            listingCountry?: string;
+            selectedCountry?: string;
+          };
           err.status = res.status;
           err.code = (body as { code?: string })?.code;
+          err.listingCountry = (body as { listingCountry?: string })?.listingCountry;
+          err.selectedCountry = (body as { selectedCountry?: string })?.selectedCountry;
           throw err;
         }
         // Generated ListingDetail shape — keep loose so OpenAPI client drift cannot block PDP.
@@ -913,7 +947,30 @@ export default function ListingDetail() {
     });
   }, [(listing as any)?.stockQuantity, listing?.id]);
 
-  if (isLoading) {
+  const pdpErr = listingError as
+    | (Error & {
+        status?: number;
+        code?: string;
+        listingCountry?: string;
+        selectedCountry?: string;
+      })
+    | null
+    | undefined;
+  const pdpErrCode = pdpErr?.code;
+  const pdpErrStatus = pdpErr?.status;
+  const mismatchCountry = (pdpErr?.listingCountry || "").trim();
+
+  if (!Number.isFinite(id) || id <= 0) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-12 text-center space-y-3" data-testid="listing-invalid-id">
+        <AlertTriangle className="mx-auto h-8 w-8 text-amber-500" />
+        <p className="font-semibold text-foreground">This product link is incomplete.</p>
+        <Button variant="outline" onClick={() => setLocation("/")}>Back to home</Button>
+      </div>
+    );
+  }
+
+  if (waitingForCountry || (isLoading && !listing) || (isFetching && !listing && !isError)) {
     // Skeleton mirrors the compact product layout so the page doesn't reflow.
     return (
       <div className="max-w-4xl mx-auto" data-testid="listing-skeleton">
@@ -932,7 +989,147 @@ export default function ListingDetail() {
       </div>
     );
   }
-  if (!listing) return <div className="max-w-4xl mx-auto px-4 py-8 text-center text-muted-foreground">{t("tr.listingNotFound")}</div>;
+
+  // No marketplace country yet — never claim the listing is missing.
+  if (!pdpCountry) {
+    if (user) {
+      return (
+        <div className="max-w-lg mx-auto px-4 py-12 text-center space-y-4" data-testid="listing-profile-country-required">
+          <Globe className="mx-auto h-9 w-9 text-primary" />
+          <h1 className="text-xl font-bold">Add your country to continue</h1>
+          <p className="text-sm text-muted-foreground">
+            Your account needs a marketplace country before product pages can load.
+          </p>
+          <Button onClick={() => setLocation("/settings/country-region")}>Update country</Button>
+        </div>
+      );
+    }
+    const pickCountries = ["Haiti", "Dominican Republic", "USA", "Canada", "Mexico"];
+    return (
+      <div className="max-w-lg mx-auto px-4 py-12 text-center space-y-4" data-testid="listing-country-required">
+        <Globe className="mx-auto h-9 w-9 text-primary" />
+        <h1 className="text-xl font-bold">Select a marketplace country</h1>
+        <p className="text-sm text-muted-foreground">
+          Choose where you want to shop to open this product. We could not safely auto-detect your country.
+        </p>
+        <div className="flex flex-wrap justify-center gap-2">
+          {pickCountries.map((c) => (
+            <Button
+              key={c}
+              variant="outline"
+              onClick={() => {
+                setGuestCountry(c);
+              }}
+            >
+              {c}
+            </Button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (isError || !listing) {
+    if (pdpErrCode === "LISTING_COUNTRY_MISMATCH" || (pdpErrStatus === 403 && mismatchCountry)) {
+      return (
+        <div className="max-w-lg mx-auto px-4 py-12 text-center space-y-4" data-testid="listing-country-mismatch">
+          <Globe className="mx-auto h-9 w-9 text-primary" />
+          <h1 className="text-xl font-bold">Available in {mismatchCountry || "another country"}</h1>
+          <p className="text-sm text-muted-foreground">
+            This product is listed for {mismatchCountry || "a different marketplace country"}.
+            You are browsing {pdpCountry || pdpErr?.selectedCountry || "another country"}.
+          </p>
+          {mismatchCountry && !user ? (
+            <Button
+              onClick={() => {
+                setGuestCountry(mismatchCountry);
+                void refetchListing();
+              }}
+            >
+              View in {mismatchCountry}
+            </Button>
+          ) : null}
+          {mismatchCountry && user ? (
+            <p className="text-xs text-muted-foreground">
+              Update your profile country in Settings to browse {mismatchCountry} products, or open a matching marketplace.
+            </p>
+          ) : null}
+          <div className="flex justify-center gap-2">
+            <Button variant="outline" onClick={() => setLocation("/")}>Back to home</Button>
+            <Button variant="ghost" onClick={() => void refetchListing()}>
+              <RefreshCw className="h-4 w-4 mr-1" /> Retry
+            </Button>
+          </div>
+        </div>
+      );
+    }
+
+    if (pdpErrCode === "COUNTRY_REQUIRED" || pdpErrStatus === 400) {
+      return (
+        <div className="max-w-lg mx-auto px-4 py-12 text-center space-y-4" data-testid="listing-country-api-required">
+          <Globe className="mx-auto h-9 w-9 text-primary" />
+          <h1 className="text-xl font-bold">Marketplace country required</h1>
+          <p className="text-sm text-muted-foreground">
+            {pdpErr?.message || "Select a marketplace country to view this product."}
+          </p>
+          {!user ? (
+            <div className="flex flex-wrap justify-center gap-2">
+              {["Haiti", "Dominican Republic", "USA"].map((c) => (
+                <Button key={c} variant="outline" onClick={() => setGuestCountry(c)}>
+                  {c}
+                </Button>
+              ))}
+            </div>
+          ) : (
+            <Button variant="outline" onClick={() => setLocation("/settings/country-region")}>
+              Update country in Settings
+            </Button>
+          )}
+        </div>
+      );
+    }
+
+    if (!isError || pdpErrStatus === 404) {
+      return (
+        <div className="max-w-lg mx-auto px-4 py-12 text-center space-y-3" data-testid="listing-genuine-404">
+          <Search className="mx-auto h-8 w-8 text-muted-foreground" />
+          <p className="font-semibold">{t("tr.listingNotFound")}</p>
+          <p className="text-sm text-muted-foreground">
+            This product is unavailable, was removed, or is not published for shoppers.
+          </p>
+          <Button variant="outline" onClick={() => setLocation("/")}>Back to home</Button>
+        </div>
+      );
+    }
+
+    const isNetwork = !pdpErrStatus;
+    const isServer = (pdpErrStatus ?? 0) >= 500;
+    return (
+      <div className="max-w-lg mx-auto px-4 py-12 text-center space-y-3" data-testid="listing-load-error">
+        <AlertTriangle className="mx-auto h-8 w-8 text-amber-500" />
+        <p className="font-semibold">
+          {isNetwork
+            ? "Network error"
+            : isServer
+              ? "Something went wrong"
+              : "Could not load this product"}
+        </p>
+        <p className="text-sm text-muted-foreground">
+          {isNetwork
+            ? "Check your connection and try again."
+            : isServer
+              ? "Please retry in a moment. This is not a missing product."
+              : pdpErr?.message || "Please retry."}
+        </p>
+        <div className="flex justify-center gap-2">
+          <Button onClick={() => void refetchListing()}>
+            <RefreshCw className="h-4 w-4 mr-1" /> Retry
+          </Button>
+          <Button variant="outline" onClick={() => setLocation("/")}>Home</Button>
+        </div>
+      </div>
+    );
+  }
 
   // Only count URLs that can actually render as product photos.
   const images = cleanListingImageUrls((listing as any).images);

@@ -62,6 +62,17 @@ function normalize(data: any, mode: SmartScanMode): SmartScanResult {
       });
     }
   }
+  if (data.listing) {
+    const listing = data.listing;
+    matches.push({
+      id: listing.id,
+      title: listing.title || "Listing",
+      subtitle: listing.brand || listing.oemNumber || undefined,
+      listingId: listing.id,
+      storeId: listing.storeId ?? null,
+      href: `/autoparts/product/${listing.id}`,
+    });
+  }
   if (data.catalogProduct) {
     const p = data.catalogProduct;
     matches.push({

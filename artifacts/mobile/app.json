@@ -110,6 +110,13 @@
       "./plugins/withOptionalGoogleServices.js",
       "expo-asset",
       "expo-font",
+      [
+        "@stripe/stripe-react-native",
+        {
+          "merchantIdentifier": "merchant.com.flexamarket.mobile",
+          "enableGooglePay": true
+        }
+      ],
       "./plugins/withAndroidAdaptiveLayout.js"
     ],
     "experiments": {},

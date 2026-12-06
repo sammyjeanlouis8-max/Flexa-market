@@ -57,21 +57,47 @@ test("Web US → Stripe only", () => {
   assert.deepEqual(r.methods, ["stripe"]);
 });
 
-test("@stripe/stripe-react-native is not in mobile package.json (PaymentSheet needs new binary)", () => {
+test("@stripe/stripe-react-native 0.50.3 is declared for Expo 54 PaymentSheet (new binary required)", () => {
   const pkg = JSON.parse(
     fs.readFileSync(path.join(__dirname, "../../../mobile/package.json"), "utf8"),
   );
-  assert.equal(pkg.dependencies?.["@stripe/stripe-react-native"], undefined);
-  assert.equal(pkg.devDependencies?.["@stripe/stripe-react-native"], undefined);
+  assert.equal(pkg.dependencies?.["@stripe/stripe-react-native"], "0.50.3");
+  const appJson = JSON.parse(
+    fs.readFileSync(path.join(__dirname, "../../../mobile/app.json"), "utf8"),
+  );
+  const plugins = appJson.expo?.plugins || [];
+  assert.ok(
+    plugins.some(
+      (p) =>
+        p === "@stripe/stripe-react-native" ||
+        (Array.isArray(p) && p[0] === "@stripe/stripe-react-native"),
+    ),
+    "app.json must register @stripe/stripe-react-native config plugin",
+  );
 });
 
-test("native wholesale pay path falls back when Stripe RN missing", () => {
+test("native wholesale pay uses PaymentSheet and never treats browser dismiss as paid", () => {
   const src = fs.readFileSync(
     path.join(__dirname, "../../../mobile/lib/wholesaleStripePay.ts"),
     "utf8",
   );
-  assert.match(src, /require\("@stripe\/stripe-react-native"\)/);
+  assert.match(src, /@stripe\/stripe-react-native/);
+  assert.match(src, /initPaymentSheet/);
+  assert.match(src, /presentPaymentSheet/);
   assert.match(src, /openBrowserAsync/);
   assert.match(src, /pending_verification/);
   assert.match(src, /NEVER treated as paid|never treated as paid/i);
+});
+
+test("StripeProviderGate wraps the app for PaymentSheet", () => {
+  const gate = fs.readFileSync(
+    path.join(__dirname, "../../../mobile/components/StripeProviderGate.tsx"),
+    "utf8",
+  );
+  const layout = fs.readFileSync(
+    path.join(__dirname, "../../../mobile/app/_layout.tsx"),
+    "utf8",
+  );
+  assert.match(gate, /StripeProvider/);
+  assert.match(layout, /StripeProviderGate/);
 });

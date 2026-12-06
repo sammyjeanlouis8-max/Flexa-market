@@ -36,6 +36,7 @@ import {
 } from "../lib/wholesaleQuoteChat";
 import {
   createWholesalePaymentIntent,
+  getWholesaleSellerSettlementStatus,
   payWholesaleWithFmCard,
 } from "../lib/wholesaleStripe";
 import { emitConvUpdate, emitNewMessage } from "../lib/socketServer";
@@ -1215,12 +1216,15 @@ router.post("/wholesale/payment-requests/:id/checkout", requireAuth, async (req,
     quotationId: pr.quotationId,
     idempotencyKey: pr.idempotencyKey || `wpr-${pr.id}`,
   });
+  const settlement = await getWholesaleSellerSettlementStatus(pr.sellerId);
 
   if (!pi.clientSecret) {
     res.status(503).json({
       error: "Stripe checkout unavailable. Verify Stripe keys and merchant eligibility.",
       code: "STRIPE_UNAVAILABLE",
-      connectReady: pi.connectReady,
+      connectReady: settlement.connectReady,
+      payoutsClaimed: settlement.payoutsClaimed,
+      settlementNote: settlement.note,
     });
     return;
   }
@@ -1230,10 +1234,9 @@ router.post("/wholesale/payment-requests/:id/checkout", requireAuth, async (req,
     method: "stripe",
     clientSecret: pi.clientSecret,
     paymentIntentId: pi.paymentIntentId,
-    connectReady: pi.connectReady,
-    settlementNote: pi.connectReady
-      ? "Seller Stripe Connect account is active; platform still settles via verified webhooks only."
-      : "Seller Stripe Connect is not active — payment can be collected but automatic seller payout is not claimed.",
+    connectReady: settlement.connectReady,
+    payoutsClaimed: settlement.payoutsClaimed,
+    settlementNote: settlement.note,
   });
 });
 

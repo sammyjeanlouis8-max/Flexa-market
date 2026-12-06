@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
+import { StripeConnectPanel } from "@/components/payments/SellerPayoutPanels";
 import { useAuth } from "@/contexts/auth";
 import { wholesaleSellerSettings } from "@/lib/wholesaleApi";
 
@@ -61,6 +62,13 @@ function SettingsForm({ userId }: { userId: number }) {
         </form>
       ) : <p>{t(settings.isLoading ? "common.loading" : "wholesale.failedLoad")}</p>}
       {notice && <p role="status">{t(notice)}</p>}
+      <div className="mt-6 space-y-2 rounded-2xl border p-4">
+        <h2 className="text-sm font-bold">{t("wholesale.connectPayouts", { defaultValue: "Connect payouts" })}</h2>
+        <p className="text-xs text-muted-foreground">
+          {t("wholesale.deliveryRuleHint")}
+        </p>
+        <StripeConnectPanel />
+      </div>
     </WholesaleShell>
   );
 }

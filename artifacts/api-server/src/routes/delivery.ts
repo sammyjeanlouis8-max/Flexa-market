@@ -1023,7 +1023,10 @@ router.get("/delivery/browse", requireAuth, async (req, res): Promise<void> => {
       or(
         and(
           isNull(deliveriesTable.transactionId),
-          isNotNull(deliveriesTable.autopartsOrderId),
+          or(
+            isNotNull(deliveriesTable.autopartsOrderId),
+            isNotNull(deliveriesTable.wholesaleOrderId),
+          ),
         ),
         notInArray(transactionsTable.orderStatus, ["cancelled", "return_refunded"]),
       ),
@@ -1185,7 +1188,10 @@ router.get("/delivery/browse", requireAuth, async (req, res): Promise<void> => {
       or(
         and(
           isNull(deliveriesTable.transactionId),
-          isNotNull(deliveriesTable.autopartsOrderId),
+          or(
+            isNotNull(deliveriesTable.autopartsOrderId),
+            isNotNull(deliveriesTable.wholesaleOrderId),
+          ),
         ),
         notInArray(transactionsTable.orderStatus, ["cancelled", "return_refunded"]),
       ),
@@ -1285,7 +1291,10 @@ router.get("/delivery/available", requireAuth, async (req, res): Promise<void> =
         or(
         and(
           isNull(deliveriesTable.transactionId),
-          isNotNull(deliveriesTable.autopartsOrderId),
+          or(
+            isNotNull(deliveriesTable.autopartsOrderId),
+            isNotNull(deliveriesTable.wholesaleOrderId),
+          ),
         ),
         notInArray(transactionsTable.orderStatus, ["cancelled", "return_refunded"]),
       ),
@@ -1369,7 +1378,10 @@ router.get("/delivery/available", requireAuth, async (req, res): Promise<void> =
     or(
         and(
           isNull(deliveriesTable.transactionId),
-          isNotNull(deliveriesTable.autopartsOrderId),
+          or(
+            isNotNull(deliveriesTable.autopartsOrderId),
+            isNotNull(deliveriesTable.wholesaleOrderId),
+          ),
         ),
         notInArray(transactionsTable.orderStatus, ["cancelled", "return_refunded"]),
       ),
@@ -4016,7 +4028,10 @@ router.get("/delivery/driver/stats", requireAuth, async (req, res): Promise<void
           or(
         and(
           isNull(deliveriesTable.transactionId),
-          isNotNull(deliveriesTable.autopartsOrderId),
+          or(
+            isNotNull(deliveriesTable.autopartsOrderId),
+            isNotNull(deliveriesTable.wholesaleOrderId),
+          ),
         ),
         notInArray(transactionsTable.orderStatus, ["cancelled", "return_refunded"]),
       ),
@@ -4528,7 +4543,10 @@ router.get("/delivery/buyer/active", requireAuth, async (req, res): Promise<void
       or(
         and(
           isNull(deliveriesTable.transactionId),
-          isNotNull(deliveriesTable.autopartsOrderId),
+          or(
+            isNotNull(deliveriesTable.autopartsOrderId),
+            isNotNull(deliveriesTable.wholesaleOrderId),
+          ),
         ),
         notInArray(transactionsTable.orderStatus, ["cancelled", "return_refunded"]),
       ),

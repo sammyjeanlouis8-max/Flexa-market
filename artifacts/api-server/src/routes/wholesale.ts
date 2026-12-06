@@ -12,6 +12,9 @@ import {
   wholesaleInventoryTable,
   wholesaleFavoritesTable,
   wholesaleInquiriesTable,
+  wholesaleOrdersTable,
+  wholesaleDisputesTable,
+  wholesaleReportsTable,
 } from "@workspace/db";
 import { getRole, requireAuth, optionalAuth } from "../middlewares/auth";
 import {
@@ -2225,13 +2228,52 @@ router.get("/wholesale/seller/customers", requireWholesaleAuthAccess, async (req
   });
 });
 
-router.get("/wholesale/seller/earnings", requireWholesaleAuthAccess, async (_req, res): Promise<void> => {
-  // Chat-only model: no payment ledger. Endpoint is real and intentional.
+router.get("/wholesale/seller/earnings", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  const userId = req.userId!;
+  const paidOrders = await db
+    .select()
+    .from(wholesaleOrdersTable)
+    .where(and(
+      eq(wholesaleOrdersTable.sellerId, userId),
+      sql`${wholesaleOrdersTable.paidAt} IS NOT NULL`,
+    ))
+    .orderBy(desc(wholesaleOrdersTable.paidAt))
+    .limit(200);
+
+  const byCurrency = new Map<string, { totalMinor: number; count: number }>();
+  for (const o of paidOrders) {
+    const cur = o.currency || "USD";
+    const prev = byCurrency.get(cur) || { totalMinor: 0, count: 0 };
+    prev.totalMinor += o.totalMinor;
+    prev.count += 1;
+    byCurrency.set(cur, prev);
+  }
+
+  const totals = [...byCurrency.entries()].map(([currency, v]) => ({
+    currency,
+    total: v.totalMinor / 100,
+    totalMinor: v.totalMinor,
+    orderCount: v.count,
+  }));
+
   res.json({
-    estimatedTotal: 0,
-    closedDeals: 0,
-    deals: [],
-    note: "Flexa Wholesale is chat-only — payments are confirmed offline between buyer and seller.",
+    estimatedTotal: totals[0]?.total ?? 0,
+    currency: totals[0]?.currency ?? "USD",
+    totals,
+    closedDeals: paidOrders.length,
+    deals: paidOrders.map((o) => ({
+      id: o.id,
+      publicRef: o.publicRef,
+      status: o.status,
+      total: o.totalMinor / 100,
+      totalMinor: o.totalMinor,
+      currency: o.currency,
+      fulfillmentMode: o.fulfillmentMode,
+      paidAt: o.paidAt ? o.paidAt.toISOString() : null,
+      createdAt: o.createdAt.toISOString(),
+    })),
+    payoutsClaimed: false,
+    note: "Revenue from paid wholesale orders only. Seller payouts require Stripe Connect — Connect panel reports eligibility; transfer_data is not claimed as verified.",
   });
 });
 
@@ -2351,6 +2393,7 @@ router.get("/wholesale/admin/flags", requireWholesaleAuthAccess, async (req, res
     res.status(403).json({ error: "Admin only" });
     return;
   }
+  // Honest empty until a product flag queue is wired — do not invent demo cards.
   res.json({ products: [], note: "No wholesale flag queue yet — use depot verification and product archive." });
 });
 
@@ -2359,10 +2402,64 @@ router.get("/wholesale/admin/reports", requireWholesaleAuthAccess, async (req, r
     res.status(403).json({ error: "Admin only" });
     return;
   }
+
+  const disputes = await db
+    .select()
+    .from(wholesaleDisputesTable)
+    .orderBy(desc(wholesaleDisputesTable.createdAt))
+    .limit(100);
+
+  const [disputeCounts] = await db
+    .select({
+      open: sql<number>`count(*) filter (where ${wholesaleDisputesTable.status} = 'open')::int`,
+      total: sql<number>`count(*)::int`,
+    })
+    .from(wholesaleDisputesTable);
+
+  const reports = await db
+    .select()
+    .from(wholesaleReportsTable)
+    .orderBy(desc(wholesaleReportsTable.createdAt))
+    .limit(100);
+
+  const [reportCounts] = await db
+    .select({
+      open: sql<number>`count(*) filter (where ${wholesaleReportsTable.status} = 'open')::int`,
+      total: sql<number>`count(*)::int`,
+    })
+    .from(wholesaleReportsTable);
+
   res.json({
-    overview: { openDisputes: 0, totalDisputes: 0 },
-    disputes: [],
-    note: "No wholesale report queue yet.",
+    overview: {
+      openDisputes: Number(disputeCounts?.open ?? 0),
+      totalDisputes: Number(disputeCounts?.total ?? 0),
+      openReports: Number(reportCounts?.open ?? 0),
+      totalReports: Number(reportCounts?.total ?? 0),
+    },
+    disputes: disputes.map((d) => ({
+      id: d.id,
+      orderId: d.orderId,
+      raisedBy: d.raisedBy,
+      reason: d.reason,
+      status: d.status,
+      resolutionNote: d.resolutionNote,
+      createdAt: d.createdAt.toISOString(),
+    })),
+    reports: reports.map((r) => ({
+      id: r.id,
+      reporterId: r.reporterId,
+      sellerId: r.sellerId,
+      productId: r.productId,
+      reviewId: r.reviewId,
+      orderId: r.orderId,
+      reason: r.reason,
+      details: r.details,
+      status: r.status,
+      createdAt: r.createdAt.toISOString(),
+    })),
+    note: reports.length === 0 && disputes.length === 0
+      ? "No open wholesale disputes or reports yet."
+      : undefined,
   });
 });
 

@@ -776,6 +776,7 @@ function LayoutRoutes() {
             <Route path="/admin/moderation/bulk" component={AdminBulkModeration} />
             <Route path="/admin/audit" component={AdminAuditExport} />
             <Route path="/admin/autoparts" component={AdminAutoparts} />
+            <Route path="/admin/wholesale" component={WholesaleAdmin} />
 <Route component={NotFound} />
         </Switch>
     </Suspense>

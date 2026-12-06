@@ -5,6 +5,7 @@ import {
   usersTable,
   conversationsTable,
   messagesTable,
+  deliveriesTable,
   wholesaleProductsTable,
   wholesaleInquiriesTable,
   wholesaleQuotationsTable,
@@ -14,6 +15,7 @@ import {
   wholesaleOrdersTable,
   wholesaleOrderEventsTable,
   wholesaleDisputesTable,
+  wholesaleReviewsTable,
 } from "@workspace/db";
 import { getRole, requireAuth } from "../middlewares/auth";
 import { isStoreNativeApp } from "../middlewares/androidDigitalPurchaseGuard";
@@ -39,6 +41,9 @@ import {
   getWholesaleSellerSettlementStatus,
   payWholesaleWithFmCard,
 } from "../lib/wholesaleStripe";
+import {
+  ensureWholesaleLivrezonDelivery,
+} from "../lib/wholesaleFulfillment";
 import { emitConvUpdate, emitNewMessage } from "../lib/socketServer";
 
 const router = Router();
@@ -75,6 +80,45 @@ function isAdmin(user: { isSuperAdmin?: boolean; isAdmin?: boolean; role?: strin
 
 function isExpired(expiresAt: Date | null | undefined): boolean {
   return !!expiresAt && expiresAt.getTime() < Date.now();
+}
+
+function serializeWholesaleOrder(o: typeof wholesaleOrdersTable.$inferSelect) {
+  return {
+    id: o.id,
+    publicRef: o.publicRef,
+    quotationId: o.quotationId,
+    paymentRequestId: o.paymentRequestId,
+    buyerId: o.buyerId,
+    sellerId: o.sellerId,
+    conversationId: o.conversationId,
+    status: o.status,
+    total: o.totalMinor / 100,
+    totalMinor: o.totalMinor,
+    currency: o.currency,
+    trackingRef: o.trackingRef,
+    shippingNote: o.shippingNote,
+    fulfillmentMode: o.fulfillmentMode,
+    carrier: o.carrier,
+    trackingNumber: o.trackingNumber || o.trackingRef,
+    shippingName: o.shippingName,
+    shippingPhone: o.shippingPhone,
+    shippingCity: o.shippingCity,
+    shippingAddress: o.shippingAddress,
+    shippingRegion: o.shippingRegion,
+    shippingPostal: o.shippingPostal,
+    listingCountry: o.listingCountry,
+    deliveryId: o.deliveryId,
+    paidAt: o.paidAt ? o.paidAt.toISOString() : null,
+    shippedAt: o.shippedAt ? o.shippedAt.toISOString() : null,
+    deliveredAt: o.deliveredAt ? o.deliveredAt.toISOString() : null,
+    createdAt: o.createdAt.toISOString(),
+    updatedAt: o.updatedAt.toISOString(),
+  };
+}
+
+function isWholesaleOrderPaid(order: typeof wholesaleOrdersTable.$inferSelect): boolean {
+  if (order.paidAt) return true;
+  return !["awaiting_payment", "cancelled"].includes(order.status);
 }
 
 async function loadQuoteBundle(quotationId: number) {
@@ -1260,21 +1304,7 @@ router.get("/wholesale/orders", requireAuth, async (req, res): Promise<void> => 
     .orderBy(desc(wholesaleOrdersTable.updatedAt))
     .limit(80);
   res.json({
-    orders: rows.map((o) => ({
-      id: o.id,
-      publicRef: o.publicRef,
-      quotationId: o.quotationId,
-      paymentRequestId: o.paymentRequestId,
-      buyerId: o.buyerId,
-      sellerId: o.sellerId,
-      status: o.status,
-      total: o.totalMinor / 100,
-      currency: o.currency,
-      trackingRef: o.trackingRef,
-      shippingNote: o.shippingNote,
-      createdAt: o.createdAt.toISOString(),
-      updatedAt: o.updatedAt.toISOString(),
-    })),
+    orders: rows.map(serializeWholesaleOrder),
   });
 });
 
@@ -1296,13 +1326,14 @@ router.get("/wholesale/orders/:id", requireAuth, async (req, res): Promise<void>
     .where(eq(wholesaleOrderEventsTable.orderId, id))
     .orderBy(desc(wholesaleOrderEventsTable.createdAt));
   const quote = await loadQuoteBundle(order.quotationId);
+  const [review] = await db
+    .select()
+    .from(wholesaleReviewsTable)
+    .where(eq(wholesaleReviewsTable.orderId, id))
+    .limit(1);
   res.json({
     order: {
-      id: order.id,
-      publicRef: order.publicRef,
-      status: order.status,
-      total: order.totalMinor / 100,
-      currency: order.currency,
+      ...serializeWholesaleOrder(order),
       receipt: order.receiptJson ? JSON.parse(order.receiptJson) : null,
       invoice: order.invoiceJson
         ? JSON.parse(order.invoiceJson)
@@ -1314,10 +1345,18 @@ router.get("/wholesale/orders/:id", requireAuth, async (req, res): Promise<void>
             items: quote?.items ?? [],
             issuedAt: order.createdAt.toISOString(),
           },
-      trackingRef: order.trackingRef,
-      shippingNote: order.shippingNote,
-      createdAt: order.createdAt.toISOString(),
     },
+    review: review
+      ? {
+          id: review.id,
+          overallRating: review.overallRating,
+          comment: review.comment,
+          ownerReply: review.ownerReply,
+          ownerRepliedAt: review.ownerRepliedAt ? review.ownerRepliedAt.toISOString() : null,
+          status: review.status,
+          createdAt: review.createdAt.toISOString(),
+        }
+      : null,
     events: events.map((e) => ({
       id: e.id,
       fromStatus: e.fromStatus,
@@ -1328,6 +1367,222 @@ router.get("/wholesale/orders/:id", requireAuth, async (req, res): Promise<void>
     })),
     quotation: quote ? serializeQuote(quote) : null,
   });
+});
+
+router.post("/wholesale/orders/:id/ship", requireAuth, async (req, res): Promise<void> => {
+  const userId = req.userId!;
+  const id = Number(req.params.id);
+  const [order] = await db.select().from(wholesaleOrdersTable).where(eq(wholesaleOrdersTable.id, id)).limit(1);
+  if (!order) {
+    res.status(404).json({ error: "Order not found" });
+    return;
+  }
+  if (order.sellerId !== userId && !isAdmin(req.user)) {
+    res.status(403).json({ error: "Only the seller can ship" });
+    return;
+  }
+  if (!isWholesaleOrderPaid(order)) {
+    res.status(400).json({ error: "Order must be paid before shipping" });
+    return;
+  }
+
+  const body = req.body ?? {};
+  let patch: Partial<typeof wholesaleOrdersTable.$inferInsert> = { updatedAt: new Date() };
+  let eventNote = "";
+
+  if (order.fulfillmentMode === "livrezon") {
+    const deliveryId = await ensureWholesaleLivrezonDelivery(order.id);
+    if (deliveryId) {
+      await db.update(deliveriesTable).set({
+        packageReady: true,
+        packageReadyAt: new Date(),
+        updatedAt: new Date(),
+      }).where(eq(deliveriesTable.id, deliveryId));
+    }
+    patch = {
+      ...patch,
+      deliveryId: deliveryId ?? order.deliveryId,
+      status: "ready_for_shipment",
+    };
+    eventNote = "Package marked ready for Flexa Livrezon (Haiti)";
+  } else if (order.fulfillmentMode === "carrier") {
+    const carrier = String(body.carrier || "").trim().slice(0, 80);
+    const trackingNumber = String(body.trackingNumber || body.trackingRef || "").trim().slice(0, 120);
+    if (!carrier || !trackingNumber) {
+      res.status(400).json({ error: "carrier and trackingNumber are required" });
+      return;
+    }
+    patch = {
+      ...patch,
+      carrier,
+      trackingNumber,
+      trackingRef: trackingNumber,
+      status: "shipped",
+      shippedAt: new Date(),
+    };
+    eventNote = `Shipped via ${carrier}: ${trackingNumber}`;
+  } else {
+    patch = {
+      ...patch,
+      status: "ready_for_shipment",
+    };
+    eventNote = "Marked ready for warehouse pickup";
+  }
+
+  const [updated] = await db.update(wholesaleOrdersTable).set(patch)
+    .where(eq(wholesaleOrdersTable.id, id))
+    .returning();
+
+  await db.insert(wholesaleOrderEventsTable).values({
+    orderId: id,
+    actorId: userId,
+    fromStatus: order.status,
+    toStatus: updated!.status,
+    note: eventNote,
+  });
+
+  res.json({ order: serializeWholesaleOrder(updated!) });
+});
+
+router.post("/wholesale/orders/:id/confirm-delivered", requireAuth, async (req, res): Promise<void> => {
+  const userId = req.userId!;
+  const id = Number(req.params.id);
+  const [order] = await db.select().from(wholesaleOrdersTable).where(eq(wholesaleOrdersTable.id, id)).limit(1);
+  if (!order) {
+    res.status(404).json({ error: "Order not found" });
+    return;
+  }
+  const isBuyer = order.buyerId === userId;
+  const isSeller = order.sellerId === userId;
+  if (!isBuyer && !isSeller && !isAdmin(req.user)) {
+    res.status(403).json({ error: "Forbidden" });
+    return;
+  }
+  if (!isWholesaleOrderPaid(order)) {
+    res.status(400).json({ error: "Order is not paid" });
+    return;
+  }
+
+  const [updated] = await db.update(wholesaleOrdersTable).set({
+    status: "delivered",
+    deliveredAt: new Date(),
+    updatedAt: new Date(),
+  }).where(eq(wholesaleOrdersTable.id, id)).returning();
+
+  await db.insert(wholesaleOrderEventsTable).values({
+    orderId: id,
+    actorId: userId,
+    fromStatus: order.status,
+    toStatus: "delivered",
+    note: "Confirmed delivered",
+  });
+
+  res.json({ order: serializeWholesaleOrder(updated!) });
+});
+
+router.post("/wholesale/orders/:id/review", requireAuth, async (req, res): Promise<void> => {
+  const userId = req.userId!;
+  const id = Number(req.params.id);
+  const [order] = await db.select().from(wholesaleOrdersTable).where(eq(wholesaleOrdersTable.id, id)).limit(1);
+  if (!order) {
+    res.status(404).json({ error: "Order not found" });
+    return;
+  }
+  if (order.buyerId !== userId) {
+    res.status(403).json({ error: "Only the buyer can review" });
+    return;
+  }
+  if (order.status !== "delivered" && !isWholesaleOrderPaid(order)) {
+    res.status(400).json({ error: "Order must be paid/delivered to review" });
+    return;
+  }
+
+  const [existing] = await db.select().from(wholesaleReviewsTable)
+    .where(eq(wholesaleReviewsTable.orderId, id))
+    .limit(1);
+  if (existing) {
+    res.status(409).json({ error: "This order already has a review" });
+    return;
+  }
+
+  const body = req.body ?? {};
+  const overallRating = Math.min(5, Math.max(1, Math.floor(Number(body.overallRating) || 0)));
+  if (!overallRating) {
+    res.status(400).json({ error: "overallRating (1-5) is required" });
+    return;
+  }
+
+  const items = await db
+    .select({ productId: wholesaleQuotationItemsTable.productId })
+    .from(wholesaleQuotationItemsTable)
+    .where(eq(wholesaleQuotationItemsTable.quotationId, order.quotationId))
+    .limit(1);
+
+  const [created] = await db.insert(wholesaleReviewsTable).values({
+    orderId: id,
+    sellerId: order.sellerId,
+    buyerId: userId,
+    productId: items[0]?.productId ?? null,
+    overallRating,
+    comment: String(body.comment || "").slice(0, 4000),
+    status: "published",
+  }).returning();
+
+  res.status(201).json({ review: created });
+});
+
+router.get("/wholesale/seller/reviews", requireAuth, async (req, res): Promise<void> => {
+  const userId = req.userId!;
+  const rows = await db
+    .select()
+    .from(wholesaleReviewsTable)
+    .where(and(
+      eq(wholesaleReviewsTable.sellerId, userId),
+      eq(wholesaleReviewsTable.status, "published"),
+    ))
+    .orderBy(desc(wholesaleReviewsTable.createdAt))
+    .limit(100);
+  res.json({
+    reviews: rows.map((r) => ({
+      id: r.id,
+      orderId: r.orderId,
+      buyerId: r.buyerId,
+      productId: r.productId,
+      overallRating: r.overallRating,
+      comment: r.comment,
+      ownerReply: r.ownerReply,
+      ownerRepliedAt: r.ownerRepliedAt ? r.ownerRepliedAt.toISOString() : null,
+      status: r.status,
+      createdAt: r.createdAt.toISOString(),
+    })),
+  });
+});
+
+router.post("/wholesale/reviews/:id/reply", requireAuth, async (req, res): Promise<void> => {
+  const userId = req.userId!;
+  const id = Number(req.params.id);
+  const [review] = await db.select().from(wholesaleReviewsTable)
+    .where(eq(wholesaleReviewsTable.id, id))
+    .limit(1);
+  if (!review) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  if (review.sellerId !== userId && !isAdmin(req.user)) {
+    res.status(403).json({ error: "Only the seller can reply" });
+    return;
+  }
+  const reply = String(req.body?.reply || req.body?.ownerReply || "").trim().slice(0, 2000);
+  if (!reply) {
+    res.status(400).json({ error: "reply is required" });
+    return;
+  }
+  const [updated] = await db.update(wholesaleReviewsTable).set({
+    ownerReply: reply,
+    ownerRepliedAt: new Date(),
+    updatedAt: new Date(),
+  }).where(eq(wholesaleReviewsTable.id, id)).returning();
+  res.json({ review: updated });
 });
 
 router.patch("/wholesale/orders/:id/status", requireAuth, async (req, res): Promise<void> => {

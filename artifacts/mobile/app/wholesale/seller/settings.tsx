@@ -1,4 +1,5 @@
 import { useFocusEffect } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
 import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
@@ -13,11 +14,13 @@ import { NativePhotoField } from "@/components/media/NativePhotoField";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { fetchSellerSettings, putSellerSettings } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function SellerSettingsScreen() {
   const { token } = useAuth();
+  const { t } = useLanguage();
   const [company, setCompany] = useState("");
   const [showStock, setShowStock] = useState(true);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
@@ -78,7 +81,7 @@ export default function SellerSettingsScreen() {
     <WholesaleGate>
       <WholesaleShell
         title="Seller settings"
-        subtitle="Company profile · stock visibility · chat-only (no auto-reply)"
+        subtitle="Company profile · stock visibility · Stripe Connect payouts"
         showHeaderSell={false}
         backHref="/wholesale/seller"
       >
@@ -122,7 +125,24 @@ export default function SellerSettingsScreen() {
             <Row label="Show stock publicly" value={showStock} onChange={setShowStock} />
             <Row label="Auto-reply (unavailable)" value={false} onChange={() => {}} disabled />
             <Text style={styles.hint}>
-              Flexa Wholesale is chat-only. Auto-reply stays off — negotiate MOQ and packaging in chat.
+              Auto-reply stays off — negotiate MOQ and packaging in chat. Quote payments settle via Stripe.
+            </Text>
+            <Text style={styles.fieldLabel}>{t("wholesale_connectPayouts") || "Connect payouts"}</Text>
+            <Pressable
+              testID="wholesale-settings-connect"
+              style={[styles.btn, { backgroundColor: T.white, borderWidth: StyleSheet.hairlineWidth, borderColor: T.line }]}
+              onPress={() => {
+                const web = (process.env.EXPO_PUBLIC_WEB_ORIGIN || "https://flexamarket.com").replace(/\/$/, "");
+                void WebBrowser.openBrowserAsync(`${web}/wholesale/seller/settings`);
+              }}
+            >
+              <Text style={[styles.btnText, { color: T.ink }]}>
+                {t("wholesale_openPayoutSetup") || "Open Stripe Connect payout setup"}
+              </Text>
+            </Pressable>
+            <Text style={styles.hint}>
+              {t("wholesale_deliveryRuleHint") ||
+                "Haiti delivery uses Flexa Livrezon. Other countries use carrier + tracking. Pickup OK."}
             </Text>
             <Pressable
               testID="wholesale-settings-save"

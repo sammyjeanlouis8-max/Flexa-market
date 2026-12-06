@@ -584,6 +584,75 @@ export async function patchWholesaleOrderStatus(
   return data.order;
 }
 
+export async function shipWholesaleOrder(
+  id: number,
+  body: { carrier?: string; trackingNumber?: string },
+  opts: AuthOpts,
+): Promise<any> {
+  const res = await fetch(`${getApiBase()}/wholesale/orders/${id}/ship`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Could not ship order");
+  return data.order;
+}
+
+export async function confirmWholesaleOrderDelivered(id: number, opts: AuthOpts): Promise<any> {
+  const res = await fetch(`${getApiBase()}/wholesale/orders/${id}/confirm-delivered`, {
+    method: "POST",
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Could not confirm delivery");
+  return data.order;
+}
+
+export async function submitWholesaleOrderReview(
+  id: number,
+  body: { overallRating: number; comment?: string },
+  opts: AuthOpts,
+): Promise<any> {
+  const res = await fetch(`${getApiBase()}/wholesale/orders/${id}/review`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Could not submit review");
+  return data.review;
+}
+
+export async function fetchWholesaleSellerReviews(opts: AuthOpts): Promise<any[]> {
+  const res = await fetch(`${getApiBase()}/wholesale/seller/reviews`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Failed to load reviews");
+  return data.reviews ?? [];
+}
+
+export async function replyWholesaleReview(
+  id: number,
+  reply: string,
+  opts: AuthOpts,
+): Promise<any> {
+  const res = await fetch(`${getApiBase()}/wholesale/reviews/${id}/reply`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify({ reply }),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Could not reply");
+  return data.review;
+}
+
 export async function sendWholesalePaymentRequest(quotationId: number, opts: AuthOpts): Promise<any> {
   const res = await fetch(`${getApiBase()}/wholesale/quotations/${quotationId}/payment-request`, {
     method: "POST",
@@ -757,15 +826,24 @@ export async function fetchSellerCustomers(opts: AuthOpts): Promise<
 
 export async function fetchSellerEarnings(opts: AuthOpts): Promise<{
   estimatedTotal: number;
+  currency?: string;
   closedDeals: number;
   deals: Array<{
     id: number;
-    productId: number | null;
-    qty: number;
-    quotedUnitPrice: number | null;
-    estimatedTotal: number;
-    updatedAt: string;
+    publicRef?: string;
+    status?: string;
+    total?: number;
+    currency?: string;
+    fulfillmentMode?: string;
+    paidAt?: string | null;
+    createdAt?: string;
+    productId?: number | null;
+    qty?: number;
+    quotedUnitPrice?: number | null;
+    estimatedTotal?: number;
+    updatedAt?: string;
   }>;
+  payoutsClaimed?: boolean;
   note: string;
 }> {
   const res = await fetch(`${getApiBase()}/wholesale/seller/earnings`, {

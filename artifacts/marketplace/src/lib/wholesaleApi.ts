@@ -488,6 +488,155 @@ export async function patchWholesaleOrderStatus(
   return data.order;
 }
 
+export async function shipWholesaleOrder(
+  id: number,
+  body: { carrier?: string; trackingNumber?: string } = {},
+): Promise<any> {
+  const res = await fetch(`/api/wholesale/orders/${id}/ship`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Could not ship order");
+  return data.order;
+}
+
+export async function confirmWholesaleOrderDelivered(id: number): Promise<any> {
+  const res = await fetch(`/api/wholesale/orders/${id}/confirm-delivered`, {
+    method: "POST",
+    headers: authHeaders(),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Could not confirm delivery");
+  return data.order;
+}
+
+export async function submitWholesaleOrderReview(
+  id: number,
+  body: { overallRating: number; comment?: string },
+): Promise<any> {
+  const res = await fetch(`/api/wholesale/orders/${id}/review`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Could not submit review");
+  return data.review;
+}
+
+export async function fetchWholesaleSellerReviews(): Promise<any[]> {
+  const res = await fetch("/api/wholesale/seller/reviews", { headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Failed to load reviews");
+  return data.reviews ?? [];
+}
+
+export async function replyWholesaleReview(id: number, reply: string): Promise<any> {
+  const res = await fetch(`/api/wholesale/reviews/${id}/reply`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({ reply }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Could not reply");
+  return data.review;
+}
+
+export async function fetchWholesaleSellerEarnings(): Promise<{
+  estimatedTotal: number;
+  currency?: string;
+  closedDeals: number;
+  deals: Array<{
+    id: number;
+    publicRef: string;
+    status: string;
+    total: number;
+    currency: string;
+    fulfillmentMode?: string;
+    paidAt: string | null;
+    createdAt: string;
+  }>;
+  payoutsClaimed?: boolean;
+  note?: string;
+}> {
+  const res = await fetch("/api/wholesale/seller/earnings", { headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Failed to load earnings");
+  return data;
+}
+
+export async function fetchWholesaleAdminCategories(): Promise<
+  Array<{ category: string; count: number; active: number }>
+> {
+  const res = await fetch("/api/wholesale/admin/categories", { headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Failed to load categories");
+  return data.categories ?? [];
+}
+
+export async function fetchWholesaleAdminCountries(): Promise<
+  Array<{ country: string; products: number; warehouses: number; verified: number }>
+> {
+  const res = await fetch("/api/wholesale/admin/countries", { headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Failed to load countries");
+  return data.countries ?? [];
+}
+
+export async function fetchWholesaleAdminSellers(): Promise<
+  Array<{
+    sellerId: number;
+    sellerName: string | null;
+    warehouses: number;
+    verified: number;
+    verificationStatus: string;
+  }>
+> {
+  const res = await fetch("/api/wholesale/admin/sellers", { headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Failed to load sellers");
+  return data.sellers ?? [];
+}
+
+export async function fetchWholesaleAdminChats(): Promise<
+  Array<{
+    id: number;
+    buyerId: number;
+    sellerId: number;
+    lastMessage: string | null;
+    lastMessageAt: string | null;
+  }>
+> {
+  const res = await fetch("/api/wholesale/admin/chats", { headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Failed to load chats");
+  return data.conversations ?? [];
+}
+
+export async function fetchWholesaleAdminReports(): Promise<{
+  overview: {
+    openDisputes: number;
+    totalDisputes: number;
+    openReports?: number;
+    totalReports?: number;
+  };
+  disputes: Array<{
+    id: number;
+    orderId: number;
+    reason: string;
+    status: string;
+  }>;
+  reports?: Array<{ id: number; reason: string; status: string }>;
+  note?: string;
+}> {
+  const res = await fetch("/api/wholesale/admin/reports", { headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Failed to load reports");
+  return data;
+}
+
 export async function fetchWholesalePaymentMethods(listingCountry?: string): Promise<any> {
   const qs = listingCountry ? `?listingCountry=${encodeURIComponent(listingCountry)}` : "";
   const res = await fetch(`/api/wholesale/payment-methods${qs}`, { headers: authHeaders() });

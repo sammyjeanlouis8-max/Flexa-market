@@ -129,6 +129,8 @@ export const deliveriesTable = pgTable("deliveries", {
   listingId: integer("listing_id").references(() => listingsTable.id),
   /** Autoparts Pro Max Livrezon (Haiti) — no marketplace transaction. */
   autopartsOrderId: integer("autoparts_order_id"),
+  /** Wholesale Pro Max Livrezon (Haiti) — no marketplace transaction. */
+  wholesaleOrderId: integer("wholesale_order_id"),
   sellerId: integer("seller_id").notNull().references(() => usersTable.id),
   buyerId: integer("buyer_id").notNull().references(() => usersTable.id),
   driverId: integer("driver_id").references(() => driversTable.id),
@@ -194,6 +196,7 @@ export const deliveriesTable = pgTable("deliveries", {
   byStatus: index("deliveries_status_idx").on(t.status),
   byTransaction: index("deliveries_transaction_id_idx").on(t.transactionId),
   byAutopartsOrder: index("deliveries_autoparts_order_id_idx").on(t.autopartsOrderId),
+  byWholesaleOrder: index("deliveries_wholesale_order_id_idx").on(t.wholesaleOrderId),
 }));
 
 export type DriverApplication = typeof driverApplicationsTable.$inferSelect;

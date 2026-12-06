@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   emptyEmergencyFlags,
   isBoolEmergencyKey,
+  isStaffLoginExempt,
   mapSettingsToFlags,
   EMERGENCY_KEYS,
 } from "../lib/emergencyControls";
@@ -37,6 +38,12 @@ describe("emergencyControls", () => {
   it("detects boolean keys", () => {
     expect(isBoolEmergencyKey("emergency_freeze_boosts")).toBe(true);
     expect(isBoolEmergencyKey("emergency_maintenance_message")).toBe(false);
+  });
+
+  it("exempts staff from login freeze", () => {
+    expect(isStaffLoginExempt({ isSuperAdmin: true })).toBe(true);
+    expect(isStaffLoginExempt({ role: "moderator" })).toBe(true);
+    expect(isStaffLoginExempt({ role: "user" })).toBe(false);
   });
 });
 

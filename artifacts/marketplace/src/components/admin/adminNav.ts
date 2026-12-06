@@ -29,6 +29,7 @@ import {
   Search,
   HeartPulse,
   Siren,
+  FileSpreadsheet,
 } from "lucide-react";
 
 export type AdminNavItem = {
@@ -74,6 +75,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     items: [
       { titleKey: "adminNav.listings", href: "/admin/listings", icon: Package },
       { titleKey: "adminNav.moderation", href: "/admin/moderation", icon: Flag },
+      { titleKey: "adminNav.bulkModeration", href: "/admin/moderation/bulk", icon: ClipboardList },
       { titleKey: "adminNav.reports", href: "/admin/reports", icon: FileWarning },
       { titleKey: "adminNav.views", href: "/admin?tab=views", icon: Eye, superAdminOnly: true },
     ],
@@ -83,6 +85,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     items: [
       { titleKey: "adminNav.orders", href: "/admin?tab=orders", icon: ClipboardList, hideFromModerator: true },
       { titleKey: "adminNav.deliveries", href: "/admin/deliveries", icon: Truck, hideFromModerator: true },
+      { titleKey: "adminNav.deliveryLive", href: "/admin/delivery/live", icon: Truck, hideFromModerator: true },
       { titleKey: "adminNav.drivers", href: "/admin/driver-applications", icon: Truck, hideFromModerator: true },
       { titleKey: "adminNav.agents", href: "/admin/agent-applications", icon: Briefcase, hideFromModerator: true },
       { titleKey: "adminNav.servicesLive", href: "/admin/services/live", icon: Activity },
@@ -93,6 +96,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     labelKey: "adminNav.groupFinance",
     items: [
       { titleKey: "adminNav.wallet", href: "/admin?tab=wallet", icon: Wallet, hideFromModerator: true },
+      { titleKey: "adminNav.finance", href: "/admin/finance", icon: FileSpreadsheet, hideFromModerator: true },
       { titleKey: "adminNav.transactions", href: "/admin/transactions", icon: Banknote, hideFromModerator: true },
       { titleKey: "adminNav.stripe", href: "/admin/stripe-transactions", icon: CreditCard, hideFromModerator: true },
       { titleKey: "adminNav.moncash", href: "/admin/moncash-transactions", icon: Landmark, hideFromModerator: true },

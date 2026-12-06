@@ -84,6 +84,8 @@ export type ModuleKind =
   | "emergency"
   | "global-search"
   | "mfa"
+  | "finance"
+  | "delivery-live"
   | "generic";
 
 export function AdminActionList({
@@ -503,6 +505,18 @@ export function AdminActionList({
             next = [{ id: "status", label: res?.enabled ? "MFA enabled" : "MFA not enrolled" }];
             break;
           }
+          case "finance": {
+            const res = await apiRequest<any>("/admin/finance/reconciliation?days=30", { token });
+            extraData = res;
+            next = Array.isArray(res?.buckets) ? res.buckets : [];
+            break;
+          }
+          case "delivery-live": {
+            const res = await apiRequest<any>("/admin/delivery/live?limit=50", { token });
+            extraData = res?.counts ?? null;
+            next = Array.isArray(res?.deliveries) ? res.deliveries : [];
+            break;
+          }
           default:
             next = [];
             setNote("This module is registered. Backend wiring uses existing admin APIs when available.");
@@ -791,8 +805,45 @@ export function AdminActionList({
               ))
             : null}
 
-          {kind === "moderation"
-            ? items.map((m, i) => {
+          {kind === "moderation" ? (
+            <>
+              <View style={styles.card}>
+                <Text style={styles.rowTitle}>Bulk actions (visible queue)</Text>
+                <View style={styles.actions}>
+                  <ActionChip
+                    label="Approve all shown"
+                    tone="ok"
+                    disabled={busyId === "bulk-mod" || items.length === 0}
+                    onPress={() =>
+                      void runAction("bulk-mod", "/admin/moderation/bulk", {
+                        method: "POST",
+                        body: {
+                          action: "approve",
+                          ids: items.map((m) => m.listingId ?? m.id).filter(Boolean).slice(0, 100),
+                        },
+                        confirm: `Approve ${Math.min(items.length, 100)} listings?`,
+                      })
+                    }
+                  />
+                  <ActionChip
+                    label="Reject all shown"
+                    tone="danger"
+                    disabled={busyId === "bulk-mod" || items.length === 0}
+                    onPress={() =>
+                      void runAction("bulk-mod", "/admin/moderation/bulk", {
+                        method: "POST",
+                        body: {
+                          action: "reject",
+                          ids: items.map((m) => m.listingId ?? m.id).filter(Boolean).slice(0, 100),
+                          reason: "Bulk rejected from native Flexa Control",
+                        },
+                        confirm: `Reject ${Math.min(items.length, 100)} listings?`,
+                      })
+                    }
+                  />
+                </View>
+              </View>
+              {items.map((m, i) => {
                 const id = m.listingId ?? m.id;
                 return (
                   <View key={m.id ?? i} style={styles.card}>
@@ -802,6 +853,9 @@ export function AdminActionList({
                     <Text style={styles.meta}>
                       #{id} · {m.moderationStatus || m.status || "pending"} ·{" "}
                       {formatWhen(m.createdAt)}
+                      {m.moderationReason || m.aiReason
+                        ? ` · ${m.moderationReason || m.aiReason}`
+                        : ""}
                     </Text>
                     <View style={styles.actions}>
                       <ActionChip
@@ -824,8 +878,9 @@ export function AdminActionList({
                     </View>
                   </View>
                 );
-              })
-            : null}
+              })}
+            </>
+          ) : null}
 
           {(kind === "payments" || kind === "refunds" || kind === "orders")
             ? items.map((p, i) => (
@@ -1777,6 +1832,74 @@ export function AdminActionList({
             </View>
           ) : null}
 
+          {kind === "finance" ? (
+            <>
+              <View style={styles.card}>
+                <Text style={styles.statLabel}>Pending escrow releases</Text>
+                <Text style={styles.statValue}>{extra?.pendingEscrowReleases ?? "—"}</Text>
+                <Text style={styles.meta}>{extra?.note || "30-day native currency buckets"}</Text>
+              </View>
+              {items.map((b, i) => (
+                <View key={`${b.paymentMethod}-${b.paymentStatus}-${b.currency}-${i}`} style={styles.card}>
+                  <Text style={styles.rowTitle}>
+                    {b.paymentMethod || "—"} · {b.paymentStatus || "—"}
+                  </Text>
+                  <Text style={styles.meta}>
+                    {b.currency || "—"} · count {b.count ?? 0} · sum {money(b.amountSum ?? 0)}
+                  </Text>
+                </View>
+              ))}
+            </>
+          ) : null}
+
+          {kind === "delivery-live" ? (
+            <>
+              <View style={styles.card}>
+                <Text style={styles.rowTitle}>Live ops</Text>
+                <Text style={styles.meta}>
+                  Waiting {extra?.waiting ?? "—"} · In progress {extra?.inProgress ?? "—"}
+                </Text>
+              </View>
+              {items.map((d, i) => (
+                <View key={d.id ?? i} style={styles.card}>
+                  <Text style={styles.rowTitle}>
+                    #{d.id} · {d.status || "—"}
+                  </Text>
+                  <Text style={styles.meta}>
+                    {[d.city, d.country].filter(Boolean).join(", ") || "—"}
+                    {d.driverId ? ` · driver #${d.driverId}` : " · no driver"}
+                  </Text>
+                  <View style={styles.actions}>
+                    <ActionChip
+                      label="Force complete"
+                      tone="ok"
+                      disabled={!isAdmin || busyId === `del-${d.id}`}
+                      onPress={() =>
+                        void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/force-complete`, {
+                          method: "POST",
+                          body: {},
+                          confirm: `Force-complete #${d.id}?`,
+                        })
+                      }
+                    />
+                    <ActionChip
+                      label="Cancel"
+                      tone="danger"
+                      disabled={!isAdmin || busyId === `del-${d.id}`}
+                      onPress={() =>
+                        void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/cancel`, {
+                          method: "POST",
+                          body: { reason: "Cancelled from live ops" },
+                          confirm: `Cancel #${d.id}?`,
+                        })
+                      }
+                    />
+                  </View>
+                </View>
+              ))}
+            </>
+          ) : null}
+
           {kind === "generic" ? (
             <Text style={styles.note}>
               This module slug is registered in the catalog but has no dedicated native list yet.
@@ -1794,6 +1917,8 @@ export function AdminActionList({
           kind !== "emergency" &&
           kind !== "global-search" &&
           kind !== "mfa" &&
+          kind !== "finance" &&
+          kind !== "delivery-live" &&
           kind !== "generic" ? (
             <Text style={styles.empty}>{emptyHint || "No records for this module."}</Text>
           ) : null}

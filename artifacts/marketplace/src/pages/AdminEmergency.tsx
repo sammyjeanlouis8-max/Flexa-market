@@ -18,10 +18,10 @@ type Flags = {
 };
 
 const TOGGLES: Array<{ key: string; flag: keyof Flags; label: string; desc: string }> = [
-  { key: "emergency_freeze_boosts", flag: "freezeBoosts", label: "Freeze boost approvals", desc: "Blocks admin boost approve (HTTP 423)." },
-  { key: "emergency_freeze_payouts", flag: "freezePayouts", label: "Freeze payouts", desc: "Signal for payout/cashout freeze (ops + future hard gates)." },
-  { key: "emergency_freeze_new_listings", flag: "freezeNewListings", label: "Freeze new listings", desc: "Signal to halt new listing publish flows." },
-  { key: "emergency_freeze_logins", flag: "freezeLogins", label: "Freeze logins", desc: "Signal for login lockdown during incidents." },
+  { key: "emergency_freeze_boosts", flag: "freezeBoosts", label: "Freeze boost approvals", desc: "Hard-blocks admin boost approve (HTTP 423)." },
+  { key: "emergency_freeze_payouts", flag: "freezePayouts", label: "Freeze payouts", desc: "Hard-blocks cashout, seller mark-paid, and escrow release." },
+  { key: "emergency_freeze_new_listings", flag: "freezeNewListings", label: "Freeze new listings", desc: "Hard-blocks POST /listings publish." },
+  { key: "emergency_freeze_logins", flag: "freezeLogins", label: "Freeze customer logins", desc: "Hard-blocks email/phone login for non-staff accounts." },
 ];
 
 export default function AdminEmergency() {

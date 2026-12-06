@@ -10,6 +10,8 @@ test("admin modules catalog includes Pro Max P0 entries", () => {
   assert.match(src, /slug: "system-health"/);
   assert.match(src, /slug: "emergency"/);
   assert.match(src, /slug: "mfa"/);
+  assert.match(src, /slug: "finance"/);
+  assert.match(src, /slug: "delivery-live"/);
 });
 
 test("native module route maps Pro Max P0 slugs", () => {
@@ -18,6 +20,8 @@ test("native module route maps Pro Max P0 slugs", () => {
   assert.match(src, /"system-health": "system-health"/);
   assert.match(src, /emergency: "emergency"/);
   assert.match(src, /mfa: "mfa"/);
+  assert.match(src, /finance: "finance"/);
+  assert.match(src, /"delivery-live": "delivery-live"/);
 });
 
 test("AdminActionList wires deliveries force-complete/cancel + new kinds", () => {
@@ -28,6 +32,9 @@ test("AdminActionList wires deliveries force-complete/cancel + new kinds", () =>
   assert.match(src, /case "emergency"/);
   assert.match(src, /case "global-search"/);
   assert.match(src, /case "mfa"/);
+  assert.match(src, /case "finance"/);
+  assert.match(src, /case "delivery-live"/);
+  assert.match(src, /\/admin\/moderation\/bulk/);
 });
 
 function test(name, fn) {

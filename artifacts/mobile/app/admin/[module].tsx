@@ -49,6 +49,8 @@ const KIND_BY_SLUG: Record<string, ModuleKind> = {
   "system-health": "system-health",
   emergency: "emergency",
   mfa: "mfa",
+  finance: "finance",
+  "delivery-live": "delivery-live",
 };
 
 export default function AdminModuleRoute() {

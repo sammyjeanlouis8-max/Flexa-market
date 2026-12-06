@@ -53,6 +53,7 @@ import {
 } from "../lib/adminMfa";
 import {
   EMERGENCY_KEYS,
+  getEmergencyBlock,
   getEmergencyFlags,
   isBoolEmergencyKey,
   setEmergencyFlag,
@@ -3228,13 +3229,9 @@ router.post("/admin/listings/:id/boost/extend", requireAdmin, async (req, res): 
 // Approve a pending_review boost: verify the payment reference against the
 // stated method, then activate the listing boost.
 router.post("/admin/boosts/:boostId/approve", requireAdmin, async (req, res): Promise<void> => {
-  const emergency = await getEmergencyFlags();
-  if (emergency.freezeBoosts) {
-    res.status(423).json({
-      error: "Emergency freeze: boost approvals are locked by Super Admin.",
-      code: "EMERGENCY_FREEZE_BOOSTS",
-      message: emergency.maintenanceMessage || undefined,
-    });
+  const boostFreeze = await getEmergencyBlock("boosts");
+  if (boostFreeze) {
+    res.status(423).json(boostFreeze);
     return;
   }
   const boostId = parseInt(routeParam(req.params.boostId), 10);
@@ -4488,6 +4485,239 @@ router.put("/admin/product-verification-policy", requireSuperAdmin, async (req, 
   const policy = await saveProductVerificationPolicy(partial as any);
   await log(req.userId!, "product_verification_policy", "settings", undefined, `Updated product verification policy mode=${policy.mode}`);
   res.json({ policy, mandatoryBlocks: MANDATORY_BLOCKS });
+});
+
+// ─── Bulk moderation ─────────────────────────────────────────────────────────
+
+router.post("/admin/moderation/bulk", requireRole("moderator"), async (req, res): Promise<void> => {
+  const body = (req.body ?? {}) as { action?: string; ids?: unknown; reason?: string };
+  const action = String(body.action ?? "").trim().toLowerCase();
+  if (!["approve", "reject", "suspend"].includes(action)) {
+    res.status(400).json({ error: "action must be approve | reject | suspend" });
+    return;
+  }
+  const ids = Array.isArray(body.ids)
+    ? body.ids.map((x) => parseInt(String(x), 10)).filter((n) => Number.isFinite(n) && n > 0)
+    : [];
+  const uniqueIds = [...new Set(ids)].slice(0, 100);
+  if (!uniqueIds.length) {
+    res.status(400).json({ error: "Provide up to 100 listing ids" });
+    return;
+  }
+  const reason = String(body.reason ?? "").trim().slice(0, 500);
+  if ((action === "reject" || action === "suspend") && reason.length < 3) {
+    res.status(400).json({ error: "Reason required for reject/suspend" });
+    return;
+  }
+
+  const results: Array<{ id: number; ok: boolean; error?: string }> = [];
+  for (const id of uniqueIds) {
+    try {
+      const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
+      if (!listing) {
+        results.push({ id, ok: false, error: "not_found" });
+        continue;
+      }
+      if (!req.user!.isSuperAdmin) {
+        const countries = getAdminCountryList(req.user!);
+        if (countries.length > 0 && listing.country && !countries.includes(listing.country)) {
+          results.push({ id, ok: false, error: "out_of_scope" });
+          continue;
+        }
+      }
+      if (action === "approve") {
+        await db.update(listingsTable).set({
+          moderationStatus: "approved",
+          lifecycleStatus: "published",
+          moderationReason: null,
+          moderationSource: "admin",
+          moderatedAt: new Date(),
+          moderatedBy: req.userId!,
+        } as any).where(eq(listingsTable.id, id));
+        await log(req.userId!, "moderation_bulk_approve", "listing", id, listing.title);
+      } else if (action === "reject") {
+        await db.update(listingsTable).set({
+          moderationStatus: "rejected",
+          moderationReason: reason,
+          moderationSource: "admin",
+          status: "removed",
+          lifecycleStatus: "rejected",
+          moderatedAt: new Date(),
+          moderatedBy: req.userId!,
+        } as any).where(eq(listingsTable.id, id));
+        await log(req.userId!, "moderation_bulk_reject", "listing", id, reason);
+      } else {
+        await db.update(listingsTable).set({
+          moderationStatus: listing.moderationStatus === "approved" ? "pending" : listing.moderationStatus,
+          status: "unavailable",
+          moderationReason: reason,
+          moderationSource: "admin",
+          moderatedAt: new Date(),
+          moderatedBy: req.userId!,
+        } as any).where(eq(listingsTable.id, id));
+        await log(req.userId!, "moderation_bulk_suspend", "listing", id, reason);
+      }
+      results.push({ id, ok: true });
+    } catch (e: any) {
+      results.push({ id, ok: false, error: e?.message || "failed" });
+    }
+  }
+
+  const okCount = results.filter((r) => r.ok).length;
+  await logAdminAction(req, {
+    actionType: "moderation_bulk",
+    actionCategory: "moderation",
+    description: `Bulk ${action}: ${okCount}/${uniqueIds.length}`,
+    targetType: "listing",
+    riskLevel: "high",
+  });
+  res.json({ action, total: uniqueIds.length, ok: okCount, results });
+});
+
+// ─── Finance reconciliation + CSV export ─────────────────────────────────────
+
+router.get("/admin/finance/reconciliation", requireFinanceAdmin, async (req, res): Promise<void> => {
+  const days = Math.min(90, Math.max(1, parseInt(String(req.query.days ?? "30"), 10) || 30));
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const rows = await db
+    .select({
+      paymentMethod: transactionsTable.paymentMethod,
+      paymentStatus: transactionsTable.paymentStatus,
+      currency: transactionsTable.currency,
+      count: count(),
+      amountSum: sql<number>`COALESCE(SUM(${transactionsTable.amount}), 0)`,
+    })
+    .from(transactionsTable)
+    .where(gte(transactionsTable.createdAt, since))
+    .groupBy(transactionsTable.paymentMethod, transactionsTable.paymentStatus, transactionsTable.currency);
+
+  const [pendingPayouts] = await db
+    .select({ count: count() })
+    .from(transactionsTable)
+    .where(and(
+      eq(transactionsTable.paymentStatus, "completed"),
+      sql`COALESCE(${transactionsTable.escrowReleased}, false) = false`,
+      gte(transactionsTable.createdAt, since),
+    ))
+    .catch(() => [{ count: 0 }]);
+
+  const emergency = await getEmergencyFlags().catch(() => null);
+  res.json({
+    days,
+    since: since.toISOString(),
+    generatedAt: new Date().toISOString(),
+    note: "Sums are native recorded currency — no FX conversion.",
+    buckets: rows.map((r) => ({
+      paymentMethod: r.paymentMethod,
+      paymentStatus: r.paymentStatus,
+      currency: r.currency,
+      count: Number(r.count ?? 0),
+      amountSum: Number(r.amountSum ?? 0),
+    })),
+    pendingEscrowReleases: Number(pendingPayouts?.count ?? 0),
+    emergency,
+  });
+});
+
+router.get("/admin/finance/export.csv", requireFinanceAdmin, async (req, res): Promise<void> => {
+  const days = Math.min(90, Math.max(1, parseInt(String(req.query.days ?? "30"), 10) || 30));
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const limit = Math.min(5000, Math.max(1, parseInt(String(req.query.limit ?? "2000"), 10) || 2000));
+  const rows = await db
+    .select({
+      id: transactionsTable.id,
+      createdAt: transactionsTable.createdAt,
+      userId: transactionsTable.userId,
+      listingId: transactionsTable.listingId,
+      type: transactionsTable.type,
+      amount: transactionsTable.amount,
+      currency: transactionsTable.currency,
+      paymentMethod: transactionsTable.paymentMethod,
+      paymentStatus: transactionsTable.paymentStatus,
+      orderStatus: transactionsTable.orderStatus,
+      paymentRef: transactionsTable.paymentRef,
+    })
+    .from(transactionsTable)
+    .where(gte(transactionsTable.createdAt, since))
+    .orderBy(desc(transactionsTable.createdAt))
+    .limit(limit);
+
+  const esc = (v: unknown) => {
+    const s = v == null ? "" : String(v);
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const header = [
+    "id", "createdAt", "userId", "listingId", "type", "amount", "currency",
+    "paymentMethod", "paymentStatus", "orderStatus", "paymentRef",
+  ];
+  const lines = [header.join(",")];
+  for (const r of rows) {
+    lines.push([
+      r.id,
+      r.createdAt instanceof Date ? r.createdAt.toISOString() : r.createdAt,
+      r.userId,
+      r.listingId,
+      r.type,
+      r.amount,
+      r.currency,
+      r.paymentMethod,
+      r.paymentStatus,
+      r.orderStatus,
+      r.paymentRef,
+    ].map(esc).join(","));
+  }
+  await log(req.userId!, "finance_csv_export", "transactions", undefined, `days=${days}; rows=${rows.length}`);
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="flexa-finance-${days}d.csv"`);
+  res.send(lines.join("\n"));
+});
+
+// ─── Delivery live ops snapshot ──────────────────────────────────────────────
+
+router.get("/admin/delivery/live", requireAdmin, async (req, res): Promise<void> => {
+  const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit ?? "40"), 10) || 40));
+  const activeStatuses = ["waiting", "accepted", "picked_up", "in_transit", "arriving"];
+  const rows = await db
+    .select({
+      id: deliveriesTable.id,
+      status: deliveriesTable.status,
+      country: deliveriesTable.country,
+      city: deliveriesTable.deliveryCity,
+      buyerId: deliveriesTable.buyerId,
+      driverId: deliveriesTable.driverId,
+      driverUserId: deliveriesTable.driverUserId,
+      totalAmount: deliveriesTable.totalAmount,
+      currency: deliveriesTable.currency,
+      acceptedAt: deliveriesTable.acceptedAt,
+      pickedUpAt: deliveriesTable.pickedUpAt,
+      updatedAt: deliveriesTable.updatedAt,
+    })
+    .from(deliveriesTable)
+    .where(inArray(deliveriesTable.status, activeStatuses))
+    .orderBy(desc(deliveriesTable.updatedAt))
+    .limit(limit)
+    .catch(() => []);
+
+  const [waiting] = await db
+    .select({ count: count() })
+    .from(deliveriesTable)
+    .where(eq(deliveriesTable.status, "waiting"))
+    .catch(() => [{ count: 0 }]);
+  const [inProgress] = await db
+    .select({ count: count() })
+    .from(deliveriesTable)
+    .where(inArray(deliveriesTable.status, ["accepted", "picked_up", "in_transit", "arriving"]))
+    .catch(() => [{ count: 0 }]);
+
+  res.json({
+    generatedAt: new Date().toISOString(),
+    counts: {
+      waiting: Number(waiting?.count ?? 0),
+      inProgress: Number(inProgress?.count ?? 0),
+      shown: rows.length,
+    },
+    deliveries: rows,
+  });
 });
 
 // ─── System health / Emergency / Global search / Staff notification feed ─────

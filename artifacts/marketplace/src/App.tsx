@@ -304,6 +304,9 @@ const AdminSystemHealth              = lazy(() => import("@/pages/AdminSystemHea
 const AdminEmergency                 = lazy(() => import("@/pages/AdminEmergency"));
 const AdminGlobalSearch              = lazy(() => import("@/pages/AdminGlobalSearch"));
 const AdminMfaSetup                  = lazy(() => import("@/pages/AdminMfaSetup"));
+const AdminFinanceReconciliation     = lazy(() => import("@/pages/AdminFinanceReconciliation"));
+const AdminDeliveryLive              = lazy(() => import("@/pages/AdminDeliveryLive"));
+const AdminBulkModeration            = lazy(() => import("@/pages/AdminBulkModeration"));
 const DigitalServicesHome            = lazy(() => import("@/pages/services/digital/DigitalServicesHome"));
 const DigitalServiceDetail           = lazy(() => import("@/pages/services/digital/DigitalServiceDetail"));
 const DigitalServiceSell             = lazy(() => import("@/pages/services/digital/DigitalServiceSell"));
@@ -751,6 +754,9 @@ function LayoutRoutes() {
             <Route path="/admin/emergency" component={AdminEmergency} />
             <Route path="/admin/search" component={AdminGlobalSearch} />
             <Route path="/admin/mfa" component={AdminMfaSetup} />
+            <Route path="/admin/finance" component={AdminFinanceReconciliation} />
+            <Route path="/admin/delivery/live" component={AdminDeliveryLive} />
+            <Route path="/admin/moderation/bulk" component={AdminBulkModeration} />
             <Route path="/admin/autoparts" component={AdminAutoparts} />
 <Route component={NotFound} />
         </Switch>

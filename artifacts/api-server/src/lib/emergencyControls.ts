@@ -118,3 +118,61 @@ export async function setEmergencyFlag(
 export function isBoolEmergencyKey(key: string): key is Exclude<EmergencyKey, "emergency_maintenance_message"> {
   return (BOOL_KEYS as string[]).includes(key);
 }
+
+export type EmergencyFreezeKind = "boosts" | "payouts" | "listings" | "logins";
+
+export type EmergencyBlock = {
+  code: string;
+  error: string;
+  message?: string;
+};
+
+export async function getEmergencyBlock(
+  kind: EmergencyFreezeKind,
+): Promise<EmergencyBlock | null> {
+  const flags = await getEmergencyFlags();
+  const msg = flags.maintenanceMessage || undefined;
+  if (kind === "boosts" && flags.freezeBoosts) {
+    return {
+      code: "EMERGENCY_FREEZE_BOOSTS",
+      error: "Emergency freeze: boost approvals are locked by Super Admin.",
+      message: msg,
+    };
+  }
+  if (kind === "payouts" && flags.freezePayouts) {
+    return {
+      code: "EMERGENCY_FREEZE_PAYOUTS",
+      error: "Emergency freeze: payouts and cashouts are locked by Super Admin.",
+      message: msg,
+    };
+  }
+  if (kind === "listings" && flags.freezeNewListings) {
+    return {
+      code: "EMERGENCY_FREEZE_LISTINGS",
+      error: "Emergency freeze: new listing publish is locked by Super Admin.",
+      message: msg,
+    };
+  }
+  if (kind === "logins" && flags.freezeLogins) {
+    return {
+      code: "EMERGENCY_FREEZE_LOGINS",
+      error: "Emergency freeze: customer logins are locked by Super Admin.",
+      message: msg,
+    };
+  }
+  return null;
+}
+
+/** Staff (admin/moderator/support/superadmin) may still sign in during login freeze. */
+export function isStaffLoginExempt(user: {
+  isAdmin?: boolean | null;
+  isSuperAdmin?: boolean | null;
+  role?: string | null;
+}): boolean {
+  if (user.isSuperAdmin || user.isAdmin) return true;
+  const role = String(user.role ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, "");
+  return role === "superadmin" || role === "admin" || role === "moderator" || role === "support";
+}

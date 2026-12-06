@@ -11,6 +11,7 @@ import { eq, desc, sql } from "drizzle-orm";
 import { requireAuth, requireFinanceAdmin } from "../middlewares/auth";
 import { logger } from "../lib/logger";
 import { isStripeOnlySellerCountry } from "../lib/usSellerPayoutPolicy";
+import { getEmergencyBlock } from "../lib/emergencyControls";
 
 const router = Router();
 
@@ -404,6 +405,11 @@ router.get("/admin/seller-payouts", requireFinanceAdmin, async (_req, res): Prom
 
 // ─── Admin: mark a seller payout as paid ─────────────────────────────────────
 router.post("/admin/seller-payouts/:id/mark-paid", requireFinanceAdmin, async (req, res): Promise<void> => {
+  const payoutFreeze = await getEmergencyBlock("payouts");
+  if (payoutFreeze) {
+    res.status(423).json(payoutFreeze);
+    return;
+  }
   const payoutId = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const adminId = req.userId!;
   const { notes } = req.body as { notes?: string };

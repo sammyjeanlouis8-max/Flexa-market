@@ -93,7 +93,9 @@ export default function WholesaleSearchScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Search wholesale" subtitle={`Depot stock in ${country || "your account country"}`}>
+      <WholesaleShell title={undefined} subtitle={undefined}>
+        <Text style={styles.pageTitle}>Search</Text>
+        <Text style={styles.pageSub}>{country || "Your country"}</Text>
         <View style={styles.searchRow}>
           <TextInput
             value={q}
@@ -177,7 +179,7 @@ export default function WholesaleSearchScreen() {
         </View>
 
         {!searched && !loading ? (
-          <Text style={styles.empty}>Search verified warehouse stock in {country || "your country"}.</Text>
+          <Text style={styles.empty}>Find wholesale products near you in {country || "your country"}.</Text>
         ) : (
           <WholesaleProductList
             products={filtered}
@@ -198,6 +200,8 @@ export default function WholesaleSearchScreen() {
 }
 
 const styles = StyleSheet.create({
+  pageTitle: { fontSize: 20, fontWeight: "800", color: T.ink, marginBottom: 2 },
+  pageSub: { fontSize: 13, color: T.muted, marginBottom: 12, fontWeight: "500" },
   searchRow: { flexDirection: "row", gap: 8, marginBottom: 10 },
   search: {
     flex: 1,

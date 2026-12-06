@@ -1,10 +1,7 @@
-import * as ImagePicker from "expo-image-picker";
-import { Image } from "expo-image";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   StyleSheet,
   Switch,
@@ -13,10 +10,12 @@ import {
   View,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { NativePhotoField } from "@/components/media/NativePhotoField";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { uploadLocalFile } from "@/lib/mediaUpload";
+import { presentVideoSourceMenu } from "@/lib/nativePhotoPicker";
 import {
   fetchWarehouses,
   fetchWholesaleProduct,
@@ -84,45 +83,22 @@ export default function EditProductScreen() {
 
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
-  const pickPhoto = async () => {
-    if (!token) return;
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert("Permission needed", "Allow photo access to update product photos.");
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      allowsMultipleSelection: true,
-      selectionLimit: Math.max(1, 8 - images.length),
-      quality: 0.85,
-    });
-    if (result.canceled) return;
-    for (const asset of result.assets) {
-      const up = await uploadLocalFile(asset.uri, {
-        token,
-        contentType: asset.mimeType || "image/jpeg",
-        fileName: asset.fileName || `photo-${Date.now()}.jpg`,
-      });
-      setImages((prev) => [...prev, up.url].slice(0, 8));
-    }
-  };
-
   const pickVideo = async () => {
     if (!token) return;
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) return;
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["videos"],
-      allowsMultipleSelection: false,
-      quality: 0.8,
+    const picked = await presentVideoSourceMenu({
+      videoMaxDuration: 60,
+      copy: {
+        title: "Add video",
+        gallery: "Choose Video",
+        camera: "Record Video",
+        cancel: "Cancel",
+      },
     });
-    if (result.canceled || !result.assets[0]) return;
-    const asset = result.assets[0];
-    const up = await uploadLocalFile(asset.uri, {
+    if (!picked[0]) return;
+    const up = await uploadLocalFile(picked[0].localUri, {
       token,
-      contentType: asset.mimeType || "video/mp4",
-      fileName: asset.fileName || `video-${Date.now()}.mp4`,
+      contentType: picked[0].mimeType || "video/mp4",
+      fileName: picked[0].fileName || `video-${Date.now()}.mp4`,
     });
     setVideos((prev) => [...prev, up.url].slice(0, 4));
   };
@@ -176,15 +152,17 @@ export default function EditProductScreen() {
         ) : (
           <View style={styles.form}>
             {error ? <Text style={styles.error}>{error}</Text> : null}
-            <Text style={styles.label}>Photos</Text>
-            <View style={styles.mediaRow}>
-              {images.map((url) => (
-                <Image key={url} source={{ uri: url }} style={styles.thumb} contentFit="cover" />
-              ))}
-              <Pressable testID="auto-edit-be1a186c" style={styles.add} onPress={() => void pickPhoto()}>
-                <Feather name="image" size={18} color={T.forest} />
-              </Pressable>
-            </View>
+            <NativePhotoField
+              token={token}
+              value={images}
+              onChange={setImages}
+              max={8}
+              multiple
+              required
+              label="Product photos"
+              addLabel="Photo Picker"
+              testID="wholesale-edit-photos"
+            />
             <Text style={styles.label}>Videos</Text>
             <View style={styles.mediaRow}>
               {videos.map((url) => (

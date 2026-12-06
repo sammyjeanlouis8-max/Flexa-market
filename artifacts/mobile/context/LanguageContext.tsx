@@ -8,6 +8,10 @@ import { MUSIC_EN } from "@/locales/musicEn";
 import { MUSIC_ES } from "@/locales/musicEs";
 import { MUSIC_FR } from "@/locales/musicFr";
 import { MUSIC_HT } from "@/locales/musicHt";
+import { WHOLESALE_EN } from "@/locales/wholesaleEn";
+import { WHOLESALE_ES } from "@/locales/wholesaleEs";
+import { WHOLESALE_FR } from "@/locales/wholesaleFr";
+import { WHOLESALE_HT } from "@/locales/wholesaleHt";
 
 export type Lang = "en" | "ht" | "fr" | "es" | "pt" | "de" | "hi" | "fil" | "ha" | "zu" | "af";
 
@@ -1006,6 +1010,10 @@ Object.assign(T.en, MUSIC_EN);
 Object.assign(T.ht, MUSIC_HT);
 Object.assign(T.fr, MUSIC_FR);
 Object.assign(T.es, MUSIC_ES);
+Object.assign(T.en, WHOLESALE_EN);
+Object.assign(T.ht, WHOLESALE_HT);
+Object.assign(T.fr, WHOLESALE_FR);
+Object.assign(T.es, WHOLESALE_ES);
 
 const ALL_LANGS = new Set<string>(["en","ht","fr","es","pt","de","hi","fil","ha","zu","af"]);
 

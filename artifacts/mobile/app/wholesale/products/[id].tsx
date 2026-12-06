@@ -182,11 +182,10 @@ export default function WholesaleProductScreen() {
     <WholesaleGate>
       <WholesaleShell
         title={product?.title}
-        subtitle={product ? "Wholesale · chat seller · depot pickup" : undefined}
         headerRight={
           product ? (
             <Pressable onPress={() => void onToggleFavorite()} testID="wholesale-favorite-toggle">
-              <Feather name="heart" size={20} color={favorited ? T.danger : T.forest} />
+              <Feather name="heart" size={20} color={favorited ? T.danger : T.white} />
             </Pressable>
           ) : undefined
         }
@@ -202,8 +201,15 @@ export default function WholesaleProductScreen() {
                 <Feather name="package" size={40} color={T.accent} />
               </View>
             )}
+            {product.images && product.images.length > 1 ? (
+              <View style={styles.thumbRow}>
+                {product.images.slice(0, 6).map((uri, i) => (
+                  <Image key={`${uri}-${i}`} source={{ uri }} style={styles.thumb} contentFit="cover" />
+                ))}
+              </View>
+            ) : null}
             <Text style={styles.tags}>
-              {(product.category || "Wholesale").toUpperCase()} · WHOLESALE ONLY
+              {(product.category || "Wholesale").toUpperCase()} · WHOLESALE
             </Text>
             <Text style={styles.seller}>
               {product.sellerName || "Seller"}
@@ -252,7 +258,8 @@ export default function WholesaleProductScreen() {
               Estimated quote: {formatMoney(total, product.currency)}
             </Text>
             <Text style={styles.hint}>
-              Request a formal quotation or message the supplier. Native apps use Stripe card only after acceptance — no Wallet or FM Card.
+              Chat with seller · No online checkout. Request a formal quotation or message the supplier.
+              Native apps use Stripe card only after acceptance — no Wallet or FM Card.
             </Text>
 
             {showQuoteForm ? (
@@ -369,11 +376,13 @@ export default function WholesaleProductScreen() {
 
 const styles = StyleSheet.create({
   wrap: { gap: 6 },
-  hero: { width: "100%", height: 220, borderRadius: 16, backgroundColor: T.mint },
+  hero: { width: "100%", height: 240, borderRadius: 14, backgroundColor: T.mint },
   heroEmpty: { alignItems: "center", justifyContent: "center" },
+  thumbRow: { flexDirection: "row", gap: 8, marginTop: 8 },
+  thumb: { width: 56, height: 56, borderRadius: 10, backgroundColor: T.mint },
   tags: { marginTop: 12, fontSize: 11, fontWeight: "800", color: T.accent, letterSpacing: 0.4 },
   seller: { fontSize: 13, color: T.muted },
-  price: { marginTop: 6, fontSize: 24, fontWeight: "800", color: T.accent },
+  price: { marginTop: 6, fontSize: 22, fontWeight: "800", color: T.forest },
   label: {
     marginTop: 14,
     fontSize: 11,
@@ -385,13 +394,14 @@ const styles = StyleSheet.create({
   secondaryBtn: {
     flex: 1,
     backgroundColor: T.white,
-    borderRadius: 12,
-    paddingVertical: 12,
+    borderRadius: 10,
+    height: 40,
     alignItems: "center",
+    justifyContent: "center",
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
   },
-  secondaryText: { color: T.accent, fontWeight: "800" },
+  secondaryText: { color: T.accent, fontWeight: "800", fontSize: 13 },
   qtyRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8 },
   qtyBtn: {
     width: 40,
@@ -410,20 +420,24 @@ const styles = StyleSheet.create({
   hint: { marginTop: 4, fontSize: 12, color: T.muted },
   cta: {
     marginTop: 16,
+    alignSelf: "flex-start",
     backgroundColor: T.accent,
-    borderRadius: 14,
-    paddingVertical: 14,
+    borderRadius: 10,
+    height: 44,
+    paddingHorizontal: 18,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
   },
-  ctaText: { color: T.white, fontSize: 15, fontWeight: "800" },
+  ctaText: { color: T.white, fontSize: 14, fontWeight: "800" },
   secondaryCta: {
     marginTop: 10,
+    alignSelf: "flex-start",
     backgroundColor: T.white,
-    borderRadius: 14,
-    paddingVertical: 14,
+    borderRadius: 10,
+    height: 44,
+    paddingHorizontal: 18,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -431,7 +445,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.accent,
   },
-  secondaryCtaText: { color: T.accent, fontSize: 15, fontWeight: "800" },
+  secondaryCtaText: { color: T.accent, fontSize: 14, fontWeight: "800" },
   input: {
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,

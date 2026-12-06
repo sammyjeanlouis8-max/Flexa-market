@@ -5,9 +5,10 @@
  * Auto Parts / Messages / Account all keep chrome while audio continues.
  */
 import { Feather } from "@expo/vector-icons";
+import { Image } from "expo-image";
 import { usePathname, useRouter } from "expo-router";
-import React, { useEffect, useState } from "react";
-import { Dimensions, Pressable, StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { Animated, Dimensions, Easing, Pressable, StyleSheet, Text, View } from "react-native";
 import { useLanguage } from "@/context/LanguageContext";
 import { useTabBarHeight } from "@/hooks/useTabContentInsets";
 import { absoluteMusicUrl } from "@/lib/musicApi";
@@ -24,7 +25,7 @@ import {
 } from "@/lib/musicPlayer";
 import { MUSIC_TAB_BAR_CONTENT, musicTheme } from "@/lib/musicTheme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { FLOATING_VINYL_SIZE, VinylDisc } from "@/components/music/VinylDisc";
+import { FLOATING_VINYL_SIZE } from "@/components/music/VinylDisc";
 
 /** Reserved bottom-right pocket for home CalcAI FAB (`fab-calcai`) / checkout FABs. */
 const FAB_CLEARANCE = 72;
@@ -50,6 +51,54 @@ function defaultFloatingPosition(tabBarHeight: number) {
   return { x, y };
 }
 
+function EqBars({ active }: { active: boolean }) {
+  const a = useRef(new Animated.Value(0.35)).current;
+  const b = useRef(new Animated.Value(0.7)).current;
+  const c = useRef(new Animated.Value(0.5)).current;
+
+  useEffect(() => {
+    if (!active) {
+      a.setValue(0.25);
+      b.setValue(0.25);
+      c.setValue(0.25);
+      return;
+    }
+    const loop = (v: Animated.Value, to: number, dur: number) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(v, { toValue: to, duration: dur, easing: Easing.inOut(Easing.quad), useNativeDriver: false }),
+          Animated.timing(v, { toValue: 0.3, duration: dur, easing: Easing.inOut(Easing.quad), useNativeDriver: false }),
+        ]),
+      );
+    const l1 = loop(a, 1, 320);
+    const l2 = loop(b, 0.85, 260);
+    const l3 = loop(c, 1, 380);
+    l1.start();
+    l2.start();
+    l3.start();
+    return () => {
+      l1.stop();
+      l2.stop();
+      l3.stop();
+    };
+  }, [active, a, b, c]);
+
+  const bar = (v: Animated.Value) => ({
+    width: 2.5,
+    borderRadius: 1,
+    backgroundColor: musicTheme.orange,
+    height: v.interpolate({ inputRange: [0, 1], outputRange: [4, 12] }),
+  });
+
+  return (
+    <View style={styles.eq} accessibilityElementsHidden>
+      <Animated.View style={bar(a)} />
+      <Animated.View style={bar(b)} />
+      <Animated.View style={bar(c)} />
+    </View>
+  );
+}
+
 export function GlobalMiniPlayer() {
   const { t } = useLanguage();
   const marketTabBarHeight = useTabBarHeight();
@@ -60,9 +109,6 @@ export function GlobalMiniPlayer() {
 
   useEffect(() => subscribeMusicPlayer(setState), []);
 
-  // Mirror web GlobalMusicPlayer: leaving full/now-playing restores mini chrome
-  // without stopping playback (fixes controls vanishing after leaving Music).
-  // Do not override an intentional floating / edge-minimized session.
   useEffect(() => {
     if (isNowPlayingPath(pathname)) return;
     if (!state.track) return;
@@ -73,9 +119,7 @@ export function GlobalMiniPlayer() {
 
   const track = state.track;
   if (!track) return null;
-  // Comments / rating / other modals must not fight elevation with the mini bar.
   if (state.chromeSuppressed) return null;
-  // Full player owns the screen; floating vinyl is owned by MusicMiniPlayer.
   if (isNowPlayingPath(pathname) || state.uiMode === "full") return null;
   if (state.uiMode === "floating" || state.uiMode === "edge_hidden") return null;
 
@@ -84,7 +128,9 @@ export function GlobalMiniPlayer() {
   const miniBottom = (inMusic ? musicNav : marketTabBarHeight) + 6;
   const cover = absoluteMusicUrl(track.cover_url);
   const pct =
-    state.durationMillis > 0 ? Math.min(1, state.positionMillis / state.durationMillis) : 0;
+    state.durationMillis > 0
+      ? Math.max(0, Math.min(1, state.positionMillis / state.durationMillis))
+      : 0;
   const spinning = state.isPlaying && !state.loading;
 
   const openFull = () => {
@@ -117,8 +163,48 @@ export function GlobalMiniPlayer() {
 
   return (
     <View style={[styles.wrap, { bottom: miniBottom }]} testID="music-mini-player">
-      <View style={[styles.progressTop, { width: `${pct * 100}%` }]} />
+      {cover ? (
+        <Image
+          pointerEvents="none"
+          source={{ uri: cover }}
+          recyclingKey={cover}
+          blurRadius={32}
+          contentFit="cover"
+          style={StyleSheet.absoluteFill}
+        />
+      ) : null}
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(10,8,7,0.72)" }]} />
       <View style={styles.bar}>
+        <View style={styles.artCluster}>
+          <Pressable
+            onPress={openFull}
+            accessibilityRole="button"
+            accessibilityLabel={t("music_expand") || "Open full player"}
+            style={styles.control}
+          >
+            {cover ? (
+              <Image
+                source={{ uri: cover }}
+                recyclingKey={`mini-${cover}`}
+                style={styles.cover}
+                contentFit="cover"
+              />
+            ) : (
+              <Feather name="music" size={22} color={musicTheme.orange} />
+            )}
+          </Pressable>
+          <Pressable
+            onPress={onClose}
+            testID="music-mini-close"
+            accessibilityRole="button"
+            accessibilityLabel={t("music_closePlayer") || "Close player"}
+            style={styles.close}
+            hitSlop={6}
+          >
+            <Feather name="x" size={14} color="#FFF" />
+          </Pressable>
+        </View>
+
         <Pressable
           testID="auto-globalminiplayer-cbd7812a"
           style={styles.tap}
@@ -126,28 +212,25 @@ export function GlobalMiniPlayer() {
           accessibilityRole="button"
           accessibilityLabel={t("music_expand") || "Open full player"}
         >
-          <VinylDisc
-            uri={cover}
-            size={44}
-            spinning={spinning}
-            visible
-            testID="music-mini-vinyl"
-          />
           <View style={styles.meta}>
             <Text style={styles.title} numberOfLines={1}>
               {track.title}
             </Text>
-            <Text style={styles.artist} numberOfLines={1}>
-              {track.artist || "Flexa Music"}
-            </Text>
+            <View style={styles.artistRow}>
+              {spinning ? <EqBars active /> : null}
+              <Text style={styles.artist} numberOfLines={1}>
+                {track.artist || "Flexa Music"}
+              </Text>
+            </View>
           </View>
         </Pressable>
+
         <Pressable
           onPress={() => void previous()}
-          hitSlop={8}
+          accessibilityRole="button"
           testID="music-mini-prev"
           disabled={state.loading}
-          style={state.loading ? { opacity: 0.4 } : undefined}
+          style={[styles.control, state.loading && { opacity: 0.4 }]}
           accessibilityLabel={t("music_previous") || "Previous"}
         >
           <Feather name="skip-back" size={18} color={musicTheme.text} />
@@ -155,7 +238,7 @@ export function GlobalMiniPlayer() {
         <Pressable
           style={[styles.play, state.loading ? { opacity: 0.7 } : null]}
           onPress={() => void togglePlayPause()}
-          hitSlop={8}
+          accessibilityRole="button"
           testID="music-mini-play"
           accessibilityLabel={
             state.isPlaying || state.interrupted
@@ -177,38 +260,28 @@ export function GlobalMiniPlayer() {
         </Pressable>
         <Pressable
           onPress={() => void next()}
-          hitSlop={8}
+          accessibilityRole="button"
           testID="music-mini-next"
           disabled={state.loading}
-          style={state.loading ? { opacity: 0.4 } : undefined}
+          style={[styles.control, state.loading && { opacity: 0.4 }]}
           accessibilityLabel={t("music_next") || "Next"}
         >
           <Feather name="skip-forward" size={18} color={musicTheme.text} />
         </Pressable>
         <Pressable
-          testID="auto-globalminiplayer-a38e1d23"
-          onPress={openFull}
-          hitSlop={8}
-          accessibilityLabel={t("music_expand") || "Expand"}
-        >
-          <Feather name="chevron-up" size={20} color={musicTheme.muted} />
-        </Pressable>
-        <Pressable
           onPress={onMinimize}
-          hitSlop={8}
+          style={styles.control}
+          accessibilityRole="button"
           testID="music-mini-minimize"
           accessibilityLabel={t("music_minimize") || "Minimize"}
         >
-          <Feather name="minus" size={20} color={musicTheme.emerald} />
+          <View style={styles.down}>
+            <Feather name="chevron-down" size={22} color="#FFF" />
+          </View>
         </Pressable>
-        <Pressable
-          onPress={onClose}
-          hitSlop={8}
-          testID="music-mini-close"
-          accessibilityLabel={t("music_closePlayer") || "Close player"}
-        >
-          <Feather name="x" size={18} color={musicTheme.muted} />
-        </Pressable>
+      </View>
+      <View style={styles.rail} pointerEvents="none">
+        <View style={[styles.fill, { width: `${pct * 100}%` }]} />
       </View>
     </View>
   );
@@ -222,7 +295,7 @@ const styles = StyleSheet.create({
     zIndex: 80,
     borderRadius: 14,
     overflow: "hidden",
-    backgroundColor: "#0B3022",
+    backgroundColor: "#231A12",
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "rgba(255,255,255,0.08)",
     elevation: 10,
@@ -232,31 +305,64 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     minHeight: 64,
   },
-  progressTop: {
+  rail: {
     position: "absolute",
-    top: 0,
-    left: 0,
-    height: 2,
-    backgroundColor: musicTheme.emerald,
+    bottom: 4,
+    left: 12,
+    right: 12,
+    height: 3,
+    borderRadius: 2,
+    overflow: "hidden",
+    backgroundColor: "rgba(255,255,255,0.28)",
+  },
+  fill: { height: 3, backgroundColor: musicTheme.orange },
+  control: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  artCluster: { width: 48, height: 44, alignItems: "center", justifyContent: "center" },
+  cover: { width: 40, height: 40, borderRadius: 8 },
+  down: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "#15110F",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  close: {
+    position: "absolute",
+    top: -4,
+    right: -2,
+    backgroundColor: "#101012",
+    borderRadius: 10,
+    padding: 3,
     zIndex: 2,
   },
   bar: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 8,
+    gap: 0,
+    paddingHorizontal: 5,
     paddingVertical: 10,
     minHeight: 64,
   },
-  tap: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
+  tap: {
+    flex: 1,
+    paddingLeft: 5,
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minWidth: 0,
+  },
   meta: { flex: 1, minWidth: 0 },
   title: { color: musicTheme.text, fontWeight: "700", fontSize: 13 },
-  artist: { color: musicTheme.muted, fontSize: 11, marginTop: 1 },
+  artistRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 },
+  artist: { color: musicTheme.muted, fontSize: 11, flexShrink: 1 },
+  eq: { flexDirection: "row", alignItems: "flex-end", gap: 2, height: 12 },
   play: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: musicTheme.emerald,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: musicTheme.orange,
     alignItems: "center",
     justifyContent: "center",
   },

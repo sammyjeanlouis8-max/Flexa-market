@@ -1,5 +1,5 @@
 /**
- * FULL player — matches approved Flexa Music reference (dark emerald).
+ * FULL player — charcoal / Flexa orange premium chrome.
  * Shares the single musicPlayer.ts engine; minimize returns to MINI without stopping.
  */
 import { Feather } from "@expo/vector-icons";
@@ -26,7 +26,6 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as FileSystem from "expo-file-system/legacy";
 import { TrackListRow } from "@/components/music/TrackRow";
-import { VinylDisc } from "@/components/music/VinylDisc";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
@@ -79,7 +78,7 @@ function fmt(ms: number) {
 
 export default function NowPlayingScreen() {
   const insets = useSafeAreaInsets();
-  const { width: windowW } = useWindowDimensions();
+  const { width: windowW, height: windowH } = useWindowDimensions();
   const router = useRouter();
   const { token } = useAuth();
   const { t } = useLanguage();
@@ -95,7 +94,10 @@ export default function NowPlayingScreen() {
   const [comments, setComments] = useState<any[]>([]);
   const [commentDraft, setCommentDraft] = useState("");
   const scrubWidth = useRef(1);
-  const vinylSize = Math.min(320, Math.max(220, windowW - 64));
+  const coverSize = Math.max(
+    80,
+    Math.min(340, windowW - 56, (windowH - insets.top - insets.bottom) * 0.39),
+  );
 
   useEffect(() => {
     setMusicUiMode("full");
@@ -325,7 +327,7 @@ export default function NowPlayingScreen() {
         />
       ) : null}
       <LinearGradient
-        colors={["rgba(8,22,16,0.55)", "rgba(8,22,16,0.82)", "#0A1F16"]}
+        colors={["rgba(8,8,12,0.38)", "rgba(8,8,12,0.72)", "#0B0B0F"]}
         style={StyleSheet.absoluteFill}
       />
 
@@ -336,12 +338,14 @@ export default function NowPlayingScreen() {
         </Pressable>
         <View style={styles.brandRow}>
           <View style={styles.brandBars}>
-            <View style={[styles.bar, { backgroundColor: "#22C55E", height: 10 }]} />
-            <View style={[styles.bar, { backgroundColor: "#F97316", height: 14 }]} />
-            <View style={[styles.bar, { backgroundColor: "#EF4444", height: 8 }]} />
-            <View style={[styles.bar, { backgroundColor: "#3B82F6", height: 12 }]} />
+            <View style={[styles.bar, { backgroundColor: musicTheme.orange, height: 10 }]} />
+            <View style={[styles.bar, { backgroundColor: musicTheme.orange, height: 14 }]} />
+            <View style={[styles.bar, { backgroundColor: musicTheme.orange, height: 8 }]} />
+            <View style={[styles.bar, { backgroundColor: musicTheme.orange, height: 12 }]} />
           </View>
-          <Text style={styles.brand}>Flexa Music</Text>
+          <Text style={styles.brand}>
+            Flexa <Text style={{ color: musicTheme.orange }}>Music</Text>
+          </Text>
         </View>
         <Pressable testID="auto-now-playing-94cbfa10" onPress={() => setShowMore(true)} hitSlop={12} accessibilityLabel={t("music_more") || "More"}>
           <Feather name="more-vertical" size={22} color={musicTheme.text} />
@@ -350,13 +354,28 @@ export default function NowPlayingScreen() {
 
       <View style={styles.artWrap}>
         <View style={styles.artShadow}>
-          <VinylDisc
-            uri={cover}
-            size={vinylSize}
-            spinning={state.isPlaying && !state.loading}
-            visible
-            testID="music-full-vinyl"
-          />
+          {cover ? (
+            <Image
+              testID="music-full-cover"
+              source={{ uri: cover }}
+              recyclingKey={cover}
+              contentFit="cover"
+              style={{ width: coverSize, height: coverSize, borderRadius: 16 }}
+            />
+          ) : (
+            <View
+              style={{
+                width: coverSize,
+                height: coverSize,
+                borderRadius: 16,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: musicTheme.card,
+              }}
+            >
+              <Feather name="music" size={64} color={musicTheme.orange} />
+            </View>
+          )}
         </View>
       </View>
 
@@ -871,7 +890,7 @@ export default function NowPlayingScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#0A1F16" },
+  root: { flex: 1, backgroundColor: "#0B0B0F" },
   content: { flex: 1, paddingHorizontal: 22 },
   engRow: {
     flexDirection: "row",
@@ -899,8 +918,8 @@ const styles = StyleSheet.create({
     minHeight: 36,
     justifyContent: "center",
   },
-  followBtnActive: { backgroundColor: "rgba(16,185,129,0.2)" },
-  followBtnText: { color: musicTheme.emerald, fontWeight: "800", fontSize: 12 },
+  followBtnActive: { backgroundColor: "rgba(255,121,0,0.2)" },
+  followBtnText: { color: musicTheme.orange, fontWeight: "800", fontSize: 12 },
   topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
   brandRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   brandBars: { flexDirection: "row", alignItems: "flex-end", gap: 2, height: 16 },
@@ -908,7 +927,7 @@ const styles = StyleSheet.create({
   brand: { color: musicTheme.white, fontWeight: "800", fontSize: 15, letterSpacing: 0.2 },
   artWrap: { alignItems: "center", marginTop: 4, marginBottom: 18 },
   artShadow: {
-    borderRadius: 999,
+    borderRadius: 16,
     shadowColor: "#000",
     shadowOpacity: 0.45,
     shadowRadius: 24,

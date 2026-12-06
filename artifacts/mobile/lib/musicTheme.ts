@@ -1,22 +1,23 @@
-/** Flexa Music premium tokens — charcoal / emerald / Flexa orange */
+/** Flexa Music premium tokens — charcoal / Flexa orange */
 export const musicTheme = {
-  bg: "#101714",
-  secondary: "#17241E",
-  card: "#1C2C24",
-  emerald: "#159A68",
-  forest: "#0B3D2B",
-  forestLight: "#134C38",
+  bg: "#0B0B0F",
+  secondary: "#131316",
+  card: "#18181F",
+  // Legacy accent key kept for existing consumers (now Flexa orange).
+  emerald: "#FF7900",
+  forest: "#231A12",
+  forestLight: "#352418",
   orange: "#FF7900",
-  text: "#F5F7F6",
-  muted: "#9CAEA4",
-  border: "#293B32",
-  white: "#F5F7F6",
+  text: "#FFFFFF",
+  muted: "#A1A1AA",
+  border: "#343439",
+  white: "#FFFFFF",
   danger: "#EF4444",
   /** @deprecated use bg */
-  charcoal: "#101714",
+  charcoal: "#0B0B0F",
   /** @deprecated use card */
-  surface: "#1C2C24",
-  line: "#293B32",
+  surface: "#18181F",
+  line: "#343439",
 } as const;
 
 /** Music module bottom nav content height (excluding safe-area inset). */

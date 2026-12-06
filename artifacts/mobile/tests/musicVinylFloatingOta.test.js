@@ -18,17 +18,17 @@ test("VinylDisc uses native-driven linear spin (~20s) and respects reduce motion
   assert.match(vinyl, /spindle/);
 });
 
-test("Full now-playing renders VinylDisc instead of rectangular artwork", () => {
+test("Full player uses rounded artwork over a blurred cover", () => {
   const np = read("app/music/now-playing.tsx");
-  assert.match(np, /VinylDisc/);
-  assert.match(np, /music-full-vinyl/);
+  assert.match(np, /blurRadius=/);
+  assert.match(np, /music-full-cover/);
   assert.doesNotMatch(np, /styles\.art\b/);
 });
 
-test("GlobalMiniPlayer has circular vinyl, minimize, expand, close — hides when floating", () => {
+test("GlobalMiniPlayer has artwork, minimize, expand, close — hides when floating", () => {
   const mini = read("components/music/GlobalMiniPlayer.tsx");
-  assert.match(mini, /VinylDisc/);
-  assert.match(mini, /music-mini-vinyl/);
+  assert.match(mini, /blurRadius=/);
+  assert.match(mini, /chevron-down/);
   assert.match(mini, /music-mini-minimize/);
   assert.match(mini, /setMusicUiMode\("floating"\)/);
   assert.match(mini, /uiMode === "floating"/);

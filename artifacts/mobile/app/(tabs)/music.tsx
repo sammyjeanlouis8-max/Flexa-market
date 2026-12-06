@@ -232,7 +232,7 @@ export default function MusicTab() {
                   return (
                     <View key={track.id} style={[styles.heroCard, { width: CAROUSEL_W }]}>
                       <LinearGradient
-                        colors={["#1C2C24", "#0B3D2B", "#101714"]}
+                        colors={["#18181F", "#231A12", "#0B0B0F"]}
                         start={{ x: 0, y: 0 }}
                         end={{ x: 1, y: 1 }}
                         style={StyleSheet.absoluteFill}
@@ -444,7 +444,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: "rgba(21,154,104,0.18)",
+    backgroundColor: "rgba(255,121,0,0.18)",
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 999,

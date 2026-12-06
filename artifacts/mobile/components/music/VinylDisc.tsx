@@ -116,7 +116,7 @@ export function VinylDisc({
     extrapolate: "extend",
   });
 
-  const label = size * 0.42;
+  const label = size * 0.92;
   const spindle = Math.max(8, size * 0.08);
   const grooveBorder = Math.max(1, size * 0.012);
 

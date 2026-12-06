@@ -76,9 +76,20 @@ function parseZones(raw: string[] | string | null | undefined): string[] {
   return [];
 }
 
+function isStaffAdmin(user: { isAdmin?: boolean; isSuperAdmin?: boolean; role?: string } | null | undefined) {
+  if (!user) return false;
+  if (user.isAdmin || user.isSuperAdmin) return true;
+  const role = String(user.role ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, "");
+  return role === "admin" || role === "superadmin";
+}
+
 export default function Deliveries() {
   const { country } = useMarketplace();
   const { token, user, isLoading } = useAuth();
+  const staff = isStaffAdmin(user);
   if (isLoading) {
     return (
       <View style={s.boot}>
@@ -86,14 +97,18 @@ export default function Deliveries() {
       </View>
     );
   }
-  if (country !== "Haiti" || (user?.country && user.country !== "Haiti")) {
+  // Haiti market only. Staff admins may open Livrezon without a Haiti profile country.
+  if (country !== "Haiti" && !staff) {
+    return <Redirect href="/" />;
+  }
+  if (!staff && user?.country && user.country !== "Haiti") {
     return <Redirect href="/" />;
   }
   if (!token) return <Redirect href="/auth/login" />;
-  return <Offers key={user?.id} token={token} />;
+  return <Offers key={user?.id} token={token} staff={staff} />;
 }
 
-function Offers({ token }: { token: string }) {
+function Offers({ token, staff }: { token: string; staff: boolean }) {
   const router = useRouter();
   const { lang } = useLanguage();
   const t = deliveryCopy(lang);
@@ -103,6 +118,7 @@ function Offers({ token }: { token: string }) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [online, setOnline] = useState(false);
   const [allowed, setAllowed] = useState<boolean | null>(null);
+  const [driverActive, setDriverActive] = useState(false);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState(false);
   const [revision, refresh] = useState(0);
@@ -131,18 +147,20 @@ function Offers({ token }: { token: string }) {
         const app = await apiRequest<{ driver?: { status: string } }>(
           "/delivery/application",
           { token, signal },
-        );
+        ).catch(() => ({ driver: undefined }));
         if (!live) return;
-        const ok = app.driver?.status === "active";
+        const activeDriver = app.driver?.status === "active";
+        setDriverActive(activeDriver);
+        const ok = activeDriver || staff;
         setAllowed(ok);
         if (!ok) return;
 
-        const stats = await apiRequest<DriverStats>("/delivery/driver/stats", {
-          token,
-          signal,
-        });
+        const stats = await apiRequest<DriverStats & { isAdminView?: boolean }>(
+          "/delivery/driver/stats",
+          { token, signal },
+        );
         if (!live) return;
-        if (stats.driver.country !== "Haiti") {
+        if (!staff && stats.driver.country !== "Haiti") {
           setAllowed(false);
           return;
         }
@@ -152,14 +170,32 @@ function Offers({ token }: { token: string }) {
         setZones(work);
         setCommune(stats.driver.commune ?? work[0] ?? null);
 
-        const path =
-          tab === 0
-            ? "/delivery/available?preview=satellite&skip=" +
-              skip.current.join(",")
-            : tab === 1
-              ? "/delivery/my"
-              : "/driver/delivery-history";
-        const feed = await apiRequest<Feed>(path, { token, signal });
+        let feed: Feed;
+        if (tab === 0) {
+          try {
+            feed = await apiRequest<Feed>(
+              "/delivery/available?preview=satellite&skip=" +
+                skip.current.join(","),
+              { token, signal },
+            );
+          } catch {
+            // Staff preview before API deploy: browse already allows admins.
+            if (!staff) throw new Error("available failed");
+            const browse = await apiRequest<Feed>(
+              "/delivery/browse?country=Haiti",
+              { token, signal },
+            );
+            const waiting = (browse.deliveries || []).filter(
+              (j) => (j.status ?? "waiting") === "waiting" && !skip.current.includes(j.id),
+            );
+            feed = { deliveries: waiting.slice(0, 1) };
+          }
+        } else {
+          const path = tab === 1 ? "/delivery/my" : "/driver/delivery-history";
+          feed = await apiRequest<Feed>(path, { token, signal }).catch(() =>
+            staff ? { deliveries: [] } : Promise.reject(new Error("feed")),
+          );
+        }
         if (!live) return;
         if (tab === 0 && feed.activeId) {
           setTab(1);
@@ -185,11 +221,16 @@ function Offers({ token }: { token: string }) {
         clearTimeout(timer);
         controller.abort();
       };
-    }, [token, tab, revision]),
+    }, [token, tab, revision, staff]),
   );
 
   async function write(id?: number) {
     if (writing.current || busy) return;
+    if (id && staff && !driverActive) {
+      Alert.alert(t.title, t.adminAcceptBlocked);
+      return;
+    }
+    if (!id && staff && !driverActive) return;
     writing.current = true;
     setBusy(true);
     const controller = new AbortController();
@@ -284,34 +325,42 @@ function Offers({ token }: { token: string }) {
                 <Feather name="refresh-cw" size={17} color={GREEN} />
                 <Text style={s.meta}>{t.refresh}</Text>
               </Pressable>
-              <View style={s.touch}>
-                <Text style={s.meta}>{online ? t.online : t.offline}</Text>
-                <Switch
-                  accessibilityLabel={t.online}
-                  disabled={busy}
-                  value={online}
-                  onValueChange={() => void write()}
-                  trackColor={{ true: GREEN, false: "#c5d4cc" }}
-                />
-              </View>
-            </View>
-            <Pressable
-              style={s.zoneRow}
-              disabled={busy || zones.length === 0}
-              onPress={() => setZoneOpen(true)}
-              accessibilityLabel={t.zone}
-            >
-              <Feather name="map-pin" size={16} color={GREEN} />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={s.zoneTitle}>{t.zone}</Text>
-                <Text style={s.zoneValue} numberOfLines={1}>
-                  {zoneLabel}
+              {driverActive ? (
+                <View style={s.touch}>
+                  <Text style={s.meta}>{online ? t.online : t.offline}</Text>
+                  <Switch
+                    accessibilityLabel={t.online}
+                    disabled={busy}
+                    value={online}
+                    onValueChange={() => void write()}
+                    trackColor={{ true: GREEN, false: "#c5d4cc" }}
+                  />
+                </View>
+              ) : staff ? (
+                <Text style={[s.meta, { maxWidth: 180 }]} numberOfLines={2}>
+                  {t.adminPreview}
                 </Text>
-              </View>
-              {zones.length > 0 ? (
-                <Feather name="chevron-down" size={18} color={GREEN} />
               ) : null}
-            </Pressable>
+            </View>
+            {driverActive ? (
+              <Pressable
+                style={s.zoneRow}
+                disabled={busy || zones.length === 0}
+                onPress={() => setZoneOpen(true)}
+                accessibilityLabel={t.zone}
+              >
+                <Feather name="map-pin" size={16} color={GREEN} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={s.zoneTitle}>{t.zone}</Text>
+                  <Text style={s.zoneValue} numberOfLines={1}>
+                    {zoneLabel}
+                  </Text>
+                </View>
+                {zones.length > 0 ? (
+                  <Feather name="chevron-down" size={18} color={GREEN} />
+                ) : null}
+              </Pressable>
+            ) : null}
           </>
         ) : null}
 

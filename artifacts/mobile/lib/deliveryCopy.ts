@@ -17,6 +17,8 @@ const ht = {
   zone: "Zòn travay",
   zonePick: "Chwazi yon komin nan zòn ou yo",
   zoneEmpty: "Pa gen zòn travay — mete yo nan dosye chofè a",
+  adminPreview: "Mod preview admin — wè òf yo san dosye chofè",
+  adminAcceptBlocked: "Admin ka wè òf yo. Aksepte mande yon kont chofè aktif.",
 };
 
 const copy: Record<string, typeof ht> = {
@@ -40,6 +42,8 @@ const copy: Record<string, typeof ht> = {
     zone: "Work zone",
     zonePick: "Choose a commune from your work zones",
     zoneEmpty: "No work zones — set them on your driver profile",
+    adminPreview: "Admin preview — view offers without a driver profile",
+    adminAcceptBlocked: "Admins can preview offers. Accepting requires an active driver account.",
   },
   fr: {
     title: "Livraisons disponibles",
@@ -60,6 +64,8 @@ const copy: Record<string, typeof ht> = {
     zone: "Zone de travail",
     zonePick: "Choisissez une commune de vos zones",
     zoneEmpty: "Aucune zone — définissez-les dans votre dossier chauffeur",
+    adminPreview: "Aperçu admin — voir les offres sans dossier chauffeur",
+    adminAcceptBlocked: "Les admins peuvent voir les offres. Accepter exige un compte chauffeur actif.",
   },
   es: {
     title: "Entregas disponibles",
@@ -80,6 +86,8 @@ const copy: Record<string, typeof ht> = {
     zone: "Zona de trabajo",
     zonePick: "Elige una comuna de tus zonas",
     zoneEmpty: "Sin zonas — configúralas en tu perfil de conductor",
+    adminPreview: "Vista admin — ver ofertas sin perfil de conductor",
+    adminAcceptBlocked: "Los admins pueden ver ofertas. Aceptar requiere cuenta de conductor activa.",
   },
 };
 

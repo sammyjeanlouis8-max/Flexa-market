@@ -820,7 +820,6 @@ export const EXTRA_FR: Record<string, string> = {
   services_staffPreviewOnly: "Flexa Services is in Super Admin preview only.",
   services_staffRole: "Personnel Role",
   services_submitFailed: "Envoyer Failed",
-  services_submitReview: "Envoyer Review",
   services_submitted: "Submitted",
   services_tabBookings: "Réservations",
   services_tabCenter: "Centre",

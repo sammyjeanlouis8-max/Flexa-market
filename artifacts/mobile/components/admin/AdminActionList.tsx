@@ -111,6 +111,12 @@ export function AdminActionList({
   const [searchQ, setSearchQ] = useState("");
   const [mfaCode, setMfaCode] = useState("");
   const [emergencyConfirm, setEmergencyConfirm] = useState("");
+  const [importQ, setImportQ] = useState("");
+  const [importHits, setImportHits] = useState<any[]>([]);
+  const [importBusy, setImportBusy] = useState(false);
+  const [importNote, setImportNote] = useState<string | null>(null);
+  const [tvImportSource, setTvImportSource] = useState<"archive" | "tvmaze">("archive");
+  const [playlistTitle, setPlaylistTitle] = useState("");
 
   const countryQs = effectiveCountry
     ? `country=${encodeURIComponent(effectiveCountry)}`
@@ -304,7 +310,7 @@ export function AdminActionList({
           }
           case "music": {
             let usedPublic = false;
-            const [res, stats, storage, musicReports, artists, playlists] = await Promise.all([
+            const [res, stats, storage, musicReports, artists, playlists, providers] = await Promise.all([
               apiRequest<any>("/admin/music?limit=100", { token }).catch(() => {
                 usedPublic = true;
                 return apiRequest<any>("/music", { token });
@@ -314,11 +320,13 @@ export function AdminActionList({
               apiRequest<any>("/admin/reports?targetType=music_track", { token }).catch(() => []),
               apiRequest<any>("/admin/music/artists", { token }).catch(() => []),
               apiRequest<any>("/admin/music/playlists", { token }).catch(() => []),
+              apiRequest<any>("/admin/music/providers", { token }).catch(() => null),
             ]);
             next = Array.isArray(res) ? res : res.tracks ?? res.items ?? res.songs ?? [];
             extraData = {
               stats: stats?.summary ?? stats ?? null,
               storage,
+              providers,
               reports: Array.isArray(musicReports) ? musicReports : [],
               artists: Array.isArray(artists) ? artists : artists?.artists ?? [],
               playlists: Array.isArray(playlists) ? playlists : playlists?.playlists ?? [],
@@ -568,6 +576,13 @@ export function AdminActionList({
     void load();
   }, [load]);
 
+  useEffect(() => {
+    setImportHits([]);
+    setImportNote(null);
+    setImportQ("");
+    setPlaylistTitle("");
+  }, [kind]);
+
   const runAction = useCallback(
     async (
       key: string,
@@ -602,6 +617,57 @@ export function AdminActionList({
     },
     [token, load],
   );
+
+  const searchMusicImport = useCallback(
+    async (provider: "jamendo" | "pixabay") => {
+      if (!token || !importQ.trim()) {
+        Alert.alert("Search", "Enter a query first");
+        return;
+      }
+      setImportBusy(true);
+      setImportNote(null);
+      try {
+        const path =
+          provider === "jamendo"
+            ? `/admin/music/jamendo/search?q=${encodeURIComponent(importQ.trim())}&limit=20`
+            : `/admin/music/pixabay/search?q=${encodeURIComponent(importQ.trim())}&limit=20`;
+        const res = await apiRequest<any>(path, { token });
+        const hits = Array.isArray(res?.results) ? res.results : [];
+        setImportHits(hits.map((h: any) => ({ ...h, _provider: provider })));
+        setImportNote(res?.note || `${hits.length} results from ${provider}`);
+      } catch (e) {
+        setImportHits([]);
+        Alert.alert("Import search failed", e instanceof Error ? e.message : "Try again");
+      } finally {
+        setImportBusy(false);
+      }
+    },
+    [token, importQ],
+  );
+
+  const searchTvImport = useCallback(async () => {
+    if (!token || !importQ.trim()) {
+      Alert.alert("Search", "Enter a query first");
+      return;
+    }
+    setImportBusy(true);
+    setImportNote(null);
+    try {
+      const path =
+        tvImportSource === "archive"
+          ? `/admin/tv/import/archive?q=${encodeURIComponent(importQ.trim())}&rows=20`
+          : `/admin/tv/import/tvmaze?q=${encodeURIComponent(importQ.trim())}`;
+      const res = await apiRequest<any>(path, { token });
+      const hits = Array.isArray(res?.results) ? res.results : [];
+      setImportHits(hits.map((h: any) => ({ ...h, _source: tvImportSource })));
+      setImportNote(`${hits.length} results · ${tvImportSource}`);
+    } catch (e) {
+      setImportHits([]);
+      Alert.alert("TV import search failed", e instanceof Error ? e.message : "Try again");
+    } finally {
+      setImportBusy(false);
+    }
+  }, [token, importQ, tvImportSource]);
 
   return (
     <View style={styles.root}>
@@ -1340,6 +1406,89 @@ export function AdminActionList({
             <>
               {(isAdmin || isSuperAdmin) ? (
                 <View style={styles.card}>
+                  <Text style={styles.rowTitle}>Import CMS</Text>
+                  <TextInput
+                    value={importQ}
+                    onChangeText={setImportQ}
+                    placeholder="Search Archive.org / TVMaze…"
+                    placeholderTextColor="#94A3B8"
+                    style={styles.input}
+                    autoCapitalize="none"
+                  />
+                  <View style={styles.actions}>
+                    <ActionChip
+                      label="Archive.org"
+                      tone={tvImportSource === "archive" ? "ok" : "neutral"}
+                      disabled={importBusy}
+                      onPress={() => setTvImportSource("archive")}
+                    />
+                    <ActionChip
+                      label="TVMaze"
+                      tone={tvImportSource === "tvmaze" ? "ok" : "neutral"}
+                      disabled={importBusy}
+                      onPress={() => setTvImportSource("tvmaze")}
+                    />
+                    <ActionChip
+                      label={importBusy ? "…" : "Search"}
+                      tone="ok"
+                      disabled={importBusy}
+                      onPress={() => void searchTvImport()}
+                    />
+                  </View>
+                  {importNote ? <Text style={styles.meta}>{importNote}</Text> : null}
+                  {importHits.map((h, i) => {
+                    const title = String(h.title || h.name || h.show?.name || "Program");
+                    const videoUrl =
+                      h.videoUrl ||
+                      h.embedUrl ||
+                      (h.identifier ? `https://archive.org/embed/${h.identifier}` : null) ||
+                      h.url ||
+                      null;
+                    const thumb =
+                      h.thumbnailUrl ||
+                      h.image ||
+                      h.show?.image?.medium ||
+                      h.show?.image?.original ||
+                      null;
+                    const description =
+                      h.description ||
+                      (typeof h.show?.summary === "string" ? h.show.summary.replace(/<[^>]+>/g, "") : null);
+                    return (
+                      <View key={`${h.identifier || h.id || i}-${title}`} style={{ marginTop: 8, gap: 6 }}>
+                        <Text style={styles.meta}>
+                          {title}
+                          {h.year ? ` · ${h.year}` : ""}
+                          {h._source ? ` · ${h._source}` : ""}
+                        </Text>
+                        <View style={styles.actions}>
+                          <ActionChip
+                            label="Add program"
+                            tone="ok"
+                            disabled={busyId === `tvimp-${i}`}
+                            onPress={() =>
+                              void runAction(`tvimp-${i}`, "/admin/tv/programs", {
+                                method: "POST",
+                                body: {
+                                  title,
+                                  description,
+                                  type: "program",
+                                  videoUrl,
+                                  thumbnailUrl: thumb,
+                                  durationMinutes: h.durationMinutes ?? null,
+                                  isActive: true,
+                                  isFeatured: false,
+                                },
+                              })
+                            }
+                          />
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : null}
+              {(isAdmin || isSuperAdmin) ? (
+                <View style={styles.card}>
                   <Text style={styles.rowTitle}>Broadcast control</Text>
                   <Text style={styles.meta}>
                     State {extra?.viewers?.state || "—"} · viewers {extra?.viewers?.viewerCount ?? "—"}
@@ -1497,7 +1646,7 @@ export function AdminActionList({
 
           {kind === "music" ? (
             <>
-              {extra?.stats || extra?.storage ? (
+              {extra?.stats || extra?.storage || extra?.providers ? (
                 <View style={styles.card}>
                   <Text style={styles.rowTitle}>Music KPIs</Text>
                   <Text style={styles.meta}>
@@ -1505,6 +1654,113 @@ export function AdminActionList({
                     {" · "}Pending storage {extra?.storage?.pending_count ?? extra?.storage?.pendingCount ?? "—"}
                     {" · "}Bytes {extra?.storage?.estimated_storage_bytes ?? extra?.storage?.estimatedStorageBytes ?? "—"}
                   </Text>
+                  {extra?.providers?.connected ? (
+                    <Text style={styles.meta}>
+                      Providers:{" "}
+                      {Object.entries(extra.providers.connected as Record<string, boolean>)
+                        .filter(([, on]) => on)
+                        .map(([k]) => k)
+                        .join(", ") || "none configured"}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null}
+              {(isAdmin || isSuperAdmin) ? (
+                <View style={styles.card}>
+                  <Text style={styles.rowTitle}>Import CMS</Text>
+                  <TextInput
+                    value={importQ}
+                    onChangeText={setImportQ}
+                    placeholder="Search Jamendo / Pixabay…"
+                    placeholderTextColor="#94A3B8"
+                    style={styles.input}
+                    autoCapitalize="none"
+                  />
+                  <View style={styles.actions}>
+                    <ActionChip
+                      label={importBusy ? "…" : "Jamendo"}
+                      tone="ok"
+                      disabled={importBusy}
+                      onPress={() => void searchMusicImport("jamendo")}
+                    />
+                    <ActionChip
+                      label={importBusy ? "…" : "Pixabay"}
+                      disabled={importBusy}
+                      onPress={() => void searchMusicImport("pixabay")}
+                    />
+                    <ActionChip
+                      label="Bulk Jamendo 20"
+                      disabled={busyId === "jam-bulk" || importBusy}
+                      onPress={() =>
+                        void runAction("jam-bulk", "/admin/music/jamendo/bulk", {
+                          method: "POST",
+                          body: { count: 20 },
+                          confirm: "Import 20 popular Jamendo tracks?",
+                        })
+                      }
+                    />
+                  </View>
+                  {importNote ? <Text style={styles.meta}>{importNote}</Text> : null}
+                  {importHits.map((h, i) => {
+                    const title = String(h.name || h.title || "Track");
+                    const artist = String(h.artist_name || h.artist || h.user || "Unknown");
+                    const audio = h.audio || h.previewURL || h.audio_url;
+                    return (
+                      <View key={`${h.id ?? i}-${title}`} style={{ marginTop: 8, gap: 6 }}>
+                        <Text style={styles.meta}>
+                          {title} · {artist}
+                          {h._provider ? ` · ${h._provider}` : ""}
+                        </Text>
+                        <View style={styles.actions}>
+                          <ActionChip
+                            label="Import"
+                            tone="ok"
+                            disabled={!audio || busyId === `imp-${i}`}
+                            onPress={() =>
+                              void runAction(`imp-${i}`, "/admin/music/import", {
+                                method: "POST",
+                                body: {
+                                  title,
+                                  artist,
+                                  audio_url: audio,
+                                  cover_url: h.image || h.cover_url || null,
+                                  duration_seconds: h.duration ? Number(h.duration) : null,
+                                  license: h.license_ccurl || "creative_commons",
+                                  tags: h.tags || null,
+                                  source: h._provider || "import",
+                                },
+                              })
+                            }
+                          />
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : null}
+              {(isAdmin || isSuperAdmin) ? (
+                <View style={styles.card}>
+                  <Text style={styles.rowTitle}>Create playlist</Text>
+                  <TextInput
+                    value={playlistTitle}
+                    onChangeText={setPlaylistTitle}
+                    placeholder="Playlist title"
+                    placeholderTextColor="#94A3B8"
+                    style={styles.input}
+                  />
+                  <View style={styles.actions}>
+                    <ActionChip
+                      label="Create"
+                      tone="ok"
+                      disabled={!playlistTitle.trim() || busyId === "pl-create"}
+                      onPress={() =>
+                        void runAction("pl-create", "/admin/music/playlists", {
+                          method: "POST",
+                          body: { title: playlistTitle.trim(), is_featured: false },
+                        }).then(() => setPlaylistTitle(""))
+                      }
+                    />
+                  </View>
                 </View>
               ) : null}
               {(isAdmin || isSuperAdmin) ? (

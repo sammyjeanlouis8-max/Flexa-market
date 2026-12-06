@@ -44,6 +44,10 @@ test("AdminActionList wires deliveries force-complete/cancel + new kinds", () =>
   assert.match(src, /\/admin\/music\/\$\{t\.id\}\/monetization/);
   assert.match(src, /\/admin\/tv\/series/);
   assert.match(src, /Go live/);
+  assert.match(src, /\/admin\/music\/jamendo\/search/);
+  assert.match(src, /\/admin\/music\/import/);
+  assert.match(src, /\/admin\/tv\/import\/archive/);
+  assert.match(src, /Import CMS/);
 });
 
 function test(name, fn) {

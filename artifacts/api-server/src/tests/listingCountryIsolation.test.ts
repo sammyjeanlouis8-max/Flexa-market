@@ -7,10 +7,13 @@ describe("direct ID country isolation", () => {
     const src = readFileSync(resolve(__dirname, "../routes/listings.ts"), "utf8");
     const idx = src.indexOf('router.get("/listings/:id"');
     expect(idx).toBeGreaterThan(-1);
-    const slice = src.slice(idx, idx + 2500);
+    const slice = src.slice(idx, idx + 3200);
     expect(slice).toContain("COUNTRY_REQUIRED");
     expect(slice).toContain("toLowerCase()");
     expect(slice).toContain("Select a marketplace country");
+    // Country mismatch must not camouflage as a generic 404.
+    expect(slice).toContain("LISTING_COUNTRY_MISMATCH");
+    expect(slice).toContain("listingCountry");
   });
 
   it("autoparts/beauty/services/restaurants detail enforce country on public ID lookup", () => {

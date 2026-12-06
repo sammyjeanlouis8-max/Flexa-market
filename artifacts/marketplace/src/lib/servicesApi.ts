@@ -720,13 +720,166 @@ export async function cancelServicesBooking(
 export async function payServicesBooking(
   id: number,
   body?: { mode?: string; idempotencyKey?: string },
-): Promise<{ payment: unknown }> {
+): Promise<{
+  payment: {
+    clientSecret?: string | null;
+    paymentIntentId?: string | null;
+    mode?: string;
+    amountMinor?: number;
+    message?: string;
+  };
+}> {
   const res = await fetch(`/api/services/bookings/${id}/pay`, {
     method: "POST",
     headers: authHeaders(),
     body: JSON.stringify(body ?? {}),
   });
   return parseJson(res, "Payment failed");
+}
+
+/* ─── Quotes ──────────────────────────────────────────────────────────────── */
+
+export type ServicesQuote = {
+  id: number;
+  businessId: number;
+  customerId: number;
+  offeringId?: number | null;
+  staffId?: number | null;
+  bookingId?: number | null;
+  status: string;
+  title?: string | null;
+  description?: string | null;
+  customerNotes?: string | null;
+  businessNotes?: string | null;
+  serviceLocation?: string | null;
+  customerAddress?: string | null;
+  proposedPriceMinor?: number | null;
+  proposedPrice?: number | null;
+  currency: string;
+  estimatedDurationMinutes?: number | null;
+  priceType?: string | null;
+  depositMinor?: number | null;
+  expiresAt?: string | null;
+  respondedAt?: string | null;
+  acceptedAt?: string | null;
+  rejectedAt?: string | null;
+  rejectionReason?: string | null;
+  createdAt: string;
+};
+
+export async function createServicesQuote(body: {
+  businessId: number;
+  serviceId?: number | null;
+  offeringId?: number | null;
+  title?: string;
+  description: string;
+  customerNotes?: string;
+  serviceLocation?: string;
+  customerAddress?: string;
+  idempotencyKey?: string;
+}): Promise<ServicesQuote> {
+  const res = await fetch("/api/services/quotes", {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  const data = await parseJson<{ quote: ServicesQuote }>(res, "Could not request quote");
+  return data.quote;
+}
+
+export async function fetchMyServicesQuotes(): Promise<ServicesQuote[]> {
+  const res = await fetch("/api/services/my-quotes", { headers: authHeaders() });
+  const data = await parseJson<{ quotes?: ServicesQuote[] }>(res, "Failed to load quotes");
+  return data.quotes ?? [];
+}
+
+export async function fetchServicesCenterQuotes(businessId: number): Promise<ServicesQuote[]> {
+  const res = await fetch(`/api/services/center/${businessId}/quotes`, { headers: authHeaders() });
+  const data = await parseJson<{ quotes?: ServicesQuote[] }>(res, "Failed to load quotes");
+  return data.quotes ?? [];
+}
+
+export async function respondServicesQuote(
+  id: number,
+  body: {
+    proposedPriceMinor: number;
+    estimatedDurationMinutes?: number;
+    depositMinor?: number;
+    businessNotes?: string;
+    priceType?: string;
+  },
+): Promise<ServicesQuote> {
+  const res = await fetch(`/api/services/quotes/${id}/respond`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  const data = await parseJson<{ quote: ServicesQuote }>(res, "Could not respond to quote");
+  return data.quote;
+}
+
+export async function acceptServicesQuote(id: number): Promise<ServicesQuote> {
+  const res = await fetch(`/api/services/quotes/${id}/accept`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({}),
+  });
+  const data = await parseJson<{ quote: ServicesQuote }>(res, "Could not accept quote");
+  return data.quote;
+}
+
+export async function rejectServicesQuote(
+  id: number,
+  body?: { reason?: string },
+): Promise<ServicesQuote> {
+  const res = await fetch(`/api/services/quotes/${id}/reject`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(body ?? {}),
+  });
+  const data = await parseJson<{ quote: ServicesQuote }>(res, "Could not reject quote");
+  return data.quote;
+}
+
+export async function convertServicesQuoteToBooking(
+  id: number,
+  body?: { startsAt?: string; paymentMode?: string },
+): Promise<{ booking: ServicesBooking; quote: ServicesQuote }> {
+  const res = await fetch(`/api/services/quotes/${id}/convert-to-booking`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(body ?? {}),
+  });
+  return parseJson(res, "Could not convert quote");
+}
+
+export async function fetchServicesLicenses(businessId: number): Promise<Array<Record<string, unknown>>> {
+  const res = await fetch(`/api/services/my-businesses/${businessId}/licenses`, {
+    headers: authHeaders(),
+  });
+  const data = await parseJson<{ licenses?: Array<Record<string, unknown>> }>(
+    res,
+    "Failed to load licenses",
+  );
+  return data.licenses ?? [];
+}
+
+export async function createServicesLicense(
+  businessId: number,
+  body: {
+    licenseNumber: string;
+    licenseType?: string;
+    issuingAuthority?: string;
+    expiresAt?: string;
+  },
+): Promise<Record<string, unknown>> {
+  const res = await fetch(`/api/services/my-businesses/${businessId}/licenses`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  const data = await parseJson<{ license: Record<string, unknown> }>(res, "Could not submit license");
+  return data.license;
 }
 
 /* ─── Services Center ─────────────────────────────────────────────────────── */

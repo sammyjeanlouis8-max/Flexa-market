@@ -19,6 +19,8 @@ import {
   fetchServicesSafetyEligibility,
   type ServicesSafetyEligibility,
 } from "@/lib/servicesSafetyApi";
+import { ServicesStripePay } from "@/components/services/ServicesStripePay";
+import { fetchStripeConfig } from "@/lib/stripeBrowser";
 import { cn } from "@/lib/utils";
 
 const STEPS = [
@@ -76,6 +78,9 @@ function BookBody({ businessId }: { businessId: number }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [doneId, setDoneId] = useState<number | null>(null);
+  const [clientSecret, setClientSecret] = useState<string | null>(null);
+  const [publishableKey, setPublishableKey] = useState<string | null>(null);
+  const [paymentConfirmed, setPaymentConfirmed] = useState(false);
   const [eligibility, setEligibility] = useState<ServicesSafetyEligibility | null>(null);
 
   useEffect(() => {
@@ -172,15 +177,32 @@ function BookBody({ businessId }: { businessId: number }) {
         customerAddress: serviceLocation === "at_customer" ? customerAddress : null,
         paymentMode,
       });
-      if (paymentMode !== "pay_at_location" && result.booking?.id) {
-        try {
-          await payServicesBooking(result.booking.id, { mode: paymentMode });
-        } catch {
-          /* payment may be handled externally */
-        }
-      }
       setDoneId(result.booking.id);
-      window.location.assign(`/services/booking/${result.booking.id}`);
+
+      if (paymentMode === "pay_at_location") {
+        window.location.assign(`/services/booking/${result.booking.id}`);
+        return;
+      }
+
+      let secret =
+        (result.payment as { clientSecret?: string | null } | null | undefined)?.clientSecret ?? null;
+      if (!secret) {
+        const paid = await payServicesBooking(result.booking.id, { mode: paymentMode });
+        secret = paid.payment?.clientSecret ?? null;
+      }
+      if (!secret) {
+        setError(
+          t("services.paymentUnavailable", {
+            defaultValue: "Booking held. Complete payment to confirm.",
+          }),
+        );
+        return;
+      }
+
+      const token = localStorage.getItem("flexamarket_token") ?? localStorage.getItem("token");
+      const cfg = await fetchStripeConfig({ country: (biz as any).country, token });
+      setPublishableKey(cfg.publishableKey);
+      setClientSecret(secret);
     } catch (e) {
       setError(e instanceof Error ? e.message : t("services.loadError"));
     } finally {
@@ -190,10 +212,42 @@ function BookBody({ businessId }: { businessId: number }) {
 
   if (loading) return <p className="text-sm text-muted-foreground">{t("services.loading")}</p>;
   if (!biz) return <ServicesEmpty title={t("services.loadError")} body={t("services.emptyBody")} />;
+  if (doneId && clientSecret && publishableKey && !paymentConfirmed) {
+    return (
+      <div className="space-y-4" data-testid="services-book-stripe">
+        <h2 className="text-lg font-extrabold tracking-tight">
+          {t("services.completePayment", { defaultValue: "Complete payment" })}
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          {t("services.paymentBeforeConfirm", {
+            defaultValue: "Your booking is reserved briefly. Confirm payment to finish.",
+          })}
+        </p>
+        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        <ServicesStripePay
+          clientSecret={clientSecret}
+          publishableKey={publishableKey}
+          returnPath={`/services/booking/${doneId}?paid=1`}
+          onPaid={() => {
+            setPaymentConfirmed(true);
+            setClientSecret(null);
+            window.location.assign(`/services/booking/${doneId}`);
+          }}
+          onCancel={() => {
+            window.location.assign(`/services/booking/${doneId}?pay=1`);
+          }}
+        />
+      </div>
+    );
+  }
   if (doneId) {
     return (
       <ServicesEmpty
-        title={t("services.bookingConfirmed")}
+        title={
+          paymentConfirmed
+            ? t("services.bookingConfirmed")
+            : t("services.bookingPending", { defaultValue: t("services.bookingConfirmed") })
+        }
         body={t("services.bookingConfirmationBody")}
         action={
           <Link href={`/services/booking/${doneId}`} className="text-sm font-semibold text-[hsl(152,45%,40%)]">

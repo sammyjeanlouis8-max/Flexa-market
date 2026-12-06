@@ -177,3 +177,34 @@ export async function addServicesTrustedContact(
   });
   return parseJson<{ contact: ServicesTrustedContact }>(res, "Could not add trusted contact");
 }
+
+export async function upsertServicesLiveLocation(
+  bookingId: number,
+  body: { lat: number; lng: number },
+  opts: AuthOpts = {},
+) {
+  const res = await fetch(`${getApiBase()}/services/bookings/${bookingId}/live-location`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  return parseJson<{
+    session: {
+      id: number;
+      bookingId: number;
+      startedAt: string;
+      lastLat: number | null;
+      lastLng: number | null;
+    };
+  }>(res, "Could not share live location");
+}
+
+export async function endServicesLiveLocation(bookingId: number, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/services/bookings/${bookingId}/live-location`, {
+    method: "DELETE",
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson<{ ok: boolean; ended: number }>(res, "Could not end live location");
+}

@@ -31,6 +31,7 @@ const TABS = [
     icon: CalendarHeart,
     match: (p: string) =>
       p.startsWith("/services/my-bookings")
+      || p.startsWith("/services/my-quotes")
       || p.startsWith("/services/booking/")
       || p.startsWith("/services/bookings/"),
   },

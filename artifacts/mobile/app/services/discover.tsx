@@ -24,11 +24,12 @@ export default function ServicesDiscoverScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
-  const params = useLocalSearchParams<{ q?: string; domain?: string }>();
+  const params = useLocalSearchParams<{ q?: string; domain?: string; view?: string }>();
   const [q, setQ] = useState(typeof params.q === "string" ? params.q : "");
   const [domain, setDomain] = useState<DomainFilter>(
     params.domain === "local" || params.domain === "digital" ? params.domain : "all",
   );
+  const mapView = params.view === "map";
   const [openNow, setOpenNow] = useState(false);
   const [rows, setRows] = useState<ServicesBusiness[]>([]);
   const [loading, setLoading] = useState(true);
@@ -131,6 +132,20 @@ export default function ServicesDiscoverScreen() {
           onChangeText={setQ}
           autoCorrect={false}
         />
+        {mapView ? (
+          <View style={styles.mapBanner}>
+            <Text style={styles.mapBannerTitle}>{t("services_mapTitle") || "Services nearby"}</Text>
+            <Text style={styles.mapBannerBody}>
+              {t("services_mapNativeHint")
+                || "Map mode: sorted by distance. Open a pro for directions."}
+            </Text>
+            {lat != null && lng != null ? (
+              <Text style={styles.hint}>
+                GPS {lat.toFixed(3)}, {lng.toFixed(3)}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
         {geoDenied ? (
           <Text style={styles.hint}>
             {t("services_locationPermissionHint")
@@ -209,6 +224,16 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   hint: { fontSize: 11, color: T.muted, marginBottom: 8, lineHeight: 15 },
+  mapBanner: {
+    backgroundColor: T.white,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    padding: 12,
+    marginBottom: 10,
+  },
+  mapBannerTitle: { fontWeight: "800", color: T.ink, fontSize: 14 },
+  mapBannerBody: { color: T.muted, fontSize: 12, marginTop: 4, lineHeight: 16 },
   chips: { marginBottom: 10, maxHeight: 44 },
   chip: {
     paddingHorizontal: 14,

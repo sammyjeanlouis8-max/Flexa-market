@@ -12,7 +12,7 @@ import {
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { getApiBase } from "@/lib/api";
+import { createServicesQuote } from "@/lib/servicesApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
 
 /** Request a quote from a services pro (API: POST /services/quotes). */
@@ -21,31 +21,35 @@ export default function ServicesQuoteScreen() {
   const { token } = useAuth();
   const router = useRouter();
   const params = useLocalSearchParams<{ businessId?: string; serviceId?: string }>();
-  const [message, setMessage] = useState("");
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   async function submit() {
-    if (!message.trim()) {
+    if (!description.trim()) {
       Alert.alert(t("services_quoteRequired") || "Please describe what you need.");
+      return;
+    }
+    if (!token) {
+      Alert.alert(t("services_signInRequired") || "Sign in required");
+      return;
+    }
+    const businessId = params.businessId ? Number(params.businessId) : NaN;
+    if (!Number.isFinite(businessId)) {
+      Alert.alert(t("services_loadError") || "Error", "Missing business");
       return;
     }
     setSubmitting(true);
     try {
-      const res = await fetch(`${getApiBase()}/services/quotes`, {
-        method: "POST",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
-          businessId: params.businessId ? Number(params.businessId) : undefined,
+      await createServicesQuote(
+        {
+          businessId,
           serviceId: params.serviceId ? Number(params.serviceId) : undefined,
-          message: message.trim(),
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || "Quote request failed");
+          title: title.trim() || undefined,
+          description: description.trim(),
+        },
+        { token },
+      );
       Alert.alert(
         t("services_quoteSentTitle") || "Quote requested",
         t("services_quoteSentBody") || "The pro will reply with a quote soon.",
@@ -61,18 +65,27 @@ export default function ServicesQuoteScreen() {
   return (
     <ServicesShell title={t("services_requestQuote") || "Request a quote"}>
       <View style={styles.card}>
+        <Text style={styles.label}>{t("services_quoteTitle") || "Title (optional)"}</Text>
+        <TextInput
+          style={styles.titleInput}
+          value={title}
+          onChangeText={setTitle}
+          placeholder={t("services_quoteTitlePlaceholder") || "e.g. Kitchen faucet install"}
+          placeholderTextColor={T.muted}
+        />
         <Text style={styles.label}>{t("services_quoteDescribe") || "Describe the job"}</Text>
         <TextInput
           style={styles.input}
           multiline
           numberOfLines={5}
-          value={message}
-          onChangeText={setMessage}
+          value={description}
+          onChangeText={setDescription}
           placeholder={t("services_quotePlaceholder") || "What do you need done?"}
           placeholderTextColor={T.muted}
           textAlignVertical="top"
         />
-        <Pressable testID="auto-quote-ed605e28"
+        <Pressable
+          testID="auto-quote-ed605e28"
           style={[styles.btn, submitting && { opacity: 0.6 }]}
           onPress={() => void submit()}
           disabled={submitting}
@@ -99,6 +112,15 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   label: { fontWeight: "800", color: T.ink, fontSize: 14 },
+  titleInput: {
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    padding: 12,
+    fontSize: 14,
+    color: T.ink,
+    backgroundColor: T.blushSoft,
+  },
   input: {
     minHeight: 120,
     borderRadius: 12,

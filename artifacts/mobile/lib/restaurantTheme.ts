@@ -1,11 +1,17 @@
-/** Forest green restaurant chrome — matches web hsl(152,…). */
+/** Flexa Restaurant Ultra Pro Max — matches desktop forest / yellow chrome. */
 export const restaurantTheme = {
-  forest: "#1a5c3e",
-  forestDark: "#0f3524",
-  mintSoft: "#f4faf7",
-  accent: "#1a6b47",
-  ink: "#0c1f15",
-  muted: "#5c7368",
+  forest: "#105D33",
+  forestDeep: "#0A3D22",
+  forestDark: "#0d4c29",
+  mintSoft: "#F4FAF7",
+  mint: "#ECFDF5",
+  accent: "#105D33",
+  yellow: "#FFCC00",
+  yellowHot: "#F5C400",
+  ink: "#0F172A",
+  muted: "#64748B",
   white: "#ffffff",
-  line: "rgba(26, 92, 62, 0.15)",
+  line: "rgba(16, 93, 51, 0.14)",
+  danger: "#b91c1c",
+  star: "#FBBF24",
 };

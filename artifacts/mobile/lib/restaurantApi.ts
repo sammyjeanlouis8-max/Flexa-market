@@ -201,6 +201,7 @@ export async function fetchRestaurants(
     q?: string;
     country?: string;
     businessType?: string;
+    cuisine?: string;
     openNow?: boolean;
     menuPreview?: boolean;
     fulfillment?: string;
@@ -218,6 +219,7 @@ export async function fetchRestaurants(
   if (params.q) qs.set("q", params.q);
   if (params.country) qs.set("country", params.country);
   if (params.businessType) qs.set("businessType", params.businessType);
+  if (params.cuisine) qs.set("cuisine", params.cuisine);
   if (params.openNow) qs.set("openNow", "1");
   if (params.menuPreview) qs.set("menuPreview", "1");
   if (params.fulfillment) qs.set("fulfillment", params.fulfillment);

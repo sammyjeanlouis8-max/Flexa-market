@@ -91,6 +91,8 @@ function ProductPreviewCard({
   onPress?: () => void;
   onLongPress?: () => void;
 }) {
+  // Vertical card: full-bleed image on top with fixed aspect — avoids RN % height
+  // collapse that squeezed thumbs into a thin vertical strip in chat.
   return (
     <View style={[styles.wrap, mine ? styles.mine : styles.theirs, styles.wrapCard]}>
       <Pressable
@@ -102,12 +104,17 @@ function ProductPreviewCard({
         accessibilityRole="button"
         accessibilityLabel={`${card.eyebrow}: ${card.title}`}
       >
-        <View style={styles.productThumb}>
+        <View style={styles.productHero} testID={`chat-product-image-${message.id}`}>
           {card.imageUri ? (
-            <Image source={{ uri: card.imageUri }} style={styles.productThumbImg} contentFit="cover" />
+            <Image
+              source={{ uri: card.imageUri }}
+              style={styles.productHeroImg}
+              contentFit="cover"
+              recyclingKey={card.imageUri}
+            />
           ) : (
-            <View style={styles.productThumbFallback}>
-              <Feather name="shopping-bag" size={18} color={T.muted} />
+            <View style={styles.productHeroFallback}>
+              <Feather name="shopping-bag" size={28} color={T.muted} />
             </View>
           )}
         </View>
@@ -400,41 +407,46 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   productCard: {
-    flexDirection: "row",
-    alignItems: "stretch",
-    maxWidth: 320,
-    minWidth: 240,
+    flexDirection: "column",
+    width: 268,
+    maxWidth: "100%",
     backgroundColor: "#FFFFFF",
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "#E2E8F0",
     overflow: "hidden",
-    borderLeftWidth: 3,
-    borderLeftColor: T.orange,
     shadowColor: "#0F172A",
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
     shadowOffset: { width: 0, height: 2 },
     elevation: 2,
   },
-  productThumb: {
-    width: 72,
-    alignSelf: "stretch",
+  /** Fixed aspect hero — never stretch a side thumb with height:"100%". */
+  productHero: {
+    width: "100%",
+    aspectRatio: 4 / 3,
     backgroundColor: "#F1F5F4",
+    overflow: "hidden",
   },
-  productThumbImg: { width: "100%", height: "100%", minHeight: 72 },
-  productThumbFallback: {
+  productHeroImg: {
+    ...StyleSheet.absoluteFillObject,
+    width: "100%",
+    height: "100%",
+  },
+  productHeroFallback: {
     flex: 1,
-    minHeight: 72,
+    width: "100%",
+    minHeight: 120,
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: "#F1F5F4",
   },
   productBody: {
-    flex: 1,
-    minWidth: 0,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    gap: 2,
+    width: "100%",
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 8,
+    gap: 3,
   },
   productEyebrow: {
     fontSize: 10,

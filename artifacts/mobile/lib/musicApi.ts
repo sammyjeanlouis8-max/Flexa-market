@@ -99,7 +99,10 @@ export async function fetchMusicStreamUrl(
 ): Promise<string> {
   const res = await musicFetch(`/music/stream-url/${trackId}`, opts);
   const data = await readJson(res);
-  if (!res.ok) throw new Error(data.error || `Stream URL failed (${res.status})`);
+  if (!res.ok) {
+    const code = data.code ? ` [${data.code}]` : "";
+    throw new Error((data.error || `Stream URL failed (${res.status})`) + code);
+  }
   const url = data.url as string | undefined;
   if (!url) throw new Error("No stream URL");
   return absoluteMusicUrl(url) ?? url;

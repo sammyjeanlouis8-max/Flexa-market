@@ -10,6 +10,7 @@ import React, {
   useMemo,
   useState,
 } from "react";
+import { useAuth } from "@/context/AuthContext";
 import { absoluteMusicUrl, type MusicTrack as ApiTrack } from "@/lib/musicApi";
 import {
   getPlayerState,
@@ -18,6 +19,7 @@ import {
   playTrack as enginePlayTrack,
   previous,
   seek,
+  setMusicPlayerAuthToken,
   setMusicUiMode,
   setRepeat,
   setShuffle,
@@ -108,9 +110,19 @@ export function coverOf(t: MusicTrack | null) {
 }
 
 export function MusicPlayerProvider({ children }: { children: React.ReactNode }) {
+  const { token } = useAuth();
   const [state, setState] = useState<PlayerState>(getPlayerState());
   const [expanded, setExpandedState] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Sale / paid tracks stream through `/api/music/stream/*` and require Bearer auth.
+  useEffect(() => {
+    setMusicPlayerAuthToken(token);
+    // If the last failure was auth, retry once the user signs in.
+    if (token && getPlayerState().lastErrorCode === "MUSIC_STREAM_AUTH_REQUIRED") {
+      void togglePlayPause();
+    }
+  }, [token]);
 
   useEffect(() => {
     void hydrateMusicPlayer({ autoplay: false });
@@ -188,9 +200,8 @@ export function MusicPlayerProvider({ children }: { children: React.ReactNode })
       durationMs: state.durationMillis,
       shuffle: state.shuffle,
       repeat: state.repeat,
-      error,
-      expanded,
-      playTrack,
+      error: state.lastError || error,
+      expanded,      playTrack,
       togglePlay,
       playNext,
       playPrev,

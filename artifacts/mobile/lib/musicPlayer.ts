@@ -53,6 +53,10 @@ export type PlayerState = {
    * sheets). Playback continues — presentation only. Not persisted.
    */
   chromeSuppressed: boolean;
+  /** Last load/play failure (auth, purchase, network). Cleared on successful load. */
+  lastError: string | null;
+  /** Machine-readable stream gate when known. */
+  lastErrorCode: string | null;
 };
 
 export type MusicAdBreakRequest = {
@@ -106,6 +110,10 @@ let opChain: Promise<void> = Promise.resolve();
 /** System Now Playing / MediaSession remote command subscription. */
 let remoteCommandsWired = false;
 let lastNowPlayingTrackId: number | null = null;
+/** Bearer token for same-origin `/api/music/stream/*` (sale tracks require auth). */
+let authToken: string | null = null;
+let lastError: string | null = null;
+let lastErrorCode: string | null = null;
 
 /** Play-count session — accumulates actual playback (not seeks/buffer gaps). */
 let playSessionId: string | null = null;
@@ -181,7 +189,18 @@ function snapshot(): PlayerState {
     floatY,
     edgeSide,
     chromeSuppressed: chromeSuppressDepth > 0,
+    lastError,
+    lastErrorCode,
   };
+}
+
+/** Keep the singleton player able to authorize Range streams (sale tracks). */
+export function setMusicPlayerAuthToken(token: string | null | undefined) {
+  authToken = token?.trim() || null;
+}
+
+export function getMusicPlayerAuthToken(): string | null {
+  return authToken;
 }
 
 function emit() {
@@ -602,10 +621,42 @@ function onStatusUpdate(status: AVPlaybackStatus) {
   }
 }
 
+function streamAuthHeaders(): Record<string, string> | undefined {
+  if (!authToken) return undefined;
+  return { Authorization: `Bearer ${authToken}` };
+}
+
+function isSameOriginMusicStream(uri: string): boolean {
+  return /\/api\/music\/stream\//i.test(uri);
+}
+
+/**
+ * Prefer the same-origin Range proxy. Sale tracks need Authorization on the
+ * expo-av request — without it the proxy returns 401 and the UI sticks at 0:00.
+ */
 async function resolvePlayableUrl(track: MusicTrack): Promise<string> {
-  const direct = absoluteMusicUrl(track.audio_url);
-  if (direct) return direct;
-  return fetchMusicStreamUrl(track.id);
+  try {
+    return await fetchMusicStreamUrl(track.id, { token: authToken });
+  } catch (e: any) {
+    const msg = String(e?.message || "");
+    const code =
+      /MUSIC_STREAM_PURCHASE_REQUIRED|Purchase required/i.test(msg)
+        ? "MUSIC_STREAM_PURCHASE_REQUIRED"
+        : /MUSIC_STREAM_AUTH_REQUIRED|Sign in/i.test(msg)
+          ? "MUSIC_STREAM_AUTH_REQUIRED"
+          : null;
+    if (code) {
+      lastErrorCode = code;
+      lastError =
+        code === "MUSIC_STREAM_AUTH_REQUIRED"
+          ? "Sign in to play this track"
+          : "Purchase required to stream this track";
+      throw e;
+    }
+    const direct = absoluteMusicUrl(track.audio_url);
+    if (direct) return direct;
+    throw e;
+  }
 }
 
 async function applyLooping() {
@@ -626,6 +677,15 @@ async function loadIndex(nextIndex: number, autoplay = true, resumeAt?: number) 
   playbackIntent = autoplay;
   loading = true;
   isPlaying = false;
+  lastError = null;
+  lastErrorCode = null;
+  // Seed duration from catalog metadata so the scrubber is not stuck at 0:00
+  // while AV discovers length (or when metadata duration is the only source).
+  const metaSec = Number(
+    (track as any)?.duration_seconds ?? (track as any)?.durationSeconds ?? (track as any)?.duration ?? 0,
+  );
+  durationMillis = metaSec > 0 ? Math.round(metaSec * 1000) : 0;
+  positionMillis = resumeAt && resumeAt > 0 ? resumeAt : 0;
   emit();
   await unload();
   if (seq !== loadSeq) return;
@@ -634,8 +694,15 @@ async function loadIndex(nextIndex: number, autoplay = true, resumeAt?: number) 
   try {
     const uri = await resolvePlayableUrl(track);
     if (seq !== loadSeq) return;
+    const headers = streamAuthHeaders();
+    const source =
+      headers && isSameOriginMusicStream(uri)
+        ? { uri, headers }
+        : headers
+          ? { uri, headers }
+          : { uri };
     const { sound: s } = await Audio.Sound.createAsync(
-      { uri },
+      source,
       {
         shouldPlay: autoplay && playbackIntent,
         progressUpdateIntervalMillis: 500,
@@ -662,10 +729,26 @@ async function loadIndex(nextIndex: number, autoplay = true, resumeAt?: number) 
     if (resumeAt && resumeAt > 0 && !playbackIntent) {
       positionMillis = resumeAt;
     }
-  } catch {
+    lastError = null;
+    lastErrorCode = null;
+  } catch (e: any) {
     if (seq === loadSeq) {
       isPlaying = false;
       playbackIntent = false;
+      sound = null;
+      if (!lastError) {
+        const msg = String(e?.message || "Playback failed");
+        if (/401|Sign in|AUTH_REQUIRED/i.test(msg)) {
+          lastErrorCode = "MUSIC_STREAM_AUTH_REQUIRED";
+          lastError = "Sign in to play this track";
+        } else if (/403|Purchase required|PURCHASE_REQUIRED/i.test(msg)) {
+          lastErrorCode = "MUSIC_STREAM_PURCHASE_REQUIRED";
+          lastError = "Purchase required to stream this track";
+        } else {
+          lastError = msg;
+          lastErrorCode = null;
+        }
+      }
     }
   } finally {
     if (seq === loadSeq) {
@@ -918,6 +1001,8 @@ export async function stopPlayer() {
     isPlaying = false;
     positionMillis = 0;
     durationMillis = 0;
+    lastError = null;
+    lastErrorCode = null;
     uiMode = "mini";
     emit();
     try {

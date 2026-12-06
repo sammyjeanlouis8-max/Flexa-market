@@ -43,6 +43,16 @@ function isMusicModulePath(pathname: string) {
   );
 }
 
+function isDeliveryOpsPath(pathname: string) {
+  return (
+    pathname === "/delivery" ||
+    pathname.startsWith("/delivery/") ||
+    pathname.includes("/driver-job") ||
+    pathname.includes("/driver-dashboard") ||
+    pathname.includes("/driver/dashboard")
+  );
+}
+
 export function MusicMiniPlayer() {
   const { t } = useLanguage();
   const marketTabBarHeight = useTabBarHeight();
@@ -170,6 +180,7 @@ export function MusicMiniPlayer() {
   if (!track) return null;
   if (state.chromeSuppressed) return null;
   if (pathname.includes("/music/now-playing") || state.uiMode === "full") return null;
+  if (isDeliveryOpsPath(pathname)) return null;
   if (state.uiMode === "mini" || state.adBreakActive) return null;
 
   const cover = absoluteMusicUrl(track.cover_url);

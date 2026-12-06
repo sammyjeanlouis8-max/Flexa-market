@@ -50,12 +50,12 @@ export default function PlaylistDetailScreen() {
       setPlaylist(data.playlist);
       setTracks(data.tracks);
     } catch {
-      setPlaylist({ id: Number(id), title: "Playlist", track_count: 0 });
+      setPlaylist({ id: Number(id), title: t("music_playlistFallback"), track_count: 0 });
       setTracks([]);
     } finally {
       setLoading(false);
     }
-  }, [id, token]);
+  }, [id, t, token]);
 
   useEffect(() => {
     void load();
@@ -86,7 +86,10 @@ export default function PlaylistDetailScreen() {
                 await removeTrackFromMyPlaylist(id, trackId, { token });
                 setTracks((prev) => prev.filter((x) => x.id !== trackId));
               } catch (e) {
-                Alert.alert("Playlist", e instanceof Error ? e.message : "Failed");
+                Alert.alert(
+                  t("music_chipPlaylists"),
+                  e instanceof Error ? e.message : t("music_playlistUpdateFailed"),
+                );
               } finally {
                 setSaving(false);
               }
@@ -113,7 +116,10 @@ export default function PlaylistDetailScreen() {
         { token },
       );
     } catch (e) {
-      Alert.alert("Playlist", e instanceof Error ? e.message : "Reorder failed");
+      Alert.alert(
+        t("music_chipPlaylists"),
+        e instanceof Error ? e.message : t("music_playlistReorderFailed"),
+      );
       void load();
     } finally {
       setSaving(false);
@@ -127,7 +133,10 @@ export default function PlaylistDetailScreen() {
       const updated = await updateMyPlaylist(id, { is_public: value }, { token });
       setPlaylist(updated);
     } catch (e) {
-      Alert.alert("Playlist", e instanceof Error ? e.message : "Update failed");
+      Alert.alert(
+        t("music_chipPlaylists"),
+        e instanceof Error ? e.message : t("music_playlistUpdateFailed"),
+      );
     } finally {
       setSaving(false);
     }
@@ -150,7 +159,7 @@ export default function PlaylistDetailScreen() {
                 <Feather name="disc" size={48} color={musicTheme.orange} />
               </View>
             )}
-            <Text style={styles.title}>{playlist?.title ?? "Playlist"}</Text>
+            <Text style={styles.title}>{playlist?.title ?? t("music_playlistFallback")}</Text>
             {playlist?.description ? (
               <Text style={styles.desc}>{playlist.description}</Text>
             ) : null}

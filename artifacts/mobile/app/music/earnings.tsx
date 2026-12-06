@@ -45,13 +45,13 @@ export default function MusicEarningsScreen() {
           freeLaunch: stats.freeLaunch !== false,
           tracks: stats.tracks.slice(0, 12).map((tr: any) => ({
             id: Number(tr.id),
-            title: String(tr.title || "Track"),
+            title: String(tr.title || t("music_earningsTrackFallback")),
             valid_impressions: Number(tr.valid_impressions || 0),
             play_count: Number(tr.play_count || 0),
           })),
         });
       } catch (e) {
-        if (alive) setError(e instanceof Error ? e.message : "Failed");
+        if (alive) setError(e instanceof Error ? e.message : t("music_loadError"));
       } finally {
         if (alive) setLoading(false);
       }
@@ -65,7 +65,11 @@ export default function MusicEarningsScreen() {
     <MusicShell showNav>
       <ScrollView contentContainerStyle={styles.wrap}>
         <Text style={styles.h1}>{t("music_earningsTitle") || "Artist earnings"}</Text>
-        <Text style={styles.sub}>{user?.name ? `Hi, ${user.name}` : "Artist"}</Text>
+        <Text style={styles.sub}>
+          {user?.name
+            ? t("music_earningsHello").replace("{name}", user.name)
+            : t("music_earningsArtist")}
+        </Text>
         {loading ? (
           <ActivityIndicator color={musicTheme.orange} style={{ marginTop: 24 }} />
         ) : error ? (
@@ -96,7 +100,9 @@ export default function MusicEarningsScreen() {
                   {tr.title}
                 </Text>
                 <Text style={styles.trackMeta}>
-                  {tr.valid_impressions ?? 0} imp · {tr.play_count ?? 0} plays
+                  {t("music_earningsImpPlays")
+                    .replace("{imp}", String(tr.valid_impressions ?? 0))
+                    .replace("{plays}", String(tr.play_count ?? 0))}
                 </Text>
               </View>
             ))}

@@ -29,7 +29,21 @@ describe("social engagement migration isolation", () => {
   });
 
   it("keeps music + reaction table migrations in separate try scopes", () => {
-    assert.match(migrations, /listing\/comment reaction tables/);
+    assert.match(migrations, /Migration: listing_reactions table/);
+    assert.match(migrations, /Migration: comment_reactions table/);
     assert.match(migrations, /music engagement tables \+ aggregates/);
+  });
+
+  it("isolates listing_reactions CREATE from comment_reactions", () => {
+    const listingLog = migrations.indexOf("Migration: listing_reactions table");
+    const commentLog = migrations.indexOf("Migration: comment_reactions table");
+    assert.ok(listingLog > 0, "listing_reactions log present");
+    assert.ok(commentLog > listingLog, "comment_reactions must be a later try block");
+    // Both CREATE TABLE statements must appear, and not share one client.query blob.
+    const listingCreate = migrations.indexOf("CREATE TABLE IF NOT EXISTS listing_reactions");
+    const commentCreate = migrations.indexOf("CREATE TABLE IF NOT EXISTS comment_reactions");
+    assert.ok(listingCreate > 0 && commentCreate > listingCreate);
+    const between = migrations.slice(listingCreate, commentCreate);
+    assert.match(between, /Migration: listing_reactions failed/);
   });
 });

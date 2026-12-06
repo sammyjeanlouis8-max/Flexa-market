@@ -15,6 +15,10 @@ import {
 } from "@workspace/db";
 import { and, avg, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { requireAuth, optionalAuth, requireNotRestricted } from "../middlewares/auth";
+import {
+  ensureListingReactionsSchema,
+  isMissingRelationError,
+} from "../lib/listingReactionsSchema";
 
 const router = Router();
 
@@ -171,16 +175,29 @@ router.get("/listings/:id/engagement", optionalAuth, async (req, res): Promise<v
   let canRate = false;
 
   if (req.userId) {
-    const [rx] = await db
-      .select({ reaction: listingReactionsTable.reaction })
-      .from(listingReactionsTable)
-      .where(
-        and(
-          eq(listingReactionsTable.listingId, listingId),
-          eq(listingReactionsTable.userId, req.userId),
-        ),
-      );
-    myReaction = rx?.reaction ?? null;
+    try {
+      const [rx] = await db
+        .select({ reaction: listingReactionsTable.reaction })
+        .from(listingReactionsTable)
+        .where(
+          and(
+            eq(listingReactionsTable.listingId, listingId),
+            eq(listingReactionsTable.userId, req.userId),
+          ),
+        );
+      myReaction = rx?.reaction ?? null;
+    } catch (err) {
+      if (isMissingRelationError(err)) {
+        try {
+          await ensureListingReactionsSchema();
+        } catch (ensureErr) {
+          req.log?.warn?.({ err: ensureErr }, "listing_reactions self-heal failed on GET");
+        }
+        myReaction = null;
+      } else {
+        throw err;
+      }
+    }
 
     const [existing] = await db
       .select({ rating: reviewsTable.rating, id: reviewsTable.id })
@@ -252,6 +269,49 @@ router.get("/listings/:id/engagement", optionalAuth, async (req, res): Promise<v
   });
 });
 
+async function applyListingReaction(opts: {
+  listingId: number;
+  userId: number;
+  sellerId: number;
+  reaction: "like" | "dislike" | null;
+}): Promise<{ likeCount: number; dislikeCount: number }> {
+  const { listingId, userId, sellerId, reaction } = opts;
+  const [existing] = await db
+    .select()
+    .from(listingReactionsTable)
+    .where(
+      and(eq(listingReactionsTable.listingId, listingId), eq(listingReactionsTable.userId, userId)),
+    );
+
+  if (reaction === null) {
+    if (existing) {
+      await db.delete(listingReactionsTable).where(eq(listingReactionsTable.id, existing.id));
+    }
+  } else if (existing) {
+    await db
+      .update(listingReactionsTable)
+      .set({ reaction, updatedAt: new Date() })
+      .where(eq(listingReactionsTable.id, existing.id));
+  } else {
+    await db.insert(listingReactionsTable).values({ listingId, userId, reaction });
+    if (reaction === "like" && sellerId !== userId) {
+      try {
+        await db.insert(notificationsTable).values({
+          userId: sellerId,
+          actorId: userId,
+          type: "like",
+          listingId,
+          message: "liked your listing",
+        });
+      } catch {
+        /* non-fatal / dedupe */
+      }
+    }
+  }
+
+  return refreshListingReactionCounts(listingId);
+}
+
 /** POST /api/listings/:id/reactions  body: { reaction: "like"|"dislike"|null } */
 router.post(
   "/listings/:id/reactions",
@@ -269,56 +329,51 @@ router.post(
       return;
     }
 
-    const [listing] = await db
-      .select({ id: listingsTable.id, sellerId: listingsTable.sellerId, title: listingsTable.title })
-      .from(listingsTable)
-      .where(eq(listingsTable.id, listingId));
-    if (!listing) {
-      res.status(404).json({ error: "Listing not found" });
-      return;
-    }
-
-    const userId = req.userId!;
-    const [existing] = await db
-      .select()
-      .from(listingReactionsTable)
-      .where(
-        and(eq(listingReactionsTable.listingId, listingId), eq(listingReactionsTable.userId, userId)),
-      );
-
-    if (reaction === null) {
-      if (existing) {
-        await db.delete(listingReactionsTable).where(eq(listingReactionsTable.id, existing.id));
+    try {
+      const [listing] = await db
+        .select({ id: listingsTable.id, sellerId: listingsTable.sellerId, title: listingsTable.title })
+        .from(listingsTable)
+        .where(eq(listingsTable.id, listingId));
+      if (!listing) {
+        res.status(404).json({ error: "Listing not found" });
+        return;
       }
-    } else if (existing) {
-      await db
-        .update(listingReactionsTable)
-        .set({ reaction, updatedAt: new Date() })
-        .where(eq(listingReactionsTable.id, existing.id));
-    } else {
-      await db.insert(listingReactionsTable).values({ listingId, userId, reaction });
-      if (reaction === "like" && listing.sellerId !== userId) {
-        try {
-          await db.insert(notificationsTable).values({
-            userId: listing.sellerId,
-            actorId: userId,
-            type: "like",
-            listingId,
-            message: "liked your listing",
-          });
-        } catch {
-          /* non-fatal / dedupe */
-        }
-      }
-    }
 
-    const counts = await refreshListingReactionCounts(listingId);
-    res.json({
-      myReaction: reaction,
-      ...counts,
-      likeCountLabel: formatCompact(counts.likeCount),
-      dislikeCountLabel: formatCompact(counts.dislikeCount),
-    });
+      const userId = req.userId!;
+      const applyOnce = () =>
+        applyListingReaction({
+          listingId,
+          userId,
+          sellerId: listing.sellerId,
+          reaction: reaction as "like" | "dislike" | null,
+        });
+
+      let counts: { likeCount: number; dislikeCount: number };
+      try {
+        counts = await applyOnce();
+      } catch (err) {
+        if (!isMissingRelationError(err)) throw err;
+        // Self-heal missing listing_reactions (startup migration is non-fatal).
+        await ensureListingReactionsSchema();
+        counts = await applyOnce();
+      }
+
+      res.json({
+        myReaction: reaction,
+        ...counts,
+        likeCountLabel: formatCompact(counts.likeCount),
+        dislikeCountLabel: formatCompact(counts.dislikeCount),
+      });
+    } catch (err) {
+      req.log?.error?.({ err, listingId }, "POST LISTING REACTION ERROR");
+      const missing = isMissingRelationError(err);
+      res.status(500).json({
+        error: missing
+          ? "Likes are temporarily unavailable. Please try again."
+          : "Could not update reaction. Please try again.",
+        code: missing ? "LISTING_REACTIONS_SCHEMA_MISSING" : "LISTING_REACTION_FAILED",
+      });
+    }
   },
 );
 

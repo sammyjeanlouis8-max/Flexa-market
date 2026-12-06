@@ -5,7 +5,7 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -26,8 +26,10 @@ import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import {
   fetchCategories,
+  fetchHomePicks,
   fetchHomeStats,
   fetchListings,
+  recordHomeSearch,
   type Listing,
 } from "@/lib/api";
 import { mayAccessFlexaControl } from "@/lib/adminAccess";
@@ -65,6 +67,50 @@ export default function HomeTab() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [picks, setPicks] = useState<{ key: string; rows: Listing[] } | null>(null);
+  const feedKey =
+    token && user && isReady && !query.trim() && !activeCategory
+      ? JSON.stringify([user.id, country])
+      : "";
+  useFocusEffect(
+    useCallback(() => {
+      if (!feedKey || !token || refreshing) {
+        setPicks(null);
+        return;
+      }
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      let live = true;
+      void fetchHomePicks(token, controller.signal)
+        .then((rows) => {
+          if (live) {
+            setPicks({
+              key: feedKey,
+              rows: rows.filter((r) => r.country === country).slice(0, 10),
+            });
+          }
+        })
+        .catch(() => {
+          if (live) setPicks(null);
+        })
+        .finally(() => clearTimeout(timer));
+      return () => {
+        live = false;
+        clearTimeout(timer);
+        controller.abort();
+      };
+    }, [feedKey, token, refreshing, country]),
+  );
+  const visiblePicks = picks?.key === feedKey ? picks.rows : [];
+  const homeRows = useMemo(() => {
+    const seen = new Set<number>();
+    return [...visiblePicks, ...listings].filter((row) => {
+      if (seen.has(row.id)) return false;
+      seen.add(row.id);
+      return true;
+    });
+  }, [visiblePicks, listings]);
 
   const loadHome = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
@@ -128,6 +174,9 @@ export default function HomeTab() {
         },
         { token },
       );
+      if (token && query.trim().length >= 2) {
+        void recordHomeSearch(token, query, activeCategory).catch(() => {});
+      }
       setListings(page1.listings ?? []);
       setPage(page1.page ?? 1);
       setTotalPages(page1.totalPages ?? 1);
@@ -324,7 +373,9 @@ export default function HomeTab() {
       </Pressable>
 
       <View style={styles.sectionHead}>
-        <Text style={styles.sectionTitle}>{t("market_todaysPicks")}</Text>
+        <Text style={styles.sectionTitle}>
+          {visiblePicks.length ? t("market_forYou") : t("market_todaysPicks")}
+        </Text>
         <Pressable testID="auto-index-77a068ac"
           onPress={() =>
             router.push({ pathname: "/search", params: { boosted: "true" } } as any)
@@ -355,7 +406,7 @@ export default function HomeTab() {
         </View>
       ) : (
         <FlatList
-          data={listings}
+          data={homeRows}
           keyExtractor={(item) => String(item.id)}
           numColumns={2}
           columnWrapperStyle={styles.gridRow}

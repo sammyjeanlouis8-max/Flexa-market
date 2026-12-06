@@ -70,3 +70,26 @@ export function comparePersonalizedRank(a: PersonalizedRankInput, b: Personalize
 export function sortPersonalizedRank<T extends PersonalizedRankInput>(rows: T[]): T[] {
   return [...rows].sort(comparePersonalizedRank);
 }
+
+/** Each ten-card window reserves seven interest matches, two popular and one recent. */
+export function mixHomePicks<T extends { id: number }>(matched: T[], popular: T[], recent: T[]): T[] {
+  const pools = [matched, popular, recent];
+  const offsets = [0, 0, 0];
+  const used = new Set<number>();
+  const result: T[] = [];
+  function take(i: number) {
+    while (offsets[i] < pools[i].length) {
+      const item = pools[i][offsets[i]++];
+      if (used.has(item.id)) continue;
+      used.add(item.id);
+      result.push(item);
+      return true;
+    }
+    return false;
+  }
+  for (let n = 0; n < 20; n++) {
+    const slot = matched.length ? [0, 0, 1, 0, 0, 0, 1, 0, 0, 2][n % 10] : (n % 2) + 1;
+    if (!(take(slot) || take((n % 2) + 1) || take(2 - (n % 2)) || take(0))) break;
+  }
+  return result;
+}

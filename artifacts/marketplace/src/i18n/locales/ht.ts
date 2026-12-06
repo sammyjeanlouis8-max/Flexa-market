@@ -828,7 +828,7 @@ export default {
     flexaFamilyDesc: "Vandè serye ki gen yon abonman mansyèl",
     forYou: "Pou ou",
     basedOnSearches: "Pou ou",
-    basedOnSearchesDesc: "Diferan pou chak kont — klase selon pwòp rechèch ou",
+    basedOnSearchesDesc: "Sa w renmen, pwodwi popilè ak nouvo pwodwi",
     yourSearches: "Rechèch ou yo",
     locked: "Vèrouye",
     countries: "peyi",

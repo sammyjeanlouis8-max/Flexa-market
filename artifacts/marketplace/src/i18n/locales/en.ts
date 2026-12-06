@@ -828,7 +828,7 @@ export default {
     flexaFamilyDesc: "Trusted sellers with a monthly plan",
     forYou: "For You",
     basedOnSearches: "For You",
-    basedOnSearchesDesc: "Different for every account — ranked from your own searches",
+    basedOnSearchesDesc: "Your interests, popular picks and new arrivals",
     yourSearches: "Your searches",
     locked: "Locked",
     countries: "countries",

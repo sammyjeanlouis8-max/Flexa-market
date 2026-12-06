@@ -1059,6 +1059,7 @@ export const EXTRA_HT: Record<string, string> = {
   autoparts_readyForLivrezon: "Pare pou Livrezon",
   autoparts_shipWithTracking: "Voye ak tracking",
   market_shopByCategory: "Achte pa kategori",
+  market_forYou: "Pou ou",
   market_todaysPicks: "Chwa jodi a",
   market_orderDetails: "Detay kòmand",
   market_orderLoadFailed: "Pa t kapab chaje kòmand",

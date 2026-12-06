@@ -47,6 +47,7 @@ import {
 } from "../lib/promaxBoostGating";
 import {
   escapeIlikePattern,
+  mixHomePicks,
   scoreSearchRelevance,
   sortPersonalizedRank,
 } from "../lib/personalizedFeed";
@@ -2860,41 +2861,112 @@ router.get("/listings/search-history", requireAuth, async (req, res): Promise<vo
 
 /**
  * GET /listings/personalized  ("For You" / Pou ou)
- * Returns up to 20 listings that match THIS user's top search terms, ranked by
- * search relevance first so two household accounts with different histories see
- * different products at the top of Home.
- * Falls back to an empty list if the user has no search history.
+ * Mixes interest matches (search + engagement), popular, and recent listings
+ * for THIS user's market. Empty when the account has no country.
  */
 router.get("/listings/personalized", requireAuth, async (req, res): Promise<void> => {
   try {
-    // 1. Fetch user's top 8 search terms with frequency weights (most frequent first)
-    const historyRows = await db
-      .select({
-        query: searchHistoryTable.query,
-        searchCount: searchHistoryTable.searchCount,
-      })
-      .from(searchHistoryTable)
-      .where(eq(searchHistoryTable.userId, req.userId!))
-      .orderBy(desc(searchHistoryTable.searchCount), desc(searchHistoryTable.lastSearchedAt))
-      .limit(8);
-
-    if (historyRows.length === 0) {
+    res.set("Cache-Control", "private, no-store");
+    const uid = req.userId!;
+    const market = req.user?.country?.trim();
+    if (!market) {
       res.json({ listings: [], searches: [] });
       return;
     }
 
+    const since = new Date(Date.now() - 90 * 86400000);
+    const [historyRows, views, favorites, orders] = await Promise.all([
+      db
+        .select({
+          query: searchHistoryTable.query,
+          searchCount: searchHistoryTable.searchCount,
+          category: searchHistoryTable.category,
+        })
+        .from(searchHistoryTable)
+        .where(and(eq(searchHistoryTable.userId, uid), gte(searchHistoryTable.lastSearchedAt, since)))
+        .orderBy(desc(searchHistoryTable.searchCount), desc(searchHistoryTable.lastSearchedAt))
+        .limit(8),
+      db
+        .select({ id: listingViewsTable.listingId })
+        .from(listingViewsTable)
+        .where(and(eq(listingViewsTable.userId, uid), gte(listingViewsTable.viewedAt, since)))
+        .orderBy(desc(listingViewsTable.viewedAt))
+        .limit(40),
+      db
+        .select({ id: favoritesTable.listingId })
+        .from(favoritesTable)
+        .where(eq(favoritesTable.userId, uid))
+        .orderBy(desc(favoritesTable.createdAt))
+        .limit(30),
+      db
+        .select({ id: transactionsTable.listingId })
+        .from(transactionsTable)
+        .where(
+          and(
+            eq(transactionsTable.userId, uid),
+            eq(transactionsTable.type, "purchase"),
+            eq(transactionsTable.paymentStatus, "completed"),
+            gte(transactionsTable.createdAt, since),
+          ),
+        )
+        .orderBy(desc(transactionsTable.createdAt))
+        .limit(20),
+    ]);
+
+    const signals = new Map<number, number>();
+    for (const [rows, weight] of [
+      [views, 1],
+      [favorites, 4],
+      [orders, 6],
+    ] as const) {
+      for (const { id } of rows) {
+        if (id != null) signals.set(id, (signals.get(id) ?? 0) + weight);
+      }
+    }
+
+    const interests = new Map<number, number>();
+    if (signals.size) {
+      const sources = await db
+        .select({ id: listingsTable.id, category: listingsTable.categoryId })
+        .from(listingsTable)
+        .where(
+          and(
+            inArray(listingsTable.id, [...signals.keys()]),
+            eq(listingsTable.country, market),
+            ne(listingsTable.sellerId, uid),
+          ),
+        );
+      for (const item of sources) {
+        interests.set(
+          item.category,
+          Math.min(18, (interests.get(item.category) ?? 0) + (signals.get(item.id) ?? 0)),
+        );
+      }
+    }
+
+    const slugs = historyRows.flatMap((r) => (r.category ? [r.category] : []));
+    if (slugs.length) {
+      const cats = await db
+        .select({ id: categoriesTable.id })
+        .from(categoriesTable)
+        .where(inArray(categoriesTable.slug, slugs));
+      for (const cat of cats) {
+        interests.set(cat.id, (interests.get(cat.id) ?? 0) + 5);
+      }
+    }
+
     const weightedTerms = historyRows.map((r) => ({
       query: r.query,
-      weight: Math.max(1, Number(r.searchCount) || 1),
+      weight: Math.min(10, Math.max(1, Number(r.searchCount) || 1)),
     }));
     const topTerms = weightedTerms.map((r) => r.query);
 
-    // 2. Build OR conditions — title or description matches any top term
-    const termConditions = topTerms.map((term) =>
-      or(
-        ilike(listingsTable.title, `%${escapeIlikePattern(term)}%`),
-        ilike(listingsTable.description, `%${escapeIlikePattern(term)}%`),
-      )!,
+    const termConditions = topTerms.map(
+      (term) =>
+        or(
+          ilike(listingsTable.title, `%${escapeIlikePattern(term)}%`),
+          ilike(listingsTable.description, `%${escapeIlikePattern(term)}%`),
+        )!,
     );
 
     const baseConditions = [
@@ -2902,20 +2974,10 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
       eq(listingsTable.moderationStatus, "approved"),
       listingHasUsableImageSql(),
       or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0))!,
-      or(...termConditions)!,
-      // Exclude the user's own listings
-      ne(listingsTable.sellerId, req.userId!),
+      eq(listingsTable.country, market),
+      ne(listingsTable.sellerId, uid),
     ];
     excludeBlockedSellers(baseConditions, req.userId);
-
-    // 3. Country eligibility FIRST (before boost / distance / relevance ranking)
-    const userCountry = req.user?.country ?? null;
-    const isAdmin = hasRole(req.user, "admin");
-    if (userCountry && !isAdmin) {
-      baseConditions.push(eq(listingsTable.country!, userCountry));
-    } else if (!isAdmin) {
-      baseConditions.push(sql`false` as any);
-    }
 
     const geoUserP: GeoUser | null = req.user
       ? {
@@ -2929,50 +2991,97 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
       : null;
 
     const proximitySqlP = geoUserP ? buildProximitySql(geoUserP) : sql<number>`(0)::int`;
-    const distanceSqlP  = geoUserP ? buildDistanceSql(geoUserP)  : sql<number | null>`NULL::real`;
+    const distanceSqlP = geoUserP ? buildDistanceSql(geoUserP) : sql<number | null>`NULL::real`;
 
-    // Over-fetch then re-rank in memory by THIS user's search relevance so
-    // shared household geo cannot make two accounts see the same top order.
-    const rows = await db
-      .select({
-        listings: listingsTable,
-        users: usersTable,
-        categories: categoriesTable,
-        subcategories: subcategoriesTable,
-        proximity: proximitySqlP,
-        distanceKm: distanceSqlP,
-      })
-      .from(listingsTable)
-      .leftJoin(usersTable, eq(listingsTable.sellerId, usersTable.id))
-      .leftJoin(categoriesTable, eq(listingsTable.categoryId, categoriesTable.id))
-      .leftJoin(subcategoriesTable, eq(listingsTable.subcategoryId, subcategoriesTable.id))
-      .where(and(...baseConditions))
-      .orderBy(
-        desc(listingsTable.isBoosted),
-        sql`${distanceSqlP} ASC NULLS LAST`,
-        desc(proximitySqlP),
-        desc(listingsTable.createdAt),
-      )
-      .limit(60);
+    const interestIds = [...interests.keys()];
+    const matchFilter =
+      termConditions.length || interestIds.length
+        ? or(
+            ...(termConditions.length ? termConditions : []),
+            ...(interestIds.length ? [inArray(listingsTable.categoryId, interestIds)] : []),
+          )
+        : undefined;
 
-    const ranked = sortPersonalizedRank(
+    const selectPersonalized = () =>
+      db
+        .select({
+          listings: listingsTable,
+          users: usersTable,
+          categories: categoriesTable,
+          subcategories: subcategoriesTable,
+          proximity: proximitySqlP,
+          distanceKm: distanceSqlP,
+        })
+        .from(listingsTable)
+        .innerJoin(usersTable, eq(listingsTable.sellerId, usersTable.id))
+        .leftJoin(categoriesTable, eq(listingsTable.categoryId, categoriesTable.id))
+        .leftJoin(subcategoriesTable, eq(listingsTable.subcategoryId, subcategoriesTable.id));
+
+    type CandidateRow = Awaited<ReturnType<typeof selectPersonalized>>[number];
+
+    const candidates = async (kind: "match" | "popular" | "new"): Promise<CandidateRow[]> => {
+      const whereParts = [...baseConditions];
+      if (kind === "match" && matchFilter) whereParts.push(matchFilter);
+
+      let query = selectPersonalized().where(and(...whereParts)).$dynamic();
+
+      if (kind === "popular") {
+        query = query.orderBy(
+          desc(listingsTable.viewCount),
+          desc(listingsTable.favoriteCount),
+          desc(listingsTable.createdAt),
+          desc(listingsTable.id),
+        );
+      } else if (kind === "match" && termConditions.length) {
+        query = query.orderBy(
+          sql`CASE WHEN ${or(...termConditions)} THEN 0 ELSE 1 END`,
+          desc(listingsTable.createdAt),
+          desc(listingsTable.id),
+        );
+      } else {
+        query = query.orderBy(desc(listingsTable.createdAt), desc(listingsTable.id));
+      }
+
+      return query.limit(kind === "match" ? 60 : 20);
+    };
+
+    const [rows, popular, recent] = await Promise.all([
+      matchFilter ? candidates("match") : Promise.resolve([] as CandidateRow[]),
+      candidates("popular"),
+      candidates("new"),
+    ]);
+
+    const matches = sortPersonalizedRank(
       rows.map((r) => ({
         row: r,
         id: r.listings.id,
-        relevance: scoreSearchRelevance(r.listings.title, r.listings.description, weightedTerms),
+        relevance:
+          (interests.get(r.listings.categoryId) ?? 0) +
+          scoreSearchRelevance(r.listings.title, r.listings.description, weightedTerms),
         isBoosted: Boolean(r.listings.isBoosted),
         distanceKm: r.distanceKm == null ? null : Number(r.distanceKm),
         proximity: Number(r.proximity ?? 0),
         createdAt: r.listings.createdAt,
       })),
-    ).slice(0, 20);
+    );
+
+    const wrap = (row: CandidateRow) => ({ id: row.listings.id, row });
+    const ranked = mixHomePicks(
+      matches.map((m) => wrap(m.row)),
+      popular.map(wrap),
+      recent.map(wrap),
+    );
 
     res.json({
       listings: keepPublicListingsWithPhotos(
-        await Promise.all(ranked.map(({ row: r }) => formatListing(r.listings, r.users!, r.categories, r.subcategories, geoUserP, {
-          distanceKm: r.distanceKm,
-          proximityLevel: scoreToLevel(Number(r.proximity ?? 0)),
-        }))),
+        await Promise.all(
+          ranked.map(({ row: r }) =>
+            formatListing(r.listings, r.users, r.categories, r.subcategories, geoUserP, {
+              distanceKm: r.distanceKm,
+              proximityLevel: scoreToLevel(Number(r.proximity ?? 0)),
+            }),
+          ),
+        ),
       ),
       searches: topTerms,
     });

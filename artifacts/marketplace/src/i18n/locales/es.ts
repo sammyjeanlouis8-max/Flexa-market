@@ -497,6 +497,8 @@ export default {
     saving: "Guardando…",
   },
   home: {
+    forYou: "Para ti",
+    basedOnSearchesDesc: "Tus intereses, tendencias y novedades",
     todaysDeals: "Ofertas de hoy",
     todaysPicks: "Selección de hoy",
     dealInfoFallback: "Abre la página del producto para ver todos los detalles del vendedor.",

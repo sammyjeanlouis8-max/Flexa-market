@@ -395,21 +395,22 @@ export default function Home() {
     [feedPages?.pages]
   );
 
-  // Personalised feed — listings matching the user's top search terms
+  // Personalised feed — interest / popular / recent mix for this market
   const { data: personalizedData } = useQuery({
-    queryKey: ["personalized-feed", user?.id],
+    queryKey: ["personalized-feed", user?.id, activeCountry],
     queryFn: () =>
       apiFetch<{ listings: NormalListing[]; searches: string[] }>("/api/listings/personalized"),
-    enabled: !!user?.id && !isAdmin,
-    staleTime: 3 * 60 * 1000,
+    enabled: !!user?.id && !!activeCountry && !isAdmin,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
   // Respect the selected category in the personalised section.
   const personalizedListings = (personalizedData?.listings ?? []).filter(
-    l => !activeCategory || l.categorySlug === activeCategory
+    l => l.country === activeCountry && (!activeCategory || l.categorySlug === activeCategory)
   );
   const personalizedSearches = personalizedData?.searches ?? [];
   const personalizedIds = useMemo(
-    () => new Set(personalizedListings.map((l) => l.id)),
+    () => new Set(personalizedListings.slice(0, 10).map((l) => l.id)),
     [personalizedListings],
   );
   const promaxGroups = useMemo(() => {

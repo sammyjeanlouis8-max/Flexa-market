@@ -83,6 +83,7 @@ class FlexaMusicNowPlayingModule : Module() {
     }
 
     AsyncFunction("updatePlaybackState") { isPlaying: Boolean, positionMs: Double ->
+      ensureService()
       pendingIsPlaying = isPlaying
       pendingPositionMs = positionMs.toLong()
       hasPendingUpdate = true
@@ -112,6 +113,8 @@ class FlexaMusicNowPlayingModule : Module() {
       .putString(MediaMetadataCompat.METADATA_KEY_TITLE, pendingTitle.ifBlank { "Flexa Music" })
       .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, pendingArtist)
       .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, pendingAlbum)
+      .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, pendingTitle.ifBlank { "Flexa Music" })
+      .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, pendingArtist)
       .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, pendingDurationMs)
     active.setMetadata(metaBuilder.build())
     applyPlaybackState(pendingIsPlaying, pendingPositionMs)
@@ -126,6 +129,8 @@ class FlexaMusicNowPlayingModule : Module() {
           .putString(MediaMetadataCompat.METADATA_KEY_TITLE, pendingTitle.ifBlank { "Flexa Music" })
           .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, pendingArtist)
           .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, pendingAlbum)
+          .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, pendingTitle.ifBlank { "Flexa Music" })
+          .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, pendingArtist)
           .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, pendingDurationMs)
           .putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, bitmap)
           .putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, bitmap)
@@ -137,25 +142,13 @@ class FlexaMusicNowPlayingModule : Module() {
 
   private fun applyPlaybackState(isPlaying: Boolean, positionMs: Long) {
     val active = session ?: return
-    val actions =
-      PlaybackStateCompat.ACTION_PLAY or
-        PlaybackStateCompat.ACTION_PAUSE or
-        PlaybackStateCompat.ACTION_PLAY_PAUSE or
-        PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
-        PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
-        PlaybackStateCompat.ACTION_SEEK_TO or
-        PlaybackStateCompat.ACTION_STOP or
-        PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or
-        PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH
-    val state = PlaybackStateCompat.Builder()
-      .setActions(actions)
-      .setState(
+    active.setPlaybackState(
+      buildTransportState(
         if (isPlaying) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED,
         positionMs,
         if (isPlaying) 1f else 0f,
-      )
-      .build()
-    active.setPlaybackState(state)
+      ),
+    )
     active.isActive = true
   }
 

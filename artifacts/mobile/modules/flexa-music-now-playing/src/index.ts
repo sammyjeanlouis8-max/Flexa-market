@@ -1,10 +1,13 @@
 /**
  * JS bridge for Flexa Music Now Playing / MediaSession.
  *
- * On current binaries without the native module linked, all calls no-op so
- * OTA JS can ship safely. After the next consolidated iOS/Android build that
- * includes this Expo module, Control Center / Lock Screen / Media notifications
- * receive metadata and remote commands.
+ * Bluetooth / car AVRCP action buttons (play, pause, next, previous) require the
+ * native FlexaMusicNowPlaying module + MediaBrowserService / MPRemoteCommandCenter.
+ * OTA JS alone cannot register those controls on an older binary — a new EAS
+ * iOS/Android build is required after native module changes.
+ *
+ * On current binaries without the module linked, all calls no-op so OTA JS can
+ * still ship safely for non-native surfaces.
  *
  * Uses runtime require() for expo-modules-core so mobile `tsc` does not depend
  * on that package being a direct workspace dependency (CI typecheck).

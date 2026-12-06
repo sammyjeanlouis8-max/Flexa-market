@@ -48,6 +48,8 @@ assert.match(androidKt, /METADATA_KEY_ALBUM_ART/);
 assert.match(androidKt, /flushPendingToSession|hasPendingUpdate/);
 assert.match(androidSvc, /onArtwork/);
 assert.match(androidSvc, /MediaButtonReceiver|setMediaButtonReceiver/);
+assert.match(androidSvc, /MediaBrowserServiceCompat|onGetRoot/);
+assert.match(iosSwift, /beginReceivingRemoteControlEvents/);
 
 assert.match(eng, /trackId:\s*Number\(track\.id\)/);
 

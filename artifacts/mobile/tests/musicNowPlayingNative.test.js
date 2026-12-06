@@ -49,6 +49,14 @@ assert.match(androidKt, /MediaSessionCompat/);
 assert.match(androidKt, /flushPendingToSession|hasPendingUpdate/);
 assert.match(androidSvc, /mediaPlayback|MediaStyle|FOREGROUND_SERVICE_MEDIA_PLAYBACK|flexa_music_playback/);
 assert.match(androidSvc, /MediaButtonReceiver|ACTION_MEDIA_BUTTON|setMediaButtonReceiver/);
+assert.match(androidSvc, /MediaBrowserServiceCompat|BROWSER_ROOT|onGetRoot/);
+assert.match(androidSvc, /buildTransportState|ACTION_PLAY_PAUSE|ACTION_SKIP_TO_NEXT/);
+assert.match(iosSwift, /beginReceivingRemoteControlEvents/);
+assert.match(iosSwift, /nextTrackCommand\.isEnabled = true/);
+assert.match(
+  fs.readFileSync(path.join(root, "modules/flexa-music-now-playing/app.plugin.js"), "utf8"),
+  /MediaBrowserService/,
+);
 assert.match(
   fs.readFileSync(path.join(root, "modules/flexa-music-now-playing/app.plugin.js"), "utf8"),
   /MediaButtonReceiver/,
@@ -59,6 +67,8 @@ assert.match(eng, /flexa-music-now-playing/);
 assert.match(eng, /subscribeRemoteCommands/);
 assert.match(eng, /updateNowPlaying/);
 assert.match(eng, /clearNowPlaying/);
+assert.match(eng, /lastNowPlayingTrackId = null/);
+assert.match(eng, /syncNowPlaying\(snapshot\(\)\)/);
 
 // Continuous listening: natural end advances with wrap when playback intent is set.
 assert.match(eng, /nextInternal\(true,\s*\{\s*wrap:\s*true/);

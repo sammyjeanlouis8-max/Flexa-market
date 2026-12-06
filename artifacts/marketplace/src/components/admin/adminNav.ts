@@ -123,6 +123,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
       { titleKey: "adminNav.mfa", href: "/admin/mfa", icon: KeyRound },
       { titleKey: "adminNav.fraud", href: "/admin/fraud", icon: Shield, hideFromModerator: true },
       { titleKey: "adminNav.logs", href: "/admin/security", icon: Activity },
+      { titleKey: "adminNav.auditExport", href: "/admin/audit", icon: FileSpreadsheet },
       { titleKey: "adminNav.settings", href: "/admin?tab=fees", icon: Settings, hideFromModerator: true },
     ],
   },

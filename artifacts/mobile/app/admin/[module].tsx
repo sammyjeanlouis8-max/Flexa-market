@@ -51,6 +51,7 @@ const KIND_BY_SLUG: Record<string, ModuleKind> = {
   mfa: "mfa",
   finance: "finance",
   "delivery-live": "delivery-live",
+  "audit-logs": "audit-logs",
 };
 
 export default function AdminModuleRoute() {

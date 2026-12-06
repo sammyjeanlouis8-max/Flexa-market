@@ -4858,6 +4858,7 @@ export default {
     bulkModeration: "Moderasyon an mas",
     fraud: "Fwod",
     logs: "Jounal",
+    auditExport: "Ekspò audit",
     settings: "Frè & paramèt",
   },
   adminAnalytics: {

@@ -4653,6 +4653,7 @@ export default {
     bulkModeration: "Modération en masse",
     fraud: "Fraud",
     logs: "Logs",
+    auditExport: "Export audit",
     settings: "Fees & settings",
   },
   adminAnalytics: {

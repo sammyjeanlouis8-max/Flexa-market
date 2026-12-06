@@ -3380,6 +3380,45 @@ router.get("/admin/logs", requireRole("moderator"), async (req, res): Promise<vo
   })));
 });
 
+router.get("/admin/logs/export.csv", requireRole("moderator"), async (req, res): Promise<void> => {
+  const days = Math.min(90, Math.max(1, parseInt(String(req.query.days ?? "30"), 10) || 30));
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const admin = req.user!;
+  const conditions: any[] = [gte(adminLogsTable.createdAt, since)];
+  if (!admin.isSuperAdmin) {
+    conditions.push(eq(adminLogsTable.adminId, admin.id));
+  }
+  const rows = await db
+    .select({ log: adminLogsTable, admin: { name: usersTable.name } })
+    .from(adminLogsTable)
+    .leftJoin(usersTable, eq(adminLogsTable.adminId, usersTable.id))
+    .where(and(...conditions))
+    .orderBy(desc(adminLogsTable.createdAt))
+    .limit(5000);
+
+  const esc = (v: unknown) => {
+    const s = v == null ? "" : String(v);
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const lines = ["id,createdAt,adminId,adminName,action,targetType,targetId,details"];
+  for (const r of rows) {
+    lines.push([
+      r.log.id,
+      r.log.createdAt instanceof Date ? r.log.createdAt.toISOString() : r.log.createdAt,
+      r.log.adminId,
+      r.admin?.name ?? "",
+      r.log.action,
+      r.log.targetType,
+      r.log.targetId,
+      r.log.details,
+    ].map(esc).join(","));
+  }
+  await log(req.userId!, "audit_csv_export", "admin_logs", undefined, `days=${days}; rows=${rows.length}`);
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="flexa-admin-audit-${days}d.csv"`);
+  res.send(lines.join("\n"));
+});
+
 // ─── Identity Verification ────────────────────────────────────────────────────
 // Verified status requires a pending KYC application with document + selfie evidence.
 // Moderators cannot bypass KYC. Use PATCH /api/admin/kyc/:userId/decide for the review workflow.
@@ -4778,6 +4817,23 @@ router.get("/admin/system-health", requireRole("admin"), async (_req, res): Prom
     },
     emergency: emergency ?? null,
     checks,
+  });
+});
+
+/** Read-only freeze status for any admin staff (banner / ops awareness). */
+router.get("/admin/emergency/status", requireRole("admin"), async (_req, res): Promise<void> => {
+  const flags = await getEmergencyFlags();
+  res.json({
+    freezeBoosts: flags.freezeBoosts,
+    freezePayouts: flags.freezePayouts,
+    freezeNewListings: flags.freezeNewListings,
+    freezeLogins: flags.freezeLogins,
+    maintenanceMessage: flags.maintenanceMessage,
+    anyActive:
+      flags.freezeBoosts ||
+      flags.freezePayouts ||
+      flags.freezeNewListings ||
+      flags.freezeLogins,
   });
 });
 

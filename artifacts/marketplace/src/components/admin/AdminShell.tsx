@@ -305,6 +305,69 @@ function AdminTopBar() {
  * Enterprise admin application shell (Seller Central–style).
  * Wraps all /admin* pages; marketplace chrome should be hidden by Layout.
  */
+function EmergencyOpsBanner() {
+  const { token } = useAuth();
+  const [flags, setFlags] = useState<{
+    freezeBoosts?: boolean;
+    freezePayouts?: boolean;
+    freezeNewListings?: boolean;
+    freezeLogins?: boolean;
+    maintenanceMessage?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const res = await apiFetch<{
+          freezeBoosts?: boolean;
+          freezePayouts?: boolean;
+          freezeNewListings?: boolean;
+          freezeLogins?: boolean;
+          maintenanceMessage?: string;
+        }>("/api/admin/emergency/status");
+        if (!cancelled) setFlags(res);
+      } catch {
+        if (!cancelled) setFlags(null);
+      }
+    };
+    void load();
+    const id = window.setInterval(() => void load(), 60_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [token]);
+
+  if (!flags) return null;
+  const active = [
+    flags.freezeBoosts && "Boosts",
+    flags.freezePayouts && "Payouts",
+    flags.freezeNewListings && "Listings",
+    flags.freezeLogins && "Logins",
+  ].filter(Boolean) as string[];
+  if (!active.length) return null;
+
+  return (
+    <div
+      className="border-b border-amber-300 bg-amber-50 px-3 py-2 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
+      data-testid="admin-emergency-banner"
+      role="status"
+    >
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 text-sm">
+        <p className="font-semibold">
+          Emergency freezes active: {active.join(" · ")}
+          {flags.maintenanceMessage ? ` — ${flags.maintenanceMessage}` : ""}
+        </p>
+        <Link href="/admin/emergency" className="text-xs font-bold underline underline-offset-2">
+          Open Emergency Center
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 export default function AdminShell({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const { logout } = useAuth();
@@ -356,6 +419,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       </Sidebar>
       <SidebarInset className="min-w-0 bg-muted/30">
         <AdminTopBar />
+        <EmergencyOpsBanner />
         <div className={cn("flex-1 min-w-0 overflow-x-hidden pb-[calc(4.25rem+env(safe-area-inset-bottom,0px))] lg:pb-0")}>
           {children}
         </div>

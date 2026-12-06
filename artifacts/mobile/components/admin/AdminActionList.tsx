@@ -86,6 +86,7 @@ export type ModuleKind =
   | "mfa"
   | "finance"
   | "delivery-live"
+  | "audit-logs"
   | "generic";
 
 export function AdminActionList({
@@ -280,26 +281,39 @@ export function AdminActionList({
             break;
           }
           case "tv": {
-            const res = await apiRequest<any>("/admin/tv/programs", { token }).catch(() =>
-              apiRequest<any>("/tv/programs", { token }),
-            );
+            const [res, viewers] = await Promise.all([
+              apiRequest<any>("/admin/tv/programs", { token }).catch(() =>
+                apiRequest<any>("/tv/programs", { token }),
+              ),
+              apiRequest<any>("/admin/tv/broadcast/viewers", { token }).catch(() => null),
+            ]);
             next = Array.isArray(res) ? res : res.programs ?? res.items ?? [];
+            extraData = { viewers };
+            const active = next.filter((p: any) => p.isActive !== false).length;
+            setNote(
+              `Programs ${next.length} · active ${active}` +
+                (viewers?.viewerCount != null
+                  ? ` · broadcast ${viewers.state || "—"} · viewers ${viewers.viewerCount}`
+                  : ""),
+            );
             break;
           }
           case "music": {
             let usedPublic = false;
-            const [res, stats, musicReports] = await Promise.all([
+            const [res, stats, musicReports, artists] = await Promise.all([
               apiRequest<any>("/admin/music?limit=100", { token }).catch(() => {
                 usedPublic = true;
                 return apiRequest<any>("/music", { token });
               }),
               apiRequest<any>("/admin/music/stats", { token }).catch(() => null),
               apiRequest<any>("/admin/reports?targetType=music_track", { token }).catch(() => []),
+              apiRequest<any>("/admin/music/artists", { token }).catch(() => []),
             ]);
             next = Array.isArray(res) ? res : res.tracks ?? res.items ?? res.songs ?? [];
             extraData = {
               stats: stats?.summary ?? stats ?? null,
               reports: Array.isArray(musicReports) ? musicReports : [],
+              artists: Array.isArray(artists) ? artists : artists?.artists ?? [],
             };
             if (usedPublic) {
               setNote("Showing public music catalog (admin music list API unavailable).");
@@ -315,6 +329,11 @@ export function AdminActionList({
                     : ""),
               );
             }
+            break;
+          }
+          case "audit-logs": {
+            const res = await apiRequest<any>("/admin/logs", { token });
+            next = Array.isArray(res) ? res : res.logs ?? res.items ?? [];
             break;
           }
           case "vip": {
@@ -1307,20 +1326,159 @@ export function AdminActionList({
               ))
             : null}
 
-          {kind === "tv"
-            ? items.map((p, i) => (
+          {kind === "tv" ? (
+            <>
+              {(isAdmin || isSuperAdmin) ? (
+                <View style={styles.card}>
+                  <Text style={styles.rowTitle}>Broadcast control</Text>
+                  <Text style={styles.meta}>
+                    State {extra?.viewers?.state || "—"} · viewers {extra?.viewers?.viewerCount ?? "—"}
+                  </Text>
+                  <View style={styles.actions}>
+                    <ActionChip
+                      label="Play"
+                      tone="ok"
+                      disabled={busyId === "tv-play"}
+                      onPress={() =>
+                        void runAction("tv-play", "/admin/tv/broadcast/play", {
+                          method: "POST",
+                          body: {},
+                        })
+                      }
+                    />
+                    <ActionChip
+                      label="Pause"
+                      disabled={busyId === "tv-pause"}
+                      onPress={() =>
+                        void runAction("tv-pause", "/admin/tv/broadcast/pause", {
+                          method: "POST",
+                          body: {},
+                        })
+                      }
+                    />
+                    <ActionChip
+                      label="Stop"
+                      tone="danger"
+                      disabled={busyId === "tv-stop"}
+                      onPress={() =>
+                        void runAction("tv-stop", "/admin/tv/broadcast/stop", {
+                          method: "POST",
+                          body: {},
+                          confirm: "Stop live broadcast?",
+                        })
+                      }
+                    />
+                  </View>
+                </View>
+              ) : null}
+              {items.map((p, i) => (
                 <View key={p.id ?? i} style={styles.card}>
                   <Text style={styles.rowTitle}>{p.title || p.name || `Program #${p.id}`}</Text>
                   <Text style={styles.meta}>
-                    {p.type || p.category || "—"} · {p.isActive === false ? "inactive" : "active"} ·{" "}
-                    {formatWhen(p.createdAt)}
+                    {p.type || p.category || "—"} · {p.isActive === false ? "inactive" : "active"}
+                    {p.isFeatured ? " · featured" : ""} · {formatWhen(p.createdAt)}
                   </Text>
+                  {(isAdmin || isSuperAdmin) && p.id ? (
+                    <View style={styles.actions}>
+                      <ActionChip
+                        label={p.isActive === false ? "Activate" : "Deactivate"}
+                        tone={p.isActive === false ? "ok" : "danger"}
+                        disabled={busyId === `tv-${p.id}`}
+                        onPress={() =>
+                          void runAction(`tv-${p.id}`, `/admin/tv/programs/${p.id}`, {
+                            method: "PUT",
+                            body: { isActive: p.isActive === false },
+                          })
+                        }
+                      />
+                      <ActionChip
+                        label={p.isFeatured ? "Unfeature" : "Feature"}
+                        disabled={busyId === `tvf-${p.id}`}
+                        onPress={() =>
+                          void runAction(`tvf-${p.id}`, `/admin/tv/programs/${p.id}`, {
+                            method: "PUT",
+                            body: { isFeatured: !p.isFeatured },
+                          })
+                        }
+                      />
+                      <ActionChip
+                        label="Delete"
+                        tone="danger"
+                        disabled={busyId === `tvd-${p.id}`}
+                        onPress={() =>
+                          void runAction(`tvd-${p.id}`, `/admin/tv/programs/${p.id}`, {
+                            method: "DELETE",
+                            confirm: `Delete program #${p.id}?`,
+                          })
+                        }
+                      />
+                    </View>
+                  ) : null}
                 </View>
-              ))
-            : null}
+              ))}
+            </>
+          ) : null}
 
           {kind === "music" ? (
             <>
+              {(isAdmin || isSuperAdmin) ? (
+                <View style={styles.card}>
+                  <Text style={styles.rowTitle}>Bulk queue</Text>
+                  <View style={styles.actions}>
+                    <ActionChip
+                      label="Approve all pending"
+                      tone="ok"
+                      disabled={
+                        busyId === "music-bulk-approve" ||
+                        !items.some((t) => t.is_active === false || t.isActive === false)
+                      }
+                      onPress={() => {
+                        const ids = items
+                          .filter((t) => t.is_active === false || t.isActive === false)
+                          .map((t) => t.id)
+                          .filter(Boolean)
+                          .slice(0, 100);
+                        void runAction("music-bulk-approve", "/admin/music/bulk-action", {
+                          method: "POST",
+                          body: { action: "approve", ids },
+                          confirm: `Approve ${ids.length} pending tracks?`,
+                        });
+                      }}
+                    />
+                  </View>
+                </View>
+              ) : null}
+              {(extra?.artists as any[] | undefined)?.length ? (
+                <View style={styles.card}>
+                  <Text style={styles.rowTitle}>Artists</Text>
+                  {(extra.artists as any[]).slice(0, 12).map((a, i) => {
+                    const name = a.artist || a.name || a.artistName || `Artist ${i}`;
+                    const verified = !!(a.is_verified || a.isVerified || a.is_artist_verified);
+                    return (
+                      <View key={`${name}-${i}`} style={{ marginTop: 8, gap: 6 }}>
+                        <Text style={styles.meta}>
+                          {name} · {verified ? "verified" : "unverified"} · tracks {a.track_count ?? a.count ?? "—"}
+                        </Text>
+                        {(isAdmin || isSuperAdmin) ? (
+                          <View style={styles.actions}>
+                            <ActionChip
+                              label={verified ? "Unverify" : "Verify"}
+                              tone={verified ? "danger" : "ok"}
+                              disabled={busyId === `art-${i}`}
+                              onPress={() =>
+                                void runAction(`art-${i}`, "/admin/music/artists/verify", {
+                                  method: "PUT",
+                                  body: { artist: name, is_verified: !verified },
+                                })
+                              }
+                            />
+                          </View>
+                        ) : null}
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : null}
               {(extra?.reports as any[] | undefined)?.length ? (
                 <View style={styles.card}>
                   <Text style={styles.rowTitle}>Music reports</Text>
@@ -1405,12 +1563,60 @@ export function AdminActionList({
                           }
                         />
                       )}
+                      <ActionChip
+                        label={t.is_featured || t.isFeatured ? "Unfeature" : "Feature"}
+                        disabled={busyId === `mf-${t.id}`}
+                        onPress={() =>
+                          void runAction(`mf-${t.id}`, "/admin/music/bulk-action", {
+                            method: "POST",
+                            body: {
+                              action: t.is_featured || t.isFeatured ? "unfeature" : "feature",
+                              ids: [t.id],
+                            },
+                          })
+                        }
+                      />
+                      <ActionChip
+                        label="Copyright OK"
+                        disabled={busyId === `mc-${t.id}`}
+                        onPress={() =>
+                          void runAction(`mc-${t.id}`, `/admin/music/${t.id}/copyright`, {
+                            method: "PUT",
+                            body: { copyright_status: "cleared" },
+                          })
+                        }
+                      />
+                      <ActionChip
+                        label="Delete"
+                        tone="danger"
+                        disabled={busyId === `mdel-${t.id}`}
+                        onPress={() =>
+                          void runAction(`mdel-${t.id}`, "/admin/music/bulk-action", {
+                            method: "POST",
+                            body: { action: "delete", ids: [t.id] },
+                            confirm: `Permanently delete "${t.title}"?`,
+                          })
+                        }
+                      />
                     </View>
                   ) : null}
                 </View>
               ))}
             </>
           ) : null}
+
+          {kind === "audit-logs"
+            ? items.map((l, i) => (
+                <View key={l.id ?? i} style={styles.card}>
+                  <Text style={styles.rowTitle}>{l.action || "Action"}</Text>
+                  <Text style={styles.meta}>
+                    {l.adminName || `admin #${l.adminId}`} · {l.targetType || "—"}{" "}
+                    {l.targetId != null ? `#${l.targetId}` : ""} · {formatWhen(l.createdAt)}
+                  </Text>
+                  {l.details ? <Text style={styles.meta}>{String(l.details).slice(0, 160)}</Text> : null}
+                </View>
+              ))
+            : null}
 
           {kind === "vip"
             ? items.map((s, i) => (
@@ -1919,6 +2125,7 @@ export function AdminActionList({
           kind !== "mfa" &&
           kind !== "finance" &&
           kind !== "delivery-live" &&
+          kind !== "audit-logs" &&
           kind !== "generic" ? (
             <Text style={styles.empty}>{emptyHint || "No records for this module."}</Text>
           ) : null}

@@ -283,6 +283,15 @@ export const COMMAND_MODULES: AdminModuleDef[] = [
     hideFromModerator: true,
     hideFromSupport: true,
   },
+  {
+    slug: "audit-logs",
+    title: "Audit logs",
+    desc: "Staff action trail",
+    href: "/admin/audit-logs",
+    icon: "file-text",
+    color: "#334155",
+    minRole: "moderator",
+  },
 ];
 
 export const MORE_MODULES: AdminModuleDef[] = [

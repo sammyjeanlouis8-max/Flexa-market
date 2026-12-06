@@ -12,6 +12,7 @@ test("admin modules catalog includes Pro Max P0 entries", () => {
   assert.match(src, /slug: "mfa"/);
   assert.match(src, /slug: "finance"/);
   assert.match(src, /slug: "delivery-live"/);
+  assert.match(src, /slug: "audit-logs"/);
 });
 
 test("native module route maps Pro Max P0 slugs", () => {
@@ -22,6 +23,7 @@ test("native module route maps Pro Max P0 slugs", () => {
   assert.match(src, /mfa: "mfa"/);
   assert.match(src, /finance: "finance"/);
   assert.match(src, /"delivery-live": "delivery-live"/);
+  assert.match(src, /"audit-logs": "audit-logs"/);
 });
 
 test("AdminActionList wires deliveries force-complete/cancel + new kinds", () => {
@@ -35,6 +37,9 @@ test("AdminActionList wires deliveries force-complete/cancel + new kinds", () =>
   assert.match(src, /case "finance"/);
   assert.match(src, /case "delivery-live"/);
   assert.match(src, /\/admin\/moderation\/bulk/);
+  assert.match(src, /\/admin\/tv\/broadcast\/play/);
+  assert.match(src, /\/admin\/music\/bulk-action/);
+  assert.match(src, /case "audit-logs"/);
 });
 
 function test(name, fn) {

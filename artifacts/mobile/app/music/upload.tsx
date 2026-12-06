@@ -1,5 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Audio } from "expo-av";
 import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
@@ -22,6 +23,24 @@ import {
   requestMusicUploadSignature,
 } from "@/lib/musicApi";
 import { musicTheme } from "@/lib/musicTheme";
+
+/** Probe local audio duration (seconds) so register can persist duration_seconds. */
+async function probeAudioDurationSeconds(uri: string): Promise<number | null> {
+  try {
+    const { sound } = await Audio.Sound.createAsync({ uri }, { shouldPlay: false });
+    try {
+      const st = await sound.getStatusAsync();
+      if (st.isLoaded && typeof st.durationMillis === "number" && st.durationMillis > 0) {
+        return Math.max(1, Math.round(st.durationMillis / 1000));
+      }
+    } finally {
+      await sound.unloadAsync().catch(() => undefined);
+    }
+  } catch {
+    /* non-fatal — register without duration */
+  }
+  return null;
+}
 
 const DRAFT_KEY = "flexa_music_upload_draft";
 
@@ -209,6 +228,8 @@ export default function MusicUploadScreen() {
           ac.signal,
         );
       }
+      setProgress(0.85);
+      const durationSeconds = await probeAudioDurationSeconds(audio.uri);
       setProgress(0.9);
       await registerMusicTrack(
         {
@@ -219,6 +240,7 @@ export default function MusicUploadScreen() {
           type: "free",
           storageKey,
           coverStorageKey,
+          duration_seconds: durationSeconds ?? undefined,
           clientRequestId: `up-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         },
         { token, signal: ac.signal },

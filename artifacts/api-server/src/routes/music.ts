@@ -1458,16 +1458,23 @@ router.post("/music/register", requireAuth, async (req, res): Promise<void> => {
 
   try {
     // Pending admin review: is_active=FALSE; copyright_status unverified (MUSIC-P1-006/009).
+    // Persist duration_seconds when the client probed it (native/web upload) so scrubbers
+    // are not stuck at 0:00 before AV reports length.
+    const durSql =
+      durationSeconds != null && Number.isFinite(durationSeconds) && durationSeconds > 0
+        ? String(Math.round(durationSeconds))
+        : "NULL";
     const row = await insertArtistTrackWithAdmission(req.user,
       `INSERT INTO music_tracks
          (title, artist, album, genre, audio_url, cover_url, storage_key, cover_storage_key,
-          type, monetization_type, price_usd, lyrics,
+          duration_seconds, type, monetization_type, price_usd, lyrics,
           is_active, is_featured, created_by, artist_user_id, copyright_status)
        VALUES
          (${nullOr(titleText)}, ${nullOr(artistText)},
           ${nullOr(album?.trim() || null)}, ${nullOr(genre?.trim() || null)},
            NULL, NULL,
           ${nullOr(storageKeyText)}, ${nullOr(coverStorageKey || null)},
+          ${durSql},
           ${nullOr(type)}, ${nullOr(monetization_type)}, ${priceUsd !== null ? priceUsd : "NULL"},
           ${nullOr(lyrics?.trim() || null)},
           FALSE, FALSE,

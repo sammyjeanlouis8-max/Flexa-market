@@ -1,20 +1,26 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   View,
 } from "react-native";
 import { TrackListRow } from "@/components/music/TrackRow";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import {
   absoluteMusicUrl,
   fetchPlaylist,
+  removeTrackFromMyPlaylist,
+  reorderMyPlaylistTracks,
+  updateMyPlaylist,
   type MusicPlaylist,
   type MusicTrack,
 } from "@/lib/musicApi";
@@ -24,10 +30,17 @@ import { musicTheme } from "@/lib/musicTheme";
 export default function PlaylistDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const { t } = useLanguage();
   const [playlist, setPlaylist] = useState<MusicPlaylist | null>(null);
   const [tracks, setTracks] = useState<MusicTrack[]>([]);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  const isOwner = useMemo(() => {
+    if (!user?.id || !playlist?.created_by) return false;
+    return Number(playlist.created_by) === Number(user.id);
+  }, [playlist?.created_by, user?.id]);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -56,6 +69,70 @@ export default function PlaylistDetailScreen() {
     router.push("/music/now-playing");
   };
 
+  const onRemove = (trackId: number) => {
+    if (!token || !id || !isOwner) return;
+    Alert.alert(
+      t("music_removeTrack") || "Remove track",
+      t("music_removeTrackConfirm") || "Remove this track from the playlist?",
+      [
+        { text: t("common_cancel") || "Cancel", style: "cancel" },
+        {
+          text: t("common_remove") || "Remove",
+          style: "destructive",
+          onPress: () => {
+            void (async () => {
+              setSaving(true);
+              try {
+                await removeTrackFromMyPlaylist(id, trackId, { token });
+                setTracks((prev) => prev.filter((x) => x.id !== trackId));
+              } catch (e) {
+                Alert.alert("Playlist", e instanceof Error ? e.message : "Failed");
+              } finally {
+                setSaving(false);
+              }
+            })();
+          },
+        },
+      ],
+    );
+  };
+
+  const moveTrack = async (index: number, dir: -1 | 1) => {
+    if (!token || !id || !isOwner) return;
+    const next = index + dir;
+    if (next < 0 || next >= tracks.length) return;
+    const ordered = [...tracks];
+    const [row] = ordered.splice(index, 1);
+    ordered.splice(next, 0, row);
+    setTracks(ordered);
+    setSaving(true);
+    try {
+      await reorderMyPlaylistTracks(
+        id,
+        ordered.map((x) => x.id),
+        { token },
+      );
+    } catch (e) {
+      Alert.alert("Playlist", e instanceof Error ? e.message : "Reorder failed");
+      void load();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const togglePublic = async (value: boolean) => {
+    if (!token || !id || !isOwner) return;
+    setSaving(true);
+    try {
+      const updated = await updateMyPlaylist(id, { is_public: value }, { token });
+      setPlaylist(updated);
+    } catch (e) {
+      Alert.alert("Playlist", e instanceof Error ? e.message : "Update failed");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <View style={styles.root}>
       <Pressable testID="auto-id-43bf5278" style={styles.back} onPress={() => router.back()}>
@@ -78,23 +155,72 @@ export default function PlaylistDetailScreen() {
               <Text style={styles.desc}>{playlist.description}</Text>
             ) : null}
           </View>
+
+          {isOwner ? (
+            <View style={styles.ownerRow} testID="playlist-owner-controls">
+              <Text style={styles.ownerLabel}>{t("music_playlistPublic") || "Public playlist"}</Text>
+              <Switch
+                value={!!playlist?.is_public}
+                onValueChange={(v) => void togglePublic(v)}
+                disabled={saving}
+                trackColor={{ false: musicTheme.border, true: musicTheme.emerald }}
+              />
+            </View>
+          ) : null}
+
           <Pressable testID="auto-id-3767383c" style={styles.playBtn} onPress={() => void playAll()}>
             <Feather name="play" size={18} color={musicTheme.white} />
-            <Text style={styles.playText}>Play queue</Text>
+            <Text style={styles.playText}>{t("music_playQueue") || "Play queue"}</Text>
           </Pressable>
+
           {tracks.length ? (
-            tracks.map((t) => (
-              <TrackListRow
-                key={t.id}
-                track={t}
-                onPress={async () => {
-                  await setQueue(tracks, tracks.findIndex((x) => x.id === t.id));
-                  router.push("/music/now-playing");
-                }}
-              />
+            tracks.map((tr, index) => (
+              <View key={`${tr.id}-${index}`} style={styles.trackWrap}>
+                <View style={{ flex: 1 }}>
+                  <TrackListRow
+                    track={tr}
+                    onPress={async () => {
+                      await setQueue(tracks, index);
+                      router.push("/music/now-playing");
+                    }}
+                  />
+                </View>
+                {isOwner ? (
+                  <View style={styles.editCol}>
+                    <Pressable
+                      hitSlop={8}
+                      disabled={saving || index === 0}
+                      onPress={() => void moveTrack(index, -1)}
+                      testID={`playlist-move-up-${tr.id}`}
+                    >
+                      <Feather name="chevron-up" size={18} color={index === 0 ? musicTheme.muted : musicTheme.white} />
+                    </Pressable>
+                    <Pressable
+                      hitSlop={8}
+                      disabled={saving || index === tracks.length - 1}
+                      onPress={() => void moveTrack(index, 1)}
+                      testID={`playlist-move-down-${tr.id}`}
+                    >
+                      <Feather
+                        name="chevron-down"
+                        size={18}
+                        color={index === tracks.length - 1 ? musicTheme.muted : musicTheme.white}
+                      />
+                    </Pressable>
+                    <Pressable
+                      hitSlop={8}
+                      disabled={saving}
+                      onPress={() => onRemove(tr.id)}
+                      testID={`playlist-remove-${tr.id}`}
+                    >
+                      <Feather name="trash-2" size={16} color={musicTheme.danger} />
+                    </Pressable>
+                  </View>
+                ) : null}
+              </View>
             ))
           ) : (
-            <Text style={styles.empty}>This playlist has no tracks yet.</Text>
+            <Text style={styles.empty}>{t("music_playlistEmpty") || "This playlist has no tracks yet."}</Text>
           )}
         </ScrollView>
       )}
@@ -110,6 +236,17 @@ const styles = StyleSheet.create({
   heroFb: { backgroundColor: musicTheme.forest, alignItems: "center", justifyContent: "center" },
   title: { color: musicTheme.white, fontSize: 26, fontWeight: "800" },
   desc: { color: musicTheme.muted, marginTop: 8, lineHeight: 20 },
+  ownerRow: {
+    marginTop: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: musicTheme.surface,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  ownerLabel: { color: musicTheme.white, fontWeight: "700", fontSize: 13 },
   playBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -122,5 +259,7 @@ const styles = StyleSheet.create({
     marginVertical: 16,
   },
   playText: { color: musicTheme.white, fontWeight: "800" },
+  trackWrap: { flexDirection: "row", alignItems: "center", gap: 4 },
+  editCol: { gap: 6, paddingLeft: 4, alignItems: "center" },
   empty: { color: musicTheme.muted, marginTop: 12 },
 });

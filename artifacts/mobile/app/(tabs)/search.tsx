@@ -3,7 +3,7 @@
  */
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -19,6 +19,7 @@ import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { fetchCategories, fetchListings, type Listing } from "@/lib/api";
 
 type Category = { id: number | string; name: string; slug: string; icon?: string };
@@ -30,6 +31,7 @@ export default function CategoriesTab() {
   const { country } = useMarketplace();
 
   const [query, setQuery] = useState(params.q ? String(params.q) : "");
+  const debouncedQuery = useDebouncedValue(query, 350);
   const [category, setCategory] = useState<string | null>(
     params.category ? String(params.category) : null,
   );
@@ -38,25 +40,30 @@ export default function CategoriesTab() {
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   const load = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setLoading(true);
     setError(null);
     try {
       const [cats, page1] = await Promise.all([
-        fetchCategories({ token }).catch(() => []),
+        fetchCategories({ token, signal: controller.signal }).catch(() => []),
         fetchListings(
           {
             country,
-            q: query.trim() || undefined,
+            q: debouncedQuery.trim() || undefined,
             category: category || undefined,
             page: 1,
             limit: 40,
             boosted: boostedOnly || undefined,
           },
-          { token },
+          { token, signal: controller.signal },
         ),
       ]);
+      if (controller.signal.aborted) return;
       const catList = Array.isArray(cats)
         ? cats
         : Array.isArray((cats as any)?.categories)
@@ -65,14 +72,18 @@ export default function CategoriesTab() {
       setCategories(catList as Category[]);
       setListings(page1.listings ?? []);
     } catch (e) {
+      if ((e as any)?.name === "AbortError") return;
       setError(e instanceof Error ? e.message : "Failed to load");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
-  }, [boostedOnly, category, country, query, token]);
+  }, [boostedOnly, category, country, debouncedQuery, token]);
 
   useEffect(() => {
     void load();
+    return () => {
+      abortRef.current?.abort();
+    };
   }, [load]);
 
   useEffect(() => {
@@ -90,6 +101,7 @@ export default function CategoriesTab() {
           onChangeText={setQuery}
           onSubmit={() => void load()}
           placeholder="Search products, brands…"
+          onCameraPress={() => router.push("/smart-scan" as any)}
         />
 
         <FlatList

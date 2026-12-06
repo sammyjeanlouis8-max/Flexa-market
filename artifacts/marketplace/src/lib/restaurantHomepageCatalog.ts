@@ -64,7 +64,7 @@ export const RESTAURANT_HOME_CUISINES: RestaurantHomeCuisine[] = [
     slug: "beverages",
     label: "Beverages",
     image:
-      "https://images.unsplash.com/photo-1437418747458-4d0e88a3b6f5?auto=format&fit=crop&w=400&h=400&q=80",
+      "https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?auto=format&fit=crop&w=400&h=400&q=80",
     href: "/restaurant/discover?cuisine=beverage",
   },
 ];

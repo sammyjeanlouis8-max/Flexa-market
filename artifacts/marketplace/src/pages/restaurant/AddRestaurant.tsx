@@ -613,6 +613,7 @@ export default function AddRestaurant() {
   return (
     <RestaurantPageGate requireAuth>
       <RestaurantShell
+        dense
         title={t("restaurant.addRestaurantTitle")}
         subtitle={t("restaurant.addRestaurantSubtitle")}
       >
@@ -861,7 +862,7 @@ export default function AddRestaurant() {
               type="button"
               disabled={saving}
               onClick={() => void goNext()}
-              className="rounded-full bg-[hsl(152,55%,28%)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
+              className="inline-flex h-11 w-fit items-center rounded-lg bg-[#105D33] px-4 text-sm font-bold text-white disabled:opacity-60"
             >
               {saving
                 ? t("common.saving", { defaultValue: "Saving…" })
@@ -872,7 +873,7 @@ export default function AddRestaurant() {
               type="button"
               disabled={saving}
               onClick={() => void onSubmitForReview()}
-              className="rounded-full bg-[hsl(152,55%,28%)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
+              className="inline-flex h-11 w-fit items-center rounded-lg bg-[#105D33] px-4 text-sm font-bold text-white disabled:opacity-60"
               data-testid="restaurant-submit-review"
             >
               {saving

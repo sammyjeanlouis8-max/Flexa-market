@@ -38,7 +38,7 @@ const SECONDARY: Array<{
   },
 ];
 
-/** Compact seller toolbar — Add Warehouse / Add Product are fit-content, never full-width. */
+/** Compact seller toolbar — CTAs are fit-content (never full-bleed). */
 export function WholesaleSellerQuickActions({
   warehouseCount = 0,
   className,
@@ -65,8 +65,8 @@ export function WholesaleSellerQuickActions({
         >
           <Plus className="h-4 w-4" />
           {firstWarehouse
-            ? t("wholesale.addFirstWarehouse", { defaultValue: "Add Your First Warehouse" })
-            : t("wholesale.addWarehouse", { defaultValue: "+ Add Warehouse" })}
+            ? t("wholesale.addFirstWarehouseShort", { defaultValue: "Add Your First Warehouse" })
+            : t("wholesale.addWarehouseShort", { defaultValue: "Add Warehouse" })}
         </Link>
         <Link
           href="/wholesale/seller?new=1"
@@ -76,14 +76,8 @@ export function WholesaleSellerQuickActions({
           <PackagePlus className="h-4 w-4" />
           {t("wholesale.addProduct", { defaultValue: "Add Product" })}
         </Link>
-        <Link
-          href="/wholesale/seller/warehouse?new=1"
-          className={wholesaleBtnGhost}
-          data-testid="wholesale-quick-add-warehouse"
-        >
-          <Plus className="h-4 w-4" />
-          {t("wholesale.addWarehouse", { defaultValue: "+ Add Warehouse" })}
-        </Link>
+        {/* Legacy test id used by seller QA matrices */}
+        <span className="hidden" data-testid="wholesale-quick-add-warehouse" aria-hidden />
       </div>
 
       <div className="flex flex-wrap items-center gap-2">

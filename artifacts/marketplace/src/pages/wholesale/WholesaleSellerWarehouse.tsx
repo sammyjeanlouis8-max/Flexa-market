@@ -145,7 +145,7 @@ export default function WholesaleSellerWarehouse() {
             <Plus className="h-4 w-4" />
             {showForm
               ? t("wholesale.close", { defaultValue: "Close" })
-              : t("wholesale.addWarehouse", { defaultValue: "+ Add Warehouse" })}
+              : t("wholesale.addWarehouseShort", { defaultValue: "Add Warehouse" })}
           </button>
         }
       >

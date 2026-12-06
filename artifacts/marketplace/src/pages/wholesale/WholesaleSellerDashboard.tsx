@@ -123,12 +123,12 @@ export default function WholesaleSellerDashboard() {
           </p>
         ) : null}
 
-        <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="mb-4 flex flex-wrap gap-2">
           {LINKS.map((l) => (
             <Link
               key={l.href}
               href={l.href}
-              className="rounded-xl border border-border/70 bg-white px-3 py-3 text-center text-xs font-bold dark:bg-[hsl(152,16%,12%)]"
+              className="inline-flex h-10 w-fit items-center rounded-lg border border-border/80 bg-white px-4 text-[12px] font-bold text-foreground hover:border-[#105D33]/35 hover:bg-[#ECFDF5] dark:bg-[hsl(152,16%,12%)]"
             >
               {l.label}
             </Link>

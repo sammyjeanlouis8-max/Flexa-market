@@ -15,6 +15,7 @@ import {
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchServicesBusinesses, type ServicesBusiness } from "@/lib/servicesApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
 
@@ -23,7 +24,9 @@ type DomainFilter = "all" | "local" | "digital";
 export default function ServicesDiscoverScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
+  const { country: shoppingCountry } = useMarketplace();
   const router = useRouter();
+  const browseCountry = (user?.country?.trim() || shoppingCountry?.trim() || "").trim() || undefined;
   const params = useLocalSearchParams<{ q?: string; domain?: string; view?: string }>();
   const [q, setQ] = useState(typeof params.q === "string" ? params.q : "");
   const [domain, setDomain] = useState<DomainFilter>(
@@ -72,7 +75,7 @@ export default function ServicesDiscoverScreen() {
         await fetchServicesBusinesses(
           {
             q: q.trim() || undefined,
-            country: user?.country,
+            country: browseCountry,
             domain: domain === "all" ? undefined : domain,
             openNow: openNow || undefined,
             nearby: !isDigital && lat != null && lng != null,
@@ -93,7 +96,7 @@ export default function ServicesDiscoverScreen() {
     } finally {
       setLoading(false);
     }
-  }, [token, user?.country, q, domain, openNow, lat, lng]);
+  }, [token, browseCountry, q, domain, openNow, lat, lng]);
 
   useEffect(() => {
     const id = setTimeout(() => {

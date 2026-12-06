@@ -777,6 +777,7 @@ router.get("/services/businesses", requireServicesAccess, async (req, res): Prom
     }
 
     const conds = [
+      sql`trim(${servicesBusinessesTable.name}) !~* '^QA-ISO-[0-9]+([[:space:]]|$)'`,
       sql`lower(${servicesBusinessesTable.status}) = 'approved'`,
       eq(servicesBusinessesTable.catalogOnly, false),
     ];
@@ -3299,7 +3300,9 @@ router.get("/services/favorites", requireServicesAuthAccess, async (req, res): P
   if (bizIds.length) {
     const rows = await db.select().from(servicesBusinessesTable)
       .where(inArray(servicesBusinessesTable.id, bizIds));
-    businesses = rows.map((r) => shapePublicBusiness(r));
+    businesses = rows
+      .filter((r) => isServicesBusinessPubliclyVisible(r))
+      .map((r) => shapePublicBusiness(r));
   }
   res.json({ favorites: favs, businesses });
 });
@@ -3332,8 +3335,8 @@ router.get("/services/recently-viewed", requireServicesAuthAccess, async (req, r
     const map = new Map(bizRows.map((b) => [b.id, b]));
     businesses = bizIds
       .map((id) => map.get(id))
-      .filter(Boolean)
-      .map((b) => shapePublicBusiness(b!));
+      .filter((b): b is NonNullable<typeof b> => !!b && isServicesBusinessPubliclyVisible(b))
+      .map((b) => shapePublicBusiness(b));
   }
   res.json({ recentlyViewed: businesses });
 });

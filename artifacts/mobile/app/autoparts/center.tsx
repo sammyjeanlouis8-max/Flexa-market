@@ -66,7 +66,21 @@ export default function AutopartsCenterScreen() {
       labelKey: "autoparts_orders",
       fallback: "Orders",
       icon: "package",
-      href: "/orders",
+      href: "/autoparts/orders",
+    },
+    {
+      key: "revenue",
+      labelKey: "autoparts_revenue",
+      fallback: "Revenue",
+      icon: "bar-chart-2",
+      href: sid ? `/autoparts/center-revenue?storeId=${sid}` : "/autoparts/center-revenue",
+    },
+    {
+      key: "reviews",
+      labelKey: "autoparts_reviews",
+      fallback: "Reviews",
+      icon: "star",
+      href: sid ? `/autoparts/center-reviews?storeId=${sid}` : "/autoparts/center-reviews",
     },
     {
       key: "messages",

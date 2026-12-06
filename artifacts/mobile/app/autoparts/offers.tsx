@@ -5,12 +5,17 @@ import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
+  acceptAutopartsOffer,
+  declineAutopartsOffer,
   fetchAutopartsRequestOffers,
   fetchAutopartsRequests,
   formatAutopartsMoney,
+  payAutopartsOrder,
+  verifyAutopartsOrderPayment,
   type AutopartsPartOffer,
   type AutopartsPartRequest,
 } from "@/lib/autopartsApi";
+import { presentAutopartsPayment } from "@/lib/autopartsStripePay";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 
 function vehicleLine(r: AutopartsPartRequest): string {
@@ -27,7 +32,7 @@ function offerPrice(o: AutopartsPartOffer): string {
 
 export default function AutopartsOffersScreen() {
   const { t } = useLanguage();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const router = useRouter();
   const [rows, setRows] = useState<AutopartsPartRequest[]>([]);
   const [loading, setLoading] = useState(true);
@@ -35,6 +40,7 @@ export default function AutopartsOffersScreen() {
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [offersById, setOffersById] = useState<Record<number, AutopartsPartOffer[]>>({});
   const [offersLoading, setOffersLoading] = useState<number | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
 
   useEffect(() => {
     fetchAutopartsRequests({ token })
@@ -67,11 +73,55 @@ export default function AutopartsOffersScreen() {
     }
   }
 
+  async function onAccept(offer: AutopartsPartOffer) {
+    if (!token || busy) return;
+    setBusy(`a-${offer.id}`);
+    try {
+      const res = await acceptAutopartsOffer(offer.id, { fulfillmentMode: "pickup" }, { token });
+      const paid = await payAutopartsOrder(res.order.id, {}, { token });
+      const secret = paid.payment?.clientSecret as string | null;
+      if (secret) {
+        const result = await presentAutopartsPayment({
+          clientSecret: secret,
+          orderId: res.order.id,
+          token,
+          country: user?.country,
+        });
+        if (result.status === "completed" || result.status === "pending_verification") {
+          await verifyAutopartsOrderPayment(res.order.id, { token });
+        }
+      }
+      router.push(`/autoparts/order/${res.order.id}` as any);
+    } catch (e: any) {
+      setError(e?.message || "Accept failed");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function onDecline(offer: AutopartsPartOffer) {
+    if (!token || busy) return;
+    setBusy(`d-${offer.id}`);
+    try {
+      await declineAutopartsOffer(offer.id, { token });
+      setOffersById((prev) => ({
+        ...prev,
+        [offer.requestId]: (prev[offer.requestId] || []).map((o) =>
+          o.id === offer.id ? { ...o, status: "declined" } : o,
+        ),
+      }));
+    } catch (e: any) {
+      setError(e?.message || "Decline failed");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   return (
     <AutopartsShell title={t("autoparts_myRequests") || "My requests"}>
       <Text style={styles.hint}>
         {t("autoparts_offersHint") ||
-          "Open a request to compare seller offers. Accept/checkout for offers ships with billing in a future native build — message sellers or open linked listings now."}
+          "Open a request to compare seller offers. Accept creates an unpaid order and opens checkout."}
       </Text>
 
       <Pressable
@@ -132,6 +182,28 @@ export default function AutopartsOffersScreen() {
                             </Text>
                           </Pressable>
                         ) : null}
+                        {o.status === "pending" ? (
+                          <View style={styles.offerActions}>
+                            <Pressable
+                              style={styles.acceptBtn}
+                              disabled={!!busy}
+                              onPress={() => void onAccept(o)}
+                            >
+                              <Text style={styles.acceptText}>
+                                {t("autoparts_acceptOffer") || "Accept & pay"}
+                              </Text>
+                            </Pressable>
+                            <Pressable
+                              style={styles.declineBtn}
+                              disabled={!!busy}
+                              onPress={() => void onDecline(o)}
+                            >
+                              <Text style={styles.declineText}>
+                                {t("autoparts_declineOffer") || "Decline"}
+                              </Text>
+                            </Pressable>
+                          </View>
+                        ) : null}
                       </View>
                     ))
                   )}
@@ -170,6 +242,22 @@ const styles = StyleSheet.create({
   offerPrice: { fontWeight: "800", color: T.greenSoft, fontSize: 15 },
   offerMeta: { color: T.muted, fontSize: 12, marginTop: 2 },
   offerLink: { color: T.greenSoft, fontWeight: "700", marginTop: 4, fontSize: 13 },
+  offerActions: { flexDirection: "row", gap: 8, marginTop: 8 },
+  acceptBtn: {
+    backgroundColor: T.greenSoft,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  acceptText: { color: T.white, fontWeight: "800", fontSize: 11 },
+  declineBtn: {
+    borderWidth: 1,
+    borderColor: T.border,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  declineText: { color: T.ink, fontWeight: "800", fontSize: 11 },
   emptyOffers: { color: T.muted, fontSize: 12 },
   empty: { color: T.muted, textAlign: "center", marginTop: 24 },
   err: { color: "#B91C1C" },

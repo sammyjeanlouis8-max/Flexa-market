@@ -102,10 +102,24 @@ export type AutopartsGarageVehicle = {
   model: string;
   year: number;
   trim?: string | null;
+  engine?: string | null;
   vin?: string | null;
   nickname?: string | null;
   imageUrl?: string | null;
   createdAt?: string;
+};
+
+export type AutopartsVinDecode = {
+  vin: string;
+  make: string | null;
+  model: string | null;
+  year: number | null;
+  trim: string | null;
+  engine: string | null;
+  plant?: string | null;
+  error?: string;
+  source?: string;
+  note?: string;
 };
 
 export type AutopartsAdminOverview = {
@@ -544,6 +558,15 @@ export async function fetchAutopartsVehicleYears(): Promise<number[]> {
   return data.years ?? [];
 }
 
+/** NHTSA VIN decode via API proxy — never invents OEM part numbers. */
+export async function decodeAutopartsVin(vin: string): Promise<AutopartsVinDecode> {
+  const cleaned = String(vin || "").trim();
+  const res = await fetch(`/api/autoparts/vehicles/vin/${encodeURIComponent(cleaned)}`, {
+    headers: authHeaders(false),
+  });
+  return parseJson<AutopartsVinDecode>(res, "Failed to decode VIN");
+}
+
 export async function fetchAutopartsAdminOverview(): Promise<AutopartsAdminOverview> {
   const res = await fetch("/api/autoparts/admin/metrics", { headers: authHeaders() });
   const data = await parseJson<any>(res, "Failed to load admin overview");
@@ -577,4 +600,274 @@ export async function decideAutopartsStore(
     body: JSON.stringify(body),
   });
   if (!res.ok) await parseJson(res, "Decision failed");
+}
+
+/* ─── Pro Max: orders / favorites / reviews / admin ─────────────────────── */
+
+export type AutopartsOrder = {
+  id: number;
+  buyerId: number;
+  sellerId: number;
+  storeId: number;
+  listingId: number;
+  offerId?: number | null;
+  quantity: number;
+  unitPriceMinor: number;
+  totalMinor: number;
+  unitPrice?: number;
+  total?: number;
+  currency: string;
+  paymentStatus: string;
+  status: string;
+  fulfillmentMode: string;
+  carrier?: string | null;
+  trackingNumber?: string | null;
+  shippingName?: string | null;
+  shippingPhone?: string | null;
+  shippingCity?: string | null;
+  shippingAddress?: string | null;
+  listingCountry?: string | null;
+  deliveryId?: number | null;
+  buyerNote?: string | null;
+  paidAt?: string | null;
+  shippedAt?: string | null;
+  deliveredAt?: string | null;
+  createdAt?: string;
+};
+
+export type AutopartsReview = {
+  id: number;
+  orderId: number;
+  storeId: number;
+  listingId: number;
+  customerId: number;
+  overallRating: number;
+  comment: string;
+  ownerReply?: string | null;
+  ownerRepliedAt?: string | null;
+  status: string;
+  createdAt?: string;
+};
+
+export type AutopartsPartOffer = {
+  id: number;
+  requestId: number;
+  storeId: number;
+  merchantId: number;
+  listingId?: number | null;
+  message: string;
+  priceMinor?: number | null;
+  currency: string;
+  status: string;
+  createdAt?: string;
+};
+
+export async function createAutopartsOrder(body: Record<string, unknown>): Promise<AutopartsOrder> {
+  const res = await fetch("/api/autoparts/orders", {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  const data = await parseJson<{ order: AutopartsOrder }>(res, "Could not create order");
+  return data.order;
+}
+
+export async function payAutopartsOrder(
+  id: number,
+  body?: { idempotencyKey?: string },
+): Promise<{ order: AutopartsOrder; payment: unknown }> {
+  const res = await fetch(`/api/autoparts/orders/${id}/pay`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(body ?? {}),
+  });
+  return parseJson(res, "Payment failed");
+}
+
+export async function verifyAutopartsOrderPayment(id: number): Promise<{
+  order: AutopartsOrder | null;
+  paymentStatus?: string;
+  orderStatus?: string;
+  reconciled?: boolean;
+}> {
+  const res = await fetch(`/api/autoparts/orders/${id}/verify-payment`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({}),
+  });
+  return parseJson(res, "Could not verify payment");
+}
+
+export async function fetchMyAutopartsOrders(): Promise<AutopartsOrder[]> {
+  const res = await fetch("/api/autoparts/orders/me", { headers: authHeaders() });
+  const data = await parseJson<{ orders?: AutopartsOrder[] }>(res, "Failed to load orders");
+  return data.orders ?? [];
+}
+
+export async function fetchStoreAutopartsOrders(): Promise<AutopartsOrder[]> {
+  const res = await fetch("/api/autoparts/orders/store", { headers: authHeaders() });
+  const data = await parseJson<{ orders?: AutopartsOrder[] }>(res, "Failed to load store orders");
+  return data.orders ?? [];
+}
+
+export async function fetchAutopartsOrder(id: number | string): Promise<AutopartsOrder> {
+  const res = await fetch(`/api/autoparts/orders/${id}`, { headers: authHeaders() });
+  const data = await parseJson<{ order: AutopartsOrder }>(res, "Order not found");
+  return data.order;
+}
+
+export async function shipAutopartsOrder(
+  id: number,
+  body: { carrier?: string; trackingNumber?: string },
+): Promise<AutopartsOrder> {
+  const res = await fetch(`/api/autoparts/orders/${id}/ship`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  const data = await parseJson<{ order: AutopartsOrder }>(res, "Ship failed");
+  return data.order;
+}
+
+export async function confirmAutopartsOrderDelivered(id: number): Promise<AutopartsOrder> {
+  const res = await fetch(`/api/autoparts/orders/${id}/confirm-delivered`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({}),
+  });
+  const data = await parseJson<{ order: AutopartsOrder }>(res, "Confirm failed");
+  return data.order;
+}
+
+export async function submitAutopartsOrderReview(
+  id: number,
+  body: { overallRating: number; comment?: string },
+): Promise<AutopartsReview> {
+  const res = await fetch(`/api/autoparts/orders/${id}/review`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  const data = await parseJson<{ review: AutopartsReview }>(res, "Review failed");
+  return data.review;
+}
+
+export async function acceptAutopartsOffer(
+  id: number,
+  body?: Record<string, unknown>,
+): Promise<{ order: AutopartsOrder; offer: AutopartsPartOffer }> {
+  const res = await fetch(`/api/autoparts/part-offers/${id}/accept`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(body ?? {}),
+  });
+  return parseJson(res, "Accept failed");
+}
+
+export async function declineAutopartsOffer(id: number): Promise<AutopartsPartOffer> {
+  const res = await fetch(`/api/autoparts/part-offers/${id}/decline`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({}),
+  });
+  const data = await parseJson<{ offer: AutopartsPartOffer }>(res, "Decline failed");
+  return data.offer;
+}
+
+export async function fetchAutopartsRequestOffers(requestId: number): Promise<{
+  request: AutopartsPartRequest;
+  offers: AutopartsPartOffer[];
+}> {
+  const res = await fetch(`/api/autoparts/part-requests/${requestId}/offers`, { headers: authHeaders() });
+  return parseJson(res, "Failed to load offers");
+}
+
+export async function addAutopartsFavoriteStore(id: number): Promise<void> {
+  const res = await fetch(`/api/autoparts/favorites/stores/${id}`, {
+    method: "POST",
+    headers: authHeaders(),
+  });
+  if (!res.ok) await parseJson(res, "Favorite failed");
+}
+
+export async function removeAutopartsFavoriteStore(id: number): Promise<void> {
+  const res = await fetch(`/api/autoparts/favorites/stores/${id}`, {
+    method: "DELETE",
+    headers: authHeaders(),
+  });
+  if (!res.ok) await parseJson(res, "Unfavorite failed");
+}
+
+export async function fetchAutopartsFavorites(): Promise<AutopartsStore[]> {
+  const res = await fetch("/api/autoparts/favorites", { headers: authHeaders() });
+  const data = await parseJson<{ stores?: any[] }>(res, "Failed to load favorites");
+  return (data.stores ?? []).map(normalizeStore);
+}
+
+export async function fetchAutopartsStoreReviews(storeId: number): Promise<AutopartsReview[]> {
+  const res = await fetch(`/api/autoparts/stores/${storeId}/reviews`, { headers: authHeaders(false) });
+  const data = await parseJson<{ reviews?: AutopartsReview[] }>(res, "Failed to load reviews");
+  return data.reviews ?? [];
+}
+
+export async function replyToAutopartsReview(id: number, reply: string): Promise<AutopartsReview> {
+  const res = await fetch(`/api/autoparts/reviews/${id}/reply`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({ reply }),
+  });
+  const data = await parseJson<{ review: AutopartsReview }>(res, "Reply failed");
+  return data.review;
+}
+
+export async function fetchAutopartsCenterRevenue(
+  storeId: number,
+  params?: { from?: string; to?: string },
+): Promise<{
+  currency: string;
+  total: number;
+  totalMinor?: number;
+  breakdown?: { collected?: number; outstanding?: number; refunded?: number };
+  series: Array<{ day: string; total: number; count: number }>;
+}> {
+  const qs = new URLSearchParams();
+  if (params?.from) qs.set("from", params.from);
+  if (params?.to) qs.set("to", params.to);
+  const res = await fetch(`/api/autoparts/center/${storeId}/revenue?${qs}`, { headers: authHeaders() });
+  return parseJson(res, "Failed to load revenue");
+}
+
+export async function fetchAutopartsAdminReports(status?: string): Promise<unknown[]> {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  const res = await fetch(`/api/autoparts/admin/reports${qs}`, { headers: authHeaders() });
+  const data = await parseJson<{ reports?: unknown[] }>(res, "Failed to load reports");
+  return data.reports ?? [];
+}
+
+export async function fetchAutopartsAdminAudit(storeId?: number): Promise<unknown[]> {
+  const qs = storeId != null ? `?storeId=${storeId}` : "";
+  const res = await fetch(`/api/autoparts/admin/audit${qs}`, { headers: authHeaders() });
+  const data = await parseJson<{ logs?: unknown[] }>(res, "Failed to load audit");
+  return data.logs ?? [];
+}
+
+export async function decideAutopartsReport(
+  id: number,
+  body: { decision: string },
+): Promise<void> {
+  const res = await fetch(`/api/autoparts/admin/reports/${id}/decide`, {
+    method: "PATCH",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) await parseJson(res, "Decision failed");
+}
+
+export async function createAutopartsReport(body: Record<string, unknown>): Promise<void> {
+  const res = await fetch("/api/autoparts/reports", {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) await parseJson(res, "Report failed");
 }

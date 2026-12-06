@@ -550,9 +550,13 @@ export function AdminActionList({
             break;
           }
           case "autoparts": {
-            const res = await apiRequest<any>("/autoparts/admin/stores?limit=50", { token }).catch(
-              () => apiRequest<any>("/autoparts/admin/metrics", { token }),
-            );
+            const [res, reports, audit] = await Promise.all([
+              apiRequest<any>("/autoparts/admin/stores?limit=50", { token }).catch(
+                () => apiRequest<any>("/autoparts/admin/metrics", { token }),
+              ),
+              apiRequest<any>("/autoparts/admin/reports", { token }).catch(() => ({ reports: [] })),
+              apiRequest<any>("/autoparts/admin/audit", { token }).catch(() => ({ logs: [] })),
+            ]);
             if (Array.isArray(res)) next = res;
             else if (Array.isArray(res?.stores)) next = res.stores;
             else if (Array.isArray(res?.items)) next = res.items;
@@ -562,6 +566,16 @@ export function AdminActionList({
                 { id: "stores", label: "STORES", value: res?.stores ?? res?.storeCount ?? "—" },
                 { id: "catalog", label: "CATALOG", value: res?.catalog ?? res?.parts ?? "—" },
                 { id: "pending", label: "PENDING", value: res?.pending ?? "—" },
+                {
+                  id: "reports",
+                  label: "REPORTS QUEUE",
+                  value: Array.isArray(reports?.reports) ? reports.reports.length : "—",
+                },
+                {
+                  id: "audit",
+                  label: "AUDIT LOGS",
+                  value: Array.isArray(audit?.logs) ? audit.logs.length : "—",
+                },
               ];
             }
             break;

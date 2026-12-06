@@ -16,15 +16,19 @@ test("Hub never hardcodes Haiti country fallback", () => {
   assert.match(hub, /countryRequired/);
 });
 
-test("Native Autoparts PDP has gallery, cart, fitment, report/block", () => {
+test("Native Autoparts PDP has gallery, buy-now checkout, fitment, report/block", () => {
   const pdp = read("app/autoparts/product/[id].tsx");
-  assert.match(pdp, /autoparts-add-to-cart/);
+  assert.match(pdp, /autoparts-buy-now/);
+  assert.match(pdp, /createAutopartsOrder/);
+  assert.match(pdp, /presentAutopartsPayment/);
   assert.match(pdp, /fetchAutopartsListingFitment/);
   assert.match(pdp, /autoparts-report-listing/);
   assert.match(pdp, /autoparts-block-seller/);
-  assert.match(pdp, /useCart/);
   assert.match(pdp, /reportListing/);
   assert.match(pdp, /blockUser/);
+  assert.doesNotMatch(pdp, /useCart/);
+  assert.doesNotMatch(pdp, /autoparts-add-to-cart/);
+  assert.doesNotMatch(pdp, /VIN decode awaits the next native build/);
 });
 
 test("Seller center is honest about deferred Store billing", () => {
@@ -35,27 +39,34 @@ test("Seller center is honest about deferred Store billing", () => {
   assert.match(center, /StoreKit|Play Billing|native store build/i);
 });
 
-test("Garage uses curated selectors + delete; offers expand seller quotes", () => {
+test("Garage uses curated selectors + VIN decode + delete; offers accept seller quotes", () => {
   const garage = read("app/autoparts/garage.tsx");
   assert.match(garage, /AUTOPARTS_VEHICLE_MAKES/);
   assert.match(garage, /deleteAutopartsGarageVehicle/);
-  assert.match(garage, /VIN decode/);
+  assert.match(garage, /decodeAutopartsVin/);
+  assert.match(garage, /autoparts-garage-decode-vin/);
+  assert.match(garage, /Decode VIN|autoparts_decodeVin/);
+  assert.doesNotMatch(garage, /ships with the next native build/);
 
   const offers = read("app/autoparts/offers.tsx");
   assert.match(offers, /fetchAutopartsRequestOffers/);
   assert.match(offers, /autoparts-offer-/);
-  assert.match(offers, /native build/i);
+  assert.match(offers, /acceptAutopartsOffer/);
+  assert.doesNotMatch(offers, /native build/i);
 
   const req = read("app/autoparts/request.tsx");
   assert.match(req, /make:\s*form\.make/);
   assert.doesNotMatch(req, /vehicleMake:/);
 });
 
-test("API client exposes fitment + offers + garage delete helpers", () => {
+test("API client exposes fitment + offers + garage delete + VIN decode helpers", () => {
   const api = read("lib/autopartsApi.ts");
   assert.match(api, /fetchAutopartsListingFitment/);
   assert.match(api, /fetchAutopartsRequestOffers/);
   assert.match(api, /deleteAutopartsGarageVehicle/);
+  assert.match(api, /decodeAutopartsVin/);
+  assert.match(api, /acceptAutopartsOffer/);
+  assert.match(api, /createAutopartsOrder/);
 });
 
 test("OTA scope: no new native modules / plugins introduced", () => {
@@ -69,13 +80,12 @@ test("OTA scope: no new native modules / plugins introduced", () => {
 /**
  * BUILD BACKLOG (wait for native binary — do not fake in OTA):
  * - StoreKit 2 / Play Billing for Auto Parts subscription after trial
- * - VIN decode / OEM cross-ref native capability
  * - Paid external barcode provider integrations
- * - Offer accept + paid checkout flow for part requests
  */
 test("documents native-build backlog markers for deferred Autoparts work", () => {
   const src = fs.readFileSync(__filename, "utf8");
   assert.match(src, /StoreKit 2 \/ Play Billing/);
-  assert.match(src, /VIN decode/);
-  assert.match(src, /Offer accept/);
+  assert.match(src, /Paid external barcode provider/);
+  assert.doesNotMatch(src, /VIN decode \/ OEM/);
+  assert.doesNotMatch(src, /Offer accept \+ paid checkout/);
 });

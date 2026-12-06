@@ -5841,6 +5841,11 @@ CREATE INDEX IF NOT EXISTS autoparts_garage_make_model_idx ON autoparts_garage_v
   });
 
   migrations.push({
+    name: "autoparts_garage_vehicles.vin.v1",
+    sql: `ALTER TABLE autoparts_garage_vehicles ADD COLUMN IF NOT EXISTS vin TEXT`,
+  });
+
+  migrations.push({
     name: "autoparts_part_requests.create",
     sql: `CREATE TABLE IF NOT EXISTS autoparts_part_requests (
       id SERIAL PRIMARY KEY,
@@ -5956,6 +5961,111 @@ CREATE INDEX IF NOT EXISTS conversations_autoparts_store_id_idx ON conversations
 CREATE UNIQUE INDEX IF NOT EXISTS conversations_autoparts_buyer_seller_listing_uniq
   ON conversations (buyer_id, seller_id, autoparts_listing_id)
   WHERE conversation_type = 'autoparts' AND autoparts_listing_id IS NOT NULL`,
+  });
+
+  // Autoparts Pro Max — orders, favorites, reviews, reports + Livrezon delivery link.
+  migrations.push({
+    name: "autoparts_orders.create.v1",
+    sql: `CREATE TABLE IF NOT EXISTS autoparts_orders (
+      id SERIAL PRIMARY KEY,
+      buyer_id INTEGER NOT NULL REFERENCES users(id),
+      seller_id INTEGER NOT NULL REFERENCES users(id),
+      store_id INTEGER NOT NULL REFERENCES autoparts_stores(id),
+      listing_id INTEGER NOT NULL REFERENCES autoparts_listings(id),
+      offer_id INTEGER REFERENCES autoparts_part_offers(id) ON DELETE SET NULL,
+      quantity INTEGER NOT NULL DEFAULT 1,
+      unit_price_minor INTEGER NOT NULL,
+      total_minor INTEGER NOT NULL,
+      currency TEXT NOT NULL DEFAULT 'USD',
+      payment_status TEXT NOT NULL DEFAULT 'unpaid',
+      stripe_payment_intent_id TEXT,
+      status TEXT NOT NULL DEFAULT 'awaiting_payment',
+      fulfillment_mode TEXT NOT NULL DEFAULT 'pickup',
+      carrier TEXT,
+      tracking_number TEXT,
+      shipping_name TEXT,
+      shipping_phone TEXT,
+      shipping_city TEXT,
+      shipping_address TEXT,
+      shipping_region TEXT,
+      shipping_postal TEXT,
+      listing_country TEXT,
+      delivery_id INTEGER,
+      buyer_note TEXT,
+      paid_at TIMESTAMPTZ,
+      shipped_at TIMESTAMPTZ,
+      delivered_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS autoparts_orders_buyer_idx ON autoparts_orders(buyer_id);
+CREATE INDEX IF NOT EXISTS autoparts_orders_seller_idx ON autoparts_orders(seller_id);
+CREATE INDEX IF NOT EXISTS autoparts_orders_store_idx ON autoparts_orders(store_id);
+CREATE INDEX IF NOT EXISTS autoparts_orders_listing_idx ON autoparts_orders(listing_id);
+CREATE INDEX IF NOT EXISTS autoparts_orders_status_idx ON autoparts_orders(status);
+CREATE INDEX IF NOT EXISTS autoparts_orders_payment_idx ON autoparts_orders(payment_status);
+CREATE INDEX IF NOT EXISTS autoparts_orders_stripe_pi_idx ON autoparts_orders(stripe_payment_intent_id)`,
+  });
+
+  migrations.push({
+    name: "autoparts_favorites.create.v1",
+    sql: `CREATE TABLE IF NOT EXISTS autoparts_favorites (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      store_id INTEGER NOT NULL REFERENCES autoparts_stores(id) ON DELETE CASCADE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE UNIQUE INDEX IF NOT EXISTS autoparts_fav_user_store_uniq ON autoparts_favorites(user_id, store_id);
+CREATE INDEX IF NOT EXISTS autoparts_fav_user_idx ON autoparts_favorites(user_id);
+CREATE INDEX IF NOT EXISTS autoparts_fav_store_idx ON autoparts_favorites(store_id)`,
+  });
+
+  migrations.push({
+    name: "autoparts_reviews.create.v1",
+    sql: `CREATE TABLE IF NOT EXISTS autoparts_reviews (
+      id SERIAL PRIMARY KEY,
+      order_id INTEGER NOT NULL REFERENCES autoparts_orders(id),
+      store_id INTEGER NOT NULL REFERENCES autoparts_stores(id),
+      listing_id INTEGER NOT NULL REFERENCES autoparts_listings(id),
+      customer_id INTEGER NOT NULL REFERENCES users(id),
+      overall_rating INTEGER NOT NULL,
+      comment TEXT NOT NULL DEFAULT '',
+      owner_reply TEXT,
+      owner_replied_at TIMESTAMPTZ,
+      status TEXT NOT NULL DEFAULT 'published',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE UNIQUE INDEX IF NOT EXISTS autoparts_reviews_order_uniq ON autoparts_reviews(order_id);
+CREATE INDEX IF NOT EXISTS autoparts_reviews_store_idx ON autoparts_reviews(store_id);
+CREATE INDEX IF NOT EXISTS autoparts_reviews_listing_idx ON autoparts_reviews(listing_id);
+CREATE INDEX IF NOT EXISTS autoparts_reviews_customer_idx ON autoparts_reviews(customer_id);
+CREATE INDEX IF NOT EXISTS autoparts_reviews_status_idx ON autoparts_reviews(status)`,
+  });
+
+  migrations.push({
+    name: "autoparts_reports.create.v1",
+    sql: `CREATE TABLE IF NOT EXISTS autoparts_reports (
+      id SERIAL PRIMARY KEY,
+      reporter_id INTEGER NOT NULL REFERENCES users(id),
+      store_id INTEGER REFERENCES autoparts_stores(id),
+      listing_id INTEGER REFERENCES autoparts_listings(id),
+      review_id INTEGER REFERENCES autoparts_reviews(id),
+      reason TEXT NOT NULL,
+      details TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'open',
+      resolved_by INTEGER REFERENCES users(id),
+      resolved_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS autoparts_reports_status_idx ON autoparts_reports(status);
+CREATE INDEX IF NOT EXISTS autoparts_reports_reporter_idx ON autoparts_reports(reporter_id)`,
+  });
+
+  migrations.push({
+    name: "deliveries.autoparts_order_id.v1",
+    sql: `ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS autoparts_order_id INTEGER;
+CREATE INDEX IF NOT EXISTS deliveries_autoparts_order_id_idx ON deliveries(autoparts_order_id)`,
   });
 
   // Séduire Beauty — DB-level overlap protection (btree_gist exclusion) + reservation index.
@@ -6747,6 +6857,107 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
   } catch (err: any) {
     failed += 1;
     logger.warn({ err: err?.message }, "Migration: delivery_offer_skips failed (non-fatal)");
+  }
+
+  // ── Autoparts Pro Max commerce + Livrezon Haiti delivery link ──────────────
+  try {
+    await db.execute(sql.raw(`
+      CREATE TABLE IF NOT EXISTS autoparts_orders (
+        id SERIAL PRIMARY KEY,
+        buyer_id INTEGER NOT NULL REFERENCES users(id),
+        seller_id INTEGER NOT NULL REFERENCES users(id),
+        store_id INTEGER NOT NULL REFERENCES autoparts_stores(id),
+        listing_id INTEGER NOT NULL REFERENCES autoparts_listings(id),
+        offer_id INTEGER REFERENCES autoparts_part_offers(id) ON DELETE SET NULL,
+        quantity INTEGER NOT NULL DEFAULT 1,
+        unit_price_minor INTEGER NOT NULL,
+        total_minor INTEGER NOT NULL,
+        currency TEXT NOT NULL DEFAULT 'USD',
+        payment_status TEXT NOT NULL DEFAULT 'unpaid',
+        stripe_payment_intent_id TEXT,
+        status TEXT NOT NULL DEFAULT 'awaiting_payment',
+        fulfillment_mode TEXT NOT NULL DEFAULT 'pickup',
+        carrier TEXT,
+        tracking_number TEXT,
+        shipping_name TEXT,
+        shipping_phone TEXT,
+        shipping_city TEXT,
+        shipping_address TEXT,
+        shipping_region TEXT,
+        shipping_postal TEXT,
+        listing_country TEXT,
+        delivery_id INTEGER,
+        buyer_note TEXT,
+        paid_at TIMESTAMPTZ,
+        shipped_at TIMESTAMPTZ,
+        delivered_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS autoparts_orders_buyer_idx ON autoparts_orders(buyer_id);
+      CREATE INDEX IF NOT EXISTS autoparts_orders_seller_idx ON autoparts_orders(seller_id);
+      CREATE INDEX IF NOT EXISTS autoparts_orders_store_idx ON autoparts_orders(store_id);
+      CREATE INDEX IF NOT EXISTS autoparts_orders_listing_idx ON autoparts_orders(listing_id);
+      CREATE INDEX IF NOT EXISTS autoparts_orders_status_idx ON autoparts_orders(status);
+      CREATE INDEX IF NOT EXISTS autoparts_orders_payment_idx ON autoparts_orders(payment_status);
+      CREATE INDEX IF NOT EXISTS autoparts_orders_stripe_pi_idx ON autoparts_orders(stripe_payment_intent_id);
+
+      CREATE TABLE IF NOT EXISTS autoparts_favorites (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        store_id INTEGER NOT NULL REFERENCES autoparts_stores(id) ON DELETE CASCADE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS autoparts_fav_user_store_uniq ON autoparts_favorites(user_id, store_id);
+      CREATE INDEX IF NOT EXISTS autoparts_fav_user_idx ON autoparts_favorites(user_id);
+      CREATE INDEX IF NOT EXISTS autoparts_fav_store_idx ON autoparts_favorites(store_id);
+
+      CREATE TABLE IF NOT EXISTS autoparts_reviews (
+        id SERIAL PRIMARY KEY,
+        order_id INTEGER NOT NULL REFERENCES autoparts_orders(id),
+        store_id INTEGER NOT NULL REFERENCES autoparts_stores(id),
+        listing_id INTEGER NOT NULL REFERENCES autoparts_listings(id),
+        customer_id INTEGER NOT NULL REFERENCES users(id),
+        overall_rating INTEGER NOT NULL,
+        comment TEXT NOT NULL DEFAULT '',
+        owner_reply TEXT,
+        owner_replied_at TIMESTAMPTZ,
+        status TEXT NOT NULL DEFAULT 'published',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS autoparts_reviews_order_uniq ON autoparts_reviews(order_id);
+      CREATE INDEX IF NOT EXISTS autoparts_reviews_store_idx ON autoparts_reviews(store_id);
+      CREATE INDEX IF NOT EXISTS autoparts_reviews_listing_idx ON autoparts_reviews(listing_id);
+      CREATE INDEX IF NOT EXISTS autoparts_reviews_customer_idx ON autoparts_reviews(customer_id);
+      CREATE INDEX IF NOT EXISTS autoparts_reviews_status_idx ON autoparts_reviews(status);
+
+      CREATE TABLE IF NOT EXISTS autoparts_reports (
+        id SERIAL PRIMARY KEY,
+        reporter_id INTEGER NOT NULL REFERENCES users(id),
+        store_id INTEGER REFERENCES autoparts_stores(id),
+        listing_id INTEGER REFERENCES autoparts_listings(id),
+        review_id INTEGER REFERENCES autoparts_reviews(id),
+        reason TEXT NOT NULL,
+        details TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'open',
+        resolved_by INTEGER REFERENCES users(id),
+        resolved_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS autoparts_reports_status_idx ON autoparts_reports(status);
+      CREATE INDEX IF NOT EXISTS autoparts_reports_reporter_idx ON autoparts_reports(reporter_id);
+
+      ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS autoparts_order_id INTEGER;
+      CREATE INDEX IF NOT EXISTS deliveries_autoparts_order_id_idx ON deliveries(autoparts_order_id);
+
+      ALTER TABLE autoparts_garage_vehicles ADD COLUMN IF NOT EXISTS vin TEXT;
+    `));
+    applied += 1;
+    logger.info("Migration: autoparts Pro Max orders / favorites / reviews / reports + deliveries.autoparts_order_id");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: autoparts Pro Max commerce failed (non-fatal)");
   }
 
   logger.info({ applied, failed }, "Startup migrations complete");

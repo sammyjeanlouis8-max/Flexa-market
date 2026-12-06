@@ -332,6 +332,12 @@ const AutopartsRequestsPage          = lazy(() => import("@/pages/autoparts/Requ
 const AutopartsGaragePage            = lazy(() => import("@/pages/autoparts/Garage"));
 const AutopartsCompatibilityPage     = lazy(() => import("@/pages/autoparts/Compatibility"));
 const AutopartsScanResultsPage       = lazy(() => import("@/pages/autoparts/ScanResults"));
+const AutopartsMyOrdersPage          = lazy(() => import("@/pages/autoparts/MyOrders"));
+const AutopartsOrderDetailPage       = lazy(() => import("@/pages/autoparts/OrderDetail"));
+const AutopartsFavoritesPage         = lazy(() => import("@/pages/autoparts/Favorites"));
+const AutopartsMapPage               = lazy(() => import("@/pages/autoparts/Map"));
+const AutopartsMerchantRevenuePage   = lazy(() => import("@/pages/autoparts/MerchantRevenue"));
+const AutopartsMerchantReviewsPage   = lazy(() => import("@/pages/autoparts/MerchantReviews"));
 const SmartScanPage                  = lazy(() => import("@/pages/smart-scan/SmartScan"));
 const AdminAutoparts                 = lazy(() => import("@/pages/AdminAutoparts"));
 const BakeryCategoryPage = lazy(() => import("@/pages/restaurant/CategoryDiscover").then((m) => ({ default: m.BakeryCategoryPage })));
@@ -731,12 +737,18 @@ function LayoutRoutes() {
             <Route path="/autoparts/merchant/add-product" component={AutopartsAddProductPage} />
             <Route path="/autoparts/add-product" component={AutopartsAddProductPage} />
             <Route path="/autoparts/merchant/inventory" component={AutopartsInventoryPage} />
+            <Route path="/autoparts/merchant/:storeId/revenue" component={AutopartsMerchantRevenuePage} />
+            <Route path="/autoparts/merchant/:storeId/reviews" component={AutopartsMerchantReviewsPage} />
             <Route path="/autoparts/merchant/edit" component={AutopartsEditStorePage} />
             <Route path="/autoparts/merchant" component={AutopartsMerchantDashboardPage} />
             <Route path="/autoparts/register/status" component={AutopartsRegisterStatusPage} />
             <Route path="/autoparts/register" component={AutopartsRegisterPage} />
             <Route path="/autoparts/verification" component={AutopartsVerificationPage} />
             <Route path="/admin/international-business-documents" component={AdminInternationalBusinessDocuments} />
+            <Route path="/autoparts/orders/:id" component={AutopartsOrderDetailPage} />
+            <Route path="/autoparts/orders" component={AutopartsMyOrdersPage} />
+            <Route path="/autoparts/favorites" component={AutopartsFavoritesPage} />
+            <Route path="/autoparts/map" component={AutopartsMapPage} />
             <Route path="/autoparts/product/:id" component={AutopartsProductDetailPage} />
             <Route path="/autoparts/store/:id" component={AutopartsStoreDetailPage} />
             <Route path="/autoparts/stores" component={AutopartsStoresPage} />

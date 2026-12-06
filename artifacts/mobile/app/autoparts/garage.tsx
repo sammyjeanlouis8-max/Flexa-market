@@ -15,6 +15,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   addAutopartsGarageVehicle,
+  decodeAutopartsVin,
   deleteAutopartsGarageVehicle,
   fetchAutopartsGarage,
   type AutopartsGarageVehicle,
@@ -34,8 +35,17 @@ export default function AutopartsGarageScreen() {
   const [rows, setRows] = useState<AutopartsGarageVehicle[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState({ make: "", model: "", year: "", nickname: "" });
+  const [form, setForm] = useState({
+    make: "",
+    model: "",
+    year: "",
+    trim: "",
+    engine: "",
+    nickname: "",
+    vin: "",
+  });
   const [busy, setBusy] = useState(false);
+  const [decoding, setDecoding] = useState(false);
   const [picker, setPicker] = useState<PickerKind>(null);
 
   const years = useMemo(() => autopartsYears(), []);
@@ -57,6 +67,35 @@ export default function AutopartsGarageScreen() {
     void load();
   }, [token]);
 
+  async function decodeVin() {
+    const vin = form.vin.trim();
+    if (!vin) {
+      setError(t("autoparts_vinRequired") || "Enter a 17-character VIN to decode.");
+      return;
+    }
+    setDecoding(true);
+    setError(null);
+    try {
+      const decoded = await decodeAutopartsVin(vin, { token });
+      setForm((f) => ({
+        ...f,
+        vin: decoded.vin || f.vin,
+        make: decoded.make || f.make,
+        model: decoded.model || f.model,
+        year: decoded.year != null ? String(decoded.year) : f.year,
+        trim: decoded.trim || f.trim,
+        engine: decoded.engine || f.engine,
+      }));
+      if (decoded.error && !decoded.make && !decoded.model) {
+        setError(decoded.error);
+      }
+    } catch (e: any) {
+      setError(e?.message || t("autoparts_vinDecodeFailed") || "VIN decode failed.");
+    } finally {
+      setDecoding(false);
+    }
+  }
+
   async function add() {
     if (!form.make || !form.model || !form.year) {
       setError(t("autoparts_garageFieldsRequired") || "Make, model, and year are required.");
@@ -69,11 +108,14 @@ export default function AutopartsGarageScreen() {
           make: form.make,
           model: form.model,
           year: Number(form.year),
+          trim: form.trim || undefined,
+          engine: form.engine || undefined,
           nickname: form.nickname || undefined,
+          vin: form.vin || undefined,
         },
         { token },
       );
-      setForm({ make: "", model: "", year: "", nickname: "" });
+      setForm({ make: "", model: "", year: "", trim: "", engine: "", nickname: "", vin: "" });
       await load();
     } catch (e: any) {
       setError(e?.message || "Error");
@@ -113,10 +155,36 @@ export default function AutopartsGarageScreen() {
     <AutopartsShell title={t("autoparts_myGarage") || "My Garage"}>
       <Text style={styles.hint}>
         {t("autoparts_garageHint") ||
-          "Save vehicles for faster part search. VIN decode ships with the next native build."}
+          "Save vehicles for faster part search. Decode a VIN to fill make, model, year, trim, and engine."}
       </Text>
 
       <View style={styles.form}>
+        <TextInput
+          testID="autoparts-garage-vin"
+          style={styles.input}
+          value={form.vin}
+          onChangeText={(v) => setForm((f) => ({ ...f, vin: v.toUpperCase() }))}
+          placeholder={t("autoparts_vinPlaceholder") || "VIN (17 characters)"}
+          placeholderTextColor={T.muted}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          maxLength={20}
+        />
+        <Pressable
+          testID="autoparts-garage-decode-vin"
+          style={[styles.btnSecondary, decoding && { opacity: 0.6 }]}
+          disabled={decoding || busy}
+          onPress={() => void decodeVin()}
+        >
+          {decoding ? (
+            <ActivityIndicator color={T.greenSoft} />
+          ) : (
+            <Text style={styles.btnSecondaryText}>
+              {t("autoparts_decodeVin") || "Decode VIN"}
+            </Text>
+          )}
+        </Pressable>
+
         <Pressable
           testID="autoparts-garage-make"
           style={styles.select}
@@ -145,6 +213,22 @@ export default function AutopartsGarageScreen() {
             {form.year || t("autoparts_year") || "Year"}
           </Text>
         </Pressable>
+        <TextInput
+          testID="autoparts-garage-trim"
+          style={styles.input}
+          value={form.trim}
+          onChangeText={(v) => setForm((f) => ({ ...f, trim: v }))}
+          placeholder={t("autoparts_trimOptional") || "Trim (optional)"}
+          placeholderTextColor={T.muted}
+        />
+        <TextInput
+          testID="autoparts-garage-engine"
+          style={styles.input}
+          value={form.engine}
+          onChangeText={(v) => setForm((f) => ({ ...f, engine: v }))}
+          placeholder={t("autoparts_engineOptional") || "Engine (optional)"}
+          placeholderTextColor={T.muted}
+        />
         <TextInput
           style={styles.input}
           value={form.nickname}
@@ -176,6 +260,12 @@ export default function AutopartsGarageScreen() {
                 {v.year} {v.make} {v.model}
               </Text>
               {v.nickname ? <Text style={styles.meta}>{v.nickname}</Text> : null}
+              {v.vin ? <Text style={styles.meta}>VIN {v.vin}</Text> : null}
+              {v.trim || v.engine ? (
+                <Text style={styles.meta}>
+                  {[v.trim, v.engine].filter(Boolean).join(" · ")}
+                </Text>
+              ) : null}
             </View>
             <Pressable
               testID={`autoparts-garage-remove-${v.id}`}
@@ -187,6 +277,8 @@ export default function AutopartsGarageScreen() {
           </View>
         ))
       )}
+
+      {error && rows.length > 0 ? <Text style={styles.err}>{error}</Text> : null}
 
       <Modal visible={!!picker} transparent animationType="fade" onRequestClose={() => setPicker(null)}>
         <Pressable style={styles.modalBackdrop} onPress={() => setPicker(null)}>
@@ -253,6 +345,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   btnText: { color: T.white, fontWeight: "800" },
+  btnSecondary: {
+    backgroundColor: T.white,
+    borderWidth: 1,
+    borderColor: T.greenSoft,
+    borderRadius: 12,
+    paddingVertical: 11,
+    alignItems: "center",
+    marginBottom: 10,
+  },
+  btnSecondaryText: { color: T.greenSoft, fontWeight: "800" },
   card: {
     backgroundColor: T.white,
     borderRadius: 12,
@@ -268,7 +370,7 @@ const styles = StyleSheet.create({
   meta: { marginTop: 2, color: T.muted, fontSize: 12 },
   remove: { color: "#B91C1C", fontWeight: "700", fontSize: 12 },
   empty: { color: T.muted, textAlign: "center", marginTop: 16 },
-  err: { color: "#B91C1C" },
+  err: { color: "#B91C1C", marginTop: 8 },
   modalBackdrop: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.4)",

@@ -188,3 +188,149 @@ export async function fetchVehicleTrims(input: {
   cacheSet(cacheKey, payload, DEFAULT_TTL_MS);
   return payload;
 }
+
+export type VinDecodeResult = {
+  vin: string;
+  make: string | null;
+  model: string | null;
+  year: number | null;
+  trim: string | null;
+  engine: string | null;
+  plant?: string | null;
+  error?: string;
+};
+
+const VIN_TTL_MS = 24 * 60 * 60 * 1000;
+
+/** Normalize to 17-char VIN (strip spaces/hyphens, uppercase). Returns null if invalid length. */
+export function normalizeVin(raw: string): string | null {
+  const vin = String(raw || "")
+    .toUpperCase()
+    .replace(/[\s\-]/g, "");
+  if (vin.length !== 17) return null;
+  if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) return null;
+  return vin;
+}
+
+function pickFlat(row: VpicResultRow, ...keys: string[]): string | null {
+  for (const key of keys) {
+    const raw = row[key];
+    if (raw == null) continue;
+    const value = String(raw).trim();
+    if (!value || value === "Not Applicable" || value === "null") continue;
+    return value;
+  }
+  return null;
+}
+
+function mapVariableValueRows(rows: VpicResultRow[]): VpicResultRow {
+  const flat: VpicResultRow = {};
+  for (const row of rows) {
+    const variable = String(row.Variable ?? row.variable ?? "").trim();
+    const value = row.Value ?? row.value;
+    if (!variable) continue;
+    flat[variable.replace(/\s+/g, "")] = value;
+    flat[variable] = value;
+  }
+  return flat;
+}
+
+function buildEngineLabel(row: VpicResultRow): string | null {
+  const displacement = pickFlat(row, "DisplacementL", "DisplacementL");
+  const cylinders = pickFlat(row, "EngineCylinders", "EngineCylinders");
+  const engineModel = pickFlat(row, "EngineModel", "Engine Configuration", "EngineConfiguration");
+  const fuel = pickFlat(row, "FuelTypePrimary", "Fuel Type - Primary");
+  const parts: string[] = [];
+  if (displacement) parts.push(`${displacement}L`);
+  if (cylinders) parts.push(`${cylinders} cyl`);
+  if (engineModel) parts.push(engineModel);
+  else if (fuel) parts.push(fuel);
+  return parts.length ? parts.join(" · ") : null;
+}
+
+/**
+ * Decode a VIN via NHTSA vPIC DecodeVinValues (flat fields).
+ * Cached by VIN. Never invents OEM part numbers or fitment.
+ */
+export async function decodeVin(vinInput: string): Promise<VinDecodeResult> {
+  const vin = normalizeVin(vinInput);
+  if (!vin) {
+    return {
+      vin: String(vinInput || "").trim(),
+      make: null,
+      model: null,
+      year: null,
+      trim: null,
+      engine: null,
+      plant: null,
+      error: "VIN must be exactly 17 characters (letters/digits; I, O, Q excluded).",
+    };
+  }
+
+  const cacheKey = `nhtsa:vin:${vin}`;
+  const cached = cacheGet<VinDecodeResult>(cacheKey);
+  if (cached) return cached;
+
+  const data = await fetchVpicJson(`/DecodeVinValues/${encodeURIComponent(vin)}?format=json`);
+  let row: VpicResultRow | null = (data?.Results?.[0] as VpicResultRow) ?? null;
+
+  // Fallback: Variable/Value pair shape from DecodeVin if flat decode failed.
+  if (!row || (!pickFlat(row, "Make") && !pickFlat(row, "Model"))) {
+    const alt = await fetchVpicJson(`/DecodeVin/${encodeURIComponent(vin)}?format=json`);
+    if (alt?.Results?.length) {
+      row = mapVariableValueRows(alt.Results);
+    }
+  }
+
+  if (!row) {
+    const failed: VinDecodeResult = {
+      vin,
+      make: null,
+      model: null,
+      year: null,
+      trim: null,
+      engine: null,
+      plant: null,
+      error: "NHTSA VIN decode unavailable. Enter make/model/year manually.",
+    };
+    return failed;
+  }
+
+  const make = pickFlat(row, "Make");
+  const model = pickFlat(row, "Model");
+  const yearRaw = pickFlat(row, "ModelYear", "Model Year");
+  const yearNum = yearRaw ? Number(yearRaw) : NaN;
+  const year = Number.isFinite(yearNum) && yearNum >= 1981 ? yearNum : null;
+  const trim = pickFlat(row, "Trim", "Series", "Trim2");
+  const engine = buildEngineLabel(row);
+  const plant =
+    pickFlat(row, "PlantCity", "Plant City") ||
+    pickFlat(row, "PlantCountry", "Plant Country") ||
+    pickFlat(row, "PlantState", "Plant State");
+
+  const errorCode = pickFlat(row, "ErrorCode", "Error Code");
+  const errorText = pickFlat(row, "ErrorText", "Error Text", "AdditionalErrorText");
+  const hasCore = Boolean(make || model || year);
+  const error =
+    !hasCore
+      ? errorText || "VIN could not be decoded. Enter make/model/year manually."
+      : errorCode && errorCode !== "0"
+        ? errorText || undefined
+        : undefined;
+
+  const result: VinDecodeResult = {
+    vin,
+    make,
+    model,
+    year,
+    trim,
+    engine,
+    plant: plant || null,
+    ...(error ? { error } : {}),
+  };
+  // Cache successful and partial decodes; skip hard upstream failures without a row.
+  if (hasCore || errorCode === "0") {
+    cacheSet(cacheKey, result, VIN_TTL_MS);
+  }
+  return result;
+}

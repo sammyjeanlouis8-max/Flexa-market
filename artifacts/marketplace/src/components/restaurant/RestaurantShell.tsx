@@ -1,8 +1,17 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, CalendarClock, Home, LayoutGrid, ShoppingBag, UtensilsCrossed } from "lucide-react";
+import {
+  CalendarClock,
+  LayoutGrid,
+  ShoppingBag,
+  UtensilsCrossed,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+  RestaurantDesktopChrome,
+  RestaurantMobileTopBar,
+} from "@/components/restaurant/RestaurantDesktopChrome";
 
 const TABS = [
   {
@@ -27,7 +36,7 @@ const TABS = [
     labelKey: "restaurant.tabOrders",
     fallback: "Orders",
     icon: ShoppingBag,
-    match: (p: string) => p.startsWith("/restaurant/my-orders"),
+    match: (p: string) => p.startsWith("/restaurant/my-orders") || p.startsWith("/restaurant/cart"),
   },
   {
     href: "/restaurant/my-reservations",
@@ -54,17 +63,28 @@ export function RestaurantShell({
   title,
   subtitle,
   actions,
+  searchValue,
+  onSearchChange,
+  onSearchSubmit,
+  country,
+  onCountryChange,
+  dense = false,
 }: {
   children: ReactNode;
   title?: string;
   subtitle?: string;
   actions?: ReactNode;
+  searchValue?: string;
+  onSearchChange?: (v: string) => void;
+  onSearchSubmit?: (q: string) => void;
+  country?: string;
+  onCountryChange?: (c: string) => void;
+  dense?: boolean;
 }) {
   const { t } = useTranslation();
   const [location] = useLocation();
   const brand = t("nav.flexaRestaurant", { defaultValue: "Flexa Restaurant" });
-  const marketLabel = t("restaurant.toFlexaMarket", { defaultValue: "Flexa Market" });
-  const atHome = location === "/restaurant" || location === "/restaurant/";
+  const tabs = useMemo(() => TABS, []);
 
   useEffect(() => {
     const prev = document.title;
@@ -75,66 +95,46 @@ export function RestaurantShell({
   }, [brand, title]);
 
   return (
-    <div className="min-h-dvh bg-[hsl(152,22%,97%)] dark:bg-[hsl(152,14%,8%)]">
-      <header className="sticky top-0 z-30 border-b border-[hsl(152,30%,22%)]/20 bg-[hsl(152,55%,16%)] text-white">
-        <div className="mx-auto flex max-w-5xl items-center gap-2 px-3 py-3 sm:gap-3 sm:px-4">
-          {!atHome && (
+    <div className="min-h-dvh bg-[#F8FAFC] dark:bg-[hsl(152,14%,8%)]" data-testid="restaurant-shell">
+      <RestaurantDesktopChrome
+        searchValue={searchValue}
+        onSearchChange={onSearchChange}
+        onSearchSubmit={onSearchSubmit}
+        country={country}
+        onCountryChange={onCountryChange}
+        trailing={actions}
+      />
+      <RestaurantMobileTopBar actions={actions} />
+
+      <nav
+        className="flex gap-1 overflow-x-auto border-b border-border/60 bg-white px-3 py-2 lg:hidden"
+        aria-label="Flexa Restaurant"
+      >
+        {tabs.map((tab) => {
+          const active = tab.match(location);
+          const Icon = tab.icon;
+          return (
             <Link
-              href="/restaurant"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 hover:bg-white/15"
-              aria-label={t("restaurant.backHome", { defaultValue: "Back to Flexa Restaurant" })}
+              key={tab.href}
+              href={tab.href}
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-colors",
+                active ? "bg-[#105D33] text-white" : "text-[#334155] hover:bg-muted",
+              )}
             >
-              <ArrowLeft className="h-4 w-4" />
+              <Icon className="h-3.5 w-3.5" />
+              {t(tab.labelKey, { defaultValue: tab.fallback })}
             </Link>
-          )}
-          <Link href="/restaurant" className="flex min-w-0 flex-1 items-center gap-2.5">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[hsl(152,65%,20%)] shadow-sm">
-              <UtensilsCrossed className="h-5 w-5" />
-            </span>
-            <div className="min-w-0">
-              <h1 className="truncate text-[19px] font-extrabold leading-tight tracking-tight sm:text-[21px]">
-                {brand}
-              </h1>
-              <p className="truncate text-[11px] font-medium text-white/70">
-                {t("restaurant.brandLine", {
-                  defaultValue: "Restaurant · free launch · pay the cook directly",
-                })}
-              </p>
-            </div>
-          </Link>
-          <Link
-            href="/"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white px-2.5 py-2 text-[11px] font-bold text-[hsl(152,65%,18%)] shadow-sm hover:bg-white/95 sm:px-3 sm:text-[12px]"
-            data-testid="restaurant-exit-to-market"
-          >
-            <Home className="h-3.5 w-3.5 shrink-0" />
-            <span className="max-w-[7.5rem] truncate sm:max-w-none">{marketLabel}</span>
-          </Link>
-          {actions}
-        </div>
+          );
+        })}
+      </nav>
 
-        <nav className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-3 pb-2 sm:px-4" aria-label="Flexa Restaurant">
-          {TABS.map((tab) => {
-            const active = tab.match(location);
-            const Icon = tab.icon;
-            return (
-              <Link
-                key={tab.href}
-                href={tab.href}
-                className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-colors",
-                  active ? "bg-white text-[hsl(152,65%,18%)]" : "text-white/80 hover:bg-white/10",
-                )}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                {t(tab.labelKey, { defaultValue: tab.fallback })}
-              </Link>
-            );
-          })}
-        </nav>
-      </header>
-
-      <main className="mx-auto max-w-5xl px-3 py-4 pb-24 sm:px-4 sm:py-5">
+      <main
+        className={cn(
+          "mx-auto px-3 py-4 pb-24 sm:px-4 sm:py-5",
+          dense ? "max-w-[1400px] lg:px-5 lg:py-5" : "max-w-5xl lg:max-w-[1400px] lg:px-5",
+        )}
+      >
         {(title || subtitle) && (
           <div className="mb-4">
             {title && (
@@ -159,11 +159,16 @@ export function RestaurantEmpty({
   action?: ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-dashed border-[hsl(152,30%,70%)] bg-white/70 px-5 py-10 text-center dark:border-[hsl(152,20%,28%)] dark:bg-[hsl(152,18%,12%)]">
-      <UtensilsCrossed className="mx-auto h-8 w-8 text-[hsl(152,45%,35%)]" />
-      <h2 className="mt-3 text-base font-bold text-foreground">{title}</h2>
-      <p className="mx-auto mt-1.5 max-w-sm text-sm text-muted-foreground">{body}</p>
-      {action && <div className="mt-4 flex justify-center">{action}</div>}
+    <div
+      className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-white px-6 py-10 text-center dark:bg-[hsl(152,16%,12%)]"
+      data-testid="restaurant-empty"
+    >
+      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#ECFDF5] text-[#105D33]">
+        <UtensilsCrossed className="h-6 w-6" />
+      </span>
+      <h2 className="mt-3 text-[15px] font-bold text-foreground">{title}</h2>
+      <p className="mx-auto mt-1.5 max-w-sm text-[13px] leading-relaxed text-muted-foreground">{body}</p>
+      {action ? <div className="mt-4 flex flex-wrap items-center justify-center gap-2">{action}</div> : null}
     </div>
   );
 }

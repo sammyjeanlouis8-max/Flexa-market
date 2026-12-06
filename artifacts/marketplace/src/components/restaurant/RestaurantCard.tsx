@@ -12,9 +12,12 @@ import { cn } from "@/lib/utils";
 export function RestaurantCard({
   restaurant: r,
   compact,
+  desktop,
 }: {
   restaurant: Restaurant;
   compact?: boolean;
+  /** Vertical discovery card for desktop homepage grids */
+  desktop?: boolean;
 }) {
   const { t } = useTranslation();
   const avail = restaurantAvailabilityLabel(r.availabilityStatus, r.openNow ?? r.isOpenNow);
@@ -43,6 +46,92 @@ export function RestaurantCard({
           ? "bg-neutral-500 text-white"
           : "bg-neutral-600/90 text-white";
 
+  const openLabel = t(avail.key, {
+    defaultValue:
+      avail.tone === "open"
+        ? "Open"
+        : avail.tone === "soon"
+          ? "Closing Soon"
+          : avail.tone === "neutral"
+            ? "Unavailable"
+            : "Closed",
+  });
+
+  if (desktop) {
+    return (
+      <article
+        className="overflow-hidden rounded-xl border border-border/80 bg-white shadow-sm transition hover:border-[#105D33]/30 hover:shadow-md"
+        data-testid={`restaurant-card-${r.id}`}
+      >
+        <Link href={`/restaurant/${r.id}`} className="block">
+          <div className="relative aspect-[16/10] bg-[#F8FAFC]">
+            {cover ? (
+              <img src={cover} alt="" className="h-full w-full object-cover" loading="lazy" />
+            ) : (
+              <div className="flex h-full items-center justify-center text-[#105D33]/50">
+                <UtensilsCrossed className="h-10 w-10" />
+              </div>
+            )}
+            <button
+              type="button"
+              className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-[#64748B] shadow"
+              aria-label={t("restaurant.favorite", { defaultValue: "Favorite" })}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+              }}
+            >
+              <Heart className="h-4 w-4" />
+            </button>
+            {r.logoUrl ? (
+              <span className="absolute -bottom-5 left-3 h-11 w-11 overflow-hidden rounded-full border-2 border-white bg-white shadow">
+                <img src={r.logoUrl} alt="" className="h-full w-full object-cover" />
+              </span>
+            ) : (
+              <span className="absolute -bottom-5 left-3 flex h-11 w-11 items-center justify-center rounded-full border-2 border-white bg-[#ECFDF5] text-[#105D33] shadow">
+                <UtensilsCrossed className="h-5 w-5" />
+              </span>
+            )}
+          </div>
+          <div className="space-y-1 px-3 pb-3 pt-7">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1">
+                  <h3 className="truncate text-[14px] font-extrabold text-[#0F172A]">{r.name}</h3>
+                  {r.identityVerifiedBadge || r.identityStatus === "verified" ? (
+                    <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-sky-500" />
+                  ) : null}
+                </div>
+                {(r.avgRating > 0 || r.ratingCount > 0) ? (
+                  <p className="mt-0.5 inline-flex items-center gap-1 text-[12px] font-semibold text-[#334155]">
+                    <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                    {r.avgRating.toFixed(1)}
+                    <span className="font-normal text-muted-foreground">({r.ratingCount})</span>
+                  </p>
+                ) : null}
+                <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                  {cuisine || typeLabel}
+                  {cityLine ? ` · ${cityLine}` : ""}
+                </p>
+              </div>
+              <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase", badgeClass)}>
+                {openLabel}
+              </span>
+            </div>
+            <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
+              <MapPin className="h-3 w-3 shrink-0 text-[#105D33]" />
+              <span className="truncate">
+                {[distanceLabel, r.fulfillment === "delivery" || r.fulfillment === "both" ? "Delivery" : null, r.fulfillment === "pickup" || r.fulfillment === "both" || !r.fulfillment ? "Pickup" : null]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            </p>
+          </div>
+        </Link>
+      </article>
+    );
+  }
+
   return (
     <article
       className={cn(
@@ -67,16 +156,7 @@ export function RestaurantCard({
                 badgeClass,
               )}
             >
-              {t(avail.key, {
-                defaultValue:
-                  avail.tone === "open"
-                    ? "Open"
-                    : avail.tone === "soon"
-                      ? "Closing Soon"
-                      : avail.tone === "neutral"
-                        ? "Unavailable"
-                        : "Closed",
-              })}
+              {openLabel}
             </span>
           </div>
 
@@ -147,13 +227,12 @@ export function RestaurantCard({
 
 export function RestaurantCardSkeleton() {
   return (
-    <div className="flex gap-3 rounded-2xl border border-black/5 bg-white p-3 shadow-sm animate-pulse">
-      <div className="h-[100px] w-[100px] shrink-0 rounded-xl bg-[hsl(152,20%,92%)]" />
-      <div className="flex-1 space-y-2 py-1">
+    <div className="overflow-hidden rounded-xl border border-border/80 bg-white shadow-sm animate-pulse">
+      <div className="aspect-[16/10] bg-[hsl(152,20%,92%)]" />
+      <div className="space-y-2 px-3 pb-3 pt-7">
         <div className="h-4 w-2/3 rounded bg-[hsl(152,20%,92%)]" />
         <div className="h-3 w-1/2 rounded bg-[hsl(152,20%,94%)]" />
         <div className="h-3 w-3/4 rounded bg-[hsl(152,20%,94%)]" />
-        <div className="h-3 w-1/3 rounded bg-[hsl(152,20%,94%)]" />
       </div>
     </div>
   );

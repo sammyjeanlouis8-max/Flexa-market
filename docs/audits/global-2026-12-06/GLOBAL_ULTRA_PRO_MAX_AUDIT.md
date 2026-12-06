@@ -26,10 +26,11 @@ Stripe web + native · orders · reviews · favorites · map · IDV/Connect · a
 | Services | 31 | 31 | **200** | **87** | ↑ (#481 + IDV ACL) |
 | Restaurant | 23 | 23 | **200** | **78** | ↑ PaymentSheet; map gap |
 | Livrezon / Driver | 5+ | 4+ | n/a | **84** | ↑ (#480/#485) |
-| Music | 5+ | 10+ | **200** | **76** | ↑ (#466–#474); commerce off |
-| Admin / Control | 52 | 8 | gated | **82** | ↑ (#479) |
-| Chat / Messaging | 2 | 8 | n/a | **85** | ↑ (#487 card image) |
-| Store / OTA | — | fingerprint policy | — | **72** | binary still gates PaymentSheet proof |
+| Music | 5+ | 10+ | **200** | **79** | ↑ (#466–#474); commerce off; device LA unproven |
+| Admin / Control | 52 | 8 | gated | **80** | ↑ (#479); MFA still soft |
+| Chat / Messaging | 2 | 8 | n/a | **77** | ↑ (#487); no restaurant/market cards |
+| Store / OTA | — | fingerprint policy | — | **74** | new binary required post Stripe RN + #474 |
+| Flexa TV | CMS + viewer | thin list | n/a | **58** | native opens external URL only |
 
 **Headline**
 1. Dec 5 **P0 Autoparts nginx 403** — **CLOSED** (`nginx.seo.conf` SPA locations + live HTTP 200).
@@ -116,27 +117,35 @@ Stripe web + native · orders · reviews · favorites · map · IDV/Connect · a
 - **Gaps:** Live driver accept→POD E2E NOT TESTED; zone coverage ops.
 - **P1:** Physical Haiti driver path proof · admin cancel/refund messaging QA.
 
-### C8. Music — Prod **76** (was ~54)
-- **Shipped (#466–#474):** stream auth for sale tracks (when commerce on), Now Playing Pro Max, Live Activity, interrupt resume, share OG/deeplink, premium chrome, impressions/playlists/earnings gaps closed in code.
-- **Still off by design:** `MUSIC_COMMERCE_ENABLED = false` → free listen/upload window.
-- **Gaps:** Physical lock-screen / Dynamic Island **NOT TESTED**; web sponsored break host vs native (native mounted); admin music guest chrome if still leaky.
-- **P1:** Device Now Playing + Live Activity proof · web ad-break mount parity.
-- **P2:** Commerce activation plan (SA-gated) without store policy breach.
+### C8. Music — Prod **79** (was ~54)
+- **Shipped (#466–#474):** stream auth for sale tracks (when commerce on), Now Playing Pro Max, Live Activity target, interrupt resume, share OG/deeplink, premium chrome, listener playlists, impressions/earnings, `MusicAdBreakHost` mounted in `_layout`.
+- **Still off by design:** `MUSIC_COMMERCE_ENABLED = false` → free listen/upload window; store UAs cannot buy digital music without IAP architecture.
+- **Gaps:** Physical lock-screen / Dynamic Island / Android media notification **NOT TESTED**; Live Activity **requires new EAS binary** (fingerprint changed vs older TF); progressive Wasabi/Cloudinary only (no HLS/ABR); OG crawler/WhatsApp cache **NOT TESTED**.
+- **P0-release:** Device Now Playing + Live Activity on a fingerprint-matched binary.
+- **P1:** Staging playlist/impression proof · paid digital IAP plan before commerce ON.
+- **P2:** Albums / collab playlists · duration backfill for older tracks.
 
-### C9. Admin / Control — Prod **82**
-- **Shipped (#479):** emergency, finance, Music/TV CMS ops.
-- **Gaps:** Staff-authenticated full module E2E BLOCKED; fewer native admin screens (8) vs web (52).
-- **P1:** Native admin depth for highest-risk ops · RBAC matrix spot-check Super Admin vs Moderator.
+### C9. Admin / Control — Prod **80**
+- **Shipped (#479):** emergency, finance, Music/TV CMS ops; finance payment mark-verified hardened historically.
+- **Gaps:** Staff-authenticated full module E2E BLOCKED; native is command-center depth vs web enterprise suite; MFA enrollment still soft (not org-mandatory).
+- **P1:** Mandatory MFA for privileged accounts · native depth for highest-risk ops · RBAC Super Admin vs Moderator spot-check.
 
-### C10. Chat — Prod **85**
-- **Shipped:** Premium native chat, voice, Android keyboard pad, product cards for modules, image bubble polish, #487 full-bleed product image.
-- **Gaps:** Two-account sync E2E BLOCKED; support-chat voice prohibition needs E2E verify.
-- **P1:** Support no-voice E2E · media upload failure retry UX.
+### C10. Chat — Prod **77**
+- **Shipped:** Premium native chat, voice, Android keyboard pad, module product cards (wholesale/quote/payment/autoparts/beauty/services), #487 full-bleed product image, music soft-interrupt on voice (#473).
+- **Gaps:** **No restaurant or core market listing product cards** in `chatProductCard`; two-account sync E2E BLOCKED; support no-voice needs E2E; mic/camera/gallery/safe-area device proof **NOT TESTED**.
+- **P1:** Restaurant/market chat cards · support no-voice E2E · device media/keyboard QA.
 
-### C11. Store / OTA — Prod **72**
-- Fingerprint `runtimeVersion` policy + OTA gate present; Play/ASC compliance fixes landed historically.
-- **Gaps:** Public store release NO-GO without authorized EAS binary + real permission proofs (mic/camera/location/PaymentSheet).
-- **P0 release:** Authorize internal TestFlight/Play build from current main tip after freeze.
+### C11. Store / OTA — Prod **74**
+- Fingerprint `runtimeVersion` policy + OTA gate (`ota-native-compat-gate.mjs`) + Play digital guard present.
+- **Critical ops:** Stripe RN + Music Live Activity / FGS **invalidate fingerprint** vs older TF builds — OTAs of those features **will not** install until a **new iOS+Android binary**.
+- **Gaps:** Public store release NO-GO without authorized EAS + permission/PaymentSheet proofs; client may still show dead digital CTAs while server 403s.
+- **P0-release:** Authorize internal TestFlight/Play build from current main tip after freeze.
+
+### C12. Flexa TV — Prod **58**
+- **Present:** API `routes/tv.ts` (now-playing, schedule, programs, series, broadcast); web `FlexaTV.tsx` HTML5 player + admin CMS; native `app/tv.tsx` lists catalog then **`Linking.openURL(videoUrl)`** (no in-app player).
+- **Gaps:** Native is not a real TV client; cast/device playback **NOT TESTED**; content licensing/import ops.
+- **P1:** Native in-app player parity (or honest “opens externally” UX) · device playback proof.
+- **P2:** Smart-TV / Cast polish · import provider ops.
 
 ---
 
@@ -216,8 +225,11 @@ Open PRs still include pre-Pro-Max work (#260–#384 era: AI search, old restaur
 | ID | Sev | Module | Finding | Fix direction |
 |----|-----|--------|---------|---------------|
 | REL-DEVICE | **P0-release** | All native | No physical iOS/Android proof for pay/mic/camera/LA | Authorized EAS internal + device lab |
+| REL-BINARY | **P0-release** | Store/OTA | Fingerprint ≠ older TF after Stripe RN + #474 Live Activity | New iOS+Android binary before related OTAs |
 | REL-STRIPE | **P0-release** | Market/Wholesale/… | PaymentSheet/Checkout Test Mode E2E absent | Buyer+seller test accounts |
 | REL-STAFF | **P0-release** | Admin | Staff Control Center E2E absent | Staff session matrix |
+| TV-NATIVE | P1 | Flexa TV | Native opens external URL only | In-app player or honest external UX |
+| CHAT-CARDS | P1 | Chat | No restaurant/market listing product cards | Extend `chatProductCard` |
 | RST-MAP | P1 | Restaurant | No `app/restaurant/map.tsx` | Port web map or native MapView |
 | BEA-BOOK-NULL | P1 | Beauty | Weaker exclusion when professional null | Require pro or extend constraint |
 | BEA-RADIUS | P1 | Beauty | `service_radius_km` not enforced at book | Haversine gate |
@@ -251,13 +263,15 @@ Open PRs still include pre-Pro-Max work (#260–#384 era: AI search, old restaur
 
 ## K. Recommended next sequences
 
-1. **Release lab (blocking):** EAS internal from main → PaymentSheet + mic/camera + Music Live Activity + Livrezon accept on real devices.
-2. **Restaurant map native** (highest remaining parity hole among Pro Max verticals).
-3. **Beauty booking integrity** (null pro + radius).
-4. **Autoparts fitment write + RBAC confirm.**
-5. **Services QA listing purge + legacy URL redirects.**
-6. **Close stale open PRs** older than Pro Max wave.
-7. Only then discuss SA subscription / music commerce toggles.
+1. **New EAS binary (blocking):** main tip with Stripe RN + Music Live Activity fingerprint → internal TF/Play.
+2. **Release lab:** PaymentSheet + mic/camera + Music LA/lock-screen + Livrezon accept on real devices.
+3. **Restaurant map native** + chat restaurant/market product cards.
+4. **Beauty booking integrity** (null pro + radius).
+5. **Autoparts fitment write + RBAC confirm.**
+6. **Services QA listing purge + legacy URL redirects.**
+7. **Flexa TV native player** (or explicit external-open UX) if TV is in launch scope.
+8. **Close stale open PRs** older than Pro Max wave.
+9. Only then discuss SA subscription / music commerce toggles.
 
 ---
 

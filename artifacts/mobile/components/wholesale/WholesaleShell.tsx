@@ -161,8 +161,10 @@ export function WholesaleShell({
 
   const onBack = () => {
     if (onBackPress?.() === true) return;
+    // Explicit destinations (e.g. Seller Center) use replace so Back cannot
+    // stack duplicate tab roots and create navigation loops on iOS/Android.
     if (backHref) {
-      router.push(backHref as any);
+      router.replace(backHref as any);
       return;
     }
     if (
@@ -172,7 +174,7 @@ export function WholesaleShell({
       router.back();
       return;
     }
-    router.push(wholesaleBackFallback(pathname) as any);
+    router.replace(wholesaleBackFallback(pathname) as any);
   };
 
   const body = scroll ? (

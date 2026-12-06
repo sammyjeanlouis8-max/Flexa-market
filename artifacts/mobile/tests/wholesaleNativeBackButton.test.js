@@ -17,6 +17,9 @@ test("WholesaleShell shows Back on nested routes with router.back fallback", () 
   assert.match(shell, /onBackPress/);
   assert.match(shell, /backHref/);
   assert.match(shell, /\/wholesale\/seller\//);
+  // Explicit / fallback destinations replace — no push loops onto tab roots.
+  assert.match(shell, /router\.replace\(backHref/);
+  assert.match(shell, /router\.replace\(wholesaleBackFallback/);
 });
 
 test("seller warehouse / new / edit / settings pin Back to Seller Center", () => {
@@ -30,4 +33,8 @@ test("seller warehouse / new / edit / settings pin Back to Seller Center", () =>
   }
   assert.match(warehouse, /onBackPress/);
   assert.match(warehouse, /setShowForm\(false\)/);
+  // First Back only closes the form — draft fields must stay for re-open.
+  const onBackBlock = warehouse.match(/onBackPress=\{\(\) => \{[\s\S]*?\}\}/)?.[0] ?? "";
+  assert.ok(onBackBlock.includes("setShowForm(false)"));
+  assert.equal(/emptyForm\(/.test(onBackBlock), false);
 });

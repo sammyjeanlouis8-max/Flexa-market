@@ -149,9 +149,9 @@ export default function WholesaleSellerWarehousesScreen() {
         showHeaderSell={false}
         backHref="/wholesale/seller"
         onBackPress={() => {
+          // Close the register form first; keep draft fields so sellers do not lose data.
           if (showForm) {
             setShowForm(false);
-            setForm(emptyForm());
             return true;
           }
           return false;

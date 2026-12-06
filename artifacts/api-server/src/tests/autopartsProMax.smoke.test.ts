@@ -33,6 +33,7 @@ describe("autoparts pro max api smoke", () => {
     expect(routes).toContain('"/autoparts/admin/audit"');
     expect(stripe).toContain('flexaModule: "autoparts"');
     expect(stripe).toContain("ensureAutopartsLivrezonDelivery");
+    expect(stripe).toContain("snapshotModuleLivrezonFees");
     expect(webhook).toContain('flexaModule === "autoparts"');
     expect(webhook).toContain("markAutopartsOrderPaidFromStripe");
     expect(webhook).toContain("markAutopartsOrderPaymentFailed");

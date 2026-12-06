@@ -18,6 +18,8 @@ test("AP-WEB-403: /autoparts/ forces SPA index.html (not directory 403)", () => 
 });
 
 test("AP-WEB-403: static category/hero assets stay file-only", () => {
+  assert.match(nginx, /location = \/autoparts\/categories\/ \{/);
+  assert.match(nginx, /return 301 \/autoparts\/categories;/);
   assert.match(nginx, /location \^~ \/autoparts\/categories\//);
   assert.match(nginx, /location \^~ \/autoparts\/hero\//);
   assert.match(nginx, /try_files \$uri =404;/);

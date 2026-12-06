@@ -224,6 +224,98 @@ function formatBrowseDistance(delivery: BrowseDelivery, t: (key: string) => stri
   return t("availableDeliveries.cardLocal");
 }
 
+/** Pro Max swipe-to-accept track (parity with native disponib). */
+function SwipeToAcceptTrack({
+  disabled,
+  busy,
+  label,
+  onAccept,
+}: {
+  disabled?: boolean;
+  busy?: boolean;
+  label: string;
+  onAccept: () => void;
+}) {
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const [offset, setOffset] = useState(0);
+  const offsetRef = useRef(0);
+  const startX = useRef(0);
+  const maxX = useRef(0);
+  const dragging = useRef(false);
+
+  const onPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (disabled || busy) return;
+    const track = trackRef.current;
+    if (!track) return;
+    dragging.current = true;
+    startX.current = e.clientX - offsetRef.current;
+    maxX.current = Math.max(0, track.clientWidth - 56);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!dragging.current) return;
+    const next = Math.max(0, Math.min(maxX.current, e.clientX - startX.current));
+    offsetRef.current = next;
+    setOffset(next);
+  };
+
+  const finish = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!dragging.current) return;
+    dragging.current = false;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+    if (maxX.current > 0 && offsetRef.current / maxX.current >= 0.72) {
+      offsetRef.current = maxX.current;
+      setOffset(maxX.current);
+      onAccept();
+      window.setTimeout(() => {
+        offsetRef.current = 0;
+        setOffset(0);
+      }, 400);
+      return;
+    }
+    offsetRef.current = 0;
+    setOffset(0);
+  };
+
+  return (
+    <div
+      ref={trackRef}
+      data-testid="livrezon-swipe-accept"
+      className={`relative h-12 rounded-xl overflow-hidden border ${
+        disabled || busy
+          ? "bg-muted/60 border-border opacity-70"
+          : "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800"
+      }`}
+      aria-label={label}
+    >
+      <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+        <span className="text-[11px] font-black uppercase tracking-wide text-emerald-800/80 dark:text-emerald-200/80">
+          {busy ? "…" : label}
+        </span>
+      </div>
+      <button
+        type="button"
+        disabled={disabled || busy}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={finish}
+        onPointerCancel={finish}
+        className="absolute top-1 bottom-1 left-1 w-12 rounded-lg bg-emerald-600 text-white shadow-sm flex items-center justify-center touch-none select-none disabled:opacity-60"
+        style={{ transform: `translateX(${offset}px)` }}
+        aria-hidden
+        tabIndex={-1}
+      >
+        <ArrowRight className="h-5 w-5" />
+      </button>
+    </div>
+  );
+}
+
 function DeliveryBrowseCard({ delivery, driverCta, onAcceptClick, onSkip, driverRating, isAccepting, onNavigate }: {
   delivery: BrowseDelivery;
   driverCta: DriverCta;
@@ -497,9 +589,15 @@ function DeliveryBrowseCard({ delivery, driverCta, onAcceptClick, onSkip, driver
           </div>
         )}
 
-        {/* ── Actions: compact, accessible touch targets ── */}
+        {/* ── Actions: swipe-to-accept (Pro Max) + compact buttons ── */}
         {isApproved ? (
           <div className="space-y-1.5 pt-0.5">
+            <SwipeToAcceptTrack
+              disabled={isAccepting}
+              busy={isAccepting}
+              label={t("availableDeliveries.cardAccept")}
+              onAccept={handleAccept}
+            />
             <Button
               className="w-full h-11 rounded-xl font-bold text-sm bg-blue-600 hover:bg-blue-700 text-white shadow-sm"
               onClick={handleAccept}

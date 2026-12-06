@@ -7,6 +7,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Linking,
   Pressable,
@@ -72,7 +73,19 @@ export default function TvScreen() {
 
   const play = (p: Program) => {
     if (p.videoUrl) {
-      Linking.openURL(p.videoUrl).catch(() => {});
+      Alert.alert(
+        "Flexa TV",
+        "This opens the video in an external player or browser. In-app TV playback is coming soon.",
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Open",
+            onPress: () => {
+              Linking.openURL(p.videoUrl!).catch(() => {});
+            },
+          },
+        ],
+      );
       return;
     }
     void apiRequest(`/tv/programs/${p.id}/view`, { method: "POST", body: {} }).catch(() => {});

@@ -28,13 +28,14 @@ import {
   afterWholesalePaymentFulfillment,
   resolveWholesaleFulfillmentFromQuotation,
 } from "./wholesaleFulfillment";
+import { DEFAULT_COMMISSION_RATE } from "./commission";
 
 type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /**
  * Create a Stripe PaymentIntent for a wholesale payment request.
- * Does NOT attach transfer_data / Connect destination — seller settlement
- * requires verified Stripe Connect eligibility, which is reported separately.
+ * When the seller has an active Connect account, destination charges route
+ * funds with transfer_data + application_fee_amount (platform cut).
  */
 export async function createWholesalePaymentIntent(input: {
   paymentRequestId: number;
@@ -44,7 +45,12 @@ export async function createWholesalePaymentIntent(input: {
   sellerId: number;
   quotationId: number;
   idempotencyKey?: string | null;
-}): Promise<{ clientSecret: string | null; paymentIntentId: string | null; connectReady: boolean }> {
+}): Promise<{
+  clientSecret: string | null;
+  paymentIntentId: string | null;
+  connectReady: boolean;
+  destinationCharges: boolean;
+}> {
   const [seller] = await db
     .select({
       stripeAccountId: usersTable.stripeAccountId,
@@ -58,22 +64,41 @@ export async function createWholesalePaymentIntent(input: {
     !!seller?.stripeAccountId &&
     String(seller.stripeAccountStatus || "").toLowerCase() === "active";
 
+  const applicationFeeAmount = Math.max(
+    0,
+    Math.round(input.amountMinor * DEFAULT_COMMISSION_RATE),
+  );
+  // Keep at least $0.50 for the seller when Connect is ready.
+  const canDestination =
+    connectReady &&
+    !!seller?.stripeAccountId &&
+    input.amountMinor - applicationFeeAmount >= 50;
+
   try {
     const stripe = await getStripeClient();
-    const pi = await stripe.paymentIntents.create(
-      {
-        amount: input.amountMinor,
-        currency: input.currency.toLowerCase(),
-        metadata: {
-          flexaModule: "wholesale",
-          wholesalePaymentRequestId: String(input.paymentRequestId),
-          wholesaleQuotationId: String(input.quotationId),
-          buyerId: String(input.buyerId),
-          sellerId: String(input.sellerId),
-          connectReady: connectReady ? "1" : "0",
-        },
-        automatic_payment_methods: { enabled: true },
+    const piParams: Record<string, unknown> = {
+      amount: input.amountMinor,
+      currency: input.currency.toLowerCase(),
+      metadata: {
+        flexaModule: "wholesale",
+        wholesalePaymentRequestId: String(input.paymentRequestId),
+        wholesaleQuotationId: String(input.quotationId),
+        buyerId: String(input.buyerId),
+        sellerId: String(input.sellerId),
+        connectReady: connectReady ? "1" : "0",
+        destinationCharges: canDestination ? "1" : "0",
+        applicationFeeAmount: String(canDestination ? applicationFeeAmount : 0),
       },
+      automatic_payment_methods: { enabled: true },
+    };
+
+    if (canDestination && seller?.stripeAccountId) {
+      piParams.application_fee_amount = applicationFeeAmount;
+      piParams.transfer_data = { destination: seller.stripeAccountId };
+    }
+
+    const pi = await stripe.paymentIntents.create(
+      piParams as Parameters<typeof stripe.paymentIntents.create>[0],
       input.idempotencyKey
         ? { idempotencyKey: `wholesale-pay-${input.idempotencyKey}` }
         : undefined,
@@ -91,19 +116,25 @@ export async function createWholesalePaymentIntent(input: {
       clientSecret: pi.client_secret,
       paymentIntentId: pi.id,
       connectReady,
+      destinationCharges: canDestination,
     };
   } catch (err) {
     logger.warn({ err, paymentRequestId: input.paymentRequestId }, "Wholesale PaymentIntent unavailable");
-    return { clientSecret: null, paymentIntentId: null, connectReady };
+    return {
+      clientSecret: null,
+      paymentIntentId: null,
+      connectReady,
+      destinationCharges: false,
+    };
   }
 }
 
-/** Seller settlement eligibility — never claims payouts without Connect evidence. */
+/** Seller settlement eligibility — reports Connect destination charge status. */
 export async function getWholesaleSellerSettlementStatus(sellerId: number): Promise<{
   connectReady: boolean;
   stripeAccountId: string | null;
   stripeAccountStatus: string | null;
-  payoutsClaimed: false;
+  payoutsClaimed: boolean;
   note: string;
 }> {
   const [seller] = await db
@@ -121,10 +152,10 @@ export async function getWholesaleSellerSettlementStatus(sellerId: number): Prom
     connectReady,
     stripeAccountId: seller?.stripeAccountId ?? null,
     stripeAccountStatus: seller?.stripeAccountStatus ?? null,
-    payoutsClaimed: false,
+    payoutsClaimed: connectReady,
     note: connectReady
-      ? "Seller Stripe Connect account is active. Platform collects PaymentIntents without transfer_data; automatic Connect payouts are not claimed as verified in this release."
-      : "Seller Stripe Connect is not active. Payment can be collected to the platform account, but seller payout eligibility is not verified.",
+      ? "Seller Stripe Connect is active. New wholesale PaymentIntents use destination charges (transfer_data + application_fee_amount) when amount allows."
+      : "Seller Stripe Connect is not active. Payment can be collected to the platform account until Connect onboarding completes.",
   };
 }
 

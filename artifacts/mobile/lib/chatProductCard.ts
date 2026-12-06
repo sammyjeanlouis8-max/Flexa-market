@@ -23,9 +23,25 @@ import {
   type WholesalePaymentCardPayload,
   type WholesaleQuoteCardPayload,
 } from "@/lib/wholesaleChatCard";
+import {
+  parseMarketCard,
+  type MarketListingCardPayload,
+} from "@/lib/marketChatCard";
+import {
+  parseRestaurantCard,
+  type RestaurantProductCardPayload,
+} from "@/lib/restaurantChatCard";
 
 export type ChatProductPreview = {
-  module: "wholesale" | "wholesale_quote" | "wholesale_payment" | "autoparts" | "services" | "beauty";
+  module:
+    | "wholesale"
+    | "wholesale_quote"
+    | "wholesale_payment"
+    | "autoparts"
+    | "services"
+    | "beauty"
+    | "market"
+    | "restaurant";
   id: number;
   eyebrow: string;
   title: string;
@@ -149,6 +165,32 @@ function fromBeauty(card: BeautyServiceCardPayload): ChatProductPreview {
   };
 }
 
+function fromMarket(card: MarketListingCardPayload): ChatProductPreview {
+  return {
+    module: "market",
+    id: card.listingId,
+    eyebrow: "Flexa Market",
+    title: card.title,
+    imageUri: resolveMediaUrl(card.image) ?? null,
+    priceLabel: card.price > 0 ? money(card.price, card.currency) : null,
+    metaLabel: [card.condition, card.city, card.sellerName].filter(Boolean).join(" · ") || null,
+    href: `/listing/${card.listingId}`,
+  };
+}
+
+function fromRestaurant(card: RestaurantProductCardPayload): ChatProductPreview {
+  return {
+    module: "restaurant",
+    id: card.dishId || card.restaurantId,
+    eyebrow: "Flexa Restaurant",
+    title: card.title,
+    imageUri: resolveMediaUrl(card.image) ?? null,
+    priceLabel: card.price > 0 ? money(card.price, card.currency) : null,
+    metaLabel: [card.restaurantName, card.city].filter(Boolean).join(" · ") || null,
+    href: `/restaurant/${card.restaurantId}`,
+  };
+}
+
 /** Parse any known product/service chat card; null if plain text. */
 export function parseChatProductPreview(
   content: string | null | undefined,
@@ -166,5 +208,9 @@ export function parseChatProductPreview(
   if (services) return fromServices(services);
   const beauty = parseBeautyCard(content);
   if (beauty) return fromBeauty(beauty);
+  const market = parseMarketCard(content);
+  if (market) return fromMarket(market);
+  const restaurant = parseRestaurantCard(content);
+  if (restaurant) return fromRestaurant(restaurant);
   return null;
 }

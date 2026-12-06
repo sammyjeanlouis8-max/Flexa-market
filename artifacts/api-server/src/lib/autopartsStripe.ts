@@ -7,6 +7,7 @@ import {
 } from "@workspace/db";
 import { getStripeClient } from "./stripeClient";
 import { logger } from "./logger";
+import { snapshotModuleLivrezonFees } from "./moduleLivrezonFees";
 
 export function isAutopartsHaitiCountry(country: string | null | undefined): boolean {
   const c = String(country || "")
@@ -141,6 +142,13 @@ export async function ensureAutopartsLivrezonDelivery(orderId: number): Promise<
     order.shippingPostal,
   ].filter(Boolean).join(", ") || order.shippingCity || "Delivery";
 
+  const listingPriceUsd = Math.max(0, Number(order.totalMinor || 0) / 100);
+  const fees = snapshotModuleLivrezonFees({
+    pickupCity: store?.city || null,
+    deliveryCity: order.shippingCity || null,
+    listingPriceUsd,
+  });
+
   const [delivery] = await db.insert(deliveriesTable).values({
     transactionId: null,
     autopartsOrderId: order.id,
@@ -154,12 +162,13 @@ export async function ensureAutopartsLivrezonDelivery(orderId: number): Promise<
     deliveryCity: order.shippingCity || null,
     country: "Haiti",
     status: "waiting",
-    currency: order.currency || "USD",
-    feeLocal: 0,
-    feeUsd: 0,
-    totalAmount: 0,
-    driverEarnings: 0,
-    commissionAmount: 0,
+    currency: fees.currency || order.currency || "HTG",
+    feeLocal: fees.feeLocal,
+    feeUsd: fees.feeUsd,
+    totalAmount: fees.totalAmount,
+    driverEarnings: fees.driverEarnings,
+    commissionAmount: fees.commissionAmount,
+    distanceKm: fees.distanceKm,
     packageReady: false,
   }).returning({ id: deliveriesTable.id });
 

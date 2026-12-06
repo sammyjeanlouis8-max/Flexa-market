@@ -37,7 +37,10 @@ describe("wholesale pro max api smoke", () => {
     expect(quotes).toContain('"/wholesale/seller/reviews"');
     expect(quotes).toContain("carrier and trackingNumber are required");
     expect(routes).toContain("paidAt");
-    expect(routes).toContain("payoutsClaimed: false");
+    expect(routes).toContain("payoutsClaimed: true");
+    expect(stripe).toContain("transfer_data");
+    expect(stripe).toContain("application_fee_amount");
+    expect(fulfillment).toContain("snapshotModuleLivrezonFees");
     expect(routes).toContain("wholesaleDisputesTable");
     expect(delivery).toContain("wholesaleOrderId");
     expect(delivery).toContain("isNotNull(deliveriesTable.wholesaleOrderId)");

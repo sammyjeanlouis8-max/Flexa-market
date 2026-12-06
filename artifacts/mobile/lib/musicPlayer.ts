@@ -395,6 +395,12 @@ function wireAppState() {
       return;
     }
     if (next === "active") {
+      // Re-publish Now Playing so Bluetooth / car AVRCP rediscovers transport buttons
+      // after the session was backgrounded or another app stole the media session.
+      if (queue[index]) {
+        lastNowPlayingTrackId = null;
+        syncNowPlaying(snapshot());
+      }
       // Phone/WhatsApp/Siri interruptions often end when the app becomes active again.
       // expo-av native layers also try to resume when shouldPlay stayed true; this is
       // the JS safety net for soft pauses (voice notes) and permanent focus loss.

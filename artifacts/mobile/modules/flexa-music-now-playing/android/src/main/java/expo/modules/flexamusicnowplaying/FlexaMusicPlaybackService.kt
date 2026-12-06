@@ -4,30 +4,37 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.app.Service
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.os.Binder
 import android.os.Build
-import android.os.IBinder
+import android.os.Bundle
+import android.support.v4.media.MediaBrowserCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import androidx.core.app.NotificationCompat
+import androidx.media.MediaBrowserServiceCompat
 import androidx.media.app.NotificationCompat as MediaNotificationCompat
+import androidx.media.session.MediaButtonReceiver
 import java.net.URL
 import java.util.concurrent.Executors
 
 /**
- * Foreground mediaPlayback service hosting MediaSession + media-style notification.
+ * Foreground mediaPlayback + MediaBrowserService hosting MediaSession.
+ *
+ * MediaBrowserService is required for many car head units / Android Auto stacks
+ * to discover transport controls (play/pause/next/prev). A plain FGS session
+ * alone often shows metadata with no AVRCP action buttons.
  */
-class FlexaMusicPlaybackService : Service() {
+class FlexaMusicPlaybackService : MediaBrowserServiceCompat() {
   companion object {
     const val CHANNEL_ID = "flexa_music_playback"
     const val NOTIFICATION_ID = 44102
+    const val BROWSER_ROOT = "flexa_music_root"
   }
 
-  inner class LocalBinder : Binder() {
+  inner class LocalBinder : android.os.Binder() {
     fun getService(): FlexaMusicPlaybackService = this@FlexaMusicPlaybackService
   }
 
@@ -45,22 +52,22 @@ class FlexaMusicPlaybackService : Service() {
   override fun onCreate() {
     super.onCreate()
     ensureChannel()
-    mediaSession = MediaSessionCompat(this, "FlexaMusic").apply {
+
+    val mbrComponent = ComponentName(this, MediaButtonReceiver::class.java)
+    val mbrIntent = PendingIntent.getBroadcast(
+      this,
+      0,
+      Intent(Intent.ACTION_MEDIA_BUTTON).setClass(this, MediaButtonReceiver::class.java),
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    // 4-arg constructor registers the MediaButtonReceiver for Bluetooth / wired headsets.
+    mediaSession = MediaSessionCompat(this, "FlexaMusic", mbrComponent, mbrIntent).apply {
       setFlags(
         MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS or
           MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS,
       )
-      // Route headset / car Bluetooth MEDIA_BUTTON intents into this session.
-      val mbr = PendingIntent.getBroadcast(
-        this@FlexaMusicPlaybackService,
-        0,
-        Intent(Intent.ACTION_MEDIA_BUTTON).setClass(
-          this@FlexaMusicPlaybackService,
-          androidx.media.session.MediaButtonReceiver::class.java,
-        ),
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-      )
-      setMediaButtonReceiver(mbr)
+      setMediaButtonReceiver(mbrIntent)
       setCallback(object : MediaSessionCompat.Callback() {
         override fun onPlay() {
           module?.emitRemote("play")
@@ -85,32 +92,51 @@ class FlexaMusicPlaybackService : Service() {
         override fun onSeekTo(pos: Long) {
           module?.emitRemote("seek", pos)
         }
+
+        override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
+          module?.emitRemote("play")
+        }
+
+        override fun onPlayFromSearch(query: String?, extras: Bundle?) {
+          module?.emitRemote("play")
+        }
       })
+      // Seed transport actions immediately so AVRCP / car UIs advertise buttons
+      // even before the first JS metadata flush.
+      setPlaybackState(buildTransportState(PlaybackStateCompat.STATE_PAUSED, 0L, 0f))
       isActive = true
-      // Seed a paused state so Bluetooth AVRCP discovers actionable controls immediately.
-      setPlaybackState(
-        PlaybackStateCompat.Builder()
-          .setActions(
-            PlaybackStateCompat.ACTION_PLAY or
-              PlaybackStateCompat.ACTION_PAUSE or
-              PlaybackStateCompat.ACTION_PLAY_PAUSE or
-              PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
-              PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
-              PlaybackStateCompat.ACTION_SEEK_TO or
-              PlaybackStateCompat.ACTION_STOP,
-          )
-          .setState(PlaybackStateCompat.STATE_PAUSED, 0L, 0f)
-          .build(),
-      )
     }
+    sessionToken = mediaSession.sessionToken
   }
 
-  override fun onBind(intent: Intent?): IBinder = binder
+  override fun onBind(intent: Intent?): android.os.IBinder? {
+    // MediaBrowser / car stacks bind with SERVICE_INTERFACE; JS module uses LocalBinder.
+    if (intent?.action == SERVICE_INTERFACE) {
+      return super.onBind(intent)
+    }
+    return binder
+  }
+
+  override fun onGetRoot(
+    clientPackageName: String,
+    clientUid: Int,
+    rootHints: Bundle?,
+  ): BrowserRoot {
+    // Allow car / Bluetooth stacks to browse; children stay empty (queue lives in JS).
+    return BrowserRoot(BROWSER_ROOT, null)
+  }
+
+  override fun onLoadChildren(
+    parentId: String,
+    result: Result<MutableList<MediaBrowserCompat.MediaItem>>,
+  ) {
+    result.sendResult(mutableListOf())
+  }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     // Headset / car stereo MEDIA_BUTTON → MediaSession callback → JS remote command.
     if (intent != null && Intent.ACTION_MEDIA_BUTTON == intent.action) {
-      androidx.media.session.MediaButtonReceiver.handleIntent(mediaSession, intent)
+      MediaButtonReceiver.handleIntent(mediaSession, intent)
     }
     when (intent?.action) {
       "flexa.music.play" -> module?.emitRemote("play")
@@ -124,7 +150,11 @@ class FlexaMusicPlaybackService : Service() {
   }
 
   override fun onDestroy() {
-    mediaSession.release()
+    try {
+      mediaSession.isActive = false
+      mediaSession.release()
+    } catch (_: Exception) {
+    }
     io.shutdownNow()
     super.onDestroy()
   }
@@ -165,6 +195,10 @@ class FlexaMusicPlaybackService : Service() {
   }
 
   fun stopForegroundSafe() {
+    try {
+      mediaSession.isActive = false
+    } catch (_: Exception) {
+    }
     stopForeground(STOP_FOREGROUND_REMOVE)
     stopSelf()
   }
@@ -228,4 +262,25 @@ class FlexaMusicPlaybackService : Service() {
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
   }
+}
+
+internal fun buildTransportState(
+  state: Int,
+  positionMs: Long,
+  speed: Float,
+): PlaybackStateCompat {
+  val actions =
+    PlaybackStateCompat.ACTION_PLAY or
+      PlaybackStateCompat.ACTION_PAUSE or
+      PlaybackStateCompat.ACTION_PLAY_PAUSE or
+      PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
+      PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
+      PlaybackStateCompat.ACTION_SEEK_TO or
+      PlaybackStateCompat.ACTION_STOP or
+      PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or
+      PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH
+  return PlaybackStateCompat.Builder()
+    .setActions(actions)
+    .setState(state, positionMs, speed)
+    .build()
 }

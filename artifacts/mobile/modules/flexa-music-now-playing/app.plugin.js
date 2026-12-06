@@ -30,20 +30,30 @@ module.exports = function withFlexaMusicNowPlaying(config) {
     const application = AndroidConfig.Manifest.getMainApplicationOrThrow(configured.modResults);
     const services = application.service || [];
     const serviceName = "expo.modules.flexamusicnowplaying.FlexaMusicPlaybackService";
-    if (!services.some((s) => s.$?.["android:name"] === serviceName)) {
+    const existing = services.find((s) => s.$?.["android:name"] === serviceName);
+    const browserFilters = [
+      {
+        action: [{ $: { "android:name": "android.media.browse.MediaBrowserService" } }],
+      },
+      {
+        action: [{ $: { "android:name": "android.intent.action.MEDIA_BUTTON" } }],
+      },
+    ];
+    if (!existing) {
       services.push({
         $: {
           "android:name": serviceName,
-          "android:exported": "false",
+          // exported=true so car / Android Auto MediaBrowser clients can connect
+          "android:exported": "true",
           "android:foregroundServiceType": "mediaPlayback",
         },
-        "intent-filter": [
-          {
-            action: [{ $: { "android:name": "android.intent.action.MEDIA_BUTTON" } }],
-          },
-        ],
+        "intent-filter": browserFilters,
       });
       application.service = services;
+    } else {
+      existing.$["android:exported"] = "true";
+      existing.$["android:foregroundServiceType"] = "mediaPlayback";
+      existing["intent-filter"] = browserFilters;
     }
 
     // Bluetooth / wired headset media keys → MediaSessionCompat.

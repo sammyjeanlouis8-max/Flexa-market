@@ -281,17 +281,21 @@ export function AdminActionList({
             break;
           }
           case "tv": {
-            const [res, viewers] = await Promise.all([
+            const [res, viewers, series] = await Promise.all([
               apiRequest<any>("/admin/tv/programs", { token }).catch(() =>
                 apiRequest<any>("/tv/programs", { token }),
               ),
               apiRequest<any>("/admin/tv/broadcast/viewers", { token }).catch(() => null),
+              apiRequest<any>("/admin/tv/series", { token }).catch(() => []),
             ]);
             next = Array.isArray(res) ? res : res.programs ?? res.items ?? [];
-            extraData = { viewers };
+            extraData = {
+              viewers,
+              series: Array.isArray(series) ? series : series?.series ?? series?.items ?? [],
+            };
             const active = next.filter((p: any) => p.isActive !== false).length;
             setNote(
-              `Programs ${next.length} · active ${active}` +
+              `Programs ${next.length} · active ${active} · series ${(extraData.series as any[]).length}` +
                 (viewers?.viewerCount != null
                   ? ` · broadcast ${viewers.state || "—"} · viewers ${viewers.viewerCount}`
                   : ""),
@@ -300,20 +304,24 @@ export function AdminActionList({
           }
           case "music": {
             let usedPublic = false;
-            const [res, stats, musicReports, artists] = await Promise.all([
+            const [res, stats, storage, musicReports, artists, playlists] = await Promise.all([
               apiRequest<any>("/admin/music?limit=100", { token }).catch(() => {
                 usedPublic = true;
                 return apiRequest<any>("/music", { token });
               }),
               apiRequest<any>("/admin/music/stats", { token }).catch(() => null),
+              apiRequest<any>("/admin/music/storage-stats", { token }).catch(() => null),
               apiRequest<any>("/admin/reports?targetType=music_track", { token }).catch(() => []),
               apiRequest<any>("/admin/music/artists", { token }).catch(() => []),
+              apiRequest<any>("/admin/music/playlists", { token }).catch(() => []),
             ]);
             next = Array.isArray(res) ? res : res.tracks ?? res.items ?? res.songs ?? [];
             extraData = {
               stats: stats?.summary ?? stats ?? null,
+              storage,
               reports: Array.isArray(musicReports) ? musicReports : [],
               artists: Array.isArray(artists) ? artists : artists?.artists ?? [],
+              playlists: Array.isArray(playlists) ? playlists : playlists?.playlists ?? [],
             };
             if (usedPublic) {
               setNote("Showing public music catalog (admin music list API unavailable).");
@@ -322,11 +330,13 @@ export function AdminActionList({
               const openReports = (extraData.reports as any[]).filter((r) =>
                 ["pending", "open", "reviewing"].includes(String(r.status || "")),
               ).length;
+              const pendingStorage = storage?.pending_count ?? storage?.pendingCount;
               setNote(
                 `Tracks ${next.length} · pending ${pending} · open music reports ${openReports}` +
                   (extraData.stats?.total_valid_impressions != null
                     ? ` · impressions ${extraData.stats.total_valid_impressions}`
-                    : ""),
+                    : "") +
+                  (pendingStorage != null ? ` · storage pending ${pendingStorage}` : ""),
               );
             }
             break;
@@ -1342,7 +1352,7 @@ export function AdminActionList({
                       onPress={() =>
                         void runAction("tv-play", "/admin/tv/broadcast/play", {
                           method: "POST",
-                          body: {},
+                          body: items[0]?.id ? { programId: items[0].id } : {},
                         })
                       }
                     />
@@ -1369,6 +1379,44 @@ export function AdminActionList({
                       }
                     />
                   </View>
+                </View>
+              ) : null}
+              {(extra?.series as any[] | undefined)?.length ? (
+                <View style={styles.card}>
+                  <Text style={styles.rowTitle}>Series</Text>
+                  {(extra.series as any[]).slice(0, 12).map((s) => (
+                    <View key={s.id} style={{ marginTop: 8, gap: 6 }}>
+                      <Text style={styles.meta}>
+                        #{s.id} {s.title || s.name} · {s.isActive === false ? "inactive" : "active"}
+                      </Text>
+                      {(isAdmin || isSuperAdmin) ? (
+                        <View style={styles.actions}>
+                          <ActionChip
+                            label={s.isActive === false ? "Activate" : "Deactivate"}
+                            tone={s.isActive === false ? "ok" : "danger"}
+                            disabled={busyId === `tvs-${s.id}`}
+                            onPress={() =>
+                              void runAction(`tvs-${s.id}`, `/admin/tv/series/${s.id}`, {
+                                method: "PUT",
+                                body: { isActive: s.isActive === false },
+                              })
+                            }
+                          />
+                          <ActionChip
+                            label="Delete"
+                            tone="danger"
+                            disabled={busyId === `tvsdel-${s.id}`}
+                            onPress={() =>
+                              void runAction(`tvsdel-${s.id}`, `/admin/tv/series/${s.id}`, {
+                                method: "DELETE",
+                                confirm: `Delete series #${s.id}?`,
+                              })
+                            }
+                          />
+                        </View>
+                      ) : null}
+                    </View>
+                  ))}
                 </View>
               ) : null}
               {items.map((p, i) => (
@@ -1402,6 +1450,34 @@ export function AdminActionList({
                         }
                       />
                       <ActionChip
+                        label={String(p.type || "").toLowerCase() === "live" ? "Make program" : "Go live"}
+                        tone="ok"
+                        disabled={busyId === `tvl-${p.id}`}
+                        onPress={() =>
+                          void runAction(`tvl-${p.id}`, `/admin/tv/programs/${p.id}`, {
+                            method: "PUT",
+                            body: {
+                              type: String(p.type || "").toLowerCase() === "live" ? "program" : "live",
+                              isActive: true,
+                            },
+                            confirm:
+                              String(p.type || "").toLowerCase() === "live"
+                                ? `Switch #${p.id} back to program?`
+                                : `Make #${p.id} live now?`,
+                          })
+                        }
+                      />
+                      <ActionChip
+                        label="Broadcast this"
+                        disabled={busyId === `tvb-${p.id}`}
+                        onPress={() =>
+                          void runAction(`tvb-${p.id}`, "/admin/tv/broadcast/play", {
+                            method: "POST",
+                            body: { programId: p.id },
+                          })
+                        }
+                      />
+                      <ActionChip
                         label="Delete"
                         tone="danger"
                         disabled={busyId === `tvd-${p.id}`}
@@ -1421,6 +1497,16 @@ export function AdminActionList({
 
           {kind === "music" ? (
             <>
+              {extra?.stats || extra?.storage ? (
+                <View style={styles.card}>
+                  <Text style={styles.rowTitle}>Music KPIs</Text>
+                  <Text style={styles.meta}>
+                    Impressions {extra?.stats?.total_valid_impressions ?? "—"}
+                    {" · "}Pending storage {extra?.storage?.pending_count ?? extra?.storage?.pendingCount ?? "—"}
+                    {" · "}Bytes {extra?.storage?.estimated_storage_bytes ?? extra?.storage?.estimatedStorageBytes ?? "—"}
+                  </Text>
+                </View>
+              ) : null}
               {(isAdmin || isSuperAdmin) ? (
                 <View style={styles.card}>
                   <Text style={styles.rowTitle}>Bulk queue</Text>
@@ -1446,6 +1532,44 @@ export function AdminActionList({
                       }}
                     />
                   </View>
+                </View>
+              ) : null}
+              {(extra?.playlists as any[] | undefined)?.length ? (
+                <View style={styles.card}>
+                  <Text style={styles.rowTitle}>Playlists</Text>
+                  {(extra.playlists as any[]).slice(0, 10).map((pl) => (
+                    <View key={pl.id} style={{ marginTop: 8, gap: 6 }}>
+                      <Text style={styles.meta}>
+                        #{pl.id} {pl.title || pl.name} · tracks {pl.track_count ?? pl.trackCount ?? "—"}
+                        {pl.is_featured || pl.isFeatured ? " · featured" : ""}
+                      </Text>
+                      {(isAdmin || isSuperAdmin) ? (
+                        <View style={styles.actions}>
+                          <ActionChip
+                            label={pl.is_featured || pl.isFeatured ? "Unfeature" : "Feature"}
+                            disabled={busyId === `mpl-${pl.id}`}
+                            onPress={() =>
+                              void runAction(`mpl-${pl.id}`, `/admin/music/playlists/${pl.id}`, {
+                                method: "PUT",
+                                body: { is_featured: !(pl.is_featured || pl.isFeatured) },
+                              })
+                            }
+                          />
+                          <ActionChip
+                            label="Delete"
+                            tone="danger"
+                            disabled={busyId === `mpldel-${pl.id}`}
+                            onPress={() =>
+                              void runAction(`mpldel-${pl.id}`, `/admin/music/playlists/${pl.id}`, {
+                                method: "DELETE",
+                                confirm: `Delete playlist #${pl.id}?`,
+                              })
+                            }
+                          />
+                        </View>
+                      ) : null}
+                    </View>
+                  ))}
                 </View>
               ) : null}
               {(extra?.artists as any[] | undefined)?.length ? (
@@ -1582,7 +1706,39 @@ export function AdminActionList({
                         onPress={() =>
                           void runAction(`mc-${t.id}`, `/admin/music/${t.id}/copyright`, {
                             method: "PUT",
-                            body: { copyright_status: "cleared" },
+                            body: { copyright_status: "verified" },
+                          })
+                        }
+                      />
+                      <ActionChip
+                        label="DMCA flag"
+                        tone="danger"
+                        disabled={busyId === `mcd-${t.id}`}
+                        onPress={() =>
+                          void runAction(`mcd-${t.id}`, `/admin/music/${t.id}/copyright`, {
+                            method: "PUT",
+                            body: { copyright_status: "dmca" },
+                            confirm: `Flag "${t.title}" as DMCA?`,
+                          })
+                        }
+                      />
+                      <ActionChip
+                        label="Free"
+                        disabled={busyId === `mmf-${t.id}`}
+                        onPress={() =>
+                          void runAction(`mmf-${t.id}`, `/admin/music/${t.id}/monetization`, {
+                            method: "PUT",
+                            body: { monetization_type: "free", price_usd: 0 },
+                          })
+                        }
+                      />
+                      <ActionChip
+                        label="Paid $0.99"
+                        disabled={busyId === `mmp-${t.id}`}
+                        onPress={() =>
+                          void runAction(`mmp-${t.id}`, `/admin/music/${t.id}/monetization`, {
+                            method: "PUT",
+                            body: { monetization_type: "paid", price_usd: 0.99 },
                           })
                         }
                       />

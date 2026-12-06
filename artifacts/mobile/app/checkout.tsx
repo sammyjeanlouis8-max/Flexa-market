@@ -1,6 +1,7 @@
 /**
  * Native cart checkout — Stripe card only (no Wallet / FM Card / MonCash).
- * Multi-item carts check out one listing at a time via /stripe-checkout.
+ * Multi-item carts check out one listing at a time via /stripe-checkout
+ * (honest sequential Stripe — no multi-listing session).
  */
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -15,6 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
+import { useLanguage } from "@/context/LanguageContext";
 import colors from "@/constants/colors";
 import { beginOtaBusy, endOtaBusy } from "@/lib/otaBusyGate";
 
@@ -24,6 +26,7 @@ export default function CheckoutScreen() {
   const { ids } = useLocalSearchParams<{ ids?: string }>();
   const { token, user } = useAuth();
   const { items } = useCart();
+  const { t } = useLanguage();
 
   useEffect(() => {
     beginOtaBusy("checkout");
@@ -69,36 +72,40 @@ export default function CheckoutScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8 }]} testID="checkout-stripe-only">
       <View style={styles.topBar}>
-        <Pressable testID="auto-checkout-27d893b5"
+        <Pressable
+          testID="auto-checkout-27d893b5"
           style={styles.back}
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/cart"))}
         >
           <Feather name="arrow-left" size={22} color="#0F172A" />
         </Pressable>
-        <Text style={styles.title}>Checkout</Text>
+        <Text style={styles.title}>{t("market_checkoutTitle")}</Text>
         <View style={{ width: 40 }} />
       </View>
 
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }}>
         <View style={styles.banner}>
           <Feather name="credit-card" size={18} color={colors.flexaGreen} />
-          <Text style={styles.bannerText}>
-            Pay with card (Stripe). Wallet, FM Card, transfers, and MonCash are
-            not available in the app.
-          </Text>
+          <Text style={styles.bannerText}>{t("market_checkoutSequentialNote")}</Text>
         </View>
 
+        {checkoutItems.length > 1 ? (
+          <Text style={styles.multiHint} testID="checkout-multi-item-hint">
+            {`${t("market_checkoutMultiItemHint")} (${checkoutItems.length})`}
+          </Text>
+        ) : null}
+
         {checkoutItems.length === 0 ? (
-          <Text style={styles.empty}>No items selected. Return to cart.</Text>
+          <Text style={styles.empty}>{t("market_checkoutEmpty")}</Text>
         ) : (
-          checkoutItems.map((item) => (
+          checkoutItems.map((item, index) => (
             <View key={item.listingId} style={styles.row}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.itemTitle} numberOfLines={2}>
-                  {item.title}
+                  {index + 1}. {item.title}
                 </Text>
                 <Text style={styles.itemMeta}>
-                  Qty {item.quantity} · ${Number(item.price).toFixed(2)}
+                  {t("market_qty")} {item.quantity} · ${Number(item.price).toFixed(2)}
                 </Text>
               </View>
               <Pressable
@@ -106,7 +113,7 @@ export default function CheckoutScreen() {
                 onPress={() => payItem(item.listingId)}
                 testID={`checkout-pay-${item.listingId}`}
               >
-                <Text style={styles.payBtnText}>Pay with card</Text>
+                <Text style={styles.payBtnText}>{t("market_payWithCard")}</Text>
               </Pressable>
             </View>
           ))
@@ -148,6 +155,18 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   bannerText: { flex: 1, fontSize: 13, lineHeight: 19, color: "#065F46", fontWeight: "600" },
+  multiHint: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: "#92400E",
+    fontWeight: "600",
+    backgroundColor: "#FFFBEB",
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#FDE68A",
+    padding: 10,
+    marginBottom: 12,
+  },
   empty: { color: "#64748B", fontWeight: "600", marginTop: 24, textAlign: "center" },
   row: {
     flexDirection: "row",

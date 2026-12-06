@@ -1,5 +1,5 @@
 /**
- * Categories / Search tab — web "Categories" bottom nav equivalent.
+ * Categories / Search tab — uses fetchGlobalSearch when q length >= 2.
  */
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -18,9 +18,16 @@ import { SearchBar } from "@/components/SearchBar";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { fetchCategories, fetchListings, type Listing } from "@/lib/api";
+import {
+  fetchGlobalSearch,
+  moduleLabel,
+  nativeRouteForHit,
+  type GlobalSearchHit,
+} from "@/lib/globalSearchApi";
 
 type Category = { id: number | string; name: string; slug: string; icon?: string };
 
@@ -29,6 +36,7 @@ export default function CategoriesTab() {
   const params = useLocalSearchParams<{ category?: string; q?: string; boosted?: string }>();
   const { token } = useAuth();
   const { country } = useMarketplace();
+  const { t } = useLanguage();
 
   const [query, setQuery] = useState(params.q ? String(params.q) : "");
   const debouncedQuery = useDebouncedValue(query, 350);
@@ -38,6 +46,8 @@ export default function CategoriesTab() {
   const [boostedOnly, setBoostedOnly] = useState(params.boosted === "true");
   const [categories, setCategories] = useState<Category[]>([]);
   const [listings, setListings] = useState<Listing[]>([]);
+  const [globalHits, setGlobalHits] = useState<GlobalSearchHit[]>([]);
+  const [usingGlobal, setUsingGlobal] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -48,36 +58,60 @@ export default function CategoriesTab() {
     abortRef.current = controller;
     setLoading(true);
     setError(null);
+    const q = debouncedQuery.trim();
     try {
-      const [cats, page1] = await Promise.all([
-        fetchCategories({ token, signal: controller.signal }).catch(() => []),
-        fetchListings(
-          {
-            country,
-            q: debouncedQuery.trim() || undefined,
-            category: category || undefined,
-            page: 1,
-            limit: 40,
-            boosted: boostedOnly || undefined,
-          },
+      if (q.length >= 2) {
+        const global = await fetchGlobalSearch(
+          { q, country, limit: 40 },
           { token, signal: controller.signal },
-        ),
-      ]);
-      if (controller.signal.aborted) return;
-      const catList = Array.isArray(cats)
-        ? cats
-        : Array.isArray((cats as any)?.categories)
-          ? (cats as any).categories
-          : [];
-      setCategories(catList as Category[]);
-      setListings(page1.listings ?? []);
+        );
+        if (controller.signal.aborted) return;
+        setUsingGlobal(true);
+        setGlobalHits(global.results || []);
+        setListings([]);
+        if (global.error) setError(global.error);
+        const cats = await fetchCategories({ token, signal: controller.signal }).catch(() => []);
+        if (!controller.signal.aborted) {
+          const catList = Array.isArray(cats)
+            ? cats
+            : Array.isArray((cats as any)?.categories)
+              ? (cats as any).categories
+              : [];
+          setCategories(catList as Category[]);
+        }
+      } else {
+        setUsingGlobal(false);
+        setGlobalHits([]);
+        const [cats, page1] = await Promise.all([
+          fetchCategories({ token, signal: controller.signal }).catch(() => []),
+          fetchListings(
+            {
+              country,
+              q: q || undefined,
+              category: category || undefined,
+              page: 1,
+              limit: 40,
+              boosted: boostedOnly || undefined,
+            },
+            { token, signal: controller.signal },
+          ),
+        ]);
+        if (controller.signal.aborted) return;
+        const catList = Array.isArray(cats)
+          ? cats
+          : Array.isArray((cats as any)?.categories)
+            ? (cats as any).categories
+            : [];
+        setCategories(catList as Category[]);
+        setListings(page1.listings ?? []);
+      }
     } catch (e) {
       if ((e as any)?.name === "AbortError") return;
-      setError(e instanceof Error ? e.message : "Failed to load");
+      setError(e instanceof Error ? e.message : t("market_searchFailed"));
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [boostedOnly, category, country, debouncedQuery, token]);
+  }, [boostedOnly, category, country, debouncedQuery, token, t]);
 
   useEffect(() => {
     void load();
@@ -94,26 +128,27 @@ export default function CategoriesTab() {
 
   return (
     <View style={styles.root}>
-      <AppHeader title="Categories" showBrand={false} />
+      <AppHeader title={t("market_categoriesTitle")} showBrand={false} />
       <View style={styles.body}>
         <SearchBar
           value={query}
           onChangeText={setQuery}
           onSubmit={() => void load()}
-          placeholder="Search products, brands…"
+          placeholder={t("market_searchPlaceholder")}
           onCameraPress={() => router.push("/smart-scan" as any)}
         />
 
         <FlatList
           horizontal
-          data={[{ id: "all", name: "All", slug: "", icon: "" }, ...categories]}
+          data={[{ id: "all", name: t("allCategories"), slug: "", icon: "" }, ...categories]}
           keyExtractor={(c) => String(c.id)}
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.chips}
           renderItem={({ item }) => {
             const selected = (item.slug || null) === category || (!item.slug && !category);
             return (
-              <Pressable testID="auto-search-378d1bba"
+              <Pressable
+                testID="auto-search-378d1bba"
                 onPress={() => setCategory(item.slug || null)}
                 style={[styles.chip, selected && styles.chipActive]}
               >
@@ -124,18 +159,56 @@ export default function CategoriesTab() {
           }}
         />
 
-        <Pressable testID="auto-search-23226daa"
+        <Pressable
+          testID="auto-search-23226daa"
           style={[styles.boostFilter, boostedOnly && styles.boostFilterOn]}
           onPress={() => setBoostedOnly((v) => !v)}
         >
           <Feather name="zap" size={14} color={boostedOnly ? "#FFFFFF" : colors.flexaOrange} />
-          <Text style={[styles.boostText, boostedOnly && { color: "#FFFFFF" }]}>Flexa Picks / Boosted</Text>
+          <Text style={[styles.boostText, boostedOnly && { color: "#FFFFFF" }]}>
+            {t("market_boostedFilter")}
+          </Text>
         </Pressable>
+
+        {usingGlobal ? (
+          <Text style={styles.globalHint} testID="search-global-active">
+            {t("market_globalSearchActive")}
+          </Text>
+        ) : null}
 
         {loading ? (
           <ActivityIndicator color={colors.flexaGreen} style={{ marginTop: 40 }} />
         ) : error ? (
           <Text style={styles.message}>{error}</Text>
+        ) : usingGlobal ? (
+          <FlatList
+            data={globalHits}
+            keyExtractor={(item) => `${item.module}-${item.id}`}
+            contentContainerStyle={styles.list}
+            refreshControl={
+              <RefreshControl refreshing={loading} onRefresh={load} tintColor={colors.flexaGreen} />
+            }
+            ListEmptyComponent={<Text style={styles.message}>{t("searchNoResults")}</Text>}
+            renderItem={({ item }) => (
+              <Pressable
+                style={styles.hit}
+                onPress={() => router.push(nativeRouteForHit(item) as any)}
+                testID={`global-hit-${item.module}-${item.id}`}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.hitTitle} numberOfLines={2}>
+                    {item.title}
+                  </Text>
+                  <Text style={styles.hitMeta}>
+                    {moduleLabel(item.module)}
+                    {item.country ? ` · ${item.country}` : ""}
+                  </Text>
+                </View>
+                <Feather name="chevron-right" size={18} color="#94A3B8" />
+              </Pressable>
+            )}
+            ListFooterComponent={<View style={{ height: 24 }} />}
+          />
         ) : (
           <FlatList
             data={listings}
@@ -146,7 +219,11 @@ export default function CategoriesTab() {
             refreshControl={
               <RefreshControl refreshing={loading} onRefresh={load} tintColor={colors.flexaGreen} />
             }
-            ListEmptyComponent={<Text style={styles.message}>No products in {country}.</Text>}
+            ListEmptyComponent={
+              <Text style={styles.message}>
+                {t("market_noProductsIn")} {country}.
+              </Text>
+            }
             renderItem={({ item }) => <ListingCard item={item} />}
             ListFooterComponent={<View style={{ height: 24 }} />}
           />
@@ -186,7 +263,21 @@ const styles = StyleSheet.create({
   },
   boostFilterOn: { backgroundColor: colors.flexaOrange, borderColor: colors.flexaOrange },
   boostText: { color: colors.flexaOrange, fontWeight: "700", fontSize: 12 },
+  globalHint: { fontSize: 12, fontWeight: "700", color: "#0369A1" },
   row: { gap: 8, marginBottom: 8 },
   list: { paddingBottom: 40, paddingTop: 4 },
   message: { textAlign: "center", color: "#64748B", marginTop: 32 },
+  hit: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: "#F8FAFC",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    padding: 12,
+    marginBottom: 8,
+  },
+  hitTitle: { fontSize: 14, fontWeight: "700", color: "#0F172A" },
+  hitMeta: { fontSize: 12, color: "#64748B", marginTop: 2, fontWeight: "600" },
 });

@@ -15,6 +15,16 @@ test("boost-video does not teaser fake App Store / Play IAP checkout", () => {
   assert.equal(/Pay with App Store \/ Google Play/.test(src), false);
   assert.equal(/Continue to store billing/.test(src), false);
   assert.equal(/iapProductId/.test(src), false);
+  // Optional web manage deep link is allowed; paid App Store CTA is not.
+  assert.match(src, /Manage on web|my-boosts/);
+});
+
+test("boost keeps IAP blocked with optional web manage link only", () => {
+  const src = read("app/boost.tsx");
+  assert.match(src, /Purchase unavailable in app/);
+  assert.match(src, /boost-manage-web/);
+  assert.equal(/Pay with App Store \/ Google Play/.test(src), false);
+  assert.equal(/iapProductId/.test(src), false);
 });
 
 test("subscription paid CTAs are unavailable in app (no external pay steer)", () => {

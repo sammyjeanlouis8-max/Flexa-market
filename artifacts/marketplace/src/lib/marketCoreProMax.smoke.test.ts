@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+/** Client + API wiring smoke for Flexa Market Core Pro Max 100%. */
+describe("market core pro max smoke", () => {
+  const root = resolve(__dirname, "../../..");
+  const mobileOrdersApi = readFileSync(resolve(root, "mobile/lib/ordersApi.ts"), "utf8");
+  const mobileOffersApi = readFileSync(resolve(root, "mobile/lib/offersApi.ts"), "utf8");
+  const mobileReviewsApi = readFileSync(resolve(root, "mobile/lib/reviewsApi.ts"), "utf8");
+  const mobileOrder = readFileSync(resolve(root, "mobile/app/orders/[id].tsx"), "utf8");
+  const mobilePdp = readFileSync(resolve(root, "mobile/components/listing/PremiumListingDetail.tsx"), "utf8");
+  const mobileStripePay = readFileSync(resolve(root, "mobile/lib/marketStripePay.ts"), "utf8");
+  const mobileStripeCheckout = readFileSync(resolve(root, "mobile/app/stripe-checkout.tsx"), "utf8");
+  const mobileCheckout = readFileSync(resolve(root, "mobile/app/checkout.tsx"), "utf8");
+  const mobilePayments = readFileSync(resolve(root, "mobile/app/settings/payments.tsx"), "utf8");
+  const mobileSearch = readFileSync(resolve(root, "mobile/app/(tabs)/search.tsx"), "utf8");
+  const mobileAdmin = readFileSync(resolve(root, "mobile/components/admin/AdminActionList.tsx"), "utf8");
+  const mobileConnectApi = readFileSync(resolve(root, "mobile/lib/stripeConnectApi.ts"), "utf8");
+  const cart = readFileSync(resolve(__dirname, "../pages/Cart.tsx"), "utf8");
+  const marketStripe = readFileSync(resolve(root, "api-server/src/lib/marketStripe.ts"), "utf8");
+  const stripeCheckout = readFileSync(resolve(root, "api-server/src/routes/stripeCheckout.ts"), "utf8");
+  const boostVideo = readFileSync(resolve(root, "mobile/app/boost-video.tsx"), "utf8");
+  const boost = readFileSync(resolve(root, "mobile/app/boost.tsx"), "utf8");
+
+  it("wires native ship carrier + Haiti FM paths", () => {
+    expect(mobileOrdersApi).toContain("registerOrderTracking");
+    expect(mobileOrdersApi).toContain("fetchCarriers");
+    expect(mobileOrdersApi).toContain("trackingNumber");
+    expect(mobileOrdersApi).toContain("carrier");
+    expect(mobileOrder).toContain("market-carrier-input");
+    expect(mobileOrder).toContain("market-tracking-input");
+    expect(mobileOrder).toContain("order-ship-haiti");
+    expect(mobileOrder).toContain("registerOrderTracking");
+    expect(mobileOrder).toContain("market_deliveryRuleHaiti");
+  });
+
+  it("wires native createOffer + Make offer UI", () => {
+    expect(mobileOffersApi).toContain("export async function createOffer");
+    expect(mobilePdp).toContain("createOffer");
+    expect(mobilePdp).toContain('testID="pdp-make-offer"');
+    expect(mobilePdp).toContain('testID="pdp-offer-submit"');
+  });
+
+  it("wires market PaymentIntent + PaymentSheet (not Checkout Session secret)", () => {
+    expect(marketStripe).toContain('flexaModule: "market"');
+    expect(marketStripe).toContain("markMarketOrderPaidFromStripe");
+    expect(marketStripe).toContain("settleListingPaymentIntent");
+    expect(stripeCheckout).toContain('"/stripe/payment-intent"');
+    expect(stripeCheckout).toContain('flexaModule === "market"');
+    expect(mobileStripePay).toContain("presentPaymentSheet");
+    expect(mobileStripePay).toContain("paymentIntentClientSecret");
+    expect(mobileStripePay).toContain("Checkout Session client_secret cannot be used");
+    expect(mobileStripeCheckout).toContain("createMarketPaymentIntent");
+    expect(mobileStripeCheckout).toContain("presentMarketPayment");
+  });
+
+  it("wires reviews, Connect, global search, sequential cart Stripe", () => {
+    expect(mobileReviewsApi).toContain("POST");
+    expect(mobileReviewsApi).toContain("/reviews");
+    expect(mobileOrder).toContain("createReview");
+    expect(mobileOrder).toContain("order-leave-review");
+    expect(mobileConnectApi).toContain("/stripe/connect/status");
+    expect(mobileConnectApi).toContain("/stripe/connect/onboard");
+    expect(mobileConnectApi).toContain("/stripe/connect/dashboard");
+    expect(mobilePayments).toContain("payments-stripe-connect");
+    expect(mobilePayments).not.toMatch(/FM Wallet.*re-?enable|enable.*FM Wallet/i);
+    expect(mobileSearch).toContain("fetchGlobalSearch");
+    expect(mobileSearch).toContain("q.length >= 2");
+    expect(mobileCheckout).toContain("checkout-multi-item-hint");
+    expect(mobileCheckout).toContain("market_checkoutSequentialNote");
+    expect(cart).toContain('data-testid="cart-pay-stripe"');
+    expect(cart).toContain("/api/stripe/checkout");
+    expect(cart).toContain("handleStripeSequential");
+  });
+
+  it("wires admin suspend + boost days; keeps boost IAP blocked", () => {
+    expect(mobileAdmin).toContain("/admin/moderation/");
+    expect(mobileAdmin).toContain("suspend");
+    expect(mobileAdmin).toContain("days: 7");
+    expect(boostVideo).toContain("Purchase unavailable in app");
+    expect(boostVideo).toContain("Boost purchase unavailable");
+    expect(boostVideo).not.toContain("Pay with App Store / Google Play");
+    expect(boost).toContain("Purchase unavailable in app");
+    expect(boost).toContain("boost-manage-web");
+    expect(boost).not.toContain("iapProductId");
+  });
+});

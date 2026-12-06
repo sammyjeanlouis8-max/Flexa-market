@@ -217,9 +217,9 @@ export default function BoostScreen() {
           <View style={styles.noteBox}>
             <Feather name="info" size={16} color="#0369A1" />
             <Text style={styles.noteText}>
-              Wallet / MonCash boost funding is not available in the native apps.
-              Digital boosts require approved Apple / Google billing when enabled.
-              API methods: {allowedMethods.join(", ") || "none"}.
+              Boost purchase is unavailable in the App Store / Play builds until real
+              in-app billing ships. Wallet / MonCash funding is not offered here.
+              You can review and manage existing campaigns on the web.
             </Text>
           </View>
 
@@ -235,7 +235,28 @@ export default function BoostScreen() {
             onPress={() => void onLaunch()}
             testID="boost-wallet-removed"
           >
-            <Text style={styles.submitText}>Wallet boost removed</Text>
+            <Text style={styles.submitText}>Purchase unavailable in app</Text>
+          </Pressable>
+          <Pressable
+            style={{
+              marginTop: 10,
+              height: 44,
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: "#E2E8F0",
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: "#fff",
+            }}
+            onPress={() => {
+              const web = (process.env.EXPO_PUBLIC_WEB_ORIGIN || "https://flexamarket.com").replace(/\/$/, "");
+              void import("expo-web-browser").then(({ openBrowserAsync }) =>
+                openBrowserAsync(`${web}/my-boosts`),
+              );
+            }}
+            testID="boost-manage-web"
+          >
+            <Text style={{ fontWeight: "800", color: "#0F172A" }}>Manage boosts on web</Text>
           </Pressable>
         </ScrollView>
       )}

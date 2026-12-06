@@ -110,7 +110,9 @@ test("Stripe webhook marks wholesale paid only via verified PI metadata", () => 
   assert.match(wh, /Never call from an unverified frontend success callback/);
   assert.match(wh, /Payment amount mismatch/);
   assert.match(wh, /connectReady/);
-  assert.match(wh, /Does NOT attach transfer_data/);
+  assert.match(wh, /transfer_data/);
+  assert.match(wh, /application_fee_amount/);
+  assert.match(wh, /destinationCharges/);
 });
 
 test("chat quote + payment message types exist", () => {
@@ -232,6 +234,7 @@ test("FM Card debit and order confirmation share one PostgreSQL transaction", ()
   assert.match(wh, /rolls back wallet debit/);
   // Stripe path also uses transactional inventory+order completion.
   assert.match(wh, /completeWholesalePaymentInTx/);
-  assert.match(wh, /payoutsClaimed: false/);
-  assert.match(wh, /Does NOT attach transfer_data/);
+  assert.match(wh, /payoutsClaimed: connectReady/);
+  assert.match(wh, /transfer_data/);
+  assert.match(wh, /application_fee_amount/);
 });

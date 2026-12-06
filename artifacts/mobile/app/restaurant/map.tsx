@@ -60,7 +60,6 @@ export default function RestaurantMapScreen() {
             lat: lat ?? undefined,
             lng: lng ?? undefined,
             sortBy: lat != null && lng != null ? "distance" : "rating",
-            limit: 48,
             menuPreview: true,
           },
           { token },

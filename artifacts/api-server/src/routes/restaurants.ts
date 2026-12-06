@@ -827,8 +827,8 @@ router.post("/restaurants/:id/conversations", requireAuth, requireNotRestricted,
     res.json({
       id: existing.id,
       listingId: existing.listingId,
-      restaurantId: existing.restaurantId ?? id,
       ...preview,
+      restaurantId: existing.restaurantId ?? id,
       otherUserId: sellerId,
       otherUserName: publicDisplayName(otherUser?.name, ""),
       otherUserAvatar: otherUser?.avatar ?? null,
@@ -848,8 +848,8 @@ router.post("/restaurants/:id/conversations", requireAuth, requireNotRestricted,
   res.status(201).json({
     id: conv.id,
     listingId: null,
-    restaurantId: id,
     ...preview,
+    restaurantId: id,
     otherUserId: sellerId,
     otherUserName: publicDisplayName(otherUser?.name, ""),
     otherUserAvatar: otherUser?.avatar ?? null,
@@ -920,7 +920,7 @@ router.post("/restaurants", requireRestaurantAuthAccess, async (req, res): Promi
   const phone = body.phone != null ? String(body.phone).trim().slice(0, 40) : "";
   const description = String(body.description || "").trim().slice(0, 4000);
   const cuisineTags = Array.isArray(body.cuisineTags)
-    ? body.cuisineTags.map(String).map((s) => s.trim()).filter(Boolean).slice(0, 12)
+    ? body.cuisineTags.map(String).map((s: string) => s.trim()).filter(Boolean).slice(0, 12)
     : [];
   const businessType = normalizeBusinessType(String(body.businessType || "traditional"));
   if (name.length < 2 || !country || !city) {
@@ -1335,7 +1335,7 @@ router.put("/restaurants/:id/delivery", requireRestaurantAuthAccess, async (req,
     fulfillment,
     deliveryFee,
     deliveryFeeMinor: body.deliveryFeeMinor != null ? Math.max(0, Math.floor(Number(body.deliveryFeeMinor))) : toMinorUnits(deliveryFee, currency),
-    deliveryZones: Array.isArray(body.deliveryZones) ? body.deliveryZones.map(String).map((z) => z.trim()).filter(Boolean).slice(0, 40) : [],
+    deliveryZones: Array.isArray(body.deliveryZones) ? body.deliveryZones.map(String).map((z: string) => z.trim()).filter(Boolean).slice(0, 40) : [],
     deliveryRadiusKm: Math.max(0.1, Number(body.deliveryRadiusKm) || 5),
     minOrderAmount,
     minOrderAmountMinor: body.minOrderAmountMinor != null ? Math.max(0, Math.floor(Number(body.minOrderAmountMinor))) : toMinorUnits(minOrderAmount, currency),

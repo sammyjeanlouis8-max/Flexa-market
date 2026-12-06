@@ -7,6 +7,8 @@ import { getStripeClient } from "../lib/stripeClient";
 import { getOrCreateStripeCustomer } from "../lib/stripeCustomer";
 import { modernCheckoutSessionExtras } from "../lib/stripePaymentCapabilities";
 import { safeNotify } from "../lib/safeNotify";
+import { routeParam } from "../lib/routeParams";
+import type Stripe from "stripe";
 
 const router = Router();
 
@@ -40,10 +42,22 @@ const RECHARGE_FEE_PCT = 0.02;
 // Hosted checkout attempts are internal settlement records, not completed
 // financial activity. Keep them available for provider webhooks/reconciliation,
 // but do not expose them in wallet transaction history until payment succeeds.
-const visibleWalletTransaction = not(and(
+const pendingRechargeFilter = and(
   eq(walletTransactionsTable.type, "recharge"),
   eq(walletTransactionsTable.status, "pending"),
-));
+)!;
+const visibleWalletTransaction = not(pendingRechargeFilter);
+
+async function searchCheckoutSessions(
+  stripe: Stripe,
+  query: string,
+  limit = 5,
+): Promise<Stripe.ApiSearchResult<Stripe.Checkout.Session>> {
+  const sessions = stripe.checkout.sessions as Stripe.Checkout.SessionResource & {
+    search(params: { query: string; limit?: number }): Promise<Stripe.ApiSearchResult<Stripe.Checkout.Session>>;
+  };
+  return sessions.search({ query, limit });
+}
 
 // ── Dynamic fee rate cache (platform_settings, 30 s TTL) ──────────────────────
 const _walletFeeCache = new Map<string, { value: number; expiresAt: number }>();
@@ -1341,10 +1355,11 @@ router.get("/wallet/stripe/auto-retry", requireAuth, async (req: any, res): Prom
       // Fallback: search Stripe by paymentRef metadata (catches old transactions)
       if (!sessionId && tx.paymentRef) {
         try {
-          const found = await stripe.checkout.sessions.search({
-            query: `metadata["paymentRef"]:"${tx.paymentRef}"`,
-            limit: 5,
-          });
+          const found = await searchCheckoutSessions(
+            stripe,
+            `metadata["paymentRef"]:"${tx.paymentRef}"`,
+            5,
+          );
           sessionId = found.data[0]?.id ?? null;
           // Cache it for next time
           if (sessionId) {
@@ -1448,7 +1463,11 @@ router.get("/wallet/referral", requireAuth, async (req, res): Promise<void> => {
     const [updated] = await db.update(usersTable)
       .set({ referralCode: newCode })
       .where(and(eq(usersTable.id, req.userId!), sql`${usersTable.referralCode} IS NULL`))
-      .returning({ referralCode: usersTable.referralCode, referredByUserId: usersTable.referredByUserId });
+      .returning({
+        referralCode: usersTable.referralCode,
+        referredByUserId: usersTable.referredByUserId,
+        name: usersTable.name,
+      });
     if (updated) me = updated;
   }
 
@@ -1539,10 +1558,11 @@ router.post("/wallet/admin/stripe-retry", requireFinanceAdmin, async (req: any, 
     // Fallback: search Stripe by metadata paymentRef (handles old transactions)
     if (!sessionId && tx.paymentRef) {
       try {
-        const found = await stripe.checkout.sessions.search({
-          query: `metadata["paymentRef"]:"${tx.paymentRef}"`,
-          limit: 5,
-        });
+        const found = await searchCheckoutSessions(
+          stripe,
+          `metadata["paymentRef"]:"${tx.paymentRef}"`,
+          5,
+        );
         sessionId = found.data[0]?.id ?? null;
       } catch { /* search not available on account — skip */ }
     }
@@ -1691,7 +1711,7 @@ router.post("/wallet/redeem-card", requireAuth, async (req, res): Promise<void> 
 router.get("/wallet/admin/user/:id", requireFinanceAdmin, async (req, res): Promise<void> => {
   const admin = req.user!;
 
-  const targetId = parseInt(req.params.id, 10);
+  const targetId = parseInt(routeParam(req.params.id), 10);
   if (isNaN(targetId)) { res.status(400).json({ error: "ID envalid" }); return; }
 
   const [targetUser] = await db

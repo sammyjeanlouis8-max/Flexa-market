@@ -46,7 +46,7 @@ export const servicesCategoriesTable = pgTable("services_categories", {
 export const servicesBusinessesTable = pgTable("services_businesses", {
   id: serial("id").primaryKey(),
   ownerId: integer("owner_id").notNull().references(() => usersTable.id),
-  /** independent | company | franchise | mobile */
+  /** service_company | independent_professional | mobile_service_provider | repair_maintenance_shop | digital_agency | freelancer (legacy: independent|company|franchise|mobile) */
   businessType: text("business_type").notNull(),
   /** local (on-site / in-person) | digital (remote freelance) */
   serviceDomain: text("service_domain").notNull().default("local"),

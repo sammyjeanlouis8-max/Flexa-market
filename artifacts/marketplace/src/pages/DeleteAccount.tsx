@@ -10,7 +10,7 @@ const sections = [
         <p>You have the right to delete your account at any time. This page explains what data is deleted, what is retained, and how to submit your request.</p>
         <div className="flex items-start gap-3 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 not-prose mt-3">
           <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />
-          <p className="text-sm text-amber-700 dark:text-amber-400"><strong>Warning:</strong> Account deletion is permanent. Data cannot be recovered after 30 days.</p>
+          <p className="text-sm text-amber-700 dark:text-amber-400"><strong>Warning:</strong> Account deletion is permanent. Your profile is anonymized immediately and cannot be restored.</p>
         </div>
       </>
     ),
@@ -69,7 +69,7 @@ const sections = [
           <li>Anti-fraud reports and security activity</li>
           <li>Minimal data to prevent fraudulent re-registration</li>
         </ul>
-        <p className="mt-3">All personal data is fully deleted after 30 days. During this period, your account is deactivated and not visible to other users.</p>
+        <p className="mt-3">When you delete your account, personal profile fields are anonymized immediately and the account is deactivated so it is not visible to other users. Transaction and anti-fraud records may be retained for legal obligations.</p>
       </>
     ),
   },
@@ -95,10 +95,9 @@ const sections = [
     content: (
       <div className="not-prose space-y-3">
         {[
-          { icon: Clock, label: "Immediately", desc: "Account deactivated, no longer visible to others" },
-          { icon: Clock, label: "7 days", desc: "Listings removed from search results" },
-          { icon: Clock, label: "30 days", desc: "Complete deletion of all personal data" },
-          { icon: ShieldCheck, label: "7 years", desc: "Transaction history retained (legal requirement)" },
+          { icon: Clock, label: "Immediately", desc: "Profile anonymized and account deactivated" },
+          { icon: Clock, label: "Listings & messages", desc: "Public presence removed; content unlinked from your identity" },
+          { icon: ShieldCheck, label: "Up to 7 years", desc: "Transaction / anti-fraud records retained where legally required" },
         ].map(({ icon: Icon, label, desc }) => (
           <div key={label} className="flex items-center gap-3 p-3 rounded-xl bg-muted/50">
             <Icon className="h-4 w-4 text-primary shrink-0" />

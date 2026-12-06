@@ -63,6 +63,17 @@ export const autopartsStoresTable = pgTable("autoparts_stores", {
   offersDelivery: boolean("offers_delivery").notNull().default(false),
   offersPickup: boolean("offers_pickup").notNull().default(true),
   paymentMethods: jsonb("payment_methods").$type<string[]>().notNull().default([]),
+  /** Specialty slugs selected during seller onboarding. */
+  specialties: jsonb("specialties").$type<string[]>().notNull().default([]),
+  /** Vehicle brands the seller supports. */
+  vehicleBrands: jsonb("vehicle_brands").$type<string[]>().notNull().default([]),
+  /** Vehicle type slugs (passenger, SUV, truck, …). */
+  vehicleTypes: jsonb("vehicle_types").$type<string[]>().notNull().default([]),
+  /** Parts condition / sourcing: new, used, refurbished, oem, aftermarket. */
+  partsConditions: jsonb("parts_conditions").$type<string[]>().notNull().default([]),
+  /** Wizard step last saved (1–5). */
+  onboardingStep: integer("onboarding_step").notNull().default(1),
+  privacyConsentAt: timestamp("privacy_consent_at", { withTimezone: true }),
   /**
    * draft | submitted | under_review | additional_info_required
    * | approved | rejected | suspended
@@ -73,6 +84,10 @@ export const autopartsStoresTable = pgTable("autoparts_stores", {
   adminNotes: text("admin_notes"),
   rejectionReason: text("rejection_reason"),
   termsAcceptedAt: timestamp("terms_accepted_at", { withTimezone: true }),
+  /** free_trial | active | grace | lapsed — trial starts on first product publish. */
+  subscriptionPlan: text("subscription_plan").notNull().default("free_trial"),
+  subscriptionTrialStartedAt: timestamp("subscription_trial_started_at", { withTimezone: true }),
+  subscriptionGraceEndsAt: timestamp("subscription_grace_ends_at", { withTimezone: true }),
   avgRating: real("avg_rating").notNull().default(0),
   ratingCount: integer("rating_count").notNull().default(0),
   profileViews: integer("profile_views").notNull().default(0),

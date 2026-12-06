@@ -6,7 +6,13 @@ import { useAuth } from "@/contexts/auth";
 import { WasabiPhotoField } from "@/components/media/WasabiPhotoField";
 import { WholesaleSellerQuickActions } from "@/components/wholesale/WholesaleSellerQuickActions";
 import { WholesaleEmpty, WholesaleShell } from "@/components/wholesale/WholesaleShell";
+import {
+  wholesaleBtnFormSubmit,
+  wholesaleBtnPrimary,
+} from "@/components/wholesale/wholesaleButtons";
 import { canAccessWholesale } from "@/lib/wholesaleAccess";
+import { WHOLESALE_CATEGORIES, findWholesaleCategory } from "@/lib/wholesaleCategories";
+import { WHOLESALE_PACKAGING_TYPES } from "@/lib/wholesalePackaging";
 import { SUPPORTED_COUNTRIES, COUNTRY_FLAGS, citiesFor } from "@/lib/countries";
 import {
   createWholesaleProduct,
@@ -33,10 +39,15 @@ export default function WholesaleSeller() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
+  const [subcategory, setSubcategory] = useState("");
   const [unitPrice, setUnitPrice] = useState("");
   const [minOrderQty, setMinOrderQty] = useState("10");
   const [stockQuantity, setStockQuantity] = useState("");
-  const [wholesaleUnitType, setWholesaleUnitType] = useState("unit");
+  const [wholesaleUnitType, setWholesaleUnitType] = useState("carton");
+  const [itemsPerPackage, setItemsPerPackage] = useState("12");
+  const [quantityIncrement, setQuantityIncrement] = useState("1");
+  const packagingTypes = WHOLESALE_PACKAGING_TYPES;
+  const selectedCategory = findWholesaleCategory(category);
   const [country, setCountry] = useState(user?.country ?? "Haiti");
   const [city, setCity] = useState("");
   const [warehouseId, setWarehouseId] = useState<number | null>(null);
@@ -78,6 +89,12 @@ export default function WholesaleSeller() {
   }, [allowed]);
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("new") === "1") setShowForm(true);
+  }, []);
+
+  useEffect(() => {
     if (user?.country) setCountry(user.country);
   }, [user?.country]);
 
@@ -89,6 +106,7 @@ export default function WholesaleSeller() {
       if (typeof d.title === "string") setTitle(d.title);
       if (typeof d.description === "string") setDescription(d.description);
       if (typeof d.category === "string") setCategory(d.category);
+      if (typeof d.subcategory === "string") setSubcategory(d.subcategory);
       if (typeof d.unitPrice === "string") setUnitPrice(d.unitPrice);
       if (typeof d.minOrderQty === "string") setMinOrderQty(d.minOrderQty);
       if (typeof d.stockQuantity === "string") setStockQuantity(d.stockQuantity);
@@ -111,6 +129,7 @@ export default function WholesaleSeller() {
             title,
             description,
             category,
+            subcategory,
             unitPrice,
             minOrderQty,
             stockQuantity,
@@ -130,6 +149,7 @@ export default function WholesaleSeller() {
     title,
     description,
     category,
+    subcategory,
     unitPrice,
     minOrderQty,
     stockQuantity,
@@ -197,10 +217,13 @@ export default function WholesaleSeller() {
         title,
         description,
         category: category.trim(),
+        subcategory: subcategory.trim() || undefined,
         unitPrice: price,
         minOrderQty: Number(minOrderQty) || 1,
         stockQuantity: Math.max(0, Math.floor(Number(stockQuantity))),
         wholesaleUnitType,
+        itemsPerPackage: Math.max(1, Math.floor(Number(itemsPerPackage) || 1)),
+        quantityIncrement: Math.max(1, Math.floor(Number(quantityIncrement) || 1)),
         country: selected?.country || country,
         city: city || selected?.city || null,
         warehouseId,
@@ -242,14 +265,15 @@ export default function WholesaleSeller() {
       subtitle={t("wholesale.sellerSubtitle", {
         defaultValue: "List bulk stock from your depot. Buyers chat you — no buy button.",
       })}
+      dense
       actions={
         <button
           type="button"
           onClick={() => setShowForm((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-[12px] font-bold text-[hsl(152,65%,18%)]"
+          className={wholesaleBtnPrimary}
           data-testid="wholesale-toggle-form"
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Plus className="h-4 w-4" />
           {showForm
             ? t("common.cancel", { defaultValue: "Cancel" })
             : t("wholesale.newProduct", { defaultValue: "New product" })}
@@ -300,14 +324,44 @@ export default function WholesaleSeller() {
             <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               {t("wholesale.category", { defaultValue: "Category" })} *
             </label>
-            <input
+            <select
               required
               value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              placeholder={t("wholesale.categoryPlaceholder", { defaultValue: "e.g. Food, Building materials" })}
+              onChange={(e) => {
+                setCategory(e.target.value);
+                setSubcategory("");
+              }}
               className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
-            />
+              data-testid="wholesale-seller-category"
+            >
+              <option value="">{t("wholesale.categoryPlaceholder", { defaultValue: "Select B2B category" })}</option>
+              {WHOLESALE_CATEGORIES.map((c) => (
+                <option key={c.slug} value={c.slug}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
           </div>
+          {selectedCategory ? (
+            <div>
+              <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                {t("wholesale.subcategory", { defaultValue: "Subcategory" })}
+              </label>
+              <select
+                value={subcategory}
+                onChange={(e) => setSubcategory(e.target.value)}
+                className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
+                data-testid="wholesale-seller-subcategory"
+              >
+                <option value="">{t("wholesale.subcategoryOptional", { defaultValue: "Optional" })}</option>
+                {selectedCategory.subcategories.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
           <div>
             <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               {t("wholesale.description", { defaultValue: "Description" })}
@@ -444,11 +498,39 @@ export default function WholesaleSeller() {
             </div>
             <div>
               <label className="text-xs font-semibold text-muted-foreground">
-                {t("wholesale.unitType", { defaultValue: "Unit" })}
+                {t("wholesale.unitType", { defaultValue: "Packaging" })}
               </label>
-              <input
+              <select
                 value={wholesaleUnitType}
                 onChange={(e) => setWholesaleUnitType(e.target.value)}
+                className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
+              >
+                {packagingTypes.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground">Items per package</label>
+              <input
+                type="number"
+                min="1"
+                value={itemsPerPackage}
+                onChange={(e) => setItemsPerPackage(e.target.value)}
+                className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground">Qty increment</label>
+              <input
+                type="number"
+                min="1"
+                value={quantityIncrement}
+                onChange={(e) => setQuantityIncrement(e.target.value)}
                 className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
               />
             </div>
@@ -492,11 +574,7 @@ export default function WholesaleSeller() {
             </div>
           </div>
 
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-[hsl(152,55%,28%)] text-sm font-bold text-white disabled:opacity-60"
-          >
+          <button type="submit" disabled={saving} className={wholesaleBtnFormSubmit}>
             {saving
               ? t("common.saving", { defaultValue: "Saving…" })
               : t("wholesale.publish", { defaultValue: "Publish for chat buyers" })}
@@ -516,6 +594,17 @@ export default function WholesaleSeller() {
           body={t("wholesale.emptySellerBody", {
             defaultValue: "Add warehouse stock with volume pricing. Buyers reach you in Market chat only.",
           })}
+          action={
+            <button
+              type="button"
+              onClick={() => setShowForm(true)}
+              className={wholesaleBtnPrimary}
+              data-testid="wholesale-empty-add-product"
+            >
+              <Plus className="h-4 w-4" />
+              {t("wholesale.newProduct", { defaultValue: "New product" })}
+            </button>
+          }
         />
       ) : (
         <div className="space-y-2">

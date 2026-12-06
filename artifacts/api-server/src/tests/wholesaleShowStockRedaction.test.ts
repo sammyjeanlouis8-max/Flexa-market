@@ -155,17 +155,29 @@ describe("wholesale showStock redaction", () => {
         headers: { "x-test-user": String(buyerId) },
       });
       expect(buyerRes.status).toBe(200);
-      const buyerBody = await buyerRes.json();
-      expect(buyerBody.product.stockQuantity).toBeNull();
-      expect(buyerBody.product.stockVisible).toBe(false);
+      const buyerBody: unknown = await buyerRes.json();
+      expect(buyerBody).toEqual(
+        expect.objectContaining({
+          product: expect.objectContaining({
+            stockQuantity: null,
+            stockVisible: false,
+          }),
+        }),
+      );
 
       const sellerRes = await fetch(`${baseUrl}/api/wholesale/products/${productId}`, {
         headers: { "x-test-user": String(sellerId) },
       });
       expect(sellerRes.status).toBe(200);
-      const sellerBody = await sellerRes.json();
-      expect(sellerBody.product.stockQuantity).toBe(777);
-      expect(sellerBody.product.stockVisible).toBe(true);
+      const sellerBody: unknown = await sellerRes.json();
+      expect(sellerBody).toEqual(
+        expect.objectContaining({
+          product: expect.objectContaining({
+            stockQuantity: 777,
+            stockVisible: true,
+          }),
+        }),
+      );
     });
   });
 

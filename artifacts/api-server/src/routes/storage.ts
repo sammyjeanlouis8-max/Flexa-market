@@ -3,8 +3,9 @@ import { createReadStream, createWriteStream, mkdirSync, rmSync, statSync } from
 import { createHash, randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Readable } from "node:stream";
+import { PassThrough, Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { detectMimeFromMagic } from "../lib/aiImageSecurity";
 import {
   RequestUploadUrlBody,
   RequestUploadUrlResponse,
@@ -165,14 +166,16 @@ const MAX_UPLOAD_BYTES = 300 * 1024 * 1024;
       const { name = "file", size = 0, contentType = "application/octet-stream" } =
         (req.body ?? {}) as { name?: string; size?: number; contentType?: string };
       if (!USE_WASABI) {
-        return res.status(503).json({
+        res.status(503).json({
           error: "Wasabi storage is not configured. Set WASABI_ACCESS_KEY, WASABI_SECRET_KEY, and WASABI_BUCKET_NAME.",
         });
+        return;
       }
       validateMimeType(contentType);
       const expectedBytes = Number(size);
       if (!Number.isFinite(expectedBytes) || expectedBytes <= 0 || expectedBytes > MAX_UPLOAD_BYTES) {
-        return res.status(400).json({ error: "Invalid file size. Maximum size is 300 MB." });
+        res.status(400).json({ error: "Invalid file size. Maximum size is 300 MB." });
+        return;
       }
       const uploadToken = issueUploadProxyToken({
         contentType,
@@ -265,10 +268,64 @@ router.put("/storage/uploads/put-proxy/:token", optionalAuth, async (req: Reques
       return;
     }
 
+    // CORE-013: for image uploads, sniff magic bytes so Content-Type spoofing fails closed.
+    // Audio/video keep header MIME (container formats vary); images are the high-risk spoof path.
+    const needsImageMagic =
+      normalizedIncoming.startsWith("image/") ||
+      (normalizedToken !== "application/octet-stream" && normalizedToken.startsWith("image/"));
+    let uploadStream: NodeJS.ReadableStream = req;
+    if (needsImageMagic) {
+      const head = await new Promise<Buffer>((resolve, reject) => {
+        const chunks: Buffer[] = [];
+        let total = 0;
+        const onData = (chunk: Buffer | string) => {
+          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          chunks.push(buf);
+          total += buf.length;
+          if (total >= 16) {
+            req.off("data", onData);
+            req.off("error", onErr);
+            req.pause();
+            resolve(Buffer.concat(chunks));
+          }
+        };
+        const onErr = (err: Error) => reject(err);
+        const onEnd = () => {
+          req.off("data", onData);
+          req.off("error", onErr);
+          resolve(Buffer.concat(chunks));
+        };
+        req.on("data", onData);
+        req.once("error", onErr);
+        req.once("end", onEnd);
+        req.resume();
+      });
+      const magic = detectMimeFromMagic(head);
+      if (!magic) {
+        req.resume();
+        res.status(400).json({ error: "Image content does not match an allowed image format." });
+        return;
+      }
+      const declaredImage =
+        normalizedIncoming === "image/jpg" ? "image/jpeg" : normalizedIncoming;
+      if (declaredImage.startsWith("image/") && declaredImage !== magic) {
+        req.resume();
+        res.status(400).json({ error: "Image content does not match declared MIME type." });
+        return;
+      }
+      const rest = new PassThrough();
+      const combined = new PassThrough();
+      combined.write(head);
+      req.pipe(rest);
+      rest.pipe(combined);
+      req.resume();
+      uploadStream = combined;
+    }
+
     // For Wasabi: stream request body directly (no memory buffering).
     // This fixes long-video upload timeouts on DO App Platform.
     if (USE_WASABI) {
-      const key = await streamToWasabi(req, normalizedToken === "application/octet-stream" ? normalizedIncoming : normalizedToken, contentLength);
+      const key = await streamToWasabi(uploadStream, normalizedToken === "application/octet-stream" ? normalizedIncoming : normalizedToken, contentLength);
       if (uploadToken.purpose === "music") {
         if (!uploadToken.ownerId || !uploadToken.musicKind) {
           throw new Error("Music upload token metadata is incomplete.");
@@ -290,9 +347,10 @@ router.put("/storage/uploads/put-proxy/:token", optionalAuth, async (req: Reques
       return;
     }
 
-    return res.status(503).json({
+    res.status(503).json({
       error: "Wasabi storage is not configured. Uploads are not sent to Cloudinary.",
     });
+    return;
   } catch (err: any) {
     req.log.error({ err, token }, "Proxy upload failed");
     const msg: string = err?.message ?? "Upload failed";

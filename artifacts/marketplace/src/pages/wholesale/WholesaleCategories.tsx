@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
 import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
 import { WholesaleEmpty, WholesaleShell } from "@/components/wholesale/WholesaleShell";
-import { WHOLESALE_CATEGORIES } from "@/lib/wholesaleCategories";
+import { WHOLESALE_CATEGORIES, findWholesaleCategory } from "@/lib/wholesaleCategories";
 import { fetchWholesaleProducts } from "@/lib/wholesaleApi";
 import { useAuth } from "@/contexts/auth";
 
@@ -23,7 +23,8 @@ export default function WholesaleCategories() {
         if (cancelled) return;
         const map: Record<string, number> = {};
         for (const p of products) {
-          const key = (p.category || "").trim();
+          const resolved = findWholesaleCategory(p.category);
+          const key = resolved?.slug;
           if (!key) continue;
           map[key] = (map[key] || 0) + 1;
         }
@@ -64,7 +65,7 @@ export default function WholesaleCategories() {
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {WHOLESALE_CATEGORIES.map((c) => {
-              const count = counts[c.name] ?? 0;
+              const count = counts[c.slug] ?? 0;
               return (
                 <Link
                   key={c.slug}
@@ -73,6 +74,10 @@ export default function WholesaleCategories() {
                   data-testid={`wholesale-category-${c.slug}`}
                 >
                   <p className="text-sm font-bold">{c.name}</p>
+                  <p className="mt-1 text-[10px] text-muted-foreground">
+                    {c.subcategories.slice(0, 2).join(" · ")}
+                    {c.subcategories.length > 2 ? "…" : ""}
+                  </p>
                   <p className="mt-1 text-xs text-muted-foreground">
                     {count > 0
                       ? `${count} listing${count === 1 ? "" : "s"}`

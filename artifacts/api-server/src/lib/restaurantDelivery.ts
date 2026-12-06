@@ -202,11 +202,8 @@ export function clientCartDeliveryFee(opts: {
   distanceKm?: number | null;
 }): number {
   const method = normalizeDeliveryMethod(opts.deliveryMethod, opts.fulfillment);
-  if (method === "pickup" || opts.fulfillment !== "delivery" && method === "pickup") {
-    if (opts.fulfillment !== "delivery" && method === "pickup") return 0;
-  }
-  if (opts.fulfillment !== "delivery" && method === "pickup") return 0;
   if (method === "pickup") return 0;
+  if (opts.fulfillment !== "delivery") return 0;
   let fee = Math.max(0, Number(opts.deliveryFee) || 0);
   if (String(opts.feeMode || "").toLowerCase() === "distance") {
     fee += Math.max(0, Number(opts.feePerKm) || 0) * Math.max(0, Number(opts.distanceKm) || 0);

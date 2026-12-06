@@ -112,11 +112,22 @@ export default function VideoWatchScreen() {
   }, [videoUrl, listingId, country, token]);
 
   useEffect(() => {
+    void import("@/lib/musicPlayer").then(({ yieldToExternalAudio }) =>
+      yieldToExternalAudio("promo-video-watch"),
+    );
     void Audio.setAudioModeAsync({
       playsInSilentModeIOS: true,
       staysActiveInBackground: false,
       shouldDuckAndroid: true,
     });
+    return () => {
+      void import("@/lib/musicPlayer").then(
+        async ({ applyMusicAudioSession, resumeAfterInterruption }) => {
+          await applyMusicAudioSession();
+          await resumeAfterInterruption("promo-video-watch-end");
+        },
+      );
+    };
   }, []);
 
   useEffect(() => {

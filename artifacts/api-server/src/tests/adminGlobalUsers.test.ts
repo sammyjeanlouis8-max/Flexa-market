@@ -12,7 +12,15 @@ const dashSrc = readFileSync(
   resolve(__dirname, "../../../marketplace/src/components/admin/AdminControlCenterDashboard.tsx"),
   "utf8",
 );
-const nativeAdmin = readFileSync(resolve(__dirname, "../../../mobile/app/admin.tsx"), "utf8");
+const nativeAdminIndex = readFileSync(
+  resolve(__dirname, "../../../mobile/app/admin/index.tsx"),
+  "utf8",
+);
+const nativeAdminDash = readFileSync(
+  resolve(__dirname, "../../../mobile/components/admin/CommandCenterDashboard.tsx"),
+  "utf8",
+);
+const nativeAdmin = `${nativeAdminIndex}\n${nativeAdminDash}`;
 const nativeApi = readFileSync(resolve(__dirname, "../../../mobile/lib/adminApi.ts"), "utf8");
 
 describe("Global registered user statistics", () => {

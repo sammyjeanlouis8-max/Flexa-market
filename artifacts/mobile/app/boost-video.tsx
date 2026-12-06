@@ -24,20 +24,20 @@ import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import {
-  ApiError,
   estimateBoost,
   fetchBoostMethods,
   fetchBoosterMeta,
-  renewBoost,
+  NATIVE_VIDEO_BOOST_PLANS,
   saveBoosterCampaign,
   type BoostEstimate,
-  type BoostPlan,
 } from "@/lib/boostApi";
 import { getApiBase } from "@/lib/api";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { formatMoney } from "@/lib/orderUi";
 import { apiRequest } from "@/lib/request";
 import { fetchSellerListings } from "@/lib/sellerListingsApi";
+import { BoostAudienceTargeting } from "@/components/boost/BoostAudienceTargeting";
+import type { GeoPlace } from "@/lib/geoPlaces";
 
 type Mode = "existing" | "new" | "video_only";
 const MAX_VIDEO_MS = 120_000;
@@ -73,14 +73,17 @@ export default function BoostVideoScreen() {
     params.videoUrl ? resolveMediaUrl(params.videoUrl) || params.videoUrl : null,
   );
   const [adTitle, setAdTitle] = useState(params.title || "");
-  const [plans, setPlans] = useState<BoostPlan[]>([]);
-  const [plan, setPlan] = useState(params.plan || "");
-  const [budget, setBudget] = useState(params.budget || "10");
+  const initialPlan =
+    params.plan === "7day" || params.plan === "1day" ? params.plan : "1day";
+  const [plan, setPlan] = useState<"1day" | "7day">(initialPlan);
+  const selectedPlan = useMemo(
+    () => NATIVE_VIDEO_BOOST_PLANS.find((p) => p.id === plan) ?? NATIVE_VIDEO_BOOST_PLANS[0],
+    [plan],
+  );
   const [estimate, setEstimate] = useState<BoostEstimate | null>(null);
-  const [departments, setDepartments] = useState<string[]>([]);
-  const [communesByDept, setCommunesByDept] = useState<Record<string, string[]>>({});
-  const [selectedDepts, setSelectedDepts] = useState<string[]>([]);
-  const [selectedCommunes, setSelectedCommunes] = useState<string[]>([]);
+  const [places, setPlaces] = useState<GeoPlace[]>([]);
+  const [radiusKm, setRadiusKm] = useState(10);
+  const [nationwide, setNationwide] = useState(true);
   const [busy, setBusy] = useState(false);
   const [uploadPct, setUploadPct] = useState<number | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -104,17 +107,10 @@ export default function BoostVideoScreen() {
     let cancelled = false;
     (async () => {
       try {
-        const methods = await fetchBoostMethods({ token });
+        // Warm methods/meta; native plan catalog stays fixed (IAP SKUs).
+        await fetchBoostMethods({ token });
         if (cancelled) return;
-        setPlans(methods.plans || []);
-        if (!plan && methods.plans?.[0]) {
-          setPlan(methods.plans[0].id);
-          if (!params.budget) setBudget(String(methods.plans[0].basePrice));
-        }
-        const meta = await fetchBoosterMeta({ token });
-        if (cancelled) return;
-        setDepartments(meta.haitiDepartments || methods.haitiDepartments || []);
-        setCommunesByDept(meta.communesByDepartment || {});
+        await fetchBoosterMeta({ token });
       } catch {
         /* soft */
       }
@@ -143,21 +139,17 @@ export default function BoostVideoScreen() {
 
   useEffect(() => {
     if (!token || !plan) return;
-    const budgetNum = Number(budget);
-    if (!Number.isFinite(budgetNum) || budgetNum <= 0) {
-      setEstimate(null);
-      return;
-    }
     let cancelled = false;
     const t = setTimeout(() => {
       void estimateBoost(
         {
           plan,
-          budget: budgetNum,
+          budget: selectedPlan.amountUsd,
           audience: {
             country: user?.country || country || "Haiti",
-            state: selectedDepts[0] || undefined,
-            cities: selectedCommunes.length ? selectedCommunes : undefined,
+            audienceType: nationwide || places.length === 0 ? "advantage_plus" : "custom",
+            places: !nationwide && places.length > 0 ? places : undefined,
+            radiusKm: !nationwide && places.length > 0 ? radiusKm : undefined,
           },
         },
         { token },
@@ -173,7 +165,7 @@ export default function BoostVideoScreen() {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [token, plan, budget, selectedDepts, selectedCommunes, user?.country, country]);
+  }, [token, plan, selectedPlan.amountUsd, places, radiusKm, nationwide, user?.country, country]);
 
   const accountCountry = user?.country || country || "Haiti";
 
@@ -318,21 +310,23 @@ export default function BoostVideoScreen() {
     throw new Error("Video processing timed out");
   };
 
-  const audiencePayload = useMemo(
-    () => ({
+  const audiencePayload = useMemo(() => {
+    const custom = !nationwide && places.length > 0;
+    return {
       country: accountCountry,
-      state: selectedDepts.length === 1 ? selectedDepts[0] : selectedDepts.join(",") || undefined,
-      cities: selectedCommunes.length ? selectedCommunes : undefined,
-      audienceType: "advantage_plus",
-    }),
-    [accountCountry, selectedDepts, selectedCommunes],
-  );
+      audienceType: custom ? ("custom" as const) : ("advantage_plus" as const),
+      places: custom ? places : undefined,
+      radiusKm: custom ? radiusKm : undefined,
+    };
+  }, [accountCountry, nationwide, places, radiusKm]);
 
   const onSaveDraft = async () => {
     if (!token) return;
     setBusy(true);
     try {
       const url = await uploadLocalVideo();
+      const start = new Date();
+      const end = new Date(start.getTime() + selectedPlan.days * 86400000);
       const body: Record<string, unknown> = {
         mode: "draft",
         adFormat: "video",
@@ -340,13 +334,16 @@ export default function BoostVideoScreen() {
         videoUrl: url,
         listingId: mode === "existing" ? listingId : null,
         audience: audiencePayload,
-        budget: Number(budget) || 10,
-        startDate: new Date().toISOString().slice(0, 10),
-        endDate: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+        pricingChannel: "native_video",
+        planId: selectedPlan.id,
+        plan: selectedPlan.id,
+        budget: selectedPlan.amountUsd,
+        startDate: start.toISOString().slice(0, 10),
+        endDate: end.toISOString().slice(0, 10),
         ctaType: mode === "video_only" ? "message" : "buy_now",
       };
       const saved = await saveBoosterCampaign(body, { token });
-      Alert.alert("Draft saved", `Campaign #${saved.boostId} saved.`, [
+      Alert.alert("Draft saved", `Campaign #${saved.boostId} · ${selectedPlan.label} · $${selectedPlan.amountUsd.toFixed(2)}`, [
         { text: "Open drafts", onPress: () => router.push("/my-drafts" as any) },
         { text: "OK" },
       ]);
@@ -364,8 +361,8 @@ export default function BoostVideoScreen() {
       router.push("/sell" as any);
       return;
     }
-    // Digital boost purchase unavailable in store binaries until real IAP ships.
-    // Do not teaser App Store / Play SKUs or external pay links.
+    // Digital boost purchase is not available in store binaries until real
+    // StoreKit / Play Billing ships. Do not teaser fake IAP SKUs or external pay links.
     Alert.alert(
       "Boost purchase unavailable",
       "Paid video boosts cannot be purchased in the iOS or Android app (digital goods policy). You can still save a draft and manage existing campaigns.",
@@ -379,25 +376,6 @@ export default function BoostVideoScreen() {
       "Paid boost renewals are not available in the store app until in-app billing is approved. Wallet renew is not offered here.",
     );
   };
-
-  const toggleDept = (d: string) => {
-    setSelectedDepts((prev) =>
-      prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d],
-    );
-  };
-  const toggleCommune = (c: string) => {
-    setSelectedCommunes((prev) =>
-      prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c],
-    );
-  };
-
-  const communeOptions = useMemo(() => {
-    const set = new Set<string>();
-    for (const d of selectedDepts) {
-      for (const c of communesByDept[d] || []) set.add(c);
-    }
-    return Array.from(set);
-  }, [selectedDepts, communesByDept]);
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
@@ -549,95 +527,63 @@ export default function BoostVideoScreen() {
         />
 
         <Text style={styles.section}>Audience</Text>
-        <View style={styles.audienceCard}>
-          <View style={styles.audienceRow}>
-            <Feather name="map-pin" size={14} color={colors.flexaGreen} />
-            <Text style={styles.audienceCountry}>{accountCountry}</Text>
-          </View>
-          {accountCountry === "Haiti" && departments.length > 0 ? (
-            <>
-              <Text style={styles.audienceLabel}>Departments (multi-select)</Text>
-              <View style={styles.chipWrap}>
-                {departments.map((d) => {
-                  const on = selectedDepts.includes(d);
-                  return (
-                    <Pressable testID="auto-boost-video-35362cb0"
-                      key={d}
-                      style={[styles.chip, on && styles.chipOn]}
-                      onPress={() => toggleDept(d)}
-                    >
-                      <Text style={[styles.chipText, on && styles.chipTextOn]}>{d}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              {communeOptions.length > 0 ? (
-                <>
-                  <Text style={styles.audienceLabel}>Communes (multi-select)</Text>
-                  <View style={styles.chipWrap}>
-                    {communeOptions.map((c) => {
-                      const on = selectedCommunes.includes(c);
-                      return (
-                        <Pressable testID="auto-boost-video-02de9382"
-                          key={c}
-                          style={[styles.chip, on && styles.chipOn]}
-                          onPress={() => toggleCommune(c)}
-                        >
-                          <Text style={[styles.chipText, on && styles.chipTextOn]}>{c}</Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </>
-              ) : null}
-            </>
-          ) : (
-            <Text style={styles.hint}>Audience defaults to your account country.</Text>
-          )}
-        </View>
+        <BoostAudienceTargeting
+          country={accountCountry}
+          token={token}
+          places={places}
+          onPlacesChange={setPlaces}
+          radiusKm={radiusKm}
+          onRadiusChange={setRadiusKm}
+          nationwide={nationwide}
+          onNationwideChange={setNationwide}
+        />
 
-        <Text style={styles.section}>Plan & budget</Text>
-        <View style={styles.chipWrap}>
-          {plans.map((p) => {
+        <Text style={styles.section}>Plan</Text>
+        <View style={styles.planRow}>
+          {NATIVE_VIDEO_BOOST_PLANS.map((p) => {
             const on = plan === p.id;
             return (
-              <Pressable testID="auto-boost-video-78da529c"
+              <Pressable
+                testID={`boost-plan-${p.id}`}
                 key={p.id}
-                style={[styles.chip, on && styles.chipOn]}
-                onPress={() => {
-                  setPlan(p.id);
-                  setBudget(String(p.basePrice));
-                }}
+                style={[styles.planCard, on && styles.planCardOn]}
+                onPress={() => setPlan(p.id)}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: on }}
               >
-                <Text style={[styles.chipText, on && styles.chipTextOn]}>
-                  {p.days}d · {formatMoney(p.basePrice)}
+                <Text style={[styles.planDays, on && styles.planDaysOn]}>{p.label}</Text>
+                <Text style={[styles.planPrice, on && styles.planPriceOn]}>
+                  {formatMoney(p.amountUsd, "USD")}
                 </Text>
+                <Text style={styles.planMeta}>USD · reference pricing</Text>
+                <View style={[styles.planRadio, on && styles.planRadioOn]}>
+                  {on ? <View style={styles.planRadioDot} /> : null}
+                </View>
               </Pressable>
             );
           })}
         </View>
-        <TextInput
-          style={styles.input}
-          value={budget}
-          onChangeText={setBudget}
-          keyboardType="decimal-pad"
-          placeholder="Budget USD"
-          placeholderTextColor="#94A3B8"
-        />
-        {estimate ? (
-          <Text style={styles.hint}>
-            Est. reach {estimate.estimatedReach.toLocaleString()} · payable{" "}
-            {formatMoney(estimate.amountPayable)}
+        <View style={styles.payableBox} testID="boost-payable-total">
+          <Text style={styles.payableLabel}>Payable total</Text>
+          <Text style={styles.payableValue}>{formatMoney(selectedPlan.amountUsd, "USD")}</Text>
+          <Text style={styles.payableHint}>
+            {selectedPlan.days} day{selectedPlan.days === 1 ? "" : "s"} · fixed reference price · purchase
+            unavailable in app
           </Text>
-        ) : null}
+          {estimate ? (
+            <Text style={styles.hint}>
+              Est. reach {estimate.estimatedReach.toLocaleString()}
+            </Text>
+          ) : null}
+        </View>
 
         {confirmOpen ? (
           <View style={styles.confirmBox} testID="renew-confirm">
             <Text style={styles.confirmTitle}>Confirm renewal</Text>
             <Text style={styles.hint}>
-              Final cost: {formatMoney(Number(budget) || estimate?.amountPayable || 0)}
+              Final cost: {formatMoney(selectedPlan.amountUsd, "USD")}
             </Text>
-            <Text style={styles.hint}>Duration: {plans.find((p) => p.id === plan)?.days || 7} days</Text>
+            <Text style={styles.hint}>Duration: {selectedPlan.days} day{selectedPlan.days === 1 ? "" : "s"}</Text>
             <Pressable
               style={[styles.primaryBtn, busy && styles.disabled]}
               disabled={busy}
@@ -808,6 +754,52 @@ const styles = StyleSheet.create({
   audienceRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   audienceCountry: { fontSize: 13, fontWeight: "700", color: "#0F172A" },
   audienceLabel: { marginTop: 10, fontSize: 11, fontWeight: "700", color: "#64748B" },
+  planRow: { flexDirection: "row", gap: 10 },
+  planCard: {
+    flex: 1,
+    borderWidth: 1.5,
+    borderColor: "#E2E8F0",
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    backgroundColor: "#FFFFFF",
+    gap: 4,
+    minHeight: 108,
+  },
+  planCardOn: {
+    borderColor: colors.flexaGreen,
+    backgroundColor: "rgba(20,108,67,0.06)",
+  },
+  planDays: { fontSize: 13, fontWeight: "700", color: "#0F172A" },
+  planDaysOn: { color: colors.flexaGreen },
+  planPrice: { fontSize: 22, fontWeight: "800", color: "#0F172A", letterSpacing: -0.3 },
+  planPriceOn: { color: colors.flexaGreen },
+  planMeta: { fontSize: 10, color: "#94A3B8", fontWeight: "600", marginTop: 2 },
+  planRadio: {
+    marginTop: "auto",
+    alignSelf: "flex-end",
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: "#CBD5E1",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  planRadioOn: { borderColor: colors.flexaGreen },
+  planRadioDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.flexaGreen },
+  payableBox: {
+    marginTop: 10,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#E2E8F0",
+    backgroundColor: "#F8FAFC",
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  payableLabel: { fontSize: 11, fontWeight: "700", color: "#64748B", textTransform: "uppercase", letterSpacing: 0.4 },
+  payableValue: { marginTop: 2, fontSize: 20, fontWeight: "800", color: "#0F172A" },
+  payableHint: { marginTop: 2, fontSize: 11, color: "#94A3B8", fontWeight: "500" },
   chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 },
   chip: {
     borderWidth: 1,

@@ -1,13 +1,21 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  type ImageSourcePropType,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { chatTheme as T } from "./chatTheme";
 
 type Props = {
   title: string;
   subtitle?: string | null;
   avatarUrl?: string | null;
+  /** Prefer this when available (local Message System logo, etc.). */
+  avatarSource?: ImageSourcePropType | null;
   onBack: () => void;
   onOpenProduct?: (() => void) | null;
   testIDPrefix?: string;
@@ -20,12 +28,15 @@ export function ChatHeader({
   title,
   subtitle,
   avatarUrl,
+  avatarSource,
   onBack,
   onOpenProduct,
   testIDPrefix = "chat",
   backTestID,
   productTestID,
 }: Props) {
+  const source = avatarSource ?? (avatarUrl ? { uri: avatarUrl } : null);
+
   return (
     <View style={styles.bar}>
       <Pressable
@@ -39,9 +50,9 @@ export function ChatHeader({
         <Feather name="arrow-left" size={22} color={T.ink} />
       </Pressable>
 
-      <View style={styles.avatarWrap}>
-        {avatarUrl ? (
-          <Image source={{ uri: avatarUrl }} style={styles.avatar} contentFit="cover" />
+      <View style={styles.avatarWrap} testID={`${testIDPrefix}-avatar`}>
+        {source ? (
+          <Image source={source} style={styles.avatar} contentFit="cover" />
         ) : (
           <View style={[styles.avatar, styles.avatarFallback]}>
             <Text style={styles.avatarLetter}>{title.trim().charAt(0).toUpperCase() || "?"}</Text>

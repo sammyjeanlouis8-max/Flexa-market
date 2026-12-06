@@ -50,7 +50,11 @@ import {
 } from "@/lib/promoVideoContact";
 import {
   WHOLESALE_CARD_MESSAGE_TYPE,
+  WHOLESALE_QUOTE_MESSAGE_TYPE,
+  WHOLESALE_PAYMENT_MESSAGE_TYPE,
   parseWholesaleCard,
+  parseWholesaleQuoteCard,
+  parseWholesalePaymentCard,
 } from "@/lib/wholesaleChatCard";
 import { formatMoney } from "@/lib/wholesaleApi";
 import {
@@ -382,11 +386,6 @@ const WAVE_BARS = [
 // Shared across voice bubbles so starting one pauses the previous recording.
 let _globalAudioEl: HTMLAudioElement | null = null;
 
-// Sub-sampled for playback compactness
-const VOICE_BARS = [
-  0.30,0.72,0.48,1.00,0.65,0.85,0.38,0.90,0.62,0.45,0.78,0.32,
-];
-
 type VoicePendingPhase = "queued" | "uploading" | "sending" | "waiting" | "failed";
 
 const AudioBubble = React.memo(function AudioBubble({
@@ -407,7 +406,6 @@ const AudioBubble = React.memo(function AudioBubble({
   const audioRef     = useRef<HTMLAudioElement>(null);
   const rafRef       = useRef<number | null>(null);
   const playingRef   = useRef(false);                       // used inside rAF loop
-  const barsRef      = useRef<(HTMLDivElement | null)[]>([]); // direct DOM refs
   const dotRef       = useRef<HTMLDivElement>(null);
   const timeRef      = useRef<HTMLSpanElement>(null);
   const listenedRef  = useRef(false);
@@ -415,11 +413,15 @@ const AudioBubble = React.memo(function AudioBubble({
 
   const [playing,  setPlaying]  = useState(false);
   const [duration, setDuration] = useState(knownDurationSec && knownDurationSec > 0 ? knownDurationSec : 0);
-  const [fracSnap, setFracSnap] = useState(0); // low-freq React state for time display
+  const [fracSnap, setFracSnap] = useState(0);
   const [playbackError, setPlaybackError] = useState(false);
   const [playbackRate, setPlaybackRate] = useState<1 | 1.5 | 2>(1);
+  const fillRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
   const inFlight = pendingPhase === "uploading" || pendingPhase === "sending";
   const pendingFailed = pendingPhase === "failed";
+  const EMERALD = "#065F46";
+  const EMERALD_TRACK = "#D1FAE5";
 
   useEffect(() => {
     if (knownDurationSec && knownDurationSec > 0 && (!Number.isFinite(duration) || duration <= 0)) {
@@ -427,48 +429,43 @@ const AudioBubble = React.memo(function AudioBubble({
     }
   }, [knownDurationSec, duration]);
 
-  const N = VOICE_BARS.length;
-
   useEffect(() => {
     if (audioRef.current) audioRef.current.playbackRate = playbackRate;
   }, [playbackRate]);
 
   // ── colours ──────────────────────────────────────────────────────────────
-  const PLAYED_COLOR = isMe ? (theme.isDark ? "#86efac" : "#2a76d8") : "#2a76d8";
-  const IDLE_COLOR   = isMe ? (theme.isDark ? "rgba(255,255,255,0.35)" : "#95c389") : (theme.isDark ? "rgba(255,255,255,0.25)" : "rgba(0,0,0,0.18)");
-  const iconColor    = isMe ? (theme.isDark ? "#ffffff" : "#243a31") : theme.textIn;
-  const timeColor    = isMe ? theme.timeOut : theme.timeIn;
-  const micColor     = isMe ? (isListened ? PLAYED_COLOR : (theme.isDark ? "rgba(255,255,255,0.5)" : "rgba(36,58,49,0.5)")) : (theme.isDark ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.3)");
+  const PLAYED_COLOR = EMERALD;
+  const IDLE_COLOR   = theme.isDark ? "rgba(255,255,255,0.18)" : EMERALD_TRACK;
+  const iconColor    = "#FFFFFF";
+  const timeColor    = isMe ? (theme.isDark ? "#A7F3D0" : "#064E3B") : theme.timeIn;
 
-  // ── direct-DOM waveform update at 60 fps ─────────────────────────────────
+  // ── direct-DOM linear progress at 60 fps (synced to audio engine) ────────
   const paintFrame = useCallback(() => {
     const el = audioRef.current;
     if (!el) return;
-    const frac = el.duration > 0 ? el.currentTime / el.duration : 0;
+    const frac = el.duration > 0 ? Math.min(1, el.currentTime / el.duration) : 0;
 
-    // Update each bar directly — no React re-render
-    barsRef.current.forEach((bar, i) => {
-      if (!bar) return;
-      // bar i covers the strip [i/N, (i+1)/N)
-      // it becomes fully played once frac > i/N
-      const played = frac > i / N;
-      bar.style.background = played ? PLAYED_COLOR : IDLE_COLOR;
-    });
-
-    // Move the progress dot
+    if (fillRef.current) fillRef.current.style.width = `${frac * 100}%`;
     if (dotRef.current) {
-      dotRef.current.style.left = `calc(${frac * 100}% - 4px)`;
-      dotRef.current.style.opacity = el.duration > 0 ? "1" : "0";
+      dotRef.current.style.left = `calc(${frac * 100}% - 6px)`;
+      dotRef.current.style.opacity = frac > 0 || !el.paused ? "1" : "0";
     }
 
-    // Update time label (cheap string op)
     if (timeRef.current) {
-      const s = el.currentTime;
-      const m2 = Math.floor(s / 60);
-      const s2 = Math.floor(s % 60);
-      timeRef.current.textContent = `${m2}:${s2.toString().padStart(2, "0")}`;
+      const cur = el.currentTime;
+      const tot = el.duration > 0 ? el.duration : duration;
+      const fmt = (s: number) => {
+        if (!isFinite(s) || s < 0) return "0:00";
+        const m2 = Math.floor(s / 60);
+        const s2 = Math.floor(s % 60);
+        return `${m2}:${s2.toString().padStart(2, "0")}`;
+      };
+      timeRef.current.textContent =
+        frac > 0.001 || !el.paused
+          ? `${fmt(cur)} / ${fmt(tot)}`
+          : fmt(tot);
     }
-  }, [N, IDLE_COLOR]);
+  }, [duration]);
 
   const startRaf = useCallback(() => {
     playingRef.current = true;
@@ -509,17 +506,34 @@ const AudioBubble = React.memo(function AudioBubble({
     if (!el) return;
     if (playingRef.current) {
       el.pause();
-    } else {
-      if (_globalAudioEl && _globalAudioEl !== el) _globalAudioEl.pause();
-      _globalAudioEl = el;
-      setPlaybackError(false);
-      if (el.error || el.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) el.load();
-      el.play().catch(() => {
-        setPlaying(false);
-        setPlaybackError(true);
-        if (_globalAudioEl === el) _globalAudioEl = null;
-      });
+      return;
     }
+    if (_globalAudioEl && _globalAudioEl !== el) _globalAudioEl.pause();
+    _globalAudioEl = el;
+    setPlaybackError(false);
+    if (el.error || el.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) el.load();
+    // Finished → restart from beginning on next Play.
+    if (el.ended || (el.duration > 0 && el.currentTime >= el.duration - 0.05)) {
+      el.currentTime = 0;
+      setFracSnap(0);
+      if (fillRef.current) fillRef.current.style.width = "0%";
+    }
+    el.play().catch(() => {
+      setPlaying(false);
+      setPlaybackError(true);
+      if (_globalAudioEl === el) _globalAudioEl = null;
+    });
+  };
+
+  const seekFromClientX = (clientX: number) => {
+    const el = audioRef.current;
+    const track = trackRef.current;
+    if (!el || !track || !(el.duration > 0)) return;
+    const rect = track.getBoundingClientRect();
+    const frac = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    el.currentTime = frac * el.duration;
+    setFracSnap(frac);
+    paintFrame();
   };
 
   const handlePlay = () => {
@@ -534,15 +548,22 @@ const AudioBubble = React.memo(function AudioBubble({
   const handlePause = () => { setPlaying(false); stopRaf(); paintFrame(); };
 
   const handleEnded = () => {
-    setPlaying(false); stopRaf();
-    setFracSnap(0);
-    // Reset all bars and dot
-    barsRef.current.forEach(b => { if (b) b.style.background = IDLE_COLOR; });
-    if (dotRef.current) dotRef.current.style.left = "calc(0% - 4px)";
+    setPlaying(false);
+    stopRaf();
+    setFracSnap(1);
+    // Keep bar at 100% — do not auto-replay.
+    if (fillRef.current) fillRef.current.style.width = "100%";
+    if (dotRef.current) {
+      dotRef.current.style.left = "calc(100% - 6px)";
+      dotRef.current.style.opacity = "1";
+    }
     if (timeRef.current && audioRef.current) {
       const d = audioRef.current.duration;
-      const m2 = Math.floor(d / 60); const s2 = Math.floor(d % 60);
-      timeRef.current.textContent = `${m2}:${s2.toString().padStart(2, "0")}`;
+      const fmt = (s: number) => {
+        const m2 = Math.floor(s / 60); const s2 = Math.floor(s % 60);
+        return `${m2}:${s2.toString().padStart(2, "0")}`;
+      };
+      timeRef.current.textContent = `${fmt(d)} / ${fmt(d)}`;
     }
     if (_globalAudioEl === audioRef.current) _globalAudioEl = null;
   };
@@ -575,7 +596,19 @@ const AudioBubble = React.memo(function AudioBubble({
 
   // ── render ────────────────────────────────────────────────────────────────
   return (
-    <div style={{ padding: "4px 8px 4px 6px", width: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column", justifyContent: "center" }}>
+    <div
+      data-testid="chat-audio-linear"
+      style={{
+        padding: "8px 10px 6px 8px",
+        width: "100%",
+        boxSizing: "border-box",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "center",
+        background: isMe ? (theme.isDark ? "rgba(6,95,70,0.25)" : "#ECFDF5") : undefined,
+        borderRadius: 12,
+      }}
+    >
       <audio
         ref={audioRef} src={src} preload="auto"
         onPlaying={handlePlay}
@@ -587,7 +620,7 @@ const AudioBubble = React.memo(function AudioBubble({
         onError={() => { setPlaying(false); setPlaybackError(true); stopRaf(); }}
       />
 
-      <div style={{ display: "flex", alignItems: "center", gap: 6, height: 32 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 34 }}>
 
         {/* ── Play / Pause — or WhatsApp upload cancel (progress ring + X) ── */}
         {inFlight ? (
@@ -600,15 +633,15 @@ const AudioBubble = React.memo(function AudioBubble({
               flexShrink: 0, width: 34, height: 34, borderRadius: "50%",
               background: "transparent", border: "none", cursor: "pointer", padding: 0,
               display: "flex", alignItems: "center", justifyContent: "center",
-              position: "relative", color: iconColor,
+              position: "relative", color: EMERALD,
               WebkitTapHighlightColor: "transparent",
             }}
           >
             <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true" style={{ position: "absolute", inset: 0 }}>
-              <circle cx="17" cy="17" r="14" fill="none" stroke={isMe ? (theme.isDark ? "rgba(255,255,255,0.22)" : "rgba(36,58,49,0.18)") : "rgba(0,0,0,0.12)"} strokeWidth="2.5" />
+              <circle cx="17" cy="17" r="14" fill="none" stroke={IDLE_COLOR} strokeWidth="2.5" />
               <circle
                 cx="17" cy="17" r="14" fill="none"
-                stroke={isMe ? (theme.isDark ? "#86efac" : "#1f6b3a") : "#2a76d8"}
+                stroke={EMERALD}
                 strokeWidth="2.5" strokeLinecap="round"
                 strokeDasharray="66 88" strokeDashoffset="0"
                 style={{ transformOrigin: "17px 17px", animation: "wa-voice-spin 1s linear infinite" }}
@@ -616,8 +649,9 @@ const AudioBubble = React.memo(function AudioBubble({
             </svg>
             <span style={{
               width: 22, height: 22, borderRadius: "50%",
-              background: isMe ? (theme.isDark ? "rgba(255,255,255,0.2)" : "#c8e6bb") : (theme.isDark ? "rgba(255,255,255,0.12)" : "#ecf0e9"),
+              background: EMERALD,
               display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1,
+              color: "#fff",
             }}>
               <X style={{ width: 13, height: 13 }} strokeWidth={2.75} />
             </span>
@@ -625,10 +659,11 @@ const AudioBubble = React.memo(function AudioBubble({
         ) : (
           <button
             type="button" onClick={toggle}
+            data-testid="chat-audio-play"
             aria-label={t(playing ? "messages.voicePause" : "messages.voicePlay")}
             style={{
-              flexShrink: 0, width: 32, height: 32, borderRadius: "50%",
-              background: isMe ? (theme.isDark ? "rgba(255,255,255,0.2)" : "#c8e6bb") : (theme.isDark ? "rgba(255,255,255,0.1)" : "#ecf0e9"),
+              flexShrink: 0, width: 34, height: 34, borderRadius: "50%",
+              background: EMERALD,
               border: "none", cursor: "pointer", padding: 0,
               display: "flex", alignItems: "center", justifyContent: "center",
               color: iconColor, transition: "background 0.15s",
@@ -648,37 +683,53 @@ const AudioBubble = React.memo(function AudioBubble({
           </button>
         )}
 
-        {/* ── Waveform ── */}
-        <div style={{ flex: 1, minWidth: 24, position: "relative", height: 18 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 1.5, height: "100%", overflow: "hidden" }}>
-            {VOICE_BARS.map((h, i) => (
-              <div
-                key={i}
-                ref={el => { barsRef.current[i] = el; }}
-                style={{
-                  flex: "1 1 0", minWidth: 1.5, borderRadius: 99,
-                  height: `${Math.round(h * 100)}%`,
-                  background: IDLE_COLOR,
-                  // No CSS transition — rAF handles color, transition would lag behind
-                }}
-              />
-            ))}
+        {/* ── Linear progress bar (no waveform) ── */}
+        <div
+          ref={trackRef}
+          data-testid="chat-audio-progress"
+          role="slider"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(fracSnap * 100)}
+          onClick={(e) => { e.stopPropagation(); seekFromClientX(e.clientX); }}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+            seekFromClientX(e.clientX);
+          }}
+          onPointerMove={(e) => {
+            if (e.buttons !== 1) return;
+            seekFromClientX(e.clientX);
+          }}
+          style={{
+            flex: 1, minWidth: 48, position: "relative", height: 22,
+            display: "flex", alignItems: "center", cursor: "pointer",
+          }}
+        >
+          <div style={{
+            width: "100%", height: 4, borderRadius: 2, background: IDLE_COLOR,
+            position: "relative", overflow: "visible",
+          }}>
+            <div
+              ref={fillRef}
+              style={{
+                position: "absolute", left: 0, top: 0, bottom: 0,
+                width: `${fracSnap * 100}%`, borderRadius: 2, background: PLAYED_COLOR,
+              }}
+            />
+            <div
+              ref={dotRef}
+              style={{
+                position: "absolute", top: "50%", transform: "translateY(-50%)",
+                left: "calc(0% - 6px)", opacity: 0,
+                width: 12, height: 12, borderRadius: "50%",
+                background: "#fff", border: `2px solid ${PLAYED_COLOR}`,
+                pointerEvents: "none", boxSizing: "border-box",
+              }}
+            />
           </div>
-          {/* Progress dot */}
-          <div
-            ref={dotRef}
-            style={{
-              position: "absolute", top: "50%", transform: "translateY(-50%)",
-              left: "calc(0% - 4px)", opacity: 0,
-              width: 8, height: 8, borderRadius: "50%",
-              background: PLAYED_COLOR,
-              pointerEvents: "none",
-              boxShadow: `0 1px 3px ${PLAYED_COLOR}80`,
-            }}
-          />
         </div>
 
-        {/* Time + speed + metadata — WhatsApp: duration + clock/ticks, no status prose */}
         <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
           {!inFlight && (
             <button
@@ -691,22 +742,16 @@ const AudioBubble = React.memo(function AudioBubble({
               style={{
                 border: "none", cursor: "pointer", borderRadius: 8,
                 padding: "2px 5px", fontSize: 10, fontWeight: 800,
-                background: isMe ? (theme.isDark ? "rgba(255,255,255,0.15)" : "rgba(0,0,0,0.08)") : (theme.isDark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.06)"),
-                color: timeColor, minWidth: 28, minHeight: 22,
+                background: EMERALD_TRACK,
+                color: "#064E3B", minWidth: 28, minHeight: 22,
               }}
             >
               {playbackRate === 1 ? "1x" : playbackRate === 1.5 ? "1.5x" : "2x"}
             </button>
           )}
-          <Mic style={{
-            width: 11, height: 11, flexShrink: 0,
-            color: micColor,
-            transition: "color 0.3s",
-          }} />
-          {/* rAF writes here directly; React only sets the initial value */}
           <span
             ref={timeRef}
-            style={{ fontSize: 10, color: timeColor, fontVariantNumeric: "tabular-nums", minWidth: 22 }}
+            style={{ fontSize: 10, color: timeColor, fontVariantNumeric: "tabular-nums", minWidth: 44, fontWeight: 700 }}
           >
             {fmtSecs(duration)}
           </span>
@@ -1160,6 +1205,143 @@ function MsgBubble({
     );
   }
 
+  const wholesaleQuoteCard =
+    msgTypeRaw === WHOLESALE_QUOTE_MESSAGE_TYPE || msgTypeRaw === "wholesale_quote"
+      ? parseWholesaleQuoteCard(msg.content)
+      : parseWholesaleQuoteCard(msg.content);
+  if (wholesaleQuoteCard && (msgTypeRaw === WHOLESALE_QUOTE_MESSAGE_TYPE || wholesaleQuoteCard.kind === "wholesale_quote_card")) {
+    const firstImg = wholesaleQuoteCard.items[0]?.imageUrl || msg.imageUrl || "";
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="wholesale-quote-card"
+      >
+        <div
+          style={{
+            width: "min(300px, 90%)",
+            borderRadius: 14,
+            overflow: "hidden",
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            padding: 12,
+          }}
+        >
+          <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: FLEXA.greenMid }}>
+            Wholesale quotation
+          </p>
+          <p style={{ margin: "4px 0 0", fontSize: 14, fontWeight: 800 }}>{wholesaleQuoteCard.publicRef}</p>
+          {wholesaleQuoteCard.supplierName && (
+            <p style={{ margin: "2px 0 0", fontSize: 12, color: c.listSub }}>{wholesaleQuoteCard.supplierName}</p>
+          )}
+          {firstImg ? (
+            <img src={firstImg} alt="" style={{ marginTop: 8, width: "100%", height: 100, objectFit: "cover", borderRadius: 8 }} />
+          ) : null}
+          <ul style={{ margin: "8px 0 0", padding: 0, listStyle: "none" }}>
+            {wholesaleQuoteCard.items.slice(0, 4).map((it, idx) => (
+              <li key={`${it.title}-${idx}`} style={{ fontSize: 12, marginTop: 4, display: "flex", justifyContent: "space-between", gap: 8 }}>
+                <span>{it.quantity}× {it.title}</span>
+                <span style={{ fontWeight: 700 }}>{formatMoney(it.lineSubtotal, wholesaleQuoteCard.currency)}</span>
+              </li>
+            ))}
+          </ul>
+          <div style={{ marginTop: 8, fontSize: 12, color: c.listSub }}>
+            <div>Subtotal {formatMoney(wholesaleQuoteCard.subtotal, wholesaleQuoteCard.currency)}</div>
+            {wholesaleQuoteCard.discountAmount > 0 && <div>Discount −{formatMoney(wholesaleQuoteCard.discountAmount, wholesaleQuoteCard.currency)}</div>}
+            {wholesaleQuoteCard.shippingCost > 0 && <div>Shipping {formatMoney(wholesaleQuoteCard.shippingCost, wholesaleQuoteCard.currency)}</div>}
+            {wholesaleQuoteCard.taxAmount > 0 && <div>Tax {formatMoney(wholesaleQuoteCard.taxAmount, wholesaleQuoteCard.currency)}</div>}
+          </div>
+          <p style={{ margin: "8px 0 0", fontSize: 16, fontWeight: 800, color: FLEXA.orange }}>
+            Total {formatMoney(wholesaleQuoteCard.total, wholesaleQuoteCard.currency)}
+          </p>
+          {wholesaleQuoteCard.expiresAt && (
+            <p style={{ margin: "4px 0 0", fontSize: 11, color: c.listSub }}>
+              Expires {new Date(wholesaleQuoteCard.expiresAt).toLocaleString()}
+            </p>
+          )}
+          <Link href={`/wholesale/quotes/${wholesaleQuoteCard.quotationId}`} style={{ textDecoration: "none" }}>
+            <span
+              style={{
+                marginTop: 10,
+                display: "inline-flex",
+                alignItems: "center",
+                minHeight: 36,
+                padding: "0 12px",
+                borderRadius: 999,
+                border: `1.5px solid ${FLEXA.orange}`,
+                color: FLEXA.orange,
+                fontSize: 12,
+                fontWeight: 700,
+              }}
+            >
+              Open quotation
+            </span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const wholesalePaymentCard =
+    msgTypeRaw === WHOLESALE_PAYMENT_MESSAGE_TYPE || msgTypeRaw === "wholesale_payment_request"
+      ? parseWholesalePaymentCard(msg.content)
+      : parseWholesalePaymentCard(msg.content);
+  if (
+    wholesalePaymentCard &&
+    (msgTypeRaw === WHOLESALE_PAYMENT_MESSAGE_TYPE || wholesalePaymentCard.kind === "wholesale_payment_request_card")
+  ) {
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="wholesale-payment-card"
+      >
+        <div
+          style={{
+            width: "min(300px, 90%)",
+            borderRadius: 14,
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            padding: 12,
+          }}
+        >
+          <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: FLEXA.greenMid }}>
+            Payment request
+          </p>
+          <p style={{ margin: "4px 0 0", fontSize: 14, fontWeight: 800 }}>{wholesalePaymentCard.publicRef}</p>
+          <p style={{ margin: "2px 0 0", fontSize: 12, color: c.listSub }}>
+            Quote {wholesalePaymentCard.quotationRef}
+            {wholesalePaymentCard.orderRef ? ` · Order ${wholesalePaymentCard.orderRef}` : ""}
+          </p>
+          <p style={{ margin: "10px 0 0", fontSize: 18, fontWeight: 800, color: FLEXA.orange }}>
+            {formatMoney(wholesalePaymentCard.amount, wholesalePaymentCard.currency)}
+          </p>
+          <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+            Status: {wholesalePaymentCard.status}
+          </p>
+          <Link href={`/wholesale/payments/${wholesalePaymentCard.paymentRequestId}`} style={{ textDecoration: "none" }}>
+            <span
+              style={{
+                marginTop: 10,
+                display: "inline-flex",
+                alignItems: "center",
+                minHeight: 36,
+                padding: "0 12px",
+                borderRadius: 999,
+                background: FLEXA.orange,
+                color: "#fff",
+                fontSize: 12,
+                fontWeight: 700,
+              }}
+            >
+              Pay Now
+            </span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   const wholesaleCard =
     msgTypeRaw === WHOLESALE_CARD_MESSAGE_TYPE || msgTypeRaw === "wholesale_card"
       ? parseWholesaleCard(msg.content)
@@ -1284,12 +1466,14 @@ function MsgBubble({
     ? `12px 12px ${hasText ? 0 : (isLastInGroup ? TAIL : 12)}px ${hasText ? 0 : 12}px`
     : `12px 12px ${hasText ? 0 : 12}px ${hasText ? 0 : (isLastInGroup ? TAIL : 12)}px`;
 
-  const bubbleBg = isMe ? c.bubbleOut : c.bubbleIn;
-  const bubbleBorder = (c as any)[isMe ? "bubbleOutBorder" : "bubbleInBorder"];
+  const mediaOnly = hasMedia && !hasText;
+  // Image/video-only: no orange/cream frame — media fills the bubble edge-to-edge.
+  const bubbleBg = mediaOnly ? "transparent" : isMe ? c.bubbleOut : c.bubbleIn;
+  const bubbleBorder = mediaOnly ? undefined : (c as any)[isMe ? "bubbleOutBorder" : "bubbleInBorder"];
   const textColor = isMe ? c.textOut : c.textIn;
   const timeColor = isMe ? c.timeOut : c.timeIn;
-  const mediaW = "min(200px, 72vw)";
-  const bubbleMaxW = isAudio ? "min(200px, 85%)" : hasMedia && !hasText ? mediaW : "79%";
+  const mediaW = "min(220px, 72vw)";
+  const bubbleMaxW = isAudio ? "min(200px, 85%)" : mediaOnly ? mediaW : "79%";
 
   const pressStartRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -1346,8 +1530,9 @@ function MsgBubble({
           borderRadius: br,
           background: bubbleBg,
           border: bubbleBorder ? `1px solid ${bubbleBorder}` : undefined,
-          boxShadow: !c.isDark ? "0 3px 10px rgba(34,55,41,0.055)" : undefined,
-          overflow: isAudio ? "hidden" : "visible",
+          boxShadow: mediaOnly || c.isDark ? undefined : "0 3px 10px rgba(34,55,41,0.055)",
+          overflow: isAudio || mediaOnly ? "hidden" : "visible",
+          padding: mediaOnly ? 0 : undefined,
           // Allow native vertical scroll even while long-press timer is running
           touchAction: "pan-y",
           WebkitUserSelect: "none",
@@ -1386,16 +1571,18 @@ function MsgBubble({
         {/* Image */}
         {mtype === "image" && mediaUrl && (
           <button
-            type="button" onClick={() => onMediaTap(mediaUrl, "image")}
+            type="button"
+            onClick={() => onMediaTap(mediaUrl, "image")}
+            data-testid="chat-image-message"
             style={{
-              display: "block", padding: 0, border: "none", cursor: "pointer",
-              background: "none", width: mediaW, borderRadius: mediaBR,
-              overflow: "hidden", flexShrink: 0,
+              display: "block", padding: 0, margin: 0, border: "none", cursor: "pointer",
+              background: "transparent", width: mediaW, borderRadius: mediaOnly ? br : mediaBR,
+              overflow: "hidden", flexShrink: 0, lineHeight: 0,
             } as React.CSSProperties}
           >
             <img
               src={mediaUrl} alt="foto" loading="lazy"
-              style={{ display: "block", width: "100%", height: "auto", maxHeight: 200, objectFit: "cover" }}
+              style={{ display: "block", width: "100%", height: "auto", maxHeight: 260, objectFit: "cover", verticalAlign: "top" }}
             />
           </button>
         )}
@@ -3338,39 +3525,32 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
             borderRadius: 28, padding: "13px 16px 12px",
             boxShadow: c.isDark ? "none" : "0 2px 10px rgba(15,23,42,0.06)",
           }}>
-            {/* Live recording waveform */}
+            {/* Live recording linear progress (no waveform) */}
             <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
               <span style={{
-                flexShrink: 0, width: 42,
-                color: c.isDark ? "#F8FAFC" : "#111827",
-                fontSize: 19, fontWeight: 500, fontVariantNumeric: "tabular-nums",
+                flexShrink: 0, minWidth: 42,
+                color: c.isDark ? "#A7F3D0" : "#064E3B",
+                fontSize: 16, fontWeight: 700, fontVariantNumeric: "tabular-nums",
               }}>
                 {fmtRecSecs(recordingSecs)}
               </span>
-              <div style={{
-                display: "flex", alignItems: "center", justifyContent: "space-between",
-                gap: 3, height: 46, flex: 1, minWidth: 0, overflow: "hidden",
-              }}>
-                {WAVE_BARS.map((height, i) => (
-                  <span
-                    key={i}
-                    ref={el => { recordingBarRefs.current[i] = el; }}
-                    style={{
-                      width: 3, minWidth: 2, height: "4px",
-                      borderRadius: 99, background: composerActionColor, opacity: recordingPaused ? 0.55 : 0.95,
-                      transformOrigin: "center",
-                      transition: "height 80ms linear, opacity 120ms ease",
-                    }}
-                  />
-                ))}
+              <div
+                data-testid="chat-voice-record-progress"
+                style={{
+                  flex: 1, minWidth: 0, height: 4, borderRadius: 2,
+                  background: c.isDark ? "rgba(255,255,255,0.15)" : "#D1FAE5",
+                  overflow: "hidden",
+                }}
+              >
+                <div style={{
+                  height: "100%",
+                  width: `${Math.min(100, (recordingSecs / 120) * 100)}%`,
+                  borderRadius: 2,
+                  background: "#065F46",
+                  opacity: recordingPaused ? 0.55 : 1,
+                  transition: "width 200ms linear, opacity 120ms ease",
+                }} />
               </div>
-              <span style={{
-                flexShrink: 0, borderRadius: 14, padding: "7px 10px",
-                background: c.isDark ? "rgba(165,180,252,0.14)" : "#EEF3FF",
-                color: composerActionColor, fontSize: 13, fontWeight: 700,
-              }}>
-                1x
-              </span>
             </div>
 
             {/* Recording controls */}

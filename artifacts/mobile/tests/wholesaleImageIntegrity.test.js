@@ -14,6 +14,15 @@ test("wholesale image root-cause doc exists and records DB association verdict",
 
 test("wholesale hub still renders images[0] directly (no silent remap)", () => {
   const hub = fs.readFileSync(path.join(__dirname, "../app/wholesale/index.tsx"), "utf8");
-  assert.match(hub, /p\.images\?\.\[0\]/);
-  assert.equal(/Math\.random|placeholder.*playstation|fallbackImage/i.test(hub), false);
+  const card = fs.readFileSync(
+    path.join(__dirname, "../components/wholesale/WholesaleProductCard.tsx"),
+    "utf8",
+  );
+  // Ultra Pro Max hub delegates thumbnails to WholesaleProductCard (images[0]).
+  assert.ok(
+    /p\.images\?\.\[0\]/.test(hub) || /product\.images\?\.\[0\]/.test(card),
+    "hub or product card must render images[0] directly",
+  );
+  assert.match(hub, /WholesaleProductCard/);
+  assert.equal(/Math\.random|placeholder.*playstation|fallbackImage/i.test(hub + card), false);
 });

@@ -60,10 +60,16 @@ export function writeShoppingLocation(loc: ShoppingLocation): void {
 export function applyDetectedShoppingLocation(input: {
   country: string | null | undefined;
   city?: string | null;
+  /** Hosting/VPN IPs often resolve to USA (e.g. Ashburn) and break Haiti PDP deep links. */
+  isVpnOrProxy?: boolean;
 }): ShoppingLocation | null {
-  if (!isSupportedShoppingCountry(input.country)) return null;
   const existing = readShoppingLocation();
   if (existing?.manual) return existing;
+  // Never auto-lock guests to a datacenter/VPN country — force an explicit pick instead.
+  if (input.isVpnOrProxy) {
+    return existing ?? null;
+  }
+  if (!isSupportedShoppingCountry(input.country)) return null;
   const next: ShoppingLocation = {
     country: input.country,
     city: input.city?.trim() || existing?.city || null,

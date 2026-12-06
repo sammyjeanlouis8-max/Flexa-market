@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   audienceCityMatchesViewer,
   isInterstitialEligibleForBrowsingCountry,
+  isInterstitialEligibleForGeoPlaces,
   isInterstitialEligibleForRegionalGeo,
   listingAudienceFieldsForActivation,
   resolveBoostInitiateGeo,
@@ -9,6 +10,7 @@ import {
   splitBoostAudienceCountries,
   usesRegionalBoostGeo,
 } from "../lib/boostDelivery";
+import { serializeGeoPlaces, type GeoPlace } from "../lib/geoPlaces";
 
 describe("usesRegionalBoostGeo", () => {
   it("is false for Advantage+ and null/legacy", () => {
@@ -243,6 +245,46 @@ describe("Haiti / Dominican Republic interstitial country + commune gates", () =
       }),
     ).toBe(true);
   });
+
+  it("filters Custom campaigns with structured places + radius", () => {
+    const delmas: GeoPlace = {
+      id: "haiti:commune:ouest:delmas",
+      name: "Delmas",
+      displayName: "Delmas, Ouest, Haiti",
+      kind: "commune",
+      country: "Haiti",
+      state: "Ouest",
+      city: "Delmas",
+      lat: 18.55,
+      lng: -72.29,
+      provider: "haiti",
+    };
+    const interests = serializeGeoPlaces([delmas]);
+    expect(
+      isInterstitialEligibleForGeoPlaces({
+        audienceType: "custom",
+        boostAudienceInterests: interests,
+        boostAudienceRadiusKm: 10,
+        viewer: { country: "Haiti", city: "Delmas", state: "Ouest" },
+      }),
+    ).toBe(true);
+    expect(
+      isInterstitialEligibleForGeoPlaces({
+        audienceType: "custom",
+        boostAudienceInterests: interests,
+        boostAudienceRadiusKm: 5,
+        viewer: { country: "Haiti", city: "Jacmel", state: "Sud-Est", lat: 18.23, lng: -72.53 },
+      }),
+    ).toBe(false);
+    // Advantage+ ignores places payload for regional gate.
+    expect(
+      isInterstitialEligibleForGeoPlaces({
+        audienceType: "advantage_plus",
+        boostAudienceInterests: interests,
+        viewer: { country: "Haiti", city: "Jacmel", state: "Sud-Est" },
+      }),
+    ).toBe(true);
+  });
 });
 
 describe("automatic promo delivery contract (source)", () => {
@@ -265,6 +307,7 @@ describe("automatic promo delivery contract (source)", () => {
       "utf8",
     );
     expect(boostSrc).toMatch(/resolveInterstitialViewerScope/);
+    expect(boostSrc).toMatch(/isInterstitialEligibleForGeoPlaces/);
     expect(boostSrc).toMatch(/coalesce\(\$\{listingsTable\.boostAudienceType\}, 'advantage_plus'\) <> 'custom'/);
     expect(boostSrc).toMatch(/resolveBoostInitiateGeo/);
     expect(boostSrc).not.toMatch(/req\.user\?\.state \|\| bodyState/);

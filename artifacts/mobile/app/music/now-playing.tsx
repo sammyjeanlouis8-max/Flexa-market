@@ -3,23 +3,27 @@
  * Shares the single musicPlayer.ts engine; minimize returns to MINI without stopping.
  */
 import { Feather } from "@expo/vector-icons";
-import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { useEffect, useRef, useState } from "react";
 import {
   Alert,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   Share,
   StyleSheet,
   Text,
+  TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as FileSystem from "expo-file-system/legacy";
 import { TrackListRow } from "@/components/music/TrackRow";
+import { VinylDisc } from "@/components/music/VinylDisc";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
@@ -29,10 +33,22 @@ import {
   toggleTrackLike,
 } from "@/lib/musicApi";
 import {
+  fetchMusicComments,
+  fetchMusicEngagement,
+  formatCompactCount,
+  postMusicComment,
+  reportContent,
+  toggleArtistFollow,
+  toggleMusicDislike,
+  type MusicEngagement,
+} from "@/lib/engagementApi";
+import {
   getPlayerState,
   next,
   previous,
   seek,
+  getMusicUiMode,
+  setMusicChromeSuppressed,
   setMusicUiMode,
   setRepeat,
   setShuffle,
@@ -55,25 +71,46 @@ function fmt(ms: number) {
 
 export default function NowPlayingScreen() {
   const insets = useSafeAreaInsets();
+  const { width: windowW } = useWindowDimensions();
   const router = useRouter();
   const { token } = useAuth();
   const { t } = useLanguage();
   const [state, setState] = useState<PlayerState>(getPlayerState());
   const [liked, setLiked] = useState(false);
+  const [eng, setEng] = useState<MusicEngagement | null>(null);
   const [showQueue, setShowQueue] = useState(false);
   const [showLyrics, setShowLyrics] = useState(false);
   const [showMore, setShowMore] = useState(false);
+  const [showComments, setShowComments] = useState(false);
+  const [comments, setComments] = useState<any[]>([]);
+  const [commentDraft, setCommentDraft] = useState("");
   const scrubWidth = useRef(1);
+  const vinylSize = Math.min(320, Math.max(220, windowW - 64));
 
   useEffect(() => {
     setMusicUiMode("full");
-    return subscribeMusicPlayer(setState);
+    const unsub = subscribeMusicPlayer(setState);
+    return () => {
+      unsub();
+      // Leaving the full player (back gesture, deep link, module switch) must
+      // restore mini chrome — otherwise GlobalMiniPlayer stays hidden forever.
+      if (getMusicUiMode() === "full") setMusicUiMode("mini");
+    };
   }, []);
+
+  // Keep edge/floating vinyl from stacking over comments / queue / lyrics sheets.
+  useEffect(() => {
+    const overlayOpen = showComments || showQueue || showLyrics || showMore;
+    if (!overlayOpen) return;
+    setMusicChromeSuppressed(true);
+    return () => setMusicChromeSuppressed(false);
+  }, [showComments, showQueue, showLyrics, showMore]);
 
   useEffect(() => {
     const id = state.track?.id;
     if (!id) return;
     void fetchTrackLikes(id, { token }).then((lk) => setLiked(lk.liked)).catch(() => {});
+    void fetchMusicEngagement(id, token).then(setEng).catch(() => setEng(null));
   }, [state.track?.id, token]);
 
   const track = state.track;
@@ -103,6 +140,16 @@ export default function NowPlayingScreen() {
     try {
       const res = await toggleTrackLike(track.id, { token });
       setLiked(res.liked);
+      setEng((prev) =>
+        prev
+          ? {
+              ...prev,
+              liked: res.liked,
+              likeCount: (res as any).likeCount ?? (res as any).count ?? prev.likeCount,
+              disliked: false,
+            }
+          : prev,
+      );
       const raw = await AsyncStorage.getItem(LIKED_KEY);
       const ids: number[] = raw ? JSON.parse(raw) : [];
       const nextIds = res.liked
@@ -111,6 +158,79 @@ export default function NowPlayingScreen() {
       await AsyncStorage.setItem(LIKED_KEY, JSON.stringify(nextIds));
     } catch {
       /* */
+    }
+  };
+
+  const onDislike = async () => {
+    if (!track || !token) {
+      if (!token) router.push("/auth/login");
+      return;
+    }
+    try {
+      const res = await toggleMusicDislike(track.id, token);
+      setLiked(false);
+      setEng((prev) =>
+        prev
+          ? {
+              ...prev,
+              disliked: !!res.disliked,
+              likeCount: res.likeCount ?? prev.likeCount,
+              dislikeCount: res.dislikeCount ?? prev.dislikeCount,
+              liked: false,
+            }
+          : prev,
+      );
+    } catch {
+      /* */
+    }
+  };
+
+  const openComments = async () => {
+    if (!track) return;
+    setShowComments(true);
+    try {
+      setComments(await fetchMusicComments(track.id));
+    } catch {
+      setComments([]);
+    }
+  };
+
+  const onFollowArtist = async () => {
+    if (!eng?.artistUserId) return;
+    if (!token) {
+      router.push("/auth/login");
+      return;
+    }
+    try {
+      await toggleArtistFollow(eng.artistUserId, !!eng.following, token);
+      setEng((prev) =>
+        prev
+          ? {
+              ...prev,
+              following: !prev.following,
+              followerCount: Math.max(0, prev.followerCount + (prev.following ? -1 : 1)),
+            }
+          : prev,
+      );
+    } catch (e) {
+      Alert.alert("Follow", e instanceof Error ? e.message : "Could not update follow");
+    }
+  };
+
+  const sendMusicComment = async () => {
+    if (!track || !token || !commentDraft.trim()) return;
+    try {
+      await postMusicComment(
+        track.id,
+        { content: commentDraft.trim(), timestampMs: Math.floor(state.positionMillis) },
+        token,
+      );
+      setCommentDraft("");
+      setComments(await fetchMusicComments(track.id));
+      const next = await fetchMusicEngagement(track.id, token);
+      setEng(next);
+    } catch (e) {
+      Alert.alert("Comment", e instanceof Error ? e.message : "Could not post");
     }
   };
 
@@ -196,13 +316,13 @@ export default function NowPlayingScreen() {
       </View>
 
       <View style={styles.artWrap}>
-        {cover ? (
-          <Image source={{ uri: cover }} style={styles.art} contentFit="cover" />
-        ) : (
-          <View style={[styles.art, styles.artFb]}>
-            <Feather name="music" size={64} color={musicTheme.emerald} />
-          </View>
-        )}
+        <VinylDisc
+          uri={cover}
+          size={vinylSize}
+          spinning={state.isPlaying && !state.loading}
+          visible
+          testID="music-full-vinyl"
+        />
       </View>
 
       <View style={styles.titleRow}>
@@ -218,6 +338,37 @@ export default function NowPlayingScreen() {
           <Feather name="heart" size={24} color={liked ? musicTheme.emerald : musicTheme.white} fill={liked ? musicTheme.emerald : "transparent"} />
         </Pressable>
       </View>
+
+      <View style={styles.engRow} testID="music-engagement-stats">
+        <Text style={styles.engText}>
+          {formatCompactCount(eng?.playCount ?? (track as any)?.play_count ?? 0)} Plays
+        </Text>
+        <Text style={styles.engDot}>·</Text>
+        <Text style={styles.engText}>{formatCompactCount(eng?.likeCount ?? 0)} Likes</Text>
+        <Text style={styles.engDot}>·</Text>
+        <Pressable onPress={() => void onDislike()} hitSlop={6}>
+          <Text style={styles.engText}>{formatCompactCount(eng?.dislikeCount ?? 0)} Dislikes</Text>
+        </Pressable>
+        <Text style={styles.engDot}>·</Text>
+        <Pressable onPress={() => void openComments()} hitSlop={6} testID="music-comments-open">
+          <Text style={styles.engText}>{formatCompactCount(eng?.commentCount ?? 0)} Comments</Text>
+        </Pressable>
+      </View>
+
+      {eng?.artistUserId ? (
+        <View style={styles.followRow} testID="music-follow-artist">
+          <Text style={styles.engText}>
+            {formatCompactCount(eng.followerCount)} followers
+          </Text>
+          <Pressable
+            onPress={() => void onFollowArtist()}
+            style={[styles.followBtn, eng.following ? styles.followBtnActive : null]}
+            testID="music-follow-btn"
+          >
+            <Text style={styles.followBtnText}>{eng.following ? "Following" : "Follow Artist"}</Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       <View
         style={styles.scrubber}
@@ -260,10 +411,20 @@ export default function NowPlayingScreen() {
           testID="auto-now-playing-fa9c6588"
           style={[styles.bigPlay, state.loading ? { opacity: 0.7 } : null]}
           onPress={() => void togglePlayPause()}
-          accessibilityLabel={state.isPlaying ? t("music_pause") || "Pause" : t("music_play")}
+          accessibilityLabel={
+            state.isPlaying || state.interrupted
+              ? t("music_pause") || "Pause"
+              : t("music_play")
+          }
         >
           <Feather
-            name={state.loading ? "loader" : state.isPlaying ? "pause" : "play"}
+            name={
+              state.loading
+                ? "loader"
+                : state.isPlaying || state.interrupted
+                  ? "pause"
+                  : "play"
+            }
             size={30}
             color={musicTheme.white}
           />
@@ -377,8 +538,152 @@ export default function NowPlayingScreen() {
                 {t("music_closeStop") || "Close & stop"}
               </Text>
             </Pressable>
+            {token && track ? (
+              <Pressable
+                testID="music-report-track"
+                style={styles.moreRow}
+                onPress={() => {
+                  setShowMore(false);
+                  Alert.alert(
+                    "Report track",
+                    "Choose a reason",
+                    [
+                      "Copyright infringement",
+                      "Unauthorized music publication",
+                      "Inappropriate content",
+                      "Spam",
+                      "Misleading information",
+                      "Other violations",
+                    ].map((reason) => ({
+                      text: reason,
+                      onPress: () => {
+                        void reportContent(
+                          { targetType: "music_track", targetId: track.id, reason },
+                          token,
+                        )
+                          .then(() =>
+                            Alert.alert("Reported", "Thanks — moderators will review."),
+                          )
+                          .catch((e) =>
+                            Alert.alert(
+                              "Report",
+                              e instanceof Error ? e.message : "Failed",
+                            ),
+                          );
+                      },
+                    })).concat([{ text: "Cancel", style: "cancel" } as any]),
+                  );
+                }}
+              >
+                <Feather name="flag" size={18} color={musicTheme.danger} />
+                <Text style={[styles.moreText, { color: musicTheme.danger }]}>
+                  Report track
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         </Pressable>
+      </Modal>
+
+      <Modal visible={showComments} animationType="slide" transparent onRequestClose={() => setShowComments(false)}>
+        <KeyboardAvoidingView
+          style={styles.sheet}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          keyboardVerticalOffset={insets.bottom}
+        >
+          <View style={[styles.sheetCard, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+            <View style={styles.sheetHead}>
+              <Text style={styles.sheetTitle}>Comments</Text>
+              <Pressable onPress={() => setShowComments(false)} hitSlop={8}>
+                <Feather name="x" size={22} color={musicTheme.text} />
+              </Pressable>
+            </View>
+            <ScrollView style={{ maxHeight: 360 }} keyboardShouldPersistTaps="handled">
+              {comments.length === 0 ? (
+                <Text style={[styles.empty, { marginTop: 16 }]}>No comments yet.</Text>
+              ) : (
+                comments.map((c) => (
+                  <View key={c.id} style={{ paddingHorizontal: 16, paddingVertical: 10 }}>
+                    <Text style={{ color: musicTheme.text, fontWeight: "700" }}>{c.user_name}</Text>
+                    {typeof c.timestamp_ms === "number" ? (
+                      <Pressable
+                        onPress={() => {
+                          void seek(c.timestamp_ms);
+                        }}
+                        testID={`music-comment-seek-${c.id}`}
+                      >
+                        <Text style={{ color: musicTheme.emerald, fontWeight: "700", marginTop: 2 }}>
+                          {fmt(c.timestamp_ms)}
+                        </Text>
+                      </Pressable>
+                    ) : null}
+                    <Text style={{ color: musicTheme.muted, marginTop: 4 }}>{c.content}</Text>
+                    <View style={{ flexDirection: "row", gap: 12, marginTop: 6 }}>
+                      <Text style={{ color: musicTheme.muted, fontSize: 12 }}>
+                        {c.like_count || 0} likes · {c.dislike_count || 0} dislikes
+                      </Text>
+                      {token ? (
+                        <Pressable
+                          onPress={() =>
+                            void reportContent(
+                              {
+                                targetType: "music_comment",
+                                targetId: c.id,
+                                reason: "Reported music comment",
+                              },
+                              token,
+                            )
+                              .then(() => Alert.alert("Reported", "Thanks — moderators will review."))
+                              .catch((e) =>
+                                Alert.alert("Report", e instanceof Error ? e.message : "Failed"),
+                              )
+                          }
+                        >
+                          <Text style={{ color: musicTheme.danger, fontSize: 12, fontWeight: "600" }}>
+                            Report
+                          </Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                    {(c.replies || []).map((r: any) => (
+                      <View key={r.id} style={{ marginLeft: 12, marginTop: 8, borderLeftWidth: 2, borderLeftColor: "rgba(255,255,255,0.12)", paddingLeft: 10 }}>
+                        <Text style={{ color: musicTheme.text, fontWeight: "700" }}>{r.user_name}</Text>
+                        <Text style={{ color: musicTheme.muted, marginTop: 2 }}>{r.content}</Text>
+                      </View>
+                    ))}
+                  </View>
+                ))
+              )}
+            </ScrollView>
+            <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingTop: 8 }}>
+              <TextInput
+                style={{
+                  flex: 1,
+                  backgroundColor: "rgba(255,255,255,0.08)",
+                  borderRadius: 12,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                  color: musicTheme.white,
+                }}
+                placeholder="Comment at current time…"
+                placeholderTextColor={musicTheme.muted}
+                value={commentDraft}
+                onChangeText={setCommentDraft}
+              />
+              <Pressable
+                onPress={() => void sendMusicComment()}
+                style={{
+                  backgroundColor: musicTheme.emerald,
+                  borderRadius: 12,
+                  paddingHorizontal: 14,
+                  justifyContent: "center",
+                }}
+              >
+                <Feather name="send" size={18} color="#FFF" />
+              </Pressable>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -386,20 +691,40 @@ export default function NowPlayingScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#0B3022", paddingHorizontal: 22 },
+  engRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 8,
+    marginBottom: 4,
+  },
+  engText: { color: "rgba(255,255,255,0.72)", fontSize: 12, fontWeight: "700" },
+  engDot: { color: "rgba(255,255,255,0.35)", fontSize: 12 },
+  followRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 10,
+    marginTop: 4,
+  },
+  followBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: musicTheme.emerald,
+    minHeight: 36,
+    justifyContent: "center",
+  },
+  followBtnActive: { backgroundColor: "rgba(16,185,129,0.2)" },
+  followBtnText: { color: musicTheme.emerald, fontWeight: "800", fontSize: 12 },
   topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
   brandRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   brandBars: { flexDirection: "row", alignItems: "flex-end", gap: 2, height: 16 },
   bar: { width: 3, borderRadius: 1 },
   brand: { color: musicTheme.white, fontWeight: "800", fontSize: 15, letterSpacing: 0.2 },
   artWrap: { alignItems: "center", marginTop: 8, marginBottom: 22 },
-  art: {
-    width: "100%",
-    maxWidth: 340,
-    aspectRatio: 1,
-    borderRadius: 12,
-    backgroundColor: musicTheme.card,
-  },
-  artFb: { alignItems: "center", justifyContent: "center" },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 18 },
   title: { color: musicTheme.white, fontSize: 24, fontWeight: "800" },
   artist: { color: "rgba(255,255,255,0.65)", marginTop: 4, fontSize: 15 },

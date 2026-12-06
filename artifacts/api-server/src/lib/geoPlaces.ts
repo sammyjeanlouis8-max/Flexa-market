@@ -4,11 +4,11 @@
  *
  * Provider strategy:
  *  1. Haiti official departments/communes (local, authoritative)
- *  2. Photon (Komoot / OpenStreetMap) — free worldwide autocomplete
- *  3. Supported-country static city index as offline fallback
+ *  2. Google Places Autocomplete when GOOGLE_PLACES_API_KEY is set (server-only)
+ *  3. Photon (Komoot / OpenStreetMap) — free worldwide autocomplete (default)
+ *  4. Supported-country static city index as offline fallback
  *
- * Google Places is intentionally avoided (cost). GeoNames dump is optional
- * via GEONAMES_USERNAME later; Photon + Haiti cover the product requirements.
+ * API keys never leave the server. Clients call /api/locations/autocomplete only.
  */
 
 import {
@@ -32,6 +32,9 @@ export type GeoPlaceKind =
   | "postcode"
   | "other";
 
+/** Closed ring as [lng, lat] pairs (GeoJSON-style). First === last optional. */
+export type GeoPolygonRing = [number, number][];
+
 export type GeoPlace = {
   /** Stable unique id (provider + osm/local key). */
   id: string;
@@ -47,7 +50,14 @@ export type GeoPlace = {
   lng?: number | null;
   /** Optional per-place radius override (km). */
   radiusKm?: number | null;
-  provider: "haiti" | "photon" | "static";
+  /**
+   * Optional custom targeting polygon (outer ring).
+   * Stored in interests JSON alongside lat/lng/radius — no schema migration.
+   */
+  polygon?: GeoPolygonRing | null;
+  /** Optional administrative boundary hint (bbox [west,south,east,north]). */
+  bbox?: [number, number, number, number] | null;
+  provider: "haiti" | "photon" | "static" | "google" | "manual";
 };
 
 export type GeoSearchOptions = {
@@ -111,6 +121,38 @@ function haversineKm(aLat: number, aLng: number, bLat: number, bLng: number): nu
     Math.sin(dLat / 2) ** 2 +
     Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(x)));
+}
+
+/** Ray-casting point-in-polygon. Ring is [lng, lat][]. */
+export function pointInPolygon(lat: number, lng: number, ring: GeoPolygonRing): boolean {
+  if (!ring || ring.length < 3) return false;
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0];
+    const yi = ring[i][1];
+    const xj = ring[j][0];
+    const yj = ring[j][1];
+    const intersect =
+      yi > lat !== yj > lat &&
+      lng < ((xj - xi) * (lat - yi)) / (yj - yi + Number.EPSILON) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function normalizePolygon(raw: unknown): GeoPolygonRing | null {
+  if (!Array.isArray(raw) || raw.length < 3) return null;
+  const ring: GeoPolygonRing = [];
+  for (const pt of raw) {
+    if (!Array.isArray(pt) || pt.length < 2) return null;
+    const lng = Number(pt[0]);
+    const lat = Number(pt[1]);
+    if (!Number.isFinite(lng) || !Number.isFinite(lat)) return null;
+    if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+    ring.push([lng, lat]);
+  }
+  // Cap vertices to keep JSON payload bounded.
+  return ring.length > 64 ? ring.slice(0, 64) : ring;
 }
 
 export function serializeGeoPlaces(places: GeoPlace[] | null | undefined): string[] | null {
@@ -191,8 +233,16 @@ export function placesToLegacyAudience(places: GeoPlace[]): {
       cities.add(p.city || p.name);
       if (p.state) states.add(p.state);
     } else {
+      // Manual pins / polygons: keep legacy city empty so SQL doesn't reject
+      // viewers before application-layer radius/polygon matching runs.
       if (p.city) cities.add(p.city);
-      else cities.add(p.name);
+      else if (
+        p.provider !== "manual" &&
+        !(p.lat != null && p.lng != null) &&
+        !(p.polygon && p.polygon.length >= 3)
+      ) {
+        cities.add(p.name);
+      }
       if (p.state) states.add(p.state);
     }
   }
@@ -354,14 +404,147 @@ async function photonSearch(opts: GeoSearchOptions): Promise<GeoPlace[]> {
   return out;
 }
 
+const COUNTRY_ISO2: Record<string, string> = {
+  Haiti: "ht",
+  "Dominican Republic": "do",
+  USA: "us",
+  "United States": "us",
+  Canada: "ca",
+  France: "fr",
+  "United Kingdom": "gb",
+};
+
+function googlePlacesKey(): string | null {
+  const k =
+    process.env.GOOGLE_PLACES_API_KEY?.trim() ||
+    process.env.GOOGLE_MAPS_API_KEY?.trim() ||
+    "";
+  return k || null;
+}
+
 /**
- * Unified autocomplete: Haiti local first (when relevant), then Photon, deduped.
+ * Optional Google Places Autocomplete (server-side key only).
+ * Used when GOOGLE_PLACES_API_KEY / GOOGLE_MAPS_API_KEY is configured.
+ */
+async function googlePlacesSearch(opts: GeoSearchOptions): Promise<GeoPlace[]> {
+  const key = googlePlacesKey();
+  if (!key) return [];
+  const q = opts.q.trim();
+  if (q.length < 2) return [];
+  const limit = Math.min(Math.max(opts.limit ?? 8, 1), 12);
+  const country = normalizeCountryName(opts.country);
+  const iso = (opts.countryCode || (country ? COUNTRY_ISO2[country] : "") || "").toLowerCase();
+
+  const params = new URLSearchParams({
+    input: q,
+    key,
+    language: opts.lang || "en",
+    types: "geocode",
+  });
+  if (iso) params.set("components", `country:${iso}`);
+
+  const res = await fetch(
+    `https://maps.googleapis.com/maps/api/place/autocomplete/json?${params}`,
+    { signal: AbortSignal.timeout(6000) },
+  );
+  if (!res.ok) return [];
+  const data = (await res.json()) as {
+    status?: string;
+    predictions?: Array<{
+      place_id?: string;
+      description?: string;
+      structured_formatting?: { main_text?: string; secondary_text?: string };
+      types?: string[];
+    }>;
+  };
+  if (data.status !== "OK" && data.status !== "ZERO_RESULTS") return [];
+
+  const out: GeoPlace[] = [];
+  for (const pred of data.predictions ?? []) {
+    if (!pred.place_id || !pred.description) continue;
+    // Details for lat/lng — batch lightly (cap).
+    let lat: number | null = null;
+    let lng: number | null = null;
+    let state: string | null = null;
+    let city: string | null = null;
+    let resolvedCountry = country || "Unknown";
+    try {
+      const detailParams = new URLSearchParams({
+        place_id: pred.place_id,
+        key,
+        fields: "geometry,address_component,name",
+      });
+      const detailRes = await fetch(
+        `https://maps.googleapis.com/maps/api/place/details/json?${detailParams}`,
+        { signal: AbortSignal.timeout(5000) },
+      );
+      if (detailRes.ok) {
+        const detail = (await detailRes.json()) as {
+          result?: {
+            name?: string;
+            geometry?: { location?: { lat?: number; lng?: number } };
+            address_components?: Array<{ long_name?: string; short_name?: string; types?: string[] }>;
+          };
+        };
+        const loc = detail.result?.geometry?.location;
+        if (loc && Number.isFinite(loc.lat) && Number.isFinite(loc.lng)) {
+          lat = Number(loc.lat);
+          lng = Number(loc.lng);
+        }
+        for (const c of detail.result?.address_components ?? []) {
+          const types = c.types ?? [];
+          if (types.includes("administrative_area_level_1")) state = c.long_name || null;
+          if (types.includes("locality") || types.includes("sublocality") || types.includes("administrative_area_level_2")) {
+            city = city || c.long_name || null;
+          }
+          if (types.includes("country") && c.long_name) {
+            resolvedCountry = normalizeCountryName(c.long_name) || resolvedCountry;
+          }
+        }
+      }
+    } catch {
+      // keep autocomplete-only row
+    }
+
+    if (country && resolvedCountry && !countriesEquivalent(resolvedCountry, country)) continue;
+
+    const name = pred.structured_formatting?.main_text || pred.description.split(",")[0].trim();
+    const types = pred.types ?? [];
+    let kind: GeoPlaceKind = "other";
+    if (types.includes("country")) kind = "country";
+    else if (types.includes("administrative_area_level_1")) kind = country === "Haiti" ? "department" : "state";
+    else if (types.includes("locality") || types.includes("postal_town")) kind = country === "Haiti" ? "commune" : "city";
+    else if (types.includes("sublocality") || types.includes("neighborhood")) kind = "district";
+    else if (types.includes("postal_code")) kind = "postcode";
+    else kind = "city";
+
+    out.push({
+      id: `google:${pred.place_id}`,
+      name,
+      displayName: pred.description,
+      kind,
+      country: resolvedCountry,
+      countryCode: iso ? iso.toUpperCase() : null,
+      state: state && country === "Haiti" && /west|ouest/i.test(state) ? "Ouest" : state,
+      city: city || name,
+      lat,
+      lng,
+      provider: "google",
+    });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+/**
+ * Unified autocomplete: Haiti local first, optional Google Places, then Photon.
  */
 export async function searchGeoPlaces(opts: GeoSearchOptions): Promise<GeoPlace[]> {
   const q = opts.q.trim();
   if (q.length < 1) return [];
   const limit = Math.min(Math.max(opts.limit ?? 8, 1), 20);
-  const cacheKey = `${fold(opts.country || "")}|${fold(q)}|${limit}|${opts.lang || "en"}`;
+  const providerTag = googlePlacesKey() ? "g" : "p";
+  const cacheKey = `${fold(opts.country || "")}|${fold(q)}|${limit}|${opts.lang || "en"}|${providerTag}`;
   const hit = cache.get(cacheKey);
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.results;
 
@@ -371,9 +554,19 @@ export async function searchGeoPlaces(opts: GeoSearchOptions): Promise<GeoPlace[
 
   let remote: GeoPlace[] = [];
   try {
-    remote = await photonSearch({ ...opts, country: country || opts.country, limit });
+    if (googlePlacesKey()) {
+      remote = await googlePlacesSearch({ ...opts, country: country || opts.country, limit });
+    }
+    if (remote.length < limit) {
+      const photon = await photonSearch({ ...opts, country: country || opts.country, limit });
+      remote = [...remote, ...photon];
+    }
   } catch {
-    remote = [];
+    try {
+      remote = await photonSearch({ ...opts, country: country || opts.country, limit });
+    } catch {
+      remote = [];
+    }
   }
 
   const merged: GeoPlace[] = [];
@@ -385,7 +578,6 @@ export async function searchGeoPlaces(opts: GeoSearchOptions): Promise<GeoPlace[
     if (seen.has(p.id) || seen.has(softKey(p))) continue;
     seen.add(p.id);
     seen.add(softKey(p));
-    // Prefer Haiti local names over Photon duplicates
     merged.push(p);
     if (merged.length >= limit) break;
   }
@@ -430,6 +622,18 @@ export function viewerMatchesGeoPlaces(
         return true;
       }
       continue;
+    }
+
+    // Custom polygon targeting (precise local).
+    if (
+      p.polygon &&
+      p.polygon.length >= 3 &&
+      viewer.lat != null &&
+      viewer.lng != null &&
+      Number.isFinite(viewer.lat) &&
+      Number.isFinite(viewer.lng)
+    ) {
+      if (pointInPolygon(viewer.lat, viewer.lng, p.polygon)) return true;
     }
 
     const targetCity = fold(p.city || p.name);
@@ -482,8 +686,19 @@ export function normalizePlaceInput(raw: unknown): GeoPlace | null {
     lat: typeof p.lat === "number" && Number.isFinite(p.lat) ? p.lat : null,
     lng: typeof p.lng === "number" && Number.isFinite(p.lng) ? p.lng : null,
     radiusKm: typeof p.radiusKm === "number" && Number.isFinite(p.radiusKm) ? p.radiusKm : null,
-    provider: p.provider === "photon" || p.provider === "static" ? p.provider : "haiti",
+    polygon: normalizePolygon(p.polygon),
+    bbox: Array.isArray(p.bbox) && p.bbox.length === 4
+      && p.bbox.every((n) => typeof n === "number" && Number.isFinite(n))
+      ? [p.bbox[0], p.bbox[1], p.bbox[2], p.bbox[3]] as [number, number, number, number]
+      : null,
+    provider:
+      p.provider === "photon" ||
+      p.provider === "static" ||
+      p.provider === "google" ||
+      p.provider === "manual"
+        ? p.provider
+        : "haiti",
   };
 }
 
-export { normalizeHaitiPlace, fold as foldGeoText };
+export { normalizeHaitiPlace, fold as foldGeoText, haversineKm };

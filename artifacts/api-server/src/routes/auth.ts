@@ -124,6 +124,11 @@ router.post("/auth/register", async (req, res): Promise<void> => {
   email = email.trim().toLowerCase();
   name = name.trim();
   password = password.trim();
+  // CORE-012: enforce min length even if generated Zod schema is regenerated without .min(8)
+  if (password.length < 8) {
+    res.status(400).json({ error: "Password must be at least 8 characters", field: "password" });
+    return;
+  }
   // Normalise phone only if provided — phone is optional at registration
   const normPhone: string | null = phone?.trim()
     ? (() => {

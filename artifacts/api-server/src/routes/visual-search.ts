@@ -226,7 +226,7 @@ router.post(
 
       const queries = [
         suggestion.keywords,
-        suggestion.searchQuery as any,
+        ("searchQuery" in suggestion ? suggestion.searchQuery : null),
         ...(suggestion.searchQueries || []),
         suggestion.brand,
         suggestion.barcodeOrQr,

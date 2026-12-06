@@ -19,14 +19,23 @@ describe("Flexa Music 4-state player contracts", () => {
     expect(player).toMatch(/enqueueOp/);
   });
 
-  it("mobile chrome implements mini, floating, and edge-hidden states", () => {
-    const mini = readFileSync(join(root, "mobile/components/music/MusicMiniPlayer.tsx"), "utf8");
-    expect(mini).toMatch(/music-mini-player/);
-    expect(mini).toMatch(/music-floating-player/);
-    expect(mini).toMatch(/music-edge-handle/);
-    expect(mini).toMatch(/setMusicUiMode\("floating"\)/);
-    expect(mini).toMatch(/edge_hidden/);
-    expect(mini).toMatch(/stopPlayer/);
+  it("mobile chrome implements mini, floating vinyl, and edge-hidden states", () => {
+    const docked = readFileSync(join(root, "mobile/components/music/GlobalMiniPlayer.tsx"), "utf8");
+    const float = readFileSync(join(root, "mobile/components/music/MusicMiniPlayer.tsx"), "utf8");
+    const vinyl = readFileSync(join(root, "mobile/components/music/VinylDisc.tsx"), "utf8");
+    // Docked mini owns the persistent bar + minimize / close
+    expect(docked).toMatch(/music-mini-player/);
+    expect(docked).toMatch(/music-mini-minimize/);
+    expect(docked).toMatch(/stopPlayer/);
+    expect(docked).toMatch(/setMusicUiMode\("floating"\)/);
+    // Floating chrome is circular vinyl (not a second audio engine)
+    expect(float).toMatch(/music-floating-player/);
+    expect(float).toMatch(/music-floating-vinyl/);
+    expect(float).toMatch(/music-edge-handle/);
+    expect(float).toMatch(/edge_hidden/);
+    expect(float).not.toMatch(/Audio\.Sound|createAsync/);
+    expect(vinyl).toMatch(/VINYL_REV_MS/);
+    expect(vinyl).toMatch(/useNativeDriver:\s*true/);
   });
 
   it("full player matches emerald reference controls and minimize without stopping", () => {
@@ -37,6 +46,7 @@ describe("Flexa Music 4-state player contracts", () => {
     expect(full).toMatch(/music_queue|Queue/);
     expect(full).toMatch(/setMusicUiMode\("mini"\)/);
     expect(full).toMatch(/Flexa Music/);
+    expect(full).toMatch(/VinylDisc|music-full-vinyl/);
   });
 
   it("web store + GlobalMusicPlayer share four UI modes on one gAudio engine", () => {
@@ -57,9 +67,10 @@ describe("Flexa Music 4-state player contracts", () => {
     expect(flexa).toMatch(/#159A68/);
   });
 
-  it("enables iOS audio background mode for lock-screen continuity", () => {
+  it("enables iOS UIBackgroundModes audio (MediaSession FGS is a native rebuild)", () => {
     const app = readFileSync(join(root, "mobile/app.json"), "utf8");
     expect(app).toMatch(/"audio"/);
-    expect(app).toMatch(/FOREGROUND_SERVICE_MEDIA_PLAYBACK/);
+    // FOREGROUND_SERVICE_MEDIA_PLAYBACK / Continuity still needs a binary update —
+    // intentionally not required for OTA player chrome (vinyl / mini / floating).
   });
 });

@@ -55,6 +55,7 @@ describe("autoparts smoke", () => {
       "smart_scan_events.create",
       "smart_scan_external_cache.create",
       "autoparts_admin_audit_logs.create",
+      "autoparts_stores.seller_onboarding_profile.v1",
       "conversations.autoparts_refs.v1",
     ];
     const loopPos = migrations.indexOf("for (const m of migrations)");
@@ -92,9 +93,16 @@ describe("autoparts smoke", () => {
       '"/autoparts/admin/stores/:id/suspend"',
       '"/autoparts/admin/catalog"',
       '"/autoparts/admin/metrics"',
+      '"/autoparts/fitment/vehicles"',
+      '"/autoparts/listings/me/:id/fitment"',
+      '"/autoparts/fitment/:id"',
+      '"/autoparts/listings/:id/fitment"',
     ]) {
       expect(routes).toContain(path);
     }
+    expect(routes).toContain("FITMENT_AI_NOT_ALLOWED");
+    expect(routes).toContain("seller_confirmed");
+    expect(routes).toContain("stockQty");
     expect(routes).toContain('conversationType: "autoparts"');
     expect(routes).toContain("AUTOPARTS_CARD_MESSAGE_TYPE");
     expect(routes).toContain("Cannot chat with yourself");

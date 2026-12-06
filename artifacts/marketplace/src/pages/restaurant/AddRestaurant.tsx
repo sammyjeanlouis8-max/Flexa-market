@@ -613,6 +613,7 @@ export default function AddRestaurant() {
   return (
     <RestaurantPageGate requireAuth>
       <RestaurantShell
+        dense
         title={t("restaurant.addRestaurantTitle")}
         subtitle={t("restaurant.addRestaurantSubtitle")}
       >
@@ -861,7 +862,7 @@ export default function AddRestaurant() {
               type="button"
               disabled={saving}
               onClick={() => void goNext()}
-              className="rounded-full bg-[hsl(152,55%,28%)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
+              className="inline-flex h-11 w-fit items-center rounded-lg bg-[#105D33] px-4 text-sm font-bold text-white disabled:opacity-60"
             >
               {saving
                 ? t("common.saving", { defaultValue: "Saving…" })
@@ -872,7 +873,7 @@ export default function AddRestaurant() {
               type="button"
               disabled={saving}
               onClick={() => void onSubmitForReview()}
-              className="rounded-full bg-[hsl(152,55%,28%)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
+              className="inline-flex h-11 w-fit items-center rounded-lg bg-[#105D33] px-4 text-sm font-bold text-white disabled:opacity-60"
               data-testid="restaurant-submit-review"
             >
               {saving
@@ -1004,6 +1005,7 @@ function BusinessInfoStep({
           onPick={(file) => onUpload("logo", file)}
           onRemove={() => setForm((f) => ({ ...f, logoUrl: "" }))}
           aspect="square"
+          testId="restaurant-logo-photo-picker"
         />
         <ImageUploadCard
           label={t("restaurant.coverImage", { defaultValue: "Cover photo" })}
@@ -1013,6 +1015,7 @@ function BusinessInfoStep({
           onPick={(file) => onUpload("cover", file)}
           onRemove={() => setForm((f) => ({ ...f, coverUrl: "" }))}
           aspect="wide"
+          testId="restaurant-cover-photo-picker"
         />
       </div>
       <div className="rounded-2xl border border-dashed border-[hsl(152,30%,55%)] bg-[hsl(152,25%,97%)] p-3 dark:bg-[hsl(152,16%,14%)]">
@@ -1045,19 +1048,43 @@ function BusinessInfoStep({
             ))}
           </div>
         ) : null}
-        <label className="mt-2 inline-flex cursor-pointer rounded-full bg-[hsl(152,55%,28%)] px-3 py-1.5 text-[11px] font-semibold text-white">
-          {uploading === "gallery"
-            ? t("common.loading", { defaultValue: "Loading…" })
-            : t("restaurant.uploadFoodPhoto", { defaultValue: "Upload photo" })}
-          <input
-            type="file"
-            accept="image/*"
-            capture="environment"
-            className="hidden"
-            disabled={uploading === "gallery"}
-            onChange={(e) => onUpload("gallery", e.target.files?.[0] ?? null)}
-          />
-        </label>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <label
+            className="inline-flex cursor-pointer rounded-full bg-[hsl(152,55%,28%)] px-3 py-1.5 text-[11px] font-semibold text-white"
+            data-testid="restaurant-gallery-photo-picker"
+          >
+            {uploading === "gallery"
+              ? t("common.loading", { defaultValue: "Loading…" })
+              : t("restaurant.photoPicker", { defaultValue: "Photo Picker" })}
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              disabled={uploading === "gallery"}
+              onChange={(e) => {
+                onUpload("gallery", e.target.files?.[0] ?? null);
+                e.currentTarget.value = "";
+              }}
+            />
+          </label>
+          <label
+            className="inline-flex cursor-pointer rounded-full border border-[hsl(152,55%,28%)] px-3 py-1.5 text-[11px] font-semibold text-[hsl(152,55%,28%)]"
+            data-testid="restaurant-gallery-camera"
+          >
+            {t("restaurant.takePhoto", { defaultValue: "Camera" })}
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="hidden"
+              disabled={uploading === "gallery"}
+              onChange={(e) => {
+                onUpload("gallery", e.target.files?.[0] ?? null);
+                e.currentTarget.value = "";
+              }}
+            />
+          </label>
+        </div>
       </div>
       {imagesError ? <span className="block text-xs text-destructive">{imagesError}</span> : null}
       <button
@@ -1583,6 +1610,7 @@ function ImageUploadCard({
   onPick,
   onRemove,
   aspect,
+  testId,
 }: {
   label: string;
   hint: string;
@@ -1591,9 +1619,13 @@ function ImageUploadCard({
   onPick: (file: File | null) => void;
   onRemove: () => void;
   aspect: "square" | "wide";
+  testId?: string;
 }) {
   return (
-    <div className="rounded-2xl border border-dashed border-[hsl(152,30%,55%)] bg-[hsl(152,25%,97%)] p-3 dark:bg-[hsl(152,16%,14%)]">
+    <div
+      className="rounded-2xl border border-dashed border-[hsl(152,30%,55%)] bg-[hsl(152,25%,97%)] p-3 dark:bg-[hsl(152,16%,14%)]"
+      data-testid={testId}
+    >
       <p className="text-sm font-semibold">{label}</p>
       <p className="text-[11px] text-muted-foreground">{hint}</p>
       <div
@@ -1610,15 +1642,32 @@ function ImageUploadCard({
         )}
       </div>
       <div className="mt-2 flex flex-wrap gap-2">
+        {/* No `capture` → system Photo Picker / PHPicker (gallery). */}
         <label className="cursor-pointer rounded-full bg-[hsl(152,55%,28%)] px-3 py-1.5 text-[11px] font-semibold text-white">
-          {url ? "Replace" : "Upload"}
+          {uploading ? "Uploading…" : url ? "Replace · Photo Picker" : "Photo Picker"}
+          <input
+            type="file"
+            accept="image/*"
+            className="hidden"
+            disabled={uploading}
+            onChange={(e) => {
+              onPick(e.target.files?.[0] ?? null);
+              e.currentTarget.value = "";
+            }}
+          />
+        </label>
+        <label className="cursor-pointer rounded-full border border-[hsl(152,55%,28%)] px-3 py-1.5 text-[11px] font-semibold text-[hsl(152,55%,28%)]">
+          Camera
           <input
             type="file"
             accept="image/*"
             capture="environment"
             className="hidden"
             disabled={uploading}
-            onChange={(e) => onPick(e.target.files?.[0] ?? null)}
+            onChange={(e) => {
+              onPick(e.target.files?.[0] ?? null);
+              e.currentTarget.value = "";
+            }}
           />
         </label>
         {url ? (

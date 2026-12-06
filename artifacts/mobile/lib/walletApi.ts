@@ -1,8 +1,17 @@
 /**
- * Wallet / Card FM — balance, history, referral, promo, platform revenue.
- * Top-up initiate / card session remain blocked on Android by server guard.
+ * Wallet / Card FM — platform admin revenue helpers remain.
+ * CORE-014: customer wallet balance/transfer/top-up/redeem paths are quarantined
+ * so native UI cannot reintroduce Wallet without an explicit product decision.
  */
 import { getApiBase } from "./api";
+
+/** Thrown by every native customer-wallet call (CORE-014). */
+export const NATIVE_WALLET_DISABLED =
+  "Wallet is not available in the native app. Use the web app for wallet features.";
+
+function assertNativeWalletBlocked(): never {
+  throw new Error(NATIVE_WALLET_DISABLED);
+}
 
 export type WalletBalance = {
   balanceUsd: number;
@@ -103,83 +112,32 @@ async function readJson(res: Response): Promise<any> {
   }
 }
 
-export async function fetchWalletBalance(opts: AuthOpts): Promise<WalletBalance> {
-  const res = await authed("/wallet/balance", opts);
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(data.error || `Wallet balance failed (${res.status})`);
-  return {
-    balanceUsd: Number(data.balanceUsd ?? 0),
-    availableUsd: Number(data.availableUsd ?? data.balanceUsd ?? 0),
-    promoBalance: Number(data.promoBalance ?? 0),
-    unlockedBalance: Number(data.unlockedBalance ?? 0),
-    newUnlockableUsd: Number(data.newUnlockableUsd ?? 0),
-    pendingBalanceUsd: Number(data.pendingBalanceUsd ?? 0),
-    balanceHtg: data.balanceHtg != null ? Number(data.balanceHtg) : undefined,
-    balanceDop: data.balanceDop != null ? Number(data.balanceDop) : undefined,
-    minReservedUsd: data.minReservedUsd != null ? Number(data.minReservedUsd) : undefined,
-    accountNumber: data.accountNumber ?? null,
-    rateHtgToUsd: data.rateHtgToUsd != null ? Number(data.rateHtgToUsd) : undefined,
-    cashoutRateHtgToUsd:
-      data.cashoutRateHtgToUsd != null ? Number(data.cashoutRateHtgToUsd) : undefined,
-    rateDopToUsd: data.rateDopToUsd != null ? Number(data.rateDopToUsd) : undefined,
-    bonusPct: data.bonusPct != null ? Number(data.bonusPct) : undefined,
-    firstRechargeDone: Boolean(data.firstRechargeDone),
-    moncashPlatformNumber: data.moncashPlatformNumber ?? null,
-  };
+export async function fetchWalletBalance(_opts: AuthOpts): Promise<WalletBalance> {
+  assertNativeWalletBlocked();
 }
 
 export async function fetchWalletHistory(
-  opts: AuthOpts,
-  filter: "all" | "in" | "out" = "all",
-  limit = 200,
+  _opts: AuthOpts,
+  _filter: "all" | "in" | "out" = "all",
+  _limit = 200,
 ): Promise<{ transactions: WalletTx[]; totalIn: number; totalOut: number }> {
-  const res = await authed(`/wallet/history?filter=${filter}&limit=${limit}`, opts);
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(data.error || `Wallet history failed (${res.status})`);
-  return {
-    transactions: Array.isArray(data.transactions) ? data.transactions : [],
-    totalIn: Number(data.totalIn ?? 0),
-    totalOut: Number(data.totalOut ?? 0),
-  };
+  assertNativeWalletBlocked();
 }
 
-export async function fetchWalletReferral(opts: AuthOpts): Promise<WalletReferral> {
-  const res = await authed("/wallet/referral", opts);
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(data.error || `Referral failed (${res.status})`);
-  return {
-    referralCode: data.referralCode ?? null,
-    usedPromoCode: Boolean(data.usedPromoCode),
-    totalReferred: Number(data.totalReferred ?? 0),
-    bonusesPaid: Number(data.bonusesPaid ?? 0),
-    pendingBonuses: Number(data.pendingBonuses ?? 0),
-    bonusPerReferral: Number(data.bonusPerReferral ?? 0.5),
-    greenBalanceUsd: Number(data.greenBalanceUsd ?? 0),
-    promoBalance: Number(data.promoBalance ?? 0),
-    unlockedBalance: Number(data.unlockedBalance ?? 0),
-  };
+export async function fetchWalletReferral(_opts: AuthOpts): Promise<WalletReferral> {
+  assertNativeWalletBlocked();
 }
 
-export async function unlockPromo(opts: AuthOpts): Promise<void> {
-  const res = await authed("/wallet/promo/unlock", { ...opts, method: "POST", body: {} });
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(data.error || `Unlock failed (${res.status})`);
+export async function unlockPromo(_opts: AuthOpts): Promise<void> {
+  assertNativeWalletBlocked();
 }
 
-export async function convertPromo(opts: AuthOpts): Promise<void> {
-  const res = await authed("/wallet/promo/convert", { ...opts, method: "POST", body: {} });
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(data.error || `Convert failed (${res.status})`);
+export async function convertPromo(_opts: AuthOpts): Promise<void> {
+  assertNativeWalletBlocked();
 }
 
-export async function redeemWalletCard(opts: AuthOpts, code: string): Promise<void> {
-  const res = await authed("/wallet/redeem-card", {
-    ...opts,
-    method: "POST",
-    body: { code: code.trim() },
-  });
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(data.error || `Redeem failed (${res.status})`);
+export async function redeemWalletCard(_opts: AuthOpts, _code: string): Promise<void> {
+  assertNativeWalletBlocked();
 }
 
 export async function fetchPlatformRevenue(

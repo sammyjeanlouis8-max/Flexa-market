@@ -8,6 +8,8 @@ interface SearchBarProps {
   onSubmit?: () => void;
   placeholder?: string;
   autoFocus?: boolean;
+  /** Opens Smart Scan / camera entry when provided. */
+  onCameraPress?: () => void;
 }
 
 export function SearchBar({
@@ -16,6 +18,7 @@ export function SearchBar({
   onSubmit,
   placeholder = "Search Flexa Market…",
   autoFocus,
+  onCameraPress,
 }: SearchBarProps) {
   return (
     <View style={styles.container}>
@@ -33,10 +36,19 @@ export function SearchBar({
         autoCapitalize="none"
       />
       {value.length > 0 && (
-        <TouchableOpacity onPress={() => onChangeText("")}>
+        <TouchableOpacity onPress={() => onChangeText("")} accessibilityLabel="Clear search">
           <Feather name="x" size={16} color="#94a3b8" />
         </TouchableOpacity>
       )}
+      {onCameraPress ? (
+        <TouchableOpacity
+          onPress={onCameraPress}
+          accessibilityLabel="Open Smart Scan camera"
+          testID="search-smart-scan-camera"
+        >
+          <Feather name="camera" size={18} color="#64748B" />
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 }

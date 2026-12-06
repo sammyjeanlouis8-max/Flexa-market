@@ -41,13 +41,14 @@ router.get("/admin/ai-guardian/decisions", requireAdmin, async (req, res): Promi
     LIMIT ${limit} OFFSET ${offset}
   `));
 
-  const [totalRow] = await db.execute(sql.raw(`
+  const totalResult = await db.execute(sql.raw(`
     SELECT COUNT(*) AS total FROM ai_guardian_decisions ${where}
   `));
+  const totalRows = totalResult.rows as Array<Record<string, unknown>>;
 
   res.json({
     decisions: rows.rows,
-    total:     Number((totalRow as any).rows?.[0]?.total ?? 0),
+    total:     Number(totalRows[0]?.total ?? 0),
     limit,
     offset,
   });
@@ -66,18 +67,20 @@ router.get("/admin/ai-guardian/stats", requireAdmin, async (req, res): Promise<v
     ORDER BY total DESC
   `));
 
-  const [flaggedUsers] = await db.execute(sql.raw(`
+  const flaggedUsersResult = await db.execute(sql.raw(`
     SELECT COUNT(*) AS c FROM users WHERE is_flagged = true AND is_banned = false
   `));
-  const [restrictedByAi] = await db.execute(sql.raw(`
+  const restrictedByAiResult = await db.execute(sql.raw(`
     SELECT COUNT(*) AS c FROM user_restrictions
     WHERE notes LIKE '%AI Guardian%' AND is_active = true
   `));
+  const flaggedRows = flaggedUsersResult.rows as Array<Record<string, unknown>>;
+  const restrictedRows = restrictedByAiResult.rows as Array<Record<string, unknown>>;
 
   res.json({
     byAction:        rows.rows,
-    totalFlagged:    Number((flaggedUsers as any).rows?.[0]?.c ?? 0),
-    restrictedByAi:  Number((restrictedByAi as any).rows?.[0]?.c ?? 0),
+    totalFlagged:    Number(flaggedRows[0]?.c ?? 0),
+    restrictedByAi:  Number(restrictedRows[0]?.c ?? 0),
   });
 });
 

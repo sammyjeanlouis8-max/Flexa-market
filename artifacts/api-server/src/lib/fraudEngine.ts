@@ -119,12 +119,13 @@ export async function fetchIpReputation(ip: string): Promise<{
     const resp = await fetch(`https://ipapi.co/${ip}/json/`, { signal: controller.signal });
     clearTimeout(timeout);
     if (!resp.ok) return { country: null, asn: null, isp: null, isVpn: false, isDatacenter: false };
-    const data = await resp.json();
-    const asn = data.asn ?? null;
-    const isp = data.org ?? null;
-    const isDatacenter = isDatacenterIp(ip, asn, isp);
+    const data = (await resp.json()) as Record<string, unknown>;
+    const asn = typeof data.asn === "string" ? data.asn : null;
+    const isp = typeof data.org === "string" ? data.org : null;
+    const isDatacenter = isDatacenterIp(ip, asn ?? undefined, isp ?? undefined);
+    const countryName = typeof data.country_name === "string" ? data.country_name : null;
     return {
-      country: data.country_name ?? null,
+      country: countryName,
       asn,
       isp,
       isVpn: isDatacenter,
@@ -162,11 +163,12 @@ export function detectScamPatterns(text: string): ScamResult {
 export async function checkRapidPosting(userId: number): Promise<{ flagged: boolean; count: number }> {
   try {
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
-    const [row] = await db.execute(sql`
+    const result = await db.execute(sql`
       SELECT COUNT(*)::int AS cnt FROM listings
       WHERE seller_id = ${userId} AND created_at > ${oneHourAgo}
     `);
-    const cnt = Number((row as any)?.cnt ?? 0);
+    const rows = result.rows as Array<Record<string, unknown>>;
+    const cnt = Number(rows[0]?.cnt ?? 0);
     return { flagged: cnt >= 8, count: cnt };
   } catch { return { flagged: false, count: 0 }; }
 }
@@ -175,11 +177,12 @@ export async function checkRapidPosting(userId: number): Promise<{ flagged: bool
 export async function checkMassMessaging(userId: number): Promise<{ flagged: boolean; count: number }> {
   try {
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
-    const [row] = await db.execute(sql`
+    const result = await db.execute(sql`
       SELECT COUNT(DISTINCT conversation_id)::int AS cnt FROM messages
       WHERE sender_id = ${userId} AND created_at > ${oneHourAgo}
     `);
-    const cnt = Number((row as any)?.cnt ?? 0);
+    const rows = result.rows as Array<Record<string, unknown>>;
+    const cnt = Number(rows[0]?.cnt ?? 0);
     return { flagged: cnt >= 15, count: cnt };
   } catch { return { flagged: false, count: 0 }; }
 }
@@ -189,11 +192,12 @@ export async function checkAccountVelocity(ip: string): Promise<{ flagged: boole
   if (!ip || ip === "unknown") return { flagged: false, count: 0 };
   try {
     const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const [row] = await db.execute(sql`
+    const result = await db.execute(sql`
       SELECT COUNT(*)::int AS cnt FROM users
       WHERE registration_ip = ${ip} AND created_at > ${oneDayAgo}
     `);
-    const cnt = Number((row as any)?.cnt ?? 0);
+    const rows = result.rows as Array<Record<string, unknown>>;
+    const cnt = Number(rows[0]?.cnt ?? 0);
     return { flagged: cnt >= 3, count: cnt };
   } catch { return { flagged: false, count: 0 }; }
 }
@@ -205,19 +209,24 @@ export async function getUserRiskScore(userId: number): Promise<{
   behaviorScore: number; paymentScore: number; contentScore: number;
 } | null> {
   try {
-    const [row] = await db.execute(sql`
+    const result = await db.execute(sql`
       SELECT score, level, device_score, ip_score, behavior_score, payment_score, content_score
       FROM fraud_risk_scores WHERE user_id = ${userId}
     `);
+    const rows = result.rows as Array<Record<string, unknown>>;
+    const row = rows[0];
     if (!row) return null;
+    const level = row.level;
     return {
-      score: (row as any).score,
-      level: (row as any).level as RiskLevel,
-      deviceScore: (row as any).device_score,
-      ipScore: (row as any).ip_score,
-      behaviorScore: (row as any).behavior_score,
-      paymentScore: (row as any).payment_score,
-      contentScore: (row as any).content_score,
+      score: Number(row.score ?? 0),
+      level: (level === "low" || level === "medium" || level === "high" || level === "critical"
+        ? level
+        : "low") as RiskLevel,
+      deviceScore: Number(row.device_score ?? 0),
+      ipScore: Number(row.ip_score ?? 0),
+      behaviorScore: Number(row.behavior_score ?? 0),
+      paymentScore: Number(row.payment_score ?? 0),
+      contentScore: Number(row.content_score ?? 0),
     };
   } catch { return null; }
 }
@@ -297,10 +306,10 @@ export async function createFraudAlert(
 ): Promise<void> {
   try {
     // Dedup: don't create same alert type for same user if already unresolved
-    const [existing] = await db.execute(sql`
+    const existingResult = await db.execute(sql`
       SELECT id FROM fraud_alerts WHERE user_id = ${userId} AND alert_type = ${alertType} AND resolved = false
     `);
-    if (existing) return;
+    if (existingResult.rows.length > 0) return;
 
     await db.execute(sql`
       INSERT INTO fraud_alerts (user_id, alert_type, severity, title, description, meta, created_at)
@@ -397,22 +406,25 @@ export async function assessNewAccount(
 
   // Device reuse signal (already handled in register, but record in fraud system)
   if (deviceId) {
-    const [reused] = await db.execute(sql`
+    const reusedResult = await db.execute(sql`
       SELECT id, is_banned FROM users WHERE device_id = ${deviceId} AND id != ${userId} LIMIT 1
     `);
+    const reusedRows = reusedResult.rows as Array<Record<string, unknown>>;
+    const reused = reusedRows[0];
     if (reused) {
-      const wasBanned = (reused as any).is_banned;
+      const linkedUserId = Number(reused.id);
+      const wasBanned = Boolean(reused.is_banned);
       if (wasBanned) {
         deviceScore = 20;
-        await logFraudEvent(userId, "banned_device", "critical", 20, { deviceId, linkedUserId: (reused as any).id }, ip);
+        await logFraudEvent(userId, "banned_device", "critical", 20, { deviceId, linkedUserId }, ip);
         await createFraudAlert(userId, "banned_device", "critical",
           "🚨 Banned Device Detected",
-          `New account registered with device previously linked to a banned account (#${(reused as any).id}).`,
-          { deviceId, linkedUserId: (reused as any).id }
+          `New account registered with device previously linked to a banned account (#${linkedUserId}).`,
+          { deviceId, linkedUserId }
         );
       } else {
         deviceScore = 10;
-        await logFraudEvent(userId, "device_reuse", "medium", 10, { deviceId, linkedUserId: (reused as any).id }, ip);
+        await logFraudEvent(userId, "device_reuse", "medium", 10, { deviceId, linkedUserId }, ip);
       }
     }
   }
@@ -463,17 +475,20 @@ export async function assessLogin(userId: number, ip: string, deviceId?: string 
   try {
     // Check if this device belongs to a banned user
     if (deviceId) {
-      const [bannedDevice] = await db.execute(sql`
+      const bannedDeviceResult = await db.execute(sql`
         SELECT id FROM users WHERE device_id = ${deviceId} AND is_banned = true AND id != ${userId} LIMIT 1
       `);
+      const bannedDeviceRows = bannedDeviceResult.rows as Array<Record<string, unknown>>;
+      const bannedDevice = bannedDeviceRows[0];
       if (bannedDevice) {
+        const bannedUserId = Number(bannedDevice.id);
         const deviceScore = 20;
         await logFraudEvent(userId, "ban_bypass_attempt", "critical", 20,
-          { deviceId, bannedUserId: (bannedDevice as any).id }, ip);
+          { deviceId, bannedUserId }, ip);
         await createFraudAlert(userId, "ban_bypass", "critical",
           "🚨 Ban Bypass Attempt",
-          `User #${userId} logged in with a device linked to banned account #${(bannedDevice as any).id}.`,
-          { deviceId, bannedUserId: (bannedDevice as any).id }
+          `User #${userId} logged in with a device linked to banned account #${bannedUserId}.`,
+          { deviceId, bannedUserId }
         );
         const existing = await getUserRiskScore(userId);
         const newScore = await upsertRiskScore(userId, { deviceScore: Math.max(deviceScore, existing?.deviceScore ?? 0) });

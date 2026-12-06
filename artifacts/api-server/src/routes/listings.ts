@@ -61,6 +61,10 @@ import {
   listingInAdminScope,
   parseAdminCountries,
 } from "../lib/adminScope";
+import {
+  canonicalizeMarketplaceCountry,
+  listingCountryMatchesViewer,
+} from "../lib/marketplaceCountryEligibility";
 
 const CITIES_BY_COUNTRY: Record<string, string[]> = {
   Haiti: ["Port-au-Prince","Cap-Haïtien","Pétion-Ville","Delmas","Carrefour","Jacmel","Les Cayes","Gonaïves","Jérémie","Port-de-Paix"],
@@ -357,7 +361,8 @@ async function formatListing(
 
 router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
   try {
-  const { q, category, subcategory, minPrice, maxPrice, condition, location, city, country, boosted, scope, hourKey, promaxDemotedIds, promaxDemotionsPinned, promaxFreshIds, promaxFreshIdsPinned, promaxResolvedScope, promaxDisabled, page = "1", limit = "20" } = req.query as Record<string, string>;
+  const { q, category, subcategory, minPrice, maxPrice, condition, location, city, country: countryRaw, boosted, scope, hourKey, promaxDemotedIds, promaxDemotionsPinned, promaxFreshIds, promaxFreshIdsPinned, promaxResolvedScope, promaxDisabled, page = "1", limit = "20" } = req.query as Record<string, string>;
+  const country = canonicalizeMarketplaceCountry(countryRaw) ?? "";
   const pageNum = parseInt(page, 10) || 1;
   const limitNum = Math.min(parseInt(limit, 10) || 20, 50);
   const offset = (pageNum - 1) * limitNum;
@@ -386,10 +391,11 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
   }
 
   const isAdmin = hasRole(req.user, "admin");
-  if (req.userId && req.user?.country && !isAdmin) {
+  const profileCountry = canonicalizeMarketplaceCountry(req.user?.country);
+  if (req.userId && profileCountry && !isAdmin) {
     // STRICT country gate FIRST — paid boosts, audience ALL, 72h exposure, and
     // trending scores never admit a listing from another marketplace country.
-    baseConditions.push(eq(listingsTable.country!, req.user.country));
+    baseConditions.push(eq(listingsTable.country!, profileCountry));
   } else if (isAdmin) {
     enforceAdminCountryScope(baseConditions, req.user, country || undefined);
   } else if (!req.userId && country) {
@@ -397,7 +403,7 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
   } else if (!req.userId && !country) {
     // Guests must declare a marketplace country — fail closed (no global dump).
     baseConditions.push(sql`false` as any);
-  } else if (req.userId && !req.user?.country && !isAdmin) {
+  } else if (req.userId && !profileCountry && !isAdmin) {
     // Authenticated shoppers without a selected country see nothing until they pick one.
     baseConditions.push(sql`false` as any);
   }
@@ -736,9 +742,12 @@ router.get("/listings/trending", optionalAuth, async (req, res): Promise<void> =
   const conditions = [eq(listingsTable.status, "available"), eq(listingsTable.moderationStatus, "approved"), sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended', 'archived')`, listingHasUsableImageSql(), or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any];
   excludeBlockedSellers(conditions, req.userId);
   const isAdmin = hasRole(req.user, "admin");
-  const guestCountry = typeof req.query.country === "string" ? req.query.country.trim() : "";
+  const guestCountry =
+    canonicalizeMarketplaceCountry(
+      typeof req.query.country === "string" ? req.query.country : "",
+    ) ?? "";
   if (req.userId && req.user?.country && !isAdmin) {
-    conditions.push(eq(listingsTable.country!, req.user.country));
+    conditions.push(eq(listingsTable.country!, canonicalizeMarketplaceCountry(req.user.country) ?? req.user.country));
   } else if (isAdmin) {
     enforceAdminCountryScope(conditions, req.user);
   } else if (guestCountry) {
@@ -792,8 +801,11 @@ router.get("/listings/foryou", optionalAuth, async (req, res): Promise<void> => 
   const conditions = [eq(listingsTable.status, "available"), eq(listingsTable.moderationStatus, "approved"), sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended', 'archived')`, listingHasUsableImageSql(), or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any];
   excludeBlockedSellers(conditions, req.userId);
   const isAdmin = hasRole(req.user, "admin");
-  const userCountry = req.user?.country ?? null;
-  const guestCountry = typeof req.query.country === "string" ? req.query.country.trim() : "";
+  const userCountry = canonicalizeMarketplaceCountry(req.user?.country);
+  const guestCountry =
+    canonicalizeMarketplaceCountry(
+      typeof req.query.country === "string" ? req.query.country : "",
+    ) ?? "";
 
   if (req.userId && userCountry && !isAdmin) {
     conditions.push(eq(listingsTable.country!, userCountry));
@@ -865,9 +877,13 @@ router.get("/listings/featured", optionalAuth, async (req, res): Promise<void> =
   const conditions = [eq(listingsTable.status, "available"), eq(listingsTable.isBoosted, true), eq(listingsTable.moderationStatus, "approved"), listingHasUsableImageSql(), or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any];
   excludeBlockedSellers(conditions, req.userId);
   const isAdmin = hasRole(req.user, "admin");
-  const guestCountry = typeof req.query.country === "string" ? req.query.country.trim() : "";
-  if (req.userId && req.user?.country && !isAdmin) {
-    conditions.push(eq(listingsTable.country!, req.user.country));
+  const guestCountry =
+    canonicalizeMarketplaceCountry(
+      typeof req.query.country === "string" ? req.query.country : "",
+    ) ?? "";
+  const featuredProfileCountry = canonicalizeMarketplaceCountry(req.user?.country);
+  if (req.userId && featuredProfileCountry && !isAdmin) {
+    conditions.push(eq(listingsTable.country!, featuredProfileCountry));
   } else if (isAdmin) {
     enforceAdminCountryScope(conditions, req.user);
   } else if (guestCountry) {
@@ -1226,7 +1242,7 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
     const limit = accountAgeDays < 1 ? 3 : 5;
     if (dailyCount >= limit) {
       res.status(429).json({
-        error: `New accounts can post a maximum of ${limit} listing${limit === 1 ? "" : "s"} per day. Your limit resets at midnight.`,
+        error: `New accounts can post a maximum of ${limit} listings per day. Your limit resets at midnight.`,
       });
       return;
     }
@@ -1505,9 +1521,12 @@ router.get("/listings/:id", optionalAuth, async (req, res): Promise<void> => {
 
   // Country isolation: authenticated buyers locked to profile country; guests must
   // select a marketplace country via query when browsing by direct ID.
+  // ISO codes (HT) and aliases canonicalize to listing labels (Haiti).
   if (!isAdminD && !isOwnerD && row.listings.country) {
-    const profileCountry = req.user?.country ? String(req.user.country).trim() : "";
-    const guestCountry = typeof req.query.country === "string" ? req.query.country.trim() : "";
+    const profileCountry = canonicalizeMarketplaceCountry(req.user?.country);
+    const guestCountry = canonicalizeMarketplaceCountry(
+      typeof req.query.country === "string" ? req.query.country : "",
+    );
     const effectiveCountry = profileCountry || guestCountry;
     if (!effectiveCountry) {
       res.status(400).json({
@@ -1518,8 +1537,14 @@ router.get("/listings/:id", optionalAuth, async (req, res): Promise<void> => {
       });
       return;
     }
-    if (String(row.listings.country).toLowerCase() !== effectiveCountry.toLowerCase()) {
-      res.status(404).json({ error: "Listing not found" });
+    if (!listingCountryMatchesViewer(row.listings.country, effectiveCountry)) {
+      // Distinct from genuine 404 — clients must offer a country switch, not "Listing not found".
+      res.status(403).json({
+        error: "This product is not available in your selected marketplace country.",
+        code: "LISTING_COUNTRY_MISMATCH",
+        listingCountry: row.listings.country,
+        selectedCountry: effectiveCountry,
+      });
       return;
     }
   }
@@ -1642,8 +1667,12 @@ router.put("/listings/:id", requireAuth, async (req, res): Promise<void> => {
 
   const nextTitle = parsed.data.title ?? existing.title;
   const nextDescription = parsed.data.description ?? existing.description;
-  const nextCategoryId = parsed.data.categoryId ?? existing.categoryId;
-  const nextSubcategoryId = parsed.data.subcategoryId !== undefined ? parsed.data.subcategoryId : existing.subcategoryId;
+  const taxonomyPatch = parsed.data as typeof parsed.data & {
+    categoryId?: number;
+    subcategoryId?: number | null;
+  };
+  const nextCategoryId = taxonomyPatch.categoryId ?? existing.categoryId;
+  const nextSubcategoryId = taxonomyPatch.subcategoryId !== undefined ? taxonomyPatch.subcategoryId : existing.subcategoryId;
   // Price-only and stock-only updates must NOT re-run AI / eligibility.
   const contentChanged =
     nextTitle !== existing.title ||
@@ -2046,7 +2075,7 @@ router.post("/listings/:id/boost", requireAuth, async (req, res): Promise<void> 
   const id = parseInt(rawId, 10);
   const [existing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Not found" }); return; }
-  if (existing.sellerId !== req.userId && !(req as any).user?.role?.includes("admin")) {
+  if (existing.sellerId !== req.userId && !hasRole(req.user, "admin")) {
     res.status(403).json({ error: "Forbidden" }); return;
   }
 

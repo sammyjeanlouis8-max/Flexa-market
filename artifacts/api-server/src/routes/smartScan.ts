@@ -256,12 +256,12 @@ async function searchModuleAware(q: string, country?: string | null) {
     module: "autoparts" as const,
     title: listing.title,
     description: listing.description,
-    price: listing.price,
+    price: listing.priceMinor / 100,
     currency: listing.currency,
-    images: listing.images,
+    images: listing.photos,
     country: listing.country,
     city: listing.city,
-    category: listing.category,
+    category: listing.categoryId,
     brand: listing.brand,
     oem: listing.oem,
     matchType: "fuzzy" as const,
@@ -713,14 +713,17 @@ router.post(
               suggestion.searchQuery ||
                 (Array.isArray(suggestion.keywords) ? suggestion.keywords.join(" ") : "") ||
                 suggestion.title ||
-                suggestion.partName ||
+                ("partName" in suggestion ? suggestion.partName : null) ||
                 "",
             ).trim();
             description = String(suggestion.description || "").trim();
             confidence = (["high", "medium", "low"].includes(String(suggestion.confidence))
               ? suggestion.confidence
               : "low") as "high" | "medium" | "low";
-            category = suggestion.category || suggestion.partCategory || "auto-parts";
+            category =
+              suggestion.category
+              || ("partCategory" in suggestion ? suggestion.partCategory : null)
+              || "auto-parts";
             model = m;
             provider = p;
             aiAvailable = true;
@@ -917,7 +920,7 @@ router.post("/smart-scan/manual", optionalAuth, requireSmartScanAccess, async (r
         title: listing.title,
         brand: listing.brand,
         oem: listing.oem,
-        price: listing.price,
+        price: listing.priceMinor / 100,
         currency: listing.currency,
         country: listing.country,
         canonicalRoute: `/autoparts/product/${listing.id}`,

@@ -65,6 +65,12 @@ import {
 } from "../lib/servicesCategoriesCatalog";
 import { fromMinorUnits } from "../lib/servicesMoney";
 import { createServicesPaymentIntent } from "../lib/servicesStripe";
+import {
+  assertOwnedServicesIdvKey,
+  servicesDocUpload,
+  serveServicesIdentityDocument,
+  uploadServicesIdentityDoc,
+} from "../lib/servicesDocAccess";
 import { ANDROID_DIGITAL_PURCHASE_UNAVAILABLE, isStoreNativeApp } from "../middlewares/androidDigitalPurchaseGuard";
 import {
   canCustomerConfirmInPerson,
@@ -192,19 +198,37 @@ async function writeAudit(input: {
 
 function normalizeBusinessType(raw: string | null | undefined): string {
   const v = String(raw || "").toLowerCase().replace(/[\s-]+/g, "_");
+  // Reject Beauty module types — do not silently map into Services.
+  if (
+    v === "barbershop" ||
+    v === "independent_barber" ||
+    v === "mobile_barber" ||
+    v === "services_studio" ||
+    v === "beauty_studio" ||
+    v === "independent_beauty" ||
+    v === "mobile_beauty"
+  ) {
+    return "__forbidden_beauty__";
+  }
   const aliases: Record<string, string> = {
-    solo: "independent",
-    freelancer: "independent",
-    individual: "independent",
-    business: "company",
-    corp: "company",
-    corporation: "company",
-    llc: "company",
-    // Legacy beauty-era onboarding values still sent by some clients.
-    independent_beauty: "independent",
-    mobile_beauty: "mobile",
-    services_studio: "independent",
-    barbershop: "company",
+    // New canonical ids pass through.
+    service_company: "service_company",
+    independent_professional: "independent_professional",
+    mobile_service_provider: "mobile_service_provider",
+    repair_maintenance_shop: "repair_maintenance_shop",
+    digital_agency: "digital_agency",
+    freelancer: "freelancer",
+    // Legacy Services ids → new catalog.
+    independent: "independent_professional",
+    solo: "independent_professional",
+    individual: "independent_professional",
+    company: "service_company",
+    business: "service_company",
+    corp: "service_company",
+    corporation: "service_company",
+    llc: "service_company",
+    franchise: "service_company",
+    mobile: "mobile_service_provider",
   };
   return aliases[v] || v;
 }
@@ -642,11 +666,25 @@ router.get("/services/launch", async (_req, res) => {
     defaultRadiusKm: SERVICES_DEFAULT_RADIUS_KM,
     defaultRadiusMi: SERVICES_DEFAULT_RADIUS_MI,
     domains: ["local", "digital"],
+    businessTypes: [...SERVICES_BUSINESS_TYPES],
+    deliveryMethods: ["at_business", "at_customer", "remote", "multiple"],
     illustrativePhotosNotice:
       "Category photographs are illustrative and do not depict registered providers.",
     digitalPaymentPolicy:
       "Digital freelance transactions on iOS/Android require per-type store policy review before native checkout.",
     platformFees: { commission: 0, registrationFee: 0, monthlySubscription: 0 },
+    /** Subscription policy for provider onboarding banners (not hardcoded in clients). */
+    subscription: {
+      freeTrialDays: 30,
+      freeTrialStartsOn: "first_eligible_listing_publish",
+      paymentGraceDays: 7,
+      remindersEnabled: true,
+      listingRestrictedAfterGraceIfUnpaid: true,
+      authorizedLaunchPromotionActive: true,
+      authorizedLaunchPromotionNote:
+        "Authorized launch promotion: eligible providers may publish during the free trial without subscription fees.",
+      storeBillingRequiredForDigitalIap: true,
+    },
   });
 });
 
@@ -998,7 +1036,7 @@ router.get("/services/businesses/:id/reviews", requireServicesAccess, async (req
       id: r.id,
       overallRating: r.overallRating,
       serviceQuality: r.serviceQuality,
-      staffism: r.staffism,
+      professionalism: r.professionalism,
       punctuality: r.punctuality,
       cleanliness: r.cleanliness,
       comment: r.comment,
@@ -1439,9 +1477,16 @@ router.post("/services/businesses", requireServicesAuthAccess, requireNotRestric
   const name = String(body.name || "").trim().slice(0, 120);
   const country = String(body.country || "").trim();
   const city = String(body.city || "").trim();
-  const businessType = normalizeBusinessType(String(body.businessType || "independent"));
+  const businessType = normalizeBusinessType(String(body.businessType || "independent_professional"));
   if (name.length < 2 || !country || !city) {
     res.status(400).json({ error: "Name, country, and city are required" }); return;
+  }
+  if (businessType === "__forbidden_beauty__") {
+    res.status(400).json({
+      error: "Beauty business types belong to Séduire Beauty, not Flexa Services",
+      code: "BEAUTY_TYPE_FORBIDDEN",
+    });
+    return;
   }
   if (!ALLOWED_BUSINESS_TYPES.has(businessType)) {
     res.status(400).json({
@@ -1645,6 +1690,13 @@ router.patch("/services/my-businesses/:id", requireServicesAuthAccess, async (re
   if (body.onboardingStep != null) patch.onboardingStep = Math.max(1, Math.floor(Number(body.onboardingStep)));
   if (body.businessType != null) {
     const bt = normalizeBusinessType(String(body.businessType));
+    if (bt === "__forbidden_beauty__") {
+      res.status(400).json({
+        error: "Beauty business types belong to Séduire Beauty, not Flexa Services",
+        code: "BEAUTY_TYPE_FORBIDDEN",
+      });
+      return;
+    }
     if (!ALLOWED_BUSINESS_TYPES.has(bt)) {
       res.status(400).json({ error: "Invalid business type" }); return;
     }
@@ -3319,7 +3371,7 @@ router.post("/services/bookings/:id/review", requireServicesAuthAccess, async (r
     customerId: req.userId!,
     overallRating,
     serviceQuality: body.serviceQuality != null ? Math.min(5, Math.max(1, Number(body.serviceQuality))) : null,
-    staffism: body.staffism != null ? Math.min(5, Math.max(1, Number(body.staffism))) : null,
+    professionalism: body.professionalism != null ? Math.min(5, Math.max(1, Number(body.professionalism))) : null,
     punctuality: body.punctuality != null ? Math.min(5, Math.max(1, Number(body.punctuality))) : null,
     cleanliness: body.cleanliness != null ? Math.min(5, Math.max(1, Number(body.cleanliness))) : null,
     comment: String(body.comment || "").slice(0, 4000),
@@ -4300,12 +4352,35 @@ router.get("/services/my-businesses/:id/identity", requireServicesAuthAccess, as
   });
 });
 
-router.post("/services/my-businesses/:id/identity", requireServicesAuthAccess, async (req, res): Promise<void> => {
+router.get("/services/identity/document", requireAuth, serveServicesIdentityDocument);
+
+router.post(
+  "/services/my-businesses/:id/identity",
+  requireServicesAuthAccess,
+  (req, res, next) => {
+    const ct = String(req.headers["content-type"] || "");
+    if (ct.includes("multipart/form-data")) {
+      servicesDocUpload.fields([
+        { name: "documentFront", maxCount: 1 },
+        { name: "documentBack", maxCount: 1 },
+        { name: "selfie", maxCount: 1 },
+        { name: "businessDoc", maxCount: 1 },
+      ])(req, res, next);
+      return;
+    }
+    next();
+  },
+  async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const business = await requireOwnedBusiness(req, res, id);
   if (!business) return;
   const body = req.body ?? {};
-  if (!body.privacyNoticeAccepted) {
+  const privacyOk =
+    body.privacyNoticeAccepted === true
+    || body.privacyNoticeAccepted === "true"
+    || body.privacyAccepted === true
+    || body.privacyAccepted === "true";
+  if (!privacyOk) {
     res.status(400).json({
       error: "You must accept the confidentiality notice before submitting identity documents",
       privacyNotice: SERVICES_IDV_PRIVACY_NOTICE,
@@ -4314,27 +4389,77 @@ router.post("/services/my-businesses/:id/identity", requireServicesAuthAccess, a
   }
   const legalName = String(body.legalName || "").trim().slice(0, 160);
   const documentType = String(body.documentType || "").trim().slice(0, 80);
-  const documentFrontKey = String(body.documentFrontKey || "").trim().slice(0, 500);
-  const selfieKey = String(body.selfieKey || "").trim().slice(0, 500);
-  if (!legalName || !documentType || !documentFrontKey || !selfieKey) {
-    res.status(400).json({ error: "legalName, documentType, documentFrontKey, and selfieKey are required" });
+  if (!legalName || !documentType) {
+    res.status(400).json({ error: "legalName and documentType are required" });
+    return;
+  }
+
+  const userId = req.userId!;
+  let documentFrontKey: string;
+  let selfieKey: string;
+  let documentBackKey: string | null = null;
+  let businessDocKey: string | null = null;
+
+  const files = req.files as { [k: string]: Express.Multer.File[] } | undefined;
+  const front = files?.documentFront?.[0];
+  const selfie = files?.selfie?.[0];
+
+  try {
+    if (front || selfie) {
+      if (!front || !selfie) {
+        res.status(400).json({ error: "Document front and selfie are required" });
+        return;
+      }
+      const [frontUp, selfieUp] = await Promise.all([
+        uploadServicesIdentityDoc(userId, front.buffer, front.mimetype),
+        uploadServicesIdentityDoc(userId, selfie.buffer, selfie.mimetype),
+      ]);
+      if (!frontUp.key || !selfieUp.key) {
+        res.status(500).json({ error: "Could not store documents privately" });
+        return;
+      }
+      documentFrontKey = frontUp.key;
+      selfieKey = selfieUp.key;
+      const back = files?.documentBack?.[0];
+      if (back) {
+        const backUp = await uploadServicesIdentityDoc(userId, back.buffer, back.mimetype);
+        documentBackKey = backUp.key;
+      }
+      const businessDoc = files?.businessDoc?.[0];
+      if (businessDoc) {
+        const bizUp = await uploadServicesIdentityDoc(userId, businessDoc.buffer, businessDoc.mimetype);
+        businessDocKey = bizUp.key;
+      }
+    } else {
+      // Never trust arbitrary client keys — must be under services-idv/{userId}/.
+      documentFrontKey = assertOwnedServicesIdvKey(userId, String(body.documentFrontKey || ""), "documentFrontKey");
+      selfieKey = assertOwnedServicesIdvKey(userId, String(body.selfieKey || ""), "selfieKey");
+      if (body.documentBackKey) {
+        documentBackKey = assertOwnedServicesIdvKey(userId, String(body.documentBackKey), "documentBackKey");
+      }
+      if (body.businessDocKey) {
+        businessDocKey = assertOwnedServicesIdvKey(userId, String(body.businessDocKey), "businessDocKey");
+      }
+    }
+  } catch (err: any) {
+    res.status(err?.status || 400).json({ error: err?.message || "Invalid identity document keys", code: err?.code });
     return;
   }
 
   const [created] = await db.insert(servicesIdentityVerificationsTable).values({
     businessId: id,
-    userId: req.userId!,
+    userId,
     legalName,
     countryOfResidence: String(body.countryOfResidence || business.country || "").slice(0, 80),
     documentIssuingCountry: String(body.documentIssuingCountry || business.country || "").slice(0, 80),
     documentType,
     documentFrontKey,
-    documentBackKey: body.documentBackKey ? String(body.documentBackKey).slice(0, 500) : null,
+    documentBackKey,
     selfieKey,
-    businessDocKey: body.businessDocKey ? String(body.businessDocKey).slice(0, 500) : null,
+    businessDocKey,
     privacyNoticeAcceptedAt: new Date(),
     status: "pending_review",
-    reusedMarketKyc: !!body.reusedMarketKyc,
+    reusedMarketKyc: !!body.reusedMarketKyc && body.reusedMarketKyc !== "false",
   }).returning();
 
   await db.update(servicesBusinessesTable).set({
@@ -4343,7 +4468,7 @@ router.post("/services/my-businesses/:id/identity", requireServicesAuthAccess, a
   }).where(eq(servicesBusinessesTable.id, id));
 
   await writeAudit({
-    actorId: req.userId!,
+    actorId: userId,
     businessId: id,
     action: "identity_submitted",
     entityType: "identity_verification",

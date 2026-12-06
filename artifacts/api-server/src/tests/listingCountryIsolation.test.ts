@@ -3,14 +3,28 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 describe("direct ID country isolation", () => {
-  it("listings detail requires country and compares case-insensitively", () => {
+  it("listings detail requires country and compares via canonical marketplace labels", () => {
     const src = readFileSync(resolve(__dirname, "../routes/listings.ts"), "utf8");
     const idx = src.indexOf('router.get("/listings/:id"');
     expect(idx).toBeGreaterThan(-1);
-    const slice = src.slice(idx, idx + 2500);
+    const slice = src.slice(idx, idx + 3200);
     expect(slice).toContain("COUNTRY_REQUIRED");
-    expect(slice).toContain("toLowerCase()");
+    expect(slice).toContain("canonicalizeMarketplaceCountry");
+    expect(slice).toContain("listingCountryMatchesViewer");
     expect(slice).toContain("Select a marketplace country");
+    // Country mismatch must not camouflage as a generic 404.
+    expect(slice).toContain("LISTING_COUNTRY_MISMATCH");
+    expect(slice).toContain("listingCountry");
+  });
+
+  it("canonicalizes ISO codes such as HT → Haiti for eligibility", () => {
+    const eligibility = readFileSync(
+      resolve(__dirname, "../lib/marketplaceCountryEligibility.ts"),
+      "utf8",
+    );
+    expect(eligibility).toContain('HT: "Haiti"');
+    expect(eligibility).toContain("canonicalizeMarketplaceCountry");
+    expect(eligibility).toContain("listingCountryMatchesViewer");
   });
 
   it("autoparts/beauty/services/restaurants detail enforce country on public ID lookup", () => {

@@ -32,7 +32,7 @@ import { isDomesticHaitiPinDelivery } from "../lib/deliveryConfirmationPolicy";
 import {
   findMissingDriverDocs,
   isUncertainDriverPhotoAssignment,
-} from "../../../../lib/marketplace-policy/haiti-driver-docs.mjs";
+} from "../lib/haitiDriverDocs";
 import {
   driverDocUpload,
   uploadDriverDocument,
@@ -595,7 +595,7 @@ router.post("/delivery/apply", requireAuth, async (req, res): Promise<void> => {
     photoLicenseFront: photoLicenseFront || null,
     photoVehicleRegistration: photoVehicleRegistration || null,
   };
-  const missing = findMissingDriverDocs(docSnapshot, vehicleType, lang === "ht" || lang === "fr" ? lang : "en");
+  const missing = findMissingDriverDocs(docSnapshot, vehicleType);
   if (missing.length > 0) {
     // Persist as draft so the driver does not lose progress
     const draftValues = buildApplicationValues(userId, country, req.body, "draft");
@@ -611,7 +611,7 @@ router.post("/delivery/apply", requireAuth, async (req, res): Promise<void> => {
     } else {
       await db.insert(driverApplicationsTable).values(draftValues as any);
     }
-    const names = missing.map((m: { label: string }) => m.label).join(", ");
+    const names = missing.join(", ");
     res.status(400).json({
       error: lang === "ht"
         ? `Dokiman manke: ${names}`
@@ -1092,6 +1092,11 @@ router.get("/delivery/browse", requireAuth, async (req, res): Promise<void> => {
   }
 
   // ── Regular user / driver path ─────────────────────────────────────────────
+  if (!userCountry) {
+    res.status(400).json({ error: "Profile country is required for delivery browse" });
+    return;
+  }
+  const browseCountry = userCountry;
   const [driver] = await db
     .select({
       status: driversTable.status,
@@ -1171,12 +1176,12 @@ router.get("/delivery/browse", requireAuth, async (req, res): Promise<void> => {
     .where(and(
       eq(deliveriesTable.status, "waiting"),
       notInArray(transactionsTable.orderStatus, ["cancelled", "return_refunded"]),
-      eq(deliveriesTable.country, userCountry),
+      eq(deliveriesTable.country, browseCountry),
       or(
         eq(deliveriesTable.deliveryMethod, "motorcycle"),
         eq(deliveriesTable.deliveryMethod, "car"),
       ),
-      locationFilter,
+      ...(locationFilter ? [locationFilter] : []),
     ))
     .orderBy(sql`${deliveriesTable.tipUsd} DESC NULLS LAST`, desc(deliveriesTable.createdAt))
     .limit(200);

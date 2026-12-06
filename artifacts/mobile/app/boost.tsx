@@ -131,7 +131,7 @@ export default function BoostScreen() {
     // Wallet funding removed from native apps. Digital boost purchases require
     // approved store billing (not yet wired) — do not call wallet APIs.
     setBlockedNote(
-      "Boost wallet payments are removed from the iOS and Android apps. Paid digital boosts require Apple / Google billing when available. Manage campaigns on the website if needed — no unauthorized payment redirects.",
+      "Paid boosts cannot be purchased in the iOS or Android app (digital goods policy). Wallet checkout is not offered here.",
     );
     Alert.alert(
       "Boost payment unavailable in app",

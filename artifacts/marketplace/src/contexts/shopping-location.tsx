@@ -59,10 +59,12 @@ export function ShoppingLocationProvider({ children }: { children: ReactNode }) 
       const data = (await res.json()) as {
         country?: string | null;
         city?: string | null;
+        isVpnOrProxy?: boolean;
       };
       const applied = applyDetectedShoppingLocation({
         country: data.country,
         city: data.city,
+        isVpnOrProxy: !!data.isVpnOrProxy,
       });
       if (applied) setGuestLocation(applied);
       else setGuestLocation(readShoppingLocation());

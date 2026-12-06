@@ -1,10 +1,17 @@
 /** Flexa Services client API — mirrors restaurantApi auth / parse patterns. */
 
 export type ServicesBusinessType =
-  | "services_studio"
-  | "barbershop"
-  | "independent_beauty"
-  | "mobile_beauty"
+  | "service_company"
+  | "independent_professional"
+  | "mobile_service_provider"
+  | "repair_maintenance_shop"
+  | "digital_agency"
+  | "freelancer"
+  /** Legacy aliases still present in older rows */
+  | "independent"
+  | "company"
+  | "franchise"
+  | "mobile"
   | "all";
 
 export type ServicesHour = {
@@ -278,12 +285,19 @@ async function parseJson<T>(res: Response, fallbackMsg: string): Promise<T> {
 
 export function servicesBusinessTypeLabelKey(type: string): string {
   const map: Record<string, string> = {
-    independent: "catIndependent",
-    company: "catCompany",
-    franchise: "catFranchise",
-    mobile: "catMobile",
+    service_company: "typeServiceCompany",
+    independent_professional: "typeIndependentProfessional",
+    mobile_service_provider: "typeMobileServiceProvider",
+    repair_maintenance_shop: "typeRepairMaintenanceShop",
+    digital_agency: "typeDigitalAgency",
+    freelancer: "typeFreelancer",
+    // Legacy
+    independent: "typeIndependentProfessional",
+    company: "typeServiceCompany",
+    franchise: "typeServiceCompany",
+    mobile: "typeMobileServiceProvider",
   };
-  return map[type] || "catIndependent";
+  return map[type] || "typeIndependentProfessional";
 }
 
 export function formatServicesPrice(amount: number, currency = "USD"): string {

@@ -48,7 +48,7 @@ test("NativePhotoField supports circle and wide variants for store branding", ()
 });
 
 test("i18n includes autoparts registration media keys in en/ht/fr/es", () => {
-  const source = read("context/LanguageContext.tsx");
+  const locales = ["locales/extraEn.ts", "locales/extraHt.ts", "locales/extraFr.ts", "locales/extraEs.ts"].map(read);
   for (const key of [
     "autoparts_coverPhoto",
     "autoparts_storeLogo",
@@ -57,7 +57,7 @@ test("i18n includes autoparts registration media keys in en/ht/fr/es", () => {
     "autoparts_businessLicenseOptional",
     "autoparts_editStore",
   ]) {
-    const matches = source.match(new RegExp(`${key}\\s*:`, "g")) || [];
-    assert.ok(matches.length >= 4, `${key} should appear in en/ht/fr/es (found ${matches.length})`);
+    const hits = locales.filter((src) => new RegExp(`${key}\\s*:`).test(src)).length;
+    assert.ok(hits >= 4, `${key} should appear in en/ht/fr/es extras (found ${hits})`);
   }
 });

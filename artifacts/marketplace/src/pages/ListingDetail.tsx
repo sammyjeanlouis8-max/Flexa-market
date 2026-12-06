@@ -3,7 +3,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { useSEO } from "@/hooks/useSEO";
 import { useRoute, useLocation, Link } from "wouter";
-import { Heart, MapPin, Star, MessageCircle, Tag, Zap, ArrowLeft, ChevronLeft, ChevronRight, Pencil, Trash2, Globe, Phone, CreditCard, Banknote, BadgeCheck, Share2, Copy, CheckCircle2, Shield, Gift, Ticket, Play, Film, Volume2, VolumeX, ShoppingCart, Truck, Users, Search, AlertTriangle, Send, ImageIcon, MoreHorizontal, Maximize2, Headphones, Minus, Plus } from "lucide-react";
+import { Heart, MapPin, Star, MessageCircle, Tag, Zap, ArrowLeft, ChevronLeft, ChevronRight, Pencil, Trash2, Globe, Phone, CreditCard, Banknote, BadgeCheck, Share2, Copy, CheckCircle2, Shield, Gift, Ticket, Play, Film, Volume2, VolumeX, ShoppingCart, Truck, Users, Search, AlertTriangle, Send, ImageIcon, MoreHorizontal, Maximize2, Headphones, Minus, Plus, RefreshCw, BarChart2 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiFetch } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,7 @@ import { useShoppingLocation } from "@/contexts/shopping-location";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import CommentsSection from "@/components/CommentsSection";
+import ProductEngagementBar from "@/components/ProductEngagementBar";
 import CommissionBreakdown, { type Quote } from "@/components/CommissionBreakdown";
 import ShareMenu from "@/components/ShareMenu";
 import { useTranslation } from "react-i18next";
@@ -65,21 +66,6 @@ function isLocalDeliveryCountry(country: string | null | undefined) {
   return country === "Haiti" || country === "Dominican Republic";
 }
 
-function getReturnDays(country: string | null | undefined): number {
-  const map: Record<string, number> = {
-    "USA": 30, "Canada": 30, "Australia": 30,
-    "United Kingdom": 14, "France": 14, "Germany": 14, "Italy": 14,
-    "Netherlands": 14, "Belgium": 14, "Portugal": 14, "Switzerland": 14,
-    "Sweden": 14, "Norway": 14, "Japan": 14, "South Korea": 14,
-    "Brazil": 14, "Mexico": 14, "Colombia": 14, "Chile": 14, "South Africa": 14,
-    "Jamaica": 7, "Trinidad and Tobago": 7, "Barbados": 7,
-    "Bahamas": 7, "Puerto Rico": 7, "Haiti": 3, "Dominican Republic": 3,
-    "Nigeria": 7, "Ghana": 7, "Kenya": 7, "Senegal": 7,
-    "Philippines": 7, "India": 7, "United Arab Emirates": 7, "Saudi Arabia": 7,
-  };
-  return map[country ?? ""] ?? 14;
-}
-
 // Weight-based carrier rate estimates (USD). Uses billableWeight = max(actual, DIM).
 function calcCarrierRate(carrier: string, lbs: number): number {
   type Tier = [number, number];
@@ -103,7 +89,12 @@ export default function ListingDetail() {
   const [, setLocation] = useLocation();
   const { user, token } = useAuth();
   const { requireAuth } = useAuthRequired();
-  const { country: shoppingCountry, guestLocation } = useShoppingLocation();
+  const {
+    country: shoppingCountry,
+    guestLocation,
+    detecting: shoppingDetecting,
+    setGuestCountry,
+  } = useShoppingLocation();
   const deliveryDestination =
     (user?.location && user.location.trim()) ||
     (guestLocation?.manual && guestLocation.city?.trim()) ||
@@ -120,6 +111,7 @@ export default function ListingDetail() {
   const [panX, setPanX]   = useState(0);
   const [panY, setPanY]   = useState(0);
   const heroRef           = useRef<HTMLDivElement>(null);
+  const thumbRailRef      = useRef<HTMLDivElement>(null);
   const zoomLive          = useRef(1);   // live value during gesture (avoids stale closures)
   const panLive           = useRef({ x: 0, y: 0 });
   const pinchRef          = useRef<{ dist: number; z0: number } | null>(null);
@@ -203,6 +195,7 @@ export default function ListingDetail() {
   const [pdpTab, setPdpTab] = useState<"details" | "specs" | "reviews" | "qa">("details");
   const [pdpSearchQ, setPdpSearchQ] = useState("");
   const [galleryFullscreen, setGalleryFullscreen] = useState(false);
+  const [descExpanded, setDescExpanded] = useState(false);
   const pdpTabsRef = useRef<HTMLDivElement>(null);
   const pdpTabPanelRef = useRef<HTMLDivElement>(null);
 
@@ -289,6 +282,8 @@ export default function ListingDetail() {
   const [reviewLoading, setReviewLoading] = useState(false);
   const [blockLoading, setBlockLoading] = useState(false);
   const [buyQty, setBuyQty] = useState(1);
+  const [returnPolicyText, setReturnPolicyText] = useState<string | null>(null);
+  const [returnWindowDays, setReturnWindowDays] = useState<number | null>(null);
 
   const { t } = useTranslation();
 
@@ -346,9 +341,96 @@ export default function ListingDetail() {
     }).catch(() => setBnplEligible(false));
   }, [buyNowOpen, token]);
 
-  const { data: listing, isLoading } = useGetListing(id, {
-    query: { enabled: !!id, queryKey: getGetListingQueryKey(id) },
+  // Production GET /api/listings/:id requires ?country= (COUNTRY_REQUIRED).
+  // Never fetch without a country — that yields 400 and used to render as "Listing not found".
+  const pdpCountry = (shoppingCountry || user?.country || "").trim();
+  const waitingForCountry = !pdpCountry && !user && shoppingDetecting;
+  const {
+    data: listing,
+    isLoading,
+    isFetching,
+    isError,
+    error: listingError,
+    refetch: refetchListing,
+  } = useGetListing(id, {
+    query: {
+      enabled: Number.isFinite(id) && id > 0 && !!pdpCountry,
+      queryKey: [...getGetListingQueryKey(id), pdpCountry || "none"] as const,
+      retry: (failureCount, err) => {
+        const status = (err as { status?: number })?.status;
+        const code = (err as { code?: string })?.code;
+        if (status === 404 || status === 403 || status === 400) return false;
+        if (code === "COUNTRY_REQUIRED" || code === "LISTING_COUNTRY_MISMATCH") return false;
+        return failureCount < 2;
+      },
+      queryFn: async ({ signal }: { signal?: AbortSignal }) => {
+        const qs = `?${new URLSearchParams({ country: pdpCountry }).toString()}`;
+        const headers: Record<string, string> = { Accept: "application/json" };
+        // Auth is Bearer in localStorage (not cookies). Owner/admin bypasses need it.
+        const bearer =
+          token ||
+          (typeof window !== "undefined"
+            ? localStorage.getItem("flexamarket_token") || sessionStorage.getItem("flexamarket_token")
+            : null);
+        if (bearer) headers.Authorization = `Bearer ${bearer}`;
+        const res = await fetch(`/api/listings/${id}${qs}`, {
+          signal,
+          credentials: "include",
+          headers,
+        });
+        const body = await res.json().catch(() => ({} as Record<string, unknown>));
+        if (!res.ok) {
+          const err = new Error(
+            (body as { error?: string })?.error || `Listing ${id} failed (${res.status})`,
+          ) as Error & {
+            status?: number;
+            code?: string;
+            listingCountry?: string;
+            selectedCountry?: string;
+          };
+          err.status = res.status;
+          err.code = (body as { code?: string })?.code;
+          err.listingCountry = (body as { listingCountry?: string })?.listingCountry;
+          err.selectedCountry = (body as { selectedCountry?: string })?.selectedCountry;
+          throw err;
+        }
+        // Generated ListingDetail shape — keep loose so OpenAPI client drift cannot block PDP.
+        return ((body as { listing?: unknown }).listing ?? body) as any;
+      },
+    },
   });
+
+  // Live country return policy — never invent Haiti/DR returns (CORE PDP)
+  useEffect(() => {
+    const c = (pdpCountry || listing?.country || "").trim();
+    if (!c) {
+      setReturnPolicyText(null);
+      setReturnWindowDays(null);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`/api/shipping/return-policy?country=${encodeURIComponent(c)}`);
+        if (!res.ok) return;
+        const data = await res.json() as { returnPolicy?: string | null; returnWindowDays?: number | null };
+        if (cancelled) return;
+        const text = typeof data.returnPolicy === "string" ? data.returnPolicy.trim() : "";
+        setReturnPolicyText(text || null);
+        setReturnWindowDays(
+          typeof data.returnWindowDays === "number" && data.returnWindowDays > 0
+            ? data.returnWindowDays
+            : null,
+        );
+      } catch {
+        if (!cancelled) {
+          setReturnPolicyText(null);
+          setReturnWindowDays(null);
+        }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [pdpCountry, listing?.country]);
 
   useEffect(() => {
     if (!buyNowOpen) return;
@@ -833,6 +915,14 @@ export default function ListingDetail() {
     setZoom(1); setPanX(0); setPanY(0);
   }, [imgIndex]);
 
+  // Keep the selected thumbnail visible in the vertical rail.
+  useEffect(() => {
+    const rail = thumbRailRef.current;
+    if (!rail) return;
+    const thumb = rail.querySelector<HTMLElement>(`[data-thumb-index="${imgIndex}"]`);
+    thumb?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+  }, [imgIndex]);
+
   // Non-passive touchmove so we can call preventDefault during pinch/pan
   useEffect(() => {
     const el = heroRef.current;
@@ -857,7 +947,30 @@ export default function ListingDetail() {
     });
   }, [(listing as any)?.stockQuantity, listing?.id]);
 
-  if (isLoading) {
+  const pdpErr = listingError as
+    | (Error & {
+        status?: number;
+        code?: string;
+        listingCountry?: string;
+        selectedCountry?: string;
+      })
+    | null
+    | undefined;
+  const pdpErrCode = pdpErr?.code;
+  const pdpErrStatus = pdpErr?.status;
+  const mismatchCountry = (pdpErr?.listingCountry || "").trim();
+
+  if (!Number.isFinite(id) || id <= 0) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-12 text-center space-y-3" data-testid="listing-invalid-id">
+        <AlertTriangle className="mx-auto h-8 w-8 text-amber-500" />
+        <p className="font-semibold text-foreground">This product link is incomplete.</p>
+        <Button variant="outline" onClick={() => setLocation("/")}>Back to home</Button>
+      </div>
+    );
+  }
+
+  if (waitingForCountry || (isLoading && !listing) || (isFetching && !listing && !isError)) {
     // Skeleton mirrors the compact product layout so the page doesn't reflow.
     return (
       <div className="max-w-4xl mx-auto" data-testid="listing-skeleton">
@@ -876,7 +989,147 @@ export default function ListingDetail() {
       </div>
     );
   }
-  if (!listing) return <div className="max-w-4xl mx-auto px-4 py-8 text-center text-muted-foreground">{t("tr.listingNotFound")}</div>;
+
+  // No marketplace country yet — never claim the listing is missing.
+  if (!pdpCountry) {
+    if (user) {
+      return (
+        <div className="max-w-lg mx-auto px-4 py-12 text-center space-y-4" data-testid="listing-profile-country-required">
+          <Globe className="mx-auto h-9 w-9 text-primary" />
+          <h1 className="text-xl font-bold">Add your country to continue</h1>
+          <p className="text-sm text-muted-foreground">
+            Your account needs a marketplace country before product pages can load.
+          </p>
+          <Button onClick={() => setLocation("/settings/country-region")}>Update country</Button>
+        </div>
+      );
+    }
+    const pickCountries = ["Haiti", "Dominican Republic", "USA", "Canada", "Mexico"];
+    return (
+      <div className="max-w-lg mx-auto px-4 py-12 text-center space-y-4" data-testid="listing-country-required">
+        <Globe className="mx-auto h-9 w-9 text-primary" />
+        <h1 className="text-xl font-bold">Select a marketplace country</h1>
+        <p className="text-sm text-muted-foreground">
+          Choose where you want to shop to open this product. We could not safely auto-detect your country.
+        </p>
+        <div className="flex flex-wrap justify-center gap-2">
+          {pickCountries.map((c) => (
+            <Button
+              key={c}
+              variant="outline"
+              onClick={() => {
+                setGuestCountry(c);
+              }}
+            >
+              {c}
+            </Button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (isError || !listing) {
+    if (pdpErrCode === "LISTING_COUNTRY_MISMATCH" || (pdpErrStatus === 403 && mismatchCountry)) {
+      return (
+        <div className="max-w-lg mx-auto px-4 py-12 text-center space-y-4" data-testid="listing-country-mismatch">
+          <Globe className="mx-auto h-9 w-9 text-primary" />
+          <h1 className="text-xl font-bold">Available in {mismatchCountry || "another country"}</h1>
+          <p className="text-sm text-muted-foreground">
+            This product is listed for {mismatchCountry || "a different marketplace country"}.
+            You are browsing {pdpCountry || pdpErr?.selectedCountry || "another country"}.
+          </p>
+          {mismatchCountry && !user ? (
+            <Button
+              onClick={() => {
+                setGuestCountry(mismatchCountry);
+                void refetchListing();
+              }}
+            >
+              View in {mismatchCountry}
+            </Button>
+          ) : null}
+          {mismatchCountry && user ? (
+            <p className="text-xs text-muted-foreground">
+              Update your profile country in Settings to browse {mismatchCountry} products, or open a matching marketplace.
+            </p>
+          ) : null}
+          <div className="flex justify-center gap-2">
+            <Button variant="outline" onClick={() => setLocation("/")}>Back to home</Button>
+            <Button variant="ghost" onClick={() => void refetchListing()}>
+              <RefreshCw className="h-4 w-4 mr-1" /> Retry
+            </Button>
+          </div>
+        </div>
+      );
+    }
+
+    if (pdpErrCode === "COUNTRY_REQUIRED" || pdpErrStatus === 400) {
+      return (
+        <div className="max-w-lg mx-auto px-4 py-12 text-center space-y-4" data-testid="listing-country-api-required">
+          <Globe className="mx-auto h-9 w-9 text-primary" />
+          <h1 className="text-xl font-bold">Marketplace country required</h1>
+          <p className="text-sm text-muted-foreground">
+            {pdpErr?.message || "Select a marketplace country to view this product."}
+          </p>
+          {!user ? (
+            <div className="flex flex-wrap justify-center gap-2">
+              {["Haiti", "Dominican Republic", "USA"].map((c) => (
+                <Button key={c} variant="outline" onClick={() => setGuestCountry(c)}>
+                  {c}
+                </Button>
+              ))}
+            </div>
+          ) : (
+            <Button variant="outline" onClick={() => setLocation("/settings/country-region")}>
+              Update country in Settings
+            </Button>
+          )}
+        </div>
+      );
+    }
+
+    if (!isError || pdpErrStatus === 404) {
+      return (
+        <div className="max-w-lg mx-auto px-4 py-12 text-center space-y-3" data-testid="listing-genuine-404">
+          <Search className="mx-auto h-8 w-8 text-muted-foreground" />
+          <p className="font-semibold">{t("tr.listingNotFound")}</p>
+          <p className="text-sm text-muted-foreground">
+            This product is unavailable, was removed, or is not published for shoppers.
+          </p>
+          <Button variant="outline" onClick={() => setLocation("/")}>Back to home</Button>
+        </div>
+      );
+    }
+
+    const isNetwork = !pdpErrStatus;
+    const isServer = (pdpErrStatus ?? 0) >= 500;
+    return (
+      <div className="max-w-lg mx-auto px-4 py-12 text-center space-y-3" data-testid="listing-load-error">
+        <AlertTriangle className="mx-auto h-8 w-8 text-amber-500" />
+        <p className="font-semibold">
+          {isNetwork
+            ? "Network error"
+            : isServer
+              ? "Something went wrong"
+              : "Could not load this product"}
+        </p>
+        <p className="text-sm text-muted-foreground">
+          {isNetwork
+            ? "Check your connection and try again."
+            : isServer
+              ? "Please retry in a moment. This is not a missing product."
+              : pdpErr?.message || "Please retry."}
+        </p>
+        <div className="flex justify-center gap-2">
+          <Button onClick={() => void refetchListing()}>
+            <RefreshCw className="h-4 w-4 mr-1" /> Retry
+          </Button>
+          <Button variant="outline" onClick={() => setLocation("/")}>Home</Button>
+        </div>
+      </div>
+    );
+  }
 
   // Only count URLs that can actually render as product photos.
   const images = cleanListingImageUrls((listing as any).images);
@@ -895,6 +1148,20 @@ export default function ListingDetail() {
   ];
   const totalMedia = mediaItems.length;
   const currentMedia = mediaItems[imgIndex] ?? null;
+  const canGoPrev = totalMedia > 1 && imgIndex > 0;
+  const canGoNext = totalMedia > 1 && imgIndex < totalMedia - 1;
+
+  const goToImage = (next: number) => {
+    if (totalMedia <= 0) {
+      setImgIndex(0);
+      return;
+    }
+    setImgIndex(Math.max(0, Math.min(totalMedia - 1, next)));
+  };
+
+  const stepGallery = (delta: number) => {
+    setImgIndex((i) => Math.max(0, Math.min(totalMedia - 1, i + delta)));
+  };
 
   // Track all failed image URLs as a Set so navigating away and back doesn't
   // retry a broken URL from scratch (previously a single string, now a Set).
@@ -953,11 +1220,11 @@ export default function ListingDetail() {
   };
 
   const onHeroTouchEnd = (e: React.TouchEvent) => {
-    // Swipe navigation only when not zoomed
+    // Swipe navigation only when not zoomed — clamp at edges (no wrap).
     if (zoomLive.current <= 1 && swipeStartXRef.current !== null && totalMedia > 1 && e.changedTouches.length === 1) {
       const dx = e.changedTouches[0].clientX - swipeStartXRef.current;
       if (Math.abs(dx) > 45) {
-        setImgIndex(i => dx < 0 ? (i + 1) % totalMedia : (i - 1 + totalMedia) % totalMedia);
+        stepGallery(dx < 0 ? 1 : -1);
       }
     }
     swipeStartXRef.current = null;
@@ -1717,7 +1984,8 @@ export default function ListingDetail() {
     <button
       key={i}
       type="button"
-      onClick={() => setImgIndex(i)}
+      data-thumb-index={i}
+      onClick={() => goToImage(i)}
       className={cn(
         "relative flex-shrink-0 overflow-hidden border-2 bg-muted transition-all rounded-md",
         sizeClass,
@@ -1809,9 +2077,9 @@ export default function ListingDetail() {
         )}
       </div>
 
-      {/* Breadcrumbs — Back precedes Home / category trail */}
+      {/* Breadcrumbs — Back + Home always; middle crumbs hide on narrow; title keeps readable min width */}
       <nav
-        className="px-3 py-1.5 text-[12px] text-[#0066c0] bg-white border-b border-border/40 overflow-x-auto scrollbar-none whitespace-nowrap flex items-center gap-0"
+        className="px-3 py-1.5 text-[12px] text-[#0066c0] bg-white border-b border-border/40 flex items-center gap-0 min-w-0"
         aria-label="Breadcrumb"
         data-testid="pdp-breadcrumbs"
       >
@@ -1826,51 +2094,59 @@ export default function ListingDetail() {
           <span>{t("common.back", { defaultValue: "Back" })}</span>
         </button>
         <Link href="/" className="hover:underline text-[#0066c0] shrink-0">{t("nav.home")}</Link>
-        <span className="mx-1.5 text-muted-foreground shrink-0">›</span>
+        <span className="mx-1.5 text-muted-foreground shrink-0 hidden sm:inline">›</span>
         <Link
           href={`/categories/${encodeURIComponent(listing.categorySlug || listing.category)}`}
-          className="hover:underline text-[#0066c0] shrink-0"
+          className="hover:underline text-[#0066c0] shrink-0 hidden sm:inline max-w-[28vw] truncate"
+          title={listing.category}
         >
           {listing.category}
         </Link>
         {listing.subcategory && (
           <>
-            <span className="mx-1.5 text-muted-foreground shrink-0">›</span>
+            <span className="mx-1.5 text-muted-foreground shrink-0 hidden md:inline">›</span>
             <Link
               href={`/search?category=${encodeURIComponent(listing.categorySlug || listing.category)}&subcategory=${encodeURIComponent(listing.subcategorySlug || listing.subcategory)}`}
-              className="hover:underline text-[#0066c0] shrink-0"
+              className="hover:underline text-[#0066c0] shrink-0 hidden md:inline max-w-[22vw] truncate"
+              title={listing.subcategory}
             >
               {listing.subcategory}
             </Link>
           </>
         )}
         <span className="mx-1.5 text-muted-foreground shrink-0">›</span>
-        <span className="text-foreground/80 truncate inline-block max-w-[42vw] lg:max-w-[28rem] align-bottom">{listing.title}</span>
+        <span
+          className="text-foreground/80 truncate min-w-0 flex-1 font-medium"
+          title={listing.title}
+        >
+          {listing.title}
+        </span>
       </nav>
 
-      {/* Desktop three-column product stage */}
+      {/* Desktop three-column product stage — gallery-dominant, calm buy box */}
       <div
-        className="lg:max-w-7xl lg:mx-auto lg:px-4 lg:pt-5 lg:pb-2 lg:grid lg:grid-cols-[minmax(280px,1fr)_minmax(300px,1.15fr)_minmax(260px,320px)] lg:gap-6 lg:items-start"
+        className="lg:max-w-7xl lg:mx-auto lg:px-4 lg:pt-5 lg:pb-2 lg:grid lg:grid-cols-[minmax(360px,1.35fr)_minmax(260px,0.95fr)_minmax(280px,340px)] lg:gap-5 lg:items-start"
         data-testid="pdp-desktop-stage"
       >
 
       {/* ══════════ HERO GALLERY — vertical thumbs + main stage ══════════ */}
-      <div className="relative bg-white lg:sticky lg:top-28 lg:self-start" data-testid="pdp-gallery">
+      <div className="relative bg-white lg:sticky lg:top-24 lg:self-start" data-testid="pdp-gallery">
         <div className="flex gap-2 px-2 pt-3 pb-1 md:px-4 md:pt-4 lg:px-0 lg:pt-0">
           {/* Vertical thumbnail rail */}
           {totalMedia > 1 && (
             <div
-              className="flex flex-col gap-1.5 overflow-y-auto max-h-[min(52vh,380px)] md:max-h-[420px] lg:max-h-[480px] pr-0.5 scrollbar-none shrink-0"
+              ref={thumbRailRef}
+              className="flex flex-col gap-1.5 overflow-y-auto max-h-[min(52vh,380px)] md:max-h-[420px] lg:max-h-[min(72vh,560px)] pr-0.5 scrollbar-none shrink-0"
               aria-label="Image thumbnails"
             >
-              {mediaItems.map((item, i) => renderThumb(item, i, "w-11 h-11 md:w-14 md:h-14"))}
+              {mediaItems.map((item, i) => renderThumb(item, i, "w-11 h-11 md:w-14 md:h-14 lg:w-16 lg:h-16"))}
             </div>
           )}
 
           {/* Main media stage */}
           <div
             ref={heroRef}
-            className="relative flex-1 min-w-0 bg-muted/20 overflow-hidden aspect-square sm:aspect-[5/4] md:aspect-[4/3] lg:aspect-square max-h-[min(52vh,380px)] md:max-h-[420px] lg:max-h-[480px] rounded-sm"
+            className="relative flex-1 min-w-0 bg-muted/20 overflow-hidden aspect-square sm:aspect-[5/4] md:aspect-[4/3] lg:aspect-square max-h-[min(52vh,380px)] md:max-h-[420px] lg:max-h-[min(72vh,560px)] rounded-sm"
             style={{ touchAction: zoom > 1 ? "none" : "pan-y" }}
             onTouchStart={onHeroTouchStart}
             onTouchMove={onHeroTouchMove}
@@ -1928,8 +2204,8 @@ export default function ListingDetail() {
               </div>
             )}
 
-            {/* Share + Favorite — compact top-right controls */}
-            <div className="absolute top-2 right-2 z-20 flex flex-col gap-1.5">
+            {/* Share + Favorite — mobile overlay only; desktop uses buy-box actions */}
+            <div className="absolute top-2 right-2 z-20 flex flex-col gap-1.5 lg:hidden">
               <button
                 type="button"
                 onClick={handleShare}
@@ -1953,23 +2229,41 @@ export default function ListingDetail() {
               </button>
             </div>
 
-            {/* Desktop nav arrows */}
+            {/* Gallery nav arrows — above zoom overlay (z-30); disabled at edges; hidden when only one image */}
             {totalMedia > 1 && (
               <>
                 <button
                   type="button"
-                  onClick={() => setImgIndex(i => (i - 1 + totalMedia) % totalMedia)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    stepGallery(-1);
+                  }}
+                  onTouchEnd={(e) => e.stopPropagation()}
+                  disabled={!canGoPrev}
                   aria-label={t("search.previous", { defaultValue: "Previous" })}
-                  className="hidden md:flex absolute left-2 top-1/2 -translate-y-1/2 bg-white/90 hover:bg-white border border-border shadow-sm text-foreground rounded-full p-2 z-10 transition-colors"
+                  aria-disabled={!canGoPrev}
+                  className={cn(
+                    "flex absolute left-2 top-1/2 -translate-y-1/2 bg-white/95 hover:bg-white border border-border shadow-sm text-foreground rounded-full p-2.5 z-30 transition-colors min-w-11 min-h-11 items-center justify-center",
+                    !canGoPrev && "opacity-35 pointer-events-none",
+                  )}
                   data-testid="button-img-prev"
                 >
                   <ChevronLeft className="h-5 w-5" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => setImgIndex(i => (i + 1) % totalMedia)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    stepGallery(1);
+                  }}
+                  onTouchEnd={(e) => e.stopPropagation()}
+                  disabled={!canGoNext}
                   aria-label={t("search.next", { defaultValue: "Next" })}
-                  className="hidden md:flex absolute right-2 top-1/2 -translate-y-1/2 bg-white/90 hover:bg-white border border-border shadow-sm text-foreground rounded-full p-2 z-10 transition-colors"
+                  aria-disabled={!canGoNext}
+                  className={cn(
+                    "flex absolute right-2 top-1/2 -translate-y-1/2 bg-white/95 hover:bg-white border border-border shadow-sm text-foreground rounded-full p-2.5 z-30 transition-colors min-w-11 min-h-11 items-center justify-center",
+                    !canGoNext && "opacity-35 pointer-events-none",
+                  )}
                   data-testid="button-img-next"
                 >
                   <ChevronRight className="h-5 w-5" aria-hidden="true" />
@@ -1989,18 +2283,18 @@ export default function ListingDetail() {
               </div>
             )}
 
-            {/* Search similar items — category/subcategory browse from real listing data */}
+            {/* Search similar — keep on mobile; desktop link lives under gallery chrome */}
             <button
               type="button"
               onClick={handleSearchSimilar}
               data-testid="button-search-similar"
-              className="absolute bottom-2 left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-1.5 max-w-[min(92%,280px)] px-3 py-1.5 rounded-full bg-white/92 backdrop-blur-sm border border-border/50 shadow-sm text-[11px] font-semibold text-foreground hover:bg-white active:scale-[0.98] transition-all"
+              className="absolute bottom-2 left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-1.5 max-w-[min(92%,280px)] px-3 py-1.5 rounded-full bg-white/92 backdrop-blur-sm border border-border/50 shadow-sm text-[11px] font-semibold text-foreground hover:bg-white active:scale-[0.98] transition-all lg:hidden"
             >
               <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span className="truncate">{t("listing.searchSimilar")}</span>
             </button>
 
-            {/* Desktop hover-to-zoom */}
+            {/* Desktop hover-to-zoom — below arrows (z-5); does not intercept nav button clicks */}
             {currentMedia?.type !== "video" && (
               <div
                 className="hidden lg:block absolute inset-0 z-[5] cursor-zoom-in"
@@ -2029,7 +2323,7 @@ export default function ListingDetail() {
                   <button
                     key={i}
                     type="button"
-                    onClick={() => setImgIndex(i)}
+                    onClick={() => goToImage(i)}
                     className={cn(
                       "rounded-full transition-all",
                       i === imgIndex
@@ -2040,12 +2334,21 @@ export default function ListingDetail() {
                   />
                 ))}
               </div>
-              <span className="text-[12px] text-muted-foreground tabular-nums font-medium">
-                {imgIndex + 1} / {totalMedia}
+              <span className="text-[12px] text-muted-foreground tabular-nums font-medium" data-testid="gallery-counter">
+                {imgIndex + 1}/{totalMedia}
               </span>
             </div>
           ) : <span />}
           <div className="hidden lg:flex items-center gap-3 text-[12px] text-muted-foreground">
+            <button
+              type="button"
+              onClick={handleSearchSimilar}
+              className="inline-flex items-center gap-1 hover:text-foreground transition-colors"
+              data-testid="button-search-similar-desktop"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span className="truncate max-w-[160px]">{t("listing.searchSimilar")}</span>
+            </button>
             <span className="inline-flex items-center gap-1">
               <Search className="h-3.5 w-3.5" />
               {t("listing.hoverToZoom", { defaultValue: "Hover to zoom" })}
@@ -2059,6 +2362,25 @@ export default function ListingDetail() {
             >
               <Maximize2 className="h-3.5 w-3.5" />
             </button>
+          </div>
+        </div>
+
+        {/* Compact emerald strip — short labels so mobile never truncates mid-word */}
+        <div
+          className="flex items-stretch bg-[#065F46] text-white lg:rounded-b-md"
+          data-testid="pdp-emerald-benefits-strip"
+        >
+          <div className="flex flex-1 items-center justify-center gap-1.5 px-1.5 py-2 min-w-0 border-r border-white/25">
+            <Shield className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
+            <p className="text-[10px] sm:text-[11px] font-extrabold leading-tight">{t("listing.trustSecure", { defaultValue: "Secure" })}</p>
+          </div>
+          <div className="flex flex-1 items-center justify-center gap-1.5 px-1.5 py-2 min-w-0 border-r border-white/25">
+            <Truck className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
+            <p className="text-[10px] sm:text-[11px] font-extrabold leading-tight">{t("listing.trustShip", { defaultValue: "Shipping" })}</p>
+          </div>
+          <div className="flex flex-1 items-center justify-center gap-1.5 px-1.5 py-2 min-w-0">
+            <BadgeCheck className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
+            <p className="text-[10px] sm:text-[11px] font-extrabold leading-tight">{t("listing.trustProtect", { defaultValue: "Protected" })}</p>
           </div>
         </div>
       </div>
@@ -2140,54 +2462,56 @@ export default function ListingDetail() {
             )}
           </div>
 
-          {/* Availability — real stock / status only */}
-          <div className="space-y-1.5 pt-1">
+          {/* Compact availability — backend fields only; no duplicate escrow card */}
+          <div className="space-y-1 pt-0.5" data-testid="pdp-price-meta">
             {listing.status === "sold" || ((listing as any).stockQuantity != null && (listing as any).stockQuantity <= 0) ? (
-              <p className="text-[14px] font-bold text-red-600">{t("checkout.soldBadge")}</p>
+              <p className="text-[13px] font-bold text-red-600">{t("checkout.soldBadge")}</p>
             ) : (listing as any).stockQuantity != null && (listing as any).stockQuantity <= 5 ? (
-              <p className="text-[14px] font-bold text-red-600">
+              <p className="text-[13px] font-bold text-red-600" data-testid="pdp-in-stock">
                 {t("checkout.almostGoneWithCount", { count: (listing as any).stockQuantity })}
+                <span className="font-semibold text-foreground/70"> · {conditionLabel}</span>
               </p>
             ) : inStock ? (
-              <p className="text-[14px] font-bold text-[hsl(152,65%,28%)]" data-testid="pdp-in-stock">
+              <p className="text-[13px] font-bold text-[hsl(152,65%,28%)]" data-testid="pdp-in-stock">
                 {t("listing.inStock", { defaultValue: "In Stock" })}
                 <span className="font-semibold text-foreground/70"> · {conditionLabel}</span>
+                {rawStock != null ? (
+                  <span className="font-medium text-muted-foreground"> · {t("listing.stockCurrent", { count: maxBuyQty })}</span>
+                ) : null}
               </p>
             ) : null}
 
-            <div className="flex items-start gap-2 text-[13px] text-foreground">
-              <Truck className="h-4 w-4 mt-0.5 text-foreground shrink-0" aria-hidden />
-              <div>
-                <p
-                  className="font-semibold leading-snug"
-                  dangerouslySetInnerHTML={{
-                    __html: t("listing.standardFreeShipping")
-                      .replace("FREE", `<strong class="text-[hsl(152,65%,28%)]">FREE</strong>`)
-                      .replace("GRATUIT", `<strong class="text-[hsl(152,65%,28%)]">GRATUIT</strong>`)
-                      .replace("GRATIS", `<strong class="text-[hsl(152,65%,28%)]">GRATIS</strong>`),
-                  }}
-                />
-                <p className="text-[12px] text-muted-foreground mt-0.5">
-                  {t("listing.freeShippingQty", { count: buyQty })}
-                </p>
-              </div>
-            </div>
-
-            {/* Real product attributes only — no invented variants */}
-            {((listing as any).itemSize || rawStock != null) && (
-              <div className="flex flex-wrap gap-2 pt-1">
-                {(listing as any).itemSize && (
-                  <span className="inline-flex items-center px-3 py-1.5 rounded-lg border-2 border-[#F97316] text-[13px] font-semibold bg-orange-50/50">
-                    {t("listing.size", { defaultValue: "Size" })}: {(listing as any).itemSize}
-                  </span>
-                )}
-                {rawStock != null && (
-                  <span className="inline-flex items-center px-3 py-1.5 rounded-lg border border-border text-[13px] font-medium text-muted-foreground">
-                    {t("listing.stockCurrent", { count: maxBuyQty })}
-                  </span>
-                )}
-              </div>
+            {(((listing as any).shippingCarriers?.length > 0) ||
+              (listing as any).shippingCost != null ||
+              isLocalDeliveryCountry(listing.country)) && (
+              <p className="text-[12px] text-[#065F46] font-semibold flex items-center gap-1.5" data-testid="pdp-shipping-meta">
+                <Truck className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                {t("listing.shippingAtCheckout", { defaultValue: "Shipping & delivery confirmed at checkout" })}
+              </p>
             )}
+
+            {/* Pickup only when seller explicitly marks pickup-capable */}
+            {String((listing as any).deliveryMethod || "").toLowerCase().includes("pickup") && (
+              <p className="text-[12px] text-foreground/80 font-medium" data-testid="pdp-pickup-meta">
+                {t("listing.pickupAvailable", { defaultValue: "Pickup available (confirm at checkout)" })}
+              </p>
+            )}
+
+            {(returnPolicyText || returnWindowDays != null) && (
+              <p className="text-[12px] text-muted-foreground leading-snug" data-testid="pdp-return-meta">
+                {returnPolicyText
+                  ? returnPolicyText
+                  : t("tr.returnDays", { count: returnWindowDays })}
+              </p>
+            )}
+
+            {(listing as any).itemSize ? (
+              <div className="flex flex-wrap gap-2 pt-0.5">
+                <span className="inline-flex items-center px-2.5 py-1 rounded-lg border-2 border-[#F97316] text-[12px] font-semibold bg-orange-50/50">
+                  {t("listing.size", { defaultValue: "Size" })}: {(listing as any).itemSize}
+                </span>
+              </div>
+            ) : null}
           </div>
 
           {/* BNPL teaser */}
@@ -2240,12 +2564,12 @@ export default function ListingDetail() {
 
       {/* ══════════ RIGHT: DESKTOP PURCHASE PANEL ══════════ */}
       <aside
-        className="hidden lg:block sticky top-28 self-start"
+        className="hidden lg:block sticky top-24 self-start"
         data-testid="pdp-purchase-panel"
       >
-        <div className="rounded-xl border border-border bg-white shadow-sm p-5 space-y-3.5">
+        <div className="border border-border/80 bg-white p-5 space-y-3.5 rounded-md">
           <div className="flex items-baseline gap-2 flex-wrap">
-            <span className="text-[28px] font-bold tabular-nums tracking-tight">
+            <span className="text-[30px] font-bold tabular-nums tracking-tight leading-none">
               {promoValidation?.valid
                 ? `$${promoValidation.finalPrice.toFixed(2)}`
                 : formatPrice(listing.price, country, (listing as any).currency)}
@@ -2255,7 +2579,7 @@ export default function ListingDetail() {
                 <span className="text-sm line-through text-muted-foreground tabular-nums">
                   ${effectiveListingPriceUsd.toFixed(2)}
                 </span>
-                <span className="text-[11px] font-bold bg-red-600 text-white px-2 py-0.5 rounded-full">
+                <span className="text-[11px] font-bold bg-red-600 text-white px-2 py-0.5 rounded-sm">
                   −${promoValidation.discountAmount.toFixed(2)}
                 </span>
               </>
@@ -2263,19 +2587,16 @@ export default function ListingDetail() {
           </div>
 
           <div className="flex items-start gap-2 text-[13px]">
-            <Truck className="h-4 w-4 mt-0.5 shrink-0 text-[hsl(152,65%,28%)]" />
+            <MapPin className="h-4 w-4 mt-0.5 shrink-0 text-[#065F46]" />
             <div>
-              <p
-                className="leading-snug font-semibold"
-                dangerouslySetInnerHTML={{
-                  __html: t("listing.standardFreeShipping")
-                    .replace("FREE", `<strong class="text-[hsl(152,65%,28%)]">FREE</strong>`)
-                    .replace("GRATUIT", `<strong class="text-[hsl(152,65%,28%)]">GRATUIT</strong>`)
-                    .replace("GRATIS", `<strong class="text-[hsl(152,65%,28%)]">GRATIS</strong>`),
-                }}
-              />
+              {(((listing as any).shippingCarriers?.length > 0) ||
+                (listing as any).shippingCost != null ||
+                isLocalDeliveryCountry(listing.country)) && (
+                <p className="leading-snug font-semibold text-[#065F46]">
+                  {t("listing.shippingAtCheckout", { defaultValue: "Shipping & delivery confirmed at checkout" })}
+                </p>
+              )}
               <p className="text-[12px] text-[#0066c0] mt-1 flex items-center gap-1">
-                <MapPin className="h-3 w-3" />
                 {t("home.deliverTo", { defaultValue: "Deliver to" })}{" "}
                 {deliveryDestination
                   || t("home.chooseDeliveryDestination", { defaultValue: "Choose delivery destination" })}
@@ -2283,13 +2604,6 @@ export default function ListingDetail() {
               {productLocation && (
                 <p className="text-[12px] text-muted-foreground mt-1" data-testid="pdp-product-location-desktop">
                   {t("listing.productLocation", { defaultValue: "Product location" })}: {productLocation}
-                </p>
-              )}
-              {!deliveryDestination && (
-                <p className="text-[11px] text-muted-foreground mt-1">
-                  {t("home.deliveryNeedsAddress", {
-                    defaultValue: "Choose a delivery destination to see fees and delivery times.",
-                  })}
                 </p>
               )}
             </div>
@@ -2306,7 +2620,7 @@ export default function ListingDetail() {
           {!contactOnly && !isOwner && listing.status === "available" && (
             <>
               <div
-                className="flex items-center justify-between h-11 rounded-full border border-border bg-muted/40 px-1.5"
+                className="flex items-center justify-between h-11 rounded-md border border-border bg-muted/30 px-1.5"
                 data-testid="pdp-quantity-select-desktop"
               >
                 <span className="sr-only">{t("listing.quantity", { defaultValue: "Quantity" })}</span>
@@ -2315,7 +2629,7 @@ export default function ListingDetail() {
                   onClick={() => adjustBuyQty(-1)}
                   disabled={!canPurchaseQty || buyQty <= 1}
                   aria-label={t("listing.decreaseQty")}
-                  className="h-9 w-9 rounded-full flex items-center justify-center text-foreground hover:bg-muted disabled:opacity-40"
+                  className="h-9 w-9 rounded-md flex items-center justify-center text-foreground hover:bg-muted disabled:opacity-40"
                   data-testid="button-qty-decrease-desktop"
                 >
                   <Minus className="h-4 w-4" aria-hidden="true" />
@@ -2328,20 +2642,21 @@ export default function ListingDetail() {
                   onClick={() => adjustBuyQty(1)}
                   disabled={!canPurchaseQty || buyQty >= maxBuyQty}
                   aria-label={t("listing.increaseQty")}
-                  className="h-9 w-9 rounded-full flex items-center justify-center text-foreground hover:bg-muted disabled:opacity-40"
+                  className="h-9 w-9 rounded-md flex items-center justify-center text-foreground hover:bg-muted disabled:opacity-40"
                   data-testid="button-qty-increase-desktop"
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
 
+              {/* Primary CTA — Add to Cart */}
               <button
                 type="button"
                 onClick={handleAddToCartClick}
                 disabled={!canPurchaseQty}
                 data-testid="button-add-to-cart-desktop"
                 className={cn(
-                  "w-full h-11 rounded-full font-bold text-[14px] flex items-center justify-center gap-2 transition-all disabled:opacity-50 shadow-sm",
+                  "w-full h-12 rounded-md font-bold text-[15px] flex items-center justify-center gap-2 transition-all disabled:opacity-50",
                   isInCart(id)
                     ? "bg-[hsl(152,65%,22%)] text-white"
                     : "bg-[#FFD814] hover:bg-[#F7CA00] text-foreground",
@@ -2350,12 +2665,13 @@ export default function ListingDetail() {
                 <ShoppingCart className="h-4 w-4" />
                 {isInCart(id) ? t("listing.inCart") : t("listing.addToCart")}
               </button>
+              {/* Secondary — Buy Now (quieter than primary) */}
               <button
                 type="button"
                 onClick={handleBuyNowClick}
                 disabled={!canPurchaseQty}
                 data-testid="button-buy-now-desktop"
-                className="w-full h-[46px] rounded-full font-bold text-[14px] text-white bg-[#F97316] hover:bg-[#ea6a0c] flex flex-col items-center justify-center leading-tight transition-all disabled:opacity-50 shadow-sm"
+                className="w-full h-11 rounded-md font-bold text-[14px] text-[#F97316] bg-white border border-[#F97316]/70 hover:bg-orange-50 flex flex-col items-center justify-center leading-tight transition-all disabled:opacity-50"
               >
                 <span>{t("buttons.buyNow")}</span>
                 <span className="text-[11px] font-semibold opacity-90">
@@ -2374,24 +2690,24 @@ export default function ListingDetail() {
               onClick={handleChat}
               disabled={createConv.isPending}
               data-testid="button-chat-seller-desktop"
-              className="w-full h-10 rounded-full border-2 border-[hsl(152,65%,28%)] text-[hsl(152,65%,28%)] text-[13px] font-bold flex items-center justify-center gap-2 hover:bg-emerald-50 transition-colors disabled:opacity-50"
+              className="w-full h-10 rounded-md border border-border text-foreground/80 text-[13px] font-semibold flex items-center justify-center gap-2 hover:bg-muted/40 transition-colors disabled:opacity-50"
             >
               <MessageCircle className="h-4 w-4" />
               {createConv.isPending ? t("buttons.openingChat") : t("buttons.messageSeller")}
             </button>
           )}
 
-          <div className="pt-1 space-y-1.5 text-[12px] text-muted-foreground">
+          <div className="pt-1 space-y-1.5 text-[12px] text-muted-foreground border-t border-border/60">
             <p>
               {t("listing.soldBy")}{" "}
               <button type="button" onClick={() => setLocation(`/profile/${listing.sellerId}`)} className="text-[#0066c0] font-semibold hover:underline">
                 {listing.sellerName}
               </button>
             </p>
-            {country && (
-              <p className="flex items-center gap-1.5 text-foreground/80">
-                <CheckCircle2 className="h-3.5 w-3.5 text-[hsl(152,65%,28%)] shrink-0" />
-                {t("tr.returnDays", { count: getReturnDays(country) })}
+            {(returnPolicyText || returnWindowDays != null) && (
+              <p className="flex items-start gap-1.5 text-foreground/80 leading-snug" data-testid="pdp-buybox-return">
+                <CheckCircle2 className="h-3.5 w-3.5 text-[hsl(152,65%,28%)] shrink-0 mt-0.5" />
+                <span>{returnPolicyText || t("tr.returnDays", { count: returnWindowDays })}</span>
               </p>
             )}
             <p className="flex items-center gap-1.5 text-foreground/80">
@@ -2400,39 +2716,32 @@ export default function ListingDetail() {
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={handleFav}
-            className="w-full h-10 rounded-lg border border-border text-[13px] font-semibold flex items-center justify-center gap-2 hover:bg-muted/40 transition-colors"
-            data-testid="button-favorite-desktop"
-          >
-            <Heart className={cn("h-4 w-4", isFav && "fill-red-500 text-red-500")} />
-            {isFav ? t("listing.inWishlist", { defaultValue: "Saved" }) : t("listing.addToWishlist", { defaultValue: "Add to Wishlist" })}
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={handleFav}
+              className="flex-1 h-10 rounded-md border border-border text-[13px] font-semibold flex items-center justify-center gap-2 hover:bg-muted/40 transition-colors"
+              data-testid="button-favorite-desktop"
+            >
+              <Heart className={cn("h-4 w-4", isFav && "fill-red-500 text-red-500")} />
+              {isFav ? t("listing.inWishlist", { defaultValue: "Saved" }) : t("listing.addToWishlist", { defaultValue: "Save" })}
+            </button>
+            <button
+              type="button"
+              onClick={handleShare}
+              className="h-10 w-10 rounded-md border border-border flex items-center justify-center hover:bg-muted/40 transition-colors"
+              aria-label={t("buttons.share")}
+              data-testid="button-share-listing-desktop"
+            >
+              <Share2 className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       </aside>
 
       </div>{/* end desktop three-column stage */}
 
-      {/* Desktop trust bar — real policies only (no invented warranties) */}
-      <div className="hidden lg:block max-w-7xl mx-auto px-4 py-4" data-testid="pdp-trust-bar">
-        <div className="grid grid-cols-4 gap-4 rounded-xl border border-border bg-white px-4 py-3.5">
-          {[
-            { icon: Truck, label: t("listing.freeShipping", { defaultValue: "Free Shipping" }), sub: t("listing.standardFreeShipping").slice(0, 40) },
-            { icon: CheckCircle2, label: t("tr.easyReturns", { defaultValue: "Easy Returns" }), sub: country ? t("tr.returnDays", { count: getReturnDays(country) }) : t("tr.returnDesc") },
-            { icon: Shield, label: t("tr.escrow", { defaultValue: "Buyer Protection" }), sub: t("tr.escrowDesc") },
-            { icon: Headphones, label: t("listing.support", { defaultValue: "Support" }), sub: t("nav.helpCenter", { defaultValue: "Help Center" }) },
-          ].map((item) => (
-            <div key={item.label} className="flex items-start gap-2.5 min-w-0">
-              <item.icon className="h-5 w-5 text-[hsl(152,65%,28%)] shrink-0 mt-0.5" />
-              <div className="min-w-0">
-                <p className="text-[13px] font-bold text-foreground leading-tight">{item.label}</p>
-                <p className="text-[11px] text-muted-foreground truncate leading-snug mt-0.5">{item.sub}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+      {/* Desktop trust bar removed — emerald strip + buy-box escrow already cover policies (dedupe) */}
 
       {/* Safety actions */}
       {user && user.id !== listing.sellerId && (
@@ -2549,18 +2858,22 @@ export default function ListingDetail() {
         </div>
 
         {/* ── SELLER CONTACT (always visible) ── */}
-        <div className="px-4 py-3 space-y-2.5 border-b border-border/60">
+        <div className="px-4 py-3 space-y-2.5 border-b border-border/60" data-testid="pdp-seller-card">
           <button
             onClick={() => setLocation(`/profile/${listing.sellerId}`)}
             className="flex items-center gap-2.5 w-full text-left"
+            data-testid="pdp-view-seller"
           >
-            <Avatar className="h-10 w-10 flex-shrink-0">
+            <Avatar className="h-11 w-11 flex-shrink-0">
               <AvatarImage src={listing.sellerAvatar ?? undefined} />
-              <AvatarFallback className="bg-[hsl(152,65%,22%)] text-white font-bold text-sm">{listing.sellerName[0]}</AvatarFallback>
+              <AvatarFallback className="bg-[#065F46] text-white font-bold text-sm">{listing.sellerName[0]}</AvatarFallback>
             </Avatar>
             <div className="flex-1 min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-[#065F46] mb-0.5">
+                {t("listing.officialStore", { defaultValue: "Official store" })}
+              </p>
               <div className="flex items-center gap-1.5">
-                <span className="font-bold text-[13px] text-foreground">{listing.sellerName}</span>
+                <span className="font-extrabold text-[14px] text-foreground">{listing.sellerName}</span>
                 {listing.sellerIsVerified && <BadgeCheck className="h-3.5 w-3.5 fill-blue-500 text-white" />}
               </div>
               <div className="flex items-center gap-1 text-[11px] text-muted-foreground mt-0.5">
@@ -2584,19 +2897,15 @@ export default function ListingDetail() {
             )}
           </div>}
 
-          {!contactOnly && !isOwner && listing.isBoosted && sellerPhone && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="w-full text-green-700 border-green-300"
-              onClick={handleWhatsApp}
-              data-testid="button-whatsapp"
-            >
-              <svg className="h-3.5 w-3.5 mr-2 fill-current" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
-              {t("buttons.whatsapp")}
-            </Button>
-          )}
+          {/* WhatsApp CTA removed from PDP — Flexa messaging is the supported channel. */}
         </div>
+
+        {/* Social engagement — always visible (not buried only in Q&A). Soft-fails if API 404. */}
+        {id ? (
+          <div className="px-4 py-2 border-b border-border/60" data-testid="pdp-engagement-slot">
+            <ProductEngagementBar listingId={Number(id)} />
+          </div>
+        ) : null}
 
         {/* ── TAB PANELS ── */}
         <div
@@ -2610,7 +2919,28 @@ export default function ListingDetail() {
           <>
             <div className="px-4 py-3 space-y-2">
               <h2 className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">{t("listing.description")}</h2>
-              <p className="text-[13px] text-foreground/85 leading-relaxed whitespace-pre-wrap">{listing.description}</p>
+              {(() => {
+                const raw = (listing.description ?? "").trim();
+                const needsToggle = raw.length > 280;
+                const shown = !needsToggle || descExpanded ? raw : `${raw.slice(0, 280).trimEnd()}…`;
+                return (
+                  <div>
+                    <p className="text-[13px] text-foreground/85 leading-relaxed whitespace-pre-wrap">{shown || "—"}</p>
+                    {needsToggle ? (
+                      <button
+                        type="button"
+                        onClick={() => setDescExpanded((v) => !v)}
+                        className="mt-1.5 text-[13px] font-extrabold text-[#065F46] hover:underline"
+                        data-testid="pdp-description-toggle"
+                      >
+                        {descExpanded
+                          ? t("listing.seeLess", { defaultValue: "See less" })
+                          : t("listing.seeMore", { defaultValue: "See more" })}
+                      </button>
+                    ) : null}
+                  </div>
+                );
+              })()}
               <div className="flex flex-wrap gap-2 pt-1">
                 <Badge variant="outline" className="text-xs">{listing.category}</Badge>
                 <Badge variant="secondary" className="text-xs">{conditionLabel}</Badge>
@@ -2633,43 +2963,38 @@ export default function ListingDetail() {
               </div>
             </div>
 
-            {country && (
+            {(returnPolicyText || returnWindowDays != null || isLocalDeliveryCountry(listing.country)) && (
               <div className="px-4 py-3">
                 <h2 className="text-[10px] font-black uppercase tracking-widest text-muted-foreground mb-2">{t("tr.deliveryReturns")}</h2>
                 <div className="rounded-xl border border-border bg-card divide-y divide-border overflow-hidden">
-                  <div className="flex items-start gap-2.5 px-3 py-2.5 bg-green-50/70">
-                    <span className="text-base leading-none mt-0.5" aria-hidden>↩️</span>
-                    <div className="min-w-0">
-                      <p className="text-[13px] font-bold text-green-800 leading-tight">
-                        {t("tr.returnDays", { count: getReturnDays(country) })}
-                      </p>
-                      <p className="text-[11px] text-green-700/80 mt-0.5 leading-snug">{t("tr.returnDesc")}</p>
-                    </div>
-                  </div>
-                  {isHaitiListingCountry ? (
-                    <div className="flex items-start gap-2.5 px-3 py-2.5 bg-blue-50/70">
-                      <span className="text-base leading-none mt-0.5" aria-hidden>🚗</span>
+                  {(returnPolicyText || returnWindowDays != null) && (
+                    <div className="flex items-start gap-2.5 px-3 py-2.5 bg-green-50/70" data-testid="pdp-returns-block">
+                      <span className="text-base leading-none mt-0.5" aria-hidden>↩️</span>
                       <div className="min-w-0">
-                        <p className="text-[13px] font-bold text-blue-800 leading-tight">{t("tr.deliveryDriver")}</p>
-                        <p className="text-[11px] text-blue-700/80 mt-0.5 leading-snug">{t("tr.deliveryDriverDesc")}</p>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex items-start gap-2.5 px-3 py-2.5 bg-blue-50/70">
-                      <span className="text-base leading-none mt-0.5" aria-hidden>📦</span>
-                      <div className="min-w-0">
-                        <p className="text-[13px] font-bold text-blue-800 leading-tight">{t("tr.localDelivery")}</p>
-                        <p className="text-[11px] text-blue-700/80 mt-0.5 leading-snug">{t("tr.localDeliveryDesc")}</p>
+                        <p className="text-[13px] font-bold text-green-800 leading-tight">
+                          {returnPolicyText || t("tr.returnDays", { count: returnWindowDays })}
+                        </p>
+                        {returnWindowDays != null && returnPolicyText ? (
+                          <p className="text-[11px] text-green-700/80 mt-0.5 leading-snug">
+                            {t("tr.returnDays", { count: returnWindowDays })}
+                          </p>
+                        ) : null}
                       </div>
                     </div>
                   )}
-                  <div className="flex items-start gap-2.5 px-3 py-2.5 bg-emerald-50/70">
-                    <span className="text-base leading-none mt-0.5" aria-hidden>🔒</span>
-                    <div className="min-w-0">
-                      <p className="text-[13px] font-bold text-emerald-800 leading-tight">{t("tr.escrow")}</p>
-                      <p className="text-[11px] text-emerald-700/80 mt-0.5 leading-snug">{t("tr.escrowDesc")}</p>
+                  {isLocalDeliveryCountry(listing.country) && (
+                    <div className="flex items-start gap-2.5 px-3 py-2.5 bg-blue-50/70">
+                      <span className="text-base leading-none mt-0.5" aria-hidden>🚗</span>
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-bold text-blue-800 leading-tight">
+                          {isHaitiListingCountry ? t("tr.deliveryDriver") : t("tr.localDelivery")}
+                        </p>
+                        <p className="text-[11px] text-blue-700/80 mt-0.5 leading-snug">
+                          {isHaitiListingCountry ? t("tr.deliveryDriverDesc") : t("tr.localDeliveryDesc")}
+                        </p>
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </div>
               </div>
             )}
@@ -2731,61 +3056,111 @@ export default function ListingDetail() {
           </div>
         )}
 
-        {/* ── OWNER ACTIONS ── */}
+        {/* ── OWNER ACTIONS — compact emerald toolbar ── */}
         {isOwner && (
-          <div className="px-4 py-3 space-y-2">
-            <div className="flex gap-2">
-              <Button variant="outline" className="flex-1 h-10" onClick={() => setLocation(`/sell?edit=${id}`)} data-testid="button-edit-listing">
-                <Pencil className="h-4 w-4 mr-1" /> {t("buttons.edit")}
-              </Button>
-              <Button variant="destructive" size="icon" className="h-10 w-10" onClick={() => setDeleteConfirmOpen(true)} data-testid="button-delete-listing">
-                <Trash2 className="h-4 w-4" />
-              </Button>
+          <div
+            className="mx-4 my-3 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-2.5 py-2 space-y-2"
+            data-testid="listing-owner-panel"
+          >
+            <div className="flex items-center gap-1.5 px-0.5">
+              <CheckCircle2 className="h-3.5 w-3.5 text-[#065F46]" aria-hidden="true" />
+              <p className="text-[13px] font-extrabold text-[#064E3B]">
+                {t("listing.yourProduct", { defaultValue: "Your Product" })}
+              </p>
             </div>
-            {/* Quick restock button — only shown when listing has a stock quantity */}
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={() => setLocation(`/sell?edit=${id}`)}
+                className="flex-1 min-w-0 h-11 min-h-[44px] max-h-12 rounded-[10px] border border-black/10 bg-white text-[#064E3B] text-[13px] font-bold inline-flex items-center justify-center gap-1.5"
+                data-testid="button-edit-listing"
+              >
+                <Pencil className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                <span className="truncate">{t("buttons.edit")}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setLocation(`/boost/${id}`)}
+                className="flex-1 min-w-0 h-11 min-h-[44px] max-h-12 rounded-[10px] bg-[#F97316] text-white text-[13px] font-extrabold inline-flex items-center justify-center gap-1.5"
+                data-testid="button-boost-listing"
+              >
+                <Zap className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                <span className="truncate">{t("buttons.boostListing", { defaultValue: "Boost" })}</span>
+              </button>
+            </div>
+            <div className="flex gap-1.5">
+              {listing.status === "available" ? (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await apiFetch(`/api/listings/${id}`, { method: "PUT", body: JSON.stringify({ status: "sold" }) });
+                      toast({ title: t("listing.markedSold", { defaultValue: "Marked as sold" }) });
+                      queryClient.invalidateQueries({ queryKey: getGetListingQueryKey(id) });
+                      queryClient.invalidateQueries({ queryKey: getGetListingsQueryKey() });
+                      queryClient.invalidateQueries({ queryKey: getGetFeaturedListingsQueryKey() });
+                      queryClient.invalidateQueries({ queryKey: getGetUserListingsQueryKey(listing.sellerId) });
+                      queryClient.invalidateQueries({ queryKey: getGetFavoritesQueryKey() });
+                    } catch { toast({ title: t("common.error", { defaultValue: "Error" }), variant: "destructive" }); }
+                  }}
+                  className="flex-1 min-w-0 h-11 min-h-[44px] max-h-12 rounded-[10px] border border-black/10 bg-white text-[#064E3B] text-[13px] font-bold inline-flex items-center justify-center gap-1.5"
+                  data-testid="button-mark-sold"
+                >
+                  <CheckCircle2 className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                  <span className="truncate">{t("buttons.markAsSold", { defaultValue: "Sold" })}</span>
+                </button>
+              ) : listing.status === "sold" ? (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await apiFetch(`/api/listings/${id}`, { method: "PUT", body: JSON.stringify({ status: "available" }) });
+                      toast({ title: t("listing.relisted", { defaultValue: "Re-listed as available" }) });
+                      queryClient.invalidateQueries({ queryKey: getGetListingQueryKey(id) });
+                      queryClient.invalidateQueries({ queryKey: getGetListingsQueryKey() });
+                      queryClient.invalidateQueries({ queryKey: getGetFeaturedListingsQueryKey() });
+                      queryClient.invalidateQueries({ queryKey: getGetUserListingsQueryKey(listing.sellerId) });
+                    } catch { toast({ title: t("common.error", { defaultValue: "Error" }), variant: "destructive" }); }
+                  }}
+                  className="flex-1 min-w-0 h-11 min-h-[44px] max-h-12 rounded-[10px] border border-black/10 bg-white text-[#064E3B] text-[13px] font-bold inline-flex items-center justify-center gap-1.5"
+                  data-testid="button-relist"
+                >
+                  <span className="truncate">{t("buttons.relist", { defaultValue: "Relist" })}</span>
+                </button>
+              ) : (
+                <div className="flex-1" />
+              )}
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmOpen(true)}
+                className="flex-1 min-w-0 h-11 min-h-[44px] max-h-12 rounded-[10px] border border-red-300/70 bg-white text-[#B91C1C] text-[13px] font-bold inline-flex items-center justify-center gap-1.5"
+                data-testid="button-delete-listing"
+              >
+                <Trash2 className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                <span className="truncate">{t("buttons.delete", { defaultValue: "Delete" })}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setLocation("/settings/analytics")}
+                className="flex-1 min-w-0 h-11 min-h-[44px] max-h-12 rounded-[10px] border border-black/10 bg-white text-[#064E3B] text-[13px] font-bold inline-flex items-center justify-center gap-1.5"
+                data-testid="button-owner-stats"
+              >
+                <BarChart2 className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                <span className="truncate">{t("listing.statistics", { defaultValue: "Stats" })}</span>
+              </button>
+            </div>
             {(listing as any).stockQuantity != null && (
               <button
                 onClick={() => { setRestockQty("10"); setRestockOpen(true); }}
-                className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl border border-dashed border-orange-400/60 bg-orange-50 dark:bg-orange-950/20 text-sm hover:bg-orange-100 dark:hover:bg-orange-950/40 transition-colors"
+                className="w-full flex items-center justify-between px-3 py-2 rounded-[10px] border border-dashed border-orange-400/60 bg-white text-sm hover:bg-orange-50 transition-colors"
                 data-testid="button-restock"
               >
-                <span className="text-orange-700 dark:text-orange-400 font-semibold">
+                <span className="text-orange-700 font-semibold text-[13px]">
                   {t("listing.stockCurrent", { count: (listing as any).stockQuantity })}
                 </span>
-                <span className="text-xs bg-orange-500 text-white px-2 py-0.5 rounded-full font-bold">{t("buttons.addStock")}</span>
+                <span className="text-[11px] bg-orange-500 text-white px-2 py-0.5 rounded-full font-bold">{t("buttons.addStock")}</span>
               </button>
             )}
-            {listing.status === "available" ? (
-              <Button variant="default" className="w-full bg-green-600 hover:bg-green-700 text-white" onClick={async () => {
-                try {
-                  await apiFetch(`/api/listings/${id}`, { method: "PUT", body: JSON.stringify({ status: "sold" }) });
-                  toast({ title: t("listing.markedSold", { defaultValue: "Marked as sold" }) });
-                  queryClient.invalidateQueries({ queryKey: getGetListingQueryKey(id) });
-                  queryClient.invalidateQueries({ queryKey: getGetListingsQueryKey() });
-                  queryClient.invalidateQueries({ queryKey: getGetFeaturedListingsQueryKey() });
-                  queryClient.invalidateQueries({ queryKey: getGetUserListingsQueryKey(listing.sellerId) });
-                  queryClient.invalidateQueries({ queryKey: getGetFavoritesQueryKey() });
-                } catch { toast({ title: t("common.error", { defaultValue: "Error" }), variant: "destructive" }); }
-              }} data-testid="button-mark-sold">
-                <CheckCircle2 className="h-4 w-4 mr-2" /> {t("buttons.markAsSold", { defaultValue: "Mark as sold" })}
-              </Button>
-            ) : listing.status === "sold" ? (
-              <Button variant="outline" className="w-full" onClick={async () => {
-                try {
-                  await apiFetch(`/api/listings/${id}`, { method: "PUT", body: JSON.stringify({ status: "available" }) });
-                  toast({ title: t("listing.relisted", { defaultValue: "Re-listed as available" }) });
-                  queryClient.invalidateQueries({ queryKey: getGetListingQueryKey(id) });
-                  queryClient.invalidateQueries({ queryKey: getGetListingsQueryKey() });
-                  queryClient.invalidateQueries({ queryKey: getGetFeaturedListingsQueryKey() });
-                  queryClient.invalidateQueries({ queryKey: getGetUserListingsQueryKey(listing.sellerId) });
-                } catch { toast({ title: t("common.error", { defaultValue: "Error" }), variant: "destructive" }); }
-              }} data-testid="button-relist">
-                {t("buttons.relist", { defaultValue: "Re-list as available" })}
-              </Button>
-            ) : null}
-            <Button variant="ghost" size="sm" className="w-full text-muted-foreground" onClick={() => setLocation(`/boost/${id}`)} data-testid="button-boost-listing">
-              <Zap className="h-4 w-4 mr-1" /> {t("buttons.boostListing")}
-            </Button>
           </div>
         )}
 
@@ -2902,7 +3277,7 @@ export default function ListingDetail() {
 
       </div>
 
-      {/* Compact sticky purchase bar: Qty | Add to Cart | Buy Now */}
+      {/* Compact sticky purchase bar: Message | Qty | Add to Cart | Buy Now */}
       {!isOwner && listing.status === "available" && !buyNowOpen && createPortal(
         <div
           data-testid="listing-purchase-bar"
@@ -2914,6 +3289,16 @@ export default function ListingDetail() {
               {createConv.isPending ? t("buttons.openingChat") : t("buttons.messageSeller")}
             </Button>
           ) : <>
+          <button
+            type="button"
+            onClick={handleChat}
+            disabled={createConv.isPending}
+            aria-label={t("buttons.messageSeller")}
+            data-testid="button-chat-seller-mobile-bar"
+            className="h-11 w-11 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full border-2 border-[#065F46] bg-[#ECFDF5] text-[#065F46] shrink-0 disabled:opacity-50"
+          >
+            <MessageCircle className="h-4 w-4" aria-hidden="true" />
+          </button>
           {/* Quantity stepper */}
           <div
             className="flex items-center h-11 min-h-[44px] max-h-[46px] rounded-full border border-border bg-muted/50 shrink-0"
@@ -3004,17 +3389,27 @@ export default function ListingDetail() {
               <>
                 <button
                   type="button"
-                  onClick={() => setImgIndex(i => (i - 1 + totalMedia) % totalMedia)}
-                  className="absolute left-2 top-1/2 -translate-y-1/2 bg-white/90 rounded-full p-2"
+                  onClick={() => stepGallery(-1)}
+                  disabled={!canGoPrev}
+                  className={cn(
+                    "absolute left-2 top-1/2 -translate-y-1/2 bg-white/95 rounded-full p-2.5 min-w-11 min-h-11 z-30",
+                    !canGoPrev && "opacity-35 pointer-events-none",
+                  )}
                   aria-label="Previous"
+                  data-testid="button-img-prev-fullscreen"
                 >
                   <ChevronLeft className="h-6 w-6" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => setImgIndex(i => (i + 1) % totalMedia)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 bg-white/90 rounded-full p-2"
+                  onClick={() => stepGallery(1)}
+                  disabled={!canGoNext}
+                  className={cn(
+                    "absolute right-2 top-1/2 -translate-y-1/2 bg-white/95 rounded-full p-2.5 min-w-11 min-h-11 z-30",
+                    !canGoNext && "opacity-35 pointer-events-none",
+                  )}
                   aria-label="Next"
+                  data-testid="button-img-next-fullscreen"
                 >
                   <ChevronRight className="h-6 w-6" />
                 </button>

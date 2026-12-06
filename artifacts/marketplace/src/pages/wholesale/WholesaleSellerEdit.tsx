@@ -1,10 +1,12 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useRoute } from "wouter";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/contexts/auth";
 import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
+import { WHOLESALE_CATEGORIES, findWholesaleCategory } from "@/lib/wholesaleCategories";
+import { WHOLESALE_PACKAGING_TYPES } from "@/lib/wholesalePackaging";
 import { fetchWholesaleProduct, updateWholesaleProduct } from "@/lib/wholesaleApi";
 
 function ProductEditor({ id }: { id: number }) {
@@ -12,12 +14,30 @@ function ProductEditor({ id }: { id: number }) {
   const { user } = useAuth();
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
+  const [category, setCategory] = useState("");
+  const [subcategory, setSubcategory] = useState("");
+  const [packaging, setPackaging] = useState("carton");
   const product = useQuery({
     queryKey: ["wholesale-edit", user?.id, id],
     queryFn: () => fetchWholesaleProduct(id),
     gcTime: 0,
     enabled: Number.isSafeInteger(id) && id > 0,
   });
+
+  const item = product.data;
+
+  useEffect(() => {
+    if (!item) return;
+    const main = String(item.category || "").split(/[>|/]/)[0]?.trim() ?? "";
+    const sub = String(item.category || "").includes(">")
+      ? String(item.category).split(">")[1]?.trim() ?? ""
+      : "";
+    setCategory(findWholesaleCategory(main)?.slug ?? "");
+    setSubcategory(sub);
+    setPackaging(item.wholesaleUnitType || "carton");
+  }, [item]);
+
+  const selected = findWholesaleCategory(category);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -32,9 +52,20 @@ function ProductEditor({ id }: { id: number }) {
     setNotice("");
     try {
       await updateWholesaleProduct(id, {
-        title, unitPrice: Number(data.get("price")), stockQuantity: Number(data.get("stock")),
+        title,
+        description: String(data.get("description") ?? ""),
+        unitPrice: Number(data.get("price")),
+        stockQuantity: Number(data.get("stock")),
+        minOrderQty: Number(data.get("moq")),
+        itemsPerPackage: Number(data.get("itemsPerPackage")),
+        quantityIncrement: Number(data.get("increment")),
+        wholesaleUnitType: packaging,
+        category: category || undefined,
+        subcategory: subcategory || undefined,
+        status: String(data.get("status") || "active"),
       });
       setNotice("wholesale.changesSaved");
+      await product.refetch();
     } catch {
       setNotice("wholesale.saveFailed");
     } finally {
@@ -42,28 +73,164 @@ function ProductEditor({ id }: { id: number }) {
     }
   }
 
-  const item = product.data;
   const field = "mt-1 block h-11 w-full rounded-xl border border-border bg-background px-3";
   return (
     <WholesaleShell title={t("wholesale.editTitle")} subtitle={`#${id}`}>
       {item ? (
-        <form onSubmit={save} onChange={() => setNotice("")}>
+        <form onSubmit={save} onChange={() => setNotice("")} data-testid="wholesale-seller-edit-form">
           <fieldset disabled={saving} className="space-y-3 rounded-2xl border p-4">
-            <label className="block">{t("wholesale.formTitle")}
-              <input className={field} name="title" defaultValue={item.title} required minLength={3} maxLength={160} />
+            <label className="block">
+              {t("wholesale.formTitle")}
+              <input
+                className={field}
+                name="title"
+                defaultValue={item.title}
+                required
+                minLength={3}
+                maxLength={160}
+              />
             </label>
-            <label className="block">{t("wholesale.unitPrice")} ({item.currency})
-              <input className={field} name="price" defaultValue={item.unitPrice} required type="number" min="0.01" step="any" />
+            <label className="block">
+              {t("wholesale.description", { defaultValue: "Description" })}
+              <textarea
+                className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
+                name="description"
+                defaultValue={item.description}
+                rows={3}
+              />
             </label>
-            <label className="block">{t("wholesale.stock")}
-              <input className={field} name="stock" defaultValue={item.stockQuantity} required type="number" min="0" max="2147483647" step="1" />
+            <label className="block">
+              {t("wholesale.category", { defaultValue: "Category" })}
+              <select
+                className={field}
+                value={category}
+                onChange={(e) => {
+                  setCategory(e.target.value);
+                  setSubcategory("");
+                }}
+                required
+              >
+                <option value="">Select</option>
+                {WHOLESALE_CATEGORIES.map((c) => (
+                  <option key={c.slug} value={c.slug}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
             </label>
-            <p>{t("wholesale.depot")} · {item.warehouse?.name ?? item.warehouseName ?? "—"}</p>
-            <button className="h-11 w-full rounded-xl bg-[hsl(152,55%,28%)] font-bold text-white">{t("wholesale.saveChanges")}</button>
+            {selected ? (
+              <label className="block">
+                Subcategory
+                <select
+                  className={field}
+                  value={subcategory}
+                  onChange={(e) => setSubcategory(e.target.value)}
+                >
+                  <option value="">Optional</option>
+                  {selected.subcategories.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            <label className="block">
+              Packaging
+              <select
+                className={field}
+                value={packaging}
+                onChange={(e) => setPackaging(e.target.value)}
+              >
+                {WHOLESALE_PACKAGING_TYPES.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block">
+                {t("wholesale.unitPrice")} ({item.currency})
+                <input
+                  className={field}
+                  name="price"
+                  defaultValue={item.unitPrice}
+                  required
+                  type="number"
+                  min="0.01"
+                  step="any"
+                />
+              </label>
+              <label className="block">
+                {t("wholesale.stock")}
+                <input
+                  className={field}
+                  name="stock"
+                  defaultValue={item.stockQuantity ?? 0}
+                  required
+                  type="number"
+                  min="0"
+                  step="1"
+                />
+              </label>
+              <label className="block">
+                MOQ (packages)
+                <input
+                  className={field}
+                  name="moq"
+                  defaultValue={item.minOrderQty}
+                  required
+                  type="number"
+                  min="1"
+                  step="1"
+                />
+              </label>
+              <label className="block">
+                Items per package
+                <input
+                  className={field}
+                  name="itemsPerPackage"
+                  defaultValue={(item as any).itemsPerPackage ?? 1}
+                  required
+                  type="number"
+                  min="1"
+                  step="1"
+                />
+              </label>
+              <label className="block">
+                Qty increment
+                <input
+                  className={field}
+                  name="increment"
+                  defaultValue={(item as any).quantityIncrement ?? 1}
+                  required
+                  type="number"
+                  min="1"
+                  step="1"
+                />
+              </label>
+              <label className="block">
+                Status
+                <select className={field} name="status" defaultValue={item.status}>
+                  <option value="active">active</option>
+                  <option value="draft">draft</option>
+                  <option value="archived">archived</option>
+                </select>
+              </label>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {t("wholesale.depot")} · {item.warehouse?.name ?? item.warehouseName ?? "—"} · chat-only
+            </p>
+            <button className="inline-flex h-11 w-fit items-center justify-center rounded-lg bg-[#105D33] px-4 text-sm font-bold text-white hover:bg-[#0d4c29]">
+              {t("wholesale.saveChanges")}
+            </button>
           </fieldset>
         </form>
-      ) : <p>{t(product.isLoading ? "common.loading" : "wholesale.failedLoad")}</p>}
-      {notice && <p role="status">{t(notice)}</p>}
+      ) : (
+        <p>{t(product.isLoading ? "common.loading" : "wholesale.failedLoad")}</p>
+      )}
+      {notice ? <p role="status">{t(notice)}</p> : null}
     </WholesaleShell>
   );
 }
@@ -71,5 +238,9 @@ function ProductEditor({ id }: { id: number }) {
 export default function WholesaleSellerEdit() {
   const [, params] = useRoute("/wholesale/seller/products/:id/edit");
   const { user } = useAuth();
-  return <WholesalePageGate requireAuth><ProductEditor key={`${user?.id}/${params?.id}`} id={Number(params?.id)} /></WholesalePageGate>;
+  return (
+    <WholesalePageGate requireAuth>
+      <ProductEditor key={`${user?.id}/${params?.id}`} id={Number(params?.id)} />
+    </WholesalePageGate>
+  );
 }

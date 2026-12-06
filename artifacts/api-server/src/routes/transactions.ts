@@ -68,6 +68,7 @@ export async function releaseEscrow(
     .where(eq(transactionsTable.id, txId));
 
   if (!tx || tx.escrowReleased || !tx.sellerUserId) return;
+  const sellerUserId = tx.sellerUserId;
   // Carrier delivery is evidence of movement, not permission to pay. These
   // guards run before every payment-method-specific settlement branch.
   if (isPayoutBlocked(tx.orderStatus, tx.paymentStatus)) {
@@ -326,19 +327,19 @@ export async function releaseEscrow(
       const [existing] = await dbtx
         .select({ id: promoWalletTable.id })
         .from(promoWalletTable)
-        .where(eq(promoWalletTable.userId, tx.sellerUserId));
+        .where(eq(promoWalletTable.userId, sellerUserId));
 
       if (existing) {
         await dbtx
           .update(promoWalletTable)
           .set({ balanceUsd: sql`${promoWalletTable.balanceUsd} + ${sellerEarnings}`, updatedAt: new Date() })
-          .where(eq(promoWalletTable.userId, tx.sellerUserId));
+          .where(eq(promoWalletTable.userId, sellerUserId));
       } else {
-        await dbtx.insert(promoWalletTable).values({ userId: tx.sellerUserId, balanceUsd: sellerEarnings });
+        await dbtx.insert(promoWalletTable).values({ userId: sellerUserId, balanceUsd: sellerEarnings });
       }
 
       await dbtx.insert(walletTransactionsTable).values({
-        userId: tx.sellerUserId,
+        userId: sellerUserId,
         type: "sale_earnings",
         amountUsd: sellerEarnings,
         paymentRef: `order-${txId}`,
@@ -347,7 +348,7 @@ export async function releaseEscrow(
       }).onConflictDoNothing();
     } else {
       await dbtx.insert(walletTransactionsTable).values({
-        userId: tx.sellerUserId,
+        userId: sellerUserId,
         type: "sale_earnings",
         amountUsd: sellerEarnings,
         paymentRef: `order-${txId}-${isLegacyPrepaid ? "legacy" : "stripe"}-release`,
@@ -421,7 +422,7 @@ export async function releaseEscrow(
     const [sellerUser] = await db
       .select({ email: usersTable.email, name: usersTable.name })
       .from(usersTable)
-      .where(eq(usersTable.id, tx.sellerUserId));
+      .where(eq(usersTable.id, sellerUserId));
     if (sellerUser?.email) {
       const tpl = escrowReleasedSellerEmail({
         sellerName: sellerUser.name ?? "Vandè",
@@ -433,7 +434,7 @@ export async function releaseEscrow(
     }
   })();
 
-  logger.info({ txId, sellerUserId: tx.sellerUserId, sellerEarnings, triggeredBy, route, stripeTransferId, isLegacyPrepaid }, "Escrow released and seller settlement completed");
+  logger.info({ txId, sellerUserId, sellerEarnings, triggeredBy, route, stripeTransferId, isLegacyPrepaid }, "Escrow released and seller settlement completed");
 }
 
 // ─── Background auto-release job ──────────────────────────────────────────────
@@ -1252,7 +1253,7 @@ router.post("/orders/:id/ship", requireAuth, async (req, res): Promise<void> => 
         pickupCity: listing.city ?? null, deliveryCity: tx.shippingCity ?? null,
         deliveryAddress: [tx.shippingStreet, tx.shippingCity, tx.shippingRegion].filter(Boolean).join(", "),
         country: "Dominican Republic", currency: "USD",
-        sellerNote: body.deliveryDescription!.trim(), driverPhone: body.driverPhone!.trim(),
+        sellerNote: [body.deliveryDescription!.trim(), body.driverPhone!.trim()].filter(Boolean).join(" · "),
         feeUsd: tx.deliveryFeeUsd ?? null,
       });
       await lockedDb.update(transactionsTable).set({

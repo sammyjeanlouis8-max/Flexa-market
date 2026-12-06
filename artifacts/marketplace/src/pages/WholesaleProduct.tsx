@@ -1,18 +1,22 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useRoute } from "wouter";
 import { useTranslation } from "react-i18next";
-import { MapPin, MessageCircle, Package, Warehouse } from "lucide-react";
+import { Maximize2, MapPin, MessageCircle, Package, Warehouse } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
+import { WholesaleProductCard } from "@/components/wholesale/WholesaleProductCard";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { canAccessWholesale } from "@/lib/wholesaleAccess";
 import {
   fetchWholesaleProduct,
+  fetchWholesaleProducts,
   formatMoney,
   priceForQty,
+  requestWholesaleQuote,
   startWholesaleChat,
   type WholesaleProduct,
 } from "@/lib/wholesaleApi";
 import { captureWholesalePageForChat, restoreWholesaleScroll, readWholesaleNavContext } from "@/lib/wholesaleNavContext";
+import { cn } from "@/lib/utils";
 
 export default function WholesaleProductPage() {
   const { t } = useTranslation();
@@ -22,10 +26,18 @@ export default function WholesaleProductPage() {
   const id = Number(params?.id);
   const allowed = canAccessWholesale(user);
   const [product, setProduct] = useState<WholesaleProduct | null>(null);
+  const [related, setRelated] = useState<WholesaleProduct[]>([]);
+  const [imgIndex, setImgIndex] = useState(0);
+  const [zoom, setZoom] = useState(false);
   const [qty, setQty] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [chatting, setChatting] = useState(false);
+  const [quoting, setQuoting] = useState(false);
+  const [deliveryLocation, setDeliveryLocation] = useState("");
+  const [preferredDeliveryDate, setPreferredDeliveryDate] = useState("");
+  const [additionalRequirements, setAdditionalRequirements] = useState("");
+  const [showQuoteForm, setShowQuoteForm] = useState(false);
 
   useEffect(() => {
     if (authLoading) return;
@@ -43,15 +55,30 @@ export default function WholesaleProductPage() {
     let cancelled = false;
     setLoading(true);
     fetchWholesaleProduct(id)
-      .then((p) => {
+      .then(async (p) => {
         if (cancelled) return;
         setProduct(p);
+        setImgIndex(0);
         setQty(Math.max(1, p.minOrderQty || 1));
         setError(null);
+        try {
+          const list = await fetchWholesaleProducts({
+            country: p.country || undefined,
+            category: p.category || undefined,
+            limit: 12,
+          });
+          if (!cancelled) {
+            setRelated(list.filter((x) => x.id !== p.id).slice(0, 8));
+          }
+        } catch {
+          if (!cancelled) setRelated([]);
+        }
       })
       .catch((err: Error) => {
         if (!cancelled) {
           setProduct(null);
+          setRelated([]);
+          // Preserve country-mismatch / auth errors — never camouflage as generic missing product.
           setError(err.message || t("wholesale.notFound", { defaultValue: "Product not found" }));
         }
       })
@@ -108,6 +135,33 @@ export default function WholesaleProductPage() {
     }
   };
 
+  const onRequestQuote = async () => {
+    if (!product || quoting) return;
+    const isSa = !!(user as any)?.isSuperAdmin || (user as any)?.role === "superadmin";
+    if (user?.id === product.sellerId && !isSa) {
+      setError(t("wholesale.ownListing", { defaultValue: "That's your listing — open Seller to edit it." }));
+      return;
+    }
+    setQuoting(true);
+    setError(null);
+    try {
+      captureWholesalePageForChat({ productId: product.id });
+      const result = await requestWholesaleQuote({
+        sellerId: product.sellerId,
+        productId: product.id,
+        qty,
+        deliveryLocation,
+        preferredDeliveryDate,
+        additionalRequirements,
+      });
+      setLocation(`/messages/${result.conversationId}`);
+    } catch (err: any) {
+      setError(err?.message || "Could not send quotation request");
+    } finally {
+      setQuoting(false);
+    }
+  };
+
   if (authLoading || !allowed) {
     return (
       <div className="mx-auto max-w-lg px-4 py-10 text-sm text-muted-foreground">
@@ -139,24 +193,71 @@ export default function WholesaleProductPage() {
           </div>
         </div>
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
-          <div className="overflow-hidden rounded-2xl border border-border/70 bg-white dark:bg-[hsl(152,16%,12%)]">
-            <div className="aspect-[4/3] bg-[hsl(152,20%,92%)] dark:bg-[hsl(152,18%,18%)]">
-              {product.images?.[0] ? (
-                <img src={product.images[0]} alt="" className="h-full w-full object-cover" />
-              ) : (
-                <div className="flex h-full items-center justify-center text-[hsl(152,35%,40%)]">
-                  <Package className="h-12 w-12" />
+        <div className="space-y-8">
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(300px,0.9fr)]">
+          <div className="overflow-hidden rounded-xl border border-border/80 bg-white dark:bg-[hsl(152,16%,12%)]" data-testid="wholesale-pdp-gallery">
+            <div className="flex gap-3 p-3">
+              {product.images.length > 1 ? (
+                <div className="hidden max-h-[480px] flex-col gap-2 overflow-y-auto sm:flex">
+                  {product.images.map((src, i) => (
+                    <button
+                      key={src + i}
+                      type="button"
+                      onClick={() => setImgIndex(i)}
+                      className={cn(
+                        "h-16 w-16 shrink-0 overflow-hidden rounded-lg border-2",
+                        i === imgIndex ? "border-[#105D33]" : "border-transparent",
+                      )}
+                    >
+                      <img src={src} alt="" className="h-full w-full object-cover" />
+                    </button>
+                  ))}
                 </div>
-              )}
+              ) : null}
+              <div className="relative min-h-[280px] flex-1 overflow-hidden rounded-lg bg-[#F8FAFC] dark:bg-[hsl(152,18%,18%)] lg:min-h-[420px]">
+                {product.images?.[imgIndex] ? (
+                  <img
+                    src={product.images[imgIndex]}
+                    alt=""
+                    className={cn(
+                      "h-full w-full object-contain transition-transform",
+                      zoom ? "scale-150 cursor-zoom-out" : "cursor-zoom-in",
+                    )}
+                    onClick={() => setZoom((z) => !z)}
+                  />
+                ) : (
+                  <div className="flex h-full items-center justify-center text-[hsl(152,35%,40%)]">
+                    <Package className="h-12 w-12" />
+                  </div>
+                )}
+                {product.images?.[imgIndex] ? (
+                  <button
+                    type="button"
+                    className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-white/95 px-3 py-1.5 text-[11px] font-bold text-[#105D33] shadow"
+                    onClick={() => setZoom((z) => !z)}
+                  >
+                    <Maximize2 className="h-3.5 w-3.5" />
+                    {zoom ? "Reset" : "Zoom"}
+                  </button>
+                ) : null}
+              </div>
             </div>
-            {product.images.length > 1 && (
-              <div className="flex gap-2 overflow-x-auto p-3">
-                {product.images.map((src) => (
-                  <img key={src} src={src} alt="" className="h-16 w-16 shrink-0 rounded-lg object-cover" />
+            {product.images.length > 1 ? (
+              <div className="flex gap-2 overflow-x-auto px-3 pb-3 sm:hidden">
+                {product.images.map((src, i) => (
+                  <button key={src + i} type="button" onClick={() => setImgIndex(i)}>
+                    <img
+                      src={src}
+                      alt=""
+                      className={cn(
+                        "h-14 w-14 shrink-0 rounded-lg object-cover border-2",
+                        i === imgIndex ? "border-[#105D33]" : "border-transparent",
+                      )}
+                    />
+                  </button>
                 ))}
               </div>
-            )}
+            ) : null}
           </div>
 
           <div className="space-y-4">
@@ -226,27 +327,74 @@ export default function WholesaleProductPage() {
                   : ` · ${t("wholesale.availabilityAsk", { defaultValue: "Ask seller for availability" })}`}
               </p>
               <p className="mt-3 text-lg font-extrabold">
-                {t("wholesale.quoteTotal", { defaultValue: "Quote total" })}: {formatMoney(total, product.currency)}
+                {t("wholesale.quoteTotal", { defaultValue: "Estimated total" })}: {formatMoney(total, product.currency)}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                {t("wholesale.chatOnlyHint", {
-                  defaultValue: "No online checkout — negotiate and confirm in chat.",
-                })}
+                Request a formal quotation or message the supplier. Checkout starts only after quote acceptance.
               </p>
             </div>
+
+            {showQuoteForm && (
+              <div className="space-y-2 rounded-2xl border border-border/70 bg-white p-4 dark:bg-[hsl(152,16%,12%)]">
+                <label className="block text-xs font-semibold uppercase text-muted-foreground">
+                  Delivery location
+                  <input
+                    className="mt-1 h-10 w-full rounded-lg border border-border bg-background px-3 text-sm"
+                    value={deliveryLocation}
+                    onChange={(e) => setDeliveryLocation(e.target.value)}
+                    placeholder="City / address"
+                  />
+                </label>
+                <label className="block text-xs font-semibold uppercase text-muted-foreground">
+                  Preferred delivery date
+                  <input
+                    type="date"
+                    className="mt-1 h-10 w-full rounded-lg border border-border bg-background px-3 text-sm"
+                    value={preferredDeliveryDate}
+                    onChange={(e) => setPreferredDeliveryDate(e.target.value)}
+                  />
+                </label>
+                <label className="block text-xs font-semibold uppercase text-muted-foreground">
+                  Additional requirements
+                  <textarea
+                    className="mt-1 min-h-20 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                    value={additionalRequirements}
+                    onChange={(e) => setAdditionalRequirements(e.target.value)}
+                    placeholder="Packaging, labeling, documents…"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => void onRequestQuote()}
+                  disabled={quoting}
+                  className="inline-flex h-11 w-fit items-center justify-center rounded-lg bg-[#105D33] px-4 text-sm font-bold text-white disabled:opacity-70 hover:bg-[#0d4c29]"
+                  data-testid="wholesale-submit-quote-request"
+                >
+                  {quoting ? "Sending…" : "Send quotation request"}
+                </button>
+              </div>
+            )}
 
             <div className="flex flex-col gap-2">
               <button
                 type="button"
+                onClick={() => setShowQuoteForm((v) => !v)}
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#105D33] px-4 text-sm font-bold text-white hover:bg-[#0d4c29] sm:w-fit"
+                data-testid="wholesale-request-quote"
+              >
+                Request Quote
+              </button>
+              <button
+                type="button"
                 onClick={() => void onChatSeller()}
                 disabled={chatting}
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[hsl(152,55%,28%)] text-sm font-bold text-white disabled:opacity-70"
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-[#105D33]/40 px-4 text-sm font-bold text-[#105D33] disabled:opacity-70 hover:bg-[#ECFDF5] sm:w-fit"
                 data-testid="wholesale-chat-seller"
               >
                 <MessageCircle className="h-4 w-4" />
                 {chatting
                   ? t("common.loading", { defaultValue: "Loading…" })
-                  : t("wholesale.contactSeller", { defaultValue: "Chat with seller" })}
+                  : "Message Supplier"}
               </button>
               {(depot || place) && (
                 <div className="space-y-1 rounded-xl border border-[hsl(152,30%,80%)] bg-[hsl(152,35%,96%)] px-3 py-2.5 text-xs text-[hsl(152,40%,28%)] dark:border-[hsl(152,20%,28%)] dark:bg-[hsl(152,18%,14%)] dark:text-[hsl(152,30%,78%)]">
@@ -268,14 +416,34 @@ export default function WholesaleProductPage() {
             </div>
 
             {product.description && (
-              <div className="rounded-2xl border border-border/70 bg-white p-4 dark:bg-[hsl(152,16%,12%)]">
+              <div className="rounded-xl border border-border/80 bg-white p-4 dark:bg-[hsl(152,16%,12%)]">
                 <h3 className="text-sm font-bold">{t("wholesale.description", { defaultValue: "Description" })}</h3>
                 <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
                   {product.description}
                 </p>
               </div>
             )}
+            <p className="text-[11px] text-muted-foreground">
+              Chat-only wholesale — no Add to Cart / Buy Now on Flexa Wholesale.
+            </p>
           </div>
+        </div>
+
+        {related.length > 0 ? (
+          <section data-testid="wholesale-related-products">
+            <div className="mb-3 flex items-end justify-between">
+              <h3 className="text-[16px] font-extrabold text-[#0F172A]">Related wholesale products</h3>
+              <Link href="/wholesale/search" className="text-[13px] font-bold text-[#105D33]">
+                View All →
+              </Link>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
+              {related.map((p) => (
+                <WholesaleProductCard key={p.id} product={p} compact />
+              ))}
+            </div>
+          </section>
+        ) : null}
         </div>
       )}
     </WholesaleShell>

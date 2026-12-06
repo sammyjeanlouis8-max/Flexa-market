@@ -15,6 +15,7 @@ import { useAdminControl, type PeriodKey } from "@/context/AdminControlContext";
 import { COMMAND_MODULES, type AdminModuleDef } from "@/lib/adminModules";
 import { COUNTRY_FLAGS } from "@/lib/countries";
 import { getCanonicalRole, hasMinRole } from "@/lib/adminAccess";
+import { fetchAdminOnlineCount } from "@/lib/adminApi";
 import { apiRequest } from "@/lib/request";
 import colors from "@/constants/colors";
 
@@ -184,6 +185,7 @@ export function CommandCenterDashboard() {
   const [error, setError] = useState<string | null>(null);
   const [countryOpen, setCountryOpen] = useState(false);
   const [syncedAt, setSyncedAt] = useState<string | null>(null);
+  const [onlineUsers, setOnlineUsers] = useState<number | null>(null);
 
   const periodDays = period === "today" ? 1 : period === "7d" ? 7 : period === "30d" ? 30 : 365;
 
@@ -251,6 +253,28 @@ export function CommandCenterDashboard() {
     }, 60_000);
     return () => clearInterval(id);
   }, [token, load]);
+
+  // Lightweight online presence — poll every 30s without full stats reload.
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    const refreshOnline = async () => {
+      try {
+        const n = await fetchAdminOnlineCount({ token });
+        if (!cancelled) setOnlineUsers(n);
+      } catch {
+        // Keep last known online count.
+      }
+    };
+    void refreshOnline();
+    const id = setInterval(() => {
+      void refreshOnline();
+    }, 30_000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [token]);
 
   const summary = traffic?.summary;
   const visitors =
@@ -407,10 +431,40 @@ export function CommandCenterDashboard() {
         </View>
       ) : (
         <>
+          <Pressable
+            onPress={() => router.push("/admin/users" as any)}
+            style={styles.heroCard}
+            accessibilityRole="button"
+            testID="admin-global-registered-users-card"
+          >
+            <Text style={styles.heroEyebrow}>Total registered users</Text>
+            <Text style={styles.heroValue} testID="admin-global-registered-users-value">
+              {fmtInt(
+                stats?.globalTotalRegisteredUsers ?? stats?.totalUsers,
+              )}
+            </Text>
+            <Text style={styles.heroHint}>
+              Unique accounts across modules · tap to open Users
+            </Text>
+            <View style={styles.heroOnlineRow}>
+              <Feather name="wifi" size={14} color="#D1FAE5" />
+              <Text style={styles.heroOnline}>
+                {fmtInt(
+                  onlineUsers ??
+                    summary?.activeNow ??
+                    summary?.activeSessions ??
+                    summary?.onlineUsers ??
+                    stats?.onlineUsers,
+                )}{" "}
+                online now
+              </Text>
+            </View>
+          </Pressable>
+
           <View style={styles.kpiGrid}>
             <KpiTile
               label="USERS"
-              value={fmtInt(stats?.totalUsers)}
+              value={fmtInt(stats?.globalTotalRegisteredUsers ?? stats?.totalUsers)}
               unavailable={statsUnavailable}
               tone="green"
               icon="users"
@@ -419,12 +473,13 @@ export function CommandCenterDashboard() {
             <KpiTile
               label="ONLINE NOW"
               value={fmtInt(
-                summary?.activeNow ??
+                onlineUsers ??
+                  summary?.activeNow ??
                   summary?.activeSessions ??
                   summary?.onlineUsers ??
                   stats?.onlineUsers,
               )}
-              unavailable={statsUnavailable && summary == null}
+              unavailable={statsUnavailable && summary == null && onlineUsers == null}
               tone="blue"
               icon="wifi"
               onPress={() => router.push("/admin/activity" as any)}
@@ -776,6 +831,24 @@ const styles = StyleSheet.create({
   periodText: { fontSize: 12, fontWeight: "800", color: "#0F172A" },
   periodTextOn: { color: "#fff" },
   center: { paddingVertical: 40, alignItems: "center" },
+  heroCard: {
+    backgroundColor: colors.flexaGreen,
+    borderRadius: 18,
+    padding: 16,
+    gap: 4,
+    marginBottom: 4,
+  },
+  heroEyebrow: {
+    color: "#D1FAE5",
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 0.3,
+    textTransform: "uppercase",
+  },
+  heroValue: { color: "#fff", fontSize: 34, fontWeight: "900", marginTop: 2 },
+  heroHint: { color: "#A7F3D0", fontSize: 12, marginTop: 2 },
+  heroOnlineRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 },
+  heroOnline: { color: "#ECFDF5", fontSize: 13, fontWeight: "700" },
   errorBox: { backgroundColor: "#FEF2F2", padding: 12, borderRadius: 12 },
   errorText: { color: "#B91C1C" },
   retry: { color: colors.flexaGreen, fontWeight: "800", marginTop: 6 },

@@ -279,13 +279,32 @@ export function AdminActionList({
           }
           case "music": {
             let usedPublic = false;
-            const res = await apiRequest<any>("/admin/music", { token }).catch(() => {
-              usedPublic = true;
-              return apiRequest<any>("/music", { token });
-            });
+            const [res, stats, musicReports] = await Promise.all([
+              apiRequest<any>("/admin/music?limit=100", { token }).catch(() => {
+                usedPublic = true;
+                return apiRequest<any>("/music", { token });
+              }),
+              apiRequest<any>("/admin/music/stats", { token }).catch(() => null),
+              apiRequest<any>("/admin/reports?targetType=music_track", { token }).catch(() => []),
+            ]);
             next = Array.isArray(res) ? res : res.tracks ?? res.items ?? res.songs ?? [];
+            extraData = {
+              stats: stats?.summary ?? stats ?? null,
+              reports: Array.isArray(musicReports) ? musicReports : [],
+            };
             if (usedPublic) {
               setNote("Showing public music catalog (admin music list API unavailable).");
+            } else {
+              const pending = next.filter((t: any) => t.is_active === false || t.isActive === false).length;
+              const openReports = (extraData.reports as any[]).filter((r) =>
+                ["pending", "open", "reviewing"].includes(String(r.status || "")),
+              ).length;
+              setNote(
+                `Tracks ${next.length} · pending ${pending} · open music reports ${openReports}` +
+                  (extraData.stats?.total_valid_impressions != null
+                    ? ` · impressions ${extraData.stats.total_valid_impressions}`
+                    : ""),
+              );
             }
             break;
           }
@@ -1179,17 +1198,98 @@ export function AdminActionList({
               ))
             : null}
 
-          {kind === "music"
-            ? items.map((t, i) => (
+          {kind === "music" ? (
+            <>
+              {(extra?.reports as any[] | undefined)?.length ? (
+                <View style={styles.card}>
+                  <Text style={styles.rowTitle}>Music reports</Text>
+                  {(extra.reports as any[]).slice(0, 8).map((r) => (
+                    <View key={r.id} style={{ marginTop: 8, gap: 6 }}>
+                      <Text style={styles.meta}>
+                        #{r.id} track {r.targetId} · {r.reason} · {r.status}
+                      </Text>
+                      <View style={styles.actions}>
+                        <ActionChip
+                          label="Review"
+                          disabled={busyId === `mrep-${r.id}`}
+                          onPress={() =>
+                            void runAction(`mrep-${r.id}`, `/admin/reports/${r.id}`, {
+                              method: "PATCH",
+                              body: { status: "reviewing" },
+                            })
+                          }
+                        />
+                        <ActionChip
+                          label="Takedown"
+                          tone="danger"
+                          disabled={busyId === `mtd-${r.id}`}
+                          onPress={() =>
+                            void runAction(`mtd-${r.id}`, `/admin/reports/${r.id}`, {
+                              method: "PATCH",
+                              body: { status: "taken_down" },
+                              confirm: `Take down track #${r.targetId}? Artist will be notified.`,
+                            })
+                          }
+                        />
+                        <ActionChip
+                          label="Resolve"
+                          tone="ok"
+                          disabled={busyId === `mres-${r.id}`}
+                          onPress={() =>
+                            void runAction(`mres-${r.id}`, `/admin/reports/${r.id}`, {
+                              method: "PATCH",
+                              body: { status: "resolved" },
+                            })
+                          }
+                        />
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+              {items.map((t, i) => (
                 <View key={t.id ?? i} style={styles.card}>
                   <Text style={styles.rowTitle}>{t.title || t.name || `Track #${t.id}`}</Text>
                   <Text style={styles.meta}>
-                    {t.artist || "—"} · {t.isActive === false ? "inactive" : "active"}
-                    {t.isFeatured ? " · featured" : ""}
+                    {t.artist || "—"} ·{" "}
+                    {t.is_active === false || t.isActive === false ? "pending/inactive" : "active"}
+                    {t.is_featured || t.isFeatured ? " · featured" : ""}
+                    {t.copyright_status ? ` · ${t.copyright_status}` : ""}
                   </Text>
+                  {isAdmin || isSuperAdmin ? (
+                    <View style={styles.actions}>
+                      {(t.is_active === false || t.isActive === false) ? (
+                        <ActionChip
+                          label="Approve"
+                          tone="ok"
+                          disabled={busyId === `map-${t.id}`}
+                          onPress={() =>
+                            void runAction(`map-${t.id}`, "/admin/music/bulk-action", {
+                              method: "POST",
+                              body: { action: "approve", ids: [t.id] },
+                            })
+                          }
+                        />
+                      ) : (
+                        <ActionChip
+                          label="Deactivate"
+                          tone="danger"
+                          disabled={busyId === `mde-${t.id}`}
+                          onPress={() =>
+                            void runAction(`mde-${t.id}`, "/admin/music/bulk-action", {
+                              method: "POST",
+                              body: { action: "reject", ids: [t.id] },
+                              confirm: `Deactivate "${t.title}"?`,
+                            })
+                          }
+                        />
+                      )}
+                    </View>
+                  ) : null}
                 </View>
-              ))
-            : null}
+              ))}
+            </>
+          ) : null}
 
           {kind === "vip"
             ? items.map((s, i) => (

@@ -32,7 +32,7 @@ export default function WholesaleCategory() {
     <WholesaleLiveProductsPage
       title={cat.name}
       subtitle={t("wholesale.categoryLive", { defaultValue: "Live wholesale listings · chat to buy" })}
-      category={cat.name}
+      category={cat.slug}
       badge="Wholesale"
     />
   );

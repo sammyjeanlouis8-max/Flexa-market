@@ -8,15 +8,18 @@ import {
   boostsTable,
   boostSavedAudiencesTable,
   categoriesTable,
+  usersTable,
 } from "@workspace/db";
 import { eq, and, desc, sql } from "drizzle-orm";
 import { requireAuth, optionalAuth, requireNotRestricted, requireCardNotBlocked } from "../middlewares/auth";
 import {
   validateAudience,
   validateBudget,
-  estimateReach,
+  countEligibleAudienceUsers,
   dailyBudgetFromTotal,
   PLAN_META,
+  NATIVE_VIDEO_BOOST_PLANS,
+  validateNativeVideoBoostPricing,
   type Plan,
 } from "../lib/boostTargeting";
 import { HAITI_COMMUNES_BY_DEPARTMENT, HAITI_DEPARTMENT_NAMES } from "../lib/haitiGeography";
@@ -49,7 +52,7 @@ router.get("/booster/meta", requireAuth, async (req, res): Promise<void> => {
     budgetPresets: BUDGET_PRESETS,
     haitiDepartments: HAITI_DEPARTMENT_NAMES,
     communesByDepartment: HAITI_COMMUNES_BY_DEPARTMENT,
-    radiusKm: [5, 10, 20, 25, 50, 100],
+    radiusKm: [1, 5, 10, 20, 25, 50],
   });
 });
 
@@ -321,14 +324,35 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
   }
   const imageUrl = imageUrlRaw || null;
 
-  const days = startDate && endDate ? daysBetween(startDate, endDate) : 7;
-  if (days < 1 || days > 30) {
-    res.status(400).json({ error: "Duration must be between 1 and 30 days" }); return;
+  const pricingChannel = String(req.body?.pricingChannel ?? "").trim().toLowerCase();
+  const isNativeVideoPricing = pricingChannel === "native_video";
+
+  let days = startDate && endDate ? daysBetween(startDate, endDate) : 7;
+  let plan: Plan = planFromDays(days);
+  let budget: number;
+
+  if (isNativeVideoPricing) {
+    const nativeCheck = validateNativeVideoBoostPricing({
+      planId: req.body?.planId ?? req.body?.plan,
+      budget: req.body?.budget,
+      durationDays: days,
+    });
+    if (!nativeCheck.ok) {
+      res.status(400).json({ error: nativeCheck.error, code: "NATIVE_VIDEO_BOOST_PRICING" });
+      return;
+    }
+    days = nativeCheck.days;
+    plan = nativeCheck.planId;
+    budget = nativeCheck.amountUsd;
+  } else {
+    if (days < 1 || days > 30) {
+      res.status(400).json({ error: "Duration must be between 1 and 30 days" }); return;
+    }
+    plan = planFromDays(days);
+    const budgetCheck = validateBudget(req.body?.budget ?? PLAN_META[plan].basePrice, plan);
+    if (!budgetCheck.ok) { res.status(400).json({ error: budgetCheck.error }); return; }
+    budget = budgetCheck.budget;
   }
-  const plan = planFromDays(days);
-  const budgetCheck = validateBudget(req.body?.budget ?? PLAN_META[plan].basePrice, plan);
-  if (!budgetCheck.ok) { res.status(400).json({ error: budgetCheck.error }); return; }
-  const budget = budgetCheck.budget;
 
   const audienceCheck = validateAudience(
     { ...req.body?.audience, country: req.body?.audience?.country ?? req.user?.country },
@@ -338,9 +362,12 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
   const audience = audienceCheck.audience;
 
   const startsAt = startDate ? new Date(startDate) : new Date();
-  const expiresAt = endDate
-    ? new Date(endDate)
-    : new Date(startsAt.getTime() + days * 86_400_000);
+  // Native fixed plans always derive expiry from plan days (ignore mismatched endDate).
+  const expiresAt = isNativeVideoPricing
+    ? new Date(startsAt.getTime() + days * 86_400_000)
+    : endDate
+      ? new Date(endDate)
+      : new Date(startsAt.getTime() + days * 86_400_000);
   if (!(expiresAt > startsAt)) {
     res.status(400).json({ error: "End date must be after start date" }); return;
   }
@@ -385,7 +412,12 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
     listingId = created.id;
   }
 
-  const reach = estimateReach(budget, plan, audience);
+  let reach = 0;
+  try {
+    reach = (await countEligibleAudienceUsers(db, usersTable, audience)).eligibleUsers;
+  } catch (err) {
+    logger.warn({ err }, "boosterPro audience count failed");
+  }
   const dailyBudget = dailyBudgetFromTotal(budget, plan);
 
   if (mode === "draft") {

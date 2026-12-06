@@ -5933,6 +5933,19 @@ CREATE INDEX IF NOT EXISTS autoparts_admin_audit_action_idx ON autoparts_admin_a
 CREATE INDEX IF NOT EXISTS autoparts_admin_audit_entity_idx ON autoparts_admin_audit_logs(entity_type, entity_id)`
   });
 
+  migrations.push({
+    name: "autoparts_stores.seller_onboarding_profile.v1",
+    sql: `ALTER TABLE autoparts_stores ADD COLUMN IF NOT EXISTS specialties JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE autoparts_stores ADD COLUMN IF NOT EXISTS vehicle_brands JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE autoparts_stores ADD COLUMN IF NOT EXISTS vehicle_types JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE autoparts_stores ADD COLUMN IF NOT EXISTS parts_conditions JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE autoparts_stores ADD COLUMN IF NOT EXISTS onboarding_step INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE autoparts_stores ADD COLUMN IF NOT EXISTS privacy_consent_at TIMESTAMPTZ;
+ALTER TABLE autoparts_stores ADD COLUMN IF NOT EXISTS subscription_plan TEXT NOT NULL DEFAULT 'free_trial';
+ALTER TABLE autoparts_stores ADD COLUMN IF NOT EXISTS subscription_trial_started_at TIMESTAMPTZ;
+ALTER TABLE autoparts_stores ADD COLUMN IF NOT EXISTS subscription_grace_ends_at TIMESTAMPTZ`,
+  });
+
   // Auto Parts Market chat — nullable refs on conversations (never reuse marketplace listing_id).
   migrations.push({
     name: "conversations.autoparts_refs.v1",
@@ -6369,6 +6382,351 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
   } catch (err: any) {
     failed += 1;
     logger.warn({ err: err?.message }, "Migration: seller identity / intl business docs failed (non-fatal)");
+  }
+
+  // Wholesale B2B packaging — additive columns; existing rows keep defaults until sellers complete config.
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE wholesale_products ADD COLUMN IF NOT EXISTS items_per_package integer NOT NULL DEFAULT 1;
+      ALTER TABLE wholesale_products ADD COLUMN IF NOT EXISTS quantity_increment integer NOT NULL DEFAULT 1;
+    `));
+    applied += 1;
+    logger.info("Migration: wholesale items_per_package + quantity_increment");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: wholesale packaging columns failed (non-fatal)");
+  }
+
+  // ── Social engagement (product reactions, music plays, timestamped comments) ──
+  // CRITICAL: keep listings aggregate columns in their own try/transaction.
+  // A later unique-index failure must NOT roll back like_count / dislike_count —
+  // Drizzle selects those columns on every listings query and missing columns
+  // take down GET /listings (production 500 outage after #424 deploy).
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE listings
+        ADD COLUMN IF NOT EXISTS like_count INTEGER NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS dislike_count INTEGER NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS comment_count INTEGER NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS rating_avg REAL NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS rating_count INTEGER NOT NULL DEFAULT 0;
+    `))
+    applied += 1;
+    logger.info("Migration: listings social aggregate columns");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: listings social aggregate columns failed (non-fatal)");
+  }
+
+  // Isolate listing_reactions from comment_reactions: a multi-statement query
+  // runs in one implicit transaction — if comment_reactions fails (e.g. comments
+  // FK), listing_reactions is rolled back and PDP likes 500 while GET engagement
+  // (unauthenticated) still returns 200.
+  try {
+    await db.execute(sql.raw(`
+      CREATE TABLE IF NOT EXISTS listing_reactions (
+        id SERIAL PRIMARY KEY,
+        listing_id INTEGER NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        reaction TEXT NOT NULL CHECK (reaction IN ('like','dislike')),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (user_id, listing_id)
+      );
+      CREATE INDEX IF NOT EXISTS listing_reactions_listing_idx ON listing_reactions(listing_id);
+      CREATE UNIQUE INDEX IF NOT EXISTS listing_reactions_user_listing_uidx
+        ON listing_reactions(user_id, listing_id);
+    `));
+    applied += 1;
+    logger.info("Migration: listing_reactions table");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: listing_reactions failed (non-fatal)");
+  }
+
+  try {
+    await db.execute(sql.raw(`
+      CREATE TABLE IF NOT EXISTS comment_reactions (
+        id SERIAL PRIMARY KEY,
+        comment_id INTEGER NOT NULL REFERENCES comments(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        reaction TEXT NOT NULL CHECK (reaction IN ('like','dislike')),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (user_id, comment_id)
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS comment_reactions_user_comment_uidx
+        ON comment_reactions(user_id, comment_id);
+    `));
+    applied += 1;
+    logger.info("Migration: comment_reactions table");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: comment_reactions failed (non-fatal)");
+  }
+
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE reviews ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+    `))
+    applied += 1;
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: reviews.updated_at failed (non-fatal)");
+  }
+
+  try {
+    // Deduplicate before unique index so legacy duplicate reviews cannot block boot.
+    await db.execute(sql.raw(`
+      DELETE FROM reviews a
+      USING reviews b
+      WHERE a.listing_id IS NOT NULL
+        AND a.listing_id = b.listing_id
+        AND a.reviewer_id = b.reviewer_id
+        AND a.id < b.id;
+      CREATE UNIQUE INDEX IF NOT EXISTS reviews_reviewer_listing_uidx
+        ON reviews(reviewer_id, listing_id) WHERE listing_id IS NOT NULL;
+    `))
+    applied += 1;
+    logger.info("Migration: reviews reviewer+listing unique index");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: reviews unique index failed (non-fatal)");
+  }
+
+  try {
+    await db.execute(sql.raw(`
+      CREATE TABLE IF NOT EXISTS music_dislikes (
+        id SERIAL PRIMARY KEY,
+        track_id INTEGER NOT NULL,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (user_id, track_id)
+      );
+      CREATE INDEX IF NOT EXISTS music_dislikes_track_idx ON music_dislikes(track_id);
+
+      ALTER TABLE music_comments
+        ADD COLUMN IF NOT EXISTS parent_id INTEGER,
+        ADD COLUMN IF NOT EXISTS timestamp_ms INTEGER,
+        ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+        ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+      CREATE INDEX IF NOT EXISTS music_comments_parent_idx ON music_comments(parent_id);
+
+      CREATE TABLE IF NOT EXISTS music_comment_reactions (
+        id SERIAL PRIMARY KEY,
+        comment_id INTEGER NOT NULL,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        reaction TEXT NOT NULL CHECK (reaction IN ('like','dislike')),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (user_id, comment_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS music_play_events (
+        id SERIAL PRIMARY KEY,
+        track_id INTEGER NOT NULL,
+        user_id INTEGER,
+        session_id TEXT NOT NULL UNIQUE,
+        listened_ms INTEGER NOT NULL DEFAULT 0,
+        counted BOOLEAN NOT NULL DEFAULT FALSE,
+        client_ip_hash TEXT,
+        user_agent TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        counted_at TIMESTAMPTZ
+      );
+      CREATE INDEX IF NOT EXISTS music_play_events_track_idx ON music_play_events(track_id);
+
+      ALTER TABLE music_tracks
+        ADD COLUMN IF NOT EXISTS dislike_count INTEGER NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS comment_count INTEGER NOT NULL DEFAULT 0;
+    `))
+    applied += 1;
+    logger.info("Migration: music engagement tables + aggregates");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: music engagement failed (non-fatal)");
+  }
+
+  // Core product comments — edit metadata (backward-compatible ADD COLUMN).
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE comments
+        ADD COLUMN IF NOT EXISTS is_edited BOOLEAN NOT NULL DEFAULT FALSE,
+        ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+    `))
+    applied += 1;
+    logger.info("Migration: comments edit metadata columns");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: comments edit metadata failed (non-fatal)");
+  }
+
+  // Wholesale B2B quotations / payment requests / orders (non-destructive).
+  try {
+    await db.execute(sql.raw(`
+      CREATE TABLE IF NOT EXISTS wholesale_quotations (
+        id SERIAL PRIMARY KEY,
+        public_ref TEXT NOT NULL,
+        buyer_id INTEGER NOT NULL REFERENCES users(id),
+        seller_id INTEGER NOT NULL REFERENCES users(id),
+        conversation_id INTEGER,
+        inquiry_id INTEGER,
+        status TEXT NOT NULL DEFAULT 'draft',
+        currency TEXT NOT NULL DEFAULT 'USD',
+        discount_type TEXT NOT NULL DEFAULT 'none',
+        discount_value REAL NOT NULL DEFAULT 0,
+        shipping_cost REAL NOT NULL DEFAULT 0,
+        tax_percent REAL NOT NULL DEFAULT 0,
+        tax_amount REAL NOT NULL DEFAULT 0,
+        subtotal REAL NOT NULL DEFAULT 0,
+        discount_amount REAL NOT NULL DEFAULT 0,
+        total REAL NOT NULL DEFAULT 0,
+        total_minor INTEGER NOT NULL DEFAULT 0,
+        delivery_estimate_days INTEGER,
+        delivery_location TEXT,
+        preferred_delivery_date TEXT,
+        buyer_requirements TEXT NOT NULL DEFAULT '',
+        commercial_terms TEXT NOT NULL DEFAULT '',
+        change_request_note TEXT,
+        expires_at TIMESTAMPTZ,
+        version INTEGER NOT NULL DEFAULT 1,
+        parent_quotation_id INTEGER,
+        locked_at TIMESTAMPTZ,
+        accepted_at TIMESTAMPTZ,
+        rejected_at TIMESTAMPTZ,
+        paid_at TIMESTAMPTZ,
+        terms_accepted_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS wholesale_quotations_public_ref_uidx ON wholesale_quotations(public_ref);
+      CREATE INDEX IF NOT EXISTS wholesale_quotations_buyer_idx ON wholesale_quotations(buyer_id);
+      CREATE INDEX IF NOT EXISTS wholesale_quotations_seller_idx ON wholesale_quotations(seller_id);
+      CREATE INDEX IF NOT EXISTS wholesale_quotations_status_idx ON wholesale_quotations(status);
+      CREATE INDEX IF NOT EXISTS wholesale_quotations_conversation_idx ON wholesale_quotations(conversation_id);
+
+      CREATE TABLE IF NOT EXISTS wholesale_quotation_items (
+        id SERIAL PRIMARY KEY,
+        quotation_id INTEGER NOT NULL REFERENCES wholesale_quotations(id) ON DELETE CASCADE,
+        product_id INTEGER,
+        title TEXT NOT NULL,
+        image_url TEXT,
+        quantity INTEGER NOT NULL DEFAULT 1,
+        min_order_qty INTEGER NOT NULL DEFAULT 1,
+        unit_price REAL NOT NULL,
+        line_subtotal REAL NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS wholesale_quotation_items_quotation_idx ON wholesale_quotation_items(quotation_id);
+      CREATE INDEX IF NOT EXISTS wholesale_quotation_items_product_idx ON wholesale_quotation_items(product_id);
+
+      CREATE TABLE IF NOT EXISTS wholesale_quotation_versions (
+        id SERIAL PRIMARY KEY,
+        quotation_id INTEGER NOT NULL REFERENCES wholesale_quotations(id) ON DELETE CASCADE,
+        version INTEGER NOT NULL,
+        snapshot_json TEXT NOT NULL,
+        change_note TEXT NOT NULL DEFAULT '',
+        created_by INTEGER,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS wholesale_quotation_versions_quote_ver_uidx ON wholesale_quotation_versions(quotation_id, version);
+      CREATE INDEX IF NOT EXISTS wholesale_quotation_versions_quotation_idx ON wholesale_quotation_versions(quotation_id);
+
+      CREATE TABLE IF NOT EXISTS wholesale_payment_requests (
+        id SERIAL PRIMARY KEY,
+        public_ref TEXT NOT NULL,
+        quotation_id INTEGER NOT NULL REFERENCES wholesale_quotations(id),
+        order_id INTEGER,
+        buyer_id INTEGER NOT NULL REFERENCES users(id),
+        seller_id INTEGER NOT NULL REFERENCES users(id),
+        conversation_id INTEGER,
+        amount_minor INTEGER NOT NULL,
+        currency TEXT NOT NULL DEFAULT 'USD',
+        status TEXT NOT NULL DEFAULT 'pending',
+        allowed_methods TEXT NOT NULL DEFAULT 'stripe',
+        stripe_payment_intent_id TEXT,
+        payment_method_used TEXT,
+        idempotency_key TEXT,
+        terms_accepted_at TIMESTAMPTZ,
+        paid_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS wholesale_payment_requests_public_ref_uidx ON wholesale_payment_requests(public_ref);
+      CREATE UNIQUE INDEX IF NOT EXISTS wholesale_payment_requests_idempotency_uidx ON wholesale_payment_requests(idempotency_key);
+      CREATE UNIQUE INDEX IF NOT EXISTS wholesale_payment_requests_stripe_pi_uidx ON wholesale_payment_requests(stripe_payment_intent_id);
+      CREATE INDEX IF NOT EXISTS wholesale_payment_requests_quotation_idx ON wholesale_payment_requests(quotation_id);
+      CREATE INDEX IF NOT EXISTS wholesale_payment_requests_buyer_idx ON wholesale_payment_requests(buyer_id);
+      CREATE INDEX IF NOT EXISTS wholesale_payment_requests_seller_idx ON wholesale_payment_requests(seller_id);
+      CREATE INDEX IF NOT EXISTS wholesale_payment_requests_status_idx ON wholesale_payment_requests(status);
+
+      CREATE TABLE IF NOT EXISTS wholesale_orders (
+        id SERIAL PRIMARY KEY,
+        public_ref TEXT NOT NULL,
+        quotation_id INTEGER NOT NULL REFERENCES wholesale_quotations(id),
+        payment_request_id INTEGER,
+        buyer_id INTEGER NOT NULL REFERENCES users(id),
+        seller_id INTEGER NOT NULL REFERENCES users(id),
+        conversation_id INTEGER,
+        status TEXT NOT NULL DEFAULT 'awaiting_payment',
+        total_minor INTEGER NOT NULL,
+        currency TEXT NOT NULL DEFAULT 'USD',
+        receipt_json TEXT,
+        invoice_json TEXT,
+        shipping_note TEXT,
+        tracking_ref TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS wholesale_orders_public_ref_uidx ON wholesale_orders(public_ref);
+      CREATE INDEX IF NOT EXISTS wholesale_orders_buyer_idx ON wholesale_orders(buyer_id);
+      CREATE INDEX IF NOT EXISTS wholesale_orders_seller_idx ON wholesale_orders(seller_id);
+      CREATE INDEX IF NOT EXISTS wholesale_orders_status_idx ON wholesale_orders(status);
+      CREATE INDEX IF NOT EXISTS wholesale_orders_quotation_idx ON wholesale_orders(quotation_id);
+
+      CREATE TABLE IF NOT EXISTS wholesale_order_events (
+        id SERIAL PRIMARY KEY,
+        order_id INTEGER NOT NULL REFERENCES wholesale_orders(id) ON DELETE CASCADE,
+        actor_id INTEGER,
+        from_status TEXT,
+        to_status TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS wholesale_order_events_order_idx ON wholesale_order_events(order_id);
+
+      CREATE TABLE IF NOT EXISTS wholesale_disputes (
+        id SERIAL PRIMARY KEY,
+        order_id INTEGER NOT NULL REFERENCES wholesale_orders(id) ON DELETE CASCADE,
+        raised_by INTEGER NOT NULL REFERENCES users(id),
+        reason TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open',
+        resolution_note TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS wholesale_disputes_order_idx ON wholesale_disputes(order_id);
+      CREATE INDEX IF NOT EXISTS wholesale_disputes_status_idx ON wholesale_disputes(status);
+    `))
+    applied += 1;
+    logger.info("Migration: wholesale B2B quotations / payments / orders");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: wholesale B2B commerce failed (non-fatal)");
+  }
+
+  // ── Listener playlists: public/private visibility (MUSIC-P0-002) ───────────
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE music_playlists
+        ADD COLUMN IF NOT EXISTS is_public BOOLEAN NOT NULL DEFAULT FALSE;
+      CREATE INDEX IF NOT EXISTS music_playlists_owner_idx ON music_playlists(created_by);
+      CREATE INDEX IF NOT EXISTS music_playlists_public_idx ON music_playlists(is_public) WHERE is_public = TRUE;
+    `));
+    applied += 1;
+    logger.info("Migration: music_playlists.is_public");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: music_playlists.is_public failed (non-fatal)");
   }
 
   logger.info({ applied, failed }, "Startup migrations complete");

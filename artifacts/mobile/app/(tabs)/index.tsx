@@ -175,7 +175,7 @@ export default function HomeTab() {
   const listPadBottom = useTabContentPaddingBottom(88);
 
   // Essential top sections MUST stay above the product feed (website parity).
-  // Country selection lives in My Account → Settings → Country & Region.
+  // CORE-003: country chip on home → Settings country sheet (preserve filtering rules).
   const header = (
     <View style={styles.homeBody}>
       <View style={styles.searchWrap}>
@@ -186,6 +186,25 @@ export default function HomeTab() {
           placeholder="Search products..."
         />
       </View>
+
+      <Pressable
+        style={styles.countryChip}
+        onPress={() => router.push("/settings")}
+        accessibilityRole="button"
+        accessibilityLabel={`Change country, currently ${country}`}
+        testID="home-country-chip"
+      >
+        <Text style={styles.countryChipFlag}>{COUNTRY_FLAGS[country] ?? "🌍"}</Text>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.countryChipTitle} numberOfLines={1}>
+            Showing listings in {country}
+          </Text>
+          <Text style={styles.countryChipSub} numberOfLines={1}>
+            Tap to change country
+          </Text>
+        </View>
+        <Feather name="chevron-right" size={16} color={colors.flexaEmerald} />
+      </Pressable>
 
       {showAdminView ? (
         <Pressable
@@ -381,6 +400,20 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#FFFFFF" },
   homeBody: { paddingHorizontal: 12, paddingTop: 4, gap: 8 },
   searchWrap: { width: "100%" },
+  countryChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: "#ECFDF5",
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  countryChipFlag: { fontSize: 22 },
+  countryChipTitle: { fontSize: 13, fontWeight: "800", color: "#064E3B" },
+  countryChipSub: { fontSize: 11, fontWeight: "600", color: "#047857", marginTop: 1 },
   adminBanner: {
     marginTop: 2,
     flexDirection: "row",

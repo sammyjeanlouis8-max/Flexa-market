@@ -57,7 +57,6 @@ export const restaurantEn: RestaurantLocale = {
   favorite: "Favorite",
   save: "Save",
   saved: "Saved",
-  directions: "Directions",
   viewMenuOrder: "View Menu & Order",
   reserveTable: "Reserve a Table",
   publicContact: "Public contact",

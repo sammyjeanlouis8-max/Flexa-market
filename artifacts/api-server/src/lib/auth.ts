@@ -37,8 +37,14 @@ export function isLegacySha256Hash(hash: string): boolean {
   return isSha256Hash(hash);
 }
 
+/** Access-token TTL. Override with JWT_EXPIRES_IN (e.g. 7d, 14d, 24h). Default 7d (CORE-011). */
+export function getJwtExpiresIn(): string {
+  const raw = String(process.env.JWT_EXPIRES_IN || "7d").trim();
+  return /^\d+[smhd]$/i.test(raw) ? raw : "7d";
+}
+
 export function generateToken(userId: number): string {
-  return jwt.sign({ userId }, JWT_SECRET, { expiresIn: "365d" });
+  return jwt.sign({ userId }, JWT_SECRET, { expiresIn: getJwtExpiresIn() as jwt.SignOptions["expiresIn"] });
 }
 
 export function verifyToken(token: string): { userId: number; iat: number } | null {

@@ -754,7 +754,10 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
   ].some(rx => rx.test(location));
 
   // Immersive admin shell — do not nest marketplace header/nav around it.
+  // MUSIC-P1-001: guests/non-staff must NOT see AdminShell chrome (sidebar/top bar)
+  // around gated pages like /admin/music — render children only so page-level auth UI shows.
   if (isAdminConsole) {
+    const staffConsole = canSeeModeratorPanel;
     return (
       <DeliveryMenuCountryContext.Provider value={setDeliveryMenuCountry}>
         <div
@@ -764,7 +767,7 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
             paddingBottom: "env(safe-area-inset-bottom, 0px)",
           }}
         >
-          <AdminShell>{children}</AdminShell>
+          {staffConsole ? <AdminShell>{children}</AdminShell> : children}
         </div>
       </DeliveryMenuCountryContext.Provider>
     );

@@ -10,7 +10,7 @@ const TABS = [
   { key: "hub", labelKey: "beauty_tabHome", href: "/beauty", icon: "home" as const },
   { key: "appointments", labelKey: "beauty_tabAppointments", href: "/beauty/my-appointments", icon: "calendar" as const },
   { key: "center", labelKey: "beauty_tabCenter", href: "/beauty/center", icon: "briefcase" as const },
-  { key: "favorites", labelKey: "beauty_tabFavorites", href: "/beauty/discover", icon: "heart" as const },
+  { key: "favorites", labelKey: "beauty_tabFavorites", href: "/beauty/favorites", icon: "heart" as const },
 ];
 
 export function BeautyShell({

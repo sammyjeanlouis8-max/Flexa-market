@@ -12,7 +12,9 @@ import {
 import { BeautyShell } from "@/components/beauty/BeautyShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import * as WebBrowser from "expo-web-browser";
 import {
+  fetchBeautyBusinessIdentity,
   fetchMyBeautyBusiness,
   fetchMyBeautyBusinesses,
   updateMyBeautyBusiness,
@@ -28,6 +30,7 @@ export default function BeautyCenterSettingsScreen() {
   const bidParam = Number(params.businessId) || 0;
 
   const [biz, setBiz] = useState<BeautyBusiness | null>(null);
+  const [identityStatus, setIdentityStatus] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -46,8 +49,12 @@ export default function BeautyCenterSettingsScreen() {
       setBiz(null);
       return;
     }
-    const data = await fetchMyBeautyBusiness(id, { token });
+    const [data, idv] = await Promise.all([
+      fetchMyBeautyBusiness(id, { token }),
+      fetchBeautyBusinessIdentity(id, { token }).catch(() => null),
+    ]);
     setBiz(data.business);
+    setIdentityStatus(idv?.identityStatus || data.business.identityStatus || null);
   }, [bidParam, token]);
 
   useEffect(() => {
@@ -140,6 +147,27 @@ export default function BeautyCenterSettingsScreen() {
             </View>
           ))}
 
+          <Text style={styles.section}>{t("beauty_identityTitle") || "Identity verification"}</Text>
+          <Text style={styles.muted}>
+            {t("beauty_identityStatus") || "Status"}: {identityStatus || "unverified"}
+          </Text>
+          <Pressable
+            style={styles.btnOutline}
+            onPress={() => {
+              const web = (process.env.EXPO_PUBLIC_WEB_ORIGIN || "https://flexamarket.com").replace(/\/$/, "");
+              void WebBrowser.openBrowserAsync(`${web}/beauty/center/${biz.id}/settings`);
+            }}
+          >
+            <Text style={styles.btnOutlineText}>
+              {t("beauty_openIdentitySetup") || "Open identity + payout setup on web"}
+            </Text>
+          </Pressable>
+
+          <Text style={styles.section}>{t("beauty_payoutsTitle") || "Payouts"}</Text>
+          <Text style={styles.muted}>
+            {t("beauty_payoutsBody") || "Complete Stripe Connect on web to receive booking payments."}
+          </Text>
+
           {message ? <Text style={styles.msg}>{message}</Text> : null}
           <Pressable testID="auto-center-settings-218e1219" style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void save()}>
             {saving ? (
@@ -179,6 +207,7 @@ const styles = StyleSheet.create({
   },
   switchLabel: { flex: 1, color: T.ink, fontSize: 13, paddingRight: 12 },
   msg: { marginTop: 10, color: T.accent, fontWeight: "600", fontSize: 12 },
+  section: { marginTop: 16, marginBottom: 6, fontWeight: "800", color: T.ink, fontSize: 14 },
   btn: {
     marginTop: 16,
     backgroundColor: T.accent,
@@ -186,5 +215,15 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     alignItems: "center",
   },
+  btnOutline: {
+    marginTop: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: "center",
+    backgroundColor: T.white,
+  },
+  btnOutlineText: { color: T.accent, fontWeight: "800", fontSize: 13 },
   btnText: { color: T.white, fontWeight: "800" },
 });

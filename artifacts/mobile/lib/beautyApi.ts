@@ -534,6 +534,20 @@ export async function fetchBeautyReviews(
   }));
 }
 
+export async function replyToBeautyReview(
+  reviewId: number,
+  opts: AuthOpts,
+  body: { reply: string },
+) {
+  const res = await fetch(`${getApiBase()}/beauty/reviews/${reviewId}/reply`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  return parseJson<{ review: { id: number } }>(res, "Could not reply");
+}
+
 export async function startBeautyConversation(
   body: {
     businessId: number;
@@ -725,4 +739,115 @@ export async function fetchBeautyAdminAudit(opts: AuthOpts, businessId?: number)
   });
   const data = await parseJson<{ logs?: unknown[] }>(res, "Failed to load audit");
   return data.logs ?? [];
+}
+
+export async function rescheduleBeautyAppointment(
+  id: number,
+  opts: AuthOpts,
+  body: { startsAt: string; professionalId?: number | null },
+): Promise<BeautyAppointment> {
+  const res = await fetch(`${getApiBase()}/beauty/appointments/${id}/reschedule`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ appointment: BeautyAppointment }>(res, "Could not reschedule");
+  return data.appointment;
+}
+
+export async function submitBeautyReview(
+  appointmentId: number,
+  opts: AuthOpts,
+  body: { overallRating: number; comment?: string },
+) {
+  const res = await fetch(`${getApiBase()}/beauty/appointments/${appointmentId}/review`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ review: { id: number } }>(res, "Could not submit review");
+  return data.review;
+}
+
+export async function fetchBeautyFavorites(opts: AuthOpts = {}): Promise<BeautyBusiness[]> {
+  const res = await fetch(`${getApiBase()}/beauty/favorites`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ businesses?: BeautyBusiness[] }>(res, "Failed to load favorites");
+  return data.businesses ?? [];
+}
+
+export async function addBeautyFavorite(businessId: number, opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/beauty/favorites/businesses/${businessId}`, {
+    method: "POST",
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  await parseJson(res, "Could not save favorite");
+}
+
+export async function removeBeautyFavorite(businessId: number, opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/beauty/favorites/businesses/${businessId}`, {
+    method: "DELETE",
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  await parseJson(res, "Could not remove favorite");
+}
+
+export async function fetchBeautyCenterRevenue(businessId: number, opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/beauty/center/${businessId}/revenue`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson<{
+    currency: string;
+    total: number;
+    series?: Array<{ day: string; total: number; count: number }>;
+  }>(res, "Failed to load revenue");
+}
+
+export async function fetchBeautyBusinessIdentity(businessId: number, opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/beauty/my-businesses/${businessId}/identity`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson<{
+    identityStatus: string;
+    identityRejectionReason?: string | null;
+    notice?: string;
+  }>(res, "Failed to load identity");
+}
+
+export async function fetchBeautyAdminIdentityPending(opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/beauty/admin/identity/pending`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ submissions?: Array<Record<string, unknown>> }>(
+    res,
+    "Failed to load identity queue",
+  );
+  return data.submissions ?? [];
+}
+
+export async function fetchBeautyAdminCategories(opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/beauty/admin/categories`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ categories?: unknown[] }>(res, "Failed to load categories");
+  return data.categories ?? [];
+}
+
+export async function fetchBeautyAdminCountries(opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/beauty/admin/countries`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ countries?: unknown[] }>(res, "Failed to load countries");
+  return data.countries ?? [];
 }

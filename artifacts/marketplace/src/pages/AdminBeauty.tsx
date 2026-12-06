@@ -6,17 +6,22 @@ import { useAuth } from "@/contexts/auth";
 import { isSuperAdminUser } from "@/lib/adminCountryAccess";
 import {
   decideBeautyBusiness,
+  decideBeautyIdentity,
+  fetchBeautyAdminAudit,
   fetchBeautyAdminBusinesses,
   fetchBeautyAdminCategories,
   fetchBeautyAdminCountries,
+  fetchBeautyAdminIdentityPending,
   fetchBeautyAdminOverview,
+  fetchBeautyAdminReports,
   saveBeautyAdminCountries,
   type BeautyAdminOverview,
   type BeautyBusiness,
   type BeautyCategory,
+  type BeautyIdentityPending,
 } from "@/lib/beautyApi";
 
-type Tab = "stats" | "applications" | "categories" | "countries";
+type Tab = "stats" | "applications" | "identity" | "reports" | "audit" | "categories" | "countries";
 
 export default function AdminBeauty() {
   const { t } = useTranslation();
@@ -28,6 +33,9 @@ export default function AdminBeauty() {
   const [countries, setCountries] = useState<
     Array<{ countryCode: string; enabled: boolean; status: string; notes?: string }>
   >([]);
+  const [identityQueue, setIdentityQueue] = useState<BeautyIdentityPending[]>([]);
+  const [reports, setReports] = useState<unknown[]>([]);
+  const [audit, setAudit] = useState<unknown[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -37,16 +45,22 @@ export default function AdminBeauty() {
     setLoading(true);
     setError(null);
     try {
-      const [ov, biz, cats, countriesRows] = await Promise.all([
+      const [ov, biz, cats, countriesRows, idv, reps, logs] = await Promise.all([
         fetchBeautyAdminOverview(),
         fetchBeautyAdminBusinesses(statusFilter || undefined),
         fetchBeautyAdminCategories(),
         fetchBeautyAdminCountries(),
+        fetchBeautyAdminIdentityPending().catch(() => []),
+        fetchBeautyAdminReports().catch(() => []),
+        fetchBeautyAdminAudit().catch(() => []),
       ]);
       setOverview(ov);
       setBusinesses(biz);
       setCategories(cats);
       setCountries(countriesRows);
+      setIdentityQueue(idv);
+      setReports(reps);
+      setAudit(logs);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error");
     } finally {
@@ -103,9 +117,28 @@ export default function AdminBeauty() {
     );
   }
 
+  async function decideIdentity(idvId: number, decision: "verified" | "rejected") {
+    const rejectionReason =
+      decision === "rejected"
+        ? window.prompt("Rejection reason:")?.trim() || "Documents unclear"
+        : undefined;
+    setBusy(`idv-${idvId}-${decision}`);
+    try {
+      await decideBeautyIdentity(idvId, { decision, rejectionReason });
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   const tabs: Array<{ id: Tab; label: string }> = [
     { id: "applications", label: t("beauty.applications") },
+    { id: "identity", label: t("beauty.identityQueue", { defaultValue: "Identity" }) },
     { id: "stats", label: t("beauty.stats") },
+    { id: "reports", label: t("beauty.reports", { defaultValue: "Reports" }) },
+    { id: "audit", label: t("beauty.audit", { defaultValue: "Audit" }) },
     { id: "categories", label: t("beauty.categories") },
     { id: "countries", label: t("beauty.countries") },
   ];
@@ -220,6 +253,92 @@ export default function AdminBeauty() {
                 ))
               )}
             </>
+          )}
+
+          {tab === "identity" && (
+            <div className="space-y-2" data-testid="admin-beauty-identity">
+              {identityQueue.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No pending identity submissions.</p>
+              ) : (
+                identityQueue.map((row) => (
+                  <article key={row.id} className="rounded-xl border border-[hsl(350,20%,88%)] bg-white p-3">
+                    <p className="text-sm font-bold">
+                      {row.businessName || `Business #${row.businessId}`} · {row.legalName || "—"}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {row.documentType || "document"} · {row.status}
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                      {row.documentFrontUrl ? (
+                        <a href={row.documentFrontUrl} target="_blank" rel="noreferrer" className="font-semibold text-[hsl(350,45%,35%)]">
+                          ID front
+                        </a>
+                      ) : null}
+                      {row.selfieUrl ? (
+                        <a href={row.selfieUrl} target="_blank" rel="noreferrer" className="font-semibold text-[hsl(350,45%,35%)]">
+                          Selfie
+                        </a>
+                      ) : null}
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        disabled={busy === `idv-${row.id}-verified`}
+                        onClick={() => void decideIdentity(row.id, "verified")}
+                        className="rounded-lg bg-[hsl(152,45%,38%)] px-2.5 py-1 text-[11px] font-bold text-white"
+                      >
+                        Verify
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy === `idv-${row.id}-rejected`}
+                        onClick={() => void decideIdentity(row.id, "rejected")}
+                        className="rounded-lg border border-[hsl(0,40%,80%)] px-2.5 py-1 text-[11px] font-bold text-[hsl(0,50%,40%)]"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  </article>
+                ))
+              )}
+            </div>
+          )}
+
+          {tab === "reports" && (
+            <div className="space-y-2">
+              {reports.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No reports.</p>
+              ) : (
+                reports.map((r: any, i) => (
+                  <div key={r.id ?? i} className="rounded-xl border border-[hsl(350,20%,88%)] bg-white px-3 py-2.5 text-sm">
+                    <p className="font-bold">{r.reason || r.type || `Report #${r.id ?? i}`}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {r.status || "open"} · {r.entityType || "—"} #{r.entityId ?? "—"}
+                    </p>
+                    {r.details || r.message ? (
+                      <p className="mt-1 text-xs text-muted-foreground">{r.details || r.message}</p>
+                    ) : null}
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {tab === "audit" && (
+            <div className="space-y-2">
+              {audit.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No audit logs.</p>
+              ) : (
+                audit.slice(0, 50).map((row: any, i) => (
+                  <div key={row.id ?? i} className="rounded-xl border border-[hsl(350,20%,88%)] bg-white px-3 py-2.5 text-xs">
+                    <p className="font-bold">{row.action || row.event || "event"}</p>
+                    <p className="text-muted-foreground">
+                      {row.entityType || "—"} #{row.entityId ?? "—"} · {row.createdAt || row.at || ""}
+                    </p>
+                  </div>
+                ))
+              )}
+            </div>
           )}
 
           {tab === "categories" && (

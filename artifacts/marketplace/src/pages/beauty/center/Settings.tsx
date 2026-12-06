@@ -3,12 +3,16 @@ import { useParams } from "wouter";
 import { useTranslation } from "react-i18next";
 import { BeautyPageGate } from "@/components/beauty/BeautyPageGate";
 import { BeautyEmpty, BeautyShell } from "@/components/beauty/BeautyShell";
+import { StripeConnectPanel } from "@/components/payments/SellerPayoutPanels";
 import {
+  fetchBeautyBusinessIdentity,
   fetchMyBeautyBusiness,
+  submitBeautyBusinessIdentity,
   updateBeautyHours,
   updateMyBeautyBusiness,
   type BeautyBusiness,
   type BeautyHour,
+  type BeautyIdentityStatus,
 } from "@/lib/beautyApi";
 import { CenterNav } from "./CenterNav";
 
@@ -29,6 +33,12 @@ function Body({ id }: { id: number }) {
   const { t } = useTranslation();
   const [biz, setBiz] = useState<BeautyBusiness | null>(null);
   const [hours, setHours] = useState<BeautyHour[]>([]);
+  const [identity, setIdentity] = useState<BeautyIdentityStatus | null>(null);
+  const [legalName, setLegalName] = useState("");
+  const [documentType, setDocumentType] = useState("national_id");
+  const [privacyAccepted, setPrivacyAccepted] = useState(false);
+  const [docFront, setDocFront] = useState<File | null>(null);
+  const [selfie, setSelfie] = useState<File | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -36,11 +46,18 @@ function Body({ id }: { id: number }) {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    fetchMyBeautyBusiness(id)
-      .then((d) => {
+    Promise.all([
+      fetchMyBeautyBusiness(id),
+      fetchBeautyBusinessIdentity(id).catch(() => null),
+    ])
+      .then(([d, idv]) => {
         if (cancelled) return;
         setBiz(d.business);
         setHours(d.hours ?? []);
+        setIdentity(idv);
+        if (idv?.identity && typeof (idv.identity as any).legalName === "string") {
+          setLegalName(String((idv.identity as any).legalName));
+        }
       })
       .catch(() => {
         if (!cancelled) setBiz(null);
@@ -52,6 +69,40 @@ function Body({ id }: { id: number }) {
       cancelled = true;
     };
   }, [id]);
+
+  async function submitIdentity() {
+    if (!privacyAccepted) {
+      setMessage(t("beauty.privacyRequired", { defaultValue: "Accept the privacy notice to continue" }));
+      return;
+    }
+    if (!legalName.trim() || !docFront || !selfie) {
+      setMessage(t("beauty.identityFieldsRequired", {
+        defaultValue: "Legal name, ID front, and selfie are required",
+      }));
+      return;
+    }
+    setSaving(true);
+    setMessage(null);
+    try {
+      const form = new FormData();
+      form.set("privacyAccepted", "true");
+      form.set("legalName", legalName.trim());
+      form.set("documentType", documentType);
+      form.set("countryOfResidence", biz?.country || "");
+      form.set("documentIssuingCountry", biz?.country || "");
+      form.append("documentFront", docFront);
+      form.append("selfie", selfie);
+      const next = await submitBeautyBusinessIdentity(id, form);
+      setIdentity(next);
+      setDocFront(null);
+      setSelfie(null);
+      setMessage(t("beauty.identitySubmitted", { defaultValue: "Identity submitted for review" }));
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : t("beauty.loadError"));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function save() {
     if (!biz) return;
@@ -180,6 +231,86 @@ function Body({ id }: { id: number }) {
               )}
             </div>
           ))}
+        </div>
+
+        <div className="rounded-xl border border-[hsl(350,20%,88%)] bg-white p-3 space-y-2">
+          <p className="text-sm font-extrabold">
+            {t("beauty.identityTitle", { defaultValue: "Identity verification" })}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {identity?.notice
+              || t("beauty.identityBody", {
+                defaultValue: "Submit government ID + selfie for Super Admin review before publishing.",
+              })}
+          </p>
+          <p className="text-xs font-semibold uppercase text-[hsl(350,45%,38%)]">
+            {identity?.identityStatus || biz.identityStatus || "unverified"}
+          </p>
+          {identity?.identityRejectionReason ? (
+            <p className="text-xs text-destructive">{identity.identityRejectionReason}</p>
+          ) : null}
+          <input
+            value={legalName}
+            onChange={(e) => setLegalName(e.target.value)}
+            placeholder={t("beauty.legalName", { defaultValue: "Legal name" })}
+            className="w-full rounded-lg border border-[hsl(350,20%,88%)] px-2.5 py-2 text-sm"
+          />
+          <select
+            value={documentType}
+            onChange={(e) => setDocumentType(e.target.value)}
+            className="w-full rounded-lg border border-[hsl(350,20%,88%)] px-2.5 py-2 text-sm"
+          >
+            <option value="national_id">National ID</option>
+            <option value="passport">Passport</option>
+            <option value="driving_license">Driving license</option>
+            <option value="other">Other</option>
+          </select>
+          <label className="block text-xs font-semibold">
+            {t("beauty.documentFront", { defaultValue: "ID front" })}
+            <input
+              type="file"
+              accept="image/*,application/pdf"
+              className="mt-1 block w-full text-xs"
+              onChange={(e) => setDocFront(e.target.files?.[0] || null)}
+            />
+          </label>
+          <label className="block text-xs font-semibold">
+            {t("beauty.selfie", { defaultValue: "Selfie" })}
+            <input
+              type="file"
+              accept="image/*"
+              className="mt-1 block w-full text-xs"
+              onChange={(e) => setSelfie(e.target.files?.[0] || null)}
+            />
+          </label>
+          <label className="flex items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              checked={privacyAccepted}
+              onChange={(e) => setPrivacyAccepted(e.target.checked)}
+            />
+            {t("beauty.acceptPrivacy", { defaultValue: "I accept the identity privacy notice" })}
+          </label>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => void submitIdentity()}
+            className="rounded-lg bg-[hsl(24,95%,48%)] px-3 py-2 text-xs font-bold text-white disabled:opacity-60"
+          >
+            {t("beauty.submitIdentity", { defaultValue: "Submit identity" })}
+          </button>
+        </div>
+
+        <div className="rounded-xl border border-[hsl(350,20%,88%)] bg-white p-3 space-y-2">
+          <p className="text-sm font-extrabold">
+            {t("beauty.payoutsTitle", { defaultValue: "Payouts" })}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {t("beauty.payoutsBody", {
+              defaultValue: "Connect Stripe to receive card payments for appointments and deposits.",
+            })}
+          </p>
+          <StripeConnectPanel />
         </div>
 
         {message && <p className="text-xs font-semibold text-[hsl(350,45%,35%)]">{message}</p>}

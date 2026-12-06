@@ -452,20 +452,45 @@ export function AdminActionList({
             break;
           }
           case "beauty": {
-            const res = await apiRequest<any>("/beauty/admin/businesses?limit=50", { token }).catch(
-              () => apiRequest<any>("/beauty/admin/overview", { token }),
-            );
-            if (Array.isArray(res)) next = res;
-            else if (Array.isArray(res?.businesses)) next = res.businesses;
-            else if (Array.isArray(res?.items)) next = res.items;
-            else {
-              extraData = res;
-              next = [
-                { id: "businesses", label: "BUSINESSES", value: res?.businesses ?? res?.total ?? "—" },
-                { id: "pending", label: "PENDING", value: res?.pending ?? "—" },
-                { id: "reports", label: "REPORTS", value: res?.reports ?? "—" },
-              ];
-            }
+            const [bizRes, overview, reports, categories, countries, identity] = await Promise.all([
+              apiRequest<any>("/beauty/admin/businesses?limit=50", { token }).catch(() => null),
+              apiRequest<any>("/beauty/admin/overview", { token }).catch(() => null),
+              apiRequest<any>("/beauty/admin/reports?limit=20", { token }).catch(() => null),
+              apiRequest<any>("/beauty/admin/categories", { token }).catch(() => null),
+              apiRequest<any>("/beauty/admin/countries", { token }).catch(() => null),
+              apiRequest<any>("/beauty/admin/identity/pending", { token }).catch(() => null),
+            ]);
+            const businesses = Array.isArray(bizRes)
+              ? bizRes
+              : bizRes?.businesses ?? bizRes?.items ?? [];
+            const reportRows = Array.isArray(reports) ? reports : reports?.reports ?? [];
+            const categoryRows = Array.isArray(categories) ? categories : categories?.categories ?? [];
+            const countryRows = Array.isArray(countries) ? countries : countries?.countries ?? [];
+            const identityRows = Array.isArray(identity)
+              ? identity
+              : identity?.submissions ?? [];
+            extraData = { overview, reports: reportRows, categories: categoryRows, countries: countryRows, identity: identityRows };
+            next = [
+              {
+                id: "businesses",
+                label: "BUSINESSES",
+                value: overview?.businesses?.total ?? overview?.businesses ?? businesses.length ?? "—",
+              },
+              {
+                id: "pending",
+                label: "PENDING",
+                value: overview?.businesses?.submitted ?? overview?.pending ?? businesses.filter((b: any) => b.status === "submitted").length ?? "—",
+              },
+              { id: "identity", label: "IDV QUEUE", value: identityRows.length || "—" },
+              { id: "reports", label: "REPORTS", value: reportRows.length || overview?.openReports || "—" },
+              { id: "categories", label: "CATEGORIES", value: categoryRows.length || "—" },
+              {
+                id: "countries",
+                label: "COUNTRIES ON",
+                value: countryRows.filter((c: any) => c.enabled || c.status === "enabled" || c.status === "approved").length || countryRows.length || "—",
+              },
+              ...businesses.slice(0, 30),
+            ];
             break;
           }
           case "services": {

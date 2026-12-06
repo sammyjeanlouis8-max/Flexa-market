@@ -104,7 +104,7 @@ export default function BeautyHubScreen() {
               {country || t("beauty_chooseLocation") || "Choose location"}
             </Text>
           </Pressable>
-          <Pressable testID="auto-index-bff9dae1" style={styles.mapBtn} onPress={() => router.push("/beauty/discover" as any)}>
+          <Pressable testID="auto-index-bff9dae1" style={styles.mapBtn} onPress={() => router.push("/beauty/map" as any)}>
             <Text style={styles.mapBtnText}>{t("beauty_viewMap") || "Map"}</Text>
           </Pressable>
         </View>

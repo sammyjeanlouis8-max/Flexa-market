@@ -85,6 +85,12 @@ export default function WholesaleSeller() {
   }, [allowed]);
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("new") === "1") setShowForm(true);
+  }, []);
+
+  useEffect(() => {
     if (user?.country) setCountry(user.country);
   }, [user?.country]);
 

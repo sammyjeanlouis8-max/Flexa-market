@@ -453,7 +453,7 @@ export default function WholesaleSellerNewScreen() {
     <WholesaleGate>
       <WholesaleShell
         title="Add wholesale product"
-        subtitle="Chat-only · verified depot · Wasabi media"
+        subtitle="Photo · warehouse · wholesale pricing"
       >
         <Text style={styles.section}>1 · Verified depot (required first)</Text>
         <Text style={styles.hint}>
@@ -756,7 +756,7 @@ export default function WholesaleSellerNewScreen() {
               </View>
             ) : null}
             <Text style={[styles.previewMeta, { marginTop: 12 }]}>{draft.description || "No description"}</Text>
-            <Text style={styles.footerNote}>Chat-only — no checkout on Flexa Wholesale.</Text>
+            <Text style={styles.footerNote}>Buyers contact you in chat to negotiate wholesale orders.</Text>
             <Pressable testID="auto-new-4617cad8"
               style={[styles.publish, { marginTop: 16 }]}
               onPress={() => {

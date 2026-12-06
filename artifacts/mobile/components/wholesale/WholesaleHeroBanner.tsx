@@ -1,78 +1,152 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
-import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { useRouter } from "expo-router";
+import React, { useEffect, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useLanguage } from "@/context/LanguageContext";
+import { WHOLESALE_HERO_SLIDES } from "@/lib/wholesaleHomeCatalog";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
-const HERO = require("../../assets/wholesale/hero-warehouse.jpg");
-
-const FEATURES: { icon: keyof typeof Feather.glyphMap; labelKey: string; fallback: string }[] = [
-  { icon: "tag", labelKey: "wholesale_heroBulk", fallback: "Bulk Deals" },
-  { icon: "home", labelKey: "wholesale_heroWarehouses", fallback: "Warehouses" },
-  { icon: "users", labelKey: "wholesale_heroB2b", fallback: "B2B Trade" },
-];
-
-/** Premium cover banner — independent warehouse photo + dynamic Flexa Wholesale copy. */
+/** Compact warehouse hero — CTA + pills, swipe via indicators when multiple slides. */
 export function WholesaleHeroBanner() {
   const { t } = useLanguage();
+  const router = useRouter();
+  const [idx, setIdx] = useState(0);
+  const slide = WHOLESALE_HERO_SLIDES[idx] ?? WHOLESALE_HERO_SLIDES[0];
+
+  useEffect(() => {
+    if (WHOLESALE_HERO_SLIDES.length < 2) return;
+    const id = setInterval(() => {
+      setIdx((i) => (i + 1) % WHOLESALE_HERO_SLIDES.length);
+    }, 7000);
+    return () => clearInterval(id);
+  }, []);
+
+  const headline = t(slide.headlineKey) || "Buy in Bulk for Your Business";
+  const accent = t(slide.accentKey) || "Bulk";
+  const parts = headline.split(new RegExp(`(${accent})`, "i"));
 
   return (
     <View style={styles.root} testID="wholesale-hero-banner" accessibilityRole="header">
-      <Image source={HERO} style={styles.image} contentFit="cover" transition={200} />
+      <Image source={slide.image} style={styles.image} contentFit="cover" transition={200} />
       <View style={styles.scrim} />
       <View style={styles.copy}>
         <Text style={styles.title}>
-          Flexa <Text style={styles.titleAccent}>Wholesale</Text>
+          {parts.map((part, i) =>
+            part.toLowerCase() === accent.toLowerCase() ? (
+              <Text key={i} style={styles.titleAccent}>
+                {part}
+              </Text>
+            ) : (
+              <Text key={i}>{part}</Text>
+            ),
+          )}
         </Text>
         <Text style={styles.subtitle}>
-          {t("wholesale_heroSubtitle") || "Buy in Bulk. Connect with Suppliers."}
+          {t(slide.bodyKey) || "Purchase wholesale directly from reliable supplier warehouses."}
         </Text>
         <View style={styles.features}>
-          {FEATURES.map((f) => (
-            <View key={f.labelKey} style={styles.feature}>
+          {[
+            { key: "wholesale_heroWholesaleOnly", fallback: "Wholesale Only" },
+            { key: "wholesale_heroWarehouses", fallback: "Local Warehouses" },
+            { key: "wholesale_heroDeliveryPickup", fallback: "Delivery / Warehouse Pickup" },
+          ].map((f) => (
+            <View key={f.key} style={styles.feature}>
               <View style={styles.featureIcon}>
-                <Feather name={f.icon} size={12} color={T.white} />
+                <Feather name="check" size={10} color={T.white} />
               </View>
-              <Text style={styles.featureLabel}>{t(f.labelKey) || f.fallback}</Text>
+              <Text style={styles.featureLabel}>{t(f.key) || f.fallback}</Text>
             </View>
           ))}
         </View>
+        <Pressable
+          style={styles.cta}
+          onPress={() => router.push(slide.href as any)}
+          testID="wholesale-hero-cta"
+        >
+          <Text style={styles.ctaText}>{t(slide.ctaKey) || "Explore Wholesale Products"}</Text>
+          <Feather name="arrow-right" size={14} color={T.ink} />
+        </Pressable>
       </View>
+      {WHOLESALE_HERO_SLIDES.length > 1 ? (
+        <View style={styles.dots}>
+          {WHOLESALE_HERO_SLIDES.map((s, i) => (
+            <Pressable
+              key={s.id}
+              onPress={() => setIdx(i)}
+              style={[styles.dot, i === idx && styles.dotOn]}
+              accessibilityLabel={`Slide ${i + 1}`}
+            />
+          ))}
+        </View>
+      ) : (
+        <View style={styles.dots}>
+          <View style={[styles.dot, styles.dotOn]} />
+          <View style={styles.dot} />
+          <View style={styles.dot} />
+        </View>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: {
-    height: 178,
-    borderRadius: 16,
+    height: 210,
+    borderRadius: 14,
     overflow: "hidden",
-    marginBottom: 14,
+    marginBottom: 12,
     backgroundColor: T.forestDeep,
   },
   image: { ...StyleSheet.absoluteFillObject, width: "100%", height: "100%" },
   scrim: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(10,46,34,0.55)",
+    backgroundColor: "rgba(10,61,34,0.72)",
   },
   copy: {
     flex: 1,
     justifyContent: "flex-end",
     padding: 14,
+    paddingBottom: 22,
   },
-  title: { color: T.white, fontSize: 22, fontWeight: "900", letterSpacing: -0.3 },
-  titleAccent: { color: "#F5D76E" },
-  subtitle: { marginTop: 4, color: "rgba(255,255,255,0.92)", fontSize: 13, fontWeight: "600" },
-  features: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 12 },
-  feature: { flexDirection: "row", alignItems: "center", gap: 6 },
+  title: { color: T.white, fontSize: 20, fontWeight: "900", letterSpacing: -0.3, lineHeight: 26 },
+  titleAccent: { color: T.yellow },
+  subtitle: { marginTop: 4, color: "rgba(255,255,255,0.9)", fontSize: 12, fontWeight: "600", lineHeight: 16 },
+  features: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
+  feature: { flexDirection: "row", alignItems: "center", gap: 5 },
   featureIcon: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: "rgba(255,255,255,0.18)",
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: "rgba(255,204,0,0.35)",
     alignItems: "center",
     justifyContent: "center",
   },
-  featureLabel: { color: T.white, fontSize: 11, fontWeight: "800" },
+  featureLabel: { color: T.white, fontSize: 10, fontWeight: "700" },
+  cta: {
+    marginTop: 12,
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: T.yellow,
+    height: 40,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+  },
+  ctaText: { color: T.ink, fontSize: 12, fontWeight: "800" },
+  dots: {
+    position: "absolute",
+    right: 12,
+    bottom: 10,
+    flexDirection: "row",
+    gap: 5,
+  },
+  dot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "rgba(255,255,255,0.4)",
+  },
+  dotOn: { width: 14, backgroundColor: T.white },
 });

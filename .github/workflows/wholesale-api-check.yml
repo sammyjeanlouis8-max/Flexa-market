@@ -57,7 +57,13 @@ jobs:
           echo "No wholesale lib/routes TypeScript diagnostics."
       - name: Wholesale vitest suite
         run: |
+          # Static / no-DB regression suite. DB-backed files stay local-only until
+          # DigitalOcean staging credentials are available (never Neon).
           pnpm --filter @workspace/api-server exec vitest run \
             src/tests/wholesaleLaunch.test.ts \
             src/tests/wholesaleLocalesParity.test.ts \
+            src/tests/wholesaleMockData.smoke.test.ts \
+            src/tests/wholesaleChatCard.test.ts \
+            src/tests/wholesaleMenuSuperAdmin.test.ts \
+            src/tests/wholesalePaginationCountry.test.ts \
             --passWithNoTests

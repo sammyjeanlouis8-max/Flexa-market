@@ -147,3 +147,35 @@ export async function fetchCategories(opts: FetchOpts = {}) {
   if (!res.ok) throw new Error(`Categories failed (${res.status})`);
   return res.json();
 }
+
+export async function fetchHomePicks(token: string, signal: AbortSignal): Promise<Listing[]> {
+  const res = await apiFetch("/listings/personalized", { token, signal });
+  if (!res.ok) throw new Error("Home picks unavailable");
+  const data = await res.json();
+  return Array.isArray(data.listings) ? data.listings : [];
+}
+
+export async function recordHomeSearch(
+  token: string,
+  query: string,
+  category: string | null,
+) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    await fetch(getApiBase() + "/listings/search-history", {
+      method: "POST",
+      signal: controller.signal,
+      headers: {
+        Authorization: "Bearer " + token,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        query: query.trim().slice(0, 120),
+        category,
+      }),
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}

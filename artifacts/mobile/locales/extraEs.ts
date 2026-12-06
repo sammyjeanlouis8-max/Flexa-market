@@ -1059,6 +1059,7 @@ export const EXTRA_ES: Record<string, string> = {
   autoparts_readyForLivrezon: "Listo para Livrezon",
   autoparts_shipWithTracking: "Enviar con seguimiento",
   market_shopByCategory: "Comprar por categoría",
+  market_forYou: "Para ti",
   market_todaysPicks: "Selecciones de hoy",
   market_orderDetails: "Detalles del pedido",
   market_orderLoadFailed: "No se pudo cargar el pedido",

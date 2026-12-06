@@ -820,7 +820,7 @@ export default {
     flexaFamilyDesc: "Vendeurs de confiance avec un abonnement mensuel",
     forYou: "Pour vous",
     basedOnSearches: "Pour vous",
-    basedOnSearchesDesc: "Différent pour chaque compte — classé selon vos propres recherches",
+    basedOnSearchesDesc: "Vos centres d'intérêt, les tendances et les nouveautés",
     yourSearches: "Vos recherches",
     locked: "Verrouillé",
     countries: "pays",

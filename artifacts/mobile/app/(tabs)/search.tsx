@@ -21,7 +21,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
-import { fetchCategories, fetchListings, type Listing } from "@/lib/api";
+import { fetchCategories, fetchListings, recordHomeSearch, type Listing } from "@/lib/api";
 import {
   fetchGlobalSearch,
   moduleLabel,
@@ -133,7 +133,12 @@ export default function CategoriesTab() {
         <SearchBar
           value={query}
           onChangeText={setQuery}
-          onSubmit={() => void load()}
+          onSubmit={() => {
+            if (token && query.trim().length >= 2) {
+              void recordHomeSearch(token, query, category).catch(() => {});
+            }
+            void load();
+          }}
           placeholder={t("market_searchPlaceholder")}
           onCameraPress={() => router.push("/smart-scan" as any)}
         />

@@ -6403,14 +6403,14 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
   // Drizzle selects those columns on every listings query and missing columns
   // take down GET /listings (production 500 outage after #424 deploy).
   try {
-    await client.query(`
+    await db.execute(sql.raw(`
       ALTER TABLE listings
         ADD COLUMN IF NOT EXISTS like_count INTEGER NOT NULL DEFAULT 0,
         ADD COLUMN IF NOT EXISTS dislike_count INTEGER NOT NULL DEFAULT 0,
         ADD COLUMN IF NOT EXISTS comment_count INTEGER NOT NULL DEFAULT 0,
         ADD COLUMN IF NOT EXISTS rating_avg REAL NOT NULL DEFAULT 0,
         ADD COLUMN IF NOT EXISTS rating_count INTEGER NOT NULL DEFAULT 0;
-    `);
+    `))
     applied += 1;
     logger.info("Migration: listings social aggregate columns");
   } catch (err: any) {
@@ -6419,7 +6419,7 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
   }
 
   try {
-    await client.query(`
+    await db.execute(sql.raw(`
       CREATE TABLE IF NOT EXISTS listing_reactions (
         id SERIAL PRIMARY KEY,
         listing_id INTEGER NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
@@ -6439,7 +6439,7 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         UNIQUE (user_id, comment_id)
       );
-    `);
+    `))
     applied += 1;
     logger.info("Migration: listing/comment reaction tables");
   } catch (err: any) {
@@ -6448,9 +6448,9 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
   }
 
   try {
-    await client.query(`
+    await db.execute(sql.raw(`
       ALTER TABLE reviews ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
-    `);
+    `))
     applied += 1;
   } catch (err: any) {
     failed += 1;
@@ -6459,7 +6459,7 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
 
   try {
     // Deduplicate before unique index so legacy duplicate reviews cannot block boot.
-    await client.query(`
+    await db.execute(sql.raw(`
       DELETE FROM reviews a
       USING reviews b
       WHERE a.listing_id IS NOT NULL
@@ -6468,7 +6468,7 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
         AND a.id < b.id;
       CREATE UNIQUE INDEX IF NOT EXISTS reviews_reviewer_listing_uidx
         ON reviews(reviewer_id, listing_id) WHERE listing_id IS NOT NULL;
-    `);
+    `))
     applied += 1;
     logger.info("Migration: reviews reviewer+listing unique index");
   } catch (err: any) {
@@ -6477,7 +6477,7 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
   }
 
   try {
-    await client.query(`
+    await db.execute(sql.raw(`
       CREATE TABLE IF NOT EXISTS music_dislikes (
         id SERIAL PRIMARY KEY,
         track_id INTEGER NOT NULL,
@@ -6520,7 +6520,7 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
       ALTER TABLE music_tracks
         ADD COLUMN IF NOT EXISTS dislike_count INTEGER NOT NULL DEFAULT 0,
         ADD COLUMN IF NOT EXISTS comment_count INTEGER NOT NULL DEFAULT 0;
-    `);
+    `))
     applied += 1;
     logger.info("Migration: music engagement tables + aggregates");
   } catch (err: any) {
@@ -6530,12 +6530,12 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
 
   // Core product comments — edit metadata (backward-compatible ADD COLUMN).
   try {
-    await client.query(`
+    await db.execute(sql.raw(`
       ALTER TABLE comments
         ADD COLUMN IF NOT EXISTS is_edited BOOLEAN NOT NULL DEFAULT FALSE,
         ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ,
         ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
-    `);
+    `))
     applied += 1;
     logger.info("Migration: comments edit metadata columns");
   } catch (err: any) {
@@ -6545,7 +6545,7 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
 
   // Wholesale B2B quotations / payment requests / orders (non-destructive).
   try {
-    await client.query(`
+    await db.execute(sql.raw(`
       CREATE TABLE IF NOT EXISTS wholesale_quotations (
         id SERIAL PRIMARY KEY,
         public_ref TEXT NOT NULL,
@@ -6689,7 +6689,7 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
       );
       CREATE INDEX IF NOT EXISTS wholesale_disputes_order_idx ON wholesale_disputes(order_id);
       CREATE INDEX IF NOT EXISTS wholesale_disputes_status_idx ON wholesale_disputes(status);
-    `);
+    `))
     applied += 1;
     logger.info("Migration: wholesale B2B quotations / payments / orders");
   } catch (err: any) {

@@ -189,6 +189,11 @@ setInterval(flushImpressions, FLUSH_INTERVAL_MS);
 // Clean dedup map every 5 min
 setInterval(cleanDedup, 5 * 60_000);
 
+type PixabayApiJson = { error?: string; hits?: unknown[]; totalHits?: number; };
+type JamendoTracksResponse = { results?: Array<Record<string, unknown>>; };
+type SponsoredAdListing = { boostVideoUrl?: string } & Record<string, unknown>;
+type SponsoredAdPayload = { listing?: SponsoredAdListing | null };
+
 // ── Raw SQL helper ────────────────────────────────────────────────────────────
 async function q<T = Record<string, unknown>>(text: string): Promise<T[]> {
   const result = await db.execute(dsql.raw(text));
@@ -380,7 +385,7 @@ function toClientTrack(row: Record<string, unknown>) {
  * video creative with audio (never image-only). Proxies the same targeting
  * pool as /api/boost/random-video?requireAudio=1.
  */
-router.get("/music/sponsored-ad", optionalAuth, async (req, res) => {
+router.get("/music/sponsored-ad", optionalAuth, async (req, res): Promise<void> => {
   try {
     const qs = new URLSearchParams();
     qs.set("requireAudio", "1");
@@ -414,7 +419,7 @@ router.get("/music/sponsored-ad", optionalAuth, async (req, res) => {
         headers,
         signal: controller.signal,
       });
-      const data = await upstream.json().catch(() => ({ listing: null }));
+      const data = (await upstream.json().catch(() => ({ listing: null }))) as SponsoredAdPayload;
       res.set("Cache-Control", "no-store");
       if (!upstream.ok) {
         res.status(200).json({ listing: null });
@@ -437,7 +442,7 @@ router.get("/music/sponsored-ad", optionalAuth, async (req, res) => {
 });
 
 // GET /api/music — list tracks
-router.get("/music", async (req, res) => {
+router.get("/music", async (req, res): Promise<void> => {
   try {
     const { genre, artist, search, featured, limit = "50", offset = "0" } = req.query as Record<string, string>;
     let where = "WHERE is_active = TRUE";
@@ -461,23 +466,23 @@ router.get("/music", async (req, res) => {
        ORDER BY mt.is_featured DESC, mt.play_count DESC, mt.created_at DESC
        LIMIT ${Math.min(Number(limit)||50, 200)} OFFSET ${Number(offset)||0}`
     );
-    res.json({ tracks: rows.map(toClientTrack) });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    res.json({ tracks: rows.map(toClientTrack) }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // GET /api/music/purchased — list track IDs the authenticated user has bought
 // ⚠️ Named route — MUST be before /music/:id wildcard
-router.get("/music/purchased", requireAuth, async (req: any, res) => {
+router.get("/music/purchased", requireAuth, async (req: any, res): Promise<void> => {
   try {
     const rows = await q<{ track_id: number }>(
       `SELECT track_id FROM music_purchases WHERE user_id = ${req.user.id}`
     );
-    res.json({ purchasedIds: rows.map(r => r.track_id) });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    res.json({ purchasedIds: rows.map(r => r.track_id) }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // GET /api/music/playlists — public catalog of curated playlists (consumer Home / Explore)
-router.get("/music/playlists", async (req, res) => {
+router.get("/music/playlists", async (req, res): Promise<void> => {
   try {
     const { featured, search, limit = "50", offset = "0" } = req.query as Record<string, string>;
     let where = "WHERE 1=1";
@@ -496,15 +501,18 @@ router.get("/music/playlists", async (req, res) => {
       ORDER BY p.is_featured DESC, p.is_trending DESC, p.updated_at DESC
       LIMIT ${Math.min(Number(limit) || 50, 100)} OFFSET ${Number(offset) || 0}
     `);
-    res.json({ playlists });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    res.json({ playlists }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // GET /api/music/playlists/:id — playlist detail + ordered tracks
-router.get("/music/playlists/:id", async (req, res) => {
+router.get("/music/playlists/:id", async (req, res): Promise<void> => {
   try {
     const id = Number(req.params.id);
-    if (!Number.isFinite(id)) return res.status(400).json({ error: "invalid id" });
+    if (!Number.isFinite(id)) {
+      res.status(400).json({ error: "invalid id" });
+      return;
+    }
     const [playlist] = await q(`
       SELECT p.id, p.title, p.description, p.cover_url, p.is_featured, p.is_trending, p.created_at,
              COUNT(pt.track_id)::int AS track_count
@@ -513,7 +521,7 @@ router.get("/music/playlists/:id", async (req, res) => {
       WHERE p.id = ${id}
       GROUP BY p.id
     `);
-    if (!playlist) return res.status(404).json({ error: "Playlist not found" });
+    if (!playlist) { res.status(404).json({ error: "Playlist not found" }); return; }
     const rows = await q(`
       SELECT mt.id, mt.title, mt.artist, mt.album, mt.genre, mt.cover_url, mt.cover_storage_key,
              mt.audio_url, mt.storage_key, mt.duration_seconds, mt.type, mt.monetization_type,
@@ -526,12 +534,12 @@ router.get("/music/playlists/:id", async (req, res) => {
       WHERE pt.playlist_id = ${id}
       ORDER BY pt.position ASC, pt.added_at ASC
     `);
-    res.json({ playlist, tracks: rows.map(toClientTrack) });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    res.json({ playlist, tracks: rows.map(toClientTrack) }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // GET /api/music/library — authenticated user's liked tracks (Favorites / Library)
-router.get("/music/library", requireAuth, async (req: any, res) => {
+router.get("/music/library", requireAuth, async (req: any, res): Promise<void> => {
   try {
     const rows = await q(`
       SELECT mt.id, mt.title, mt.artist, mt.album, mt.genre, mt.cover_url, mt.cover_storage_key,
@@ -546,13 +554,13 @@ router.get("/music/library", requireAuth, async (req: any, res) => {
       ORDER BY ml.created_at DESC
       LIMIT 200
     `);
-    res.json({ tracks: rows.map(toClientTrack) });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    res.json({ tracks: rows.map(toClientTrack) }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // GET /api/music/artist/plan — authoritative upload eligibility and plan state.
 // Named route must stay before /music/:id.
-router.get("/music/artist/plan", requireAuth, async (req: any, res) => {
+router.get("/music/artist/plan", requireAuth, async (req: any, res): Promise<void> => {
   try {
     const state = await readArtistPlanState(req.user.id);
     res.json({
@@ -562,16 +570,16 @@ router.get("/music/artist/plan", requireAuth, async (req: any, res) => {
     });
   } catch (err: any) {
     req.log.error({ err, userId: req.user?.id }, "Artist Plan status failed");
-    res.status(500).json({ error: "We can't verify the Artist Plan right now. Try again." });
+    res.status(500).json({ error: "We can't verify the Artist Plan right now. Try again." }); return;
   }
 });
 
 // POST /api/music/artist/subscribe — create a server-priced Stripe checkout.
-router.post("/music/artist/subscribe", requireAuth, async (req: any, res) => {
+router.post("/music/artist/subscribe", requireAuth, async (req: any, res): Promise<void> => {
   try {
     const state = await readArtistPlanState(req.user.id);
     if (state.isArtistPlan) {
-      return res.json({ alreadyActive: true, isArtistPlan: true, expiresAt: state.expiresAt });
+      res.json({ alreadyActive: true, isArtistPlan: true, expiresAt: state.expiresAt }); return;
     }
 
     const { getStripeClient } = await import("../lib/stripeClient");
@@ -628,12 +636,12 @@ router.post("/music/artist/subscribe", requireAuth, async (req: any, res) => {
     res.json({ url: checkoutUrl.toString(), sessionId: session.id });
   } catch (err: any) {
     req.log.error({ err, userId: req.user?.id }, "Artist Plan Stripe checkout failed");
-    res.status(500).json({ error: "We can't open card checkout right now. Try again." });
+    res.status(500).json({ error: "We can't open card checkout right now. Try again." }); return;
   }
 });
 
 // POST /api/music/artist/subscribe/wallet — deduct and activate atomically.
-router.post("/music/artist/subscribe/wallet", requireAuth, requireCardNotBlocked, async (req: any, res) => {
+router.post("/music/artist/subscribe/wallet", requireAuth, requireCardNotBlocked, async (req: any, res): Promise<void> => {
   const userId = req.user.id as number;
   try {
     const paymentRef = `artist-plan-wallet-${userId}-${randomUUID()}`;
@@ -712,7 +720,7 @@ router.post("/music/artist/subscribe/wallet", requireAuth, requireCardNotBlocked
       await tx.insert(notificationsTable).values({
         userId,
         actorId: userId,
-        type: "system_alert",
+        type: "system_alert" as const,
         message: "🎵 Plan Artis ou aktive! Ou ka telechaje chante san limit pou 1 an.",
       });
 
@@ -724,14 +732,14 @@ router.post("/music/artist/subscribe/wallet", requireAuth, requireCardNotBlocked
       };
     });
 
-    if (outcome.code === "not_found") return res.status(404).json({ error: "User not found" });
+    if (outcome.code === "not_found") { res.status(404).json({ error: "User not found" }); return; }
     if (outcome.code === "insufficient") {
-      return res.status(402).json({
+      res.status(402).json({
         error: "Balans FM pa ase",
         promoBalance: outcome.promoBalance,
         realBalance: outcome.realBalance,
         required: ARTIST_PLAN_PRICE_USD,
-      });
+      }); return;
     }
     res.json({
       ok: true,
@@ -741,18 +749,21 @@ router.post("/music/artist/subscribe/wallet", requireAuth, requireCardNotBlocked
       ...(outcome.code === "activated"
         ? { promoUsed: outcome.promoUsed, realUsed: outcome.realUsed }
         : {}),
-    });
+    }); return;
   } catch (err: any) {
     req.log.error({ err, userId }, "Artist Plan wallet payment failed");
-    res.status(500).json({ error: "The FM Wallet payment failed. No funds were deducted. Try again." });
+    res.status(500).json({ error: "The FM Wallet payment failed. No funds were deducted. Try again." }); return;
   }
 });
 
 // POST /api/music/:id/buy — create Stripe checkout to purchase a song
 // ⚠️ Named path segment — placed before generic /:id GET so it's never swallowed
-router.post("/music/:id/buy", requireAuth, async (req: any, res) => {
+router.post("/music/:id/buy", requireAuth, async (req: any, res): Promise<void> => {
   const trackId = Number(req.params.id);
-  if (!trackId || isNaN(trackId)) return res.status(400).json({ error: "Invalid track id" });
+  if (!trackId || isNaN(trackId)) {
+    res.status(400).json({ error: "Invalid track id" });
+    return;
+  }
 
   try {
     const [track] = await q<{
@@ -760,16 +771,16 @@ router.post("/music/:id/buy", requireAuth, async (req: any, res) => {
       monetization_type: string; price_usd: string | null; artist_user_id: number | null;
     }>(`SELECT id, title, artist, cover_url, monetization_type, price_usd, artist_user_id
         FROM music_tracks WHERE id = ${trackId} AND is_active = TRUE LIMIT 1`);
-    if (!track) return res.status(404).json({ error: "Track not found" });
-    if (track.monetization_type !== "sale") return res.status(400).json({ error: "Track is not for sale" });
+    if (!track) { res.status(404).json({ error: "Track not found" }); return; }
+    if (track.monetization_type !== "sale") { res.status(400).json({ error: "Track is not for sale" }); return; }
     const price = Number(track.price_usd ?? 0);
-    if (price <= 0) return res.status(400).json({ error: "Track has no price set" });
+    if (price <= 0) { res.status(400).json({ error: "Track has no price set" }); return; }
 
     // Check already purchased
     const [existing] = await q(
       `SELECT id FROM music_purchases WHERE user_id = ${req.user.id} AND track_id = ${trackId} LIMIT 1`
     );
-    if (existing) return res.json({ alreadyPurchased: true });
+    if (existing) { res.json({ alreadyPurchased: true }); return; }
 
     const { getStripeClient } = await import("../lib/stripeClient");
     const { getOrCreateStripeCustomer } = await import("../lib/stripeCustomer");
@@ -783,14 +794,16 @@ router.post("/music/:id/buy", requireAuth, async (req: any, res) => {
     })();
 
     const [musicBuyer] = await db.select().from(usersTable).where(eq(usersTable.id, req.user.id));
-    const customerId = musicBuyer
-      ? await getOrCreateStripeCustomer(stripe, {
-        id: musicBuyer.id,
-        email: musicBuyer.email,
-        name: musicBuyer.name,
-        stripeCustomerId: musicBuyer.stripeCustomerId,
-      })
-      : undefined;
+    if (!musicBuyer) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+    const customerId = await getOrCreateStripeCustomer(stripe, {
+      id: musicBuyer.id,
+      email: musicBuyer.email,
+      name: musicBuyer.name,
+      stripeCustomerId: musicBuyer.stripeCustomerId ?? null,
+    });
     const modern = customerId
       ? modernCheckoutSessionExtras({ customerId, allowSaveCard: true })
       : { payment_method_types: ["card", "link"] as ("card" | "link")[] };
@@ -805,7 +818,7 @@ router.post("/music/:id/buy", requireAuth, async (req: any, res) => {
           product_data: {
             name: `${track.title} — ${track.artist}`,
             description: "Achte mizik sa pou koute san limit",
-            ...(track.cover_url ? { images: [track.cover_url] } : {}),
+            ...(track.cover_url ? { images: [track.cover_url] as string[] } : {}),
           },
         },
         quantity: 1,
@@ -824,15 +837,18 @@ router.post("/music/:id/buy", requireAuth, async (req: any, res) => {
     res.json({ url: session.url });
   } catch (err: any) {
     logger.error({ err: err?.message, trackId }, "[music] buy checkout error");
-    res.status(500).json({ error: err?.message });
+    res.status(500).json({ error: err?.message }); return;
   }
 });
 
 // POST /api/music/:id/buy/wallet — purchase a song directly from FM wallet (instant, no Stripe)
 // ⚠️ MUST stay before generic /:id routes
-router.post("/music/:id/buy/wallet", requireAuth, async (req: any, res) => {
+router.post("/music/:id/buy/wallet", requireAuth, async (req: any, res): Promise<void> => {
   const trackId = Number(req.params.id);
-  if (!trackId || isNaN(trackId)) return res.status(400).json({ error: "Invalid track id" });
+  if (!trackId || isNaN(trackId)) {
+    res.status(400).json({ error: "Invalid track id" });
+    return;
+  }
 
   const buyerId: number = req.user.id;
   try {
@@ -841,16 +857,16 @@ router.post("/music/:id/buy/wallet", requireAuth, async (req: any, res) => {
       monetization_type: string; price_usd: string | null; artist_user_id: number | null;
     }>(`SELECT id, title, artist, monetization_type, price_usd, artist_user_id
         FROM music_tracks WHERE id = ${trackId} AND is_active = TRUE LIMIT 1`);
-    if (!track) return res.status(404).json({ error: "Track not found" });
-    if (track.monetization_type !== "sale") return res.status(400).json({ error: "Track is not for sale" });
+    if (!track) { res.status(404).json({ error: "Track not found" }); return; }
+    if (track.monetization_type !== "sale") { res.status(400).json({ error: "Track is not for sale" }); return; }
     const price = Number(track.price_usd ?? 0);
-    if (price <= 0) return res.status(400).json({ error: "Track has no price set" });
+    if (price <= 0) { res.status(400).json({ error: "Track has no price set" }); return; }
 
     // Idempotency: already purchased?
     const [existing] = await q(
       `SELECT id FROM music_purchases WHERE user_id = ${buyerId} AND track_id = ${trackId} LIMIT 1`
     );
-    if (existing) return res.json({ alreadyPurchased: true });
+    if (existing) { res.json({ alreadyPurchased: true }); return; }
 
     // Deduct from FM wallet (promo-first, then real balance)
     const { deductWalletHybrid } = await import("./wallet");
@@ -862,12 +878,19 @@ router.post("/music/:id/buy/wallet", requireAuth, async (req: any, res) => {
     );
 
     if (!deduct.ok) {
-      return res.status(402).json({
-        error: deduct.error,
-        promoBalance: deduct.promoBalance,
-        realBalance: deduct.realBalance,
+      const walletFail = deduct as {
+        ok: false;
+        error: string;
+        promoBalance: number;
+        realBalance: number;
+      };
+      res.status(402).json({
+        error: walletFail.error,
+        promoBalance: walletFail.promoBalance,
+        realBalance: walletFail.realBalance,
         required: price,
       });
+      return;
     }
 
     const feePct       = await getMusicPlatformFeePct();
@@ -889,7 +912,7 @@ router.post("/music/:id/buy/wallet", requireAuth, async (req: any, res) => {
         VALUES (${artistId}, ${trackId}, ${artistAmount}, 0, 'purchase', 'Vann chante — 80% komisyon (Kart FM)')
       `);
       await db.insert(notificationsTable).values({
-        userId: artistId, actorId: buyerId, type: "system_alert",
+        userId: artistId!, actorId: buyerId, type: "system_alert" as const,
         message: `🎵 Yon moun achte chante ou via Kart FM! Ou touche $${artistAmount.toFixed(2)} (80%).`,
       }).catch(() => {});
     }
@@ -904,7 +927,7 @@ router.post("/music/:id/buy/wallet", requireAuth, async (req: any, res) => {
 
 // GET /api/music/diagnose — Wasabi preflight + env check (no auth, safe — redacts secrets)
 // ⚠️ MUST be registered before /:id or Express routes "diagnose" as an id
-router.get("/music/diagnose", async (_req, res) => {
+router.get("/music/diagnose", async (_req, res): Promise<void> => {
   const start = Date.now();
   const env: Record<string, string> = {};
   // Check primary name + common DO/AWS aliases
@@ -928,23 +951,23 @@ router.get("/music/diagnose", async (_req, res) => {
 });
 
 // POST /api/music/upload-signature — one-use Wasabi proxy tokens for eligible artists.
-router.post("/music/upload-signature", requireAuth, async (req: any, res) => {
+router.post("/music/upload-signature", requireAuth, async (req: any, res): Promise<void> => {
   try {
     if (!wasabiConfigured()) {
-      return res.status(503).json({
+      res.status(503).json({
         error: "Wasabi storage is not configured. Set WASABI_ACCESS_KEY, WASABI_SECRET_KEY, and WASABI_BUCKET_NAME.",
-      });
+      }); return;
     }
 
     const isAdmin = Boolean(req.user?.isAdmin || req.user?.isSuperAdmin || req.user?.role === "admin");
     if (!isAdmin) {
       const state = await readArtistPlanState(req.user.id);
       if (!state.canUpload) {
-        return res.status(403).json({
+        res.status(403).json({
           error: "ARTIST_PLAN_REQUIRED",
           count: state.songCount,
           limit: state.freeSongLimit,
-        });
+        }); return;
       }
     }
 
@@ -978,7 +1001,7 @@ router.post("/music/upload-signature", requireAuth, async (req: any, res) => {
       return { uploadUrl: `/api/storage/uploads/put-proxy/${token.token}` };
     };
 
-    if (!audio) return res.status(400).json({ error: "Audio metadata required" });
+    if (!audio) { res.status(400).json({ error: "Audio metadata required" }); return; }
     res.json({
       backend: "wasabi",
       audio: makeToken(audio, 1500 * 1024 * 1024, "audio"),
@@ -986,7 +1009,7 @@ router.post("/music/upload-signature", requireAuth, async (req: any, res) => {
     });
   } catch (err: any) {
     req.log.error({ err, userId: req.user?.id }, "Music upload token creation failed");
-    res.status(400).json({ error: err?.message ?? "Could not create upload link" });
+    res.status(400).json({ error: err?.message ?? "Could not create upload link" }); return;
   }
 });
 
@@ -996,21 +1019,28 @@ router.post("/music/upload-signature", requireAuth, async (req: any, res) => {
  * Lightweight DB-insert-only endpoint called after the browser has already
  * uploaded files to Wasabi. No file processing — just metadata.
  */
-router.post("/music/register", requireAuth, async (req, res) => {
+router.post("/music/register", requireAuth, async (req, res): Promise<void> => {
   const {
     title, artist, album, genre, type = "free",
     audioUrl, coverUrl, lyrics,
     storageKey, coverStorageKey,
   } = req.body as Record<string, string | undefined>;
 
-  if (!title?.trim())   return res.status(400).json({ error: "Title required" });
-  if (!artist?.trim())  return res.status(400).json({ error: "Artist required" });
-  if (!storageKey?.trim()) return res.status(400).json({ error: "Wasabi storageKey required" });
+  if (!title?.trim()) { res.status(400).json({ error: "Title required" }); return; }
+  if (!artist?.trim()) { res.status(400).json({ error: "Artist required" }); return; }
+  if (!storageKey?.trim()) { res.status(400).json({ error: "Wasabi storageKey required" }); return; }
+
+  const titleText = title.trim();
+  const artistText = artist.trim();
+  const storageKeyText = storageKey.trim();
 
   // Duration guard: max 60 minutes (3600 s) for non-admin uploads
-  const durationSeconds = req.body.duration_seconds ? Number(req.body.duration_seconds) : null;
-  if (durationSeconds !== null && durationSeconds > 10800) {
-    return res.status(400).json({ error: "DURATION_TOO_LONG", maxSeconds: 10800, got: durationSeconds });
+  const durationSeconds = req.body.duration_seconds != null && req.body.duration_seconds !== ""
+    ? Number(req.body.duration_seconds)
+    : null;
+  if (durationSeconds != null && Number.isFinite(durationSeconds) && durationSeconds > 10800) {
+    res.status(400).json({ error: "DURATION_TOO_LONG", maxSeconds: 10800, got: durationSeconds });
+    return;
   }
 
   const {
@@ -1027,33 +1057,37 @@ router.post("/music/register", requireAuth, async (req, res) => {
           type, monetization_type, price_usd, lyrics,
           is_active, is_featured, created_by, artist_user_id)
        VALUES
-         (${nullOr(title.trim())}, ${nullOr(artist.trim())},
+         (${nullOr(titleText)}, ${nullOr(artistText)},
           ${nullOr(album?.trim() || null)}, ${nullOr(genre?.trim() || null)},
            NULL, NULL,
-          ${nullOr(storageKey)}, ${nullOr(coverStorageKey || null)},
+          ${nullOr(storageKeyText)}, ${nullOr(coverStorageKey || null)},
           ${nullOr(type)}, ${nullOr(monetization_type)}, ${priceUsd !== null ? priceUsd : "NULL"},
           ${nullOr(lyrics?.trim() || null)},
           TRUE, FALSE,
           ${nullOr(req.user?.id)}, ${nullOr(req.user?.id)})
        RETURNING *`,
       {
-        audioStorageKey: storageKey,
+        audioStorageKey: storageKeyText,
         coverStorageKey: coverStorageKey || null,
       },
     );
     res.status(201).json({ track: toClientTrack(row) });
+    return;
   } catch (err: any) {
     if (err instanceof ArtistPlanRequiredError) {
-      return res.status(403).json({
+      res.status(403).json({
         error: "ARTIST_PLAN_REQUIRED",
         count: err.songCount,
         limit: err.freeSongLimit,
       });
+      return;
     }
     if (err instanceof InvalidMusicUploadClaimError) {
-      return res.status(400).json({ error: "INVALID_MUSIC_UPLOAD", message: err.message });
+      res.status(400).json({ error: "INVALID_MUSIC_UPLOAD", message: err.message });
+      return;
     }
     res.status(500).json({ error: err.message });
+    return;
   }
 });
 
@@ -1064,22 +1098,22 @@ router.post("/music/register", requireAuth, async (req, res) => {
 // POST /api/music/upload — any logged-in user can submit a track for review
 router.post("/music/upload", requireAuth, upload.fields([
   { name: "audio", maxCount: 1 }, { name: "cover", maxCount: 1 },
-]), async (req: any, res) => {
+]), async (req: any, res): Promise<void> => {
   const uploadId = `upload-${Date.now()}-${req.user?.id ?? "anon"}`;
   const log = (step: number, name: string, data?: object) =>
     logger.info({ uploadId, step, stepName: name, ...data }, `[upload] step ${step}: ${name}`);
-  const fail = (step: number, name: string, err: any, status = 500) => {
+  const fail = (step: number, name: string, err: any, status = 500): void => {
     const message = err?.message ?? String(err ?? "unknown error");
     const code    = err?.Code ?? err?.name ?? undefined;
     const http    = err?.$metadata?.httpStatusCode ?? undefined;
     logger.error({ uploadId, step, stepName: name, message, code, httpStatus: http, err },
       `[upload] FAILED at step ${step}: ${name} — ${message}`);
-    return res.status(status).json({
+    res.status(status).json({
       error:    message,
       step:     step,
       stepName: name,
       uploadId,
-    });
+    }); return;
   };
 
   // ── Step 2: Request received ──────────────────────────────────────────────
@@ -1091,29 +1125,29 @@ router.post("/music/upload", requireAuth, upload.fields([
   });
 
   // ── Step 3: Authentication ────────────────────────────────────────────────
-  if (!req.user?.id) return fail(3, "authentication", new Error("Non authentifye — konekte anvan ou telechaje"), 401);
+  if (!req.user?.id) fail(3, "authentication", new Error("Non authentifye — konekte anvan ou telechaje"), 401);
   log(3, "authentication", { userId: req.user.id, role: req.user.role });
 
   // ── Step 3b: Artist Plan upload limit (non-admin only) ───────────────────
   if (!req.user.isAdmin && !req.user.isSuperAdmin && req.user.role !== "admin") {
     const planState = await readArtistPlanState(req.user.id);
     if (!planState.canUpload) {
-      return res.status(403).json({
+      res.status(403).json({
         error: "ARTIST_PLAN_REQUIRED",
         count: planState.songCount,
         limit: planState.freeSongLimit,
         step: 3,
         stepName: "upload_limit",
         uploadId,
-      });
+      }); return;
     }
   }
 
   // ── Step 4: Validation ────────────────────────────────────────────────────
   const { title, artist, album, genre, type = "free", lyrics } = req.body;
-  if (!title?.trim())       return fail(4, "validation", new Error("Titre obligatwa"), 400);
-  if (!artist?.trim())      return fail(4, "validation", new Error("Non atis obligatwa"), 400);
-  if (!req.files?.audio?.[0]) return fail(4, "validation", new Error("Fichye odyo obligatwa — multipart field 'audio' manke"), 400);
+  if (!title?.trim())       fail(4, "validation", new Error("Titre obligatwa"), 400);
+  if (!artist?.trim())      fail(4, "validation", new Error("Non atis obligatwa"), 400);
+  if (!req.files?.audio?.[0]) fail(4, "validation", new Error("Fichye odyo obligatwa — multipart field 'audio' manke"), 400);
   const audioFile = (req.files as any).audio[0];
   log(4, "validation", {
     title: title.trim(), artist: artist.trim(), type,
@@ -1124,7 +1158,7 @@ router.post("/music/upload", requireAuth, upload.fields([
 
   // ── Step 5: Storage configuration check ──────────────────────────────────
   if (!wasabiConfigured()) {
-    return fail(5, "storage_config", new Error("Wasabi pa konfigiré — manke WASABI_ACCESS_KEY_ID / WASABI_SECRET_ACCESS_KEY / WASABI_BUCKET_NAME"), 503);
+    fail(5, "storage_config", new Error("Wasabi pa konfigiré — manke WASABI_ACCESS_KEY_ID / WASABI_SECRET_ACCESS_KEY / WASABI_BUCKET_NAME"), 503); return;
   }
   log(5, "storage_config", { provider: "wasabi" });
 
@@ -1151,7 +1185,7 @@ router.post("/music/upload", requireAuth, upload.fields([
   try {
     audioResult = await uploadMusicAudio(uploadBuffer, uploadMime, uploadName);
   } catch (err: any) {
-    return fail(6, "audio_upload", err);
+    fail(6, "audio_upload", err); return;
   }
   log(7, "audio_upload_complete", { key: audioResult.key, url: audioResult.url });
 
@@ -1192,16 +1226,16 @@ router.post("/music/upload", requireAuth, upload.fields([
     logger.error({ uploadId, orphanKey: audioResult.key, err: err.message },
       "[upload] DB insert failed — Wasabi object uploaded but not recorded in DB");
     if (err instanceof ArtistPlanRequiredError) {
-      return res.status(403).json({
+      res.status(403).json({
         error: "ARTIST_PLAN_REQUIRED",
         count: err.songCount,
         limit: err.freeSongLimit,
         step: 9,
         stepName: "db_insert_admission",
         uploadId,
-      });
+      }); return;
     }
-    return fail(9, "db_insert", err);
+    fail(9, "db_insert", err); return;
   }
   log(9, "db_insert_complete", { trackId: track.id, storageKey: track.storage_key });
 
@@ -1211,19 +1245,25 @@ router.post("/music/upload", requireAuth, upload.fields([
     track:   toClientTrack(track),
     message: "Track soumèt — admin ap revize li anvan li parèt",
     uploadId,
-  });
+  }); return;
 });
 
 // POST /api/admin/music — create track
 router.post("/admin/music", requireAdmin, upload.fields([
   { name: "audio", maxCount: 1 }, { name: "cover", maxCount: 1 },
-]), async (req: any, res) => {
+]), async (req: any, res): Promise<void> => {
   try {
     const { title, artist, album, genre, duration_seconds, type = "free",
             is_featured = "false", audio_url, cover_url, artist_user_id,
             license, monetization_type, price_usd, copyright_status, tags } = req.body;
-    if (!title?.trim())  return res.status(400).json({ error: "title required" });
-    if (!artist?.trim()) return res.status(400).json({ error: "artist required" });
+    if (!title?.trim()) {
+      res.status(400).json({ error: "title required" });
+      return;
+    }
+    if (!artist?.trim()) {
+      res.status(400).json({ error: "artist required" });
+      return;
+    }
 
     let finalAudio = audio_url ?? null;
     let finalCover = cover_url ?? null;
@@ -1263,21 +1303,21 @@ router.post("/admin/music", requireAdmin, upload.fields([
           ${nullOr(copyright_status||'verified')}, ${nullOr(tags||null)})
        RETURNING *`
     );
-    res.status(201).json({ track: toClientTrack(track) });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    res.status(201).json({ track: toClientTrack(track) }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // PUT /api/music/:id — artist updates their OWN track (title, artist, album, genre, cover, lyrics)
-router.put("/music/:id", requireAuth, upload.single("cover"), async (req: any, res) => {
+router.put("/music/:id", requireAuth, upload.single("cover"), async (req: any, res): Promise<void> => {
   try {
     const id = Number(req.params.id);
     const userId = req.userId;
     const [existing] = await q<{ id: number; artist_user_id: number | null }>(
       `SELECT id, artist_user_id FROM music_tracks WHERE id = ${id}`
     );
-    if (!existing) return res.status(404).json({ error: "Not found" });
+    if (!existing) { res.status(404).json({ error: "Not found" }); return; }
     if (!existing.artist_user_id || existing.artist_user_id !== userId) {
-      return res.status(403).json({ error: "You can only edit your own tracks" });
+      res.status(403).json({ error: "You can only edit your own tracks" }); return;
     }
     const { title, artist, album, genre, cover_url, lyrics } = req.body;
     let coverResult: { key: string; url: string } | null = null;
@@ -1302,21 +1342,21 @@ router.put("/music/:id", requireAuth, upload.single("cover"), async (req: any, r
       const oldCoverKey = (existing as any).cover_storage_key ?? extractKey((existing as any).cover_url);
       if (oldCoverKey && !oldCoverKey.startsWith("cld:")) await deleteMusicFile(oldCoverKey);
     }
-    res.json({ track: toClientTrack(track) });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    res.json({ track: toClientTrack(track) }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // DELETE /api/music/:id — artist deletes their OWN track
-router.delete("/music/:id", requireAuth, async (req: any, res) => {
+router.delete("/music/:id", requireAuth, async (req: any, res): Promise<void> => {
   try {
     const id = Number(req.params.id);
     const userId = req.userId;
     const [row] = await q<{ artist_user_id: number | null; storage_key: string | null; cover_storage_key: string | null; audio_url: string | null; cover_url: string | null }>(
       `SELECT artist_user_id, storage_key, cover_storage_key, audio_url, cover_url FROM music_tracks WHERE id = ${id}`
     );
-    if (!row) return res.status(404).json({ error: "Not found" });
+    if (!row) { res.status(404).json({ error: "Not found" }); return; }
     if (!row.artist_user_id || row.artist_user_id !== userId) {
-      return res.status(403).json({ error: "You can only delete your own tracks" });
+      res.status(403).json({ error: "You can only delete your own tracks" }); return;
     }
     await q(`DELETE FROM music_tracks WHERE id = ${id}`);
     // Best-effort cleanup of stored files
@@ -1324,18 +1364,18 @@ router.delete("/music/:id", requireAuth, async (req: any, res) => {
       deleteMusicFile(row.storage_key       ?? extractKey(row.audio_url)),
       deleteMusicFile(row.cover_storage_key ?? extractKey(row.cover_url)),
     ]);
-    res.json({ ok: true });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    res.json({ ok: true }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // PUT /api/admin/music/:id — update
 router.put("/admin/music/:id", requireAdmin, upload.fields([
   { name: "audio", maxCount: 1 }, { name: "cover", maxCount: 1 },
-]), async (req: any, res) => {
+]), async (req: any, res): Promise<void> => {
   try {
     const id = Number(req.params.id);
     const [existing] = await q(`SELECT * FROM music_tracks WHERE id = ${id}`);
-    if (!existing) return res.status(404).json({ error: "Not found" });
+    if (!existing) { res.status(404).json({ error: "Not found" }); return; }
 
     const { title, artist, album, genre, duration_seconds, type, is_featured, is_active,
             audio_url, cover_url, artist_user_id,
@@ -1389,28 +1429,28 @@ router.put("/admin/music/:id", requireAdmin, upload.fields([
     sets.push("updated_at = NOW()");
 
     const [track] = await q(`UPDATE music_tracks SET ${sets.join(", ")} WHERE id = ${id} RETURNING *`);
-    res.json({ track: toClientTrack(track) });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    res.json({ track: toClientTrack(track) }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // DELETE /api/admin/music/:id — removes DB row and Wasabi objects
-router.delete("/admin/music/:id", requireAdmin, async (req, res) => {
+router.delete("/admin/music/:id", requireAdmin, async (req, res): Promise<void> => {
   try {
     const id = Number(req.params.id);
-    const [row] = await q(`SELECT storage_key, cover_storage_key, audio_url, cover_url FROM music_tracks WHERE id = ${id}`);
+    const [row] = await q<{ storage_key: string | null; cover_storage_key: string | null; audio_url: string | null; cover_url: string | null }>(`SELECT storage_key, cover_storage_key, audio_url, cover_url FROM music_tracks WHERE id = ${id}`);
     await q(`DELETE FROM music_tracks WHERE id = ${id}`);
     if (row) {
       await Promise.all([
-        deleteMusicFile(row.storage_key       ?? extractKey(row.audio_url as string)),
-        deleteMusicFile(row.cover_storage_key ?? extractKey(row.cover_url as string)),
+        deleteMusicFile(row.storage_key       ?? extractKey(row.audio_url)),
+        deleteMusicFile(row.cover_storage_key ?? extractKey(row.cover_url)),
       ]);
     }
-    res.json({ ok: true });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    res.json({ ok: true }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // GET /api/admin/music/storage-stats
-router.get("/admin/music/storage-stats", requireAdmin, async (_req, res) => {
+router.get("/admin/music/storage-stats", requireAdmin, async (_req, res): Promise<void> => {
   try {
     const [stats] = await q<{
       track_count: string; total_duration: string; avg_duration: string; pending_count: string;
@@ -1437,17 +1477,20 @@ router.get("/admin/music/storage-stats", requireAdmin, async (_req, res) => {
       estimated_storage_bytes: totalBytes,
       audio_bytes:    audioBytes,
       cover_bytes:    coverBytes,
-    });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // POST /api/admin/music/bulk-action
-router.post("/admin/music/bulk-action", requireAdmin, async (req, res) => {
+router.post("/admin/music/bulk-action", requireAdmin, async (req, res): Promise<void> => {
   try {
     const { action, ids } = req.body as { action: string; ids: number[] };
-    if (!Array.isArray(ids) || !ids.length) return res.status(400).json({ error: "ids required" });
+    if (!Array.isArray(ids) || !ids.length) {
+      res.status(400).json({ error: "ids required" });
+      return;
+    }
     const safeIds = ids.map(Number).filter(n => n > 0).join(",");
-    if (!safeIds) return res.status(400).json({ error: "invalid ids" });
+    if (!safeIds) { res.status(400).json({ error: "invalid ids" }); return; }
     switch (action) {
       case "approve":   await q(`UPDATE music_tracks SET is_active = TRUE,  updated_at = NOW() WHERE id IN (${safeIds})`); break;
       case "reject":    await q(`UPDATE music_tracks SET is_active = FALSE, updated_at = NOW() WHERE id IN (${safeIds})`); break;
@@ -1465,31 +1508,34 @@ router.post("/admin/music/bulk-action", requireAdmin, async (req, res) => {
         ]));
         break;
       }
-      default: return res.status(400).json({ error: "unknown action" });
+      default: res.status(400).json({ error: "unknown action" }); return;
     }
-    res.json({ ok: true, affected: ids.length });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    res.json({ ok: true, affected: ids.length }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // ── Provider API-key management ───────────────────────────────────────────────
 
 // GET /api/admin/music/providers — which providers have a saved key
-router.get("/admin/music/providers", requireAdmin, async (_req, res) => {
+router.get("/admin/music/providers", requireAdmin, async (_req, res): Promise<void> => {
   try {
     const rows = await q<{ key: string; value: string }>(
       `SELECT key, value FROM platform_settings WHERE key LIKE 'music_api_%'`
     );
     const connected: Record<string, boolean> = {};
     for (const r of rows) connected[r.key.replace("music_api_", "")] = !!r.value;
-    res.json({ connected });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    res.json({ connected }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // POST /api/admin/music/providers/connect — save or update an API key
-router.post("/admin/music/providers/connect", requireAdmin, async (req: any, res) => {
+router.post("/admin/music/providers/connect", requireAdmin, async (req: any, res): Promise<void> => {
   try {
     const { provider, apiKey } = req.body as { provider: string; apiKey: string };
-    if (!provider || !apiKey?.trim()) return res.status(400).json({ error: "provider and apiKey required" });
+    if (!provider || !apiKey?.trim()) {
+      res.status(400).json({ error: "provider and apiKey required" });
+      return;
+    }
     const safeId = provider.replace(/[^a-z0-9_]/gi, "");
     await q(
       `INSERT INTO platform_settings (key, value, updated_at)
@@ -1497,22 +1543,22 @@ router.post("/admin/music/providers/connect", requireAdmin, async (req: any, res
        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`
     );
     logger.info({ provider: safeId }, "Music provider API key saved");
-    res.json({ ok: true });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    res.json({ ok: true }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // POST /api/admin/music/providers/disconnect — remove a saved key
-router.post("/admin/music/providers/disconnect", requireAdmin, async (req: any, res) => {
+router.post("/admin/music/providers/disconnect", requireAdmin, async (req: any, res): Promise<void> => {
   try {
     const { provider } = req.body as { provider: string };
     const safeId = (provider ?? "").replace(/[^a-z0-9_]/gi, "");
     await q(`DELETE FROM platform_settings WHERE key = 'music_api_${safeId}'`);
-    res.json({ ok: true });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    res.json({ ok: true }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // POST /api/admin/music/providers/test — validate an API key with a live request
-router.post("/admin/music/providers/test", requireAdmin, async (req: any, res) => {
+router.post("/admin/music/providers/test", requireAdmin, async (req: any, res): Promise<void> => {
   const { provider, apiKey } = req.body as { provider: string; apiKey: string };
   try {
     let ok = false;
@@ -1528,14 +1574,14 @@ router.post("/admin/music/providers/test", requireAdmin, async (req: any, res) =
         let pxMsg = "";
         try {
           const r = await fetch(`https://pixabay.com/api/music/?key=${encodeURIComponent(key)}&q=music&per_page=3`, { signal: AbortSignal.timeout(8000) });
-          const d = await r.json().catch(() => ({}));
+          const d = (await r.json().catch(() => ({}))) as PixabayApiJson;
           pxOk = r.ok && !d.error && d.hits !== undefined;
           pxMsg = pxOk ? `✅ Pixabay Music — ${d.totalHits ?? 0} chante disponib` : (d.error ?? "");
         } catch { /* music endpoint unavailable */ }
         if (!pxOk) {
           // Validate key via standard image API
           const r2 = await fetch(`https://pixabay.com/api/?key=${encodeURIComponent(key)}&q=music&per_page=3`, { signal: AbortSignal.timeout(8000) });
-          const d2 = await r2.json().catch(() => ({}));
+          const d2 = (await r2.json().catch(() => ({}))) as PixabayApiJson;
           pxOk = r2.ok && !d2.error;
           pxMsg = pxOk ? `✅ Kle Pixabay valab (API mizik limite — chèche aktif)` : (d2.error ?? "Kle invalid");
         }
@@ -1562,18 +1608,18 @@ router.post("/admin/music/providers/test", requireAdmin, async (req: any, res) =
         break;
       }
       default:
-        return res.status(400).json({ error: "Pwovide enkoni" });
+        res.status(400).json({ error: "Pwovide enkoni" }); return;
     }
     res.json({ ok, message });
   } catch (err: any) { res.json({ ok: false, message: err?.message ?? "Koneksyon echwe" }); }
 });
 
 // GET /api/admin/music/pixabay/search?q=...&limit=20 — Pixabay Music search proxy
-router.get("/admin/music/pixabay/search", requireAdmin, async (req: any, res) => {
+router.get("/admin/music/pixabay/search", requireAdmin, async (req: any, res): Promise<void> => {
   try {
     const rows = await q<{ value: string }>(`SELECT value FROM platform_settings WHERE key = 'music_api_pixabay' LIMIT 1`);
     const apiKey = rows[0]?.value;
-    if (!apiKey) return res.status(400).json({ error: "Kle API Pixabay pa konfigiré. Konekte Pixabay anvan." });
+    if (!apiKey) { res.status(400).json({ error: "Kle API Pixabay pa konfigiré. Konekte Pixabay anvan." }); return; }
     const q2  = String(req.query.q ?? "music").trim() || "music";
     const lim = Math.min(Number(req.query.limit ?? 20), 100);
     // Try music endpoint first
@@ -1581,16 +1627,16 @@ router.get("/admin/music/pixabay/search", requireAdmin, async (req: any, res) =>
     let tried = false;
     try {
       const r = await fetch(`https://pixabay.com/api/music/?key=${encodeURIComponent(apiKey)}&q=${encodeURIComponent(q2)}&per_page=${lim}`, { signal: AbortSignal.timeout(10000) });
-      const d = await r.json().catch(() => ({}));
-      if (r.ok && !d.error && Array.isArray(d.hits)) { hits = d.hits; tried = true; }
+      const d = (await r.json().catch(() => ({}))) as PixabayApiJson;
+      if (r.ok && !d.error && Array.isArray(d.hits)) { hits = d.hits as Record<string, unknown>[]; tried = true; }
     } catch { /* music endpoint unavailable */ }
     if (!tried) {
       // Fall back to image API (same key, returns images related to query — limited but validates key)
       const r2 = await fetch(`https://pixabay.com/api/?key=${encodeURIComponent(apiKey)}&q=${encodeURIComponent(q2)}&per_page=${lim}`, { signal: AbortSignal.timeout(10000) });
-      const d2 = await r2.json().catch(() => ({}));
-      if (d2.error) return res.status(502).json({ error: d2.error });
+      const d2 = (await r2.json().catch(() => ({}))) as PixabayApiJson;
+      if (d2.error) { res.status(502).json({ error: d2.error }); return; }
       // No actual music tracks from image API — return empty with a note
-      return res.json({ results: [], note: "API mizik Pixabay limite — itilize Jamendo pou mizik gratis." });
+      res.json({ results: [], note: "API mizik Pixabay limite — itilize Jamendo pou mizik gratis." }); return;
     }
     res.json({
       results: hits.map((h: Record<string, unknown>) => ({
@@ -1603,26 +1649,26 @@ router.get("/admin/music/pixabay/search", requireAdmin, async (req: any, res) =>
         tags:         h.tags  ?? "",
         license_ccurl: "pixabay_license",
       })),
-    });
-  } catch (err: any) { res.status(502).json({ error: err?.message }); }
+    }); return;
+  } catch (err: any) { res.status(502).json({ error: err?.message }); return; }
 });
 
 // GET /api/admin/music/jamendo/search?q=...&limit=20 — server-side Jamendo search proxy (avoids browser CORS)
-router.get("/admin/music/jamendo/search", requireAdmin, async (req, res) => {
+router.get("/admin/music/jamendo/search", requireAdmin, async (req, res): Promise<void> => {
   try {
     const q2   = String(req.query.q   ?? "music").trim() || "music";
     const lim  = Math.min(Number(req.query.limit ?? 20), 50);
     const url  = `https://api.jamendo.com/v3.0/tracks/?client_id=b6747d04&limit=${lim}&offset=0&search=${encodeURIComponent(q2)}&audioformat=mp31&include=musicinfo&imagesize=200`;
     const resp = await fetch(url);
-    if (!resp.ok) return res.status(502).json({ error: "Jamendo API error" });
-    const data = await resp.json();
-    res.json({ results: data.results ?? [] });
-  } catch (err: any) { res.status(502).json({ error: err?.message ?? "Jamendo unreachable" }); }
+    if (!resp.ok) { res.status(502).json({ error: "Jamendo API error" }); return; }
+    const data = (await resp.json()) as JamendoTracksResponse;
+    res.json({ results: data.results ?? [] }); return;
+  } catch (err: any) { res.status(502).json({ error: err?.message ?? "Jamendo unreachable" }); return; }
 });
 
 // POST /api/admin/music/jamendo/bulk — server-side bulk import from Jamendo (fetch + insert, no browser CORS)
 // body: { count: number }
-router.post("/admin/music/jamendo/bulk", requireAdmin, async (req: any, res) => {
+router.post("/admin/music/jamendo/bulk", requireAdmin, async (req: any, res): Promise<void> => {
   const count   = Math.min(Number(req.body?.count ?? 100), 10000);
   const perPage = 20;
   const pages   = Math.ceil(count / perPage);
@@ -1633,7 +1679,7 @@ router.post("/admin/music/jamendo/bulk", requireAdmin, async (req: any, res) => 
       const url  = `https://api.jamendo.com/v3.0/tracks/?client_id=b6747d04&limit=${perPage}&offset=${p * perPage}&orderby=popularity_total&audioformat=mp31&imagesize=200`;
       const resp = await fetch(url);
       if (!resp.ok) break;
-      const data  = await resp.json();
+      const data = (await resp.json()) as JamendoTracksResponse;
       const tracks: Array<Record<string, unknown>> = data.results ?? [];
       if (!tracks.length) break;
       for (const t of tracks) {
@@ -1661,20 +1707,29 @@ router.post("/admin/music/jamendo/bulk", requireAdmin, async (req: any, res) => 
       if (tracks.length < perPage) break;
     }
     logger.info({ imported2, skipped }, "Jamendo bulk import complete");
-    res.json({ imported: imported2, skipped });
-  } catch (err: any) { res.status(500).json({ error: err?.message, imported: imported2 }); }
+    res.json({ imported: imported2, skipped }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message, imported: imported2 }); return; }
 });
 
 // POST /api/admin/music/import — save track imported from a free music API
-router.post("/admin/music/import", requireAdmin, async (req: any, res) => {
+router.post("/admin/music/import", requireAdmin, async (req: any, res): Promise<void> => {
   try {
     const {
       title, artist, album, genre, audio_url, cover_url,
       duration_seconds, license, tags, source,
     } = req.body as Record<string, string>;
-    if (!title?.trim())  return res.status(400).json({ error: "title required" });
-    if (!artist?.trim()) return res.status(400).json({ error: "artist required" });
-    if (!audio_url)      return res.status(400).json({ error: "audio_url required" });
+    if (!title?.trim()) {
+      res.status(400).json({ error: "title required" });
+      return;
+    }
+    if (!artist?.trim()) {
+      res.status(400).json({ error: "artist required" });
+      return;
+    }
+    if (!audio_url) {
+      res.status(400).json({ error: "audio_url required" });
+      return;
+    }
 
     const [track] = await q(
       `INSERT INTO music_tracks
@@ -1692,34 +1747,34 @@ router.post("/admin/music/import", requireAdmin, async (req: any, res) => {
        RETURNING *`
     );
     logger.info({ trackId: track.id, source, title }, "Music track imported from free API");
-    res.status(201).json({ track });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    res.status(201).json({ track }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // PUT /api/admin/music/:id/monetization
-router.put("/admin/music/:id/monetization", requireAdmin, async (req, res) => {
+router.put("/admin/music/:id/monetization", requireAdmin, async (req, res): Promise<void> => {
   try {
     const id = Number(req.params.id);
     const { monetization_type, price_usd } = req.body as { monetization_type: string; price_usd?: number };
     await q(`UPDATE music_tracks SET monetization_type = ${nullOr(monetization_type)}, price_usd = ${nullOr(price_usd ?? null)}, updated_at = NOW() WHERE id = ${id}`);
-    res.json({ ok: true });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    res.json({ ok: true }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // PUT /api/admin/music/:id/copyright
-router.put("/admin/music/:id/copyright", requireAdmin, async (req, res) => {
+router.put("/admin/music/:id/copyright", requireAdmin, async (req, res): Promise<void> => {
   try {
     const id = Number(req.params.id);
     const { copyright_status } = req.body as { copyright_status: string };
     await q(`UPDATE music_tracks SET copyright_status = ${nullOr(copyright_status)}, updated_at = NOW() WHERE id = ${id}`);
-    res.json({ ok: true });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    res.json({ ok: true }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // ── Playlists CRUD ─────────────────────────────────────────────────────────────
 
 // GET /api/admin/music/playlists
-router.get("/admin/music/playlists", requireAdmin, async (_req, res) => {
+router.get("/admin/music/playlists", requireAdmin, async (_req, res): Promise<void> => {
   try {
     const playlists = await q(`
       SELECT p.*, COUNT(pt.track_id)::int AS track_count
@@ -1727,15 +1782,18 @@ router.get("/admin/music/playlists", requireAdmin, async (_req, res) => {
       LEFT JOIN music_playlist_tracks pt ON pt.playlist_id = p.id
       GROUP BY p.id ORDER BY p.created_at DESC
     `);
-    res.json({ playlists });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    res.json({ playlists }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // POST /api/admin/music/playlists
-router.post("/admin/music/playlists", requireAdmin, upload.fields([{ name: "cover", maxCount: 1 }]), async (req: any, res) => {
+router.post("/admin/music/playlists", requireAdmin, upload.fields([{ name: "cover", maxCount: 1 }]), async (req: any, res): Promise<void> => {
   try {
     const { title, description, is_featured = "false", is_trending = "false" } = req.body;
-    if (!title?.trim()) return res.status(400).json({ error: "title required" });
+    if (!title?.trim()) {
+      res.status(400).json({ error: "title required" });
+      return;
+    }
     let coverUrl: string | null = null;
     let coverKey: string | null = null;
     if (req.files?.cover?.[0]) {
@@ -1749,12 +1807,12 @@ router.post("/admin/music/playlists", requireAdmin, upload.fields([{ name: "cove
       VALUES (${nullOr(title.trim())}, ${nullOr(description||null)}, ${nullOr(coverUrl)},
               ${is_featured==="true"}, ${is_trending==="true"}, ${nullOr(req.user?.id)})
       RETURNING *`);
-    res.status(201).json({ playlist: pl });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    res.status(201).json({ playlist: pl }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // PUT /api/admin/music/playlists/:id
-router.put("/admin/music/playlists/:id", requireAdmin, async (req, res) => {
+router.put("/admin/music/playlists/:id", requireAdmin, async (req, res): Promise<void> => {
   try {
     const id = Number(req.params.id);
     const { title, description, is_featured, is_trending, track_ids } = req.body as {
@@ -1775,20 +1833,20 @@ router.put("/admin/music/playlists/:id", requireAdmin, async (req, res) => {
       }
     }
     const [pl] = await q(`SELECT p.*, COUNT(pt.track_id)::int AS track_count FROM music_playlists p LEFT JOIN music_playlist_tracks pt ON pt.playlist_id = p.id WHERE p.id = ${id} GROUP BY p.id`);
-    res.json({ playlist: pl });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    res.json({ playlist: pl }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // DELETE /api/admin/music/playlists/:id
-router.delete("/admin/music/playlists/:id", requireAdmin, async (req, res) => {
+router.delete("/admin/music/playlists/:id", requireAdmin, async (req, res): Promise<void> => {
   try {
     await q(`DELETE FROM music_playlists WHERE id = ${Number(req.params.id)}`);
-    res.json({ ok: true });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    res.json({ ok: true }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // GET /api/admin/music/artists — aggregate artist stats
-router.get("/admin/music/artists", requireAdmin, async (_req, res) => {
+router.get("/admin/music/artists", requireAdmin, async (_req, res): Promise<void> => {
   try {
     const artists = await q(`
       SELECT
@@ -1809,17 +1867,17 @@ router.get("/admin/music/artists", requireAdmin, async (_req, res) => {
       ORDER BY total_plays DESC NULLS LAST
       LIMIT 200
     `);
-    res.json({ artists });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    res.json({ artists }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // PUT /api/admin/music/artists/:artistName/verify
-router.put("/admin/music/artists/verify", requireAdmin, async (req, res) => {
+router.put("/admin/music/artists/verify", requireAdmin, async (req, res): Promise<void> => {
   try {
     const { artist, is_verified } = req.body as { artist: string; is_verified: boolean };
     await q(`UPDATE music_tracks SET is_artist_verified = ${!!is_verified} WHERE artist = ${nullOr(artist)}`);
-    res.json({ ok: true });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    res.json({ ok: true }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -1836,7 +1894,7 @@ router.put("/admin/music/artists/verify", requireAdmin, async (req, res) => {
 //   /api/music/stream/music/audio/abc123.mp3
 //   → bytes proxied from Wasabi, including Content-Range / 206 responses
 //
-router.get("/music/stream/*key", async (req, res) => {
+router.get("/music/stream/*key", async (req, res): Promise<void> => {
   try {
     // Express 5 returns a named wildcard as an array of path segments. Normalize
     // it back into the Wasabi object key before validating or fetching it.
@@ -1848,21 +1906,21 @@ router.get("/music/stream/*key", async (req, res) => {
       : typeof rawKey === "string"
         ? rawKey
         : "";
-    if (!key) return res.status(400).json({ error: "Missing storage key" });
+    if (!key) { res.status(400).json({ error: "Missing storage key" }); return; }
 
     // Cloudinary assets — look up the stored URL and redirect directly
     if (key.startsWith("cld:")) {
       const rows = await q(`SELECT audio_url FROM music_tracks WHERE storage_key = '${esc(key)}' LIMIT 1`);
       const url  = rows[0]?.audio_url as string | null;
-      if (!url) return res.status(404).json({ error: "Track not found" });
-      return res.redirect(302, url);
+      if (!url) { res.status(404).json({ error: "Track not found" }); return; }
+      res.redirect(302, url); return;
     }
 
     // Only music-upload object keys may be streamed through this endpoint.
     // The browser uploader writes uploads/audio/*; older direct uploads use
     // music/audio/*.
     if (!/^(?:uploads|music)\/audio\/[A-Za-z0-9._/-]+$/.test(key)) {
-      return res.status(400).json({ error: "Invalid music storage key" });
+      res.status(400).json({ error: "Invalid music storage key" }); return;
     }
 
     const streamUrl = await getStreamUrl(key);
@@ -1873,8 +1931,8 @@ router.get("/music/stream/*key", async (req, res) => {
 
     if (!upstream.ok && upstream.status !== 206) {
       logger.warn({ key, status: upstream.status }, "Music stream upstream request failed");
-      return res.status(upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502)
-        .json({ error: "Stream unavailable" });
+      res.status(upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502)
+        .json({ error: "Stream unavailable" }); return;
     }
 
     // Preserve the headers HTMLMediaElement uses to discover duration and seek.
@@ -1885,7 +1943,7 @@ router.get("/music/stream/*key", async (req, res) => {
     res.setHeader("Cache-Control", "private, no-store");
     res.status(upstream.status);
 
-    if (!upstream.body) return res.end();
+    if (!upstream.body) { res.end(); return; }
     Readable.fromWeb(upstream.body as any)
       .on("error", (err) => {
         logger.warn({ err, key }, "Music stream response interrupted");
@@ -1893,6 +1951,7 @@ router.get("/music/stream/*key", async (req, res) => {
         else res.destroy(err);
       })
       .pipe(res);
+    return;
   } catch (err: any) {
     logger.error({ err }, "Music stream proxy failed");
     res.status(500).json({ error: err?.message ?? "Stream unavailable" });
@@ -1901,20 +1960,20 @@ router.get("/music/stream/*key", async (req, res) => {
 
 // GET /api/music/stream-url/:trackId — returns the current stream URL for a track
 // Useful for mobile/native players that need to set the URL before playback.
-router.get("/music/stream-url/:trackId", async (req, res) => {
+router.get("/music/stream-url/:trackId", async (req, res): Promise<void> => {
   try {
     const [track] = await q(`SELECT storage_key, audio_url FROM music_tracks WHERE id = ${Number(req.params.trackId)} AND is_active = TRUE`);
-    if (!track) return res.status(404).json({ error: "Track not found" });
+    if (!track) { res.status(404).json({ error: "Track not found" }); return; }
     const key = (track.storage_key as string | null) ?? extractKey(track.audio_url as string);
-    if (!key) return res.status(404).json({ error: "No storage key for this track" });
+    if (!key) { res.status(404).json({ error: "No storage key for this track" }); return; }
     const url = await getStreamUrl(key);
-    res.json({ url, key });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    res.json({ url, key }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // ── Music Activity Feed (notifications drawer) ────────────────────────────────
 // GET /api/music/activity — artist's recent comments, likes, and earnings
-router.get("/music/activity", requireAuth, async (req, res) => {
+router.get("/music/activity", requireAuth, async (req, res): Promise<void> => {
   try {
     const userId = req.userId!;
     // Comments on the artist's tracks (by others)
@@ -1959,16 +2018,16 @@ router.get("/music/activity", requireAuth, async (req, res) => {
     const all = [...comments, ...likes, ...earnings].sort(
       (a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
     ).slice(0, 40);
-    res.json({ activity: all });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    res.json({ activity: all }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // ── Music Likes ───────────────────────────────────────────────────────────────
 
 // GET /api/music/:id/likes  — public; optionalAuth fills req.userId for "liked" flag
-router.get("/music/:id/likes", optionalAuth, async (req, res) => {
+router.get("/music/:id/likes", optionalAuth, async (req, res): Promise<void> => {
   const trackId = Number(req.params.id);
-  if (!trackId) return res.status(400).json({ error: "Invalid track" });
+  if (!trackId) { res.status(400).json({ error: "Invalid track" }); return; }
   try {
     const [row] = await q(`SELECT COUNT(*)::int AS count FROM music_likes WHERE track_id = ${trackId}`);
     let liked = false;
@@ -1976,28 +2035,28 @@ router.get("/music/:id/likes", optionalAuth, async (req, res) => {
       const [l] = await q(`SELECT 1 FROM music_likes WHERE track_id = ${trackId} AND user_id = ${req.userId}`);
       liked = !!l;
     }
-    res.json({ count: row?.count ?? 0, liked });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    res.json({ count: row?.count ?? 0, liked }); return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // ── Music engagement summary ──────────────────────────────────────────────────
 
-router.get("/music/:id/engagement", optionalAuth, async (req, res) => {
+router.get("/music/:id/engagement", optionalAuth, async (req, res): Promise<void> => {
   const trackId = Number(req.params.id);
-  if (!trackId) return res.status(400).json({ error: "Invalid track" });
+  if (!trackId) { res.status(400).json({ error: "Invalid track" }); return; }
   try {
     const [track] = await q(`
       SELECT id, play_count, COALESCE(dislike_count,0) AS dislike_count,
              COALESCE(comment_count,0) AS comment_count, artist_user_id, artist
       FROM music_tracks WHERE id = ${trackId} AND is_active = TRUE`);
-    if (!track) return res.status(404).json({ error: "Track not found" });
-    const [likes] = await q(`SELECT COUNT(*)::int AS c FROM music_likes WHERE track_id = ${trackId}`);
+    if (!track) { res.status(404).json({ error: "Track not found" }); return; }
+    const [likes] = await q<{ c: number }>(`SELECT COUNT(*)::int AS c FROM music_likes WHERE track_id = ${trackId}`);
     let liked = false;
     let disliked = false;
     let following = false;
     let followerCount = 0;
     if (track.artist_user_id) {
-      const [fc] = await q(
+      const [fc] = await q<{ c: number }>(
         `SELECT COUNT(*)::int AS c FROM follows WHERE following_id = ${Number(track.artist_user_id)}`,
       );
       followerCount = fc?.c ?? 0;
@@ -2035,21 +2094,21 @@ router.get("/music/:id/engagement", optionalAuth, async (req, res) => {
 });
 
 /** Reliable play tracking — count after ≥30s listened (or track completion if shorter). */
-router.post("/music/:id/play-progress", optionalAuth, async (req, res) => {
+router.post("/music/:id/play-progress", optionalAuth, async (req, res): Promise<void> => {
   const trackId = Number(req.params.id);
-  if (!trackId) return res.status(400).json({ error: "Invalid track" });
+  if (!trackId) { res.status(400).json({ error: "Invalid track" }); return; }
   const sessionId = String(req.body?.sessionId || "").trim().slice(0, 80);
   const listenedMs = Math.max(0, Math.min(Number(req.body?.listenedMs) || 0, 4 * 60 * 60 * 1000));
   const durationMs = Math.max(0, Number(req.body?.durationMs) || 0);
   const completed = !!req.body?.completed;
   if (!sessionId || sessionId.length < 8) {
-    return res.status(400).json({ error: "sessionId required" });
+    res.status(400).json({ error: "sessionId required" }); return;
   }
   try {
     const [track] = await q(
       `SELECT id, play_count FROM music_tracks WHERE id = ${trackId} AND is_active = TRUE`,
     );
-    if (!track) return res.status(404).json({ error: "Track not found" });
+    if (!track) { res.status(404).json({ error: "Track not found" }); return; }
 
     await q(`
       INSERT INTO music_play_events (track_id, user_id, session_id, listened_ms)
@@ -2061,7 +2120,7 @@ router.post("/music/:id/play-progress", optionalAuth, async (req, res) => {
     const [ev] = await q(
       `SELECT id, listened_ms, counted FROM music_play_events WHERE session_id = ${nullOr(sessionId)}`,
     );
-    if (!ev) return res.json({ counted: false, playCount: track.play_count ?? 0 });
+    if (!ev) { res.json({ counted: false, playCount: track.play_count ?? 0 }); return; }
 
     const threshold = durationMs > 0 && durationMs < 30_000 ? durationMs : 30_000;
     const shouldCount =
@@ -2080,9 +2139,9 @@ router.post("/music/:id/play-progress", optionalAuth, async (req, res) => {
 });
 
 // Dislike toggle (mutually exclusive with like)
-router.post("/music/:id/dislike", requireAuth, async (req, res) => {
+router.post("/music/:id/dislike", requireAuth, async (req, res): Promise<void> => {
   const trackId = Number(req.params.id);
-  if (!trackId) return res.status(400).json({ error: "Invalid track" });
+  if (!trackId) { res.status(400).json({ error: "Invalid track" }); return; }
   try {
     const [existing] = await q(
       `SELECT 1 FROM music_dislikes WHERE track_id = ${trackId} AND user_id = ${req.userId}`,
@@ -2095,7 +2154,7 @@ router.post("/music/:id/dislike", requireAuth, async (req, res) => {
         `INSERT INTO music_dislikes (track_id, user_id) VALUES (${trackId}, ${req.userId}) ON CONFLICT DO NOTHING`,
       );
     }
-    const [likes] = await q(`SELECT COUNT(*)::int AS c FROM music_likes WHERE track_id = ${trackId}`);
+    const [likes] = await q<{ c: number }>(`SELECT COUNT(*)::int AS c FROM music_likes WHERE track_id = ${trackId}`);
     const [dislikes] = await q(`SELECT COUNT(*)::int AS c FROM music_dislikes WHERE track_id = ${trackId}`);
     await q(`UPDATE music_tracks SET dislike_count = ${dislikes?.c ?? 0} WHERE id = ${trackId}`);
     res.json({ disliked: !existing, likeCount: likes?.c ?? 0, dislikeCount: dislikes?.c ?? 0 });
@@ -2105,9 +2164,9 @@ router.post("/music/:id/dislike", requireAuth, async (req, res) => {
 });
 
 // When liking, clear dislike
-router.post("/music/:id/like", requireAuth, async (req, res) => {
+router.post("/music/:id/like", requireAuth, async (req, res): Promise<void> => {
   const trackId = Number(req.params.id);
-  if (!trackId) return res.status(400).json({ error: "Invalid track" });
+  if (!trackId) { res.status(400).json({ error: "Invalid track" }); return; }
   try {
     const [existing] = await q(
       `SELECT 1 FROM music_likes WHERE track_id = ${trackId} AND user_id = ${req.userId}`,
@@ -2120,7 +2179,7 @@ router.post("/music/:id/like", requireAuth, async (req, res) => {
         `INSERT INTO music_likes (track_id, user_id) VALUES (${trackId}, ${req.userId}) ON CONFLICT DO NOTHING`,
       );
     }
-    const [likes] = await q(`SELECT COUNT(*)::int AS c FROM music_likes WHERE track_id = ${trackId}`);
+    const [likes] = await q<{ c: number }>(`SELECT COUNT(*)::int AS c FROM music_likes WHERE track_id = ${trackId}`);
     const [dislikes] = await q(`SELECT COUNT(*)::int AS c FROM music_dislikes WHERE track_id = ${trackId}`);
     await q(`UPDATE music_tracks SET dislike_count = ${dislikes?.c ?? 0} WHERE id = ${trackId}`);
     res.json({ liked: !existing, likeCount: likes?.c ?? 0, dislikeCount: dislikes?.c ?? 0 });
@@ -2132,9 +2191,9 @@ router.post("/music/:id/like", requireAuth, async (req, res) => {
 // ── Music Comments (general + timestamped + replies) ──────────────────────────
 
 // GET /api/music/:id/comments
-router.get("/music/:id/comments", optionalAuth, async (req, res) => {
+router.get("/music/:id/comments", optionalAuth, async (req, res): Promise<void> => {
   const trackId = Number(req.params.id);
-  if (!trackId) return res.status(400).json({ error: "Invalid track" });
+  if (!trackId) { res.status(400).json({ error: "Invalid track" }); return; }
   const sort = String(req.query.sort || "newest");
   const order =
     sort === "oldest" ? "mc.created_at ASC" : sort === "liked" ? "like_count DESC, mc.created_at DESC" : "mc.created_at DESC";
@@ -2173,29 +2232,36 @@ router.get("/music/:id/comments", optionalAuth, async (req, res) => {
 });
 
 // POST /api/music/:id/comments
-router.post("/music/:id/comments", requireAuth, async (req, res) => {
+router.post("/music/:id/comments", requireAuth, async (req, res): Promise<void> => {
   const trackId = Number(req.params.id);
-  if (!trackId) return res.status(400).json({ error: "Invalid track" });
+  if (!trackId) { res.status(400).json({ error: "Invalid track" }); return; }
   const { content, parentId, timestampMs } = req.body as {
     content?: string;
     parentId?: number;
     timestampMs?: number;
   };
-  if (!content?.trim()) return res.status(400).json({ error: "Comment cannot be empty" });
-  if (content.trim().length > 500) return res.status(400).json({ error: "Comment too long (max 500)" });
+  if (!content?.trim()) {
+    res.status(400).json({ error: "Comment cannot be empty" });
+    return;
+  }
+  const commentText = content.trim();
+  if (commentText.length > 500) {
+    res.status(400).json({ error: "Comment too long (max 500)" });
+    return;
+  }
   try {
     const [track] = await q(
       `SELECT id, artist_user_id FROM music_tracks WHERE id = ${trackId} AND is_active = TRUE`,
     );
-    if (!track) return res.status(404).json({ error: "Track not found" });
+    if (!track) { res.status(404).json({ error: "Track not found" }); return; }
     const ts =
-      typeof timestampMs === "number" && Number.isFinite(timestampMs) && timestampMs >= 0
-        ? Math.floor(timestampMs)
+      timestampMs != null && Number.isFinite(Number(timestampMs)) && Number(timestampMs) >= 0
+        ? Math.floor(Number(timestampMs))
         : null;
     const parent = parentId ? Number(parentId) : null;
     const [row] = await q(`
       INSERT INTO music_comments (track_id, user_id, content, parent_id, timestamp_ms)
-      VALUES (${trackId}, ${req.userId}, ${nullOr(content.trim())}, ${parent ?? "NULL"}, ${ts ?? "NULL"})
+      VALUES (${trackId}, ${req.userId}, ${nullOr(commentText)}, ${parent ?? "NULL"}, ${ts ?? "NULL"})
       RETURNING id, content, created_at, parent_id, timestamp_ms
     `);
     await q(
@@ -2238,18 +2304,18 @@ router.post("/music/:id/comments", requireAuth, async (req, res) => {
 });
 
 /** POST /api/music/comments/:commentId/reactions */
-router.post("/music/comments/:commentId/reactions", requireAuth, async (req, res) => {
+router.post("/music/comments/:commentId/reactions", requireAuth, async (req, res): Promise<void> => {
   const commentId = Number(req.params.commentId);
-  if (!commentId) return res.status(400).json({ error: "Invalid comment" });
+  if (!commentId) { res.status(400).json({ error: "Invalid comment" }); return; }
   const reaction = (req.body?.reaction ?? null) as string | null;
   if (reaction !== null && reaction !== "like" && reaction !== "dislike") {
-    return res.status(400).json({ error: "reaction must be like, dislike, or null" });
+    res.status(400).json({ error: "reaction must be like, dislike, or null" }); return;
   }
   try {
     const [comment] = await q(
       `SELECT id, user_id FROM music_comments WHERE id = ${commentId} AND COALESCE(is_deleted,FALSE) = FALSE`,
     );
-    if (!comment) return res.status(404).json({ error: "Comment not found" });
+    if (!comment) { res.status(404).json({ error: "Comment not found" }); return; }
     if (reaction === null) {
       await q(
         `DELETE FROM music_comment_reactions WHERE comment_id = ${commentId} AND user_id = ${req.userId}`,
@@ -2284,16 +2350,16 @@ router.post("/music/comments/:commentId/reactions", requireAuth, async (req, res
 });
 
 // DELETE /api/music/comments/:commentId  — soft-delete; owner or admin only
-router.delete("/music/comments/:commentId", requireAuth, async (req, res) => {
+router.delete("/music/comments/:commentId", requireAuth, async (req, res): Promise<void> => {
   const commentId = Number(req.params.commentId);
-  if (!commentId) return res.status(400).json({ error: "Invalid comment" });
+  if (!commentId) { res.status(400).json({ error: "Invalid comment" }); return; }
   try {
     const [comment] = await q(
       `SELECT user_id, track_id FROM music_comments WHERE id = ${commentId}`,
     );
-    if (!comment) return res.status(404).json({ error: "Comment not found" });
+    if (!comment) { res.status(404).json({ error: "Comment not found" }); return; }
     if (comment.user_id !== req.userId && !req.user?.isAdmin)
-      return res.status(403).json({ error: "Not allowed" });
+      res.status(403).json({ error: "Not allowed" }); return;
     await q(
       `UPDATE music_comments SET is_deleted = TRUE, content = '[deleted]', updated_at = NOW() WHERE id = ${commentId}`,
     );
@@ -2366,11 +2432,11 @@ router.post("/music/cleanup-orphan", requireAuth, (_req, res) => {
 
 // GET /api/music/:id — public track payload for share links and MusicPublicPlayer.
 // It is deliberately last so every named /music endpoint is matched first.
-router.get("/music/:id", async (req, res) => {
+router.get("/music/:id", async (req, res): Promise<void> => {
   try {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) {
-      return res.status(400).json({ error: "Invalid track id" });
+      res.status(400).json({ error: "Invalid track id" }); return;
     }
     const [track] = await q(
       `SELECT mt.id, mt.title, mt.artist, mt.album, mt.genre, mt.cover_url, mt.cover_storage_key,
@@ -2383,7 +2449,7 @@ router.get("/music/:id", async (req, res) => {
        WHERE mt.id = ${id} AND mt.is_active = TRUE
        LIMIT 1`
     );
-    if (!track) return res.status(404).json({ error: "Track not found" });
+    if (!track) { res.status(404).json({ error: "Track not found" }); return; }
     res.json({ track: toClientTrack(track) });
   } catch (err: any) {
     res.status(500).json({ error: err?.message ?? "Could not load track" });

@@ -147,7 +147,7 @@ export function WholesaleFormPage({
               defaultValue: "Wholesale chat-only · depot in your country · no buy button.",
             })}
           </p>
-          <button type="submit" className="h-11 w-full rounded-xl bg-[hsl(152,55%,28%)] text-sm font-bold text-white">
+          <button type="submit" className="inline-flex h-11 w-fit items-center justify-center rounded-lg bg-[#105D33] px-4 text-sm font-bold text-white hover:bg-[#0d4c29]">
             {resolvedSubmit}
           </button>
         </form>

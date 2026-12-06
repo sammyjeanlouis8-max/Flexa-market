@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
+import { PackagePlus, Plus } from "lucide-react";
 import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
 import { WholesaleSellerQuickActions } from "@/components/wholesale/WholesaleSellerQuickActions";
 import {
@@ -9,6 +10,10 @@ import {
   WholesaleShell,
   WholesaleStat,
 } from "@/components/wholesale/WholesaleShell";
+import {
+  wholesaleBtnAccent,
+  wholesaleBtnPrimary,
+} from "@/components/wholesale/wholesaleButtons";
 import {
   fetchWholesaleInquiries,
   fetchWholesaleSellerStats,
@@ -68,20 +73,22 @@ export default function WholesaleSellerDashboard() {
         })}
         dense
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <Link
               href="/wholesale/seller?new=1"
-              className="rounded-lg bg-[#FFCC00] px-3 py-2 text-[12px] font-extrabold text-[#111827]"
+              className={wholesaleBtnAccent}
               data-testid="wholesale-header-add-product"
             >
-              + Add Product
+              <PackagePlus className="h-4 w-4" />
+              Add Product
             </Link>
             <Link
               href="/wholesale/seller/warehouse?new=1"
-              className="rounded-lg bg-white px-3 py-2 text-[12px] font-bold text-[hsl(152,65%,18%)]"
+              className={wholesaleBtnPrimary}
               data-testid="wholesale-header-add-warehouse"
             >
-              + Add Warehouse
+              <Plus className="h-4 w-4" />
+              Add Warehouse
             </Link>
           </div>
         }
@@ -116,12 +123,12 @@ export default function WholesaleSellerDashboard() {
           </p>
         ) : null}
 
-        <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="mb-4 flex flex-wrap gap-2">
           {LINKS.map((l) => (
             <Link
               key={l.href}
               href={l.href}
-              className="rounded-xl border border-border/70 bg-white px-3 py-3 text-center text-xs font-bold dark:bg-[hsl(152,16%,12%)]"
+              className="inline-flex h-10 w-fit items-center rounded-lg border border-border/80 bg-white px-4 text-[12px] font-bold text-foreground hover:border-[#105D33]/35 hover:bg-[#ECFDF5] dark:bg-[hsl(152,16%,12%)]"
             >
               {l.label}
             </Link>

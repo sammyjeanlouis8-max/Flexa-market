@@ -6729,6 +6729,26 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
     logger.warn({ err: err?.message }, "Migration: music_playlists.is_public failed (non-fatal)");
   }
 
+  // ── Driver offer skips (Haiti Livrezon disponib — one offer at a time) ─────
+  try {
+    await db.execute(sql.raw(`
+      CREATE TABLE IF NOT EXISTS delivery_offer_skips (
+        id SERIAL PRIMARY KEY,
+        driver_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        delivery_id INTEGER NOT NULL REFERENCES deliveries(id) ON DELETE CASCADE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (driver_user_id, delivery_id)
+      );
+      CREATE INDEX IF NOT EXISTS delivery_offer_skips_driver_idx
+        ON delivery_offer_skips(driver_user_id, created_at DESC);
+    `));
+    applied += 1;
+    logger.info("Migration: delivery_offer_skips");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: delivery_offer_skips failed (non-fatal)");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

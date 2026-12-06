@@ -183,12 +183,12 @@ const styles = StyleSheet.create({
   logo: { width: 26, height: 26, borderRadius: 7 },
   brandTitle: {
     color: "#FFFFFF",
-    fontSize: 15,
+    fontSize: 17,
     fontWeight: "800",
     letterSpacing: 0.2,
-    maxWidth: 120,
+    maxWidth: 220,
   },
-  pageTitle: { color: "#FFFFFF", fontSize: 16, fontWeight: "700", marginLeft: 2, flexShrink: 1 },
+  pageTitle: { color: "#FFFFFF", fontSize: 17, fontWeight: "700", marginLeft: 2, flexShrink: 1 },
   badge: {
     position: "absolute",
     top: 4,

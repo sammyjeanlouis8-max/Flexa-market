@@ -1986,6 +1986,29 @@ async function createAppointmentCore(input: {
     throw Object.assign(new Error("ADDRESS_REQUIRED"), { http: 400 });
   }
 
+  // Enforce home-service radius when customer coordinates are present.
+  if (
+    loc === "at_customer"
+    && !input.manual
+    && input.customerLatitude != null
+    && input.customerLongitude != null
+    && Number.isFinite(input.customerLatitude)
+    && Number.isFinite(input.customerLongitude)
+    && biz.latitude != null
+    && biz.longitude != null
+  ) {
+    const radiusKm = Math.max(0.5, Number(biz.serviceRadiusKm) || 10);
+    const dist = haversineKm(
+      Number(input.customerLatitude),
+      Number(input.customerLongitude),
+      Number(biz.latitude),
+      Number(biz.longitude),
+    );
+    if (dist > radiusKm) {
+      throw Object.assign(new Error("OUTSIDE_SERVICE_RADIUS"), { http: 400 });
+    }
+  }
+
   let professionalId = input.professionalId;
   if (professionalId != null) {
     const [pro] = await db.select().from(beautyProfessionalsTable).where(and(
@@ -1995,7 +2018,8 @@ async function createAppointmentCore(input: {
     )).limit(1);
     if (!pro) throw Object.assign(new Error("PRO_NOT_FOUND"), { http: 404 });
   } else {
-    // First available professional assigned to this service (or any active pro).
+    // Auto-assign first available professional — never leave professionalId null
+    // (DB exclusion only covers non-null pros).
     const assignments = await db.select().from(beautyServiceAssignmentsTable)
       .where(eq(beautyServiceAssignmentsTable.serviceId, service.id));
     const candidateIds = assignments.length
@@ -2004,6 +2028,10 @@ async function createAppointmentCore(input: {
         eq(beautyProfessionalsTable.businessId, input.businessId),
         eq(beautyProfessionalsTable.isActive, true),
       ))).map((p) => p.id);
+
+    if (!candidateIds.length) {
+      throw Object.assign(new Error("NO_PRO_AVAILABLE"), { http: 409 });
+    }
 
     const dayYmd = localYmd(input.startsAt, biz.timezone);
     const dayStart = new Date(`${dayYmd}T00:00:00.000Z`);
@@ -2042,9 +2070,11 @@ async function createAppointmentCore(input: {
         }
       }
     }
-    if (chosen == null && candidateIds.length) {
-      // Still try first candidate — transaction will re-check conflicts.
+    if (chosen == null) {
       chosen = candidateIds[0] ?? null;
+    }
+    if (chosen == null) {
+      throw Object.assign(new Error("NO_PRO_AVAILABLE"), { http: 409 });
     }
     professionalId = chosen;
   }
@@ -2282,7 +2312,9 @@ router.post("/beauty/appointments", requireBeautyAuthAccess, requireNotRestricte
       SERVICE_NOT_FOUND: [404, "Service not found"],
       LOCATION_UNSUPPORTED: [400, "Service is not offered at that location"],
       ADDRESS_REQUIRED: [400, "Customer address is required for home service"],
+      OUTSIDE_SERVICE_RADIUS: [400, "Customer is outside this business service radius"],
       PRO_NOT_FOUND: [404, "Professional not found"],
+      NO_PRO_AVAILABLE: [409, "No professional available for this service"],
       DEPOSIT_NOT_OFFERED: [400, "This service does not require a deposit"],
       SLOT_TAKEN: [409, "That time slot is no longer available"],
     };

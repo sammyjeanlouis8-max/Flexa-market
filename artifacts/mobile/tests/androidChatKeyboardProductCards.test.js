@@ -31,11 +31,13 @@ test("MessageBubble renders compact product cards outside orange mine chrome", (
   assert.doesNotMatch(bubble, /productThumb/);
 });
 
-test("chatProductCard normalizes wholesale/autoparts/services/beauty", () => {
+test("chatProductCard normalizes wholesale/autoparts/services/beauty/market/restaurant", () => {
   const helper = read("lib/chatProductCard.ts");
   assert.match(helper, /parseWholesaleCard/);
   assert.match(helper, /parseAutopartsCard/);
   assert.match(helper, /parseServicesCard/);
   assert.match(helper, /parseBeautyCard/);
+  assert.match(helper, /parseMarketCard/);
+  assert.match(helper, /parseRestaurantCard/);
   assert.match(helper, /resolveMediaUrl/);
 });

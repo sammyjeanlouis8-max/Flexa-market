@@ -3035,16 +3035,21 @@ export default function ListingDetail() {
             </div>
             {user && !isOwner && (
               <button
-                onClick={() => setReviewOpen(true)}
+                onClick={() => setLocation("/orders")}
                 className="flex items-center gap-2 text-sm text-[#F97316] font-semibold hover:underline"
                 data-testid="button-leave-review"
               >
                 <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
-                {t("review.rateSeller", { defaultValue: "Rate this seller" })}
+                {t("review.rateAfterDelivery", {
+                  defaultValue: "Rate from a delivered order",
+                })}
               </button>
             )}
             <p className="text-[12px] text-muted-foreground">
-              {t("listing.reviewsHint", { defaultValue: "Ratings reflect this seller’s overall marketplace reputation." })}
+              {t("listing.reviewsHint", {
+                defaultValue:
+                  "Reviews are only accepted after a completed delivery for this listing. Open your orders to leave a verified rating.",
+              })}
             </p>
           </div>
         )}

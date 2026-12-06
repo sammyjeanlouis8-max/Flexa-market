@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useRoute, useLocation } from "wouter";
 import {
   Printer, ChevronLeft, Truck, CheckCircle2, Package, Clock, MapPin,
-  ExternalLink, ShieldCheck, ChevronDown, ChevronUp, RotateCcw, AlertTriangle, X, Copy, Lock, XCircle, Bus, Footprints, Info, Pencil, Phone, Flag,
+  ExternalLink, ShieldCheck, ChevronDown, ChevronUp, RotateCcw, AlertTriangle, X, Copy, Lock, XCircle, Bus, Footprints, Info, Pencil, Phone, Flag, Star,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -518,6 +518,10 @@ export default function OrderDetail() {
   const [busTrackingLink, setBusTrackingLink] = useState("");
   const [showRejectDialog, setShowRejectDialog] = useState(false);
   const [rejectBusy, setRejectBusy] = useState(false);
+  const [reviewRating, setReviewRating] = useState(0);
+  const [reviewComment, setReviewComment] = useState("");
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewDone, setReviewDone] = useState(false);
 
   const trackingLabel = (key: string) => {
     const map: Record<string, string> = {
@@ -1109,6 +1113,95 @@ export default function OrderDetail() {
           <CheckCircle2 className="h-5 w-5 mr-2" />
           {t("orderTracking.deliveryConfirmation", { defaultValue: "Delivery confirmation" })}
         </Button>
+      )}
+
+      {order.isBuyer
+        && !reviewDone
+        && (
+          ["delivered", "completed"].includes(order.orderStatus)
+          || Boolean(order.deliveredAt || order.escrowReleased)
+        ) && (
+        <div
+          className="rounded-2xl border border-border bg-card p-5 space-y-3"
+          data-testid="order-leave-review"
+        >
+          <h2 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
+            {t("review.rateSeller", { defaultValue: "Rate this seller" })}
+          </h2>
+          <div className="flex items-center gap-1">
+            {[1, 2, 3, 4, 5].map((star) => (
+              <button
+                key={star}
+                type="button"
+                onClick={() => setReviewRating(star)}
+                aria-label={`${star} star`}
+                data-testid={`order-review-star-${star}`}
+              >
+                <Star
+                  className={`h-8 w-8 ${
+                    star <= reviewRating
+                      ? "fill-amber-400 text-amber-400"
+                      : "text-muted-foreground"
+                  }`}
+                />
+              </button>
+            ))}
+          </div>
+          <Textarea
+            placeholder={t("review.commentPlaceholder", { defaultValue: "Share your experience…" })}
+            value={reviewComment}
+            onChange={(e) => setReviewComment(e.target.value)}
+            rows={3}
+            data-testid="order-review-comment"
+          />
+          <Button
+            className="w-full h-11 font-bold rounded-xl"
+            disabled={reviewBusy || reviewRating < 1 || !reviewComment.trim()}
+            data-testid="order-review-submit"
+            onClick={async () => {
+              if (!token || !order) return;
+              setReviewBusy(true);
+              try {
+                const res = await fetch("/api/reviews", {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${token}`,
+                  },
+                  body: JSON.stringify({
+                    sellerId: order.merchant.id,
+                    listingId: order.listing.id,
+                    rating: reviewRating,
+                    comment: reviewComment.trim(),
+                  }),
+                });
+                const errData = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                  throw new Error(errData?.error || `HTTP ${res.status}`);
+                }
+                setReviewDone(true);
+                toast({ title: t("review.success", { defaultValue: "Review submitted!" }) });
+              } catch (err) {
+                toast({
+                  title: t("review.error", { defaultValue: "Could not submit review" }),
+                  description: err instanceof Error ? err.message : undefined,
+                  variant: "destructive",
+                });
+              } finally {
+                setReviewBusy(false);
+              }
+            }}
+          >
+            {reviewBusy
+              ? t("review.submitting", { defaultValue: "Sending…" })
+              : t("review.submit", { defaultValue: "Submit Review" })}
+          </Button>
+        </div>
+      )}
+      {order.isBuyer && reviewDone && (
+        <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400" data-testid="order-review-done">
+          {t("review.success", { defaultValue: "Review submitted!" })}
+        </p>
       )}
 
       {/* FM driver proof photos — visible to buyer/seller once the company uploaded them */}

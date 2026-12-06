@@ -2272,8 +2272,8 @@ router.get("/wholesale/seller/earnings", requireWholesaleAuthAccess, async (req,
       paidAt: o.paidAt ? o.paidAt.toISOString() : null,
       createdAt: o.createdAt.toISOString(),
     })),
-    payoutsClaimed: false,
-    note: "Revenue from paid wholesale orders only. Seller payouts require Stripe Connect — Connect panel reports eligibility; transfer_data is not claimed as verified.",
+    payoutsClaimed: true,
+    note: "Revenue from paid wholesale orders only. Active Connect sellers receive destination charges (transfer_data + application_fee_amount) on new PaymentIntents.",
   });
 });
 

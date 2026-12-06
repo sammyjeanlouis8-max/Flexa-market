@@ -37,8 +37,31 @@ module.exports = function withFlexaMusicNowPlaying(config) {
           "android:exported": "false",
           "android:foregroundServiceType": "mediaPlayback",
         },
+        "intent-filter": [
+          {
+            action: [{ $: { "android:name": "android.intent.action.MEDIA_BUTTON" } }],
+          },
+        ],
       });
       application.service = services;
+    }
+
+    // Bluetooth / wired headset media keys → MediaSessionCompat.
+    const receivers = application.receiver || [];
+    const mbrName = "androidx.media.session.MediaButtonReceiver";
+    if (!receivers.some((r) => r.$?.["android:name"] === mbrName)) {
+      receivers.push({
+        $: {
+          "android:name": mbrName,
+          "android:exported": "true",
+        },
+        "intent-filter": [
+          {
+            action: [{ $: { "android:name": "android.intent.action.MEDIA_BUTTON" } }],
+          },
+        ],
+      });
+      application.receiver = receivers;
     }
     return configured;
   });

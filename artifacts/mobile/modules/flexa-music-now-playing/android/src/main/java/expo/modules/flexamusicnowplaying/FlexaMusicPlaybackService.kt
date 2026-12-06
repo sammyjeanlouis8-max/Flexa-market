@@ -50,6 +50,17 @@ class FlexaMusicPlaybackService : Service() {
         MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS or
           MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS,
       )
+      // Route headset / car Bluetooth MEDIA_BUTTON intents into this session.
+      val mbr = PendingIntent.getBroadcast(
+        this@FlexaMusicPlaybackService,
+        0,
+        Intent(Intent.ACTION_MEDIA_BUTTON).setClass(
+          this@FlexaMusicPlaybackService,
+          androidx.media.session.MediaButtonReceiver::class.java,
+        ),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+      )
+      setMediaButtonReceiver(mbr)
       setCallback(object : MediaSessionCompat.Callback() {
         override fun onPlay() {
           module?.emitRemote("play")
@@ -76,12 +87,31 @@ class FlexaMusicPlaybackService : Service() {
         }
       })
       isActive = true
+      // Seed a paused state so Bluetooth AVRCP discovers actionable controls immediately.
+      setPlaybackState(
+        PlaybackStateCompat.Builder()
+          .setActions(
+            PlaybackStateCompat.ACTION_PLAY or
+              PlaybackStateCompat.ACTION_PAUSE or
+              PlaybackStateCompat.ACTION_PLAY_PAUSE or
+              PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
+              PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
+              PlaybackStateCompat.ACTION_SEEK_TO or
+              PlaybackStateCompat.ACTION_STOP,
+          )
+          .setState(PlaybackStateCompat.STATE_PAUSED, 0L, 0f)
+          .build(),
+      )
     }
   }
 
   override fun onBind(intent: Intent?): IBinder = binder
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    // Headset / car stereo MEDIA_BUTTON → MediaSession callback → JS remote command.
+    if (intent != null && Intent.ACTION_MEDIA_BUTTON == intent.action) {
+      androidx.media.session.MediaButtonReceiver.handleIntent(mediaSession, intent)
+    }
     when (intent?.action) {
       "flexa.music.play" -> module?.emitRemote("play")
       "flexa.music.pause" -> module?.emitRemote("pause")

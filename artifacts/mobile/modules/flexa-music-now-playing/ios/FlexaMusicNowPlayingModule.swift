@@ -108,7 +108,10 @@ public class FlexaMusicNowPlayingModule: Module {
       return .success
     }
     center.togglePlayPauseCommand.addTarget { [weak self] _ in
-      let playing = MPNowPlayingInfoCenter.default().playbackState == .playing
+      // Prefer playbackRate — Bluetooth head units often toggle before playbackState settles.
+      let info = MPNowPlayingInfoCenter.default().nowPlayingInfo
+      let rate = (info?[MPNowPlayingInfoPropertyPlaybackRate] as? Double) ?? 0
+      let playing = rate > 0.01 || MPNowPlayingInfoCenter.default().playbackState == .playing
       self?.sendEvent("onRemoteCommand", ["type": playing ? "pause" : "play"])
       return .success
     }

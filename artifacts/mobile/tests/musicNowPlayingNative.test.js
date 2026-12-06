@@ -46,7 +46,13 @@ assert.match(iosSwift, /MPNowPlayingInfoCenter/);
 assert.match(iosSwift, /MPRemoteCommandCenter/);
 assert.match(iosSwift, /FlexaMusicLiveActivity\.update/);
 assert.match(androidKt, /MediaSessionCompat/);
+assert.match(androidKt, /flushPendingToSession|hasPendingUpdate/);
 assert.match(androidSvc, /mediaPlayback|MediaStyle|FOREGROUND_SERVICE_MEDIA_PLAYBACK|flexa_music_playback/);
+assert.match(androidSvc, /MediaButtonReceiver|ACTION_MEDIA_BUTTON|setMediaButtonReceiver/);
+assert.match(
+  fs.readFileSync(path.join(root, "modules/flexa-music-now-playing/app.plugin.js"), "utf8"),
+  /MediaButtonReceiver/,
+);
 assert.match(appJson, /NSSupportsLiveActivities/);
 
 assert.match(eng, /flexa-music-now-playing/);

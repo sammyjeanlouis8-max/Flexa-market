@@ -4615,7 +4615,7 @@ export default {
     forgotPasswordA: "Go to Sign in → 'Forgot password'. Enter your email or phone. You'll get an OTP. If you can't receive OTP, use your security questions.",
     forgotPasswordCat: "catAccount",
     deleteAccountQ: "How do I delete my account?",
-    deleteAccountA: "Go to Settings → Security → 'Delete my account'. Or visit /delete-account for full instructions. Deleted accounts are permanently removed after 30 days.",
+    deleteAccountA: "Go to Settings → Security → 'Delete my account'. Or visit /delete-account for full instructions. Your profile is anonymized immediately; some transaction records may be retained for legal reasons.",
     deleteAccountCat: "catAccount",
     ordersQ: "How does ordering work?",
     ordersA: "When you buy, your money is held in escrow. The seller ships. When you confirm receipt, funds are released. If you don't receive it, open a dispute.",

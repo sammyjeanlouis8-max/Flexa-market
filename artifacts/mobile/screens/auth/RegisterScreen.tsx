@@ -340,7 +340,7 @@ export default function RegisterScreen({
           {eulaAccepted ? <Feather name="check" size={12} color="#fff" /> : null}
         </View>
         <Text style={styles.eulaText}>
-          I agree to the{" "}
+          I confirm I am at least 18 years old and agree to the{" "}
           <Text style={styles.inlineLink} onPress={() => openPath("/eula")}>
             EULA
           </Text>{" "}

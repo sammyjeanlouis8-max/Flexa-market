@@ -263,6 +263,19 @@ export async function reportContent(
   return data;
 }
 
+/** Block a user (marketplace UGC safety — Apple 1.2 / Play UGC). */
+export async function blockUser(userId: number, token: string) {
+  const res = await fetch(`${getApiBase()}/users/${userId}/block`, {
+    method: "POST",
+    headers: authHeaders(token),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok && res.status !== 409) {
+    throw new Error((data as { error?: string }).error || "Failed to block user");
+  }
+  return data;
+}
+
 export function formatCompactCount(n: number): string {
   if (!Number.isFinite(n) || n < 1000) return String(Math.max(0, Math.floor(n || 0)));
   if (n < 1_000_000) {

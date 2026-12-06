@@ -46,6 +46,8 @@ import { EmeraldBenefitsStrip } from "@/components/listing/EmeraldBenefitsStrip"
 import { deleteListing, setListingVisibility } from "@/lib/sellerListingsApi";
 import { fetchSellerAnalytics, type SellerAnalytics } from "@/lib/sellerAnalyticsApi";
 import { fetchBoostAnalytics, type BoostAnalyticsSummary } from "@/lib/boostApi";
+import { blockUser, reportContent } from "@/lib/engagementApi";
+import { reportListing } from "@/lib/videosApi";
 
 const THUMB_SIZE = 56;
 const THUMB_GAP = 8;
@@ -578,6 +580,94 @@ export default function PremiumListingDetail() {
     } catch {
       // dismissed
     }
+  };
+
+  const requireAuthForSafety = () => {
+    if (!token) {
+      Alert.alert("Sign in required", "Sign in to report or block.", [
+        { text: "Cancel", style: "cancel" },
+        { text: "Sign in", onPress: () => router.push("/auth/login" as any) },
+      ]);
+      return false;
+    }
+    return true;
+  };
+
+  const onReportListing = () => {
+    if (!listing?.id || isOwnListing) return;
+    if (!requireAuthForSafety()) return;
+    Alert.alert("Report listing", "Why are you reporting this listing?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Inappropriate",
+        onPress: () =>
+          void reportListing(listing.id, "Inappropriate or abusive content", { token: token! })
+            .then(() => Alert.alert("Reported", "Thanks — our team will review this listing."))
+            .catch((e: unknown) =>
+              Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+            ),
+      },
+      {
+        text: "Scam / fraud",
+        onPress: () =>
+          void reportListing(listing.id, "Suspected scam or fraud", { token: token! })
+            .then(() => Alert.alert("Reported", "Thanks — our team will review this listing."))
+            .catch((e: unknown) =>
+              Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+            ),
+      },
+    ]);
+  };
+
+  const onReportSeller = () => {
+    if (!listing?.sellerId || isOwnListing) return;
+    if (!requireAuthForSafety()) return;
+    Alert.alert("Report seller", "Report this seller to Flexa moderation?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Report",
+        style: "destructive",
+        onPress: () =>
+          void reportContent(
+            {
+              targetType: "user",
+              targetId: listing.sellerId!,
+              reason: "Seller reported from listing PDP",
+            },
+            token!,
+          )
+            .then(() => Alert.alert("Reported", "Thanks — our team will review this seller."))
+            .catch((e: unknown) =>
+              Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+            ),
+      },
+    ]);
+  };
+
+  const onBlockSeller = () => {
+    if (!listing?.sellerId || isOwnListing) return;
+    if (!requireAuthForSafety()) return;
+    Alert.alert(
+      "Block user",
+      "You will no longer see this seller’s listings or messages. Continue?",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Block",
+          style: "destructive",
+          onPress: () =>
+            void blockUser(listing.sellerId!, token!)
+              .then(() => {
+                Alert.alert("Blocked", "This user has been blocked.");
+                if (router.canGoBack()) router.back();
+                else router.replace("/(tabs)" as any);
+              })
+              .catch((e: unknown) =>
+                Alert.alert("Block failed", e instanceof Error ? e.message : "Try again"),
+              ),
+        },
+      ],
+    );
   };
 
   const onMessageSeller = async () => {
@@ -1247,6 +1337,40 @@ export default function PremiumListingDetail() {
                   </Pressable>
                 ) : null}
               </View>
+              {!isOwnListing ? (
+                <View style={styles.safetyActions} testID="pdp-safety-actions">
+                  <Pressable
+                    style={styles.safetyLink}
+                    onPress={onReportListing}
+                    testID="pdp-report-listing"
+                    accessibilityRole="button"
+                    accessibilityLabel="Report listing"
+                  >
+                    <Feather name="flag" size={13} color="#B45309" />
+                    <Text style={styles.safetyLinkText}>Report listing</Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.safetyLink}
+                    onPress={onReportSeller}
+                    testID="pdp-report-seller"
+                    accessibilityRole="button"
+                    accessibilityLabel="Report seller"
+                  >
+                    <Feather name="alert-circle" size={13} color="#B45309" />
+                    <Text style={styles.safetyLinkText}>Report seller</Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.safetyLink}
+                    onPress={onBlockSeller}
+                    testID="pdp-block-seller"
+                    accessibilityRole="button"
+                    accessibilityLabel="Block user"
+                  >
+                    <Feather name="slash" size={13} color="#B91C1C" />
+                    <Text style={[styles.safetyLinkText, styles.safetyLinkDanger]}>Block user</Text>
+                  </Pressable>
+                </View>
+              ) : null}
             </View>
 
             <View style={styles.section}>
@@ -2080,6 +2204,20 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
   },
   sellerOutlineGreenText: { color: "#0B5F4B", fontWeight: "700", fontSize: 13 },
+  safetyActions: {
+    marginTop: 10,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+    justifyContent: "space-between",
+  },
+  safetyLink: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  safetyLinkText: { color: "#B45309", fontWeight: "700", fontSize: 12 },
+  safetyLinkDanger: { color: "#B91C1C" },
   accordionHead: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 },
   accordionRow: {
     flexDirection: "row",

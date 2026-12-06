@@ -1,4 +1,4 @@
-import { useCallback, useMemo, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
 import {
@@ -13,10 +13,12 @@ import {
   LogOut,
   Moon,
   Package,
+  Search,
   Sun,
 } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
 import { useTheme } from "@/components/theme-provider";
+import { apiFetch } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -102,13 +104,36 @@ function AdminSidebarNav() {
 function AdminTopBar() {
   const { t } = useTranslation();
   const { theme, setTheme } = useTheme();
+  const { token } = useAuth();
   const { displayName, roleLabel } = useAdminRoleFlags();
   const [location, setLocation] = useLocation();
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifItems, setNotifItems] = useState<Array<{ id: number; title: string; body?: string; href?: string; createdAt?: string }>>([]);
+  const [notifLoading, setNotifLoading] = useState(false);
   const resolvedDark =
     theme === "dark" ||
     (theme === "system" &&
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-color-scheme: dark)").matches);
+
+  useEffect(() => {
+    if (!notifOpen || !token) return;
+    let cancelled = false;
+    setNotifLoading(true);
+    void apiFetch<{ items: typeof notifItems }>("/api/admin/notifications/feed?limit=15")
+      .then((res) => {
+        if (!cancelled) setNotifItems(res.items || []);
+      })
+      .catch(() => {
+        if (!cancelled) setNotifItems([]);
+      })
+      .finally(() => {
+        if (!cancelled) setNotifLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [notifOpen, token]);
 
   const handleBack = useCallback(() => {
     // Mobile Safari often reports history.length > 1 even on a deep-link
@@ -190,16 +215,67 @@ function AdminTopBar() {
           </Link>
         </Button>
         <Button
-          type="button"
+          asChild
           variant="ghost"
           size="icon"
-          className={cn(iconBtn, "opacity-60")}
-          aria-label={t("adminNav.notifications")}
-          disabled
-          title={t("adminNav.notificationsSoon")}
+          className={iconBtn}
+          aria-label={t("adminNav.search", { defaultValue: "Search" })}
+          data-testid="admin-button-search"
         >
-          <Bell className="h-4 w-4" />
+          <Link href="/admin/search">
+            <Search className="h-4 w-4" />
+          </Link>
         </Button>
+        <div className="relative">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className={iconBtn}
+            aria-label={t("adminNav.notifications")}
+            title={t("adminNav.notifications")}
+            onClick={() => setNotifOpen((v) => !v)}
+            data-testid="admin-button-notifications"
+          >
+            <Bell className="h-4 w-4" />
+          </Button>
+          {notifOpen ? (
+            <div className="absolute right-0 top-11 z-50 w-[min(92vw,22rem)] overflow-hidden rounded-xl border border-border bg-card text-foreground shadow-xl">
+              <div className="border-b px-3 py-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                Staff activity
+              </div>
+              <div className="max-h-80 overflow-y-auto">
+                {notifLoading ? (
+                  <p className="px-3 py-4 text-sm text-muted-foreground">Loading…</p>
+                ) : notifItems.length === 0 ? (
+                  <p className="px-3 py-4 text-sm text-muted-foreground">No recent admin actions.</p>
+                ) : (
+                  notifItems.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className="block w-full border-b px-3 py-2.5 text-left last:border-0 hover:bg-muted/60"
+                      onClick={() => {
+                        setNotifOpen(false);
+                        if (item.href) setLocation(item.href);
+                      }}
+                    >
+                      <p className="truncate text-sm font-semibold">{item.title}</p>
+                      {item.body ? <p className="truncate text-xs text-muted-foreground">{item.body}</p> : null}
+                    </button>
+                  ))
+                )}
+              </div>
+              <Link
+                href="/admin/security"
+                className="block border-t px-3 py-2 text-center text-xs font-semibold text-[var(--flexa-green)]"
+                onClick={() => setNotifOpen(false)}
+              >
+                Open security log
+              </Link>
+            </div>
+          ) : null}
+        </div>
         <Button
           type="button"
           variant="ghost"

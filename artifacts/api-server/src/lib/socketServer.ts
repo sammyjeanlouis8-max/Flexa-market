@@ -21,6 +21,13 @@ export function getActiveSocketCount(userId: number): number {
   return onlineUsers.get(userId)?.size ?? 0;
 }
 
+/** Platform-wide presence totals for Flexa Control system health. */
+export function getOnlinePresenceTotals(): { users: number; sockets: number } {
+  let sockets = 0;
+  for (const set of onlineUsers.values()) sockets += set.size;
+  return { users: onlineUsers.size, sockets };
+}
+
 export async function setLastSeen(userId: number): Promise<void> {
   await db.update(usersTable).set({ lastSeenAt: new Date() }).where(eq(usersTable.id, userId));
 }

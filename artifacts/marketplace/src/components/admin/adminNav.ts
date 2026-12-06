@@ -26,6 +26,9 @@ import {
   ShieldCheck,
   KeyRound,
   Headphones,
+  Search,
+  HeartPulse,
+  Siren,
 } from "lucide-react";
 
 export type AdminNavItem = {
@@ -110,6 +113,10 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
   {
     labelKey: "adminNav.groupSystem",
     items: [
+      { titleKey: "adminNav.search", href: "/admin/search", icon: Search },
+      { titleKey: "adminNav.systemHealth", href: "/admin/system-health", icon: HeartPulse, hideFromModerator: true },
+      { titleKey: "adminNav.emergency", href: "/admin/emergency", icon: Siren, superAdminOnly: true },
+      { titleKey: "adminNav.mfa", href: "/admin/mfa", icon: KeyRound },
       { titleKey: "adminNav.fraud", href: "/admin/fraud", icon: Shield, hideFromModerator: true },
       { titleKey: "adminNav.logs", href: "/admin/security", icon: Activity },
       { titleKey: "adminNav.settings", href: "/admin?tab=fees", icon: Settings, hideFromModerator: true },

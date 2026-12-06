@@ -80,6 +80,10 @@ export type ModuleKind =
   | "services"
   | "restaurants"
   | "autoparts"
+  | "system-health"
+  | "emergency"
+  | "global-search"
+  | "mfa"
   | "generic";
 
 export function AdminActionList({
@@ -101,6 +105,9 @@ export function AdminActionList({
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [searchQ, setSearchQ] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
+  const [emergencyConfirm, setEmergencyConfirm] = useState("");
 
   const countryQs = effectiveCountry
     ? `country=${encodeURIComponent(effectiveCountry)}`
@@ -461,6 +468,39 @@ export function AdminActionList({
                 { id: "pending", label: "PENDING", value: res?.pending ?? "—" },
               ];
             }
+            break;
+          }
+          case "system-health": {
+            const res = await apiRequest<any>("/admin/system-health", { token });
+            extraData = res;
+            next = Array.isArray(res?.checks) ? res.checks : [];
+            break;
+          }
+          case "emergency": {
+            if (!isSuperAdmin) {
+              setNote("Super Admin only.");
+              next = [];
+              break;
+            }
+            const res = await apiRequest<any>("/admin/emergency", { token });
+            extraData = res?.flags ?? res;
+            next = [
+              { id: "emergency_freeze_boosts", label: "Freeze boosts", on: !!res?.flags?.freezeBoosts },
+              { id: "emergency_freeze_payouts", label: "Freeze payouts", on: !!res?.flags?.freezePayouts },
+              { id: "emergency_freeze_new_listings", label: "Freeze new listings", on: !!res?.flags?.freezeNewListings },
+              { id: "emergency_freeze_logins", label: "Freeze logins", on: !!res?.flags?.freezeLogins },
+            ];
+            break;
+          }
+          case "global-search": {
+            next = [];
+            setNote("Enter at least 2 characters and tap Search.");
+            break;
+          }
+          case "mfa": {
+            const res = await apiRequest<any>("/admin/mfa/status", { token });
+            extraData = res;
+            next = [{ id: "status", label: res?.enabled ? "MFA enabled" : "MFA not enrolled" }];
             break;
           }
           default:
@@ -981,6 +1021,32 @@ export function AdminActionList({
                     {d.driverName || d.driver?.name || "No driver"} ·{" "}
                     {d.country || "—"} · {formatWhen(d.createdAt)}
                   </Text>
+                  <View style={styles.actions}>
+                    <ActionChip
+                      label="Force complete"
+                      tone="ok"
+                      disabled={!isAdmin || busyId === `del-${d.id}`}
+                      onPress={() =>
+                        void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/force-complete`, {
+                          method: "POST",
+                          body: {},
+                          confirm: `Force-complete delivery #${d.id}?`,
+                        })
+                      }
+                    />
+                    <ActionChip
+                      label="Cancel"
+                      tone="danger"
+                      disabled={!isAdmin || busyId === `del-${d.id}`}
+                      onPress={() =>
+                        void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/cancel`, {
+                          method: "POST",
+                          body: { reason: "Cancelled from native Flexa Control" },
+                          confirm: `Cancel delivery #${d.id} and refund buyer?`,
+                        })
+                      }
+                    />
+                  </View>
                 </View>
               ))
             : null}
@@ -1537,6 +1603,180 @@ export function AdminActionList({
             </View>
           ) : null}
 
+          {kind === "system-health" ? (
+            <>
+              <View style={styles.card}>
+                <Text style={styles.statLabel}>Status</Text>
+                <Text style={styles.statValue}>{String(extra?.status || "—").toUpperCase()}</Text>
+                <Text style={styles.meta}>
+                  Online {extra?.onlineUsers ?? "—"} · Sockets {extra?.activeSockets ?? "—"}
+                </Text>
+              </View>
+              {items.map((c) => (
+                <View key={c.id} style={styles.card}>
+                  <Text style={styles.rowTitle}>
+                    {c.ok ? "OK" : "DOWN"} · {c.label}
+                  </Text>
+                  <Text style={styles.meta}>
+                    {c.detail || (c.latencyMs != null ? `${c.latencyMs} ms` : "")}
+                  </Text>
+                </View>
+              ))}
+            </>
+          ) : null}
+
+          {kind === "emergency" ? (
+            <>
+              <View style={styles.card}>
+                <Text style={styles.rowTitle}>Confirm phrase</Text>
+                <TextInput
+                  style={styles.input}
+                  value={emergencyConfirm}
+                  onChangeText={setEmergencyConfirm}
+                  placeholder="Type EMERGENCY"
+                  autoCapitalize="characters"
+                />
+              </View>
+              {items.map((row) => (
+                <View key={row.id} style={styles.card}>
+                  <Text style={styles.rowTitle}>{row.label}</Text>
+                  <Text style={styles.meta}>{row.on ? "ON" : "OFF"}</Text>
+                  <View style={styles.actions}>
+                    <ActionChip
+                      label={row.on ? "Turn off" : "Turn on"}
+                      tone={row.on ? "danger" : "ok"}
+                      disabled={!isSuperAdmin || busyId === row.id || emergencyConfirm.trim().toUpperCase() !== "EMERGENCY"}
+                      onPress={() =>
+                        void runAction(row.id, "/admin/emergency", {
+                          method: "PUT",
+                          body: {
+                            key: row.id,
+                            value: !row.on,
+                            confirm: "EMERGENCY",
+                          },
+                          confirm: `${row.on ? "Disable" : "Enable"} ${row.label}?`,
+                        })
+                      }
+                    />
+                  </View>
+                </View>
+              ))}
+            </>
+          ) : null}
+
+          {kind === "global-search" ? (
+            <>
+              <View style={styles.card}>
+                <TextInput
+                  style={styles.input}
+                  value={searchQ}
+                  onChangeText={setSearchQ}
+                  placeholder="Name, email, phone, or ID"
+                  autoCapitalize="none"
+                />
+                <View style={styles.actions}>
+                  <ActionChip
+                    label="Search"
+                    tone="ok"
+                    disabled={searchQ.trim().length < 2 || busyId === "search"}
+                    onPress={() => {
+                      void (async () => {
+                        setBusyId("search");
+                        try {
+                          const res = await apiRequest<any>(
+                            `/admin/global-search?q=${encodeURIComponent(searchQ.trim())}`,
+                            { token: token! },
+                          );
+                          setItems(res?.results ?? []);
+                          setNote(null);
+                        } catch (e) {
+                          Alert.alert("Search failed", e instanceof Error ? e.message : "Try again");
+                        } finally {
+                          setBusyId(null);
+                        }
+                      })();
+                    }}
+                  />
+                </View>
+              </View>
+              {items.map((h, i) => (
+                <Pressable
+                  key={`${h.bucket}-${h.id}-${i}`}
+                  style={styles.card}
+                  onPress={() => {
+                    const href = String(h.href || "");
+                    if (href.startsWith("/admin/")) router.push(href as any);
+                  }}
+                >
+                  <Text style={styles.meta}>{String(h.bucket || "").toUpperCase()}</Text>
+                  <Text style={styles.rowTitle}>{h.title}</Text>
+                  {h.subtitle ? <Text style={styles.meta}>{h.subtitle}</Text> : null}
+                </Pressable>
+              ))}
+            </>
+          ) : null}
+
+          {kind === "mfa" ? (
+            <View style={styles.card}>
+              <Text style={styles.rowTitle}>
+                {extra?.enabled ? "MFA enabled" : "MFA not enrolled"}
+              </Text>
+              {extra?.note ? <Text style={styles.meta}>{extra.note}</Text> : null}
+              {!extra?.enabled ? (
+                <>
+                  <View style={styles.actions}>
+                    <ActionChip
+                      label="Start enrollment"
+                      tone="ok"
+                      disabled={busyId === "mfa-enroll"}
+                      onPress={() =>
+                        void (async () => {
+                          setBusyId("mfa-enroll");
+                          try {
+                            const res = await apiRequest<any>("/admin/mfa/enroll", {
+                              token: token!,
+                              method: "POST",
+                              body: {},
+                            });
+                            setExtra((prev: any) => ({ ...prev, pendingSecret: res?.secret, otpauthUrl: res?.otpauthUrl }));
+                            Alert.alert("Secret ready", res?.secret || "Add secret to authenticator, then confirm.");
+                          } catch (e) {
+                            Alert.alert("Enroll failed", e instanceof Error ? e.message : "Try again");
+                          } finally {
+                            setBusyId(null);
+                          }
+                        })()
+                      }
+                    />
+                  </View>
+                  {extra?.pendingSecret ? (
+                    <>
+                      <Text style={styles.meta}>Secret: {extra.pendingSecret}</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={mfaCode}
+                        onChangeText={setMfaCode}
+                        placeholder="6-digit code"
+                        keyboardType="number-pad"
+                      />
+                      <ActionChip
+                        label="Confirm MFA"
+                        tone="ok"
+                        disabled={mfaCode.trim().length < 6 || busyId === "mfa-confirm"}
+                        onPress={() =>
+                          void runAction("mfa-confirm", "/admin/mfa/confirm", {
+                            method: "POST",
+                            body: { code: mfaCode.trim() },
+                          })
+                        }
+                      />
+                    </>
+                  ) : null}
+                </>
+              ) : null}
+            </View>
+          ) : null}
+
           {kind === "generic" ? (
             <Text style={styles.note}>
               This module slug is registered in the catalog but has no dedicated native list yet.
@@ -1550,6 +1790,10 @@ export function AdminActionList({
           kind !== "broadcast-email" &&
           kind !== "broadcast-sms" &&
           kind !== "rates" &&
+          kind !== "system-health" &&
+          kind !== "emergency" &&
+          kind !== "global-search" &&
+          kind !== "mfa" &&
           kind !== "generic" ? (
             <Text style={styles.empty}>{emptyHint || "No records for this module."}</Text>
           ) : null}

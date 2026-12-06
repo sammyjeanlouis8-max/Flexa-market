@@ -658,7 +658,7 @@ export default function AdminControlCenterDashboard() {
           <ModuleCard href="/admin/push-notifications" title="Push Notifications" desc="Campaigns & alerts" icon={BellRing} color="bg-emerald-600" />
           <ModuleCard href="/admin/stripe-transactions" title="Stripe Payments" desc="Charges & payouts" icon={CreditCard} color="bg-slate-800" />
           <ModuleCard href="/admin?tab=payments" title="Refunds & Disputes" desc="Payment recovery" icon={RotateCcw} color="bg-violet-600" />
-          <ModuleCard href="/videos" title="Promotional Videos" desc="Discover & analytics" icon={Film} color="bg-pink-600" />
+          <ModuleCard href="/admin?tab=boosts" title="Promotional Videos" desc="Discover & analytics" icon={Film} color="bg-pink-600" />
           <ModuleCard href="/admin/deliveries" title="Deliveries" desc="Drivers & tracking" icon={Truck} color="bg-orange-500" />
           <ModuleCard href="/admin/support" title="Support & Tickets" desc="Live help desk" icon={Headphones} color="bg-sky-500" />
           <ModuleCard href="/admin/users" title="Users" desc="Accounts & roles" icon={Users} color="bg-teal-600" />

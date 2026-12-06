@@ -29,6 +29,7 @@ export type Restaurant = {
   businessType?: string;
   logoUrl?: string | null;
   coverUrl?: string | null;
+  galleryPhotos?: string[];
   phone?: string | null;
   whatsapp?: string | null;
   latitude?: number | null;

@@ -6,6 +6,7 @@ import multer from "multer";
 import { randomUUID } from "crypto";
 import { uploadToStorage } from "../lib/storage";
 import { sendExpoPushToUser } from "../lib/expo-push";
+import { routeParam } from "../lib/routeParams";
 
 const router = Router();
 
@@ -425,7 +426,7 @@ router.get("/tv/series", async (_req, res): Promise<void> => {
 // ── POST /api/tv/programs/:id/view ── public ──────────────────────────────────
 router.post("/tv/programs/:id/view", async (req, res): Promise<void> => {
   try {
-    const id = parseInt(req.params.id, 10);
+    const id = parseInt(routeParam(req.params.id), 10);
     if (isNaN(id)) return void res.status(400).json({ error: "Invalid id" });
     await db
       .update(tvProgramsTable)
@@ -532,7 +533,7 @@ router.post("/admin/tv/programs", requireAdmin, async (req: any, res): Promise<v
 // ── PUT /api/admin/tv/programs/:id ── update ──────────────────────────────────
 router.put("/admin/tv/programs/:id", requireAdmin, async (req, res): Promise<void> => {
   try {
-    const id = parseInt(req.params.id, 10);
+    const id = parseInt(routeParam(req.params.id), 10);
     if (isNaN(id)) return void res.status(400).json({ error: "Invalid id" });
 
     const {
@@ -579,7 +580,7 @@ router.put("/admin/tv/programs/:id", requireAdmin, async (req, res): Promise<voi
 // ── DELETE /api/admin/tv/programs/:id ────────────────────────────────────────
 router.delete("/admin/tv/programs/:id", requireAdmin, async (req, res): Promise<void> => {
   try {
-    const id = parseInt(req.params.id, 10);
+    const id = parseInt(routeParam(req.params.id), 10);
     if (isNaN(id)) return void res.status(400).json({ error: "Invalid id" });
     await db.delete(tvProgramsTable).where(eq(tvProgramsTable.id, id));
     return void res.json({ ok: true });
@@ -606,7 +607,7 @@ router.post("/admin/tv/series", requireAdmin, async (req, res): Promise<void> =>
 // ── PUT /api/admin/tv/series/:id ─────────────────────────────────────────────
 router.put("/admin/tv/series/:id", requireAdmin, async (req, res): Promise<void> => {
   try {
-    const id = parseInt(req.params.id, 10);
+    const id = parseInt(routeParam(req.params.id), 10);
     if (isNaN(id)) return void res.status(400).json({ error: "Invalid id" });
     const { title, description, thumbnailUrl, isActive } = req.body;
     const [series] = await db
@@ -1243,7 +1244,7 @@ router.get("/admin/tv/import/yts", requireAdmin, async (req, res): Promise<void>
 // ── DELETE /api/admin/tv/series/:id ──────────────────────────────────────────
 router.delete("/admin/tv/series/:id", requireAdmin, async (req, res): Promise<void> => {
   try {
-    const id = parseInt(req.params.id, 10);
+    const id = parseInt(routeParam(req.params.id), 10);
     if (isNaN(id)) return void res.status(400).json({ error: "Invalid id" });
     await db.delete(tvSeriesTable).where(eq(tvSeriesTable.id, id));
     return void res.json({ ok: true });

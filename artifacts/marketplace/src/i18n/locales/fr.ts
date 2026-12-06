@@ -6165,6 +6165,7 @@ export default {
     more: "Plus",
     previous: "Précédent",
     next: "Suivant",
+    play: "Lecture",
     pause: "Pause",
 
     title: "Flexa Music",
@@ -6340,10 +6341,6 @@ export default {
     eq: "EQ",
     volume: "Volume",
     shuffle: "Aléatoire",
-    previous: "Précédent",
-    next: "Suivant",
-    play: "Lecture",
-    pause: "Pause",
     repeat: "Répéter",
     favorite: "Favori",
     mute: "Muet",

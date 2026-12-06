@@ -20,6 +20,7 @@ import {
   CARRIERS,
 } from "../lib/internationalShipping";
 import { getLocalDeliveryQuotes, supportsLocalDelivery } from "../lib/localDelivery";
+import { routeParam } from "../lib/routeParams";
 
 const router = Router();
 
@@ -98,10 +99,10 @@ router.get("/shipping/return-policy", (req, res) => {
 // Seller updates the international carrier & tracking number for an order.
 
 router.patch("/orders/:id/tracking", requireAuth, async (req, res): Promise<void> => {
-  const orderId = parseInt(req.params.id ?? "", 10);
+  const orderId = parseInt(routeParam(req.params.id), 10);
   if (!orderId) { res.status(400).json({ error: "ID kòmand pa valid" }); return; }
 
-  const { carrier, trackingNumber, shippingMethod } = req.body ?? {};
+  const { carrier, trackingNumber } = req.body ?? {};
 
   if (!carrier || typeof carrier !== "string") {
     res.status(400).json({ error: "carrier obligatwa" }); return;
@@ -128,7 +129,6 @@ router.patch("/orders/:id/tracking", requireAuth, async (req, res): Promise<void
     .set({
       carrier:         carrier.trim(),
       trackingNumber:  trackingNumber.trim(),
-      shippingMethod:  shippingMethod?.trim() ?? tx.shippingMethod,
       orderStatus:     "shipped",
       shippedAt:       tx.shippedAt ?? new Date(),
     })
@@ -143,7 +143,7 @@ router.patch("/orders/:id/tracking", requireAuth, async (req, res): Promise<void
 // Returns tracking info for an order (buyer + seller can see).
 
 router.get("/orders/:id/tracking", requireAuth, async (req, res): Promise<void> => {
-  const orderId = parseInt(req.params.id ?? "", 10);
+  const orderId = parseInt(routeParam(req.params.id), 10);
   if (!orderId) { res.status(400).json({ error: "ID kòmand pa valid" }); return; }
 
   const [tx] = await db.select().from(transactionsTable).where(eq(transactionsTable.id, orderId));
@@ -161,7 +161,6 @@ router.get("/orders/:id/tracking", requireAuth, async (req, res): Promise<void> 
     orderStatus:    tx.orderStatus,
     carrier:        tx.carrier ?? null,
     trackingNumber: tx.trackingNumber ?? null,
-    shippingMethod: tx.shippingMethod ?? null,
     shippedAt:      tx.shippedAt ?? null,
     deliveredAt:    tx.deliveredAt ?? null,
     returnWindow:   tx.listingCountry

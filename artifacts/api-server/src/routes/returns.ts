@@ -15,6 +15,13 @@ import { getReturnWindowDays } from "../lib/internationalShipping";
 
 const router = Router();
 
+type SqlRow = Record<string, unknown>;
+
+async function queryRows(query: Parameters<typeof db.execute>[0]): Promise<SqlRow[]> {
+  const result = await db.execute(query);
+  return result.rows as SqlRow[];
+}
+
 const VALID_REASONS = [
   "not_as_described",
   "damaged",
@@ -27,7 +34,7 @@ const VALID_REASONS = [
 // ─── POST /api/orders/:id/return — buyer opens return request ─────────────────
 
 router.post("/orders/:id/return", requireAuth, async (req, res): Promise<void> => {
-  const orderId = parseInt(req.params.id ?? "", 10);
+  const orderId = parseInt(String(req.params.id ?? ""), 10);
   if (!orderId) { res.status(400).json({ error: "Invalid order id" }); return; }
 
   const { reason, description } = req.body ?? {};
@@ -66,19 +73,19 @@ router.post("/orders/:id/return", requireAuth, async (req, res): Promise<void> =
     res.status(409).json({ error: `Delè retou ekspire (limit ${countryWindow} jou apre livrezon pou ${tx.listingCountry ?? "peyi sa"})` }); return;
   }
 
-  const existing = await db.execute(
+  const existing = await queryRows(
     sql`SELECT id FROM order_returns WHERE order_id = ${orderId} AND status NOT IN ('admin_rejected') LIMIT 1`,
-  ) as any[];
+  );
   if (existing.length > 0) {
     res.status(409).json({ error: "Yon demann retou deja egziste pou kòmand sa a", returnId: existing[0].id }); return;
   }
 
-  const inserted = await db.execute(
+  const inserted = await queryRows(
     sql`INSERT INTO order_returns (order_id, buyer_id, seller_id, reason, description, status, refund_amount)
         VALUES (${orderId}, ${req.userId}, ${tx.sellerUserId ?? null}, ${reason}, ${desc}, 'requested', ${tx.amount})
         RETURNING id`,
-  ) as any[];
-  const returnId = inserted[0]?.id;
+  );
+  const returnId = Number(inserted[0]?.id);
 
   if (tx.sellerUserId) {
     await db.insert(notificationsTable).values({
@@ -115,7 +122,7 @@ router.post("/orders/:id/return", requireAuth, async (req, res): Promise<void> =
 // ─── GET /api/orders/:id/return — get return info for an order ───────────────
 
 router.get("/orders/:id/return", requireAuth, async (req, res): Promise<void> => {
-  const orderId = parseInt(req.params.id ?? "", 10);
+  const orderId = parseInt(String(req.params.id ?? ""), 10);
   if (!orderId) { res.status(400).json({ error: "Invalid order id" }); return; }
 
   const [tx] = await db
@@ -128,16 +135,16 @@ router.get("/orders/:id/return", requireAuth, async (req, res): Promise<void> =>
   const isAdmin = req.user?.isAdmin || req.user?.isSuperAdmin;
   if (!isParty && !isAdmin) { res.status(403).json({ error: "Access denied" }); return; }
 
-  const rows = await db.execute(
+  const rows = await queryRows(
     sql`SELECT * FROM order_returns WHERE order_id = ${orderId} ORDER BY created_at DESC LIMIT 1`,
-  ) as any[];
+  );
   res.json(rows[0] ?? null);
 });
 
 // ─── POST /api/returns/:returnId/seller-respond — seller accepts or rejects ──
 
 router.post("/returns/:returnId/seller-respond", requireAuth, async (req, res): Promise<void> => {
-  const returnId = parseInt(req.params.returnId ?? "", 10);
+  const returnId = parseInt(String(req.params.returnId ?? ""), 10);
   if (!returnId) { res.status(400).json({ error: "Invalid return id" }); return; }
 
   const { decision, note, returnAddress } = req.body ?? {};
@@ -161,20 +168,20 @@ router.post("/returns/:returnId/seller-respond", requireAuth, async (req, res): 
     res.status(400).json({ error: "Ranpli non, telefòn, adrès, vil, rejyon, kòd postal ak peyi pou retou a" }); return;
   }
 
-  const rows = await db.execute(
+  const rows = await queryRows(
     sql`SELECT r.*, t.seller_user_id as tx_seller_id, t.listing_id, r.order_id
         FROM order_returns r
         JOIN transactions t ON t.id = r.order_id
         WHERE r.id = ${returnId} LIMIT 1`,
-  ) as any[];
+  );
   const ret = rows[0];
   if (!ret) { res.status(404).json({ error: "Return not found" }); return; }
   if (Number(ret.tx_seller_id) !== req.userId) { res.status(403).json({ error: "Sèlman vandè a ka reponn" }); return; }
-  if (ret.status !== "requested") { res.status(409).json({ error: "Demann sa a deja reponn" }); return; }
+  if (String(ret.status) !== "requested") { res.status(409).json({ error: "Demann sa a deja reponn" }); return; }
 
   const newStatus = decision === "accept" ? "seller_accepted" : "seller_rejected";
   const noteVal = String(note ?? "").trim();
-  const updated = await db.execute(
+  const updated = await queryRows(
     decision === "accept"
       ? sql`UPDATE order_returns
             SET status = ${newStatus}, seller_note = ${noteVal}, seller_responded_at = NOW(),
@@ -189,7 +196,7 @@ router.post("/returns/:returnId/seller-respond", requireAuth, async (req, res): 
             SET status = ${newStatus}, seller_note = ${noteVal}, seller_responded_at = NOW()
             WHERE id = ${returnId} AND status = 'requested'
             RETURNING id`,
-  ) as unknown as any[];
+  );
   if (updated.length === 0) {
     res.status(409).json({ error: "Demann sa a deja reponn" }); return;
   }
@@ -198,7 +205,7 @@ router.post("/returns/:returnId/seller-respond", requireAuth, async (req, res): 
     userId: Number(ret.buyer_id),
     actorId: req.userId!,
     type: (decision === "accept" ? "return_accepted" : "return_rejected") as any,
-    listingId: ret.listing_id ?? undefined,
+    listingId: ret.listing_id != null ? Number(ret.listing_id) : undefined,
   }).catch(() => {});
 
   void sendPushToUser(Number(ret.buyer_id), {
@@ -232,21 +239,21 @@ router.post("/returns/:returnId/seller-respond", requireAuth, async (req, res): 
 // ─── POST /api/returns/:returnId/buyer-ship — buyer marks return shipped ─────
 
 router.post("/returns/:returnId/buyer-ship", requireAuth, async (req, res): Promise<void> => {
-  const returnId = parseInt(req.params.returnId ?? "", 10);
+  const returnId = parseInt(String(req.params.returnId ?? ""), 10);
   if (!returnId) { res.status(400).json({ error: "Invalid return id" }); return; }
 
   const { trackingNumber, carrier } = req.body ?? {};
 
-  const rows = await db.execute(
+  const rows = await queryRows(
     sql`SELECT r.*, t.seller_user_id as tx_seller_id, r.order_id
         FROM order_returns r
         JOIN transactions t ON t.id = r.order_id
         WHERE r.id = ${returnId} LIMIT 1`,
-  ) as any[];
+  );
   const ret = rows[0];
   if (!ret) { res.status(404).json({ error: "Return not found" }); return; }
   if (Number(ret.buyer_id) !== req.userId) { res.status(403).json({ error: "Sèlman achetè a ka fè sa" }); return; }
-  if (ret.status !== "seller_accepted") {
+  if (String(ret.status) !== "seller_accepted") {
     res.status(409).json({ error: "Vandè dwe aksepte retou a an premye" }); return;
   }
 
@@ -279,7 +286,7 @@ router.post("/returns/:returnId/buyer-ship", requireAuth, async (req, res): Prom
 // ─── POST /api/admin/returns/:returnId/decide — admin approves or rejects ────
 
 router.post("/admin/returns/:returnId/decide", requireAuth, requireAdmin, async (req, res): Promise<void> => {
-  const returnId = parseInt(req.params.returnId ?? "", 10);
+  const returnId = parseInt(String(req.params.returnId ?? ""), 10);
   if (!returnId) { res.status(400).json({ error: "Invalid return id" }); return; }
 
   const { decision, note } = req.body ?? {};
@@ -288,7 +295,7 @@ router.post("/admin/returns/:returnId/decide", requireAuth, requireAdmin, async 
   }
 
   // ── Step 1: read full record + tx data ──────────────────────────────────────
-  const rows = await db.execute(
+  const rows = await queryRows(
     sql`SELECT r.*,
           t.seller_user_id           AS tx_seller_id,
           t.amount                   AS tx_amount,
@@ -302,25 +309,26 @@ router.post("/admin/returns/:returnId/decide", requireAuth, requireAdmin, async 
         FROM order_returns r
         JOIN transactions t ON t.id = r.order_id
         WHERE r.id = ${returnId} LIMIT 1`,
-  ) as any[];
+  );
   const ret = rows[0];
   if (!ret) { res.status(404).json({ error: "Return not found" }); return; }
 
   const ACTIONABLE = ["requested", "seller_accepted", "seller_rejected", "buyer_shipped"];
-  if (!ACTIONABLE.includes(ret.status)) {
+  const retStatus = String(ret.status);
+  if (!ACTIONABLE.includes(retStatus)) {
     res.status(409).json({ error: "Retou deja finalise" }); return;
   }
 
   // ── Step 2: atomic compare-and-swap lock ─────────────────────────────────
   // Only one concurrent admin request can win this UPDATE. The loser gets 0 rows.
-  const lockRows = await db.execute(
+  const lockRows = await queryRows(
     sql`UPDATE order_returns
         SET status = 'processing'
         WHERE id = ${returnId}
-          AND status = ${ret.status}
+          AND status = ${retStatus}
         RETURNING id`,
-  ) as any[];
-  if ((lockRows as any[]).length === 0) {
+  );
+  if (lockRows.length === 0) {
     res.status(409).json({ error: "Another admin is processing this request. Try again in a moment." }); return;
   }
 
@@ -341,7 +349,7 @@ router.post("/admin/returns/:returnId/decide", requireAuth, requireAdmin, async 
       notInArray(transactionsTable.settlementStatus, ["processing", "paid", "refund_processing"]),
     )).returning({ id: transactionsTable.id });
     if (!reserved) {
-      await db.execute(sql`UPDATE order_returns SET status = ${ret.status} WHERE id = ${returnId} AND status = 'processing'`);
+      await db.execute(sql`UPDATE order_returns SET status = ${retStatus} WHERE id = ${returnId} AND status = 'processing'`);
       res.status(409).json({ error: "Payout/refund settlement is already processing; this return requires manual recovery" });
       return;
     }
@@ -533,7 +541,7 @@ router.post("/admin/returns/:returnId/decide", requireAuth, requireAdmin, async 
     }
     // ── Best-effort rollback: restore prior status so admin can retry ─────────
     await db.execute(
-      sql`UPDATE order_returns SET status = ${ret.status} WHERE id = ${returnId} AND status = 'processing'`,
+      sql`UPDATE order_returns SET status = ${retStatus} WHERE id = ${returnId} AND status = 'processing'`,
     ).catch(rbErr => logger.error({ returnId, rbErr: rbErr?.message }, "Rollback also failed — manual intervention needed"));
 
     const isStripe = !!(err as any).isStripe;
@@ -569,20 +577,20 @@ router.get("/admin/returns", requireAuth, requireAdmin, async (req, res): Promis
 
   const orderPage = sql`ORDER BY r.created_at DESC LIMIT ${limit} OFFSET ${offset}`;
 
-  let rows: any[];
-  let countRows: any[];
+  let rows: SqlRow[];
+  let countRows: SqlRow[];
 
   if (statusFilter !== "all") {
-    rows = await db.execute(sql`${baseQuery} WHERE r.status = ${statusFilter} ${orderPage}`) as any[];
-    countRows = await db.execute(
+    rows = await queryRows(sql`${baseQuery} WHERE r.status = ${statusFilter} ${orderPage}`);
+    countRows = await queryRows(
       sql`SELECT COUNT(*)::int AS total FROM order_returns r WHERE r.status = ${statusFilter}`,
-    ) as any[];
+    );
   } else {
-    rows = await db.execute(sql`${baseQuery} ${orderPage}`) as any[];
-    countRows = await db.execute(sql`SELECT COUNT(*)::int AS total FROM order_returns`) as any[];
+    rows = await queryRows(sql`${baseQuery} ${orderPage}`);
+    countRows = await queryRows(sql`SELECT COUNT(*)::int AS total FROM order_returns`);
   }
 
-  res.json({ returns: rows, total: countRows[0]?.total ?? 0, page, limit });
+  res.json({ returns: rows, total: Number(countRows[0]?.total ?? 0), page, limit });
 });
 
 export default router;

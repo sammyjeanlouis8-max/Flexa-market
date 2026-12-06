@@ -1036,7 +1036,7 @@ router.get("/services/businesses/:id/reviews", requireServicesAccess, async (req
       id: r.id,
       overallRating: r.overallRating,
       serviceQuality: r.serviceQuality,
-      staffism: r.staffism,
+      professionalism: r.professionalism,
       punctuality: r.punctuality,
       cleanliness: r.cleanliness,
       comment: r.comment,
@@ -3371,7 +3371,7 @@ router.post("/services/bookings/:id/review", requireServicesAuthAccess, async (r
     customerId: req.userId!,
     overallRating,
     serviceQuality: body.serviceQuality != null ? Math.min(5, Math.max(1, Number(body.serviceQuality))) : null,
-    staffism: body.staffism != null ? Math.min(5, Math.max(1, Number(body.staffism))) : null,
+    professionalism: body.professionalism != null ? Math.min(5, Math.max(1, Number(body.professionalism))) : null,
     punctuality: body.punctuality != null ? Math.min(5, Math.max(1, Number(body.punctuality))) : null,
     cleanliness: body.cleanliness != null ? Math.min(5, Math.max(1, Number(body.cleanliness))) : null,
     comment: String(body.comment || "").slice(0, 4000),
@@ -4360,12 +4360,13 @@ router.post(
   (req, res, next) => {
     const ct = String(req.headers["content-type"] || "");
     if (ct.includes("multipart/form-data")) {
-      return servicesDocUpload.fields([
+      servicesDocUpload.fields([
         { name: "documentFront", maxCount: 1 },
         { name: "documentBack", maxCount: 1 },
         { name: "selfie", maxCount: 1 },
         { name: "businessDoc", maxCount: 1 },
       ])(req, res, next);
+      return;
     }
     next();
   },

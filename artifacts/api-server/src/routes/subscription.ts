@@ -1123,7 +1123,7 @@ async function enforceListingLimit(userId: number, client: any = db): Promise<vo
     .orderBy(asc(listingsTable.createdAt))
     .limit(4);
 
-  const keepIds = keep4.map(r => r.id);
+  const keepIds = keep4.map((r: { id: number }) => r.id);
 
   if (keepIds.length > 0) {
     await client.update(listingsTable)

@@ -64,7 +64,7 @@ export const RESTAURANT_HOME_CUISINES: RestaurantHomeCuisine[] = [
     slug: "beverages",
     label: "Beverages",
     image:
-      "https://images.unsplash.com/photo-1544145945-f9042533c036?auto=format&fit=crop&w=400&h=400&q=80",
+      "https://images.unsplash.com/photo-1437418747458-4d0e88a3b6f5?auto=format&fit=crop&w=400&h=400&q=80",
     href: "/restaurant/discover?cuisine=beverage",
   },
 ];
@@ -73,7 +73,7 @@ export const RESTAURANT_HERO_SLIDES = [
   {
     id: "discover",
     image:
-      "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1600&h=900&q=80",
+      "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=1600&h=900&q=80",
     headline: "Discover & Order from",
     accent: "Local Restaurants",
     body: "Find your favorite restaurants, explore menus, order food and support local businesses.",

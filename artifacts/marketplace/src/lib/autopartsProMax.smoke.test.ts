@@ -71,9 +71,15 @@ describe("autoparts pro max client smoke", () => {
     expect(mobileShell).toContain('"/autoparts/favorites"');
     expect(mobileProduct).toContain("createAutopartsOrder");
     expect(mobileProduct).toContain("presentAutopartsPayment");
+    expect(mobileProduct).toContain("autoparts-ship-address");
+    expect(mobileProduct).toContain("autoparts_deliveryRuleHint");
     expect(mobileProduct).not.toContain("useCart");
     expect(mobileOffers).toContain("acceptAutopartsOffer");
     expect(adminList).toContain("REPORTS QUEUE");
+    const mobileOrder = readFileSync(resolve(root, "mobile/app/autoparts/order/[id].tsx"), "utf8");
+    expect(mobileOrder).toContain("autoparts-carrier-input");
+    expect(mobileOrder).toContain("autoparts-tracking-input");
+    expect(mobileOrder).toContain("readyForLivrezon");
   });
 
   it("wires server Stripe + Haiti Livrezon + delivery browse filter", () => {

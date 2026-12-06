@@ -36,6 +36,8 @@ export default function AutopartsOrderDetailScreen() {
   const [error, setError] = useState<string | null>(null);
   const [rating, setRating] = useState("5");
   const [comment, setComment] = useState("");
+  const [carrier, setCarrier] = useState("");
+  const [trackingNumber, setTrackingNumber] = useState("");
 
   const reload = useCallback(async () => {
     if (!id) return;
@@ -118,17 +120,30 @@ export default function AutopartsOrderDetailScreen() {
 
   async function onShip() {
     if (!order || !token || busy) return;
+    if (order.fulfillmentMode === "carrier") {
+      const c = carrier.trim();
+      const tn = trackingNumber.trim();
+      if (!c || !tn) {
+        setError(
+          t("autoparts_carrierTrackingRequired") ||
+            "Enter carrier company and tracking number (Livrezon is Haiti-only).",
+        );
+        return;
+      }
+      setBusy(true);
+      try {
+        await shipAutopartsOrder(order.id, { carrier: c, trackingNumber: tn }, { token });
+        await reload();
+      } catch (e: any) {
+        setError(e?.message || "Ship failed");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     setBusy(true);
     try {
-      if (order.fulfillmentMode === "carrier") {
-        await shipAutopartsOrder(
-          order.id,
-          { carrier: "Carrier", trackingNumber: `TRK-${order.id}-${Date.now().toString(36)}` },
-          { token },
-        );
-      } else {
-        await shipAutopartsOrder(order.id, {}, { token });
-      }
+      await shipAutopartsOrder(order.id, {}, { token });
       await reload();
     } catch (e: any) {
       setError(e?.message || "Ship failed");
@@ -210,9 +225,41 @@ export default function AutopartsOrderDetailScreen() {
         </Pressable>
       ) : null}
 
+      {isSeller && order.paymentStatus === "paid" && order.status !== "delivered" && order.fulfillmentMode === "carrier" ? (
+        <View style={styles.card}>
+          <Text style={styles.meta}>
+            {t("autoparts_carrierShipHint") ||
+              "Outside Haiti: ship with an existing carrier and enter the tracking number."}
+          </Text>
+          <TextInput
+            style={styles.input}
+            value={carrier}
+            onChangeText={setCarrier}
+            placeholder={t("autoparts_carrierCompany") || "Carrier company"}
+            placeholderTextColor={T.muted}
+            testID="autoparts-carrier-input"
+          />
+          <TextInput
+            style={styles.input}
+            value={trackingNumber}
+            onChangeText={setTrackingNumber}
+            placeholder={t("autoparts_trackingNumber") || "Tracking number"}
+            placeholderTextColor={T.muted}
+            autoCapitalize="characters"
+            testID="autoparts-tracking-input"
+          />
+        </View>
+      ) : null}
+
       {isSeller && order.paymentStatus === "paid" && order.status !== "delivered" ? (
         <Pressable style={styles.secondary} disabled={busy} onPress={() => void onShip()}>
-          <Text style={styles.secondaryText}>{t("autoparts_ship") || "Ship / ready"}</Text>
+          <Text style={styles.secondaryText}>
+            {order.fulfillmentMode === "livrezon"
+              ? t("autoparts_readyForLivrezon") || "Ready for Livrezon"
+              : order.fulfillmentMode === "carrier"
+                ? t("autoparts_shipWithTracking") || "Ship with tracking"
+                : t("autoparts_ship") || "Ship / ready"}
+          </Text>
         </Pressable>
       ) : null}
 

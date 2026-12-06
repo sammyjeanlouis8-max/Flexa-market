@@ -12,6 +12,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
@@ -58,6 +59,9 @@ export default function AutopartsProductScreen() {
   const [chatting, setChatting] = useState(false);
   const [buying, setBuying] = useState(false);
   const [fulfillmentMode, setFulfillmentMode] = useState<"pickup" | "delivery">("pickup");
+  const [shipAddress, setShipAddress] = useState("");
+  const [shipCity, setShipCity] = useState("");
+  const [shipPhone, setShipPhone] = useState("");
   const [galleryIndex, setGalleryIndex] = useState(0);
 
   useEffect(() => {
@@ -128,6 +132,17 @@ export default function AutopartsProductScreen() {
   const onBuy = async () => {
     if (!item || isOwn || buying) return;
     if (!requireAuth() || !token) return;
+    if (fulfillmentMode === "delivery") {
+      const address = shipAddress.trim();
+      const city = shipCity.trim() || String(user?.city || "").trim();
+      if (!address || !city) {
+        setError(
+          t("autoparts_deliveryAddressRequired") ||
+            "Enter delivery address and city (Haiti = Livrezon; other countries = carrier tracking).",
+        );
+        return;
+      }
+    }
     setBuying(true);
     setError(null);
     try {
@@ -137,10 +152,10 @@ export default function AutopartsProductScreen() {
         fulfillmentMode,
       };
       if (fulfillmentMode === "delivery") {
-        body.shippingAddress = item.store?.streetAddress || item.store?.city || "Address TBD";
-        body.shippingCity = item.store?.city || user?.city || "City";
+        body.shippingAddress = shipAddress.trim();
+        body.shippingCity = shipCity.trim() || user?.city || "";
         body.shippingName = user?.name || undefined;
-        body.shippingPhone = (user as any)?.phone || undefined;
+        body.shippingPhone = shipPhone.trim() || (user as any)?.phone || undefined;
       }
       const order = await createAutopartsOrder(body, { token });
       const paid = await payAutopartsOrder(order.id, {}, { token });
@@ -368,6 +383,40 @@ export default function AutopartsProductScreen() {
             </View>
           ) : null}
 
+          {!isOwn && fulfillmentMode === "delivery" ? (
+            <View style={styles.shipBox}>
+              <Text style={styles.shipHint}>
+                {t("autoparts_deliveryRuleHint") ||
+                  "Haiti: Flexa Livrezon. Other countries: seller ships with a carrier + tracking number."}
+              </Text>
+              <TextInput
+                style={styles.shipInput}
+                value={shipAddress}
+                onChangeText={setShipAddress}
+                placeholder={t("autoparts_deliveryAddress") || "Delivery address"}
+                placeholderTextColor={T.muted}
+                testID="autoparts-ship-address"
+              />
+              <TextInput
+                style={styles.shipInput}
+                value={shipCity}
+                onChangeText={setShipCity}
+                placeholder={t("autoparts_deliveryCity") || "City"}
+                placeholderTextColor={T.muted}
+                testID="autoparts-ship-city"
+              />
+              <TextInput
+                style={styles.shipInput}
+                value={shipPhone}
+                onChangeText={setShipPhone}
+                placeholder={t("autoparts_deliveryPhone") || "Phone"}
+                placeholderTextColor={T.muted}
+                keyboardType="phone-pad"
+                testID="autoparts-ship-phone"
+              />
+            </View>
+          ) : null}
+
           {!isOwn ? (
             <Pressable
               style={[styles.cta, styles.ctaSecondary, buying && styles.ctaDisabled]}
@@ -452,6 +501,26 @@ const styles = StyleSheet.create({
   },
   fulfillActive: { borderColor: T.greenSoft, backgroundColor: "#E8F3EC" },
   fulfillText: { fontWeight: "800", color: T.ink, fontSize: 12 },
+  shipBox: {
+    marginTop: 10,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: T.border,
+    backgroundColor: T.white,
+    gap: 8,
+  },
+  shipHint: { color: T.muted, fontSize: 11, lineHeight: 16, marginBottom: 2 },
+  shipInput: {
+    borderWidth: 1,
+    borderColor: T.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    color: T.ink,
+    fontSize: 14,
+    backgroundColor: T.blushSoft,
+  },
   cta: {
     marginTop: 12,
     backgroundColor: T.greenSoft,

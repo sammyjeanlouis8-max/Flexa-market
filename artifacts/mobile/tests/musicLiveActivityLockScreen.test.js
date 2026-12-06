@@ -45,7 +45,9 @@ assert.match(
 
 assert.match(androidKt, /startForegroundService/);
 assert.match(androidKt, /METADATA_KEY_ALBUM_ART/);
+assert.match(androidKt, /flushPendingToSession|hasPendingUpdate/);
 assert.match(androidSvc, /onArtwork/);
+assert.match(androidSvc, /MediaButtonReceiver|setMediaButtonReceiver/);
 
 assert.match(eng, /trackId:\s*Number\(track\.id\)/);
 

@@ -506,6 +506,9 @@ importers:
       expo-updates:
         specifier: ~29.0.20
         version: 29.0.20(expo@54.0.37)(react-native@0.81.5(@babel/core@7.29.7)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)
+      flexa-music-now-playing:
+        specifier: file:./modules/flexa-music-now-playing
+        version: file:artifacts/mobile/modules/flexa-music-now-playing(expo-modules-core@3.0.30(react-native@0.81.5(@babel/core@7.29.7)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0))(react-native@0.81.5(@babel/core@7.29.7)(@types/react@19.1.17)(react@19.1.0))
       react:
         specifier: 19.1.0
         version: 19.1.0
@@ -5980,6 +5983,12 @@ packages:
 
   flairup@1.0.0:
     resolution: {integrity: sha512-IKlE+pNvL2R+kVL1kEhUYqRxVqeFnjiIvHWDMLFXNaqyUdFXQM2wte44EfMYJNHkW16X991t2Zg8apKkhv7OBA==}
+
+  flexa-music-now-playing@file:artifacts/mobile/modules/flexa-music-now-playing:
+    resolution: {directory: artifacts/mobile/modules/flexa-music-now-playing, type: directory}
+    peerDependencies:
+      expo-modules-core: '*'
+      react-native: '*'
 
   flow-enums-runtime@0.0.6:
     resolution: {integrity: sha512-3PYnM29RFXwvAN6Pc/scUfkI7RwhQ/xqyLUyPNlXUp9S40zI8nup9tUSrTLSVnWGBN38FNiGWbwZOB6uR4OGdw==}
@@ -14388,6 +14397,11 @@ snapshots:
       unicorn-magic: 0.3.0
 
   flairup@1.0.0: {}
+
+  flexa-music-now-playing@file:artifacts/mobile/modules/flexa-music-now-playing(expo-modules-core@3.0.30(react-native@0.81.5(@babel/core@7.29.7)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0))(react-native@0.81.5(@babel/core@7.29.7)(@types/react@19.1.17)(react@19.1.0)):
+    dependencies:
+      expo-modules-core: 3.0.30(react-native@0.81.5(@babel/core@7.29.7)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)
+      react-native: 0.81.5(@babel/core@7.29.7)(@types/react@19.1.17)(react@19.1.0)
 
   flow-enums-runtime@0.0.6: {}
 

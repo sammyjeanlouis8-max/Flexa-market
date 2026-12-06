@@ -40,10 +40,41 @@ describe("music ultra pro max corrections", () => {
 
   it("artist uploads stay pending + unverified copyright (MUSIC-P1-006/009)", () => {
     assert.match(music, /'unverified'/);
-    assert.match(music, /lyrics\?\.trim\(\) \|\| null\)\}, FALSE, FALSE,/);
+    assert.match(music, /FALSE, FALSE,/);
+    assert.match(music, /router\.post\("\/music\/register"/);
+    assert.match(music, /deduped/);
   });
 
   it("diagnose is admin-only (MUSIC-P1-013)", () => {
     assert.match(music, /router\.get\("\/music\/diagnose", requireAdmin/);
+  });
+
+  it("wires impression, history, artist stats, download AuthZ", () => {
+    assert.match(music, /router\.post\("\/music\/impression"/);
+    assert.match(music, /impressionBuffer\.set/);
+    assert.match(music, /router\.get\("\/music\/me\/history"/);
+    assert.match(music, /router\.get\("\/music\/artist\/stats"/);
+    assert.match(music, /router\.get\("\/music\/artist\/earnings"/);
+    assert.match(music, /MUSIC_WITHDRAW_FREE_LAUNCH/);
+    assert.match(music, /router\.get\("\/music\/:id\/download"/);
+    assert.match(music, /assertCanStreamTrack/);
+  });
+
+  it("admin stats daily series reads music_ad_stats", () => {
+    assert.match(music, /LEFT JOIN music_ad_stats/);
+  });
+
+  it("admin playlist create accepts track_ids", () => {
+    assert.match(music, /accepts track_ids on create|track_ids/);
+    assert.match(music, /INSERT INTO music_playlist_tracks/);
+  });
+});
+
+describe("music report moderation", () => {
+  it("exposes PATCH admin report status + music_track visibility", () => {
+    assert.match(reports, /router\.patch\("\/admin\/reports\/:id"/);
+    assert.match(reports, /taken_down/);
+    assert.match(reports, /music_track_takedown/);
+    assert.match(reports, /targetType=music_track|targetType === "music_track"/);
   });
 });

@@ -326,9 +326,15 @@ export function musicSetSleepTimer(minutes: number): void {
   }, minutes * 60_000);
 }
 
-/** Canonical share URL — bots get OG via nginx → /api/og/music/:id; humans open the player. */
+/**
+ * Canonical share URL for WhatsApp / iMessage / Telegram.
+ * Same pattern as listing shares (`/api/og/:id`): crawlers read OG HTML here
+ * (cover + title + artist). Humans are meta-refreshed to `/music/play/:id`.
+ * Avoid sharing bare `/music?track=` or `/music/play/` — SPA index.html OG is
+ * the empty marketplace card when a CDN ignores User-Agent.
+ */
 export function musicShareUrl(trackId: number | string, origin = typeof window !== "undefined" ? window.location.origin : "https://flexamarket.com"): string {
-  return `${origin}/music/play/${trackId}`;
+  return `${origin}/api/og/music/${trackId}`;
 }
 
 export function musicShareTrack(track?: MusicTrack | null): Promise<void> {

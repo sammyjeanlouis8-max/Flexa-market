@@ -1,9 +1,11 @@
 /**
  * Entitlement checks for Flexa Music streaming (sale tracks / ownership).
- * Free-launch: still gate paid tracks so streams cannot leak without purchase.
+ * While MUSIC_COMMERCE_ENABLED is false, listening is free for everyone —
+ * the UI already treats sale tracks as playable (musicListeningIsFree).
  */
 import { sql } from "drizzle-orm";
 import { db } from "@workspace/db";
+import { musicListeningIsFree } from "./musicCommerce";
 
 export type MusicTrackAccessRow = {
   id: number;
@@ -65,14 +67,17 @@ export async function userOwnsMusicPurchase(userId: number, trackId: number): Pr
 }
 
 /**
- * Sale tracks require the requester to be purchaser, artist owner, or staff.
- * Free / stream monetization types remain publicly streamable.
+ * Sale tracks require the requester to be purchaser, artist owner, or staff
+ * once commerce is enabled. Free / stream types stay publicly streamable.
+ * Free-launch: all listening is open (matches client musicListeningIsFree).
  */
 export async function assertCanStreamTrack(opts: {
   track: MusicTrackAccessRow;
   userId?: number | null;
   isStaff?: boolean;
 }): Promise<{ ok: true } | { ok: false; status: number; error: string; code: string }> {
+  if (musicListeningIsFree()) return { ok: true };
+
   const monetization = String(opts.track.monetization_type || "free").toLowerCase();
   const isSale = monetization === "sale" || monetization === "paid_download";
   if (!isSale) return { ok: true };

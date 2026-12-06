@@ -712,7 +712,7 @@ router.get("/music/library", requireAuth, async (req: any, res): Promise<void> =
 });
 
 // GET /api/music/me/history — listening history from music_play_events (server truth)
-router.get("/music/me/history", requireAuth, async (req: any, res) => {
+router.get("/music/me/history", requireAuth, async (req: any, res): Promise<void> => {
   try {
     const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
     const rows = await q(`
@@ -735,7 +735,8 @@ router.get("/music/me/history", requireAuth, async (req: any, res) => {
       .map((r: any) => ({ ...toClientTrack(r), listened_at: r.listened_at, listened_ms: r.listened_ms }))
       .sort((a: any, b: any) => String(b.listened_at || "").localeCompare(String(a.listened_at || "")));
     res.json({ tracks });
-  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+    return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
 // POST /api/music/impression — valid listen impression (≥30s) with fraud guards

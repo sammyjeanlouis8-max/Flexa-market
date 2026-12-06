@@ -1237,8 +1237,89 @@ router.get("/delivery/browse", requireAuth, async (req, res): Promise<void> => {
 // GET /api/delivery/available
 router.get("/delivery/available", requireAuth, async (req, res): Promise<void> => {
   const userId = req.userId!;
+  const isStaffAdmin = !!(req.user?.isAdmin || req.user?.isSuperAdmin);
 
   const [driver] = await db.select().from(driversTable).where(and(eq(driversTable.userId, userId), eq(driversTable.status, "active"))).limit(1);
+  // Staff admins may preview Haiti satellite offers without a driver application.
+  if (!driver && isStaffAdmin && req.query.preview === "satellite") {
+    res.set("Cache-Control", "private, no-store");
+    const skipped = new Set(
+      String(req.query.skip ?? "")
+        .split(",")
+        .filter(Boolean)
+        .slice(-50)
+        .map(Number)
+        .filter((n) => Number.isFinite(n) && n > 0),
+    );
+    const htgRateAvail = await getExchangeRate().catch(() => 130);
+    const rows = await db
+      .select({
+        id: deliveriesTable.id,
+        pickupAddress: deliveriesTable.pickupAddress,
+        pickupCity: deliveriesTable.pickupCity,
+        deliveryAddress: deliveriesTable.deliveryAddress,
+        deliveryCity: deliveriesTable.deliveryCity,
+        country: deliveriesTable.country,
+        driverEarnings: deliveriesTable.driverEarnings,
+        feeUsd: deliveriesTable.feeUsd,
+        feeLocal: deliveriesTable.feeLocal,
+        deliveryMethod: deliveriesTable.deliveryMethod,
+      })
+      .from(deliveriesTable)
+      .leftJoin(transactionsTable, eq(deliveriesTable.transactionId, transactionsTable.id))
+      .where(and(
+        eq(deliveriesTable.status, "waiting"),
+        eq(deliveriesTable.country, "Haiti"),
+        notInArray(transactionsTable.orderStatus, ["cancelled", "return_refunded"]),
+        or(
+          eq(deliveriesTable.deliveryMethod, "motorcycle"),
+          eq(deliveriesTable.deliveryMethod, "car"),
+        ),
+      ))
+      .orderBy(desc(deliveriesTable.createdAt))
+      .limit(50);
+
+    const offer = rows.find((row) => !skipped.has(row.id));
+    let earnings: number | null = null;
+    if (offer) {
+      if (offer.driverEarnings != null) {
+        earnings = Math.round(Number(offer.driverEarnings) * htgRateAvail);
+      } else if (offer.feeUsd != null) {
+        earnings = Math.round(Number(offer.feeUsd) * DRIVER_COMMISSION_PCT * htgRateAvail);
+      } else if (offer.pickupCity && offer.deliveryCity && offer.deliveryMethod && offer.deliveryMethod !== "self") {
+        const calc = calculateDeliveryPrice(
+          offer.pickupCity,
+          offer.deliveryCity,
+          "Haiti",
+          offer.deliveryMethod,
+          htgRateAvail,
+        );
+        earnings = Math.round(calc.driverEarningsUsd * htgRateAvail);
+      }
+    }
+    res.json({
+      activeId: undefined,
+      isAdminView: true,
+      deliveries: offer
+        ? [{
+            id: offer.id,
+            pickupAddress: offer.pickupAddress,
+            pickupCity: offer.pickupCity,
+            deliveryAddress: offer.deliveryAddress,
+            deliveryCity: offer.deliveryCity,
+            earningsHtg: earnings,
+            preview: await satellitePreview({
+              pickupAddress: offer.pickupAddress ?? null,
+              pickupCity: offer.pickupCity ?? null,
+              deliveryAddress: offer.deliveryAddress ?? null,
+              deliveryCity: offer.deliveryCity ?? null,
+              country: "Haiti",
+            }),
+          }]
+        : [],
+    });
+    return;
+  }
   if (!driver) { res.status(403).json({ error: "Not an approved driver" }); return; }
 
   const driverLat        = driver.latitude;
@@ -3827,8 +3908,39 @@ router.get("/admin/drivers/live", requireAdmin, async (req, res): Promise<void> 
 // GET /api/delivery/driver/stats — driver dashboard stats
 router.get("/delivery/driver/stats", requireAuth, async (req, res): Promise<void> => {
   const userId = req.userId!;
+  const isStaffAdmin = !!(req.user?.isAdmin || req.user?.isSuperAdmin);
   const [driver] = await db.select().from(driversTable).where(eq(driversTable.userId, userId)).limit(1);
-  if (!driver) { res.status(404).json({ error: "Not a driver" }); return; }
+  if (!driver) {
+    if (isStaffAdmin) {
+      res.json({
+        driver: {
+          id: null,
+          userId,
+          status: "active",
+          isOnline: true,
+          country: "Haiti",
+          department: null,
+          commune: null,
+          workZones: [],
+        },
+        stats: {
+          deliveriesToday: 0,
+          earningsTodayHtg: 0,
+          earningsWeekHtg: 0,
+          earningsMonthHtg: 0,
+          completedTotal: 0,
+          earningsTotalUsd: 0,
+          availableCount: 0,
+          activeCount: 0,
+          currency: "HTG",
+        },
+        isAdminView: true,
+      });
+      return;
+    }
+    res.status(404).json({ error: "Not a driver" });
+    return;
+  }
 
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
@@ -3998,12 +4110,17 @@ router.post("/delivery/calculate-price", requireAuth, async (req, res): Promise<
 // GET /api/driver/delivery-history — driver sees their own delivery history
 router.get("/driver/delivery-history", requireAuth, async (req, res): Promise<void> => {
   const userId = req.userId!;
+  const isStaffAdmin = !!(req.user?.isAdmin || req.user?.isSuperAdmin);
   const [driver] = await db
     .select({ id: driversTable.id })
     .from(driversTable)
     .where(eq(driversTable.userId, userId))
     .limit(1);
-  if (!driver) { res.status(403).json({ error: "Not a driver" }); return; }
+  if (!driver) {
+    if (isStaffAdmin) { res.json({ deliveries: [], isAdminView: true }); return; }
+    res.status(403).json({ error: "Not a driver" });
+    return;
+  }
 
   const deliveries = await db
     .select({

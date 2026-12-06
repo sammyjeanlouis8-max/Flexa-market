@@ -194,7 +194,10 @@ export function AppDrawer() {
         ...(canAccessAutoparts(user)
           ? [{ icon: "truck" as const, label: "Auto Parts", href: "/autoparts", testID: "drawer-flexa-autoparts", badge: "New" }]
           : []),
-        ...(canShowFMDeliveryLinks(deliveryCountry) && country === "Haiti"
+        ...((canShowFMDeliveryLinks(deliveryCountry) ||
+          user?.isAdmin ||
+          user?.isSuperAdmin) &&
+        (country === "Haiti" || user?.isAdmin || user?.isSuperAdmin)
           ? [
               {
                 icon: "package" as const,

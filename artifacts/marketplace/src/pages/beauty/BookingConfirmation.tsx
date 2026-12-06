@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
-import { CheckCircle2, RefreshCw } from "lucide-react";
+import { CheckCircle2, RefreshCw, Star } from "lucide-react";
 import { BeautyPageGate } from "@/components/beauty/BeautyPageGate";
 import { BeautyEmpty, BeautyShell } from "@/components/beauty/BeautyShell";
 import { BeautyStripePay } from "@/components/beauty/BeautyStripePay";
@@ -9,6 +9,7 @@ import {
   fetchBeautyAppointment,
   formatBeautyPrice,
   payBeautyAppointment,
+  submitBeautyReview,
   verifyBeautyAppointmentPayment,
   type BeautyAppointment,
 } from "@/lib/beautyApi";
@@ -30,9 +31,13 @@ function Body({ id }: { id: number }) {
   const { t } = useTranslation();
   const { user } = useAuth();
   const search = useSearch();
-  const qs = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  const qs = useMemo(
+    () => new URLSearchParams(search.startsWith("?") ? search.slice(1) : search),
+    [search],
+  );
   // Only pay=1 opens payment UI — never treat paid=1 as proof of payment.
   const wantsPay = qs.get("pay") === "1";
+  const wantsReview = qs.get("review") === "1";
 
   const [appt, setAppt] = useState<BeautyAppointment | null>(null);
   const [loading, setLoading] = useState(true);
@@ -42,6 +47,11 @@ function Body({ id }: { id: number }) {
   const [publishableKey, setPublishableKey] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState("");
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewDone, setReviewDone] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
 
   const loadAppointment = useCallback(async () => {
     if (!Number.isFinite(id)) return;
@@ -191,6 +201,66 @@ function Body({ id }: { id: number }) {
         </div>
       ) : null}
 
+      {wantsReview || reviewDone ? (
+        <div
+          className="rounded-2xl border border-[hsl(350,20%,88%)] bg-white p-4 text-left space-y-3"
+          data-testid="beauty-review-form"
+        >
+          <h2 className="flex items-center gap-2 text-base font-extrabold">
+            <Star className="h-4 w-4 text-amber-500" />
+            {t("beauty.leaveReview", { defaultValue: "Leave a review" })}
+          </h2>
+          {reviewDone ? (
+            <p className="text-sm font-semibold text-emerald-700">
+              {t("beauty.reviewThanks", { defaultValue: "Thanks for your review!" })}
+            </p>
+          ) : (
+            <>
+              <div className="flex gap-1">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    className={`h-9 w-9 rounded-full text-sm font-bold ${
+                      n <= rating ? "bg-amber-400 text-white" : "bg-muted text-muted-foreground"
+                    }`}
+                    onClick={() => setRating(n)}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+              <textarea
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                rows={3}
+                className="w-full rounded-xl border border-[hsl(350,20%,88%)] px-3 py-2 text-sm"
+                placeholder={t("beauty.reviewPlaceholder", { defaultValue: "How was your visit?" })}
+              />
+              {reviewError ? <p className="text-sm text-destructive">{reviewError}</p> : null}
+              <button
+                type="button"
+                disabled={reviewBusy}
+                className="w-full rounded-2xl bg-[hsl(350,45%,38%)] py-2.5 text-sm font-extrabold text-white disabled:opacity-60"
+                onClick={() => {
+                  setReviewBusy(true);
+                  setReviewError(null);
+                  void submitBeautyReview(id, {
+                    overallRating: rating,
+                    comment: comment.trim() || undefined,
+                  })
+                    .then(() => setReviewDone(true))
+                    .catch((e: any) => setReviewError(e?.message || "Could not submit review"))
+                    .finally(() => setReviewBusy(false));
+                }}
+              >
+                {t("beauty.submitReview", { defaultValue: "Submit review" })}
+              </button>
+            </>
+          )}
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap items-center justify-center gap-2">
         <button
           type="button"
@@ -213,6 +283,15 @@ function Body({ id }: { id: number }) {
               ? t("common.loading", { defaultValue: "Loading…" })
               : t("beauty.retryPayment", { defaultValue: "Retry payment" })}
           </button>
+        ) : null}
+
+        {!wantsReview && appt.status === "completed" ? (
+          <Link
+            href={`/beauty/booking/${appt.id}?review=1`}
+            className="inline-flex rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-bold text-amber-900"
+          >
+            {t("beauty.leaveReview", { defaultValue: "Leave a review" })}
+          </Link>
         ) : null}
       </div>
 

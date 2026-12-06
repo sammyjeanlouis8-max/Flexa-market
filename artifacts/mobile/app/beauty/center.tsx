@@ -35,6 +35,8 @@ const LINKS: Array<{
   { path: "/beauty/center-services", titleKey: "beauty_myServices", bodyKey: "beauty_addServiceHint", fallbackTitle: "My Services / Add Service" },
   { path: "/beauty/center-staff", titleKey: "beauty_myModels", bodyKey: "beauty_addModelHint", fallbackTitle: "My Models / Add Model" },
   { path: "/beauty/center-portfolio", titleKey: "beauty_portfolio", bodyKey: "beauty_portfolioManage", fallbackTitle: "Portfolio" },
+  { path: "/beauty/center-revenue", titleKey: "beauty_revenue", bodyKey: "beauty_revenueManage", fallbackTitle: "Revenue" },
+  { path: "/beauty/center-reviews", titleKey: "beauty_reviews", bodyKey: "beauty_reviewsManage", fallbackTitle: "Reviews" },
   { path: "/beauty/center-settings", titleKey: "beauty_myBusiness", bodyKey: "beauty_settingsSubtitle", fallbackTitle: "My Business / Availability" },
   { path: "/beauty/center-calendar", titleKey: "beauty_appointments", bodyKey: "beauty_calendarSubtitle", fallbackTitle: "Appointments" },
 ];

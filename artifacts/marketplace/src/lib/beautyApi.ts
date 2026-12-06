@@ -975,3 +975,68 @@ export async function fetchBeautyAdminAudit(businessId?: number): Promise<unknow
   const data = await parseJson<{ logs?: unknown[] }>(res, "Failed to load audit");
   return data.logs ?? [];
 }
+
+/* ─── Identity verification ─────────────────────────────────────────────── */
+
+export type BeautyIdentityStatus = {
+  identityStatus: string;
+  identityRejectionReason?: string | null;
+  notice?: string;
+  identity?: Record<string, unknown> | null;
+};
+
+export type BeautyIdentityPending = {
+  id: number;
+  businessId: number;
+  businessName?: string | null;
+  status: string;
+  legalName?: string | null;
+  documentType?: string | null;
+  documentFrontUrl?: string | null;
+  documentBackUrl?: string | null;
+  selfieUrl?: string | null;
+  businessDocUrl?: string | null;
+  createdAt?: string;
+};
+
+export async function fetchBeautyBusinessIdentity(businessId: number): Promise<BeautyIdentityStatus> {
+  const res = await fetch(`/api/beauty/my-businesses/${businessId}/identity`, {
+    headers: authHeaders(),
+  });
+  return parseJson(res, "Failed to load identity status");
+}
+
+export async function submitBeautyBusinessIdentity(
+  businessId: number,
+  form: FormData,
+): Promise<BeautyIdentityStatus> {
+  const headers = { ...(authHeaders() as Record<string, string>) };
+  delete headers["Content-Type"];
+  const res = await fetch(`/api/beauty/my-businesses/${businessId}/identity`, {
+    method: "POST",
+    headers,
+    body: form,
+  });
+  return parseJson(res, "Could not submit identity");
+}
+
+export async function fetchBeautyAdminIdentityPending(): Promise<BeautyIdentityPending[]> {
+  const res = await fetch("/api/beauty/admin/identity/pending", { headers: authHeaders() });
+  const data = await parseJson<{ submissions?: BeautyIdentityPending[] }>(
+    res,
+    "Failed to load identity queue",
+  );
+  return data.submissions ?? [];
+}
+
+export async function decideBeautyIdentity(
+  idvId: number,
+  body: { decision: "verified" | "rejected"; rejectionReason?: string },
+): Promise<unknown> {
+  const res = await fetch(`/api/beauty/admin/identity/${idvId}/decide`, {
+    method: "PATCH",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  return parseJson(res, "Identity decision failed");
+}

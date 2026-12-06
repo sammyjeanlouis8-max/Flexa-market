@@ -2,11 +2,13 @@ import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { BeautyShell } from "@/components/beauty/BeautyShell";
@@ -18,6 +20,8 @@ import {
   fetchMyBeautyAppointments,
   formatBeautyMoney,
   payBeautyAppointment,
+  rescheduleBeautyAppointment,
+  submitBeautyReview,
   verifyBeautyAppointmentPayment,
   type BeautyAppointment,
 } from "@/lib/beautyApi";
@@ -39,6 +43,11 @@ export default function BeautyMyAppointmentsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [reviewFor, setReviewFor] = useState<number | null>(null);
+  const [rating, setRating] = useState("5");
+  const [comment, setComment] = useState("");
+  const [rescheduleFor, setRescheduleFor] = useState<number | null>(null);
+  const [rescheduleAt, setRescheduleAt] = useState("");
 
   const load = useCallback(async () => {
     setError(null);
@@ -124,6 +133,46 @@ export default function BeautyMyAppointmentsScreen() {
     }
   }
 
+  async function submitReview(id: number) {
+    if (!token) return;
+    const overallRating = Math.max(1, Math.min(5, Math.round(Number(rating) || 5)));
+    setBusyId(id);
+    try {
+      await submitBeautyReview(id, { token }, {
+        overallRating,
+        comment: comment.trim() || undefined,
+      });
+      setReviewFor(null);
+      setComment("");
+      setRating("5");
+      Alert.alert(t("beauty_reviewThanks") || "Thanks for your review!");
+      await load();
+    } catch (e: any) {
+      setError(e?.message || t("beauty_loadError"));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function confirmReschedule(id: number) {
+    if (!token || !rescheduleAt.trim()) {
+      setError(t("beauty_rescheduleRequired") || "Enter a new ISO date/time");
+      return;
+    }
+    setBusyId(id);
+    try {
+      const startsAt = new Date(rescheduleAt).toISOString();
+      const updated = await rescheduleBeautyAppointment(id, { token }, { startsAt });
+      setRows((prev) => prev.map((a) => (a.id === id ? updated : a)));
+      setRescheduleFor(null);
+      setRescheduleAt("");
+    } catch (e: any) {
+      setError(e?.message || t("beauty_loadError"));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   const canCancel = (status: string) =>
     ["pending_confirmation", "confirmed", "rescheduled"].includes(status);
 
@@ -192,11 +241,87 @@ export default function BeautyMyAppointmentsScreen() {
                   </Text>
                 </Pressable>
                 {canCancel(a.status) ? (
+                  <Pressable
+                    style={styles.refreshBtn}
+                    onPress={() => {
+                      setRescheduleFor(a.id);
+                      setRescheduleAt(a.startsAt.slice(0, 16).replace("T", " "));
+                    }}
+                  >
+                    <Text style={styles.refreshBtnText}>
+                      {t("beauty_reschedule") || "Reschedule"}
+                    </Text>
+                  </Pressable>
+                ) : null}
+                {canCancel(a.status) ? (
                   <Pressable style={styles.cancel} onPress={() => void cancel(a.id)}>
                     <Text style={styles.cancelText}>{t("beauty_cancel")}</Text>
                   </Pressable>
                 ) : null}
+                {a.status === "completed" ? (
+                  <Pressable
+                    style={styles.reviewBtn}
+                    onPress={() => {
+                      setReviewFor(a.id);
+                      setRating("5");
+                      setComment("");
+                    }}
+                  >
+                    <Text style={styles.reviewBtnText}>
+                      {t("beauty_leaveReview") || "Leave a review"}
+                    </Text>
+                  </Pressable>
+                ) : null}
               </View>
+              {rescheduleFor === a.id ? (
+                <View style={styles.reviewBox}>
+                  <TextInput
+                    style={styles.input}
+                    value={rescheduleAt}
+                    onChangeText={setRescheduleAt}
+                    placeholder="YYYY-MM-DD HH:mm"
+                    placeholderTextColor={T.muted}
+                  />
+                  <Pressable
+                    style={styles.payBtn}
+                    disabled={busyId === a.id}
+                    onPress={() => void confirmReschedule(a.id)}
+                  >
+                    <Text style={styles.payBtnText}>
+                      {t("beauty_confirmReschedule") || "Confirm"}
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
+              {reviewFor === a.id ? (
+                <View style={styles.reviewBox}>
+                  <TextInput
+                    style={styles.input}
+                    value={rating}
+                    onChangeText={setRating}
+                    keyboardType="number-pad"
+                    placeholder="1-5"
+                    placeholderTextColor={T.muted}
+                  />
+                  <TextInput
+                    style={[styles.input, { minHeight: 72 }]}
+                    value={comment}
+                    onChangeText={setComment}
+                    multiline
+                    placeholder={t("beauty_reviewPlaceholder") || "How was your visit?"}
+                    placeholderTextColor={T.muted}
+                  />
+                  <Pressable
+                    style={styles.payBtn}
+                    disabled={busyId === a.id}
+                    onPress={() => void submitReview(a.id)}
+                  >
+                    <Text style={styles.payBtnText}>
+                      {t("beauty_submitReview") || "Submit review"}
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
             </View>
           ))
         )}
@@ -252,6 +377,24 @@ const styles = StyleSheet.create({
   refreshBtnText: { color: T.ink, fontWeight: "800", fontSize: 13 },
   cancel: { alignSelf: "flex-start", paddingVertical: 8 },
   cancelText: { color: "#b91c1c", fontWeight: "800", fontSize: 13 },
+  reviewBtn: {
+    alignSelf: "flex-start",
+    backgroundColor: "rgba(139,69,87,0.12)",
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  reviewBtnText: { color: T.accent, fontWeight: "800", fontSize: 13 },
+  reviewBox: { marginTop: 10, gap: 8 },
+  input: {
+    backgroundColor: T.blushSoft,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    color: T.ink,
+  },
   btn: {
     marginTop: 14,
     alignSelf: "flex-start",

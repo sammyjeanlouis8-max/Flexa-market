@@ -58,3 +58,13 @@ test("Haiti dashboard Available tab routes to satellite screen", () => {
   assert.match(dash, /country === "Haiti"/);
   assert.match(dash, /\/delivery\/deliveries/);
 });
+
+test("staff admins open Livrezon without driver application", () => {
+  const screen = read("app/delivery/deliveries.tsx");
+  assert.match(screen, /isStaffAdmin|isSuperAdmin/);
+  assert.match(screen, /adminPreview|adminAcceptBlocked/);
+  assert.match(screen, /activeDriver \|\| staff|staff/);
+  const api = read("../api-server/src/routes/delivery.ts");
+  assert.match(api, /isStaffAdmin/);
+  assert.match(api, /Staff admins may preview Haiti satellite/);
+});

@@ -95,9 +95,38 @@ export type AutopartsPartRequest = {
   vehicleMake?: string | null;
   vehicleModel?: string | null;
   vehicleYear?: number | null;
+  make?: string | null;
+  model?: string | null;
+  year?: number | null;
+  oem?: string | null;
   oemNumber?: string | null;
   status: string;
   offerCount?: number;
+};
+
+export type AutopartsPartOffer = {
+  id: number;
+  requestId: number;
+  storeId: number;
+  merchantId?: number;
+  listingId?: number | null;
+  message?: string | null;
+  priceMinor?: number | null;
+  currency?: string | null;
+  status: string;
+  createdAt?: string;
+};
+
+export type AutopartsListingFitment = {
+  id?: number;
+  make: string;
+  model: string;
+  yearFrom?: number | null;
+  yearTo?: number | null;
+  year?: number | null;
+  engine?: string | null;
+  trim?: string | null;
+  status?: string | null;
 };
 
 export type AutopartsGarageVehicle = {
@@ -496,6 +525,46 @@ export async function deleteAutopartsFitment(fitmentId: number | string, opts: A
     signal: opts.signal,
   });
   return parseJson<{ ok: boolean }>(res, "Failed to delete fitment");
+}
+
+/** Public seller-declared fitment for a listing — never AI-invented. */
+export async function fetchAutopartsListingFitment(
+  listingId: number | string,
+  opts: AuthOpts = {},
+) {
+  const res = await fetch(`${getApiBase()}/autoparts/listings/${listingId}/fitment`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ fitment?: AutopartsListingFitment[]; note?: string }>(
+    res,
+    "Failed to load fitment",
+  );
+  return { fitment: data.fitment ?? [], note: data.note };
+}
+
+export async function fetchAutopartsRequestOffers(
+  requestId: number | string,
+  opts: AuthOpts = {},
+) {
+  const res = await fetch(`${getApiBase()}/autoparts/part-requests/${requestId}/offers`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{
+    request?: AutopartsPartRequest;
+    offers?: AutopartsPartOffer[];
+  }>(res, "Failed to load offers");
+  return { request: data.request, offers: data.offers ?? [] };
+}
+
+export async function deleteAutopartsGarageVehicle(id: number | string, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/garage/${id}`, {
+    method: "DELETE",
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson<{ ok?: boolean }>(res, "Failed to remove vehicle");
 }
 
 /** Haversine distance in km; returns null if coords missing. */

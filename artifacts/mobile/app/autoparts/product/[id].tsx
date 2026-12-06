@@ -16,17 +16,20 @@ import {
 } from "react-native";
 import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
-import { useCart } from "@/context/CartContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { blockUser } from "@/lib/engagementApi";
 import {
+  createAutopartsOrder,
   fetchAutopartsListing,
   fetchAutopartsListingFitment,
   formatAutopartsMoney,
+  payAutopartsOrder,
   startAutopartsChat,
+  verifyAutopartsOrderPayment,
   type AutopartsListing,
   type AutopartsListingFitment,
 } from "@/lib/autopartsApi";
+import { presentAutopartsPayment } from "@/lib/autopartsStripePay";
 import { captureAutopartsPageForChat } from "@/lib/autopartsNavContext";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 import { reportListing } from "@/lib/videosApi";
@@ -47,15 +50,15 @@ export default function AutopartsProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t } = useLanguage();
   const { token, user } = useAuth();
-  const { addItem, isInCart } = useCart();
   const router = useRouter();
   const [item, setItem] = useState<AutopartsListing | null>(null);
   const [fitment, setFitment] = useState<AutopartsListingFitment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [chatting, setChatting] = useState(false);
+  const [buying, setBuying] = useState(false);
+  const [fulfillmentMode, setFulfillmentMode] = useState<"pickup" | "delivery">("pickup");
   const [galleryIndex, setGalleryIndex] = useState(0);
-  const [addedFlash, setAddedFlash] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -93,7 +96,6 @@ export default function AutopartsProductScreen() {
 
   const sellerId = item?.store?.ownerId;
   const isOwn = !!(sellerId && user && Number(user.id) === Number(sellerId));
-  const inCart = item ? isInCart(item.id) : false;
 
   const onMessageSeller = async () => {
     if (!item || chatting) return;
@@ -123,28 +125,43 @@ export default function AutopartsProductScreen() {
     }
   };
 
-  const onAddToCart = () => {
-    if (!item || isOwn) return;
-    if (!sellerId) {
-      Alert.alert(
-        t("autoparts_cartUnavailableTitle") || "Cart",
-        t("autoparts_cartUnavailableBody") || "Seller information is missing for this product.",
-      );
-      return;
+  const onBuy = async () => {
+    if (!item || isOwn || buying) return;
+    if (!requireAuth() || !token) return;
+    setBuying(true);
+    setError(null);
+    try {
+      const body: Record<string, unknown> = {
+        listingId: item.id,
+        quantity: 1,
+        fulfillmentMode,
+      };
+      if (fulfillmentMode === "delivery") {
+        body.shippingAddress = item.store?.streetAddress || item.store?.city || "Address TBD";
+        body.shippingCity = item.store?.city || user?.city || "City";
+        body.shippingName = user?.name || undefined;
+        body.shippingPhone = (user as any)?.phone || undefined;
+      }
+      const order = await createAutopartsOrder(body, { token });
+      const paid = await payAutopartsOrder(order.id, {}, { token });
+      const secret = paid.payment?.clientSecret as string | null;
+      if (secret) {
+        const result = await presentAutopartsPayment({
+          clientSecret: secret,
+          orderId: order.id,
+          token,
+          country: user?.country,
+        });
+        if (result.status === "completed" || result.status === "pending_verification") {
+          await verifyAutopartsOrderPayment(order.id, { token });
+        }
+      }
+      router.push(`/autoparts/order/${order.id}` as any);
+    } catch (e: any) {
+      setError(e?.message || t("autoparts_checkoutFailed") || "Checkout failed");
+    } finally {
+      setBuying(false);
     }
-    addItem({
-      listingId: item.id,
-      title: item.title,
-      price: item.price,
-      currency: item.currency || "USD",
-      image: images[0] || null,
-      country: item.store?.country || user?.country || null,
-      city: item.store?.city || null,
-      sellerId: Number(sellerId),
-      quantity: 1,
-    });
-    setAddedFlash(true);
-    setTimeout(() => setAddedFlash(false), 1600);
   };
 
   const requireAuth = () => {
@@ -335,15 +352,33 @@ export default function AutopartsProductScreen() {
           {error ? <Text style={styles.err}>{error}</Text> : null}
 
           {!isOwn ? (
+            <View style={styles.fulfillRow}>
+              <Pressable
+                style={[styles.fulfillBtn, fulfillmentMode === "pickup" && styles.fulfillActive]}
+                onPress={() => setFulfillmentMode("pickup")}
+              >
+                <Text style={styles.fulfillText}>{t("autoparts_pickup") || "Pickup"}</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.fulfillBtn, fulfillmentMode === "delivery" && styles.fulfillActive]}
+                onPress={() => setFulfillmentMode("delivery")}
+              >
+                <Text style={styles.fulfillText}>{t("autoparts_delivery") || "Delivery"}</Text>
+              </Pressable>
+            </View>
+          ) : null}
+
+          {!isOwn ? (
             <Pressable
-              style={[styles.cta, styles.ctaSecondary, (inCart || addedFlash) && styles.ctaDone]}
-              onPress={onAddToCart}
-              testID="autoparts-add-to-cart"
+              style={[styles.cta, styles.ctaSecondary, buying && styles.ctaDisabled]}
+              onPress={() => void onBuy()}
+              disabled={buying}
+              testID="autoparts-buy-now"
             >
               <Text style={styles.ctaSecondaryText}>
-                {addedFlash || inCart
-                  ? t("autoparts_inCart") || "In cart"
-                  : t("autoparts_addToCart") || "Add to cart"}
+                {buying
+                  ? t("common_loading") || "…"
+                  : t("autoparts_buyNow") || "Buy / Checkout"}
               </Text>
             </Pressable>
           ) : null}
@@ -405,6 +440,18 @@ const styles = StyleSheet.create({
   fitmentRow: { color: T.ink, fontSize: 13, marginTop: 4 },
   link: { marginTop: 14, color: T.greenSoft, fontWeight: "800" },
   err: { color: "#B91C1C", marginTop: 10 },
+  fulfillRow: { flexDirection: "row", gap: 8, marginTop: 12 },
+  fulfillBtn: {
+    flex: 1,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: T.border,
+    backgroundColor: T.white,
+    paddingVertical: 10,
+    alignItems: "center",
+  },
+  fulfillActive: { borderColor: T.greenSoft, backgroundColor: "#E8F3EC" },
+  fulfillText: { fontWeight: "800", color: T.ink, fontSize: 12 },
   cta: {
     marginTop: 12,
     backgroundColor: T.greenSoft,
@@ -413,14 +460,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   ctaSecondary: {
-    backgroundColor: T.white,
-    borderWidth: 1.5,
-    borderColor: T.greenSoft,
+    backgroundColor: T.greenSoft,
   },
-  ctaDone: { borderColor: T.accent, backgroundColor: "rgba(40,122,85,0.08)" },
   ctaDisabled: { opacity: 0.6 },
   ctaText: { color: "#fff", fontWeight: "800", fontSize: 15 },
-  ctaSecondaryText: { color: T.greenSoft, fontWeight: "800", fontSize: 15 },
+  ctaSecondaryText: { color: "#fff", fontWeight: "800", fontSize: 15 },
   safetyRow: {
     flexDirection: "row",
     alignItems: "center",

@@ -3,7 +3,6 @@ import { usePathname, useRouter } from "expo-router";
 import React, { type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useCart } from "@/context/CartContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 
@@ -12,7 +11,7 @@ const TABS = [
   { key: "stores", labelKey: "autoparts_tabStores", href: "/autoparts/stores", icon: "map-pin" as const },
   { key: "products", labelKey: "autoparts_tabProducts", href: "/autoparts/categories", icon: "grid" as const },
   { key: "request", labelKey: "autoparts_tabRequest", href: "/autoparts/request", icon: "clipboard" as const },
-  { key: "orders", labelKey: "autoparts_tabOrders", href: "/orders", icon: "package" as const },
+  { key: "orders", labelKey: "autoparts_tabOrders", href: "/autoparts/orders", icon: "package" as const },
 ];
 
 export function AutopartsShell({
@@ -39,7 +38,6 @@ export function AutopartsShell({
   const router = useRouter();
   const pathname = usePathname();
   const { t } = useLanguage();
-  const { count } = useCart();
   const atHome = pathname === "/autoparts" || pathname === "/autoparts/";
 
   const body = scroll ? (
@@ -83,7 +81,7 @@ export function AutopartsShell({
           {!hideCartActions ? (
             <>
               <Pressable
-                onPress={() => router.push("/favorites" as any)}
+                onPress={() => router.push("/autoparts/favorites" as any)}
                 style={styles.iconBtn}
                 accessibilityRole="button"
                 accessibilityLabel={t("autoparts_tabFavorites") || "Favorites"}
@@ -93,18 +91,13 @@ export function AutopartsShell({
               </Pressable>
 
               <Pressable
-                onPress={() => router.push("/cart" as any)}
+                onPress={() => router.push("/autoparts/orders" as any)}
                 style={styles.iconBtn}
                 accessibilityRole="button"
-                accessibilityLabel="Cart"
+                accessibilityLabel={t("autoparts_tabOrders") || "Orders"}
                 hitSlop={6}
               >
-                <Feather name="shopping-cart" size={20} color={T.white} />
-                {count > 0 ? (
-                  <View style={styles.badge}>
-                    <Text style={styles.badgeText}>{count > 99 ? "99+" : String(count)}</Text>
-                  </View>
-                ) : null}
+                <Feather name="shopping-bag" size={20} color={T.white} />
               </Pressable>
             </>
           ) : null}

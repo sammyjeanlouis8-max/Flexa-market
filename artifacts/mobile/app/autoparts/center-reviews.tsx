@@ -1,0 +1,138 @@
+import { useLocalSearchParams } from "expo-router";
+import React, { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
+import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
+import {
+  fetchAutopartsStoreReviews,
+  replyToAutopartsReview,
+  type AutopartsReview,
+} from "@/lib/autopartsApi";
+import { autopartsTheme as T } from "@/lib/autopartsTheme";
+
+export default function AutopartsCenterReviewsScreen() {
+  const { storeId } = useLocalSearchParams<{ storeId?: string }>();
+  const { t } = useLanguage();
+  const { token } = useAuth();
+  const [rows, setRows] = useState<AutopartsReview[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<Record<number, string>>({});
+  const [busy, setBusy] = useState<number | null>(null);
+
+  const load = async () => {
+    const id = Number(storeId);
+    if (!Number.isFinite(id)) throw new Error("Missing storeId");
+    setRows(await fetchAutopartsStoreReviews(id, { token }));
+  };
+
+  useEffect(() => {
+    load()
+      .then(() => setError(null))
+      .catch((e) => setError(e?.message || "Error"))
+      .finally(() => setLoading(false));
+  }, [storeId, token]);
+
+  async function reply(id: number) {
+    const text = (drafts[id] || "").trim();
+    if (!text || !token) return;
+    setBusy(id);
+    try {
+      await replyToAutopartsReview(id, text, { token });
+      await load();
+    } catch (e: any) {
+      setError(e?.message || "Reply failed");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <AutopartsShell title={t("autoparts_reviews") || "Reviews"}>
+      {loading ? (
+        <ActivityIndicator color={T.accent} />
+      ) : error && rows.length === 0 ? (
+        <Text style={styles.err}>{error}</Text>
+      ) : rows.length === 0 ? (
+        <Text style={styles.empty}>{t("autoparts_emptyReviewsBody") || "No reviews yet."}</Text>
+      ) : (
+        rows.map((r) => (
+          <View key={r.id} style={styles.card}>
+            <Text style={styles.rating}>★ {r.overallRating}</Text>
+            <Text style={styles.comment}>{r.comment || "—"}</Text>
+            {r.ownerReply ? (
+              <Text style={styles.reply}>
+                {t("autoparts_ownerReply") || "Reply"}: {r.ownerReply}
+              </Text>
+            ) : (
+              <>
+                <TextInput
+                  value={drafts[r.id] || ""}
+                  onChangeText={(v) => setDrafts((d) => ({ ...d, [r.id]: v }))}
+                  style={styles.input}
+                  placeholder={t("autoparts_reply") || "Reply"}
+                  multiline
+                />
+                <Pressable
+                  style={styles.btn}
+                  disabled={busy === r.id}
+                  onPress={() => void reply(r.id)}
+                >
+                  <Text style={styles.btnText}>{t("autoparts_reply") || "Reply"}</Text>
+                </Pressable>
+              </>
+            )}
+          </View>
+        ))
+      )}
+    </AutopartsShell>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    backgroundColor: T.white,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: T.border,
+    padding: 12,
+    marginBottom: 8,
+  },
+  rating: { fontWeight: "800", color: T.ink },
+  comment: { marginTop: 4, color: T.muted, fontSize: 13 },
+  reply: {
+    marginTop: 8,
+    backgroundColor: "#E8F3EC",
+    borderRadius: 8,
+    padding: 8,
+    fontSize: 12,
+    color: T.ink,
+  },
+  input: {
+    marginTop: 8,
+    borderWidth: 1,
+    borderColor: T.border,
+    borderRadius: 8,
+    padding: 8,
+    minHeight: 56,
+  },
+  btn: {
+    marginTop: 8,
+    alignSelf: "flex-start",
+    backgroundColor: T.greenSoft,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  btnText: { color: T.white, fontWeight: "800", fontSize: 12 },
+  empty: { color: T.muted, textAlign: "center", marginTop: 24 },
+  err: { color: "#B91C1C" },
+});

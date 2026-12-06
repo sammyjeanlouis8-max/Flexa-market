@@ -1,7 +1,7 @@
 import { satellitePreview } from "../lib/driverSatellite";
 import { Router } from "express";
 import { db, driverApplicationsTable, driversTable, deliveriesTable, usersTable, notificationsTable, promoWalletTable, walletTransactionsTable, transactionsTable, listingsTable } from "@workspace/db";
-import { eq, and, desc, or, sql, inArray, isNull, notInArray } from "drizzle-orm";
+import { eq, and, desc, or, sql, inArray, isNull, isNotNull, notInArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { releaseEscrow } from "./transactions";
 import { emitDriverLocation, emitAdminDriverUpdate, emitDeliveryStatus } from "../lib/socketServer";
@@ -1020,7 +1020,13 @@ router.get("/delivery/browse", requireAuth, async (req, res): Promise<void> => {
 
     const conditions: any[] = [
       inArray(deliveriesTable.status, ["waiting", "driver_assigned", "arrived_pickup", "picked_up", "on_the_way", "arrived", "seller_delivering", "seller_arrived"]),
-      notInArray(transactionsTable.orderStatus, ["cancelled", "return_refunded"]),
+      or(
+        and(
+          isNull(deliveriesTable.transactionId),
+          isNotNull(deliveriesTable.autopartsOrderId),
+        ),
+        notInArray(transactionsTable.orderStatus, ["cancelled", "return_refunded"]),
+      ),
       or(
         eq(deliveriesTable.deliveryMethod, "motorcycle"),
         eq(deliveriesTable.deliveryMethod, "car"),
@@ -1176,7 +1182,13 @@ router.get("/delivery/browse", requireAuth, async (req, res): Promise<void> => {
     .leftJoin(listingsTable, sql`${listingsTable.id} = COALESCE(${deliveriesTable.listingId}, ${transactionsTable.listingId})`)
     .where(and(
       eq(deliveriesTable.status, "waiting"),
-      notInArray(transactionsTable.orderStatus, ["cancelled", "return_refunded"]),
+      or(
+        and(
+          isNull(deliveriesTable.transactionId),
+          isNotNull(deliveriesTable.autopartsOrderId),
+        ),
+        notInArray(transactionsTable.orderStatus, ["cancelled", "return_refunded"]),
+      ),
       eq(deliveriesTable.country, browseCountry),
       or(
         eq(deliveriesTable.deliveryMethod, "motorcycle"),
@@ -1270,7 +1282,13 @@ router.get("/delivery/available", requireAuth, async (req, res): Promise<void> =
       .where(and(
         eq(deliveriesTable.status, "waiting"),
         eq(deliveriesTable.country, "Haiti"),
+        or(
+        and(
+          isNull(deliveriesTable.transactionId),
+          isNotNull(deliveriesTable.autopartsOrderId),
+        ),
         notInArray(transactionsTable.orderStatus, ["cancelled", "return_refunded"]),
+      ),
         or(
           eq(deliveriesTable.deliveryMethod, "motorcycle"),
           eq(deliveriesTable.deliveryMethod, "car"),
@@ -1348,7 +1366,13 @@ router.get("/delivery/available", requireAuth, async (req, res): Promise<void> =
 
   const baseWhere = and(
     eq(deliveriesTable.status, "waiting"),
-    notInArray(transactionsTable.orderStatus, ["cancelled", "return_refunded"]),
+    or(
+        and(
+          isNull(deliveriesTable.transactionId),
+          isNotNull(deliveriesTable.autopartsOrderId),
+        ),
+        notInArray(transactionsTable.orderStatus, ["cancelled", "return_refunded"]),
+      ),
     eq(deliveriesTable.country, driver.country),
     or(
       eq(deliveriesTable.deliveryMethod, "motorcycle"),
@@ -3989,7 +4013,13 @@ router.get("/delivery/driver/stats", requireAuth, async (req, res): Promise<void
         .leftJoin(transactionsTable, eq(deliveriesTable.transactionId, transactionsTable.id))
         .where(and(
           eq(deliveriesTable.status, "waiting"),
-          notInArray(transactionsTable.orderStatus, ["cancelled", "return_refunded"]),
+          or(
+        and(
+          isNull(deliveriesTable.transactionId),
+          isNotNull(deliveriesTable.autopartsOrderId),
+        ),
+        notInArray(transactionsTable.orderStatus, ["cancelled", "return_refunded"]),
+      ),
           eq(deliveriesTable.country, driver.country),
           or(
             eq(deliveriesTable.deliveryMethod, "motorcycle"),
@@ -4495,7 +4525,13 @@ router.get("/delivery/buyer/active", requireAuth, async (req, res): Promise<void
     .leftJoin(transactionsTable, eq(deliveriesTable.transactionId, transactionsTable.id))
     .where(and(
       eq(deliveriesTable.buyerId, userId),
-      notInArray(transactionsTable.orderStatus, ["cancelled", "return_refunded"]),
+      or(
+        and(
+          isNull(deliveriesTable.transactionId),
+          isNotNull(deliveriesTable.autopartsOrderId),
+        ),
+        notInArray(transactionsTable.orderStatus, ["cancelled", "return_refunded"]),
+      ),
       sql`${deliveriesTable.status} IN ('waiting', 'accepted', 'picked_up', 'on_the_way')`,
     ))
     .orderBy(desc(deliveriesTable.createdAt))

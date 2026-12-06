@@ -313,3 +313,106 @@ export const autopartsAdminAuditLogsTable = pgTable("autoparts_admin_audit_logs"
   actionIdx: index("autoparts_admin_audit_action_idx").on(t.action),
   entityIdx: index("autoparts_admin_audit_entity_idx").on(t.entityType, t.entityId),
 }));
+
+/**
+ * Autoparts checkout orders.
+ * Haiti delivery → Flexa Livrezon (`fulfillmentMode=livrezon` + deliveries row).
+ * Other countries → seller carrier + trackingNumber. Pickup always allowed.
+ */
+export const autopartsOrdersTable = pgTable("autoparts_orders", {
+  id: serial("id").primaryKey(),
+  buyerId: integer("buyer_id").notNull().references(() => usersTable.id),
+  sellerId: integer("seller_id").notNull().references(() => usersTable.id),
+  storeId: integer("store_id").notNull().references(() => autopartsStoresTable.id),
+  listingId: integer("listing_id").notNull().references(() => autopartsListingsTable.id),
+  offerId: integer("offer_id").references(() => autopartsPartOffersTable.id, { onDelete: "set null" }),
+  quantity: integer("quantity").notNull().default(1),
+  unitPriceMinor: integer("unit_price_minor").notNull(),
+  totalMinor: integer("total_minor").notNull(),
+  currency: text("currency").notNull().default("USD"),
+  /** unpaid | processing | paid | failed | refunded | canceled */
+  paymentStatus: text("payment_status").notNull().default("unpaid"),
+  stripePaymentIntentId: text("stripe_payment_intent_id"),
+  /**
+   * awaiting_payment | paid | preparing | ready_for_fulfillment
+   * | shipped | out_for_delivery | delivered | cancelled | refunded
+   */
+  status: text("status").notNull().default("awaiting_payment"),
+  /** pickup | livrezon | carrier */
+  fulfillmentMode: text("fulfillment_mode").notNull().default("pickup"),
+  carrier: text("carrier"),
+  trackingNumber: text("tracking_number"),
+  shippingName: text("shipping_name"),
+  shippingPhone: text("shipping_phone"),
+  shippingCity: text("shipping_city"),
+  shippingAddress: text("shipping_address"),
+  shippingRegion: text("shipping_region"),
+  shippingPostal: text("shipping_postal"),
+  listingCountry: text("listing_country"),
+  deliveryId: integer("delivery_id"),
+  buyerNote: text("buyer_note"),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
+  shippedAt: timestamp("shipped_at", { withTimezone: true }),
+  deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
+}, (t) => ({
+  buyerIdx: index("autoparts_orders_buyer_idx").on(t.buyerId),
+  sellerIdx: index("autoparts_orders_seller_idx").on(t.sellerId),
+  storeIdx: index("autoparts_orders_store_idx").on(t.storeId),
+  listingIdx: index("autoparts_orders_listing_idx").on(t.listingId),
+  statusIdx: index("autoparts_orders_status_idx").on(t.status),
+  paymentIdx: index("autoparts_orders_payment_idx").on(t.paymentStatus),
+  stripePiIdx: index("autoparts_orders_stripe_pi_idx").on(t.stripePaymentIntentId),
+}));
+
+export const autopartsFavoritesTable = pgTable("autoparts_favorites", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => usersTable.id, { onDelete: "cascade" }),
+  storeId: integer("store_id").notNull().references(() => autopartsStoresTable.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  userStoreUniq: uniqueIndex("autoparts_fav_user_store_uniq").on(t.userId, t.storeId),
+  userIdx: index("autoparts_fav_user_idx").on(t.userId),
+  storeIdx: index("autoparts_fav_store_idx").on(t.storeId),
+}));
+
+export const autopartsReviewsTable = pgTable("autoparts_reviews", {
+  id: serial("id").primaryKey(),
+  orderId: integer("order_id").notNull().references(() => autopartsOrdersTable.id),
+  storeId: integer("store_id").notNull().references(() => autopartsStoresTable.id),
+  listingId: integer("listing_id").notNull().references(() => autopartsListingsTable.id),
+  customerId: integer("customer_id").notNull().references(() => usersTable.id),
+  overallRating: integer("overall_rating").notNull(),
+  comment: text("comment").notNull().default(""),
+  ownerReply: text("owner_reply"),
+  ownerRepliedAt: timestamp("owner_replied_at", { withTimezone: true }),
+  /** published | hidden | reported */
+  status: text("status").notNull().default("published"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
+}, (t) => ({
+  orderUniq: uniqueIndex("autoparts_reviews_order_uniq").on(t.orderId),
+  storeIdx: index("autoparts_reviews_store_idx").on(t.storeId),
+  listingIdx: index("autoparts_reviews_listing_idx").on(t.listingId),
+  customerIdx: index("autoparts_reviews_customer_idx").on(t.customerId),
+  statusIdx: index("autoparts_reviews_status_idx").on(t.status),
+}));
+
+export const autopartsReportsTable = pgTable("autoparts_reports", {
+  id: serial("id").primaryKey(),
+  reporterId: integer("reporter_id").notNull().references(() => usersTable.id),
+  storeId: integer("store_id").references(() => autopartsStoresTable.id),
+  listingId: integer("listing_id").references(() => autopartsListingsTable.id),
+  reviewId: integer("review_id").references(() => autopartsReviewsTable.id),
+  reason: text("reason").notNull(),
+  details: text("details").notNull().default(""),
+  /** open | reviewing | resolved | dismissed */
+  status: text("status").notNull().default("open"),
+  resolvedBy: integer("resolved_by").references(() => usersTable.id),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  statusIdx: index("autoparts_reports_status_idx").on(t.status),
+  reporterIdx: index("autoparts_reports_reporter_idx").on(t.reporterId),
+}));

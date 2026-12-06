@@ -5,14 +5,17 @@ import { Car, ChevronLeft } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
 import { isSuperAdminUser } from "@/lib/adminCountryAccess";
 import {
+  decideAutopartsReport,
   decideAutopartsStore,
+  fetchAutopartsAdminAudit,
   fetchAutopartsAdminOverview,
+  fetchAutopartsAdminReports,
   fetchAutopartsAdminStores,
   type AutopartsAdminOverview,
   type AutopartsStore,
 } from "@/lib/autopartsApi";
 
-type Tab = "stats" | "applications";
+type Tab = "stats" | "applications" | "reports" | "audit";
 
 export default function AdminAutoparts() {
   const { t } = useTranslation();
@@ -20,6 +23,8 @@ export default function AdminAutoparts() {
   const [tab, setTab] = useState<Tab>("applications");
   const [overview, setOverview] = useState<AutopartsAdminOverview | null>(null);
   const [stores, setStores] = useState<AutopartsStore[]>([]);
+  const [reports, setReports] = useState<unknown[]>([]);
+  const [audit, setAudit] = useState<unknown[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -29,12 +34,16 @@ export default function AdminAutoparts() {
     setLoading(true);
     setError(null);
     try {
-      const [ov, rows] = await Promise.all([
+      const [ov, rows, reps, logs] = await Promise.all([
         fetchAutopartsAdminOverview(),
         fetchAutopartsAdminStores(statusFilter || undefined),
+        fetchAutopartsAdminReports().catch(() => []),
+        fetchAutopartsAdminAudit().catch(() => []),
       ]);
       setOverview(ov);
       setStores(rows);
+      setReports(reps);
+      setAudit(logs);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error");
     } finally {
@@ -57,6 +66,18 @@ export default function AdminAutoparts() {
     setBusy(`${id}-${decision}`);
     try {
       await decideAutopartsStore(id, { decision, notes });
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function decideReport(id: number, decision: string) {
+    setBusy(`r-${id}-${decision}`);
+    try {
+      await decideAutopartsReport(id, { decision });
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error");
@@ -95,6 +116,8 @@ export default function AdminAutoparts() {
           [
             ["applications", t("autoparts.applications", { defaultValue: "Applications" })],
             ["stats", t("autoparts.stats", { defaultValue: "Stats" })],
+            ["reports", t("autoparts.reports", { defaultValue: "Reports" })],
+            ["audit", t("autoparts.audit", { defaultValue: "Audit" })],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -181,6 +204,55 @@ export default function AdminAutoparts() {
                       ))}
                     </div>
                   </article>
+                ))
+              )}
+            </>
+          )}
+
+          {tab === "reports" && (
+            <>
+              {reports.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No reports.</p>
+              ) : (
+                reports.map((r: any, i) => (
+                  <article key={r.id ?? i} className="rounded-xl border border-[hsl(152,20%,88%)] bg-white p-3">
+                    <p className="text-sm font-bold">{r.reason}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {r.status} · store {r.storeId ?? "—"} · listing {r.listingId ?? "—"}
+                    </p>
+                    {r.details ? <p className="mt-1 text-xs">{r.details}</p> : null}
+                    <div className="mt-2 flex gap-1.5">
+                      {["resolved", "dismissed", "reviewing"].map((decision) => (
+                        <button
+                          key={decision}
+                          type="button"
+                          disabled={!!busy}
+                          onClick={() => void decideReport(Number(r.id), decision)}
+                          className="rounded-lg border border-[hsl(152,20%,88%)] px-2 py-1 text-[11px] font-semibold capitalize disabled:opacity-50"
+                        >
+                          {decision}
+                        </button>
+                      ))}
+                    </div>
+                  </article>
+                ))
+              )}
+            </>
+          )}
+
+          {tab === "audit" && (
+            <>
+              {audit.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No audit logs.</p>
+              ) : (
+                audit.slice(0, 50).map((row: any, i) => (
+                  <div key={row.id ?? i} className="rounded-lg border border-[hsl(152,20%,92%)] bg-white px-3 py-2 text-xs">
+                    <span className="font-bold">{row.action}</span>
+                    {row.entityType ? ` · ${row.entityType}#${row.entityId}` : ""}
+                    <span className="ml-2 text-muted-foreground">
+                      {row.createdAt ? String(row.createdAt).slice(0, 19) : ""}
+                    </span>
+                  </div>
                 ))
               )}
             </>

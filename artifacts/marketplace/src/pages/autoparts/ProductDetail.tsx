@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useRoute } from "wouter";
 import { useTranslation } from "react-i18next";
-import { MessageCircle } from "lucide-react";
+import { MessageCircle, ShoppingBag } from "lucide-react";
 import { AutopartsPageGate } from "@/components/autoparts/AutopartsPageGate";
 import { AutopartsEmpty, AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/contexts/auth";
 import {
+  createAutopartsOrder,
   fetchAutopartsListing,
   formatAutopartsPrice,
   startAutopartsChat,
@@ -23,6 +24,8 @@ export default function AutopartsProductDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [chatting, setChatting] = useState(false);
+  const [buying, setBuying] = useState(false);
+  const [fulfillmentMode, setFulfillmentMode] = useState<"pickup" | "delivery">("pickup");
   const [activeImage, setActiveImage] = useState(0);
 
   useEffect(() => {
@@ -93,6 +96,53 @@ export default function AutopartsProductDetailPage() {
       );
     } finally {
       setChatting(false);
+    }
+  };
+
+  const onBuy = async () => {
+    if (!listing || buying) return;
+    if (!token || !user) {
+      setLocation(`/login?next=${encodeURIComponent(`/autoparts/product/${listing.id}`)}`);
+      return;
+    }
+    if (sellerId && user.id === sellerId) {
+      setError(
+        t("autoparts.ownListing", {
+          defaultValue: "That's your listing — open Autoparts Center to edit it.",
+        }),
+      );
+      return;
+    }
+    setBuying(true);
+    setError(null);
+    try {
+      const body: Record<string, unknown> = {
+        listingId: listing.id,
+        quantity: 1,
+        fulfillmentMode,
+      };
+      if (fulfillmentMode === "delivery") {
+        const shippingAddress = window.prompt(
+          t("autoparts.shippingAddressPrompt", { defaultValue: "Delivery address:" }),
+        )?.trim();
+        const shippingCity = window.prompt(
+          t("autoparts.shippingCityPrompt", { defaultValue: "City:" }),
+        )?.trim();
+        if (!shippingAddress || !shippingCity) {
+          setError(t("autoparts.shippingRequired", { defaultValue: "Address and city are required for delivery." }));
+          return;
+        }
+        body.shippingAddress = shippingAddress;
+        body.shippingCity = shippingCity;
+        body.shippingName = user.name || undefined;
+        body.shippingPhone = (user as any).phone || undefined;
+      }
+      const order = await createAutopartsOrder(body);
+      setLocation(`/autoparts/orders/${order.id}?pay=1`);
+    } catch (err: any) {
+      setError(err?.message || t("autoparts.checkoutFailed", { defaultValue: "Checkout failed" }));
+    } finally {
+      setBuying(false);
     }
   };
 
@@ -210,6 +260,44 @@ export default function AutopartsProductDetailPage() {
                 {error}
               </p>
             ) : null}
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setFulfillmentMode("pickup")}
+                className={`flex-1 rounded-xl border px-3 py-2 text-xs font-bold ${
+                  fulfillmentMode === "pickup"
+                    ? "border-[#287A55] bg-[#E8F3EC] text-[#0B3929]"
+                    : "border-[rgba(11,57,41,0.12)] bg-white"
+                }`}
+              >
+                {t("autoparts.pickup", { defaultValue: "Pickup" })}
+              </button>
+              <button
+                type="button"
+                onClick={() => setFulfillmentMode("delivery")}
+                className={`flex-1 rounded-xl border px-3 py-2 text-xs font-bold ${
+                  fulfillmentMode === "delivery"
+                    ? "border-[#287A55] bg-[#E8F3EC] text-[#0B3929]"
+                    : "border-[rgba(11,57,41,0.12)] bg-white"
+                }`}
+              >
+                {t("autoparts.delivery", { defaultValue: "Delivery" })}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void onBuy()}
+              disabled={buying}
+              data-testid="autoparts-buy-now"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#287A55] px-4 py-3.5 text-sm font-bold text-white disabled:opacity-60"
+            >
+              <ShoppingBag className="h-4 w-4" />
+              {buying
+                ? t("common.loading", { defaultValue: "Loading…" })
+                : t("autoparts.buyNow", { defaultValue: "Buy / Checkout" })}
+            </button>
 
             <button
               type="button"

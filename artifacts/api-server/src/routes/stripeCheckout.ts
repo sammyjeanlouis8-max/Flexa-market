@@ -1663,6 +1663,12 @@ async function handlePaymentIntentSucceeded(pi: Stripe.PaymentIntent): Promise<v
     await markBeautyAppointmentPaidFromStripe(pi.id, pi.amount_received || pi.amount, pi.currency);
     return;
   }
+  // Flexa Autoparts orders (Haiti Livrezon / carrier / pickup)
+  if (pi.metadata?.flexaModule === "autoparts") {
+    const { markAutopartsOrderPaidFromStripe } = await import("../lib/autopartsStripe");
+    await markAutopartsOrderPaidFromStripe(pi.id, pi.amount_received || pi.amount, pi.currency);
+    return;
+  }
   // Flexa Services bookings
   if (pi.metadata?.flexaModule === "services") {
     const { markServicesBookingPaidFromStripe } = await import("../lib/servicesStripe");
@@ -1710,6 +1716,11 @@ async function handlePaymentIntentFailed(pi: Stripe.PaymentIntent): Promise<void
   if (pi.metadata?.flexaModule === "beauty") {
     const { markBeautyAppointmentPaymentFailed } = await import("../lib/beautyStripe");
     await markBeautyAppointmentPaymentFailed(pi.id);
+    return;
+  }
+  if (pi.metadata?.flexaModule === "autoparts") {
+    const { markAutopartsOrderPaymentFailed } = await import("../lib/autopartsStripe");
+    await markAutopartsOrderPaymentFailed(pi.id);
     return;
   }
   if (pi.metadata?.flexaModule === "services") {

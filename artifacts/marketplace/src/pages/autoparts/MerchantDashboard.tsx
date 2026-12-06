@@ -75,7 +75,7 @@ export default function AutopartsMerchantDashboardPage() {
                 {active.status} · {active.city}, {active.country}
               </p>
             </div>
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               <Link
                 href="/autoparts/merchant/edit"
                 className="flex items-center gap-2 rounded-xl border border-[hsl(152,20%,88%)] bg-white px-3 py-3 text-sm font-bold"
@@ -96,6 +96,20 @@ export default function AutopartsMerchantDashboardPage() {
               >
                 <Package className="h-4 w-4 text-[hsl(152,45%,35%)]" />
                 {t("autoparts.inventory", { defaultValue: "Inventaire" })}
+              </Link>
+              <Link
+                href={`/autoparts/merchant/${active.id}/revenue`}
+                className="flex items-center gap-2 rounded-xl border border-[hsl(152,20%,88%)] bg-white px-3 py-3 text-sm font-bold"
+              >
+                <Package className="h-4 w-4 text-[hsl(152,45%,35%)]" />
+                {t("autoparts.revenue", { defaultValue: "Revenue" })}
+              </Link>
+              <Link
+                href={`/autoparts/merchant/${active.id}/reviews`}
+                className="flex items-center gap-2 rounded-xl border border-[hsl(152,20%,88%)] bg-white px-3 py-3 text-sm font-bold"
+              >
+                <Package className="h-4 w-4 text-[hsl(152,45%,35%)]" />
+                {t("autoparts.reviews", { defaultValue: "Reviews" })}
               </Link>
               <Link
                 href="/autoparts/register/status"

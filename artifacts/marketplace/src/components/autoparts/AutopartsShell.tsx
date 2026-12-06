@@ -50,11 +50,11 @@ const TABS = [
       p.startsWith("/autoparts/request") || p.startsWith("/autoparts/requests"),
   },
   {
-    href: "/orders",
+    href: "/autoparts/orders",
     labelKey: "autoparts.tabOrders",
     fallback: "My Orders",
     icon: ShoppingBag,
-    match: (p: string) => p.startsWith("/orders") || p.startsWith("/order/"),
+    match: (p: string) => p.startsWith("/autoparts/orders"),
   },
 ] as const;
 
@@ -139,7 +139,7 @@ export function AutopartsShell({
             </div>
           </Link>
           <Link
-            href="/saved"
+            href="/autoparts/favorites"
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 hover:bg-white/15"
             aria-label={t("autoparts.tabFavorites", { defaultValue: "Favorites" })}
             data-testid="autoparts-favorites"
@@ -147,9 +147,9 @@ export function AutopartsShell({
             <Heart className="h-4 w-4" />
           </Link>
           <Link
-            href="/cart"
+            href="/autoparts/orders"
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 hover:bg-white/15"
-            aria-label={t("nav.cart", { defaultValue: "Cart" })}
+            aria-label={t("autoparts.tabOrders", { defaultValue: "My Orders" })}
             data-testid="autoparts-cart"
           >
             <ShoppingCart className="h-4 w-4" />

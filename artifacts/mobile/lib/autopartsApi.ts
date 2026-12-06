@@ -711,3 +711,241 @@ export async function moderateAutopartsCatalog(
   });
   return parseJson(res, "Catalog moderation failed");
 }
+
+/* ─── Pro Max: orders / favorites / reviews / admin ─────────────────────── */
+
+export type AutopartsOrder = {
+  id: number;
+  buyerId: number;
+  sellerId: number;
+  storeId: number;
+  listingId: number;
+  quantity: number;
+  unitPriceMinor: number;
+  totalMinor: number;
+  unitPrice?: number;
+  total?: number;
+  currency: string;
+  paymentStatus: string;
+  status: string;
+  fulfillmentMode: string;
+  carrier?: string | null;
+  trackingNumber?: string | null;
+  listingCountry?: string | null;
+  deliveryId?: number | null;
+  paidAt?: string | null;
+  createdAt?: string;
+};
+
+export type AutopartsReview = {
+  id: number;
+  orderId: number;
+  storeId: number;
+  listingId: number;
+  customerId: number;
+  overallRating: number;
+  comment: string;
+  ownerReply?: string | null;
+  status: string;
+};
+
+export async function createAutopartsOrder(body: Record<string, unknown>, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/orders`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ order: AutopartsOrder }>(res, "Could not create order");
+  return data.order;
+}
+
+export async function payAutopartsOrder(
+  id: number,
+  body: Record<string, unknown> = {},
+  opts: AuthOpts = {},
+) {
+  const res = await fetch(`${getApiBase()}/autoparts/orders/${id}/pay`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  return parseJson<{ order: AutopartsOrder; payment: any }>(res, "Payment failed");
+}
+
+export async function verifyAutopartsOrderPayment(id: number, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/orders/${id}/verify-payment`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify({}),
+    signal: opts.signal,
+  });
+  return parseJson<{ order: AutopartsOrder | null; paymentStatus?: string; reconciled?: boolean }>(
+    res,
+    "Could not verify payment",
+  );
+}
+
+export async function fetchMyAutopartsOrders(opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/orders/me`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ orders?: AutopartsOrder[] }>(res, "Failed to load orders");
+  return data.orders ?? [];
+}
+
+export async function fetchAutopartsOrder(id: number | string, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/orders/${id}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ order: AutopartsOrder }>(res, "Order not found");
+  return data.order;
+}
+
+export async function shipAutopartsOrder(
+  id: number,
+  body: { carrier?: string; trackingNumber?: string },
+  opts: AuthOpts = {},
+) {
+  const res = await fetch(`${getApiBase()}/autoparts/orders/${id}/ship`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ order: AutopartsOrder }>(res, "Ship failed");
+  return data.order;
+}
+
+export async function confirmAutopartsOrderDelivered(id: number, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/orders/${id}/confirm-delivered`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify({}),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ order: AutopartsOrder }>(res, "Confirm failed");
+  return data.order;
+}
+
+export async function submitAutopartsOrderReview(
+  id: number,
+  body: { overallRating: number; comment?: string },
+  opts: AuthOpts = {},
+) {
+  const res = await fetch(`${getApiBase()}/autoparts/orders/${id}/review`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ review: AutopartsReview }>(res, "Review failed");
+  return data.review;
+}
+
+export async function acceptAutopartsOffer(
+  id: number,
+  body: Record<string, unknown> = {},
+  opts: AuthOpts = {},
+) {
+  const res = await fetch(`${getApiBase()}/autoparts/part-offers/${id}/accept`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  return parseJson<{ order: AutopartsOrder; offer: AutopartsPartOffer }>(res, "Accept failed");
+}
+
+export async function declineAutopartsOffer(id: number, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/part-offers/${id}/decline`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify({}),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ offer: AutopartsPartOffer }>(res, "Decline failed");
+  return data.offer;
+}
+
+export async function fetchAutopartsFavorites(opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/favorites`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ stores?: AutopartsStore[] }>(res, "Failed to load favorites");
+  return data.stores ?? [];
+}
+
+export async function addAutopartsFavoriteStore(id: number, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/favorites/stores/${id}`, {
+    method: "POST",
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  if (!res.ok) await parseJson(res, "Favorite failed");
+}
+
+export async function removeAutopartsFavoriteStore(id: number, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/favorites/stores/${id}`, {
+    method: "DELETE",
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  if (!res.ok) await parseJson(res, "Unfavorite failed");
+}
+
+export async function fetchAutopartsStoreReviews(storeId: number, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/stores/${storeId}/reviews`, {
+    headers: headers(opts.token, false),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ reviews?: AutopartsReview[] }>(res, "Failed to load reviews");
+  return data.reviews ?? [];
+}
+
+export async function replyToAutopartsReview(id: number, reply: string, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/reviews/${id}/reply`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify({ reply }),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ review: AutopartsReview }>(res, "Reply failed");
+  return data.review;
+}
+
+export async function fetchAutopartsCenterRevenue(storeId: number, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/center/${storeId}/revenue`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson<{
+    currency: string;
+    total: number;
+    breakdown?: { collected?: number; outstanding?: number; refunded?: number };
+    series: Array<{ day: string; total: number; count: number }>;
+  }>(res, "Failed to load revenue");
+}
+
+export async function fetchAutopartsAdminReports(opts: AuthOpts = {}, status?: string) {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  const res = await fetch(`${getApiBase()}/autoparts/admin/reports${qs}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ reports?: unknown[] }>(res, "Failed to load reports");
+  return data.reports ?? [];
+}
+
+export async function fetchAutopartsAdminAudit(opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/admin/audit`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ logs?: unknown[] }>(res, "Failed to load audit");
+  return data.logs ?? [];
+}

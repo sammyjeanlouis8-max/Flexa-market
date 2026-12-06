@@ -1,3 +1,4 @@
+import { satellitePreview } from "../lib/driverSatellite";
 import { Router } from "express";
 import { db, driverApplicationsTable, driversTable, deliveriesTable, usersTable, notificationsTable, promoWalletTable, walletTransactionsTable, transactionsTable, listingsTable } from "@workspace/db";
 import { eq, and, desc, or, sql, inArray, isNull, notInArray } from "drizzle-orm";
@@ -1345,11 +1346,130 @@ router.get("/delivery/available", requireAuth, async (req, res): Promise<void> =
     return base;
   });
 
+  if (req.query.preview === "satellite") {
+    res.set("Cache-Control", "private, no-store");
+    const [active] = await db
+      .select({ id: deliveriesTable.id })
+      .from(deliveriesTable)
+      .where(
+        and(
+          eq(deliveriesTable.driverUserId, userId),
+          inArray(deliveriesTable.status, [
+            "driver_assigned",
+            "arrived_pickup",
+            "picked_up",
+            "on_the_way",
+            "arrived",
+          ]),
+        ),
+      )
+      .limit(1);
+    if (driver.country !== "Haiti") {
+      res.sendStatus(403);
+      return;
+    }
+    const skipped = new Set(
+      String(req.query.skip ?? "")
+        .split(",")
+        .filter(Boolean)
+        .slice(-50)
+        .map(Number)
+        .filter((n) => Number.isFinite(n) && n > 0),
+    );
+    // Durable declines (additive table) — ignore rows this driver skipped.
+    let declinedIds: number[] = [];
+    try {
+      const declined = await db.execute(sql`
+        SELECT delivery_id FROM delivery_offer_skips
+        WHERE driver_user_id = ${userId}
+        ORDER BY created_at DESC
+        LIMIT 100
+      `);
+      const rows = (declined as any)?.rows ?? (Array.isArray(declined) ? declined : []);
+      declinedIds = rows
+        .map((r: any) => Number(r.delivery_id))
+        .filter((n: number) => Number.isFinite(n));
+    } catch {
+      /* table may not exist yet pre-migration */
+    }
+    for (const id of declinedIds) skipped.add(id);
+
+    const offer = active ? undefined : result.find((row) => !skipped.has(row.id));
+    res.json({
+      activeId: active?.id,
+      deliveries: offer
+        ? [
+            {
+              id: offer.id,
+              pickupAddress: offer.pickupAddress,
+              pickupCity: offer.pickupCity,
+              deliveryAddress: offer.deliveryAddress,
+              deliveryCity: offer.deliveryCity,
+              earningsHtg:
+                offer.driverEarnings == null
+                  ? null
+                  : Math.round(Number(offer.driverEarnings) * htgRateAvail),
+              preview: await satellitePreview({
+                pickupAddress: offer.pickupAddress ?? null,
+                pickupCity: offer.pickupCity ?? null,
+                deliveryAddress: offer.deliveryAddress ?? null,
+                deliveryCity: offer.deliveryCity ?? null,
+                country: offer.country ?? driver.country,
+              }),
+            },
+          ]
+        : [],
+    });
+    return;
+  }
+
   res.json({
     deliveries: result,
     driverHasGps: driverLat != null,
     driverCommune: driverCommune ?? null,
   });
+});
+
+// POST /api/delivery/:id/decline — driver skips one offer (does not cancel the order)
+router.post("/delivery/:id/decline", requireAuth, async (req, res): Promise<void> => {
+  const userId = req.userId!;
+  const deliveryId = parseInt(String(req.params.id), 10);
+  if (!Number.isFinite(deliveryId) || deliveryId <= 0) {
+    res.status(400).json({ error: "Invalid delivery id" });
+    return;
+  }
+  const [driver] = await db
+    .select()
+    .from(driversTable)
+    .where(and(eq(driversTable.userId, userId), eq(driversTable.status, "active")))
+    .limit(1);
+  if (!driver) {
+    res.status(403).json({ error: "Not an approved driver" });
+    return;
+  }
+  if (driver.country !== "Haiti") {
+    res.sendStatus(403);
+    return;
+  }
+  const [delivery] = await db
+    .select({ id: deliveriesTable.id, status: deliveriesTable.status, country: deliveriesTable.country })
+    .from(deliveriesTable)
+    .where(eq(deliveriesTable.id, deliveryId))
+    .limit(1);
+  if (!delivery || delivery.status !== "waiting" || delivery.country !== "Haiti") {
+    res.status(409).json({ error: "Offer unavailable" });
+    return;
+  }
+  try {
+    await db.execute(sql`
+      INSERT INTO delivery_offer_skips (driver_user_id, delivery_id)
+      VALUES (${userId}, ${deliveryId})
+      ON CONFLICT (driver_user_id, delivery_id) DO NOTHING
+    `);
+  } catch {
+    /* non-fatal if migration not applied yet — client still keeps session skip */
+  }
+  res.json({ ok: true, deliveryId });
 });
 
 // GET /api/delivery/my — driver's active deliveries
@@ -1531,19 +1651,55 @@ router.post("/delivery/:id/accept", requireAuth, async (req, res): Promise<void>
   const code = genCode();
   const pinSecurity = freshPinSecurityFields();
 
-  const [updated] = await db
-    .update(deliveriesTable)
-    .set({
-      driverId: driver.id,
-      driverUserId: userId,
-      status: "driver_assigned",
-      verificationCode: code,
-      ...pinSecurity,
-      acceptedAt: new Date(),
-      updatedAt: new Date(),
-    })
-    .where(and(eq(deliveriesTable.id, deliveryId), eq(deliveriesTable.status, "waiting")))
-    .returning();
+  const [updated] = await db.transaction(async (tx) => {
+    // Serialize competing requests from the same driver before reading active jobs.
+    const [locked] = await tx
+      .select()
+      .from(driversTable)
+      .where(eq(driversTable.id, driver.id))
+      .for("update");
+    if (!locked?.isOnline || locked.status !== "active") return [];
+    if (locked.country === "Haiti") {
+      const [busy] = await tx
+        .select({ id: deliveriesTable.id })
+        .from(deliveriesTable)
+        .where(
+          and(
+            eq(deliveriesTable.driverUserId, userId),
+            inArray(deliveriesTable.status, [
+              "driver_assigned",
+              "arrived_pickup",
+              "picked_up",
+              "on_the_way",
+              "arrived",
+            ]),
+          ),
+        )
+        .limit(1);
+      if (busy) return [];
+    }
+    const zoneFilter = buildDriverZoneFilter(locked);
+    return tx
+      .update(deliveriesTable)
+      .set({
+        driverId: driver.id,
+        driverUserId: userId,
+        status: "driver_assigned",
+        verificationCode: code,
+        ...pinSecurity,
+        acceptedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(deliveriesTable.id, deliveryId),
+          eq(deliveriesTable.status, "waiting"),
+          eq(deliveriesTable.country, locked.country),
+          zoneFilter,
+        ),
+      )
+      .returning();
+  });
 
   if (!updated) { res.status(409).json({ error: "Delivery already taken" }); return; }
 

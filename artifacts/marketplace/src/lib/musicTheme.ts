@@ -1,20 +1,22 @@
-/** Flexa Music Pro Max tokens — charcoal listening room + Flexa orange (native parity). */
+/** Flexa Music Web — Pro Max 2027 (desktop shell + Flexa green accents). */
 export const MUSIC = {
   charcoal: "#0B0B0F",
-  charcoalElevated: "#18181F",
-  secondary: "#131316",
-  forest: "#231A12",
+  charcoalElevated: "#141416",
+  secondary: "#18181F",
+  card: "#1A1A1F",
+  forest: "#0F241A",
   forestSoft: "#131316",
   forestBar: "rgba(11,11,15,0.94)",
-  /** Legacy accent key — remapped to Flexa orange like native. */
-  emerald: "#FF7900",
+  /** Primary accent — Flexa green (reference Pro Max 2027). */
+  emerald: "#159A68",
+  green: "#159A68",
+  greenBright: "#1ED760",
   orange: "#FF7900",
   orangeHot: "#FF7900",
   ink: "#FFFFFF",
   muted: "#A1A1AA",
-  line: "#343439",
+  line: "#2A2A30",
   progressTrack: "rgba(255,255,255,0.18)",
-  card: "#18181F",
   danger: "#EF4444",
 } as const;
 

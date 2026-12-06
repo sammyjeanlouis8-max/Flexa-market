@@ -27,6 +27,7 @@ import { musicListeningIsFree, musicUploadsAreFree, MUSIC_COMMERCE_ENABLED } fro
 import { MUSIC_RECENTLY_PLAYED_KEY } from "@/lib/musicTheme";
 import { maybeStartMusicAdBreak } from "@/lib/musicAdBreak";
 import MusicHome from "@/components/music/MusicHome";
+import "@/components/music/music-pro-max-2027.css";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 type Track = {
@@ -2668,7 +2669,7 @@ function NowPlayingModal({
   };
 
   const isLiked = liked.has(track.id);
-  const accent = "#FF7900";
+  const accent = "#1ED760";
   const displayDuration =
     duration > 0
       ? duration
@@ -2765,7 +2766,7 @@ function NowPlayingModal({
           >
             <Heart
               size={24}
-              className={isLiked ? "text-[#FF7900] fill-[#FF7900]" : "text-white"}
+              className={isLiked ? "text-[#1ED760] fill-[#1ED760]" : "text-white"}
             />
           </button>
         </div>
@@ -2775,7 +2776,7 @@ function NowPlayingModal({
             className="mb-4 flex items-center gap-2 rounded-xl px-3 py-2"
             style={{ background: "rgba(255,121,0,0.12)", border: "1px solid rgba(255,121,0,0.28)" }}
           >
-            <span className="text-xs font-bold text-[#FF7900]">{t("music.freePreview")}</span>
+            <span className="text-xs font-bold text-[#1ED760]">{t("music.freePreview")}</span>
             {track.price_usd && (
               <span className="ml-auto text-xs font-bold text-white/50">
                 ${Number(track.price_usd).toFixed(2)}
@@ -3691,7 +3692,9 @@ export default function FlexaMusic() {
     setPlTitle(track.title);
     setPlCover(track.cover_url);
     setPlGrad(undefined);
-    setView("player");
+    // Keep Music Home / Pro Max shell mounted — dock + Up Next handle queue (no PlayerView hop).
+    if (view !== "home" && view !== "artist") setView("home");
+    musicSetUiMode(uiMode === "full" ? "full" : "mini");
     // Sync to global store so GlobalMusicPlayer can display info when user navigates away
     patchMusicState({ track, queue: q, queueIdx: idx, plTitle: track.title, plCover: track.cover_url, plGrad: undefined });
     playTrack(track, q, idx);
@@ -3708,7 +3711,8 @@ export default function FlexaMusic() {
       setPlTitle(data.playlist?.title ?? "Playlist");
       setPlCover(data.playlist?.cover_url ?? list[0]?.cover_url ?? null);
       setPlGrad(undefined);
-      setView("player");
+      setView("home");
+      musicSetUiMode("mini");
       patchMusicState({
         track: list[0],
         queue: list,
@@ -3765,7 +3769,7 @@ export default function FlexaMusic() {
   // loading / view state. Two separate early-returns each with their own <audio>
   // caused a brief null window during the loading→ready transition.
   return (
-    <div className="flexa-music-shell">
+    <div className="flexa-music-shell flex flex-col flex-1 min-h-0 h-full">
       {/* audio lives in the global musicStore singleton — no <audio> element here */}
 
       {/* ── Plan-activated toast ── */}
@@ -3784,7 +3788,7 @@ export default function FlexaMusic() {
 
       {loading ? (
         <div style={{ background: "transparent", minHeight: "100vh" }} className="music-view-root flex items-center justify-center">
-          <Loader2 size={32} className="animate-spin" style={{ color: "#FF6B00" }} />
+          <Loader2 size={32} className="animate-spin" style={{ color: "#1ED760" }} />
         </div>
       ) : view === "artist" && artistViewName ? (
         <ArtistView
@@ -3848,6 +3852,14 @@ export default function FlexaMusic() {
           autoFocusSearch={focusSearch}
           onFocusHandled={() => setFocusSearch(false)}
           searchLoading={searchLoading}
+          onArtistClick={(name) => {
+            setArtistViewName(name);
+            setView("artist");
+          }}
+          onExpandPlayer={() => {
+            musicSetUiMode("full");
+            setShowNowPlaying(true);
+          }}
         />
       ) : (
         <PlayerView
@@ -3895,8 +3907,9 @@ export default function FlexaMusic() {
         />
       )}
 
-      {/* Mini player — docked only; floating/edge handled by GlobalMusicPlayer */}
+      {/* Mini player — mobile only; desktop Pro Max dock (MusicDockPlayer) owns chrome ≥861px */}
       {!showNowPlaying && playerState.track && uiMode === "mini" ? (
+      <div className="fm27-mobile-only">
       <MiniPlayer
         state={playerState}
         audioRef={audioRef}
@@ -3912,6 +3925,7 @@ export default function FlexaMusic() {
           setShowNowPlaying(true);
         }}
       />
+      </div>
       ) : null}
 
       {/* Full-screen Now Playing modal */}

@@ -29,6 +29,8 @@ import {
   getSponsoredBannerCount,
   getSponsoredHistory,
 } from "@/lib/musicAdBreak";
+import { musicSetUiMode } from "@/lib/musicStore";
+import MusicProMaxDashboard from "./MusicProMaxDashboard";
 
 export type MusicHomeTrack = {
   id: number;
@@ -70,6 +72,8 @@ type Props = {
   onOpenPlaylist: (id: number) => void;
   onPlayPlaylist: (id: number) => void;
   setLocation: (path: string) => void;
+  onArtistClick?: (artist: string) => void;
+  onExpandPlayer?: () => void;
 };
 
 function Cover({
@@ -166,6 +170,8 @@ export default function MusicHome({
   onOpenPlaylist,
   onPlayPlaylist,
   setLocation,
+  onArtistClick,
+  onExpandPlayer,
 }: Props) {
   const { t } = useTranslation();
   const artistToolsAvailable = !isNativeMobileApp();
@@ -325,7 +331,7 @@ export default function MusicHome({
     onPlay(featuredTrack, q, i);
   };
 
-  return (
+  const mobilePane = (
     <div className="music-view-root" style={{ minHeight: "100vh", paddingBottom: 130 }} data-testid="music-home-redesign">
       {/* Brand header */}
       <div className="music-topbar sticky top-0 z-30 flex items-center justify-between px-4 py-3 gap-2">
@@ -814,6 +820,42 @@ export default function MusicHome({
         ))}
       </nav>
     </div>
+  );
+
+  return (
+    <MusicProMaxDashboard
+      tracks={tracks}
+      forYou={forYouPicks}
+      playlists={playlists}
+      liked={liked}
+      user={user}
+      search={search}
+      searchLoading={searchLoading}
+      onSearchChange={(q) => {
+        setSearch(q);
+        setSearchOpen(!!q || searchOpen);
+        if (q) setTab("explore");
+      }}
+      onPlay={onPlay}
+      onToggleLike={onToggleLike}
+      onUpload={onUpload}
+      onOpenPlaylist={onOpenPlaylist}
+      onPlayPlaylist={onPlayPlaylist}
+      onExpandPlayer={() => {
+        musicSetUiMode("full");
+        onExpandPlayer?.();
+      }}
+      onArtistClick={(artist) => {
+        if (onArtistClick) onArtistClick(artist);
+        else {
+          setSearch(artist);
+          setTab("explore");
+          setSearchOpen(true);
+        }
+      }}
+      setLocation={setLocation}
+      mobilePane={mobilePane}
+    />
   );
 }
 

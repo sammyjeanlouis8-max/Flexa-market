@@ -13,5 +13,10 @@
   "include": [
     "**/*.ts",
     "**/*.tsx"
+  ],
+  "exclude": [
+    "modules/**/android/**",
+    "modules/**/ios/**",
+    "node_modules"
   ]
 }

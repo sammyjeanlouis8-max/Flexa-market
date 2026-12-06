@@ -5,9 +5,11 @@
  * OTA JS can ship safely. After the next consolidated iOS/Android build that
  * includes this Expo module, Control Center / Lock Screen / Media notifications
  * receive metadata and remote commands.
+ *
+ * Uses runtime require() for expo-modules-core so mobile `tsc` does not depend
+ * on that package being a direct workspace dependency (CI typecheck).
  */
-import { NativeModulesProxy, EventEmitter, requireNativeModule } from "expo-modules-core";
-import { Platform } from "react-native";
+import { NativeModules, Platform } from "react-native";
 
 export type NowPlayingPayload = {
   title: string;
@@ -28,24 +30,47 @@ export type RemoteCommand =
   | { type: "stop" };
 
 type NativeShape = {
-  updateNowPlaying: (payload: NowPlayingPayload) => Promise<void> | void;
-  updatePlaybackState: (isPlaying: boolean, positionMs: number) => Promise<void> | void;
-  clearNowPlaying: () => Promise<void> | void;
+  updateNowPlaying?: (payload: NowPlayingPayload) => Promise<void> | void;
+  updatePlaybackState?: (isPlaying: boolean, positionMs: number) => Promise<void> | void;
+  clearNowPlaying?: () => Promise<void> | void;
+};
+
+type EmitterLike = {
+  addListener: (
+    event: string,
+    listener: (event: Record<string, unknown>) => void,
+  ) => { remove: () => void };
 };
 
 let native: NativeShape | null = null;
-let emitter: EventEmitter | null = null;
+let emitter: EmitterLike | null = null;
 
-try {
-  native = requireNativeModule<NativeShape>("FlexaMusicNowPlaying");
-  emitter = new EventEmitter(native as any);
-} catch {
-  // Module absent until next native binary — keep JS player functional.
-  native = (NativeModulesProxy.FlexaMusicNowPlaying as NativeShape | undefined) ?? null;
+function loadNativeBridge(): void {
+  if (native) return;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const expoModules = require("expo-modules-core") as {
+      requireNativeModule?: (name: string) => NativeShape;
+      NativeModulesProxy?: Record<string, NativeShape | undefined>;
+      EventEmitter?: new (mod: unknown) => EmitterLike;
+    };
+    if (typeof expoModules.requireNativeModule === "function") {
+      native = expoModules.requireNativeModule("FlexaMusicNowPlaying");
+    } else {
+      native = expoModules.NativeModulesProxy?.FlexaMusicNowPlaying ?? null;
+    }
+    if (native && typeof expoModules.EventEmitter === "function") {
+      emitter = new expoModules.EventEmitter(native);
+    }
+  } catch {
+    native = (NativeModules as Record<string, NativeShape | undefined>).FlexaMusicNowPlaying ?? null;
+  }
 }
 
+loadNativeBridge();
+
 export function isNowPlayingNativeAvailable(): boolean {
-  return !!native?.updateNowPlaying;
+  return typeof native?.updateNowPlaying === "function";
 }
 
 export async function updateNowPlaying(payload: NowPlayingPayload): Promise<void> {
@@ -76,8 +101,9 @@ export async function clearNowPlaying(): Promise<void> {
 }
 
 export function subscribeRemoteCommands(listener: (cmd: RemoteCommand) => void): () => void {
-  if (!emitter) return () => undefined;
-  const sub = emitter.addListener("onRemoteCommand", (event: any) => {
+  loadNativeBridge();
+  if (!emitter?.addListener) return () => undefined;
+  const sub = emitter.addListener("onRemoteCommand", (event) => {
     const type = String(event?.type || "");
     if (type === "play") listener({ type: "play" });
     else if (type === "pause") listener({ type: "pause" });

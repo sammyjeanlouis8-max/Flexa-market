@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
+import { useAuth } from "@/contexts/auth";
 import {
   LineChart, Line, BarChart, Bar, PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
@@ -1507,6 +1508,12 @@ function StorageTab({ storage, tracks }: { storage: StorageStats|null; tracks: T
 export default function AdminMusic() {
   const { t } = useTranslation();
   const [, setLocation] = useLocation();
+  const { user, isLoading: authLoading } = useAuth();
+  const isStaff = Boolean(
+    (user as any)?.isSuperAdmin ||
+    (user as any)?.isAdmin ||
+    ["admin", "superadmin", "moderator", "super_admin"].includes(String((user as any)?.role || "").toLowerCase()),
+  );
 
   const [tracks,    setTracks]    = useState<Track[]>([]);
   const [platform,  setPlatform]  = useState<PlatformStats|null>(null);
@@ -1518,6 +1525,7 @@ export default function AdminMusic() {
   const [editTrack, setEditTrack] = useState<Track|null>(null);
 
   const load = useCallback(async (silent=false) => {
+    if (!isStaff) { setLoading(false); return; }
     if (!silent) setLoading(true); else setRefreshing(true);
     try {
       const [td, sd, stg] = await Promise.all([
@@ -1531,9 +1539,35 @@ export default function AdminMusic() {
       if (stg) setStorage(stg);
     } catch { /* stale */ }
     finally { setLoading(false); setRefreshing(false); }
-  }, []);
+  }, [isStaff]);
 
   useEffect(() => { load(); }, [load]);
+
+  // MUSIC-P1-001: never render admin chrome for guests / non-staff
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center" style={{ background:"#0d0d1a", color:"#e2e8f0" }}>
+        <Loader2 className="animate-spin opacity-60" size={28} />
+      </div>
+    );
+  }
+  if (!user || !isStaff) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-6" style={{ background:"#0d0d1a", color:"#e2e8f0" }}>
+        <Shield size={36} className="text-violet-400" />
+        <p className="font-bold text-lg">Admin access required</p>
+        <p className="text-sm opacity-50 text-center max-w-sm">Sign in with a staff account to manage Flexa Music.</p>
+        <button
+          type="button"
+          onClick={() => setLocation("/login?redirect=/admin/music")}
+          className="px-5 py-2.5 rounded-xl font-bold text-sm text-white"
+          style={{ background:"linear-gradient(135deg,#7c3aed,#c026d3)" }}
+        >
+          Sign in
+        </button>
+      </div>
+    );
+  }
 
   const openEdit = (t: Track) => { setEditTrack(t); setActiveTab("add"); };
   const afterSave = () => { setEditTrack(null); setActiveTab("songs"); load(); };

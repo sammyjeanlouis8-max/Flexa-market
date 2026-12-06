@@ -38,6 +38,23 @@ test("Haiti deliveries screen is Pro Max list + detail offer UI", () => {
   assert.match(screen, /OfferCard|openOffer/);
   assert.match(screen, /staticMapUri|mapsApiKey|directionsUrl/);
   assert.match(screen, /Glise|swipeAccept/);
+  assert.match(screen, /showProfile=\{false\}/);
+});
+
+test("available deliveries Pro Max layout is not the satellite shell", () => {
+  const screen = read("app/delivery/deliveries.tsx");
+  assert.equal(screen.includes('maxWidth: "58%"'), false);
+  assert.equal(screen.includes("Map unavailable"), false);
+  assert.equal(/borderRadius:\s*999/.test(screen), false);
+  assert.match(screen, /LinearGradient/);
+  assert.match(screen, /adminRail/);
+  assert.match(screen, /adminBannerText/);
+  assert.equal(/adminBannerText:[\s\S]{0,240}numberOfLines/.test(screen), false);
+  assert.match(screen, /tabIndicator/);
+  assert.match(screen, /tabIconWellOn/);
+  assert.match(screen, /stopCityDest/);
+  assert.match(screen, /swipeFill/);
+  assert.match(screen, /offerPrice/);
 });
 
 test("music mini players hide on Livrezon delivery routes", () => {

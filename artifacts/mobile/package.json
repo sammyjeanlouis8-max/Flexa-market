@@ -78,7 +78,6 @@
     "expo-av": "~16.0.8",
     "expo-camera": "~17.0.10",
     "expo-document-picker": "~14.0.8",
-    "expo-image-manipulator": "~14.0.8",
-    "flexa-music-now-playing": "file:./modules/flexa-music-now-playing"
+    "expo-image-manipulator": "~14.0.8"
   }
 }

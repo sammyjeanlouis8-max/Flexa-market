@@ -10,6 +10,8 @@ const root = path.join(__dirname, "..");
 const eng = fs.readFileSync(path.join(root, "lib/musicPlayer.ts"), "utf8");
 const appJson = fs.readFileSync(path.join(root, "app.json"), "utf8");
 const pkg = fs.readFileSync(path.join(root, "package.json"), "utf8");
+const metro = fs.readFileSync(path.join(root, "metro.config.js"), "utf8");
+const tsconfig = fs.readFileSync(path.join(root, "tsconfig.json"), "utf8");
 const modIndex = fs.readFileSync(
   path.join(root, "modules/flexa-music-now-playing/src/index.ts"),
   "utf8",
@@ -27,7 +29,11 @@ const androidSvc = fs.readFileSync(
   "utf8",
 );
 
-assert.match(pkg, /flexa-music-now-playing/);
+// Resolved via metro/tsconfig (not file: dep) so expo-doctor does not see
+// modules/ + node_modules/ as duplicate native installs.
+assert.doesNotMatch(pkg, /"flexa-music-now-playing"\s*:/);
+assert.match(metro, /flexa-music-now-playing/);
+assert.match(tsconfig, /flexa-music-now-playing/);
 assert.match(appJson, /flexa-music-now-playing\/app\.plugin\.js/);
 assert.match(appJson, /FOREGROUND_SERVICE_MEDIA_PLAYBACK/);
 assert.match(appJson, /"audio"/); // UIBackgroundModes

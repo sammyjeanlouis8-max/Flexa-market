@@ -7,6 +7,9 @@
     "paths": {
       "@/*": [
         "./*"
+      ],
+      "flexa-music-now-playing": [
+        "./modules/flexa-music-now-playing/src/index.ts"
       ]
     }
   },

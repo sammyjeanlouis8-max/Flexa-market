@@ -3036,7 +3036,11 @@ export default function FlexaMusic() {
   const artistToolsAvailable = !isNativeMobileApp();
   const { user } = useAuth();
   const { t } = useTranslation();
-  const isAdmin = (user as any)?.isAdmin === true || (user as any)?.role === "admin";
+  const isAdmin =
+    (user as any)?.isAdmin === true ||
+    (user as any)?.isSuperAdmin === true ||
+    (user as any)?.role === "admin" ||
+    (user as any)?.role === "superadmin";
   const [, setLocation] = useLocation();
 
   // ── Data ──────────────────────────────────────────────────────────────────

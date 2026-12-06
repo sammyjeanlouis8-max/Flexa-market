@@ -1,6 +1,6 @@
 import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
-import { ChevronRight, Users, ClipboardList, Crown, AlertTriangle, Shield, UtensilsCrossed, Scissors, Brain, Car } from "lucide-react";
+import { ChevronRight, Users, ClipboardList, Crown, AlertTriangle, Shield, UtensilsCrossed, Scissors, Brain, Car, Wrench, Boxes } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
 import { isAdminUser, isSuperAdminUser } from "@/lib/adminCountryAccess";
 
@@ -83,6 +83,20 @@ export default function AdminMore() {
       desc: t("adminUsers.autopartsDesc", { defaultValue: "Store applications, verification, and inventory oversight" }),
       icon: Car,
       superAdminOnly: true,
+    },
+    {
+      href: "/admin/services",
+      title: t("adminNav.services", { defaultValue: "Flexa Services" }),
+      desc: t("adminUsers.servicesDesc", { defaultValue: "Provider applications, IDV, and category oversight" }),
+      icon: Wrench,
+      superAdminOnly: true,
+    },
+    {
+      href: "/admin/wholesale",
+      title: t("adminNav.wholesale", { defaultValue: "Flexa Wholesale" }),
+      desc: t("adminUsers.wholesaleDesc", { defaultValue: "Sellers, warehouses, products, and B2B oversight" }),
+      icon: Boxes,
+      adminOnly: true,
     },
   ];
 

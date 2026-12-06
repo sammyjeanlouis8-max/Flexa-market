@@ -42,6 +42,7 @@ const KIND_BY_SLUG: Record<string, ModuleKind> = {
   services: "services",
   restaurants: "restaurants",
   autoparts: "autoparts",
+  ai: "generic",
   subscriptions: "vip",
   sellers: "users",
   search: "global-search",

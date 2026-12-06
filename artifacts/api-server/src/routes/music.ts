@@ -2920,8 +2920,16 @@ router.delete("/music/comments/:commentId", requireAuth, async (req, res): Promi
       `SELECT user_id, track_id FROM music_comments WHERE id = ${commentId}`,
     );
     if (!comment) { res.status(404).json({ error: "Comment not found" }); return; }
-    if (comment.user_id !== req.userId && !req.user?.isAdmin)
-      res.status(403).json({ error: "Not allowed" }); return;
+    const isStaffAdmin = Boolean(
+      req.user?.isAdmin ||
+        req.user?.isSuperAdmin ||
+        req.user?.role === "admin" ||
+        req.user?.role === "superadmin",
+    );
+    if (comment.user_id !== req.userId && !isStaffAdmin) {
+      res.status(403).json({ error: "Not allowed" });
+      return;
+    }
     await q(
       `UPDATE music_comments SET is_deleted = TRUE, content = '[deleted]', updated_at = NOW() WHERE id = ${commentId}`,
     );

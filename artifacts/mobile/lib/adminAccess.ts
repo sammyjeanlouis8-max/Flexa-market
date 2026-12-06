@@ -34,15 +34,11 @@ export function normalizeRole(raw: string | null | undefined): string {
 export function getCanonicalRole(user: StaffishUser): StaffRole {
   if (!user) return "user";
   const explicit = normalizeRole(user.role);
-  if (
-    explicit === "superadmin" ||
-    explicit === "admin" ||
-    explicit === "moderator" ||
-    explicit === "support"
-  ) {
-    return explicit;
-  }
-  if (user.isSuperAdmin) return "superadmin";
+  // Moderator/support stay pinned — never elevate via legacy flags.
+  if (explicit === "moderator" || explicit === "support") return explicit;
+  // Super Admin: explicit role or flag (also elevates stale role=admin + isSuperAdmin).
+  if (user.isSuperAdmin || explicit === "superadmin") return "superadmin";
+  if (explicit === "admin") return "admin";
   if (user.isAdmin) return "admin";
   return "user";
 }

@@ -98,6 +98,12 @@ const PROTECTED_ROUTES: readonly ProtectedRoute[] = [
   { method: "POST", path: /^\/cashout\/request\/?$/ },
   { method: "POST", path: /^\/cashout\/stripe\/?$/ },
   { method: "GET", path: /^\/cashout\/my\/?$/ },
+
+  // Promo commission withdraw credits wallet — block on store natives.
+  { method: "POST", path: /^\/promo-purchase-commissions\/withdraw\/?$/ },
+
+  // Boost renew charges digital promotion — block until IAP.
+  { method: "POST", path: /^\/boost\/[^/]+\/renew\/?$/ },
 ];
 
 function normalizedApiPath(req: Request): string {

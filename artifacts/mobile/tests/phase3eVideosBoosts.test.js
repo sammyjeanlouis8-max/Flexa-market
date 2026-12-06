@@ -61,16 +61,16 @@ test("my-boosts loads active campaigns and can cancel", () => {
 test("boost wizard is visual-only and blocks paid purchase on store apps", () => {
   const screen = read("app/boost.tsx");
   const api = read("lib/boostApi.ts");
-  assert.match(api, /BOOST_PLANS/);
-  assert.match(api, /id:\s*"1day".*price:\s*2/s);
-  assert.match(api, /id:\s*"3day".*price:\s*5/s);
-  assert.match(api, /id:\s*"7day".*price:\s*10/s);
+  assert.match(api, /NATIVE_VIDEO_BOOST_PLANS/);
+  assert.match(api, /id:\s*"1day"/);
+  assert.match(api, /id:\s*"7day"/);
+  assert.equal(/iapProductId/.test(api), false);
   assert.match(screen, /useLocalSearchParams/);
   assert.match(screen, /listingId/);
   assert.match(screen, /my-listings/);
-  assert.match(screen, /BOOST_PLANS|p\.price|selected\.price/);
-  assert.match(screen, /boost_viewOnWeb|boost_policyShort|boost_payBlockedTitle|boost_payBlockedBody/);
-  assert.match(screen, /Linking\.openURL|flexamarket\.com/);
+  assert.match(screen, /boost_policyShort|boost_payBlockedTitle|boost-pay-blocked/);
+  assert.match(screen, /boost-manage-in-app/);
+  assert.equal(/openBrowserAsync|Manage boosts on web|flexamarket\.com\/my-boosts/.test(screen), false);
   assert.equal(/\/boost\/initiate|verify-stripe|video-only/.test(screen), false);
   assert.equal(PlatformPurchasePathBlocked(screen), true);
 });

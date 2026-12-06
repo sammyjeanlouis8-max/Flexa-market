@@ -152,33 +152,28 @@ export default function SubscriptionScreen() {
                     {f.count != null ? ` (${f.count})` : ""}
                   </Text>
                 ))}
-                <Pressable
-                  testID="auto-subscription-f5abcaa1"
-                  style={[
-                    styles.cta,
-                    active && styles.ctaActive,
-                    plan.priceUsd > 0 && !active && styles.ctaDisabled,
-                  ]}
-                  disabled={active || plan.priceUsd > 0}
-                  onPress={() => onPurchaseAttempt(plan)}
-                  accessibilityState={{ disabled: active || plan.priceUsd > 0 }}
-                >
-                  <Text style={styles.ctaText}>
-                    {active
-                      ? t("sub_currentPlan") || "Current plan"
-                      : plan.priceUsd > 0
-                        ? "Unavailable in app"
-                        : "Included"}
-                  </Text>
-                </Pressable>
-                {plan.priceUsd > 0 && !active ? (
+                {active ? (
+                  <View style={[styles.cta, styles.ctaActive]} testID="auto-subscription-f5abcaa1">
+                    <Text style={styles.ctaText}>{t("sub_currentPlan") || "Current plan"}</Text>
+                  </View>
+                ) : plan.priceUsd > 0 ? (
                   <Pressable
                     testID={`subscription-why-blocked-${plan.id}`}
-                    style={styles.whyLink}
+                    style={[styles.cta, styles.ctaDisabled]}
                     onPress={() => onPurchaseAttempt(plan)}
                   >
-                    <Text style={styles.whyLinkText}>Why can’t I subscribe here?</Text>
+                    <Text style={styles.ctaText}>Unavailable in app</Text>
                   </Pressable>
+                ) : (
+                  <View style={styles.cta} testID="auto-subscription-f5abcaa1">
+                    <Text style={styles.ctaText}>Included</Text>
+                  </View>
+                )}
+                {plan.priceUsd > 0 && !active ? (
+                  <Text style={styles.whyLinkText}>
+                    {t("sub_policyShort") ||
+                      "Paid subscriptions cannot be purchased in this store app."}
+                  </Text>
                 ) : null}
               </View>
             );

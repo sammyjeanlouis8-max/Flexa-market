@@ -2,6 +2,7 @@
  * Shared authenticated API helper for native screens.
  */
 import { getApiBase } from "./api";
+import { withNativeStoreHeaders } from "./nativeStoreUa";
 
 export type Json = Record<string, unknown> | unknown[] | string | number | boolean | null;
 
@@ -24,10 +25,10 @@ type Opts = {
 };
 
 export async function apiRequest<T = any>(path: string, opts: Opts = {}): Promise<T> {
-  const headers: Record<string, string> = {
+  const headers = withNativeStoreHeaders({
     Accept: "application/json",
     ...(opts.headers || {}),
-  };
+  });
   if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
   let body: string | undefined;
   if (opts.body !== undefined) {

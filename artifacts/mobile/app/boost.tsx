@@ -1,6 +1,5 @@
 /**
- * Native Boost campaign UI — estimate/plans only.
- * Wallet funding removed from native apps; digital boost needs store billing.
+ * Native Boost info / estimate — no digital checkout in store binaries.
  */
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
@@ -8,44 +7,35 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchListing } from "@/lib/api";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
-import {
-  estimateBoost,
-  fetchBoostMethods,
-  type BoostEstimate,
-  type BoostPlan,
-} from "@/lib/boostApi";
-import { formatMoney } from "@/lib/orderUi";
+import { estimateBoost, fetchBoostMethods, type BoostEstimate, type BoostPlan } from "@/lib/boostApi";
 
 export default function BoostScreen() {
   const { listingId: listingIdParam } = useLocalSearchParams<{ listingId?: string }>();
   const listingId = Number(listingIdParam);
   const router = useRouter();
+  const { t } = useLanguage();
   const { token, user, isLoading: authLoading } = useAuth();
   const { country: marketplaceCountry } = useMarketplace();
 
   const [plans, setPlans] = useState<BoostPlan[]>([]);
-  const [allowedMethods, setAllowedMethods] = useState<string[]>([]);
   const [plan, setPlan] = useState<string>("");
-  const [budget, setBudget] = useState("10");
   const [estimate, setEstimate] = useState<BoostEstimate | null>(null);
   const [listingTitle, setListingTitle] = useState<string>("");
   const [listingThumb, setListingThumb] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [blockedNote, setBlockedNote] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -62,12 +52,8 @@ export default function BoostScreen() {
         const methods = await fetchBoostMethods({ token });
         if (cancelled) return;
         setPlans(methods.plans || []);
-        setAllowedMethods(methods.allowedMethods || []);
         const first = methods.plans?.[0];
-        if (first) {
-          setPlan(first.id);
-          setBudget(String(first.basePrice));
-        }
+        if (first) setPlan(first.id);
         if (listingId) {
           const listing = await fetchListing(listingId, {
             token,
@@ -80,10 +66,8 @@ export default function BoostScreen() {
             );
           }
         }
-      } catch (e) {
-        if (!cancelled) {
-          Alert.alert("Boost unavailable", e instanceof Error ? e.message : "Try again");
-        }
+      } catch {
+        if (!cancelled) setPlans([]);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -95,13 +79,14 @@ export default function BoostScreen() {
 
   useEffect(() => {
     if (!token || !plan) return;
-    const budgetNum = Number(budget);
+    const selected = plans.find((p) => p.id === plan);
+    const budgetNum = Number(selected?.basePrice || 0);
     if (!Number.isFinite(budgetNum) || budgetNum <= 0) {
       setEstimate(null);
       return;
     }
     let cancelled = false;
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       void estimateBoost({ plan, budget: budgetNum }, { token })
         .then((e) => {
           if (!cancelled) setEstimate(e);
@@ -112,36 +97,13 @@ export default function BoostScreen() {
     }, 350);
     return () => {
       cancelled = true;
-      clearTimeout(t);
+      clearTimeout(timer);
     };
-  }, [token, plan, budget]);
-
-  const onLaunch = async () => {
-    if (!token) return;
-    if (!listingId) {
-      Alert.alert("Pick a listing", "Open Boost from one of your listings.");
-      router.push("/my-listings");
-      return;
-    }
-    const budgetNum = Number(budget);
-    if (!plan || !Number.isFinite(budgetNum) || budgetNum <= 0) {
-      Alert.alert("Budget required", "Enter a valid boost budget.");
-      return;
-    }
-    // Wallet funding removed from native apps. Digital boost purchases require
-    // approved store billing (not yet wired) — do not call wallet APIs.
-    setBlockedNote(
-      "Paid boosts cannot be purchased in the iOS or Android app (digital goods policy). Wallet checkout is not offered here.",
-    );
-    Alert.alert(
-      "Boost payment unavailable in app",
-      "Paid boosts cannot be purchased in the store app until approved in-app billing ships. No external purchase link is offered here.",
-    );
-  };
+  }, [token, plan, plans]);
 
   return (
     <View style={styles.root}>
-      <AppHeader title="Boost" showBrand={false} showBack showCart={false} />
+      <AppHeader title={t("boost_title") || "Boost"} showBrand={false} showBack showCart={false} />
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator color={colors.flexaGreen} />
@@ -161,52 +123,39 @@ export default function BoostScreen() {
                 <Text style={styles.listingTitle} numberOfLines={2}>
                   {listingTitle || `Listing #${listingId}`}
                 </Text>
-                <Text style={styles.hint}>Boost this listing in the marketplace feed</Text>
               </View>
             </View>
           ) : (
-            <Pressable testID="auto-boost-9862f32d" style={styles.pick} onPress={() => router.push("/my-listings")}>
+            <Pressable
+              testID="boost-choose-listing"
+              style={styles.pick}
+              onPress={() => router.push("/my-listings")}
+            >
               <Feather name="list" size={18} color={colors.flexaGreen} />
-              <Text style={styles.pickText}>Choose a listing to boost</Text>
+              <Text style={styles.pickText}>{t("boost_chooseListing") || "Choose a listing"}</Text>
             </Pressable>
           )}
 
-          <Text style={styles.label}>Plan</Text>
+          <Text style={styles.label}>{t("boost_duration") || "Duration"}</Text>
           <View style={styles.chipRow}>
             {plans.map((p) => (
-              <Pressable testID="auto-boost-12ec7ee2"
+              <Pressable
                 key={p.id}
+                testID={`boost-plan-${p.id}`}
                 style={[styles.chip, plan === p.id && styles.chipOn]}
-                onPress={() => {
-                  setPlan(p.id);
-                  setBudget(String(p.basePrice));
-                }}
+                onPress={() => setPlan(p.id)}
               >
                 <Text style={[styles.chipText, plan === p.id && styles.chipTextOn]}>
-                  {p.id} · {p.days}d · ${p.basePrice}
+                  {p.id} · {p.days}d
                 </Text>
               </Pressable>
             ))}
           </View>
 
-          <Text style={styles.label}>Budget (USD)</Text>
-          <TextInput
-            style={styles.input}
-            value={budget}
-            onChangeText={setBudget}
-            keyboardType="decimal-pad"
-            placeholder="10"
-            placeholderTextColor="#94A3B8"
-          />
-
           {estimate ? (
             <View style={styles.estimate}>
-              <Text style={styles.estimateTitle}>Estimate</Text>
-              <Text style={styles.estimateLine}>
-                Reach ~{estimate.estimatedReach.toLocaleString()} · {estimate.durationDays} days
-              </Text>
-              <Text style={styles.estimateLine}>
-                Payable {formatMoney(estimate.amountPayable)}
+              <Text style={styles.estimateTitle}>
+                ~{estimate.estimatedReach.toLocaleString()} · {estimate.durationDays} days
               </Text>
               {estimate.estimateDisclaimer ? (
                 <Text style={styles.disclaimer}>{estimate.estimateDisclaimer}</Text>
@@ -214,49 +163,26 @@ export default function BoostScreen() {
             </View>
           ) : null}
 
-          <View style={styles.noteBox}>
+          <View style={styles.noteBox} testID="boost-policy-note">
             <Feather name="info" size={16} color="#0369A1" />
             <Text style={styles.noteText}>
-              Boost purchase is unavailable in the App Store / Play builds until real
-              in-app billing ships. Wallet / MonCash funding is not offered here.
-              You can review and manage existing campaigns on the web.
+              {t("boost_policyShort") ||
+                "Paid boosts are unavailable in the store app (digital goods policy)."}
             </Text>
           </View>
 
-          {blockedNote ? (
-            <View style={styles.blockBox}>
-              <Text style={styles.blockText}>{blockedNote}</Text>
-            </View>
-          ) : null}
+          <View style={styles.blockedChip} testID="boost-pay-blocked">
+            <Text style={styles.blockedChipText}>
+              {t("boost_payBlockedTitle") || "Boost purchase unavailable"}
+            </Text>
+          </View>
 
           <Pressable
-            style={[styles.submit, styles.submitDisabled]}
-            disabled
-            onPress={() => void onLaunch()}
-            testID="boost-wallet-removed"
+            style={styles.secondary}
+            onPress={() => router.push("/my-boosts" as any)}
+            testID="boost-manage-in-app"
           >
-            <Text style={styles.submitText}>Purchase unavailable in app</Text>
-          </Pressable>
-          <Pressable
-            style={{
-              marginTop: 10,
-              height: 44,
-              borderRadius: 12,
-              borderWidth: 1,
-              borderColor: "#E2E8F0",
-              alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: "#fff",
-            }}
-            onPress={() => {
-              const web = (process.env.EXPO_PUBLIC_WEB_ORIGIN || "https://flexamarket.com").replace(/\/$/, "");
-              void import("expo-web-browser").then(({ openBrowserAsync }) =>
-                openBrowserAsync(`${web}/my-boosts`),
-              );
-            }}
-            testID="boost-manage-web"
-          >
-            <Text style={{ fontWeight: "800", color: "#0F172A" }}>Manage boosts on web</Text>
+            <Text style={styles.secondaryText}>{t("boost_goListings") || "My listings"}</Text>
           </Pressable>
         </ScrollView>
       )}
@@ -281,7 +207,6 @@ const styles = StyleSheet.create({
   thumb: { width: 64, height: 64, borderRadius: 10, backgroundColor: "#E2E8F0" },
   thumbEmpty: { alignItems: "center", justifyContent: "center" },
   listingTitle: { fontSize: 15, fontWeight: "700", color: "#0F172A" },
-  hint: { marginTop: 4, fontSize: 12, color: "#64748B" },
   pick: {
     flexDirection: "row",
     alignItems: "center",
@@ -307,52 +232,44 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: colors.flexaGreen, borderColor: colors.flexaGreen },
   chipText: { fontSize: 12, fontWeight: "700", color: "#475569", textTransform: "capitalize" },
   chipTextOn: { color: "#fff" },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.light.border,
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 16,
-    color: "#0F172A",
-  },
   estimate: {
     marginTop: 16,
     padding: 14,
     borderRadius: 12,
-    backgroundColor: "#fff",
+    backgroundColor: "#F8FAFC",
     borderWidth: 1,
-    borderColor: colors.light.border,
+    borderColor: "#E2E8F0",
   },
-  estimateTitle: { fontWeight: "800", color: "#0F172A", marginBottom: 6 },
-  estimateLine: { color: "#334155", marginTop: 2 },
-  disclaimer: { marginTop: 8, fontSize: 12, color: "#64748B" },
+  estimateTitle: { fontWeight: "800", color: "#0F172A" },
+  disclaimer: { marginTop: 6, fontSize: 12, color: "#64748B" },
   noteBox: {
     marginTop: 16,
     flexDirection: "row",
-    gap: 8,
-    padding: 12,
+    gap: 10,
+    padding: 14,
     borderRadius: 12,
-    backgroundColor: "#E0F2FE",
-  },
-  noteText: { flex: 1, fontSize: 13, color: "#0C4A6E", lineHeight: 18 },
-  blockBox: {
-    marginTop: 12,
-    padding: 12,
-    borderRadius: 12,
-    backgroundColor: "#FEF3C7",
+    backgroundColor: "#F0F9FF",
     borderWidth: 1,
-    borderColor: "#FCD34D",
+    borderColor: "#BAE6FD",
   },
-  blockText: { color: "#92400E", fontSize: 13, lineHeight: 18 },
-  submit: {
-    marginTop: 20,
-    backgroundColor: colors.flexaGreen,
-    borderRadius: 14,
-    paddingVertical: 16,
+  noteText: { flex: 1, color: "#0C4A6E", fontSize: 13, lineHeight: 18, fontWeight: "600" },
+  blockedChip: {
+    marginTop: 16,
+    paddingVertical: 14,
+    borderRadius: 12,
+    backgroundColor: "#F1F5F9",
     alignItems: "center",
   },
-  submitDisabled: { opacity: 0.6 },
-  submitText: { color: "#fff", fontSize: 16, fontWeight: "800" },
+  blockedChipText: { fontWeight: "800", color: "#64748B" },
+  secondary: {
+    marginTop: 12,
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#fff",
+  },
+  secondaryText: { fontWeight: "800", color: "#0F172A" },
 });

@@ -113,17 +113,13 @@ export default function MyVideosScreen() {
     ];
     if (tab === "expired" || item.canRenew) {
       actions.unshift({
-        label: "Renew Boost",
+        label: "View campaign",
         onPress: () =>
           router.push({
-            pathname: "/boost-video",
+            pathname: "/boost-analytics",
             params: {
-              renewBoostId: String(item.boostId),
+              boostId: String(item.boostId),
               listingId: String(item.listingId),
-              videoUrl: item.boostVideoUrl || "",
-              title: item.title,
-              plan: item.plan || "",
-              budget: String(item.budget || ""),
             },
           } as any),
       });
@@ -229,20 +225,16 @@ export default function MyVideosScreen() {
                 style={styles.renewBtn}
                 onPress={() =>
                   router.push({
-                    pathname: "/boost-video",
+                    pathname: "/boost-analytics",
                     params: {
-                      renewBoostId: String(item.boostId),
+                      boostId: String(item.boostId),
                       listingId: String(item.listingId),
-                      videoUrl: item.boostVideoUrl || "",
-                      title: item.title,
-                      plan: item.plan || "",
-                      budget: String(item.budget || ""),
                     },
                   } as any)
                 }
-                testID={`renew-boost-${item.boostId}`}
+                testID={`view-boost-campaign-${item.boostId}`}
               >
-                <Text style={styles.renewText}>Renew Boost</Text>
+                <Text style={styles.renewText}>View campaign</Text>
               </Pressable>
             ) : null}
           </View>

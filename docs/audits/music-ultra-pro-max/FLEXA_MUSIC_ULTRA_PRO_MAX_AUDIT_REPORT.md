@@ -21,14 +21,20 @@ It is **not production-ready as a professional streaming product**. Critical gap
 |---|---|
 | No listener-owned playlist create/edit/reorder API (admin-only playlists) | **P0** |
 | Track **Report** menu item is a no-op (`action: onClose`) | **P0** |
-| Native lock-screen / MediaSession / Android media notification depth **NOT TESTED** on physical devices | **P0** release gate |
-| Admin Music UI chrome reachable without login (API still Bearer-gated) | **P1** |
-| No albums entity / no adaptive bitrate / no transcoding | **P1–P2** |
-| Artist follows partially localStorage + API (device sync risk) | **P1** |
+| Unauthenticated stream / `stream-url` with no sale paywall | **P0** |
+| Sponsored ad-break hosts never mounted (web + native) | **P0** |
+| Native lock-screen MediaSession absent; physical device QA **BLOCKED** | **P0** release gate |
+| Admin `GET /api/admin/music` + `/stats` missing (UI broken) | **P1** |
+| Admin Music UI chrome reachable without login | **P1** |
+| Native missing earnings + public `/music/play/:id` screen | **P1** |
 | Physical iOS/Android playback & Dynamic Island | **BLOCKED** |
 | Staging Postgres / live engagement fraud proof | **BLOCKED** |
 
-**Production readiness score: 58/100** (see §Scores). Do **not** declare Flexa Music production-ready without physical-device background playback proof, report/moderation workflow, listener playlists, and staging validation.
+**Production readiness score: 54/100** (see §Scores; revised after inventory deepen). Do **not** declare Flexa Music production-ready without physical-device background playback proof, report/moderation workflow, listener playlists, stream paywall/auth review, mounted ad-break hosts, and staging validation.
+
+### Addendum — inventory agents (2026-12-05)
+
+Deep inventory from [Inventory web Music pages](bc-4013c946-6068-5eb2-867b-c4535f7d35de), [Inventory native Music screens](bc-1048f141-e081-5441-a4ed-0a4996a5a51e), and [Audit Music API backend](bc-85bea289-a5c8-5bcb-b856-694a85df6a74) confirmed additional defects below (code-verified on this branch).
 
 ---
 
@@ -345,9 +351,11 @@ No WebView replacement of native Music screens observed (sponsored break static 
 
 | ID | Platform | Screen | Repro | Expected | Actual | Root cause | Files | Fix | Effort | Risk |
 |---|---|---|---|---|---|---|---|---|---|---|
-| MUSIC-P0-001 | Web/Native | Track menu | Open ⋯ → Report | Creates moderation report | Closes menu only | Stub handler `action: onClose` | `FlexaMusic.tsx` ~258 | Wire `reportContent` / `/reports` | S | Abuse/legal |
+| MUSIC-P0-001 | Web/Native | Track menu | Open ⋯ → Report | Creates moderation report | Closes menu only | Stub handler `action: onClose` | `FlexaMusic.tsx` ~258 | Wire `reportContent` / `/reports` (+ music track target type) | S | Abuse/legal |
 | MUSIC-P0-002 | All | Playlists | Listener creates playlist | CRUD works | Only admin playlist writes | No user playlist API | `music.ts` admin-only | Add user playlist tables/API | L | Product gap vs Spotify |
-| MUSIC-P0-003 | iOS/Android | Background | Lock device during play | System controls work | **BLOCKED** unverified | No device evidence | `musicPlayer.ts`, `app.json` | Device QA on new binary if needed | M | Store rejection / UX |
+| MUSIC-P0-003 | iOS/Android | Background | Lock device during play | System controls work | **BLOCKED** unverified; **no MediaSession** in native code | expo-av background only; no lock-screen metadata | `musicPlayer.ts`, `app.json` | Device QA; MediaSession/module may need **native binary** | M | Store rejection / UX |
+| MUSIC-P0-004 | Web/API | Stream | Request `/api/music/stream/*` or `stream-url` without purchase | Sale tracks gated | Unauthenticated Range stream + signed URL | No paywall on stream | `music.ts` ~1839–1912 | AuthZ + purchase check before stream | M | Revenue/leak |
+| MUSIC-P0-005 | Web/Native | Sponsored ads | Play 10 songs | Foreground ad break shows | Host never mounted; breaks skipped | `MusicSponsoredBreakHost` / `MusicAdBreakHost` orphaned | `MusicSponsoredBreak.tsx`, `_layout.tsx`, `App` | Mount host at app root | S | Broken monetization UX |
 
 ### P1 — High
 
@@ -360,6 +368,12 @@ No WebView replacement of native Music screens observed (sponsored break static 
 | MUSIC-P1-005 | Upload resume on flaky networks | **NOT TESTED** / likely weak |
 | MUSIC-P1-006 | Default `copyright_status='verified'` on inserts | Legal overclaim |
 | MUSIC-P1-007 | Playlist/track duration “0:00” on player hero | Data quality (**observed**) |
+| MUSIC-P1-008 | Admin UI calls `GET /api/admin/music` + `/stats` — **routes missing** | **FAIL** (dashboard list/stats broken) |
+| MUSIC-P1-009 | Artist upload comment says “pending review” but auto-`is_active=TRUE` | Moderation bypass |
+| MUSIC-P1-010 | Impression/CPM pipeline documented but ingest route missing (dead buffer) | Monetization incomplete |
+| MUSIC-P1-011 | Native missing `/music/earnings` + `/music/play/:id` deep-link screen | Parity gap vs web |
+| MUSIC-P1-012 | Standalone `/music/upload` orphaned (in-page UploadView is real path) | Duplicate/dead route |
+| MUSIC-P1-013 | Public `GET /music/diagnose` reveals Wasabi config presence | Info disclosure |
 
 ### P2 — Medium
 
@@ -380,7 +394,7 @@ No WebView replacement of native Music screens observed (sponsored break static 
 | MUSIC-P3-002 | Dev-only sponsored preview route hygiene |
 | MUSIC-P3-003 | Duplicate title blocks on player view |
 
-**Counts:** P0 = **3** · P1 = **7** · P2 = **6** · P3 = **3**
+**Counts:** P0 = **5** · P1 = **13** · P2 = **6** · P3 = **3**
 
 ---
 
@@ -425,9 +439,9 @@ All under `docs/audits/music-ultra-pro-max/screenshots/` and `/opt/cursor/artifa
 
 ## T. Correction Roadmap (await Super Admin approval)
 
-1. **Wave A (P0):** Report wiring; listener playlists MVP *or* product scope lock; device background QA.  
-2. **Wave B (P1):** Admin route guard; copyright default = `unverified`; upload resume; fix ad-break unit test; duration metadata backfill.  
-3. **Wave C (P2–P3):** UI polish, Premium CTA hygiene, album entity, CDN.  
+1. **Wave A (P0):** Report wiring; stream AuthZ/paywall; mount ad-break hosts; listener playlists MVP *or* scope lock; device background + MediaSession plan.  
+2. **Wave B (P1):** Implement admin GET list/stats; admin UI auth gate; upload moderation honesty; native earnings/share player parity; copyright default = `unverified`; fix ad-break unit test.  
+3. **Wave C (P2–P3):** UI polish, Premium CTA hygiene, album entity, CDN, remove orphan `/music/upload` or link it.  
 4. **Wave D:** IAP architecture design (no implementation until approved).
 
 **Target ≥95/100** only after Waves A–B + green physical-device matrix.
@@ -451,15 +465,15 @@ All under `docs/audits/music-ultra-pro-max/screenshots/` and `/opt/cursor/artifa
 
 | Category | Score |
 |---|---|
-| Functional completeness | **62**/100 |
+| Functional completeness | **58**/100 |
 | UI/UX quality | **71**/100 |
-| Audio playback reliability | **55**/100 (web PASS; native device BLOCKED) |
-| Artist experience | **58**/100 |
-| Backend reliability | **72**/100 |
-| Security | **57**/100 |
+| Audio playback reliability | **52**/100 (web PASS; native MediaSession absent; device BLOCKED) |
+| Artist experience | **55**/100 (native earnings absent) |
+| Backend reliability | **64**/100 (missing admin GET/stats; dead impressions) |
+| Security | **48**/100 (open stream + diagnose + report stub) |
 | Performance | **60**/100 (architecture OK; costs unmeasured) |
-| Cross-platform parity | **48**/100 |
-| **Production readiness** | **58**/100 |
+| Cross-platform parity | **44**/100 |
+| **Production readiness** | **54**/100 |
 
 ---
 
@@ -482,9 +496,9 @@ All under `docs/audits/music-ultra-pro-max/screenshots/` and `/opt/cursor/artifa
 | Bucket | Approx. |
 |---|---|
 | Working features (verified) | ~28 |
-| Broken features | ~4 (report stub, admin guest UX, ad-break unit, duration 0:00) |
-| Missing essentials vs reference apps | ~12 (user playlists, albums, HLS, IAP, personalization, offline, lyrics sync, etc.) |
-| P0 / P1 / P2 / P3 | 3 / 7 / 6 / 3 |
+| Broken features | ~9 (report stub, admin guest UX, ad hosts unmounted, admin GET/stats missing, open stream paywall, ad-break unit, duration 0:00, orphan upload route, dead impressions) |
+| Missing essentials vs reference apps | ~14 (user playlists, native MediaSession, native earnings/share player, albums, HLS, IAP, personalization, offline, lyrics sync, etc.) |
+| P0 / P1 / P2 / P3 | 5 / 13 / 6 / 3 |
 
 ---
 

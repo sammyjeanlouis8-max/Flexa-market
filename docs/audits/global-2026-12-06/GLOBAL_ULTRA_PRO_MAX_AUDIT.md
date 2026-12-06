@@ -19,13 +19,13 @@ Stripe web + native · orders · reviews · favorites · map · IDV/Connect · a
 
 | Module | Web routes (≈) | Native screens (≈) | Live hub | Prod ready /100 | Delta vs Dec 5 audit |
 |--------|----------------|--------------------|----------|-----------------|----------------------|
-| Market core | listings/cart/orders cluster | tabs + shop/orders | **200** | **88** | ↑ (#486) |
-| Wholesale | 62 | 62 | **200** | **90** | ↑ (#484) |
-| Autoparts | 25 | 21 | **200** (was 403) | **86** | ↑↑ (#483 + nginx) |
-| Beauty | 24 | 21 | **200** | **88** | ↑ (#482 + IDV API) |
-| Services | 31 | 31 | **200** | **87** | ↑ (#481 + IDV ACL) |
-| Restaurant | 23 | 23 | **200** | **78** | ↑ PaymentSheet; map gap |
-| Livrezon / Driver | 5+ | 4+ | n/a | **84** | ↑ (#480/#485) |
+| Market core | listings/cart/orders cluster | tabs + shop/orders | **200** | **68** | ↑ (#486 wiring); review/map/IAP gaps |
+| Wholesale | 62 | 62 | **200** | **70** | ↑ (#484); Connect payouts + Livrezon fees incomplete |
+| Autoparts | 25 | 21 | **200** (was 403) | **80** | ↑↑ (#483 + nginx); no Connect |
+| Beauty | 24 | 21 | **200** | **80** | ↑ (#482 + IDV); null-pro / Connect |
+| Services | 31 | 31 | **200** | **78** | ↑ (#481 + IDV ACL); dual verify paths |
+| Restaurant | 23 | 23 | **200** | **76** | ↑ PaymentSheet; map gap |
+| Livrezon / Driver | 5+ | 4+ | n/a | **68** | ↑ native swipe; web parity + fee=0 risk |
 | Music | 5+ | 10+ | **200** | **79** | ↑ (#466–#474); commerce off; device LA unproven |
 | Admin / Control | 52 | 8 | gated | **80** | ↑ (#479); MFA still soft |
 | Chat / Messaging | 2 | 8 | n/a | **77** | ↑ (#487); no restaurant/market cards |
@@ -75,47 +75,50 @@ Stripe web + native · orders · reviews · favorites · map · IDV/Connect · a
 
 ## C. Module scorecards
 
-### C1. Market core — Prod **88**
-- **Shipped (#486):** carrier ship, offers, PaymentSheet path, reviews, Connect, global search.
-- **Gaps:** Authenticated multi-item checkout E2E NOT TESTED; web Haiti FM Card vs native Stripe-only policy must stay clear; mock/QA listing hygiene.
-- **P1:** Device PaymentSheet proof · multi-cart Stripe session behavior under load.
-- **P2:** Empty-state polish; residual hardcodes in locales.
+### C1. Market core — Prod **68**
+- **Shipped (#486):** carrier vs Haiti ship, offers, PaymentIntent/PaymentSheet + webhook settle, sequential cart honesty, leave-review UI, Connect settings, global search, i18n.
+- **Critical gaps:** `POST /reviews` **not bound to delivered `orderId` / uniqueness** (fake/duplicate risk); **no marketplace listing map**; Boost IAP intentionally blocked; KYC is manual upload ≠ Stripe Identity; web Cart multi-item opens first Checkout Session only.
+- **P0:** Review anti-abuse (order-bound + one-per-order) · PaymentSheet/Checkout E2E.
+- **P1:** Listing map · true multi-item pay · Identity provider depth.
+- **P2:** Web PaymentElement parity with Wholesale/Beauty.
 
-### C2. Wholesale — Prod **90**
-- **Shipped (#484):** Livrezon Haiti, carrier tracking elsewhere, reviews, revenue, admin, native depth (~62 screens).
-- **Gaps:** Live warehouse publish + quote→pay E2E NOT TESTED; chat product cards fixed (#487).
-- **P1:** Stripe Connect payout proof on device · RFQ→PaymentSheet golden path.
-- **P2:** Seller onboarding empty-catalog UX.
+### C2. Wholesale — Prod **70**
+- **Shipped (#484):** RFQ/quotes, PaymentElement (web) + PaymentSheet (native), Haiti Livrezon vs carrier+tracking ship, reviews, earnings (paid orders), admin, ~62 native screens, map/favorites.
+- **Critical gaps:** PI has **no `transfer_data`** — Connect auto-payout **not implemented** (funds stay platform); `ensureWholesaleLivrezonDelivery` inserts **`feeLocal:0` / `feeUsd:0` / `driverEarnings:0`** — live unpaid economics risk.
+- **P0:** Connect destination/payout automation · Livrezon fee integrity · pay→ship→review E2E.
+- **P1:** Warehouse country fields for fulfillment inference · admin moderation live QA.
+- **P2:** Map GPS quality · Expo Go PaymentSheet fallback.
 
-### C3. Autoparts — Prod **86** (was 42)
-- **Shipped (#483):** Stripe orders, Haiti Livrezon, carrier tracking; hub live again.
-- **Gaps:** Fitment **write** CRUD for sellers still thin vs RockAuto; Smart Scan AI remains env-gated / non-guaranteed; barcode providers stub.
-- **P1:** Seller structured fitment write UX · admin RBAC align to Super Admin if still weaker · smartScan smoke contract verify green on CI.
-- **P2:** Global search tab still market-biased in places · AI claim copy honesty.
+### C3. Autoparts — Prod **80** (was 42)
+- **Shipped (#483):** Stripe orders + pay/ship/review, Haiti Livrezon, carrier tracking, fitment write routes, `stockQty` aliases, favorites/map, hub live **200**; shell cart → `/autoparts/orders` (not Market cart); smartScan smoke **PASS** this session.
+- **Gaps:** Platform PI only (**no Connect**); hybrid Buy+RFQ+chat complexity; external barcode env stubs; `/autoparts/categories/` trailing slash **404** (P2).
+- **P1:** Device checkout E2E · Connect/payouts · PaymentSheet binary match.
+- **P2:** Trailing-slash categories · AI claim honesty · dual commerce UX.
 
-### C4. Séduire Beauty — Prod **88**
-- **Shipped (#482):** reviews, reschedule, IDV, payouts, admin; favorites + map native present.
-- **Gaps:** Null-`professional_id` booking exclusion; `service_radius_km` enforcement; Stripe Test Mode booking pay NOT TESTED.
-- **P1:** Booking integrity for null pro · radius enforce.
-- **P2:** Category photo consistency (partially addressed #465).
+### C4. Séduire Beauty — Prod **80**
+- **Shipped (#482):** reviews, reschedule, IDV API+UI, revenue reporting, admin; favorites + map native present.
+- **Gaps:** Revenue UI ≠ Connect payouts (no `transfer_data`); null-`professional_id` booking exclusion weaker; `service_radius_km` unenforced; native missing dedicated BookingConfirmation / Pro / Service detail routes.
+- **P1:** Null-pro booking integrity · radius enforce · live IDV/Stripe E2E.
+- **P2:** Native confirmation/detail parity · Connect payouts.
 
-### C5. Flexa Services — Prod **87**
-- **Shipped (#481):** Stripe pay, quotes, GPS, licenses; IDV ownership fixed.
-- **Gaps:** Digital checkout intentionally `DIGITAL_CHECKOUT_DISABLED` (store compliance); legacy studio/barber URLs may still confuse vs Beauty; QA-ISO public listings risk.
-- **P1:** Dual identity path consolidation if seller-verification still forks · purge QA listings.
-- **P2:** Redirect legacy beauty categories to `/beauty`.
+### C5. Flexa Services — Prod **78**
+- **Shipped (#481):** Stripe pay, quotes, GPS/pins, licenses; IDV ownership ACL + signed doc serve.
+- **Gaps:** Digital checkout `DIGITAL_CHECKOUT_DISABLED` (by design); **dual verification** (module IDV vs SellerNativeVerification/Market KYC); legacy studio/barber → Services (not Beauty); historical pre-fix IDV keys may exist (ops); no Connect transfers.
+- **P1:** Single identity source of truth · Stripe/GPS/PIN E2E · QA listing purge.
+- **P2:** Redirect legacy beauty URLs to `/beauty` · subscription copy vs free launch.
 
-### C6. Restaurant — Prod **78**
-- **Strengths:** Free launch, country gates, Stripe PaymentSheet helper, native ratings, favorites, owner suite.
-- **Gaps:** **No native map screen** (web Discover has map UX); dish comments UI still API-heavy; favorites may still be weaker sync than Beauty/Services; Flexa Driver forbidden for food (by design).
-- **P1:** Native map parity · order status history GET for customers.
-- **P2:** Dish comments UI · compliance doc upload completeness.
+### C6. Restaurant — Prod **76**
+- **Strengths:** Free launch, country gates, Stripe PaymentSheet helper, native ratings, favorites, owner suite, system photo picker.
+- **Gaps:** **No native map screen**; dish comments / customer timeline / compliance upload thin; Flexa Driver forbidden for food (by design).
+- **P1:** Native map parity · order status history GET · PaymentSheet binary match.
+- **P2:** Dish comments UI · compliance doc upload.
 
-### C7. Livrezon / Driver — Prod **84**
-- **Shipped (#480/#485/#477):** Disponib list + swipe-accept, admin bypass, Haiti satellite.
-- **Policy:** Livrezon for Haiti; other countries use carriers + tracking (Wholesale/Market/Autoparts).
-- **Gaps:** Live driver accept→POD E2E NOT TESTED; zone coverage ops.
-- **P1:** Physical Haiti driver path proof · admin cancel/refund messaging QA.
+### C7. Livrezon / Driver — Prod **68**
+- **Shipped (#480/#485/#477):** Native disponib full list + swipe-accept, Haiti-only gate, admin/superadmin preview without driver apply (accept still blocked), active-driver accept lock.
+- **Policy:** Livrezon for Haiti; other countries carriers + tracking (Wholesale/Market/Autoparts).
+- **Gaps:** **Web disponib not at native Pro Max bar** (Accept/Refuse buttons, no swipe); staff satellite still one-offer; Wholesale/Autoparts jobs with **fee\*=0** can pollute waiting pool; device GPS/PIN **NOT TESTED**; staff preview exposes address PII (intentional — audit access scope).
+- **P0:** Web Pro Max parity · fee integrity before live Haiti pool · device accept/POD.
+- **P1:** Staff list UX · Maps API key fallback · duplicate dashboard route drift.
 
 ### C8. Music — Prod **79** (was ~54)
 - **Shipped (#466–#474):** stream auth for sale tracks (when commerce on), Now Playing Pro Max, Live Activity target, interrupt resume, share OG/deeplink, premium chrome, listener playlists, impressions/earnings, `MusicAdBreakHost` mounted in `_layout`.
@@ -228,23 +231,26 @@ Open PRs still include pre-Pro-Max work (#260–#384 era: AI search, old restaur
 | REL-BINARY | **P0-release** | Store/OTA | Fingerprint ≠ older TF after Stripe RN + #474 Live Activity | New iOS+Android binary before related OTAs |
 | REL-STRIPE | **P0-release** | Market/Wholesale/… | PaymentSheet/Checkout Test Mode E2E absent | Buyer+seller test accounts |
 | REL-STAFF | **P0-release** | Admin | Staff Control Center E2E absent | Staff session matrix |
+| MKT-REVIEW | **P0** | Market | Reviews unbound to delivered orderId / uniqueness | Require order + one-review-per-order |
+| WH-CONNECT | **P0** | Wholesale | No PI `transfer_data` / auto Connect payout | Destination charges or transfer workflow |
+| WH-LIV-FEE | **P0** | Wholesale/Livrezon | Livrezon delivery rows created with fee\*=0 | Real fee/driver earnings calc |
+| LIV-WEB | **P0** | Livrezon | Web disponib not native Pro Max (no swipe/list+detail) | Port native UX to web |
 | TV-NATIVE | P1 | Flexa TV | Native opens external URL only | In-app player or honest external UX |
 | CHAT-CARDS | P1 | Chat | No restaurant/market listing product cards | Extend `chatProductCard` |
 | RST-MAP | P1 | Restaurant | No `app/restaurant/map.tsx` | Port web map or native MapView |
+| MKT-MAP | P1 | Market | No core listing map | Add map or drop from Pro Max bar |
 | BEA-BOOK-NULL | P1 | Beauty | Weaker exclusion when professional null | Require pro or extend constraint |
 | BEA-RADIUS | P1 | Beauty | `service_radius_km` not enforced at book | Haversine gate |
-| AP-FIT-WRITE | P1 | Autoparts | Seller structured fitment CRUD incomplete | Fitment write API + UI |
-| AP-ADMIN-RBAC | P1 | Autoparts | Confirm review gate = Super Admin | Align with Beauty/Services |
+| AP-CONNECT | P1 | Autoparts | Platform PI only — no Connect payouts | Align with payout policy |
+| SVC-DUAL-IDV | P1 | Services | Module IDV vs seller-verification fork | Single source of truth |
 | SVC-QA | P1 | Services | Public QA-ISO listings | Unpublish / suspend |
-| MUS-DEVICE | P1 | Music | Live Activity / lock screen unproven | Device QA on TF binary |
-| MUS-WEB-AD | P1 | Music | Web ad-break host parity vs native | Mount web host when ads on |
+| MUS-DEVICE | P1 | Music | Live Activity / lock screen unproven | Device QA on new binary |
 | CHAT-SUPPORT-VOICE | P1 | Chat | Support must not allow voice — E2E | Automated + manual |
+| AP-CAT-SLASH | P2 | Autoparts | `/autoparts/categories/` trailing slash 404 | nginx/SPA alias |
 | RATE-LIMIT | P2 | API | Discover/book mostly unlimited | Shared limiter |
-| I18N-HARD | P2 | Multi | Residual hardcodes | Locale pass |
 | DIGITAL-IAP | P2 | Services digital | Checkout disabled | Store-compliant IAP when product wants |
 | STALE-PRS | P2 | Process | Dozens of obsolete open PRs | Close/rebase audit |
 | A11Y | P3 | Web | Partial | Pass later |
-| PERF-THUMBS | P3 | Media | Uneven optimization | Standardize Wasabi thumbs |
 
 ---
 
@@ -264,14 +270,15 @@ Open PRs still include pre-Pro-Max work (#260–#384 era: AI search, old restaur
 ## K. Recommended next sequences
 
 1. **New EAS binary (blocking):** main tip with Stripe RN + Music Live Activity fingerprint → internal TF/Play.
-2. **Release lab:** PaymentSheet + mic/camera + Music LA/lock-screen + Livrezon accept on real devices.
-3. **Restaurant map native** + chat restaurant/market product cards.
-4. **Beauty booking integrity** (null pro + radius).
-5. **Autoparts fitment write + RBAC confirm.**
-6. **Services QA listing purge + legacy URL redirects.**
-7. **Flexa TV native player** (or explicit external-open UX) if TV is in launch scope.
-8. **Close stale open PRs** older than Pro Max wave.
-9. Only then discuss SA subscription / music commerce toggles.
+2. **Integrity P0s (code):** Market order-bound reviews · Wholesale Connect/`transfer_data` · Wholesale/Autoparts Livrezon **fee≠0** · Livrezon web Pro Max parity.
+3. **Release lab:** PaymentSheet + mic/camera + Music LA + Livrezon accept/POD on real devices.
+4. **Restaurant + Market maps** · chat restaurant/market product cards.
+5. **Beauty booking integrity** · Services dual-IDV consolidation · QA purge.
+6. **Flexa TV native player** if TV is in launch scope.
+7. **Close stale open PRs** older than Pro Max wave.
+8. Only then discuss SA subscription / music commerce toggles.
+
+**Note:** Merged PR titles saying “Pro Max 100%” overstate production readiness — wiring is strong; Connect payouts, fee integrity, review anti-abuse, and device E2E are not.
 
 ---
 

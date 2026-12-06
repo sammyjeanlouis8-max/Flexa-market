@@ -725,7 +725,6 @@ export const EXTRA_EN: Record<string, string> = {
   services_acceptQuote: "Accept",
   services_rejectQuote: "Decline",
   services_bookFromQuote: "Book from quote",
-  services_sendQuote: "Send quote",
   services_liveGpsStart: "Share live GPS",
   services_liveGpsStop: "Stop sharing GPS",
   services_liveGpsOn: "Live location sharing is on.",

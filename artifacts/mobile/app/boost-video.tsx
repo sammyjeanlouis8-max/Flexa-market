@@ -362,10 +362,22 @@ export default function BoostVideoScreen() {
       return;
     }
     // Digital boost purchase is not available in store binaries until real
-    // StoreKit / Play Billing ships. Do not teaser fake IAP SKUs or external pay links.
+    // StoreKit / Play Billing ships. Do not teaser fake IAP SKUs or App Store pay CTAs.
     Alert.alert(
       "Boost purchase unavailable",
-      "Paid video boosts cannot be purchased in the iOS or Android app (digital goods policy). You can still save a draft and manage existing campaigns.",
+      "Paid video boosts cannot be purchased in the iOS or Android app (digital goods policy). You can still save a draft and manage existing campaigns on the web.",
+      [
+        { text: "OK" },
+        {
+          text: "Manage on web",
+          onPress: () => {
+            const web = (process.env.EXPO_PUBLIC_WEB_ORIGIN || "https://flexamarket.com").replace(/\/$/, "");
+            void import("expo-web-browser").then(({ openBrowserAsync }) =>
+              openBrowserAsync(`${web}/my-boosts`),
+            );
+          },
+        },
+      ],
     );
   };
 

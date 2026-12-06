@@ -45,6 +45,24 @@ async function readJson(res: Response): Promise<any> {
   }
 }
 
+export async function createOffer(
+  body: { listingId: number; amount: number; message?: string },
+  opts: AuthOpts,
+): Promise<Offer> {
+  const res = await authed("/offers", {
+    ...opts,
+    method: "POST",
+    body: {
+      listingId: body.listingId,
+      amount: body.amount,
+      message: body.message?.trim() || undefined,
+    },
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `Create offer failed (${res.status})`);
+  return data as Offer;
+}
+
 export async function fetchOffers(
   opts: AuthOpts,
 ): Promise<{ sent: Offer[]; received: Offer[] }> {

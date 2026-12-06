@@ -1,12 +1,13 @@
 /**
  * Native Order Details — GET /api/orders/:id
- * Haiti domestic PIN only shown when server returns verificationCode to the buyer.
- * International carrier tracking via GET /api/orders/:id/tracking when available.
+ * Haiti domestic = Livrezon / FM driver (PIN).
+ * Dominican company = carrier company chosen at checkout + tracking via ship.
+ * Other countries = carrier + trackingNumber via registerOrderTracking.
  */
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -20,14 +21,18 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import {
   confirmDelivery,
+  fetchCarriers,
   fetchOrderDetail,
   fetchOrderTracking,
+  registerOrderTracking,
   shipOrder,
   type CarrierTracking,
   type OrderDetail,
 } from "@/lib/ordersApi";
+import { createReview } from "@/lib/reviewsApi";
 import {
   formatDate,
   formatMoney,
@@ -35,10 +40,26 @@ import {
   orderRef,
 } from "@/lib/orderUi";
 
+const DOMINICAN_COMPANY_CARRIERS = ["Domex / Enviamex", "Vimenpaq", "Caribe Pack"];
+
+function isHaitiListing(order: OrderDetail): boolean {
+  return !!(order.isHaiti || order.listingCountry === "Haiti");
+}
+
+function isDominicanCompany(order: OrderDetail): boolean {
+  const method = String(order.deliveryMethod || "");
+  return (
+    order.listingCountry === "Dominican Republic" &&
+    !order.isHaiti &&
+    DOMINICAN_COMPANY_CARRIERS.some((c) => method === c || method.includes(c.split(" ")[0]!))
+  );
+}
+
 export default function OrderDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { t } = useLanguage();
   const { token, isLoading: authLoading } = useAuth();
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [tracking, setTracking] = useState<CarrierTracking | null>(null);
@@ -51,6 +72,13 @@ export default function OrderDetailScreen() {
   const [vehicleType, setVehicleType] = useState<"motorcycle" | "car">("motorcycle");
   const [deliveryDescription, setDeliveryDescription] = useState("");
   const [driverPhone, setDriverPhone] = useState("");
+  const [carrier, setCarrier] = useState("");
+  const [trackingNumber, setTrackingNumber] = useState("");
+  const [carriers, setCarriers] = useState<string[]>([]);
+  const [rating, setRating] = useState("5");
+  const [reviewComment, setReviewComment] = useState("");
+  const [reviewing, setReviewing] = useState(false);
+  const [reviewDone, setReviewDone] = useState(false);
 
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
@@ -61,22 +89,32 @@ export default function OrderDetailScreen() {
       try {
         const detail = await fetchOrderDetail(id, { token });
         setOrder(detail);
-        // Carrier tracking only when a tracking number exists (non-PIN flow).
         if (detail.trackingNumber && !detail.haitiPinConfirmation) {
-          const t = await fetchOrderTracking(id, { token });
-          setTracking(t);
+          const tr = await fetchOrderTracking(id, { token });
+          setTracking(tr);
         } else {
           setTracking(null);
         }
+        if (
+          detail.isSeller &&
+          detail.orderStatus === "ready_to_ship" &&
+          !isHaitiListing(detail)
+        ) {
+          const list = await fetchCarriers();
+          setCarriers(list.length ? list : ["UPS", "FedEx", "DHL", "USPS", "Other"]);
+          if (isDominicanCompany(detail) && detail.deliveryMethod) {
+            setCarrier(detail.deliveryMethod);
+          }
+        }
       } catch (e) {
         setOrder(null);
-        setError(e instanceof Error ? e.message : "Could not load order");
+        setError(e instanceof Error ? e.message : t("market_orderLoadFailed"));
       } finally {
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [token, id],
+    [token, id, t],
   );
 
   useEffect(() => {
@@ -93,7 +131,7 @@ export default function OrderDetailScreen() {
     try {
       const result = await confirmDelivery(id, { token });
       if (!result.ok) {
-        Alert.alert("Could not confirm", result.error ?? "Try again");
+        Alert.alert(t("market_couldNotConfirm"), result.error ?? t("common_retry"));
         return;
       }
       await load("refresh");
@@ -102,21 +140,37 @@ export default function OrderDetailScreen() {
     }
   };
 
-  const canShip =
+  const haitiShip =
     !!order &&
     order.isSeller &&
     order.orderStatus === "ready_to_ship" &&
     order.deliveryType !== "pickup" &&
-    (order.isHaiti || order.listingCountry === "Haiti");
+    isHaitiListing(order) &&
+    !isDominicanCompany(order);
 
-  const onShip = async () => {
+  const dominicanShip =
+    !!order &&
+    order.isSeller &&
+    order.orderStatus === "ready_to_ship" &&
+    order.deliveryType !== "pickup" &&
+    isDominicanCompany(order);
+
+  const carrierShip =
+    !!order &&
+    order.isSeller &&
+    order.orderStatus === "ready_to_ship" &&
+    order.deliveryType !== "pickup" &&
+    !isHaitiListing(order) &&
+    !isDominicanCompany(order);
+
+  const onShipHaiti = async () => {
     if (!token || !id) return;
     if (!deliveryDescription.trim()) {
-      Alert.alert("Description required", "Describe the package for the driver.");
+      Alert.alert(t("market_descriptionRequired"), t("market_describePackage"));
       return;
     }
     if (shipMode === "personal" && !driverPhone.trim()) {
-      Alert.alert("Phone required", "Enter your personal driver’s phone number.");
+      Alert.alert(t("market_phoneRequired"), t("market_enterDriverPhone"));
       return;
     }
     setShipping(true);
@@ -132,20 +186,105 @@ export default function OrderDetailScreen() {
         { token },
       );
       if (!result.ok) {
-        Alert.alert("Could not ship", result.error ?? "Try again");
+        Alert.alert(t("market_couldNotShip"), result.error ?? t("common_retry"));
         return;
       }
       Alert.alert(
-        shipMode === "fm" ? "FM driver requested" : "Marked as shipped",
-        shipMode === "fm"
-          ? "Available Flexa Market drivers can now accept this delivery."
-          : "The buyer has been notified.",
+        shipMode === "fm" ? t("market_fmDriverRequested") : t("market_markedShipped"),
+        shipMode === "fm" ? t("market_fmDriverHint") : t("market_buyerNotified"),
       );
       setDeliveryDescription("");
       setDriverPhone("");
       await load("refresh");
     } finally {
       setShipping(false);
+    }
+  };
+
+  const onShipDominican = async () => {
+    if (!token || !id || !order) return;
+    const c = (carrier || order.deliveryMethod || "").trim();
+    const tn = trackingNumber.trim();
+    if (!c || !tn) {
+      Alert.alert(t("market_carrierTrackingRequired"), t("market_carrierTrackingHint"));
+      return;
+    }
+    setShipping(true);
+    try {
+      const result = await shipOrder(
+        id,
+        { carrier: c, trackingNumber: tn, deliveryDescription: tn },
+        { token },
+      );
+      if (!result.ok) {
+        Alert.alert(t("market_couldNotShip"), result.error ?? t("common_retry"));
+        return;
+      }
+      Alert.alert(t("market_markedShipped"), `${c} · ${tn}`);
+      setTrackingNumber("");
+      await load("refresh");
+    } finally {
+      setShipping(false);
+    }
+  };
+
+  const onShipCarrier = async () => {
+    if (!token || !id) return;
+    const c = carrier.trim();
+    const tn = trackingNumber.trim();
+    if (!c || !tn) {
+      Alert.alert(t("market_carrierTrackingRequired"), t("market_carrierTrackingHint"));
+      return;
+    }
+    setShipping(true);
+    try {
+      const result = await registerOrderTracking(id, { carrier: c, trackingNumber: tn }, { token });
+      if (!result.ok) {
+        Alert.alert(t("market_couldNotShip"), result.error ?? t("common_retry"));
+        return;
+      }
+      Alert.alert(t("market_markedShipped"), `${c} · ${tn}`);
+      setTrackingNumber("");
+      await load("refresh");
+    } finally {
+      setShipping(false);
+    }
+  };
+
+  const canLeaveReview = useMemo(() => {
+    if (!order || !order.isBuyer || reviewDone) return false;
+    return (
+      order.orderStatus === "delivered" ||
+      order.orderStatus === "completed" ||
+      !!order.deliveredAt ||
+      order.escrowReleased
+    );
+  }, [order, reviewDone]);
+
+  const onReview = async () => {
+    if (!token || !order) return;
+    const r = Math.max(1, Math.min(5, Number(rating) || 5));
+    if (!reviewComment.trim()) {
+      Alert.alert(t("market_reviewCommentRequired"), t("market_reviewCommentHint"));
+      return;
+    }
+    setReviewing(true);
+    try {
+      await createReview(
+        {
+          sellerId: order.merchant.id,
+          listingId: order.listing.id,
+          rating: r,
+          comment: reviewComment.trim(),
+        },
+        { token },
+      );
+      setReviewDone(true);
+      Alert.alert(t("market_reviewSubmitted"));
+    } catch (e) {
+      Alert.alert(t("market_reviewFailed"), e instanceof Error ? e.message : t("common_retry"));
+    } finally {
+      setReviewing(false);
     }
   };
 
@@ -169,7 +308,8 @@ export default function OrderDetailScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.topBar}>
-        <Pressable testID="auto-id-62aedfc6"
+        <Pressable
+          testID="order-back"
           style={styles.iconBtn}
           onPress={() =>
             router.canGoBack() ? router.back() : router.replace("/orders")
@@ -177,7 +317,7 @@ export default function OrderDetailScreen() {
         >
           <Feather name="arrow-left" size={22} color="#0F172A" />
         </Pressable>
-        <Text style={styles.topTitle}>Order details</Text>
+        <Text style={styles.topTitle}>{t("market_orderDetails")}</Text>
         <View style={{ width: 40 }} />
       </View>
 
@@ -185,13 +325,9 @@ export default function OrderDetailScreen() {
         <ActivityIndicator color="#F97316" style={{ marginTop: 48 }} />
       ) : error || !order ? (
         <View style={styles.centered}>
-          <Text style={styles.error}>{error ?? "Order not found"}</Text>
-          <Text style={styles.hint}>
-            You can only view orders you bought or sold. Access is enforced by
-            the server.
-          </Text>
-          <Pressable testID="auto-id-d44ec802" style={styles.primaryBtn} onPress={() => load("initial")}>
-            <Text style={styles.primaryBtnText}>Retry</Text>
+          <Text style={styles.error}>{error ?? t("market_orderNotFound")}</Text>
+          <Pressable testID="order-retry" style={styles.primaryBtn} onPress={() => load("initial")}>
+            <Text style={styles.primaryBtnText}>{t("common_retry")}</Text>
           </Pressable>
         </View>
       ) : (
@@ -212,11 +348,7 @@ export default function OrderDetailScreen() {
           <View style={styles.card}>
             <View style={styles.row}>
               {img ? (
-                <Image
-                  source={{ uri: img }}
-                  style={styles.thumb}
-                  contentFit="cover"
-                />
+                <Image source={{ uri: img }} style={styles.thumb} contentFit="cover" />
               ) : (
                 <View style={[styles.thumb, styles.thumbEmpty]}>
                   <Feather name="image" size={20} color="#94A3B8" />
@@ -225,50 +357,40 @@ export default function OrderDetailScreen() {
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={styles.title}>{order.listing.title}</Text>
                 <Text style={styles.muted}>
-                  {order.orderRef || orderRef(order.orderId)} ·{" "}
-                  {formatDate(order.createdAt)}
+                  {order.orderRef || orderRef(order.orderId)} · {formatDate(order.createdAt)}
                 </Text>
-                <Text style={styles.price}>
-                  {formatMoney(order.amount, order.currency)}
-                </Text>
+                <Text style={styles.price}>{formatMoney(order.amount, order.currency)}</Text>
                 {status ? (
                   <View style={[styles.badge, { backgroundColor: status.bg }]}>
-                    <Text style={[styles.badgeText, { color: status.color }]}>
-                      {status.label}
-                    </Text>
+                    <Text style={[styles.badgeText, { color: status.color }]}>{status.label}</Text>
                   </View>
                 ) : null}
               </View>
             </View>
-            <Pressable testID="auto-id-f12a6ed6"
-              onPress={() => router.push(`/listing/${order.listing.id}`)}
-            >
-              <Text style={styles.link}>View product</Text>
+            <Pressable testID="order-view-product" onPress={() => router.push(`/listing/${order.listing.id}`)}>
+              <Text style={styles.link}>{t("market_viewProduct")}</Text>
             </Pressable>
           </View>
 
           <View style={styles.card}>
-            <Text style={styles.section}>Payment</Text>
+            <Text style={styles.section}>{t("market_payment")}</Text>
             <Text style={styles.line}>
-              Method:{" "}
-              {order.paymentMethod === "wallet"
-                ? "Flexa Wallet (Card FM)"
-                : order.paymentMethod ?? "—"}
+              {t("market_method")}: {order.paymentMethod === "wallet" ? "Card / Stripe" : order.paymentMethod ?? "—"}
             </Text>
             <Text style={styles.line}>
-              Status: {order.paymentStatus ?? "—"}
-            </Text>
-            <Text style={styles.line}>
-              Role: {order.isBuyer ? "Buyer" : order.isSeller ? "Seller" : "—"}
+              {t("market_status")}: {order.paymentStatus ?? "—"}
             </Text>
           </View>
 
           <View style={styles.card}>
-            <Text style={styles.section}>Shipping</Text>
+            <Text style={styles.section}>{t("market_shipping")}</Text>
+            <Text style={styles.hint}>
+              {isHaitiListing(order) && !isDominicanCompany(order)
+                ? t("market_deliveryRuleHaiti")
+                : t("market_deliveryRuleCarrier")}
+            </Text>
             <Text style={styles.line}>
-              {[order.shipTo.name, order.shipTo.phone]
-                .filter(Boolean)
-                .join(" · ") || "—"}
+              {[order.shipTo.name, order.shipTo.phone].filter(Boolean).join(" · ") || "—"}
             </Text>
             <Text style={styles.line}>
               {[
@@ -283,73 +405,53 @@ export default function OrderDetailScreen() {
             </Text>
             {order.deliveryMethod ? (
               <Text style={styles.line}>
-                Method: {order.deliveryMethod}
+                {t("market_method")}: {order.deliveryMethod}
               </Text>
-            ) : null}
-            {order.merchant?.name ? (
-              <Text style={styles.line}>Seller: {order.merchant.name}</Text>
             ) : null}
           </View>
 
           {pin ? (
-            <View style={[styles.card, styles.pinCard]}>
-              <Text style={styles.section}>Haiti delivery PIN</Text>
+            <View style={[styles.card, styles.pinCard]} testID="order-haiti-pin">
+              <Text style={styles.section}>{t("market_haitiPin")}</Text>
               <Text style={styles.pin}>{pin}</Text>
-              <Text style={styles.muted}>
-                Share this PIN only with the Flexa Market driver when they arrive.
-                Sellers and unauthorized users never receive this code from the
-                API.
-              </Text>
-            </View>
-          ) : order.haitiPinConfirmation && order.isBuyer ? (
-            <View style={styles.card}>
-              <Text style={styles.section}>Delivery PIN</Text>
-              <Text style={styles.muted}>
-                PIN will appear here when a driver is assigned for Haiti domestic
-                delivery.
-              </Text>
+              <Text style={styles.muted}>{t("market_haitiPinHint")}</Text>
             </View>
           ) : null}
 
-          {canShip ? (
-            <View style={styles.card}>
-              <Text style={styles.section}>Ship order</Text>
-              <Text style={styles.muted}>
-                Request a Flexa Market driver or assign your own personal driver.
-              </Text>
+          {haitiShip ? (
+            <View style={styles.card} testID="order-ship-haiti">
+              <Text style={styles.section}>{t("market_shipOrder")}</Text>
+              <Text style={styles.muted}>{t("market_shipHaitiHint")}</Text>
               <View style={styles.modeRow}>
-                <Pressable testID="auto-id-9235e7b7"
+                <Pressable
                   style={[styles.modeBtn, shipMode === "fm" && styles.modeBtnOn]}
                   onPress={() => setShipMode("fm")}
+                  testID="ship-mode-fm"
                 >
                   <Text style={[styles.modeText, shipMode === "fm" && styles.modeTextOn]}>
-                    FM driver
+                    {t("market_fmDriver")}
                   </Text>
                 </Pressable>
-                <Pressable testID="auto-id-220965cd"
+                <Pressable
                   style={[styles.modeBtn, shipMode === "personal" && styles.modeBtnOn]}
                   onPress={() => setShipMode("personal")}
+                  testID="ship-mode-personal"
                 >
-                  <Text
-                    style={[styles.modeText, shipMode === "personal" && styles.modeTextOn]}
-                  >
-                    Personal
+                  <Text style={[styles.modeText, shipMode === "personal" && styles.modeTextOn]}>
+                    {t("market_personalDriver")}
                   </Text>
                 </Pressable>
               </View>
-
               {shipMode === "fm" ? (
                 <View style={styles.modeRow}>
                   {(["motorcycle", "car"] as const).map((v) => (
-                    <Pressable testID="auto-id-7acb8ef3"
+                    <Pressable
                       key={v}
                       style={[styles.modeBtn, vehicleType === v && styles.modeBtnOn]}
                       onPress={() => setVehicleType(v)}
                     >
-                      <Text
-                        style={[styles.modeText, vehicleType === v && styles.modeTextOn]}
-                      >
-                        {v === "motorcycle" ? "Motorcycle" : "Car"}
+                      <Text style={[styles.modeText, vehicleType === v && styles.modeTextOn]}>
+                        {v === "motorcycle" ? t("market_motorcycle") : t("market_car")}
                       </Text>
                     </Pressable>
                   ))}
@@ -359,25 +461,25 @@ export default function OrderDetailScreen() {
                   style={styles.input}
                   value={driverPhone}
                   onChangeText={setDriverPhone}
-                  placeholder="Driver phone (+509…)"
+                  placeholder={t("market_driverPhonePlaceholder")}
                   placeholderTextColor="#94A3B8"
                   keyboardType="phone-pad"
+                  testID="ship-driver-phone"
                 />
               )}
-
               <TextInput
                 style={[styles.input, styles.textarea]}
                 value={deliveryDescription}
                 onChangeText={setDeliveryDescription}
-                placeholder="Package description for the driver"
+                placeholder={t("market_packageDescription")}
                 placeholderTextColor="#94A3B8"
                 multiline
                 textAlignVertical="top"
+                testID="ship-description"
               />
-
               <Pressable
                 style={[styles.primaryBtn, shipping && { opacity: 0.7 }]}
-                onPress={() => void onShip()}
+                onPress={() => void onShipHaiti()}
                 disabled={shipping}
                 testID="request-fm-driver"
               >
@@ -385,8 +487,89 @@ export default function OrderDetailScreen() {
                   <ActivityIndicator color="#fff" />
                 ) : (
                   <Text style={styles.primaryBtnText}>
-                    {shipMode === "fm" ? "Request FM driver" : "Ship with personal driver"}
+                    {shipMode === "fm" ? t("market_requestFmDriver") : t("market_shipPersonal")}
                   </Text>
+                )}
+              </Pressable>
+            </View>
+          ) : null}
+
+          {dominicanShip ? (
+            <View style={styles.card} testID="order-ship-dominican">
+              <Text style={styles.section}>{t("market_shipOrder")}</Text>
+              <Text style={styles.muted}>{t("market_shipDominicanHint")}</Text>
+              <Text style={styles.line}>
+                {t("market_carrier")}: {carrier || order.deliveryMethod}
+              </Text>
+              <TextInput
+                style={styles.input}
+                value={trackingNumber}
+                onChangeText={setTrackingNumber}
+                placeholder={t("market_trackingNumber")}
+                placeholderTextColor="#94A3B8"
+                autoCapitalize="characters"
+                testID="market-tracking-input"
+              />
+              <Pressable
+                style={[styles.primaryBtn, shipping && { opacity: 0.7 }]}
+                onPress={() => void onShipDominican()}
+                disabled={shipping}
+                testID="market-ship-dominican-btn"
+              >
+                {shipping ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <Text style={styles.primaryBtnText}>{t("market_shipWithTracking")}</Text>
+                )}
+              </Pressable>
+            </View>
+          ) : null}
+
+          {carrierShip ? (
+            <View style={styles.card} testID="order-ship-carrier">
+              <Text style={styles.section}>{t("market_shipOrder")}</Text>
+              <Text style={styles.muted}>{t("market_shipCarrierHint")}</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 4 }}>
+                <View style={styles.modeRow}>
+                  {carriers.map((c) => (
+                    <Pressable
+                      key={c}
+                      style={[styles.chip, carrier === c && styles.chipOn]}
+                      onPress={() => setCarrier(c)}
+                      testID={`market-carrier-${c.replace(/\s+/g, "-").toLowerCase()}`}
+                    >
+                      <Text style={[styles.chipText, carrier === c && styles.chipTextOn]}>{c}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </ScrollView>
+              <TextInput
+                style={styles.input}
+                value={carrier}
+                onChangeText={setCarrier}
+                placeholder={t("market_carrierCompany")}
+                placeholderTextColor="#94A3B8"
+                testID="market-carrier-input"
+              />
+              <TextInput
+                style={styles.input}
+                value={trackingNumber}
+                onChangeText={setTrackingNumber}
+                placeholder={t("market_trackingNumber")}
+                placeholderTextColor="#94A3B8"
+                autoCapitalize="characters"
+                testID="market-tracking-input"
+              />
+              <Pressable
+                style={[styles.primaryBtn, shipping && { opacity: 0.7 }]}
+                onPress={() => void onShipCarrier()}
+                disabled={shipping}
+                testID="market-ship-carrier-btn"
+              >
+                {shipping ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <Text style={styles.primaryBtnText}>{t("market_shipWithTracking")}</Text>
                 )}
               </Pressable>
             </View>
@@ -394,17 +577,12 @@ export default function OrderDetailScreen() {
 
           {order.fmDelivery ? (
             <View style={styles.card}>
-              <Text style={styles.section}>Flexa delivery</Text>
+              <Text style={styles.section}>{t("market_flexaDelivery")}</Text>
               <Text style={styles.line}>
-                Status: {order.fmDelivery.status ?? "—"}
+                {t("market_status")}: {order.fmDelivery.status ?? "—"}
               </Text>
-              {order.fmDelivery.driverInfo?.name || order.driverName ? (
-                <Text style={styles.line}>
-                  Driver:{" "}
-                  {order.fmDelivery.driverInfo?.name ?? order.driverName}
-                </Text>
-              ) : null}
-              <Pressable testID="auto-id-e7363caa"
+              <Pressable
+                testID="order-live-tracking"
                 style={styles.secondaryBtn}
                 onPress={() =>
                   router.push({
@@ -413,41 +591,35 @@ export default function OrderDetailScreen() {
                   })
                 }
               >
-                <Text style={styles.secondaryBtnText}>Live tracking</Text>
+                <Text style={styles.secondaryBtnText}>{t("market_liveTracking")}</Text>
               </Pressable>
             </View>
           ) : null}
 
           {order.trackingNumber ? (
-            <View style={styles.card}>
-              <Text style={styles.section}>Carrier tracking</Text>
+            <View style={styles.card} testID="order-carrier-tracking">
+              <Text style={styles.section}>{t("market_carrierTracking")}</Text>
               <Text style={styles.line}>
-                {order.carrier ?? "Carrier"} · {order.trackingNumber}
+                {order.carrier ?? t("market_carrier")} · {order.trackingNumber}
               </Text>
               <Text style={styles.line}>
-                Status: {order.trackingStatus ?? tracking?.status ?? "—"}
+                {t("market_status")}: {order.trackingStatus ?? tracking?.status ?? "—"}
               </Text>
               {tracking?.checkpoints?.slice(0, 5).map((c, i) => (
                 <Text key={i} style={styles.muted}>
-                  {[c.time, c.location, c.message || c.status]
-                    .filter(Boolean)
-                    .join(" · ")}
+                  {[c.time, c.location, c.message || c.status].filter(Boolean).join(" · ")}
                 </Text>
               ))}
-              {tracking?.error ? (
-                <Text style={styles.errorInline}>{tracking.error}</Text>
-              ) : null}
             </View>
           ) : null}
 
           {order.isBuyer &&
-          !["delivered", "completed", "cancelled", "return_refunded"].includes(
-            order.orderStatus,
-          ) &&
+          !["delivered", "completed", "cancelled", "return_refunded"].includes(order.orderStatus) &&
           (order.fmDelivery?.status === "arrived" ||
             order.trackingStatus === "delivered" ||
             order.orderStatus === "shipped") ? (
-            <Pressable testID="auto-id-7d7537df"
+            <Pressable
+              testID="order-confirm-delivery"
               style={[styles.primaryBtn, confirming && { opacity: 0.7 }]}
               onPress={onConfirm}
               disabled={confirming}
@@ -455,9 +627,45 @@ export default function OrderDetailScreen() {
               {confirming ? (
                 <ActivityIndicator color="#fff" />
               ) : (
-                <Text style={styles.primaryBtnText}>Confirm delivery</Text>
+                <Text style={styles.primaryBtnText}>{t("market_confirmDelivery")}</Text>
               )}
             </Pressable>
+          ) : null}
+
+          {canLeaveReview ? (
+            <View style={styles.card} testID="order-leave-review">
+              <Text style={styles.section}>{t("market_leaveReview")}</Text>
+              <TextInput
+                style={styles.input}
+                value={rating}
+                onChangeText={setRating}
+                keyboardType="number-pad"
+                placeholder="1-5"
+                placeholderTextColor="#94A3B8"
+                testID="market-review-rating"
+              />
+              <TextInput
+                style={[styles.input, styles.textarea]}
+                value={reviewComment}
+                onChangeText={setReviewComment}
+                placeholder={t("market_reviewComment")}
+                placeholderTextColor="#94A3B8"
+                multiline
+                testID="market-review-comment"
+              />
+              <Pressable
+                style={[styles.primaryBtn, reviewing && { opacity: 0.7 }]}
+                onPress={() => void onReview()}
+                disabled={reviewing}
+                testID="market-submit-review"
+              >
+                {reviewing ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <Text style={styles.primaryBtnText}>{t("market_submitReview")}</Text>
+                )}
+              </Pressable>
+            </View>
           ) : null}
         </ScrollView>
       )}
@@ -500,6 +708,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 16, fontWeight: "800", color: "#0F172A" },
   price: { fontSize: 18, fontWeight: "900", color: "#0F172A" },
   muted: { fontSize: 13, color: "#64748B", lineHeight: 18 },
+  hint: { fontSize: 12, color: "#64748B", lineHeight: 17, fontWeight: "600" },
   section: {
     fontSize: 11,
     fontWeight: "800",
@@ -541,9 +750,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   secondaryBtnText: { color: "#0F172A", fontWeight: "800" },
-  modeRow: { flexDirection: "row", gap: 8 },
+  modeRow: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
   modeBtn: {
     flex: 1,
+    minWidth: 100,
     height: 42,
     borderRadius: 12,
     borderWidth: 1,
@@ -555,6 +765,17 @@ const styles = StyleSheet.create({
   modeBtnOn: { backgroundColor: "#FFF7ED", borderColor: "#F97316" },
   modeText: { fontSize: 13, fontWeight: "800", color: "#64748B" },
   modeTextOn: { color: "#C2410C" },
+  chip: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: "#F8FAFC",
+  },
+  chipOn: { backgroundColor: "#FFF7ED", borderColor: "#F97316" },
+  chipText: { fontSize: 12, fontWeight: "700", color: "#64748B" },
+  chipTextOn: { color: "#C2410C" },
   input: {
     borderWidth: 1,
     borderColor: "#E2E8F0",
@@ -568,6 +789,4 @@ const styles = StyleSheet.create({
   textarea: { minHeight: 72 },
   centered: { alignItems: "center", padding: 32, gap: 12 },
   error: { color: "#B91C1C", fontWeight: "700", textAlign: "center" },
-  errorInline: { color: "#B91C1C", fontSize: 12, fontWeight: "600" },
-  hint: { color: "#64748B", textAlign: "center", fontSize: 13, lineHeight: 18 },
 });

@@ -11,6 +11,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
   useWindowDimensions,
   type NativeScrollEvent,
@@ -22,9 +23,11 @@ import { Video, ResizeMode } from "expo-av";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchListing, getApiBase, type Listing } from "@/lib/api";
 import { isDominicanListingCountry } from "@/lib/checkoutApi";
+import { createOffer } from "@/lib/offersApi";
 import {
   addFavorite,
   isFavorite,
@@ -235,6 +238,7 @@ export default function PremiumListingDetail() {
   const { token, user } = useAuth();
   const { country, isReady: marketReady } = useMarketplace();
   const { addItem, isInCart, totalUnits } = useCart();
+  const { t } = useLanguage();
 
   const mainHeight = Math.min(winH * 0.48, 460);
 
@@ -270,6 +274,10 @@ export default function PremiumListingDetail() {
   const [openShip, setOpenShip] = useState(false);
   const [openReturns, setOpenReturns] = useState(false);
   const [openReviewsPreview, setOpenReviewsPreview] = useState(false);
+  const [offerOpen, setOfferOpen] = useState(false);
+  const [offerAmount, setOfferAmount] = useState("");
+  const [offerMessage, setOfferMessage] = useState("");
+  const [offerBusy, setOfferBusy] = useState(false);
 
   // Fullscreen media viewer (images + promo video with poster).
   const [fullscreen, setFullscreen] = useState(false);
@@ -757,6 +765,43 @@ export default function PremiumListingDetail() {
       return;
     }
     router.push({ pathname: "/stripe-checkout", params: { listingId: String(listingId) } });
+  };
+
+  const onOpenOffer = () => {
+    if (!listing || isOwnListing) return;
+    if (!token) {
+      router.push("/auth/login");
+      return;
+    }
+    setOfferAmount(String(Number(listing.price) || ""));
+    setOfferMessage("");
+    setOfferOpen(true);
+  };
+
+  const onSubmitOffer = async () => {
+    if (!token || !listingId || !listing || offerBusy) return;
+    const amount = Number(offerAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      Alert.alert(t("market_offerInvalid"), t("market_offerInvalidBody"));
+      return;
+    }
+    setOfferBusy(true);
+    try {
+      await createOffer(
+        {
+          listingId,
+          amount,
+          message: offerMessage.trim() || undefined,
+        },
+        { token },
+      );
+      setOfferOpen(false);
+      Alert.alert(t("listingOfferSent") || "Offer sent!", t("market_offerSentBody"));
+    } catch (e) {
+      Alert.alert(t("market_offerFailed"), e instanceof Error ? e.message : t("common_retry"));
+    } finally {
+      setOfferBusy(false);
+    }
   };
 
   const onEditProduct = () => {
@@ -1562,58 +1607,111 @@ export default function PremiumListingDetail() {
       </ScrollView>
 
       {!isOwnListing && listing.status === "available" ? (
-        <View style={[styles.purchaseBar, { paddingBottom: Math.max(10, insets.bottom) }]} testID="pdp-purchase-bar">
-          <Pressable
-            style={[styles.messageBtn, messageBusy && styles.btnDisabled]}
-            onPress={() => void onMessageSeller()}
-            disabled={messageBusy}
-            accessibilityLabel="Message seller"
-            testID="pdp-message-seller"
-          >
-            <Feather name="message-circle" size={18} color={colors.flexaEmerald} />
-          </Pressable>
-
-          <View style={styles.qtyBox} accessibilityLabel={`Quantity ${qty}`}>
+        <View style={[styles.purchaseBarWrap, { paddingBottom: Math.max(10, insets.bottom) }]} testID="pdp-purchase-bar">
+          <View style={styles.purchaseBar}>
             <Pressable
-              style={[styles.qtyBtn, qty <= 1 && styles.qtyBtnDisabled]}
-              disabled={qty <= 1}
-              onPress={() => setQty((q) => Math.max(1, q - 1))}
-              accessibilityLabel="Decrease quantity"
+              style={[styles.messageBtn, messageBusy && styles.btnDisabled]}
+              onPress={() => void onMessageSeller()}
+              disabled={messageBusy}
+              accessibilityLabel="Message seller"
+              testID="pdp-message-seller"
             >
-              <Text style={styles.qtyGlyph}>−</Text>
+              <Feather name="message-circle" size={18} color={colors.flexaEmerald} />
             </Pressable>
-            <Text style={styles.qtyNum}>{qty}</Text>
+
+            <View style={styles.qtyBox} accessibilityLabel={`Quantity ${qty}`}>
+              <Pressable
+                style={[styles.qtyBtn, qty <= 1 && styles.qtyBtnDisabled]}
+                disabled={qty <= 1}
+                onPress={() => setQty((q) => Math.max(1, q - 1))}
+                accessibilityLabel="Decrease quantity"
+              >
+                <Text style={styles.qtyGlyph}>−</Text>
+              </Pressable>
+              <Text style={styles.qtyNum}>{qty}</Text>
+              <Pressable
+                style={[styles.qtyBtn, qty >= maxQty && styles.qtyBtnDisabled]}
+                disabled={qty >= maxQty || soldOut}
+                onPress={() => setQty((q) => Math.min(maxQty, q + 1))}
+                accessibilityLabel="Increase quantity"
+              >
+                <Text style={styles.qtyGlyph}>+</Text>
+              </Pressable>
+            </View>
+
             <Pressable
-              style={[styles.qtyBtn, qty >= maxQty && styles.qtyBtnDisabled]}
-              disabled={qty >= maxQty || soldOut}
-              onPress={() => setQty((q) => Math.min(maxQty, q + 1))}
-              accessibilityLabel="Increase quantity"
+              style={[styles.addCartBtn, inCart ? styles.addCartBtnInCart : null, soldOut && styles.btnDisabled]}
+              onPress={() => onAddToCart()}
+              disabled={soldOut || !canPurchase}
+              testID="pdp-add-to-cart"
             >
-              <Text style={styles.qtyGlyph}>+</Text>
+              <Feather name="shopping-cart" size={16} color="#FFFFFF" />
+              <Text style={styles.addCartText}>{inCart ? "In cart" : "Add to cart"}</Text>
+            </Pressable>
+
+            <Pressable
+              style={[styles.buyNowBtn, soldOut && styles.btnDisabled]}
+              onPress={() => onBuyNow()}
+              disabled={soldOut || !canPurchase}
+              testID="pdp-buy-now"
+            >
+              <Text style={styles.buyNowText}>{t("market_buyNow") || "Buy now"}</Text>
+              <Text style={styles.buyNowPrice}>{lineTotalMoney}</Text>
             </Pressable>
           </View>
-
           <Pressable
-            style={[styles.addCartBtn, inCart ? styles.addCartBtnInCart : null, soldOut && styles.btnDisabled]}
-            onPress={() => onAddToCart()}
-            disabled={soldOut || !canPurchase}
-            testID="pdp-add-to-cart"
+            style={[styles.offerBtn, soldOut && styles.btnDisabled]}
+            onPress={() => onOpenOffer()}
+            disabled={soldOut}
+            testID="pdp-make-offer"
           >
-            <Feather name="shopping-cart" size={16} color="#FFFFFF" />
-            <Text style={styles.addCartText}>{inCart ? "In cart" : "Add to cart"}</Text>
-          </Pressable>
-
-          <Pressable
-            style={[styles.buyNowBtn, soldOut && styles.btnDisabled]}
-            onPress={() => onBuyNow()}
-            disabled={soldOut || !canPurchase}
-            testID="pdp-buy-now"
-          >
-            <Text style={styles.buyNowText}>Buy now</Text>
-            <Text style={styles.buyNowPrice}>{lineTotalMoney}</Text>
+            <Feather name="tag" size={16} color="#0F172A" />
+            <Text style={styles.offerBtnText}>{t("listingOffer") || t("market_makeOffer")}</Text>
           </Pressable>
         </View>
       ) : null}
+
+      <Modal visible={offerOpen} transparent animationType="slide" onRequestClose={() => setOfferOpen(false)}>
+        <View style={styles.offerModalRoot}>
+          <View style={styles.offerModalCard} testID="pdp-offer-modal">
+            <Text style={styles.offerModalTitle}>{t("listingOffer") || t("market_makeOffer")}</Text>
+            <Text style={styles.offerModalHint}>{t("market_offerHint")}</Text>
+            <TextInput
+              style={styles.offerInput}
+              value={offerAmount}
+              onChangeText={setOfferAmount}
+              keyboardType="decimal-pad"
+              placeholder={t("market_offerAmount")}
+              placeholderTextColor="#94A3B8"
+              testID="pdp-offer-amount"
+            />
+            <TextInput
+              style={[styles.offerInput, { minHeight: 72 }]}
+              value={offerMessage}
+              onChangeText={setOfferMessage}
+              placeholder={t("market_offerMessage")}
+              placeholderTextColor="#94A3B8"
+              multiline
+              testID="pdp-offer-message"
+            />
+            <Pressable
+              style={[styles.buyNowBtn, offerBusy && { opacity: 0.7 }]}
+              onPress={() => void onSubmitOffer()}
+              disabled={offerBusy}
+              testID="pdp-offer-submit"
+            >
+              {offerBusy ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <Text style={styles.buyNowText}>{t("market_sendOffer")}</Text>
+              )}
+            </Pressable>
+            <Pressable onPress={() => setOfferOpen(false)} testID="pdp-offer-cancel">
+              <Text style={styles.offerCancel}>{t("cancel")}</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
 
       <Modal visible={fullscreen} transparent animationType="fade" onRequestClose={() => setFullscreen(false)}>
         <View style={styles.fullscreenRoot}>
@@ -2284,19 +2382,22 @@ const styles = StyleSheet.create({
   reviewComment: { color: "#334155", fontWeight: "400", fontSize: 13, lineHeight: 18 },
   reviewDate: { color: "#94A3B8", fontWeight: "500", fontSize: 11 },
 
-  purchaseBar: {
+  purchaseBarWrap: {
     position: "absolute",
     left: 0,
     right: 0,
     bottom: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingTop: 8,
     backgroundColor: "#FFFFFF",
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: "#E5E7EB",
+    paddingHorizontal: 10,
+    paddingTop: 8,
+    gap: 6,
+  },
+  purchaseBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
   },
   messageBtn: {
     width: 44,
@@ -2360,6 +2461,52 @@ const styles = StyleSheet.create({
   buyNowText: { color: "#FFFFFF", fontWeight: "700", fontSize: 12 },
   buyNowPrice: { color: "#FFFFFF", fontWeight: "600", fontSize: 11, opacity: 0.95, marginTop: 1 },
   btnDisabled: { opacity: 0.45 },
+  offerBtn: {
+    width: "100%",
+    height: 44,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 4,
+  },
+  offerBtnText: { color: "#0F172A", fontWeight: "800", fontSize: 13 },
+  offerModalRoot: {
+    flex: 1,
+    backgroundColor: "rgba(15,23,42,0.45)",
+    justifyContent: "flex-end",
+  },
+  offerModalCard: {
+    backgroundColor: "#FFFFFF",
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 20,
+    gap: 10,
+    paddingBottom: 32,
+  },
+  offerModalTitle: { fontSize: 18, fontWeight: "800", color: "#0F172A" },
+  offerModalHint: { fontSize: 13, color: "#64748B", lineHeight: 18 },
+  offerInput: {
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 15,
+    color: "#0F172A",
+    backgroundColor: "#F8FAFC",
+  },
+  offerCancel: {
+    textAlign: "center",
+    color: "#64748B",
+    fontWeight: "700",
+    marginTop: 4,
+    paddingVertical: 8,
+  },
 
   fullscreenRoot: { flex: 1, backgroundColor: "rgba(0,0,0,0.95)", justifyContent: "center", alignItems: "center" },
   fullscreenClose: { position: "absolute", top: 56, right: 16, width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center", zIndex: 2 },

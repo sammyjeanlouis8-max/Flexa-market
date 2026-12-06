@@ -90,3 +90,64 @@ export async function createStripeCheckoutSession(
     capabilities: data.capabilities,
   };
 }
+
+export type MarketPaymentIntentResult = {
+  clientSecret: string;
+  paymentIntentId: string;
+  publishableKey?: string | null;
+  uiMode?: string;
+  flexaModule?: string;
+  capabilities?: { card?: boolean; reason?: string };
+};
+
+/** PaymentIntent for native PaymentSheet — never returns Checkout Session secrets. */
+export async function createMarketPaymentIntent(
+  body: StripeCheckoutBody,
+  opts: AuthOpts,
+): Promise<MarketPaymentIntentResult> {
+  const res = await fetch(`${getApiBase()}/stripe/payment-intent`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${opts.token}`,
+      "User-Agent": "FlexaMarketAndroid",
+    },
+    body: JSON.stringify({
+      listingId: body.listingId,
+      shippingName: body.shippingName,
+      shippingPhone: body.shippingPhone,
+      shippingEmail: body.shippingEmail,
+      shippingStreet: body.shippingStreet,
+      shippingCity: body.shippingCity,
+      shippingRegion: body.shippingRegion,
+      shippingZip: body.shippingZip,
+      shippingCountry: body.shippingCountry,
+      deliveryFeeUsd: body.deliveryFeeUsd,
+      deliveryMethod: body.deliveryMethod,
+      deliveryPickupCity: body.deliveryPickupCity,
+      saveCard: body.saveCard,
+    }),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) {
+    const err = new Error(data.error || `PaymentIntent failed (${res.status})`) as Error & {
+      code?: string;
+    };
+    err.code = data.code;
+    throw err;
+  }
+  const clientSecret = String(data.clientSecret ?? "");
+  if (!clientSecret || clientSecret.startsWith("cs_")) {
+    throw new Error("Invalid PaymentIntent client secret");
+  }
+  return {
+    clientSecret,
+    paymentIntentId: String(data.paymentIntentId ?? ""),
+    publishableKey: data.publishableKey ?? null,
+    uiMode: data.uiMode,
+    flexaModule: data.flexaModule,
+    capabilities: data.capabilities,
+  };
+}

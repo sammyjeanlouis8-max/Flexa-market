@@ -1,11 +1,9 @@
 /**
  * Native Stripe single-item checkout (physical goods).
- * Creates hosted Checkout Session via POST /api/stripe/checkout, then opens
- * session.url in the system browser (expo-web-browser) — not an in-app marketplace shell.
- * Required for Dominican Republic listings (wallet cart blocked).
+ * Prefers PaymentIntent + PaymentSheet (POST /api/stripe/payment-intent).
+ * Falls back to hosted Checkout Session URL — never feeds Session client_secret to PaymentSheet.
  */
 import { Feather } from "@expo/vector-icons";
-import * as WebBrowser from "expo-web-browser";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
@@ -20,12 +18,18 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
+import { useCart } from "@/context/CartContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { listAddresses, type UserAddress } from "@/lib/addressesApi";
 import { calculateDeliveryPrice, isDominicanListingCountry } from "@/lib/checkoutApi";
 import { beginOtaBusy, endOtaBusy } from "@/lib/otaBusyGate";
 import { fetchListing, type Listing } from "@/lib/api";
-import { createStripeCheckoutSession } from "@/lib/stripeCheckoutApi";
+import { presentMarketPayment } from "@/lib/marketStripePay";
+import {
+  createMarketPaymentIntent,
+  createStripeCheckoutSession,
+} from "@/lib/stripeCheckoutApi";
 
 export default function StripeCheckoutScreen() {
   const insets = useSafeAreaInsets();
@@ -37,6 +41,8 @@ export default function StripeCheckoutScreen() {
   const listingId = Number(listingIdParam);
   const { token, user, isLoading: authLoading } = useAuth();
   const { country: marketplaceCountry } = useMarketplace();
+  const { removeItem } = useCart();
+  const { t } = useLanguage();
 
   const [listing, setListing] = useState<Listing | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -154,55 +160,94 @@ export default function StripeCheckoutScreen() {
     void refreshDelivery();
   }, [refreshDelivery]);
 
+  const shippingBody = () => ({
+    listingId: listing!.id,
+    shippingName: name.trim(),
+    shippingPhone: phone.trim(),
+    shippingEmail: email.trim() || undefined,
+    shippingStreet: street.trim(),
+    shippingCity: city.trim(),
+    shippingRegion: region.trim() || undefined,
+    shippingZip: zip.trim() || undefined,
+    shippingCountry: listing!.country || user?.country || undefined,
+    deliveryFeeUsd: deliveryFee > 0 ? deliveryFee : undefined,
+    deliveryMethod,
+  });
+
   const onPay = async () => {
     if (!token || !listing) return;
     if (!name.trim() || !phone.trim() || !street.trim() || !city.trim()) {
-      Alert.alert("Shipping required", "Name, phone, street, and city are required.");
+      Alert.alert(t("market_shippingRequired"), t("market_shippingRequiredBody"));
       return;
     }
     setSubmitting(true);
     try {
-      const session = await createStripeCheckoutSession(
-        {
-          listingId: listing.id,
-          shippingName: name.trim(),
-          shippingPhone: phone.trim(),
-          shippingEmail: email.trim() || undefined,
-          shippingStreet: street.trim(),
-          shippingCity: city.trim(),
-          shippingRegion: region.trim() || undefined,
-          shippingZip: zip.trim() || undefined,
-          shippingCountry: listing.country || user?.country || undefined,
-          deliveryFeeUsd: deliveryFee > 0 ? deliveryFee : undefined,
-          deliveryMethod,
-        },
-        { token },
-      );
-      if (!session.url) {
-        throw new Error("Stripe did not return a checkout URL");
+      const body = shippingBody();
+      // Prefer PaymentIntent + PaymentSheet (real PI client_secret only).
+      let clientSecret: string | null = null;
+      try {
+        const pi = await createMarketPaymentIntent(body, { token });
+        clientSecret = pi.clientSecret;
+      } catch {
+        clientSecret = null;
       }
-      const result = await WebBrowser.openBrowserAsync(session.url, {
+
+      if (clientSecret) {
+        const result = await presentMarketPayment({
+          clientSecret,
+          token,
+          country: listing.country || user?.country,
+          merchantDisplayName: "Flexa Market",
+          listingId: listing.id,
+        });
+        if (result.status === "completed") {
+          removeItem(listing.id);
+          Alert.alert(t("market_paymentSuccess"), t("market_paymentSuccessBody"), [
+            { text: t("market_viewOrders"), onPress: () => router.replace("/orders") },
+            { text: "OK" },
+          ]);
+          return;
+        }
+        if (result.status === "canceled") {
+          Alert.alert(t("market_paymentCanceled"), t("market_paymentCanceledBody"));
+          return;
+        }
+        if (result.status === "pending_verification") {
+          Alert.alert(t("market_paymentPending"), result.message, [
+            { text: t("market_viewOrders"), onPress: () => router.replace("/orders") },
+            { text: "OK" },
+          ]);
+          return;
+        }
+        if (result.status === "failed") {
+          Alert.alert(t("market_checkoutFailed"), result.message);
+          return;
+        }
+        // result.status === "unavailable" → fall through to hosted Checkout Session.
+      }
+
+      // Hosted fallback when PaymentIntent/PaymentSheet unavailable (Expo Go, etc.).
+      const session = await createStripeCheckoutSession(body, { token });
+      if (!session.url) throw new Error(t("market_checkoutNoUrl"));
+      const { default: WebBrowser } = await import("expo-web-browser");
+      const browser = await WebBrowser.openBrowserAsync(session.url, {
         enableBarCollapsing: true,
         showInRecents: true,
       });
-      if (result.type === "cancel" || result.type === "dismiss") {
-        Alert.alert(
-          "Returned from Stripe",
-          "If you completed payment, your order will appear under Orders shortly. If not, you can try again.",
-          [
-            { text: "View orders", onPress: () => router.replace("/orders") },
-            { text: "OK" },
-          ],
-        );
+      if (browser.type === "cancel" || browser.type === "dismiss") {
+        Alert.alert(t("market_paymentPending"), t("market_paymentPendingBody"), [
+          { text: t("market_viewOrders"), onPress: () => router.replace("/orders") },
+          { text: "OK" },
+        ]);
       }
     } catch (e) {
       const err = e as Error & { code?: string };
       if (err.code === "PAYMENT_METHOD_UNAVAILABLE") {
-        Alert.alert("Card unavailable", err.message);
+        Alert.alert(t("market_cardUnavailable"), err.message);
       } else if (err.code === "ANDROID_DIGITAL_PURCHASE_UNAVAILABLE") {
-        Alert.alert("Not available", err.message);
+        Alert.alert(t("market_notAvailable"), err.message);
       } else {
-        Alert.alert("Checkout failed", err.message || "Could not start Stripe checkout");
+        Alert.alert(t("market_checkoutFailed"), err.message || t("market_checkoutFailed"));
       }
     } finally {
       setSubmitting(false);
@@ -221,7 +266,7 @@ export default function StripeCheckoutScreen() {
         >
           <Feather name="arrow-left" size={22} color="#0F172A" />
         </Pressable>
-        <Text style={styles.title}>Card checkout</Text>
+        <Text style={styles.title}>{t("market_cardCheckout")}</Text>
         <View style={{ width: 40 }} />
       </View>
 
@@ -251,17 +296,9 @@ export default function StripeCheckoutScreen() {
                 )
               </Text>
             </Text>
-            {dominican ? (
-              <Text style={styles.drNote}>
-                Dominican Republic listings use Stripe card checkout with seller shipping
-                (wallet cart checkout is not available).
-              </Text>
-            ) : (
-              <Text style={styles.drNote}>
-                Pay securely with Stripe for this physical good. Server verifies payment
-                via webhook before releasing the order.
-              </Text>
-            )}
+            <Text style={styles.drNote}>
+              {dominican ? t("market_checkoutDominicanNote") : t("market_checkoutSecureNote")}
+            </Text>
           </View>
 
           {addresses.length > 0 ? (
@@ -335,13 +372,10 @@ export default function StripeCheckoutScreen() {
             {submitting ? (
               <ActivityIndicator color="#fff" />
             ) : (
-              <Text style={styles.payBtnText}>Continue to Stripe</Text>
+              <Text style={styles.payBtnText}>{t("market_payWithCard")}</Text>
             )}
           </Pressable>
-          <Text style={styles.footerNote}>
-            Opens Stripe’s secure hosted checkout in your system browser. No card details
-            are entered inside the Flexa Market app.
-          </Text>
+          <Text style={styles.footerNote}>{t("market_paymentSheetHint")}</Text>
         </ScrollView>
       )}
     </View>

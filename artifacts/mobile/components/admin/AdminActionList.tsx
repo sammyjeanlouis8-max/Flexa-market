@@ -947,13 +947,54 @@ export function AdminActionList({
                   <Text style={styles.rowTitle}>{l.title || `Listing #${l.id}`}</Text>
                   <Text style={styles.meta}>
                     #{l.id} · {l.country || "—"} · {l.status || "—"} · {money(l.price)}
+                    {l.isBoosted ? " · boosted" : ""}
+                    {l.isFeatured ? " · featured" : ""}
                   </Text>
                   <View style={styles.actions}>
                     <ActionChip
                       label="Feature"
                       tone="ok"
                       disabled={!isAdmin || busyId === `l-${l.id}`}
-                      onPress={() => void runAction(`l-${l.id}`, `/admin/listings/${l.id}/feature`)}
+                      onPress={() =>
+                        void runAction(`l-${l.id}`, `/admin/listings/${l.id}/feature`, {
+                          method: "POST",
+                          body: { featured: !l.isFeatured },
+                        })
+                      }
+                    />
+                    <ActionChip
+                      label="Boost 7d"
+                      tone="ok"
+                      disabled={!isAdmin || busyId === `l-boost-${l.id}`}
+                      onPress={() =>
+                        void runAction(`l-boost-${l.id}`, `/admin/listings/${l.id}/boost`, {
+                          method: "POST",
+                          body: { days: 7 },
+                          confirm: `Grant 7 boost days to listing #${l.id}?`,
+                        })
+                      }
+                    />
+                    <ActionChip
+                      label="Boost 3d"
+                      disabled={!isAdmin || busyId === `l-boost3-${l.id}`}
+                      onPress={() =>
+                        void runAction(`l-boost3-${l.id}`, `/admin/listings/${l.id}/boost`, {
+                          method: "POST",
+                          body: { days: 3 },
+                        })
+                      }
+                    />
+                    <ActionChip
+                      label="Suspend"
+                      tone="danger"
+                      disabled={busyId === `l-sus-${l.id}`}
+                      onPress={() =>
+                        void runAction(`l-sus-${l.id}`, `/admin/moderation/${l.id}/suspend`, {
+                          method: "POST",
+                          body: { reason: "Suspended from native Flexa Control" },
+                          confirm: `Suspend listing #${l.id}?`,
+                        })
+                      }
                     />
                     <ActionChip
                       label="Remove"
@@ -1038,6 +1079,29 @@ export function AdminActionList({
                           void runAction(`m-${id}`, `/admin/moderation/${id}/reject`, {
                             body: { reason: "Rejected from native Flexa Control" },
                             confirm: "Reject this listing?",
+                          })
+                        }
+                      />
+                      <ActionChip
+                        label="Suspend"
+                        tone="danger"
+                        disabled={!id || busyId === `m-sus-${id}`}
+                        onPress={() =>
+                          void runAction(`m-sus-${id}`, `/admin/moderation/${id}/suspend`, {
+                            method: "POST",
+                            body: { reason: "Suspended from native Flexa Control" },
+                            confirm: "Suspend this listing?",
+                          })
+                        }
+                      />
+                      <ActionChip
+                        label="Boost 7d"
+                        tone="ok"
+                        disabled={!id || !isAdmin || busyId === `m-boost-${id}`}
+                        onPress={() =>
+                          void runAction(`m-boost-${id}`, `/admin/listings/${id}/boost`, {
+                            method: "POST",
+                            body: { days: 7 },
                           })
                         }
                       />

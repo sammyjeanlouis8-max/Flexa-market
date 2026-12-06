@@ -22,6 +22,7 @@ import { SkeletonCard } from "@/components/SkeletonCard";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import {
   fetchCategories,
@@ -50,6 +51,7 @@ function formatPrice(listing: Listing) {
 export default function HomeTab() {
   const router = useRouter();
   const { token, user } = useAuth();
+  const { t } = useLanguage();
   const { country, isReady } = useMarketplace();
 
   const [query, setQuery] = useState("");
@@ -282,7 +284,7 @@ export default function HomeTab() {
       {categories.length > 0 ? (
         <View style={[styles.section, { marginTop: 10 }]}>
           <View style={styles.sectionHead}>
-            <Text style={styles.sectionTitle}>Shop by Category</Text>
+            <Text style={styles.sectionTitle}>{t("market_shopByCategory")}</Text>
             <Pressable testID="auto-index-1eeb6e8c" onPress={() => router.push("/search")} style={styles.seeAll}>
               <Text style={styles.seeAllText}>See all</Text>
               <Feather name="chevron-right" size={14} color={colors.flexaGreen} />
@@ -322,7 +324,7 @@ export default function HomeTab() {
       </Pressable>
 
       <View style={styles.sectionHead}>
-        <Text style={styles.sectionTitle}>Today&apos;s Picks</Text>
+        <Text style={styles.sectionTitle}>{t("market_todaysPicks")}</Text>
         <Pressable testID="auto-index-77a068ac"
           onPress={() =>
             router.push({ pathname: "/search", params: { boosted: "true" } } as any)

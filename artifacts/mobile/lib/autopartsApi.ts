@@ -135,6 +135,22 @@ export type AutopartsGarageVehicle = {
   model: string;
   year: number;
   nickname?: string | null;
+  trim?: string | null;
+  engine?: string | null;
+  vin?: string | null;
+};
+
+export type AutopartsVinDecode = {
+  vin: string;
+  make: string | null;
+  model: string | null;
+  year: number | null;
+  trim: string | null;
+  engine: string | null;
+  plant?: string | null;
+  error?: string;
+  source?: string;
+  note?: string;
 };
 
 type AuthOpts = { token?: string | null; signal?: AbortSignal };
@@ -611,6 +627,16 @@ export async function addAutopartsGarageVehicle(body: Record<string, unknown>, o
     "Failed to add vehicle",
   );
   return (data as { vehicle?: AutopartsGarageVehicle }).vehicle ?? (data as AutopartsGarageVehicle);
+}
+
+/** NHTSA VIN decode via API proxy — never invents OEM part numbers. */
+export async function decodeAutopartsVin(vin: string, opts: AuthOpts = {}): Promise<AutopartsVinDecode> {
+  const cleaned = String(vin || "").trim();
+  const res = await fetch(`${getApiBase()}/autoparts/vehicles/vin/${encodeURIComponent(cleaned)}`, {
+    headers: headers(opts.token, false),
+    signal: opts.signal,
+  });
+  return parseJson<AutopartsVinDecode>(res, "Failed to decode VIN");
 }
 
 export async function fetchAutopartsRequests(opts: AuthOpts = {}) {

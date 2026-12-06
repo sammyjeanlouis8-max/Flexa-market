@@ -37,4 +37,13 @@ describe("autoparts pro max api smoke", () => {
     expect(webhook).toContain("markAutopartsOrderPaidFromStripe");
     expect(webhook).toContain("markAutopartsOrderPaymentFailed");
   });
+
+  it("exposes NHTSA VIN decode route and garage vin column", () => {
+    expect(routes).toContain('"/autoparts/vehicles/vin/:vin"');
+    expect(routes).toContain('"/autoparts/vehicles/decode-vin"');
+    expect(routes).toContain("decodeVin");
+    expect(schema).toContain("vin: text(\"vin\")");
+    expect(migrations).toContain("autoparts_garage_vehicles.vin.v1");
+    expect(migrations).toContain("ADD COLUMN IF NOT EXISTS vin TEXT");
+  });
 });

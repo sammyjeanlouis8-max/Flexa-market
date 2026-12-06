@@ -4,6 +4,7 @@ import { AutopartsPageGate } from "@/components/autoparts/AutopartsPageGate";
 import { AutopartsEmpty, AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import {
   addAutopartsGarageVehicle,
+  decodeAutopartsVin,
   deleteAutopartsGarageVehicle,
   fetchAutopartsGarage,
   type AutopartsGarageVehicle,
@@ -15,7 +16,16 @@ export default function AutopartsGaragePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ make: "", model: "", year: "", nickname: "" });
+  const [decoding, setDecoding] = useState(false);
+  const [form, setForm] = useState({
+    make: "",
+    model: "",
+    year: "",
+    trim: "",
+    engine: "",
+    nickname: "",
+    vin: "",
+  });
 
   async function load() {
     setLoading(true);
@@ -34,6 +44,41 @@ export default function AutopartsGaragePage() {
     void load();
   }, []);
 
+  async function onDecodeVin() {
+    const vin = form.vin.trim();
+    if (!vin) {
+      setError(
+        t("autoparts.vinRequired", { defaultValue: "Enter a 17-character VIN to decode." }),
+      );
+      return;
+    }
+    setDecoding(true);
+    setError(null);
+    try {
+      const decoded = await decodeAutopartsVin(vin);
+      setForm((f) => ({
+        ...f,
+        vin: decoded.vin || f.vin,
+        make: decoded.make || f.make,
+        model: decoded.model || f.model,
+        year: decoded.year != null ? String(decoded.year) : f.year,
+        trim: decoded.trim || f.trim,
+        engine: decoded.engine || f.engine,
+      }));
+      if (decoded.error && !decoded.make && !decoded.model) {
+        setError(decoded.error);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : t("autoparts.vinDecodeFailed", { defaultValue: "VIN decode failed." }),
+      );
+    } finally {
+      setDecoding(false);
+    }
+  }
+
   async function addVehicle(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -42,9 +87,12 @@ export default function AutopartsGaragePage() {
         make: form.make,
         model: form.model,
         year: Number(form.year),
+        trim: form.trim || undefined,
+        engine: form.engine || undefined,
         nickname: form.nickname || undefined,
+        vin: form.vin || undefined,
       });
-      setForm({ make: "", model: "", year: "", nickname: "" });
+      setForm({ make: "", model: "", year: "", trim: "", engine: "", nickname: "", vin: "" });
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error");
@@ -73,7 +121,38 @@ export default function AutopartsGaragePage() {
           defaultValue: "Véhicules enregistrés pour la compatibilité.",
         })}
       >
-        <form onSubmit={addVehicle} className="mb-4 grid gap-2 rounded-2xl border border-[hsl(152,20%,88%)] bg-white p-3 sm:grid-cols-4">
+        <p className="mb-3 text-sm text-muted-foreground">
+          {t("autoparts.garageHint", {
+            defaultValue:
+              "Save vehicles for faster part search. Decode a VIN to fill make, model, year, trim, and engine.",
+          })}
+        </p>
+
+        <form
+          onSubmit={addVehicle}
+          className="mb-4 grid gap-2 rounded-2xl border border-[hsl(152,20%,88%)] bg-white p-3 sm:grid-cols-4"
+        >
+          <div className="sm:col-span-3 flex gap-2">
+            <input
+              data-testid="autoparts-garage-vin"
+              placeholder={t("autoparts.vinPlaceholder", { defaultValue: "VIN (17 characters)" })}
+              value={form.vin}
+              onChange={(e) => setForm((f) => ({ ...f, vin: e.target.value.toUpperCase() }))}
+              maxLength={20}
+              className="min-w-0 flex-1 rounded-lg border border-[hsl(152,20%,88%)] px-2 py-2 text-sm uppercase"
+            />
+            <button
+              type="button"
+              data-testid="autoparts-garage-decode-vin"
+              disabled={decoding || busy}
+              onClick={() => void onDecodeVin()}
+              className="shrink-0 rounded-lg border border-[hsl(152,45%,32%)] px-3 py-2 text-sm font-bold text-[hsl(152,45%,32%)] disabled:opacity-60"
+            >
+              {decoding
+                ? t("common.loading", { defaultValue: "…" })
+                : t("autoparts.decodeVin", { defaultValue: "Decode VIN" })}
+            </button>
+          </div>
           <input
             required
             placeholder={t("autoparts.make", { defaultValue: "Marque" })}
@@ -93,6 +172,24 @@ export default function AutopartsGaragePage() {
             placeholder={t("autoparts.year", { defaultValue: "Année" })}
             value={form.year}
             onChange={(e) => setForm((f) => ({ ...f, year: e.target.value }))}
+            className="rounded-lg border border-[hsl(152,20%,88%)] px-2 py-2 text-sm"
+          />
+          <input
+            placeholder={t("autoparts.trimOptional", { defaultValue: "Trim (optional)" })}
+            value={form.trim}
+            onChange={(e) => setForm((f) => ({ ...f, trim: e.target.value }))}
+            className="rounded-lg border border-[hsl(152,20%,88%)] px-2 py-2 text-sm"
+          />
+          <input
+            placeholder={t("autoparts.engineOptional", { defaultValue: "Engine (optional)" })}
+            value={form.engine}
+            onChange={(e) => setForm((f) => ({ ...f, engine: e.target.value }))}
+            className="rounded-lg border border-[hsl(152,20%,88%)] px-2 py-2 text-sm"
+          />
+          <input
+            placeholder={t("autoparts.nicknameOptional", { defaultValue: "Nickname (optional)" })}
+            value={form.nickname}
+            onChange={(e) => setForm((f) => ({ ...f, nickname: e.target.value }))}
             className="rounded-lg border border-[hsl(152,20%,88%)] px-2 py-2 text-sm"
           />
           <button
@@ -127,6 +224,12 @@ export default function AutopartsGaragePage() {
                     {v.year} {v.make} {v.model}
                   </p>
                   {v.nickname && <p className="text-xs text-muted-foreground">{v.nickname}</p>}
+                  {v.vin && <p className="text-xs text-muted-foreground">VIN {v.vin}</p>}
+                  {(v.trim || v.engine) && (
+                    <p className="text-xs text-muted-foreground">
+                      {[v.trim, v.engine].filter(Boolean).join(" · ")}
+                    </p>
+                  )}
                 </div>
                 <button
                   type="button"

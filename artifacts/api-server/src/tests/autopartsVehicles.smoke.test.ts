@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { buildVehicleYearList, cacheClear, cacheGet, cacheSet } from "../lib/nhtsaVpic";
+import {
+  buildVehicleYearList,
+  cacheClear,
+  cacheGet,
+  cacheSet,
+  normalizeVin,
+} from "../lib/nhtsaVpic";
 
 const root = resolve(__dirname, "..");
 
@@ -9,12 +15,14 @@ describe("autoparts vehicle NHTSA proxy smoke", () => {
   const routes = readFileSync(resolve(root, "routes/autoparts.ts"), "utf8");
   const vpic = readFileSync(resolve(root, "lib/nhtsaVpic.ts"), "utf8");
 
-  it("exposes vehicle make/model/year/trim proxy routes", () => {
+  it("exposes vehicle make/model/year/trim/vin proxy routes", () => {
     for (const path of [
       '"/autoparts/vehicles/makes"',
       '"/autoparts/vehicles/models"',
       '"/autoparts/vehicles/years"',
       '"/autoparts/vehicles/trims"',
+      '"/autoparts/vehicles/vin/:vin"',
+      '"/autoparts/vehicles/decode-vin"',
     ]) {
       expect(routes).toContain(path);
     }
@@ -22,6 +30,7 @@ describe("autoparts vehicle NHTSA proxy smoke", () => {
     expect(routes).toContain("fetchVehicleModels");
     expect(routes).toContain("fetchVehicleTrims");
     expect(routes).toContain("getVehicleYears");
+    expect(routes).toContain("decodeVin");
   });
 
   it("proxies NHTSA vPIC and caches with TTL — never invents OEM part numbers", () => {
@@ -29,6 +38,8 @@ describe("autoparts vehicle NHTSA proxy smoke", () => {
     expect(vpic).toContain("GetMakesForVehicleType");
     expect(vpic).toContain("GetModelsForMake");
     expect(vpic).toContain("GetCanadianVehicleSpecifications");
+    expect(vpic).toContain("DecodeVinValues");
+    expect(vpic).toContain("export async function decodeVin");
     expect(vpic).toContain("cacheSet");
     expect(vpic).toContain("DEFAULT_TTL_MS");
     // Hard guarantees: no fabricated OEM / fitment catalogs in the proxy layer.
@@ -38,6 +49,13 @@ describe("autoparts vehicle NHTSA proxy smoke", () => {
     expect(vpic.toLowerCase()).toContain("never invents oem");
     expect(routes).not.toMatch(/OEM-PART-FAKE|fakeOemNumber|inventOem/i);
     expect(routes).toContain("OEM part numbers are never invented");
+  });
+
+  it("normalizes 17-char VINs without inventing OEM data", () => {
+    expect(normalizeVin("1hgcm82633a004352")).toBe("1HGCM82633A004352");
+    expect(normalizeVin("1HG CM826 33A0 04352")).toBe("1HGCM82633A004352");
+    expect(normalizeVin("SHORT")).toBeNull();
+    expect(normalizeVin("1HGCM82633A00435I")).toBeNull(); // I invalid
   });
 
   it("builds a reasonable descending year list without OEM data", () => {

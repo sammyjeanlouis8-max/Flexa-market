@@ -102,10 +102,24 @@ export type AutopartsGarageVehicle = {
   model: string;
   year: number;
   trim?: string | null;
+  engine?: string | null;
   vin?: string | null;
   nickname?: string | null;
   imageUrl?: string | null;
   createdAt?: string;
+};
+
+export type AutopartsVinDecode = {
+  vin: string;
+  make: string | null;
+  model: string | null;
+  year: number | null;
+  trim: string | null;
+  engine: string | null;
+  plant?: string | null;
+  error?: string;
+  source?: string;
+  note?: string;
 };
 
 export type AutopartsAdminOverview = {
@@ -542,6 +556,15 @@ export async function fetchAutopartsVehicleYears(): Promise<number[]> {
   const res = await fetch("/api/autoparts/vehicles/years", { headers: authHeaders(false) });
   const data = await parseJson<{ years?: number[] }>(res, "Failed to load years");
   return data.years ?? [];
+}
+
+/** NHTSA VIN decode via API proxy — never invents OEM part numbers. */
+export async function decodeAutopartsVin(vin: string): Promise<AutopartsVinDecode> {
+  const cleaned = String(vin || "").trim();
+  const res = await fetch(`/api/autoparts/vehicles/vin/${encodeURIComponent(cleaned)}`, {
+    headers: authHeaders(false),
+  });
+  return parseJson<AutopartsVinDecode>(res, "Failed to decode VIN");
 }
 
 export async function fetchAutopartsAdminOverview(): Promise<AutopartsAdminOverview> {

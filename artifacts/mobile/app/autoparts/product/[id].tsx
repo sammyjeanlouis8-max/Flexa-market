@@ -343,7 +343,7 @@ export default function AutopartsProductScreen() {
             {fitment.length === 0 ? (
               <Text style={styles.fitmentEmpty}>
                 {t("autoparts_fitmentNone") ||
-                  "No seller-verified fitment published for this part yet. VIN decode awaits the next native build."}
+                  "No seller-verified fitment published for this part yet. Use My Garage VIN decode or ask the seller for fitment."}
               </Text>
             ) : (
               fitment.slice(0, 12).map((row, i) => (

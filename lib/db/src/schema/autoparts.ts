@@ -220,6 +220,8 @@ export const autopartsGarageVehiclesTable = pgTable("autoparts_garage_vehicles",
   transmission: text("transmission"),
   drivetrain: text("drivetrain"),
   nickname: text("nickname"),
+  /** Optional 17-char VIN from NHTSA decode — never used to invent OEM parts. */
+  vin: text("vin"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 }, (t) => ({

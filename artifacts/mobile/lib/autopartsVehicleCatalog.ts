@@ -1,7 +1,7 @@
 /**
  * Curated vehicle selector data for Shop by Vehicle / My Garage.
  * Not AI-generated fitment — used only for dependent Make → Model → Year selectors.
- * Engine / trim remain free-text until a verified VIN/OEM source is wired.
+ * Engine / trim can also be filled from NHTSA VIN decode (never invents OEM parts).
  */
 
 export type AutopartsVehicleMake = {

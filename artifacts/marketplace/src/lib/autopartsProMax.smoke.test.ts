@@ -28,6 +28,8 @@ describe("autoparts pro max client smoke", () => {
   );
   const mobileProduct = readFileSync(resolve(root, "mobile/app/autoparts/product/[id].tsx"), "utf8");
   const mobileOffers = readFileSync(resolve(root, "mobile/app/autoparts/offers.tsx"), "utf8");
+  const mobileGarage = readFileSync(resolve(root, "mobile/app/autoparts/garage.tsx"), "utf8");
+  const webGarage = readFileSync(resolve(__dirname, "../pages/autoparts/Garage.tsx"), "utf8");
   const adminList = readFileSync(
     resolve(root, "mobile/components/admin/AdminActionList.tsx"),
     "utf8",
@@ -93,5 +95,17 @@ describe("autoparts pro max client smoke", () => {
     expect(routes).toContain("resolveAutopartsFulfillmentMode");
     expect(delivery).toContain("autopartsOrderId");
     expect(delivery).toContain("isNotNull(deliveriesTable.autopartsOrderId)");
+  });
+
+  it("wires VIN decode route + garage decode UX on web and native", () => {
+    expect(routes).toContain('"/autoparts/vehicles/vin/:vin"');
+    expect(routes).toContain("decodeVin");
+    expect(marketApi).toContain("export async function decodeAutopartsVin");
+    expect(mobileApi).toContain("export async function decodeAutopartsVin");
+    expect(webGarage).toContain("decodeAutopartsVin");
+    expect(webGarage).toContain("autoparts-garage-decode-vin");
+    expect(mobileGarage).toContain("decodeAutopartsVin");
+    expect(mobileGarage).toContain("autoparts-garage-decode-vin");
+    expect(mobileProduct).not.toContain("VIN decode awaits the next native build");
   });
 });

@@ -80,10 +80,12 @@ import {
 import { emitConvUpdate, emitNewMessage } from "../lib/socketServer";
 import { publicDisplayName } from "../lib/publicDisplayName";
 import {
+  decodeVin,
   fetchVehicleMakes,
   fetchVehicleModels,
   fetchVehicleTrims,
   getVehicleYears,
+  normalizeVin,
 } from "../lib/nhtsaVpic";
 
 const router = Router();
@@ -306,6 +308,79 @@ router.get("/autoparts/vehicles/trims", requireAutopartsAccess, async (req, res)
       source: "none",
       freeText: true,
       note: "Trim is free-text — NHTSA trim lookup failed. OEM part numbers are never invented.",
+    });
+  }
+});
+
+/** NHTSA VIN decode — public-ish like other vehicle proxies. Never invents OEM part numbers. */
+router.get("/autoparts/vehicles/vin/:vin", requireAutopartsAccess, async (req, res): Promise<void> => {
+  const raw = String(req.params.vin ?? "").trim();
+  try {
+    const decoded = await decodeVin(raw);
+    const normalized = normalizeVin(raw);
+    if (!normalized) {
+      res.status(400).json({
+        ...decoded,
+        source: "nhtsa_vpic",
+        note: "Enter a valid 17-character VIN. OEM part numbers are never invented.",
+      });
+      return;
+    }
+    res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
+    res.json({
+      ...decoded,
+      source: "nhtsa_vpic",
+      note: "Vehicle identity from NHTSA vPIC VIN decode. Does not include OEM part numbers or fitment.",
+    });
+  } catch (err) {
+    console.warn("autoparts vehicles/vin failed", err);
+    res.status(502).json({
+      vin: raw,
+      make: null,
+      model: null,
+      year: null,
+      trim: null,
+      engine: null,
+      plant: null,
+      error: "VIN decode unavailable",
+      source: "nhtsa_vpic",
+      note: "Enter make/model/year manually. OEM part numbers are never invented.",
+    });
+  }
+});
+
+router.get("/autoparts/vehicles/decode-vin", requireAutopartsAccess, async (req, res): Promise<void> => {
+  const raw = String(req.query.vin ?? "").trim();
+  try {
+    const decoded = await decodeVin(raw);
+    const normalized = normalizeVin(raw);
+    if (!normalized) {
+      res.status(400).json({
+        ...decoded,
+        source: "nhtsa_vpic",
+        note: "Enter a valid 17-character VIN. OEM part numbers are never invented.",
+      });
+      return;
+    }
+    res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
+    res.json({
+      ...decoded,
+      source: "nhtsa_vpic",
+      note: "Vehicle identity from NHTSA vPIC VIN decode. Does not include OEM part numbers or fitment.",
+    });
+  } catch (err) {
+    console.warn("autoparts vehicles/decode-vin failed", err);
+    res.status(502).json({
+      vin: raw,
+      make: null,
+      model: null,
+      year: null,
+      trim: null,
+      engine: null,
+      plant: null,
+      error: "VIN decode unavailable",
+      source: "nhtsa_vpic",
+      note: "Enter make/model/year manually. OEM part numbers are never invented.",
     });
   }
 });
@@ -1533,6 +1608,7 @@ router.post("/autoparts/garage", requireAutopartsAuthAccess, async (req, res): P
     res.status(400).json({ error: "make and model are required" });
     return;
   }
+  const vinNormalized = body.vin != null ? normalizeVin(String(body.vin)) : null;
   const [vehicle] = await db
     .insert(autopartsGarageVehiclesTable)
     .values({
@@ -1545,6 +1621,7 @@ router.post("/autoparts/garage", requireAutopartsAuthAccess, async (req, res): P
       transmission: body.transmission ? String(body.transmission).slice(0, 80) : null,
       drivetrain: body.drivetrain ? String(body.drivetrain).slice(0, 80) : null,
       nickname: body.nickname ? String(body.nickname).slice(0, 80) : null,
+      vin: vinNormalized,
     })
     .returning();
   res.status(201).json({ vehicle });
@@ -1571,6 +1648,9 @@ router.patch("/autoparts/garage/:id", requireAutopartsAuthAccess, async (req, re
   if (body.transmission != null) patch.transmission = String(body.transmission).slice(0, 80);
   if (body.drivetrain != null) patch.drivetrain = String(body.drivetrain).slice(0, 80);
   if (body.nickname != null) patch.nickname = String(body.nickname).slice(0, 80);
+  if (body.vin != null) {
+    patch.vin = normalizeVin(String(body.vin)) || String(body.vin).trim().slice(0, 17) || null;
+  }
 
   const [updated] = await db
     .update(autopartsGarageVehiclesTable)

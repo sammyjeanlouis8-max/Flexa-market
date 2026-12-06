@@ -5841,6 +5841,11 @@ CREATE INDEX IF NOT EXISTS autoparts_garage_make_model_idx ON autoparts_garage_v
   });
 
   migrations.push({
+    name: "autoparts_garage_vehicles.vin.v1",
+    sql: `ALTER TABLE autoparts_garage_vehicles ADD COLUMN IF NOT EXISTS vin TEXT`,
+  });
+
+  migrations.push({
     name: "autoparts_part_requests.create",
     sql: `CREATE TABLE IF NOT EXISTS autoparts_part_requests (
       id SERIAL PRIMARY KEY,
@@ -6945,6 +6950,8 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
 
       ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS autoparts_order_id INTEGER;
       CREATE INDEX IF NOT EXISTS deliveries_autoparts_order_id_idx ON deliveries(autoparts_order_id);
+
+      ALTER TABLE autoparts_garage_vehicles ADD COLUMN IF NOT EXISTS vin TEXT;
     `));
     applied += 1;
     logger.info("Migration: autoparts Pro Max orders / favorites / reviews / reports + deliveries.autoparts_order_id");

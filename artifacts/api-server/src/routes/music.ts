@@ -45,8 +45,15 @@ import {
 } from "../lib/artistPlan";
 import { issueUploadProxyToken } from "../lib/uploadProxyTokens";
 import { ensureMusicUploadClaimsTable } from "../lib/musicUploadClaims";
+import { mixHomePicks } from "../lib/personalizedFeed";
 
 const router = Router();
+
+const MUSIC_TRACK_SELECT = `mt.id, mt.title, mt.artist, mt.album, mt.genre, mt.cover_url, mt.cover_storage_key,
+             mt.audio_url, mt.storage_key, mt.duration_seconds, mt.type, mt.monetization_type,
+             mt.price_usd, mt.is_featured, mt.play_count, mt.valid_impressions, mt.is_artist_verified,
+             mt.total_impressions, mt.estimated_revenue_usd, mt.artist_user_id, mt.created_at, mt.lyrics,
+             u.name AS uploader_name`;
 // Support MP3, WAV, FLAC, AAC, M4A + images — up to 500 MB
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 1500 * 1024 * 1024 } }); // 1.5 GB — covers WAV ~2 h; ffmpeg then converts to MP3
 
@@ -717,11 +724,7 @@ router.get("/music/me/history", requireAuth, async (req: any, res): Promise<void
     const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
     const rows = await q(`
       SELECT DISTINCT ON (mt.id)
-             mt.id, mt.title, mt.artist, mt.album, mt.genre, mt.cover_url, mt.cover_storage_key,
-             mt.audio_url, mt.storage_key, mt.duration_seconds, mt.type, mt.monetization_type,
-             mt.price_usd, mt.is_featured, mt.play_count, mt.valid_impressions, mt.is_artist_verified,
-             mt.total_impressions, mt.estimated_revenue_usd, mt.artist_user_id, mt.created_at, mt.lyrics,
-             u.name AS uploader_name,
+             ${MUSIC_TRACK_SELECT},
              pe.listened_ms, pe.created_at AS listened_at
       FROM music_play_events pe
       JOIN music_tracks mt ON mt.id = pe.track_id AND mt.is_active = TRUE
@@ -737,6 +740,121 @@ router.get("/music/me/history", requireAuth, async (req: any, res): Promise<void
     res.json({ tracks });
     return;
   } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
+});
+
+/**
+ * GET /api/music/personalized — "For You" mix (7 interest / 2 popular / 1 recent per 10).
+ * Named route MUST stay before /music/:id.
+ */
+router.get("/music/personalized", requireAuth, async (req: any, res): Promise<void> => {
+  try {
+    res.set("Cache-Control", "private, no-store");
+    const uid = Number(req.user.id);
+    const since = new Date(Date.now() - 90 * 86400000).toISOString();
+
+    const [likeRows, histRows] = await Promise.all([
+      q<{ genre: string | null; artist: string | null }>(`
+        SELECT mt.genre, mt.artist
+        FROM music_likes ml
+        JOIN music_tracks mt ON mt.id = ml.track_id AND mt.is_active = TRUE
+        WHERE ml.user_id = ${uid}
+        ORDER BY ml.created_at DESC
+        LIMIT 40
+      `),
+      q<{ genre: string | null; artist: string | null }>(`
+        SELECT mt.genre, mt.artist
+        FROM music_play_events pe
+        JOIN music_tracks mt ON mt.id = pe.track_id AND mt.is_active = TRUE
+        WHERE pe.user_id = ${uid} AND pe.created_at >= '${since}'
+        ORDER BY pe.created_at DESC
+        LIMIT 60
+      `),
+    ]);
+
+    const genreWeights = new Map<string, number>();
+    const artistWeights = new Map<string, number>();
+    for (const [rows, w] of [
+      [likeRows, 4],
+      [histRows, 1],
+    ] as const) {
+      for (const r of rows) {
+        const g = (r.genre || "").trim();
+        const a = (r.artist || "").trim();
+        if (g) genreWeights.set(g, Math.min(18, (genreWeights.get(g) ?? 0) + w));
+        if (a) artistWeights.set(a, Math.min(18, (artistWeights.get(a) ?? 0) + w));
+      }
+    }
+
+    const topGenres = [...genreWeights.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([g]) => g);
+    const topArtists = [...artistWeights.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([a]) => a);
+
+    const matchClauses: string[] = [];
+    if (topGenres.length) {
+      matchClauses.push(`mt.genre IN (${topGenres.map((g) => `'${esc(g)}'`).join(",")})`);
+    }
+    if (topArtists.length) {
+      matchClauses.push(
+        `(${topArtists.map((a) => `mt.artist ILIKE '${esc(a)}'`).join(" OR ")})`,
+      );
+    }
+
+    const [matchedRows, popularRows, recentRows] = await Promise.all([
+      matchClauses.length
+        ? q(`
+            SELECT ${MUSIC_TRACK_SELECT}
+            FROM music_tracks mt
+            LEFT JOIN users u ON u.id = mt.artist_user_id
+            WHERE mt.is_active = TRUE
+              AND (${matchClauses.join(" OR ")})
+            ORDER BY mt.play_count DESC, mt.created_at DESC
+            LIMIT 60
+          `)
+        : Promise.resolve([]),
+      q(`
+        SELECT ${MUSIC_TRACK_SELECT}
+        FROM music_tracks mt
+        LEFT JOIN users u ON u.id = mt.artist_user_id
+        WHERE mt.is_active = TRUE
+        ORDER BY mt.play_count DESC, mt.valid_impressions DESC, mt.created_at DESC
+        LIMIT 20
+      `),
+      q(`
+        SELECT ${MUSIC_TRACK_SELECT}
+        FROM music_tracks mt
+        LEFT JOIN users u ON u.id = mt.artist_user_id
+        WHERE mt.is_active = TRUE
+        ORDER BY mt.created_at DESC, mt.id DESC
+        LIMIT 20
+      `),
+    ]);
+
+    const scoreMatch = (row: any) =>
+      (genreWeights.get(String(row.genre || "").trim()) ?? 0) +
+      (artistWeights.get(String(row.artist || "").trim()) ?? 0) +
+      (row.is_featured ? 2 : 0);
+
+    const matched = matchedRows
+      .map((r: any) => ({ id: Number(r.id), score: scoreMatch(r), row: r }))
+      .sort((a, b) => b.score - a.score || Number(b.row.play_count || 0) - Number(a.row.play_count || 0));
+
+    const wrap = (row: any) => ({ id: Number(row.id), row });
+    const mixed = mixHomePicks(
+      matched.map((m) => wrap(m.row)),
+      popularRows.map(wrap),
+      recentRows.map(wrap),
+    );
+
+    res.json({
+      tracks: mixed.map((m) => toClientTrack(m.row)).slice(0, 20),
+      signals: {
+        genres: topGenres,
+        artists: topArtists,
+      },
+    });
+  } catch (err: any) {
+    req.log?.error?.({ err }, "GET /music/personalized ERROR");
+    if (!res.headersSent) res.status(500).json({ error: "Failed to load personalized music" });
+  }
 });
 
 // POST /api/music/impression — valid listen impression (≥30s) with fraud guards

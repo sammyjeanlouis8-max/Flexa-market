@@ -17,6 +17,8 @@ export const MUSIC_FR: Record<string, string> = {
   music_newReleases: "Nouveautés",
   music_trendingNow: "Tendances",
   music_popularArtists: "Artistes populaires",
+  music_forYou: "Pour vous",
+  music_forYouDesc: "Vos goûts, les tendances et les nouveautés",
   music_recommended: "Recommandé pour vous",
   music_seeAll: "Tout voir",
   music_loadError: "Impossible de charger la musique",

@@ -17,6 +17,8 @@ export const MUSIC_HT: Record<string, string> = {
   music_newReleases: "Nouvo liberasyon",
   music_trendingNow: "Tandans kounye a",
   music_popularArtists: "Atis popilè",
+  music_forYou: "Pou ou",
+  music_forYouDesc: "Sa w renmen, mizik popilè ak nouvo mizik",
   music_recommended: "Rekòmande pou ou",
   music_seeAll: "Wè tout",
   music_loadError: "Pa ka chaje mizik",

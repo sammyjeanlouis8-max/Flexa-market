@@ -6241,6 +6241,8 @@ export default {
     // Player / Home UI
     likedSongs: "Chansons aimées",
     basedOnLikes: "Basé sur vos goûts",
+    forYou: "Pour vous",
+    forYouDesc: "Vos goûts, les tendances et les nouveautés",
     seeAll: "Voir tout",
     mixedFor: "Mixé pour {{name}}",
     allSongs: "Toutes les chansons",

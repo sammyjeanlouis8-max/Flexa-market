@@ -108,6 +108,17 @@ export async function fetchMusicStreamUrl(
   return absoluteMusicUrl(url) ?? url;
 }
 
+/** Personalized For You mix (interest + popular + recent). */
+export async function fetchMusicForYou(
+  opts: FetchOpts & { token: string; signal?: AbortSignal },
+): Promise<MusicTrack[]> {
+  const res = await musicFetch("/music/personalized", opts);
+  if (res.status === 401 || res.status === 403) return [];
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `For You failed (${res.status})`);
+  return Array.isArray(data.tracks) ? data.tracks : [];
+}
+
 /** Authenticated liked-tracks library (Favorites). */
 export async function fetchMusicLibrary(opts: FetchOpts & { token: string }): Promise<MusicTrack[]> {
   const res = await musicFetch("/music/library", opts);

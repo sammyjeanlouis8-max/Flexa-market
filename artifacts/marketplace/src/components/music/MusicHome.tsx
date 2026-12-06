@@ -175,6 +175,7 @@ export default function MusicHome({
   const [recentSearches, setRecentSearches] = useState<string[]>(() => readRecentSearches());
   const [playlists, setPlaylists] = useState<MusicPlaylistCard[]>([]);
   const [playlistsLoading, setPlaylistsLoading] = useState(true);
+  const [forYou, setForYou] = useState<MusicHomeTrack[]>([]);
   const [featuredIdx, setFeaturedIdx] = useState(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchSeq = useRef(0);
@@ -208,6 +209,49 @@ export default function MusicHome({
   }, []);
 
   useEffect(() => {
+    if (!user?.id) {
+      setForYou([]);
+      return;
+    }
+    const bearer =
+      localStorage.getItem("flexamarket_token") ??
+      sessionStorage.getItem("flexamarket_token") ??
+      "";
+    if (!bearer) {
+      setForYou([]);
+      return;
+    }
+    let cancelled = false;
+    const controller = new AbortController();
+    (async () => {
+      try {
+        const res = await fetch("/api/music/personalized", {
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${bearer}`,
+          },
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        if (!res.ok) {
+          if (!cancelled) setForYou([]);
+          return;
+        }
+        const data = await res.json();
+        if (!cancelled) {
+          setForYou(Array.isArray(data.tracks) ? data.tracks.slice(0, 12) : []);
+        }
+      } catch {
+        if (!cancelled) setForYou([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [user?.id]);
+
+  useEffect(() => {
     const seq = ++searchSeq.current;
     const id = setTimeout(() => {
       if (seq !== searchSeq.current) return;
@@ -234,6 +278,22 @@ export default function MusicHome({
     if (fromHistory.length >= 3) return fromHistory.slice(0, 12);
     return tracks.slice(0, 12);
   }, [tracks, currentTrackId]);
+
+  /** Server For You mix; guest / cold-start falls back to likes + popular catalog. */
+  const forYouPicks = useMemo(() => {
+    if (forYou.length >= 3) return forYou.slice(0, 12);
+    const likedTracks = tracks.filter((t) => liked.has(t.id));
+    const popular = [...tracks].sort((a, b) => (b.play_count ?? 0) - (a.play_count ?? 0));
+    const seen = new Set<number>();
+    const out: MusicHomeTrack[] = [];
+    for (const t of [...forYou, ...likedTracks, ...popular]) {
+      if (seen.has(t.id)) continue;
+      seen.add(t.id);
+      out.push(t);
+      if (out.length >= 12) break;
+    }
+    return out;
+  }, [forYou, tracks, liked]);
 
   const newReleases = useMemo(() => {
     return [...tracks]
@@ -589,6 +649,47 @@ export default function MusicHome({
                     </div>
                   )}
                 </div>
+              </div>
+            </section>
+          )}
+
+          {/* For You — same mix pattern as Marketplace Home */}
+          {forYouPicks.length > 0 && (
+            <section className="mb-6" data-testid="music-for-you">
+              <div className="flex items-center justify-between px-4 mb-1">
+                <div>
+                  <p className="music-section-title">{t("music.forYou", { defaultValue: "For You" })}</p>
+                  <p className="text-[11px] text-white/45 mt-0.5">
+                    {t("music.forYouDesc", {
+                      defaultValue: "Your tastes, popular picks and new arrivals",
+                    })}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="music-see-all"
+                  onClick={() => {
+                    if (forYouPicks[0]) onPlay(forYouPicks[0], forYouPicks, 0);
+                  }}
+                >
+                  {t("music.seeAll", { defaultValue: "See all" })} &gt;
+                </button>
+              </div>
+              <div className="flex gap-3 overflow-x-auto pl-4 pr-4 pb-1 scrollbar-hide">
+                {forYouPicks.map((track, i) => (
+                  <button
+                    key={track.id}
+                    type="button"
+                    onClick={() => onPlay(track, forYouPicks, i)}
+                    className="shrink-0 text-left"
+                    style={{ width: 132 }}
+                    data-testid={`music-for-you-track-${track.id}`}
+                  >
+                    <Cover src={track.cover_url} title={track.title} size={132} />
+                    <p className="text-white text-xs font-bold truncate mt-1.5">{track.title}</p>
+                    <p className="text-white/45 text-[10px] truncate">{track.artist}</p>
+                  </button>
+                ))}
               </div>
             </section>
           )}

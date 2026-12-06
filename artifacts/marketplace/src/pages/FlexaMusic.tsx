@@ -1614,12 +1614,12 @@ function HomeView({ tracks, liked, user, isAdmin, purchasedIds, currentTrackId, 
               <div className="relative z-10 flex items-end justify-between gap-4 p-5">
                 <div className="min-w-0">
                   <p className="music-kicker mb-2">FLEXA MUSIC</p>
-                  <h1 className="text-2xl sm:text-3xl font-black leading-tight">{t("music.basedOnLikes")}</h1>
-                  <p className="mt-1 text-sm text-white/60 truncate">{t("music.mixedFor", { name: userName })}</p>
+                  <h1 className="text-2xl sm:text-3xl font-black leading-tight">{t("music.forYou", { defaultValue: "For You" })}</h1>
+                  <p className="mt-1 text-sm text-white/60 truncate">{t("music.forYouDesc", { defaultValue: "Your tastes, popular picks and new arrivals" })}</p>
                 </div>
                 <button
                   onClick={() => { const q = recFallback; if (q.length) onPlay(q[0], q, 0); }}
-                  aria-label={t("music.basedOnLikes")}
+                  aria-label={t("music.forYou", { defaultValue: "For You" })}
                   className="music-hero-play w-12 h-12 rounded-full shrink-0 flex items-center justify-center">
                   <Play size={18} fill="currentColor" className="ml-0.5" />
                 </button>
@@ -1639,10 +1639,10 @@ function HomeView({ tracks, liked, user, isAdmin, purchasedIds, currentTrackId, 
             </div>
           </div>
 
-          {/* ── Basé sur ce que vous aimez ── */}
+          {/* ── For You ── */}
           <div className="mb-6">
             <div className="flex items-center justify-between px-4 mb-3">
-              <p className="music-section-title">{t("music.basedOnLikes")}</p>
+              <p className="music-section-title">{t("music.forYou", { defaultValue: "For You" })}</p>
               <button className="music-see-all" onClick={() => onSearch("")}>
                 {t("music.seeAll")}
               </button>

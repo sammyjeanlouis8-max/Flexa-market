@@ -6553,6 +6553,8 @@ export default {
     // Player / Home UI
     likedSongs: "Liked Songs",
     basedOnLikes: "Based on what you like",
+    forYou: "For You",
+    forYouDesc: "Your tastes, popular picks and new arrivals",
     seeAll: "See all",
     mixedFor: "Mixed for {{name}}",
     allSongs: "All Songs",

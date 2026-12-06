@@ -150,7 +150,9 @@ export async function requireAdmin(req: Request, res: Response, next: NextFuncti
 
 export async function requireSuperAdmin(req: Request, res: Response, next: NextFunction): Promise<void> {
   await requireAuth(req, res, async () => {
-    if (!req.user?.isSuperAdmin) {
+    // Use canonical getRole so admin+isSuperAdmin elevates, but moderator/support
+    // with a stale isSuperAdmin flag cannot pass (see rbacGuards.test).
+    if (getRole(req.user) !== "superadmin") {
       res.status(403).json({ error: "Super Admin access required" });
       return;
     }
@@ -163,8 +165,11 @@ export type Role = "user" | "support" | "moderator" | "admin" | "superadmin";
 export function getRole(user: typeof usersTable.$inferSelect | undefined | null): Role {
   if (!user) return "user";
   const r = (user.role || "user") as Role;
-  if (r === "superadmin" || r === "admin" || r === "moderator" || r === "support") return r;
-  if (user.isSuperAdmin) return "superadmin";
+  // Moderator/support stay pinned — never elevate via legacy flags.
+  if (r === "moderator" || r === "support") return r;
+  // Super Admin: explicit role or flag (also elevates stale role=admin + isSuperAdmin).
+  if (user.isSuperAdmin || r === "superadmin") return "superadmin";
+  if (r === "admin") return "admin";
   if (user.isAdmin) return "admin";
   return "user";
 }

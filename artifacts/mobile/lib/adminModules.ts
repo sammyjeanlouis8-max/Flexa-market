@@ -215,6 +215,15 @@ export const COMMAND_MODULES: AdminModuleDef[] = [
     hideFromSupport: true,
   },
   {
+    slug: "ai",
+    title: "AI Control",
+    desc: "Gemini status, usage, search IQ",
+    href: "/admin/ai",
+    icon: "activity",
+    color: "#4F46E5",
+    superAdminOnly: true,
+  },
+  {
     slug: "operations",
     title: "Operations",
     desc: "Queue & appeals",

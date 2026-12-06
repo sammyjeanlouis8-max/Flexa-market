@@ -30,6 +30,12 @@ import {
   HeartPulse,
   Siren,
   FileSpreadsheet,
+  UtensilsCrossed,
+  Scissors,
+  Car,
+  Boxes,
+  Wrench,
+  Brain,
 } from "lucide-react";
 
 export type AdminNavItem = {
@@ -81,6 +87,18 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     ],
   },
   {
+    labelKey: "adminNav.groupModules",
+    items: [
+      { titleKey: "adminNav.restaurants", href: "/admin/restaurants", icon: UtensilsCrossed, hideFromModerator: true },
+      { titleKey: "adminNav.beauty", href: "/admin/beauty", icon: Scissors, superAdminOnly: true },
+      { titleKey: "adminNav.services", href: "/admin/services", icon: Wrench, superAdminOnly: true },
+      { titleKey: "adminNav.servicesLive", href: "/admin/services/live", icon: Activity },
+      { titleKey: "adminNav.autoparts", href: "/admin/autoparts", icon: Car, superAdminOnly: true },
+      { titleKey: "adminNav.wholesale", href: "/admin/wholesale", icon: Boxes, hideFromModerator: true },
+      { titleKey: "adminNav.aiControl", href: "/admin/ai", icon: Brain, superAdminOnly: true },
+    ],
+  },
+  {
     labelKey: "adminNav.groupCommerce",
     items: [
       { titleKey: "adminNav.orders", href: "/admin?tab=orders", icon: ClipboardList, hideFromModerator: true },
@@ -88,7 +106,6 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
       { titleKey: "adminNav.deliveryLive", href: "/admin/delivery/live", icon: Truck, hideFromModerator: true },
       { titleKey: "adminNav.drivers", href: "/admin/driver-applications", icon: Truck, hideFromModerator: true },
       { titleKey: "adminNav.agents", href: "/admin/agent-applications", icon: Briefcase, hideFromModerator: true },
-      { titleKey: "adminNav.servicesLive", href: "/admin/services/live", icon: Activity },
       { titleKey: "adminNav.subscriptions", href: "/admin/vip-subscriptions", icon: Crown, hideFromModerator: true },
     ],
   },

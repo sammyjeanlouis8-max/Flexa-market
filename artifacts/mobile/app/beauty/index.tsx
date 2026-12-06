@@ -16,6 +16,7 @@ import { BeautyCategoryTile } from "@/components/beauty/BeautyCategoryTile";
 import { BeautyShell } from "@/components/beauty/BeautyShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import { BEAUTY_PRIMARY_CATEGORIES } from "@/lib/beautyCategoriesCatalog";
 import { fetchBeautyBusinesses, fetchBeautyLaunch, type BeautyBusiness } from "@/lib/beautyApi";
 import { beautyTheme as T } from "@/lib/beautyTheme";
@@ -26,14 +27,15 @@ const HOME_CATEGORIES = BEAUTY_PRIMARY_CATEGORIES;
 export default function BeautyHubScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
+  const { country: marketCountry, isReady: marketReady } = useMarketplace();
   const router = useRouter();
   const [rows, setRows] = useState<BeautyBusiness[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
-  // Never invent a marketplace country (no HT/Haiti default) — require profile country.
-  const country = (user?.country || "").trim();
+  // Profile country wins; guests use marketplace picker (same as Wholesale).
+  const country = (user?.country || marketCountry || "").trim();
 
   const load = useCallback(async () => {
     setError(null);
@@ -56,9 +58,10 @@ export default function BeautyHubScreen() {
   }, [token, country, t]);
 
   useEffect(() => {
+    if (!marketReady) return;
     setLoading(true);
     void load().finally(() => setLoading(false));
-  }, [load]);
+  }, [load, marketReady]);
 
   function goDiscover() {
     const qs = q.trim() ? `?q=${encodeURIComponent(q.trim())}` : "";
@@ -90,12 +93,17 @@ export default function BeautyHubScreen() {
         </View>
 
         <View style={styles.locRow}>
-          <View style={styles.locField}>
+          <Pressable
+            style={styles.locField}
+            onPress={() => router.push("/settings" as any)}
+            testID="beauty-choose-location"
+            accessibilityRole="button"
+          >
             <Feather name="map-pin" size={14} color={T.accent} />
             <Text style={styles.locText} numberOfLines={1}>
               {country || t("beauty_chooseLocation") || "Choose location"}
             </Text>
-          </View>
+          </Pressable>
           <Pressable testID="auto-index-bff9dae1" style={styles.mapBtn} onPress={() => router.push("/beauty/discover" as any)}>
             <Text style={styles.mapBtnText}>{t("beauty_viewMap") || "Map"}</Text>
           </Pressable>

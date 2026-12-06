@@ -42,6 +42,8 @@ test("beauty hub shows all primary category photo tiles and View All", () => {
   assert.match(hub, /privacyNotice|beauty_privacyNotice/);
   assert.match(hub, /beauty-home-categories-grid/);
   assert.match(hub, /slug=\{c\.slug\}/);
+  assert.match(hub, /useMarketplace/);
+  assert.match(hub, /beauty-choose-location/);
 });
 
 test("BeautyCategoryTile uses fixed size, local photos, and gradient fallback", () => {

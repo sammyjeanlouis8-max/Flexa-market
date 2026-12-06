@@ -536,11 +536,12 @@ router.get("/music/me/playlists", requireAuth, async (req: any, res) => {
   } catch (err: any) { res.status(500).json({ error: err?.message }); }
 });
 
-router.post("/music/me/playlists", requireAuth, async (req: any, res) => {
+router.post("/music/me/playlists", requireAuth, async (req: any, res): Promise<void> => {
   try {
     const title = String(req.body?.title || "").trim();
     if (!title || title.length > 120) {
-      return res.status(400).json({ error: "title required (max 120 chars)" });
+      res.status(400).json({ error: "title required (max 120 chars)" });
+      return;
     }
     const description = String(req.body?.description || "").trim().slice(0, 2000) || null;
     const cover_url = req.body?.cover_url ? String(req.body.cover_url).slice(0, 2000) : null;
@@ -555,15 +556,15 @@ router.post("/music/me/playlists", requireAuth, async (req: any, res) => {
   } catch (err: any) { res.status(500).json({ error: err?.message }); }
 });
 
-router.patch("/music/me/playlists/:id", requireAuth, async (req: any, res) => {
+router.patch("/music/me/playlists/:id", requireAuth, async (req: any, res): Promise<void> => {
   try {
     const id = Number(req.params.id);
     const [owned] = await q(`SELECT id FROM music_playlists WHERE id = ${id} AND created_by = ${req.user.id}`);
-    if (!owned) return res.status(404).json({ error: "Playlist not found" });
+    if (!owned) { res.status(404).json({ error: "Playlist not found" }); return; }
     const sets: string[] = ["updated_at = NOW()"];
     if (req.body?.title !== undefined) {
       const title = String(req.body.title || "").trim();
-      if (!title || title.length > 120) return res.status(400).json({ error: "invalid title" });
+      if (!title || title.length > 120) { res.status(400).json({ error: "invalid title" }); return; }
       sets.push(`title = ${nullOr(title)}`);
     }
     if (req.body?.description !== undefined) {
@@ -584,24 +585,24 @@ router.patch("/music/me/playlists/:id", requireAuth, async (req: any, res) => {
   } catch (err: any) { res.status(500).json({ error: err?.message }); }
 });
 
-router.delete("/music/me/playlists/:id", requireAuth, async (req: any, res) => {
+router.delete("/music/me/playlists/:id", requireAuth, async (req: any, res): Promise<void> => {
   try {
     const id = Number(req.params.id);
     const result = await q(`DELETE FROM music_playlists WHERE id = ${id} AND created_by = ${req.user.id} RETURNING id`);
-    if (!result.length) return res.status(404).json({ error: "Playlist not found" });
+    if (!result.length) { res.status(404).json({ error: "Playlist not found" }); return; }
     res.json({ ok: true });
   } catch (err: any) { res.status(500).json({ error: err?.message }); }
 });
 
-router.post("/music/me/playlists/:id/tracks", requireAuth, async (req: any, res) => {
+router.post("/music/me/playlists/:id/tracks", requireAuth, async (req: any, res): Promise<void> => {
   try {
     const id = Number(req.params.id);
     const trackId = Number(req.body?.trackId ?? req.body?.track_id);
-    if (!Number.isFinite(trackId)) return res.status(400).json({ error: "trackId required" });
+    if (!Number.isFinite(trackId)) { res.status(400).json({ error: "trackId required" }); return; }
     const [owned] = await q(`SELECT id FROM music_playlists WHERE id = ${id} AND created_by = ${req.user.id}`);
-    if (!owned) return res.status(404).json({ error: "Playlist not found" });
+    if (!owned) { res.status(404).json({ error: "Playlist not found" }); return; }
     const [track] = await q(`SELECT id FROM music_tracks WHERE id = ${trackId} AND is_active = TRUE`);
-    if (!track) return res.status(404).json({ error: "Track not found" });
+    if (!track) { res.status(404).json({ error: "Track not found" }); return; }
     const [maxPos] = await q<{ m: number }>(`SELECT COALESCE(MAX(position), -1)::int AS m FROM music_playlist_tracks WHERE playlist_id = ${id}`);
     const position = Number(maxPos?.m ?? -1) + 1;
     await q(`
@@ -614,12 +615,12 @@ router.post("/music/me/playlists/:id/tracks", requireAuth, async (req: any, res)
   } catch (err: any) { res.status(500).json({ error: err?.message }); }
 });
 
-router.delete("/music/me/playlists/:id/tracks/:trackId", requireAuth, async (req: any, res) => {
+router.delete("/music/me/playlists/:id/tracks/:trackId", requireAuth, async (req: any, res): Promise<void> => {
   try {
     const id = Number(req.params.id);
     const trackId = Number(req.params.trackId);
     const [owned] = await q(`SELECT id FROM music_playlists WHERE id = ${id} AND created_by = ${req.user.id}`);
-    if (!owned) return res.status(404).json({ error: "Playlist not found" });
+    if (!owned) { res.status(404).json({ error: "Playlist not found" }); return; }
     await q(`DELETE FROM music_playlist_tracks WHERE playlist_id = ${id} AND track_id = ${trackId}`);
     // Compact positions
     await q(`
@@ -635,13 +636,13 @@ router.delete("/music/me/playlists/:id/tracks/:trackId", requireAuth, async (req
   } catch (err: any) { res.status(500).json({ error: err?.message }); }
 });
 
-router.put("/music/me/playlists/:id/reorder", requireAuth, async (req: any, res) => {
+router.put("/music/me/playlists/:id/reorder", requireAuth, async (req: any, res): Promise<void> => {
   try {
     const id = Number(req.params.id);
     const trackIds = Array.isArray(req.body?.trackIds) ? req.body.trackIds.map(Number).filter(Number.isFinite) : [];
-    if (!trackIds.length) return res.status(400).json({ error: "trackIds required" });
+    if (!trackIds.length) { res.status(400).json({ error: "trackIds required" }); return; }
     const [owned] = await q(`SELECT id FROM music_playlists WHERE id = ${id} AND created_by = ${req.user.id}`);
-    if (!owned) return res.status(404).json({ error: "Playlist not found" });
+    if (!owned) { res.status(404).json({ error: "Playlist not found" }); return; }
     for (let i = 0; i < trackIds.length; i++) {
       await q(`UPDATE music_playlist_tracks SET position = ${i} WHERE playlist_id = ${id} AND track_id = ${trackIds[i]}`);
     }
@@ -2150,7 +2151,8 @@ router.get("/music/stream/*key", optionalAuth, async (req, res): Promise<void> =
         isStaff: Boolean((req as any).user?.isAdmin || (req as any).user?.isSuperAdmin),
       });
       if (!access.ok) {
-        return res.status(access.status).json({ error: access.error, code: access.code });
+        res.status(access.status).json({ error: access.error, code: access.code });
+        return;
       }
     }
 

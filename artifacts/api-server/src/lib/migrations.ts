@@ -6436,7 +6436,7 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
       CREATE INDEX IF NOT EXISTS listing_reactions_listing_idx ON listing_reactions(listing_id);
       CREATE UNIQUE INDEX IF NOT EXISTS listing_reactions_user_listing_uidx
         ON listing_reactions(user_id, listing_id);
-    `);
+    `));
     applied += 1;
     logger.info("Migration: listing_reactions table");
   } catch (err: any) {
@@ -6445,7 +6445,7 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
   }
 
   try {
-    await client.query(`
+    await db.execute(sql.raw(`
       CREATE TABLE IF NOT EXISTS comment_reactions (
         id SERIAL PRIMARY KEY,
         comment_id INTEGER NOT NULL REFERENCES comments(id) ON DELETE CASCADE,
@@ -6456,7 +6456,7 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
       );
       CREATE UNIQUE INDEX IF NOT EXISTS comment_reactions_user_comment_uidx
         ON comment_reactions(user_id, comment_id);
-    `);
+    `));
     applied += 1;
     logger.info("Migration: comment_reactions table");
   } catch (err: any) {
@@ -6716,12 +6716,12 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
 
   // ── Listener playlists: public/private visibility (MUSIC-P0-002) ───────────
   try {
-    await client.query(`
+    await db.execute(sql.raw(`
       ALTER TABLE music_playlists
         ADD COLUMN IF NOT EXISTS is_public BOOLEAN NOT NULL DEFAULT FALSE;
       CREATE INDEX IF NOT EXISTS music_playlists_owner_idx ON music_playlists(created_by);
       CREATE INDEX IF NOT EXISTS music_playlists_public_idx ON music_playlists(is_public) WHERE is_public = TRUE;
-    `);
+    `));
     applied += 1;
     logger.info("Migration: music_playlists.is_public");
   } catch (err: any) {

@@ -49,4 +49,24 @@ describe("Flexa Music share Open Graph", () => {
     expect(nginx).toMatch(/api\/og\/music\/\$arg_track/);
     expect(nginx).toMatch(/Vary "User-Agent"/);
   });
+
+  it("public music landing opens native app or App Store / Play Store", () => {
+    const helper = readFileSync(
+      join(__dirname, "../../../marketplace/src/lib/openNativeApp.ts"),
+      "utf8",
+    );
+    expect(helper).toMatch(/FLEXA_APP_SCHEME\s*=\s*"flexamarket"/);
+    expect(helper).toMatch(/music\/play\/\$\{/);
+    expect(helper).toMatch(/id6754947270/);
+    expect(helper).toMatch(/com\.flexamarket\.app/);
+    expect(helper).toMatch(/intent:\/\//);
+
+    const landing = readFileSync(
+      join(__dirname, "../../../marketplace/src/pages/MusicPublicPlayer.tsx"),
+      "utf8",
+    );
+    expect(landing).toMatch(/openMusicInNativeApp/);
+    expect(landing).toMatch(/Telechaje sou App Store/);
+    expect(landing).toMatch(/Telechaje sou Google Play/);
+  });
 });

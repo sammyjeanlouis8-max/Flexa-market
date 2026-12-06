@@ -16,6 +16,7 @@ import {
   View,
 } from "react-native";
 import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import Constants from "expo-constants";
 import { Feather } from "@expo/vector-icons";
 import { Redirect, useFocusEffect, useRouter } from "expo-router";
@@ -70,6 +71,16 @@ const GREEN_DEEP = colors.flexaGreenDeep;
 const MIN_TOUCH = Platform.OS === "android" ? 48 : 44;
 const HTG_FALLBACK_RATE = 130;
 const SWIPE_THRESHOLD = 0.72;
+const INK = "#12261C";
+const MUTED = "#5E7368";
+
+const raised = {
+  shadowColor: "#0F5434",
+  shadowOpacity: 0.08,
+  shadowRadius: 14,
+  shadowOffset: { width: 0, height: 6 },
+  elevation: 3,
+};
 
 const stop = (line?: string, city?: string) =>
   [line, city].filter(Boolean).join(", ") || "—";
@@ -113,6 +124,16 @@ function earningsHtgOf(job: Job): number | null {
     return Math.round(Number(job.driverEarnings) * HTG_FALLBACK_RATE);
   }
   return null;
+}
+
+function htgParts(pay: number | null): { amount: string; unit: string } {
+  if (pay == null) return { amount: "—", unit: "" };
+  const formatted = formatHtg(pay);
+  const suffix = " HTG";
+  if (formatted.endsWith(suffix)) {
+    return { amount: formatted.slice(0, -suffix.length), unit: "HTG" };
+  }
+  return { amount: formatted, unit: "" };
 }
 
 function mapsApiKey(): string | null {
@@ -212,7 +233,7 @@ function Offers({ token, staff }: { token: string; staff: boolean }) {
   const { lang } = useLanguage();
   // Prefer HT when lang unset (Haiti drivers); deliveryCopy already defaults HT for empty.
   const t = deliveryCopy(lang || "ht");
-  const { bottom } = useSafeAreaInsets();
+  const { bottom, top } = useSafeAreaInsets();
   const { height, width } = useWindowDimensions();
   const [tab, setTab] = useState(0);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -232,7 +253,7 @@ function Offers({ token, staff }: { token: string; staff: boolean }) {
   const writing = useRef(false);
   const reload = () => refresh((n) => n + 1);
 
-  const mapHeight = Math.max(260, Math.round(height * 0.42));
+  const mapHeight = Math.max(200, Math.min(Math.round(height * 0.46), height - 280));
 
   useFocusEffect(
     useCallback(() => {
@@ -447,7 +468,13 @@ function Offers({ token, staff }: { token: string; staff: boolean }) {
   const offersLabel = t.offersCount.replace("{{n}}", String(jobs.length));
 
   return (
-    <View style={[s.root, { paddingBottom: bottom }]} testID="livrezon-available-pro">
+    <View style={s.root} testID="livrezon-available-pro">
+      <LinearGradient
+        pointerEvents="none"
+        colors={["#D3EBDF", "#E7F4ED", "#F7FBF8"]}
+        locations={[0, 0.38, 1]}
+        style={StyleSheet.absoluteFill}
+      />
       <AppHeader
         showBack
         title={t.title}
@@ -456,120 +483,137 @@ function Offers({ token, staff }: { token: string; staff: boolean }) {
         showProfile={false}
         showMenu={false}
       />
+      {allowed ? (
+        <View>
+          {staff && !driverActive ? (
+            <View style={s.adminBanner}>
+              <View style={s.adminRail} />
+              <View style={s.adminIcon}>
+                <Feather name="shield" size={15} color={GREEN_DEEP} />
+              </View>
+              <Text style={s.adminBannerText}>{t.adminPreview}</Text>
+            </View>
+          ) : null}
+          <View style={s.toolbar}>
+            <Pressable
+              accessibilityLabel={t.refresh}
+              disabled={busy}
+              onPress={reload}
+              android_ripple={{ color: "rgba(20,108,67,0.12)" }}
+              style={({ pressed }) => [s.toolbarBtn, pressed && s.offerPressed]}
+            >
+              <Feather name="refresh-cw" size={15} color={GREEN_DEEP} />
+              <Text style={s.toolbarBtnText}>{t.refresh}</Text>
+            </Pressable>
+            {driverActive ? (
+              <View style={s.statusControl}>
+                <View style={[s.statusDot, online ? s.statusDotOn : s.statusDotOff]} />
+                <Text style={s.statusText} numberOfLines={1}>
+                  {online ? t.online : t.offline}
+                </Text>
+                <Switch
+                  accessibilityLabel={t.online}
+                  disabled={busy}
+                  value={online}
+                  onValueChange={() => void write()}
+                  trackColor={{ true: GREEN, false: "#D5E0DA" }}
+                  thumbColor="#fff"
+                />
+              </View>
+            ) : null}
+          </View>
+          {driverActive ? (
+            <Pressable
+              style={({ pressed }) => [s.zoneRow, pressed && s.offerPressed]}
+              disabled={busy || zones.length === 0}
+              onPress={() => setZoneOpen(true)}
+              accessibilityLabel={t.zone}
+              android_ripple={{ color: "rgba(20,108,67,0.12)" }}
+            >
+              <View style={s.zoneIcon}>
+                <Feather name="map-pin" size={16} color={GREEN_DEEP} />
+              </View>
+              <View style={s.zoneCopy}>
+                <Text style={s.zoneTitle}>{t.zone}</Text>
+                <Text style={s.zoneValue} numberOfLines={1}>
+                  {zoneLabel}
+                </Text>
+              </View>
+              {zones.length > 0 ? (
+                <Feather name="chevron-down" size={18} color={GREEN} />
+              ) : null}
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+
       <ScrollView
-        contentContainerStyle={{ flexGrow: 1, paddingBottom: 12 }}
+        contentContainerStyle={[
+          s.scroll,
+          { paddingBottom: allowed ? 18 : Math.max(bottom, 18) },
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {allowed ? (
-          <>
-            <View style={s.toolbar}>
-              <Pressable
-                accessibilityLabel={t.refresh}
-                disabled={busy}
-                onPress={reload}
-                style={s.toolbarBtn}
-              >
-                <Feather name="refresh-cw" size={16} color={GREEN} />
-                <Text style={s.toolbarBtnText}>{t.refresh}</Text>
-              </Pressable>
-              {driverActive ? (
-                <View style={s.statusPill}>
-                  <View style={[s.statusDot, online ? s.statusDotOn : s.statusDotOff]} />
-                  <Text style={s.statusText}>{online ? t.online : t.offline}</Text>
-                  <Switch
-                    accessibilityLabel={t.online}
-                    disabled={busy}
-                    value={online}
-                    onValueChange={() => void write()}
-                    trackColor={{ true: GREEN, false: "#CBD5E1" }}
-                    thumbColor="#fff"
-                  />
-                </View>
-              ) : staff ? (
-                <View style={s.adminBanner}>
-                  <Feather name="shield" size={14} color={GREEN_DEEP} />
-                  <Text style={s.adminBannerText} numberOfLines={2}>
-                    {t.adminPreview}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-            {driverActive ? (
-              <Pressable
-                style={s.zoneRow}
-                disabled={busy || zones.length === 0}
-                onPress={() => setZoneOpen(true)}
-                accessibilityLabel={t.zone}
-              >
-                <View style={s.zoneIcon}>
-                  <Feather name="map-pin" size={16} color={GREEN} />
-                </View>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={s.zoneTitle}>{t.zone}</Text>
-                  <Text style={s.zoneValue} numberOfLines={1}>
-                    {zoneLabel}
-                  </Text>
-                </View>
-                {zones.length > 0 ? (
-                  <Feather name="chevron-down" size={18} color={GREEN} />
-                ) : null}
-              </Pressable>
-            ) : null}
-          </>
-        ) : null}
-
         {busy ? (
-          <View style={s.center}>
-            <ActivityIndicator color={GREEN} size="large" />
+          <View style={s.stageWrap}>
+            <View style={s.stagePlate}>
+              <ActivityIndicator color={GREEN} size="large" />
+            </View>
           </View>
         ) : error ? (
-          <Pressable onPress={reload} style={s.center}>
-            <View style={s.emptyIcon}>
-              <Feather name="wifi-off" size={28} color={GREEN} />
-            </View>
-            <Text style={s.emptyTitle}>{t.error}</Text>
-            <Text style={s.label}>{t.refresh}</Text>
-          </Pressable>
+          <Stage
+            icon="wifi-off"
+            title={t.error}
+            action={t.refresh}
+            onPress={reload}
+          />
         ) : !allowed ? (
-          <Pressable style={s.center} onPress={() => router.push("/driver-apply")}>
-            <View style={s.emptyIcon}>
-              <Feather name="user-check" size={28} color={GREEN} />
-            </View>
-            <Text style={s.label}>{t.apply}</Text>
-          </Pressable>
+          <Stage
+            icon="user-check"
+            title={t.apply}
+            onPress={() => router.push("/driver-apply")}
+          />
         ) : tab === 0 ? (
           <>
             <View style={s.listHeader}>
-              <Text style={s.offersCount}>{offersLabel}</Text>
+              <View style={s.countRow}>
+                <View style={s.countMark} />
+                <Text style={s.offersCount}>{offersLabel}</Text>
+              </View>
               <Pressable
-                style={s.filterBtn}
+                style={({ pressed }) => [s.filterBtn, pressed && s.offerPressed]}
                 accessibilityLabel={t.filter}
                 disabled={busy || (!driverActive && !staff)}
+                android_ripple={{ color: "rgba(20,108,67,0.12)" }}
                 onPress={() => {
                   if (driverActive && zones.length > 0) setZoneOpen(true);
                   else reload();
                 }}
               >
-                <Feather name="sliders" size={14} color={GREEN} />
+                <Feather name="sliders" size={14} color={GREEN_DEEP} />
                 <Text style={s.filterText}>{t.filter}</Text>
               </Pressable>
             </View>
             {!jobs.length ? (
-              <View style={s.center}>
-                <View style={s.emptyIcon}>
-                  <Feather name={online ? "package" : "moon"} size={28} color={GREEN} />
-                </View>
-                <Text style={s.emptyTitle}>{!online ? t.offline : t.waiting}</Text>
-                <Text style={s.body}>{!online ? t.empty : t.refresh}</Text>
-              </View>
+              <Stage
+                icon={!online ? "moon" : "package"}
+                title={!online ? t.offline : t.waiting}
+                body={!online ? t.empty : t.refresh}
+              />
             ) : (
               <View style={s.listPad}>
                 {jobs.map((j) => (
                   <OfferCard
                     key={j.id}
                     job={j}
-                    labels={{ km: t.km, minutes: t.minutes }}
+                    labels={{
+                      km: t.km,
+                      minutes: t.minutes,
+                      pickup: t.pickup,
+                      dropoff: t.dropoff,
+                      offer: t.offer,
+                    }}
                     onPress={() => void openOffer(j)}
                   />
                 ))}
@@ -577,43 +621,22 @@ function Offers({ token, staff }: { token: string; staff: boolean }) {
             )}
           </>
         ) : !jobs.length ? (
-          <View style={s.center}>
-            <View style={s.emptyIcon}>
-              <Feather name="package" size={28} color={GREEN} />
-            </View>
-            <Text style={s.emptyTitle}>{t.empty}</Text>
-            <Text style={s.body}>{t.refresh}</Text>
-          </View>
+          <Stage icon="package" title={t.empty} body={t.refresh} />
         ) : (
           <View style={s.listPad}>
             {jobs.map((j) => (
-              <Pressable
+              <TripRow
                 key={j.id}
-                style={s.item}
+                job={j}
                 onPress={() => router.push(("/delivery/job/" + j.id) as never)}
-              >
-                <View style={s.routeMini}>
-                  <View style={s.dotPickup} />
-                  <View style={s.routeMiniLine} />
-                  <View style={s.dotDropSquare} />
-                </View>
-                <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-                  <Text style={s.itemTitle} numberOfLines={1}>
-                    {j.pickupCity || "—"} → {j.deliveryCity || "—"}
-                  </Text>
-                  <Text style={s.meta}>
-                    {j.createdAt ? new Date(j.createdAt).toLocaleDateString() : ""}
-                  </Text>
-                </View>
-                <Feather name="chevron-right" size={18} color="#94A3B8" />
-              </Pressable>
+              />
             ))}
           </View>
         )}
       </ScrollView>
 
       {allowed ? (
-        <View style={s.tabs}>
+        <View style={[s.tabs, { paddingBottom: Math.max(bottom, 8) }]}>
           {t.tabs.map((name, i) => {
             const on = tab === i;
             return (
@@ -622,7 +645,8 @@ function Offers({ token, staff }: { token: string; staff: boolean }) {
                 disabled={busy}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: on }}
-                style={[s.tab, on && s.tabOn]}
+                android_ripple={{ color: "rgba(20,108,67,0.12)" }}
+                style={({ pressed }) => [s.tab, pressed && s.offerPressed]}
                 onPress={() => {
                   setSelected(null);
                   setJobs([]);
@@ -630,11 +654,14 @@ function Offers({ token, staff }: { token: string; staff: boolean }) {
                   reload();
                 }}
               >
-                <Feather
-                  name={i === 0 ? "package" : i === 1 ? "truck" : "clock"}
-                  size={18}
-                  color={on ? GREEN : "#64748B"}
-                />
+                {on ? <View style={s.tabIndicator} /> : null}
+                <View style={[s.tabIconWell, on && s.tabIconWellOn]}>
+                  <Feather
+                    name={i === 0 ? "package" : i === 1 ? "truck" : "clock"}
+                    size={16}
+                    color={on ? "#fff" : "#6B7C74"}
+                  />
+                </View>
                 <Text style={[s.tabText, on && s.tabTextOn]} numberOfLines={1}>
                   {name}
                 </Text>
@@ -652,6 +679,7 @@ function Offers({ token, staff }: { token: string; staff: boolean }) {
       >
         <Pressable style={s.modalBackdrop} onPress={() => setZoneOpen(false)} />
         <View style={[s.modalSheet, { paddingBottom: Math.max(bottom, 16) }]}>
+          <View style={s.handle} />
           <Text style={s.modalTitle}>{t.zonePick}</Text>
           <ScrollView style={{ maxHeight: height * 0.45 }}>
             {zones.map((z) => (
@@ -687,9 +715,10 @@ function Offers({ token, staff }: { token: string; staff: boolean }) {
           <OfferDetail
             job={selected}
             t={t}
+            top={top}
             bottom={bottom}
             mapHeight={mapHeight}
-            trackWidth={Math.max(220, width - 72)}
+            trackWidth={Math.max(220, width - 40)}
             detailBusy={detailBusy}
             onClose={() => setSelected(null)}
             onDecline={() => void decline(selected.id)}
@@ -703,48 +732,182 @@ function Offers({ token, staff }: { token: string; staff: boolean }) {
   );
 }
 
+function Stage({
+  icon,
+  title,
+  body,
+  action,
+  onPress,
+}: {
+  icon: React.ComponentProps<typeof Feather>["name"];
+  title: string;
+  body?: string;
+  action?: string;
+  onPress?: () => void;
+}) {
+  const content = (
+    <View style={s.stage}>
+      <View style={s.stageMark}>
+        <View style={s.stageRail}>
+          <View style={s.dotPickup} />
+          <View style={s.stageLine} />
+          <View style={s.dotDropSquare} />
+        </View>
+        <View style={s.stagePlate}>
+          <Feather name={icon} size={28} color={GREEN_DEEP} />
+        </View>
+      </View>
+      <Text style={s.emptyTitle}>{title}</Text>
+      {body ? <Text style={s.body}>{body}</Text> : null}
+      {action ? <Text style={s.stageAction}>{action}</Text> : null}
+    </View>
+  );
+  if (onPress) {
+    return (
+      <Pressable style={s.stageWrap} onPress={onPress} accessibilityRole="button">
+        {content}
+      </Pressable>
+    );
+  }
+  return <View style={s.stageWrap}>{content}</View>;
+}
+
 function OfferCard({
   job,
   labels,
   onPress,
 }: {
   job: Job;
-  labels: { km: string; minutes: string };
+  labels: { km: string; minutes: string; pickup: string; dropoff: string; offer: string };
   onPress: () => void;
 }) {
   const pay = earningsHtgOf(job);
+  const parts = htgParts(pay);
   const km = kmOf(job);
   const mins = minOf(job);
   return (
-    <Pressable style={s.offerCard} onPress={onPress} accessibilityRole="button">
-      <View style={s.routeMini}>
-        <View style={s.dotPickup} />
-        <View style={s.routeMiniLine} />
-        <View style={s.dotDropSquare} />
-      </View>
-      <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-        <View style={s.offerTitleRow}>
-          <Text style={s.offerCities} numberOfLines={1}>
-            {job.pickupCity || "—"} → {job.deliveryCity || "—"}
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      android_ripple={{ color: "rgba(20,108,67,0.1)" }}
+      style={({ pressed }) => [s.offerCard, pressed && s.offerPressed]}
+    >
+      <View style={s.offerBody}>
+        <View style={s.offerHead}>
+          <Text style={s.offerEyebrow} numberOfLines={1}>
+            {labels.offer}
           </Text>
-          <Text style={s.offerPrice}>{pay == null ? "—" : formatHtg(pay)}</Text>
+          <View style={s.priceInline}>
+            <Text style={s.offerPrice}>{parts.amount}</Text>
+            {parts.unit ? <Text style={s.offerUnit}>{parts.unit}</Text> : null}
+          </View>
         </View>
-        <View style={s.offerMetaRow}>
-          {km != null ? (
-            <Text style={s.meta}>
-              {km} {labels.km}
-            </Text>
-          ) : null}
-          {km != null && mins != null ? <Text style={s.metaDot}>·</Text> : null}
-          {mins != null ? (
-            <Text style={s.meta}>
-              {mins} {labels.minutes}
-            </Text>
-          ) : null}
-          {km == null && mins == null ? <Text style={s.meta}>—</Text> : null}
+
+        <View style={s.offerRoute}>
+          <View style={s.routeRail}>
+            <View style={s.railNode}>
+              <View style={s.dotPickup} />
+            </View>
+            <View style={s.routeLine} />
+            <View style={[s.railNode, s.railNodeDrop]}>
+              <View style={s.dotDropSquare} />
+            </View>
+          </View>
+          <View style={s.offerStops}>
+            <View style={s.stopBlock}>
+              <Text style={s.stopRole}>{labels.pickup}</Text>
+              <Text style={s.stopCity} numberOfLines={1}>
+                {job.pickupCity || "—"}
+              </Text>
+              {job.pickupAddress ? (
+                <Text style={s.stopAddr} numberOfLines={1}>
+                  {job.pickupAddress}
+                </Text>
+              ) : null}
+            </View>
+            <View style={s.stopBlock}>
+              <Text style={[s.stopRole, s.stopRoleDrop]}>{labels.dropoff}</Text>
+              <Text style={s.stopCityDest} numberOfLines={1}>
+                {job.deliveryCity || "—"}
+              </Text>
+              {job.deliveryAddress ? (
+                <Text style={s.stopAddr} numberOfLines={1}>
+                  {job.deliveryAddress}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+        </View>
+
+        <View style={s.ticketRule} />
+        <View style={s.chipRow}>
+          <View style={s.chips}>
+            {km != null ? (
+              <View style={s.chip}>
+                <Feather name="navigation" size={12} color={GREEN} />
+                <Text style={s.chipText}>
+                  {km} {labels.km}
+                </Text>
+              </View>
+            ) : null}
+            {mins != null ? (
+              <View style={s.chip}>
+                <Feather name="clock" size={12} color={GREEN} />
+                <Text style={s.chipText}>
+                  {mins} {labels.minutes}
+                </Text>
+              </View>
+            ) : null}
+            {km == null && mins == null ? <Text style={s.meta}>—</Text> : null}
+          </View>
+          <View style={s.openCue}>
+            <Feather name="arrow-up-right" size={16} color={GREEN_DEEP} />
+          </View>
         </View>
       </View>
-      <Feather name="chevron-right" size={18} color="#94A3B8" />
+    </Pressable>
+  );
+}
+
+function TripRow({ job, onPress }: { job: Job; onPress: () => void }) {
+  const pay = earningsHtgOf(job);
+  const when = job.createdAt ? new Date(job.createdAt).toLocaleDateString() : "";
+  const parts = htgParts(pay);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      android_ripple={{ color: "rgba(20,108,67,0.1)" }}
+      style={({ pressed }) => [s.tripRow, pressed && s.offerPressed]}
+    >
+      <View style={s.routeRail}>
+        <View style={s.railNode}>
+          <View style={s.dotPickup} />
+        </View>
+        <View style={s.routeLine} />
+        <View style={[s.railNode, s.railNodeDrop]}>
+          <View style={s.dotDropSquare} />
+        </View>
+      </View>
+      <View style={s.tripCopy}>
+        <Text style={s.tripFrom} numberOfLines={1}>
+          {job.pickupCity || "—"}
+        </Text>
+        <Text style={s.tripTo} numberOfLines={1}>
+          {job.deliveryCity || "—"}
+        </Text>
+      </View>
+      <View style={s.tripMeta}>
+        {pay != null ? (
+          <Text style={s.tripPrice} numberOfLines={1}>
+            {parts.amount} {parts.unit}
+          </Text>
+        ) : null}
+        {when ? <Text style={s.meta}>{when}</Text> : null}
+      </View>
+      <View style={s.tripChevron}>
+        <Feather name="chevron-right" size={18} color="#7D9488" />
+      </View>
     </Pressable>
   );
 }
@@ -754,6 +917,7 @@ type Copy = ReturnType<typeof deliveryCopy>;
 function OfferDetail({
   job,
   t,
+  top,
   bottom,
   mapHeight,
   trackWidth,
@@ -766,6 +930,7 @@ function OfferDetail({
 }: {
   job: Job;
   t: Copy;
+  top: number;
   bottom: number;
   mapHeight: number;
   trackWidth: number;
@@ -777,12 +942,14 @@ function OfferDetail({
   acceptTestID: string;
 }) {
   const pay = earningsHtgOf(job);
+  const parts = htgParts(pay);
   const km = kmOf(job);
   const mins = minOf(job);
   const previewUri = job.preview?.uri || staticMapUri(job);
   const thumbX = useRef(new Animated.Value(0)).current;
   const accepted = useRef(false);
   const maxSlide = Math.max(120, trackWidth - 56);
+  const fillWidth = useMemo(() => Animated.add(thumbX, 52), [thumbX]);
 
   const pan = useMemo(
     () =>
@@ -815,7 +982,12 @@ function OfferDetail({
   );
 
   return (
-    <View style={[s.detailRoot, { paddingBottom: Math.max(bottom, 12) }]}>
+    <View
+      style={[
+        s.detailRoot,
+        { paddingTop: Platform.OS === "ios" ? top : 0 },
+      ]}
+    >
       <View style={s.detailTopBar}>
         <Pressable
           onPress={onClose}
@@ -823,7 +995,9 @@ function OfferDetail({
           style={s.detailIconBtn}
           hitSlop={8}
         >
-          <Feather name="chevron-down" size={24} color="#0F172A" />
+          <View style={s.detailIconPlate}>
+            <Feather name="chevron-down" size={22} color="#fff" />
+          </View>
         </Pressable>
         <Text style={s.detailTitle} numberOfLines={1}>
           {t.offer}
@@ -834,100 +1008,168 @@ function OfferDetail({
           style={s.detailIconBtn}
           hitSlop={8}
         >
-          <Feather name="x" size={22} color="#B91C1C" />
+          <View style={[s.detailIconPlate, s.detailIconPlateDanger]}>
+            <Feather name="x" size={20} color="#B91C1C" />
+          </View>
         </Pressable>
       </View>
 
-      <View style={[s.mapShell, { height: mapHeight }]}>
-        {previewUri ? (
-          <Pressable style={StyleSheet.absoluteFillObject} onPress={onOpenMaps}>
-            <Image
+      <View style={s.detailBody}>
+        <View style={[s.mapShell, { height: mapHeight }]}>
+          {previewUri ? (
+            <Pressable style={StyleSheet.absoluteFillObject} onPress={onOpenMaps}>
+              <Image
+                accessibilityLabel={t.map}
+                source={{ uri: previewUri }}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                transition={200}
+                style={StyleSheet.absoluteFillObject}
+              />
+            </Pressable>
+          ) : (
+            <Pressable
+              style={s.mapFallback}
+              onPress={onOpenMaps}
+              accessibilityRole="button"
               accessibilityLabel={t.map}
-              source={{ uri: previewUri }}
-              contentFit="cover"
-              cachePolicy="memory-disk"
-              transition={200}
-              style={StyleSheet.absoluteFillObject}
-            />
-          </Pressable>
-        ) : (
-          <Pressable style={s.mapFallback} onPress={onOpenMaps}>
-            <View style={s.mapFallbackBadge}>
-              <Feather name="navigation" size={26} color={GREEN} />
+            >
+              <LinearGradient
+                colors={[GREEN_DEEP, GREEN, "#1F8A54"]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
+              <View pointerEvents="none" style={s.grid}>
+                <View style={s.gridH1} />
+                <View style={s.gridH2} />
+                <View style={s.gridV} />
+              </View>
+              <View style={s.fallbackBody}>
+                <View style={s.fallbackRail}>
+                  <View style={s.fallbackNode}>
+                    <View style={s.fallbackDot} />
+                  </View>
+                  <View style={s.fallbackLine} />
+                  <View style={s.fallbackNode}>
+                    <View style={s.fallbackSquare} />
+                  </View>
+                </View>
+                <View style={s.mapFallbackCopy}>
+                  <Text style={s.mapFallbackTitle}>{t.missing}</Text>
+                  <Text style={s.mapFallbackHint}>{t.mapHint}</Text>
+                  <View style={s.mapFallbackCta}>
+                    <Feather name="navigation" size={15} color={GREEN_DEEP} />
+                    <Text style={s.mapFallbackCtaText}>{t.map}</Text>
+                  </View>
+                </View>
+              </View>
+            </Pressable>
+          )}
+          <LinearGradient
+            pointerEvents="none"
+            colors={["rgba(255,255,255,0)", "#FFFFFF"]}
+            style={s.mapFade}
+          />
+          {job.preview?.uri ? <Text style={s.attribution}>{t.attribution}</Text> : null}
+          {detailBusy ? (
+            <View style={s.mapBusy}>
+              <ActivityIndicator color="#fff" />
             </View>
-            <Text style={s.mapFallbackTitle}>{t.missing}</Text>
-            <Text style={s.mapFallbackHint}>{t.mapHint}</Text>
-            <View style={s.mapFallbackCta}>
-              <Feather name="external-link" size={14} color="#fff" />
-              <Text style={s.mapFallbackCtaText}>{t.map}</Text>
-            </View>
-          </Pressable>
-        )}
-        {job.preview?.uri ? <Text style={s.attribution}>{t.attribution}</Text> : null}
-        {detailBusy ? (
-          <View style={s.mapBusy}>
-            <ActivityIndicator color="#fff" />
-          </View>
-        ) : null}
-      </View>
-
-      <View style={s.sheet}>
-        <View style={s.between}>
-          <View style={s.parcelRow}>
-            <View style={s.parcelIcon}>
-              <Feather name="package" size={18} color={GREEN} />
-            </View>
-            <Text style={s.title}>{t.parcel}</Text>
-          </View>
-          <Text style={s.price}>{pay == null ? "—" : formatHtg(pay)}</Text>
+          ) : null}
         </View>
 
-        {(km != null || mins != null) && (
-          <Text style={s.etaChip}>
-            {km != null ? `${km} ${t.km}` : ""}
-            {km != null && mins != null ? " · " : ""}
-            {mins != null ? `${mins} ${t.minutes}` : ""}
-          </Text>
-        )}
-
-        <View style={s.route}>
-          <View style={s.routeRail}>
-            <View style={s.dotPickup} />
-            <View style={s.routeLine} />
-            <View style={s.dotDropSquare} />
-          </View>
-          <View style={s.routeCopy}>
-            <View style={s.routeStop}>
-              <Text style={s.routeLabel}>{t.pickup}</Text>
-              <Text style={s.address} numberOfLines={2}>
-                {stop(job.pickupAddress, job.pickupCity)}
-              </Text>
-            </View>
-            <View style={s.routeStop}>
-              <Text style={s.routeLabel}>{t.dropoff}</Text>
-              <Text style={s.address} numberOfLines={3}>
-                {stop(job.deliveryAddress, job.deliveryCity)}
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        <View
-          style={[s.swipeTrack, { width: trackWidth }]}
-          testID={acceptTestID}
-          {...pan.panHandlers}
-        >
-          <Text style={s.swipeLabel}>{t.swipeAccept}</Text>
-          <Animated.View
-            style={[
-              s.swipeThumb,
-              {
-                transform: [{ translateX: thumbX }],
-              },
-            ]}
+        <View style={[s.sheet, { paddingBottom: Math.max(bottom, 8) }]}>
+          <ScrollView
+            style={s.sheetScroll}
+            contentContainerStyle={s.sheetContent}
+            showsVerticalScrollIndicator={false}
+            bounces={false}
           >
-            <Feather name="chevrons-right" size={22} color="#fff" />
-          </Animated.View>
+            <View style={s.sheetHead}>
+              <View style={s.sheetKind}>
+                <Text style={s.sheetKicker}>{t.offer}</Text>
+                <Text style={s.title}>{t.parcel}</Text>
+              </View>
+              <View style={s.priceStack}>
+                <Text style={s.price}>{parts.amount}</Text>
+                {parts.unit ? <Text style={s.priceUnit}>{parts.unit}</Text> : null}
+              </View>
+            </View>
+
+            {km != null || mins != null ? (
+              <View style={s.metrics}>
+                {km != null ? (
+                  <View style={s.metric}>
+                    <Text style={s.metricValue}>{km}</Text>
+                    <Text style={s.metricUnit}>{t.km}</Text>
+                  </View>
+                ) : null}
+                {km != null && mins != null ? <View style={s.metricRule} /> : null}
+                {mins != null ? (
+                  <View style={s.metric}>
+                    <Text style={s.metricValue}>{mins}</Text>
+                    <Text style={s.metricUnit}>{t.minutes}</Text>
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+
+            <View style={s.route}>
+              <View style={s.routeRail}>
+                <View style={s.railNode}>
+                  <View style={s.dotPickup} />
+                </View>
+                <View style={s.routeLine} />
+                <View style={[s.railNode, s.railNodeDrop]}>
+                  <View style={s.dotDropSquare} />
+                </View>
+              </View>
+              <View style={s.routeCopy}>
+                <View style={s.routeStop}>
+                  <Text style={s.routeLabel}>{t.pickup}</Text>
+                  <Text style={s.address} numberOfLines={2}>
+                    {stop(job.pickupAddress, job.pickupCity)}
+                  </Text>
+                </View>
+                <View style={s.routeStop}>
+                  <Text style={[s.routeLabel, s.routeLabelDrop]}>{t.dropoff}</Text>
+                  <Text style={s.address} numberOfLines={3}>
+                    {stop(job.deliveryAddress, job.deliveryCity)}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          </ScrollView>
+
+          <View style={s.swipeWrap}>
+            <View
+              style={[s.swipeTrack, { width: trackWidth }]}
+              testID={acceptTestID}
+              {...pan.panHandlers}
+            >
+              <Animated.View pointerEvents="none" style={[s.swipeFill, { width: fillWidth }]} />
+              <View pointerEvents="none" style={s.swipeSheen} />
+              <Text
+                style={s.swipeLabel}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.72}
+              >
+                {t.swipeAccept}
+              </Text>
+              <Animated.View
+                style={[
+                  s.swipeThumb,
+                  {
+                    transform: [{ translateX: thumbX }],
+                  },
+                ]}
+              >
+                <Feather name="chevrons-right" size={22} color={GREEN_DEEP} />
+              </Animated.View>
+            </View>
+          </View>
         </View>
       </View>
     </View>
@@ -935,195 +1177,107 @@ function OfferDetail({
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#F1F5F9" },
-  boot: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#F1F5F9" },
-  toolbar: {
+  root: { flex: 1, backgroundColor: "#F7FBF8" },
+  boot: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#E7F4ED",
+  },
+  scroll: { flexGrow: 1 },
+  adminBanner: {
+    width: "100%",
+    minHeight: 52,
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
     gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    backgroundColor: "#fff",
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: "#E2E8F0",
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    backgroundColor: "#F3FAF6",
+    borderBottomWidth: 1,
+    borderBottomColor: "#D5EBDF",
+  },
+  adminRail: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 4,
+    backgroundColor: GREEN,
+  },
+  adminIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.flexaEmeraldLight,
+  },
+  adminBannerText: {
+    flex: 1,
+    flexShrink: 1,
+    fontSize: 14,
+    fontWeight: "700",
+    color: GREEN_DEEP,
+    lineHeight: 20,
+  },
+  toolbar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 4,
   },
   toolbarBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 8,
     minHeight: MIN_TOUCH,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     borderRadius: 12,
-    backgroundColor: colors.flexaEmeraldLight,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#D3E8DC",
+    ...raised,
   },
-  toolbarBtnText: { fontSize: 13, fontWeight: "700", color: GREEN },
-  statusPill: {
+  toolbarBtnText: { fontSize: 14, fontWeight: "700", color: GREEN_DEEP },
+  statusControl: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    paddingLeft: 10,
-    paddingRight: 4,
+    flexShrink: 1,
+    paddingLeft: 12,
+    paddingRight: 6,
     minHeight: MIN_TOUCH,
-    borderRadius: 999,
-    backgroundColor: "#F8FAFC",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#E2E8F0",
+    borderRadius: 12,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#D3E8DC",
+    ...raised,
   },
   statusDot: { width: 8, height: 8, borderRadius: 4 },
   statusDotOn: { backgroundColor: GREEN },
-  statusDotOff: { backgroundColor: "#94A3B8" },
-  statusText: { fontSize: 13, fontWeight: "600", color: "#0F172A" },
-  adminBanner: {
-    flexShrink: 1,
-    maxWidth: "58%",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 12,
-    backgroundColor: colors.flexaEmeraldLight,
-  },
-  adminBannerText: {
-    flexShrink: 1,
-    fontSize: 12,
-    fontWeight: "700",
-    color: GREEN_DEEP,
-    lineHeight: 16,
-  },
+  statusDotOff: { backgroundColor: "#9AABA3" },
+  statusText: { flexShrink: 1, fontSize: 13, fontWeight: "700", color: INK },
   zoneRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 14,
+    gap: 12,
+    marginHorizontal: 16,
+    marginTop: 8,
+    marginBottom: 2,
+    paddingHorizontal: 12,
     paddingVertical: 12,
     minHeight: MIN_TOUCH,
     backgroundColor: "#fff",
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: "#E2E8F0",
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "rgba(15,84,52,0.08)",
+    ...raised,
   },
   zoneIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.flexaEmeraldLight,
-  },
-  zoneTitle: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: GREEN,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-  },
-  zoneValue: { fontSize: 14, fontWeight: "600", color: "#0F172A", marginTop: 2 },
-  listHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 6,
-  },
-  offersCount: { fontSize: 15, fontWeight: "800", color: "#0F172A" },
-  filterBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    minHeight: 36,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    backgroundColor: colors.flexaEmeraldLight,
-  },
-  filterText: { fontSize: 13, fontWeight: "700", color: GREEN },
-  between: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 10,
-  },
-  listPad: { padding: 12, gap: 10 },
-  offerCard: {
-    padding: 14,
-    gap: 12,
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#E2E8F0",
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  offerTitleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  offerCities: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: 15,
-    fontWeight: "800",
-    color: "#0F172A",
-  },
-  offerPrice: {
-    fontSize: 15,
-    fontWeight: "900",
-    color: GREEN_DEEP,
-  },
-  offerMetaRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  metaDot: { color: "#94A3B8", fontSize: 13 },
-  routeMini: { width: 14, alignItems: "center", paddingVertical: 2 },
-  routeMiniLine: {
-    width: 2,
-    flex: 1,
-    minHeight: 18,
-    backgroundColor: "#CBD5E1",
-    marginVertical: 3,
-  },
-  item: {
-    padding: 14,
-    gap: 10,
-    backgroundColor: "#fff",
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#E2E8F0",
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  itemTitle: { fontSize: 14, fontWeight: "700", color: "#0F172A" },
-  center: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 36,
-    gap: 10,
-  },
-  emptyIcon: {
-    width: 64,
-    height: 64,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.flexaEmeraldLight,
-    marginBottom: 4,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: "#0F172A",
-    textAlign: "center",
-  },
-  label: { fontSize: 13, fontWeight: "700", color: GREEN },
-  meta: { fontSize: 13, color: "#64748B" },
-  body: { fontSize: 14, color: "#64748B", textAlign: "center", lineHeight: 20 },
-  title: { fontSize: 17, fontWeight: "800", color: "#0F172A" },
-  price: { fontSize: 22, fontWeight: "900", color: GREEN_DEEP, letterSpacing: -0.3 },
-  address: { fontSize: 14, color: "#1E293B", lineHeight: 20, fontWeight: "500" },
-  parcelRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  parcelIcon: {
     width: 36,
     height: 36,
     borderRadius: 10,
@@ -1131,85 +1285,304 @@ const s = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: colors.flexaEmeraldLight,
   },
-  etaChip: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#475569",
-  },
-  mapShell: {
-    width: "100%",
-    backgroundColor: "#0F172A",
-    overflow: "hidden",
-  },
-  mapFallback: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    paddingHorizontal: 28,
-    backgroundColor: "#ECFDF5",
-  },
-  mapFallbackBadge: {
-    width: 56,
-    height: 56,
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#fff",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#A7F3D0",
-  },
-  mapFallbackTitle: {
-    fontSize: 16,
+  zoneCopy: { flex: 1, minWidth: 0 },
+  zoneTitle: {
+    fontSize: 10,
     fontWeight: "800",
-    color: "#064E3B",
-    textAlign: "center",
+    color: GREEN,
+    textTransform: "uppercase",
+    letterSpacing: 0.8,
   },
-  mapFallbackHint: {
-    fontSize: 13,
-    color: "#047857",
-    textAlign: "center",
-    lineHeight: 18,
+  zoneValue: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: INK,
+    marginTop: 1,
+    letterSpacing: -0.2,
   },
-  mapFallbackCta: {
-    marginTop: 6,
+  listHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 12,
+    gap: 12,
+  },
+  countRow: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
+  countMark: {
+    width: 8,
+    height: 8,
+    borderRadius: 2,
+    backgroundColor: GREEN,
+  },
+  offersCount: {
+    fontSize: 22,
+    fontWeight: "800",
+    color: INK,
+    letterSpacing: -0.5,
+  },
+  filterBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     minHeight: 40,
-    paddingHorizontal: 14,
-    borderRadius: 12,
-    backgroundColor: GREEN,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#D3E8DC",
   },
-  mapFallbackCtaText: { color: "#fff", fontWeight: "700", fontSize: 13 },
-  mapBusy: {
-    ...StyleSheet.absoluteFillObject,
+  filterText: { fontSize: 13, fontWeight: "700", color: GREEN_DEEP },
+  listPad: { paddingHorizontal: 16, paddingBottom: 8, gap: 12 },
+  offerCard: {
+    backgroundColor: "#fff",
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "rgba(15,84,52,0.08)",
+    ...raised,
+  },
+  offerPressed: { opacity: 0.92 },
+  offerBody: {
+    paddingHorizontal: 14,
+    paddingTop: 14,
+    paddingBottom: 12,
+    gap: 12,
+  },
+  offerHead: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  offerEyebrow: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.9,
+    textTransform: "uppercase",
+    color: GREEN,
+    marginBottom: 4,
+  },
+  priceInline: { flexDirection: "row", alignItems: "flex-end", gap: 4 },
+  offerPrice: {
+    fontSize: 26,
+    lineHeight: 30,
+    fontWeight: "800",
+    color: GREEN_DEEP,
+    letterSpacing: -0.8,
+    fontVariant: ["tabular-nums"],
+  },
+  offerUnit: {
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: "800",
+    color: GREEN,
+    letterSpacing: 0.6,
+    marginBottom: 4,
+  },
+  offerRoute: { flexDirection: "row", gap: 12 },
+  offerStops: { flex: 1, minWidth: 0, gap: 12 },
+  stopBlock: { gap: 1 },
+  stopRole: {
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.9,
+    textTransform: "uppercase",
+    color: GREEN,
+  },
+  stopRoleDrop: { color: "#B91C1C" },
+  stopCity: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: "#24352C",
+    letterSpacing: -0.2,
+  },
+  stopCityDest: {
+    fontSize: 17,
+    fontWeight: "800",
+    color: INK,
+    letterSpacing: -0.3,
+  },
+  stopAddr: {
+    fontSize: 13,
+    fontWeight: "500",
+    color: MUTED,
+    lineHeight: 18,
+  },
+  ticketRule: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: "#E3EFE8",
+  },
+  chipRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  chips: { flex: 1, flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 8,
+    height: 28,
+    borderRadius: 7,
+    backgroundColor: colors.flexaEmeraldLight,
+    borderWidth: 1,
+    borderColor: "#D5EBDF",
+  },
+  chipText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: GREEN_DEEP,
+    letterSpacing: 0.2,
+  },
+  openCue: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(15,23,42,0.35)",
+    backgroundColor: "#F4FBF7",
   },
-  attribution: {
-    position: "absolute",
-    right: 10,
-    bottom: 10,
-    fontSize: 10,
-    color: "rgba(255,255,255,0.95)",
-    backgroundColor: "rgba(15,23,42,0.55)",
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 6,
-    overflow: "hidden",
+  routeRail: { width: 22, alignItems: "center" },
+  railNode: {
+    width: 22,
+    height: 22,
+    borderRadius: 7,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.flexaEmeraldLight,
   },
-  detailRoot: { flex: 1, backgroundColor: "#F1F5F9" },
+  railNodeDrop: { backgroundColor: "#FDECEC" },
+  routeLine: {
+    width: 3,
+    flex: 1,
+    minHeight: 22,
+    borderRadius: 2,
+    backgroundColor: "#7EBE9A",
+    marginVertical: 4,
+  },
+  dotPickup: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: GREEN,
+  },
+  dotDropSquare: {
+    width: 9,
+    height: 9,
+    borderRadius: 2,
+    backgroundColor: "#DC2626",
+  },
+  tripRow: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    backgroundColor: "#fff",
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "rgba(15,84,52,0.08)",
+    ...raised,
+  },
+  tripCopy: { flex: 1, minWidth: 0, gap: 2 },
+  tripFrom: { fontSize: 14, fontWeight: "600", color: "#24352C" },
+  tripTo: { fontSize: 16, fontWeight: "800", color: INK, letterSpacing: -0.2 },
+  tripMeta: { justifyContent: "center", alignItems: "flex-end", gap: 2, maxWidth: 110 },
+  tripChevron: { justifyContent: "center" },
+  tripPrice: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: GREEN_DEEP,
+    textAlign: "right",
+  },
+  stageWrap: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 28,
+    paddingVertical: 36,
+  },
+  stage: { alignItems: "center", gap: 10, maxWidth: 340 },
+  stageMark: { flexDirection: "row", alignItems: "center", gap: 14, marginBottom: 6 },
+  stageRail: { height: 78, width: 16, alignItems: "center" },
+  stageLine: {
+    width: 3,
+    flex: 1,
+    borderRadius: 2,
+    backgroundColor: "#8FCBAB",
+    marginVertical: 5,
+  },
+  stagePlate: {
+    width: 84,
+    height: 84,
+    borderRadius: 24,
+    backgroundColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "rgba(15,84,52,0.1)",
+    ...raised,
+  },
+  emptyTitle: {
+    fontSize: 18,
+    fontWeight: "800",
+    color: INK,
+    textAlign: "center",
+    letterSpacing: -0.3,
+    lineHeight: 24,
+  },
+  body: {
+    fontSize: 15,
+    color: MUTED,
+    textAlign: "center",
+    lineHeight: 22,
+    maxWidth: 300,
+  },
+  stageAction: {
+    marginTop: 2,
+    fontSize: 14,
+    fontWeight: "800",
+    color: GREEN,
+    letterSpacing: 0.2,
+  },
+  meta: { fontSize: 12, color: MUTED, textAlign: "right" },
+  title: {
+    fontSize: 20,
+    fontWeight: "800",
+    color: INK,
+    letterSpacing: -0.4,
+  },
+  price: {
+    fontSize: 32,
+    lineHeight: 36,
+    fontWeight: "800",
+    color: GREEN_DEEP,
+    letterSpacing: -1,
+    fontVariant: ["tabular-nums"],
+  },
+  priceUnit: {
+    fontSize: 12,
+    fontWeight: "800",
+    letterSpacing: 1,
+    color: GREEN,
+    marginTop: -1,
+  },
+  priceStack: { alignItems: "flex-end" },
+  address: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: INK,
+    lineHeight: 21,
+  },
+  detailRoot: { flex: 1, backgroundColor: GREEN },
+  detailBody: { flex: 1, minHeight: 0 },
   detailTopBar: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 8,
-    paddingVertical: 6,
-    backgroundColor: "#fff",
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: "#E2E8F0",
+    minHeight: 56,
+    backgroundColor: GREEN,
   },
   detailIconBtn: {
     width: MIN_TOUCH,
@@ -1217,78 +1590,251 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  detailIconPlate: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.16)",
+  },
+  detailIconPlateDanger: { backgroundColor: "#fff" },
   detailTitle: {
     flex: 1,
     textAlign: "center",
     fontSize: 16,
     fontWeight: "800",
-    color: "#0F172A",
+    color: "#fff",
+    letterSpacing: -0.2,
+  },
+  mapShell: {
+    width: "100%",
+    backgroundColor: GREEN_DEEP,
+    overflow: "hidden",
+  },
+  mapFade: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 42,
+  },
+  mapFallback: {
+    flex: 1,
+    justifyContent: "center",
+  },
+  grid: { ...StyleSheet.absoluteFillObject },
+  gridH1: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: "30%",
+    height: 14,
+    backgroundColor: "rgba(255,255,255,0.06)",
+  },
+  gridH2: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: "64%",
+    height: 10,
+    backgroundColor: "rgba(255,255,255,0.05)",
+  },
+  gridV: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    left: "72%",
+    width: 12,
+    backgroundColor: "rgba(255,255,255,0.05)",
+  },
+  fallbackBody: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 16,
+    paddingHorizontal: 22,
+    paddingBottom: 16,
+  },
+  fallbackRail: { width: 22, height: 108, alignItems: "center" },
+  fallbackLine: {
+    width: 3,
+    flex: 1,
+    marginVertical: 6,
+    borderRadius: 2,
+    backgroundColor: "rgba(255,255,255,0.75)",
+  },
+  fallbackNode: {
+    width: 18,
+    height: 18,
+    borderRadius: 6,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.16)",
+  },
+  fallbackDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "#fff",
+  },
+  fallbackSquare: {
+    width: 8,
+    height: 8,
+    borderRadius: 1,
+    backgroundColor: "#FECACA",
+  },
+  mapFallbackCopy: { flex: 1, minWidth: 0, gap: 6 },
+  mapFallbackTitle: {
+    fontSize: 20,
+    fontWeight: "800",
+    color: "#fff",
+    letterSpacing: -0.4,
+    lineHeight: 24,
+  },
+  mapFallbackHint: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: "rgba(255,255,255,0.84)",
+  },
+  mapFallbackCta: {
+    alignSelf: "flex-start",
+    marginTop: 6,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    minHeight: 40,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    backgroundColor: "#fff",
+  },
+  mapFallbackCtaText: { color: GREEN_DEEP, fontWeight: "800", fontSize: 13 },
+  mapBusy: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(15,36,28,0.38)",
+  },
+  attribution: {
+    position: "absolute",
+    right: 12,
+    bottom: 30,
+    fontSize: 10,
+    color: "rgba(255,255,255,0.95)",
+    backgroundColor: "rgba(15,36,28,0.55)",
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 6,
+    overflow: "hidden",
   },
   sheet: {
-    marginHorizontal: 14,
-    marginTop: -28,
-    marginBottom: 12,
-    padding: 18,
-    gap: 14,
-    backgroundColor: "#fff",
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#E2E8F0",
-    shadowColor: "#0F172A",
-    shadowOpacity: 0.12,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 6,
-  },
-  route: { flexDirection: "row", gap: 12 },
-  routeRail: { width: 16, alignItems: "center", paddingTop: 6 },
-  dotPickup: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: GREEN,
-    borderWidth: 2,
-    borderColor: "#A7F3D0",
-  },
-  routeLine: {
-    width: 2,
     flex: 1,
-    minHeight: 28,
-    backgroundColor: "#CBD5E1",
-    marginVertical: 4,
+    minHeight: 0,
+    marginTop: -22,
+    backgroundColor: "#fff",
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    zIndex: 2,
+    shadowColor: "#0F5434",
+    shadowOpacity: 0.14,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: -4 },
+    elevation: 8,
   },
-  dotDropSquare: {
-    width: 12,
-    height: 12,
-    borderRadius: 2,
-    backgroundColor: "#DC2626",
-    borderWidth: 2,
-    borderColor: "#FECACA",
+  sheetScroll: { flex: 1 },
+  sheetContent: {
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    paddingBottom: 12,
+    gap: 16,
   },
-  routeCopy: { flex: 1, gap: 14, minWidth: 0 },
-  routeStop: { gap: 2 },
+  sheetHead: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  sheetKind: { flex: 1, minWidth: 0, gap: 2 },
+  sheetKicker: {
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 1,
+    textTransform: "uppercase",
+    color: GREEN,
+  },
+  metrics: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    backgroundColor: colors.flexaEmeraldLight,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#D5EBDF",
+    overflow: "hidden",
+  },
+  metric: { flex: 1, paddingVertical: 12, paddingHorizontal: 14, gap: 2 },
+  metricValue: {
+    fontSize: 22,
+    fontWeight: "800",
+    color: INK,
+    letterSpacing: -0.5,
+    fontVariant: ["tabular-nums"],
+  },
+  metricUnit: {
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+    color: GREEN,
+  },
+  metricRule: { width: 1, backgroundColor: "#D5EBDF" },
+  route: { flexDirection: "row", gap: 14 },
+  routeCopy: { flex: 1, gap: 16, minWidth: 0 },
+  routeStop: { gap: 3 },
   routeLabel: {
     fontSize: 11,
     fontWeight: "800",
-    color: "#64748B",
+    color: GREEN,
     textTransform: "uppercase",
-    letterSpacing: 0.5,
+    letterSpacing: 0.9,
+  },
+  routeLabelDrop: { color: "#B91C1C" },
+  swipeWrap: {
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "#E1EFE7",
+    backgroundColor: "#fff",
   },
   swipeTrack: {
     alignSelf: "center",
     height: 56,
-    borderRadius: 28,
-    backgroundColor: colors.flexaEmeraldLight,
+    borderRadius: 16,
+    backgroundColor: GREEN_DEEP,
     justifyContent: "center",
     overflow: "hidden",
-    marginTop: 4,
+  },
+  swipeFill: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    bottom: 0,
+    backgroundColor: "#24865A",
+  },
+  swipeSheen: {
+    position: "absolute",
+    left: 12,
+    right: 12,
+    top: 0,
+    height: 1,
+    backgroundColor: "rgba(255,255,255,0.28)",
   },
   swipeLabel: {
     textAlign: "center",
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: "700",
-    color: GREEN_DEEP,
-    paddingHorizontal: 56,
+    color: "#F4FBF7",
+    letterSpacing: 0.15,
+    paddingHorizontal: 60,
   },
   swipeThumb: {
     position: "absolute",
@@ -1296,52 +1842,69 @@ const s = StyleSheet.create({
     top: 4,
     width: 48,
     height: 48,
-    borderRadius: 24,
-    backgroundColor: GREEN,
+    borderRadius: 12,
+    backgroundColor: "#fff",
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: GREEN_DEEP,
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
   },
   tabs: {
     flexDirection: "row",
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderColor: "#E2E8F0",
     backgroundColor: "#fff",
+    borderTopWidth: 1,
+    borderTopColor: "#E1EFE7",
+    paddingTop: 0,
     paddingHorizontal: 6,
-    paddingTop: 4,
   },
   tab: {
     flex: 1,
-    minHeight: MIN_TOUCH + 4,
+    minHeight: MIN_TOUCH + 10,
     alignItems: "center",
     justifyContent: "center",
-    gap: 3,
-    paddingVertical: 8,
-    borderRadius: 12,
+    gap: 4,
+    paddingTop: 8,
+    paddingBottom: 6,
   },
-  tabOn: { backgroundColor: colors.flexaEmeraldLight },
-  tabText: { fontSize: 11, color: "#64748B", fontWeight: "600" },
-  tabTextOn: { color: GREEN, fontWeight: "800" },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(15,23,42,0.5)",
+  tabIndicator: {
+    position: "absolute",
+    top: 0,
+    width: 28,
+    height: 3,
+    borderBottomLeftRadius: 3,
+    borderBottomRightRadius: 3,
+    backgroundColor: GREEN,
   },
+  tabIconWell: {
+    width: 44,
+    height: 28,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tabIconWellOn: { backgroundColor: GREEN },
+  tabText: { fontSize: 11, color: "#6B7C74", fontWeight: "600" },
+  tabTextOn: { color: GREEN_DEEP, fontWeight: "800" },
+  modalBackdrop: { flex: 1, backgroundColor: "rgba(15,36,28,0.48)" },
   modalSheet: {
     backgroundColor: "#fff",
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     paddingHorizontal: 16,
-    paddingTop: 16,
+    paddingTop: 10,
     gap: 8,
   },
+  handle: {
+    alignSelf: "center",
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "#D5EBDF",
+    marginBottom: 4,
+  },
   modalTitle: {
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: "800",
-    color: "#0F172A",
+    color: INK,
+    letterSpacing: -0.3,
     marginBottom: 4,
   },
   zoneOption: {
@@ -1350,9 +1913,15 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: "#E2E8F0",
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderLeftWidth: 3,
+    borderLeftColor: "transparent",
+    marginBottom: 4,
   },
-  zoneOptionOn: { backgroundColor: colors.flexaEmeraldLight },
-  zoneOptionText: { fontSize: 15, color: "#0F172A", fontWeight: "500" },
+  zoneOptionOn: {
+    backgroundColor: colors.flexaEmeraldLight,
+    borderLeftColor: GREEN,
+  },
+  zoneOptionText: { fontSize: 15, color: INK, fontWeight: "500" },
 });

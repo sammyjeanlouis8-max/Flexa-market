@@ -1,18 +1,21 @@
-/** Flexa Music premium tokens — charcoal / emerald / Flexa orange. */
+/** Flexa Music Pro Max tokens — charcoal listening room + Flexa orange (native parity). */
 export const MUSIC = {
-  charcoal: "#101714",
-  charcoalElevated: "#1C2C24",
-  secondary: "#17241E",
-  forest: "#0B3D2B",
-  forestSoft: "#17241E",
-  forestBar: "rgba(11,61,43,0.94)",
-  emerald: "#159A68",
+  charcoal: "#0B0B0F",
+  charcoalElevated: "#18181F",
+  secondary: "#131316",
+  forest: "#231A12",
+  forestSoft: "#131316",
+  forestBar: "rgba(11,11,15,0.94)",
+  /** Legacy accent key — remapped to Flexa orange like native. */
+  emerald: "#FF7900",
   orange: "#FF7900",
   orangeHot: "#FF7900",
-  ink: "#F5F7F6",
-  muted: "#9CAEA4",
-  line: "#293B32",
+  ink: "#FFFFFF",
+  muted: "#A1A1AA",
+  line: "#343439",
   progressTrack: "rgba(255,255,255,0.18)",
+  card: "#18181F",
+  danger: "#EF4444",
 } as const;
 
 export const MUSIC_RECENT_SEARCHES_KEY = "flexa_music_recent_searches_v1";

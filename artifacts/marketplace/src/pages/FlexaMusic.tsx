@@ -176,7 +176,7 @@ function Avatar({ src, name, size = 36, className = "" }: { src?: string | null;
   if (src) return <img src={src} alt={name} className={`rounded-full object-cover shrink-0 ${className}`} style={{ width: size, height: size }} />;
   return (
     <div className={`rounded-full flex items-center justify-center shrink-0 font-bold text-white ${className}`}
-      style={{ width: size, height: size, background: "linear-gradient(135deg,#0B3022,#FF6B00)", fontSize: size * 0.38 }}>
+      style={{ width: size, height: size, background: "linear-gradient(135deg,#18181F,#FF7900)", fontSize: size * 0.38 }}>
       {init}
     </div>
   );
@@ -284,7 +284,7 @@ function MoreSheet({ track, liked, onClose, onLike, onDownload, onBuy, isAdmin, 
             <button
               onClick={() => { onBuy?.(); onClose(); }}
               className="w-full rounded-2xl py-3.5 font-black text-base flex items-center justify-center gap-2 active:scale-[0.97] transition-all"
-              style={{ background: "linear-gradient(135deg,#7c3aed,#c026d3)", color: "#fff",
+              style={{ background: "linear-gradient(135deg,#FF7900,#FF9A3D)", color: "#fff",
                        boxShadow: "0 6px 20px rgba(124,58,237,0.4)" }}>
               <ShoppingBag size={17} />
               <span>{t("music.buyTrack", { price: Number(track.price_usd ?? 0).toFixed(2) })}</span>
@@ -506,7 +506,7 @@ function EditTrackModal({ track, onClose, onSaved, isAdmin = false }:
 
         <button disabled={saving || !title.trim()} onClick={save}
           className="w-full py-3 rounded-xl font-bold text-sm text-white transition-all disabled:opacity-40"
-          style={{ background: "linear-gradient(135deg,#7c3aed,#c026d3)" }}>
+          style={{ background: "linear-gradient(135deg,#FF7900,#FF9A3D)" }}>
           {saving ? <Loader2 size={16} className="animate-spin mx-auto" /> : t("music.save")}
         </button>
       </div>
@@ -579,14 +579,14 @@ function MiniPlayer({ state, audioRef, onPrev, onNext, onClose, onToggle, onMute
       className="music-mini-player fixed left-0 right-0 mx-3 z-40 rounded-2xl select-none"
       style={{
         bottom: "calc(4rem + env(safe-area-inset-bottom, 0px) + 8px)",
-        background: "linear-gradient(180deg, #0F3D2C 0%, #0B3022 100%)",
-        border: "1px solid rgba(21,154,104,0.28)",
-        boxShadow: "0 8px 28px rgba(0,0,0,0.45)",
+        background: "linear-gradient(180deg, #18181F 0%, #0B0B0F 100%)",
+        border: "1px solid rgba(255,121,0,0.28)",
+        boxShadow: "0 8px 28px rgba(0,0,0,0.55)",
         overflow: "hidden",
         minHeight: 64,
       }}>
       <div className="absolute inset-x-0 top-0 h-0.5" style={{ background: "rgba(255,255,255,0.12)" }}>
-        <div className="h-full" style={{ width: `${pct}%`, background: "#159A68" }} />
+        <div className="h-full" style={{ width: `${pct}%`, background: "#FF7900" }} />
       </div>
 
       <div
@@ -621,7 +621,7 @@ function MiniPlayer({ state, audioRef, onPrev, onNext, onClose, onToggle, onMute
           </button>
           <button onClick={onToggle} aria-label={playing ? t("music.pause", { defaultValue: "Pause" }) : t("music.play", { defaultValue: "Play" })}
             className="w-10 h-10 rounded-full flex items-center justify-center active:scale-90 transition-transform"
-            style={{ background: "#159A68", color: "#fff" }}>
+            style={{ background: "#FF7900", color: "#fff" }}>
             {playing
               ? <Pause size={15} className="text-white" />
               : <Play  size={15} className="text-white ml-0.5" />}
@@ -802,7 +802,7 @@ function SongPaywallView({ track, userId, playCount, onBought, onBack }: {
 
         {/* Listen count notice */}
         <div className="rounded-2xl px-5 py-4 text-center max-w-xs"
-          style={{ background: "rgba(124,58,237,0.15)", border: "1px solid rgba(124,58,237,0.3)" }}>
+          style={{ background: "rgba(124,58,237,0.15)", border: "1px solid rgba(255,121,0,0.3)" }}>
           <p className="text-sm leading-relaxed" style={{ color: "#c084fc" }}>
             {t("music.paywallListens", { count: playCount, limit: FREE_PLAYS })}
           </p>
@@ -839,7 +839,7 @@ function SongPaywallView({ track, userId, playCount, onBought, onBack }: {
           {/* ── Option 1: Stripe card ── */}
           <button onClick={handleBuy} disabled={loading || loadingWallet}
             className="w-full rounded-2xl py-4 font-black text-base flex items-center justify-center gap-2 active:scale-[0.97] transition-all disabled:opacity-60"
-            style={{ background: "linear-gradient(135deg,#7c3aed,#c026d3)", color: "#fff",
+            style={{ background: "linear-gradient(135deg,#FF7900,#FF9A3D)", color: "#fff",
                      boxShadow: "0 8px 24px rgba(124,58,237,0.4)" }}>
             {loading ? <Loader2 size={18} className="animate-spin" /> : <ShoppingBag size={18} />}
             {loading ? t("music.connectingPayment") : t("music.buyTrack", { price: price.toFixed(2) })}
@@ -991,7 +991,7 @@ function ArtistPlanView({ songCount, onBack }: { songCount: number; onBack: () =
       <div className="px-4 py-6 flex flex-col gap-6 pb-28">
         {/* Hero */}
         <div className="rounded-2xl p-6 text-center flex flex-col items-center gap-3"
-          style={{ background: "linear-gradient(135deg,#7c3aed22,#c026d322)", border: "1px solid rgba(124,58,237,0.3)" }}>
+          style={{ background: "linear-gradient(135deg,#FF790022,#FF9A3D22)", border: "1px solid rgba(255,121,0,0.3)" }}>
           <Music2 size={48} className="text-[#ff795f]" />
           <h1 className="font-black text-2xl">{t("music.artistPlanHero")}</h1>
           <p className="text-sm text-white/60 leading-relaxed max-w-xs">
@@ -1096,7 +1096,7 @@ function ArtistPlanView({ songCount, onBack }: { songCount: number; onBack: () =
           {/* Option 2 — Stripe */}
           <button onClick={handleStripe} disabled={loadingStripe || loadingWallet}
             className="w-full rounded-2xl py-4 font-black text-base flex items-center justify-center gap-2 active:scale-[0.97] transition-all disabled:opacity-60"
-            style={{ background: "linear-gradient(135deg,#7c3aed,#c026d3)", color: "#fff",
+            style={{ background: "linear-gradient(135deg,#FF7900,#FF9A3D)", color: "#fff",
                      boxShadow: "0 8px 24px rgba(124,58,237,0.35)" }}>
             {loadingStripe ? <Loader2 size={18} className="animate-spin" /> : <span>🌐</span>}
             {loadingStripe ? t("music.connectingStripe") : t("music.payWithCard")}
@@ -1298,7 +1298,7 @@ function UploadView({ onBack, onSuccess, onPlanRequired, songCount = 0 }: {
           <label className="block text-xs font-bold text-white/50 mb-1.5 uppercase tracking-wider">{t("upload.audioFile")} *</label>
           <button type="button" onClick={() => audioInputRef.current?.click()}
             className="w-full rounded-xl px-4 py-4 flex items-center gap-3 active:scale-[0.98] transition-transform"
-            style={{ background: "#1a1a1a", border: audioFile ? "1px solid #7c3aed" : "2px dashed rgba(255,255,255,0.12)" }}>
+            style={{ background: "#1a1a1a", border: audioFile ? "1px solid #FF7900" : "2px dashed rgba(255,255,255,0.12)" }}>
             {audioFile ? (
               <>
                 <div className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0"
@@ -1601,7 +1601,7 @@ function HomeView({ tracks, liked, user, isAdmin, purchasedIds, currentTrackId, 
           {user && artistToolsAvailable && (
             <button onClick={onUpload}
               className="flex items-center gap-2 text-sm font-bold px-5 py-2.5 rounded-full"
-              style={{ background: "linear-gradient(135deg,#7c3aed,#c026d3)" }}>
+              style={{ background: "linear-gradient(135deg,#FF7900,#FF9A3D)" }}>
               <Plus size={15} /> {t("music.uploadFirstSong")}
             </button>
           )}
@@ -1930,7 +1930,7 @@ function BoosterAdCard({ onTap }: { onTap: (id: number) => void }) {
           <p className="text-white/35 text-[10px] mt-0.5">Flexa Market</p>
         </div>
         <div className="shrink-0 rounded-full px-3 py-1.5 text-[11px] font-bold"
-          style={{ background: "#7c3aed", color: "#fff" }}>
+          style={{ background: "#FF7900", color: "#fff" }}>
           {t("music.shopNow")}
         </div>
       </button>
@@ -2122,7 +2122,7 @@ function MusicCommentsSection({ trackId, user, isAdmin }: {
                 />
                 <button onClick={submit} disabled={!text.trim() || submitting}
                   className="shrink-0 w-6 h-6 rounded-full flex items-center justify-center disabled:opacity-30 transition-opacity"
-                  style={{ background: "#7c3aed" }}>
+                  style={{ background: "#FF7900" }}>
                   {submitting
                     ? <Loader2 size={11} className="animate-spin text-white" />
                     : <Send size={11} className="text-white" />}
@@ -2385,7 +2385,7 @@ function PlayerView({ playlist, playlistTitle, playlistCover, playlistGrad,
                 className="shrink-0 text-[11px] font-bold px-3 py-1.5 rounded-full transition-all"
                 style={{
                   background: followedArtists.has(currentTrack.artist_user_id)
-                    ? "rgba(255,255,255,0.08)" : "linear-gradient(135deg,#7c3aed,#c026d3)",
+                    ? "rgba(255,255,255,0.08)" : "linear-gradient(135deg,#FF7900,#FF9A3D)",
                   border: followedArtists.has(currentTrack.artist_user_id)
                     ? "1px solid rgba(255,255,255,0.18)" : "none",
                   color: "#fff",
@@ -2411,7 +2411,7 @@ function PlayerView({ playlist, playlistTitle, playlistCover, playlistGrad,
           <p className="text-white font-black text-sm">{t("music.premiumTitle")}</p>
           <p className="text-white/50 text-[10px]">{t("music.premiumDesc")}</p>
         </div>
-        <button className="shrink-0 text-[10px] font-bold px-3 py-1.5 rounded-full" style={{ background: "#7c3aed", color: "#fff" }}>
+        <button className="shrink-0 text-[10px] font-bold px-3 py-1.5 rounded-full" style={{ background: "#FF7900", color: "#fff" }}>
           {t("music.free")}
         </button>
       </div>
@@ -2668,8 +2668,7 @@ function NowPlayingModal({
   };
 
   const isLiked = liked.has(track.id);
-  const emerald = "#0B3022";
-  const accent = "#159A68";
+  const accent = "#FF7900";
   const displayDuration =
     duration > 0
       ? duration
@@ -2681,17 +2680,21 @@ function NowPlayingModal({
   return (
     <div
       data-testid="music-full-player"
-      className="fixed inset-0 z-[70] flex flex-col"
+      className="fixed inset-0 z-[70] flex flex-col overflow-hidden"
       style={{
         transform: `translateY(${visible ? slideY : "100%"})`,
         transition: slideY > 0 ? "none" : "transform 0.38s cubic-bezier(0.32,0.72,0,1)",
         willChange: "transform",
-        background: `linear-gradient(180deg, #0F3D2C 0%, ${emerald} 42%, #082018 100%)`,
+        background: "#0B0B0F",
       }}
       onTouchStart={e => handleSwipeStart(e.touches[0].clientY)}
       onTouchMove={e  => handleSwipeMove(e.touches[0].clientY)}
       onTouchEnd={e   => handleSwipeEnd(e.changedTouches[0].clientY)}
     >
+      <div className="music-full-player-backdrop" aria-hidden>
+        {track.cover_url ? <img src={track.cover_url} alt="" /> : null}
+      </div>
+      <div className="music-full-player-scrim" aria-hidden />
       <div
         className="relative z-10 flex flex-col flex-1 px-5 overflow-y-auto"
         style={{
@@ -2721,11 +2724,12 @@ function NowPlayingModal({
 
         <div className="flex justify-center mb-6 mt-1">
           <div
-            className="overflow-hidden rounded-xl shadow-2xl"
+            className="overflow-hidden rounded-2xl shadow-2xl"
             style={{
               width: "min(78vw, 340px)",
               aspectRatio: "1 / 1",
-              background: "#0a241a",
+              background: "#18181F",
+              boxShadow: "0 28px 64px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.06)",
             }}
           >
             {track.cover_url ? (
@@ -2740,7 +2744,7 @@ function NowPlayingModal({
 
         <div className="flex items-start justify-between gap-3 mb-5">
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-2xl font-extrabold leading-tight text-white">{track.title}</h1>
+            <h1 className="truncate text-2xl font-extrabold leading-tight text-white tracking-tight">{track.title}</h1>
             <button
               type="button"
               onClick={() => {
@@ -2750,7 +2754,7 @@ function NowPlayingModal({
               className="mt-1 flex items-center gap-1.5 truncate text-left text-[15px] text-white/65"
             >
               {track.artist}
-              {track.is_artist_verified && <CheckCircle size={13} className="text-emerald-400" />}
+              {track.is_artist_verified && <CheckCircle size={13} style={{ color: accent }} />}
             </button>
           </div>
           <button
@@ -2761,7 +2765,7 @@ function NowPlayingModal({
           >
             <Heart
               size={24}
-              className={isLiked ? "text-emerald-400 fill-emerald-400" : "text-white"}
+              className={isLiked ? "text-[#FF7900] fill-[#FF7900]" : "text-white"}
             />
           </button>
         </div>
@@ -2769,9 +2773,9 @@ function NowPlayingModal({
         {MUSIC_COMMERCE_ENABLED && isPaidPreview && (
           <div
             className="mb-4 flex items-center gap-2 rounded-xl px-3 py-2"
-            style={{ background: "rgba(21,154,104,0.12)", border: "1px solid rgba(21,154,104,0.28)" }}
+            style={{ background: "rgba(255,121,0,0.12)", border: "1px solid rgba(255,121,0,0.28)" }}
           >
-            <span className="text-xs font-bold text-emerald-300">{t("music.freePreview")}</span>
+            <span className="text-xs font-bold text-[#FF7900]">{t("music.freePreview")}</span>
             {track.price_usd && (
               <span className="ml-auto text-xs font-bold text-white/50">
                 ${Number(track.price_usd).toFixed(2)}
@@ -2927,7 +2931,7 @@ function NowPlayingModal({
                 onClick={() => onToggleRadio()}
                 className="rounded-full px-3 py-1.5 text-xs font-bold"
                 style={{
-                  background: radioMode ? "rgba(21,154,104,0.25)" : "rgba(255,255,255,0.08)",
+                  background: radioMode ? "rgba(255,121,0,0.25)" : "rgba(255,255,255,0.08)",
                   color: "#fff",
                 }}
               >
@@ -3768,7 +3772,7 @@ export default function FlexaMusic() {
       {planToast && artistToolsAvailable && (
         <div style={{
           position: "fixed", top: 20, left: "50%", transform: "translateX(-50%)",
-          background: "linear-gradient(135deg,#7c3aed,#c026d3)",
+          background: "linear-gradient(135deg,#FF7900,#FF9A3D)",
           color: "#fff", borderRadius: 16, padding: "12px 20px",
           fontWeight: 700, fontSize: 14, zIndex: 9999,
           boxShadow: "0 8px 32px rgba(124,58,237,0.5)",

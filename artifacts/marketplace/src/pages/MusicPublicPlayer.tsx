@@ -29,7 +29,7 @@ function EqBars() {
           style={{
             width: 3,
             borderRadius: 2,
-            background: "linear-gradient(180deg,#c026d3,#7c3aed)",
+            background: "linear-gradient(180deg,#FF9A3D,#FF7900)",
             animationName: "eq-bounce",
             animationDuration: `${0.5 + i * 0.12}s`,
             animationTimingFunction: "ease-in-out",
@@ -172,7 +172,7 @@ export default function MusicPublicPlayer() {
       <p className="text-white/50 text-sm">Chante pa jwenn</p>
       <button onClick={openAppOrStore}
         className="px-6 py-3 rounded-2xl text-sm font-bold text-white"
-        style={{ background: "linear-gradient(135deg,#7c3aed,#c026d3)" }}>
+        style={{ background: "linear-gradient(135deg,#FF7900,#FF9A3D)" }}>
         {isMobile ? "Louvri nan Flexa" : "Louvri Flexa Music"}
       </button>
     </div>
@@ -185,7 +185,7 @@ export default function MusicPublicPlayer() {
       {/* ── Branding ── */}
       <div className="flex items-center gap-2 mb-10">
         <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
-          style={{ background: "linear-gradient(135deg,#7c3aed,#c026d3)" }}>
+          style={{ background: "linear-gradient(135deg,#FF7900,#FF9A3D)" }}>
           <Music2 size={14} className="text-white" />
         </div>
         <span className="text-white font-black text-sm tracking-tight">Flexa Music</span>
@@ -233,7 +233,7 @@ export default function MusicPublicPlayer() {
           style={{ background: "rgba(255,255,255,0.08)" }}
           onClick={seek}>
           <div className="absolute left-0 top-0 h-full rounded-full"
-            style={{ width: `${pct}%`, background: "linear-gradient(90deg,#7c3aed,#c026d3)", transition: "width 0.25s linear" }} />
+            style={{ width: `${pct}%`, background: "linear-gradient(90deg,#FF7900,#FF9A3D)", transition: "width 0.25s linear" }} />
           {pct > 0 && (
             <div className="absolute top-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-white shadow-md"
               style={{ left: `calc(${pct}% - 7px)` }} />
@@ -253,12 +253,12 @@ export default function MusicPublicPlayer() {
             <>
               <span className="absolute w-20 h-20 rounded-full"
                 style={{
-                  background: "radial-gradient(circle, #c026d3 0%, transparent 70%)",
+                  background: "radial-gradient(circle, #FF9A3D 0%, transparent 70%)",
                   animation: "ring-pulse 1.2s ease-out infinite",
                 }} />
               <span className="absolute w-20 h-20 rounded-full"
                 style={{
-                  background: "radial-gradient(circle, #7c3aed 0%, transparent 70%)",
+                  background: "radial-gradient(circle, #FF7900 0%, transparent 70%)",
                   animation: "ring-pulse 1.2s ease-out infinite",
                   animationDelay: "0.4s",
                 }} />
@@ -269,7 +269,7 @@ export default function MusicPublicPlayer() {
             className="relative w-20 h-20 rounded-full flex items-center justify-center shadow-2xl transition-transform active:scale-95"
             style={{
               background: playing
-                ? "linear-gradient(135deg,#7c3aed,#c026d3)"
+                ? "linear-gradient(135deg,#FF7900,#FF9A3D)"
                 : "#ffffff",
             }}
           >
@@ -291,7 +291,7 @@ export default function MusicPublicPlayer() {
         </p>
         <button onClick={openAppOrStore}
           className="w-full py-4 rounded-2xl text-sm font-bold text-white"
-          style={{ background: "linear-gradient(135deg,#7c3aed,#c026d3)" }}>
+          style={{ background: "linear-gradient(135deg,#FF7900,#FF9A3D)" }}>
           {isMobile ? "Louvri nan Flexa" : "Louvri Flexa Music"}
         </button>
         {isMobile && storeUrl && (

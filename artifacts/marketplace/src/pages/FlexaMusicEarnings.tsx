@@ -260,7 +260,7 @@ export default function FlexaMusicEarnings() {
                 <div className="h-2 rounded-full transition-all"
                   style={{
                     width: `${Math.min(100, (followerCount / FOLLOWER_GOAL) * 100)}%`,
-                    background: "linear-gradient(90deg,#7c3aed,#c026d3)",
+                    background: "linear-gradient(90deg,#FF7900,#FF9A3D)",
                   }} />
               </div>
               <p className="text-xs leading-relaxed" style={{ color: "rgba(255,255,255,0.5)" }}>

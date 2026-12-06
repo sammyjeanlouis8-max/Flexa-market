@@ -939,25 +939,25 @@ main {
 
 /* Flexa Music — midnight navy premium listening room. */
 .flexa-music-shell {
-  --music-ink: #F5F7F6;
-  --music-muted: #9CAEA4;
-  --music-line: #293B32;
+  --music-ink: #FFFFFF;
+  --music-muted: #A1A1AA;
+  --music-line: #343439;
   --music-orange: #FF7900;
   --music-orange-hot: #FF7900;
-  --music-forest: #0B3D2B;
-  --music-forest-soft: #17241E;
-  --music-charcoal: #101714;
-  --music-elevated: #1C2C24;
-  --music-emerald: #159A68;
-  /* Legacy aliases → new palette (keeps older inline styles on-brand) */
-  --music-cyan: #FF6B00;
-  --music-purple: #FF7A21;
+  --music-forest: #231A12;
+  --music-forest-soft: #131316;
+  --music-charcoal: #0B0B0F;
+  --music-elevated: #18181F;
+  --music-emerald: #FF7900; /* Pro Max: emerald key → Flexa orange */
+  /* Legacy aliases → Pro Max palette */
+  --music-cyan: #FF7900;
+  --music-purple: #FF7900;
   --music-magenta: #FF8A3D;
-  --music-navy: #121212;
+  --music-navy: #0B0B0F;
   font-family: 'DM Sans', sans-serif;
   background:
-    radial-gradient(ellipse 70% 40% at 8% 0%, rgba(11,48,34,.55), transparent 68%),
-    radial-gradient(ellipse 50% 28% at 96% 4%, rgba(255,107,0,.10), transparent 70%),
+    radial-gradient(ellipse 70% 42% at 12% -4%, rgba(255,121,0,.16), transparent 62%),
+    radial-gradient(ellipse 48% 30% at 92% 8%, rgba(255,121,0,.08), transparent 68%),
     var(--music-charcoal) !important;
   color: var(--music-ink) !important;
 }
@@ -982,14 +982,14 @@ main {
 .flexa-music-shell [style*="rgba(255,255,255,0.08)"] { border-color: var(--music-line) !important; }
 .flexa-music-shell .music-hero {
   position: relative; overflow: hidden; border-radius: 16px;
-  background: linear-gradient(115deg, #0B3022 0%, #121212 55%, #1A1A1A 100%);
-  box-shadow: 0 20px 45px rgba(0,0,0,.28);
+  background: linear-gradient(115deg, #231A12 0%, #0B0B0F 55%, #18181F 100%);
+  box-shadow: 0 20px 45px rgba(0,0,0,.42);
 }
 .flexa-music-shell .music-hero:after { display: none; }
 .flexa-music-shell .music-hero > * { position: relative; z-index: 1; }
 .flexa-music-shell .music-view-root {
   background:
-    radial-gradient(ellipse 75% 30% at 12% 0%, rgba(11,48,34,.45), transparent 70%),
+    radial-gradient(ellipse 70% 34% at 10% -6%, rgba(255,121,0,.14), transparent 64%),
     var(--music-charcoal) !important;
   color: var(--music-ink) !important;
 }
@@ -1041,7 +1041,7 @@ main {
   background:var(--music-orange); box-shadow:0 8px 22px rgba(255,107,0,.32);
 }
 .flexa-music-shell .music-glass-tile {
-  background: rgba(11,48,34,.72);
+  background: rgba(24,24,31,.78);
   border: 1px solid rgba(255,255,255,.1);
   backdrop-filter: blur(12px);
 }
@@ -1067,9 +1067,9 @@ main {
 .flexa-music-shell .music-volume-control { background:rgba(255,255,255,.055); border:1px solid rgba(255,255,255,.12); }
 .flexa-music-shell .music-volume-range { height:4px; accent-color:var(--music-orange); }
 .flexa-music-shell .music-mini-player {
-  background: linear-gradient(135deg, rgba(11,48,34,0.96), rgba(15,61,44,0.98)) !important;
-  border: 1px solid rgba(255,107,0,0.22) !important;
-  box-shadow: 0 8px 28px rgba(0,0,0,0.45) !important;
+  background: linear-gradient(135deg, rgba(24,24,31,0.98), rgba(11,11,15,0.98)) !important;
+  border: 1px solid rgba(255,121,0,0.28) !important;
+  box-shadow: 0 8px 28px rgba(0,0,0,0.55) !important;
 }
 .flexa-music-shell .music-brand-mark {
   display:inline-flex; align-items:center; gap:8px; font-weight:800; letter-spacing:-.02em;
@@ -1084,7 +1084,18 @@ main {
 .flexa-music-shell .music-brand-mark .eq span:nth-child(2){height:12px}
 .flexa-music-shell .music-brand-mark .eq span:nth-child(3){height:16px}
 .flexa-music-shell .music-brand-mark .eq span:nth-child(4){height:10px}
-.flexa-music-shell .music-brand-mark .name-music { color: var(--music-emerald, #159A68); }
+.flexa-music-shell .music-brand-mark .name-music { color: var(--music-orange); }
+.flexa-music-shell .music-full-player-backdrop {
+  position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none;
+}
+.flexa-music-shell .music-full-player-backdrop img {
+  width: 140%; height: 140%; object-fit: cover; filter: blur(48px) saturate(1.2);
+  transform: translate(-14%, -12%) scale(1.08); opacity: .45;
+}
+.flexa-music-shell .music-full-player-scrim {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: linear-gradient(180deg, rgba(11,11,15,.55) 0%, #0B0B0F 48%, #0B0B0F 100%);
+}
 @media (max-width: 380px) {
   .flexa-music-shell .music-vinyl-stage { min-height:240px; }
   .flexa-music-shell .music-vinyl { width:240px; height:240px; }

@@ -139,7 +139,7 @@ export const EXTRA_HT: Record<string, string> = {
   beauty_book: "Rezève",
   beauty_bookAppointment: "Rezève Randevou",
   beauty_bookFailed: "Rezève Failed",
-  beauty_bookTitle: "Rezève Tit",
+  beauty_bookTitle: "Rezève randevou",
   beauty_bookedSuccess: "Booked Siksè",
   beauty_bookingHorizon: "Rezervasyon Horizon",
   beauty_brandLine: "Bote · Studio · Barbershop",

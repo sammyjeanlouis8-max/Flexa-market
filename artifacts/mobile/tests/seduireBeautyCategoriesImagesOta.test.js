@@ -8,24 +8,27 @@ const test = require("node:test");
 const root = path.join(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
-test("BeautyCategoryTile uses fixed window width (no flex:1 collapse in ScrollView)", () => {
+test("BeautyCategoryTile uses fixed window width+height (no flex:1 collapse in ScrollView)", () => {
   const tile = read("components/beauty/BeautyCategoryTile.tsx");
   assert.match(tile, /useWindowDimensions/);
   assert.match(tile, /tileWidth|SHELL_H_PAD/);
-  assert.match(tile, /aspectRatio:\s*5\s*\/\s*4/);
+  assert.match(tile, /tileHeight/);
+  assert.match(tile, /minHeight:\s*tileHeight/);
   assert.doesNotMatch(tile, /flex:\s*1[,}]/);
   assert.doesNotMatch(tile, /minWidth:\s*["']46%/);
-  assert.match(tile, /imgFallback/);
-  assert.match(tile, /onError/);
+  assert.match(tile, /LinearGradient/);
+  assert.match(tile, /beautyCategoryLocalPhoto/);
 });
 
-test("Beauty hub shows featured home categories with photo tiles", () => {
+test("Beauty hub shows all primary categories with photo tiles", () => {
   const hub = read("app/beauty/index.tsx");
-  assert.match(hub, /BEAUTY_HOME_CATEGORIES/);
+  assert.match(hub, /BEAUTY_PRIMARY_CATEGORIES/);
+  assert.match(hub, /HOME_CATEGORIES/);
   assert.match(hub, /BeautyCategoryTile/);
   assert.match(hub, /beauty-home-categories-grid/);
   assert.match(hub, /style=\{\{\s*flex:\s*1\s*\}\}/);
   assert.match(hub, /BEAUTY_PRIMARY_CATEGORIES\.length/);
+  assert.match(hub, /slug=\{c\.slug\}/);
 });
 
 test("All-categories screen keeps photo grid with flex ScrollView", () => {
@@ -44,8 +47,33 @@ test("Home catalog entries always carry Unsplash photo URLs", () => {
   assert.ok(featured >= 6, `expected ≥6 featured home categories, got ${featured}`);
 });
 
+test("Bundled local category JPEGs exist for all 12 primary slugs (OTA-safe)", () => {
+  const local = read("lib/beautyCategoryLocalPhotos.ts");
+  assert.match(local, /BEAUTY_CATEGORY_LOCAL_PHOTOS/);
+  for (const slug of [
+    "beauty-studio",
+    "barbershop",
+    "nail-studio",
+    "makeup-studio",
+    "braids-locs",
+    "spa-massage",
+    "lashes-brows",
+    "skin-care",
+    "wigs-extensions",
+    "bridal-beauty",
+    "waxing-studio",
+    "mobile-beauty",
+  ]) {
+    assert.match(local, new RegExp(slug.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    const file = path.join(root, "assets/beauty/categories", `${slug}.jpg`);
+    assert.ok(fs.existsSync(file), `missing local photo ${slug}.jpg`);
+    assert.ok(fs.statSync(file).size > 5000, `${slug}.jpg too small`);
+  }
+});
+
 test("OTA: no new native image packages required for category tiles", () => {
   const pkg = read("package.json");
   assert.match(pkg, /"expo-image"/);
+  assert.match(pkg, /"expo-linear-gradient"/);
   assert.doesNotMatch(pkg, /react-native-fast-image/);
 });

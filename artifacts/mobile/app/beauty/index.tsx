@@ -16,12 +16,12 @@ import { BeautyCategoryTile } from "@/components/beauty/BeautyCategoryTile";
 import { BeautyShell } from "@/components/beauty/BeautyShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
-import {
-  BEAUTY_HOME_CATEGORIES,
-  BEAUTY_PRIMARY_CATEGORIES,
-} from "@/lib/beautyCategoriesCatalog";
+import { BEAUTY_PRIMARY_CATEGORIES } from "@/lib/beautyCategoriesCatalog";
 import { fetchBeautyBusinesses, fetchBeautyLaunch, type BeautyBusiness } from "@/lib/beautyApi";
 import { beautyTheme as T } from "@/lib/beautyTheme";
+
+/** Show every primary category on the hub — photo tiles that attract shoppers. */
+const HOME_CATEGORIES = BEAUTY_PRIMARY_CATEGORIES;
 
 export default function BeautyHubScreen() {
   const { t } = useLanguage();
@@ -150,7 +150,7 @@ export default function BeautyHubScreen() {
           </Pressable>
         </View>
 
-        {BEAUTY_HOME_CATEGORIES.length === 0 ? (
+        {HOME_CATEGORIES.length === 0 ? (
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>{t("beauty_categoriesEmpty") || "Categories unavailable"}</Text>
             <Text style={styles.emptyBody}>
@@ -159,9 +159,10 @@ export default function BeautyHubScreen() {
           </View>
         ) : (
           <View style={styles.grid} testID="beauty-home-categories-grid">
-            {BEAUTY_HOME_CATEGORIES.map((c) => (
+            {HOME_CATEGORIES.map((c) => (
               <BeautyCategoryTile
                 key={c.slug}
+                slug={c.slug}
                 href={c.href}
                 labelKey={c.labelKey}
                 photo={c.photo}

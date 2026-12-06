@@ -32,21 +32,26 @@ test("mobile catalog defines exactly 12 primary beauty categories", () => {
   assert.match(src, /mobileDelivery:\s*true/);
 });
 
-test("beauty hub shows home categories and View All", () => {
+test("beauty hub shows all primary category photo tiles and View All", () => {
   const hub = read("app/beauty/index.tsx");
-  assert.match(hub, /BEAUTY_HOME_CATEGORIES/);
+  assert.match(hub, /BEAUTY_PRIMARY_CATEGORIES/);
+  assert.match(hub, /HOME_CATEGORIES/);
   assert.match(hub, /View All Categories|beauty_viewAllCategories/);
   assert.match(hub, /\/beauty\/categories/);
   assert.match(hub, /BeautyCategoryTile/);
   assert.match(hub, /privacyNotice|beauty_privacyNotice/);
   assert.match(hub, /beauty-home-categories-grid/);
+  assert.match(hub, /slug=\{c\.slug\}/);
 });
 
-test("BeautyCategoryTile resolves labels and keeps a visible fallback under photos", () => {
+test("BeautyCategoryTile uses fixed size, local photos, and gradient fallback", () => {
   const tile = read("components/beauty/BeautyCategoryTile.tsx");
   assert.match(tile, /BEAUTY_CATEGORY_LABELS/);
   assert.match(tile, /useWindowDimensions/);
-  assert.match(tile, /imgFallback/);
+  assert.match(tile, /tileHeight/);
+  assert.match(tile, /minHeight/);
+  assert.match(tile, /beautyCategoryLocalPhoto|BEAUTY_CATEGORY_LOCAL_PHOTOS/);
+  assert.match(tile, /LinearGradient/);
   assert.doesNotMatch(tile, /flex:\s*1[,}]/);
   assert.doesNotMatch(tile, /minWidth:\s*["']46%/);
 });

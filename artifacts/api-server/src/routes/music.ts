@@ -2509,9 +2509,23 @@ router.get("/music/stream-url/:trackId", optionalAuth, async (req, res): Promise
     }
     const key = trackRow.storage_key ?? extractKey(trackRow.audio_url as string);
     if (!key) { res.status(404).json({ error: "No storage key for this track" }); return; }
-    // Prefer same-origin Range proxy for sale + free tracks (avoids hotlink leaks).
+    // Prefer same-origin Range proxy for Wasabi uploads (avoids hotlink leaks).
     if (/^(?:uploads|music)\/audio\//.test(key)) {
       res.json({ url: `/api/music/stream/${key}`, key, proxy: true });
+      return;
+    }
+    // Cloudinary keys are `cld:…` — never sign them as Wasabi (404). Use the
+    // stream proxy which 302s to Cloudinary, or the stored public audio_url.
+    if (key.startsWith("cld:")) {
+      const cldUrl =
+        (trackRow.audio_url && String(trackRow.audio_url).startsWith("http")
+          ? String(trackRow.audio_url)
+          : null) ?? `/api/music/stream/${key}`;
+      res.json({
+        url: cldUrl,
+        key,
+        proxy: cldUrl.startsWith("/api/music/stream/"),
+      });
       return;
     }
     const url = await getStreamUrl(key);

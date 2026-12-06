@@ -21,8 +21,9 @@ describe("music ultra pro max corrections", () => {
     assert.match(migrations, /music_playlists\.is_public|is_public BOOLEAN/);
   });
 
-  it("gates sale track streams (MUSIC-P0-004)", () => {
+  it("gates sale track streams when commerce is on (MUSIC-P0-004)", () => {
     assert.match(streamAccess, /MUSIC_STREAM_PURCHASE_REQUIRED/);
+    assert.match(streamAccess, /musicListeningIsFree/);
     assert.match(music, /assertCanStreamTrack/);
     assert.match(music, /optionalAuth/);
   });

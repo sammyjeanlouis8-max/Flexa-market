@@ -678,13 +678,22 @@ function isSameOriginMusicStream(uri: string): boolean {
   return /\/api\/music\/stream\//i.test(uri);
 }
 
+/** stream-url used to Wasabi-sign `cld:` keys → 404; prefer catalog Cloudinary URL. */
+function isBrokenCldWasabiUrl(url: string): boolean {
+  return /wasabisys\.com\/[^?\s]*cld(%3A|:)/i.test(url);
+}
+
 /**
- * Prefer the same-origin Range proxy. Sale tracks need Authorization on the
- * expo-av request — without it the proxy returns 401 and the UI sticks at 0:00.
+ * Prefer stream-url (Range proxy). Fall back to catalog audio_url when
+ * stream-url is gated or returns a broken Cloudinary→Wasabi signature.
+ * Sale/Wasabi auth headers still apply when the resolved URI is same-origin.
  */
 async function resolvePlayableUrl(track: MusicTrack): Promise<string> {
+  const direct = absoluteMusicUrl(track.audio_url);
   try {
-    return await fetchMusicStreamUrl(track.id, { token: authToken });
+    const url = await fetchMusicStreamUrl(track.id, { token: authToken });
+    if (isBrokenCldWasabiUrl(url) && direct) return direct;
+    return url;
   } catch (e: any) {
     const msg = String(e?.message || "");
     const code =
@@ -693,6 +702,10 @@ async function resolvePlayableUrl(track: MusicTrack): Promise<string> {
         : /MUSIC_STREAM_AUTH_REQUIRED|Sign in/i.test(msg)
           ? "MUSIC_STREAM_AUTH_REQUIRED"
           : null;
+    // Public CDN (Cloudinary) catalog URL can still play when stream-url is gated.
+    if (direct && /^https?:\/\//i.test(direct) && !isSameOriginMusicStream(direct)) {
+      return direct;
+    }
     if (code) {
       lastErrorCode = code;
       lastError =
@@ -701,7 +714,6 @@ async function resolvePlayableUrl(track: MusicTrack): Promise<string> {
           : "Purchase required to stream this track";
       throw e;
     }
-    const direct = absoluteMusicUrl(track.audio_url);
     if (direct) return direct;
     throw e;
   }

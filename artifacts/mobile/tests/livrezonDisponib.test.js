@@ -16,8 +16,10 @@ test("Haiti deliveries screen is native satellite offer UI", () => {
   assert.match(screen, /deliveryCopy/);
   assert.match(screen, /driver-accept-/);
   assert.match(screen, /\/delivery\/.*\/decline|\/decline/);
-  assert.match(screen, /height \* 0\.52|mapHeight/);
+  assert.match(screen, /mapHeight/);
   assert.match(screen, /attribution/);
+  assert.match(screen, /workZones|pickZone|zoneOpen/);
+  assert.match(screen, /MIN_TOUCH|minHeight/);
 });
 
 test("deliveryCopy covers HT EN FR ES without country in title", () => {

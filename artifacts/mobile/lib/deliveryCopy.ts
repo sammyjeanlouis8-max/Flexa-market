@@ -14,6 +14,9 @@ const ht = {
   missing: "Kat la pa disponib",
   apply: "Gade dosye chofè mwen",
   attribution: "Kat © Google",
+  zone: "Zòn travay",
+  zonePick: "Chwazi yon komin nan zòn ou yo",
+  zoneEmpty: "Pa gen zòn travay — mete yo nan dosye chofè a",
 };
 
 const copy: Record<string, typeof ht> = {
@@ -34,6 +37,9 @@ const copy: Record<string, typeof ht> = {
     missing: "Map unavailable",
     apply: "View driver application",
     attribution: "Map © Google",
+    zone: "Work zone",
+    zonePick: "Choose a commune from your work zones",
+    zoneEmpty: "No work zones — set them on your driver profile",
   },
   fr: {
     title: "Livraisons disponibles",
@@ -51,6 +57,9 @@ const copy: Record<string, typeof ht> = {
     missing: "Carte indisponible",
     apply: "Voir ma candidature",
     attribution: "Carte © Google",
+    zone: "Zone de travail",
+    zonePick: "Choisissez une commune de vos zones",
+    zoneEmpty: "Aucune zone — définissez-les dans votre dossier chauffeur",
   },
   es: {
     title: "Entregas disponibles",
@@ -68,6 +77,9 @@ const copy: Record<string, typeof ht> = {
     missing: "Mapa no disponible",
     apply: "Ver mi solicitud",
     attribution: "Mapa © Google",
+    zone: "Zona de trabajo",
+    zonePick: "Elige una comuna de tus zonas",
+    zoneEmpty: "Sin zonas — configúralas en tu perfil de conductor",
   },
 };
 

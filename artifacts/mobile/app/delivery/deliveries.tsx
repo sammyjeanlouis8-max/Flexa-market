@@ -4,6 +4,7 @@ import {
   Alert,
   Image,
   Linking,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -38,6 +39,16 @@ type Job = {
 
 type Feed = { deliveries: Job[]; activeId?: number };
 
+type DriverStats = {
+  driver: {
+    isOnline: boolean;
+    country: string;
+    department?: string | null;
+    commune?: string | null;
+    workZones?: string[] | string | null;
+  };
+};
+
 const ACTIVE = new Set([
   "driver_assigned",
   "arrived_pickup",
@@ -51,6 +62,19 @@ const MIN_TOUCH = Platform.OS === "android" ? 48 : 44;
 
 const stop = (line?: string, city?: string) =>
   [line, city].filter(Boolean).join(", ") || "—";
+
+function parseZones(raw: string[] | string | null | undefined): string[] {
+  if (Array.isArray(raw)) return raw.map(String).filter(Boolean);
+  if (typeof raw === "string" && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed.map(String).filter(Boolean);
+    } catch {
+      return raw.split(",").map((s) => s.trim()).filter(Boolean);
+    }
+  }
+  return [];
+}
 
 export default function Deliveries() {
   const { country } = useMarketplace();
@@ -82,12 +106,17 @@ function Offers({ token }: { token: string }) {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState(false);
   const [revision, refresh] = useState(0);
+  const [department, setDepartment] = useState<string | null>(null);
+  const [commune, setCommune] = useState<string | null>(null);
+  const [zones, setZones] = useState<string[]>([]);
+  const [zoneOpen, setZoneOpen] = useState(false);
   const skip = useRef<number[]>([]);
   const writing = useRef(false);
   const reload = () => refresh((n) => n + 1);
 
-  // ~60% of useful viewport for the satellite map on large phones.
-  const mapHeight = Math.max(280, Math.round(height * 0.52));
+  // ~60% of useful viewport for the satellite map on large phones
+  // (full height minus header/tabs ≈ useful area).
+  const mapHeight = Math.max(280, Math.round(height * 0.48));
 
   useFocusEffect(
     useCallback(() => {
@@ -108,15 +137,20 @@ function Offers({ token }: { token: string }) {
         setAllowed(ok);
         if (!ok) return;
 
-        const stats = await apiRequest<{
-          driver: { isOnline: boolean; country: string };
-        }>("/delivery/driver/stats", { token, signal });
+        const stats = await apiRequest<DriverStats>("/delivery/driver/stats", {
+          token,
+          signal,
+        });
         if (!live) return;
         if (stats.driver.country !== "Haiti") {
           setAllowed(false);
           return;
         }
         setOnline(!!stats.driver.isOnline);
+        setDepartment(stats.driver.department ?? null);
+        const work = parseZones(stats.driver.workZones);
+        setZones(work);
+        setCommune(stats.driver.commune ?? work[0] ?? null);
 
         const path =
           tab === 0
@@ -202,8 +236,34 @@ function Offers({ token }: { token: string }) {
     }
   }
 
+  async function pickZone(next: string) {
+    if (writing.current || busy || !zones.includes(next)) return;
+    writing.current = true;
+    setBusy(true);
+    setZoneOpen(false);
+    try {
+      await apiRequest("/delivery/driver/location", {
+        token,
+        method: "PATCH",
+        body: {
+          commune: next,
+          ...(department ? { department } : {}),
+          workZones: zones,
+        },
+      });
+      setCommune(next);
+      skip.current = [];
+    } catch {
+      Alert.alert(t.title, t.error);
+    } finally {
+      writing.current = false;
+      reload();
+    }
+  }
+
   const job = jobs[0];
   const preview = tab === 0 ? job?.preview : null;
+  const zoneLabel = [commune, department].filter(Boolean).join(" · ") || t.zoneEmpty;
 
   return (
     <View style={{ flex: 1, backgroundColor: "#f4f7f5", paddingBottom: bottom }}>
@@ -213,27 +273,46 @@ function Offers({ token }: { token: string }) {
         keyboardShouldPersistTaps="handled"
       >
         {allowed ? (
-          <View style={s.row}>
-            <Pressable
-              accessibilityLabel={t.refresh}
-              disabled={busy}
-              onPress={reload}
-              style={s.touch}
-            >
-              <Feather name="refresh-cw" size={17} color={GREEN} />
-              <Text style={s.meta}>{t.refresh}</Text>
-            </Pressable>
-            <View style={s.touch}>
-              <Text style={s.meta}>{online ? t.online : t.offline}</Text>
-              <Switch
-                accessibilityLabel={t.online}
+          <>
+            <View style={s.row}>
+              <Pressable
+                accessibilityLabel={t.refresh}
                 disabled={busy}
-                value={online}
-                onValueChange={() => void write()}
-                trackColor={{ true: GREEN, false: "#c5d4cc" }}
-              />
+                onPress={reload}
+                style={s.touch}
+              >
+                <Feather name="refresh-cw" size={17} color={GREEN} />
+                <Text style={s.meta}>{t.refresh}</Text>
+              </Pressable>
+              <View style={s.touch}>
+                <Text style={s.meta}>{online ? t.online : t.offline}</Text>
+                <Switch
+                  accessibilityLabel={t.online}
+                  disabled={busy}
+                  value={online}
+                  onValueChange={() => void write()}
+                  trackColor={{ true: GREEN, false: "#c5d4cc" }}
+                />
+              </View>
             </View>
-          </View>
+            <Pressable
+              style={s.zoneRow}
+              disabled={busy || zones.length === 0}
+              onPress={() => setZoneOpen(true)}
+              accessibilityLabel={t.zone}
+            >
+              <Feather name="map-pin" size={16} color={GREEN} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={s.zoneTitle}>{t.zone}</Text>
+                <Text style={s.zoneValue} numberOfLines={1}>
+                  {zoneLabel}
+                </Text>
+              </View>
+              {zones.length > 0 ? (
+                <Feather name="chevron-down" size={18} color={GREEN} />
+              ) : null}
+            </Pressable>
+          </>
         ) : null}
 
         {busy ? (
@@ -390,6 +469,39 @@ function Offers({ token }: { token: string }) {
           ))}
         </View>
       ) : null}
+
+      <Modal
+        visible={zoneOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setZoneOpen(false)}
+      >
+        <Pressable style={s.modalBackdrop} onPress={() => setZoneOpen(false)} />
+        <View style={[s.modalSheet, { paddingBottom: Math.max(bottom, 16) }]}>
+          <Text style={s.modalTitle}>{t.zonePick}</Text>
+          <ScrollView style={{ maxHeight: height * 0.45 }}>
+            {zones.map((z) => (
+              <Pressable
+                key={z}
+                style={[s.zoneOption, commune === z && s.zoneOptionOn]}
+                onPress={() => void pickZone(z)}
+              >
+                <Text
+                  style={[
+                    s.zoneOptionText,
+                    commune === z && { color: GREEN, fontWeight: "700" },
+                  ]}
+                >
+                  {z}
+                </Text>
+                {commune === z ? (
+                  <Feather name="check" size={18} color={GREEN} />
+                ) : null}
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -406,6 +518,19 @@ const s = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: "#dee8e3",
   },
+  zoneRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    minHeight: MIN_TOUCH,
+    backgroundColor: "white",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: "#dee8e3",
+  },
+  zoneTitle: { fontSize: 11, fontWeight: "700", color: GREEN, textTransform: "uppercase" },
+  zoneValue: { fontSize: 13, color: "#1a3328", marginTop: 1 },
   between: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -519,4 +644,33 @@ const s = StyleSheet.create({
     gap: 2,
     paddingVertical: 6,
   },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.45)",
+  },
+  modalSheet: {
+    backgroundColor: "white",
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    gap: 8,
+  },
+  modalTitle: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#06432f",
+    marginBottom: 4,
+  },
+  zoneOption: {
+    minHeight: MIN_TOUCH,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: "#e5eee9",
+  },
+  zoneOptionOn: { backgroundColor: "rgba(0,107,66,0.06)" },
+  zoneOptionText: { fontSize: 15, color: "#1a3328" },
 });

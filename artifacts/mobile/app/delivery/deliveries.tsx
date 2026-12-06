@@ -170,14 +170,32 @@ function Offers({ token, staff }: { token: string; staff: boolean }) {
         setZones(work);
         setCommune(stats.driver.commune ?? work[0] ?? null);
 
-        const path =
-          tab === 0
-            ? "/delivery/available?preview=satellite&skip=" +
-              skip.current.join(",")
-            : tab === 1
-              ? "/delivery/my"
-              : "/driver/delivery-history";
-        const feed = await apiRequest<Feed>(path, { token, signal });
+        let feed: Feed;
+        if (tab === 0) {
+          try {
+            feed = await apiRequest<Feed>(
+              "/delivery/available?preview=satellite&skip=" +
+                skip.current.join(","),
+              { token, signal },
+            );
+          } catch {
+            // Staff preview before API deploy: browse already allows admins.
+            if (!staff) throw new Error("available failed");
+            const browse = await apiRequest<Feed>(
+              "/delivery/browse?country=Haiti",
+              { token, signal },
+            );
+            const waiting = (browse.deliveries || []).filter(
+              (j) => (j.status ?? "waiting") === "waiting" && !skip.current.includes(j.id),
+            );
+            feed = { deliveries: waiting.slice(0, 1) };
+          }
+        } else {
+          const path = tab === 1 ? "/delivery/my" : "/driver/delivery-history";
+          feed = await apiRequest<Feed>(path, { token, signal }).catch(() =>
+            staff ? { deliveries: [] } : Promise.reject(new Error("feed")),
+          );
+        }
         if (!live) return;
         if (tab === 0 && feed.activeId) {
           setTab(1);

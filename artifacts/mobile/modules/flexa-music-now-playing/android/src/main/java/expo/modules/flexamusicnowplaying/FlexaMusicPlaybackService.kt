@@ -103,7 +103,13 @@ class FlexaMusicPlaybackService : Service() {
     module = mod
   }
 
-  fun updateNotification(newTitle: String, newArtist: String, playing: Boolean, artworkUrl: String?) {
+  fun updateNotification(
+    newTitle: String,
+    newArtist: String,
+    playing: Boolean,
+    artworkUrl: String?,
+    onArtwork: ((Bitmap?) -> Unit)? = null,
+  ) {
     title = newTitle.ifBlank { "Flexa Music" }
     artist = newArtist
     isPlaying = playing
@@ -112,10 +118,13 @@ class FlexaMusicPlaybackService : Service() {
         try {
           artwork = BitmapFactory.decodeStream(URL(artworkUrl).openStream())
         } catch (_: Exception) {
+          artwork = null
         }
+        onArtwork?.invoke(artwork)
         startForeground(NOTIFICATION_ID, buildNotification())
       }
     } else {
+      onArtwork?.invoke(null)
       startForeground(NOTIFICATION_ID, buildNotification())
     }
   }

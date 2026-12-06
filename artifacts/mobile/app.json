@@ -32,6 +32,8 @@
         "aps-environment": "production"
       },
       "infoPlist": {
+        "NSSupportsLiveActivities": true,
+        "NSSupportsLiveActivitiesFrequentUpdates": true,
         "ITSAppUsesNonExemptEncryption": false,
         "NSCameraUsageDescription": "Flexa Market uses your camera to take photos and videos of marketplace listings, Restaurant menus, Beauty portfolios, Auto Parts, and Services so buyers can see your products clearly before purchasing.",
         "NSPhotoLibraryUsageDescription": "Flexa Market uses your photo library so you can choose existing photos for marketplace listings, Restaurant menus, Beauty portfolios, Auto Parts, and Services.",
@@ -107,6 +109,7 @@
       ],
       "./modules/flexa-background-upload/app.plugin.js",
       "./modules/flexa-music-now-playing/app.plugin.js",
+      "@bacons/apple-targets",
       "./plugins/withOptionalGoogleServices.js",
       "expo-asset",
       "expo-font",

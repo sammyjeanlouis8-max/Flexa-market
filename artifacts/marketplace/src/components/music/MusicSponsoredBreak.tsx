@@ -431,7 +431,7 @@ export default function MusicSponsoredBreakHost() {
         <div className="flex items-center gap-3 py-3">
           <div
             className="w-11 h-11 rounded-lg overflow-hidden shrink-0 flex items-center justify-center"
-            style={{ background: "#0B3022" }}
+            style={{ background: "#0B0B0F" }}
           >
             {active.ad.thumbnail ? (
               <img src={active.ad.thumbnail} alt="" className="w-full h-full object-cover" />
@@ -462,7 +462,7 @@ export default function MusicSponsoredBreakHost() {
 
       <div
         className="mx-4 mb-3 flex items-center gap-3 rounded-2xl px-3 py-2.5"
-        style={{ background: "#0B3022", border: "1px solid rgba(255,255,255,0.1)" }}
+        style={{ background: "#0B0B0F", border: "1px solid rgba(255,255,255,0.1)" }}
       >
         <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0 bg-black/40">
           {musicSnap.track?.cover_url ? (

@@ -819,7 +819,7 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
           style={{
             paddingTop: "env(safe-area-inset-top, 0px)",
             paddingBottom: "env(safe-area-inset-bottom, 0px)",
-            background: "#101714",
+            background: "#0B0B0F",
           }}
           data-testid="music-immersive-shell"
         >

@@ -102,7 +102,7 @@ function Cover({
         width: size,
         height: size,
         borderRadius: radius,
-        background: "linear-gradient(135deg,#0B3D2B,#1C2C24)",
+        background: "linear-gradient(135deg,#18181F,#231A12)",
       }}
     >
       {(title?.[0] || "♪").toUpperCase()}
@@ -593,21 +593,27 @@ export default function MusicHome({
           {/* Featured Track */}
           {featuredTrack && (
             <section className="relative mb-6" data-testid="music-featured-track">
-              <div className="relative min-h-[240px] overflow-hidden">
+              <div className="relative min-h-[280px] overflow-hidden">
                 {featuredTrack.cover_url ? (
                   <img
                     src={featuredTrack.cover_url}
                     alt=""
-                    className="absolute inset-0 w-full h-full object-cover"
+                    className="absolute inset-0 w-full h-full object-cover scale-105"
                   />
                 ) : (
-                  <div className="absolute inset-0" style={{ background: "var(--music-forest)" }} />
+                  <div className="absolute inset-0" style={{ background: "linear-gradient(135deg,#18181F,#231A12)" }} />
                 )}
-                <div className="absolute inset-0 bg-gradient-to-t from-black via-black/45 to-black/20" />
-                <div className="relative z-10 px-4 pt-16 pb-5 flex flex-col justify-end min-h-[240px]">
-                  <p className="music-kicker mb-1.5">FEATURED TRACK</p>
-                  <h1 className="text-3xl font-black leading-tight">{featuredTrack.title}</h1>
-                  <p className="text-white/80 text-sm mt-1">{featuredTrack.artist}</p>
+                <div
+                  className="absolute inset-0"
+                  style={{
+                    background:
+                      "linear-gradient(180deg, rgba(11,11,15,.25) 0%, rgba(11,11,15,.55) 42%, #0B0B0F 100%), radial-gradient(ellipse 70% 50% at 80% 20%, rgba(255,121,0,.22), transparent 60%)",
+                  }}
+                />
+                <div className="relative z-10 px-4 pt-16 pb-6 flex flex-col justify-end min-h-[280px]">
+                  <p className="music-kicker mb-1.5" style={{ color: "var(--music-orange)" }}>FEATURED TRACK</p>
+                  <h1 className="text-3xl font-black leading-tight tracking-tight">{featuredTrack.title}</h1>
+                  <p className="text-white/75 text-sm mt-1">{featuredTrack.artist}</p>
                   <div className="flex items-center gap-3 mt-4">
                     <button
                       type="button"

@@ -47,7 +47,7 @@ function CoverThumb({ src, title }: { src: string | null; title: string }) {
   return (
     <div
       className="flex h-full w-full items-center justify-center text-sm font-bold text-white"
-      style={{ background: "linear-gradient(135deg,#0B3022,#159A68)" }}
+      style={{ background: "linear-gradient(135deg,#18181F,#FF7900)" }}
     >
       {title[0]?.toUpperCase() ?? "♪"}
     </div>
@@ -178,8 +178,8 @@ export default function GlobalMusicPlayer() {
   const { track, playing, currentTime, duration, uiMode, floatX, floatY, edgeSide } = s;
   const pct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
 
-  const emerald = "#0B3022";
-  const accent = "#159A68";
+  const charcoal = "#0B0B0F";
+  const accent = "#FF7900";
 
   const mount =
     typeof document !== "undefined" ? document.body : null;
@@ -247,7 +247,7 @@ export default function GlobalMusicPlayer() {
           top: floatY,
           width: FLOAT_W,
           zIndex: 85,
-          background: emerald,
+          background: charcoal,
           borderRadius: 16,
           boxShadow: "0 10px 28px rgba(0,0,0,0.4)",
           border: "1px solid rgba(255,255,255,0.08)",
@@ -293,7 +293,7 @@ export default function GlobalMusicPlayer() {
     <div
       data-testid="music-mini-player"
       className="fixed inset-x-3 z-[80] overflow-hidden rounded-2xl border border-white/10 shadow-xl"
-      style={{ bottom: 72, background: emerald, color: "#fff", minHeight: CARD_H }}
+      style={{ bottom: 72, background: charcoal, color: "#fff", minHeight: CARD_H }}
     >
       <div className="absolute inset-x-0 top-0 h-0.5 bg-black/30">
         <div className="h-full" style={{ width: `${pct}%`, background: accent }} />

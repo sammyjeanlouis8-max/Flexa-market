@@ -60,8 +60,8 @@ assert.match(eng, /subscribeRemoteCommands/);
 assert.match(eng, /updateNowPlaying/);
 assert.match(eng, /clearNowPlaying/);
 
-// End-of-queue: natural end with repeat off must unload — never auto-restart.
-assert.match(eng, /Queue ending into silence/);
-assert.match(eng, /await unload\(\)/);
+// Continuous listening: natural end advances with wrap when playback intent is set.
+assert.match(eng, /nextInternal\(true,\s*\{\s*wrap:\s*true/);
+assert.match(eng, /scheduleInterruptResumeRetries/);
 
 console.log("musicNowPlayingNative.test.js PASS");

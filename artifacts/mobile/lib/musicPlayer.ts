@@ -76,7 +76,8 @@ let sound: Audio.Sound | null = null;
 let queue: MusicTrack[] = [];
 let index = 0;
 let shuffle = false;
-let repeat: PlayerState["repeat"] = "off";
+/** Default "all" so listening never dies at the last queue item (radio continuity). */
+let repeat: PlayerState["repeat"] = "all";
 let isPlaying = false;
 /** User/engine intent to keep playing (survives unload gaps during skip). */
 let playbackIntent = false;
@@ -88,6 +89,8 @@ let playbackIntent = false;
 let resumeEligible = false;
 /** True while an in-app or OS interruption is holding playback paused. */
 let interruptHeld = false;
+/** Debounced retries so Bluetooth / call focus loss still resumes without AppState flip. */
+let resumeRetryTimers: ReturnType<typeof setTimeout>[] = [];
 let positionMillis = 0;
 let durationMillis = 0;
 let loading = false;
@@ -207,6 +210,18 @@ export function getMusicSleepEndsAt(): number | null {
 function clearInterruptResume() {
   resumeEligible = false;
   interruptHeld = false;
+  for (const t of resumeRetryTimers) clearTimeout(t);
+  resumeRetryTimers = [];
+}
+
+/** Retry resume like web (0 / 400 / 1200 / 3000) so brief focus loss still continues. */
+function scheduleInterruptResumeRetries(reason: string) {
+  for (const t of resumeRetryTimers) clearTimeout(t);
+  resumeRetryTimers = [0, 400, 1200, 3000].map((delay) =>
+    setTimeout(() => {
+      void maybeResumeAfterInterruption(`${reason}-${delay}`);
+    }, delay),
+  );
 }
 
 function enqueueOp<T>(fn: () => Promise<T>): Promise<T> {
@@ -431,12 +446,13 @@ export async function yieldToExternalAudio(reason?: string) {
  * Same track + position; never advances the queue.
  */
 export async function pauseForInterruption(reason?: string) {
-  void reason;
+  const tag = reason || "interrupt";
   const shouldResumeLater = playbackIntent || isPlaying;
   if (shouldResumeLater) {
     resumeEligible = true;
     interruptHeld = true;
     playbackIntent = true;
+    scheduleInterruptResumeRetries(tag);
   }
   if (sound) {
     try {
@@ -553,6 +569,8 @@ async function unload() {
 function queueHasNextAfterCurrent(): boolean {
   if (!queue.length) return false;
   if (repeat === "one") return true;
+  // Continuous listening: any non-empty queue can keep going (wrap or advance).
+  if (playbackIntent && queue.length > 0) return true;
   const nextIndex = index + 1;
   if (nextIndex < queue.length) return true;
   return repeat === "all" && queue.length > 0;
@@ -560,18 +578,22 @@ function queueHasNextAfterCurrent(): boolean {
 
 async function continueAfterAdBreak() {
   if (!queueHasNextAfterCurrent()) return;
-  await nextInternal(true);
+  await nextInternal(true, { wrap: true });
 }
 
 async function handleNaturalTrackEnd() {
-  const intendsPlay = playbackIntent || isPlaying;
+  // Keep listening through the queue (and wrap) whenever the user/engine still
+  // intends to play — never die into silence after a finished track or interrupt.
+  const intendsPlay = playbackIntent || resumeEligible || interruptHeld;
 
   if (repeat === "one" && sound) {
     try {
       await sound.setPositionAsync(0);
       await sound.playAsync();
       playbackIntent = true;
+      clearInterruptResume();
       isPlaying = true;
+      emit();
     } catch {
       /* */
     }
@@ -589,10 +611,10 @@ async function handleNaturalTrackEnd() {
 
   const hasNext = queueHasNextAfterCurrent();
 
-  // Queue ending into silence — never burn an ad; never restart unless Repeat.
-  // Seek to 0 + unload so UI is not stuck on didJustFinish / phantom restart.
-  if (!hasNext) {
+  // No queue / no intent → quiet stop (user already paused or emptied queue).
+  if (!hasNext || !intendsPlay) {
     playbackIntent = false;
+    clearInterruptResume();
     isPlaying = false;
     try {
       if (sound) {
@@ -608,8 +630,11 @@ async function handleNaturalTrackEnd() {
     return;
   }
 
+  playbackIntent = true;
+  clearInterruptResume();
+
   if (adBreakActive) {
-    await nextInternal(intendsPlay);
+    await nextInternal(true, { wrap: true });
     return;
   }
 
@@ -619,7 +644,7 @@ async function handleNaturalTrackEnd() {
     setAdBreakActive(true);
     try {
       await adBreakHandler({
-        intendsPlay,
+        intendsPlay: true,
         continueQueue: continueAfterAdBreak,
       });
     } finally {
@@ -627,7 +652,8 @@ async function handleNaturalTrackEnd() {
     }
     return;
   }
-  await nextInternal(intendsPlay);
+  // wrap:true — last track → first track so playback never stops mid-session.
+  await nextInternal(true, { wrap: true });
 }
 
 function onStatusUpdate(status: AVPlaybackStatus) {
@@ -662,11 +688,15 @@ function onStatusUpdate(status: AVPlaybackStatus) {
   ) {
     interruptHeld = true;
     resumeEligible = true;
+    scheduleInterruptResumeRetries("status-interrupt");
   }
   emit();
   if (adBreakActive) return;
   if (st.didJustFinish && !st.isLooping) {
-    void handleNaturalTrackEnd();
+    // Serialize with next/pause so dual-load races cannot kill auto-advance.
+    void enqueueOp(async () => {
+      await handleNaturalTrackEnd();
+    });
   }
 }
 
@@ -943,15 +973,15 @@ export async function pause() {
 
 /**
  * Advance the queue.
- * - `wrap: true` (user / remote Next): circular when queue has 2+ tracks.
- * - `wrap: false` (natural track end): only wraps when repeat === "all".
+ * - `wrap: true` (user Next / natural end with playback intent): circular.
+ * - `wrap: false`: only wraps when repeat === "all".
  * Shuffle always picks another track when the queue has 2+ items.
  */
 async function nextInternal(autoplay = true, opts?: { wrap?: boolean }) {
   if (adBreakActive) return;
   if (!queue.length) return;
 
-  const wrap = opts?.wrap === true;
+  const wrap = opts?.wrap === true || (autoplay && (repeat === "all" || playbackIntent));
 
   if (shuffle && queue.length > 1) {
     let r = index;
@@ -964,7 +994,8 @@ async function nextInternal(autoplay = true, opts?: { wrap?: boolean }) {
   }
 
   if (queue.length === 1) {
-    if (wrap || repeat === "all" || repeat === "one") {
+    // Single-track session: keep looping so listening never dies mid-session.
+    if (wrap || autoplay || repeat === "all" || repeat === "one") {
       await loadIndex(0, autoplay, 0);
     } else {
       playbackIntent = false;
@@ -1134,7 +1165,10 @@ export async function hydrateMusicPlayer(opts?: { autoplay?: boolean }): Promise
       queue = data.queue;
       index = Math.max(0, Math.min(data.index ?? 0, queue.length - 1));
       shuffle = !!data.shuffle;
-      repeat = data.repeat === "all" || data.repeat === "one" ? data.repeat : "off";
+      repeat =
+        data.repeat === "one" || data.repeat === "off" || data.repeat === "all"
+          ? data.repeat
+          : "all";
       uiMode = data.uiMode === "floating" || data.uiMode === "edge_hidden" ? data.uiMode : "mini";
       if (typeof data.floatX === "number") floatX = data.floatX;
       if (typeof data.floatY === "number") floatY = data.floatY;

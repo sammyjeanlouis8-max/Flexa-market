@@ -43,6 +43,7 @@ export default function BeautyCategoriesScreen() {
           {BEAUTY_PRIMARY_CATEGORIES.map((c) => (
             <BeautyCategoryTile
               key={c.slug}
+              slug={c.slug}
               href={c.href}
               labelKey={c.labelKey}
               photo={c.photo}

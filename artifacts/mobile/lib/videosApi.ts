@@ -354,6 +354,42 @@ export async function reportListing(
   }
 }
 
+export async function reportUser(
+  userId: number,
+  reason: string,
+  opts: AuthOpts & { token: string },
+): Promise<void> {
+  const res = await fetch(`${getApiBase()}/reports`, {
+    method: "POST",
+    headers: authHeaders(opts.token, true),
+    body: JSON.stringify({
+      targetType: "user",
+      targetId: userId,
+      reason,
+    }),
+    signal: opts.signal,
+  });
+  if (!res.ok && res.status !== 409) {
+    const data = await readJson(res);
+    throw new Error(data.error || `Report failed (${res.status})`);
+  }
+}
+
+export async function blockUser(
+  userId: number,
+  opts: AuthOpts & { token: string },
+): Promise<void> {
+  const res = await fetch(`${getApiBase()}/users/${userId}/block`, {
+    method: "POST",
+    headers: authHeaders(opts.token, true),
+    signal: opts.signal,
+  });
+  if (!res.ok && res.status !== 409) {
+    const data = await readJson(res);
+    throw new Error(data.error || `Block failed (${res.status})`);
+  }
+}
+
 export function formatDuration(sec?: number | null): string {
   if (sec == null || !Number.isFinite(sec) || sec < 0) return "0:00";
   const s = Math.round(sec);

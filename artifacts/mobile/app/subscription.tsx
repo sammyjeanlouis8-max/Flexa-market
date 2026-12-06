@@ -87,8 +87,8 @@ export default function SubscriptionScreen() {
       return;
     }
     Alert.alert(
-      "Purchase unavailable in app",
-      "Google Play digital goods policy blocks in-app subscription checkout and wallet-pay on Android. View plans here; subscribe on flexamarket.com or via Play Billing when available.",
+      "Purchase unavailable",
+      "Subscriptions cannot be purchased in the store app (digital goods policy). Plans are shown for transparency only.",
     );
   };
 
@@ -128,8 +128,7 @@ export default function SubscriptionScreen() {
 
           <View style={styles.notice}>
             <Text style={styles.noticeText}>
-              Plans are shown for transparency. In-app purchase is blocked on Android until Play
-              Billing is wired; web checkout remains available on flexamarket.com.
+              Plans are shown for transparency. Paid subscriptions cannot be purchased in this store app.
             </Text>
           </View>
 
@@ -150,14 +149,26 @@ export default function SubscriptionScreen() {
                     {f.count != null ? ` (${f.count})` : ""}
                   </Text>
                 ))}
-                <Pressable testID="auto-subscription-f5abcaa1"
-                  style={[styles.cta, active && styles.ctaActive]}
+                <Pressable
+                  testID="auto-subscription-f5abcaa1"
+                  style={[styles.cta, active && styles.ctaActive, plan.priceUsd > 0 && !active && styles.ctaDisabled]}
+                  disabled={active || plan.priceUsd > 0}
                   onPress={() => onPurchaseAttempt(plan)}
+                  accessibilityState={{ disabled: active || plan.priceUsd > 0 }}
                 >
                   <Text style={styles.ctaText}>
-                    {active ? "Current plan" : plan.priceUsd > 0 ? "Subscribe" : "Included"}
+                    {active ? "Current plan" : plan.priceUsd > 0 ? "Unavailable in app" : "Included"}
                   </Text>
                 </Pressable>
+                {plan.priceUsd > 0 && !active ? (
+                  <Pressable
+                    testID={`subscription-why-blocked-${plan.id}`}
+                    style={styles.whyLink}
+                    onPress={() => onPurchaseAttempt(plan)}
+                  >
+                    <Text style={styles.whyLinkText}>Why can’t I subscribe here?</Text>
+                  </Pressable>
+                ) : null}
               </View>
             );
           })}
@@ -216,5 +227,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   ctaActive: { backgroundColor: "#94A3B8" },
+  ctaDisabled: { backgroundColor: "#94A3B8", opacity: 0.9 },
   ctaText: { color: "#fff", fontWeight: "800" },
+  whyLink: { marginTop: 10, alignItems: "center" },
+  whyLinkText: { color: colors.flexaGreen, fontWeight: "700", fontSize: 13 },
 });

@@ -135,7 +135,7 @@ export default function BoostScreen() {
     );
     Alert.alert(
       "Boost payment unavailable in app",
-      "Wallet boost is removed from the mobile apps. Use an approved store billing path when available.",
+      "Paid boosts cannot be purchased in the store app until approved in-app billing ships. No external purchase link is offered here.",
     );
   };
 

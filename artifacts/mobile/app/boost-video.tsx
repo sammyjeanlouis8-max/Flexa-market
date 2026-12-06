@@ -364,18 +364,19 @@ export default function BoostVideoScreen() {
       router.push("/sell" as any);
       return;
     }
-    // Paid launch / renew charged wallet historically — blocked in native apps.
+    // Digital boost purchase unavailable in store binaries until real IAP ships.
+    // Do not teaser App Store / Play SKUs or external pay links.
     Alert.alert(
-      "Wallet boost removed",
-      "Video boost launch and renew no longer charge Flexa Wallet in the iOS/Android apps. Use approved store billing when available.",
+      "Boost purchase unavailable",
+      "Paid video boosts cannot be purchased in the iOS or Android app (digital goods policy). You can still save a draft and manage existing campaigns.",
     );
   };
 
   const onConfirmRenew = async () => {
     setConfirmOpen(false);
     Alert.alert(
-      "Wallet renew removed",
-      "Boost renewals that charge wallet are not available in the native apps.",
+      "Boost renew unavailable",
+      "Paid boost renewals are not available in the store app until in-app billing is approved. Wallet renew is not offered here.",
     );
   };
 
@@ -646,7 +647,7 @@ export default function BoostVideoScreen() {
               {busy ? (
                 <ActivityIndicator color="#fff" />
               ) : (
-                <Text style={styles.primaryText}>Wallet renew removed</Text>
+                <Text style={styles.primaryText}>Unavailable in app</Text>
               )}
             </Pressable>
             <Pressable testID="auto-boost-video-d9883d96" style={styles.secondaryBtn} onPress={() => setConfirmOpen(false)}>
@@ -656,16 +657,20 @@ export default function BoostVideoScreen() {
         ) : (
           <>
             <Pressable
-              style={[styles.primaryBtn, busy && styles.disabled]}
-              disabled={busy}
+              style={[styles.primaryBtn, styles.disabled]}
+              disabled
               onPress={() => void onContinue()}
               testID="boost-continue"
+              accessibilityState={{ disabled: true }}
             >
-              {busy ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={styles.primaryText}>{isRenew ? "Continue" : "Continue"}</Text>
-              )}
+              <Text style={styles.primaryText}>Purchase unavailable in app</Text>
+            </Pressable>
+            <Pressable
+              style={styles.secondaryBtn}
+              onPress={() => void onContinue()}
+              testID="boost-purchase-info"
+            >
+              <Text style={styles.secondaryText}>Why can’t I pay here?</Text>
             </Pressable>
             {!isRenew ? (
               <Pressable

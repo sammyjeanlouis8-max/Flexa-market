@@ -538,6 +538,49 @@ export default function NowPlayingScreen() {
                 {t("music_closeStop") || "Close & stop"}
               </Text>
             </Pressable>
+            {token && track ? (
+              <Pressable
+                testID="music-report-track"
+                style={styles.moreRow}
+                onPress={() => {
+                  setShowMore(false);
+                  Alert.alert(
+                    "Report track",
+                    "Choose a reason",
+                    [
+                      "Copyright infringement",
+                      "Unauthorized music publication",
+                      "Inappropriate content",
+                      "Spam",
+                      "Misleading information",
+                      "Other violations",
+                    ].map((reason) => ({
+                      text: reason,
+                      onPress: () => {
+                        void reportContent(
+                          { targetType: "music_track", targetId: track.id, reason },
+                          token,
+                        )
+                          .then(() =>
+                            Alert.alert("Reported", "Thanks — moderators will review."),
+                          )
+                          .catch((e) =>
+                            Alert.alert(
+                              "Report",
+                              e instanceof Error ? e.message : "Failed",
+                            ),
+                          );
+                      },
+                    })).concat([{ text: "Cancel", style: "cancel" } as any]),
+                  );
+                }}
+              >
+                <Feather name="flag" size={18} color={musicTheme.danger} />
+                <Text style={[styles.moreText, { color: musicTheme.danger }]}>
+                  Report track
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         </Pressable>
       </Modal>

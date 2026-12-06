@@ -6697,6 +6697,21 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
     logger.warn({ err: err?.message }, "Migration: wholesale B2B commerce failed (non-fatal)");
   }
 
+  // ── Listener playlists: public/private visibility (MUSIC-P0-002) ───────────
+  try {
+    await client.query(`
+      ALTER TABLE music_playlists
+        ADD COLUMN IF NOT EXISTS is_public BOOLEAN NOT NULL DEFAULT FALSE;
+      CREATE INDEX IF NOT EXISTS music_playlists_owner_idx ON music_playlists(created_by);
+      CREATE INDEX IF NOT EXISTS music_playlists_public_idx ON music_playlists(is_public) WHERE is_public = TRUE;
+    `);
+    applied += 1;
+    logger.info("Migration: music_playlists.is_public");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: music_playlists.is_public failed (non-fatal)");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

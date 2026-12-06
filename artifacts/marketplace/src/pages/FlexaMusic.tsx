@@ -197,19 +197,68 @@ function CoverArt({ src, title, size = 48, radius = 8 }: { src?: string | null; 
 // ══════════════════════════════════════════════════════════════════════════════
 // Bottom sheet "More" options
 // ══════════════════════════════════════════════════════════════════════════════
-function MoreSheet({ track, liked, onClose, onLike, onDownload, onBuy, isAdmin, currentUserId, onEdit, onDelete, canDownload = true }:
+const MUSIC_REPORT_REASONS = [
+  "Copyright infringement",
+  "Unauthorized music publication",
+  "Inappropriate content",
+  "Spam",
+  "Misleading information",
+  "Other violations",
+] as const;
+
+function MoreSheet({ track, liked, onClose, onLike, onDownload, onBuy, isAdmin, currentUserId, onEdit, onDelete, canDownload = true, authToken }:
   { track: Track; liked: boolean; onClose: () => void; onLike: () => void; onDownload: () => void;
     onBuy?: () => void;
     isAdmin?: boolean; currentUserId?: number;
     onEdit?: (t: Track) => void; onDelete?: (id: number) => void;
     /** false when track is "sale" and user has not purchased it yet */
-    canDownload?: boolean; }) {
+    canDownload?: boolean;
+    authToken?: string | null; }) {
   const { t } = useTranslation();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState<string>(MUSIC_REPORT_REASONS[0]);
+  const [reportBusy, setReportBusy] = useState(false);
+  const [reportMsg, setReportMsg] = useState<string | null>(null);
   const isOwner = !!(currentUserId && track.artist_user_id && currentUserId === track.artist_user_id);
   const purchasesDisabled = areNativeDigitalPurchasesDisabled();
 
   const isPaidLocked = track.monetization_type === "sale" && !canDownload;
+
+  const submitReport = async () => {
+    if (!authToken) {
+      setReportMsg("Sign in to report this track.");
+      return;
+    }
+    setReportBusy(true);
+    setReportMsg(null);
+    try {
+      const res = await fetch("/api/reports", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({
+          targetType: "music_track",
+          targetId: track.id,
+          reason: reportReason,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setReportMsg(data.error || "Report failed. Try again.");
+        return;
+      }
+      // Only confirm after server success (MUSIC-P0-001).
+      setReportMsg("Report submitted. Moderators will review it.");
+      setTimeout(() => onClose(), 900);
+    } catch {
+      setReportMsg("Network error. Report was not submitted.");
+    } finally {
+      setReportBusy(false);
+    }
+  };
 
   return (
       <div className="fixed inset-0 z-[60] flex items-end" onClick={onClose}>
@@ -242,6 +291,40 @@ function MoreSheet({ track, liked, onClose, onLike, onDownload, onBuy, isAdmin, 
             </button>
           </div>
         )}
+        {reportOpen ? (
+          <div className="px-5 py-4 space-y-3">
+            <p className="text-white font-bold text-sm">{t("music.reportTrack")}</p>
+            <select
+              value={reportReason}
+              onChange={(e) => setReportReason(e.target.value)}
+              className="w-full rounded-xl bg-white/5 border border-white/10 text-white text-sm px-3 py-2.5"
+            >
+              {MUSIC_REPORT_REASONS.map((r) => (
+                <option key={r} value={r} className="bg-[#1a1a1a]">{r}</option>
+              ))}
+            </select>
+            {reportMsg && <p className="text-xs text-white/70">{reportMsg}</p>}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={reportBusy}
+                onClick={() => setReportOpen(false)}
+                className="flex-1 rounded-xl py-2.5 text-sm text-white/70 bg-white/5"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={reportBusy}
+                onClick={() => void submitReport()}
+                className="flex-1 rounded-xl py-2.5 text-sm font-bold text-white bg-rose-600 disabled:opacity-50"
+              >
+                {reportBusy ? "Sending…" : "Submit report"}
+              </button>
+            </div>
+          </div>
+        ) : (
+        <>
         {/* Options */}
         {[
           { icon: liked ? <Heart size={19} fill="currentColor" /> : <Heart size={19} />, label: liked ? t("music.removeFromFavorites") : t("music.addToFavorites"), action: () => { onLike(); onClose(); } },
@@ -255,7 +338,7 @@ function MoreSheet({ track, liked, onClose, onLike, onDownload, onBuy, isAdmin, 
             }
             onClose();
           }},
-          { icon: <AlertCircle size={19} />, label: t("music.reportTrack"), action: onClose },
+          { icon: <AlertCircle size={19} />, label: t("music.reportTrack"), action: () => setReportOpen(true) },
         ].map(({ icon, label, action, locked }: { icon: React.ReactNode; label: string; action: () => void; locked?: boolean }) => (
           <button key={label} onClick={locked ? undefined : action}
             disabled={!!locked}
@@ -264,6 +347,8 @@ function MoreSheet({ track, liked, onClose, onLike, onDownload, onBuy, isAdmin, 
             <span className={`text-sm font-medium ${locked ? "text-white/40" : "text-white"}`}>{label}</span>
           </button>
         ))}
+        </>
+        )}
         {/* Admin / artist-owner actions */}
         {(isAdmin || isOwner) && (
           <div className="border-t border-white/5 mt-1">
@@ -1757,6 +1842,7 @@ function HomeView({ tracks, liked, user, isAdmin, purchasedIds, currentTrackId, 
           currentUserId={user?.id}
           onEdit={onEdit}
           onDelete={onDelete}
+          authToken={localStorage.getItem("flexamarket_token") ?? sessionStorage.getItem("flexamarket_token")}
         />
       )}
 
@@ -2386,6 +2472,7 @@ function PlayerView({ playlist, playlistTitle, playlistCover, playlistGrad,
           currentUserId={(user as any)?.id}
           onEdit={onEdit}
           onDelete={onDelete}
+          authToken={localStorage.getItem("flexamarket_token") ?? sessionStorage.getItem("flexamarket_token")}
         />
       )}
     </div>

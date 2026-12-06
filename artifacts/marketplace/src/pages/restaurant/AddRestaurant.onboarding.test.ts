@@ -21,6 +21,20 @@ describe("Flexa Restaurant onboarding wizard", () => {
     assert.match(source, /PRIMARY_TYPES/);
   });
 
+  it("uses system Photo Picker for logo, cover, and gallery (capture only on Camera)", () => {
+    assert.match(source, /restaurant-logo-photo-picker/);
+    assert.match(source, /restaurant-cover-photo-picker/);
+    assert.match(source, /restaurant-gallery-photo-picker/);
+    assert.match(source, /Photo Picker/);
+    // Primary gallery picker must not force the rear camera.
+    const galleryPickerBlock = source.match(
+      /data-testid="restaurant-gallery-photo-picker"[\s\S]*?<\/label>/,
+    )?.[0] ?? "";
+    assert.ok(galleryPickerBlock.length > 0);
+    assert.equal(/capture=/.test(galleryPickerBlock), false);
+    assert.match(source, /data-testid="restaurant-gallery-camera"/);
+  });
+
   it("includes location pickup address and current location", () => {
     assert.match(source, /LocationStep/);
     assert.match(source, /pickupAddress/);

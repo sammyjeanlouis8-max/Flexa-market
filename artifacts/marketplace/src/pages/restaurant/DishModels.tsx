@@ -186,16 +186,38 @@ export default function DishModels() {
                 className="w-full rounded-xl border px-3 py-2 text-sm"
               />
               <div className="flex flex-wrap items-center gap-3">
-                <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold">
+                <label
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[hsl(152,55%,28%)] px-3 py-1.5 text-xs font-bold text-white"
+                  data-testid="dish-photo-picker"
+                >
                   <input
                     type="file"
                     accept="image/*"
                     className="hidden"
-                    onChange={(e) => void onPhoto(e.target.files?.[0] ?? null)}
+                    onChange={(e) => {
+                      void onPhoto(e.target.files?.[0] ?? null);
+                      e.currentTarget.value = "";
+                    }}
                   />
                   {uploading
                     ? t("common.loading")
-                    : t("restaurant.uploadFoodPhoto", { defaultValue: "Upload food photo" })}
+                    : t("restaurant.photoPicker", { defaultValue: "Photo Picker" })}
+                </label>
+                <label
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[hsl(152,55%,28%)] px-3 py-1.5 text-xs font-bold text-[hsl(152,55%,28%)]"
+                  data-testid="dish-camera"
+                >
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                    onChange={(e) => {
+                      void onPhoto(e.target.files?.[0] ?? null);
+                      e.currentTarget.value = "";
+                    }}
+                  />
+                  {t("restaurant.takePhoto", { defaultValue: "Camera" })}
                 </label>
                 {photoUrl && (
                   <img src={photoUrl} alt="" className="h-12 w-12 rounded-lg object-cover" />

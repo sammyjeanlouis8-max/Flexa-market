@@ -8,11 +8,11 @@ import { usePathname, useRouter } from "expo-router";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
-  Dimensions,
   Keyboard,
   PanResponder,
   Pressable,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -51,7 +51,7 @@ export function MusicMiniPlayer() {
   const router = useRouter();
   const [state, setState] = useState<PlayerState>(getPlayerState());
   const [keyboardH, setKeyboardH] = useState(0);
-  const { width: sw, height: sh } = Dimensions.get("window");
+  const { width: sw, height: sh } = useWindowDimensions();
 
   const pan = useRef(new Animated.ValueXY({ x: state.floatX, y: state.floatY })).current;
   const dragOrigin = useRef({ x: state.floatX, y: state.floatY });
@@ -248,6 +248,41 @@ export function MusicMiniPlayer() {
             visible
             testID="music-floating-vinyl"
           />
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            {Array.from({ length: 60 }, (_, i) => (
+              <View
+                key={i}
+                style={[
+                  StyleSheet.absoluteFill,
+                  { alignItems: "center", transform: [{ rotate: `${i * 6}deg` }] },
+                ]}
+              >
+                <View
+                  style={{
+                    width: 3.2,
+                    height: 2.5,
+                    backgroundColor:
+                      state.durationMillis > 0 &&
+                      i < Math.round((60 * state.positionMillis) / state.durationMillis)
+                        ? musicTheme.orange
+                        : "rgba(255,255,255,0.32)",
+                  }}
+                />
+              </View>
+            ))}
+            <View
+              style={{
+                position: "absolute",
+                bottom: 0,
+                right: 0,
+                padding: 4,
+                borderRadius: 12,
+                backgroundColor: musicTheme.orange,
+              }}
+            >
+              <Feather name={spinning ? "bar-chart-2" : "play"} size={13} color="white" />
+            </View>
+          </View>
         </Pressable>
       </Animated.View>
     );

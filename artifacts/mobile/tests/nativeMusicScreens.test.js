@@ -33,15 +33,15 @@ test("Flexa Music screens are native (no WebView)", () => {
   }
 });
 
-test("music theme uses premium charcoal emerald orange tokens", () => {
+test("music theme uses premium charcoal and orange tokens", () => {
   const theme = read("lib/musicTheme.ts");
-  assert.match(theme, /#101714/);
-  assert.match(theme, /#159A68/);
-  assert.match(theme, /#0B3D2B/);
+  assert.match(theme, /#0B0B0F/);
+  assert.match(theme, /emerald: "#FF7900"/);
+  assert.match(theme, /#231A12/);
   assert.match(theme, /#FF7900/);
-  assert.match(theme, /#F5F7F6/);
-  assert.match(theme, /#9CAEA4/);
-  assert.match(theme, /#293B32/);
+  assert.match(theme, /#FFFFFF/);
+  assert.match(theme, /#A1A1AA/);
+  assert.match(theme, /#343439/);
 });
 
 test("music API helpers target /music endpoints including library", () => {

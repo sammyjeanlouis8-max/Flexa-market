@@ -3,8 +3,11 @@ import { useParams } from "wouter";
 import { useTranslation } from "react-i18next";
 import { ServicesPageGate } from "@/components/services/ServicesPageGate";
 import { ServicesEmpty, ServicesShell } from "@/components/services/ServicesShell";
+import { StripeConnectPanel } from "@/components/payments/SellerPayoutPanels";
 import {
+  createServicesLicense,
   fetchMyServicesBusiness,
+  fetchServicesLicenses,
   updateServicesHours,
   updateMyServicesBusiness,
   type ServicesBusiness,
@@ -29,6 +32,10 @@ function Body({ id }: { id: number }) {
   const { t } = useTranslation();
   const [biz, setBiz] = useState<ServicesBusiness | null>(null);
   const [hours, setHours] = useState<ServicesHour[]>([]);
+  const [licenses, setLicenses] = useState<Array<Record<string, unknown>>>([]);
+  const [licenseNumber, setLicenseNumber] = useState("");
+  const [licenseAuthority, setLicenseAuthority] = useState("");
+  const [licenseType, setLicenseType] = useState("general");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -36,11 +43,15 @@ function Body({ id }: { id: number }) {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    fetchMyServicesBusiness(id)
-      .then((d) => {
+    Promise.all([
+      fetchMyServicesBusiness(id),
+      fetchServicesLicenses(id).catch(() => []),
+    ])
+      .then(([d, lic]) => {
         if (cancelled) return;
         setBiz(d.business);
         setHours(d.hours ?? []);
+        setLicenses(lic);
       })
       .catch(() => {
         if (!cancelled) setBiz(null);
@@ -52,6 +63,30 @@ function Body({ id }: { id: number }) {
       cancelled = true;
     };
   }, [id]);
+
+  async function submitLicense() {
+    if (!licenseNumber.trim()) {
+      setMessage(t("services.licenseNumberRequired", { defaultValue: "License number is required" }));
+      return;
+    }
+    setSaving(true);
+    setMessage(null);
+    try {
+      const created = await createServicesLicense(id, {
+        licenseNumber: licenseNumber.trim(),
+        licenseType: licenseType.trim() || "general",
+        issuingAuthority: licenseAuthority.trim() || undefined,
+      });
+      setLicenses((prev) => [created, ...prev]);
+      setLicenseNumber("");
+      setLicenseAuthority("");
+      setMessage(t("services.licenseSubmitted", { defaultValue: "License submitted for review" }));
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : t("services.loadError"));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function save() {
     if (!biz) return;
@@ -180,6 +215,71 @@ function Body({ id }: { id: number }) {
               )}
             </div>
           ))}
+        </div>
+
+        <div className="rounded-xl border border-[hsl(152,20%,88%)] bg-white p-3 space-y-2">
+          <p className="text-sm font-extrabold">
+            {t("services.licensesTitle", { defaultValue: "Licenses & credentials" })}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {t("services.licensesBody", {
+              defaultValue: "Submit trade licenses for Super Admin verification before in-person jobs.",
+            })}
+          </p>
+          {licenses.length > 0 ? (
+            <ul className="space-y-1.5">
+              {licenses.map((lic) => (
+                <li
+                  key={String(lic.id ?? lic.licenseNumber)}
+                  className="rounded-lg bg-[hsl(152,35%,96%)] px-2.5 py-1.5 text-xs"
+                >
+                  <span className="font-bold">{String(lic.licenseNumber || "—")}</span>
+                  {" · "}
+                  {String(lic.licenseType || "general")}
+                  {" · "}
+                  <span className="uppercase">{String(lic.status || "pending")}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <input
+            value={licenseNumber}
+            onChange={(e) => setLicenseNumber(e.target.value)}
+            placeholder={t("services.licenseNumber", { defaultValue: "License number" })}
+            className="w-full rounded-lg border border-[hsl(152,20%,88%)] px-2.5 py-2 text-sm"
+          />
+          <input
+            value={licenseAuthority}
+            onChange={(e) => setLicenseAuthority(e.target.value)}
+            placeholder={t("services.licenseAuthority", { defaultValue: "Issuing authority" })}
+            className="w-full rounded-lg border border-[hsl(152,20%,88%)] px-2.5 py-2 text-sm"
+          />
+          <input
+            value={licenseType}
+            onChange={(e) => setLicenseType(e.target.value)}
+            placeholder={t("services.licenseType", { defaultValue: "License type" })}
+            className="w-full rounded-lg border border-[hsl(152,20%,88%)] px-2.5 py-2 text-sm"
+          />
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => void submitLicense()}
+            className="rounded-lg bg-[hsl(24,95%,48%)] px-3 py-2 text-xs font-bold text-white disabled:opacity-60"
+          >
+            {t("services.submitLicense", { defaultValue: "Submit license" })}
+          </button>
+        </div>
+
+        <div className="rounded-xl border border-[hsl(152,20%,88%)] bg-white p-3 space-y-2">
+          <p className="text-sm font-extrabold">
+            {t("services.payoutsTitle", { defaultValue: "Payouts" })}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {t("services.payoutsBody", {
+              defaultValue: "Connect Stripe to receive card payments for bookings and deposits.",
+            })}
+          </p>
+          <StripeConnectPanel />
         </div>
 
         {message && <p className="text-xs font-semibold text-[hsl(152,45%,35%)]">{message}</p>}

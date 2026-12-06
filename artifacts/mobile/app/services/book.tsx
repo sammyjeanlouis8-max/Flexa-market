@@ -15,16 +15,24 @@ import { useLanguage } from "@/context/LanguageContext";
 import {
   createServicesBooking,
   fetchServicesAvailability,
+  fetchServicesBooking,
   fetchServicesBusiness,
   formatServicesMoney,
+  payServicesBooking,
   type ServicesBusiness,
   type ServicesOffering,
 } from "@/lib/servicesApi";
+import { presentServicesPayment } from "@/lib/servicesStripePay";
 import {
   fetchServicesSafetyEligibility,
   type ServicesSafetyEligibility,
 } from "@/lib/servicesSafetyApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
+
+function isPaidStatus(status?: string | null): boolean {
+  const s = String(status || "").toLowerCase();
+  return s === "paid" || s === "succeeded" || s === "complete" || s === "completed";
+}
 
 function todayYmd(): string {
   const d = new Date();
@@ -66,6 +74,7 @@ export default function ServicesBookScreen() {
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [eligibility, setEligibility] = useState<ServicesSafetyEligibility | null>(null);
+  const [pendingPayBookingId, setPendingPayBookingId] = useState<number | null>(null);
 
   const services = biz?.services || [];
   const selectedService: ServicesOffering | undefined = useMemo(
@@ -126,6 +135,64 @@ export default function ServicesBookScreen() {
     void loadSlots();
   }, [loadSlots, selectedService]);
 
+  async function runPayment(bookingId: number, secret?: string | null) {
+    if (!token) return;
+    let clientSecret = secret ?? null;
+    if (!clientSecret) {
+      const paid = await payServicesBooking(bookingId, { token }, {
+        mode: paymentMode,
+        idempotencyKey: `mobile-pay-${bookingId}`,
+      });
+      clientSecret = paid.payment?.clientSecret ?? null;
+    }
+    if (!clientSecret) {
+      setPendingPayBookingId(bookingId);
+      setError(
+        t("services_paymentUnavailable")
+          || "Booking held. Complete payment to confirm.",
+      );
+      return;
+    }
+
+    const payResult = await presentServicesPayment({
+      clientSecret,
+      bookingId,
+      token,
+      country: biz?.country,
+      merchantDisplayName: biz?.name || "Flexa Services",
+    });
+
+    if (payResult.status === "canceled") {
+      setPendingPayBookingId(bookingId);
+      setMsg(
+        t("services_paymentCanceled")
+          || "Payment canceled. Booking is reserved briefly — retry payment.",
+      );
+      return;
+    }
+    if (payResult.status === "failed" || payResult.status === "unavailable") {
+      setPendingPayBookingId(bookingId);
+      setError(payResult.message);
+      return;
+    }
+
+    const refreshed = await fetchServicesBooking(bookingId, { token }).catch(() => null);
+    if (refreshed && isPaidStatus(refreshed.paymentStatus)) {
+      setPendingPayBookingId(null);
+      setMsg(t("services_paymentSuccess") || "Payment confirmed. Booking reserved.");
+      setTimeout(() => router.replace("/services/my-bookings" as any), 600);
+      return;
+    }
+
+    setPendingPayBookingId(bookingId);
+    setMsg(
+      payResult.status === "pending_verification"
+        ? payResult.message
+        : t("services_paymentPending") || "Payment submitted. Confirming…",
+    );
+    setTimeout(() => router.replace("/services/my-bookings" as any), 900);
+  }
+
   async function submit() {
     if (!selectedService || !slot || !token) return;
     setSubmitting(true);
@@ -148,15 +215,18 @@ export default function ServicesBookScreen() {
           customerNotes: notes.trim() || undefined,
           customerAddress: address.trim() || undefined,
           paymentMode,
-          idempotencyKey: `mobile-${businessId}-${selectedService.id}-${slot}`,
+          idempotencyKey: `mobile-${businessId}-${selectedService.id}-${slot}-${paymentMode}`,
         },
         { token },
       );
-      setMsg(t("services_bookedSuccess"));
-      setTimeout(() => {
-        router.replace("/services/my-bookings" as any);
-      }, 600);
-      void result;
+
+      if (paymentMode === "pay_at_location") {
+        setMsg(t("services_bookedSuccess"));
+        setTimeout(() => router.replace("/services/my-bookings" as any), 600);
+        return;
+      }
+
+      await runPayment(result.booking.id, result.payment?.clientSecret);
     } catch (e: any) {
       setError(e?.message || t("services_bookFailed"));
     } finally {
@@ -367,17 +437,39 @@ export default function ServicesBookScreen() {
             {error ? <Text style={styles.err}>{error}</Text> : null}
             {msg ? <Text style={styles.ok}>{msg}</Text> : null}
 
-            <Pressable testID="auto-book-2bd3290b"
-              style={[styles.submit, (!slot || submitting) && styles.submitDisabled]}
-              disabled={!slot || submitting}
-              onPress={() => void submit()}
-            >
-              {submitting ? (
-                <ActivityIndicator color={T.white} />
-              ) : (
-                <Text style={styles.submitText}>{t("services_confirmBooking")}</Text>
-              )}
-            </Pressable>
+            {pendingPayBookingId ? (
+              <Pressable
+                testID="auto-book-retry-pay"
+                style={[styles.submit, submitting && styles.submitDisabled]}
+                disabled={submitting}
+                onPress={() => {
+                  setSubmitting(true);
+                  void runPayment(pendingPayBookingId)
+                    .catch((e: any) => setError(e?.message || t("services_bookFailed")))
+                    .finally(() => setSubmitting(false));
+                }}
+              >
+                {submitting ? (
+                  <ActivityIndicator color={T.white} />
+                ) : (
+                  <Text style={styles.submitText}>
+                    {t("services_retryPayment") || "Retry payment"}
+                  </Text>
+                )}
+              </Pressable>
+            ) : (
+              <Pressable testID="auto-book-2bd3290b"
+                style={[styles.submit, (!slot || submitting) && styles.submitDisabled]}
+                disabled={!slot || submitting}
+                onPress={() => void submit()}
+              >
+                {submitting ? (
+                  <ActivityIndicator color={T.white} />
+                ) : (
+                  <Text style={styles.submitText}>{t("services_confirmBooking")}</Text>
+                )}
+              </Pressable>
+            )}
           </>
         )}
       </ScrollView>

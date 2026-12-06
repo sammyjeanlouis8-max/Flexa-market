@@ -469,20 +469,52 @@ export function AdminActionList({
             break;
           }
           case "services": {
-            const res = await apiRequest<any>("/services/admin/businesses?limit=50", { token }).catch(
-              () => apiRequest<any>("/services/admin/overview", { token }),
-            );
-            if (Array.isArray(res)) next = res;
-            else if (Array.isArray(res?.businesses)) next = res.businesses;
-            else if (Array.isArray(res?.items)) next = res.items;
-            else {
-              extraData = res;
-              next = [
-                { id: "providers", label: "PROVIDERS", value: res?.businesses ?? res?.total ?? "—" },
-                { id: "pending", label: "PENDING", value: res?.pending ?? "—" },
-                { id: "reports", label: "REPORTS", value: res?.reports ?? "—" },
-              ];
-            }
+            const [bizRes, overview, live, reports, categories, countries] = await Promise.all([
+              apiRequest<any>("/services/admin/businesses?limit=50", { token }).catch(() => null),
+              apiRequest<any>("/services/admin/overview", { token }).catch(() => null),
+              apiRequest<any>("/services/admin/live-monitoring", { token }).catch(() => null),
+              apiRequest<any>("/services/admin/reports?limit=20", { token }).catch(() => null),
+              apiRequest<any>("/services/admin/categories", { token }).catch(() => null),
+              apiRequest<any>("/services/admin/countries", { token }).catch(() => null),
+            ]);
+            const businesses = Array.isArray(bizRes)
+              ? bizRes
+              : bizRes?.businesses ?? bizRes?.items ?? [];
+            const liveCounts = live?.counts || live?.summary || {};
+            const reportRows = Array.isArray(reports) ? reports : reports?.reports ?? [];
+            const categoryRows = Array.isArray(categories) ? categories : categories?.categories ?? [];
+            const countryRows = Array.isArray(countries) ? countries : countries?.countries ?? [];
+            extraData = { overview, live, reports: reportRows, categories: categoryRows, countries: countryRows };
+            next = [
+              {
+                id: "providers",
+                label: "PROVIDERS",
+                value: overview?.businesses ?? overview?.total ?? businesses.length ?? "—",
+              },
+              {
+                id: "pending",
+                label: "PENDING",
+                value: overview?.pending ?? businesses.filter((b: any) => b.status === "pending").length ?? "—",
+              },
+              {
+                id: "live",
+                label: "LIVE JOBS",
+                value: liveCounts.active ?? liveCounts.inProgress ?? (live?.bookings || []).length ?? "—",
+              },
+              {
+                id: "alerts",
+                label: "SAFETY ALERTS",
+                value: liveCounts.safetyAlerts ?? (live?.alerts || []).length ?? "—",
+              },
+              { id: "reports", label: "REPORTS", value: reportRows.length || overview?.reports || "—" },
+              { id: "categories", label: "CATEGORIES", value: categoryRows.length || "—" },
+              {
+                id: "countries",
+                label: "COUNTRIES ON",
+                value: countryRows.filter((c: any) => c.enabled || c.status === "enabled").length || countryRows.length || "—",
+              },
+              ...businesses.slice(0, 30),
+            ];
             break;
           }
           case "restaurants": {

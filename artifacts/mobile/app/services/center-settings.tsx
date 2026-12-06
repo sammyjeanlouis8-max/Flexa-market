@@ -13,12 +13,16 @@ import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
+  createServicesLicense,
   fetchMyServicesBusiness,
   fetchMyServicesBusinesses,
+  fetchServicesLicenses,
   updateMyServicesBusiness,
   type ServicesBusiness,
 } from "@/lib/servicesApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
+import * as WebBrowser from "expo-web-browser";
+import { getApiBase } from "@/lib/api";
 
 export default function ServicesCenterSettingsScreen() {
   const { t } = useLanguage();
@@ -28,6 +32,9 @@ export default function ServicesCenterSettingsScreen() {
   const bidParam = Number(params.businessId) || 0;
 
   const [biz, setBiz] = useState<ServicesBusiness | null>(null);
+  const [licenses, setLicenses] = useState<Array<Record<string, unknown>>>([]);
+  const [licenseNumber, setLicenseNumber] = useState("");
+  const [licenseAuthority, setLicenseAuthority] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -46,8 +53,12 @@ export default function ServicesCenterSettingsScreen() {
       setBiz(null);
       return;
     }
-    const data = await fetchMyServicesBusiness(id, { token });
+    const [data, lic] = await Promise.all([
+      fetchMyServicesBusiness(id, { token }),
+      fetchServicesLicenses(id, { token }).catch(() => []),
+    ]);
     setBiz(data.business);
+    setLicenses(lic);
   }, [bidParam, token]);
 
   useEffect(() => {
@@ -140,6 +151,68 @@ export default function ServicesCenterSettingsScreen() {
             </View>
           ))}
 
+          <Text style={styles.section}>{t("services_licensesTitle") || "Licenses"}</Text>
+          {licenses.map((lic) => (
+            <Text key={String(lic.id ?? lic.licenseNumber)} style={styles.licRow}>
+              {String(lic.licenseNumber || "—")} · {String(lic.status || "pending")}
+            </Text>
+          ))}
+          <TextInput
+            style={styles.input}
+            value={licenseNumber}
+            onChangeText={setLicenseNumber}
+            placeholder={t("services_licenseNumber") || "License number"}
+            placeholderTextColor={T.muted}
+          />
+          <TextInput
+            style={styles.input}
+            value={licenseAuthority}
+            onChangeText={setLicenseAuthority}
+            placeholder={t("services_licenseAuthority") || "Issuing authority"}
+            placeholderTextColor={T.muted}
+          />
+          <Pressable
+            style={[styles.btnOrange, saving && { opacity: 0.6 }]}
+            disabled={saving}
+            onPress={() => {
+              if (!biz || !token || !licenseNumber.trim()) {
+                setMessage(t("services_licenseNumberRequired") || "License number required");
+                return;
+              }
+              setSaving(true);
+              void createServicesLicense(biz.id, { token }, {
+                licenseNumber: licenseNumber.trim(),
+                issuingAuthority: licenseAuthority.trim() || undefined,
+              })
+                .then((created) => {
+                  setLicenses((prev) => [created, ...prev]);
+                  setLicenseNumber("");
+                  setLicenseAuthority("");
+                  setMessage(t("services_licenseSubmitted") || "License submitted");
+                })
+                .catch((e: any) => setMessage(e?.message || t("services_loadError")))
+                .finally(() => setSaving(false));
+            }}
+          >
+            <Text style={styles.btnText}>{t("services_submitLicense") || "Submit license"}</Text>
+          </Pressable>
+
+          <Text style={styles.section}>{t("services_payoutsTitle") || "Payouts"}</Text>
+          <Pressable
+            style={styles.btnOutline}
+            onPress={() => {
+              const web = (process.env.EXPO_PUBLIC_WEB_ORIGIN || "https://flexamarket.com").replace(/\/$/, "");
+              void WebBrowser.openBrowserAsync(`${web}/services/center/${biz.id}/settings`);
+            }}
+          >
+            <Text style={styles.btnOutlineText}>
+              {t("services_openPayoutSetup") || "Open payout / Stripe Connect setup"}
+            </Text>
+          </Pressable>
+          <Text style={styles.hint}>
+            {getApiBase() ? (t("services_payoutsBody") || "Complete Stripe Connect on web to receive booking payments.") : ""}
+          </Text>
+
           {message ? <Text style={styles.msg}>{message}</Text> : null}
           <Pressable testID="auto-center-settings-5d8f1a19" style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void save()}>
             {saving ? (
@@ -179,6 +252,9 @@ const styles = StyleSheet.create({
   },
   switchLabel: { flex: 1, color: T.ink, fontSize: 13, paddingRight: 12 },
   msg: { marginTop: 10, color: T.accent, fontWeight: "600", fontSize: 12 },
+  section: { marginTop: 16, marginBottom: 8, fontWeight: "800", color: T.ink, fontSize: 14 },
+  licRow: { color: T.muted, fontSize: 12, marginBottom: 4 },
+  hint: { color: T.muted, fontSize: 11, marginTop: 6 },
   btn: {
     marginTop: 16,
     backgroundColor: T.accent,
@@ -186,5 +262,22 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     alignItems: "center",
   },
+  btnOrange: {
+    marginTop: 8,
+    backgroundColor: T.orange,
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  btnOutline: {
+    marginTop: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: "center",
+    backgroundColor: T.white,
+  },
+  btnOutlineText: { color: T.accent, fontWeight: "800", fontSize: 13 },
   btnText: { color: T.white, fontWeight: "800" },
 });

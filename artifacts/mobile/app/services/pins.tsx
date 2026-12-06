@@ -1,5 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useMemo, useState } from "react";
+import * as Location from "expo-location";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Pressable,
   StyleSheet,
@@ -11,7 +12,9 @@ import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
+  endServicesLiveLocation,
   recoverServicesBookingPin,
+  upsertServicesLiveLocation,
   verifyServicesEndPin,
   verifyServicesStartPin,
 } from "@/lib/servicesSafetyApi";
@@ -32,6 +35,73 @@ export default function ServicesPinsScreen() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [liveSharing, setLiveSharing] = useState(false);
+  const watchRef = useRef<Location.LocationSubscription | null>(null);
+
+  useEffect(() => {
+    return () => {
+      watchRef.current?.remove();
+      watchRef.current = null;
+    };
+  }, []);
+
+  async function startLiveShare() {
+    if (!valid || !token) return;
+    setBusy(true);
+    setErr(null);
+    setMsg(null);
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        setErr(t("services_liveGpsDenied") || "Location permission denied");
+        return;
+      }
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      await upsertServicesLiveLocation(
+        bookingId,
+        { lat: pos.coords.latitude, lng: pos.coords.longitude },
+        { token },
+      );
+      watchRef.current?.remove();
+      watchRef.current = await Location.watchPositionAsync(
+        {
+          accuracy: Location.Accuracy.Balanced,
+          timeInterval: 15000,
+          distanceInterval: 25,
+        },
+        (next) => {
+          void upsertServicesLiveLocation(
+            bookingId,
+            { lat: next.coords.latitude, lng: next.coords.longitude },
+            { token },
+          ).catch(() => undefined);
+        },
+      );
+      setLiveSharing(true);
+      setMsg(t("services_liveGpsOn") || "Live location sharing is on.");
+    } catch (e: any) {
+      setErr(e?.message || t("services_loadError"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function stopLiveShare() {
+    if (!valid || !token) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      watchRef.current?.remove();
+      watchRef.current = null;
+      await endServicesLiveLocation(bookingId, { token });
+      setLiveSharing(false);
+      setMsg(t("services_liveGpsOff") || "Live location sharing stopped.");
+    } catch (e: any) {
+      setErr(e?.message || t("services_loadError"));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submit() {
     if (!valid || !token || pin.trim().length < 4) return;
@@ -120,6 +190,19 @@ export default function ServicesPinsScreen() {
             </Text>
           </Pressable>
 
+          <Pressable
+            testID="auto-pins-live-gps"
+            style={[styles.btnGreen, busy && styles.disabled]}
+            disabled={busy}
+            onPress={() => void (liveSharing ? stopLiveShare() : startLiveShare())}
+          >
+            <Text style={styles.btnText}>
+              {liveSharing
+                ? t("services_liveGpsStop") || "Stop sharing GPS"
+                : t("services_liveGpsStart") || "Share live GPS"}
+            </Text>
+          </Pressable>
+
           <Pressable testID="auto-pins-11f28b2c" style={styles.btnOutline} disabled={busy} onPress={() => void recover()}>
             <Text style={styles.btnOutlineText}>
               {t("services_safetyPinRecovery") || "Forgot PIN — request recovery"}
@@ -169,6 +252,12 @@ const styles = StyleSheet.create({
   },
   btnOrange: {
     backgroundColor: T.orange,
+    borderRadius: 14,
+    paddingVertical: 14,
+    alignItems: "center",
+  },
+  btnGreen: {
+    backgroundColor: T.green,
     borderRadius: 14,
     paddingVertical: 14,
     alignItems: "center",

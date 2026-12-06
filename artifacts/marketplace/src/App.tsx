@@ -296,7 +296,9 @@ const ServicesCenterCalendar         = lazy(() => import("@/pages/services/cente
 const ServicesCenterPortfolio        = lazy(() => import("@/pages/services/center/Portfolio"));
 const ServicesCenterRevenue          = lazy(() => import("@/pages/services/center/Revenue"));
 const ServicesCenterReviews          = lazy(() => import("@/pages/services/center/Reviews"));
+const ServicesCenterQuotes           = lazy(() => import("@/pages/services/center/Quotes"));
 const ServicesCenterSettings         = lazy(() => import("@/pages/services/center/Settings"));
+const ServicesMyQuotes               = lazy(() => import("@/pages/services/MyQuotes"));
 const AdminServices                  = lazy(() => import("@/pages/AdminServices"));
 const AdminServicesLive              = lazy(() => import("@/pages/AdminServicesLive"));
 const AdminAiControl                 = lazy(() => import("@/pages/AdminAiControl"));
@@ -699,12 +701,14 @@ function LayoutRoutes() {
             <Route path="/services/center/:businessId/calendar" component={ServicesCenterCalendar} />
             <Route path="/services/center/:businessId/portfolio" component={ServicesCenterPortfolio} />
             <Route path="/services/center/:businessId/revenue" component={ServicesCenterRevenue} />
+            <Route path="/services/center/:businessId/quotes" component={ServicesCenterQuotes} />
             <Route path="/services/center/:businessId/reviews" component={ServicesCenterReviews} />
             <Route path="/services/center/:businessId/settings" component={ServicesCenterSettings} />
             <Route path="/services/center/:businessId" component={ServicesCenterDashboard} />
             <Route path="/services/center" component={ServicesCenterDashboard} />
             <Route path="/services/onboarding" component={ServicesOnboarding} />
             <Route path="/services/my-bookings" component={ServicesMyBookings} />
+            <Route path="/services/my-quotes" component={ServicesMyQuotes} />
             <Route path="/services/favorites" component={ServicesFavorites} />
             <Route path="/services/safety" component={ServicesSafetyCenter} />
             <Route path="/services/bookings/:id/pins" component={ServicesBookingPins} />

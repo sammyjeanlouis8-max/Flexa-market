@@ -81,12 +81,20 @@ function Body() {
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">{t("services.myBookingsSubtitle")}</p>
-        <Link
-          href="/services/safety"
-          className="text-xs font-bold text-[hsl(152,45%,35%)]"
-        >
-          {t("services.safetyCenter", { defaultValue: "Safety Center" })}
-        </Link>
+        <div className="flex flex-wrap gap-3">
+          <Link
+            href="/services/my-quotes"
+            className="text-xs font-bold text-[hsl(24,95%,42%)]"
+          >
+            {t("services.myQuotes", { defaultValue: "My quotes" })}
+          </Link>
+          <Link
+            href="/services/safety"
+            className="text-xs font-bold text-[hsl(152,45%,35%)]"
+          >
+            {t("services.safetyCenter", { defaultValue: "Safety Center" })}
+          </Link>
+        </div>
       </div>
       {rows.map((a) => {
         const cancellable = !["cancelled", "completed", "no_show", "disputed"].includes(a.status);

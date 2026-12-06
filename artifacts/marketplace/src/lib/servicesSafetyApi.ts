@@ -393,6 +393,36 @@ export async function patchServicesSafetyAlert(
   return parseJson(res, "Could not update safety alert");
 }
 
+/* ─── Live GPS session (customer / pro during active job) ───────────────── */
+
+export async function upsertServicesLiveLocation(
+  bookingId: number,
+  body: { lat: number; lng: number },
+): Promise<{
+  session: {
+    id: number;
+    bookingId: number;
+    startedAt: string;
+    lastLat: number | null;
+    lastLng: number | null;
+  };
+}> {
+  const res = await fetch(`/api/services/bookings/${bookingId}/live-location`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  return parseJson(res, "Could not share live location");
+}
+
+export async function endServicesLiveLocation(bookingId: number): Promise<{ ok: boolean; ended: number }> {
+  const res = await fetch(`/api/services/bookings/${bookingId}/live-location`, {
+    method: "DELETE",
+    headers: authHeaders(),
+  });
+  return parseJson(res, "Could not end live location");
+}
+
 export function servicesLiveStatusLabel(status: string): string {
   return String(status || "").replace(/_/g, " ");
 }

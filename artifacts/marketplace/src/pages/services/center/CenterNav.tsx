@@ -9,6 +9,7 @@ const LINKS = [
   { path: "/calendar", key: "centerCalendar", fallback: "Calendar" },
   { path: "/portfolio", key: "centerPortfolio", fallback: "Portfolio" },
   { path: "/revenue", key: "centerRevenue", fallback: "Revenue" },
+  { path: "/quotes", key: "centerQuotes", fallback: "Quotes" },
   { path: "/reviews", key: "centerReviews", fallback: "Reviews" },
   { path: "/settings", key: "centerSettings", fallback: "Settings" },
 ] as const;

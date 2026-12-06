@@ -70,7 +70,9 @@ function DiscoverBody({
   const [maxPrice, setMaxPrice] = useState("");
   const [radiusKm, setRadiusKm] = useState(40);
   const [sortBy, setSortBy] = useState<"rating" | "distance" | "name" | "price">("distance");
-  const [view, setView] = useState<"list" | "map">("list");
+  const [view, setView] = useState<"list" | "map">(
+    qs.get("view") === "map" ? "map" : "list",
+  );
   const [lat, setLat] = useState<number | null>(null);
   const [lng, setLng] = useState<number | null>(null);
   const [rows, setRows] = useState<ServicesBusiness[]>([]);
@@ -346,14 +348,22 @@ function DiscoverBody({
       )}
 
       {view === "map" && (
-        <div className="overflow-hidden rounded-2xl border border-[hsl(152,20%,88%)] bg-white shadow-sm">
-          <iframe
-            title={t("services.mapTitle")}
-            src={osmSrc}
-            className="h-[220px] w-full border-0 sm:h-[280px]"
-            loading="lazy"
-            referrerPolicy="no-referrer-when-downgrade"
-          />
+        <div className="space-y-2">
+          <div className="overflow-hidden rounded-2xl border border-[hsl(152,20%,88%)] bg-white shadow-sm">
+            <iframe
+              title={t("services.mapTitle")}
+              src={osmSrc}
+              className="h-[280px] w-full border-0 sm:h-[360px]"
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+            />
+          </div>
+          <Link
+            href="/services/map"
+            className="inline-flex text-xs font-bold text-[hsl(152,45%,35%)]"
+          >
+            {t("services.openFullMap", { defaultValue: "Open full map" })}
+          </Link>
         </div>
       )}
 

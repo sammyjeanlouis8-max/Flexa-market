@@ -91,7 +91,7 @@ function MapBody() {
         <iframe
           title={t("services.mapTitle")}
           src={osmSrc}
-          className="h-[240px] w-full border-0 sm:h-[320px]"
+          className="h-[320px] w-full border-0 sm:h-[420px]"
           loading="lazy"
           referrerPolicy="no-referrer-when-downgrade"
         />

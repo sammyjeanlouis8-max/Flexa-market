@@ -1,11 +1,13 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "wouter";
 import { useTranslation } from "react-i18next";
-import { KeyRound, Shield } from "lucide-react";
+import { KeyRound, MapPin, Shield } from "lucide-react";
 import { ServicesPageGate } from "@/components/services/ServicesPageGate";
 import { ServicesShell } from "@/components/services/ServicesShell";
 import {
+  endServicesLiveLocation,
   recoverServicesBookingPin,
+  upsertServicesLiveLocation,
   verifyServicesEndPin,
   verifyServicesStartPin,
 } from "@/lib/servicesSafetyApi";
@@ -35,6 +37,77 @@ function PinsBody({ bookingId }: { bookingId: number }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [liveSharing, setLiveSharing] = useState(false);
+  const watchRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (watchRef.current != null && navigator.geolocation?.clearWatch) {
+        navigator.geolocation.clearWatch(watchRef.current);
+      }
+    };
+  }, []);
+
+  async function startLiveShare() {
+    if (!validId || !navigator.geolocation) {
+      setErr(t("services.liveGpsUnavailable", { defaultValue: "GPS is not available in this browser." }));
+      return;
+    }
+    setBusy(true);
+    setErr(null);
+    setMsg(null);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            void upsertServicesLiveLocation(bookingId, {
+              lat: pos.coords.latitude,
+              lng: pos.coords.longitude,
+            })
+              .then(() => resolve())
+              .catch(reject);
+          },
+          (geoErr) => reject(geoErr),
+          { enableHighAccuracy: true, timeout: 12000 },
+        );
+      });
+      if (watchRef.current != null) navigator.geolocation.clearWatch(watchRef.current);
+      watchRef.current = navigator.geolocation.watchPosition(
+        (pos) => {
+          void upsertServicesLiveLocation(bookingId, {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+          }).catch(() => undefined);
+        },
+        () => undefined,
+        { enableHighAccuracy: true, maximumAge: 15000 },
+      );
+      setLiveSharing(true);
+      setMsg(t("services.liveGpsOn", { defaultValue: "Live location sharing is on for this booking." }));
+    } catch (e2) {
+      setErr(e2 instanceof Error ? e2.message : t("services.loadError"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function stopLiveShare() {
+    setBusy(true);
+    setErr(null);
+    try {
+      if (watchRef.current != null) {
+        navigator.geolocation.clearWatch(watchRef.current);
+        watchRef.current = null;
+      }
+      await endServicesLiveLocation(bookingId);
+      setLiveSharing(false);
+      setMsg(t("services.liveGpsOff", { defaultValue: "Live location sharing stopped." }));
+    } catch (e2) {
+      setErr(e2 instanceof Error ? e2.message : t("services.loadError"));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -149,6 +222,32 @@ function PinsBody({ bookingId }: { bookingId: number }) {
           {busy ? t("services.loading") : t("services.safetyVerifyPin", { defaultValue: "Verify PIN" })}
         </button>
       </form>
+
+      <div className="rounded-2xl border border-[hsl(152,20%,88%)] bg-white p-4 shadow-sm space-y-2">
+        <p className="inline-flex items-center gap-1.5 text-sm font-extrabold">
+          <MapPin className="h-4 w-4 text-[hsl(152,45%,38%)]" />
+          {t("services.liveGpsTitle", { defaultValue: "Live location" })}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {t("services.liveGpsBody", {
+            defaultValue: "Share GPS during an active job so Safety / admin can monitor the visit.",
+          })}
+        </p>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void (liveSharing ? stopLiveShare() : startLiveShare())}
+          className={cn(
+            "w-full rounded-xl px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50",
+            liveSharing ? "bg-[hsl(0,55%,45%)]" : "bg-[hsl(152,45%,38%)]",
+          )}
+          data-testid="services-live-gps-toggle"
+        >
+          {liveSharing
+            ? t("services.liveGpsStop", { defaultValue: "Stop sharing" })
+            : t("services.liveGpsStart", { defaultValue: "Share live GPS" })}
+        </button>
+      </div>
 
       <button
         type="button"

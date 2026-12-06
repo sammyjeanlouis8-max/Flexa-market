@@ -44,8 +44,10 @@ assert.match(modIndex, /isNowPlayingNativeAvailable/);
 
 assert.match(iosSwift, /MPNowPlayingInfoCenter/);
 assert.match(iosSwift, /MPRemoteCommandCenter/);
+assert.match(iosSwift, /FlexaMusicLiveActivity\.update/);
 assert.match(androidKt, /MediaSessionCompat/);
 assert.match(androidSvc, /mediaPlayback|MediaStyle|FOREGROUND_SERVICE_MEDIA_PLAYBACK|flexa_music_playback/);
+assert.match(appJson, /NSSupportsLiveActivities/);
 
 assert.match(eng, /flexa-music-now-playing/);
 assert.match(eng, /subscribeRemoteCommands/);

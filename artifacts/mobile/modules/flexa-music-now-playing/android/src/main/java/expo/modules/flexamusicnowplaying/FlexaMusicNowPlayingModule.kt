@@ -66,15 +66,27 @@ class FlexaMusicNowPlayingModule : Module() {
       val isPlaying = payload["isPlaying"] as? Boolean ?: false
       val artworkUrl = payload["artworkUrl"] as? String
 
-      val meta = MediaMetadataCompat.Builder()
+      val metaBuilder = MediaMetadataCompat.Builder()
         .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
         .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, artist)
         .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, album)
         .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, durationMs)
-        .build()
-      session?.setMetadata(meta)
+      // Album art is applied asynchronously in the service; seed metadata first.
+      session?.setMetadata(metaBuilder.build())
       applyPlaybackState(isPlaying, positionMs)
-      service?.updateNotification(title, artist, isPlaying, artworkUrl)
+      service?.updateNotification(title, artist, isPlaying, artworkUrl) { bitmap ->
+        if (bitmap != null) {
+          val withArt = MediaMetadataCompat.Builder()
+            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
+            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, artist)
+            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, album)
+            .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, durationMs)
+            .putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, bitmap)
+            .putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, bitmap)
+            .build()
+          session?.setMetadata(withArt)
+        }
+      }
     }
 
     AsyncFunction("updatePlaybackState") { isPlaying: Boolean, positionMs: Double ->
@@ -120,7 +132,11 @@ class FlexaMusicNowPlayingModule : Module() {
     if (serviceBound && session != null) return
     val intent = Intent(ctx, FlexaMusicPlaybackService::class.java)
     try {
-      ctx.startService(intent)
+      if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+        ctx.startForegroundService(intent)
+      } else {
+        ctx.startService(intent)
+      }
       ctx.bindService(intent, connection, Context.BIND_AUTO_CREATE)
     } catch (_: Exception) {
       /* Android 12+ background start limits — MediaSession still useful when foregrounded */

@@ -3,9 +3,12 @@ import MediaPlayer
 import UIKit
 
 /**
- * Bridges Flexa Music queue state into MPNowPlayingInfoCenter + MPRemoteCommandCenter
- * so Lock Screen, Control Center, Dynamic Island (system media), and Bluetooth remotes work.
- * Audio itself remains owned by expo-av; this module only publishes metadata + commands.
+ * Bridges Flexa Music into MPNowPlayingInfoCenter + MPRemoteCommandCenter
+ * (Lock Screen, Control Center, system Dynamic Island media, Bluetooth).
+ *
+ * Branded Live Activity / Dynamic Island UI is owned by
+ * FlexaMusicLiveActivityController in the main app target (`targets/.../_shared`);
+ * this module posts NotificationCenter events so Attributes stay in one Swift module.
  */
 public class FlexaMusicNowPlayingModule: Module {
   private var commandsWired = false
@@ -41,6 +44,15 @@ public class FlexaMusicNowPlayingModule: Module {
       if let artworkUrl = payload["artworkUrl"] as? String, let url = URL(string: artworkUrl) {
         self.loadArtwork(url: url)
       }
+
+      var userInfo = payload
+      userInfo["force"] = true
+      userInfo["isPlaying"] = isPlaying
+      NotificationCenter.default.post(
+        name: Notification.Name("FlexaMusicLiveActivity.update"),
+        object: nil,
+        userInfo: userInfo
+      )
     }
 
     AsyncFunction("updatePlaybackState") { (isPlaying: Bool, positionMs: Double) in
@@ -49,11 +61,28 @@ public class FlexaMusicNowPlayingModule: Module {
       info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? 1.0 : 0.0
       MPNowPlayingInfoCenter.default().nowPlayingInfo = info
       MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
+
+      NotificationCenter.default.post(
+        name: Notification.Name("FlexaMusicLiveActivity.update"),
+        object: nil,
+        userInfo: [
+          "isPlaying": isPlaying,
+          "positionMs": positionMs,
+          "title": info[MPMediaItemPropertyTitle] as? String ?? "Flexa Music",
+          "artist": info[MPMediaItemPropertyArtist] as? String ?? "",
+          "durationMs": ((info[MPMediaItemPropertyPlaybackDuration] as? Double) ?? 0) * 1000.0,
+          "force": false,
+        ]
+      )
     }
 
     AsyncFunction("clearNowPlaying") { () in
       MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
       MPNowPlayingInfoCenter.default().playbackState = .stopped
+      NotificationCenter.default.post(
+        name: Notification.Name("FlexaMusicLiveActivity.clear"),
+        object: nil
+      )
     }
   }
 
@@ -79,7 +108,8 @@ public class FlexaMusicNowPlayingModule: Module {
       return .success
     }
     center.togglePlayPauseCommand.addTarget { [weak self] _ in
-      self?.sendEvent("onRemoteCommand", ["type": "play"])
+      let playing = MPNowPlayingInfoCenter.default().playbackState == .playing
+      self?.sendEvent("onRemoteCommand", ["type": playing ? "pause" : "play"])
       return .success
     }
     center.nextTrackCommand.addTarget { [weak self] _ in

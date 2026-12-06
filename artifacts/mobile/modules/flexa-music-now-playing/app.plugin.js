@@ -1,11 +1,16 @@
-const { withAndroidManifest, AndroidConfig } = require("expo/config-plugins");
+const { withAndroidManifest, withInfoPlist, AndroidConfig } = require("expo/config-plugins");
 
 /**
- * Declares Android 14+ media playback FGS permission + merges mediaPlayback
- * into the host application for Lock Screen / MediaSession notifications.
+ * Declares Android mediaPlayback FGS + ensures iOS Live Activities plist flags.
  * Requires a new native binary (fingerprint / EAS build) after merge.
+ * Dynamic Island UI lives in targets/FlexaMusicLiveActivity (@bacons/apple-targets).
  */
 module.exports = function withFlexaMusicNowPlaying(config) {
+  config = withInfoPlist(config, (configured) => {
+    configured.modResults.NSSupportsLiveActivities = true;
+    configured.modResults.NSSupportsLiveActivitiesFrequentUpdates = true;
+    return configured;
+  });
   return withAndroidManifest(config, (configured) => {
     const manifest = configured.modResults.manifest;
     const permissions = manifest["uses-permission"] || [];

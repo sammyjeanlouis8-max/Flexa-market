@@ -308,6 +308,7 @@ function syncNowPlaying(s: PlayerState) {
       durationMs: s.durationMillis,
       positionMs: s.positionMillis,
       isPlaying: s.isPlaying,
+      trackId: Number(track.id) || 0,
     });
   } else {
     void updatePlaybackState(s.isPlaying, s.positionMillis);

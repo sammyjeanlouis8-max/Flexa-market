@@ -19,6 +19,8 @@ export type NowPlayingPayload = {
   durationMs?: number;
   positionMs?: number;
   isPlaying?: boolean;
+  /** Used by iOS Live Activity / Dynamic Island identity. */
+  trackId?: number;
 };
 
 export type RemoteCommand =

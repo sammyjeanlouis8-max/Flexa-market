@@ -216,6 +216,35 @@ export function proxyUploadUrl(relative: string): string {
   return `${musicMediaOrigin()}${relative.startsWith("/") ? relative : `/${relative}`}`;
 }
 
+/** Valid listen impression (≥30s) — feeds artist stats / CPM honesty. */
+export async function reportMusicImpression(
+  body: { trackId: number; sessionId: string; listeningSeconds: number },
+  opts: FetchOpts = {},
+): Promise<{ accepted: boolean; reason?: string }> {
+  const res = await musicFetch("/music/impression", { ...opts, method: "POST", body });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `Impression failed (${res.status})`);
+  return {
+    accepted: Boolean(data.accepted),
+    reason: typeof data.reason === "string" ? data.reason : undefined,
+  };
+}
+
+export async function fetchArtistStats(opts: FetchOpts & { token: string }): Promise<{
+  tracks: any[];
+  totals: { impressions: number; estimated: number; confirmed: number; cpm: number };
+  freeLaunch?: boolean;
+}> {
+  const res = await musicFetch("/music/artist/stats", opts);
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `Artist stats failed (${res.status})`);
+  return {
+    tracks: Array.isArray(data.tracks) ? data.tracks : [],
+    totals: data.totals ?? { impressions: 0, estimated: 0, confirmed: 0, cpm: 0 },
+    freeLaunch: data.freeLaunch !== false,
+  };
+}
+
 /** Listener-owned playlists */
 export async function fetchMyPlaylists(opts: FetchOpts & { token: string }): Promise<MusicPlaylist[]> {
   const res = await musicFetch("/music/me/playlists", opts);

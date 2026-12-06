@@ -57,6 +57,8 @@ export type PlayerState = {
   lastError: string | null;
   /** Machine-readable stream gate when known. */
   lastErrorCode: string | null;
+  /** Epoch ms when sleep timer fires; null if off. */
+  sleepEndsAt: number | null;
 };
 
 export type MusicAdBreakRequest = {
@@ -121,6 +123,10 @@ let playSessionTrackId: number | null = null;
 let playListenedMs = 0;
 let playLastPos = 0;
 let playReportAt = 0;
+/** Impression dedupe for the current session (mirrors web ≥30s rule). */
+const impressionSent = new Set<number>();
+let sleepTimerHandle: ReturnType<typeof setTimeout> | null = null;
+let sleepEndsAt: number | null = null;
 
 function startPlaySession(trackId: number) {
   if (playSessionTrackId === trackId && playSessionId) return;
@@ -154,6 +160,47 @@ function notePlayProgress(trackId: number, positionMs: number, durationMs: numbe
       }),
     )
     .catch(() => undefined);
+
+  // Artist CPM impressions — once per track after ≥31s of forward listen (web parity).
+  if (playListenedMs >= 31_000 && !impressionSent.has(trackId)) {
+    impressionSent.add(trackId);
+    void import("./musicApi")
+      .then(({ reportMusicImpression }) =>
+        reportMusicImpression(
+          {
+            trackId,
+            sessionId,
+            listeningSeconds: Math.floor(playListenedMs / 1000),
+          },
+          { token: authToken },
+        ),
+      )
+      .catch(() => undefined);
+  }
+}
+
+/** Sleep timer — pause after `ms` (null clears). */
+export function setMusicSleepTimer(ms: number | null) {
+  if (sleepTimerHandle) {
+    clearTimeout(sleepTimerHandle);
+    sleepTimerHandle = null;
+  }
+  sleepEndsAt = null;
+  if (ms == null || ms <= 0) {
+    emit();
+    return;
+  }
+  sleepEndsAt = Date.now() + ms;
+  sleepTimerHandle = setTimeout(() => {
+    sleepTimerHandle = null;
+    sleepEndsAt = null;
+    void pause();
+  }, ms);
+  emit();
+}
+
+export function getMusicSleepEndsAt(): number | null {
+  return sleepEndsAt;
 }
 
 /** Clear auto-resume (user paused, closed player, or emptied queue). */
@@ -191,6 +238,7 @@ function snapshot(): PlayerState {
     chromeSuppressed: chromeSuppressDepth > 0,
     lastError,
     lastErrorCode,
+    sleepEndsAt,
   };
 }
 

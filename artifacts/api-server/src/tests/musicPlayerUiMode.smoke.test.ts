@@ -40,10 +40,10 @@ describe("Flexa Music 4-state player contracts", () => {
 
   it("full player matches emerald reference controls and minimize without stopping", () => {
     const full = readFileSync(join(root, "mobile/app/music/now-playing.tsx"), "utf8");
-    expect(full).toMatch(/#0B3022/);
+    expect(full).toMatch(/#0A1F16|#0B3022/);
     expect(full).toMatch(/musicTheme\.emerald/);
     expect(full).toMatch(/music_lyrics|Lyrics/);
-    expect(full).toMatch(/music_queue|Queue/);
+    expect(full).toMatch(/music_queue|music_upNext|Queue|Up next/);
     expect(full).toMatch(/setMusicUiMode\("mini"\)/);
     expect(full).toMatch(/Flexa Music/);
     expect(full).toMatch(/VinylDisc|music-full-vinyl/);

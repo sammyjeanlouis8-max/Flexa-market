@@ -40,6 +40,17 @@ export default function MusicProfileScreen() {
           <Text style={styles.rowText}>{t("music_chipPlaylists")}</Text>
           <Feather name="chevron-right" size={18} color={musicTheme.muted} />
         </Pressable>
+        {token ? (
+          <Pressable
+            testID="music-profile-earnings"
+            style={styles.row}
+            onPress={() => router.push("/music/earnings")}
+          >
+            <Feather name="dollar-sign" size={20} color={musicTheme.orange} />
+            <Text style={styles.rowText}>{t("music_earningsTitle") || "Artist earnings"}</Text>
+            <Feather name="chevron-right" size={18} color={musicTheme.muted} />
+          </Pressable>
+        ) : null}
         {!token ? (
           <Pressable testID="auto-profile-9a13f3d2" style={styles.cta} onPress={() => router.push("/auth/login")}>
             <Text style={styles.ctaText}>{t("music_signIn")}</Text>

@@ -31,9 +31,12 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   absoluteMusicUrl,
+  addTrackToMyPlaylist,
   fetchMusicStreamUrl,
+  fetchMyPlaylists,
   fetchTrackLikes,
   toggleTrackLike,
+  type MusicPlaylist,
 } from "@/lib/musicApi";
 import {
   fetchMusicComments,
@@ -46,12 +49,14 @@ import {
   type MusicEngagement,
 } from "@/lib/engagementApi";
 import {
+  getMusicSleepEndsAt,
   getPlayerState,
   next,
   previous,
   seek,
   getMusicUiMode,
   setMusicChromeSuppressed,
+  setMusicSleepTimer,
   setMusicUiMode,
   setRepeat,
   setShuffle,
@@ -85,6 +90,8 @@ export default function NowPlayingScreen() {
   const [showLyrics, setShowLyrics] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const [showComments, setShowComments] = useState(false);
+  const [showAddPlaylist, setShowAddPlaylist] = useState(false);
+  const [myPlaylists, setMyPlaylists] = useState<MusicPlaylist[]>([]);
   const [comments, setComments] = useState<any[]>([]);
   const [commentDraft, setCommentDraft] = useState("");
   const scrubWidth = useRef(1);
@@ -103,11 +110,11 @@ export default function NowPlayingScreen() {
 
   // Keep edge/floating vinyl from stacking over comments / queue / lyrics sheets.
   useEffect(() => {
-    const overlayOpen = showComments || showQueue || showLyrics || showMore;
+    const overlayOpen = showComments || showQueue || showLyrics || showMore || showAddPlaylist;
     if (!overlayOpen) return;
     setMusicChromeSuppressed(true);
     return () => setMusicChromeSuppressed(false);
-  }, [showComments, showQueue, showLyrics, showMore]);
+  }, [showComments, showQueue, showLyrics, showMore, showAddPlaylist]);
 
   useEffect(() => {
     const id = state.track?.id;
@@ -603,6 +610,62 @@ export default function NowPlayingScreen() {
                 {t("music_closeStop") || "Close & stop"}
               </Text>
             </Pressable>
+            <Pressable
+              testID="music-sleep-timer"
+              style={styles.moreRow}
+              onPress={() => {
+                setShowMore(false);
+                const ends = getMusicSleepEndsAt();
+                Alert.alert(
+                  t("music_sleepTimer") || "Sleep timer",
+                  ends
+                    ? `Ends in ~${Math.max(1, Math.round((ends - Date.now()) / 60000))} min`
+                    : undefined,
+                  [
+                    {
+                      text: t("music_sleepOff") || "Off",
+                      onPress: () => setMusicSleepTimer(null),
+                    },
+                    {
+                      text: t("music_sleep15") || "15 min",
+                      onPress: () => setMusicSleepTimer(15 * 60_000),
+                    },
+                    {
+                      text: t("music_sleep30") || "30 min",
+                      onPress: () => setMusicSleepTimer(30 * 60_000),
+                    },
+                    {
+                      text: t("music_sleep45") || "45 min",
+                      onPress: () => setMusicSleepTimer(45 * 60_000),
+                    },
+                    {
+                      text: t("music_sleep60") || "60 min",
+                      onPress: () => setMusicSleepTimer(60 * 60_000),
+                    },
+                    { text: t("common_cancel") || "Cancel", style: "cancel" },
+                  ],
+                );
+              }}
+            >
+              <Feather name="moon" size={18} color={musicTheme.text} />
+              <Text style={styles.moreText}>{t("music_sleepTimer") || "Sleep timer"}</Text>
+            </Pressable>
+            {token && track ? (
+              <Pressable
+                testID="music-add-to-playlist"
+                style={styles.moreRow}
+                onPress={() => {
+                  setShowMore(false);
+                  setShowAddPlaylist(true);
+                  void fetchMyPlaylists({ token })
+                    .then(setMyPlaylists)
+                    .catch(() => setMyPlaylists([]));
+                }}
+              >
+                <Feather name="plus-circle" size={18} color={musicTheme.text} />
+                <Text style={styles.moreText}>{t("music_addToPlaylist") || "Add to playlist"}</Text>
+              </Pressable>
+            ) : null}
             {token && track ? (
               <Pressable
                 testID="music-report-track"
@@ -648,6 +711,59 @@ export default function NowPlayingScreen() {
             ) : null}
           </View>
         </Pressable>
+      </Modal>
+
+      <Modal
+        visible={showAddPlaylist}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setShowAddPlaylist(false)}
+      >
+        <View style={styles.sheet}>
+          <View style={styles.sheetCard}>
+            <View style={styles.sheetHead}>
+              <Text style={styles.sheetTitle}>{t("music_addToPlaylist") || "Add to playlist"}</Text>
+              <Pressable onPress={() => setShowAddPlaylist(false)} hitSlop={8}>
+                <Feather name="x" size={22} color={musicTheme.text} />
+              </Pressable>
+            </View>
+            <ScrollView style={{ maxHeight: 360 }}>
+              {myPlaylists.length === 0 ? (
+                <Text style={[styles.empty, { marginTop: 16 }]}>
+                  {t("music_playlistEmpty") || "No playlists yet."}
+                </Text>
+              ) : (
+                myPlaylists.map((pl) => (
+                  <Pressable
+                    key={pl.id}
+                    style={styles.moreRow}
+                    testID={`music-add-pl-${pl.id}`}
+                    onPress={() => {
+                      if (!token || !track) return;
+                      void addTrackToMyPlaylist(pl.id, track.id, { token })
+                        .then(() => {
+                          setShowAddPlaylist(false);
+                          Alert.alert(
+                            t("music_addToPlaylist") || "Add to playlist",
+                            t("music_addedToPlaylist") || "Added to playlist",
+                          );
+                        })
+                        .catch((e) =>
+                          Alert.alert(
+                            "Playlist",
+                            e instanceof Error ? e.message : "Failed",
+                          ),
+                        );
+                    }}
+                  >
+                    <Feather name="list" size={18} color={musicTheme.emerald} />
+                    <Text style={styles.moreText}>{pl.title}</Text>
+                  </Pressable>
+                ))
+              )}
+            </ScrollView>
+          </View>
+        </View>
       </Modal>
 
       <Modal visible={showComments} animationType="slide" transparent onRequestClose={() => setShowComments(false)}>

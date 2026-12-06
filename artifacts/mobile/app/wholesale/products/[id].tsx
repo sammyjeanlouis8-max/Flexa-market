@@ -258,7 +258,8 @@ export default function WholesaleProductScreen() {
               Estimated quote: {formatMoney(total, product.currency)}
             </Text>
             <Text style={styles.hint}>
-              Request a formal quotation or message the supplier. Native apps use Stripe card only after acceptance — no Wallet or FM Card.
+              Chat with seller · No online checkout. Request a formal quotation or message the supplier.
+              Native apps use Stripe card only after acceptance — no Wallet or FM Card.
             </Text>
 
             {showQuoteForm ? (

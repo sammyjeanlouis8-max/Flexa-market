@@ -739,31 +739,36 @@ router.get("/music/me/history", requireAuth, async (req: any, res) => {
 });
 
 // POST /api/music/impression — valid listen impression (≥30s) with fraud guards
-router.post("/music/impression", optionalAuth, async (req, res) => {
+router.post("/music/impression", optionalAuth, async (req, res): Promise<void> => {
   try {
     const trackId = Number(req.body?.trackId);
     const sessionId = String(req.body?.sessionId || "").trim().slice(0, 80);
     const listeningSeconds = Math.max(0, Number(req.body?.listeningSeconds) || 0);
     if (!trackId || !sessionId) {
-      return res.status(400).json({ error: "trackId and sessionId required" });
+      res.status(400).json({ error: "trackId and sessionId required" });
+      return;
     }
     if (listeningSeconds < MIN_LISTEN_SEC) {
-      return res.json({ accepted: false, reason: "below_threshold" });
+      res.json({ accepted: false, reason: "below_threshold" });
+      return;
     }
     const ua = String(req.headers["user-agent"] || "");
     if (isBot(ua)) {
-      return res.status(403).json({ error: "Bot traffic rejected", code: "MUSIC_IMPRESSION_BOT" });
+      res.status(403).json({ error: "Bot traffic rejected", code: "MUSIC_IMPRESSION_BOT" });
+      return;
     }
     cleanDedup();
     const dedupKey = `${sessionId}:${trackId}`;
     if (sessionDedup.has(dedupKey)) {
-      return res.json({ accepted: false, reason: "duplicate" });
+      res.json({ accepted: false, reason: "duplicate" });
+      return;
     }
     const ip = hashIp(String(req.ip || req.headers["x-forwarded-for"] || "unknown"));
     const bucket = ipRateLimit.get(ip);
     const now = Date.now();
     if (bucket && now < bucket.resetAt && bucket.count >= MAX_IP_IMPRESSIONS_PER_HOUR) {
-      return res.status(429).json({ error: "Too many impressions", code: "MUSIC_IMPRESSION_RATE" });
+      res.status(429).json({ error: "Too many impressions", code: "MUSIC_IMPRESSION_RATE" });
+      return;
     }
     if (!bucket || now >= (bucket?.resetAt ?? 0)) {
       ipRateLimit.set(ip, { count: 1, resetAt: now + HOUR_MS });
@@ -771,7 +776,10 @@ router.post("/music/impression", optionalAuth, async (req, res) => {
       bucket.count += 1;
     }
     const [track] = await q(`SELECT id FROM music_tracks WHERE id = ${trackId} AND is_active = TRUE`);
-    if (!track) return res.status(404).json({ error: "Track not found" });
+    if (!track) {
+      res.status(404).json({ error: "Track not found" });
+      return;
+    }
     sessionDedup.set(dedupKey, now + DEDUP_WINDOW_MS);
     impressionBuffer.set(trackId, (impressionBuffer.get(trackId) ?? 0) + 1);
     res.json({ accepted: true });
@@ -781,24 +789,32 @@ router.post("/music/impression", optionalAuth, async (req, res) => {
 });
 
 // GET /api/music/:id/download — purchase-gated download (sale tracks)
-router.get("/music/:id/download", optionalAuth, async (req, res) => {
+router.get("/music/:id/download", optionalAuth, async (req, res): Promise<void> => {
   try {
     const trackId = Number(req.params.id);
     const trackRow = await loadActiveTrackForStream(trackId);
-    if (!trackRow) return res.status(404).json({ error: "Track not found" });
+    if (!trackRow) {
+      res.status(404).json({ error: "Track not found" });
+      return;
+    }
     const access = await assertCanStreamTrack({
       track: trackRow,
       userId: req.userId ?? null,
       isStaff: Boolean((req as any).user?.isAdmin || (req as any).user?.isSuperAdmin),
     });
     if (!access.ok) {
-      return res.status(access.status).json({ error: access.error, code: access.code });
+      res.status(access.status).json({ error: access.error, code: access.code });
+      return;
     }
     const key = trackRow.storage_key ?? extractKey(trackRow.audio_url as string);
-    if (!key) return res.status(404).json({ error: "No storage key" });
+    if (!key) {
+      res.status(404).json({ error: "No storage key" });
+      return;
+    }
     // Prefer same-origin stream proxy (Range) over leaking signed hotlinks.
     if (/^(?:uploads|music)\/audio\//.test(key)) {
-      return res.redirect(302, `/api/music/stream/${key}`);
+      res.redirect(302, `/api/music/stream/${key}`);
+      return;
     }
     const url = await getStreamUrl(key);
     res.redirect(302, url);
@@ -870,7 +886,15 @@ router.get("/music/artist/earnings", requireAuth, async (req: any, res) => {
       ORDER BY 1 DESC
       LIMIT 24
     `).catch(() => []);
-    const sales = await q(`
+    const sales = await q<{
+      id: number;
+      created_at: string;
+      track_title: string;
+      cover_url: string | null;
+      amount_usd: string | number;
+      artist_amount_usd: string | number;
+      buyer_name: string | null;
+    }>(`
       SELECT p.id, p.created_at, mt.title AS track_title, mt.cover_url,
              p.amount_usd, p.artist_amount_usd, u.name AS buyer_name
       FROM music_purchases p
@@ -879,10 +903,18 @@ router.get("/music/artist/earnings", requireAuth, async (req: any, res) => {
       WHERE mt.artist_user_id = ${userId}
       ORDER BY p.created_at DESC
       LIMIT 100
-    `).catch(() => []);
+    `).catch((): Array<{
+      id: number;
+      created_at: string;
+      track_title: string;
+      cover_url: string | null;
+      amount_usd: string | number;
+      artist_amount_usd: string | number;
+      buyer_name: string | null;
+    }> => []);
     const salesTotals = {
       totalSales: sales.length,
-      totalRevenue: sales.reduce((s: number, r: any) => s + Number(r.artist_amount_usd || 0), 0),
+      totalRevenue: sales.reduce((s, r) => s + Number(r.artist_amount_usd || 0), 0),
     };
     const [bal] = await q<{ bal: string }>(`
       SELECT COALESCE(SUM(amount_usd), 0)::text AS bal FROM music_earnings WHERE artist_id = ${userId}
@@ -908,8 +940,8 @@ router.get("/music/artist/earnings", requireAuth, async (req: any, res) => {
 });
 
 // POST /api/music/artist/withdraw — blocked during free-launch (no charges / wallet in native)
-router.post("/music/artist/withdraw", requireAuth, async (req: any, res) => {
-  return res.status(403).json({
+router.post("/music/artist/withdraw", requireAuth, async (_req: any, res): Promise<void> => {
+  res.status(403).json({
     error: "Music payouts are paused during the free-launch phase. Super Admin approval required.",
     code: "MUSIC_WITHDRAW_FREE_LAUNCH",
     freeLaunch: true,
@@ -1416,7 +1448,8 @@ router.post("/music/register", requireAuth, async (req, res): Promise<void> => {
        ORDER BY id DESC LIMIT 1`,
     );
     if (dup) {
-      return res.status(200).json({ track: toClientTrack(dup), deduped: true, clientRequestId: clientRequestId || null });
+      res.status(200).json({ track: toClientTrack(dup), deduped: true, clientRequestId: clientRequestId || null });
+      return;
     }
   } catch {
     /* continue to insert */

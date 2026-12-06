@@ -146,7 +146,12 @@ export default function EditProductScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Edit product" subtitle="Photos required to publish · videos optional">
+      <WholesaleShell
+        title="Edit product"
+        subtitle="Photos required to publish · videos optional"
+        showHeaderSell={false}
+        backHref="/wholesale/seller"
+      >
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : (

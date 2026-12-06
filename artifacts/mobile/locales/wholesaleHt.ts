@@ -51,6 +51,7 @@ export const WHOLESALE_HT: Record<string, string> = {
   wholesale_inventory: "Envantè",
   wholesale_buyerInquiries: "Demann achtè",
   wholesale_sellerSettings: "Paramèt vannè",
+  wholesale_back: "Retounen",
   wholesale_backDiscover: "Retounen nan katalòg",
   wholesale_catFood: "Manje & Bwason",
   wholesale_catBeauty: "Bote & Swen Pèsonèl",

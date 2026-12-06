@@ -91,20 +91,58 @@ const TABS: Tab[] = [
   },
 ];
 
+/** Top-level tab destinations — no back arrow. */
+function isWholesaleTabRoot(pathname: string): boolean {
+  const p = pathname.replace(/\/$/, "") || "/wholesale";
+  return (
+    p === "/wholesale"
+    || p === "/wholesale/categories"
+    || p === "/wholesale/warehouses"
+    || p === "/wholesale/inquiries"
+    || p === "/wholesale/seller"
+    || p === "/wholesale/admin"
+  );
+}
+
+/** Fallback when the nav stack cannot go back. */
+function wholesaleBackFallback(pathname: string): string {
+  if (pathname.startsWith("/wholesale/seller/")) return "/wholesale/seller";
+  if (pathname.startsWith("/wholesale/admin/")) return "/wholesale/admin";
+  if (pathname.startsWith("/wholesale/products/")) return "/wholesale";
+  if (pathname.startsWith("/wholesale/stores/")) return "/wholesale/stores";
+  if (pathname.startsWith("/wholesale/orders/")) return "/wholesale/orders";
+  if (pathname.startsWith("/wholesale/payments/")) return "/wholesale/quotes";
+  if (pathname.startsWith("/wholesale/quotes/")) return "/wholesale/quotes";
+  if (pathname.startsWith("/wholesale/search")) return "/wholesale";
+  if (pathname.startsWith("/wholesale/categories/")) return "/wholesale/categories";
+  if (pathname.startsWith("/wholesale/verification")) return "/wholesale/seller";
+  return "/wholesale";
+}
+
 export function WholesaleShell({
   children,
   title,
   subtitle,
   headerRight,
   scroll = true,
-  showHeaderSell = true,
+  showHeaderSell,
+  showBack,
+  backHref,
+  onBackPress,
 }: {
   children: ReactNode;
   title?: string;
   subtitle?: string;
   headerRight?: ReactNode;
   scroll?: boolean;
+  /** Yellow Sell CTA — defaults off on seller/admin routes to leave room for Back. */
   showHeaderSell?: boolean;
+  /** Override auto back visibility (nested screens show Back by default). */
+  showBack?: boolean;
+  /** Force a specific back destination instead of router.back() / auto fallback. */
+  backHref?: string;
+  /** Return true to consume the back press (e.g. close an inline form first). */
+  onBackPress?: () => boolean | void;
 }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -116,7 +154,26 @@ export function WholesaleShell({
     () => (showAdmin ? TABS : TABS.filter((tab) => tab.key !== "admin")),
     [showAdmin],
   );
-  const atHome = pathname === "/wholesale" || pathname === "/wholesale/";
+  const onSellerOrAdmin =
+    pathname.startsWith("/wholesale/seller") || pathname.startsWith("/wholesale/admin");
+  const sellVisible = showHeaderSell ?? !onSellerOrAdmin;
+  const backVisible = showBack ?? !isWholesaleTabRoot(pathname);
+
+  const onBack = () => {
+    if (onBackPress?.() === true) return;
+    if (backHref) {
+      router.push(backHref as any);
+      return;
+    }
+    if (
+      typeof (router as { canGoBack?: () => boolean }).canGoBack === "function"
+      && (router as { canGoBack: () => boolean }).canGoBack()
+    ) {
+      router.back();
+      return;
+    }
+    router.push(wholesaleBackFallback(pathname) as any);
+  };
 
   const body = scroll ? (
     <ScrollView
@@ -149,11 +206,12 @@ export function WholesaleShell({
     <View style={[styles.root, { paddingTop: insets.top }]} testID="wholesale-native-shell">
       <View style={styles.header}>
         <View style={styles.headerRow}>
-          {!atHome ? (
+          {backVisible ? (
             <Pressable
-              onPress={() => router.push("/wholesale")}
+              onPress={onBack}
               style={styles.iconBtn}
-              accessibilityLabel={t("wholesale_backDiscover") || "Back to catalog"}
+              accessibilityLabel={t("wholesale_back") || t("wholesale_backDiscover") || "Back"}
+              accessibilityRole="button"
               testID="wholesale-back"
             >
               <Feather name="arrow-left" size={18} color={T.white} />
@@ -186,7 +244,7 @@ export function WholesaleShell({
             <Feather name="home" size={13} color={T.forest} />
             <Text style={styles.marketBtnText}>{t("wholesale_market") || "Market"}</Text>
           </Pressable>
-          {showHeaderSell ? (
+          {sellVisible ? (
             <Pressable
               onPress={() => router.push("/wholesale/seller/new")}
               style={styles.sellBtn}

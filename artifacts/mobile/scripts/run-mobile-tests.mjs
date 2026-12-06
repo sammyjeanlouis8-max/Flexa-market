@@ -45,6 +45,7 @@ const PREFLIGHT_TESTS = [
   "ownerPdpActionsCompactOta.test.js",
   "messageSystemFlexaLogoOta.test.js",
   "wholesaleB2bQuantities.test.js",
+  "wholesaleNativeBackButton.test.js",
   "chatImageBubbleNoBorderOta.test.js",
   "voiceLinearProgressOta.test.js",
 ];

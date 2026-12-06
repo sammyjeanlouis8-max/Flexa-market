@@ -11,25 +11,36 @@ import {
   Alert,
   AppState,
   FlatList,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
   Share,
+  StatusBar,
   StyleSheet,
   Text,
   View,
+  type KeyboardEvent,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { ChatProductPreview } from "@/lib/chatProductCard";
 import { ChatBackground } from "@/components/chat/ChatBackground";
 import { ChatComposer } from "@/components/chat/ChatComposer";
 import { ChatHeader } from "@/components/chat/ChatHeader";
 import { MessageBubble } from "@/components/chat/MessageBubble";
+import { ProductContextBar } from "@/components/chat/ProductContextBar";
 import { VoicePreviewBar } from "@/components/chat/VoicePreviewBar";
 import { VoiceRecordingOverlay } from "@/components/chat/VoiceRecordingOverlay";
 import { chatTheme as T } from "@/components/chat/chatTheme";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import {
+  isMessageSystemConversation,
+  MESSAGE_SYSTEM_NAME,
+  MESSAGE_SYSTEM_SUBTITLE,
+  resolveChatAvatarSource,
+} from "@/lib/messageSystemAvatar";
 import {
   fetchConversations,
   fetchMessages,
@@ -52,7 +63,11 @@ import {
   presenceJoin,
 } from "@/lib/chatSocket";
 import { pickFromCamera, pickFromLibrary } from "@/lib/mediaPicker";
-import { pause as pauseMusic } from "@/lib/musicPlayer";
+import {
+  pauseForInterruption as pauseMusicForFocus,
+  resumeAfterInterruption as resumeMusicAfterFocus,
+  applyMusicAudioSession,
+} from "@/lib/musicPlayer";
 import {
   enqueueVoiceRecording,
   removeVoiceOutbox,
@@ -99,7 +114,10 @@ export default function ChatThreadScreen() {
   } | null>(null);
   const [voiceSending, setVoiceSending] = useState(false);
   const [playingId, setPlayingId] = useState<number | null>(null);
+  /** Keeps progress/seek target when paused or finished (bar stays at 100%). */
+  const [activeAudioId, setActiveAudioId] = useState<number | null>(null);
   const [playbackProgress, setPlaybackProgress] = useState(0);
+  const [playbackFinished, setPlaybackFinished] = useState(false);
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [metaReady, setMetaReady] = useState(false);
   const [viewerUri, setViewerUri] = useState<string | null>(null);
@@ -239,6 +257,15 @@ export default function ChatThreadScreen() {
     });
   }, [messages?.length, peerTyping, stickToBottom]);
 
+  const releaseChatVoiceFocus = async (reason: string) => {
+    try {
+      await applyMusicAudioSession();
+      await resumeMusicAfterFocus(reason);
+    } catch {
+      /* music optional */
+    }
+  };
+
   useEffect(() => {
     return () => {
       void cancelVoiceRecording();
@@ -249,6 +276,8 @@ export default function ChatThreadScreen() {
         soundRef.current.unloadAsync().catch(() => {});
         soundRef.current = null;
       }
+      // Leaving chat while a voice note held music — resume if user still wanted play.
+      void releaseChatVoiceFocus("chat-unmount");
     };
   }, []);
 
@@ -356,7 +385,7 @@ export default function ChatThreadScreen() {
     }
     if (recording || voicePreview) return;
     try {
-      await pauseMusic().catch(() => {});
+      // Soft-pause is handled inside startVoiceRecording (keeps resume latch).
       setVoiceMeterListener((sample) => {
         setRecordMs(sample.durationMs || Date.now() - recordStartedAt.current);
         setMeterLevels((prev) => {
@@ -607,34 +636,77 @@ export default function ChatThreadScreen() {
     if (!uri || msg.uploadStatus === "uploading") return;
     const absolute = uri.startsWith("/") ? `https://flexamarket.com${uri}` : uri;
     try {
+      // Pause current playing bubble — keep position; release music soft-hold.
+      if (playingId === msg.id && soundRef.current) {
+        const st = await soundRef.current.getStatusAsync();
+        if (st.isLoaded && st.isPlaying) {
+          await soundRef.current.pauseAsync();
+          setPlayingId(null);
+          await releaseChatVoiceFocus("chat-voice-playback-pause");
+          return;
+        }
+      }
+
+      // Resume same bubble from paused position (not finished).
+      if (
+        activeAudioId === msg.id &&
+        soundRef.current &&
+        !playbackFinished &&
+        playingId !== msg.id
+      ) {
+        const st = await soundRef.current.getStatusAsync();
+        if (st.isLoaded) {
+          await pauseMusicForFocus("chat-voice-playback").catch(() => {});
+          await soundRef.current.playAsync();
+          setPlayingId(msg.id);
+          return;
+        }
+      }
+
+      // Finished → restart from beginning on next Play.
+      if (activeAudioId === msg.id && soundRef.current && playbackFinished) {
+        const st = await soundRef.current.getStatusAsync();
+        if (st.isLoaded) {
+          await pauseMusicForFocus("chat-voice-playback").catch(() => {});
+          await soundRef.current.setPositionAsync(0);
+          setPlaybackProgress(0);
+          setPlaybackFinished(false);
+          await soundRef.current.playAsync();
+          setPlayingId(msg.id);
+          return;
+        }
+      }
+
+      // Switch to a different message — unload previous (music stays soft-held
+      // until the next voice starts, or we release if start fails below).
       if (soundRef.current) {
         await soundRef.current.stopAsync().catch(() => {});
         await soundRef.current.unloadAsync().catch(() => {});
         soundRef.current = null;
       }
-      if (playingId === msg.id) {
-        setPlayingId(null);
-        setPlaybackProgress(0);
-        return;
-      }
-      await pauseMusic().catch(() => {});
+
+      await pauseMusicForFocus("chat-voice-playback").catch(() => {});
       await Audio.setAudioModeAsync({
         allowsRecordingIOS: false,
         playsInSilentModeIOS: true,
         staysActiveInBackground: false,
       });
+      setActiveAudioId(msg.id);
+      setPlaybackProgress(0);
+      setPlaybackFinished(false);
       const { sound } = await Audio.Sound.createAsync(
         { uri: absolute },
         { shouldPlay: true, rate: playbackRate, shouldCorrectPitch: true },
         (status) => {
           if (!status.isLoaded) return;
           const dur = status.durationMillis || msg.durationMs || 1;
-          setPlaybackProgress(Math.min(1, (status.positionMillis || 0) / dur));
+          const next = Math.min(1, (status.positionMillis || 0) / dur);
+          setPlaybackProgress(next);
           if (status.didJustFinish) {
             setPlayingId(null);
-            setPlaybackProgress(0);
-            sound.unloadAsync().catch(() => {});
-            if (soundRef.current === sound) soundRef.current = null;
+            setPlaybackProgress(1);
+            setPlaybackFinished(true);
+            void releaseChatVoiceFocus("chat-voice-playback-end");
           }
         },
       );
@@ -642,6 +714,7 @@ export default function ChatThreadScreen() {
       setPlayingId(msg.id);
     } catch (e) {
       setPlayingId(null);
+      await releaseChatVoiceFocus("chat-voice-playback-error");
       Alert.alert(
         "Playback failed",
         e instanceof Error ? e.message : "Could not play voice message",
@@ -650,12 +723,15 @@ export default function ChatThreadScreen() {
   };
 
   const seekAudio = async (fraction: number) => {
+    const clamped = Math.max(0, Math.min(1, fraction));
+    setPlaybackProgress(clamped);
+    setPlaybackFinished(clamped >= 0.999);
     if (!soundRef.current) return;
     try {
       const st = await soundRef.current.getStatusAsync();
       if (!st.isLoaded || !st.durationMillis) return;
-      await soundRef.current.setPositionAsync(Math.floor(st.durationMillis * fraction));
-      setPlaybackProgress(fraction);
+      await soundRef.current.setPositionAsync(Math.floor(st.durationMillis * clamped));
+      if (clamped < 0.999) setPlaybackFinished(false);
     } catch {
       /* ignore */
     }
@@ -795,31 +871,92 @@ export default function ChatThreadScreen() {
   };
 
   const myId = user?.id;
-  const title = meta?.otherUserName || "Chat";
-  const subtitle = meta?.listingTitle;
+  const isSystemThread = isMessageSystemConversation(meta || {});
+  const title = isSystemThread
+    ? MESSAGE_SYSTEM_NAME
+    : meta?.otherUserName || "Chat";
+  const subtitle = isSystemThread
+    ? MESSAGE_SYSTEM_SUBTITLE
+    : meta?.listingTitle && meta.listingTitle !== meta.otherUserName
+      ? meta.listingTitle
+      : null;
+  const avatarSource = resolveChatAvatarSource(meta || { otherUserName: title });
   const data = useMemo(() => messages ?? [], [messages]);
+  const openProduct = useCallback(() => {
+    if (!meta?.listingId) return;
+    if (meta.listingIsVideoOnly) {
+      router.push(`/videos/watch?video=${meta.listingId}` as any);
+      return;
+    }
+    router.push(`/listing/${meta.listingId}`);
+  }, [meta?.listingId, meta?.listingIsVideoOnly, router]);
+
+  // Android: translucent status bar breaks adjustResize — lift composer by
+  // keyboard height (OTA). iOS keeps KeyboardAvoidingView padding.
+  const [androidKeyboardPad, setAndroidKeyboardPad] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const onShow = (e: KeyboardEvent) => {
+      const h = Math.max(0, e.endCoordinates?.height ?? 0);
+      setAndroidKeyboardPad(h);
+      if (stickToBottom && !userScrolledUp.current) {
+        requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
+      }
+    };
+    const onHide = () => setAndroidKeyboardPad(0);
+    const showSub = Keyboard.addListener("keyboardDidShow", onShow);
+    const hideSub = Keyboard.addListener("keyboardDidHide", onHide);
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [stickToBottom]);
+
+  const composerBottomInset =
+    Platform.OS === "android" && androidKeyboardPad > 0
+      ? 8
+      : Math.max(insets.bottom, 8);
+
+  const openProductCard = useCallback(
+    (card: ChatProductPreview) => {
+      router.push(card.href as any);
+    },
+    [router],
+  );
 
   return (
     <KeyboardAvoidingView
       style={[styles.root, { paddingTop: insets.top }]}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
-      keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 0}
+      keyboardVerticalOffset={0}
     >
+      <StatusBar barStyle="dark-content" backgroundColor={T.cream} translucent={Platform.OS === "android"} />
       <ChatHeader
         title={title}
         subtitle={subtitle}
-        avatarUrl={meta?.otherUserAvatar}
+        avatarSource={avatarSource}
+        avatarUrl={isSystemThread ? null : meta?.otherUserAvatar}
         onBack={() =>
           router.canGoBack() ? router.back() : router.replace("/(tabs)/inbox")
         }
-        onOpenProduct={
-          meta?.listingId
-            ? () => router.push(`/listing/${meta.listingId}`)
-            : null
-        }
+        onOpenProduct={meta?.listingId && !isSystemThread ? openProduct : null}
         backTestID="auto-id-14d95ea2"
         productTestID="auto-id-537aea90"
       />
+
+      {meta?.listingId ? (
+        <ProductContextBar
+          product={{
+            listingId: meta.listingId,
+            listingTitle: meta.listingTitle,
+            listingImage: meta.listingImage,
+            listingPrice: meta.listingPrice,
+            listingIsVideoOnly: meta.listingIsVideoOnly,
+          }}
+          onOpen={openProduct}
+          testID="chat-product-context"
+        />
+      ) : null}
 
       <View style={styles.thread}>
         <ChatBackground />
@@ -878,7 +1015,7 @@ export default function ChatThreadScreen() {
                 mine={item.senderId === myId}
                 translation={translations[item.id]}
                 playing={playingId === item.id}
-                playbackProgress={playingId === item.id ? playbackProgress : 0}
+                playbackProgress={activeAudioId === item.id ? playbackProgress : 0}
                 playbackRate={playbackRate}
                 onLongPress={() => onLongPressMessage(item)}
                 onPressImage={(uri) => setViewerUri(uri)}
@@ -890,13 +1027,21 @@ export default function ChatThreadScreen() {
                     : undefined
                 }
                 onSeekAudio={(fraction) => void seekAudio(fraction)}
+                onPressProduct={openProductCard}
               />
             )}
           />
         )}
       </View>
 
-      <View style={styles.composerWrap}>
+      <View
+        style={[
+          styles.composerWrap,
+          Platform.OS === "android" && androidKeyboardPad > 0
+            ? { paddingBottom: androidKeyboardPad }
+            : null,
+        ]}
+      >
         {recording ? (
           <VoiceRecordingOverlay
             visible
@@ -906,7 +1051,7 @@ export default function ChatThreadScreen() {
             onCancel={() => void cancelRecording()}
             onStop={() => void stopToPreview()}
             onLock={() => setRecordLocked(true)}
-            bottomInset={insets.bottom}
+            bottomInset={composerBottomInset}
           />
         ) : voicePreview ? (
           <VoicePreviewBar
@@ -916,7 +1061,7 @@ export default function ChatThreadScreen() {
             sending={voiceSending}
             onDelete={discardPreview}
             onSend={() => void sendPreview()}
-            bottomInset={insets.bottom}
+            bottomInset={composerBottomInset}
           />
         ) : (
           <ChatComposer
@@ -931,7 +1076,7 @@ export default function ChatThreadScreen() {
             voiceAllowed={voiceAllowed}
             galleryTestID="auto-id-a275fa8f"
             sendTestID="auto-id-c2381167"
-            bottomInset={insets.bottom}
+            bottomInset={composerBottomInset}
             replyPreview={
               replyTo
                 ? replyTo.content ||

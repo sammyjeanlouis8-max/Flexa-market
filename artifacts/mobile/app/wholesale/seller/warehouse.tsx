@@ -15,6 +15,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { NativePhotoField } from "@/components/media/NativePhotoField";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
@@ -33,6 +34,7 @@ const emptyForm = () => ({
   address: "",
   latitude: "" as string,
   longitude: "" as string,
+  photos: [] as string[],
 });
 
 export default function WholesaleSellerWarehousesScreen() {
@@ -115,6 +117,7 @@ export default function WholesaleSellerWarehousesScreen() {
           address: form.address.trim(),
           latitude: form.latitude ? Number(form.latitude) : null,
           longitude: form.longitude ? Number(form.longitude) : null,
+          photos: form.photos,
         },
         { token },
       );
@@ -143,9 +146,19 @@ export default function WholesaleSellerWarehousesScreen() {
       <WholesaleShell
         title="My warehouses"
         subtitle="Separate from your home address · multi-country depots"
+        showHeaderSell={false}
+        backHref="/wholesale/seller"
+        onBackPress={() => {
+          // Close the register form first; keep draft fields so sellers do not lose data.
+          if (showForm) {
+            setShowForm(false);
+            return true;
+          }
+          return false;
+        }}
         headerRight={
           <Pressable style={styles.addBtn} onPress={() => setShowForm((v) => !v)} testID="wholesale-add-warehouse">
-            <Feather name="plus" size={14} color={T.forest} />
+            <Feather name={showForm ? "x" : "plus"} size={14} color={T.forest} />
             <Text style={styles.addBtnText}>{showForm ? "Close" : "Add"}</Text>
           </Pressable>
         }
@@ -178,6 +191,17 @@ export default function WholesaleSellerWarehousesScreen() {
                 <Field label="Longitude" value={form.longitude} onChange={(v) => setForm({ ...form, longitude: v })} placeholder="-72.30" keyboard="decimal-pad" />
               </View>
             </View>
+            <NativePhotoField
+              token={token}
+              value={form.photos}
+              onChange={(photos) => setForm((f) => ({ ...f, photos }))}
+              max={12}
+              multiple
+              label={`Warehouse photo gallery (${form.photos.length}/12)`}
+              addLabel="Photo Picker"
+              helpText="Depot photos for admin verification. Native system picker."
+              testID="wholesale-warehouse-photos"
+            />
             <Pressable
               style={[styles.save, saving && { opacity: 0.7 }]}
               onPress={() => void onSave()}

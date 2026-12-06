@@ -91,7 +91,11 @@ export default function AutopartsInventoryScreen() {
     const body: Record<string, unknown> = {
       price: Number(editPrice) || item.price,
     };
-    if (editStock.trim()) body.stockQty = Math.max(0, Math.floor(Number(editStock) || 0));
+    if (editStock.trim()) {
+      const qty = Math.max(0, Math.floor(Number(editStock) || 0));
+      body.quantity = qty;
+      body.stockQty = qty;
+    }
     if (editFitment.trim()) {
       body.fitmentNotes = editFitment.trim();
       body.compatibilityNotes = editFitment.trim();

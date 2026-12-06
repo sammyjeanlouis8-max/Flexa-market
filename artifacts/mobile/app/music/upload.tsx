@@ -1,9 +1,10 @@
 import { Feather } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Audio } from "expo-av";
 import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -23,6 +24,24 @@ import {
 } from "@/lib/musicApi";
 import { musicTheme } from "@/lib/musicTheme";
 
+/** Probe local audio duration (seconds) so register can persist duration_seconds. */
+async function probeAudioDurationSeconds(uri: string): Promise<number | null> {
+  try {
+    const { sound } = await Audio.Sound.createAsync({ uri }, { shouldPlay: false });
+    try {
+      const st = await sound.getStatusAsync();
+      if (st.isLoaded && typeof st.durationMillis === "number" && st.durationMillis > 0) {
+        return Math.max(1, Math.round(st.durationMillis / 1000));
+      }
+    } finally {
+      await sound.unloadAsync().catch(() => undefined);
+    }
+  } catch {
+    /* non-fatal — register without duration */
+  }
+  return null;
+}
+
 const DRAFT_KEY = "flexa_music_upload_draft";
 
 function extractKeyFromProxyUrl(proxyUrl: string): string {
@@ -37,8 +56,14 @@ function extractKeyFromProxyUrl(proxyUrl: string): string {
   }
 }
 
-async function putFile(uri: string, uploadUrl: string, contentType: string, token: string) {
-  const fileRes = await fetch(uri);
+async function putFile(
+  uri: string,
+  uploadUrl: string,
+  contentType: string,
+  token: string,
+  signal?: AbortSignal,
+) {
+  const fileRes = await fetch(uri, { signal });
   const blob = await fileRes.blob();
   const absolute = proxyUploadUrl(uploadUrl);
   const res = await fetch(absolute, {
@@ -48,6 +73,7 @@ async function putFile(uri: string, uploadUrl: string, contentType: string, toke
       Authorization: `Bearer ${token}`,
     },
     body: blob,
+    signal,
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -80,6 +106,9 @@ export default function MusicUploadScreen() {
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
+  /** Idempotency: block double-submit while in flight / after success. */
+  const submitLock = useRef(false);
 
   useEffect(() => {
     AsyncStorage.getItem(DRAFT_KEY).then((raw) => {
@@ -125,6 +154,15 @@ export default function MusicUploadScreen() {
     if (!res.canceled && res.assets[0]) setCover(res.assets[0]);
   };
 
+  const cancelUpload = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    submitLock.current = false;
+    setBusy(false);
+    setProgress(0);
+    setError(t("music_uploadCancelled") || "Upload cancelled");
+  };
+
   const upload = async () => {
     if (!token) {
       router.push("/auth/login");
@@ -134,6 +172,10 @@ export default function MusicUploadScreen() {
       setError(t("music_uploadRequired"));
       return;
     }
+    if (submitLock.current || busy) return;
+    submitLock.current = true;
+    const ac = new AbortController();
+    abortRef.current = ac;
     setBusy(true);
     setError(null);
     setProgress(0.1);
@@ -145,7 +187,7 @@ export default function MusicUploadScreen() {
           throw new Error(t("music_uploadBadAudio"));
         }
       }
-      const blobRes = await fetch(audio.uri);
+      const blobRes = await fetch(audio.uri, { signal: ac.signal });
       const blob = await blobRes.blob();
       const audioBytes = audio.size ?? blob.size;
       if (!audioBytes) throw new Error(t("music_uploadBadAudio"));
@@ -165,7 +207,7 @@ export default function MusicUploadScreen() {
               }
             : null,
         },
-        { token },
+        { token, signal: ac.signal },
       );
       setProgress(0.45);
       const storageKey = await putFile(
@@ -173,6 +215,7 @@ export default function MusicUploadScreen() {
         sig.audio.uploadUrl,
         audioType.startsWith("audio/") ? audioType : "audio/mpeg",
         token,
+        ac.signal,
       );
       setProgress(0.7);
       let coverStorageKey: string | undefined;
@@ -182,8 +225,11 @@ export default function MusicUploadScreen() {
           sig.cover.uploadUrl,
           cover.mimeType || "image/jpeg",
           token,
+          ac.signal,
         );
       }
+      setProgress(0.85);
+      const durationSeconds = await probeAudioDurationSeconds(audio.uri);
       setProgress(0.9);
       await registerMusicTrack(
         {
@@ -194,15 +240,23 @@ export default function MusicUploadScreen() {
           type: "free",
           storageKey,
           coverStorageKey,
+          duration_seconds: durationSeconds ?? undefined,
+          clientRequestId: `up-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         },
-        { token },
+        { token, signal: ac.signal },
       );
       setProgress(1);
       await AsyncStorage.removeItem(DRAFT_KEY);
       setDone(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("music_uploadFailed"));
+      if (ac.signal.aborted || (e instanceof Error && e.name === "AbortError")) {
+        setError(t("music_uploadCancelled") || "Upload cancelled");
+      } else {
+        setError(e instanceof Error ? e.message : t("music_uploadFailed"));
+        submitLock.current = false;
+      }
     } finally {
+      if (abortRef.current === ac) abortRef.current = null;
       setBusy(false);
     }
   };
@@ -213,7 +267,12 @@ export default function MusicUploadScreen() {
         {done ? (
           <View style={styles.success}>
             <Feather name="check-circle" size={40} color={musicTheme.orange} />
-            <Text style={styles.successText}>{t("music_uploadSuccess")}</Text>
+            <Text style={styles.successText}>
+              {t("music_uploadSuccess") || "Submitted for review"}
+            </Text>
+            <Text style={[styles.successText, { color: musicTheme.muted, fontSize: 13 }]}>
+              Pending moderation — copyright unverified until staff approval.
+            </Text>
             <Pressable testID="auto-upload-544756fc" style={styles.btn} onPress={() => router.replace("/(tabs)/music")}>
               <Text style={styles.btnText}>{t("music_browse")}</Text>
             </Pressable>
@@ -288,6 +347,11 @@ export default function MusicUploadScreen() {
                 <Text style={styles.btnText}>{error ? t("music_retry") : t("music_upload")}</Text>
               )}
             </Pressable>
+            {busy ? (
+              <Pressable testID="auto-upload-cancel" style={styles.cancelBtn} onPress={cancelUpload}>
+                <Text style={styles.cancelText}>{t("music_cancel") || "Cancel upload"}</Text>
+              </Pressable>
+            ) : null}
           </>
         )}
       </ScrollView>
@@ -352,6 +416,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   btnText: { color: musicTheme.white, fontWeight: "800", fontSize: 16 },
+  cancelBtn: {
+    marginTop: 10,
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: musicTheme.border,
+  },
+  cancelText: { color: musicTheme.muted, fontWeight: "700", fontSize: 14 },
   error: { color: musicTheme.danger, marginTop: 8 },
   success: { alignItems: "center", gap: 12, marginTop: 40 },
   successText: { color: musicTheme.text, fontWeight: "700", textAlign: "center" },

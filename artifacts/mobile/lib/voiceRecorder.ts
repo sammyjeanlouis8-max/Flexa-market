@@ -4,6 +4,7 @@
  */
 import { Audio, InterruptionModeAndroid, InterruptionModeIOS } from "expo-av";
 import { Platform } from "react-native";
+import { beginOtaBusy, endOtaBusy } from "./otaBusyGate";
 
 export type VoiceRecordingResult = {
   uri: string;
@@ -61,6 +62,14 @@ export async function startVoiceRecording(): Promise<void> {
     );
   }
 
+  // Soft-pause Flexa Music (keep queue + position + resume latch) before mic focus.
+  try {
+    const { pauseForInterruption } = await import("./musicPlayer");
+    await pauseForInterruption("voice-recording");
+  } catch {
+    /* music module optional during early boot */
+  }
+
   await Audio.setAudioModeAsync({
     allowsRecordingIOS: true,
     playsInSilentModeIOS: true,
@@ -90,6 +99,7 @@ export async function startVoiceRecording(): Promise<void> {
   });
   await recording.startAsync();
   activeRecording = recording;
+  beginOtaBusy("voice_recording");
 }
 
 export function getLiveWaveform(barCount = 28): number[] {
@@ -106,7 +116,11 @@ export function getLiveWaveform(barCount = 28): number[] {
 export async function stopVoiceRecording(): Promise<VoiceRecordingResult | null> {
   const recording = activeRecording;
   activeRecording = null;
-  if (!recording) return null;
+  if (!recording) {
+    endOtaBusy("voice_recording");
+    return null;
+  }
+  endOtaBusy("voice_recording");
 
   let status: Audio.RecordingStatus | null = null;
   try {
@@ -121,15 +135,22 @@ export async function stopVoiceRecording(): Promise<VoiceRecordingResult | null>
     /* already stopped */
   }
 
-  await Audio.setAudioModeAsync({
-    allowsRecordingIOS: false,
-    playsInSilentModeIOS: true,
-    staysActiveInBackground: true,
-    interruptionModeIOS: InterruptionModeIOS.DuckOthers,
-    interruptionModeAndroid: InterruptionModeAndroid.DuckOthers,
-    shouldDuckAndroid: true,
-    playThroughEarpieceAndroid: false,
-  });
+  // Restore music-compatible background session and auto-resume if eligible.
+  try {
+    const { applyMusicAudioSession, resumeAfterInterruption } = await import("@/lib/musicPlayer");
+    await applyMusicAudioSession();
+    await resumeAfterInterruption("voice-recording-end");
+  } catch {
+    await Audio.setAudioModeAsync({
+      allowsRecordingIOS: false,
+      playsInSilentModeIOS: true,
+      staysActiveInBackground: true,
+      interruptionModeIOS: InterruptionModeIOS.DuckOthers,
+      interruptionModeAndroid: InterruptionModeAndroid.DuckOthers,
+      shouldDuckAndroid: true,
+      playThroughEarpieceAndroid: false,
+    });
+  }
 
   const uri = recording.getURI();
   if (!uri) return null;
@@ -156,21 +177,28 @@ export async function cancelVoiceRecording(): Promise<void> {
   activeRecording = null;
   meterSamples = [];
   meterListener = null;
+  endOtaBusy("voice_recording");
   if (!recording) return;
   try {
     await recording.stopAndUnloadAsync();
   } catch {
     /* ignore */
   }
-  await Audio.setAudioModeAsync({
-    allowsRecordingIOS: false,
-    playsInSilentModeIOS: true,
-    staysActiveInBackground: true,
-    interruptionModeIOS: InterruptionModeIOS.DuckOthers,
-    interruptionModeAndroid: InterruptionModeAndroid.DuckOthers,
-    shouldDuckAndroid: true,
-    playThroughEarpieceAndroid: false,
-  }).catch(() => {});
+  try {
+    const { applyMusicAudioSession, resumeAfterInterruption } = await import("@/lib/musicPlayer");
+    await applyMusicAudioSession();
+    await resumeAfterInterruption("voice-recording-cancel");
+  } catch {
+    await Audio.setAudioModeAsync({
+      allowsRecordingIOS: false,
+      playsInSilentModeIOS: true,
+      staysActiveInBackground: true,
+      interruptionModeIOS: InterruptionModeIOS.DuckOthers,
+      interruptionModeAndroid: InterruptionModeAndroid.DuckOthers,
+      shouldDuckAndroid: true,
+      playThroughEarpieceAndroid: false,
+    }).catch(() => {});
+  }
 }
 
 export function isVoiceRecordingActive(): boolean {

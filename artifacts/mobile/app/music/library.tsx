@@ -13,7 +13,7 @@ import {
 import { MusicShell } from "@/components/music/MusicShell";
 import { TrackListRow } from "@/components/music/TrackRow";
 import { useAuth } from "@/context/AuthContext";
-import { fetchMusicLibrary, fetchMusicTrack, type MusicTrack } from "@/lib/musicApi";
+import { fetchMusicHistory, fetchMusicLibrary, fetchMusicTrack, type MusicTrack } from "@/lib/musicApi";
 import {
   clearUnseenSponsoredAdCount,
   readUnseenSponsoredAdCount,
@@ -41,14 +41,19 @@ export default function MusicLibraryScreen() {
         AsyncStorage.getItem(RECENT_KEY),
       ]);
       const likedIds: number[] = likedRaw ? JSON.parse(likedRaw) : [];
-      const recentList: MusicTrack[] = recentRaw ? JSON.parse(recentRaw) : [];
-      setRecent(recentList);
+      const localRecent: MusicTrack[] = recentRaw ? JSON.parse(recentRaw) : [];
       let fetched: MusicTrack[] = [];
+      let serverHistory: MusicTrack[] = [];
       if (token) {
         try {
           fetched = await fetchMusicLibrary({ token });
         } catch {
           fetched = [];
+        }
+        try {
+          serverHistory = await fetchMusicHistory({ token, limit: 40 });
+        } catch {
+          serverHistory = [];
         }
       }
       if (!fetched.length) {
@@ -61,6 +66,7 @@ export default function MusicLibraryScreen() {
         }
       }
       setLiked(fetched);
+      setRecent(serverHistory.length ? serverHistory : localRecent);
     } catch {
       setLiked([]);
     } finally {

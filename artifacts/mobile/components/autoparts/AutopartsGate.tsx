@@ -26,7 +26,8 @@ export function AutopartsGate({
     || pathname.includes("/request")
     || pathname.includes("/garage")
     || pathname.includes("/offers")
-    || pathname.includes("/status");
+    || pathname.includes("/status")
+    || pathname.includes("/verification");
   const needsAuth = requireAuth || pathNeedsAuth || !AUTOPARTS_PUBLIC_LAUNCH;
 
   useEffect(() => {

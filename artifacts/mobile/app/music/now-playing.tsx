@@ -1,20 +1,26 @@
 /**
- * FULL player — matches approved Flexa Music reference (dark emerald).
+ * FULL player — charcoal / Flexa orange premium chrome.
  * Shares the single musicPlayer.ts engine; minimize returns to MINI without stopping.
  */
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   Share,
   StyleSheet,
   Text,
+  TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -24,15 +30,32 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   absoluteMusicUrl,
+  addTrackToMyPlaylist,
   fetchMusicStreamUrl,
+  fetchMyPlaylists,
   fetchTrackLikes,
   toggleTrackLike,
+  type MusicPlaylist,
 } from "@/lib/musicApi";
 import {
+  fetchMusicComments,
+  fetchMusicEngagement,
+  formatCompactCount,
+  postMusicComment,
+  reportContent,
+  toggleArtistFollow,
+  toggleMusicDislike,
+  type MusicEngagement,
+} from "@/lib/engagementApi";
+import {
+  getMusicSleepEndsAt,
   getPlayerState,
   next,
   previous,
   seek,
+  getMusicUiMode,
+  setMusicChromeSuppressed,
+  setMusicSleepTimer,
   setMusicUiMode,
   setRepeat,
   setShuffle,
@@ -55,25 +78,51 @@ function fmt(ms: number) {
 
 export default function NowPlayingScreen() {
   const insets = useSafeAreaInsets();
+  const { width: windowW, height: windowH } = useWindowDimensions();
   const router = useRouter();
   const { token } = useAuth();
   const { t } = useLanguage();
   const [state, setState] = useState<PlayerState>(getPlayerState());
   const [liked, setLiked] = useState(false);
+  const [eng, setEng] = useState<MusicEngagement | null>(null);
   const [showQueue, setShowQueue] = useState(false);
   const [showLyrics, setShowLyrics] = useState(false);
   const [showMore, setShowMore] = useState(false);
+  const [showComments, setShowComments] = useState(false);
+  const [showAddPlaylist, setShowAddPlaylist] = useState(false);
+  const [myPlaylists, setMyPlaylists] = useState<MusicPlaylist[]>([]);
+  const [comments, setComments] = useState<any[]>([]);
+  const [commentDraft, setCommentDraft] = useState("");
   const scrubWidth = useRef(1);
+  const coverSize = Math.max(
+    80,
+    Math.min(340, windowW - 56, (windowH - insets.top - insets.bottom) * 0.39),
+  );
 
   useEffect(() => {
     setMusicUiMode("full");
-    return subscribeMusicPlayer(setState);
+    const unsub = subscribeMusicPlayer(setState);
+    return () => {
+      unsub();
+      // Leaving the full player (back gesture, deep link, module switch) must
+      // restore mini chrome — otherwise GlobalMiniPlayer stays hidden forever.
+      if (getMusicUiMode() === "full") setMusicUiMode("mini");
+    };
   }, []);
+
+  // Keep edge/floating vinyl from stacking over comments / queue / lyrics sheets.
+  useEffect(() => {
+    const overlayOpen = showComments || showQueue || showLyrics || showMore || showAddPlaylist;
+    if (!overlayOpen) return;
+    setMusicChromeSuppressed(true);
+    return () => setMusicChromeSuppressed(false);
+  }, [showComments, showQueue, showLyrics, showMore, showAddPlaylist]);
 
   useEffect(() => {
     const id = state.track?.id;
     if (!id) return;
     void fetchTrackLikes(id, { token }).then((lk) => setLiked(lk.liked)).catch(() => {});
+    void fetchMusicEngagement(id, token).then(setEng).catch(() => setEng(null));
   }, [state.track?.id, token]);
 
   const track = state.track;
@@ -103,6 +152,16 @@ export default function NowPlayingScreen() {
     try {
       const res = await toggleTrackLike(track.id, { token });
       setLiked(res.liked);
+      setEng((prev) =>
+        prev
+          ? {
+              ...prev,
+              liked: res.liked,
+              likeCount: (res as any).likeCount ?? (res as any).count ?? prev.likeCount,
+              disliked: false,
+            }
+          : prev,
+      );
       const raw = await AsyncStorage.getItem(LIKED_KEY);
       const ids: number[] = raw ? JSON.parse(raw) : [];
       const nextIds = res.liked
@@ -114,11 +173,84 @@ export default function NowPlayingScreen() {
     }
   };
 
+  const onDislike = async () => {
+    if (!track || !token) {
+      if (!token) router.push("/auth/login");
+      return;
+    }
+    try {
+      const res = await toggleMusicDislike(track.id, token);
+      setLiked(false);
+      setEng((prev) =>
+        prev
+          ? {
+              ...prev,
+              disliked: !!res.disliked,
+              likeCount: res.likeCount ?? prev.likeCount,
+              dislikeCount: res.dislikeCount ?? prev.dislikeCount,
+              liked: false,
+            }
+          : prev,
+      );
+    } catch {
+      /* */
+    }
+  };
+
+  const openComments = async () => {
+    if (!track) return;
+    setShowComments(true);
+    try {
+      setComments(await fetchMusicComments(track.id));
+    } catch {
+      setComments([]);
+    }
+  };
+
+  const onFollowArtist = async () => {
+    if (!eng?.artistUserId) return;
+    if (!token) {
+      router.push("/auth/login");
+      return;
+    }
+    try {
+      await toggleArtistFollow(eng.artistUserId, !!eng.following, token);
+      setEng((prev) =>
+        prev
+          ? {
+              ...prev,
+              following: !prev.following,
+              followerCount: Math.max(0, prev.followerCount + (prev.following ? -1 : 1)),
+            }
+          : prev,
+      );
+    } catch (e) {
+      Alert.alert("Follow", e instanceof Error ? e.message : "Could not update follow");
+    }
+  };
+
+  const sendMusicComment = async () => {
+    if (!track || !token || !commentDraft.trim()) return;
+    try {
+      await postMusicComment(
+        track.id,
+        { content: commentDraft.trim(), timestampMs: Math.floor(state.positionMillis) },
+        token,
+      );
+      setCommentDraft("");
+      setComments(await fetchMusicComments(track.id));
+      const next = await fetchMusicEngagement(track.id, token);
+      setEng(next);
+    } catch (e) {
+      Alert.alert("Comment", e instanceof Error ? e.message : "Could not post");
+    }
+  };
+
   const onShare = async () => {
     if (!track) return;
     try {
       await Share.share({
-        message: `${track.title} — ${track.artist}\nhttps://flexamarket.com/music?track=${track.id}`,
+        message: `${track.title} — ${track.artist}\nhttps://flexamarket.com/api/og/music/${track.id}`,
       });
     } catch {
       /* */
@@ -142,13 +274,18 @@ export default function NowPlayingScreen() {
     setShowMore(false);
     try {
       const uri =
-        absoluteMusicUrl(track.audio_url) || (await fetchMusicStreamUrl(track.id, { token }));
+        (await fetchMusicStreamUrl(track.id, { token }).catch(() => null)) ||
+        absoluteMusicUrl(track.audio_url);
       if (!uri) throw new Error("Stream unavailable");
       const dir = FileSystem.documentDirectory || FileSystem.cacheDirectory;
       if (!dir) throw new Error("Storage unavailable");
       const safe = String(track.title || track.id).replace(/[^a-z0-9-_]+/gi, "_").slice(0, 48);
       const dest = `${dir}flexa-music-${track.id}-${safe}.mp3`;
-      const result = await FileSystem.downloadAsync(uri, dest);
+      const result = await FileSystem.downloadAsync(
+        uri,
+        dest,
+        token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
+      );
       Alert.alert(
         t("music_download") || "Download",
         result.uri ? `Saved for offline play:\n${result.uri}` : "Download complete.",
@@ -163,7 +300,7 @@ export default function NowPlayingScreen() {
 
   if (!track) {
     return (
-      <View style={[styles.root, { paddingTop: insets.top + 24 }]}>
+      <View style={[styles.root, styles.content, { paddingTop: insets.top + 24 }]}>
         <Pressable testID="auto-now-playing-52318e71" onPress={minimize} hitSlop={12}>
           <Feather name="chevron-down" size={28} color={musicTheme.text} />
         </Pressable>
@@ -175,20 +312,40 @@ export default function NowPlayingScreen() {
     );
   }
 
+  const needsAuth = state.lastErrorCode === "MUSIC_STREAM_AUTH_REQUIRED";
+  const needsPurchase = state.lastErrorCode === "MUSIC_STREAM_PURCHASE_REQUIRED";
+
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 4 }]} testID="music-now-playing">
+    <View style={styles.root} testID="music-now-playing">
+      {cover ? (
+        <Image
+          source={{ uri: cover }}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          blurRadius={48}
+          recyclingKey={`np-bg-${track.id}`}
+        />
+      ) : null}
+      <LinearGradient
+        colors={["rgba(8,8,12,0.38)", "rgba(8,8,12,0.72)", "#0B0B0F"]}
+        style={StyleSheet.absoluteFill}
+      />
+
+      <View style={[styles.content, { paddingTop: insets.top + 4 }]}>
       <View style={styles.topBar}>
         <Pressable testID="auto-now-playing-16e000d9" onPress={minimize} hitSlop={12} accessibilityLabel={t("music_minimize") || "Minimize"}>
           <Feather name="chevron-down" size={28} color={musicTheme.text} />
         </Pressable>
         <View style={styles.brandRow}>
           <View style={styles.brandBars}>
-            <View style={[styles.bar, { backgroundColor: "#22C55E", height: 10 }]} />
-            <View style={[styles.bar, { backgroundColor: "#F97316", height: 14 }]} />
-            <View style={[styles.bar, { backgroundColor: "#EF4444", height: 8 }]} />
-            <View style={[styles.bar, { backgroundColor: "#3B82F6", height: 12 }]} />
+            <View style={[styles.bar, { backgroundColor: musicTheme.orange, height: 10 }]} />
+            <View style={[styles.bar, { backgroundColor: musicTheme.orange, height: 14 }]} />
+            <View style={[styles.bar, { backgroundColor: musicTheme.orange, height: 8 }]} />
+            <View style={[styles.bar, { backgroundColor: musicTheme.orange, height: 12 }]} />
           </View>
-          <Text style={styles.brand}>Flexa Music</Text>
+          <Text style={styles.brand}>
+            Flexa <Text style={{ color: musicTheme.orange }}>Music</Text>
+          </Text>
         </View>
         <Pressable testID="auto-now-playing-94cbfa10" onPress={() => setShowMore(true)} hitSlop={12} accessibilityLabel={t("music_more") || "More"}>
           <Feather name="more-vertical" size={22} color={musicTheme.text} />
@@ -196,13 +353,30 @@ export default function NowPlayingScreen() {
       </View>
 
       <View style={styles.artWrap}>
-        {cover ? (
-          <Image source={{ uri: cover }} style={styles.art} contentFit="cover" />
-        ) : (
-          <View style={[styles.art, styles.artFb]}>
-            <Feather name="music" size={64} color={musicTheme.emerald} />
-          </View>
-        )}
+        <View style={styles.artShadow}>
+          {cover ? (
+            <Image
+              testID="music-full-cover"
+              source={{ uri: cover }}
+              recyclingKey={cover}
+              contentFit="cover"
+              style={{ width: coverSize, height: coverSize, borderRadius: 16 }}
+            />
+          ) : (
+            <View
+              style={{
+                width: coverSize,
+                height: coverSize,
+                borderRadius: 16,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: musicTheme.card,
+              }}
+            >
+              <Feather name="music" size={64} color={musicTheme.orange} />
+            </View>
+          )}
+        </View>
       </View>
 
       <View style={styles.titleRow}>
@@ -218,6 +392,75 @@ export default function NowPlayingScreen() {
           <Feather name="heart" size={24} color={liked ? musicTheme.emerald : musicTheme.white} fill={liked ? musicTheme.emerald : "transparent"} />
         </Pressable>
       </View>
+
+      {state.lastError ? (
+        <View style={styles.errorBanner} testID="music-playback-error">
+          <Text style={styles.errorText}>{state.lastError}</Text>
+          <View style={styles.errorActions}>
+            {needsAuth ? (
+              <Pressable
+                style={styles.errorBtn}
+                onPress={() => router.push("/auth/login" as any)}
+                testID="music-signin-to-play"
+              >
+                <Text style={styles.errorBtnText}>{t("common_signIn") || "Sign in"}</Text>
+              </Pressable>
+            ) : null}
+            {needsPurchase ? (
+              <Pressable
+                style={styles.errorBtn}
+                onPress={() =>
+                  Alert.alert(
+                    t("music_purchase") || "Purchase",
+                    "Buy this track to unlock streaming and downloads.",
+                  )
+                }
+                testID="music-purchase-to-play"
+              >
+                <Text style={styles.errorBtnText}>{t("music_purchase") || "Purchase"}</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              style={[styles.errorBtn, styles.errorBtnGhost]}
+              onPress={() => void togglePlayPause()}
+              testID="music-retry-play"
+            >
+              <Text style={styles.errorBtnGhostText}>{t("common_retry") || "Retry"}</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+
+      <View style={styles.engRow} testID="music-engagement-stats">
+        <Text style={styles.engText}>
+          {formatCompactCount(eng?.playCount ?? (track as any)?.play_count ?? 0)} Plays
+        </Text>
+        <Text style={styles.engDot}>·</Text>
+        <Text style={styles.engText}>{formatCompactCount(eng?.likeCount ?? 0)} Likes</Text>
+        <Text style={styles.engDot}>·</Text>
+        <Pressable onPress={() => void onDislike()} hitSlop={6}>
+          <Text style={styles.engText}>{formatCompactCount(eng?.dislikeCount ?? 0)} Dislikes</Text>
+        </Pressable>
+        <Text style={styles.engDot}>·</Text>
+        <Pressable onPress={() => void openComments()} hitSlop={6} testID="music-comments-open">
+          <Text style={styles.engText}>{formatCompactCount(eng?.commentCount ?? 0)} Comments</Text>
+        </Pressable>
+      </View>
+
+      {eng?.artistUserId ? (
+        <View style={styles.followRow} testID="music-follow-artist">
+          <Text style={styles.engText}>
+            {formatCompactCount(eng.followerCount)} followers
+          </Text>
+          <Pressable
+            onPress={() => void onFollowArtist()}
+            style={[styles.followBtn, eng.following ? styles.followBtnActive : null]}
+            testID="music-follow-btn"
+          >
+            <Text style={styles.followBtnText}>{eng.following ? "Following" : "Follow Artist"}</Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       <View
         style={styles.scrubber}
@@ -247,17 +490,42 @@ export default function NowPlayingScreen() {
         <Pressable testID="auto-now-playing-28f20917" onPress={() => setShuffle(!state.shuffle)} accessibilityLabel={t("music_shuffle")}>
           <Feather name="shuffle" size={22} color={state.shuffle ? musicTheme.emerald : musicTheme.muted} />
         </Pressable>
-        <Pressable testID="auto-now-playing-6e520a2f" onPress={() => void previous()} accessibilityLabel={t("music_previous") || "Previous"}>
+        <Pressable
+          testID="auto-now-playing-6e520a2f"
+          onPress={() => void previous()}
+          disabled={state.loading}
+          style={state.loading ? { opacity: 0.4 } : undefined}
+          accessibilityLabel={t("music_previous") || "Previous"}
+        >
           <Feather name="skip-back" size={32} color={musicTheme.white} />
         </Pressable>
-        <Pressable testID="auto-now-playing-fa9c6588"
-          style={styles.bigPlay}
+        <Pressable
+          testID="auto-now-playing-fa9c6588"
+          style={[styles.bigPlay, state.loading ? { opacity: 0.7 } : null]}
           onPress={() => void togglePlayPause()}
-          accessibilityLabel={state.isPlaying ? t("music_pause") || "Pause" : t("music_play")}
+          accessibilityLabel={
+            state.isPlaying || state.interrupted
+              ? t("music_pause") || "Pause"
+              : t("music_play")
+          }
         >
-          <Feather name={state.isPlaying ? "pause" : "play"} size={30} color={musicTheme.white} />
+          {state.loading ? (
+            <ActivityIndicator color={musicTheme.white} />
+          ) : (
+            <Feather
+              name={state.isPlaying || state.interrupted ? "pause" : "play"}
+              size={30}
+              color={musicTheme.white}
+            />
+          )}
         </Pressable>
-        <Pressable testID="auto-now-playing-b5bd1b82" onPress={() => void next()} accessibilityLabel={t("music_next") || "Next"}>
+        <Pressable
+          testID="auto-now-playing-b5bd1b82"
+          onPress={() => void next()}
+          disabled={state.loading}
+          style={state.loading ? { opacity: 0.4 } : undefined}
+          accessibilityLabel={t("music_next") || "Next"}
+        >
           <Feather name="skip-forward" size={32} color={musicTheme.white} />
         </Pressable>
         <Pressable testID="auto-now-playing-faf53b46" onPress={cycleRepeat} accessibilityLabel={t("music_repeat")}>
@@ -272,7 +540,7 @@ export default function NowPlayingScreen() {
         </Pressable>
         <Pressable testID="auto-now-playing-2cf0df5d" style={styles.secBtn} onPress={() => setShowQueue(true)}>
           <Feather name="list" size={20} color={musicTheme.muted} />
-          <Text style={styles.secLabel}>{t("music_queue") || "Queue"}</Text>
+          <Text style={styles.secLabel}>{t("music_upNext") || "Up next"}</Text>
         </Pressable>
         <Pressable testID="auto-now-playing-e80c9eb0" style={styles.secBtn} onPress={onDownload}>
           <Feather name="download" size={20} color={musicTheme.muted} />
@@ -282,6 +550,7 @@ export default function NowPlayingScreen() {
           <Feather name="share-2" size={20} color={musicTheme.muted} />
           <Text style={styles.secLabel}>{t("music_share") || "Share"}</Text>
         </Pressable>
+      </View>
       </View>
 
       <Modal visible={showQueue} animationType="slide" transparent onRequestClose={() => setShowQueue(false)}>
@@ -360,49 +629,359 @@ export default function NowPlayingScreen() {
                 {t("music_closeStop") || "Close & stop"}
               </Text>
             </Pressable>
+            <Pressable
+              testID="music-sleep-timer"
+              style={styles.moreRow}
+              onPress={() => {
+                setShowMore(false);
+                const ends = getMusicSleepEndsAt();
+                Alert.alert(
+                  t("music_sleepTimer") || "Sleep timer",
+                  ends
+                    ? `Ends in ~${Math.max(1, Math.round((ends - Date.now()) / 60000))} min`
+                    : undefined,
+                  [
+                    {
+                      text: t("music_sleepOff") || "Off",
+                      onPress: () => setMusicSleepTimer(null),
+                    },
+                    {
+                      text: t("music_sleep15") || "15 min",
+                      onPress: () => setMusicSleepTimer(15 * 60_000),
+                    },
+                    {
+                      text: t("music_sleep30") || "30 min",
+                      onPress: () => setMusicSleepTimer(30 * 60_000),
+                    },
+                    {
+                      text: t("music_sleep45") || "45 min",
+                      onPress: () => setMusicSleepTimer(45 * 60_000),
+                    },
+                    {
+                      text: t("music_sleep60") || "60 min",
+                      onPress: () => setMusicSleepTimer(60 * 60_000),
+                    },
+                    { text: t("common_cancel") || "Cancel", style: "cancel" },
+                  ],
+                );
+              }}
+            >
+              <Feather name="moon" size={18} color={musicTheme.text} />
+              <Text style={styles.moreText}>{t("music_sleepTimer") || "Sleep timer"}</Text>
+            </Pressable>
+            {token && track ? (
+              <Pressable
+                testID="music-add-to-playlist"
+                style={styles.moreRow}
+                onPress={() => {
+                  setShowMore(false);
+                  setShowAddPlaylist(true);
+                  void fetchMyPlaylists({ token })
+                    .then(setMyPlaylists)
+                    .catch(() => setMyPlaylists([]));
+                }}
+              >
+                <Feather name="plus-circle" size={18} color={musicTheme.text} />
+                <Text style={styles.moreText}>{t("music_addToPlaylist") || "Add to playlist"}</Text>
+              </Pressable>
+            ) : null}
+            {token && track ? (
+              <Pressable
+                testID="music-report-track"
+                style={styles.moreRow}
+                onPress={() => {
+                  setShowMore(false);
+                  Alert.alert(
+                    "Report track",
+                    "Choose a reason",
+                    [
+                      "Copyright infringement",
+                      "Unauthorized music publication",
+                      "Inappropriate content",
+                      "Spam",
+                      "Misleading information",
+                      "Other violations",
+                    ].map((reason) => ({
+                      text: reason,
+                      onPress: () => {
+                        void reportContent(
+                          { targetType: "music_track", targetId: track.id, reason },
+                          token,
+                        )
+                          .then(() =>
+                            Alert.alert("Reported", "Thanks — moderators will review."),
+                          )
+                          .catch((e) =>
+                            Alert.alert(
+                              "Report",
+                              e instanceof Error ? e.message : "Failed",
+                            ),
+                          );
+                      },
+                    })).concat([{ text: "Cancel", style: "cancel" } as any]),
+                  );
+                }}
+              >
+                <Feather name="flag" size={18} color={musicTheme.danger} />
+                <Text style={[styles.moreText, { color: musicTheme.danger }]}>
+                  Report track
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         </Pressable>
+      </Modal>
+
+      <Modal
+        visible={showAddPlaylist}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setShowAddPlaylist(false)}
+      >
+        <View style={styles.sheet}>
+          <View style={styles.sheetCard}>
+            <View style={styles.sheetHead}>
+              <Text style={styles.sheetTitle}>{t("music_addToPlaylist") || "Add to playlist"}</Text>
+              <Pressable onPress={() => setShowAddPlaylist(false)} hitSlop={8}>
+                <Feather name="x" size={22} color={musicTheme.text} />
+              </Pressable>
+            </View>
+            <ScrollView style={{ maxHeight: 360 }}>
+              {myPlaylists.length === 0 ? (
+                <Text style={[styles.empty, { marginTop: 16 }]}>
+                  {t("music_playlistEmpty") || "No playlists yet."}
+                </Text>
+              ) : (
+                myPlaylists.map((pl) => (
+                  <Pressable
+                    key={pl.id}
+                    style={styles.moreRow}
+                    testID={`music-add-pl-${pl.id}`}
+                    onPress={() => {
+                      if (!token || !track) return;
+                      void addTrackToMyPlaylist(pl.id, track.id, { token })
+                        .then(() => {
+                          setShowAddPlaylist(false);
+                          Alert.alert(
+                            t("music_addToPlaylist") || "Add to playlist",
+                            t("music_addedToPlaylist") || "Added to playlist",
+                          );
+                        })
+                        .catch((e) =>
+                          Alert.alert(
+                            "Playlist",
+                            e instanceof Error ? e.message : "Failed",
+                          ),
+                        );
+                    }}
+                  >
+                    <Feather name="list" size={18} color={musicTheme.emerald} />
+                    <Text style={styles.moreText}>{pl.title}</Text>
+                  </Pressable>
+                ))
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={showComments} animationType="slide" transparent onRequestClose={() => setShowComments(false)}>
+        <KeyboardAvoidingView
+          style={styles.sheet}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          keyboardVerticalOffset={insets.bottom}
+        >
+          <View style={[styles.sheetCard, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+            <View style={styles.sheetHead}>
+              <Text style={styles.sheetTitle}>Comments</Text>
+              <Pressable onPress={() => setShowComments(false)} hitSlop={8}>
+                <Feather name="x" size={22} color={musicTheme.text} />
+              </Pressable>
+            </View>
+            <ScrollView style={{ maxHeight: 360 }} keyboardShouldPersistTaps="handled">
+              {comments.length === 0 ? (
+                <Text style={[styles.empty, { marginTop: 16 }]}>No comments yet.</Text>
+              ) : (
+                comments.map((c) => (
+                  <View key={c.id} style={{ paddingHorizontal: 16, paddingVertical: 10 }}>
+                    <Text style={{ color: musicTheme.text, fontWeight: "700" }}>{c.user_name}</Text>
+                    {typeof c.timestamp_ms === "number" ? (
+                      <Pressable
+                        onPress={() => {
+                          void seek(c.timestamp_ms);
+                        }}
+                        testID={`music-comment-seek-${c.id}`}
+                      >
+                        <Text style={{ color: musicTheme.emerald, fontWeight: "700", marginTop: 2 }}>
+                          {fmt(c.timestamp_ms)}
+                        </Text>
+                      </Pressable>
+                    ) : null}
+                    <Text style={{ color: musicTheme.muted, marginTop: 4 }}>{c.content}</Text>
+                    <View style={{ flexDirection: "row", gap: 12, marginTop: 6 }}>
+                      <Text style={{ color: musicTheme.muted, fontSize: 12 }}>
+                        {c.like_count || 0} likes · {c.dislike_count || 0} dislikes
+                      </Text>
+                      {token ? (
+                        <Pressable
+                          onPress={() =>
+                            void reportContent(
+                              {
+                                targetType: "music_comment",
+                                targetId: c.id,
+                                reason: "Reported music comment",
+                              },
+                              token,
+                            )
+                              .then(() => Alert.alert("Reported", "Thanks — moderators will review."))
+                              .catch((e) =>
+                                Alert.alert("Report", e instanceof Error ? e.message : "Failed"),
+                              )
+                          }
+                        >
+                          <Text style={{ color: musicTheme.danger, fontSize: 12, fontWeight: "600" }}>
+                            Report
+                          </Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                    {(c.replies || []).map((r: any) => (
+                      <View key={r.id} style={{ marginLeft: 12, marginTop: 8, borderLeftWidth: 2, borderLeftColor: "rgba(255,255,255,0.12)", paddingLeft: 10 }}>
+                        <Text style={{ color: musicTheme.text, fontWeight: "700" }}>{r.user_name}</Text>
+                        <Text style={{ color: musicTheme.muted, marginTop: 2 }}>{r.content}</Text>
+                      </View>
+                    ))}
+                  </View>
+                ))
+              )}
+            </ScrollView>
+            <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingTop: 8 }}>
+              <TextInput
+                style={{
+                  flex: 1,
+                  backgroundColor: "rgba(255,255,255,0.08)",
+                  borderRadius: 12,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                  color: musicTheme.white,
+                }}
+                placeholder="Comment at current time…"
+                placeholderTextColor={musicTheme.muted}
+                value={commentDraft}
+                onChangeText={setCommentDraft}
+              />
+              <Pressable
+                onPress={() => void sendMusicComment()}
+                style={{
+                  backgroundColor: musicTheme.emerald,
+                  borderRadius: 12,
+                  paddingHorizontal: 14,
+                  justifyContent: "center",
+                }}
+              >
+                <Feather name="send" size={18} color="#FFF" />
+              </Pressable>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#0B3022", paddingHorizontal: 22 },
-  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
+  root: { flex: 1, backgroundColor: "#0B0B0F" },
+  content: { flex: 1, paddingHorizontal: 22 },
+  engRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 6,
+    marginBottom: 2,
+  },
+  engText: { color: "rgba(255,255,255,0.68)", fontSize: 12, fontWeight: "700" },
+  engDot: { color: "rgba(255,255,255,0.3)", fontSize: 12 },
+  followRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 10,
+    marginTop: 4,
+  },
+  followBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: musicTheme.emerald,
+    minHeight: 36,
+    justifyContent: "center",
+  },
+  followBtnActive: { backgroundColor: "rgba(255,121,0,0.2)" },
+  followBtnText: { color: musicTheme.orange, fontWeight: "800", fontSize: 12 },
+  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
   brandRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   brandBars: { flexDirection: "row", alignItems: "flex-end", gap: 2, height: 16 },
   bar: { width: 3, borderRadius: 1 },
   brand: { color: musicTheme.white, fontWeight: "800", fontSize: 15, letterSpacing: 0.2 },
-  artWrap: { alignItems: "center", marginTop: 8, marginBottom: 22 },
-  art: {
-    width: "100%",
-    maxWidth: 340,
-    aspectRatio: 1,
-    borderRadius: 12,
-    backgroundColor: musicTheme.card,
+  artWrap: { alignItems: "center", marginTop: 4, marginBottom: 18 },
+  artShadow: {
+    borderRadius: 16,
+    shadowColor: "#000",
+    shadowOpacity: 0.45,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 12 },
+    elevation: 12,
   },
-  artFb: { alignItems: "center", justifyContent: "center" },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 18 },
-  title: { color: musicTheme.white, fontSize: 24, fontWeight: "800" },
-  artist: { color: "rgba(255,255,255,0.65)", marginTop: 4, fontSize: 15 },
-  scrubber: { marginBottom: 10 },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 10 },
+  title: { color: musicTheme.white, fontSize: 26, fontWeight: "800", letterSpacing: -0.3 },
+  artist: { color: "rgba(255,255,255,0.7)", marginTop: 5, fontSize: 15, fontWeight: "600" },
+  errorBanner: {
+    backgroundColor: "rgba(239,68,68,0.16)",
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(239,68,68,0.35)",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 12,
+  },
+  errorText: { color: "#FECACA", fontSize: 13, fontWeight: "700", lineHeight: 18 },
+  errorActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
+  errorBtn: {
+    backgroundColor: musicTheme.emerald,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  errorBtnText: { color: "#FFF", fontWeight: "800", fontSize: 12 },
+  errorBtnGhost: {
+    backgroundColor: "transparent",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.28)",
+  },
+  errorBtnGhostText: { color: musicTheme.white, fontWeight: "800", fontSize: 12 },
+  scrubber: { marginBottom: 8, marginTop: 6 },
   scrubTrack: {
-    height: 4,
-    backgroundColor: "rgba(255,255,255,0.18)",
-    borderRadius: 2,
+    height: 5,
+    backgroundColor: "rgba(255,255,255,0.16)",
+    borderRadius: 3,
     overflow: "visible",
     justifyContent: "center",
   },
-  scrubFill: { height: 4, backgroundColor: musicTheme.emerald, borderRadius: 2 },
+  scrubFill: { height: 5, backgroundColor: musicTheme.emerald, borderRadius: 3 },
   scrubKnob: {
     position: "absolute",
-    width: 14,
-    height: 14,
-    borderRadius: 7,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
     backgroundColor: musicTheme.white,
-    marginLeft: -7,
-    top: -5,
+    marginLeft: -8,
+    top: -5.5,
+    shadowColor: "#000",
+    shadowOpacity: 0.35,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
   },
   scrubLabels: { flexDirection: "row", justifyContent: "space-between", marginTop: 8 },
   time: { color: "rgba(255,255,255,0.55)", fontSize: 12, fontVariant: ["tabular-nums"] },
@@ -411,21 +990,28 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 4,
-    marginVertical: 18,
+    marginVertical: 16,
   },
   bigPlay: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+    width: 76,
+    height: 76,
+    borderRadius: 38,
     backgroundColor: musicTheme.emerald,
     alignItems: "center",
     justifyContent: "center",
+    shadowColor: musicTheme.emerald,
+    shadowOpacity: 0.45,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 8,
   },
   secondary: {
     marginTop: "auto",
     flexDirection: "row",
     justifyContent: "space-around",
-    paddingTop: 8,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "rgba(255,255,255,0.08)",
   },
   secBtn: { alignItems: "center", gap: 6, minWidth: 72 },
   secLabel: { color: musicTheme.muted, fontSize: 11, fontWeight: "600" },

@@ -40,8 +40,12 @@ const safeWeb = fs.readFileSync(path.join(root, "components/SafeWebView.tsx"), "
 assert(safeWeb.includes("Audio.requestPermissionsAsync"), "SafeWebView must request iOS mic via expo-av");
 
 const chat = fs.readFileSync(path.join(root, "app/chat/[id].tsx"), "utf8");
+const composer = fs.readFileSync(path.join(root, "components/chat/ChatComposer.tsx"), "utf8");
 assert(chat.includes("startVoiceRecording"), "chat must wire voice recording");
-assert(chat.includes("chat-voice-record"), "chat missing voice record control");
+assert(
+  chat.includes("chat-voice-record") || composer.includes("chat-voice-record"),
+  "chat missing voice record control",
+);
 assert(chat.includes("isSupportChat"), "chat must disable voice for support conversations");
 
 const voice = fs.readFileSync(path.join(root, "lib/voiceRecorder.ts"), "utf8");

@@ -32,7 +32,10 @@ test("wallet screens removed from native; deep links remap to Orders", () => {
   const api = read("lib/walletApi.ts");
   const pathMap = read("lib/nativePath.ts");
   const notFound = read("app/+not-found.tsx");
-  assert.match(api, /\/wallet\/balance/);
+  // CORE-014: customer wallet calls are quarantined (no live /wallet/balance from native)
+  assert.match(api, /NATIVE_WALLET_DISABLED/);
+  assert.match(api, /assertNativeWalletBlocked/);
+  assert.doesNotMatch(api, /authed\("\/wallet\/balance"/);
   assert.equal(fs.existsSync(path.join(root, "app/wallet.tsx")), false);
   assert.equal(fs.existsSync(path.join(root, "app/wallet-transfer.tsx")), false);
   assert.match(pathMap, /"\/wallet": "\/orders"/);

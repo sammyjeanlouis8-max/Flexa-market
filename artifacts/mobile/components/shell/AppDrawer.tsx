@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { LANGUAGES, useLanguage } from "@/context/LanguageContext";
+import { deliveryCopy } from "@/lib/deliveryCopy";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useNavigationChrome } from "@/context/NavigationContext";
 import { useTheme } from "@/context/ThemeContext";
@@ -42,6 +43,8 @@ type DrawerItem = {
   href: string;
   testID?: string;
   badge?: string;
+  /** Optional accent for Haiti delivery entry (green parcel icon). */
+  iconColor?: string;
 };
 
 type DrawerSection = {
@@ -191,6 +194,20 @@ export function AppDrawer() {
         ...(canAccessAutoparts(user)
           ? [{ icon: "truck" as const, label: "Auto Parts", href: "/autoparts", testID: "drawer-flexa-autoparts", badge: "New" }]
           : []),
+        ...((canShowFMDeliveryLinks(deliveryCountry) ||
+          user?.isAdmin ||
+          user?.isSuperAdmin) &&
+        (country === "Haiti" || user?.isAdmin || user?.isSuperAdmin)
+          ? [
+              {
+                icon: "package" as const,
+                label: deliveryCopy(lang).title,
+                href: "/delivery/deliveries",
+                testID: "drawer-deliveries",
+                iconColor: colors.flexaGreen,
+              },
+            ]
+          : []),
         { icon: "grid", label: "Categories", href: "/search", testID: "drawer-categories" },
         { icon: "tag", label: "Offers & Promotions", href: "/offers", testID: "drawer-offers" },
         { icon: "star", label: "Flexa Picks", href: "/search?boosted=true", testID: "drawer-flexa-picks" },
@@ -229,12 +246,6 @@ export function AppDrawer() {
       if (canShowFMDeliveryLinks(deliveryCountry)) {
         const deliveryItems: DrawerItem[] = [
           {
-            icon: "truck",
-            label: "Available Deliveries",
-            href: "/driver-dashboard",
-            testID: "drawer-deliveries",
-          },
-          {
             icon: "user-plus",
             label: driverApplyLabel(driverStatus),
             href: "/driver-apply",
@@ -245,7 +256,7 @@ export function AppDrawer() {
           deliveryItems.push({
             icon: "map-pin",
             label: "My Deliveries",
-            href: "/driver-dashboard",
+            href: country === "Haiti" ? "/delivery/deliveries" : "/driver-dashboard",
             testID: "drawer-my-deliveries",
           });
         }
@@ -354,7 +365,7 @@ export function AppDrawer() {
     }
 
     return out;
-  }, [user, deliveryCountry, driverStatus]);
+  }, [user, country, lang, deliveryCountry, driverStatus]);
 
   const normalizedRole = String(user?.role ?? "")
     .trim()
@@ -487,7 +498,11 @@ export function AppDrawer() {
                         <Feather
                           name={item.icon}
                           size={14}
-                          color={active ? colors.flexaGreenDeep : "#64748B"}
+                          color={
+                            active
+                              ? colors.flexaGreenDeep
+                              : item.iconColor ?? "#64748B"
+                          }
                         />
                       </View>
                       <Text style={[styles.rowLabel, active && styles.rowLabelActive]} numberOfLines={1}>

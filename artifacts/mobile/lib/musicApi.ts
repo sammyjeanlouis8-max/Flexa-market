@@ -26,6 +26,8 @@ export type MusicPlaylist = {
   cover_url?: string | null;
   track_count?: number;
   is_featured?: boolean;
+  is_public?: boolean;
+  created_by?: number | null;
 };
 
 type FetchOpts = { token?: string | null; signal?: AbortSignal };
@@ -97,7 +99,10 @@ export async function fetchMusicStreamUrl(
 ): Promise<string> {
   const res = await musicFetch(`/music/stream-url/${trackId}`, opts);
   const data = await readJson(res);
-  if (!res.ok) throw new Error(data.error || `Stream URL failed (${res.status})`);
+  if (!res.ok) {
+    const code = data.code ? ` [${data.code}]` : "";
+    throw new Error((data.error || `Stream URL failed (${res.status})`) + code);
+  }
   const url = data.url as string | undefined;
   if (!url) throw new Error("No stream URL");
   return absoluteMusicUrl(url) ?? url;
@@ -109,6 +114,18 @@ export async function fetchMusicLibrary(opts: FetchOpts & { token: string }): Pr
   if (res.status === 401 || res.status === 403) return [];
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || `Library failed (${res.status})`);
+  return Array.isArray(data.tracks) ? data.tracks : [];
+}
+
+/** Server listening history (music_play_events). Falls back empty on 404. */
+export async function fetchMusicHistory(
+  opts: FetchOpts & { token: string; limit?: number },
+): Promise<MusicTrack[]> {
+  const q = opts.limit != null ? `?limit=${opts.limit}` : "";
+  const res = await musicFetch(`/music/me/history${q}`, opts);
+  if (res.status === 401 || res.status === 403 || res.status === 404) return [];
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `History failed (${res.status})`);
   return Array.isArray(data.tracks) ? data.tracks : [];
 }
 
@@ -197,4 +214,120 @@ export async function registerMusicTrack(
 export function proxyUploadUrl(relative: string): string {
   if (relative.startsWith("http")) return relative;
   return `${musicMediaOrigin()}${relative.startsWith("/") ? relative : `/${relative}`}`;
+}
+
+/** Valid listen impression (≥30s) — feeds artist stats / CPM honesty. */
+export async function reportMusicImpression(
+  body: { trackId: number; sessionId: string; listeningSeconds: number },
+  opts: FetchOpts = {},
+): Promise<{ accepted: boolean; reason?: string }> {
+  const res = await musicFetch("/music/impression", { ...opts, method: "POST", body });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `Impression failed (${res.status})`);
+  return {
+    accepted: Boolean(data.accepted),
+    reason: typeof data.reason === "string" ? data.reason : undefined,
+  };
+}
+
+export async function fetchArtistStats(opts: FetchOpts & { token: string }): Promise<{
+  tracks: any[];
+  totals: { impressions: number; estimated: number; confirmed: number; cpm: number };
+  freeLaunch?: boolean;
+}> {
+  const res = await musicFetch("/music/artist/stats", opts);
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `Artist stats failed (${res.status})`);
+  return {
+    tracks: Array.isArray(data.tracks) ? data.tracks : [],
+    totals: data.totals ?? { impressions: 0, estimated: 0, confirmed: 0, cpm: 0 },
+    freeLaunch: data.freeLaunch !== false,
+  };
+}
+
+/** Listener-owned playlists */
+export async function fetchMyPlaylists(opts: FetchOpts & { token: string }): Promise<MusicPlaylist[]> {
+  const res = await musicFetch("/music/me/playlists", opts);
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `My playlists failed (${res.status})`);
+  return Array.isArray(data.playlists) ? data.playlists : [];
+}
+
+export async function createMyPlaylist(
+  body: { title: string; description?: string; is_public?: boolean; cover_url?: string | null },
+  opts: FetchOpts & { token: string },
+): Promise<MusicPlaylist> {
+  const res = await musicFetch("/music/me/playlists", { ...opts, method: "POST", body });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `Create playlist failed (${res.status})`);
+  return data.playlist as MusicPlaylist;
+}
+
+export async function updateMyPlaylist(
+  id: number | string,
+  body: { title?: string; description?: string; is_public?: boolean; cover_url?: string | null },
+  opts: FetchOpts & { token: string },
+): Promise<MusicPlaylist> {
+  const res = await musicFetch(`/music/me/playlists/${id}`, { ...opts, method: "PATCH", body });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `Update playlist failed (${res.status})`);
+  return data.playlist as MusicPlaylist;
+}
+
+export async function deleteMyPlaylist(
+  id: number | string,
+  opts: FetchOpts & { token: string },
+): Promise<void> {
+  const res = await musicFetch(`/music/me/playlists/${id}`, { ...opts, method: "DELETE" });
+  if (!res.ok) {
+    const data = await readJson(res);
+    throw new Error(data.error || `Delete playlist failed (${res.status})`);
+  }
+}
+
+export async function addTrackToMyPlaylist(
+  playlistId: number | string,
+  trackId: number,
+  opts: FetchOpts & { token: string },
+): Promise<void> {
+  const res = await musicFetch(`/music/me/playlists/${playlistId}/tracks`, {
+    ...opts,
+    method: "POST",
+    body: { trackId },
+  });
+  if (!res.ok) {
+    const data = await readJson(res);
+    throw new Error(data.error || `Add track failed (${res.status})`);
+  }
+}
+
+export async function removeTrackFromMyPlaylist(
+  playlistId: number | string,
+  trackId: number,
+  opts: FetchOpts & { token: string },
+): Promise<void> {
+  const res = await musicFetch(`/music/me/playlists/${playlistId}/tracks/${trackId}`, {
+    ...opts,
+    method: "DELETE",
+  });
+  if (!res.ok) {
+    const data = await readJson(res);
+    throw new Error(data.error || `Remove track failed (${res.status})`);
+  }
+}
+
+export async function reorderMyPlaylistTracks(
+  playlistId: number | string,
+  trackIds: number[],
+  opts: FetchOpts & { token: string },
+): Promise<void> {
+  const res = await musicFetch(`/music/me/playlists/${playlistId}/reorder`, {
+    ...opts,
+    method: "PUT",
+    body: { trackIds },
+  });
+  if (!res.ok) {
+    const data = await readJson(res);
+    throw new Error(data.error || `Reorder failed (${res.status})`);
+  }
 }

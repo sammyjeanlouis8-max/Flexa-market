@@ -3,7 +3,7 @@
  */
 import { getApiBase } from "./api";
 
-export type SmartScanMode = "photo" | "barcode" | "qr" | "manual";
+export type SmartScanMode = "photo" | "barcode" | "qr" | "code" | "manual";
 
 export type SmartScanMatch = {
   id?: number | string;
@@ -61,6 +61,17 @@ function normalize(data: any, mode: SmartScanMode): SmartScanResult {
         href: `/autoparts/product/${listing.id}`,
       });
     }
+  }
+  if (data.listing) {
+    const listing = data.listing;
+    matches.push({
+      id: listing.id,
+      title: listing.title || "Listing",
+      subtitle: listing.brand || listing.oemNumber || undefined,
+      listingId: listing.id,
+      storeId: listing.storeId ?? null,
+      href: `/autoparts/product/${listing.id}`,
+    });
   }
   if (data.catalogProduct) {
     const p = data.catalogProduct;

@@ -473,6 +473,24 @@ export async function payBeautyAppointment(
   }>(res, "Payment failed");
 }
 
+export async function verifyBeautyAppointmentPayment(
+  id: number,
+  opts: AuthOpts,
+): Promise<{
+  appointment: BeautyAppointment | null;
+  paymentStatus?: string;
+  status?: string;
+  reconciled?: boolean;
+}> {
+  const res = await fetch(`${getApiBase()}/beauty/appointments/${id}/verify-payment`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify({}),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Could not verify payment");
+}
+
 export async function fetchBeautyAppointment(id: number, opts: AuthOpts): Promise<BeautyAppointment> {
   const res = await fetch(`${getApiBase()}/beauty/appointments/${id}`, {
     headers: headers(opts.token),

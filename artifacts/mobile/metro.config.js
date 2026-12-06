@@ -25,6 +25,13 @@ const assertShim = path.resolve(projectRoot, "shims/assert.js");
 // Keep require.context rooted in this package so Expo Router keys stay
 // `./(tabs)/index.tsx` instead of deep pnpm-relative paths (unmatched `/`).
 const expoRouterCtxShim = path.resolve(projectRoot, "shims/expo-router-ctx.js");
+// TF binary (00fc7d06) has no flexa-music-now-playing native module linked.
+// Resolve to a JS soft-fail shim so OTA can ship Now Playing calls safely
+// without changing the EAS fingerprint / modules tree.
+const flexaMusicNowPlaying = path.resolve(
+  projectRoot,
+  "shims/flexa-music-now-playing.ts",
+);
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   const importer = context.originModulePath || "";
   if (
@@ -42,6 +49,9 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
     moduleName === "expo-router/_ctx.ios.js"
   ) {
     return { type: "sourceFile", filePath: expoRouterCtxShim };
+  }
+  if (moduleName === "flexa-music-now-playing") {
+    return { type: "sourceFile", filePath: flexaMusicNowPlaying };
   }
   return context.resolveRequest(context, moduleName, platform);
 };

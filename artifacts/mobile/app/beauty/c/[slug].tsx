@@ -15,6 +15,7 @@ import {
 import { BeautyShell } from "@/components/beauty/BeautyShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import { beautyCategoryBySlug } from "@/lib/beautyCategoriesCatalog";
 import { fetchBeautyBusinesses, type BeautyBusiness } from "@/lib/beautyApi";
 import { beautyTheme as T } from "@/lib/beautyTheme";
@@ -22,9 +23,11 @@ import { beautyTheme as T } from "@/lib/beautyTheme";
 export default function BeautyCategorySlugScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
+  const { country: marketCountry } = useMarketplace();
   const router = useRouter();
   const { slug } = useLocalSearchParams<{ slug?: string }>();
   const cat = beautyCategoryBySlug(String(slug || ""));
+  const browseCountry = (user?.country || marketCountry || "").trim() || undefined;
 
   const [q, setQ] = useState("");
   const [minRating, setMinRating] = useState(0);
@@ -65,7 +68,7 @@ export default function BeautyCategorySlugScreen() {
         await fetchBeautyBusinesses(
           {
             q: q.trim() || undefined,
-            country: user?.country,
+            country: browseCountry,
             categorySlug: cat?.slug,
             openNow: openNow || undefined,
             homeService: homeService || undefined,
@@ -85,7 +88,7 @@ export default function BeautyCategorySlugScreen() {
     } finally {
       setLoading(false);
     }
-  }, [token, user?.country, q, cat?.slug, openNow, homeService, minRating, lat, lng, t]);
+  }, [token, browseCountry, q, cat?.slug, openNow, homeService, minRating, lat, lng, t]);
 
   useEffect(() => {
     const id = setTimeout(() => {

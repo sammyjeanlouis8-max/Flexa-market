@@ -1,40 +1,27 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
-import React, { useMemo } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import React, { useMemo, useRef } from "react";
+import {
+  ActivityIndicator,
+  LayoutChangeEvent,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import type { ChatMessage } from "@/lib/chatApi";
 import { formatMessageTime } from "@/lib/chatApi";
+import {
+  parseChatProductPreview,
+  type ChatProductPreview,
+} from "@/lib/chatProductCard";
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { chatTheme as T } from "./chatTheme";
 
 function mediaUri(msg: ChatMessage): string | null {
   const raw = msg.imageUrl || msg.mediaUrl || msg.localUri;
   if (!raw) return null;
-  if (raw.startsWith("http") || raw.startsWith("file:") || raw.startsWith("content:")) return raw;
-  if (raw.startsWith("/")) return `https://flexamarket.com${raw}`;
-  return raw;
-}
-
-type WholesaleCard = {
-  kind?: string;
-  title?: string;
-  image?: string;
-  unitPrice?: number;
-  currency?: string;
-  minOrderQty?: number;
-  supplierName?: string;
-  warehouseCity?: string;
-  warehouseCountry?: string;
-};
-
-function parseWholesaleCard(content: string | null | undefined): WholesaleCard | null {
-  if (!content || !content.includes("wholesale_product_card")) return null;
-  try {
-    const data = JSON.parse(content) as WholesaleCard;
-    if (data?.kind !== "wholesale_product_card") return null;
-    return data;
-  } catch {
-    return null;
-  }
+  return resolveMediaUrl(raw) || raw;
 }
 
 function formatDuration(ms?: number) {
@@ -43,13 +30,6 @@ function formatDuration(ms?: number) {
   const m = Math.floor(s / 60);
   const r = s % 60;
   return `${m}:${String(r).padStart(2, "0")}`;
-}
-
-function synthWave(seed: number, count = 22): number[] {
-  return Array.from({ length: count }, (_, i) => {
-    const v = Math.abs(Math.sin((seed + i * 17) * 0.37));
-    return 0.2 + v * 0.75;
-  });
 }
 
 type Props = {
@@ -65,24 +45,97 @@ type Props = {
   onCycleSpeed?: () => void;
   onRetryUpload?: () => void;
   onSeekAudio?: (fraction: number) => void;
+  onPressProduct?: (card: ChatProductPreview) => void;
 };
 
 /** Real ticks only: clock while optimistic; single check when persisted; double when isRead. */
-function DeliveryTicks({ mine, message }: { mine: boolean; message: ChatMessage }) {
+function DeliveryTicks({
+  mine,
+  message,
+  voice,
+}: {
+  mine: boolean;
+  message: ChatMessage;
+  voice?: boolean;
+}) {
   if (!mine) return null;
+  const sent = voice ? T.emerald : T.tickSent;
+  const read = voice ? T.emerald : T.tickRead;
   const optimistic = message.id < 0;
   if (optimistic || message.uploadStatus === "uploading" || message.uploadStatus === "failed") {
-    return <Feather name="clock" size={11} color={T.tickSent} style={styles.tick} />;
+    return <Feather name="clock" size={11} color={sent} style={styles.tick} />;
   }
   if (message.isRead) {
     return (
       <View style={styles.tickRow}>
-        <Feather name="check" size={12} color={T.tickRead} style={styles.tickOverlap} />
-        <Feather name="check" size={12} color={T.tickRead} style={styles.tickSecond} />
+        <Feather name="check" size={12} color={read} style={styles.tickOverlap} />
+        <Feather name="check" size={12} color={read} style={styles.tickSecond} />
       </View>
     );
   }
-  return <Feather name="check" size={12} color={T.tickSent} style={styles.tick} />;
+  return <Feather name="check" size={12} color={sent} style={styles.tick} />;
+}
+
+function ProductPreviewCard({
+  card,
+  mine,
+  time,
+  message,
+  onPress,
+  onLongPress,
+}: {
+  card: ChatProductPreview;
+  mine: boolean;
+  time: string;
+  message: ChatMessage;
+  onPress?: () => void;
+  onLongPress?: () => void;
+}) {
+  return (
+    <View style={[styles.wrap, mine ? styles.mine : styles.theirs, styles.wrapCard]}>
+      <Pressable
+        testID={`chat-product-card-${message.id}`}
+        onPress={onPress}
+        onLongPress={onLongPress}
+        delayLongPress={280}
+        style={styles.productCard}
+        accessibilityRole="button"
+        accessibilityLabel={`${card.eyebrow}: ${card.title}`}
+      >
+        <View style={styles.productThumb}>
+          {card.imageUri ? (
+            <Image source={{ uri: card.imageUri }} style={styles.productThumbImg} contentFit="cover" />
+          ) : (
+            <View style={styles.productThumbFallback}>
+              <Feather name="shopping-bag" size={18} color={T.muted} />
+            </View>
+          )}
+        </View>
+        <View style={styles.productBody}>
+          <Text style={styles.productEyebrow} numberOfLines={1}>
+            {card.eyebrow}
+          </Text>
+          <Text style={styles.productTitle} numberOfLines={2}>
+            {card.title}
+          </Text>
+          {card.priceLabel ? (
+            <Text style={styles.productPrice} numberOfLines={1}>
+              {card.priceLabel}
+            </Text>
+          ) : null}
+          {card.metaLabel ? (
+            <Text style={styles.productMeta} numberOfLines={1}>
+              {card.metaLabel}
+            </Text>
+          ) : null}
+          <View style={styles.metaRow}>
+            <Text style={styles.msgTime}>{time}</Text>
+            <DeliveryTicks mine={mine} message={message} />
+          </View>
+        </View>
+      </Pressable>
+    </View>
+  );
 }
 
 export function MessageBubble({
@@ -98,6 +151,7 @@ export function MessageBubble({
   onCycleSpeed,
   onRetryUpload,
   onSeekAudio,
+  onPressProduct,
 }: Props) {
   const img = message.messageType === "image" ? mediaUri(message) : null;
   const video = message.messageType === "video" ? mediaUri(message) : null;
@@ -106,143 +160,149 @@ export function MessageBubble({
       ? mediaUri(message)
       : null;
   const deleted = message.isDeleted;
-  const card = useMemo(() => parseWholesaleCard(message.content), [message.content]);
+  const card = useMemo(() => parseChatProductPreview(message.content), [message.content]);
   const time = useMemo(() => formatMessageTime(message.createdAt), [message.createdAt]);
-  const bars = useMemo(() => {
-    if (message.waveform && message.waveform.length > 0) {
-      const step = Math.max(1, Math.floor(message.waveform.length / 22));
-      return Array.from(
-        { length: 22 },
-        (_, i) => message.waveform![Math.min(message.waveform!.length - 1, i * step)] ?? 0.25,
-      );
-    }
-    return synthWave(Math.abs(message.id) || 1);
-  }, [message.waveform, message.id]);
+  const progressTrackWidth = useRef(160);
+  const frac = Math.max(0, Math.min(1, playbackProgress || 0));
+  const totalMs = Math.max(0, Number(message.durationMs) || 0);
+  const elapsedMs = Math.round(frac * (totalMs || 0));
+  const showElapsed = Boolean(playing || frac > 0.001);
+  const durationLabel = showElapsed
+    ? `${formatDuration(elapsedMs)} / ${formatDuration(totalMs)}`
+    : formatDuration(totalMs);
+
+  const isAudio = Boolean(audio || message.messageType === "audio");
+  const isMediaOnly = Boolean(!deleted && (img || video) && !translation);
+
+  const seekFromEvent = (locationX: number) => {
+    if (!onSeekAudio) return;
+    const w = Math.max(1, progressTrackWidth.current);
+    onSeekAudio(Math.max(0, Math.min(1, locationX / w)));
+  };
+
+  if (!deleted && card) {
+    return (
+      <ProductPreviewCard
+        card={card}
+        mine={mine}
+        time={time}
+        message={message}
+        onLongPress={onLongPress}
+        onPress={() => onPressProduct?.(card)}
+      />
+    );
+  }
 
   return (
-    <View style={[styles.wrap, mine ? styles.mine : styles.theirs]}>
+    <View style={[styles.wrap, mine ? styles.mine : styles.theirs, isAudio && styles.wrapAudio]}>
       <Pressable
         testID={`chat-bubble-${message.id}`}
         onLongPress={onLongPress}
         delayLongPress={280}
-        style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, card && styles.bubbleCard]}
+        style={[
+          styles.bubble,
+          mine ? styles.bubbleMine : styles.bubbleTheirs,
+          isAudio && styles.bubbleAudio,
+          isAudio && mine && styles.bubbleVoiceMine,
+          isAudio && !mine && styles.bubbleVoiceTheirs,
+          // Image/video: no orange/white padded frame — media fills the bubble edge-to-edge.
+          isMediaOnly && styles.bubbleMedia,
+          isMediaOnly && mine && styles.bubbleMediaMine,
+          isMediaOnly && !mine && styles.bubbleMediaTheirs,
+        ]}
       >
         {deleted ? (
           <Text style={styles.deleted}>Message deleted</Text>
-        ) : card ? (
-          <View style={styles.card}>
-            {card.image ? (
-              <Image source={{ uri: card.image }} style={styles.cardImage} contentFit="cover" />
-            ) : null}
-            <Text style={[styles.cardTitle, mine && styles.msgTextMine]} numberOfLines={2}>
-              {card.title || "Wholesale product"}
-            </Text>
-            {card.unitPrice != null ? (
-              <Text style={[styles.cardMeta, mine && styles.msgTextMine]}>
-                {card.currency || "USD"} {Number(card.unitPrice).toFixed(2)}
-                {card.minOrderQty ? ` · MOQ ${card.minOrderQty}` : ""}
-              </Text>
-            ) : null}
-            {card.warehouseCity || card.warehouseCountry ? (
-              <Text style={[styles.cardMeta, mine && styles.msgTimeMine]} numberOfLines={1}>
-                {[card.warehouseCity, card.warehouseCountry].filter(Boolean).join(", ")}
-              </Text>
-            ) : null}
-          </View>
         ) : img ? (
-          <Pressable testID={`chat-image-${message.id}`} onPress={() => onPressImage?.(img!)}>
+          <Pressable
+            testID={`chat-image-${message.id}`}
+            onPress={() => onPressImage?.(img!)}
+            style={styles.msgImagePress}
+          >
             <Image source={{ uri: img }} style={styles.msgImage} contentFit="cover" />
+            <View style={styles.mediaMetaOverlay} pointerEvents="none">
+              <Text style={styles.msgTimeMedia}>{time}</Text>
+              <DeliveryTicks mine={mine} message={message} />
+            </View>
           </Pressable>
         ) : video ? (
-          <Pressable testID={`chat-video-${message.id}`} onPress={() => onPressImage?.(video!)}>
+          <Pressable
+            testID={`chat-video-${message.id}`}
+            onPress={() => onPressImage?.(video!)}
+            style={styles.msgImagePress}
+          >
             <View style={styles.videoThumb}>
-              <Feather name="play-circle" size={36} color={mine ? T.white : T.orange} />
-              <Text style={[styles.msgText, mine && styles.msgTextMine]}>Video</Text>
+              <Feather name="play-circle" size={36} color={T.white} />
+              <Text style={[styles.msgText, styles.msgTextMine]}>Video</Text>
+            </View>
+            <View style={styles.mediaMetaOverlay} pointerEvents="none">
+              <Text style={styles.msgTimeMedia}>{time}</Text>
+              <DeliveryTicks mine={mine} message={message} />
             </View>
           </Pressable>
-        ) : audio || message.messageType === "audio" ? (
-          <View style={styles.audioBlock}>
-            <View style={styles.audioRow}>
-              <Pressable
-                testID={`chat-audio-${message.id}`}
-                style={[styles.playBtn, !mine && styles.playBtnTheirs]}
-                onPress={onPressAudio}
-                accessibilityRole="button"
-                accessibilityLabel={playing ? "Pause voice message" : "Play voice message"}
-                disabled={message.uploadStatus === "uploading"}
-              >
-                {message.uploadStatus === "uploading" ? (
-                  <ActivityIndicator size="small" color={mine ? T.orange : T.white} />
-                ) : (
-                  <Feather
-                    name={playing ? "pause" : "play"}
-                    size={16}
-                    color={mine ? T.orange : T.white}
-                  />
-                )}
-              </Pressable>
-
-              <Pressable
-                style={styles.wave}
-                onPress={(e) => {
-                  if (!onSeekAudio) return;
-                  const { locationX } = e.nativeEvent;
-                  // Approximate seek across ~140px waveform width
-                  onSeekAudio(Math.max(0, Math.min(1, locationX / 140)));
-                }}
-              >
-                {bars.map((level, i) => {
-                  const filled = i / bars.length <= playbackProgress;
-                  return (
-                    <View
-                      key={i}
-                      style={[
-                        styles.barSeg,
-                        {
-                          height: Math.max(4, Math.round(4 + level * 18)),
-                          backgroundColor: mine
-                            ? filled
-                              ? "#FFFFFF"
-                              : "rgba(255,255,255,0.45)"
-                            : filled
-                              ? T.orange
-                              : "rgba(15,23,42,0.22)",
-                        },
-                      ]}
-                    />
-                  );
-                })}
-              </Pressable>
-            </View>
-
-            <View style={styles.audioMeta}>
-              <Text style={[styles.duration, mine && styles.durationMine]}>
-                {formatDuration(message.durationMs)}
-              </Text>
+        ) : isAudio ? (
+          <View style={styles.audioBlock} testID={`chat-audio-linear-${message.id}`}>
+            <Pressable
+              testID={`chat-audio-${message.id}`}
+              style={styles.playBtnEmerald}
+              onPress={onPressAudio}
+              accessibilityRole="button"
+              accessibilityLabel={playing ? "Pause voice message" : "Play voice message"}
+              disabled={message.uploadStatus === "uploading"}
+            >
               {message.uploadStatus === "uploading" ? (
-                <Text style={[styles.duration, mine && styles.durationMine]}>
-                  {Math.round(message.uploadProgress || 0)}%
-                </Text>
-              ) : null}
-              {message.uploadStatus === "failed" && onRetryUpload ? (
-                <Pressable
-                  testID={`chat-audio-retry-${message.id}`}
-                  onPress={onRetryUpload}
-                  style={styles.retryChip}
-                >
-                  <Feather name="refresh-cw" size={11} color={mine ? T.white : T.orange} />
-                  <Text style={[styles.retryText, mine && styles.durationMine]}>Retry</Text>
-                </Pressable>
+                <ActivityIndicator size="small" color={T.white} />
               ) : (
-                <Pressable
-                  testID={`chat-audio-speed-${message.id}`}
-                  onPress={onCycleSpeed}
-                  hitSlop={6}
-                  style={styles.speedChip}
-                >
-                  <Text style={[styles.speedText, mine && styles.speedTextMine]}>{playbackRate}x</Text>
-                </Pressable>
+                <Feather name={playing ? "pause" : "play"} size={14} color={T.white} />
               )}
+            </Pressable>
+
+            <View style={styles.audioBody}>
+              <Pressable
+                testID={`chat-audio-seek-${message.id}`}
+                style={styles.progressHit}
+                onLayout={(e: LayoutChangeEvent) => {
+                  progressTrackWidth.current = e.nativeEvent.layout.width;
+                }}
+                onPress={(e) => seekFromEvent(e.nativeEvent.locationX)}
+                accessibilityRole="adjustable"
+                accessibilityLabel="Seek voice message"
+              >
+                <View style={styles.progressTrack}>
+                  <View style={[styles.progressFill, { width: `${frac * 100}%` }]} />
+                  {frac > 0 ? (
+                    <View style={[styles.progressThumb, { left: `${Math.min(100, frac * 100)}%` }]} />
+                  ) : null}
+                </View>
+              </Pressable>
+              <View style={styles.audioMeta}>
+                <Text style={styles.durationEmerald}>{durationLabel}</Text>
+                {message.uploadStatus === "uploading" ? (
+                  <Text style={styles.durationEmerald}>
+                    {Math.round(message.uploadProgress || 0)}%
+                  </Text>
+                ) : null}
+                {message.uploadStatus === "failed" && onRetryUpload ? (
+                  <Pressable
+                    testID={`chat-audio-retry-${message.id}`}
+                    onPress={onRetryUpload}
+                    style={styles.retryChip}
+                    hitSlop={6}
+                  >
+                    <Feather name="refresh-cw" size={10} color={T.emerald} />
+                    <Text style={styles.retryTextEmerald}>Retry</Text>
+                  </Pressable>
+                ) : (
+                  <Pressable
+                    testID={`chat-audio-speed-${message.id}`}
+                    onPress={onCycleSpeed}
+                    hitSlop={8}
+                    style={styles.speedChipEmerald}
+                  >
+                    <Text style={styles.speedTextEmerald}>{playbackRate}x</Text>
+                  </Pressable>
+                )}
+              </View>
             </View>
           </View>
         ) : (
@@ -253,10 +313,20 @@ export function MessageBubble({
 
         {translation ? <Text style={styles.translated}>{translation}</Text> : null}
 
-        <View style={styles.metaRow}>
-          <Text style={[styles.msgTime, mine && styles.msgTimeMine]}>{time}</Text>
-          <DeliveryTicks mine={mine} message={message} />
-        </View>
+        {!isMediaOnly ? (
+          <View style={styles.metaRow}>
+            <Text
+              style={[
+                styles.msgTime,
+                mine && !isAudio && styles.msgTimeMine,
+                isAudio && styles.msgTimeVoice,
+              ]}
+            >
+              {time}
+            </Text>
+            <DeliveryTicks mine={mine} message={message} voice={isAudio} />
+          </View>
+        ) : null}
       </Pressable>
     </View>
   );
@@ -264,6 +334,7 @@ export function MessageBubble({
 
 const styles = StyleSheet.create({
   wrap: { marginVertical: 3, maxWidth: "82%" },
+  wrapCard: { maxWidth: "92%" },
   mine: { alignSelf: "flex-end" },
   theirs: { alignSelf: "flex-start" },
   bubble: {
@@ -287,11 +358,108 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
     elevation: 1,
   },
-  bubbleCard: { paddingHorizontal: 8, paddingTop: 8, maxWidth: 260 },
-  card: { gap: 6, minWidth: 200 },
-  cardImage: { width: "100%", height: 132, borderRadius: 12 },
-  cardTitle: { fontSize: 14, fontWeight: "800", color: T.ink },
-  cardMeta: { fontSize: 12, color: T.muted, fontWeight: "600" },
+  /** No colored frame around photos — WhatsApp-style edge-to-edge media. */
+  bubbleMedia: {
+    paddingHorizontal: 0,
+    paddingTop: 0,
+    paddingBottom: 0,
+    overflow: "hidden",
+    backgroundColor: "transparent",
+    borderWidth: 0,
+    elevation: 0,
+    shadowOpacity: 0,
+  },
+  bubbleMediaMine: {
+    backgroundColor: "transparent",
+    borderBottomRightRadius: 5,
+  },
+  bubbleMediaTheirs: {
+    backgroundColor: "transparent",
+    borderBottomLeftRadius: 5,
+  },
+  msgImagePress: {
+    position: "relative",
+    borderRadius: 14,
+    overflow: "hidden",
+  },
+  mediaMetaOverlay: {
+    position: "absolute",
+    right: 8,
+    bottom: 6,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 10,
+    backgroundColor: "rgba(15, 23, 42, 0.45)",
+  },
+  msgTimeMedia: {
+    fontSize: 10,
+    color: "rgba(255,255,255,0.92)",
+    fontWeight: "700",
+  },
+  productCard: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    maxWidth: 320,
+    minWidth: 240,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#E2E8F0",
+    overflow: "hidden",
+    borderLeftWidth: 3,
+    borderLeftColor: T.orange,
+    shadowColor: "#0F172A",
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  productThumb: {
+    width: 72,
+    alignSelf: "stretch",
+    backgroundColor: "#F1F5F4",
+  },
+  productThumbImg: { width: "100%", height: "100%", minHeight: 72 },
+  productThumbFallback: {
+    flex: 1,
+    minHeight: 72,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  productBody: {
+    flex: 1,
+    minWidth: 0,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 2,
+  },
+  productEyebrow: {
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
+    color: "#146C43",
+  },
+  productTitle: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: T.ink,
+    lineHeight: 18,
+  },
+  productPrice: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: T.orange,
+    marginTop: 2,
+  },
+  productMeta: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: T.muted,
+  },
   msgText: { color: T.ink, fontSize: 15, lineHeight: 21 },
   msgTextMine: { color: T.white },
   deleted: { color: T.muted, fontStyle: "italic", fontSize: 13 },
@@ -304,69 +472,100 @@ const styles = StyleSheet.create({
     color: "#334155",
     fontStyle: "italic",
   },
-  msgImage: { width: 220, height: 220, borderRadius: 12 },
+  msgImage: { width: 220, height: 220, borderRadius: 0 },
   videoThumb: {
-    width: 180,
-    height: 120,
-    borderRadius: 12,
+    width: 220,
+    height: 160,
+    borderRadius: 0,
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    backgroundColor: "rgba(15,23,42,0.08)",
+    backgroundColor: "rgba(15,23,42,0.72)",
   },
-  audioBlock: { minWidth: 180, gap: 4 },
-  audioRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  playBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: T.white,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  playBtnTheirs: { backgroundColor: T.orange },
-  wave: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    height: 28,
-    minWidth: 120,
-    gap: 2,
-  },
-  barSeg: { width: 3, borderRadius: 2 },
-  audioMeta: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingLeft: 2,
-  },
-  duration: { fontSize: 11, fontWeight: "700", color: T.muted, fontVariant: ["tabular-nums"] },
-  durationMine: { color: "rgba(255,255,255,0.92)" },
-  speedChip: { paddingHorizontal: 4, paddingVertical: 1 },
-  speedText: { fontSize: 11, fontWeight: "700", color: T.muted },
-  speedTextMine: { color: "rgba(255,255,255,0.9)" },
-  retryChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 8,
-    backgroundColor: "rgba(15,23,42,0.12)",
-  },
-  retryText: { fontSize: 11, fontWeight: "800", color: T.orange },
   metaRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "flex-end",
     gap: 4,
-    marginTop: 3,
+    marginTop: 4,
   },
-  msgTime: { fontSize: 10, color: T.muted },
-  msgTimeMine: { color: "rgba(255,255,255,0.82)" },
-  tick: { marginLeft: 1 },
-  tickRow: { flexDirection: "row", width: 16, marginLeft: 1 },
+  msgTime: { fontSize: 10, color: T.muted, fontWeight: "600" },
+  msgTimeMine: { color: "rgba(255,255,255,0.75)" },
+  msgTimeVoice: { color: T.emeraldDark },
+  tick: { marginLeft: 2 },
+  tickRow: { flexDirection: "row", width: 16 },
   tickOverlap: { marginRight: -6 },
   tickSecond: {},
+  wrapAudio: { maxWidth: "82%" },
+  bubbleAudio: { minWidth: 220, paddingRight: 10, paddingTop: 10, paddingBottom: 8 },
+  bubbleVoiceMine: {
+    backgroundColor: T.voiceBubbleMine,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.emeraldTrack,
+  },
+  bubbleVoiceTheirs: {
+    backgroundColor: T.white,
+  },
+  audioBlock: { flexDirection: "row", alignItems: "center", gap: 10 },
+  playBtnEmerald: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: T.emerald,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  audioBody: { flex: 1, minWidth: 0, gap: 6 },
+  progressHit: {
+    height: 22,
+    justifyContent: "center",
+    width: "100%",
+  },
+  progressTrack: {
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: T.emeraldTrack,
+    overflow: "visible",
+    position: "relative",
+  },
+  progressFill: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    bottom: 0,
+    borderRadius: 2,
+    backgroundColor: T.emerald,
+  },
+  progressThumb: {
+    position: "absolute",
+    top: -4,
+    marginLeft: -6,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: T.white,
+    borderWidth: 2,
+    borderColor: T.emerald,
+  },
+  audioMeta: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  durationEmerald: {
+    fontSize: 11,
+    color: T.emeraldDark,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
+  speedChipEmerald: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 8,
+    backgroundColor: T.emeraldTrack,
+  },
+  speedTextEmerald: { fontSize: 10, fontWeight: "800", color: T.emeraldDark },
+  retryChip: { flexDirection: "row", alignItems: "center", gap: 4 },
+  retryTextEmerald: { fontSize: 11, fontWeight: "700", color: T.emerald },
 });

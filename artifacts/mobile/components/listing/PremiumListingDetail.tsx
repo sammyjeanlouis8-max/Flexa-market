@@ -13,15 +13,16 @@ import {
   Text,
   View,
   useWindowDimensions,
-  Animated,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from "react-native";
+import { Pressable as GesturePressable } from "react-native-gesture-handler";
 import { LinearGradient } from "expo-linear-gradient";
 import { Video, ResizeMode } from "expo-av";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
-import { useLanguage } from "@/context/LanguageContext";
 import { fetchListing, getApiBase, type Listing } from "@/lib/api";
 import { isDominicanListingCountry } from "@/lib/checkoutApi";
 import {
@@ -30,14 +31,27 @@ import {
   removeFavorite,
 } from "@/lib/favoritesApi";
 import { cleanListingImageUrls } from "@/lib/listingImages";
+import {
+  canStepGallery,
+  clampGalleryIndex,
+  stepGalleryIndex,
+  thumbScrollOffset,
+} from "@/lib/galleryNav";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { createConversation } from "@/lib/chatApi";
-import { ListingCard } from "@/components/ListingCard";
 import colors from "@/constants/colors";
 import { formatMoney } from "@/lib/orderUi";
+import { ProductEngagementBar } from "@/components/listing/ProductEngagementBar";
+import { EmeraldBenefitsStrip } from "@/components/listing/EmeraldBenefitsStrip";
 import { deleteListing, setListingVisibility } from "@/lib/sellerListingsApi";
 import { fetchSellerAnalytics, type SellerAnalytics } from "@/lib/sellerAnalyticsApi";
 import { fetchBoostAnalytics, type BoostAnalyticsSummary } from "@/lib/boostApi";
+import { blockUser, reportContent } from "@/lib/engagementApi";
+import { reportListing } from "@/lib/videosApi";
+
+const THUMB_SIZE = 56;
+const THUMB_GAP = 8;
+const THUMB_STRIDE = THUMB_SIZE + THUMB_GAP;
 
 type GalleryItem =
   | { type: "image"; uri: string }
@@ -53,6 +67,32 @@ function conditionLabel(raw?: string | null): string | null {
   const s = raw.replace(/_/g, " ").trim();
   if (!s) return null;
   return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+const DESC_COLLAPSE_LEN = 280;
+
+function DescriptionBlock({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  if (!text) {
+    return <Text style={styles.sectionBodyText}>—</Text>;
+  }
+  const needsToggle = text.length > DESC_COLLAPSE_LEN;
+  const shown = !needsToggle || expanded ? text : `${text.slice(0, DESC_COLLAPSE_LEN).trimEnd()}…`;
+  return (
+    <View>
+      <Text style={styles.sectionBodyText}>{shown}</Text>
+      {needsToggle ? (
+        <Pressable
+          onPress={() => setExpanded((v) => !v)}
+          hitSlop={8}
+          accessibilityRole="button"
+          testID="pdp-description-toggle"
+        >
+          <Text style={styles.seeMore}>{expanded ? "See less" : "See more"}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
 }
 
 function clampInt(n: number, min: number, max: number) {
@@ -195,9 +235,8 @@ export default function PremiumListingDetail() {
   const { token, user } = useAuth();
   const { country, isReady: marketReady } = useMarketplace();
   const { addItem, isInCart, totalUnits } = useCart();
-  const { t } = useLanguage();
 
-  const mainHeight = Math.min(winH * 0.36, 420);
+  const mainHeight = Math.min(winH * 0.48, 460);
 
   const [listing, setListing] = useState<Listing | null>(null);
   const [loading, setLoading] = useState(true);
@@ -208,6 +247,7 @@ export default function PremiumListingDetail() {
   const [favorited, setFavorited] = useState(false);
   const [favBusy, setFavBusy] = useState(false);
   const [purchaseBusy, setPurchaseBusy] = useState(false);
+  const [messageBusy, setMessageBusy] = useState(false);
   const [boostMenuOpen, setBoostMenuOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [ownerActionBusy, setOwnerActionBusy] = useState<null | "hide" | "delete">(null);
@@ -227,10 +267,20 @@ export default function PremiumListingDetail() {
   const [similar, setSimilar] = useState<Listing[]>([]);
 
   const [tab, setTab] = useState<"details" | "reviews" | "similar">("details");
+  const [openShip, setOpenShip] = useState(false);
+  const [openReturns, setOpenReturns] = useState(false);
+  const [openReviewsPreview, setOpenReviewsPreview] = useState(false);
 
-  // Fullscreen media (image; video play later).
+  // Fullscreen media viewer (images + promo video with poster).
   const [fullscreen, setFullscreen] = useState(false);
-  const zoomScale = useRef(new Animated.Value(1)).current;
+  const galleryRef = useRef<ScrollView>(null);
+  const thumbRailRef = useRef<ScrollView>(null);
+  /** Measured pager width — do not assume winW (safe-area / layout lag broke scrollTo). */
+  const [pagerWidth, setPagerWidth] = useState(winW);
+  const pagerWidthRef = useRef(winW);
+  const imageIndexRef = useRef(0);
+  /** When true, next imageIndex change came from the pager — skip programmatic scrollTo. */
+  const skipGalleryScrollSync = useRef(false);
 
   const media: GalleryItem[] = useMemo(() => {
     if (!listing) return [];
@@ -247,7 +297,87 @@ export default function PremiumListingDetail() {
     return items;
   }, [listing]);
 
+  // Keep index in range when listing / media list changes (avoids empty black frame).
+  useEffect(() => {
+    const next = clampGalleryIndex(imageIndex, media.length);
+    if (next !== imageIndex) setImageIndex(next);
+  }, [media.length, imageIndex]);
+
+  // Prefetch neighbors so next/prev in lightbox rarely flashes black.
+  useEffect(() => {
+    if (!media.length) return;
+    const neighbors = [
+      media[imageIndex],
+      media[clampGalleryIndex(imageIndex + 1, media.length)],
+      media[clampGalleryIndex(imageIndex - 1, media.length)],
+    ];
+    const uris = neighbors
+      .filter(Boolean)
+      .map((item) => (item!.type === "image" ? item!.uri : item!.poster || item!.uri))
+      .filter(Boolean);
+    void Image.prefetch(uris);
+  }, [media, imageIndex]);
+
   const current = media[imageIndex] ?? null;
+  const canGoPrev = canStepGallery(imageIndex, -1, media.length);
+  const canGoNext = canStepGallery(imageIndex, 1, media.length);
+  imageIndexRef.current = imageIndex;
+
+  const scrollGalleryTo = useCallback(
+    (index: number, animated: boolean) => {
+      const w = Math.max(1, pagerWidthRef.current || pagerWidth || winW);
+      galleryRef.current?.scrollTo({ x: index * w, y: 0, animated });
+      thumbRailRef.current?.scrollTo({
+        x: thumbScrollOffset(index, THUMB_STRIDE, winW),
+        animated,
+      });
+    },
+    [pagerWidth, winW],
+  );
+
+  const goToImage = useCallback(
+    (nextIndex: number, opts?: { fromPager?: boolean }) => {
+      if (!media.length) return;
+      const next = clampGalleryIndex(nextIndex, media.length);
+      if (next === imageIndexRef.current && opts?.fromPager) return;
+      imageIndexRef.current = next;
+      if (opts?.fromPager) {
+        skipGalleryScrollSync.current = true;
+        setImageIndex(next);
+        return;
+      }
+      // Arrows / thumbs: update index and scroll immediately (do not wait on useEffect).
+      skipGalleryScrollSync.current = true;
+      setImageIndex(next);
+      scrollGalleryTo(next, true);
+    },
+    [media.length, scrollGalleryTo],
+  );
+
+  const stepGallery = useCallback(
+    (delta: number) => {
+      if (media.length <= 1) return;
+      const next = stepGalleryIndex(imageIndexRef.current, delta, media.length);
+      if (next === imageIndexRef.current) return;
+      goToImage(next);
+    },
+    [media.length, goToImage],
+  );
+
+  // Keep thumbs / pager synced when index changes from clamp or external paths.
+  useEffect(() => {
+    if (!media.length) return;
+    if (skipGalleryScrollSync.current) {
+      skipGalleryScrollSync.current = false;
+      // Still sync thumb rail when pager reported the page.
+      thumbRailRef.current?.scrollTo({
+        x: thumbScrollOffset(imageIndex, THUMB_STRIDE, winW),
+        animated: true,
+      });
+      return;
+    }
+    scrollGalleryTo(imageIndex, true);
+  }, [imageIndex, media.length, scrollGalleryTo, winW]);
 
   const listingStock = listing?.stockQuantity == null ? null : Number(listing.stockQuantity);
   const maxQty = useMemo(() => {
@@ -256,10 +386,15 @@ export default function PremiumListingDetail() {
   }, [listingStock]);
   const soldOut = listing?.status === "sold" || (listingStock != null && listingStock <= 0);
   const isOwnListing = Boolean(listing?.isOwner ?? (!!user?.id && !!listing?.sellerId && user.id === listing.sellerId));
-  const money = useMemo(() => {
-    const p = Number(listing?.price ?? 0);
-    return formatMoneyWithCurrency(p, listing?.currency ?? "USD");
-  }, [listing]);
+  const unitPrice = Number(listing?.price ?? 0);
+  const money = useMemo(
+    () => formatMoneyWithCurrency(unitPrice, listing?.currency ?? "USD"),
+    [listing?.currency, unitPrice],
+  );
+  const lineTotalMoney = useMemo(
+    () => formatMoneyWithCurrency(unitPrice * Math.max(1, qty), listing?.currency ?? "USD"),
+    [listing?.currency, unitPrice, qty],
+  );
   const listingCountry = listing?.country ?? country ?? user?.country ?? "Haiti";
   const listingIdSafe = listingId ?? 0;
   const inCart = listingId != null ? isInCart(listingId) : false;
@@ -267,6 +402,13 @@ export default function PremiumListingDetail() {
 
   useEffect(() => {
     if (!listingId || !marketReady) return;
+    const controller = new AbortController();
+    let timedOut = false;
+    let cancelled = false;
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 20_000);
     setLoading(true);
     setError(null);
     setImageIndex(0);
@@ -274,27 +416,41 @@ export default function PremiumListingDetail() {
     (async () => {
       try {
         const countryParam = country || user?.country || "Haiti";
-        const data = await fetchListing(listingId, { token, country: countryParam });
+        const data = await fetchListing(listingId, {
+          token,
+          country: countryParam,
+          signal: controller.signal,
+        });
+        if (cancelled) return;
         setListing(data);
         if (token) {
-          const liked = await isFavorite(listingId, { token });
-          setFavorited(liked);
+          const liked = await isFavorite(listingId, { token }).catch(() => false);
+          if (!cancelled) setFavorited(liked);
         } else {
           setFavorited(false);
         }
       } catch (e) {
+        if (cancelled && !timedOut) return;
         const msg = e instanceof Error ? e.message : "Could not load listing";
         setError(
-          /country|required/i.test(msg)
-            ? "Select a marketplace country to view this product, then try again."
-            : /not found/i.test(msg)
-              ? "This product is unavailable or was removed."
-              : msg,
+          timedOut
+            ? "Product details took too long to load. Check your connection and try again."
+            : /country|required/i.test(msg)
+              ? "Select a marketplace country to view this product, then try again."
+              : /not found/i.test(msg)
+                ? "This product is unavailable or was removed."
+                : msg,
         );
       } finally {
-        setLoading(false);
+        clearTimeout(timeout);
+        if (!cancelled || timedOut) setLoading(false);
       }
     })();
+    return () => {
+      cancelled = true;
+      clearTimeout(timeout);
+      controller.abort();
+    };
   }, [listingId, marketReady, token, country, user?.country]);
 
   const loadSellerAndExtras = useCallback(async () => {
@@ -426,7 +582,96 @@ export default function PremiumListingDetail() {
     }
   };
 
+  const requireAuthForSafety = () => {
+    if (!token) {
+      Alert.alert("Sign in required", "Sign in to report or block.", [
+        { text: "Cancel", style: "cancel" },
+        { text: "Sign in", onPress: () => router.push("/auth/login" as any) },
+      ]);
+      return false;
+    }
+    return true;
+  };
+
+  const onReportListing = () => {
+    if (!listing?.id || isOwnListing) return;
+    if (!requireAuthForSafety()) return;
+    Alert.alert("Report listing", "Why are you reporting this listing?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Inappropriate",
+        onPress: () =>
+          void reportListing(listing.id, "Inappropriate or abusive content", { token: token! })
+            .then(() => Alert.alert("Reported", "Thanks — our team will review this listing."))
+            .catch((e: unknown) =>
+              Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+            ),
+      },
+      {
+        text: "Scam / fraud",
+        onPress: () =>
+          void reportListing(listing.id, "Suspected scam or fraud", { token: token! })
+            .then(() => Alert.alert("Reported", "Thanks — our team will review this listing."))
+            .catch((e: unknown) =>
+              Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+            ),
+      },
+    ]);
+  };
+
+  const onReportSeller = () => {
+    if (!listing?.sellerId || isOwnListing) return;
+    if (!requireAuthForSafety()) return;
+    Alert.alert("Report seller", "Report this seller to Flexa moderation?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Report",
+        style: "destructive",
+        onPress: () =>
+          void reportContent(
+            {
+              targetType: "user",
+              targetId: listing.sellerId!,
+              reason: "Seller reported from listing PDP",
+            },
+            token!,
+          )
+            .then(() => Alert.alert("Reported", "Thanks — our team will review this seller."))
+            .catch((e: unknown) =>
+              Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+            ),
+      },
+    ]);
+  };
+
+  const onBlockSeller = () => {
+    if (!listing?.sellerId || isOwnListing) return;
+    if (!requireAuthForSafety()) return;
+    Alert.alert(
+      "Block user",
+      "You will no longer see this seller’s listings or messages. Continue?",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Block",
+          style: "destructive",
+          onPress: () =>
+            void blockUser(listing.sellerId!, token!)
+              .then(() => {
+                Alert.alert("Blocked", "This user has been blocked.");
+                if (router.canGoBack()) router.back();
+                else router.replace("/(tabs)" as any);
+              })
+              .catch((e: unknown) =>
+                Alert.alert("Block failed", e instanceof Error ? e.message : "Try again"),
+              ),
+        },
+      ],
+    );
+  };
+
   const onMessageSeller = async () => {
+    if (messageBusy) return;
     if (!token) {
       router.push("/auth/login");
       return;
@@ -439,11 +684,28 @@ export default function PremiumListingDetail() {
       Alert.alert("Your listing", "You cannot message yourself.");
       return;
     }
+    setMessageBusy(true);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15_000);
     try {
-      const conv = await createConversation({ listingId, sellerId: listing.sellerId }, { token });
+      const conv = await createConversation(
+        { listingId, sellerId: listing.sellerId },
+        { token, signal: controller.signal },
+      );
       router.push(`/chat/${conv.id}`);
     } catch (e) {
-      Alert.alert("Chat", e instanceof Error ? e.message : "Could not start conversation");
+      const timedOut = controller.signal.aborted;
+      Alert.alert(
+        "Chat",
+        timedOut
+          ? "Messaging took too long. Check your connection and try again."
+          : e instanceof Error
+            ? e.message
+            : "Could not start conversation",
+      );
+    } finally {
+      clearTimeout(timeout);
+      setMessageBusy(false);
     }
   };
 
@@ -596,7 +858,7 @@ export default function PremiumListingDetail() {
       <View style={styles.root}>
         <View style={[styles.header, { paddingTop: insets.top }]}>
           <LinearGradient
-            colors={["#2F1B68", "#6D28D9"]}
+            colors={[colors.flexaEmeraldDark, colors.flexaEmerald]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFillObject}
@@ -624,7 +886,7 @@ export default function PremiumListingDetail() {
     <View style={styles.root}>
       <View style={[styles.header, { paddingTop: insets.top }]}>
         <LinearGradient
-          colors={["#2F1B68", "#6D28D9"]}
+          colors={[colors.flexaEmeraldDark, colors.flexaEmerald]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={StyleSheet.absoluteFillObject}
@@ -664,59 +926,146 @@ export default function PremiumListingDetail() {
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: Math.max(90, insets.bottom + 86) }}
+        contentContainerStyle={{ paddingBottom: Math.max(108, insets.bottom + 96) }}
       >
         <View style={styles.mediaCard}>
-          <View style={[styles.mediaMainWrap, { height: mainHeight }]}>
-            <Pressable onPress={() => setFullscreen(true)} style={styles.mediaMainPress}>
-              {current?.type === "image" ? (
-                <Image source={{ uri: current.uri }} style={styles.mediaMainImage} contentFit="cover" transition={150} />
-              ) : current?.type === "video" ? (
-                <Video
-                  source={{ uri: current.uri }}
-                  style={styles.mediaMainImage}
-                  useNativeControls
-                  resizeMode={ResizeMode.COVER}
-                  shouldPlay={false}
-                  isLooping={false}
-                />
-              ) : (
-                <View style={styles.mediaPlaceholder}>
-                  <Feather name="image" size={34} color="#94A3B8" />
-                </View>
-              )}
-              {current?.type === "video" ? (
-                <View style={styles.videoPlayOverlay}>
-                  <Feather name="play" size={22} color="#FFFFFF" />
-                </View>
-              ) : null}
+          <View
+            style={[styles.mediaMainWrap, { height: mainHeight, width: winW }]}
+            pointerEvents="box-none"
+            onLayout={(e) => {
+              const w = Math.round(e.nativeEvent.layout.width);
+              if (w > 0 && w !== pagerWidthRef.current) {
+                pagerWidthRef.current = w;
+                setPagerWidth(w);
+                // Re-align current page after width settles (rotation / first layout).
+                requestAnimationFrame(() => {
+                  galleryRef.current?.scrollTo({
+                    x: imageIndexRef.current * w,
+                    y: 0,
+                    animated: false,
+                  });
+                });
+              }
+            }}
+          >
+            {media.length ? (
+              <ScrollView
+                ref={galleryRef}
+                horizontal
+                pagingEnabled
+                nestedScrollEnabled
+                directionalLockEnabled
+                disableIntervalMomentum
+                showsHorizontalScrollIndicator={false}
+                decelerationRate="fast"
+                style={styles.mediaPager}
+                onMomentumScrollEnd={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
+                  const w = Math.max(1, pagerWidthRef.current || winW);
+                  const page = Math.round(e.nativeEvent.contentOffset.x / w);
+                  if (page >= 0 && page < media.length) goToImage(page, { fromPager: true });
+                }}
+              >
+                {media.map((item, idx) => (
+                  <Pressable
+                    key={`${item.type}-${idx}-${item.uri}`}
+                    onPress={() => setFullscreen(true)}
+                    style={{ width: pagerWidth || winW, height: mainHeight }}
+                  >
+                    {item.type === "image" ? (
+                      <Image
+                        recyclingKey={item.uri}
+                        source={{ uri: item.uri }}
+                        style={styles.mediaMainImage}
+                        contentFit="cover"
+                        transition={100}
+                      />
+                    ) : (
+                      <View style={styles.mediaMainImage}>
+                        {item.poster ? (
+                          <Image
+                            recyclingKey={item.poster}
+                            source={{ uri: item.poster }}
+                            style={StyleSheet.absoluteFillObject}
+                            contentFit="cover"
+                          />
+                        ) : (
+                          <View style={[StyleSheet.absoluteFillObject, { backgroundColor: "#0F172A" }]} />
+                        )}
+                        <Video
+                          source={{ uri: item.uri }}
+                          style={StyleSheet.absoluteFillObject}
+                          posterSource={item.poster ? { uri: item.poster } : undefined}
+                          usePoster={Boolean(item.poster)}
+                          useNativeControls
+                          resizeMode={ResizeMode.COVER}
+                          shouldPlay={false}
+                          isLooping={false}
+                        />
+                        <View style={styles.videoPlayOverlay} pointerEvents="none">
+                          <Feather name="play" size={20} color="#FFFFFF" />
+                        </View>
+                      </View>
+                    )}
+                  </Pressable>
+                ))}
+              </ScrollView>
+            ) : (
+              <View style={styles.mediaPlaceholder}>
+                <Feather name="image" size={34} color="#94A3B8" />
+              </View>
+            )}
+
+            {/* Overlay sits above the pager (zIndex + elevation) so arrows receive presses.
+                pointerEvents=box-none lets swipes pass through empty areas to the ScrollView. */}
+            <View style={styles.mediaOverlay} pointerEvents="box-none">
               {media.length ? (
-                <Text style={styles.mediaCounter}>
-                  {imageIndex + 1} / {media.length}
+                <Text style={styles.mediaCounter} pointerEvents="none">
+                  {imageIndex + 1}/{media.length}
                 </Text>
               ) : null}
-            </Pressable>
 
-            {media.length > 1 ? (
-              <>
-                <Pressable
-                  onPress={() => setImageIndex((i) => (i - 1 + media.length) % media.length)}
-                  style={[styles.mediaNavBtn, { left: 10 }]}
-                >
-                  <Feather name="chevron-left" size={18} color="#0F172A" />
-                </Pressable>
-                <Pressable
-                  onPress={() => setImageIndex((i) => (i + 1) % media.length)}
-                  style={[styles.mediaNavBtn, { right: 10 }]}
-                >
-                  <Feather name="chevron-right" size={18} color="#0F172A" />
-                </Pressable>
-              </>
-            ) : null}
+              {media.length > 1 ? (
+                <>
+                  <GesturePressable
+                    onPress={() => stepGallery(-1)}
+                    disabled={!canGoPrev}
+                    hitSlop={12}
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: !canGoPrev }}
+                    accessibilityLabel="Previous photo"
+                    style={[
+                      styles.mediaNavBtn,
+                      { left: 8 },
+                      !canGoPrev && styles.mediaNavBtnDisabled,
+                    ]}
+                    testID="button-img-prev"
+                  >
+                    <Feather name="chevron-left" size={20} color="#0F172A" />
+                  </GesturePressable>
+                  <GesturePressable
+                    onPress={() => stepGallery(1)}
+                    disabled={!canGoNext}
+                    hitSlop={12}
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: !canGoNext }}
+                    accessibilityLabel="Next photo"
+                    style={[
+                      styles.mediaNavBtn,
+                      { right: 8 },
+                      !canGoNext && styles.mediaNavBtnDisabled,
+                    ]}
+                    testID="button-img-next"
+                  >
+                    <Feather name="chevron-right" size={20} color="#0F172A" />
+                  </GesturePressable>
+                </>
+              ) : null}
+            </View>
           </View>
 
           {media.length > 1 ? (
             <ScrollView
+              ref={thumbRailRef}
               horizontal
               showsHorizontalScrollIndicator={false}
               style={styles.thumbRow}
@@ -728,13 +1077,22 @@ export default function PremiumListingDetail() {
                 return (
                   <Pressable
                     key={`${item.type}-${idx}`}
-                    onPress={() => setImageIndex(idx)}
+                    onPress={() => goToImage(idx)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSel }}
+                    accessibilityLabel={`Show image ${idx + 1}`}
                     style={[styles.thumb, isSel && styles.thumbActive]}
                   >
-                    <Image source={{ uri }} style={styles.thumbImg} contentFit="cover" />
+                    {uri ? (
+                      <Image source={{ uri }} style={styles.thumbImg} contentFit="cover" />
+                    ) : (
+                      <View style={[styles.thumbImg, styles.thumbMissing]}>
+                        <Feather name="image" size={16} color="#94A3B8" />
+                      </View>
+                    )}
                     {item.type === "video" ? (
-                      <View style={styles.thumbPlay}>
-                        <Feather name="play" size={16} color="#FFFFFF" />
+                      <View style={styles.thumbPlay} pointerEvents="none">
+                        <Feather name="play" size={12} color="#FFFFFF" />
                       </View>
                     ) : null}
                   </Pressable>
@@ -742,6 +1100,12 @@ export default function PremiumListingDetail() {
               })}
             </ScrollView>
           ) : null}
+
+          <EmeraldBenefitsStrip
+            hasSecureCheckout
+            hasLocalShipping={shippingOptions.length > 0}
+            hasReturns={!!shippingReturn?.returnPolicy?.trim()}
+          />
         </View>
 
         <View style={styles.tabs}>
@@ -763,77 +1127,116 @@ export default function PremiumListingDetail() {
 
         {tab === "details" && (
           <View style={styles.panel}>
-            <Text style={styles.price}>{money}</Text>
-            <Text style={styles.title}>{listing.title}</Text>
-
-            <View style={styles.infoCards}>
-              <View style={styles.infoCard}>
-                <Feather name="check-circle" size={16} color="#F97316" />
-                <Text style={styles.infoLabel}>Condition</Text>
-                <Text style={styles.infoValue}>{conditionLabel(listing.condition) ?? "—"}</Text>
+            {/* Pro Max 2027: dense hero meta — title → proof → price (Temu density, Flexa brand) */}
+            <View style={styles.titlePriceBlock} testID="pdp-title-price">
+              <Text style={styles.title} numberOfLines={3}>
+                {listing.title}
+              </Text>
+              <View style={styles.priceRow}>
+                <Text style={styles.price}>{money}</Text>
               </View>
-              <View style={styles.infoCard}>
-                <Feather name="tag" size={16} color="#F97316" />
-                <Text style={styles.infoLabel}>Category</Text>
-                <Text style={styles.infoValue}>{listing.category ?? "—"}</Text>
-              </View>
-              {listing.itemSize ? (
-                <View style={styles.infoCard}>
-                  <Feather name={"ruler" as any} size={16} color="#F97316" />
-                  <Text style={styles.infoLabel}>Size</Text>
-                  <Text style={styles.infoValue}>{listing.itemSize}</Text>
-                </View>
-              ) : null}
-              <View style={styles.infoCard}>
-                <Feather name="map-pin" size={16} color="#F97316" />
-                <Text style={styles.infoLabel}>Location</Text>
-                <Text style={styles.infoValue}>{listing.city ?? listing.location ?? listing.country ?? "—"}</Text>
-              </View>
-              <View style={styles.infoCard}>
-                <Feather name="package" size={16} color="#F97316" />
-                <Text style={styles.infoLabel}>Availability</Text>
-                <Text style={styles.infoValue}>
-                  {listing.status === "removed"
-                    ? "Hidden"
-                    : listing.moderationStatus === "pending"
-                      ? "Under Review"
-                      : listing.moderationStatus === "rejected"
-                        ? "Rejected"
-                        : availability.status === "in"
-                    ? "In Stock"
-                    : availability.status === "low"
-                      ? "Low Stock"
-                      : availability.status === "out"
-                        ? "Out of Stock"
-                        : "Unavailable"}
+              <View style={styles.proofRow} testID="pdp-engagement-proof">
+                <Feather name="star" size={14} color="#F59E0B" />
+                <Text style={styles.proofRating}>
+                  {Number(sellerReviewsAvg ?? seller?.rating ?? 0).toFixed(1)}
+                </Text>
+                <Pressable onPress={() => setTab("reviews")} hitSlop={6}>
+                  <Text style={styles.proofLink}>
+                    ({sellerReviewsCount || seller?.reviewCount || 0} reviews)
+                  </Text>
+                </Pressable>
+                <Text style={styles.proofDot}>|</Text>
+                <Feather name="message-circle" size={14} color="#64748B" />
+                <Text style={styles.proofMuted}>
+                  {Number((listing as any).commentCount ?? 0)} comments
                 </Text>
               </View>
             </View>
 
+            <Pressable style={styles.protectBanner} testID="pdp-buyer-protection" accessibilityRole="button">
+              <Feather name="shield" size={16} color="#0B5F4B" />
+              <Text style={styles.protectText}>Secure checkout & buyer protection</Text>
+              <Feather name="chevron-right" size={16} color="#0B5F4B" />
+            </Pressable>
+
+            {/* Icon info rows — real listing fields only */}
+            <View style={styles.infoRows} testID="pdp-info-rows">
+              {(
+                [
+                  ["settings", "Condition", conditionLabel(listing.condition) ?? "—", false],
+                  ["tag", "Category", listing.category ?? "—", false],
+                  [
+                    "map-pin",
+                    "Location",
+                    listing.city ?? listing.location ?? listing.country ?? "—",
+                    false,
+                  ],
+                  [
+                    "package",
+                    "Availability",
+                    listing.status === "removed"
+                      ? "Hidden"
+                      : listing.moderationStatus === "pending"
+                        ? "Under Review"
+                        : listing.moderationStatus === "rejected"
+                          ? "Rejected"
+                          : availability.status === "in"
+                            ? listingStock != null && listingStock > 0
+                              ? `In Stock (${listingStock} units)`
+                              : "In Stock"
+                            : availability.status === "low"
+                              ? listingStock != null
+                                ? `Low Stock (${listingStock} units)`
+                                : "Low Stock"
+                              : availability.status === "out"
+                                ? "Out of Stock"
+                                : "Unavailable",
+                    availability.status === "in" || availability.status === "low",
+                  ],
+                ] as Array<[string, string, string, boolean]>
+              ).map(([icon, label, value, highlight]) => (
+                <View key={label} style={styles.infoRow}>
+                  <Feather name={icon as any} size={16} color="#64748B" />
+                  <Text style={styles.infoLabel}>{label}</Text>
+                  <Text style={[styles.infoValue, highlight && styles.infoValueIn]} numberOfLines={1}>
+                    {value}
+                  </Text>
+                </View>
+              ))}
+            </View>
+
             {isOwnListing ? (
-              <View style={styles.ownerPanel}>
+              <View style={styles.ownerPanel} testID="listing-owner-panel">
                 <View style={styles.ownerHeaderRow}>
-                  <View style={styles.ownerIconWrap}>
-                    <Feather name="package" size={20} color={colors.flexaGreen} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.ownerTitle}>Your Product</Text>
-                    <Text style={styles.ownerSubtitle}>You are the owner of this product.</Text>
-                  </View>
+                  <Feather name="package" size={16} color={colors.flexaEmerald} />
+                  <Text style={styles.ownerTitle}>Your Product</Text>
                 </View>
 
                 <View style={styles.ownerActionsRow}>
-                  <Pressable style={[styles.ownerGhostBtn, styles.ownerActionHalf]} onPress={onEditProduct}>
-                    <Feather name="edit-2" size={18} color={colors.flexaGreen} />
-                    <Text style={styles.ownerGhostText}>Edit Product</Text>
+                  <Pressable
+                    style={[styles.ownerGhostBtn, styles.ownerActionHalf]}
+                    onPress={onEditProduct}
+                    accessibilityRole="button"
+                    accessibilityLabel="Edit product"
+                    testID="listing-owner-edit"
+                  >
+                    <Feather name="edit-2" size={18} color={colors.flexaEmerald} />
+                    <Text style={styles.ownerGhostText} numberOfLines={1}>
+                      Edit
+                    </Text>
                   </Pressable>
                   <Pressable
                     style={[styles.ownerBoostBtn, styles.ownerActionHalf]}
                     onPress={() => setBoostMenuOpen(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Boost product"
+                    testID="listing-owner-boost"
                   >
                     <Feather name="zap" size={18} color="#FFFFFF" />
-                    <Text style={styles.ownerBoostText}>Boost</Text>
-                    <Feather name="chevron-down" size={18} color="#FFFFFF" />
+                    <Text style={styles.ownerBoostText} numberOfLines={1}>
+                      Boost
+                    </Text>
+                    <Feather name="chevron-down" size={16} color="#FFFFFF" />
                   </Pressable>
                 </View>
 
@@ -842,13 +1245,16 @@ export default function PremiumListingDetail() {
                     style={[styles.ownerGhostBtn, styles.ownerActionThird]}
                     onPress={() => void onToggleVisibility()}
                     disabled={ownerActionBusy === "hide"}
+                    accessibilityRole="button"
+                    accessibilityLabel={listing.status === "removed" ? "Unhide product" : "Hide product"}
+                    testID="listing-owner-hide"
                   >
                     <Feather
                       name={listing.status === "removed" ? "eye" : "eye-off"}
                       size={18}
-                      color={colors.flexaGreen}
+                      color={colors.flexaEmerald}
                     />
-                    <Text style={styles.ownerGhostText}>
+                    <Text style={styles.ownerGhostText} numberOfLines={1}>
                       {listing.status === "removed" ? "Unhide" : "Hide"}
                     </Text>
                   </Pressable>
@@ -856,70 +1262,138 @@ export default function PremiumListingDetail() {
                     style={[styles.ownerDangerBtn, styles.ownerActionThird]}
                     onPress={() => setDeleteConfirmOpen(true)}
                     disabled={ownerActionBusy === "delete"}
+                    accessibilityRole="button"
+                    accessibilityLabel="Delete product"
+                    testID="listing-owner-delete"
                   >
-                    <Feather name="trash-2" size={18} color="#DC2626" />
-                    <Text style={styles.ownerDangerText}>Delete</Text>
+                    <Feather name="trash-2" size={18} color="#B91C1C" />
+                    <Text style={styles.ownerDangerText} numberOfLines={1}>
+                      Delete
+                    </Text>
                   </Pressable>
                   <Pressable
                     style={[styles.ownerGhostBtn, styles.ownerActionThird]}
                     onPress={() => void onOpenStatistics()}
+                    accessibilityRole="button"
+                    accessibilityLabel="Product statistics"
+                    testID="listing-owner-stats"
                   >
-                    <Feather name="bar-chart-2" size={18} color={colors.flexaGreen} />
-                    <Text style={styles.ownerGhostText}>Statistics</Text>
+                    <Feather name="bar-chart-2" size={18} color={colors.flexaEmerald} />
+                    <Text style={styles.ownerGhostText} numberOfLines={1}>
+                      Stats
+                    </Text>
                   </Pressable>
                 </View>
               </View>
             ) : null}
 
-            <View style={styles.sellerRow}>
-              <View style={styles.sellerCard}>
-                <View style={styles.sellerTop}>
-                  {seller?.avatar ? (
-                    <Image source={{ uri: seller.avatar }} style={styles.sellerAvatar} contentFit="cover" />
-                  ) : (
-                    <View style={[styles.sellerAvatar, styles.sellerAvatarEmpty]}>
-                      <Feather name="user" size={24} color="#94A3B8" />
-                    </View>
-                  )}
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.sellerNameRow}>
-                      {seller?.name ?? "Seller"}
-                      {sellerVerified ? <Feather name="check-circle" size={16} color="#3B82F6" /> : null}
-                    </Text>
-                    <Text style={styles.sellerMeta}>
-                      ★ {Number(seller?.rating ?? 0).toFixed(1)} ({seller?.reviewCount ?? sellerReviewsCount ?? 0}) · {seller?.totalSales ?? 0} sales
-                    </Text>
+            {/* Premium seller card */}
+            <View style={styles.sellerCard} testID="pdp-seller-card">
+              <Pressable
+                style={styles.sellerCardTop}
+                onPress={() => router.push(`/shop/${listing.sellerId}`)}
+                accessibilityRole="link"
+                accessibilityLabel="View seller profile"
+                testID="pdp-view-seller"
+              >
+                {seller?.avatar ? (
+                  <Image source={{ uri: seller.avatar }} style={styles.sellerAvatar} contentFit="cover" />
+                ) : (
+                  <View style={[styles.sellerAvatar, styles.sellerAvatarEmpty]}>
+                    <Feather name="shopping-bag" size={16} color="#0B5F4B" />
                   </View>
+                )}
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  {sellerVerified ? <Text style={styles.sellerStoreLabel}>OFFICIAL STORE</Text> : null}
+                  <View style={styles.sellerNameRow}>
+                    <Text style={styles.sellerName} numberOfLines={1}>
+                      {seller?.name ?? "Seller"}
+                    </Text>
+                    {sellerVerified ? <Feather name="check-circle" size={13} color="#0B5F4B" /> : null}
+                  </View>
+                  <Text style={styles.sellerMeta} numberOfLines={1}>
+                    ★ {Number(seller?.rating ?? 0).toFixed(1)} ({seller?.totalSales ?? 0} sales)
+                  </Text>
                 </View>
-                <View style={styles.sellerActions}>
-                  <Pressable style={styles.viewProfileBtn} onPress={() => router.push(`/shop/${listing.sellerId}`)}>
-                    <Text style={styles.viewProfileBtnText}>View Profile</Text>
+                <Feather name="chevron-right" size={18} color="#94A3B8" />
+              </Pressable>
+              <View style={styles.sellerActions}>
+                <Pressable
+                  style={styles.sellerOutlineOrange}
+                  onPress={() => router.push(`/shop/${listing.sellerId}`)}
+                  testID="pdp-seller-view-profile"
+                >
+                  <Feather name="user" size={14} color="#F97316" />
+                  <Text style={styles.sellerOutlineOrangeText}>View profile</Text>
+                </Pressable>
+                {!isOwnListing ? (
+                  <Pressable
+                    style={styles.sellerOutlineGreen}
+                    onPress={() => void onMessageSeller()}
+                    testID="pdp-seller-message"
+                  >
+                    <Feather name="message-circle" size={14} color="#0B5F4B" />
+                    <Text style={styles.sellerOutlineGreenText}>Message</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+              {!isOwnListing ? (
+                <View style={styles.safetyActions} testID="pdp-safety-actions">
+                  <Pressable
+                    style={styles.safetyLink}
+                    onPress={onReportListing}
+                    testID="pdp-report-listing"
+                    accessibilityRole="button"
+                    accessibilityLabel="Report listing"
+                  >
+                    <Feather name="flag" size={13} color="#B45309" />
+                    <Text style={styles.safetyLinkText}>Report listing</Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.safetyLink}
+                    onPress={onReportSeller}
+                    testID="pdp-report-seller"
+                    accessibilityRole="button"
+                    accessibilityLabel="Report seller"
+                  >
+                    <Feather name="alert-circle" size={13} color="#B45309" />
+                    <Text style={styles.safetyLinkText}>Report seller</Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.safetyLink}
+                    onPress={onBlockSeller}
+                    testID="pdp-block-seller"
+                    accessibilityRole="button"
+                    accessibilityLabel="Block user"
+                  >
+                    <Feather name="slash" size={13} color="#B91C1C" />
+                    <Text style={[styles.safetyLinkText, styles.safetyLinkDanger]}>Block user</Text>
                   </Pressable>
                 </View>
-              </View>
-
-              {!isOwnListing ? (
-                <Pressable style={styles.messageBtn} onPress={() => void onMessageSeller()}>
-                  <Feather name="message-circle" size={18} color="#0F172A" />
-                  <Text style={styles.messageBtnText}>Message</Text>
-                </Pressable>
               ) : null}
             </View>
 
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Product Description</Text>
-              <Text style={styles.sectionBodyText}>
-                {listing.description?.trim() ? listing.description.trim() : "—"}
-              </Text>
+              <View style={styles.accordionHead}>
+                <Feather name="file-text" size={16} color="#0F172A" />
+                <Text style={[styles.sectionTitle, { flex: 1, marginBottom: 0 }]}>Product description</Text>
+              </View>
+              <DescriptionBlock text={listing.description?.trim() || ""} />
             </View>
 
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Shipping & Delivery</Text>
-              {shippingOptions.length ? (
-                <View style={styles.shipList}>
-                  {shippingOptions.map((opt, idx) => (
+            {listing.id ? <ProductEngagementBar listingId={listing.id} /> : null}
+
+            <Pressable style={styles.accordionRow} onPress={() => setOpenShip((v) => !v)} testID="pdp-shipping-accordion">
+              <Feather name="truck" size={16} color="#0F172A" />
+              <Text style={styles.accordionLabel}>Shipping & Delivery</Text>
+              <Feather name={openShip ? "chevron-up" : "chevron-down"} size={18} color="#94A3B8" />
+            </Pressable>
+            {openShip ? (
+              <View style={styles.accordionBody}>
+                {shippingOptions.length ? (
+                  shippingOptions.map((opt, idx) => (
                     <View key={idx} style={styles.shipRow}>
-                      <Feather name="truck" size={16} color="#0F172A" />
+                      <Feather name="truck" size={14} color={colors.flexaEmerald} />
                       <View style={{ flex: 1 }}>
                         <Text style={styles.shipTitle}>{opt.title}</Text>
                         <Text style={styles.shipSub}>
@@ -928,44 +1402,95 @@ export default function PremiumListingDetail() {
                       </View>
                       <Text style={styles.shipPrice}>{opt.priceLabel}</Text>
                     </View>
-                  ))}
-                </View>
-              ) : (
-                <Text style={styles.sectionBodyText}>Shipping will be calculated during checkout.</Text>
-              )}
-            </View>
-
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Return Policy</Text>
-              <Text style={styles.sectionBodyText}>{shippingReturn?.returnPolicy ?? "—"}</Text>
-            </View>
-
-            <View style={styles.section}>
-              <View style={styles.sectionHeaderRow}>
-                <Text style={styles.sectionTitle}>Customer Reviews</Text>
-                <Text style={styles.seeAllLink}>See All</Text>
+                  ))
+                ) : (
+                  <Text style={styles.sectionBodyText}>Calculated at checkout for your country.</Text>
+                )}
               </View>
-              {sellerReviews && sellerReviews.length ? (
-                <RatingDistributionBars reviews={sellerReviews} average={sellerReviewsAvg} />
-              ) : (
-                <Text style={styles.sectionBodyText}>No reviews yet.</Text>
-              )}
-            </View>
+            ) : null}
+
+            <Pressable style={styles.accordionRow} onPress={() => setOpenReturns((v) => !v)} testID="pdp-returns-accordion">
+              <Feather name="rotate-ccw" size={16} color="#0F172A" />
+              <Text style={styles.accordionLabel}>Return Policy</Text>
+              <Feather name={openReturns ? "chevron-up" : "chevron-down"} size={18} color="#94A3B8" />
+            </Pressable>
+            {openReturns ? (
+              <View style={styles.accordionBody}>
+                <Text style={styles.sectionBodyText}>
+                  {shippingReturn?.returnPolicy?.trim()
+                    ? shippingReturn.returnPolicy.trim()
+                    : "Return policy will be confirmed at checkout."}
+                </Text>
+                {shippingReturn?.returnWindowDays != null && shippingReturn.returnWindowDays > 0 ? (
+                  <Text style={styles.shipSub}>
+                    Return window: {shippingReturn.returnWindowDays} day
+                    {shippingReturn.returnWindowDays === 1 ? "" : "s"}
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
+
+            <Pressable
+              style={styles.accordionRow}
+              onPress={() => setOpenReviewsPreview((v) => !v)}
+              testID="pdp-reviews-accordion"
+            >
+              <Feather name="star" size={16} color="#0F172A" />
+              <Text style={styles.accordionLabel}>Customer Reviews ({sellerReviewsCount})</Text>
+              <Pressable onPress={() => setTab("reviews")} hitSlop={8}>
+                <Text style={styles.seeAllLink}>See all</Text>
+              </Pressable>
+              <Feather name={openReviewsPreview ? "chevron-up" : "chevron-down"} size={18} color="#94A3B8" />
+            </Pressable>
+            {openReviewsPreview ? (
+              <View style={styles.accordionBody}>
+                {sellerReviews && sellerReviews.length ? (
+                  <RatingDistributionBars reviews={sellerReviews} average={sellerReviewsAvg} />
+                ) : (
+                  <Text style={styles.sectionBodyText}>No reviews yet.</Text>
+                )}
+              </View>
+            ) : null}
 
             <View style={styles.section}>
               <View style={styles.sectionHeaderRow}>
-                <Text style={styles.sectionTitle}>Similar Products</Text>
+                <Text style={styles.sectionTitle}>Similar products</Text>
                 <Pressable onPress={() => setTab("similar")}>
-                  <Text style={styles.seeAllLink}>See All</Text>
+                  <Text style={styles.seeAllLink}>See all</Text>
                 </Pressable>
               </View>
-              <View style={styles.similarGrid}>
-                {similar.slice(0, 3).map((item) => (
-                  <View key={item.id} style={styles.similarCard}>
-                    <ListingCard item={item} isFavorited={false} />
-                  </View>
-                ))}
-              </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.similarRow}>
+                {similar.slice(0, 8).map((item) => {
+                  const uri = resolveMediaUrl(item.images?.[0]);
+                  const priceLabel = formatMoneyWithCurrency(Number(item.price ?? 0), item.currency ?? "USD");
+                  return (
+                    <Pressable
+                      key={item.id}
+                      style={styles.similarCard}
+                      onPress={() => router.push({ pathname: "/listing/[id]", params: { id: String(item.id) } })}
+                    >
+                      <View style={styles.similarImageWrap}>
+                        {uri ? (
+                          <Image source={{ uri }} style={styles.similarImage} contentFit="cover" />
+                        ) : (
+                          <View style={[styles.similarImage, styles.similarImageEmpty]}>
+                            <Feather name="image" size={20} color="#94A3B8" />
+                          </View>
+                        )}
+                      </View>
+                      <Text style={styles.similarTitle} numberOfLines={2}>
+                        {item.title}
+                      </Text>
+                      <Text style={styles.similarPrice}>{priceLabel}</Text>
+                      {item.city || item.location ? (
+                        <Text style={styles.similarLoc} numberOfLines={1}>
+                          {item.city ?? item.location}
+                        </Text>
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
             </View>
           </View>
         )}
@@ -973,7 +1498,7 @@ export default function PremiumListingDetail() {
         {tab === "reviews" && (
           <View style={styles.panel}>
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Customer Reviews ({sellerReviewsCount})</Text>
+              <Text style={styles.sectionTitle}>Reviews ({sellerReviewsCount})</Text>
               {sellerReviews && sellerReviews.length ? (
                 <RatingDistributionBars reviews={sellerReviews} average={sellerReviewsAvg} />
               ) : (
@@ -1003,16 +1528,33 @@ export default function PremiumListingDetail() {
         {tab === "similar" && (
           <View style={styles.panel}>
             <View style={styles.section}>
-              <View style={styles.sectionHeaderRow}>
-                <Text style={styles.sectionTitle}>Similar Products</Text>
-                <Text style={styles.seeAllLink}>See All</Text>
-              </View>
+              <Text style={styles.sectionTitle}>Similar</Text>
               <View style={styles.similarGrid}>
-                {similar.slice(0, 6).map((item) => (
-                  <View key={item.id} style={styles.similarCard}>
-                    <ListingCard item={item} isFavorited={false} />
-                  </View>
-                ))}
+                {similar.slice(0, 6).map((item) => {
+                  const uri = resolveMediaUrl(item.images?.[0]);
+                  const priceLabel = formatMoneyWithCurrency(Number(item.price ?? 0), item.currency ?? "USD");
+                  return (
+                    <Pressable
+                      key={item.id}
+                      style={styles.similarCardGrid}
+                      onPress={() => router.push({ pathname: "/listing/[id]", params: { id: String(item.id) } })}
+                    >
+                      <View style={styles.similarImageWrap}>
+                        {uri ? (
+                          <Image source={{ uri }} style={styles.similarImage} contentFit="cover" />
+                        ) : (
+                          <View style={[styles.similarImage, styles.similarImageEmpty]}>
+                            <Feather name="image" size={20} color="#94A3B8" />
+                          </View>
+                        )}
+                      </View>
+                      <Text style={styles.similarTitle} numberOfLines={2}>
+                        {item.title}
+                      </Text>
+                      <Text style={styles.similarPrice}>{priceLabel}</Text>
+                    </Pressable>
+                  );
+                })}
               </View>
             </View>
           </View>
@@ -1020,22 +1562,34 @@ export default function PremiumListingDetail() {
       </ScrollView>
 
       {!isOwnListing && listing.status === "available" ? (
-        <View style={[styles.purchaseBar, { paddingBottom: Math.max(8, insets.bottom) }]}>
-          <View style={styles.qtyBox}>
+        <View style={[styles.purchaseBar, { paddingBottom: Math.max(10, insets.bottom) }]} testID="pdp-purchase-bar">
+          <Pressable
+            style={[styles.messageBtn, messageBusy && styles.btnDisabled]}
+            onPress={() => void onMessageSeller()}
+            disabled={messageBusy}
+            accessibilityLabel="Message seller"
+            testID="pdp-message-seller"
+          >
+            <Feather name="message-circle" size={18} color={colors.flexaEmerald} />
+          </Pressable>
+
+          <View style={styles.qtyBox} accessibilityLabel={`Quantity ${qty}`}>
             <Pressable
               style={[styles.qtyBtn, qty <= 1 && styles.qtyBtnDisabled]}
               disabled={qty <= 1}
               onPress={() => setQty((q) => Math.max(1, q - 1))}
+              accessibilityLabel="Decrease quantity"
             >
-              <Feather name="minus" size={18} color="#0F172A" />
+              <Text style={styles.qtyGlyph}>−</Text>
             </Pressable>
             <Text style={styles.qtyNum}>{qty}</Text>
             <Pressable
               style={[styles.qtyBtn, qty >= maxQty && styles.qtyBtnDisabled]}
               disabled={qty >= maxQty || soldOut}
               onPress={() => setQty((q) => Math.min(maxQty, q + 1))}
+              accessibilityLabel="Increase quantity"
             >
-              <Feather name="plus" size={18} color="#0F172A" />
+              <Text style={styles.qtyGlyph}>+</Text>
             </Pressable>
           </View>
 
@@ -1043,20 +1597,20 @@ export default function PremiumListingDetail() {
             style={[styles.addCartBtn, inCart ? styles.addCartBtnInCart : null, soldOut && styles.btnDisabled]}
             onPress={() => onAddToCart()}
             disabled={soldOut || !canPurchase}
+            testID="pdp-add-to-cart"
           >
-            <Feather name="shopping-cart" size={18} color={inCart ? "#FFFFFF" : "#0F172A"} />
-            <Text style={[styles.addCartText, inCart ? { color: "#FFFFFF" } : null]}>
-              {inCart ? "In cart" : "Add to Cart"}
-            </Text>
+            <Feather name="shopping-cart" size={16} color="#FFFFFF" />
+            <Text style={styles.addCartText}>{inCart ? "In cart" : "Add to cart"}</Text>
           </Pressable>
 
           <Pressable
             style={[styles.buyNowBtn, soldOut && styles.btnDisabled]}
             onPress={() => onBuyNow()}
             disabled={soldOut || !canPurchase}
+            testID="pdp-buy-now"
           >
-            <Text style={styles.buyNowText}>Buy Now</Text>
-            <Text style={styles.buyNowPrice}>{money}</Text>
+            <Text style={styles.buyNowText}>Buy now</Text>
+            <Text style={styles.buyNowPrice}>{lineTotalMoney}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -1068,32 +1622,94 @@ export default function PremiumListingDetail() {
           </Pressable>
           {media.length > 1 ? (
             <>
-              <Pressable style={[styles.fullscreenNav, { left: 14 }]} onPress={() => setImageIndex((i) => (i - 1 + media.length) % media.length)}>
+              <GesturePressable
+                style={[
+                  styles.fullscreenNav,
+                  { left: 14 },
+                  !canGoPrev && styles.mediaNavBtnDisabled,
+                ]}
+                onPress={() => stepGallery(-1)}
+                disabled={!canGoPrev}
+                hitSlop={12}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: !canGoPrev }}
+                accessibilityLabel="Previous photo"
+              >
                 <Feather name="chevron-left" size={28} color="#0F172A" />
-              </Pressable>
-              <Pressable style={[styles.fullscreenNav, { right: 14 }]} onPress={() => setImageIndex((i) => (i + 1) % media.length)}>
+              </GesturePressable>
+              <GesturePressable
+                style={[
+                  styles.fullscreenNav,
+                  { right: 14 },
+                  !canGoNext && styles.mediaNavBtnDisabled,
+                ]}
+                onPress={() => stepGallery(1)}
+                disabled={!canGoNext}
+                hitSlop={12}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: !canGoNext }}
+                accessibilityLabel="Next photo"
+              >
                 <Feather name="chevron-right" size={28} color="#0F172A" />
-              </Pressable>
+              </GesturePressable>
             </>
           ) : null}
+          {/* Sized stage + absoluteFill media — unsized Animated parent made % Image collapse to black. */}
           <View style={styles.fullscreenStage}>
-            <Animated.View style={{ transform: [{ scale: zoomScale }] }}>
-              {current?.type === "image" ? (
-                <Image source={{ uri: current.uri }} style={styles.fullscreenImg} contentFit="contain" />
-              ) : current?.type === "video" ? (
-                <Video
+            {current?.type === "image" ? (
+              <ScrollView
+                style={styles.fullscreenImg}
+                contentContainerStyle={styles.fullscreenZoomContent}
+                maximumZoomScale={3}
+                minimumZoomScale={1}
+                centerContent
+                bouncesZoom
+                showsHorizontalScrollIndicator={false}
+                showsVerticalScrollIndicator={false}
+              >
+                <Image
+                  key={`fs-img-${current.uri}`}
+                  recyclingKey={`fs-${current.uri}`}
                   source={{ uri: current.uri }}
-                  style={styles.fullscreenImg}
+                  style={{ width: winW, height: winH * 0.7 }}
+                  contentFit="contain"
+                  transition={100}
+                />
+              </ScrollView>
+            ) : current?.type === "video" ? (
+              <View style={styles.fullscreenImg}>
+                {current.poster ? (
+                  <Image
+                    key={`fs-poster-${current.poster}`}
+                    recyclingKey={`fs-poster-${current.poster}`}
+                    source={{ uri: current.poster }}
+                    style={StyleSheet.absoluteFillObject}
+                    contentFit="contain"
+                  />
+                ) : null}
+                <Video
+                  key={`fs-vid-${current.uri}`}
+                  source={{ uri: current.uri }}
+                  style={StyleSheet.absoluteFillObject}
+                  posterSource={current.poster ? { uri: current.poster } : undefined}
+                  usePoster={Boolean(current.poster)}
                   useNativeControls
-                  shouldPlay
+                  shouldPlay={false}
                   resizeMode={ResizeMode.CONTAIN}
                 />
-              ) : null}
-            </Animated.View>
+                <View pointerEvents="none" style={styles.fullscreenVideoHint}>
+                  <Feather name="play" size={28} color="#FFFFFF" />
+                </View>
+              </View>
+            ) : (
+              <View style={styles.fullscreenEmpty}>
+                <ActivityIndicator color="#FFFFFF" />
+              </View>
+            )}
           </View>
           {media.length ? (
             <Text style={styles.fullscreenCounter}>
-              {imageIndex + 1} / {media.length}
+              {imageIndex + 1}/{media.length}
             </Text>
           ) : null}
         </View>
@@ -1208,7 +1824,7 @@ const styles = StyleSheet.create({
   header: {
     position: "relative",
     paddingBottom: 10,
-    backgroundColor: colors.flexaGreen,
+    backgroundColor: colors.flexaEmerald,
     shadowColor: "#000",
     shadowOpacity: 0.15,
     shadowRadius: 10,
@@ -1251,15 +1867,21 @@ const styles = StyleSheet.create({
   retryBtn: { marginTop: 14, backgroundColor: colors.flexaOrange, borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
   retryBtnText: { color: "#fff", fontWeight: "900" },
 
-  mediaCard: { padding: 14, paddingTop: 10, gap: 12 },
+  mediaCard: { paddingBottom: 4, gap: 6 },
   mediaMainWrap: {
     position: "relative",
-    borderRadius: 16,
     overflow: "hidden",
     backgroundColor: "#F1F5F9",
+    marginLeft: 0,
   },
-  // Pressable must fill wrap height — absoluteFill images alone collapse to 0 height.
-  mediaMainPress: { width: "100%", height: "100%" },
+  mediaPager: {
+    zIndex: 0,
+  },
+  mediaOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 20,
+    elevation: 20,
+  },
   mediaMainImage: { width: "100%", height: "100%" },
   mediaPlaceholder: {
     width: "100%",
@@ -1270,25 +1892,26 @@ const styles = StyleSheet.create({
   videoPlayOverlay: {
     position: "absolute",
     alignSelf: "center",
-    top: "45%",
-    width: 54,
-    height: 54,
-    borderRadius: 27,
+    top: "44%",
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: "rgba(15,23,42,0.45)",
     alignItems: "center",
     justifyContent: "center",
   },
   mediaCounter: {
     position: "absolute",
-    bottom: 14,
-    right: 14,
-    backgroundColor: "rgba(15,23,42,0.45)",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    bottom: 12,
+    right: 12,
+    backgroundColor: "rgba(15,23,42,0.55)",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
     borderRadius: 999,
     color: "#FFFFFF",
-    fontWeight: "800",
-    fontSize: 12,
+    fontWeight: "700",
+    fontSize: 11,
+    overflow: "hidden",
   },
   mediaNavBtn: {
     position: "absolute",
@@ -1296,158 +1919,334 @@ const styles = StyleSheet.create({
     marginTop: -22,
     width: 44,
     height: 44,
-    borderRadius: 999,
-    backgroundColor: "rgba(255,255,255,0.85)",
+    borderRadius: 22,
+    backgroundColor: "rgba(255,255,255,0.95)",
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: "rgba(226,232,240,0.9)",
+    zIndex: 21,
+    elevation: 21,
+  },
+  mediaNavBtnDisabled: {
+    opacity: 0.35,
   },
 
-  thumbRow: { marginTop: 10 },
-  thumbRowInner: { gap: 10, paddingHorizontal: 2 },
+  thumbRow: { marginTop: 2, paddingHorizontal: 12 },
+  thumbRowInner: { gap: THUMB_GAP, paddingHorizontal: 2 },
   thumb: {
-    width: 78,
-    height: 64,
-    borderRadius: 14,
+    width: THUMB_SIZE,
+    height: THUMB_SIZE,
+    borderRadius: 10,
     overflow: "hidden",
-    borderWidth: 2,
-    borderColor: "rgba(226,232,240,1)",
+    borderWidth: 1.5,
+    borderColor: "#E2E8F0",
     backgroundColor: "#F1F5F9",
     position: "relative",
   },
   thumbActive: { borderColor: colors.flexaOrange },
   thumbImg: { width: "100%", height: "100%" },
+  thumbMissing: {
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#E2E8F0",
+  },
   thumbPlay: {
     position: "absolute",
-    top: "40%",
-    left: "40%",
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    top: "35%",
+    left: "35%",
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     backgroundColor: "rgba(15,23,42,0.45)",
     alignItems: "center",
     justifyContent: "center",
   },
 
-  tabs: { paddingHorizontal: 14, marginTop: 4 },
+  tabs: { paddingHorizontal: 14, marginTop: 0 },
   tabRow: { flexDirection: "row", justifyContent: "space-between" },
   tabBtn: { flex: 1, alignItems: "center" },
-  tabActiveWrap: { alignItems: "center", paddingVertical: 10, position: "relative" },
-  tabText: { color: "#64748B", fontWeight: "800" },
-  tabTextActive: { color: "#F97316" },
-  tabUnderline: { position: "absolute", bottom: -2, height: 3, width: 56, borderRadius: 3, backgroundColor: "#F97316" },
+  tabActiveWrap: { alignItems: "center", paddingVertical: 6, position: "relative" },
+  tabText: { color: "#64748B", fontWeight: "600", fontSize: 14 },
+  tabTextActive: { color: "#F97316", fontWeight: "700" },
+  tabUnderline: { position: "absolute", bottom: -2, height: 2, width: 48, borderRadius: 2, backgroundColor: "#F97316" },
 
-  panel: { padding: 14, gap: 18 },
-  price: { fontSize: 32, fontWeight: "900", color: "#0F172A" },
-  title: { fontSize: 18, fontWeight: "900", color: "#0F172A", lineHeight: 24 },
+  panel: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 8, gap: 6 },
+  titlePriceBlock: { gap: 4 },
+  title: { fontSize: 15, fontWeight: "700", color: "#0F172A", lineHeight: 20 },
+  proofRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 4 },
+  proofRating: { color: colors.flexaOrange, fontWeight: "800", fontSize: 12 },
+  proofLink: { color: "#0F172A", fontWeight: "700", fontSize: 12, textDecorationLine: "underline" },
+  proofMuted: { color: "#64748B", fontWeight: "600", fontSize: 12 },
+  proofDot: { color: "#CBD5E1", fontWeight: "700", fontSize: 12 },
+  priceRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2 },
+  price: { fontSize: 24, fontWeight: "800", color: "#0F172A", letterSpacing: -0.4, lineHeight: 28 },
+  stockChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  stockChipIn: { backgroundColor: colors.flexaEmeraldLight, borderColor: "#A7F3D0" },
+  stockChipLow: { backgroundColor: "#FFF7ED", borderColor: "#FDBA74" },
+  stockChipOut: { backgroundColor: "#FEF2F2", borderColor: "#FECACA" },
+  stockChipText: { fontSize: 11, fontWeight: "700", color: "#0F172A" },
 
-  infoCards: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  infoCard: {
-    width: "48%",
-    backgroundColor: "#F8FAFC",
+  serviceBlock: { gap: 6 },
+  servicePills: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  servicePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 999,
     borderWidth: 1,
+    borderColor: colors.flexaEmerald,
+    backgroundColor: "#FFFFFF",
+  },
+  servicePillText: { color: colors.flexaEmeraldDark, fontSize: 11, fontWeight: "700" },
+
+  specSection: { gap: 6 },
+  specCarousel: { gap: 8, paddingRight: 4 },
+  specCard: {
+    width: 112,
+    minHeight: 64,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: "#F8FAFC",
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: "#E2E8F0",
-    borderRadius: 14,
-    padding: 12,
     gap: 4,
   },
-  infoLabel: { color: "#94A3B8", fontSize: 12, fontWeight: "800" },
-  infoValue: { color: "#0F172A", fontSize: 13, fontWeight: "900" },
-  ownerPanel: {
-    backgroundColor: "#F5F3FF",
-    borderRadius: 24,
-    padding: 16,
-    gap: 12,
-    borderWidth: 1,
-    borderColor: "#E9D5FF",
+  specCardLabel: { color: "#64748B", fontSize: 11, fontWeight: "600" },
+  specCardValue: { color: "#0F172A", fontSize: 13, fontWeight: "800", lineHeight: 16 },
+
+  /** Legacy hairline specs kept for any residual refs */
+  specList: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: "#E2E8F0",
   },
-  ownerHeaderRow: { flexDirection: "row", gap: 12, alignItems: "center" },
-  ownerIconWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: "#FFFFFF",
+  specRow: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    paddingVertical: 7,
   },
-  ownerTitle: { color: colors.flexaGreen, fontSize: 26, fontWeight: "900" },
-  ownerSubtitle: { color: colors.flexaGreen, fontSize: 14, fontWeight: "600" },
-  ownerActionsRow: { flexDirection: "row", gap: 10 },
-  ownerActionHalf: { flex: 1 },
-  ownerActionThird: { flex: 1 },
+  specRowBorder: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "#E2E8F0",
+  },
+  specLabel: { color: "#64748B", fontSize: 13, fontWeight: "500", flexShrink: 0 },
+  specValue: {
+    color: "#0F172A",
+    fontSize: 13,
+    fontWeight: "600",
+    textAlign: "right",
+    flex: 1,
+  },
+  ownerPanel: {
+    backgroundColor: colors.flexaEmeraldLight,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#A7F3D0",
+  },
+  ownerHeaderRow: { flexDirection: "row", gap: 6, alignItems: "center" },
+  ownerTitle: {
+    color: colors.flexaEmeraldDark,
+    fontSize: 13,
+    fontWeight: "800",
+    letterSpacing: 0.2,
+  },
+  ownerActionsRow: { flexDirection: "row", gap: 6 },
+  ownerActionHalf: { flex: 1, minWidth: 0 },
+  ownerActionThird: { flex: 1, minWidth: 0 },
   ownerGhostBtn: {
-    minHeight: 56,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: "#A855F7",
+    minHeight: 44,
+    maxHeight: 48,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(15, 23, 42, 0.12)",
     backgroundColor: "#FFFFFF",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
-    paddingHorizontal: 10,
+    gap: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
   },
-  ownerGhostText: { color: colors.flexaGreen, fontWeight: "900", fontSize: 15 },
+  ownerGhostText: {
+    color: colors.flexaEmeraldDark,
+    fontWeight: "700",
+    fontSize: 13,
+    flexShrink: 1,
+  },
   ownerBoostBtn: {
-    minHeight: 56,
-    borderRadius: 16,
+    minHeight: 44,
+    maxHeight: 48,
+    borderRadius: 10,
     backgroundColor: colors.flexaOrange,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
-    paddingHorizontal: 10,
+    gap: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
   },
-  ownerBoostText: { color: "#FFFFFF", fontWeight: "900", fontSize: 15 },
+  ownerBoostText: {
+    color: "#FFFFFF",
+    fontWeight: "800",
+    fontSize: 13,
+    flexShrink: 1,
+  },
   ownerDangerBtn: {
-    minHeight: 56,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: "#FCA5A5",
+    minHeight: 44,
+    maxHeight: 48,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(185, 28, 28, 0.28)",
     backgroundColor: "#FFFFFF",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+  },
+  ownerDangerText: {
+    color: "#B91C1C",
+    fontWeight: "700",
+    fontSize: 13,
+    flexShrink: 1,
+  },
+
+  seeMore: {
+    marginTop: 4,
+    color: colors.flexaEmerald,
+    fontWeight: "800",
+    fontSize: 13,
+  },
+
+  protectBanner: {
+    flexDirection: "row",
+    alignItems: "center",
     gap: 8,
-    paddingHorizontal: 10,
-  },
-  ownerDangerText: { color: "#DC2626", fontWeight: "900", fontSize: 15 },
-
-  sellerRow: { gap: 10 },
-  sellerCard: { backgroundColor: "#FFFFFF", borderRadius: 18, borderWidth: 1, borderColor: "#E2E8F0", padding: 14 },
-  sellerTop: { flexDirection: "row", gap: 12, alignItems: "center" },
-  sellerAvatar: { width: 44, height: 44, borderRadius: 22 },
-  sellerAvatarEmpty: { alignItems: "center", justifyContent: "center", backgroundColor: "#E2E8F0" },
-  sellerNameRow: { flexDirection: "row", alignItems: "center", gap: 6, fontWeight: "900", fontSize: 15, color: "#0F172A" },
-  sellerMeta: { marginTop: 4, color: "#64748B", fontWeight: "700", fontSize: 12 },
-  sellerActions: { marginTop: 10 },
-  viewProfileBtn: { backgroundColor: "transparent", borderWidth: 1, borderColor: "#F97316", borderRadius: 12, paddingVertical: 8, paddingHorizontal: 14, alignItems: "center" },
-  viewProfileBtnText: { color: "#F97316", fontWeight: "900" },
-
-  messageBtn: {
+    backgroundColor: "#ECFDF5",
     borderWidth: 1,
-    borderColor: "#E2E8F0",
-    borderRadius: 16,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
+    borderColor: "#A7F3D0",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  protectText: { flex: 1, color: "#0B5F4B", fontWeight: "600", fontSize: 13 },
+  infoRows: { gap: 0, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "#E2E8F0" },
+  infoRow: {
     flexDirection: "row",
+    alignItems: "center",
     gap: 10,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "#E2E8F0",
+  },
+  infoLabel: { flex: 1, color: "#64748B", fontSize: 13, fontWeight: "500" },
+  infoValue: { color: "#0F172A", fontWeight: "700", fontSize: 13, maxWidth: "48%", textAlign: "right" },
+  infoValueIn: { color: "#0B5F4B" },
+  sellerCard: {
+    borderRadius: 14,
+    backgroundColor: "#F8FAFC",
+    padding: 12,
+    gap: 10,
+  },
+  sellerCardTop: { flexDirection: "row", alignItems: "center", gap: 10 },
+  sellerStoreLabel: {
+    fontSize: 9,
+    fontWeight: "800",
+    color: "#0B5F4B",
+    textTransform: "uppercase",
+    letterSpacing: 0.4,
+    marginBottom: 1,
+  },
+  sellerAvatar: { width: 40, height: 40, borderRadius: 20 },
+  sellerAvatarEmpty: { alignItems: "center", justifyContent: "center", backgroundColor: "#D1FAE5" },
+  sellerNameRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+  sellerName: { fontWeight: "800", fontSize: 15, color: "#0F172A", flexShrink: 1 },
+  sellerMeta: { marginTop: 1, color: "#64748B", fontWeight: "500", fontSize: 12 },
+  sellerActions: { flexDirection: "row", gap: 8 },
+  sellerOutlineOrange: {
+    flex: 1,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 6,
+    borderWidth: 1.5,
+    borderColor: "#F97316",
+    borderRadius: 10,
+    paddingVertical: 10,
     backgroundColor: "#FFFFFF",
   },
-  messageBtnText: { fontWeight: "900", color: "#0F172A" },
+  sellerOutlineOrangeText: { color: "#F97316", fontWeight: "700", fontSize: 13 },
+  sellerOutlineGreen: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    borderWidth: 1.5,
+    borderColor: "#0B5F4B",
+    borderRadius: 10,
+    paddingVertical: 10,
+    backgroundColor: "#FFFFFF",
+  },
+  sellerOutlineGreenText: { color: "#0B5F4B", fontWeight: "700", fontSize: 13 },
+  safetyActions: {
+    marginTop: 10,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+    justifyContent: "space-between",
+  },
+  safetyLink: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  safetyLinkText: { color: "#B45309", fontWeight: "700", fontSize: 12 },
+  safetyLinkDanger: { color: "#B91C1C" },
+  accordionHead: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 },
+  accordionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "#E2E8F0",
+  },
+  accordionLabel: { flex: 1, fontWeight: "700", fontSize: 14, color: "#0F172A" },
+  accordionBody: { paddingBottom: 12, gap: 8 },
+  reviewSummaryInline: { flexDirection: "row", alignItems: "center", gap: 4 },
+  reviewSummaryScore: { fontSize: 18, fontWeight: "900", color: "#0F172A" },
 
-  section: { gap: 10 },
-  sectionTitle: { fontSize: 14, fontWeight: "900", color: "#94A3B8", textTransform: "uppercase", letterSpacing: 0.5 },
+  section: { gap: 4 },
+  sectionTitle: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#94A3B8",
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+  },
   sectionHeaderRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  sectionBodyText: { color: "#0F172A", fontWeight: "600", lineHeight: 20 },
-  shipList: { gap: 10 },
-  shipRow: { flexDirection: "row", gap: 10, alignItems: "center", paddingVertical: 10 },
-  shipTitle: { fontWeight: "900", color: "#0F172A" },
-  shipSub: { fontSize: 12, color: "#64748B", fontWeight: "700", marginTop: 2 },
-  shipPrice: { fontWeight: "900", color: "#0F172A" },
+  sectionBodyText: { color: "#334155", fontWeight: "400", lineHeight: 18, fontSize: 13 },
+  shipList: { gap: 4 },
+  shipRow: { flexDirection: "row", gap: 8, alignItems: "center", paddingVertical: 4 },
+  shipTitle: { fontWeight: "600", color: "#0F172A", fontSize: 13 },
+  shipSub: { fontSize: 11, color: "#64748B", fontWeight: "500", marginTop: 1 },
+  shipPrice: { fontWeight: "600", color: "#0F172A", fontSize: 12 },
 
   distWrap: { gap: 10 },
   distHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
@@ -1458,18 +2257,32 @@ const styles = StyleSheet.create({
   distBarBg: { flex: 1, height: 10, backgroundColor: "#CBD5E1", borderRadius: 999, overflow: "hidden" },
   distBarFill: { height: 10, backgroundColor: "#F97316", borderRadius: 999 },
 
-  seeAllLink: { color: "#F97316", fontWeight: "900" },
+  seeAllLink: { color: "#F97316", fontWeight: "700", fontSize: 13 },
 
-  similarGrid: { flexDirection: "row", gap: 12, flexWrap: "wrap" },
-  similarCard: { width: "30%" },
+  similarRow: { gap: 10, paddingRight: 4 },
+  similarGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  similarCard: { width: 128 },
+  similarCardGrid: { width: "31%" },
+  similarImageWrap: {
+    width: "100%",
+    aspectRatio: 1,
+    borderRadius: 12,
+    overflow: "hidden",
+    backgroundColor: "#F1F5F9",
+  },
+  similarImage: { width: "100%", height: "100%" },
+  similarImageEmpty: { alignItems: "center", justifyContent: "center" },
+  similarTitle: { marginTop: 6, fontSize: 12, fontWeight: "600", color: "#0F172A", lineHeight: 16 },
+  similarPrice: { marginTop: 2, fontSize: 13, fontWeight: "700", color: "#0F172A" },
+  similarLoc: { marginTop: 2, fontSize: 11, fontWeight: "500", color: "#94A3B8" },
 
-  reviewRow: { borderWidth: 1, borderColor: "#E2E8F0", borderRadius: 14, padding: 12, gap: 6 },
-  reviewTop: { flexDirection: "row", gap: 10, alignItems: "center" },
-  reviewName: { fontWeight: "900", color: "#0F172A" },
-  verifiedPill: { flexDirection: "row", gap: 6, alignItems: "center", backgroundColor: "#16a34a", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
-  verifiedPillText: { color: "#FFFFFF", fontWeight: "900", fontSize: 12 },
-  reviewComment: { color: "#0F172A", fontWeight: "600" },
-  reviewDate: { color: "#94A3B8", fontWeight: "700", fontSize: 12 },
+  reviewRow: { borderWidth: StyleSheet.hairlineWidth, borderColor: "#E2E8F0", borderRadius: 12, padding: 12, gap: 6 },
+  reviewTop: { flexDirection: "row", gap: 8, alignItems: "center" },
+  reviewName: { fontWeight: "700", color: "#0F172A", fontSize: 13 },
+  verifiedPill: { flexDirection: "row", gap: 4, alignItems: "center", backgroundColor: "#16a34a", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
+  verifiedPillText: { color: "#FFFFFF", fontWeight: "700", fontSize: 11 },
+  reviewComment: { color: "#334155", fontWeight: "400", fontSize: 13, lineHeight: 18 },
+  reviewDate: { color: "#94A3B8", fontWeight: "500", fontSize: 11 },
 
   purchaseBar: {
     position: "absolute",
@@ -1478,59 +2291,115 @@ const styles = StyleSheet.create({
     bottom: 0,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingTop: 10,
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingTop: 8,
     backgroundColor: "#FFFFFF",
-    borderTopWidth: 1,
-    borderTopColor: "#E2E8F0",
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "#E5E7EB",
+  },
+  messageBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 999,
+    borderWidth: 2,
+    borderColor: colors.flexaEmerald,
+    backgroundColor: colors.flexaEmeraldLight,
+    alignItems: "center",
+    justifyContent: "center",
+    flexGrow: 0,
+    flexShrink: 0,
   },
   qtyBox: {
     flexDirection: "row",
     alignItems: "center",
-    height: 46,
+    height: 44,
+    width: 96,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
-    backgroundColor: "#F1F5F9",
-    flex: 0.5,
+    borderColor: "#E5E7EB",
+    backgroundColor: "#F8FAFC",
+    flexGrow: 0,
+    flexShrink: 0,
   },
-  qtyBtn: { width: 38, height: 46, alignItems: "center", justifyContent: "center" },
-  qtyBtnDisabled: { opacity: 0.45 },
-  qtyNum: { flex: 1, textAlign: "center", fontWeight: "900", color: "#0F172A" },
+  qtyBtn: { width: 34, height: 44, alignItems: "center", justifyContent: "center" },
+  qtyBtnDisabled: { opacity: 0.4 },
+  qtyGlyph: { fontSize: 18, fontWeight: "600", color: "#0F172A", lineHeight: 20 },
+  qtyNum: {
+    minWidth: 28,
+    textAlign: "center",
+    fontWeight: "700",
+    color: "#0F172A",
+    fontSize: 15,
+    fontVariant: ["tabular-nums"],
+  },
 
   addCartBtn: {
-    flex: 1.05,
-    height: 46,
+    flex: 1,
+    height: 44,
     borderRadius: 999,
     backgroundColor: "#F97316",
     alignItems: "center",
     justifyContent: "center",
     flexDirection: "row",
-    gap: 8,
-    paddingHorizontal: 12,
+    gap: 6,
+    paddingHorizontal: 10,
   },
   addCartBtnInCart: { backgroundColor: colors.flexaGreen },
-  addCartText: { color: "#FFFFFF", fontWeight: "900" },
+  addCartText: { color: "#FFFFFF", fontWeight: "700", fontSize: 13 },
 
   buyNowBtn: {
     flex: 1,
-    height: 46,
+    height: 44,
     borderRadius: 999,
     backgroundColor: colors.flexaGreen,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 8,
   },
-  buyNowText: { color: "#FFFFFF", fontWeight: "900", fontSize: 13 },
-  buyNowPrice: { color: "#FFFFFF", fontWeight: "800", fontSize: 10, opacity: 0.95, marginTop: 2 },
+  buyNowText: { color: "#FFFFFF", fontWeight: "700", fontSize: 12 },
+  buyNowPrice: { color: "#FFFFFF", fontWeight: "600", fontSize: 11, opacity: 0.95, marginTop: 1 },
   btnDisabled: { opacity: 0.45 },
 
   fullscreenRoot: { flex: 1, backgroundColor: "rgba(0,0,0,0.95)", justifyContent: "center", alignItems: "center" },
   fullscreenClose: { position: "absolute", top: 56, right: 16, width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center", zIndex: 2 },
-  fullscreenStage: { width: "100%", height: "70%", alignItems: "center", justifyContent: "center", paddingTop: 60 },
-  fullscreenImg: { width: "100%", height: "100%" },
-  fullscreenNav: { position: "absolute", top: "50%", width: 46, height: 46, borderRadius: 23, backgroundColor: "rgba(255,255,255,0.9)", alignItems: "center", justifyContent: "center", zIndex: 2 },
+  fullscreenStage: {
+    width: "100%",
+    height: "70%",
+    marginTop: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    position: "relative",
+    overflow: "hidden",
+    backgroundColor: "#0F172A",
+  },
+  fullscreenImg: { ...StyleSheet.absoluteFillObject },
+  fullscreenZoomContent: { flexGrow: 1, alignItems: "center", justifyContent: "center" },
+  fullscreenEmpty: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
+  fullscreenVideoHint: {
+    position: "absolute",
+    alignSelf: "center",
+    top: "45%",
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: "rgba(15,23,42,0.45)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  fullscreenNav: {
+    position: "absolute",
+    top: "50%",
+    marginTop: -23,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: "rgba(255,255,255,0.95)",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 30,
+    elevation: 30,
+  },
   fullscreenCounter: { position: "absolute", bottom: 64, color: "#FFFFFF", fontWeight: "800" },
   sheetBackdrop: {
     flex: 1,

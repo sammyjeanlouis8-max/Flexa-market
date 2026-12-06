@@ -8,8 +8,10 @@ import * as ImagePicker from "expo-image-picker";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActionSheetIOS,
   ActivityIndicator,
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -22,20 +24,20 @@ import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import {
-  ApiError,
   estimateBoost,
   fetchBoostMethods,
   fetchBoosterMeta,
-  renewBoost,
+  NATIVE_VIDEO_BOOST_PLANS,
   saveBoosterCampaign,
   type BoostEstimate,
-  type BoostPlan,
 } from "@/lib/boostApi";
 import { getApiBase } from "@/lib/api";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { formatMoney } from "@/lib/orderUi";
 import { apiRequest } from "@/lib/request";
 import { fetchSellerListings } from "@/lib/sellerListingsApi";
+import { BoostAudienceTargeting } from "@/components/boost/BoostAudienceTargeting";
+import type { GeoPlace } from "@/lib/geoPlaces";
 
 type Mode = "existing" | "new" | "video_only";
 const MAX_VIDEO_MS = 120_000;
@@ -71,14 +73,17 @@ export default function BoostVideoScreen() {
     params.videoUrl ? resolveMediaUrl(params.videoUrl) || params.videoUrl : null,
   );
   const [adTitle, setAdTitle] = useState(params.title || "");
-  const [plans, setPlans] = useState<BoostPlan[]>([]);
-  const [plan, setPlan] = useState(params.plan || "");
-  const [budget, setBudget] = useState(params.budget || "10");
+  const initialPlan =
+    params.plan === "7day" || params.plan === "1day" ? params.plan : "1day";
+  const [plan, setPlan] = useState<"1day" | "7day">(initialPlan);
+  const selectedPlan = useMemo(
+    () => NATIVE_VIDEO_BOOST_PLANS.find((p) => p.id === plan) ?? NATIVE_VIDEO_BOOST_PLANS[0],
+    [plan],
+  );
   const [estimate, setEstimate] = useState<BoostEstimate | null>(null);
-  const [departments, setDepartments] = useState<string[]>([]);
-  const [communesByDept, setCommunesByDept] = useState<Record<string, string[]>>({});
-  const [selectedDepts, setSelectedDepts] = useState<string[]>([]);
-  const [selectedCommunes, setSelectedCommunes] = useState<string[]>([]);
+  const [places, setPlaces] = useState<GeoPlace[]>([]);
+  const [radiusKm, setRadiusKm] = useState(10);
+  const [nationwide, setNationwide] = useState(true);
   const [busy, setBusy] = useState(false);
   const [uploadPct, setUploadPct] = useState<number | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -102,17 +107,10 @@ export default function BoostVideoScreen() {
     let cancelled = false;
     (async () => {
       try {
-        const methods = await fetchBoostMethods({ token });
+        // Warm methods/meta; native plan catalog stays fixed (IAP SKUs).
+        await fetchBoostMethods({ token });
         if (cancelled) return;
-        setPlans(methods.plans || []);
-        if (!plan && methods.plans?.[0]) {
-          setPlan(methods.plans[0].id);
-          if (!params.budget) setBudget(String(methods.plans[0].basePrice));
-        }
-        const meta = await fetchBoosterMeta({ token });
-        if (cancelled) return;
-        setDepartments(meta.haitiDepartments || methods.haitiDepartments || []);
-        setCommunesByDept(meta.communesByDepartment || {});
+        await fetchBoosterMeta({ token });
       } catch {
         /* soft */
       }
@@ -141,21 +139,17 @@ export default function BoostVideoScreen() {
 
   useEffect(() => {
     if (!token || !plan) return;
-    const budgetNum = Number(budget);
-    if (!Number.isFinite(budgetNum) || budgetNum <= 0) {
-      setEstimate(null);
-      return;
-    }
     let cancelled = false;
     const t = setTimeout(() => {
       void estimateBoost(
         {
           plan,
-          budget: budgetNum,
+          budget: selectedPlan.amountUsd,
           audience: {
             country: user?.country || country || "Haiti",
-            state: selectedDepts[0] || undefined,
-            cities: selectedCommunes.length ? selectedCommunes : undefined,
+            audienceType: nationwide || places.length === 0 ? "advantage_plus" : "custom",
+            places: !nationwide && places.length > 0 ? places : undefined,
+            radiusKm: !nationwide && places.length > 0 ? radiusKm : undefined,
           },
         },
         { token },
@@ -171,14 +165,19 @@ export default function BoostVideoScreen() {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [token, plan, budget, selectedDepts, selectedCommunes, user?.country, country]);
+  }, [token, plan, selectedPlan.amountUsd, places, radiusKm, nationwide, user?.country, country]);
 
   const accountCountry = user?.country || country || "Haiti";
 
   const applyPickedVideo = (asset: ImagePicker.ImagePickerAsset) => {
-    if (asset.duration && asset.duration > MAX_VIDEO_MS) {
-      Alert.alert("Too long", "Videos must be 2 minutes or less.");
-      return;
+    // expo-image-picker reports duration in ms; some Android builds return seconds.
+    const raw = Number(asset.duration);
+    if (Number.isFinite(raw) && raw > 0) {
+      const durationMs = raw > 1000 ? raw : raw * 1000;
+      if (durationMs > MAX_VIDEO_MS) {
+        Alert.alert("Too long", "Videos must be 2 minutes or less.");
+        return;
+      }
     }
     setVideoUri(asset.uri);
     setRemoteVideoUrl(null);
@@ -214,6 +213,35 @@ export default function BoostVideoScreen() {
     });
     if (result.canceled || !result.assets?.[0]) return;
     applyPickedVideo(result.assets[0]);
+  };
+
+  /** Single Add Video entry — native sheet offers Record or Library (OTA-safe, no new native modules). */
+  const openAddVideoPicker = () => {
+    if (Platform.OS === "ios") {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          options: ["Cancel", "Record video", "Choose from library"],
+          cancelButtonIndex: 0,
+          userInterfaceStyle: "light",
+        },
+        (buttonIndex) => {
+          if (buttonIndex === 1) void recordVideo();
+          if (buttonIndex === 2) void pickVideo();
+        },
+      );
+      return;
+    }
+    Alert.alert("Add Video", "Record with the camera or choose a clip from your library (max 2 min).", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Record video", onPress: () => void recordVideo() },
+      { text: "Choose from library", onPress: () => void pickVideo() },
+    ]);
+  };
+
+  const clearVideo = () => {
+    setVideoUri(null);
+    setRemoteVideoUrl(null);
+    setUploadPct(null);
   };
 
   const uploadLocalVideo = async (): Promise<string | null> => {
@@ -282,21 +310,23 @@ export default function BoostVideoScreen() {
     throw new Error("Video processing timed out");
   };
 
-  const audiencePayload = useMemo(
-    () => ({
+  const audiencePayload = useMemo(() => {
+    const custom = !nationwide && places.length > 0;
+    return {
       country: accountCountry,
-      state: selectedDepts.length === 1 ? selectedDepts[0] : selectedDepts.join(",") || undefined,
-      cities: selectedCommunes.length ? selectedCommunes : undefined,
-      audienceType: "advantage_plus",
-    }),
-    [accountCountry, selectedDepts, selectedCommunes],
-  );
+      audienceType: custom ? ("custom" as const) : ("advantage_plus" as const),
+      places: custom ? places : undefined,
+      radiusKm: custom ? radiusKm : undefined,
+    };
+  }, [accountCountry, nationwide, places, radiusKm]);
 
   const onSaveDraft = async () => {
     if (!token) return;
     setBusy(true);
     try {
       const url = await uploadLocalVideo();
+      const start = new Date();
+      const end = new Date(start.getTime() + selectedPlan.days * 86400000);
       const body: Record<string, unknown> = {
         mode: "draft",
         adFormat: "video",
@@ -304,13 +334,16 @@ export default function BoostVideoScreen() {
         videoUrl: url,
         listingId: mode === "existing" ? listingId : null,
         audience: audiencePayload,
-        budget: Number(budget) || 10,
-        startDate: new Date().toISOString().slice(0, 10),
-        endDate: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+        pricingChannel: "native_video",
+        planId: selectedPlan.id,
+        plan: selectedPlan.id,
+        budget: selectedPlan.amountUsd,
+        startDate: start.toISOString().slice(0, 10),
+        endDate: end.toISOString().slice(0, 10),
         ctaType: mode === "video_only" ? "message" : "buy_now",
       };
       const saved = await saveBoosterCampaign(body, { token });
-      Alert.alert("Draft saved", `Campaign #${saved.boostId} saved.`, [
+      Alert.alert("Draft saved", `Campaign #${saved.boostId} · ${selectedPlan.label} · $${selectedPlan.amountUsd.toFixed(2)}`, [
         { text: "Open drafts", onPress: () => router.push("/my-drafts" as any) },
         { text: "OK" },
       ]);
@@ -328,39 +361,21 @@ export default function BoostVideoScreen() {
       router.push("/sell" as any);
       return;
     }
-    // Paid launch / renew charged wallet historically — blocked in native apps.
+    // Digital boost purchase is not available in store binaries until real
+    // StoreKit / Play Billing ships. Do not teaser fake IAP SKUs or external pay links.
     Alert.alert(
-      "Wallet boost removed",
-      "Video boost launch and renew no longer charge Flexa Wallet in the iOS/Android apps. Use approved store billing when available.",
+      "Boost purchase unavailable",
+      "Paid video boosts cannot be purchased in the iOS or Android app (digital goods policy). You can still save a draft and manage existing campaigns.",
     );
   };
 
   const onConfirmRenew = async () => {
     setConfirmOpen(false);
     Alert.alert(
-      "Wallet renew removed",
-      "Boost renewals that charge wallet are not available in the native apps.",
+      "Boost renew unavailable",
+      "Paid boost renewals are not available in the store app until in-app billing is approved. Wallet renew is not offered here.",
     );
   };
-
-  const toggleDept = (d: string) => {
-    setSelectedDepts((prev) =>
-      prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d],
-    );
-  };
-  const toggleCommune = (c: string) => {
-    setSelectedCommunes((prev) =>
-      prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c],
-    );
-  };
-
-  const communeOptions = useMemo(() => {
-    const set = new Set<string>();
-    for (const d of selectedDepts) {
-      for (const c of communesByDept[d] || []) set.add(c);
-    }
-    return Array.from(set);
-  }, [selectedDepts, communesByDept]);
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
@@ -387,48 +402,53 @@ export default function BoostVideoScreen() {
 
         <View style={styles.preview}>
           {videoUri || remoteVideoUrl ? (
-            <Video
-              style={styles.previewVideo}
-              source={{ uri: (videoUri || remoteVideoUrl)! }}
-              resizeMode={ResizeMode.CONTAIN}
-              shouldPlay
-              isLooping
-              useNativeControls
-            />
+            <>
+              <Video
+                style={styles.previewVideo}
+                source={{ uri: (videoUri || remoteVideoUrl)! }}
+                resizeMode={ResizeMode.CONTAIN}
+                shouldPlay={false}
+                isLooping
+                useNativeControls
+              />
+              {!isRenew ? (
+                <View style={styles.previewActions}>
+                  <Pressable
+                    testID="boost-replace-video"
+                    style={styles.previewActionBtn}
+                    onPress={openAddVideoPicker}
+                    accessibilityLabel="Replace video"
+                  >
+                    <Feather name="refresh-cw" size={13} color="#FFFFFF" />
+                    <Text style={styles.previewActionText}>Replace</Text>
+                  </Pressable>
+                  <Pressable
+                    testID="boost-remove-video"
+                    style={[styles.previewActionBtn, styles.previewActionDanger]}
+                    onPress={clearVideo}
+                    accessibilityLabel="Remove video"
+                  >
+                    <Feather name="trash-2" size={13} color="#FFFFFF" />
+                    <Text style={styles.previewActionText}>Remove</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+            </>
           ) : (
             <View style={styles.previewEmpty}>
-              <Feather name="video" size={28} color="#94A3B8" />
-              <Text style={styles.previewEmptyText}>Add a promotional video (max 2 min)</Text>
-              <View style={styles.pickRow}>
-                <Pressable
-                  style={styles.pickBtn}
-                  onPress={() => void recordVideo()}
-                  testID="boost-record-video"
-                >
-                  <Feather name="camera" size={16} color="#fff" />
-                  <Text style={styles.pickBtnText}>Record</Text>
-                </Pressable>
-                <Pressable
-                  style={[styles.pickBtn, styles.pickBtnSecondary]}
-                  onPress={() => void pickVideo()}
-                  testID="boost-pick-video"
-                >
-                  <Feather name="folder" size={16} color={colors.flexaGreen} />
-                  <Text style={styles.pickBtnTextSecondary}>Gallery</Text>
-                </Pressable>
-              </View>
+              <Feather name="video" size={22} color="#94A3B8" />
+              <Text style={styles.previewEmptyText}>Promotional video · max 2 min</Text>
+              <Pressable
+                style={styles.addVideoBtn}
+                onPress={openAddVideoPicker}
+                testID="boost-add-video"
+                accessibilityLabel="Add Video"
+              >
+                <Feather name="plus" size={16} color="#FFFFFF" />
+                <Text style={styles.addVideoBtnText}>Add Video</Text>
+              </Pressable>
             </View>
           )}
-          {(videoUri || remoteVideoUrl) && !isRenew ? (
-            <View style={styles.changeRow}>
-              <Pressable testID="auto-boost-video-a15bb1c6" style={styles.changeVideo} onPress={() => void recordVideo()}>
-                <Text style={styles.changeVideoText}>Record again</Text>
-              </Pressable>
-              <Pressable testID="auto-boost-video-2d17acc9" style={styles.changeVideo} onPress={() => void pickVideo()}>
-                <Text style={styles.changeVideoText}>Choose from gallery</Text>
-              </Pressable>
-            </View>
-          ) : null}
         </View>
         {uploadPct != null ? (
           <Text style={styles.uploadPct}>Upload {uploadPct}%</Text>
@@ -507,95 +527,63 @@ export default function BoostVideoScreen() {
         />
 
         <Text style={styles.section}>Audience</Text>
-        <View style={styles.audienceCard}>
-          <View style={styles.audienceRow}>
-            <Feather name="map-pin" size={14} color={colors.flexaGreen} />
-            <Text style={styles.audienceCountry}>{accountCountry}</Text>
-          </View>
-          {accountCountry === "Haiti" && departments.length > 0 ? (
-            <>
-              <Text style={styles.audienceLabel}>Departments (multi-select)</Text>
-              <View style={styles.chipWrap}>
-                {departments.map((d) => {
-                  const on = selectedDepts.includes(d);
-                  return (
-                    <Pressable testID="auto-boost-video-35362cb0"
-                      key={d}
-                      style={[styles.chip, on && styles.chipOn]}
-                      onPress={() => toggleDept(d)}
-                    >
-                      <Text style={[styles.chipText, on && styles.chipTextOn]}>{d}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              {communeOptions.length > 0 ? (
-                <>
-                  <Text style={styles.audienceLabel}>Communes (multi-select)</Text>
-                  <View style={styles.chipWrap}>
-                    {communeOptions.map((c) => {
-                      const on = selectedCommunes.includes(c);
-                      return (
-                        <Pressable testID="auto-boost-video-02de9382"
-                          key={c}
-                          style={[styles.chip, on && styles.chipOn]}
-                          onPress={() => toggleCommune(c)}
-                        >
-                          <Text style={[styles.chipText, on && styles.chipTextOn]}>{c}</Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </>
-              ) : null}
-            </>
-          ) : (
-            <Text style={styles.hint}>Audience defaults to your account country.</Text>
-          )}
-        </View>
+        <BoostAudienceTargeting
+          country={accountCountry}
+          token={token}
+          places={places}
+          onPlacesChange={setPlaces}
+          radiusKm={radiusKm}
+          onRadiusChange={setRadiusKm}
+          nationwide={nationwide}
+          onNationwideChange={setNationwide}
+        />
 
-        <Text style={styles.section}>Plan & budget</Text>
-        <View style={styles.chipWrap}>
-          {plans.map((p) => {
+        <Text style={styles.section}>Plan</Text>
+        <View style={styles.planRow}>
+          {NATIVE_VIDEO_BOOST_PLANS.map((p) => {
             const on = plan === p.id;
             return (
-              <Pressable testID="auto-boost-video-78da529c"
+              <Pressable
+                testID={`boost-plan-${p.id}`}
                 key={p.id}
-                style={[styles.chip, on && styles.chipOn]}
-                onPress={() => {
-                  setPlan(p.id);
-                  setBudget(String(p.basePrice));
-                }}
+                style={[styles.planCard, on && styles.planCardOn]}
+                onPress={() => setPlan(p.id)}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: on }}
               >
-                <Text style={[styles.chipText, on && styles.chipTextOn]}>
-                  {p.days}d · {formatMoney(p.basePrice)}
+                <Text style={[styles.planDays, on && styles.planDaysOn]}>{p.label}</Text>
+                <Text style={[styles.planPrice, on && styles.planPriceOn]}>
+                  {formatMoney(p.amountUsd, "USD")}
                 </Text>
+                <Text style={styles.planMeta}>USD · reference pricing</Text>
+                <View style={[styles.planRadio, on && styles.planRadioOn]}>
+                  {on ? <View style={styles.planRadioDot} /> : null}
+                </View>
               </Pressable>
             );
           })}
         </View>
-        <TextInput
-          style={styles.input}
-          value={budget}
-          onChangeText={setBudget}
-          keyboardType="decimal-pad"
-          placeholder="Budget USD"
-          placeholderTextColor="#94A3B8"
-        />
-        {estimate ? (
-          <Text style={styles.hint}>
-            Est. reach {estimate.estimatedReach.toLocaleString()} · payable{" "}
-            {formatMoney(estimate.amountPayable)}
+        <View style={styles.payableBox} testID="boost-payable-total">
+          <Text style={styles.payableLabel}>Payable total</Text>
+          <Text style={styles.payableValue}>{formatMoney(selectedPlan.amountUsd, "USD")}</Text>
+          <Text style={styles.payableHint}>
+            {selectedPlan.days} day{selectedPlan.days === 1 ? "" : "s"} · fixed reference price · purchase
+            unavailable in app
           </Text>
-        ) : null}
+          {estimate ? (
+            <Text style={styles.hint}>
+              Est. reach {estimate.estimatedReach.toLocaleString()}
+            </Text>
+          ) : null}
+        </View>
 
         {confirmOpen ? (
           <View style={styles.confirmBox} testID="renew-confirm">
             <Text style={styles.confirmTitle}>Confirm renewal</Text>
             <Text style={styles.hint}>
-              Final cost: {formatMoney(Number(budget) || estimate?.amountPayable || 0)}
+              Final cost: {formatMoney(selectedPlan.amountUsd, "USD")}
             </Text>
-            <Text style={styles.hint}>Duration: {plans.find((p) => p.id === plan)?.days || 7} days</Text>
+            <Text style={styles.hint}>Duration: {selectedPlan.days} day{selectedPlan.days === 1 ? "" : "s"}</Text>
             <Pressable
               style={[styles.primaryBtn, busy && styles.disabled]}
               disabled={busy}
@@ -605,7 +593,7 @@ export default function BoostVideoScreen() {
               {busy ? (
                 <ActivityIndicator color="#fff" />
               ) : (
-                <Text style={styles.primaryText}>Wallet renew removed</Text>
+                <Text style={styles.primaryText}>Unavailable in app</Text>
               )}
             </Pressable>
             <Pressable testID="auto-boost-video-d9883d96" style={styles.secondaryBtn} onPress={() => setConfirmOpen(false)}>
@@ -615,16 +603,20 @@ export default function BoostVideoScreen() {
         ) : (
           <>
             <Pressable
-              style={[styles.primaryBtn, busy && styles.disabled]}
-              disabled={busy}
+              style={[styles.primaryBtn, styles.disabled]}
+              disabled
               onPress={() => void onContinue()}
               testID="boost-continue"
+              accessibilityState={{ disabled: true }}
             >
-              {busy ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={styles.primaryText}>{isRenew ? "Continue" : "Continue"}</Text>
-              )}
+              <Text style={styles.primaryText}>Purchase unavailable in app</Text>
+            </Pressable>
+            <Pressable
+              style={styles.secondaryBtn}
+              onPress={() => void onContinue()}
+              testID="boost-purchase-info"
+            >
+              <Text style={styles.secondaryText}>Why can’t I pay here?</Text>
             </Pressable>
             {!isRenew ? (
               <Pressable
@@ -655,46 +647,58 @@ const styles = StyleSheet.create({
   iconBtn: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   brand: { color: "#fff", fontSize: 14, fontWeight: "700" },
   body: { flex: 1, backgroundColor: "#fff", paddingHorizontal: 16 },
-  title: { fontSize: 18, fontWeight: "800", color: "#0F172A", marginTop: 14 },
-  sub: { fontSize: 12, color: "#64748B", marginTop: 6, marginBottom: 12, lineHeight: 17 },
+  title: { fontSize: 18, fontWeight: "800", color: "#0F172A", marginTop: 12 },
+  sub: { fontSize: 12, color: "#64748B", marginTop: 4, marginBottom: 10, lineHeight: 17 },
   preview: {
     width: "100%",
-    aspectRatio: 16 / 9,
+    minHeight: 132,
+    aspectRatio: 2.35,
     borderRadius: 12,
     overflow: "hidden",
     backgroundColor: "#0F172A",
+    position: "relative",
   },
   previewVideo: { width: "100%", height: "100%" },
-  previewEmpty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 12 },
-  previewEmptyText: { color: "#94A3B8", fontSize: 12, textAlign: "center" },
-  pickRow: { flexDirection: "row", gap: 8, marginTop: 4 },
-  pickBtn: {
+  previewEmpty: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  previewEmptyText: { color: "#94A3B8", fontSize: 12, textAlign: "center", fontWeight: "500" },
+  addVideoBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     backgroundColor: colors.flexaGreen,
-    borderRadius: 10,
-    paddingHorizontal: 12,
+    borderRadius: 999,
+    paddingHorizontal: 16,
     paddingVertical: 10,
+    marginTop: 2,
   },
-  pickBtnSecondary: {
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1.5,
-    borderColor: colors.flexaGreen,
-  },
-  pickBtnText: { color: "#fff", fontSize: 12, fontWeight: "800" },
-  pickBtnTextSecondary: { color: colors.flexaGreen, fontSize: 12, fontWeight: "800" },
-  changeRow: {
+  addVideoBtnText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  previewActions: {
     position: "absolute",
     right: 8,
     bottom: 8,
     flexDirection: "row",
     gap: 6,
   },
-  changeVideo: { backgroundColor: "rgba(0,0,0,0.55)", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },
-  changeVideoText: { color: "#fff", fontSize: 11, fontWeight: "700" },
+  previewActionBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "rgba(15,23,42,0.72)",
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  previewActionDanger: { backgroundColor: "rgba(185,28,28,0.85)" },
+  previewActionText: { color: "#FFFFFF", fontSize: 11, fontWeight: "700" },
   uploadPct: { marginTop: 6, fontSize: 12, color: colors.flexaGreen, fontWeight: "700" },
-  section: { marginTop: 16, marginBottom: 8, fontSize: 13, fontWeight: "800", color: "#0F172A" },
+  section: { marginTop: 14, marginBottom: 8, fontSize: 13, fontWeight: "800", color: "#0F172A" },
   modeRow: { flexDirection: "row", gap: 8 },
   modeCard: {
     flex: 1,
@@ -750,6 +754,52 @@ const styles = StyleSheet.create({
   audienceRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   audienceCountry: { fontSize: 13, fontWeight: "700", color: "#0F172A" },
   audienceLabel: { marginTop: 10, fontSize: 11, fontWeight: "700", color: "#64748B" },
+  planRow: { flexDirection: "row", gap: 10 },
+  planCard: {
+    flex: 1,
+    borderWidth: 1.5,
+    borderColor: "#E2E8F0",
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    backgroundColor: "#FFFFFF",
+    gap: 4,
+    minHeight: 108,
+  },
+  planCardOn: {
+    borderColor: colors.flexaGreen,
+    backgroundColor: "rgba(20,108,67,0.06)",
+  },
+  planDays: { fontSize: 13, fontWeight: "700", color: "#0F172A" },
+  planDaysOn: { color: colors.flexaGreen },
+  planPrice: { fontSize: 22, fontWeight: "800", color: "#0F172A", letterSpacing: -0.3 },
+  planPriceOn: { color: colors.flexaGreen },
+  planMeta: { fontSize: 10, color: "#94A3B8", fontWeight: "600", marginTop: 2 },
+  planRadio: {
+    marginTop: "auto",
+    alignSelf: "flex-end",
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: "#CBD5E1",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  planRadioOn: { borderColor: colors.flexaGreen },
+  planRadioDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.flexaGreen },
+  payableBox: {
+    marginTop: 10,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#E2E8F0",
+    backgroundColor: "#F8FAFC",
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  payableLabel: { fontSize: 11, fontWeight: "700", color: "#64748B", textTransform: "uppercase", letterSpacing: 0.4 },
+  payableValue: { marginTop: 2, fontSize: 20, fontWeight: "800", color: "#0F172A" },
+  payableHint: { marginTop: 2, fontSize: 11, color: "#94A3B8", fontWeight: "500" },
   chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 },
   chip: {
     borderWidth: 1,

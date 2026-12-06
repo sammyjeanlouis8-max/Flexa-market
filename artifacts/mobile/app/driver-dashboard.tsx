@@ -16,6 +16,7 @@ import {
 } from "react-native";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest, formatWhen, money } from "@/lib/request";
 
@@ -33,7 +34,8 @@ type Delivery = {
 export default function DriverDashboardScreen() {
   const router = useRouter();
   const { token, isLoading: authLoading } = useAuth();
-  const [tab, setTab] = useState<"available" | "mine">("available");
+  const { country } = useMarketplace();
+  const [tab, setTab] = useState<"available" | "mine">(country === "Haiti" ? "mine" : "available");
   const [available, setAvailable] = useState<Delivery[] | null>(null);
   const [mine, setMine] = useState<Delivery[] | null>(null);
   const [stats, setStats] = useState<any>(null);
@@ -50,7 +52,8 @@ export default function DriverDashboardScreen() {
         const app = await apiRequest<any>("/driver/my-application", { token }).catch(() => null);
         setAppStatus(app?.driver?.status || app?.application?.status || null);
         const [av, my, st] = await Promise.all([
-          apiRequest<any>("/delivery/available", { token }).catch(() => []),
+          // Haiti available offers live on /delivery/deliveries (satellite one-offer UI).
+          country === "Haiti" ? Promise.resolve([]) : apiRequest<any>("/delivery/available", { token }).catch(() => []),
           apiRequest<any>("/delivery/my", { token }).catch(() => []),
           apiRequest<any>("/delivery/driver/stats", { token }).catch(() => null),
         ]);
@@ -64,7 +67,7 @@ export default function DriverDashboardScreen() {
         setRefreshing(false);
       }
     },
-    [token],
+    [token, country],
   );
 
   useFocusEffect(
@@ -113,7 +116,16 @@ export default function DriverDashboardScreen() {
       </View>
       <View style={styles.tabs}>
         {(["available", "mine"] as const).map((t) => (
-          <Pressable testID="auto-driver-dashboard-8a9c46ec" key={t} style={[styles.tab, tab === t && styles.tabOn]} onPress={() => setTab(t)}>
+          <Pressable
+            testID="auto-driver-dashboard-8a9c46ec"
+            key={t}
+            style={[styles.tab, tab === t && styles.tabOn]}
+            onPress={() =>
+              t === "available" && country === "Haiti"
+                ? router.push("/delivery/deliveries")
+                : setTab(t)
+            }
+          >
             <Text style={[styles.tabText, tab === t && { color: "#fff" }]}>
               {t === "available" ? "Available" : "My jobs"}
             </Text>

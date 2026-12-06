@@ -20,6 +20,7 @@ import {
 import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import {
   distanceKmBetween,
   fetchAutopartsCategories,
@@ -58,6 +59,7 @@ function categoryLabel(
 export default function AutopartsHubScreen() {
   const { t, lang } = useLanguage();
   const { token, user } = useAuth();
+  const { country: marketCountry, isReady: marketReady } = useMarketplace();
   const router = useRouter();
   const bannerRef = useRef<ScrollView>(null);
 
@@ -66,6 +68,7 @@ export default function AutopartsHubScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsCountry, setNeedsCountry] = useState(false);
   const [q, setQ] = useState("");
   const [bannerIndex, setBannerIndex] = useState(0);
   const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
@@ -106,13 +109,17 @@ export default function AutopartsHubScreen() {
 
   const load = useCallback(async () => {
     setError(null);
-    const country = user?.country || locLabel || "Haiti";
+    // Never invent a country (no Haiti hardcode). Prefer profile → marketplace → GPS label.
+    const country = String(user?.country || marketCountry || locLabel || "").trim();
+    setNeedsCountry(!country);
     try {
       const [storeRows, cats, fitment, garage] = await Promise.all([
-        fetchAutopartsStores(
-          { country, city: manualCity || undefined, limit: 20 },
-          { token },
-        ),
+        country
+          ? fetchAutopartsStores(
+              { country, city: manualCity || undefined, limit: 20 },
+              { token },
+            )
+          : Promise.resolve([] as AutopartsStore[]),
         fetchAutopartsCategories({ token }).catch(() => [] as AutopartsCategory[]),
         fetchAutopartsFitmentVehicles({ token }).catch(() => ({
           makes: [] as string[],
@@ -164,12 +171,13 @@ export default function AutopartsHubScreen() {
       setError(e?.message || t("autoparts_loadError") || "Could not load stores");
       setStores([]);
     }
-  }, [token, user?.country, locLabel, manualCity, coords, t]);
+  }, [token, user?.country, marketCountry, locLabel, manualCity, coords, t]);
 
   useEffect(() => {
+    if (!marketReady) return;
     setLoading(true);
     void load().finally(() => setLoading(false));
-  }, [load]);
+  }, [load, marketReady]);
 
   useEffect(() => {
     let cancelled = false;
@@ -339,49 +347,38 @@ export default function AutopartsHubScreen() {
               returnKeyType="search"
               onSubmitEditing={runSearch}
             />
-            <Pressable testID="auto-index-7acf5a23"
-              onPress={() => router.push("/smart-scan?mode=barcode" as any)}
-              hitSlop={8}
-              accessibilityLabel="Scan"
-            >
-              <Feather name="maximize" size={18} color={T.green} />
-            </Pressable>
           </View>
           <Pressable testID="auto-index-e191c9fe" style={styles.searchBtn} onPress={runSearch}>
             <Text style={styles.searchBtnText}>{t("autoparts_searchBtn") || "Search"}</Text>
           </Pressable>
         </View>
 
-        {/* Three scan cards */}
+        {/* Photo + unified Scan Code */}
         <View style={styles.scanRow}>
-          <Pressable testID="auto-index-f561a3df"
+          <Pressable
+            testID="auto-index-f561a3df"
             style={[styles.scanCard, { backgroundColor: T.photoCard }]}
             onPress={() => router.push("/smart-scan?mode=photo" as any)}
           >
-            <Feather name="camera" size={22} color={T.greenSoft} />
+            <View style={[styles.scanIconWrap, { backgroundColor: "rgba(40,122,85,0.12)" }]}>
+              <Feather name="camera" size={18} color={T.greenSoft} />
+            </View>
             <Text style={styles.scanTitle}>{t("autoparts_searchByPhoto") || "Search by Photo"}</Text>
             <Text style={styles.scanSub}>
               {t("autoparts_searchByPhotoSub") || "Take or upload a part photo"}
             </Text>
           </Pressable>
-          <Pressable testID="auto-index-91d850d5"
+          <Pressable
+            testID="auto-index-91d850d5"
             style={[styles.scanCard, { backgroundColor: T.barcodeCard }]}
-            onPress={() => router.push("/smart-scan?mode=barcode" as any)}
+            onPress={() => router.push("/smart-scan?mode=code" as any)}
           >
-            <Feather name="maximize" size={22} color={T.ink} />
-            <Text style={styles.scanTitle}>{t("autoparts_scanBarcode") || "Scan Barcode"}</Text>
+            <View style={[styles.scanIconWrap, { backgroundColor: "rgba(15,23,42,0.08)" }]}>
+              <Feather name="maximize" size={18} color={T.ink} />
+            </View>
+            <Text style={styles.scanTitle}>{t("autoparts_scanCode") || "Scan Code"}</Text>
             <Text style={styles.scanSub}>
-              {t("autoparts_scanBarcodeSub") || "Find by product barcode"}
-            </Text>
-          </Pressable>
-          <Pressable testID="auto-index-52db3876"
-            style={[styles.scanCard, { backgroundColor: T.qrCard }]}
-            onPress={() => router.push("/smart-scan?mode=qr" as any)}
-          >
-            <Feather name="grid" size={22} color="#4338CA" />
-            <Text style={styles.scanTitle}>{t("autoparts_scanQr") || "Scan QR Code"}</Text>
-            <Text style={styles.scanSub}>
-              {t("autoparts_scanQrSub") || "Quick product search"}
+              {t("autoparts_scanCodeSub") || "Barcode or QR — auto detect"}
             </Text>
           </Pressable>
         </View>
@@ -528,6 +525,23 @@ export default function AutopartsHubScreen() {
               }}
             >
               <Text style={styles.retryText}>{t("autoparts_retry") || "Retry"}</Text>
+            </Pressable>
+          </View>
+        ) : needsCountry ? (
+          <View style={styles.empty} testID="autoparts-hub-country-required">
+            <Text style={styles.emptyTitle}>
+              {t("autoparts_countryRequiredTitle") || "Select a country"}
+            </Text>
+            <Text style={styles.emptyBody}>
+              {t("autoparts_countryRequiredBody") ||
+                "Choose your marketplace country or enable location to see nearby Auto Parts stores. We never invent a country."}
+            </Text>
+            <Pressable
+              testID="autoparts-hub-open-settings"
+              style={styles.retryBtn}
+              onPress={() => router.push("/settings" as any)}
+            >
+              <Text style={styles.retryText}>{t("autoparts_settings") || "Settings"}</Text>
             </Pressable>
           </View>
         ) : stores.length === 0 ? (
@@ -699,32 +713,42 @@ const styles = StyleSheet.create({
     gap: 8,
     backgroundColor: T.white,
     borderRadius: 14,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.border,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 11,
   },
-  searchInput: { flex: 1, fontSize: 13, color: T.ink, paddingVertical: 0 },
+  searchInput: { flex: 1, fontSize: 14, color: T.ink, paddingVertical: 0, fontWeight: "400" },
   searchBtn: {
     backgroundColor: T.green,
     borderRadius: 999,
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     paddingVertical: 12,
   },
-  searchBtnText: { color: T.white, fontWeight: "800", fontSize: 13 },
+  searchBtnText: { color: T.white, fontWeight: "700", fontSize: 13 },
 
-  scanRow: { flexDirection: "row", gap: 8, marginBottom: 14 },
+  scanRow: { flexDirection: "row", gap: 10, marginBottom: 14 },
   scanCard: {
     flex: 1,
     borderRadius: 14,
-    padding: 10,
-    minHeight: 108,
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    minHeight: 104,
     justifyContent: "center",
     alignItems: "center",
     gap: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(11,57,41,0.08)",
   },
-  scanTitle: { fontSize: 12, fontWeight: "800", color: T.ink, marginTop: 4, textAlign: "center" },
-  scanSub: { fontSize: 10, color: T.muted, lineHeight: 13, textAlign: "center" },
+  scanIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  scanTitle: { fontSize: 13, fontWeight: "700", color: T.ink, textAlign: "center" },
+  scanSub: { fontSize: 11, color: T.muted, lineHeight: 14, textAlign: "center", fontWeight: "400" },
 
   vehicleCard: {
     backgroundColor: T.vehicleCard,

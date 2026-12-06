@@ -19,6 +19,7 @@ const LINKS: Link[] = [
   { section: "Sell", label: "My listings", href: "/my-listings", icon: "package" },
   { section: "Sell", label: "Analytics & Statistics", href: "/analytics", icon: "bar-chart-2" },
   { section: "Account", label: "Profile & Identity", href: "/edit-profile", icon: "user" },
+  { section: "Account", label: "Country & Region", href: "/settings", icon: "globe" },
   { section: "Account", label: "Security & Login", href: "/settings/security", icon: "lock" },
   { section: "Account", label: "Delivery addresses", href: "/addresses", icon: "map-pin" },
   { section: "Account", label: "Orders & delivery tracking", href: "/orders", icon: "truck" },
@@ -69,7 +70,7 @@ export default function ProfileTab() {
                 {user.email}
               </Text>
               <Text style={styles.meta}>
-                Account country: {user.country ?? country}
+                Country & Region: {user.country ?? country}
                 {user.city ? ` · ${user.city}` : ""}
               </Text>
               <Text style={styles.verifyStatus}>

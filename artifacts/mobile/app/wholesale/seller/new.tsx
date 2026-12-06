@@ -1,11 +1,10 @@
 /**
  * Native Add Wholesale Product — high priority.
- * Android Photo Picker / iOS PHPicker via expo-image-picker (no broad READ_MEDIA).
- * Camera + media upload through existing Wasabi helpers. Drafts survive back/nav failures.
+ * Photos via NativePhotoField (Android Photo Picker / iOS PHPicker). Optional video via
+ * presentVideoSourceMenu. Drafts survive back/nav failures.
  * Requires ≥1 image + verified warehouse. Chat-only publish (contactOnly).
  */
 import { Feather } from "@expo/vector-icons";
-import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -13,7 +12,6 @@ import {
   ActivityIndicator,
   Alert,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -22,16 +20,24 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { NativePhotoField } from "@/components/media/NativePhotoField";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { uploadLocalFile } from "@/lib/mediaUpload";
+import { presentVideoSourceMenu } from "@/lib/nativePhotoPicker";
 import {
   createWholesaleProduct,
   fetchWarehouses,
   formatMoney,
   type WholesaleWarehouse,
 } from "@/lib/wholesaleApi";
+import {
+  WHOLESALE_PACKAGING_TYPES,
+  normalizePackagingType,
+  validateWholesalePublishFields,
+} from "@/lib/wholesalePackaging";
+import { WHOLESALE_CATEGORIES, findWholesaleCategory } from "@/lib/wholesaleTaxonomy";
 import {
   clearWholesaleDraft,
   loadWholesaleDraft,
@@ -60,10 +66,13 @@ function emptyDraft(): WholesaleProductDraft {
     description: "",
     unitPrice: "",
     currency: "USD",
-    minOrderQty: "10",
+    minOrderQty: "5",
     stockQuantity: "100",
-    wholesaleUnitType: "unit",
+    wholesaleUnitType: "carton",
+    itemsPerPackage: "12",
+    quantityIncrement: "1",
     category: "",
+    subcategory: "",
     country: "",
     city: "",
     warehouseId: null,
@@ -83,7 +92,8 @@ export default function WholesaleSellerNewScreen() {
   const router = useRouter();
   const mounted = useRef(true);
   const [draft, setDraft] = useState<WholesaleProductDraft>(emptyDraft());
-  const [media, setMedia] = useState<LocalMedia[]>([]);
+  const [imageUrls, setImageUrls] = useState<string[]>([]);
+  const [media, setMedia] = useState<LocalMedia[]>([]); // optional short videos only
   const [warehouses, setWarehouses] = useState<WholesaleWarehouse[]>([]);
   const [publishing, setPublishing] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
@@ -106,20 +116,12 @@ export default function WholesaleSellerNewScreen() {
           setDraft({
             ...emptyDraft(),
             ...saved,
+            subcategory: (saved as WholesaleProductDraft).subcategory ?? "",
             warehouseId: saved.warehouseId ?? null,
             tiers: saved.tiers ?? [],
           });
           if (saved.imageUrls?.length) {
-            setMedia(
-              saved.imageUrls.map((url, i) => ({
-                key: `remote-${i}`,
-                uri: url,
-                kind: "image" as const,
-                remoteUrl: url,
-                progress: 100,
-                status: "done" as const,
-              })),
-            );
+            setImageUrls(saved.imageUrls.filter(Boolean).slice(0, 8));
           }
         }
         if (token) {
@@ -139,12 +141,10 @@ export default function WholesaleSellerNewScreen() {
 
   const persist = useCallback(
     async (next: WholesaleProductDraft, urls?: string[]) => {
-      const imageUrls =
-        urls ??
-        media.filter((m) => m.status === "done" && m.remoteUrl).map((m) => m.remoteUrl!);
-      await saveWholesaleDraft({ ...next, imageUrls });
+      const nextUrls = urls ?? imageUrls;
+      await saveWholesaleDraft({ ...next, imageUrls: nextUrls });
     },
-    [media],
+    [imageUrls],
   );
 
   const updateDraft = (patch: Partial<WholesaleProductDraft>) => {
@@ -155,13 +155,7 @@ export default function WholesaleSellerNewScreen() {
     });
   };
 
-  const donePhotoUrls = useMemo(
-    () =>
-      media
-        .filter((m) => m.kind === "image" && m.status === "done" && m.remoteUrl)
-        .map((m) => m.remoteUrl!),
-    [media],
-  );
+  const donePhotoUrls = imageUrls;
   const doneVideoUrls = useMemo(
     () =>
       media
@@ -190,11 +184,10 @@ export default function WholesaleSellerNewScreen() {
       ),
     );
     try {
-      const contentType = item.kind === "video" ? "video/mp4" : "image/jpeg";
       const result = await uploadLocalFile(item.uri, {
         token,
-        contentType,
-        fileName: item.kind === "video" ? "wholesale.mp4" : "wholesale.jpg",
+        contentType: "video/mp4",
+        fileName: "wholesale.mp4",
         signal: abort.signal,
         onProgress: (p) => {
           if (!mounted.current) return;
@@ -204,18 +197,13 @@ export default function WholesaleSellerNewScreen() {
         },
       });
       if (!mounted.current) return;
-      setMedia((prev) => {
-        const next = prev.map((m) =>
+      setMedia((prev) =>
+        prev.map((m) =>
           m.key === item.key
             ? { ...m, status: "done" as const, progress: 100, remoteUrl: result.url, abort: undefined }
             : m,
-        );
-        void saveWholesaleDraft({
-          ...draft,
-          imageUrls: next.filter((m) => m.status === "done" && m.remoteUrl).map((m) => m.remoteUrl!),
-        });
-        return next;
-      });
+        ),
+      );
     } catch (e: any) {
       if (!mounted.current) return;
       if (e?.name === "AbortError") {
@@ -233,7 +221,6 @@ export default function WholesaleSellerNewScreen() {
             : m,
         ),
       );
-      await persist(draft);
     }
   };
 
@@ -241,62 +228,28 @@ export default function WholesaleSellerNewScreen() {
     item.abort?.abort();
   };
 
-  const enqueueAssets = async (
-    assets: ImagePicker.ImagePickerAsset[],
-    kind: "image" | "video",
-  ) => {
-    const next: LocalMedia[] = assets.slice(0, Math.max(0, 8 - media.length)).map((a, idx) => ({
-      key: `${Date.now()}-${idx}`,
-      uri: a.uri,
-      kind: a.type === "video" || kind === "video" ? "video" : "image",
+  const addVideoClip = async () => {
+    const picked = await presentVideoSourceMenu({
+      videoMaxDuration: 60,
+      copy: {
+        title: "Add video",
+        gallery: "Choose Video",
+        camera: "Record Video",
+        cancel: "Cancel",
+        permPhotos: "Allow access to attach a short wholesale video.",
+        permCamera: "Camera access is required to record a short video.",
+      },
+    });
+    if (!picked[0]) return;
+    const item: LocalMedia = {
+      key: `${Date.now()}`,
+      uri: picked[0].localUri,
+      kind: "video",
       progress: 0,
-      status: "pending" as const,
-    }));
-    if (!next.length) return;
-    setMedia((prev) => [...prev, ...next].slice(0, 8));
-    for (const item of next) {
-      await uploadOne(item);
-    }
-  };
-
-  const pickFromLibrary = async (videos = false) => {
-    if (Platform.OS === "ios") {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        Alert.alert(
-          "Photos access",
-          "Allow photo access so you can attach wholesale product images. You can also use the camera.",
-        );
-        return;
-      }
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: videos ? ["videos"] : ["images"],
-      allowsMultipleSelection: !videos,
-      selectionLimit: videos ? 1 : Math.max(1, 8 - media.length),
-      quality: 0.75,
-      videoMaxDuration: 60,
-    });
-    if (result.canceled || !result.assets?.length) return;
-    await enqueueAssets(result.assets, videos ? "video" : "image");
-  };
-
-  const captureCamera = async (videos = false) => {
-    const cam = await ImagePicker.requestCameraPermissionsAsync();
-    if (!cam.granted) {
-      Alert.alert(
-        "Camera access",
-        "Flexa Wholesale needs the camera only when you take a product photo or short depot video.",
-      );
-      return;
-    }
-    const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: videos ? ["videos"] : ["images"],
-      quality: 0.75,
-      videoMaxDuration: 60,
-    });
-    if (result.canceled || !result.assets?.length) return;
-    await enqueueAssets(result.assets, videos ? "video" : "image");
+      status: "pending",
+    };
+    setMedia((prev) => [...prev.filter((m) => m.kind === "video"), item].slice(0, 1));
+    await uploadOne(item);
   };
 
   const addTier = () => {
@@ -317,30 +270,37 @@ export default function WholesaleSellerNewScreen() {
   };
 
   const validateForPublish = (): string | null => {
+    if (!draft.warehouseId) {
+      return "Add/select a verified depot first — then publish the product.";
+    }
+    if (!selectedWarehouse || selectedWarehouse.verificationStatus !== "verified") {
+      return "Selected warehouse is not verified yet. Open Depots / Seller → Warehouses first.";
+    }
     if (draft.title.trim().length < 3) return "Enter a product title (at least 3 characters).";
     if (!draft.category.trim()) return "Category is required.";
-    const price = Number(draft.unitPrice);
-    if (!Number.isFinite(price) || price <= 0) return "Enter a valid wholesale unit price.";
+    const packCheck = validateWholesalePublishFields({
+      wholesaleUnitType: draft.wholesaleUnitType,
+      itemsPerPackage: draft.itemsPerPackage,
+      minOrderQty: draft.minOrderQty,
+      quantityIncrement: draft.quantityIncrement,
+      unitPrice: draft.unitPrice,
+    });
+    if (!packCheck.ok) return packCheck.error;
     if (!CURRENCIES.includes((draft.currency || "").toUpperCase())) {
       return `Currency must be one of: ${CURRENCIES.join(", ")}`;
     }
-    const moq = Math.floor(Number(draft.minOrderQty) || 0);
-    if (moq < 1) return "Minimum order quantity must be at least 1.";
     const stock = Math.floor(Number(draft.stockQuantity) || -1);
-    if (stock < 0) return "Stock quantity is required.";
+    if (stock < 0) return "Available wholesale stock (packages) is required.";
+    if (stock < packCheck.minOrderQty) {
+      return "Stock (packages) must be at least the minimum order quantity.";
+    }
     if (donePhotoUrls.length < 1) return "Add at least one valid product photo before publishing (videos do not count).";
     if (media.some((m) => m.status === "uploading")) return "Wait for uploads to finish.";
-    if (!draft.warehouseId) {
-      return "Select a verified warehouse. You can only sell in countries where you have a verified depot.";
-    }
-    if (!selectedWarehouse || selectedWarehouse.verificationStatus !== "verified") {
-      return "Selected warehouse is not verified yet. Register a depot and wait for admin verification.";
-    }
     for (const tier of draft.tiers) {
       const minQ = Number(tier.minQuantity);
       const tierPrice = Number(tier.unitPrice);
       if (!Number.isFinite(minQ) || minQ < 1 || !Number.isFinite(tierPrice) || tierPrice <= 0) {
-        return "Volume pricing tiers need valid min quantity and unit price.";
+        return "Volume pricing tiers need valid min package qty and package price.";
       }
     }
     return null;
@@ -348,6 +308,7 @@ export default function WholesaleSellerNewScreen() {
 
   const buildPayload = (status: "active" | "draft") => {
     const price = Number(draft.unitPrice) || 0;
+    const pack = normalizePackagingType(draft.wholesaleUnitType) || draft.wholesaleUnitType || "carton";
     return {
       title: draft.title.trim(),
       description: draft.description.trim(),
@@ -355,8 +316,11 @@ export default function WholesaleSellerNewScreen() {
       currency: (draft.currency || "USD").toUpperCase(),
       minOrderQty: Math.max(1, Math.floor(Number(draft.minOrderQty) || 1)),
       stockQuantity: Math.max(0, Math.floor(Number(draft.stockQuantity) || 0)),
-      wholesaleUnitType: draft.wholesaleUnitType || "unit",
+      wholesaleUnitType: pack,
+      itemsPerPackage: Math.max(1, Math.floor(Number(draft.itemsPerPackage) || 1)),
+      quantityIncrement: Math.max(1, Math.floor(Number(draft.quantityIncrement) || 1)),
       category: draft.category.trim() || null,
+      subcategory: draft.subcategory.trim() || undefined,
       warehouseId: draft.warehouseId,
       sku: draft.sku || null,
       images: donePhotoUrls,
@@ -432,21 +396,80 @@ export default function WholesaleSellerNewScreen() {
     <WholesaleGate>
       <WholesaleShell
         title="Add wholesale product"
-        subtitle="Chat-only · verified depot · Wasabi media"
+        subtitle="Photo · warehouse · wholesale pricing"
+        showHeaderSell={false}
+        backHref="/wholesale/seller"
       >
-        <Text style={styles.section}>Photos & video</Text>
+        <Text style={styles.section}>1 · Verified depot (required first)</Text>
+        <Text style={styles.hint}>
+          Add a depot before the product. Publish only works with a verified warehouse in the selling country.
+        </Text>
+        {verifiedWarehouses.length === 0 ? (
+          <View style={styles.warnBox}>
+            <Text style={styles.warn}>
+              No verified warehouses yet. Create one under Depots / Seller → Warehouses, then return here.
+            </Text>
+            <Pressable testID="auto-new-a9c1c1a2" style={styles.linkBtn} onPress={() => router.push("/wholesale/seller/warehouse")}>
+              <Text style={styles.linkBtnText}>Add / manage depots</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <View style={styles.whList}>
+            {verifiedWarehouses.map((w) => {
+              const on = draft.warehouseId === w.id;
+              return (
+                <Pressable
+                  key={w.id}
+                  style={[styles.whCard, on && styles.whCardOn]}
+                  onPress={() =>
+                    updateDraft({
+                      warehouseId: w.id,
+                      warehouseName: w.name,
+                      warehouseCity: w.city,
+                      country: w.country,
+                      city: w.city,
+                    })
+                  }
+                  testID={`wholesale-select-warehouse-${w.id}`}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.whTitle}>{w.name}</Text>
+                    <Text style={styles.whMeta}>
+                      {w.city}, {w.country}
+                    </Text>
+                  </View>
+                  {on ? <Feather name="check-circle" size={18} color={T.accent} /> : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+
+        <Text style={styles.section}>2 · Photos & video</Text>
+        <NativePhotoField
+          token={token}
+          value={imageUrls}
+          onChange={(urls) => {
+            setImageUrls(urls);
+            void persist(draft, urls);
+          }}
+          max={8}
+          multiple
+          required
+          showError={!!validation && imageUrls.length < 1}
+          label="Product photos"
+          addLabel="Photo Picker"
+          helpText="Native photo picker · Take Photo or Choose from Photos · Wasabi upload"
+          testID="wholesale-product-photos"
+        />
         <View style={styles.mediaActions}>
-          <Pressable style={styles.mediaBtn} onPress={() => void pickFromLibrary(false)} testID="wholesale-pick-photos">
-            <Feather name="image" size={16} color={T.forest} />
-            <Text style={styles.mediaBtnText}>Photo Picker</Text>
-          </Pressable>
-          <Pressable style={styles.mediaBtn} onPress={() => void captureCamera(false)} testID="wholesale-camera">
-            <Feather name="camera" size={16} color={T.forest} />
-            <Text style={styles.mediaBtnText}>Camera</Text>
-          </Pressable>
-          <Pressable testID="auto-new-c0b74523" style={styles.mediaBtn} onPress={() => void pickFromLibrary(true)}>
+          <Pressable
+            testID="wholesale-add-video"
+            style={styles.mediaBtn}
+            onPress={() => void addVideoClip()}
+          >
             <Feather name="video" size={16} color={T.forest} />
-            <Text style={styles.mediaBtnText}>Video</Text>
+            <Text style={styles.mediaBtnText}>Add Video</Text>
           </Pressable>
         </View>
         <View style={styles.mediaRow}>
@@ -486,7 +509,7 @@ export default function WholesaleSellerNewScreen() {
         />
         <View style={styles.row2}>
           <View style={{ flex: 1 }}>
-            <Field label="Wholesale unit price" value={draft.unitPrice} onChange={(v) => updateDraft({ unitPrice: v })} placeholder="28.50" keyboard="decimal-pad" />
+            <Field label="Price per package" value={draft.unitPrice} onChange={(v) => updateDraft({ unitPrice: v })} placeholder="120.00" keyboard="decimal-pad" />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.fieldLabel}>Currency</Text>
@@ -503,20 +526,81 @@ export default function WholesaleSellerNewScreen() {
             </View>
           </View>
         </View>
+
+        <Text style={styles.fieldLabel}>Wholesale packaging type</Text>
+        <View style={styles.currencyRow}>
+          {WHOLESALE_PACKAGING_TYPES.map((p) => {
+            const on = (draft.wholesaleUnitType || "").toLowerCase() === p;
+            return (
+              <Pressable
+                key={p}
+                testID={`wholesale-packaging-${p}`}
+                style={[styles.currencyChip, on && styles.currencyChipOn]}
+                onPress={() => updateDraft({ wholesaleUnitType: p })}
+              >
+                <Text style={[styles.currencyText, on && styles.currencyTextOn]}>{p}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
         <View style={styles.row2}>
           <View style={{ flex: 1 }}>
-            <Field label="Min order qty" value={draft.minOrderQty} onChange={(v) => updateDraft({ minOrderQty: v })} keyboard="number-pad" />
+            <Field label="Items per package" value={draft.itemsPerPackage} onChange={(v) => updateDraft({ itemsPerPackage: v })} keyboard="number-pad" placeholder="12" />
           </View>
           <View style={{ flex: 1 }}>
-            <Field label="Stock" value={draft.stockQuantity} onChange={(v) => updateDraft({ stockQuantity: v })} keyboard="number-pad" />
+            <Field label="Qty increment" value={draft.quantityIncrement} onChange={(v) => updateDraft({ quantityIncrement: v })} keyboard="number-pad" placeholder="1" />
           </View>
         </View>
-        <Field label="Unit type" value={draft.wholesaleUnitType} onChange={(v) => updateDraft({ wholesaleUnitType: v })} placeholder="bag / carton / pallet" />
-        <Field label="Category" value={draft.category} onChange={(v) => updateDraft({ category: v })} placeholder="Food" />
+        <View style={styles.row2}>
+          <View style={{ flex: 1 }}>
+            <Field label="Min order (packages)" value={draft.minOrderQty} onChange={(v) => updateDraft({ minOrderQty: v })} keyboard="number-pad" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Field label="Stock (packages)" value={draft.stockQuantity} onChange={(v) => updateDraft({ stockQuantity: v })} keyboard="number-pad" />
+          </View>
+        </View>
+        <Text style={styles.fieldLabel}>B2B category</Text>
+        <View style={styles.currencyRow}>
+          {WHOLESALE_CATEGORIES.map((c) => {
+            const on = draft.category === c.slug || draft.category === c.name;
+            return (
+              <Pressable
+                key={c.slug}
+                testID={`wholesale-category-chip-${c.slug}`}
+                style={[styles.currencyChip, on && styles.currencyChipOn]}
+                onPress={() => updateDraft({ category: c.slug, subcategory: "" })}
+              >
+                <Text style={[styles.currencyText, on && styles.currencyTextOn]} numberOfLines={1}>
+                  {c.name}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        {findWholesaleCategory(draft.category) ? (
+          <>
+            <Text style={styles.fieldLabel}>Subcategory (optional)</Text>
+            <View style={styles.currencyRow}>
+              {findWholesaleCategory(draft.category)!.subcategories.map((s) => {
+                const on = draft.subcategory === s;
+                return (
+                  <Pressable
+                    key={s}
+                    style={[styles.currencyChip, on && styles.currencyChipOn]}
+                    onPress={() => updateDraft({ subcategory: on ? "" : s })}
+                  >
+                    <Text style={[styles.currencyText, on && styles.currencyTextOn]}>{s}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </>
+        ) : null}
         <Field label="SKU (optional)" value={draft.sku} onChange={(v) => updateDraft({ sku: v })} placeholder="WH-RICE-50" />
 
-        <Text style={styles.section}>Volume pricing</Text>
-        <Text style={styles.hint}>Optional tiers (e.g. 50+ units at a lower price).</Text>
+        <Text style={styles.section}>Volume pricing (optional)</Text>
+        <Text style={styles.hint}>Example: 5–9 cartons $120 · 10–19 $110 · 20+ $100 (per package).</Text>
         {draft.tiers.map((tier, i) => (
           <View key={i} style={styles.tierRow}>
             <View style={{ flex: 1 }}>
@@ -538,50 +622,6 @@ export default function WholesaleSellerNewScreen() {
           <Text style={styles.mediaBtnText}>Add volume tier</Text>
         </Pressable>
 
-        <Text style={styles.section}>Verified warehouse</Text>
-        <Text style={styles.hint}>
-          Publish requires a verified depot in the selling country — not your residential address.
-        </Text>
-        {verifiedWarehouses.length === 0 ? (
-          <View style={styles.warnBox}>
-            <Text style={styles.warn}>
-              No verified warehouses. Register one under Seller → Warehouses and wait for admin verification.
-            </Text>
-            <Pressable testID="auto-new-a9c1c1a2" style={styles.linkBtn} onPress={() => router.push("/wholesale/seller/warehouse")}>
-              <Text style={styles.linkBtnText}>Manage warehouses</Text>
-            </Pressable>
-          </View>
-        ) : (
-          <View style={styles.whList}>
-            {verifiedWarehouses.map((w) => {
-              const on = draft.warehouseId === w.id;
-              return (
-                <Pressable
-                  key={w.id}
-                  style={[styles.whCard, on && styles.whCardOn]}
-                  onPress={() =>
-                    updateDraft({
-                      warehouseId: w.id,
-                      warehouseName: w.name,
-                      warehouseCity: w.city,
-                      country: w.country,
-                      city: w.city,
-                    })
-                  }
-                  testID={`wholesale-select-warehouse-${w.id}`}
-                >
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.whTitle}>{w.name}</Text>
-                    <Text style={styles.whMeta}>
-                      {w.city}, {w.country}
-                    </Text>
-                  </View>
-                  {on ? <Feather name="check-circle" size={18} color={T.accent} /> : null}
-                </Pressable>
-              );
-            })}
-          </View>
-        )}
         {warehouses.some((w) => w.verificationStatus === "pending") ? (
           <Text style={styles.hint}>
             Pending depots: {warehouses.filter((w) => w.verificationStatus === "pending").map((w) => w.name).join(", ")}
@@ -673,7 +713,7 @@ export default function WholesaleSellerNewScreen() {
               </View>
             ) : null}
             <Text style={[styles.previewMeta, { marginTop: 12 }]}>{draft.description || "No description"}</Text>
-            <Text style={styles.footerNote}>Chat-only — no checkout on Flexa Wholesale.</Text>
+            <Text style={styles.footerNote}>Buyers contact you in chat to negotiate wholesale orders.</Text>
             <Pressable testID="auto-new-4617cad8"
               style={[styles.publish, { marginTop: 16 }]}
               onPress={() => {

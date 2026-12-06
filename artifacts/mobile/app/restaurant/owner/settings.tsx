@@ -46,6 +46,7 @@ export default function OwnerSettingsScreen() {
   const [enableWhatsapp, setEnableWhatsapp] = useState(false);
   const [logoUrl, setLogoUrl] = useState("");
   const [coverUrl, setCoverUrl] = useState("");
+  const [galleryPhotos, setGalleryPhotos] = useState<string[]>([]);
   const [hours, setHours] = useState(
     WEEKDAYS.map((weekday) => ({ weekday, isClosed: false, openTime: "09:00", closeTime: "21:00" })),
   );
@@ -61,6 +62,7 @@ export default function OwnerSettingsScreen() {
         setEnableWhatsapp(Boolean(r.whatsapp));
         setLogoUrl(r.logoUrl || "");
         setCoverUrl(r.coverUrl || "");
+        setGalleryPhotos(Array.isArray(r.galleryPhotos) ? r.galleryPhotos : []);
         setPickupEnabled(r.pickupAvailable !== false);
         setMerchantDeliveryEnabled(!!((r as any).merchantDeliveryEnabled ?? r.deliveryAvailable));
         setFlexaDeliveryEnabled(!!(r as any).flexaDeliveryEnabled);
@@ -119,6 +121,7 @@ export default function OwnerSettingsScreen() {
           whatsapp: enableWhatsapp && whatsapp.trim() ? whatsapp.trim() : null,
           logoUrl: logoUrl || null,
           coverUrl: coverUrl || null,
+          galleryPhotos,
         },
         { token },
       );
@@ -185,6 +188,20 @@ export default function OwnerSettingsScreen() {
             aspect={[16, 9]}
             label={t("restaurant_cover") || "Cover photo"}
             testID="restaurant-settings-cover"
+          />
+          <NativePhotoField
+            token={token}
+            value={galleryPhotos}
+            onChange={setGalleryPhotos}
+            max={12}
+            multiple
+            label={t("restaurant_businessPhotos") || "Business photos"}
+            helpText={
+              t("restaurant_businessPhotosHelp") ||
+              "Add extra photos of your kitchen, dining area, or food."
+            }
+            addLabel={t("restaurant_photoPicker") || "Photo Picker"}
+            testID="restaurant-settings-gallery"
           />
 
           <Text style={styles.label}>{t("restaurant_publicContact") || "Public contact"}</Text>

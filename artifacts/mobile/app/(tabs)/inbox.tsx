@@ -28,6 +28,8 @@ import {
   onNewMessage,
   presenceJoin,
 } from "@/lib/chatSocket";
+import { resolveChatAvatarSource } from "@/lib/messageSystemAvatar";
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 
 type RoleFilter = "all" | "buyer" | "seller";
 
@@ -108,17 +110,20 @@ export default function InboxTab() {
         style={[styles.row, unread && styles.rowUnread]}
         onPress={() => router.push(`/chat/${item.id}`)}
       >
-        {item.otherUserAvatar || item.listingImage ? (
-          <Image
-            source={{ uri: item.otherUserAvatar || item.listingImage || undefined }}
-            style={styles.avatar}
-            contentFit="cover"
-          />
-        ) : (
-          <View style={[styles.avatar, styles.avatarEmpty]}>
-            <Feather name="user" size={20} color="#94A3B8" />
-          </View>
-        )}
+        {(() => {
+          const avatarSrc = resolveChatAvatarSource(item);
+          const listingUri = item.listingImage
+            ? resolveMediaUrl(item.listingImage) || item.listingImage
+            : null;
+          const source = avatarSrc || (listingUri ? { uri: listingUri } : null);
+          return source ? (
+            <Image source={source} style={styles.avatar} contentFit="cover" />
+          ) : (
+            <View style={[styles.avatar, styles.avatarEmpty]}>
+              <Feather name="user" size={20} color="#94A3B8" />
+            </View>
+          );
+        })()}
         <View style={styles.meta}>
           <View style={styles.topLine}>
             <Text style={[styles.name, unread && styles.nameUnread]} numberOfLines={1}>

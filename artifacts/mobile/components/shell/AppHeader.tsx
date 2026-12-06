@@ -2,12 +2,13 @@ import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import React from "react";
-import { PixelRatio, Platform, Pressable, StatusBar, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StatusBar, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { useNavigationChrome } from "@/context/NavigationContext";
+import { resolveAndroidHeaderTopInset } from "@/lib/androidHeaderInset";
 
 type Props = {
   title?: string;
@@ -22,25 +23,15 @@ type Props = {
   rightExtra?: React.ReactNode;
 };
 
-/** Typical Android status-bar content height in density-independent pixels. */
-const ANDROID_STATUS_DP = 24;
-
 /**
  * Top inset for the green chrome — apply once (no outer SafeAreaView).
- *
- * Android note: `StatusBar.currentHeight` is in **physical pixels**, while
- * `useSafeAreaInsets()` and style padding are in **dp**. Mixing them made a
- * "63px" cap apply as 63dp (~165px) and recreated the tall empty green gap.
- * Convert status height to dp, then cap to a normal status-bar height so tall
- * cutout/statusBars frames do not inflate the toolbar.
+ * Android: StatusBar.currentHeight is already dp; never divide by PixelRatio.
+ * Prefer safe-area top so cutouts clear; floor prevents under-status overlap.
  */
 function useHeaderTopInset(): number {
   const insets = useSafeAreaInsets();
   if (Platform.OS === "android") {
-    const statusPx = StatusBar.currentHeight ?? 0;
-    const statusDp = statusPx > 0 ? statusPx / PixelRatio.get() : 0;
-    const raw = statusDp > 0 ? Math.min(insets.top || statusDp, statusDp) : insets.top;
-    return Math.min(raw || ANDROID_STATUS_DP, ANDROID_STATUS_DP);
+    return resolveAndroidHeaderTopInset(insets.top, StatusBar.currentHeight);
   }
   return insets.top;
 }
@@ -192,12 +183,12 @@ const styles = StyleSheet.create({
   logo: { width: 26, height: 26, borderRadius: 7 },
   brandTitle: {
     color: "#FFFFFF",
-    fontSize: 15,
+    fontSize: 17,
     fontWeight: "800",
     letterSpacing: 0.2,
-    maxWidth: 120,
+    maxWidth: 220,
   },
-  pageTitle: { color: "#FFFFFF", fontSize: 16, fontWeight: "700", marginLeft: 2, flexShrink: 1 },
+  pageTitle: { color: "#FFFFFF", fontSize: 17, fontWeight: "700", marginLeft: 2, flexShrink: 1 },
   badge: {
     position: "absolute",
     top: 4,

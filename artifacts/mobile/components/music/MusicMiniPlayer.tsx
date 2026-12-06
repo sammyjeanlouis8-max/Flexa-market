@@ -1,18 +1,18 @@
 /**
- * Global music chrome — MINI / FLOATING / EDGE_HIDDEN.
+ * Floating vinyl chrome — FLOATING / EDGE_HIDDEN.
  * Shares the single expo-av engine in musicPlayer.ts (never a second sound).
+ * Mini bar is owned by GlobalMiniPlayer.
  */
 import { Feather } from "@expo/vector-icons";
-import { Image } from "expo-image";
 import { usePathname, useRouter } from "expo-router";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
-  Dimensions,
+  Keyboard,
   PanResponder,
   Pressable,
   StyleSheet,
-  Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -21,21 +21,18 @@ import { useTabBarHeight } from "@/hooks/useTabContentInsets";
 import { absoluteMusicUrl } from "@/lib/musicApi";
 import {
   getPlayerState,
-  next,
-  previous,
   setMusicFloatPosition,
   setMusicUiMode,
-  stopPlayer,
   subscribeMusicPlayer,
-  togglePlayPause,
   type PlayerState,
 } from "@/lib/musicPlayer";
 import { MUSIC_TAB_BAR_CONTENT, musicTheme } from "@/lib/musicTheme";
+import { FLOATING_VINYL_SIZE, VinylDisc } from "@/components/music/VinylDisc";
 
-const EDGE_HANDLE_W = 36;
-const FLOAT_W = 280;
-const FLOAT_H = 64;
-const MINI_H = 64;
+const FLOAT = FLOATING_VINYL_SIZE;
+/** Keep clear of home CalcAI FAB (`fab-calcai`, right:10 bottom:88) and similar FABs. */
+const FAB_CLEARANCE = 72;
+const EDGE_PAD = 10;
 
 function isMusicModulePath(pathname: string) {
   return (
@@ -53,12 +50,24 @@ export function MusicMiniPlayer() {
   const pathname = usePathname();
   const router = useRouter();
   const [state, setState] = useState<PlayerState>(getPlayerState());
-  const { width: sw, height: sh } = Dimensions.get("window");
+  const [keyboardH, setKeyboardH] = useState(0);
+  const { width: sw, height: sh } = useWindowDimensions();
 
   const pan = useRef(new Animated.ValueXY({ x: state.floatX, y: state.floatY })).current;
   const dragOrigin = useRef({ x: state.floatX, y: state.floatY });
 
   useEffect(() => subscribeMusicPlayer(setState), []);
+
+  useEffect(() => {
+    const show = Keyboard.addListener("keyboardDidShow", (e) => {
+      setKeyboardH(e.endCoordinates?.height ?? 0);
+    });
+    const hide = Keyboard.addListener("keyboardDidHide", () => setKeyboardH(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
 
   useEffect(() => {
     if (state.uiMode === "floating" || state.uiMode === "edge_hidden") {
@@ -68,36 +77,46 @@ export function MusicMiniPlayer() {
 
   const inMusic = isMusicModulePath(pathname);
   const musicNav = MUSIC_TAB_BAR_CONTENT + (insets.bottom > 0 ? insets.bottom : 8);
-  const miniBottom = (inMusic ? musicNav : marketTabBarHeight) + 6;
+  const bottomChrome = Math.max(inMusic ? musicNav : marketTabBarHeight, keyboardH > 0 ? keyboardH + 8 : 0);
 
   const clampFloat = (x: number, y: number) => {
-    const minX = 8;
-    const maxX = sw - FLOAT_W - 8;
+    const minX = EDGE_PAD;
+    const maxX = Math.max(minX, sw - FLOAT - EDGE_PAD);
     const minY = insets.top + 8;
-    const maxY = sh - FLOAT_H - Math.max(marketTabBarHeight, musicNav) - 8;
+    const maxY = Math.max(minY, sh - FLOAT - bottomChrome - 12);
     return {
       x: Math.max(minX, Math.min(maxX, x)),
       y: Math.max(minY, Math.min(maxY, y)),
     };
   };
 
+  const snapToEdge = (x: number, y: number) => {
+    const mid = sw / 2;
+    const side = x + FLOAT / 2 < mid ? "left" : "right";
+    const snappedX =
+      side === "left"
+        ? EDGE_PAD
+        : Math.max(EDGE_PAD, sw - FLOAT - EDGE_PAD - FAB_CLEARANCE);
+    const clamped = clampFloat(snappedX, y);
+    return { ...clamped, side: side as "left" | "right" };
+  };
+
   const panResponder = useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponder: () => state.uiMode === "floating" || state.uiMode === "edge_hidden",
+        onStartShouldSetPanResponder: () => false,
         onMoveShouldSetPanResponder: (_, g) =>
           (state.uiMode === "floating" || state.uiMode === "edge_hidden") &&
-          (Math.abs(g.dx) > 4 || Math.abs(g.dy) > 4),
+          (Math.abs(g.dx) > 6 || Math.abs(g.dy) > 6),
         onPanResponderGrant: () => {
           dragOrigin.current = { x: state.floatX, y: state.floatY };
         },
         onPanResponderMove: (_, g) => {
           if (state.uiMode === "edge_hidden") {
-            // Pull inward from edge
             const inward = state.edgeSide === "right" ? -g.dx : g.dx;
-            if (inward > 28) {
+            if (inward > 20) {
               const restored = clampFloat(
-                state.edgeSide === "right" ? sw - FLOAT_W - 12 : 12,
+                state.edgeSide === "right" ? sw - FLOAT - EDGE_PAD - FAB_CLEARANCE : EDGE_PAD,
                 state.floatY,
               );
               setMusicUiMode("floating");
@@ -111,46 +130,61 @@ export function MusicMiniPlayer() {
         },
         onPanResponderRelease: (_, g) => {
           if (state.uiMode === "edge_hidden") return;
-          let nx = dragOrigin.current.x + g.dx;
-          let ny = dragOrigin.current.y + g.dy;
-          const edgeZone = 28;
-          if (nx < edgeZone) {
-            // Snap to left edge-hidden
-            const y = clampFloat(0, ny).y;
-            setMusicFloatPosition(0, y, "left");
-            setMusicUiMode("edge_hidden");
-            Animated.spring(pan, { toValue: { x: -FLOAT_W + EDGE_HANDLE_W, y }, useNativeDriver: false }).start();
-            return;
-          }
-          if (nx + FLOAT_W > sw - edgeZone) {
-            const y = clampFloat(0, ny).y;
-            setMusicFloatPosition(sw - EDGE_HANDLE_W, y, "right");
-            setMusicUiMode("edge_hidden");
-            Animated.spring(pan, {
-              toValue: { x: sw - EDGE_HANDLE_W, y },
-              useNativeDriver: false,
-            }).start();
-            return;
-          }
-          const clamped = clampFloat(nx, ny);
-          setMusicFloatPosition(clamped.x, clamped.y);
-          Animated.spring(pan, { toValue: clamped, useNativeDriver: false, bounciness: 6 }).start();
+          const nx = dragOrigin.current.x + g.dx;
+          const ny = dragOrigin.current.y + g.dy;
+          const snapped = snapToEdge(nx, ny);
+          setMusicFloatPosition(snapped.x, snapped.y, snapped.side);
+          setMusicUiMode("floating");
+          Animated.spring(pan, {
+            toValue: { x: snapped.x, y: snapped.y },
+            useNativeDriver: false,
+            bounciness: 5,
+          }).start();
         },
       }),
-    [state.uiMode, state.edgeSide, state.floatX, state.floatY, state.floatY, sw, sh, pan, marketTabBarHeight, musicNav, insets.top],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pan responders recreated when geometry / mode change
+    [
+      state.uiMode,
+      state.edgeSide,
+      state.floatX,
+      state.floatY,
+      sw,
+      sh,
+      pan,
+      bottomChrome,
+      insets.top,
+    ],
   );
+
+  // Lift floating vinyl above keyboard when it opens.
+  useEffect(() => {
+    if (state.uiMode !== "floating" && state.uiMode !== "edge_hidden") return;
+    const clamped = clampFloat(state.floatX, state.floatY);
+    if (clamped.x !== state.floatX || clamped.y !== state.floatY) {
+      setMusicFloatPosition(clamped.x, clamped.y, state.edgeSide);
+      pan.setValue(clamped);
+    }
+  }, [keyboardH, bottomChrome]);
 
   const track = state.track;
   if (!track) return null;
-  // Full player owns the screen — hide chrome
+  if (state.chromeSuppressed) return null;
   if (pathname.includes("/music/now-playing") || state.uiMode === "full") return null;
-  // Market GlobalMiniPlayer owns the default mini bar — this component only
-  // renders floating / edge chrome to avoid a duplicate audio UI + session.
   if (state.uiMode === "mini" || state.adBreakActive) return null;
 
   const cover = absoluteMusicUrl(track.cover_url);
+  const spinning = state.isPlaying && !state.loading;
 
-  // ── EDGE_HIDDEN ────────────────────────────────────────────────────────────
+  const restoreMini = () => {
+    setMusicUiMode("mini");
+  };
+
+  const openFull = () => {
+    setMusicUiMode("full");
+    router.push("/music/now-playing");
+  };
+
+  // EDGE_HIDDEN — slim peek handle (legacy persistence); pull or tap → floating vinyl / mini.
   if (state.uiMode === "edge_hidden") {
     const left = state.edgeSide === "left";
     return (
@@ -170,10 +204,14 @@ export function MusicMiniPlayer() {
         ]}
         testID="music-edge-handle"
       >
-        <Pressable testID="auto-musicminiplayer-509bea93"
+        <Pressable
+          testID="auto-musicminiplayer-509bea93"
           style={styles.edgeInner}
           onPress={() => {
-            const restored = clampFloat(left ? 12 : sw - FLOAT_W - 12, state.floatY);
+            const restored = clampFloat(
+              left ? EDGE_PAD : sw - FLOAT - EDGE_PAD - FAB_CLEARANCE,
+              state.floatY,
+            );
             setMusicFloatPosition(restored.x, restored.y, state.edgeSide);
             setMusicUiMode("floating");
           }}
@@ -187,153 +225,97 @@ export function MusicMiniPlayer() {
     );
   }
 
-  // ── FLOATING ───────────────────────────────────────────────────────────────
+  // FLOATING — circular vinyl (tap restores mini; drag snaps to safe edges).
   if (state.uiMode === "floating") {
     return (
       <Animated.View
         {...panResponder.panHandlers}
-        style={[styles.floatCard, { left: pan.x, top: pan.y }]}
+        style={[styles.floatVinyl, { left: pan.x, top: pan.y }]}
         testID="music-floating-player"
       >
-        <Pressable testID="auto-musicminiplayer-f7eebaec"
-          style={styles.floatRow}
-          onPress={() => {
-            setMusicUiMode("full");
-            router.push("/music/now-playing");
-          }}
+        <Pressable
+          testID="music-floating-vinyl-tap"
+          onPress={restoreMini}
+          onLongPress={openFull}
+          accessibilityRole="button"
+          accessibilityLabel={t("music_restorePlayer") || "Restore mini player"}
+          style={styles.floatHit}
         >
-          {cover ? (
-            <Image source={{ uri: cover }} style={styles.floatArt} contentFit="cover" />
-          ) : (
-            <View style={[styles.floatArt, styles.artFb]}>
-              <Feather name="music" size={16} color={musicTheme.muted} />
+          <VinylDisc
+            uri={cover}
+            size={FLOAT}
+            spinning={spinning}
+            visible
+            testID="music-floating-vinyl"
+          />
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            {Array.from({ length: 60 }, (_, i) => (
+              <View
+                key={i}
+                style={[
+                  StyleSheet.absoluteFill,
+                  { alignItems: "center", transform: [{ rotate: `${i * 6}deg` }] },
+                ]}
+              >
+                <View
+                  style={{
+                    width: 3.2,
+                    height: 2.5,
+                    backgroundColor:
+                      state.durationMillis > 0 &&
+                      i < Math.round((60 * state.positionMillis) / state.durationMillis)
+                        ? musicTheme.orange
+                        : "rgba(255,255,255,0.32)",
+                  }}
+                />
+              </View>
+            ))}
+            <View
+              style={{
+                position: "absolute",
+                bottom: 0,
+                right: 0,
+                padding: 4,
+                borderRadius: 12,
+                backgroundColor: musicTheme.orange,
+              }}
+            >
+              <Feather name={spinning ? "bar-chart-2" : "play"} size={13} color="white" />
             </View>
-          )}
-          <View style={styles.meta}>
-            <Text style={styles.title} numberOfLines={1}>
-              {track.title}
-            </Text>
-            <Text style={styles.artist} numberOfLines={1}>
-              {track.artist}
-            </Text>
           </View>
-          <Pressable testID="auto-musicminiplayer-108bf86e"
-            style={styles.playCircle}
-            onPress={() => void togglePlayPause()}
-            hitSlop={8}
-            accessibilityLabel={state.isPlaying ? t("music_pause") || "Pause" : t("music_play") || "Play"}
-          >
-            <Feather name={state.isPlaying ? "pause" : "play"} size={16} color={musicTheme.white} />
-          </Pressable>
-          <Pressable testID="auto-musicminiplayer-f2cdd799"
-            onPress={() => {
-              setMusicUiMode("full");
-              router.push("/music/now-playing");
-            }}
-            hitSlop={8}
-            accessibilityLabel={t("music_expand") || "Expand"}
-          >
-            <Feather name="maximize-2" size={16} color={musicTheme.muted} />
-          </Pressable>
-          <Pressable testID="auto-musicminiplayer-6a85969e"
-            onPress={() => void stopPlayer()}
-            hitSlop={8}
-            accessibilityLabel={t("music_close") || "Close"}
-          >
-            <Feather name="x" size={18} color={musicTheme.muted} />
-          </Pressable>
         </Pressable>
       </Animated.View>
     );
   }
 
-  // Mini bar is owned by GlobalMiniPlayer (single engine, above tab bar).
   return null;
 }
 
 const styles = StyleSheet.create({
-  miniWrap: {
+  floatVinyl: {
     position: "absolute",
-    left: 10,
-    right: 10,
-    zIndex: 50,
-    borderRadius: 14,
-    overflow: "hidden",
-    backgroundColor: "#0B3022",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(255,255,255,0.08)",
-    elevation: 10,
+    left: 0,
+    top: 0,
+    width: FLOAT,
+    height: FLOAT,
+    zIndex: 90,
+    elevation: 18,
     shadowColor: "#000",
-    shadowOpacity: 0.35,
+    shadowOpacity: 0.45,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
-    minHeight: MINI_H,
   },
-  progressTop: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    height: 2,
-    backgroundColor: musicTheme.emerald,
-    zIndex: 2,
+  floatHit: {
+    width: FLOAT,
+    height: FLOAT,
+    borderRadius: FLOAT / 2,
   },
-  miniBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    minHeight: MINI_H,
-  },
-  miniTap: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
-  art: { width: 44, height: 44, borderRadius: 8 },
-  artFb: {
-    backgroundColor: musicTheme.card,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  meta: { flex: 1, minWidth: 0 },
-  title: { color: musicTheme.text, fontWeight: "800", fontSize: 13 },
-  artist: { color: musicTheme.muted, fontSize: 11, marginTop: 1 },
-  playCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: musicTheme.emerald,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  floatCard: {
-    position: "absolute",
-    left: 0,
-    top: 0,
-    width: FLOAT_W,
-    zIndex: 60,
-    borderRadius: 16,
-    backgroundColor: "#0B3022",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(255,255,255,0.1)",
-    elevation: 14,
-    shadowColor: "#000",
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-  },
-  floatRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    minHeight: FLOAT_H,
-  },
-  floatArt: { width: 40, height: 40, borderRadius: 8 },
   edgeHandle: {
     position: "absolute",
-    width: EDGE_HANDLE_W,
+    width: 36,
     height: 56,
     backgroundColor: musicTheme.emerald,
-    zIndex: 70,
+    zIndex: 90,
     justifyContent: "center",
     alignItems: "center",
     elevation: 16,

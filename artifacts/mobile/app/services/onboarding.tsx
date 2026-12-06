@@ -1,7 +1,15 @@
+/**
+ * Flexa Services provider onboarding — multi-step, draft-safe, OTA-ready.
+ * Beauty business types are excluded (Séduire Beauty only).
+ */
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,100 +21,264 @@ import { ServicesShell } from "@/components/services/ServicesShell";
 import { NativePhotoField } from "@/components/media/NativePhotoField";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { SERVICES_PRIMARY_CATEGORIES } from "@/lib/servicesCategoriesCatalog";
-import { createServicesBusiness, updateMyServicesBusiness } from "@/lib/servicesApi";
+import {
+  SERVICES_BUSINESS_TYPE_DEFS,
+  SERVICES_DELIVERY_METHOD_DEFS,
+  type ServicesBusinessTypeId,
+  type ServicesDeliveryMethod,
+} from "@/lib/servicesBusinessTypes";
+import {
+  SERVICES_DIGITAL_CATEGORIES,
+  SERVICES_LOCAL_CATEGORIES,
+} from "@/lib/servicesCategoriesCatalog";
+import {
+  createServicesBusiness,
+  fetchServicesLaunch,
+  updateMyServicesBusiness,
+} from "@/lib/servicesApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
 
-const TYPES = [
-  { id: "services_studio", labelKey: "services_catServicesStudio" },
-  { id: "barbershop", labelKey: "services_catBarbershop" },
-  { id: "independent_beauty", labelKey: "services_catIndependent" },
-  { id: "independent_barber", labelKey: "services_catIndependentBarber" },
-  { id: "mobile_beauty", labelKey: "services_catMobileServices" },
-  { id: "mobile_barber", labelKey: "services_catMobileBarber" },
-] as const;
+const DRAFT_KEY = "flexa_services_onboarding_draft_v2";
+const TOTAL_STEPS = 5;
+
+type Draft = {
+  step: number;
+  name: string;
+  businessType: ServicesBusinessTypeId;
+  description: string;
+  logoUrls: string[];
+  categorySlugs: string[];
+  categoryQuery: string;
+  country: string;
+  region: string;
+  city: string;
+  streetAddress: string;
+  deliveryMethod: ServicesDeliveryMethod;
+  remoteAvailable: boolean;
+  terms: boolean;
+};
+
+function emptyDraft(country = "Haiti"): Draft {
+  return {
+    step: 1,
+    name: "",
+    businessType: "independent_professional",
+    description: "",
+    logoUrls: [],
+    categorySlugs: [],
+    categoryQuery: "",
+    country,
+    region: "",
+    city: "",
+    streetAddress: "",
+    deliveryMethod: "at_customer",
+    remoteAvailable: false,
+    terms: false,
+  };
+}
+
+function domainFromCategories(slugs: string[]): "local" | "digital" | "both" {
+  const local = slugs.some((s) => SERVICES_LOCAL_CATEGORIES.some((c) => c.slug === s));
+  const digital = slugs.some((s) => SERVICES_DIGITAL_CATEGORIES.some((c) => c.slug === s));
+  if (local && digital) return "both";
+  if (digital) return "digital";
+  return "local";
+}
+
+function locationModeFromDelivery(method: ServicesDeliveryMethod, remote: boolean): string {
+  if (method === "multiple" || (method === "at_customer" && remote) || (method === "at_business" && remote)) {
+    return "both";
+  }
+  if (method === "remote") return "remote";
+  if (method === "at_customer") return "at_customer";
+  return "at_business";
+}
 
 export default function ServicesOnboardingScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
 
-  const [name, setName] = useState("");
-  const [businessType, setBusinessType] = useState("services_studio");
-  const [categorySlugs, setCategorySlugs] = useState<string[]>(["plumbing"]);
-  const [homeService, setHomeService] = useState(false);
-  const [description, setDescription] = useState("");
-  const [city, setCity] = useState("");
-  const [country, setCountry] = useState(user?.country || "Haiti");
-  const [phone, setPhone] = useState("");
-  const [logoUrls, setLogoUrls] = useState<string[]>([]);
-  const [coverUrls, setCoverUrls] = useState<string[]>([]);
-  const [terms, setTerms] = useState(false);
+  const [draft, setDraft] = useState<Draft>(() => emptyDraft(user?.country || "Haiti"));
+  const [draftReady, setDraftReady] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [subNote, setSubNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const raw = await AsyncStorage.getItem(DRAFT_KEY);
+        if (raw && !cancelled) {
+          const parsed = JSON.parse(raw) as Partial<Draft>;
+          setDraft((prev) => ({ ...prev, ...parsed, country: parsed.country || user?.country || prev.country }));
+        }
+      } catch {
+        /* ignore */
+      } finally {
+        if (!cancelled) setDraftReady(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.country]);
+
+  useEffect(() => {
+    if (!draftReady) return;
+    AsyncStorage.setItem(DRAFT_KEY, JSON.stringify(draft)).catch(() => undefined);
+  }, [draft, draftReady]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchServicesLaunch({ token: token || undefined })
+      .then((launch: any) => {
+        if (cancelled) return;
+        const sub = launch?.subscription;
+        if (sub?.authorizedLaunchPromotionNote) {
+          setSubNote(String(sub.authorizedLaunchPromotionNote));
+        } else if (sub?.freeTrialDays) {
+          setSubNote(
+            t("services_subscriptionTrialNote")
+              ?.replace("{days}", String(sub.freeTrialDays))
+              ?.replace("{grace}", String(sub.paymentGraceDays || 7)) ||
+              `Free trial: ${sub.freeTrialDays} days from first listing publish · ${sub.paymentGraceDays || 7}-day payment grace.`,
+          );
+        } else {
+          setSubNote(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setSubNote(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, t]);
+
+  const patch = useCallback((partial: Partial<Draft>) => {
+    setDraft((prev) => ({ ...prev, ...partial }));
+    setError(null);
+  }, []);
+
+  const filteredLocal = useMemo(() => {
+    const q = draft.categoryQuery.trim().toLowerCase();
+    if (!q) return SERVICES_LOCAL_CATEGORIES;
+    return SERVICES_LOCAL_CATEGORIES.filter((c) => {
+      const label = (t(c.labelKey) || c.slug).toLowerCase();
+      return label.includes(q) || c.slug.includes(q);
+    });
+  }, [draft.categoryQuery, t]);
+
+  const filteredDigital = useMemo(() => {
+    const q = draft.categoryQuery.trim().toLowerCase();
+    if (!q) return SERVICES_DIGITAL_CATEGORIES;
+    return SERVICES_DIGITAL_CATEGORIES.filter((c) => {
+      const label = (t(c.labelKey) || c.slug).toLowerCase();
+      return label.includes(q) || c.slug.includes(q);
+    });
+  }, [draft.categoryQuery, t]);
 
   function toggleCategory(slug: string) {
-    setCategorySlugs((prev) => {
-      if (prev.includes(slug)) {
-        if (prev.length <= 1) return prev;
-        return prev.filter((s) => s !== slug);
-      }
-      return [...prev, slug].slice(0, 12);
+    setDraft((prev) => {
+      const has = prev.categorySlugs.includes(slug);
+      const next = has
+        ? prev.categorySlugs.filter((s) => s !== slug)
+        : [...prev.categorySlugs, slug].slice(0, 16);
+      return { ...prev, categorySlugs: next };
     });
-    if (slug === "mobile-beauty") setHomeService(true);
+    setError(null);
+  }
+
+  function validateStep(step: number): string | null {
+    if (step === 1) {
+      if (draft.name.trim().length < 2) return t("services_onboardingRequired");
+      if (!draft.businessType) return t("services_businessTypeRequired") || "Select a business type.";
+    }
+    if (step === 2) {
+      if (!draft.categorySlugs.length) {
+        return t("services_categoriesRequired") || "Select at least one category.";
+      }
+    }
+    if (step === 3) {
+      if (!draft.city.trim() || !draft.country.trim()) return t("services_onboardingRequired");
+    }
+    if (step === 5) {
+      if (!draft.terms) return t("services_termsRequired");
+    }
+    return null;
+  }
+
+  function goNext() {
+    const err = validateStep(draft.step);
+    if (err) {
+      setError(err);
+      return;
+    }
+    if (draft.step < TOTAL_STEPS) patch({ step: draft.step + 1 });
+  }
+
+  function goBack() {
+    if (draft.step > 1) patch({ step: draft.step - 1 });
+    else router.back();
   }
 
   async function submit() {
     if (!token) return;
-    setError(null);
-    if (name.trim().length < 2 || !city.trim() || !country.trim()) {
-      setError(t("services_onboardingRequired"));
-      return;
-    }
-    if (!categorySlugs.length) {
-      setError(t("services_categoriesRequired") || "Select at least one category.");
-      return;
-    }
-    if (!terms) {
-      setError(t("services_termsRequired"));
+    const err = validateStep(5);
+    if (err) {
+      setError(err);
       return;
     }
     setSubmitting(true);
+    setError(null);
     try {
-      const offersMobile = homeService || categorySlugs.includes("mobile-beauty") || businessType.startsWith("mobile_");
+      const domain = domainFromCategories(draft.categorySlugs);
+      const serviceDomain = domain === "both" ? "local" : domain;
+      const locationMode = locationModeFromDelivery(draft.deliveryMethod, draft.remoteAvailable);
+      const offersMobile =
+        draft.deliveryMethod === "at_customer" ||
+        draft.deliveryMethod === "multiple" ||
+        draft.businessType === "mobile_service_provider";
+
       const created = await createServicesBusiness(
         {
-          name: name.trim(),
-          businessType,
-          description: description.trim(),
-          city: city.trim(),
-          country: country.trim(),
-          phone: phone.trim() || undefined,
-          logoUrl: logoUrls[0] || undefined,
-          coverUrl: coverUrls[0] || undefined,
-          categorySlugs,
+          name: draft.name.trim(),
+          businessType: draft.businessType,
+          description: draft.description.trim(),
+          city: draft.city.trim(),
+          country: draft.country.trim(),
+          region: draft.region.trim() || undefined,
+          streetAddress: draft.streetAddress.trim() || undefined,
+          logoUrl: draft.logoUrls[0] || undefined,
+          categorySlugs: draft.categorySlugs,
           homeServiceAvailable: offersMobile,
-          serviceLocationMode: offersMobile ? "both" : "at_business",
+          serviceLocationMode: locationMode,
+          serviceDomain,
+          domain: serviceDomain,
+          remoteAvailable: draft.remoteAvailable || draft.deliveryMethod === "remote",
           termsAccepted: true,
-          onboardingStep: 1,
+          onboardingStep: TOTAL_STEPS,
         },
         { token },
       );
-      if (phone.trim() || logoUrls[0] || coverUrls[0] || categorySlugs.length) {
-        await updateMyServicesBusiness(
-          created.id,
-          {
-            phone: phone.trim() || undefined,
-            logoUrl: logoUrls[0] || undefined,
-            coverUrl: coverUrls[0] || undefined,
-            categorySlugs,
-            homeServiceAvailable: offersMobile,
-            serviceLocationMode: offersMobile ? "both" : "at_business",
-          },
-          { token },
-        ).catch(() => undefined);
-      }
-      // Identity verification is mandatory before activation — reuse Market KYC when available.
+
+      await updateMyServicesBusiness(
+        created.id,
+        {
+          logoUrl: draft.logoUrls[0] || undefined,
+          categorySlugs: draft.categorySlugs,
+          homeServiceAvailable: offersMobile,
+          serviceLocationMode: locationMode,
+          description: draft.description.trim() || undefined,
+          region: draft.region.trim() || undefined,
+          streetAddress: draft.streetAddress.trim() || undefined,
+        },
+        { token },
+      ).catch(() => undefined);
+
+      await AsyncStorage.removeItem(DRAFT_KEY).catch(() => undefined);
       router.replace("/services/verification" as any);
     } catch (e: any) {
       setError(e?.message || t("services_onboardingFailed"));
@@ -115,147 +287,332 @@ export default function ServicesOnboardingScreen() {
     }
   }
 
+  const stepTitle =
+    [
+      t("services_stepProfessional") || "Professional information",
+      t("services_stepCategories") || "Service categories",
+      t("services_stepLocation") || "Location and availability",
+      t("services_stepVerification") || "Professional verification",
+      t("services_stepReview") || "Review and submit",
+    ][draft.step - 1] || "";
+
+  if (!draftReady) {
+    return (
+      <ServicesShell
+        title={t("services_onboardingTitle")}
+        subtitle={t("services_onboardingSubtitle")}
+        scroll={false}
+        hideTabs
+      >
+        <ActivityIndicator color={T.green} style={{ marginTop: 40 }} />
+      </ServicesShell>
+    );
+  }
+
   return (
-    <ServicesShell title={t("services_onboardingTitle")} subtitle={t("services_onboardingSubtitle")} scroll={false}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 32 }}>
-        <Text style={styles.note}>{t("services_freeLaunchNote")}</Text>
+    <ServicesShell
+      title={t("services_onboardingTitle")}
+      subtitle={t("services_onboardingSubtitle")}
+      scroll={false}
+      hideTabs
+      progress={{ step: draft.step, total: TOTAL_STEPS }}
+    >
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 0}
+      >
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.scroll}
+        >
+          <Text style={styles.stepHeading}>{stepTitle}</Text>
+          {subNote ? <Text style={styles.note}>{subNote}</Text> : null}
 
-        <Text style={styles.label}>{t("services_businessName")}</Text>
-        <TextInput
-          style={styles.input}
-          value={name}
-          onChangeText={setName}
-          placeholder={t("services_businessName")}
-          placeholderTextColor={T.muted}
-        />
+          {draft.step === 1 ? (
+            <View>
+              <Text style={styles.label}>{t("services_businessName")}</Text>
+              <TextInput
+                style={styles.input}
+                value={draft.name}
+                onChangeText={(name) => patch({ name })}
+                placeholder={t("services_businessName")}
+                placeholderTextColor={T.muted}
+                testID="services-onboarding-name"
+              />
 
-        <Text style={styles.label}>{t("services_businessType")}</Text>
-        <View style={styles.wrap}>
-          {TYPES.map((type) => {
-            const active = businessType === type.id;
-            return (
-              <Pressable testID="auto-onboarding-651921ac"
-                key={type.id}
-                style={[styles.chip, active && styles.chipActive]}
-                onPress={() => {
-                  setBusinessType(type.id);
-                  if (type.id.startsWith("mobile_")) setHomeService(true);
-                }}
+              <Text style={styles.label}>{t("services_businessType")}</Text>
+              <View style={styles.wrap}>
+                {SERVICES_BUSINESS_TYPE_DEFS.map((type) => {
+                  const active = draft.businessType === type.id;
+                  return (
+                    <Pressable
+                      key={type.id}
+                      testID={`services-type-${type.id}`}
+                      style={[styles.chip, active && styles.chipActive]}
+                      onPress={() => patch({ businessType: type.id })}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: active }}
+                    >
+                      <Feather name={type.icon} size={14} color={active ? T.white : T.green} />
+                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                        {t(type.labelKey)}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <NativePhotoField
+                token={token}
+                value={draft.logoUrls}
+                onChange={(logoUrls) => patch({ logoUrls })}
+                max={1}
+                allowsEditing
+                aspect={[1, 1]}
+                label={t("services_logo") || "Business logo / profile photo"}
+                testID="services-onboarding-logo"
+              />
+
+              <Text style={styles.label}>{t("services_description")}</Text>
+              <TextInput
+                style={[styles.input, styles.multiline]}
+                value={draft.description}
+                onChangeText={(description) => patch({ description })}
+                multiline
+                placeholder={t("services_description")}
+                placeholderTextColor={T.muted}
+              />
+            </View>
+          ) : null}
+
+          {draft.step === 2 ? (
+            <View>
+              <TextInput
+                style={styles.input}
+                value={draft.categoryQuery}
+                onChangeText={(categoryQuery) => patch({ categoryQuery })}
+                placeholder={t("services_searchCategories") || "Search categories"}
+                placeholderTextColor={T.muted}
+                testID="services-onboarding-category-search"
+              />
+
+              <Text style={styles.section}>{t("services_localServices") || "Local Services"}</Text>
+              <View style={styles.wrap}>
+                {filteredLocal.map((cat) => {
+                  const active = draft.categorySlugs.includes(cat.slug);
+                  return (
+                    <Pressable
+                      key={cat.slug}
+                      testID={`services-cat-${cat.slug}`}
+                      style={[styles.chip, active && styles.chipActive]}
+                      onPress={() => toggleCategory(cat.slug)}
+                    >
+                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                        {t(cat.labelKey) || cat.slug}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <Text style={styles.section}>{t("services_digitalServices") || "Digital Services"}</Text>
+              <View style={styles.wrap}>
+                {filteredDigital.map((cat) => {
+                  const active = draft.categorySlugs.includes(cat.slug);
+                  return (
+                    <Pressable
+                      key={cat.slug}
+                      testID={`services-cat-${cat.slug}`}
+                      style={[styles.chip, active && styles.chipActive]}
+                      onPress={() => toggleCategory(cat.slug)}
+                    >
+                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                        {t(cat.labelKey) || cat.slug}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          ) : null}
+
+          {draft.step === 3 ? (
+            <View>
+              <Text style={styles.label}>{t("services_country")}</Text>
+              <TextInput
+                style={styles.input}
+                value={draft.country}
+                onChangeText={(country) => patch({ country })}
+                placeholder={t("services_country")}
+                placeholderTextColor={T.muted}
+              />
+              <Text style={styles.label}>{t("services_region") || "State / department"}</Text>
+              <TextInput
+                style={styles.input}
+                value={draft.region}
+                onChangeText={(region) => patch({ region })}
+                placeholder={t("services_region") || "State / department"}
+                placeholderTextColor={T.muted}
+              />
+              <Text style={styles.label}>{t("services_city")}</Text>
+              <TextInput
+                style={styles.input}
+                value={draft.city}
+                onChangeText={(city) => patch({ city })}
+                placeholder={t("services_city")}
+                placeholderTextColor={T.muted}
+              />
+              <Text style={styles.label}>{t("services_address") || "Business address"}</Text>
+              <TextInput
+                style={styles.input}
+                value={draft.streetAddress}
+                onChangeText={(streetAddress) => patch({ streetAddress })}
+                placeholder={t("services_address") || "Business address (optional)"}
+                placeholderTextColor={T.muted}
+              />
+
+              <Text style={styles.label}>{t("services_deliveryMethod") || "Service delivery"}</Text>
+              <View style={styles.wrap}>
+                {SERVICES_DELIVERY_METHOD_DEFS.map((m) => {
+                  const active = draft.deliveryMethod === m.id;
+                  return (
+                    <Pressable
+                      key={m.id}
+                      style={[styles.chip, active && styles.chipActive]}
+                      onPress={() =>
+                        patch({
+                          deliveryMethod: m.id,
+                          remoteAvailable: m.id === "remote" || m.id === "multiple" ? true : draft.remoteAvailable,
+                        })
+                      }
+                    >
+                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                        {t(m.labelKey)}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <Pressable
+                style={styles.termsRow}
+                onPress={() => patch({ remoteAvailable: !draft.remoteAvailable })}
+                testID="services-onboarding-remote"
               >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>{t(type.labelKey)}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        <Text style={styles.label}>{t("services_categoriesSelect") || "Categories (select all that apply)"}</Text>
-        <View style={styles.wrap}>
-          {SERVICES_PRIMARY_CATEGORIES.map((cat) => {
-            const active = categorySlugs.includes(cat.slug);
-            return (
-              <Pressable testID="auto-onboarding-ce5ea20d"
-                key={cat.slug}
-                style={[styles.chip, active && styles.chipActive]}
-                onPress={() => toggleCategory(cat.slug)}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                  {t(cat.labelKey) || cat.slug}
+                <View style={[styles.checkbox, draft.remoteAvailable && styles.checkboxOn]} />
+                <Text style={styles.termsText}>
+                  {t("services_remoteAvailable") || "Also available remotely / online"}
                 </Text>
               </Pressable>
-            );
-          })}
-        </View>
+            </View>
+          ) : null}
 
-        <Pressable testID="auto-onboarding-015bed68" style={styles.termsRow} onPress={() => setHomeService((v) => !v)}>
-          <View style={[styles.checkbox, homeService && styles.checkboxOn]} />
-          <Text style={styles.termsText}>
-            {t("services_offerMobile") || "Also offer mobile / home service delivery"}
-          </Text>
-        </Pressable>
+          {draft.step === 4 ? (
+            <View style={styles.verifyCard}>
+              <Feather name="shield" size={28} color={T.green} />
+              <Text style={styles.verifyTitle}>
+                {t("services_verificationNextTitle") || "Identity verification next"}
+              </Text>
+              <Text style={styles.verifyBody}>
+                {t("services_verificationNextBody") ||
+                  "After you submit, you will upload government ID and a selfie. Documents stay private and are only reviewed by authorized Flexa staff. Professional licenses can be added when legally required."}
+              </Text>
+              <Text style={styles.verifyHint}>
+                {t("services_privacyNoticeShort") ||
+                  "Verification documents never appear on your public profile."}
+              </Text>
+            </View>
+          ) : null}
 
-        <Text style={styles.label}>{t("services_description")}</Text>
-        <TextInput
-          style={[styles.input, { minHeight: 90, textAlignVertical: "top" }]}
-          value={description}
-          onChangeText={setDescription}
-          multiline
-          placeholder={t("services_description")}
-          placeholderTextColor={T.muted}
-        />
+          {draft.step === 5 ? (
+            <View>
+              <View style={styles.previewCard}>
+                <Text style={styles.previewName}>{draft.name || "—"}</Text>
+                <Text style={styles.previewMeta}>
+                  {t(
+                    SERVICES_BUSINESS_TYPE_DEFS.find((x) => x.id === draft.businessType)?.labelKey ||
+                      "services_typeIndependentProfessional",
+                  )}
+                </Text>
+                <Text style={styles.previewMeta}>
+                  {draft.city}
+                  {draft.region ? `, ${draft.region}` : ""} · {draft.country}
+                </Text>
+                <Text style={styles.previewMeta}>
+                  {(t("services_categoriesSelect") || "Categories") +
+                    `: ${draft.categorySlugs.length}`}
+                </Text>
+                {draft.description ? (
+                  <Text style={styles.previewDesc} numberOfLines={4}>
+                    {draft.description}
+                  </Text>
+                ) : null}
+              </View>
 
-        <Text style={styles.label}>{t("services_city")}</Text>
-        <TextInput
-          style={styles.input}
-          value={city}
-          onChangeText={setCity}
-          placeholder={t("services_city")}
-          placeholderTextColor={T.muted}
-        />
+              <Pressable
+                style={styles.termsRow}
+                onPress={() => patch({ terms: !draft.terms })}
+                testID="services-onboarding-terms"
+              >
+                <View style={[styles.checkbox, draft.terms && styles.checkboxOn]} />
+                <Text style={styles.termsText}>{t("services_acceptTerms")}</Text>
+              </Pressable>
+            </View>
+          ) : null}
 
-        <Text style={styles.label}>{t("services_country")}</Text>
-        <TextInput
-          style={styles.input}
-          value={country}
-          onChangeText={setCountry}
-          placeholder={t("services_country")}
-          placeholderTextColor={T.muted}
-        />
+          {error ? <Text style={styles.err}>{error}</Text> : null}
 
-        <Text style={styles.label}>{t("services_phone")}</Text>
-        <TextInput
-          style={styles.input}
-          value={phone}
-          onChangeText={setPhone}
-          placeholder="+509…"
-          placeholderTextColor={T.muted}
-          keyboardType="phone-pad"
-        />
+          <View style={styles.navRow}>
+            <Pressable
+              style={styles.secondaryBtn}
+              onPress={goBack}
+              testID="services-onboarding-back"
+            >
+              <Text style={styles.secondaryText}>
+                {draft.step === 1 ? t("services_cancel") || "Cancel" : t("services_back") || "Back"}
+              </Text>
+            </Pressable>
 
-        <NativePhotoField
-          token={token}
-          value={logoUrls}
-          onChange={setLogoUrls}
-          max={1}
-          allowsEditing
-          aspect={[1, 1]}
-          label={t("services_logo") || "Studio / barbershop logo"}
-          testID="services-onboarding-logo"
-        />
-        <NativePhotoField
-          token={token}
-          value={coverUrls}
-          onChange={setCoverUrls}
-          max={1}
-          allowsEditing
-          aspect={[16, 9]}
-          label={t("services_cover") || "Cover photo"}
-          testID="services-onboarding-cover"
-        />
-
-        <Pressable testID="auto-onboarding-ba3c576d" style={styles.termsRow} onPress={() => setTerms((v) => !v)}>
-          <View style={[styles.checkbox, terms && styles.checkboxOn]} />
-          <Text style={styles.termsText}>{t("services_acceptTerms")}</Text>
-        </Pressable>
-
-        {error ? <Text style={styles.err}>{error}</Text> : null}
-
-        <Pressable testID="auto-onboarding-18b49b1a"
-          style={[styles.submit, submitting && { opacity: 0.6 }]}
-          disabled={submitting}
-          onPress={() => void submit()}
-        >
-          {submitting ? (
-            <ActivityIndicator color={T.white} />
-          ) : (
-            <Text style={styles.submitText}>{t("services_createBusiness")}</Text>
-          )}
-        </Pressable>
-      </ScrollView>
+            {draft.step < TOTAL_STEPS ? (
+              <Pressable
+                style={styles.primaryBtn}
+                onPress={goNext}
+                testID="services-onboarding-next"
+              >
+                <Text style={styles.primaryText}>{t("services_continue") || "Continue"}</Text>
+              </Pressable>
+            ) : (
+              <Pressable
+                style={[styles.primaryBtn, submitting && { opacity: 0.6 }]}
+                disabled={submitting}
+                onPress={() => void submit()}
+                testID="services-onboarding-submit"
+              >
+                {submitting ? (
+                  <ActivityIndicator color={T.white} />
+                ) : (
+                  <Text style={styles.primaryText}>
+                    {t("services_submitApplication") || "Submit application"}
+                  </Text>
+                )}
+              </Pressable>
+            )}
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </ServicesShell>
   );
 }
 
 const styles = StyleSheet.create({
+  scroll: { paddingBottom: 40 },
+  stepHeading: {
+    fontSize: 16,
+    fontWeight: "800",
+    color: T.ink,
+    marginBottom: 10,
+  },
   note: {
     backgroundColor: "rgba(15,92,58,0.1)",
     borderRadius: 12,
@@ -266,6 +623,13 @@ const styles = StyleSheet.create({
     lineHeight: 17,
   },
   label: { fontWeight: "800", color: T.ink, fontSize: 13, marginTop: 12, marginBottom: 8 },
+  section: {
+    fontWeight: "800",
+    color: T.green,
+    fontSize: 14,
+    marginTop: 16,
+    marginBottom: 8,
+  },
   input: {
     backgroundColor: T.white,
     borderRadius: 12,
@@ -275,37 +639,83 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     fontSize: 14,
     color: T.ink,
+    minHeight: 48,
   },
+  multiline: { minHeight: 90, textAlignVertical: "top" },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 10,
+    minHeight: 44,
     borderRadius: 12,
     backgroundColor: T.white,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1.5,
     borderColor: T.line,
   },
-  chipActive: { backgroundColor: T.accent, borderColor: T.accent },
+  chipActive: {
+    backgroundColor: T.green,
+    borderColor: T.green,
+  },
   chipText: { color: T.ink, fontWeight: "700", fontSize: 12 },
   chipTextActive: { color: T.white },
   termsRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 16 },
   checkbox: {
-    width: 20,
-    height: 20,
+    width: 22,
+    height: 22,
     borderRadius: 6,
     borderWidth: 1.5,
-    borderColor: T.accent,
+    borderColor: T.green,
     backgroundColor: T.white,
   },
-  checkboxOn: { backgroundColor: T.accent },
+  checkboxOn: { backgroundColor: T.green },
   termsText: { flex: 1, color: T.ink, fontSize: 13, lineHeight: 18 },
-  submit: {
-    marginTop: 20,
-    backgroundColor: T.accent,
+  verifyCard: {
+    backgroundColor: T.white,
     borderRadius: 14,
-    paddingVertical: 14,
-    alignItems: "center",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    padding: 16,
+    gap: 8,
+    alignItems: "flex-start",
   },
-  submitText: { color: T.white, fontWeight: "800", fontSize: 15 },
+  verifyTitle: { fontSize: 16, fontWeight: "800", color: T.ink },
+  verifyBody: { fontSize: 13, lineHeight: 19, color: T.muted },
+  verifyHint: { fontSize: 12, color: T.green, fontWeight: "700", marginTop: 4 },
+  previewCard: {
+    backgroundColor: T.white,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    padding: 14,
+    gap: 4,
+  },
+  previewName: { fontSize: 18, fontWeight: "900", color: T.ink },
+  previewMeta: { fontSize: 13, color: T.muted },
+  previewDesc: { marginTop: 8, fontSize: 13, color: T.ink, lineHeight: 18 },
+  navRow: { flexDirection: "row", gap: 10, marginTop: 20 },
+  secondaryBtn: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: T.green,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: T.white,
+  },
+  secondaryText: { color: T.green, fontWeight: "800", fontSize: 14 },
+  primaryBtn: {
+    flex: 1.4,
+    minHeight: 48,
+    borderRadius: 14,
+    backgroundColor: T.green,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 12,
+  },
+  primaryText: { color: T.white, fontWeight: "800", fontSize: 14 },
   err: { color: "#b91c1c", marginTop: 12 },
 });

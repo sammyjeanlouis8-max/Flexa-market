@@ -16,28 +16,35 @@ import { BeautyCategoryTile } from "@/components/beauty/BeautyCategoryTile";
 import { BeautyShell } from "@/components/beauty/BeautyShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
-import {
-  BEAUTY_HUB_DISPLAY_CATEGORIES,
-  BEAUTY_PRIMARY_CATEGORIES,
-} from "@/lib/beautyCategoriesCatalog";
+import { useMarketplace } from "@/context/MarketplaceContext";
+import { BEAUTY_PRIMARY_CATEGORIES } from "@/lib/beautyCategoriesCatalog";
 import { fetchBeautyBusinesses, fetchBeautyLaunch, type BeautyBusiness } from "@/lib/beautyApi";
 import { beautyTheme as T } from "@/lib/beautyTheme";
+
+/** Show every primary category on the hub — photo tiles that attract shoppers. */
+const HOME_CATEGORIES = BEAUTY_PRIMARY_CATEGORIES;
 
 export default function BeautyHubScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
+  const { country: marketCountry, isReady: marketReady } = useMarketplace();
   const router = useRouter();
   const [rows, setRows] = useState<BeautyBusiness[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
-  const country = user?.country || "HT";
+  // Profile country wins; guests use marketplace picker (same as Wholesale).
+  const country = (user?.country || marketCountry || "").trim();
 
   const load = useCallback(async () => {
     setError(null);
     try {
       await fetchBeautyLaunch({ token }).catch(() => null);
+      if (!country) {
+        setRows([]);
+        return;
+      }
       setRows(
         await fetchBeautyBusinesses(
           { country, sortBy: "rating", limit: 12 },
@@ -51,9 +58,10 @@ export default function BeautyHubScreen() {
   }, [token, country, t]);
 
   useEffect(() => {
+    if (!marketReady) return;
     setLoading(true);
     void load().finally(() => setLoading(false));
-  }, [load]);
+  }, [load, marketReady]);
 
   function goDiscover() {
     const qs = q.trim() ? `?q=${encodeURIComponent(q.trim())}` : "";
@@ -63,6 +71,7 @@ export default function BeautyHubScreen() {
   return (
     <BeautyShell compactHeader scroll={false}>
       <ScrollView
+        style={{ flex: 1 }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -75,6 +84,7 @@ export default function BeautyHubScreen() {
         }
         contentContainerStyle={{ paddingBottom: 28 }}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
         <View style={styles.privacy}>
           <Text style={styles.privacyText}>
@@ -83,12 +93,17 @@ export default function BeautyHubScreen() {
         </View>
 
         <View style={styles.locRow}>
-          <View style={styles.locField}>
+          <Pressable
+            style={styles.locField}
+            onPress={() => router.push("/settings" as any)}
+            testID="beauty-choose-location"
+            accessibilityRole="button"
+          >
             <Feather name="map-pin" size={14} color={T.accent} />
             <Text style={styles.locText} numberOfLines={1}>
               {country || t("beauty_chooseLocation") || "Choose location"}
             </Text>
-          </View>
+          </Pressable>
           <Pressable testID="auto-index-bff9dae1" style={styles.mapBtn} onPress={() => router.push("/beauty/discover" as any)}>
             <Text style={styles.mapBtnText}>{t("beauty_viewMap") || "Map"}</Text>
           </Pressable>
@@ -143,7 +158,7 @@ export default function BeautyHubScreen() {
           </Pressable>
         </View>
 
-        {BEAUTY_HUB_DISPLAY_CATEGORIES.length === 0 ? (
+        {HOME_CATEGORIES.length === 0 ? (
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>{t("beauty_categoriesEmpty") || "Categories unavailable"}</Text>
             <Text style={styles.emptyBody}>
@@ -151,10 +166,11 @@ export default function BeautyHubScreen() {
             </Text>
           </View>
         ) : (
-          <View style={styles.grid}>
-            {BEAUTY_HUB_DISPLAY_CATEGORIES.map((c) => (
+          <View style={styles.grid} testID="beauty-home-categories-grid">
+            {HOME_CATEGORIES.map((c) => (
               <BeautyCategoryTile
                 key={c.slug}
+                slug={c.slug}
                 href={c.href}
                 labelKey={c.labelKey}
                 photo={c.photo}
@@ -303,7 +319,13 @@ const styles = StyleSheet.create({
   },
   sectionTitle: { fontSize: 16, fontWeight: "900", color: T.ink },
   seeAll: { fontSize: 12, fontWeight: "700", color: T.accent },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 10, justifyContent: "space-between" },
+  grid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+    justifyContent: "space-between",
+    alignContent: "flex-start",
+  },
   viewAll: {
     marginTop: 12,
     flexDirection: "row",

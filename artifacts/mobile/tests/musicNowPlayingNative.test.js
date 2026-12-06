@@ -1,0 +1,61 @@
+/**
+ * Guards for Flexa Music Now Playing / MediaSession native module prep.
+ * Physical Lock Screen / Dynamic Island validation remains BLOCKED until binary.
+ */
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const root = path.join(__dirname, "..");
+const eng = fs.readFileSync(path.join(root, "lib/musicPlayer.ts"), "utf8");
+const appJson = fs.readFileSync(path.join(root, "app.json"), "utf8");
+const pkg = fs.readFileSync(path.join(root, "package.json"), "utf8");
+const metro = fs.readFileSync(path.join(root, "metro.config.js"), "utf8");
+const tsconfig = fs.readFileSync(path.join(root, "tsconfig.json"), "utf8");
+const modIndex = fs.readFileSync(
+  path.join(root, "modules/flexa-music-now-playing/src/index.ts"),
+  "utf8",
+);
+const iosSwift = fs.readFileSync(
+  path.join(root, "modules/flexa-music-now-playing/ios/FlexaMusicNowPlayingModule.swift"),
+  "utf8",
+);
+const androidKt = fs.readFileSync(
+  path.join(root, "modules/flexa-music-now-playing/android/src/main/java/expo/modules/flexamusicnowplaying/FlexaMusicNowPlayingModule.kt"),
+  "utf8",
+);
+const androidSvc = fs.readFileSync(
+  path.join(root, "modules/flexa-music-now-playing/android/src/main/java/expo/modules/flexamusicnowplaying/FlexaMusicPlaybackService.kt"),
+  "utf8",
+);
+
+// Resolved via metro/tsconfig (not file: dep) so expo-doctor does not see
+// modules/ + node_modules/ as duplicate native installs.
+assert.doesNotMatch(pkg, /"flexa-music-now-playing"\s*:/);
+assert.match(metro, /flexa-music-now-playing/);
+assert.match(tsconfig, /flexa-music-now-playing/);
+assert.match(appJson, /flexa-music-now-playing\/app\.plugin\.js/);
+assert.match(appJson, /FOREGROUND_SERVICE_MEDIA_PLAYBACK/);
+assert.match(appJson, /"audio"/); // UIBackgroundModes
+
+assert.match(modIndex, /updateNowPlaying/);
+assert.match(modIndex, /subscribeRemoteCommands/);
+assert.match(modIndex, /isNowPlayingNativeAvailable/);
+
+assert.match(iosSwift, /MPNowPlayingInfoCenter/);
+assert.match(iosSwift, /MPRemoteCommandCenter/);
+assert.match(iosSwift, /FlexaMusicLiveActivity\.update/);
+assert.match(androidKt, /MediaSessionCompat/);
+assert.match(androidSvc, /mediaPlayback|MediaStyle|FOREGROUND_SERVICE_MEDIA_PLAYBACK|flexa_music_playback/);
+assert.match(appJson, /NSSupportsLiveActivities/);
+
+assert.match(eng, /flexa-music-now-playing/);
+assert.match(eng, /subscribeRemoteCommands/);
+assert.match(eng, /updateNowPlaying/);
+assert.match(eng, /clearNowPlaying/);
+
+// End-of-queue: natural end with repeat off must unload — never auto-restart.
+assert.match(eng, /Queue ending into silence/);
+assert.match(eng, /await unload\(\)/);
+
+console.log("musicNowPlayingNative.test.js PASS");

@@ -27,7 +27,6 @@ const allowMissingBinary = args.includes("--allow-missing-binary");
 const NATIVE_GLOBS = [
   "artifacts/mobile/app.json",
   "artifacts/mobile/eas.json",
-  "artifacts/mobile/fingerprint.config.js",
   "artifacts/mobile/package.json",
   "artifacts/mobile/plugins/**",
   "artifacts/mobile/modules/**",
@@ -96,6 +95,12 @@ try {
 } catch {
   nativeChanged = [];
 }
+if (nativeChanged.length) {
+  console.error("Native-sensitive paths changed since base — a new binary build is required before OTA:");
+  for (const f of nativeChanged) console.error(`  - ${f}`);
+  console.error("Do not publish an incompatible JS update. Run EAS Build first, then OTA for JS-only changes.");
+  process.exit(2);
+}
 
 let iosFp;
 let androidFp;
@@ -124,18 +129,16 @@ if (!process.env.EXPO_TOKEN) {
 
 let builds = [];
 try {
-  // eas-cli build:list --json prints warnings to stderr; stdout is JSON only when quiet enough.
   const json = run("npx", [
     "eas-cli",
     "build:list",
+    "--non-interactive",
     "--json",
     "--status=finished",
     "--limit=20",
     `--channel=${channel}`,
   ]);
-  // Strip any leading non-JSON noise
-  const start = json.indexOf("[");
-  builds = JSON.parse(start >= 0 ? json.slice(start) : json);
+  builds = JSON.parse(json);
   if (!Array.isArray(builds)) builds = [];
 } catch (e) {
   console.warn(`Could not list EAS builds: ${e.message || e}`);
@@ -145,19 +148,18 @@ try {
 
 const fps = new Set([iosFp, androidFp].filter(Boolean));
 const match = builds.find((b) => {
+  // EAS JSON may put the fingerprint hash on fingerprint.hash while
+  // runtimeVersion is null/undefined for policy=fingerprint builds.
   const rv =
     b.runtimeVersion ||
-    b?.runtime?.version ||
-    (b.fingerprint && b.fingerprint.hash) ||
+    b?.fingerprint?.hash ||
+    b?.fingerprintHash ||
+    b?.appVersion ||
     "";
   return fps.has(String(rv));
 });
 
 if (!match) {
-  if (nativeChanged.length) {
-    console.error("Native-sensitive paths changed since base — a new binary build is required before OTA:");
-    for (const f of nativeChanged) console.error(`  - ${f}`);
-  }
   console.error(
     `No finished EAS build on channel "${channel}" matches the current fingerprint(s).`,
   );
@@ -171,17 +173,10 @@ if (!match) {
     console.warn("Continuing due to --allow-missing-binary (documentation / dry-run only).");
     process.exit(0);
   }
-  process.exit(nativeChanged.length ? 2 : 3);
-}
-
-if (nativeChanged.length) {
-  console.warn(
-    "Native-sensitive paths differ from base, but a finished binary already matches this fingerprint — OTA is allowed:",
-  );
-  for (const f of nativeChanged) console.warn(`  - ${f}`);
+  process.exit(3);
 }
 
 console.log(
-  `Compatible binary found: id=${match.id} platform=${match.platform} runtimeVersion=${match.runtimeVersion || match?.runtime?.version || match?.fingerprint?.hash}`,
+  `Compatible binary found: id=${match.id} platform=${match.platform} runtimeVersion=${match.runtimeVersion}`,
 );
 console.log("OTA publish may proceed for JS-only changes.");

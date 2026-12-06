@@ -300,6 +300,14 @@ const ServicesCenterSettings         = lazy(() => import("@/pages/services/cente
 const AdminServices                  = lazy(() => import("@/pages/AdminServices"));
 const AdminServicesLive              = lazy(() => import("@/pages/AdminServicesLive"));
 const AdminAiControl                 = lazy(() => import("@/pages/AdminAiControl"));
+const AdminSystemHealth              = lazy(() => import("@/pages/AdminSystemHealth"));
+const AdminEmergency                 = lazy(() => import("@/pages/AdminEmergency"));
+const AdminGlobalSearch              = lazy(() => import("@/pages/AdminGlobalSearch"));
+const AdminMfaSetup                  = lazy(() => import("@/pages/AdminMfaSetup"));
+const AdminFinanceReconciliation     = lazy(() => import("@/pages/AdminFinanceReconciliation"));
+const AdminDeliveryLive              = lazy(() => import("@/pages/AdminDeliveryLive"));
+const AdminBulkModeration            = lazy(() => import("@/pages/AdminBulkModeration"));
+const AdminAuditExport               = lazy(() => import("@/pages/AdminAuditExport"));
 const DigitalServicesHome            = lazy(() => import("@/pages/services/digital/DigitalServicesHome"));
 const DigitalServiceDetail           = lazy(() => import("@/pages/services/digital/DigitalServiceDetail"));
 const DigitalServiceSell             = lazy(() => import("@/pages/services/digital/DigitalServiceSell"));
@@ -743,6 +751,14 @@ function LayoutRoutes() {
             <Route path="/admin/services/live" component={AdminServicesLive} />
             <Route path="/admin/services" component={AdminServices} />
             <Route path="/admin/ai" component={AdminAiControl} />
+            <Route path="/admin/system-health" component={AdminSystemHealth} />
+            <Route path="/admin/emergency" component={AdminEmergency} />
+            <Route path="/admin/search" component={AdminGlobalSearch} />
+            <Route path="/admin/mfa" component={AdminMfaSetup} />
+            <Route path="/admin/finance" component={AdminFinanceReconciliation} />
+            <Route path="/admin/delivery/live" component={AdminDeliveryLive} />
+            <Route path="/admin/moderation/bulk" component={AdminBulkModeration} />
+            <Route path="/admin/audit" component={AdminAuditExport} />
             <Route path="/admin/autoparts" component={AdminAutoparts} />
 <Route component={NotFound} />
         </Switch>

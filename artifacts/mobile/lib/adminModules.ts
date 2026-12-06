@@ -43,7 +43,8 @@ export type FeatherName =
   | "menu"
   | "layout"
   | "alert-circle"
-  | "check-circle";
+  | "check-circle"
+  | "file-text";
 
 export type AdminModuleDef = {
   slug: string;
@@ -222,6 +223,75 @@ export const COMMAND_MODULES: AdminModuleDef[] = [
     color: "#D97706",
     minRole: "moderator",
     hideFromSupport: true,
+  },
+  {
+    slug: "search",
+    title: "Global Search",
+    desc: "Users, listings, orders, deliveries",
+    href: "/admin/search",
+    icon: "activity",
+    color: "#0F766E",
+    minRole: "moderator",
+  },
+  {
+    slug: "system-health",
+    title: "System Health",
+    desc: "DB, providers, queues",
+    href: "/admin/system-health",
+    icon: "activity",
+    color: "#059669",
+    minRole: "admin",
+    hideFromModerator: true,
+    hideFromSupport: true,
+  },
+  {
+    slug: "emergency",
+    title: "Emergency",
+    desc: "Kill-switches",
+    href: "/admin/emergency",
+    icon: "alert-circle",
+    color: "#B91C1C",
+    superAdminOnly: true,
+  },
+  {
+    slug: "mfa",
+    title: "Staff MFA",
+    desc: "Authenticator enrollment",
+    href: "/admin/mfa",
+    icon: "lock",
+    color: "#475569",
+    minRole: "moderator",
+  },
+  {
+    slug: "finance",
+    title: "Finance reconciliation",
+    desc: "Buckets + CSV export",
+    href: "/admin/finance",
+    icon: "dollar-sign",
+    color: "#0F766E",
+    minRole: "admin",
+    hideFromModerator: true,
+    hideFromSupport: true,
+  },
+  {
+    slug: "delivery-live",
+    title: "Livrezon live",
+    desc: "Active deliveries ops",
+    href: "/admin/delivery-live",
+    icon: "truck",
+    color: "#EA580C",
+    minRole: "admin",
+    hideFromModerator: true,
+    hideFromSupport: true,
+  },
+  {
+    slug: "audit-logs",
+    title: "Audit logs",
+    desc: "Staff action trail",
+    href: "/admin/audit-logs",
+    icon: "file-text",
+    color: "#334155",
+    minRole: "moderator",
   },
 ];
 

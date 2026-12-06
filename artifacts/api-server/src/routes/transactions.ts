@@ -34,6 +34,7 @@ import {
   isPayoutBlocked,
   payoutEligibilityPredicate,
 } from "../lib/settlementEligibility";
+import { getEmergencyBlock } from "../lib/emergencyControls";
 
 import { dominicanOrderMode } from "../lib/dominicanFulfillment";
 import { cardPayment, requestCardCancellation } from "../lib/cardCancellation";
@@ -62,6 +63,11 @@ export async function releaseEscrow(
   txId: number,
   triggeredBy: "buyer" | "auto" | "carrier",
 ): Promise<void> {
+  const payoutFreeze = await getEmergencyBlock("payouts");
+  if (payoutFreeze) {
+    logger.warn({ txId, triggeredBy, code: payoutFreeze.code }, "Escrow release blocked: emergency payout freeze");
+    return;
+  }
   const [tx] = await db
     .select()
     .from(transactionsTable)

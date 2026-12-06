@@ -23,6 +23,7 @@ import { sendExpoPushToUser, sendNewOrderAlertsForSeller } from "../lib/expo-pus
 import { emitListingEngagement } from "../lib/socketServer";
 import { queueNewListingPush } from "../lib/listing-notifications";
 import { cleanListingImages, hasUsableListingImage, keepPublicListingsWithPhotos, listingHasUsableImageSql } from "../lib/listingMedia";
+import { getEmergencyBlock } from "../lib/emergencyControls";
 import {
   canonicalizeListingVideoUrl,
   normalizedVideoStorageKey,
@@ -1085,6 +1086,11 @@ router.get("/listings/boosted-feed", optionalAuth, async (req, res): Promise<voi
 
 router.post("/listings", requireAuth, requireListingPublicationAccess, async (req, res): Promise<void> => {
   try {
+  const listingFreeze = await getEmergencyBlock("listings");
+  if (listingFreeze) {
+    res.status(423).json(listingFreeze);
+    return;
+  }
   const parsed = CreateListingBody.safeParse(req.body);
   if (!parsed.success) {
     // Return the first validation issue as a human-readable string.

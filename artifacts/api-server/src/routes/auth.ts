@@ -8,6 +8,7 @@ import { isOwnerEmail } from "../lib/superAdmins";
 import { logger } from "../lib/logger";
 import { sendEmail } from "../lib/email";
 import { welcomeEmail } from "../lib/emailTemplates";
+import { getEmergencyBlock, isStaffLoginExempt } from "../lib/emergencyControls";
 
 // ── Referral code generator ───────────────────────────────────────────────────
 // Name-based: "Jean Pierre" → "JEAN" + 3 random digits → e.g. "JEAN247"
@@ -359,6 +360,11 @@ router.post("/auth/login-phone", async (req, res): Promise<void> => {
   if (!phoneData) { res.status(401).json({ error: "Invalid or expired phone verification" }); return; }
   const [user] = await db.select().from(usersTable).where(eq(usersTable.phone, phoneData.phone));
   if (!user || user.isBanned) { res.status(403).json({ error: "Account unavailable" }); return; }
+  const loginFreeze = await getEmergencyBlock("logins");
+  if (loginFreeze && !isStaffLoginExempt(user)) {
+    res.status(423).json(loginFreeze);
+    return;
+  }
   if (parsed.data.eulaAccepted !== true && !(user.eulaAcceptedAt && user.eulaVersion === "2025-05-01")) {
     res.status(428).json({ error: "EULA acceptance is required", code: "eula_acceptance_required" }); return;
   }
@@ -431,6 +437,11 @@ router.post("/auth/login", async (req, res): Promise<void> => {
   }
   if (user.isBanned) {
     res.status(403).json({ error: "Your account has been suspended. Contact support for help." });
+    return;
+  }
+  const loginFreeze = await getEmergencyBlock("logins");
+  if (loginFreeze && !isStaffLoginExempt(user)) {
+    res.status(423).json(loginFreeze);
     return;
   }
   if (parsed.data.eulaAccepted !== true && !(user.eulaAcceptedAt && user.eulaVersion === "2025-05-01")) {

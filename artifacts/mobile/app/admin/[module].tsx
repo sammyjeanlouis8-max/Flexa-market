@@ -44,7 +44,6 @@ const KIND_BY_SLUG: Record<string, ModuleKind> = {
   autoparts: "autoparts",
   subscriptions: "vip",
   sellers: "users",
-  finance: "payments",
   search: "global-search",
   "system-health": "system-health",
   emergency: "emergency",

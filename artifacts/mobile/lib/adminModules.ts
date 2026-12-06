@@ -43,7 +43,8 @@ export type FeatherName =
   | "menu"
   | "layout"
   | "alert-circle"
-  | "check-circle";
+  | "check-circle"
+  | "file-text";
 
 export type AdminModuleDef = {
   slug: string;

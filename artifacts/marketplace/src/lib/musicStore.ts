@@ -478,7 +478,8 @@ if (typeof window !== "undefined") {
     _fns.forEach(f => f());
   });
   gAudio.addEventListener("ended",   () => {
-    _playbackIntent = false;
+    // Keep playback intent through auto-advance so the next track (and
+    // post-interrupt resume) still plays — never die into silence mid-session.
     _interruptedBySystem = false;
     _s.playing = false;
     _fns.forEach(f => f());
@@ -487,16 +488,19 @@ if (typeof window !== "undefined") {
     if (!_flexaMounted) {
       if (_s.repeat === "one" && _s.track) {
         gAudio.currentTime = 0;
+        _playbackIntent = true;
         musicRequestPlay().catch(() => {});
       } else {
         const hasNext =
           !!_s.queue[_s.queueIdx + 1]?.audio_url ||
-          (_s.repeat === "all" && _s.queue.length > 0);
+          _s.repeat === "all" ||
+          _s.queue.length > 0;
+        _playbackIntent = hasNext;
         void maybeStartMusicAdBreak({
           hasNextSong: hasNext,
-          onContinue: () => musicPlayNext(),
+          onContinue: () => musicPlayNext({ wrap: true }),
         }).then((started) => {
-          if (!started) musicPlayNext();
+          if (!started) musicPlayNext({ wrap: true });
         });
       }
     }

@@ -6,6 +6,12 @@ import { servicesEn } from "../servicesLocales";
 import { autopartsEn } from "../autopartsLocales";
 
 export default {
+  legalNavigation: {
+    back: "Back",
+    contents: "Contents",
+    questions: "Have questions?",
+    help: "Our support team is here to help.",
+  },
   cardCancellation: {
     title: "Cancellation and card refund", policy: "Before shipment, you can cancel and request a refund to the card you paid with. No credit is added to your Flexa wallet.",
     cancel: "Cancel and request refund", confirm: "Cancel this order? An administrator will verify the refund to your original card. No credit is added to your Flexa wallet.",

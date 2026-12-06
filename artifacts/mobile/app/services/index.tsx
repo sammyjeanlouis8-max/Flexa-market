@@ -17,6 +17,7 @@ import { ServicesCategoryTile } from "@/components/services/ServicesCategoryTile
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import {
   SERVICES_DIGITAL_CATEGORIES,
   SERVICES_HOME_CATEGORIES,
@@ -35,6 +36,7 @@ import { servicesTheme as T } from "@/lib/servicesTheme";
 export default function ServicesHubScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
+  const { country: shoppingCountry } = useMarketplace();
   const router = useRouter();
   const [rows, setRows] = useState<ServicesBusiness[]>([]);
   const [digitalRows, setDigitalRows] = useState<ServicesBusiness[]>([]);
@@ -42,10 +44,16 @@ export default function ServicesHubScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
-  const country = user?.country || "HT";
+  const country = (user?.country?.trim() || shoppingCountry?.trim() || "").trim();
 
   const load = useCallback(async () => {
     setError(null);
+    setRows([]);
+    setDigitalRows([]);
+    if (!country) {
+      setLoading(false);
+      return;
+    }
     try {
       await fetchServicesLaunch({ token }).catch(() => null);
       const [local, digital] = await Promise.all([

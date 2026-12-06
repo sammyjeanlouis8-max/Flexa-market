@@ -183,12 +183,21 @@ export const SERVICES_BLOCKING_BOOKING_STATUSES = new Set([
   "disputed",
 ]);
 
+/** Seed / ISO QA fixtures must never appear in public discovery. */
+export const SERVICES_QA_ISO_NAME_RE = /^QA-ISO-[0-9]+(?:\s|$)/i;
+
+export function isQaIsoServicesBusinessName(name?: string | null): boolean {
+  return SERVICES_QA_ISO_NAME_RE.test(String(name ?? "").trim());
+}
+
 /** Public discover visibility — approved, not catalog-only, not suspended/closed. */
 export function isServicesBusinessPubliclyVisible(business: {
+  name?: string | null;
   status?: string | null;
   catalogOnly?: boolean | null;
 }): boolean {
   if (!business) return false;
+  if (isQaIsoServicesBusinessName(business.name)) return false;
   if (business.catalogOnly) return false;
   return SERVICES_PUBLIC_LISTING_STATUSES.has(String(business.status || "").toLowerCase());
 }

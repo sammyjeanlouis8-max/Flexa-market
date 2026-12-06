@@ -6,6 +6,12 @@ import { servicesHt } from "../servicesLocales";
 import { autopartsHt } from "../autopartsLocales";
 
 export default {
+  legalNavigation: {
+    back: "Retounen",
+    contents: "Kontni",
+    questions: "Ou gen kesyon?",
+    help: "Ekip sipò nou disponib pou ede w.",
+  },
   cardCancellation: {
     title: "Anilasyon ak ranbousman kat", policy: "Anvan ekspedisyon, ou ka anile epi mande ranbousman sou kat ou te peye a. Lajan an pa antre nan pòtfèy Flexa.",
     cancel: "Anile epi mande ranbousman", confirm: "Anile kòmand sa a? Admin ap verifye ranbousman sou kat orijinal la. Pa gen kredi nan pòtfèy Flexa.",

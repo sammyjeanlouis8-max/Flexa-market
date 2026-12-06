@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
 import { ArrowRight, MapPin, Search } from "lucide-react";
+import { useShoppingLocation } from "@/contexts/shopping-location";
 import { useAuth } from "@/contexts/auth";
 import { ServicesPageGate } from "@/components/services/ServicesPageGate";
 import { ServicesEmpty, ServicesNotice, ServicesShell } from "@/components/services/ServicesShell";
@@ -100,7 +101,8 @@ function DomainCard({
 function HubBody() {
   const { t } = useTranslation();
   const { user } = useAuth();
-  const [country, setCountry] = useState(user?.country || "Haiti");
+  const { country: shoppingCountry, setGuestCountry } = useShoppingLocation();
+  const country = user?.country?.trim() || shoppingCountry?.trim() || "";
   const [q, setQ] = useState("");
   const [lat, setLat] = useState<number | null>(null);
   const [lng, setLng] = useState<number | null>(null);
@@ -112,10 +114,6 @@ function HubBody() {
   const [favorites, setFavorites] = useState<ServicesBusiness[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (user?.country && !country) setCountry(user.country);
-  }, [user?.country, country]);
 
   function requestLocation() {
     if (!navigator.geolocation) {
@@ -139,6 +137,16 @@ function HubBody() {
   }, []);
 
   useEffect(() => {
+    setNearby([]);
+    setFeatured([]);
+    setTopRated([]);
+    setRecent([]);
+    setFavorites([]);
+    setError(null);
+    if (!country) {
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     setLoading(true);
     const base = {
@@ -234,10 +242,15 @@ function HubBody() {
             <select
               className="min-w-0 flex-1 bg-transparent text-sm font-medium outline-none"
               value={country}
-              onChange={(e) => setCountry(e.target.value)}
+              disabled={Boolean(user?.country)}
+              onChange={(e) => {
+                if (e.target.value) setGuestCountry(e.target.value);
+              }}
               aria-label={t("services.chooseLocation")}
             >
-              <option value="">{t("services.chooseLocation")}</option>
+              <option disabled value="">
+                {t("services.chooseLocation")}
+              </option>
               {SUPPORTED_COUNTRIES.map((c) => (
                 <option key={c} value={c}>
                   {c}

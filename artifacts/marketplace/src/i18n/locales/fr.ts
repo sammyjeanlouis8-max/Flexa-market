@@ -6,6 +6,12 @@ import { servicesFr } from "../servicesLocales";
 import { autopartsFr } from "../autopartsLocales";
 
 export default {
+  legalNavigation: {
+    back: "Retour",
+    contents: "Sommaire",
+    questions: "Des questions ?",
+    help: "Notre équipe est là pour vous aider.",
+  },
   cardCancellation: {
     title: "Annulation et remboursement carte", policy: "Avant l'expédition, vous pouvez annuler et demander un remboursement sur la carte utilisée. Aucun crédit dans le portefeuille Flexa.",
     cancel: "Annuler et demander le remboursement", confirm: "Annuler cette commande ? Un administrateur vérifiera le remboursement sur la carte d'origine. Aucun crédit dans le portefeuille Flexa.",

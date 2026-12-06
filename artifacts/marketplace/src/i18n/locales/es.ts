@@ -6,6 +6,12 @@ import { servicesEs } from "../servicesLocales";
 import { autopartsEs } from "../autopartsLocales";
 
 export default {
+  legalNavigation: {
+    back: "Volver",
+    contents: "Índice",
+    questions: "¿Tienes preguntas?",
+    help: "Nuestro equipo está aquí para ayudarte.",
+  },
   footer: {
     tagline: "El mercado de la comunidad — compra, vende y encuentra trabajo cerca de ti.",
     explore: "Explorar",

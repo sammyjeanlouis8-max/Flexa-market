@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link } from "wouter";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 
@@ -29,6 +30,7 @@ export default function LegalLayout({
   contactEmail = "support@flexamarket.com",
   backHref = "/",
 }: LegalLayoutProps) {
+  const { t } = useTranslation();
   const [activeId, setActiveId] = useState(sections[0]?.id ?? "");
 
   useEffect(() => {
@@ -63,7 +65,7 @@ export default function LegalLayout({
             className="inline-flex items-center gap-1.5 text-white/60 hover:text-white text-sm mb-4 transition-colors group"
           >
             <ArrowLeft className="h-4 w-4 group-hover:-translate-x-0.5 transition-transform" />
-            Retounen
+            {t("legalNavigation.back")}
           </Link>
           <div className="flex items-start gap-3">
             <div className="w-11 h-11 rounded-xl bg-primary/20 border border-primary/30 flex items-center justify-center shrink-0 text-primary text-lg">
@@ -86,7 +88,7 @@ export default function LegalLayout({
         {/* Sticky ToC — desktop only */}
         <aside className="hidden lg:block w-52 shrink-0">
           <div className="sticky top-6">
-            <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-2">Kontni</p>
+            <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-2">{t("legalNavigation.contents")}</p>
             <nav className="space-y-0.5">
               {sections.map(s => (
                 <button
@@ -124,9 +126,9 @@ export default function LegalLayout({
 
           {/* Contact strip */}
           <div className="mt-8 p-4 sm:p-5 rounded-xl bg-primary/5 border border-primary/15">
-            <p className="font-semibold text-foreground mb-1">Ou gen kesyon?</p>
+            <p className="font-semibold text-foreground mb-1">{t("legalNavigation.questions")}</p>
             <p className="text-sm text-muted-foreground mb-3">
-              Ekip sipò nou disponib pou ede w.
+              {t("legalNavigation.help")}
             </p>
             <a
               href={`mailto:${contactEmail}`}

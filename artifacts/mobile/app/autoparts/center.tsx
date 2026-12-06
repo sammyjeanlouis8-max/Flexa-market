@@ -97,16 +97,9 @@ export default function AutopartsCenterScreen() {
       href: "/autoparts/register",
     },
     {
-      key: "analytics",
-      labelKey: "autoparts_analytics",
-      fallback: "Analytics",
-      icon: "bar-chart-2",
-      href: sid ? `/autoparts/inventory?storeId=${sid}` : "/autoparts/inventory",
-    },
-    {
       key: "subscription",
-      labelKey: "autoparts_subscriptionManagement",
-      fallback: "Subscription Management",
+      labelKey: "autoparts_subscriptionStatus",
+      fallback: "Trial & subscription status",
       icon: "credit-card",
       href: "/autoparts/status",
     },
@@ -167,6 +160,10 @@ export default function AutopartsCenterScreen() {
               ?.replace("{grace}", "7") ||
               "Free trial starts when you publish your first product · 7-day payment grace."}
           </Text>
+          <Text style={styles.billingNote} testID="autoparts-billing-deferred">
+            {t("autoparts_subscriptionBillingDeferred") ||
+              "In-app subscription billing ships with the next native store build (StoreKit / Play Billing). Status here is trial metadata only — no fake checkout."}
+          </Text>
 
           <View style={styles.grid}>
             {tiles.map((tile) => (
@@ -209,8 +206,14 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     padding: 10,
     borderRadius: 12,
-    marginBottom: 12,
+    marginBottom: 8,
     lineHeight: 17,
+  },
+  billingNote: {
+    color: T.muted,
+    fontSize: 11,
+    lineHeight: 16,
+    marginBottom: 12,
   },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   tile: {

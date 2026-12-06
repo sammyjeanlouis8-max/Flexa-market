@@ -20,6 +20,7 @@ import {
 import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import {
   distanceKmBetween,
   fetchAutopartsCategories,
@@ -58,6 +59,7 @@ function categoryLabel(
 export default function AutopartsHubScreen() {
   const { t, lang } = useLanguage();
   const { token, user } = useAuth();
+  const { country: marketCountry, isReady: marketReady } = useMarketplace();
   const router = useRouter();
   const bannerRef = useRef<ScrollView>(null);
 
@@ -66,6 +68,7 @@ export default function AutopartsHubScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsCountry, setNeedsCountry] = useState(false);
   const [q, setQ] = useState("");
   const [bannerIndex, setBannerIndex] = useState(0);
   const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
@@ -106,13 +109,17 @@ export default function AutopartsHubScreen() {
 
   const load = useCallback(async () => {
     setError(null);
-    const country = user?.country || locLabel || "Haiti";
+    // Never invent a country (no Haiti hardcode). Prefer profile → marketplace → GPS label.
+    const country = String(user?.country || marketCountry || locLabel || "").trim();
+    setNeedsCountry(!country);
     try {
       const [storeRows, cats, fitment, garage] = await Promise.all([
-        fetchAutopartsStores(
-          { country, city: manualCity || undefined, limit: 20 },
-          { token },
-        ),
+        country
+          ? fetchAutopartsStores(
+              { country, city: manualCity || undefined, limit: 20 },
+              { token },
+            )
+          : Promise.resolve([] as AutopartsStore[]),
         fetchAutopartsCategories({ token }).catch(() => [] as AutopartsCategory[]),
         fetchAutopartsFitmentVehicles({ token }).catch(() => ({
           makes: [] as string[],
@@ -164,12 +171,13 @@ export default function AutopartsHubScreen() {
       setError(e?.message || t("autoparts_loadError") || "Could not load stores");
       setStores([]);
     }
-  }, [token, user?.country, locLabel, manualCity, coords, t]);
+  }, [token, user?.country, marketCountry, locLabel, manualCity, coords, t]);
 
   useEffect(() => {
+    if (!marketReady) return;
     setLoading(true);
     void load().finally(() => setLoading(false));
-  }, [load]);
+  }, [load, marketReady]);
 
   useEffect(() => {
     let cancelled = false;
@@ -517,6 +525,23 @@ export default function AutopartsHubScreen() {
               }}
             >
               <Text style={styles.retryText}>{t("autoparts_retry") || "Retry"}</Text>
+            </Pressable>
+          </View>
+        ) : needsCountry ? (
+          <View style={styles.empty} testID="autoparts-hub-country-required">
+            <Text style={styles.emptyTitle}>
+              {t("autoparts_countryRequiredTitle") || "Select a country"}
+            </Text>
+            <Text style={styles.emptyBody}>
+              {t("autoparts_countryRequiredBody") ||
+                "Choose your marketplace country or enable location to see nearby Auto Parts stores. We never invent a country."}
+            </Text>
+            <Pressable
+              testID="autoparts-hub-open-settings"
+              style={styles.retryBtn}
+              onPress={() => router.push("/settings" as any)}
+            >
+              <Text style={styles.retryText}>{t("autoparts_settings") || "Settings"}</Text>
             </Pressable>
           </View>
         ) : stores.length === 0 ? (

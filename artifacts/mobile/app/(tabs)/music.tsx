@@ -198,7 +198,6 @@ export default function MusicTab() {
         { key: "trending", label: t("music_chipTrending"), icon: "zap" as const, color: musicTheme.orange, scroll: "trending" },
         { key: "new", label: t("music_chipNew"), icon: "music" as const, color: musicTheme.emerald, scroll: "new" },
         { key: "playlists", label: t("music_chipPlaylists"), icon: "layers" as const, color: musicTheme.emerald, href: "/music/playlists" },
-        { key: "charts", label: t("music_chipCharts"), icon: "bar-chart-2" as const, color: musicTheme.emerald, scroll: "trending" },
       ] as const,
     [t],
   );

@@ -14,6 +14,7 @@ import {
 import { MusicShell } from "@/components/music/MusicShell";
 import { TrackListRow } from "@/components/music/TrackRow";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { fetchMusicCatalog, type MusicTrack } from "@/lib/musicApi";
 import { playTrack } from "@/lib/musicPlayer";
 import { musicTheme } from "@/lib/musicTheme";
@@ -23,11 +24,13 @@ const RECENT_SEARCH_KEY = "flexa_music_recent_searches";
 export default function MusicSearchScreen() {
   const router = useRouter();
   const { token } = useAuth();
+  const { t } = useLanguage();
   const [query, setQuery] = useState("");
   const [genre, setGenre] = useState<string | null>(null);
   const [recent, setRecent] = useState<string[]>([]);
   const [tracks, setTracks] = useState<MusicTrack[]>([]);
   const [loading, setLoading] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
 
   useEffect(() => {
     AsyncStorage.getItem(RECENT_SEARCH_KEY).then((raw) => {
@@ -45,6 +48,7 @@ export default function MusicSearchScreen() {
     const q = query.trim();
     if (!q && !genre) return;
     setLoading(true);
+    setSearchError(null);
     try {
       const list = await fetchMusicCatalog(
         { search: q || undefined, genre: genre ?? undefined, limit: 60 },
@@ -58,22 +62,23 @@ export default function MusicSearchScreen() {
       }
     } catch {
       setTracks([]);
+      setSearchError(t("music_loadError"));
     } finally {
       setLoading(false);
     }
-  }, [genre, query, recent, token]);
+  }, [genre, query, recent, t, token]);
 
   const grouped = useMemo(() => {
     const map = new Map<string, MusicTrack[]>();
-    const source = genre ? tracks.filter((t) => t.genre === genre) : tracks;
-    for (const t of source) {
-      const key = t.genre?.trim() || "Other";
+    const source = genre ? tracks.filter((track) => track.genre === genre) : tracks;
+    for (const track of source) {
+      const key = track.genre?.trim() || t("music_genreOther");
       const arr = map.get(key) ?? [];
-      arr.push(t);
+      arr.push(track);
       map.set(key, arr);
     }
     return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
-  }, [genre, tracks]);
+  }, [genre, t, tracks]);
 
   const play = async (track: MusicTrack) => {
     await playTrack(track, tracks);
@@ -86,7 +91,7 @@ export default function MusicSearchScreen() {
         <Feather name="search" size={18} color={musicTheme.muted} />
         <TextInput
           style={styles.input}
-          placeholder="Search artists, albums, tracks…"
+          placeholder={t("music_searchPlaceholder")}
           placeholderTextColor={musicTheme.muted}
           value={query}
           onChangeText={setQuery}
@@ -106,7 +111,7 @@ export default function MusicSearchScreen() {
           style={[styles.chip, !genre && styles.chipOn]}
           onPress={() => setGenre(null)}
         >
-          <Text style={[styles.chipText, !genre && styles.chipTextOn]}>All</Text>
+          <Text style={[styles.chipText, !genre && styles.chipTextOn]}>{t("music_searchAll")}</Text>
         </Pressable>
         {genres.map((g) => (
           <Pressable testID="auto-search-e5c1343c"
@@ -120,16 +125,17 @@ export default function MusicSearchScreen() {
       </ScrollView>
 
       <Pressable testID="auto-search-97bf6ff4" style={styles.goBtn} onPress={() => void runSearch()}>
-        <Text style={styles.goBtnText}>Search</Text>
+        <Text style={styles.goBtnText}>{t("music_search")}</Text>
       </Pressable>
 
       {loading ? (
         <ActivityIndicator color={musicTheme.orange} style={{ marginTop: 24 }} />
       ) : (
         <ScrollView contentContainerStyle={styles.results}>
-          {recent.length > 0 && tracks.length === 0 ? (
+          {searchError ? <Text style={styles.hint}>{searchError}</Text> : null}
+          {recent.length > 0 && tracks.length === 0 && !searchError ? (
             <View style={styles.block}>
-              <Text style={styles.blockTitle}>Recent searches</Text>
+              <Text style={styles.blockTitle}>{t("music_recentSearches")}</Text>
               {recent.map((r) => (
                 <Pressable testID="auto-search-a34d5f7e"
                   key={r}
@@ -148,13 +154,13 @@ export default function MusicSearchScreen() {
           {grouped.map(([label, list]) => (
             <View key={label} style={styles.block}>
               <Text style={styles.blockTitle}>{label}</Text>
-              {list.map((t) => (
-                <TrackListRow key={t.id} track={t} onPress={() => void play(t)} />
+              {list.map((track) => (
+                <TrackListRow key={track.id} track={track} onPress={() => void play(track)} />
               ))}
             </View>
           ))}
-          {tracks.length === 0 && !loading ? (
-            <Text style={styles.hint}>Search the Flexa Music catalog.</Text>
+          {tracks.length === 0 && !loading && !searchError ? (
+            <Text style={styles.hint}>{t("music_searchHint")}</Text>
           ) : null}
         </ScrollView>
       )}

@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { MusicShell } from "@/components/music/MusicShell";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import {
   absoluteMusicUrl,
   createMyPlaylist,
@@ -28,6 +29,7 @@ import { musicTheme } from "@/lib/musicTheme";
 export default function MusicPlaylistsScreen() {
   const router = useRouter();
   const { token } = useAuth();
+  const { t } = useLanguage();
   const [playlists, setPlaylists] = useState<MusicPlaylist[]>([]);
   const [loading, setLoading] = useState(true);
   const [note, setNote] = useState<string | null>(null);
@@ -44,14 +46,14 @@ export default function MusicPlaylistsScreen() {
       for (const p of [...mine, ...curated]) byId.set(p.id, p);
       const list = Array.from(byId.values());
       setPlaylists(list);
-      if (!list.length) setNote("No playlists yet. Create one to get started.");
+      if (!list.length) setNote(t("music_playlistsEmpty"));
     } catch (e) {
       setPlaylists([]);
-      setNote(e instanceof Error ? e.message : "Could not load playlists");
+      setNote(e instanceof Error ? e.message : t("music_playlistsLoadError"));
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [t, token]);
 
   useEffect(() => {
     void load();
@@ -69,7 +71,7 @@ export default function MusicPlaylistsScreen() {
 
   const onCreate = async () => {
     if (!token) {
-      Alert.alert("Sign in", "Sign in to create playlists.");
+      Alert.alert(t("music_signIn"), t("music_playlistSignIn"));
       return;
     }
     const title = newTitle.trim();
@@ -80,7 +82,10 @@ export default function MusicPlaylistsScreen() {
       setNewTitle("");
       await load();
     } catch (e) {
-      Alert.alert("Playlist", e instanceof Error ? e.message : "Could not create");
+      Alert.alert(
+        t("music_chipPlaylists"),
+        e instanceof Error ? e.message : t("music_playlistCreateFailed"),
+      );
     } finally {
       setCreating(false);
     }
@@ -92,7 +97,7 @@ export default function MusicPlaylistsScreen() {
         <TextInput
           value={newTitle}
           onChangeText={setNewTitle}
-          placeholder="New playlist name"
+          placeholder={t("music_playlistNamePlaceholder")}
           placeholderTextColor={musicTheme.muted}
           style={styles.input}
           testID="music-playlist-create-input"
@@ -103,7 +108,11 @@ export default function MusicPlaylistsScreen() {
           onPress={() => void onCreate()}
           testID="music-playlist-create-btn"
         >
-          <Text style={styles.createText}>{creating ? "…" : "Create"}</Text>
+          {creating ? (
+            <ActivityIndicator color={musicTheme.white} />
+          ) : (
+            <Text style={styles.createText}>{t("music_playlistCreate")}</Text>
+          )}
         </Pressable>
       </View>
       {loading ? (
@@ -114,10 +123,20 @@ export default function MusicPlaylistsScreen() {
           keyExtractor={(item) => String(item.id)}
           contentContainerStyle={styles.list}
           ListEmptyComponent={
-            <Text style={styles.note}>{note ?? "No playlists yet."}</Text>
+            <Text style={styles.note}>{note ?? t("music_playlistsEmpty")}</Text>
           }
           renderItem={({ item }) => {
             const cover = absoluteMusicUrl(item.cover_url);
+            const count = item.track_count ?? 0;
+            const countLabel =
+              count === 1
+                ? t("music_playlistTrackOne")
+                : t("music_playlistTracks").replace("{count}", String(count));
+            const badge = item.is_public
+              ? ` · ${t("music_playlistPublic")}`
+              : item.is_featured
+                ? ` · ${t("music_playlistFeatured")}`
+                : "";
             return (
               <Pressable testID="auto-playlists-f3a11344"
                 style={styles.row}
@@ -133,13 +152,13 @@ export default function MusicPlaylistsScreen() {
                 <View style={styles.meta}>
                   <Text style={styles.title}>{item.title}</Text>
                   <Text style={styles.count}>
-                    {item.track_count ?? 0} track{(item.track_count ?? 0) === 1 ? "" : "s"}
-                    {item.is_public ? " · Public" : item.is_featured ? " · Featured" : ""}
+                    {countLabel}
+                    {badge}
                   </Text>
                 </View>
                 <Pressable testID="auto-playlists-823cf378" style={styles.playBtn} onPress={() => void playList(item)}>
                   <Feather name="play" size={16} color={musicTheme.white} />
-                  <Text style={styles.playText}>Play</Text>
+                  <Text style={styles.playText}>{t("music_play")}</Text>
                 </Pressable>
               </Pressable>
             );

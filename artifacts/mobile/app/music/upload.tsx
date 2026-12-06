@@ -271,7 +271,7 @@ export default function MusicUploadScreen() {
               {t("music_uploadSuccess") || "Submitted for review"}
             </Text>
             <Text style={[styles.successText, { color: musicTheme.muted, fontSize: 13 }]}>
-              Pending moderation — copyright unverified until staff approval.
+              {t("music_uploadPendingNote")}
             </Text>
             <Pressable testID="auto-upload-544756fc" style={styles.btn} onPress={() => router.replace("/(tabs)/music")}>
               <Text style={styles.btnText}>{t("music_browse")}</Text>

@@ -1,9 +1,11 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Animated,
   Linking,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -14,6 +16,7 @@ import {
   View,
 } from "react-native";
 import { Image } from "expo-image";
+import Constants from "expo-constants";
 import { Feather } from "@expo/vector-icons";
 import { Redirect, useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -34,11 +37,15 @@ type Job = {
   deliveryCity?: string;
   status?: string;
   earningsHtg?: number | null;
+  driverEarnings?: number | null;
+  feeLocal?: number | null;
+  feeUsd?: number | null;
+  distanceKm?: number | null;
   createdAt?: string;
   preview?: { uri: string; minutes: number | null; km: number | null } | null;
 };
 
-type Feed = { deliveries: Job[]; activeId?: number };
+type Feed = { deliveries: Job[]; activeId?: number; offline?: boolean };
 
 type DriverStats = {
   driver: {
@@ -61,6 +68,8 @@ const ACTIVE = new Set([
 const GREEN = colors.flexaGreen;
 const GREEN_DEEP = colors.flexaGreenDeep;
 const MIN_TOUCH = Platform.OS === "android" ? 48 : 44;
+const HTG_FALLBACK_RATE = 130;
+const SWIPE_THRESHOLD = 0.72;
 
 const stop = (line?: string, city?: string) =>
   [line, city].filter(Boolean).join(", ") || "—";
@@ -88,6 +97,94 @@ function isStaffAdmin(user: { isAdmin?: boolean; isSuperAdmin?: boolean; role?: 
   return role === "admin" || role === "superadmin";
 }
 
+function earningsHtgOf(job: Job): number | null {
+  if (job.earningsHtg != null && Number.isFinite(Number(job.earningsHtg))) {
+    return Math.round(Number(job.earningsHtg));
+  }
+  if (
+    job.feeLocal != null &&
+    job.feeUsd != null &&
+    Number(job.feeUsd) > 0 &&
+    job.driverEarnings != null
+  ) {
+    return Math.round((Number(job.driverEarnings) / Number(job.feeUsd)) * Number(job.feeLocal));
+  }
+  if (job.driverEarnings != null) {
+    return Math.round(Number(job.driverEarnings) * HTG_FALLBACK_RATE);
+  }
+  return null;
+}
+
+function mapsApiKey(): string | null {
+  const expoExtra = (Constants.expoConfig?.extra ?? {}) as Record<string, unknown>;
+  const legacyExtra = ((Constants as { manifest?: { extra?: Record<string, unknown> } }).manifest
+    ?.extra ?? {}) as Record<string, unknown>;
+  const extra = { ...legacyExtra, ...expoExtra };
+  const androidKey = (
+    Constants.expoConfig as {
+      android?: { config?: { googleMaps?: { apiKey?: string } } };
+    } | null
+  )?.android?.config?.googleMaps?.apiKey;
+  const iosKey = (
+    Constants.expoConfig as { ios?: { config?: { googleMapsApiKey?: string } } } | null
+  )?.ios?.config?.googleMapsApiKey;
+  const candidates = [
+    extra.googleMapsApiKey,
+    extra.GOOGLE_MAPS_API_KEY,
+    extra.mapsApiKey,
+    androidKey,
+    iosKey,
+  ];
+  for (const raw of candidates) {
+    const key = typeof raw === "string" ? raw.trim() : "";
+    if (key) return key;
+  }
+  return null;
+}
+
+function staticMapUri(job: Job): string | null {
+  const key = mapsApiKey();
+  if (!key) return null;
+  const origin = stop(job.pickupAddress, job.pickupCity);
+  const dest = stop(job.deliveryAddress, job.deliveryCity);
+  if (!origin || origin === "—" || !dest || dest === "—") return null;
+  const params = new URLSearchParams({
+    size: "640x420",
+    scale: "2",
+    maptype: "hybrid",
+    key,
+  });
+  params.append("markers", `color:0x16A34A|label:A|${origin}, Haiti`);
+  params.append("markers", `color:0xDC2626|label:B|${dest}, Haiti`);
+  params.append("path", `color:0x16A34A99|weight:4|${origin}, Haiti|${dest}, Haiti`);
+  return "https://maps.googleapis.com/maps/api/staticmap?" + params.toString();
+}
+
+function directionsUrl(job: Job): string {
+  const point = (a?: string, c?: string) =>
+    encodeURIComponent(stop(a, c) + ", Haiti");
+  return (
+    "https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=" +
+    point(job.pickupAddress, job.pickupCity) +
+    "&destination=" +
+    point(job.deliveryAddress, job.deliveryCity)
+  );
+}
+
+function kmOf(job: Job): number | null {
+  if (job.preview?.km != null) return job.preview.km;
+  if (job.distanceKm != null) return Math.round(Number(job.distanceKm) * 10) / 10;
+  return null;
+}
+
+function minOf(job: Job): number | null {
+  if (job.preview?.minutes != null) return job.preview.minutes;
+  const km = kmOf(job);
+  if (km == null) return null;
+  // Rough urban Haiti ETA (~22 km/h avg including stops).
+  return Math.max(5, Math.round((km / 22) * 60));
+}
+
 export default function Deliveries() {
   const { country } = useMarketplace();
   const { token, user, isLoading } = useAuth();
@@ -113,9 +210,10 @@ export default function Deliveries() {
 function Offers({ token, staff }: { token: string; staff: boolean }) {
   const router = useRouter();
   const { lang } = useLanguage();
-  const t = deliveryCopy(lang);
+  // Prefer HT when lang unset (Haiti drivers); deliveryCopy already defaults HT for empty.
+  const t = deliveryCopy(lang || "ht");
   const { bottom } = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const { height, width } = useWindowDimensions();
   const [tab, setTab] = useState(0);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [online, setOnline] = useState(false);
@@ -128,13 +226,13 @@ function Offers({ token, staff }: { token: string; staff: boolean }) {
   const [commune, setCommune] = useState<string | null>(null);
   const [zones, setZones] = useState<string[]>([]);
   const [zoneOpen, setZoneOpen] = useState(false);
+  const [selected, setSelected] = useState<Job | null>(null);
+  const [detailBusy, setDetailBusy] = useState(false);
   const skip = useRef<number[]>([]);
   const writing = useRef(false);
   const reload = () => refresh((n) => n + 1);
 
-  // ~60% of useful viewport for the satellite map on large phones
-  // (full height minus header/tabs ≈ useful area).
-  const mapHeight = Math.max(280, Math.round(height * 0.48));
+  const mapHeight = Math.max(260, Math.round(height * 0.42));
 
   useFocusEffect(
     useCallback(() => {
@@ -175,13 +273,10 @@ function Offers({ token, staff }: { token: string; staff: boolean }) {
         let feed: Feed;
         if (tab === 0) {
           try {
-            feed = await apiRequest<Feed>(
-              "/delivery/available?preview=satellite&skip=" +
-                skip.current.join(","),
-              { token, signal },
-            );
+            // Full waiting list (no satellite one-offer slice).
+            feed = await apiRequest<Feed>("/delivery/available", { token, signal });
           } catch {
-            // Staff preview before API deploy: browse already allows admins.
+            // Staff preview before API deploy / without driver profile: browse.
             if (!staff) throw new Error("available failed");
             const browse = await apiRequest<Feed>(
               "/delivery/browse?country=Haiti",
@@ -190,7 +285,14 @@ function Offers({ token, staff }: { token: string; staff: boolean }) {
             const waiting = (browse.deliveries || []).filter(
               (j) => (j.status ?? "waiting") === "waiting" && !skip.current.includes(j.id),
             );
-            feed = { deliveries: waiting.slice(0, 1) };
+            feed = { deliveries: waiting };
+          }
+          // If driver already has an active job, satellite path would expose activeId —
+          // mirror that by peeking My deliveries when Available is empty & online.
+          if (feed.activeId) {
+            if (!live) return;
+            setTab(1);
+            return;
           }
         } else {
           const path = tab === 1 ? "/delivery/my" : "/driver/delivery-history";
@@ -199,17 +301,13 @@ function Offers({ token, staff }: { token: string; staff: boolean }) {
           );
         }
         if (!live) return;
-        if (tab === 0 && feed.activeId) {
-          setTab(1);
-          return;
-        }
-        setJobs(
+        const list =
           tab === 0
-            ? feed.deliveries.slice(0, 1)
-            : feed.deliveries.filter(
+            ? (feed.deliveries || []).filter((j) => !skip.current.includes(j.id))
+            : (feed.deliveries || []).filter(
                 (j) => ACTIVE.has(j.status ?? "") === (tab === 1),
-              ),
-        );
+              );
+        setJobs(list);
       })()
         .catch(() => {
           if (live) setError(true);
@@ -248,6 +346,7 @@ function Offers({ token, staff }: { token: string; staff: boolean }) {
         },
       );
       if (id) {
+        setSelected(null);
         setJobs([]);
         setTab(1);
         router.push(("/delivery/job/" + id) as never);
@@ -266,7 +365,8 @@ function Offers({ token, staff }: { token: string; staff: boolean }) {
     writing.current = true;
     setBusy(true);
     skip.current = [...skip.current, id].slice(-50);
-    setJobs([]);
+    setSelected(null);
+    setJobs((prev) => prev.filter((j) => j.id !== id));
     try {
       await apiRequest("/delivery/" + id + "/decline", {
         token,
@@ -304,21 +404,47 @@ function Offers({ token, staff }: { token: string; staff: boolean }) {
     }
   }
 
-  const job = jobs[0];
-  const preview = tab === 0 ? job?.preview : null;
-  const zoneLabel = [commune, department].filter(Boolean).join(" · ") || t.zoneEmpty;
+  async function openOffer(job: Job) {
+    setSelected(job);
+    if (job.preview?.uri) return;
+    setDetailBusy(true);
+    try {
+      // Optional satellite one-at-a-time for the opened offer.
+      const others = jobs.filter((j) => j.id !== job.id).map((j) => j.id);
+      const skipParam = [...skip.current, ...others].join(",");
+      const sat = await apiRequest<Feed>(
+        "/delivery/available?preview=satellite&skip=" + skipParam,
+        { token },
+      ).catch(() => null);
+      const match =
+        sat?.deliveries?.find((d) => d.id === job.id) ||
+        (sat?.deliveries?.[0]?.id === job.id ? sat.deliveries[0] : null);
+      if (match?.preview?.uri) {
+        setSelected((cur) =>
+          cur && cur.id === job.id
+            ? {
+                ...cur,
+                preview: match.preview,
+                earningsHtg: match.earningsHtg ?? cur.earningsHtg,
+              }
+            : cur,
+        );
+      }
+    } finally {
+      setDetailBusy(false);
+    }
+  }
 
-  const openRouteMaps = () => {
-    if (!job?.pickupAddress || !job?.deliveryAddress) return;
-    const point = (a?: string, c?: string) =>
-      encodeURIComponent(stop(a, c) + ", Haiti");
-    void Linking.openURL(
-      "https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=" +
-        point(job.pickupAddress, job.pickupCity) +
-        "&destination=" +
-        point(job.deliveryAddress, job.deliveryCity),
-    ).catch(() => Alert.alert(t.missing));
+  const openRouteMaps = (job: Job) => {
+    if (!job.pickupAddress || !job.deliveryAddress) {
+      Alert.alert(t.missing);
+      return;
+    }
+    void Linking.openURL(directionsUrl(job)).catch(() => Alert.alert(t.missing));
   };
+
+  const zoneLabel = [commune, department].filter(Boolean).join(" · ") || t.zoneEmpty;
+  const offersLabel = t.offersCount.replace("{{n}}", String(jobs.length));
 
   return (
     <View style={[s.root, { paddingBottom: bottom }]} testID="livrezon-available-pro">
@@ -363,7 +489,9 @@ function Offers({ token, staff }: { token: string; staff: boolean }) {
               ) : staff ? (
                 <View style={s.adminBanner}>
                   <Feather name="shield" size={14} color={GREEN_DEEP} />
-                  <Text style={s.adminBannerText}>{t.adminPreview}</Text>
+                  <Text style={s.adminBannerText} numberOfLines={2}>
+                    {t.adminPreview}
+                  </Text>
                 </View>
               ) : null}
             </View>
@@ -410,17 +538,53 @@ function Offers({ token, staff }: { token: string; staff: boolean }) {
             </View>
             <Text style={s.label}>{t.apply}</Text>
           </Pressable>
-        ) : !job ? (
+        ) : tab === 0 ? (
+          <>
+            <View style={s.listHeader}>
+              <Text style={s.offersCount}>{offersLabel}</Text>
+              <Pressable
+                style={s.filterBtn}
+                accessibilityLabel={t.filter}
+                disabled={busy || (!driverActive && !staff)}
+                onPress={() => {
+                  if (driverActive && zones.length > 0) setZoneOpen(true);
+                  else reload();
+                }}
+              >
+                <Feather name="sliders" size={14} color={GREEN} />
+                <Text style={s.filterText}>{t.filter}</Text>
+              </Pressable>
+            </View>
+            {!jobs.length ? (
+              <View style={s.center}>
+                <View style={s.emptyIcon}>
+                  <Feather name={online ? "package" : "moon"} size={28} color={GREEN} />
+                </View>
+                <Text style={s.emptyTitle}>{!online ? t.offline : t.waiting}</Text>
+                <Text style={s.body}>{!online ? t.empty : t.refresh}</Text>
+              </View>
+            ) : (
+              <View style={s.listPad}>
+                {jobs.map((j) => (
+                  <OfferCard
+                    key={j.id}
+                    job={j}
+                    labels={{ km: t.km, minutes: t.minutes }}
+                    onPress={() => void openOffer(j)}
+                  />
+                ))}
+              </View>
+            )}
+          </>
+        ) : !jobs.length ? (
           <View style={s.center}>
             <View style={s.emptyIcon}>
-              <Feather name={online || tab ? "package" : "moon"} size={28} color={GREEN} />
+              <Feather name="package" size={28} color={GREEN} />
             </View>
-            <Text style={s.emptyTitle}>
-              {!online && !tab ? t.offline : tab === 0 ? t.waiting : t.empty}
-            </Text>
-            <Text style={s.body}>{!online && !tab ? t.empty : t.refresh}</Text>
+            <Text style={s.emptyTitle}>{t.empty}</Text>
+            <Text style={s.body}>{t.refresh}</Text>
           </View>
-        ) : tab !== 0 ? (
+        ) : (
           <View style={s.listPad}>
             {jobs.map((j) => (
               <Pressable
@@ -428,9 +592,14 @@ function Offers({ token, staff }: { token: string; staff: boolean }) {
                 style={s.item}
                 onPress={() => router.push(("/delivery/job/" + j.id) as never)}
               >
+                <View style={s.routeMini}>
+                  <View style={s.dotPickup} />
+                  <View style={s.routeMiniLine} />
+                  <View style={s.dotDropSquare} />
+                </View>
                 <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-                  <Text style={s.itemTitle}>
-                    #{j.id} · {j.pickupCity} → {j.deliveryCity}
+                  <Text style={s.itemTitle} numberOfLines={1}>
+                    {j.pickupCity || "—"} → {j.deliveryCity || "—"}
                   </Text>
                   <Text style={s.meta}>
                     {j.createdAt ? new Date(j.createdAt).toLocaleDateString() : ""}
@@ -440,112 +609,6 @@ function Offers({ token, staff }: { token: string; staff: boolean }) {
               </Pressable>
             ))}
           </View>
-        ) : (
-          <>
-            <View style={[s.mapShell, { height: mapHeight }]}>
-              {preview?.uri ? (
-                <Image
-                  accessibilityLabel={t.map}
-                  source={{ uri: preview.uri }}
-                  contentFit="cover"
-                  cachePolicy="memory-disk"
-                  transition={200}
-                  style={StyleSheet.absoluteFillObject}
-                />
-              ) : (
-                <View style={s.mapFallback}>
-                  <View style={s.mapFallbackBadge}>
-                    <Feather name="map" size={26} color={GREEN} />
-                  </View>
-                  <Text style={s.mapFallbackTitle}>{t.missing}</Text>
-                  <Text style={s.mapFallbackHint}>{t.mapHint}</Text>
-                  {!!job.pickupAddress && !!job.deliveryAddress ? (
-                    <Pressable style={s.mapFallbackCta} onPress={openRouteMaps}>
-                      <Feather name="navigation" size={14} color="#fff" />
-                      <Text style={s.mapFallbackCtaText}>{t.map}</Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-              )}
-              {preview ? <Text style={s.attribution}>{t.attribution}</Text> : null}
-            </View>
-
-            <View style={s.card}>
-              <View style={s.cardTop}>
-                <View style={s.offerBadge}>
-                  <Text style={s.offerEyebrow}>{t.offer}</Text>
-                </View>
-                {preview && (preview.minutes != null || preview.km != null) ? (
-                  <Text style={s.etaChip}>
-                    {t.eta}
-                    {preview.minutes != null ? ` · ${preview.minutes} min` : ""}
-                    {preview.km != null ? ` · ${preview.km} km` : ""}
-                  </Text>
-                ) : null}
-              </View>
-
-              <View style={s.between}>
-                <View style={s.parcelRow}>
-                  <View style={s.parcelIcon}>
-                    <Feather name="package" size={18} color={GREEN} />
-                  </View>
-                  <Text style={s.title}>{t.parcel}</Text>
-                </View>
-                <Text style={s.price}>
-                  {job.earningsHtg == null ? "—" : formatHtg(job.earningsHtg)}
-                </Text>
-              </View>
-
-              <View style={s.route}>
-                <View style={s.routeRail}>
-                  <View style={s.dotPickup} />
-                  <View style={s.routeLine} />
-                  <View style={s.dotDrop} />
-                </View>
-                <View style={s.routeCopy}>
-                  <View style={s.routeStop}>
-                    <Text style={s.routeLabel}>{t.pickup}</Text>
-                    <Text style={s.address} numberOfLines={2}>
-                      {stop(job.pickupAddress, job.pickupCity)}
-                    </Text>
-                  </View>
-                  <View style={s.routeStop}>
-                    <Text style={s.routeLabel}>{t.dropoff}</Text>
-                    <Text style={s.address} numberOfLines={3}>
-                      {stop(job.deliveryAddress, job.deliveryCity)}
-                    </Text>
-                  </View>
-                </View>
-              </View>
-
-              {!!job.pickupAddress && !!job.deliveryAddress ? (
-                <Pressable style={s.mapsLink} onPress={openRouteMaps}>
-                  <Feather name="external-link" size={14} color={GREEN} />
-                  <Text style={s.label}>{t.map}</Text>
-                </Pressable>
-              ) : null}
-
-              <View style={s.actions}>
-                <Pressable
-                  style={[s.button, s.decline]}
-                  onPress={() => void decline(job.id)}
-                  accessibilityLabel={t.decline}
-                >
-                  <Feather name="x" size={18} color="#B91C1C" />
-                  <Text style={s.declineText}>{t.decline}</Text>
-                </Pressable>
-                <Pressable
-                  testID={"driver-accept-" + job.id}
-                  style={[s.button, s.accept]}
-                  onPress={() => void write(job.id)}
-                  accessibilityLabel={t.accept}
-                >
-                  <Feather name="check" size={18} color="#fff" />
-                  <Text style={s.acceptText}>{t.accept}</Text>
-                </Pressable>
-              </View>
-            </View>
-          </>
         )}
       </ScrollView>
 
@@ -561,6 +624,7 @@ function Offers({ token, staff }: { token: string; staff: boolean }) {
                 accessibilityState={{ selected: on }}
                 style={[s.tab, on && s.tabOn]}
                 onPress={() => {
+                  setSelected(null);
                   setJobs([]);
                   setTab(i);
                   reload();
@@ -612,6 +676,260 @@ function Offers({ token, staff }: { token: string; staff: boolean }) {
           </ScrollView>
         </View>
       </Modal>
+
+      <Modal
+        visible={!!selected}
+        animationType="slide"
+        onRequestClose={() => setSelected(null)}
+        presentationStyle="fullScreen"
+      >
+        {selected ? (
+          <OfferDetail
+            job={selected}
+            t={t}
+            bottom={bottom}
+            mapHeight={mapHeight}
+            trackWidth={Math.max(220, width - 72)}
+            detailBusy={detailBusy}
+            onClose={() => setSelected(null)}
+            onDecline={() => void decline(selected.id)}
+            onAccept={() => void write(selected.id)}
+            onOpenMaps={() => openRouteMaps(selected)}
+            acceptTestID={"driver-accept-" + selected.id}
+          />
+        ) : null}
+      </Modal>
+    </View>
+  );
+}
+
+function OfferCard({
+  job,
+  labels,
+  onPress,
+}: {
+  job: Job;
+  labels: { km: string; minutes: string };
+  onPress: () => void;
+}) {
+  const pay = earningsHtgOf(job);
+  const km = kmOf(job);
+  const mins = minOf(job);
+  return (
+    <Pressable style={s.offerCard} onPress={onPress} accessibilityRole="button">
+      <View style={s.routeMini}>
+        <View style={s.dotPickup} />
+        <View style={s.routeMiniLine} />
+        <View style={s.dotDropSquare} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+        <View style={s.offerTitleRow}>
+          <Text style={s.offerCities} numberOfLines={1}>
+            {job.pickupCity || "—"} → {job.deliveryCity || "—"}
+          </Text>
+          <Text style={s.offerPrice}>{pay == null ? "—" : formatHtg(pay)}</Text>
+        </View>
+        <View style={s.offerMetaRow}>
+          {km != null ? (
+            <Text style={s.meta}>
+              {km} {labels.km}
+            </Text>
+          ) : null}
+          {km != null && mins != null ? <Text style={s.metaDot}>·</Text> : null}
+          {mins != null ? (
+            <Text style={s.meta}>
+              {mins} {labels.minutes}
+            </Text>
+          ) : null}
+          {km == null && mins == null ? <Text style={s.meta}>—</Text> : null}
+        </View>
+      </View>
+      <Feather name="chevron-right" size={18} color="#94A3B8" />
+    </Pressable>
+  );
+}
+
+type Copy = ReturnType<typeof deliveryCopy>;
+
+function OfferDetail({
+  job,
+  t,
+  bottom,
+  mapHeight,
+  trackWidth,
+  detailBusy,
+  onClose,
+  onDecline,
+  onAccept,
+  onOpenMaps,
+  acceptTestID,
+}: {
+  job: Job;
+  t: Copy;
+  bottom: number;
+  mapHeight: number;
+  trackWidth: number;
+  detailBusy: boolean;
+  onClose: () => void;
+  onDecline: () => void;
+  onAccept: () => void;
+  onOpenMaps: () => void;
+  acceptTestID: string;
+}) {
+  const pay = earningsHtgOf(job);
+  const km = kmOf(job);
+  const mins = minOf(job);
+  const previewUri = job.preview?.uri || staticMapUri(job);
+  const thumbX = useRef(new Animated.Value(0)).current;
+  const accepted = useRef(false);
+  const maxSlide = Math.max(120, trackWidth - 56);
+
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 4,
+        onPanResponderMove: (_, g) => {
+          const next = Math.max(0, Math.min(maxSlide, g.dx));
+          thumbX.setValue(next);
+        },
+        onPanResponderRelease: (_, g) => {
+          const reached = g.dx >= maxSlide * SWIPE_THRESHOLD;
+          if (reached && !accepted.current) {
+            accepted.current = true;
+            Animated.timing(thumbX, {
+              toValue: maxSlide,
+              duration: 120,
+              useNativeDriver: false,
+            }).start(() => onAccept());
+            return;
+          }
+          Animated.spring(thumbX, {
+            toValue: 0,
+            useNativeDriver: false,
+            bounciness: 6,
+          }).start();
+        },
+      }),
+    [maxSlide, onAccept, thumbX],
+  );
+
+  return (
+    <View style={[s.detailRoot, { paddingBottom: Math.max(bottom, 12) }]}>
+      <View style={s.detailTopBar}>
+        <Pressable
+          onPress={onClose}
+          accessibilityLabel="Close"
+          style={s.detailIconBtn}
+          hitSlop={8}
+        >
+          <Feather name="chevron-down" size={24} color="#0F172A" />
+        </Pressable>
+        <Text style={s.detailTitle} numberOfLines={1}>
+          {t.offer}
+        </Text>
+        <Pressable
+          onPress={onDecline}
+          accessibilityLabel={t.decline}
+          style={s.detailIconBtn}
+          hitSlop={8}
+        >
+          <Feather name="x" size={22} color="#B91C1C" />
+        </Pressable>
+      </View>
+
+      <View style={[s.mapShell, { height: mapHeight }]}>
+        {previewUri ? (
+          <Pressable style={StyleSheet.absoluteFillObject} onPress={onOpenMaps}>
+            <Image
+              accessibilityLabel={t.map}
+              source={{ uri: previewUri }}
+              contentFit="cover"
+              cachePolicy="memory-disk"
+              transition={200}
+              style={StyleSheet.absoluteFillObject}
+            />
+          </Pressable>
+        ) : (
+          <Pressable style={s.mapFallback} onPress={onOpenMaps}>
+            <View style={s.mapFallbackBadge}>
+              <Feather name="navigation" size={26} color={GREEN} />
+            </View>
+            <Text style={s.mapFallbackTitle}>{t.missing}</Text>
+            <Text style={s.mapFallbackHint}>{t.mapHint}</Text>
+            <View style={s.mapFallbackCta}>
+              <Feather name="external-link" size={14} color="#fff" />
+              <Text style={s.mapFallbackCtaText}>{t.map}</Text>
+            </View>
+          </Pressable>
+        )}
+        {job.preview?.uri ? <Text style={s.attribution}>{t.attribution}</Text> : null}
+        {detailBusy ? (
+          <View style={s.mapBusy}>
+            <ActivityIndicator color="#fff" />
+          </View>
+        ) : null}
+      </View>
+
+      <View style={s.sheet}>
+        <View style={s.between}>
+          <View style={s.parcelRow}>
+            <View style={s.parcelIcon}>
+              <Feather name="package" size={18} color={GREEN} />
+            </View>
+            <Text style={s.title}>{t.parcel}</Text>
+          </View>
+          <Text style={s.price}>{pay == null ? "—" : formatHtg(pay)}</Text>
+        </View>
+
+        {(km != null || mins != null) && (
+          <Text style={s.etaChip}>
+            {km != null ? `${km} ${t.km}` : ""}
+            {km != null && mins != null ? " · " : ""}
+            {mins != null ? `${mins} ${t.minutes}` : ""}
+          </Text>
+        )}
+
+        <View style={s.route}>
+          <View style={s.routeRail}>
+            <View style={s.dotPickup} />
+            <View style={s.routeLine} />
+            <View style={s.dotDropSquare} />
+          </View>
+          <View style={s.routeCopy}>
+            <View style={s.routeStop}>
+              <Text style={s.routeLabel}>{t.pickup}</Text>
+              <Text style={s.address} numberOfLines={2}>
+                {stop(job.pickupAddress, job.pickupCity)}
+              </Text>
+            </View>
+            <View style={s.routeStop}>
+              <Text style={s.routeLabel}>{t.dropoff}</Text>
+              <Text style={s.address} numberOfLines={3}>
+                {stop(job.deliveryAddress, job.deliveryCity)}
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        <View
+          style={[s.swipeTrack, { width: trackWidth }]}
+          testID={acceptTestID}
+          {...pan.panHandlers}
+        >
+          <Text style={s.swipeLabel}>{t.swipeAccept}</Text>
+          <Animated.View
+            style={[
+              s.swipeThumb,
+              {
+                transform: [{ translateX: thumbX }],
+              },
+            ]}
+          >
+            <Feather name="chevrons-right" size={22} color="#fff" />
+          </Animated.View>
+        </View>
+      </View>
     </View>
   );
 }
@@ -657,21 +975,20 @@ const s = StyleSheet.create({
   statusDotOff: { backgroundColor: "#94A3B8" },
   statusText: { fontSize: 13, fontWeight: "600", color: "#0F172A" },
   adminBanner: {
-    flex: 1,
+    flexShrink: 1,
+    maxWidth: "58%",
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    minWidth: 0,
+    gap: 6,
     paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: 12,
     backgroundColor: colors.flexaEmeraldLight,
   },
   adminBannerText: {
-    flex: 1,
     flexShrink: 1,
     fontSize: 12,
-    fontWeight: "600",
+    fontWeight: "700",
     color: GREEN_DEEP,
     lineHeight: 16,
   },
@@ -702,6 +1019,25 @@ const s = StyleSheet.create({
     letterSpacing: 0.5,
   },
   zoneValue: { fontSize: 14, fontWeight: "600", color: "#0F172A", marginTop: 2 },
+  listHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 6,
+  },
+  offersCount: { fontSize: 15, fontWeight: "800", color: "#0F172A" },
+  filterBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    minHeight: 36,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    backgroundColor: colors.flexaEmeraldLight,
+  },
+  filterText: { fontSize: 13, fontWeight: "700", color: GREEN },
   between: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -709,9 +1045,47 @@ const s = StyleSheet.create({
     gap: 10,
   },
   listPad: { padding: 12, gap: 10 },
+  offerCard: {
+    padding: 14,
+    gap: 12,
+    backgroundColor: "#fff",
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#E2E8F0",
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  offerTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  offerCities: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 15,
+    fontWeight: "800",
+    color: "#0F172A",
+  },
+  offerPrice: {
+    fontSize: 15,
+    fontWeight: "900",
+    color: GREEN_DEEP,
+  },
+  offerMetaRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  metaDot: { color: "#94A3B8", fontSize: 13 },
+  routeMini: { width: 14, alignItems: "center", paddingVertical: 2 },
+  routeMiniLine: {
+    width: 2,
+    flex: 1,
+    minHeight: 18,
+    backgroundColor: "#CBD5E1",
+    marginVertical: 3,
+  },
   item: {
     padding: 14,
-    gap: 8,
+    gap: 10,
     backgroundColor: "#fff",
     borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
@@ -757,28 +1131,8 @@ const s = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: colors.flexaEmeraldLight,
   },
-  cardTop: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    flexWrap: "wrap",
-  },
-  offerBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-    backgroundColor: colors.flexaEmeraldLight,
-  },
-  offerEyebrow: {
-    fontSize: 11,
-    fontWeight: "800",
-    color: GREEN,
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
-  },
   etaChip: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: "700",
     color: "#475569",
   },
@@ -828,6 +1182,12 @@ const s = StyleSheet.create({
     backgroundColor: GREEN,
   },
   mapFallbackCtaText: { color: "#fff", fontWeight: "700", fontSize: 13 },
+  mapBusy: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(15,23,42,0.35)",
+  },
   attribution: {
     position: "absolute",
     right: 10,
@@ -840,10 +1200,34 @@ const s = StyleSheet.create({
     borderRadius: 6,
     overflow: "hidden",
   },
-  card: {
+  detailRoot: { flex: 1, backgroundColor: "#F1F5F9" },
+  detailTopBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    backgroundColor: "#fff",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: "#E2E8F0",
+  },
+  detailIconBtn: {
+    width: MIN_TOUCH,
+    height: MIN_TOUCH,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  detailTitle: {
+    flex: 1,
+    textAlign: "center",
+    fontSize: 16,
+    fontWeight: "800",
+    color: "#0F172A",
+  },
+  sheet: {
     marginHorizontal: 14,
     marginTop: -28,
-    marginBottom: 18,
+    marginBottom: 12,
     padding: 18,
     gap: 14,
     backgroundColor: "#fff",
@@ -873,10 +1257,10 @@ const s = StyleSheet.create({
     backgroundColor: "#CBD5E1",
     marginVertical: 4,
   },
-  dotDrop: {
+  dotDropSquare: {
     width: 12,
     height: 12,
-    borderRadius: 6,
+    borderRadius: 2,
     backgroundColor: "#DC2626",
     borderWidth: 2,
     borderColor: "#FECACA",
@@ -890,41 +1274,38 @@ const s = StyleSheet.create({
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
-  mapsLink: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    alignSelf: "flex-start",
-    minHeight: 36,
-  },
-  actions: {
-    flexDirection: "row",
-    gap: 10,
-    marginTop: 2,
-  },
-  button: {
-    flex: 1,
-    minHeight: MIN_TOUCH + 4,
-    paddingHorizontal: 14,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    flexDirection: "row",
+  swipeTrack: {
+    alignSelf: "center",
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: colors.flexaEmeraldLight,
     justifyContent: "center",
-    alignItems: "center",
-    gap: 6,
+    overflow: "hidden",
+    marginTop: 4,
   },
-  decline: { borderColor: "#FECACA", backgroundColor: "#FEF2F2" },
-  accept: {
-    borderColor: GREEN_DEEP,
+  swipeLabel: {
+    textAlign: "center",
+    fontSize: 14,
+    fontWeight: "700",
+    color: GREEN_DEEP,
+    paddingHorizontal: 56,
+  },
+  swipeThumb: {
+    position: "absolute",
+    left: 4,
+    top: 4,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: GREEN,
+    alignItems: "center",
+    justifyContent: "center",
     shadowColor: GREEN_DEEP,
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
     elevation: 3,
   },
-  declineText: { color: "#B91C1C", fontWeight: "800", fontSize: 15 },
-  acceptText: { color: "#fff", fontWeight: "800", fontSize: 15 },
   tabs: {
     flexDirection: "row",
     borderTopWidth: StyleSheet.hairlineWidth,

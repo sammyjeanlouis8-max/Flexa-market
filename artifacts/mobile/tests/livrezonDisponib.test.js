@@ -8,14 +8,18 @@ const test = require("node:test");
 const root = path.join(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
-test("Haiti deliveries screen is native satellite offer UI", () => {
+test("Haiti deliveries screen is Pro Max list + detail offer UI", () => {
   const screen = read("app/delivery/deliveries.tsx");
   assert.equal(screen.includes("Redirect href=\"/driver-dashboard\""), false);
   assert.equal(/react-native-webview|<\s*WebView\b/.test(screen), false);
+  assert.equal(/react-native-maps|<\s*MapView\b/.test(screen), false);
   assert.match(screen, /preview=satellite/);
   assert.match(screen, /deliveryCopy/);
   assert.match(screen, /driver-accept-/);
   assert.match(screen, /\/delivery\/.*\/decline|\/decline/);
+  assert.match(screen, /\/delivery\/available/);
+  assert.equal(screen.includes("feed.deliveries.slice(0, 1)"), false);
+  assert.equal(/deliveries\.slice\(\s*0\s*,\s*1\s*\)/.test(screen), false);
   assert.match(screen, /mapHeight/);
   assert.match(screen, /attribution/);
   assert.match(screen, /workZones|pickZone|zoneOpen/);
@@ -28,6 +32,12 @@ test("Haiti deliveries screen is native satellite offer UI", () => {
   assert.match(screen, /mapFallbackCta/);
   assert.match(screen, /expo-image/);
   assert.match(screen, /contentFit="cover"/);
+  assert.match(screen, /offersCount|offersLabel/);
+  assert.match(screen, /filterBtn|t\.filter/);
+  assert.match(screen, /swipeAccept|swipeTrack|PanResponder/);
+  assert.match(screen, /OfferCard|openOffer/);
+  assert.match(screen, /staticMapUri|mapsApiKey|directionsUrl/);
+  assert.match(screen, /Glise|swipeAccept/);
 });
 
 test("music mini players hide on Livrezon delivery routes", () => {
@@ -38,13 +48,23 @@ test("music mini players hide on Livrezon delivery routes", () => {
   assert.match(globalMini, /pathname\.startsWith\("\/delivery\/"\)/);
 });
 
-test("deliveryCopy covers HT EN FR ES without country in title", () => {
+test("deliveryCopy covers HT EN FR ES Pro Max keys without country in title", () => {
   const copy = read("lib/deliveryCopy.ts");
   assert.match(copy, /title:\s*"Livrezon disponib"/);
   assert.match(copy, /title:\s*"Available deliveries"/);
   assert.match(copy, /title:\s*"Livraisons disponibles"/);
   assert.match(copy, /title:\s*"Entregas disponibles"/);
+  assert.match(copy, /offersCount:\s*"\{\{n\}\} òf"/);
+  assert.match(copy, /filter:\s*"Filtre"/);
+  assert.match(copy, /swipeAccept:\s*"Glise pou pran livrezon an"/);
+  assert.match(copy, /"Livrezon mwen"/);
+  assert.match(copy, /"Istorik"/);
+  assert.match(copy, /dropoff:\s*"Depoze"/);
+  assert.match(copy, /adminPreview:\s*"Preview admin"/);
+  assert.match(copy, /km:\s*"km"/);
+  assert.match(copy, /minutes:\s*"min"/);
   assert.equal(/Haiti|Ayiti|Haïti/.test(copy), false);
+  assert.match(copy, /if\s*\(!lang\)\s*return\s*copy\.ht/);
 });
 
 test("AppDrawer exposes one Haiti Livrezon link after Auto Parts", () => {

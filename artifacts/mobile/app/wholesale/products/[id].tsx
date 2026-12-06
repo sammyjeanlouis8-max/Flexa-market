@@ -319,7 +319,7 @@ export default function WholesaleProductScreen() {
               ) : (
                 <>
                   <Feather name="message-circle" size={18} color={T.accent} />
-                  <Text style={styles.secondaryCtaText}>Contact Supplier</Text>
+                  <Text style={styles.secondaryCtaText}>Message Supplier</Text>
                 </>
               )}
             </Pressable>

@@ -1,11 +1,10 @@
 /**
  * Native Add Wholesale Product — high priority.
- * Android Photo Picker / iOS PHPicker via expo-image-picker (no broad READ_MEDIA).
- * Camera + media upload through existing Wasabi helpers. Drafts survive back/nav failures.
+ * Photos via NativePhotoField (Android Photo Picker / iOS PHPicker). Optional video via
+ * presentVideoSourceMenu. Drafts survive back/nav failures.
  * Requires ≥1 image + verified warehouse. Chat-only publish (contactOnly).
  */
 import { Feather } from "@expo/vector-icons";
-import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -13,7 +12,6 @@ import {
   ActivityIndicator,
   Alert,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -22,10 +20,12 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { NativePhotoField } from "@/components/media/NativePhotoField";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { uploadLocalFile } from "@/lib/mediaUpload";
+import { presentVideoSourceMenu } from "@/lib/nativePhotoPicker";
 import {
   createWholesaleProduct,
   fetchWarehouses,
@@ -92,7 +92,8 @@ export default function WholesaleSellerNewScreen() {
   const router = useRouter();
   const mounted = useRef(true);
   const [draft, setDraft] = useState<WholesaleProductDraft>(emptyDraft());
-  const [media, setMedia] = useState<LocalMedia[]>([]);
+  const [imageUrls, setImageUrls] = useState<string[]>([]);
+  const [media, setMedia] = useState<LocalMedia[]>([]); // optional short videos only
   const [warehouses, setWarehouses] = useState<WholesaleWarehouse[]>([]);
   const [publishing, setPublishing] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
@@ -120,16 +121,7 @@ export default function WholesaleSellerNewScreen() {
             tiers: saved.tiers ?? [],
           });
           if (saved.imageUrls?.length) {
-            setMedia(
-              saved.imageUrls.map((url, i) => ({
-                key: `remote-${i}`,
-                uri: url,
-                kind: "image" as const,
-                remoteUrl: url,
-                progress: 100,
-                status: "done" as const,
-              })),
-            );
+            setImageUrls(saved.imageUrls.filter(Boolean).slice(0, 8));
           }
         }
         if (token) {
@@ -149,12 +141,10 @@ export default function WholesaleSellerNewScreen() {
 
   const persist = useCallback(
     async (next: WholesaleProductDraft, urls?: string[]) => {
-      const imageUrls =
-        urls ??
-        media.filter((m) => m.status === "done" && m.remoteUrl).map((m) => m.remoteUrl!);
-      await saveWholesaleDraft({ ...next, imageUrls });
+      const nextUrls = urls ?? imageUrls;
+      await saveWholesaleDraft({ ...next, imageUrls: nextUrls });
     },
-    [media],
+    [imageUrls],
   );
 
   const updateDraft = (patch: Partial<WholesaleProductDraft>) => {
@@ -165,13 +155,7 @@ export default function WholesaleSellerNewScreen() {
     });
   };
 
-  const donePhotoUrls = useMemo(
-    () =>
-      media
-        .filter((m) => m.kind === "image" && m.status === "done" && m.remoteUrl)
-        .map((m) => m.remoteUrl!),
-    [media],
-  );
+  const donePhotoUrls = imageUrls;
   const doneVideoUrls = useMemo(
     () =>
       media
@@ -200,11 +184,10 @@ export default function WholesaleSellerNewScreen() {
       ),
     );
     try {
-      const contentType = item.kind === "video" ? "video/mp4" : "image/jpeg";
       const result = await uploadLocalFile(item.uri, {
         token,
-        contentType,
-        fileName: item.kind === "video" ? "wholesale.mp4" : "wholesale.jpg",
+        contentType: "video/mp4",
+        fileName: "wholesale.mp4",
         signal: abort.signal,
         onProgress: (p) => {
           if (!mounted.current) return;
@@ -214,18 +197,13 @@ export default function WholesaleSellerNewScreen() {
         },
       });
       if (!mounted.current) return;
-      setMedia((prev) => {
-        const next = prev.map((m) =>
+      setMedia((prev) =>
+        prev.map((m) =>
           m.key === item.key
             ? { ...m, status: "done" as const, progress: 100, remoteUrl: result.url, abort: undefined }
             : m,
-        );
-        void saveWholesaleDraft({
-          ...draft,
-          imageUrls: next.filter((m) => m.status === "done" && m.remoteUrl).map((m) => m.remoteUrl!),
-        });
-        return next;
-      });
+        ),
+      );
     } catch (e: any) {
       if (!mounted.current) return;
       if (e?.name === "AbortError") {
@@ -243,7 +221,6 @@ export default function WholesaleSellerNewScreen() {
             : m,
         ),
       );
-      await persist(draft);
     }
   };
 
@@ -251,62 +228,28 @@ export default function WholesaleSellerNewScreen() {
     item.abort?.abort();
   };
 
-  const enqueueAssets = async (
-    assets: ImagePicker.ImagePickerAsset[],
-    kind: "image" | "video",
-  ) => {
-    const next: LocalMedia[] = assets.slice(0, Math.max(0, 8 - media.length)).map((a, idx) => ({
-      key: `${Date.now()}-${idx}`,
-      uri: a.uri,
-      kind: a.type === "video" || kind === "video" ? "video" : "image",
+  const addVideoClip = async () => {
+    const picked = await presentVideoSourceMenu({
+      videoMaxDuration: 60,
+      copy: {
+        title: "Add video",
+        gallery: "Choose Video",
+        camera: "Record Video",
+        cancel: "Cancel",
+        permPhotos: "Allow access to attach a short wholesale video.",
+        permCamera: "Camera access is required to record a short video.",
+      },
+    });
+    if (!picked[0]) return;
+    const item: LocalMedia = {
+      key: `${Date.now()}`,
+      uri: picked[0].localUri,
+      kind: "video",
       progress: 0,
-      status: "pending" as const,
-    }));
-    if (!next.length) return;
-    setMedia((prev) => [...prev, ...next].slice(0, 8));
-    for (const item of next) {
-      await uploadOne(item);
-    }
-  };
-
-  const pickFromLibrary = async (videos = false) => {
-    if (Platform.OS === "ios") {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        Alert.alert(
-          "Photos access",
-          "Allow photo access so you can attach wholesale product images. You can also use the camera.",
-        );
-        return;
-      }
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: videos ? ["videos"] : ["images"],
-      allowsMultipleSelection: !videos,
-      selectionLimit: videos ? 1 : Math.max(1, 8 - media.length),
-      quality: 0.75,
-      videoMaxDuration: 60,
-    });
-    if (result.canceled || !result.assets?.length) return;
-    await enqueueAssets(result.assets, videos ? "video" : "image");
-  };
-
-  const captureCamera = async (videos = false) => {
-    const cam = await ImagePicker.requestCameraPermissionsAsync();
-    if (!cam.granted) {
-      Alert.alert(
-        "Camera access",
-        "Flexa Wholesale needs the camera only when you take a product photo or short depot video.",
-      );
-      return;
-    }
-    const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: videos ? ["videos"] : ["images"],
-      quality: 0.75,
-      videoMaxDuration: 60,
-    });
-    if (result.canceled || !result.assets?.length) return;
-    await enqueueAssets(result.assets, videos ? "video" : "image");
+      status: "pending",
+    };
+    setMedia((prev) => [...prev.filter((m) => m.kind === "video"), item].slice(0, 1));
+    await uploadOne(item);
   };
 
   const addTier = () => {
@@ -501,18 +444,30 @@ export default function WholesaleSellerNewScreen() {
         )}
 
         <Text style={styles.section}>2 · Photos & video</Text>
+        <NativePhotoField
+          token={token}
+          value={imageUrls}
+          onChange={(urls) => {
+            setImageUrls(urls);
+            void persist(draft, urls);
+          }}
+          max={8}
+          multiple
+          required
+          showError={!!validation && imageUrls.length < 1}
+          label="Product photos"
+          addLabel="Photo Picker"
+          helpText="Native photo picker · Take Photo or Choose from Photos · Wasabi upload"
+          testID="wholesale-product-photos"
+        />
         <View style={styles.mediaActions}>
-          <Pressable style={styles.mediaBtn} onPress={() => void pickFromLibrary(false)} testID="wholesale-pick-photos">
-            <Feather name="image" size={16} color={T.forest} />
-            <Text style={styles.mediaBtnText}>Photo Picker</Text>
-          </Pressable>
-          <Pressable style={styles.mediaBtn} onPress={() => void captureCamera(false)} testID="wholesale-camera">
-            <Feather name="camera" size={16} color={T.forest} />
-            <Text style={styles.mediaBtnText}>Camera</Text>
-          </Pressable>
-          <Pressable testID="auto-new-c0b74523" style={styles.mediaBtn} onPress={() => void pickFromLibrary(true)}>
+          <Pressable
+            testID="wholesale-add-video"
+            style={styles.mediaBtn}
+            onPress={() => void addVideoClip()}
+          >
             <Feather name="video" size={16} color={T.forest} />
-            <Text style={styles.mediaBtnText}>Video</Text>
+            <Text style={styles.mediaBtnText}>Add Video</Text>
           </Pressable>
         </View>
         <View style={styles.mediaRow}>

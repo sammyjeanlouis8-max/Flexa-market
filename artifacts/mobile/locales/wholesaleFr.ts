@@ -9,6 +9,7 @@ export const WHOLESALE_FR: Record<string, string> = {
   wholesale_tabWarehouses: "Entrepôts",
   wholesale_tabChat: "Chat",
   wholesale_tabSell: "Vendre",
+  wholesale_tabAdmin: "Admin",
   wholesale_tabAccount: "Compte",
   wholesale_heroHeadline: "Achetez en gros pour votre entreprise",
   wholesale_heroHeadlineAccent: "gros",

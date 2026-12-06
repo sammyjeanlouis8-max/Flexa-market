@@ -1,13 +1,15 @@
 /**
- * Flexa Wholesale immersive shell — Ultra Pro Max header + 6-tab bottom nav.
- * Admin stays off the public tab bar; authorized users open /wholesale/admin from Seller Center.
+ * Flexa Wholesale immersive shell — Ultra Pro Max header + bottom nav.
+ * Admin tab is staff-gated via canAccessWholesaleAdmin.
  */
 import { Feather } from "@expo/vector-icons";
 import { usePathname, useRouter } from "expo-router";
-import React, { type ReactNode } from "react";
+import React, { type ReactNode, useMemo } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { canAccessWholesaleAdmin } from "@/lib/wholesaleAccess";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 type Tab = {
@@ -72,12 +74,20 @@ const TABS: Tab[] = [
     match: (p) => p.startsWith("/wholesale/seller") || p.startsWith("/wholesale/verification"),
   },
   {
+    key: "admin",
+    labelKey: "wholesale_tabAdmin",
+    fallback: "Admin",
+    icon: "shield",
+    href: "/wholesale/admin",
+    match: (p) => p.startsWith("/wholesale/admin"),
+  },
+  {
     key: "account",
     labelKey: "wholesale_tabAccount",
     fallback: "Account",
     icon: "user",
     href: "/(tabs)/profile",
-    match: (p) => p.includes("/profile") || p.includes("/account") || p.startsWith("/wholesale/admin"),
+    match: (p) => p.includes("/profile") || p.includes("/account"),
   },
 ];
 
@@ -100,6 +110,12 @@ export function WholesaleShell({
   const router = useRouter();
   const pathname = usePathname();
   const { t } = useLanguage();
+  const { user } = useAuth();
+  const showAdmin = canAccessWholesaleAdmin(user);
+  const tabs = useMemo(
+    () => (showAdmin ? TABS : TABS.filter((tab) => tab.key !== "admin")),
+    [showAdmin],
+  );
   const atHome = pathname === "/wholesale" || pathname === "/wholesale/";
 
   const body = scroll ? (
@@ -191,7 +207,7 @@ export function WholesaleShell({
         style={[styles.bottomNav, { paddingBottom: Math.max(insets.bottom, 8) }]}
         testID="wholesale-bottom-nav"
       >
-        {TABS.map((tab) => {
+        {tabs.map((tab) => {
           const on = tab.match(pathname);
           return (
             <Pressable

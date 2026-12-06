@@ -9,6 +9,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { NativePhotoField } from "@/components/media/NativePhotoField";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
@@ -19,6 +20,8 @@ export default function SellerSettingsScreen() {
   const { token } = useAuth();
   const [company, setCompany] = useState("");
   const [showStock, setShowStock] = useState(true);
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [coverUrl, setCoverUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,6 +35,8 @@ export default function SellerSettingsScreen() {
       const s = await fetchSellerSettings({ token });
       setCompany(s.company || "");
       setShowStock(s.showStock !== false);
+      setLogoUrl(s.logoUrl ?? null);
+      setCoverUrl(s.coverUrl ?? null);
     } catch (e: any) {
       setError(e?.message || "Failed to load settings");
     } finally {
@@ -56,6 +61,8 @@ export default function SellerSettingsScreen() {
           company: company.trim().slice(0, 160),
           showStock,
           chatAuto: false,
+          logoUrl: logoUrl || null,
+          coverUrl: coverUrl || null,
         },
         { token },
       );
@@ -87,6 +94,28 @@ export default function SellerSettingsScreen() {
               placeholderTextColor={T.muted}
               style={styles.input}
               testID="wholesale-settings-company"
+            />
+            <NativePhotoField
+              token={token}
+              value={coverUrl ? [coverUrl] : []}
+              onChange={(urls) => setCoverUrl(urls[0] || null)}
+              max={1}
+              variant="wide"
+              aspect={[16, 9]}
+              label="Company cover photo"
+              addLabel="Photo Picker"
+              testID="wholesale-settings-cover"
+            />
+            <NativePhotoField
+              token={token}
+              value={logoUrl ? [logoUrl] : []}
+              onChange={(urls) => setLogoUrl(urls[0] || null)}
+              max={1}
+              variant="circle"
+              aspect={[1, 1]}
+              label="Company logo"
+              addLabel="Photo Picker"
+              testID="wholesale-settings-logo"
             />
             <Row label="Show stock publicly" value={showStock} onChange={setShowStock} />
             <Row label="Auto-reply (unavailable)" value={false} onChange={() => {}} disabled />

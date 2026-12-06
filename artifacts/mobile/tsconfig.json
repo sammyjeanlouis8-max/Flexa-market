@@ -7,11 +7,19 @@
     "paths": {
       "@/*": [
         "./*"
+      ],
+      "flexa-music-now-playing": [
+        "./modules/flexa-music-now-playing/src/index.ts"
       ]
     }
   },
   "include": [
     "**/*.ts",
     "**/*.tsx"
+  ],
+  "exclude": [
+    "modules/**/android/**",
+    "modules/**/ios/**",
+    "node_modules"
   ]
 }

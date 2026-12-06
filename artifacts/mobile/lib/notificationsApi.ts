@@ -13,6 +13,7 @@ export type AppNotification = {
   commentId: number | null;
   message: string | null;
   createdAt: string;
+  actorId?: number | null;
   actorName: string;
   actorAvatar: string | null;
   listingTitle: string | null;
@@ -153,6 +154,8 @@ export function notificationNativeHref(n: AppNotification): string {
     case "message":
       // Kominike: conversation thread when referenceId is conversation id
       return n.referenceId ? `/chat/${n.referenceId}` : "/inbox";
+    case "follow":
+      return n.actorId ? `/user/${n.actorId}` : "/notifications";
     case "like":
     case "comment":
     case "comment_like":

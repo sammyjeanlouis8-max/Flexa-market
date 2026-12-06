@@ -6,6 +6,10 @@ import { useAuth } from "@/contexts/auth";
 import { WasabiPhotoField } from "@/components/media/WasabiPhotoField";
 import { WholesaleSellerQuickActions } from "@/components/wholesale/WholesaleSellerQuickActions";
 import { WholesaleEmpty, WholesaleShell } from "@/components/wholesale/WholesaleShell";
+import {
+  wholesaleBtnFormSubmit,
+  wholesaleBtnPrimary,
+} from "@/components/wholesale/wholesaleButtons";
 import { canAccessWholesale } from "@/lib/wholesaleAccess";
 import { WHOLESALE_CATEGORIES, findWholesaleCategory } from "@/lib/wholesaleCategories";
 import { WHOLESALE_PACKAGING_TYPES } from "@/lib/wholesalePackaging";
@@ -83,6 +87,12 @@ export default function WholesaleSeller() {
     if (!allowed) return;
     reload();
   }, [allowed]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("new") === "1") setShowForm(true);
+  }, []);
 
   useEffect(() => {
     if (user?.country) setCountry(user.country);
@@ -255,14 +265,15 @@ export default function WholesaleSeller() {
       subtitle={t("wholesale.sellerSubtitle", {
         defaultValue: "List bulk stock from your depot. Buyers chat you — no buy button.",
       })}
+      dense
       actions={
         <button
           type="button"
           onClick={() => setShowForm((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-[12px] font-bold text-[hsl(152,65%,18%)]"
+          className={wholesaleBtnPrimary}
           data-testid="wholesale-toggle-form"
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Plus className="h-4 w-4" />
           {showForm
             ? t("common.cancel", { defaultValue: "Cancel" })
             : t("wholesale.newProduct", { defaultValue: "New product" })}
@@ -563,11 +574,7 @@ export default function WholesaleSeller() {
             </div>
           </div>
 
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-[hsl(152,55%,28%)] text-sm font-bold text-white disabled:opacity-60"
-          >
+          <button type="submit" disabled={saving} className={wholesaleBtnFormSubmit}>
             {saving
               ? t("common.saving", { defaultValue: "Saving…" })
               : t("wholesale.publish", { defaultValue: "Publish for chat buyers" })}
@@ -587,6 +594,17 @@ export default function WholesaleSeller() {
           body={t("wholesale.emptySellerBody", {
             defaultValue: "Add warehouse stock with volume pricing. Buyers reach you in Market chat only.",
           })}
+          action={
+            <button
+              type="button"
+              onClick={() => setShowForm(true)}
+              className={wholesaleBtnPrimary}
+              data-testid="wholesale-empty-add-product"
+            >
+              <Plus className="h-4 w-4" />
+              {t("wholesale.newProduct", { defaultValue: "New product" })}
+            </button>
+          }
         />
       ) : (
         <div className="space-y-2">

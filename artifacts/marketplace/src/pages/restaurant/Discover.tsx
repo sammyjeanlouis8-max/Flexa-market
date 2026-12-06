@@ -21,27 +21,40 @@ export default function RestaurantDiscover({
   embedded?: boolean;
   initialType?: string;
 } = {}) {
-  const { t } = useTranslation();
-  const body = <DiscoverBody initialType={initialType} />;
+  const body = <DiscoverBody initialType={initialType} embedded={embedded} />;
   if (embedded) return body;
-  return (
-    <RestaurantPageGate>
-      <RestaurantShell>
-        {body}
-      </RestaurantShell>
-    </RestaurantPageGate>
-  );
+  return <RestaurantPageGate>{body}</RestaurantPageGate>;
 }
 
-function DiscoverBody({ initialType = "all" }: { initialType?: string }) {
+function readDiscoverQuery() {
+  if (typeof window === "undefined") return { q: "", cuisine: "", openNow: false, sort: "" };
+  const sp = new URLSearchParams(window.location.search);
+  return {
+    q: sp.get("q")?.trim() || "",
+    cuisine: sp.get("cuisine")?.trim() || "",
+    openNow: sp.get("openNow") === "1",
+    sort: sp.get("sort")?.trim() || "",
+  };
+}
+
+function DiscoverBody({
+  initialType = "all",
+  embedded = false,
+}: {
+  initialType?: string;
+  embedded?: boolean;
+}) {
   const { t } = useTranslation();
   const { user } = useAuth();
-  const [q, setQ] = useState("");
-  const [debouncedQ, setDebouncedQ] = useState("");
-  // Never invent a marketplace country — prefer profile country, else empty until chosen.
-  const [country, setCountry] = useState(user?.country || "");
+  const initial = readDiscoverQuery();
+  const [q, setQ] = useState(initial.q);
+  const [debouncedQ, setDebouncedQ] = useState(initial.q);
+  const [cuisine, setCuisine] = useState(initial.cuisine);
+  const [sortHint] = useState(initial.sort);
+  // Never invent a marketplace country — prefer profile country, else Haiti guest default for Haiti-first launch.
+  const [country, setCountry] = useState(user?.country || "Haiti");
   const [businessType, setBusinessType] = useState(initialType);
-  const [openNow, setOpenNow] = useState(false);
+  const [openNow, setOpenNow] = useState(initial.openNow);
   const [pickup, setPickup] = useState(false);
   const [delivery, setDelivery] = useState(false);
   const [topRated, setTopRated] = useState(false);
@@ -111,16 +124,17 @@ function DiscoverBody({ initialType = "all" }: { initialType?: string }) {
     fetchRestaurants({
       q: debouncedQ || undefined,
       country: country || undefined,
+      cuisine: cuisine || undefined,
       businessType: businessType === "all" ? undefined : businessType,
       openNow: openNow || undefined,
-      topRated: topRated || undefined,
+      topRated: topRated || sortHint === "popular" || undefined,
       fulfillment,
       menuPreview: true,
       nearby: lat != null && lng != null,
       radiusKm: lat != null && lng != null ? radiusKm : undefined,
       lat: lat ?? undefined,
       lng: lng ?? undefined,
-      sortBy: effectiveSort,
+      sortBy: sortHint === "new" ? "name" : effectiveSort,
       status: "published",
       limit: 48,
     })
@@ -154,7 +168,7 @@ function DiscoverBody({ initialType = "all" }: { initialType?: string }) {
     return () => {
       cancelled = true;
     };
-  }, [debouncedQ, country, businessType, openNow, pickup, delivery, topRated, sortBy, lat, lng, radiusKm, reloadToken]);
+  }, [debouncedQ, country, cuisine, businessType, openNow, pickup, delivery, topRated, sortBy, lat, lng, radiusKm, reloadToken, sortHint]);
 
   const bannerCopy = useMemo(() => {
     if (businessType === "home_kitchen") {
@@ -206,9 +220,9 @@ function DiscoverBody({ initialType = "all" }: { initialType?: string }) {
             })
           : null;
 
-  return (
+  const body = (
     <div className="space-y-4">
-      {/* Location + search */}
+      {/* Location + search (desktop uses chrome search; keep mobile/local filters) */}
       <div className="space-y-3">
         <button
           type="button"
@@ -218,11 +232,12 @@ function DiscoverBody({ initialType = "all" }: { initialType?: string }) {
           <MapPin className="h-4 w-4 text-[hsl(152,55%,32%)]" />
           <span className="truncate">
             {country || t("restaurant.chooseLocation", { defaultValue: "Choose location" })}
+            {cuisine ? ` · ${cuisine}` : ""}
             {geoDenied ? ` · ${t("restaurant.locationManual", { defaultValue: "manual location" })}` : ""}
           </span>
         </button>
 
-        <div className="relative">
+        <div className={cn("relative", !embedded && "lg:hidden")}>
           <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input
             value={q}
@@ -433,16 +448,38 @@ function DiscoverBody({ initialType = "all" }: { initialType?: string }) {
             }
           />
         ) : (
-          <ul className="space-y-3">
+          <ul
+            className={
+              !embedded
+                ? "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5"
+                : "space-y-3"
+            }
+          >
             {rows.map((r) => (
               <li key={r.id}>
-                <RestaurantCard restaurant={r} />
+                <RestaurantCard restaurant={r} desktop={!embedded} />
               </li>
             ))}
           </ul>
         )}
       </section>
     </div>
+  );
+
+  if (embedded) return body;
+
+  return (
+    <RestaurantShell
+      dense
+      title={t("restaurant.discover", { defaultValue: "Discover" })}
+      searchValue={q}
+      onSearchChange={setQ}
+      onSearchSubmit={(next) => setQ(next)}
+      country={country}
+      onCountryChange={setCountry}
+    >
+      {body}
+    </RestaurantShell>
   );
 }
 

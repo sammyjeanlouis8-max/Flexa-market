@@ -51,7 +51,12 @@ test("music player wires natural finish to ad break helper", () => {
   const countIdx = src.indexOf("recordNaturalSongCompletion");
   const silenceIdx = src.indexOf("if (!hasNext)");
   assert.ok(countIdx > 0 && silenceIdx > countIdx, "count before silence gate");
-  assert.match(src.slice(silenceIdx, silenceIdx + 180), /return/);
+  // Silence gate: unload + return before any adBreakHandler branch.
+  const silenceReturnIdx = src.indexOf("return;", silenceIdx);
+  assert.ok(silenceReturnIdx > silenceIdx, "silence gate must return");
+  const silenceBlock = src.slice(silenceIdx, silenceReturnIdx + "return;".length);
+  assert.match(silenceBlock, /await unload\(\)/);
+  assert.doesNotMatch(silenceBlock, /adBreakHandler/);
   assert.doesNotMatch(src, /export async function next\(\)[\s\S]*recordNaturalSongCompletion/);
 });
 

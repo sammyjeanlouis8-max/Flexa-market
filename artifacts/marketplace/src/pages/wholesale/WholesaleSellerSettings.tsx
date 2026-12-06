@@ -56,7 +56,7 @@ function SettingsForm({ userId }: { userId: number }) {
                 defaultValue: "When off, stock quantity is hidden from buyer API responses — not only on screen.",
               })}
             </p>
-            <button className="h-11 w-full rounded-xl bg-[hsl(152,55%,28%)] font-bold text-white">{t("wholesale.saveChanges")}</button>
+            <button className="inline-flex h-11 w-fit items-center justify-center rounded-lg bg-[#105D33] px-4 text-sm font-bold text-white hover:bg-[#0d4c29]">{t("wholesale.saveChanges")}</button>
           </fieldset>
         </form>
       ) : <p>{t(settings.isLoading ? "common.loading" : "wholesale.failedLoad")}</p>}

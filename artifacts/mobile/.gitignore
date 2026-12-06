@@ -9,9 +9,13 @@ dist/
 web-build/
 expo-env.d.ts
 
-# Native
+# Native (generated Expo prebuild trees — keep local Expo modules)
 ios/
+!modules/**/ios/
+!modules/**/ios/**
 /android/
+!modules/**/android/
+!modules/**/android/**
 *.orig.*
 *.jks
 *.p8

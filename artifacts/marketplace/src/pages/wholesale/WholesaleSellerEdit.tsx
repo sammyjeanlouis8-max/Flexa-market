@@ -222,7 +222,7 @@ function ProductEditor({ id }: { id: number }) {
             <p className="text-xs text-muted-foreground">
               {t("wholesale.depot")} · {item.warehouse?.name ?? item.warehouseName ?? "—"} · chat-only
             </p>
-            <button className="h-11 w-full rounded-xl bg-[hsl(152,55%,28%)] font-bold text-white">
+            <button className="inline-flex h-11 w-fit items-center justify-center rounded-lg bg-[#105D33] px-4 text-sm font-bold text-white hover:bg-[#0d4c29]">
               {t("wholesale.saveChanges")}
             </button>
           </fieldset>

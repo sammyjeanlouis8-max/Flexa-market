@@ -2123,30 +2123,30 @@ export default function ListingDetail() {
         </span>
       </nav>
 
-      {/* Desktop three-column product stage */}
+      {/* Desktop three-column product stage — gallery-dominant, calm buy box */}
       <div
-        className="lg:max-w-7xl lg:mx-auto lg:px-4 lg:pt-5 lg:pb-2 lg:grid lg:grid-cols-[minmax(280px,1fr)_minmax(300px,1.15fr)_minmax(260px,320px)] lg:gap-6 lg:items-start"
+        className="lg:max-w-7xl lg:mx-auto lg:px-4 lg:pt-5 lg:pb-2 lg:grid lg:grid-cols-[minmax(360px,1.35fr)_minmax(260px,0.95fr)_minmax(280px,340px)] lg:gap-5 lg:items-start"
         data-testid="pdp-desktop-stage"
       >
 
       {/* ══════════ HERO GALLERY — vertical thumbs + main stage ══════════ */}
-      <div className="relative bg-white lg:sticky lg:top-28 lg:self-start" data-testid="pdp-gallery">
+      <div className="relative bg-white lg:sticky lg:top-24 lg:self-start" data-testid="pdp-gallery">
         <div className="flex gap-2 px-2 pt-3 pb-1 md:px-4 md:pt-4 lg:px-0 lg:pt-0">
           {/* Vertical thumbnail rail */}
           {totalMedia > 1 && (
             <div
               ref={thumbRailRef}
-              className="flex flex-col gap-1.5 overflow-y-auto max-h-[min(52vh,380px)] md:max-h-[420px] lg:max-h-[480px] pr-0.5 scrollbar-none shrink-0"
+              className="flex flex-col gap-1.5 overflow-y-auto max-h-[min(52vh,380px)] md:max-h-[420px] lg:max-h-[min(72vh,560px)] pr-0.5 scrollbar-none shrink-0"
               aria-label="Image thumbnails"
             >
-              {mediaItems.map((item, i) => renderThumb(item, i, "w-11 h-11 md:w-14 md:h-14"))}
+              {mediaItems.map((item, i) => renderThumb(item, i, "w-11 h-11 md:w-14 md:h-14 lg:w-16 lg:h-16"))}
             </div>
           )}
 
           {/* Main media stage */}
           <div
             ref={heroRef}
-            className="relative flex-1 min-w-0 bg-muted/20 overflow-hidden aspect-square sm:aspect-[5/4] md:aspect-[4/3] lg:aspect-square max-h-[min(52vh,380px)] md:max-h-[420px] lg:max-h-[480px] rounded-sm"
+            className="relative flex-1 min-w-0 bg-muted/20 overflow-hidden aspect-square sm:aspect-[5/4] md:aspect-[4/3] lg:aspect-square max-h-[min(52vh,380px)] md:max-h-[420px] lg:max-h-[min(72vh,560px)] rounded-sm"
             style={{ touchAction: zoom > 1 ? "none" : "pan-y" }}
             onTouchStart={onHeroTouchStart}
             onTouchMove={onHeroTouchMove}
@@ -2204,8 +2204,8 @@ export default function ListingDetail() {
               </div>
             )}
 
-            {/* Share + Favorite — compact top-right controls */}
-            <div className="absolute top-2 right-2 z-20 flex flex-col gap-1.5">
+            {/* Share + Favorite — mobile overlay only; desktop uses buy-box actions */}
+            <div className="absolute top-2 right-2 z-20 flex flex-col gap-1.5 lg:hidden">
               <button
                 type="button"
                 onClick={handleShare}
@@ -2283,12 +2283,12 @@ export default function ListingDetail() {
               </div>
             )}
 
-            {/* Search similar items — category/subcategory browse from real listing data */}
+            {/* Search similar — keep on mobile; desktop link lives under gallery chrome */}
             <button
               type="button"
               onClick={handleSearchSimilar}
               data-testid="button-search-similar"
-              className="absolute bottom-2 left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-1.5 max-w-[min(92%,280px)] px-3 py-1.5 rounded-full bg-white/92 backdrop-blur-sm border border-border/50 shadow-sm text-[11px] font-semibold text-foreground hover:bg-white active:scale-[0.98] transition-all"
+              className="absolute bottom-2 left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-1.5 max-w-[min(92%,280px)] px-3 py-1.5 rounded-full bg-white/92 backdrop-blur-sm border border-border/50 shadow-sm text-[11px] font-semibold text-foreground hover:bg-white active:scale-[0.98] transition-all lg:hidden"
             >
               <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span className="truncate">{t("listing.searchSimilar")}</span>
@@ -2340,6 +2340,15 @@ export default function ListingDetail() {
             </div>
           ) : <span />}
           <div className="hidden lg:flex items-center gap-3 text-[12px] text-muted-foreground">
+            <button
+              type="button"
+              onClick={handleSearchSimilar}
+              className="inline-flex items-center gap-1 hover:text-foreground transition-colors"
+              data-testid="button-search-similar-desktop"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span className="truncate max-w-[160px]">{t("listing.searchSimilar")}</span>
+            </button>
             <span className="inline-flex items-center gap-1">
               <Search className="h-3.5 w-3.5" />
               {t("listing.hoverToZoom", { defaultValue: "Hover to zoom" })}
@@ -2358,7 +2367,7 @@ export default function ListingDetail() {
 
         {/* Compact emerald strip — short labels so mobile never truncates mid-word */}
         <div
-          className="flex items-stretch bg-[#065F46] text-white lg:rounded-b-lg"
+          className="flex items-stretch bg-[#065F46] text-white lg:rounded-b-md"
           data-testid="pdp-emerald-benefits-strip"
         >
           <div className="flex flex-1 items-center justify-center gap-1.5 px-1.5 py-2 min-w-0 border-r border-white/25">
@@ -2555,12 +2564,12 @@ export default function ListingDetail() {
 
       {/* ══════════ RIGHT: DESKTOP PURCHASE PANEL ══════════ */}
       <aside
-        className="hidden lg:block sticky top-28 self-start"
+        className="hidden lg:block sticky top-24 self-start"
         data-testid="pdp-purchase-panel"
       >
-        <div className="rounded-xl border border-border bg-white shadow-sm p-5 space-y-3.5">
+        <div className="border border-border/80 bg-white p-5 space-y-3.5 rounded-md">
           <div className="flex items-baseline gap-2 flex-wrap">
-            <span className="text-[28px] font-bold tabular-nums tracking-tight">
+            <span className="text-[30px] font-bold tabular-nums tracking-tight leading-none">
               {promoValidation?.valid
                 ? `$${promoValidation.finalPrice.toFixed(2)}`
                 : formatPrice(listing.price, country, (listing as any).currency)}
@@ -2570,7 +2579,7 @@ export default function ListingDetail() {
                 <span className="text-sm line-through text-muted-foreground tabular-nums">
                   ${effectiveListingPriceUsd.toFixed(2)}
                 </span>
-                <span className="text-[11px] font-bold bg-red-600 text-white px-2 py-0.5 rounded-full">
+                <span className="text-[11px] font-bold bg-red-600 text-white px-2 py-0.5 rounded-sm">
                   −${promoValidation.discountAmount.toFixed(2)}
                 </span>
               </>
@@ -2611,7 +2620,7 @@ export default function ListingDetail() {
           {!contactOnly && !isOwner && listing.status === "available" && (
             <>
               <div
-                className="flex items-center justify-between h-11 rounded-full border border-border bg-muted/40 px-1.5"
+                className="flex items-center justify-between h-11 rounded-md border border-border bg-muted/30 px-1.5"
                 data-testid="pdp-quantity-select-desktop"
               >
                 <span className="sr-only">{t("listing.quantity", { defaultValue: "Quantity" })}</span>
@@ -2620,7 +2629,7 @@ export default function ListingDetail() {
                   onClick={() => adjustBuyQty(-1)}
                   disabled={!canPurchaseQty || buyQty <= 1}
                   aria-label={t("listing.decreaseQty")}
-                  className="h-9 w-9 rounded-full flex items-center justify-center text-foreground hover:bg-muted disabled:opacity-40"
+                  className="h-9 w-9 rounded-md flex items-center justify-center text-foreground hover:bg-muted disabled:opacity-40"
                   data-testid="button-qty-decrease-desktop"
                 >
                   <Minus className="h-4 w-4" aria-hidden="true" />
@@ -2633,20 +2642,21 @@ export default function ListingDetail() {
                   onClick={() => adjustBuyQty(1)}
                   disabled={!canPurchaseQty || buyQty >= maxBuyQty}
                   aria-label={t("listing.increaseQty")}
-                  className="h-9 w-9 rounded-full flex items-center justify-center text-foreground hover:bg-muted disabled:opacity-40"
+                  className="h-9 w-9 rounded-md flex items-center justify-center text-foreground hover:bg-muted disabled:opacity-40"
                   data-testid="button-qty-increase-desktop"
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
 
+              {/* Primary CTA — Add to Cart */}
               <button
                 type="button"
                 onClick={handleAddToCartClick}
                 disabled={!canPurchaseQty}
                 data-testid="button-add-to-cart-desktop"
                 className={cn(
-                  "w-full h-11 rounded-full font-bold text-[14px] flex items-center justify-center gap-2 transition-all disabled:opacity-50 shadow-sm",
+                  "w-full h-12 rounded-md font-bold text-[15px] flex items-center justify-center gap-2 transition-all disabled:opacity-50",
                   isInCart(id)
                     ? "bg-[hsl(152,65%,22%)] text-white"
                     : "bg-[#FFD814] hover:bg-[#F7CA00] text-foreground",
@@ -2655,12 +2665,13 @@ export default function ListingDetail() {
                 <ShoppingCart className="h-4 w-4" />
                 {isInCart(id) ? t("listing.inCart") : t("listing.addToCart")}
               </button>
+              {/* Secondary — Buy Now (quieter than primary) */}
               <button
                 type="button"
                 onClick={handleBuyNowClick}
                 disabled={!canPurchaseQty}
                 data-testid="button-buy-now-desktop"
-                className="w-full h-[46px] rounded-full font-bold text-[14px] text-white bg-[#F97316] hover:bg-[#ea6a0c] flex flex-col items-center justify-center leading-tight transition-all disabled:opacity-50 shadow-sm"
+                className="w-full h-11 rounded-md font-bold text-[14px] text-[#F97316] bg-white border border-[#F97316]/70 hover:bg-orange-50 flex flex-col items-center justify-center leading-tight transition-all disabled:opacity-50"
               >
                 <span>{t("buttons.buyNow")}</span>
                 <span className="text-[11px] font-semibold opacity-90">
@@ -2679,14 +2690,14 @@ export default function ListingDetail() {
               onClick={handleChat}
               disabled={createConv.isPending}
               data-testid="button-chat-seller-desktop"
-              className="w-full h-10 rounded-full border-2 border-[#065F46] text-[#065F46] text-[13px] font-bold flex items-center justify-center gap-2 hover:bg-[#ECFDF5] transition-colors disabled:opacity-50"
+              className="w-full h-10 rounded-md border border-border text-foreground/80 text-[13px] font-semibold flex items-center justify-center gap-2 hover:bg-muted/40 transition-colors disabled:opacity-50"
             >
               <MessageCircle className="h-4 w-4" />
               {createConv.isPending ? t("buttons.openingChat") : t("buttons.messageSeller")}
             </button>
           )}
 
-          <div className="pt-1 space-y-1.5 text-[12px] text-muted-foreground">
+          <div className="pt-1 space-y-1.5 text-[12px] text-muted-foreground border-t border-border/60">
             <p>
               {t("listing.soldBy")}{" "}
               <button type="button" onClick={() => setLocation(`/profile/${listing.sellerId}`)} className="text-[#0066c0] font-semibold hover:underline">
@@ -2705,15 +2716,26 @@ export default function ListingDetail() {
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={handleFav}
-            className="w-full h-10 rounded-lg border border-border text-[13px] font-semibold flex items-center justify-center gap-2 hover:bg-muted/40 transition-colors"
-            data-testid="button-favorite-desktop"
-          >
-            <Heart className={cn("h-4 w-4", isFav && "fill-red-500 text-red-500")} />
-            {isFav ? t("listing.inWishlist", { defaultValue: "Saved" }) : t("listing.addToWishlist", { defaultValue: "Add to Wishlist" })}
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={handleFav}
+              className="flex-1 h-10 rounded-md border border-border text-[13px] font-semibold flex items-center justify-center gap-2 hover:bg-muted/40 transition-colors"
+              data-testid="button-favorite-desktop"
+            >
+              <Heart className={cn("h-4 w-4", isFav && "fill-red-500 text-red-500")} />
+              {isFav ? t("listing.inWishlist", { defaultValue: "Saved" }) : t("listing.addToWishlist", { defaultValue: "Save" })}
+            </button>
+            <button
+              type="button"
+              onClick={handleShare}
+              className="h-10 w-10 rounded-md border border-border flex items-center justify-center hover:bg-muted/40 transition-colors"
+              aria-label={t("buttons.share")}
+              data-testid="button-share-listing-desktop"
+            >
+              <Share2 className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       </aside>
 

@@ -711,6 +711,244 @@ router.get("/music/library", requireAuth, async (req: any, res): Promise<void> =
   } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
+// GET /api/music/me/history — listening history from music_play_events (server truth)
+router.get("/music/me/history", requireAuth, async (req: any, res): Promise<void> => {
+  try {
+    const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
+    const rows = await q(`
+      SELECT DISTINCT ON (mt.id)
+             mt.id, mt.title, mt.artist, mt.album, mt.genre, mt.cover_url, mt.cover_storage_key,
+             mt.audio_url, mt.storage_key, mt.duration_seconds, mt.type, mt.monetization_type,
+             mt.price_usd, mt.is_featured, mt.play_count, mt.valid_impressions, mt.is_artist_verified,
+             mt.total_impressions, mt.estimated_revenue_usd, mt.artist_user_id, mt.created_at, mt.lyrics,
+             u.name AS uploader_name,
+             pe.listened_ms, pe.created_at AS listened_at
+      FROM music_play_events pe
+      JOIN music_tracks mt ON mt.id = pe.track_id AND mt.is_active = TRUE
+      LEFT JOIN users u ON u.id = mt.artist_user_id
+      WHERE pe.user_id = ${req.user.id}
+      ORDER BY mt.id, pe.created_at DESC
+      LIMIT ${limit}
+    `);
+    // Re-sort by most recent listen for client UX (DISTINCT ON forces mt.id order).
+    const tracks = rows
+      .map((r: any) => ({ ...toClientTrack(r), listened_at: r.listened_at, listened_ms: r.listened_ms }))
+      .sort((a: any, b: any) => String(b.listened_at || "").localeCompare(String(a.listened_at || "")));
+    res.json({ tracks });
+    return;
+  } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
+});
+
+// POST /api/music/impression — valid listen impression (≥30s) with fraud guards
+router.post("/music/impression", optionalAuth, async (req, res): Promise<void> => {
+  try {
+    const trackId = Number(req.body?.trackId);
+    const sessionId = String(req.body?.sessionId || "").trim().slice(0, 80);
+    const listeningSeconds = Math.max(0, Number(req.body?.listeningSeconds) || 0);
+    if (!trackId || !sessionId) {
+      res.status(400).json({ error: "trackId and sessionId required" });
+      return;
+    }
+    if (listeningSeconds < MIN_LISTEN_SEC) {
+      res.json({ accepted: false, reason: "below_threshold" });
+      return;
+    }
+    const ua = String(req.headers["user-agent"] || "");
+    if (isBot(ua)) {
+      res.status(403).json({ error: "Bot traffic rejected", code: "MUSIC_IMPRESSION_BOT" });
+      return;
+    }
+    cleanDedup();
+    const dedupKey = `${sessionId}:${trackId}`;
+    if (sessionDedup.has(dedupKey)) {
+      res.json({ accepted: false, reason: "duplicate" });
+      return;
+    }
+    const ip = hashIp(String(req.ip || req.headers["x-forwarded-for"] || "unknown"));
+    const bucket = ipRateLimit.get(ip);
+    const now = Date.now();
+    if (bucket && now < bucket.resetAt && bucket.count >= MAX_IP_IMPRESSIONS_PER_HOUR) {
+      res.status(429).json({ error: "Too many impressions", code: "MUSIC_IMPRESSION_RATE" });
+      return;
+    }
+    if (!bucket || now >= (bucket?.resetAt ?? 0)) {
+      ipRateLimit.set(ip, { count: 1, resetAt: now + HOUR_MS });
+    } else {
+      bucket.count += 1;
+    }
+    const [track] = await q(`SELECT id FROM music_tracks WHERE id = ${trackId} AND is_active = TRUE`);
+    if (!track) {
+      res.status(404).json({ error: "Track not found" });
+      return;
+    }
+    sessionDedup.set(dedupKey, now + DEDUP_WINDOW_MS);
+    impressionBuffer.set(trackId, (impressionBuffer.get(trackId) ?? 0) + 1);
+    res.json({ accepted: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message });
+  }
+});
+
+// GET /api/music/:id/download — purchase-gated download (sale tracks)
+router.get("/music/:id/download", optionalAuth, async (req, res): Promise<void> => {
+  try {
+    const trackId = Number(req.params.id);
+    const trackRow = await loadActiveTrackForStream(trackId);
+    if (!trackRow) {
+      res.status(404).json({ error: "Track not found" });
+      return;
+    }
+    const access = await assertCanStreamTrack({
+      track: trackRow,
+      userId: req.userId ?? null,
+      isStaff: Boolean((req as any).user?.isAdmin || (req as any).user?.isSuperAdmin),
+    });
+    if (!access.ok) {
+      res.status(access.status).json({ error: access.error, code: access.code });
+      return;
+    }
+    const key = trackRow.storage_key ?? extractKey(trackRow.audio_url as string);
+    if (!key) {
+      res.status(404).json({ error: "No storage key" });
+      return;
+    }
+    // Prefer same-origin stream proxy (Range) over leaking signed hotlinks.
+    if (/^(?:uploads|music)\/audio\//.test(key)) {
+      res.redirect(302, `/api/music/stream/${key}`);
+      return;
+    }
+    const url = await getStreamUrl(key);
+    res.redirect(302, url);
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message });
+  }
+});
+
+// GET /api/music/artist/stats — honest per-track impression stats (no fabricated numbers)
+router.get("/music/artist/stats", requireAuth, async (req: any, res) => {
+  try {
+    const userId = req.user.id;
+    const tracks = await q(`
+      SELECT id, title, artist, cover_url, genre, valid_impressions, total_impressions,
+             play_count, is_active, created_at, COALESCE(estimated_revenue_usd, 0) AS estimated_revenue_usd
+      FROM music_tracks
+      WHERE artist_user_id = ${userId}
+      ORDER BY created_at DESC
+      LIMIT 200
+    `);
+    const daily = await q(`
+      SELECT track_id, to_char(date, 'YYYY-MM-DD') AS date,
+             COALESCE(valid_impressions, 0)::int AS valid_impressions,
+             COALESCE(estimated_revenue_usd, 0)::float AS estimated_revenue_usd,
+             COALESCE(confirmed_revenue_usd, 0)::float AS confirmed_revenue_usd
+      FROM music_ad_stats
+      WHERE track_id IN (SELECT id FROM music_tracks WHERE artist_user_id = ${userId})
+        AND date >= CURRENT_DATE - INTERVAL '30 days'
+      ORDER BY date DESC
+    `).catch(() => []);
+    const impressions = tracks.reduce((s: number, t: any) => s + Number(t.valid_impressions || 0), 0);
+    const estimated = tracks.reduce((s: number, t: any) => s + Number(t.estimated_revenue_usd || 0), 0);
+    res.json({
+      tracks,
+      daily,
+      totals: {
+        impressions,
+        estimated,
+        confirmed: 0,
+        cpm: CPM_USD,
+      },
+      freeLaunch: true,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message });
+  }
+});
+
+// GET /api/music/artist/earnings — ledger + free-launch honesty (no fake balance)
+router.get("/music/artist/earnings", requireAuth, async (req: any, res) => {
+  try {
+    const userId = req.user.id;
+    const earnings = await q(`
+      SELECT e.id, e.amount_usd, e.impressions_credited, e.milestone, e.description, e.created_at,
+             mt.title AS track_title, mt.artist AS track_artist, mt.cover_url
+      FROM music_earnings e
+      LEFT JOIN music_tracks mt ON mt.id = e.track_id
+      WHERE e.artist_id = ${userId}
+      ORDER BY e.created_at DESC
+      LIMIT 100
+    `).catch(() => []);
+    const monthly = await q(`
+      SELECT to_char(date_trunc('month', created_at), 'YYYY-MM-01') AS month,
+             COALESCE(SUM(amount_usd), 0)::text AS total_usd,
+             COALESCE(SUM(impressions_credited), 0)::text AS total_impressions
+      FROM music_earnings
+      WHERE artist_id = ${userId}
+      GROUP BY 1
+      ORDER BY 1 DESC
+      LIMIT 24
+    `).catch(() => []);
+    const sales = await q<{
+      id: number;
+      created_at: string;
+      track_title: string;
+      cover_url: string | null;
+      amount_usd: string | number;
+      artist_amount_usd: string | number;
+      buyer_name: string | null;
+    }>(`
+      SELECT p.id, p.created_at, mt.title AS track_title, mt.cover_url,
+             p.amount_usd, p.artist_amount_usd, u.name AS buyer_name
+      FROM music_purchases p
+      JOIN music_tracks mt ON mt.id = p.track_id
+      LEFT JOIN users u ON u.id = p.user_id
+      WHERE mt.artist_user_id = ${userId}
+      ORDER BY p.created_at DESC
+      LIMIT 100
+    `).catch((): Array<{
+      id: number;
+      created_at: string;
+      track_title: string;
+      cover_url: string | null;
+      amount_usd: string | number;
+      artist_amount_usd: string | number;
+      buyer_name: string | null;
+    }> => []);
+    const salesTotals = {
+      totalSales: sales.length,
+      totalRevenue: sales.reduce((s, r) => s + Number(r.artist_amount_usd || 0), 0),
+    };
+    const [bal] = await q<{ bal: string }>(`
+      SELECT COALESCE(SUM(amount_usd), 0)::text AS bal FROM music_earnings WHERE artist_id = ${userId}
+    `).catch(() => [{ bal: "0" }]);
+    const [followers] = await q<{ c: string }>(`
+      SELECT COUNT(*)::text AS c FROM music_follows WHERE artist_user_id = ${userId}
+    `).catch(() => [{ c: "0" }]);
+    // Free-launch: never fabricate withdrawable wallet balance from ads that are inactive.
+    res.json({
+      earnings,
+      monthly,
+      sales,
+      salesTotals,
+      musicEarningsBalance: Number(bal?.bal ?? 0),
+      minWithdraw: MIN_WITHDRAW_USD,
+      followerCount: Number(followers?.c ?? 0),
+      freeLaunch: true,
+      monetizationActive: false,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message });
+  }
+});
+
+// POST /api/music/artist/withdraw — blocked during free-launch (no charges / wallet in native)
+router.post("/music/artist/withdraw", requireAuth, async (_req: any, res): Promise<void> => {
+  res.status(403).json({
+    error: "Music payouts are paused during the free-launch phase. Super Admin approval required.",
+    code: "MUSIC_WITHDRAW_FREE_LAUNCH",
+    freeLaunch: true,
+  });
+});
+
 // GET /api/music/artist/plan — authoritative upload eligibility and plan state.
 // Named route must stay before /music/:id.
 router.get("/music/artist/plan", requireAuth, async (req: any, res): Promise<void> => {
@@ -1177,6 +1415,7 @@ router.post("/music/register", requireAuth, async (req, res): Promise<void> => {
     title, artist, album, genre, type = "free",
     audioUrl, coverUrl, lyrics,
     storageKey, coverStorageKey,
+    clientRequestId,
   } = req.body as Record<string, string | undefined>;
 
   if (!title?.trim()) { res.status(400).json({ error: "Title required" }); return; }
@@ -1202,13 +1441,28 @@ router.post("/music/register", requireAuth, async (req, res): Promise<void> => {
   } = req.body as Record<string, string | undefined>;
   const priceUsd = priceUsdRaw ? Number(priceUsdRaw) : null;
 
-  const isAdmin = Boolean(req.user?.isAdmin || req.user?.isSuperAdmin || req.user?.role === "admin");
+  // Duplicate prevention: same storage_key already registered for this artist.
   try {
+    const [dup] = await q(
+      `SELECT * FROM music_tracks
+       WHERE storage_key = ${nullOr(storageKey)} AND artist_user_id = ${req.user?.id}
+       ORDER BY id DESC LIMIT 1`,
+    );
+    if (dup) {
+      res.status(200).json({ track: toClientTrack(dup), deduped: true, clientRequestId: clientRequestId || null });
+      return;
+    }
+  } catch {
+    /* continue to insert */
+  }
+
+  try {
+    // Pending admin review: is_active=FALSE; copyright_status unverified (MUSIC-P1-006/009).
     const row = await insertArtistTrackWithAdmission(req.user,
       `INSERT INTO music_tracks
          (title, artist, album, genre, audio_url, cover_url, storage_key, cover_storage_key,
           type, monetization_type, price_usd, lyrics,
-          is_active, is_featured, created_by, artist_user_id)
+          is_active, is_featured, created_by, artist_user_id, copyright_status)
        VALUES
          (${nullOr(titleText)}, ${nullOr(artistText)},
           ${nullOr(album?.trim() || null)}, ${nullOr(genre?.trim() || null)},
@@ -1216,15 +1470,20 @@ router.post("/music/register", requireAuth, async (req, res): Promise<void> => {
           ${nullOr(storageKeyText)}, ${nullOr(coverStorageKey || null)},
           ${nullOr(type)}, ${nullOr(monetization_type)}, ${priceUsd !== null ? priceUsd : "NULL"},
           ${nullOr(lyrics?.trim() || null)},
-          TRUE, FALSE,
-          ${nullOr(req.user?.id)}, ${nullOr(req.user?.id)})
+          FALSE, FALSE,
+          ${nullOr(req.user?.id)}, ${nullOr(req.user?.id)}, 'unverified')
        RETURNING *`,
       {
         audioStorageKey: storageKeyText,
         coverStorageKey: coverStorageKey || null,
       },
     );
-    res.status(201).json({ track: toClientTrack(row) });
+    res.status(201).json({
+      track: toClientTrack(row),
+      pendingReview: true,
+      clientRequestId: clientRequestId || null,
+      message: "Track submitted for review",
+    });
     return;
   } catch (err: any) {
     if (err instanceof ArtistPlanRequiredError) {
@@ -1652,10 +1911,20 @@ router.get("/admin/music/stats", requireAdmin, async (_req, res) => {
       FROM music_tracks
     `);
     const daily = await q<{ date: string; impressions: number; paid_out: number }>(`
-      SELECT to_char(d::date, 'YYYY-MM-DD') AS date, 0::int AS impressions, 0::float AS paid_out
+      SELECT to_char(d::date, 'YYYY-MM-DD') AS date,
+             COALESCE(SUM(s.valid_impressions), 0)::int AS impressions,
+             COALESCE(SUM(s.confirmed_revenue_usd), 0)::float AS paid_out
       FROM generate_series(CURRENT_DATE - INTERVAL '13 days', CURRENT_DATE, '1 day') d
+      LEFT JOIN music_ad_stats s ON s.date = d::date
+      GROUP BY 1
       ORDER BY 1
-    `).catch(() => []);
+    `).catch(async () =>
+      q<{ date: string; impressions: number; paid_out: number }>(`
+        SELECT to_char(d::date, 'YYYY-MM-DD') AS date, 0::int AS impressions, 0::float AS paid_out
+        FROM generate_series(CURRENT_DATE - INTERVAL '13 days', CURRENT_DATE, '1 day') d
+        ORDER BY 1
+      `).catch(() => []),
+    );
     res.json({
       summary: {
         total_tracks: Number(summary?.total_tracks ?? 0),
@@ -2005,28 +2274,52 @@ router.get("/admin/music/playlists", requireAdmin, async (_req, res): Promise<vo
   } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 
-// POST /api/admin/music/playlists
+// POST /api/admin/music/playlists — multipart or JSON; accepts track_ids on create
 router.post("/admin/music/playlists", requireAdmin, upload.fields([{ name: "cover", maxCount: 1 }]), async (req: any, res): Promise<void> => {
   try {
-    const { title, description, is_featured = "false", is_trending = "false" } = req.body;
+    const { title, description, is_featured = "false", is_trending = "false", track_ids } = req.body;
     if (!title?.trim()) {
       res.status(400).json({ error: "title required" });
       return;
     }
     let coverUrl: string | null = null;
-    let coverKey: string | null = null;
     if (req.files?.cover?.[0]) {
       const file   = req.files.cover[0];
       const result = await uploadMusicCover(file.buffer, file.mimetype, file.originalname);
       coverUrl = result.url;
-      coverKey = result.key;
+    } else if (typeof req.body.cover_url === "string" && req.body.cover_url.trim()) {
+      coverUrl = req.body.cover_url.trim();
     }
+    const featured = is_featured === true || is_featured === "true" || is_featured === 1 || is_featured === "1";
+    const trending = is_trending === true || is_trending === "true" || is_trending === 1 || is_trending === "1";
     const [pl] = await q(`
       INSERT INTO music_playlists (title, description, cover_url, is_featured, is_trending, created_by)
       VALUES (${nullOr(title.trim())}, ${nullOr(description||null)}, ${nullOr(coverUrl)},
-              ${is_featured==="true"}, ${is_trending==="true"}, ${nullOr(req.user?.id)})
+              ${featured}, ${trending}, ${nullOr(req.user?.id)})
       RETURNING *`);
-    res.status(201).json({ playlist: pl }); return;
+    let ids: number[] = [];
+    if (Array.isArray(track_ids)) ids = track_ids.map(Number).filter((n) => n > 0);
+    else if (typeof track_ids === "string" && track_ids.trim()) {
+      try {
+        const parsed = JSON.parse(track_ids);
+        if (Array.isArray(parsed)) ids = parsed.map(Number).filter((n) => n > 0);
+      } catch {
+        ids = track_ids.split(",").map(Number).filter((n) => n > 0);
+      }
+    }
+    if (pl?.id && ids.length) {
+      const vals = ids.map((tid, pos) => `(${pl.id}, ${tid}, ${pos})`).join(", ");
+      await q(`INSERT INTO music_playlist_tracks (playlist_id, track_id, position) VALUES ${vals} ON CONFLICT DO NOTHING`);
+    }
+    const [fresh] = await q(`
+      SELECT p.*, COUNT(pt.track_id)::int AS track_count
+      FROM music_playlists p
+      LEFT JOIN music_playlist_tracks pt ON pt.playlist_id = p.id
+      WHERE p.id = ${pl.id}
+      GROUP BY p.id
+    `);
+    res.status(201).json({ playlist: fresh ?? pl });
+    return;
   } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
 });
 

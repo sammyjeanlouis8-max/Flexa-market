@@ -1,6 +1,11 @@
 import { useState, useEffect, useRef } from "react";
 import { useRoute, useLocation } from "wouter";
 import { Play, Pause, Music2 } from "lucide-react";
+import {
+  detectMobilePlatform,
+  openMusicInNativeApp,
+  storeUrlForPlatform,
+} from "@/lib/openNativeApp";
 
 type Track = {
   id: number; title: string; artist: string; album: string | null;
@@ -65,6 +70,9 @@ export default function MusicPublicPlayer() {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration,    setDuration]    = useState(0);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const platform = typeof navigator !== "undefined" ? detectMobilePlatform() : "other";
+  const isMobile = platform === "ios" || platform === "android";
+  const storeUrl = storeUrlForPlatform(platform);
 
   useEffect(() => {
     if (!id) return;
@@ -78,6 +86,23 @@ export default function MusicPublicPlayer() {
   useEffect(() => {
     if (track) document.title = `${track.title} — ${track.artist} · Flexa Music`;
   }, [track]);
+
+  // Mobile share: try open native player once (no store hijack — user can still preview on web).
+  // CTA / store link handle “pa gen app → telechaje”.
+  useEffect(() => {
+    if (!id || !track || !isMobile) return;
+    const cancel = openMusicInNativeApp(id, { storeFallback: false });
+    return cancel;
+  }, [id, track, isMobile]);
+
+  const openAppOrStore = () => {
+    if (!id) return;
+    if (isMobile) {
+      openMusicInNativeApp(id, { fallbackMs: 1400, storeFallback: true });
+      return;
+    }
+    setLocation("/music");
+  };
 
   // React updates the src attribute, but iOS Safari/WebViews need an explicit
   // load() after a source change before the first user-initiated play().
@@ -145,10 +170,10 @@ export default function MusicPublicPlayer() {
       className="flex flex-col items-center justify-center gap-4 px-6 text-center">
       <Music2 size={48} className="text-white/20" />
       <p className="text-white/50 text-sm">Chante pa jwenn</p>
-      <button onClick={() => setLocation("/music")}
+      <button onClick={openAppOrStore}
         className="px-6 py-3 rounded-2xl text-sm font-bold text-white"
         style={{ background: "linear-gradient(135deg,#7c3aed,#c026d3)" }}>
-        Louvri Flexa Music
+        {isMobile ? "Louvri nan Flexa" : "Louvri Flexa Music"}
       </button>
     </div>
   );
@@ -255,14 +280,28 @@ export default function MusicPublicPlayer() {
         </div>
       </div>
 
-      {/* ── CTA ── */}
+      {/* ── CTA: native app if installed, else App Store / Play ── */}
       <div className="text-center">
-        <p className="text-white/30 text-xs mb-3">Dekouvri plis mizik sou Flexa Market</p>
-        <button onClick={() => setLocation("/music")}
+        <p className="text-white/30 text-xs mb-3">
+          {isMobile
+            ? (platform === "ios"
+              ? "Si w pa gen app la, n ap ouvri App Store"
+              : "Si w pa gen app la, n ap ouvri Google Play")
+            : "Dekouvri plis mizik sou Flexa Market"}
+        </p>
+        <button onClick={openAppOrStore}
           className="w-full py-4 rounded-2xl text-sm font-bold text-white"
           style={{ background: "linear-gradient(135deg,#7c3aed,#c026d3)" }}>
-          Louvri Flexa Music
+          {isMobile ? "Louvri nan Flexa" : "Louvri Flexa Music"}
         </button>
+        {isMobile && storeUrl && (
+          <a
+            href={storeUrl}
+            className="mt-3 inline-block text-white/40 text-xs underline underline-offset-2"
+          >
+            {platform === "ios" ? "Telechaje sou App Store" : "Telechaje sou Google Play"}
+          </a>
+        )}
       </div>
 
       <audio ref={audioRef} src={track.audio_url ?? ""} preload="metadata" />

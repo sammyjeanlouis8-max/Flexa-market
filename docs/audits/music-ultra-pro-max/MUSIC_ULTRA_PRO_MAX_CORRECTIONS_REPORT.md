@@ -62,7 +62,8 @@ Implemented Wave A/B corrections for confirmed **P0/P1** defects from the Ultra 
 
 ### 2.6 MUSIC-P1-001 — Admin Music guest chrome
 - **Fix:** `AdminMusic` gates on `useAuth` staff roles; login CTA for guests.
-- **File:** `AdminMusic.tsx`
+- **Follow-up:** `Layout.tsx` no longer wraps non-staff `/admin/*` visits in `AdminShell` (sidebar/top bar), so guests only see the page-level sign-in gate ([Explore Music client surfaces](bc-2e25df92-f628-5fb0-832a-0a14ce4818b6)).
+- **Files:** `AdminMusic.tsx`, `Layout.tsx`
 
 ### 2.7 MUSIC-P1-004 — Ad silence gate unit FAIL
 - **Root cause:** Incorrect test assumption (`if (!hasNext) return` single-line) while production correctly counts then multi-line silence gate.

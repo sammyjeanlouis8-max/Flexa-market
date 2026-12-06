@@ -20,6 +20,20 @@ test("Haiti deliveries screen is native satellite offer UI", () => {
   assert.match(screen, /attribution/);
   assert.match(screen, /workZones|pickZone|zoneOpen/);
   assert.match(screen, /MIN_TOUCH|minHeight/);
+  assert.match(screen, /showCart=\{false\}/);
+  assert.match(screen, /showBell=\{false\}/);
+  assert.match(screen, /livrezon-available-pro/);
+  assert.match(screen, /routeRail|dotPickup|dotDrop/);
+  assert.match(screen, /adminBanner/);
+  assert.match(screen, /mapFallbackCta/);
+});
+
+test("music mini players hide on Livrezon delivery routes", () => {
+  const globalMini = read("components/music/GlobalMiniPlayer.tsx");
+  const vinyl = read("components/music/MusicMiniPlayer.tsx");
+  assert.match(globalMini, /isDeliveryOpsPath/);
+  assert.match(vinyl, /isDeliveryOpsPath/);
+  assert.match(globalMini, /pathname\.startsWith\("\/delivery\/"\)/);
 });
 
 test("deliveryCopy covers HT EN FR ES without country in title", () => {

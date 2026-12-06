@@ -43,6 +43,17 @@ function isNowPlayingPath(pathname: string) {
   return pathname.includes("/music/now-playing");
 }
 
+/** Livrezon / driver ops need unobstructed Accept CTAs — hide market music chrome. */
+function isDeliveryOpsPath(pathname: string) {
+  return (
+    pathname === "/delivery" ||
+    pathname.startsWith("/delivery/") ||
+    pathname.includes("/driver-job") ||
+    pathname.includes("/driver-dashboard") ||
+    pathname.includes("/driver/dashboard")
+  );
+}
+
 function defaultFloatingPosition(tabBarHeight: number) {
   const { width: sw, height: sh } = Dimensions.get("window");
   const size = FLOATING_VINYL_SIZE;
@@ -121,6 +132,7 @@ export function GlobalMiniPlayer() {
   if (!track) return null;
   if (state.chromeSuppressed) return null;
   if (isNowPlayingPath(pathname) || state.uiMode === "full") return null;
+  if (isDeliveryOpsPath(pathname)) return null;
   if (state.uiMode === "floating" || state.uiMode === "edge_hidden") return null;
 
   const inMusic = isMusicModulePath(pathname);

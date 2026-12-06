@@ -53,6 +53,8 @@ const protectedRoutes: Array<[string, string]> = [
   ["POST", "/api/cashout/request"],
   ["POST", "/api/wallet/p2p"],
   ["POST", "/api/wallet/haiti/initiate"],
+  ["POST", "/api/promo-purchase-commissions/withdraw"],
+  ["POST", "/api/boost/99/renew"],
 ];
 
 const allowedRoutes: Array<[string, string]> = [

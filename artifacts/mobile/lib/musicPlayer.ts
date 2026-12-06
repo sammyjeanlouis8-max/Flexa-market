@@ -763,7 +763,7 @@ async function resolvePlayableUrl(track: MusicTrack): Promise<string> {
       lastError =
         code === "MUSIC_STREAM_AUTH_REQUIRED"
           ? "Sign in to play this track"
-          : "Purchase required to stream this track";
+          : "This track is not available to stream right now.";
       throw e;
     }
     if (direct) return direct;
@@ -855,7 +855,7 @@ async function loadIndex(nextIndex: number, autoplay = true, resumeAt?: number) 
           lastError = "Sign in to play this track";
         } else if (/403|Purchase required|PURCHASE_REQUIRED/i.test(msg)) {
           lastErrorCode = "MUSIC_STREAM_PURCHASE_REQUIRED";
-          lastError = "Purchase required to stream this track";
+          lastError = "This track is not available to stream right now.";
         } else {
           lastError = msg;
           lastErrorCode = null;

@@ -1,18 +1,18 @@
 /**
- * Boost campaigns — methods, estimate, wallet initiate, my-active, analytics.
- * Paid initiate may return ANDROID_DIGITAL_PURCHASE_UNAVAILABLE on Play builds.
+ * Boost campaigns — methods, estimate, my-active, analytics, drafts.
+ * Paid initiate / wallet / IAP are quarantined on store binaries.
  */
 import { getApiBase } from "./api";
+import { withNativeStoreHeaders } from "./nativeStoreUa";
 
 export type BoostPlan = { id: string; days: number; basePrice: number };
 
-/** Native Boost Video fixed plans (store IAP) — independent of web PLAN_META. */
+/** Native Boost Video plan labels for drafts only — no IAP product IDs. */
 export const NATIVE_VIDEO_BOOST_PLANS: Array<{
   id: "1day" | "7day";
   days: number;
   basePrice: number;
   amountUsd: number;
-  iapProductId: string;
   label: string;
 }> = [
   {
@@ -20,7 +20,6 @@ export const NATIVE_VIDEO_BOOST_PLANS: Array<{
     days: 1,
     basePrice: 5,
     amountUsd: 5,
-    iapProductId: "com.flexamarket.boost.video.1day",
     label: "1 day",
   },
   {
@@ -28,7 +27,6 @@ export const NATIVE_VIDEO_BOOST_PLANS: Array<{
     days: 7,
     basePrice: 15,
     amountUsd: 15,
-    iapProductId: "com.flexamarket.boost.video.7day",
     label: "7 days",
   },
 ];
@@ -39,7 +37,6 @@ export type NativeVideoBoostQuote = {
   durationDays: number;
   amountUsd: number;
   currency: string;
-  iapProductId: string;
   paymentRequirement: string;
   note?: string;
 };
@@ -48,7 +45,7 @@ export type BoostMethods = {
   country: string | null;
   allowedMethods: string[];
   plans: BoostPlan[];
-  nativeVideoPlans?: Array<BoostPlan & { amountUsd?: number; iapProductId?: string; label?: string }>;
+  nativeVideoPlans?: Array<BoostPlan & { amountUsd?: number; label?: string }>;
   haitiDepartments?: string[] | null;
   validRadiusKm?: number[];
 };
@@ -110,10 +107,10 @@ async function authed(
   path: string,
   opts: AuthOpts & { method?: string; body?: unknown },
 ): Promise<Response> {
-  const headers: Record<string, string> = {
+  const headers = withNativeStoreHeaders({
     Accept: "application/json",
     Authorization: `Bearer ${opts.token}`,
-  };
+  });
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   return fetch(`${getApiBase()}${path}`, {
     method: opts.method ?? (opts.body !== undefined ? "POST" : "GET"),
@@ -170,26 +167,22 @@ export async function quoteNativeVideoBoost(
   return data as NativeVideoBoostQuote;
 }
 
+/** Quarantined — store binaries must not initiate wallet/digital boost checkout. */
 export async function initiateBoostWallet(
-  listingId: number,
-  body: {
+  _listingId: number,
+  _body: {
     plan: string;
     budget: number;
     paymentMethod: "wallet";
     audience?: Record<string, unknown>;
   },
-  opts: AuthOpts,
-): Promise<any> {
-  const res = await authed(`/listings/${listingId}/boost/initiate`, {
-    ...opts,
-    method: "POST",
-    body,
-  });
-  const data = await readJson(res);
-  if (!res.ok) {
-    throw new ApiError(data.error || `Boost initiate failed (${res.status})`, res.status, data);
-  }
-  return data;
+  _opts: AuthOpts,
+): Promise<never> {
+  throw new ApiError(
+    "Paid boosts are unavailable in the store app (digital goods policy).",
+    403,
+    { code: "ANDROID_DIGITAL_PURCHASE_UNAVAILABLE" },
+  );
 }
 
 export async function fetchMyActiveBoosts(opts: AuthOpts): Promise<ActiveBoost[]> {
@@ -320,54 +313,22 @@ export async function saveBoosterCampaign(
   };
 }
 
+/** Quarantined — paid renew requires store IAP, not offered in app. */
 export async function renewBoost(
-  boostId: number,
-  body: {
+  _boostId: number,
+  _body: {
     plan?: string;
     budget?: number;
     audience?: Record<string, unknown>;
     idempotencyKey: string;
   },
-  opts: AuthOpts,
-): Promise<{
-  renewed: boolean;
-  idempotent: boolean;
-  boostId: number;
-  listingId: number;
-  status: string;
-  expiresAt?: string;
-  amountCharged?: number;
-  httpStatus: number;
-}> {
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-    Authorization: `Bearer ${opts.token}`,
-    "Content-Type": "application/json",
-    "Idempotency-Key": body.idempotencyKey,
-  };
-  const res = await fetch(`${getApiBase()}/boost/${boostId}/renew`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      plan: body.plan,
-      budget: body.budget,
-      audience: body.audience,
-      idempotencyKey: body.idempotencyKey,
-    }),
-    signal: opts.signal,
-  });
-  const data = await readJson(res);
-  if (!res.ok) throw new ApiError(data.error || `Renew failed (${res.status})`, res.status, data);
-  return {
-    renewed: !!data.renewed,
-    idempotent: !!data.idempotent,
-    boostId: Number(data.boostId),
-    listingId: Number(data.listingId),
-    status: String(data.status || "active"),
-    expiresAt: data.expiresAt,
-    amountCharged: data.amountCharged != null ? Number(data.amountCharged) : undefined,
-    httpStatus: res.status,
-  };
+  _opts: AuthOpts,
+): Promise<never> {
+  throw new ApiError(
+    "Boost renewals are unavailable in the store app until in-app billing is approved.",
+    403,
+    { code: "ANDROID_DIGITAL_PURCHASE_UNAVAILABLE" },
+  );
 }
 
 export async function cancelBoosterCampaign(boostId: number, opts: AuthOpts): Promise<void> {

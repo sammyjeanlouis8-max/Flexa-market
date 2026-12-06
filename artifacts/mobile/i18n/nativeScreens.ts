@@ -105,8 +105,6 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
     boost_payBlockedTitle: "Boost purchase unavailable",
     boost_payBlockedBody:
       "Paid boosts cannot be purchased in the store app (digital goods policy). Drafts and existing campaigns remain available.",
-    boost_continuePay: "Continue to pay {{amount}}",
-    boost_viewOnWeb: "Open on website",
     boost_policyShort: "Paid boosts are unavailable in the store app (digital goods policy).",
     boost_dayPlan: "{{n}} day",
     boost_daysPlan: "{{n}} days",
@@ -740,8 +738,6 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
     boost_payBlockedTitle: "Acha boost pa disponib",
     boost_payBlockedBody:
       "Ou pa ka achte boost peye nan app magazen an (règ dijital). Draft ak kanpay ki deja la rete disponib.",
-    boost_continuePay: "Kontinye pou peye {{amount}}",
-    boost_viewOnWeb: "Louvri sou sit la",
     boost_policyShort: "Boost peye pa disponib nan app magazen an (règ dijital).",
     boost_dayPlan: "{{n}} jou",
     boost_daysPlan: "{{n}} jou",
@@ -1359,8 +1355,6 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
     boost_payBlockedTitle: "Achat de boost indisponible",
     boost_payBlockedBody:
       "Les boosts payants ne peuvent pas être achetés dans l’app store (biens numériques). Les brouillons et campagnes existantes restent disponibles.",
-    boost_continuePay: "Continuer pour payer {{amount}}",
-    boost_viewOnWeb: "Ouvrir sur le site",
     boost_policyShort: "Les boosts payants sont indisponibles dans l’app store (biens numériques).",
     boost_dayPlan: "{{n}} jour",
     boost_daysPlan: "{{n}} jours",
@@ -1978,8 +1972,6 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
     boost_payBlockedTitle: "Compra de boost no disponible",
     boost_payBlockedBody:
       "Los boosts de pago no se pueden comprar en la app de la tienda (bienes digitales). Los borradores y campañas existentes siguen disponibles.",
-    boost_continuePay: "Continuar para pagar {{amount}}",
-    boost_viewOnWeb: "Abrir en el sitio",
     boost_policyShort: "Los boosts de pago no están disponibles en la app de la tienda (bienes digitales).",
     boost_dayPlan: "{{n}} día",
     boost_daysPlan: "{{n}} días",

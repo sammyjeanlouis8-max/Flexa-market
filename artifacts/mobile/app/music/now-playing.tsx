@@ -408,16 +408,16 @@ export default function NowPlayingScreen() {
             ) : null}
             {needsPurchase ? (
               <Pressable
-                style={styles.errorBtn}
+                style={[styles.errorBtn, styles.errorBtnGhost]}
                 onPress={() =>
                   Alert.alert(
-                    t("music_purchase") || "Purchase",
+                    t("music_purchase"),
                     t("music_purchaseUnavailable"),
                   )
                 }
-                testID="music-purchase-to-play"
+                testID="music-stream-unavailable-info"
               >
-                <Text style={styles.errorBtnText}>{t("music_purchase") || "Purchase"}</Text>
+                <Text style={styles.errorBtnGhostText}>{t("music_purchase")}</Text>
               </Pressable>
             ) : null}
             <Pressable

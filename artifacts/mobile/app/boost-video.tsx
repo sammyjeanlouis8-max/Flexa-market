@@ -361,21 +361,15 @@ export default function BoostVideoScreen() {
       router.push("/sell" as any);
       return;
     }
-    // Digital boost purchase is not available in store binaries until real
-    // StoreKit / Play Billing ships. Do not teaser fake IAP SKUs or App Store pay CTAs.
+    // Digital boost purchase is not available in store binaries. Draft only — no web pay steer.
     Alert.alert(
       "Boost purchase unavailable",
-      "Paid video boosts cannot be purchased in the iOS or Android app (digital goods policy). You can still save a draft and manage existing campaigns on the web.",
+      "Paid video boosts cannot be purchased in the iOS or Android app (digital goods policy). You can save a draft and review campaigns in My Videos.",
       [
         { text: "OK" },
         {
-          text: "Manage on web",
-          onPress: () => {
-            const web = (process.env.EXPO_PUBLIC_WEB_ORIGIN || "https://flexamarket.com").replace(/\/$/, "");
-            void import("expo-web-browser").then(({ openBrowserAsync }) =>
-              openBrowserAsync(`${web}/my-boosts`),
-            );
-          },
+          text: "My Videos",
+          onPress: () => router.push("/my-videos" as any),
         },
       ],
     );
@@ -385,7 +379,7 @@ export default function BoostVideoScreen() {
     setConfirmOpen(false);
     Alert.alert(
       "Boost renew unavailable",
-      "Paid boost renewals are not available in the store app until in-app billing is approved. Wallet renew is not offered here.",
+      "Paid boost renewals are not available in the store app until in-app billing is approved.",
     );
   };
 
@@ -576,10 +570,10 @@ export default function BoostVideoScreen() {
           })}
         </View>
         <View style={styles.payableBox} testID="boost-payable-total">
-          <Text style={styles.payableLabel}>Payable total</Text>
+          <Text style={styles.payableLabel}>Draft plan reference</Text>
           <Text style={styles.payableValue}>{formatMoney(selectedPlan.amountUsd, "USD")}</Text>
           <Text style={styles.payableHint}>
-            {selectedPlan.days} day{selectedPlan.days === 1 ? "" : "s"} · fixed reference price · purchase
+            {selectedPlan.days} day{selectedPlan.days === 1 ? "" : "s"} · draft reference only · not for purchase
             unavailable in app
           </Text>
           {estimate ? (

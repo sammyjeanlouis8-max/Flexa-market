@@ -3,6 +3,7 @@
  * Never embeds secrets; JWT is passed by callers when needed.
  */
 import { getBaseUrl as authBaseUrl } from "../context/AuthContext";
+import { withNativeStoreHeaders } from "./nativeStoreUa";
 
 export function getApiBase(): string {
   return authBaseUrl();
@@ -66,9 +67,9 @@ type FetchOpts = {
 };
 
 async function apiFetch(path: string, opts: FetchOpts = {}) {
-  const headers: Record<string, string> = {
+  const headers = withNativeStoreHeaders({
     Accept: "application/json",
-  };
+  });
   if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
   const res = await fetch(`${getApiBase()}${path}`, {
     headers,

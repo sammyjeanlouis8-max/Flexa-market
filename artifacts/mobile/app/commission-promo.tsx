@@ -77,22 +77,11 @@ export default function CommissionPromoScreen() {
     }, [authLoading, token, router, load]),
   );
 
-  const withdraw = async () => {
-    if (!token) return;
-    setBusy(true);
-    try {
-      const res = await apiRequest<{ amount?: number }>("/promo-purchase-commissions/withdraw", {
-        token,
-        method: "POST",
-        body: {},
-      });
-      Alert.alert("Withdrawn", `Moved ${money(res.amount ?? data?.availableAmount ?? 0)} to your wallet.`);
-      await load();
-    } catch (e) {
-      Alert.alert("Withdraw failed", e instanceof Error ? e.message : "Try again");
-    } finally {
-      setBusy(false);
-    }
+  const onWithdrawBlocked = () => {
+    Alert.alert(
+      "Withdraw unavailable in app",
+      "Commission withdrawals credit a wallet balance and are not available in the App Store / Play app (digital goods policy).",
+    );
   };
 
   const regen = async () => {
@@ -177,15 +166,20 @@ export default function CommissionPromoScreen() {
                 <Text style={styles.btnGhostText}>New code</Text>
               </Pressable>
             </View>
-            <Pressable testID="auto-commission-promo-adf7d1bc"
-              style={[styles.withdraw, (!(data?.availableAmount) || busy) && { opacity: 0.5 }]}
-              disabled={!data?.availableAmount || busy}
-              onPress={() => void withdraw()}
+            <Pressable
+              testID="commission-withdraw-blocked"
+              style={[styles.withdraw, styles.withdrawBlocked]}
+              onPress={onWithdrawBlocked}
             >
-              <Text style={styles.btnText}>
-                {busy ? "Working…" : `Withdraw ${money(data?.availableAmount)}`}
+              <Text style={styles.btnTextBlocked}>
+                Withdraw unavailable in app
+                {data?.availableAmount ? ` · ${money(data.availableAmount)}` : ""}
               </Text>
             </Pressable>
+            <Text style={styles.withdrawHint}>
+              Wallet payouts are not offered in store binaries. Share and track commissions here;
+              withdrawals stay on the website when available.
+            </Text>
           </View>
           <Text style={styles.section}>History</Text>
           {(data?.history ?? []).length === 0 ? (
@@ -265,12 +259,20 @@ const styles = StyleSheet.create({
   btnGhostText: { fontWeight: "700", color: colors.light.text },
   withdraw: {
     marginTop: 10,
-    height: 44,
+    minHeight: 44,
     borderRadius: 10,
     backgroundColor: colors.flexaOrange,
     alignItems: "center",
     justifyContent: "center",
+    paddingHorizontal: 12,
   },
+  withdrawBlocked: {
+    backgroundColor: "#F1F5F9",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+  },
+  btnTextBlocked: { color: "#64748B", fontWeight: "800", textAlign: "center" },
+  withdrawHint: { marginTop: 8, fontSize: 12, color: "#64748B", lineHeight: 17 },
   section: { fontSize: 16, fontWeight: "800", marginBottom: 8, color: colors.light.text },
   empty: { color: "#94A3B8" },
   row: {

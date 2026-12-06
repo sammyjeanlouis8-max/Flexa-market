@@ -2,7 +2,11 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { MapPin, Pencil, Plus } from "lucide-react";
 import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
-import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
+import { WholesaleEmpty, WholesaleShell } from "@/components/wholesale/WholesaleShell";
+import {
+  wholesaleBtnFormSubmit,
+  wholesaleBtnPrimary,
+} from "@/components/wholesale/wholesaleButtons";
 import { SUPPORTED_COUNTRIES, COUNTRY_FLAGS } from "@/lib/countries";
 import {
   createWarehouse,
@@ -130,14 +134,15 @@ export default function WholesaleSellerWarehouse() {
           defaultValue:
             "Separate from your home address · multi-country depots. Admin must verify before you publish in that country.",
         })}
+        dense
         actions={
           <button
             type="button"
             onClick={() => (showForm ? setShowForm(false) : openCreate())}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-[12px] font-bold text-[hsl(152,65%,18%)]"
+            className={wholesaleBtnPrimary}
             data-testid="wholesale-add-warehouse"
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className="h-4 w-4" />
             {showForm
               ? t("wholesale.close", { defaultValue: "Close" })
               : t("wholesale.addWarehouse", { defaultValue: "+ Add Warehouse" })}
@@ -148,30 +153,6 @@ export default function WholesaleSellerWarehouse() {
           <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <p>{t("wholesale.sellCountryHint")}</p>
         </div>
-
-        {!showForm && rows.length === 0 && !loading ? (
-          <button
-            type="button"
-            onClick={openCreate}
-            className="mb-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[hsl(152,55%,28%)] px-4 py-3.5 text-sm font-extrabold text-white"
-            data-testid="wholesale-add-first-warehouse"
-          >
-            <Plus className="h-4 w-4" />
-            {t("wholesale.addFirstWarehouse", { defaultValue: "Add Your First Warehouse" })}
-          </button>
-        ) : null}
-
-        {!showForm && rows.length > 0 ? (
-          <button
-            type="button"
-            onClick={openCreate}
-            className="mb-4 flex w-full items-center justify-center gap-2 rounded-xl border border-[hsl(152,45%,70%)] bg-[hsl(152,40%,96%)] px-4 py-3 text-sm font-extrabold text-[hsl(152,55%,22%)]"
-            data-testid="wholesale-add-warehouse-cta"
-          >
-            <Plus className="h-4 w-4" />
-            {t("wholesale.addWarehouse", { defaultValue: "+ Add Warehouse" })}
-          </button>
-        ) : null}
 
         {showForm ? (
           <form
@@ -287,7 +268,7 @@ export default function WholesaleSellerWarehouse() {
             <button
               type="submit"
               disabled={saving}
-              className="h-11 w-full rounded-xl bg-[hsl(152,55%,28%)] text-sm font-bold text-white disabled:opacity-70"
+              className={wholesaleBtnFormSubmit}
               data-testid="wholesale-save-warehouse"
             >
               {saving
@@ -304,12 +285,23 @@ export default function WholesaleSellerWarehouse() {
         {loading ? (
           <p className="py-8 text-sm text-muted-foreground">{t("wholesale.loadingWarehouses")}</p>
         ) : rows.length === 0 && !showForm ? (
-          <div className="rounded-2xl border border-dashed border-border bg-white px-4 py-10 text-center dark:bg-[hsl(152,16%,12%)]">
-            <p className="text-sm font-extrabold text-foreground">
-              {t("wholesale.noWarehousesYet", { defaultValue: "No warehouses yet" })}
-            </p>
-            <p className="mt-1 text-sm text-muted-foreground">{t("wholesale.noWarehousesBody")}</p>
-          </div>
+          <WholesaleEmpty
+            title={t("wholesale.noWarehousesYet", { defaultValue: "No warehouses yet" })}
+            body={t("wholesale.noWarehousesBody", {
+              defaultValue: "Register a depot so you can publish wholesale stock in that country.",
+            })}
+            action={
+              <button
+                type="button"
+                onClick={openCreate}
+                className={wholesaleBtnPrimary}
+                data-testid="wholesale-add-first-warehouse"
+              >
+                <Plus className="h-4 w-4" />
+                {t("wholesale.addFirstWarehouse", { defaultValue: "Add Your First Warehouse" })}
+              </button>
+            }
+          />
         ) : (
           <div className="space-y-2">
             {rows.map((w) => (

@@ -367,7 +367,7 @@ export default function WholesaleProductPage() {
                   type="button"
                   onClick={() => void onRequestQuote()}
                   disabled={quoting}
-                  className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-[hsl(152,55%,28%)] text-sm font-bold text-white disabled:opacity-70"
+                  className="inline-flex h-11 w-fit items-center justify-center rounded-lg bg-[#105D33] px-4 text-sm font-bold text-white disabled:opacity-70 hover:bg-[#0d4c29]"
                   data-testid="wholesale-submit-quote-request"
                 >
                   {quoting ? "Sending…" : "Send quotation request"}
@@ -379,7 +379,7 @@ export default function WholesaleProductPage() {
               <button
                 type="button"
                 onClick={() => setShowQuoteForm((v) => !v)}
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[hsl(152,55%,28%)] text-sm font-bold text-white"
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#105D33] px-4 text-sm font-bold text-white hover:bg-[#0d4c29] sm:w-fit"
                 data-testid="wholesale-request-quote"
               >
                 Request Quote
@@ -388,7 +388,7 @@ export default function WholesaleProductPage() {
                 type="button"
                 onClick={() => void onChatSeller()}
                 disabled={chatting}
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-[hsl(152,40%,35%)] text-sm font-bold text-[hsl(152,45%,28%)] disabled:opacity-70"
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-[#105D33]/40 px-4 text-sm font-bold text-[#105D33] disabled:opacity-70 hover:bg-[#ECFDF5] sm:w-fit"
                 data-testid="wholesale-chat-seller"
               >
                 <MessageCircle className="h-4 w-4" />

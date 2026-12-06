@@ -194,13 +194,15 @@ export function WholesaleEmpty({
 }) {
   return (
     <div
-      className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-white px-6 py-16 text-center dark:bg-[hsl(152,16%,12%)]"
+      className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-white px-6 py-10 text-center dark:bg-[hsl(152,16%,12%)]"
       data-testid="wholesale-empty"
     >
-      <Warehouse className="mx-auto h-8 w-8 text-[#105D33]" />
-      <p className="mt-3 text-base font-bold text-foreground">{title}</p>
-      <p className="mt-2 max-w-md text-sm text-muted-foreground">{body}</p>
-      {action ? <div className="mt-5">{action}</div> : null}
+      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#ECFDF5] text-[#105D33]">
+        <Warehouse className="h-6 w-6" />
+      </span>
+      <p className="mt-3 text-[15px] font-bold text-foreground">{title}</p>
+      <p className="mt-1.5 max-w-sm text-[13px] leading-relaxed text-muted-foreground">{body}</p>
+      {action ? <div className="mt-4 flex flex-wrap items-center justify-center gap-2">{action}</div> : null}
     </div>
   );
 }

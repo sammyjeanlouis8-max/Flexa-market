@@ -422,7 +422,7 @@ function FlexaWholesaleCatalog() {
             action={
               <Link
                 href="/wholesale/seller"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#105D33] px-4 py-2.5 text-sm font-semibold text-white"
+                className="inline-flex h-11 w-fit items-center gap-2 rounded-lg bg-[#105D33] px-4 text-sm font-bold text-white hover:bg-[#0d4c29]"
               >
                 <Plus className="h-4 w-4" />
                 {t("wholesale.createFirst", { defaultValue: "Create wholesale product" })}

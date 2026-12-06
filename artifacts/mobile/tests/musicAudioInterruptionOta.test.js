@@ -69,8 +69,20 @@ test("chat voice playback soft-pauses music and resumes when finished/stopped", 
   assert.match(chat, /pauseForInterruption as pauseMusicForFocus/);
   assert.match(chat, /resumeAfterInterruption as resumeMusicAfterFocus/);
   assert.match(chat, /chat-voice-playback/);
+  assert.match(chat, /releaseChatVoiceFocus/);
+  assert.match(chat, /chat-voice-playback-pause/);
+  assert.match(chat, /chat-unmount/);
   // Must not hard-pause music before recording (would clear resume latch).
   assert.doesNotMatch(chat, /pause as pauseMusic/);
+});
+
+test("voice preview soft-pauses music and resumes on end/pause/delete", () => {
+  const preview = read("components/chat/VoicePreviewBar.tsx");
+  assert.match(preview, /pauseForInterruption/);
+  assert.match(preview, /resumeAfterInterruption/);
+  assert.match(preview, /voice-preview-end/);
+  assert.match(preview, /voice-preview-pause/);
+  assert.match(preview, /voice-preview-delete/);
 });
 
 test("promo video surfaces soft-yield and resume on leave", () => {

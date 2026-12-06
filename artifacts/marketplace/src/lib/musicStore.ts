@@ -170,6 +170,35 @@ export function musicRequestPause(): void {
   gAudio.pause();
 }
 
+/**
+ * Soft-pause for in-app audio (chat voice, etc.). Keeps playback intent so
+ * music can auto-resume when the interruption ends — unlike musicRequestPause.
+ */
+export function musicPauseForInterruption(_reason?: string): void {
+  if (!_s.track || gAudio.ended) return;
+  if (_playbackIntent || !gAudio.paused) {
+    _playbackIntent = true;
+    _interruptedBySystem = true;
+  }
+  gAudio.pause();
+}
+
+/** Resume only if soft-interrupted and the user did not manually pause/stop. */
+export function musicResumeAfterInterruption(_reason?: string): void {
+  if (!_interruptedBySystem || !_playbackIntent || !_s.track || gAudio.ended) return;
+  if (!gAudio.paused) {
+    _interruptedBySystem = false;
+    return;
+  }
+  musicRequestPlay().catch(() => {
+    _interruptedBySystem = true;
+  });
+}
+
+export function isMusicResumeEligible(): boolean {
+  return _interruptedBySystem && _playbackIntent;
+}
+
 export function musicTogglePlay(): void {
   if (!_s.track) return;
   if (gAudio.paused) musicRequestPlay().catch(() => {});

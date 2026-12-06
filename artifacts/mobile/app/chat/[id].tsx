@@ -257,6 +257,15 @@ export default function ChatThreadScreen() {
     });
   }, [messages?.length, peerTyping, stickToBottom]);
 
+  const releaseChatVoiceFocus = async (reason: string) => {
+    try {
+      await applyMusicAudioSession();
+      await resumeMusicAfterFocus(reason);
+    } catch {
+      /* music optional */
+    }
+  };
+
   useEffect(() => {
     return () => {
       void cancelVoiceRecording();
@@ -267,6 +276,8 @@ export default function ChatThreadScreen() {
         soundRef.current.unloadAsync().catch(() => {});
         soundRef.current = null;
       }
+      // Leaving chat while a voice note held music — resume if user still wanted play.
+      void releaseChatVoiceFocus("chat-unmount");
     };
   }, []);
 
@@ -625,12 +636,13 @@ export default function ChatThreadScreen() {
     if (!uri || msg.uploadStatus === "uploading") return;
     const absolute = uri.startsWith("/") ? `https://flexamarket.com${uri}` : uri;
     try {
-      // Pause current playing bubble — keep position for resume.
+      // Pause current playing bubble — keep position; release music soft-hold.
       if (playingId === msg.id && soundRef.current) {
         const st = await soundRef.current.getStatusAsync();
         if (st.isLoaded && st.isPlaying) {
           await soundRef.current.pauseAsync();
           setPlayingId(null);
+          await releaseChatVoiceFocus("chat-voice-playback-pause");
           return;
         }
       }
@@ -665,7 +677,8 @@ export default function ChatThreadScreen() {
         }
       }
 
-      // Switch to a different message — unload previous.
+      // Switch to a different message — unload previous (music stays soft-held
+      // until the next voice starts, or we release if start fails below).
       if (soundRef.current) {
         await soundRef.current.stopAsync().catch(() => {});
         await soundRef.current.unloadAsync().catch(() => {});
@@ -693,10 +706,7 @@ export default function ChatThreadScreen() {
             setPlayingId(null);
             setPlaybackProgress(1);
             setPlaybackFinished(true);
-            void (async () => {
-              await applyMusicAudioSession();
-              await resumeMusicAfterFocus("chat-voice-playback-end");
-            })();
+            void releaseChatVoiceFocus("chat-voice-playback-end");
           }
         },
       );
@@ -704,6 +714,7 @@ export default function ChatThreadScreen() {
       setPlayingId(msg.id);
     } catch (e) {
       setPlayingId(null);
+      await releaseChatVoiceFocus("chat-voice-playback-error");
       Alert.alert(
         "Playback failed",
         e instanceof Error ? e.message : "Could not play voice message",

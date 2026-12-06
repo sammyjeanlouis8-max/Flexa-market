@@ -213,8 +213,25 @@ test("seller quotations UI supports multi-line and duplicate", () => {
   assert.match(src, /lines\.map/);
 });
 
-test("paid inventory syncs depot stock", () => {
+test("paid inventory syncs depot stock with conditional decrement", () => {
   const wh = read("src/lib/wholesaleStripe.ts");
   assert.match(wh, /wholesaleInventoryTable/);
-  assert.match(wh, /GREATEST\(0/);
+  assert.match(wh, /stockQuantity} >= \$\{item\.quantity\}/);
+  assert.match(wh, /\.for\("update"\)/);
+});
+
+test("FM Card debit and order confirmation share one PostgreSQL transaction", () => {
+  const wh = read("src/lib/wholesaleStripe.ts");
+  assert.match(wh, /payWholesaleWithFmCard/);
+  assert.match(wh, /ONE PostgreSQL transaction|completeWholesalePaymentInTx/);
+  assert.match(wh, /promoWalletTable/);
+  assert.match(wh, /wholesale_fm_card_debit/);
+  assert.match(wh, /\.for\("update"\)/);
+  // Debit must not commit without successful payment completion inside the same tx.
+  assert.match(wh, /PAYMENT_COMPLETE_FAILED/);
+  assert.match(wh, /rolls back wallet debit/);
+  // Stripe path also uses transactional inventory+order completion.
+  assert.match(wh, /completeWholesalePaymentInTx/);
+  assert.match(wh, /payoutsClaimed: false/);
+  assert.match(wh, /Does NOT attach transfer_data/);
 });

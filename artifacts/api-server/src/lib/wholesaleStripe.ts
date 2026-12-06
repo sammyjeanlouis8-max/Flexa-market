@@ -17,7 +17,6 @@ import {
 import { getStripeClient } from "./stripeClient";
 import { logger } from "./logger";
 import {
-  WHOLESALE_PAYMENT_MESSAGE_TYPE,
   serializeWholesalePaymentCard,
   wholesalePaymentCardPreview,
   wholesalePaymentClientMessageId,
@@ -25,6 +24,8 @@ import {
 } from "./wholesaleQuoteChat";
 import { makeWholesalePublicRef } from "./wholesalePricing";
 import { emitConvUpdate, emitNewMessage } from "./socketServer";
+
+type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /**
  * Create a Stripe PaymentIntent for a wholesale payment request.
@@ -93,19 +94,55 @@ export async function createWholesalePaymentIntent(input: {
   }
 }
 
-async function reserveInventoryForQuotation(quotationId: number): Promise<{ ok: true } | { ok: false; error: string }> {
-  const items = await db
+/** Seller settlement eligibility — never claims payouts without Connect evidence. */
+export async function getWholesaleSellerSettlementStatus(sellerId: number): Promise<{
+  connectReady: boolean;
+  stripeAccountId: string | null;
+  stripeAccountStatus: string | null;
+  payoutsClaimed: false;
+  note: string;
+}> {
+  const [seller] = await db
+    .select({
+      stripeAccountId: usersTable.stripeAccountId,
+      stripeAccountStatus: usersTable.stripeAccountStatus,
+    })
+    .from(usersTable)
+    .where(eq(usersTable.id, sellerId))
+    .limit(1);
+
+  const status = String(seller?.stripeAccountStatus || "").toLowerCase();
+  const connectReady = !!seller?.stripeAccountId && status === "active";
+  return {
+    connectReady,
+    stripeAccountId: seller?.stripeAccountId ?? null,
+    stripeAccountStatus: seller?.stripeAccountStatus ?? null,
+    payoutsClaimed: false,
+    note: connectReady
+      ? "Seller Stripe Connect account is active. Platform collects PaymentIntents without transfer_data; automatic Connect payouts are not claimed as verified in this release."
+      : "Seller Stripe Connect is not active. Payment can be collected to the platform account, but seller payout eligibility is not verified.",
+  };
+}
+
+async function reserveInventoryForQuotation(
+  tx: DbTx,
+  quotationId: number,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const items = await tx
     .select()
     .from(wholesaleQuotationItemsTable)
     .where(eq(wholesaleQuotationItemsTable.quotationId, quotationId));
 
   for (const item of items) {
     if (!item.productId) continue;
-    const [product] = await db
+
+    const [product] = await tx
       .select()
       .from(wholesaleProductsTable)
       .where(eq(wholesaleProductsTable.id, item.productId))
+      .for("update")
       .limit(1);
+
     if (!product) {
       return { ok: false, error: `Product missing for quotation item ${item.id}` };
     }
@@ -115,11 +152,8 @@ async function reserveInventoryForQuotation(quotationId: number): Promise<{ ok: 
         error: `Insufficient inventory for "${product.title}" (need ${item.quantity}, have ${product.stockQuantity})`,
       };
     }
-  }
 
-  for (const item of items) {
-    if (!item.productId) continue;
-    const [updated] = await db
+    const [updated] = await tx
       .update(wholesaleProductsTable)
       .set({
         stockQuantity: sql`${wholesaleProductsTable.stockQuantity} - ${item.quantity}`,
@@ -137,20 +171,29 @@ async function reserveInventoryForQuotation(quotationId: number): Promise<{ ok: 
       return { ok: false, error: `Could not reserve inventory for product ${item.productId}` };
     }
 
-    // Keep per-depot inventory in sync when the product is bound to a warehouse.
     if (updated.warehouseId) {
-      await db
+      const [depot] = await tx
         .update(wholesaleInventoryTable)
         .set({
-          stockQuantity: sql`GREATEST(0, ${wholesaleInventoryTable.stockQuantity} - ${item.quantity})`,
+          stockQuantity: sql`${wholesaleInventoryTable.stockQuantity} - ${item.quantity}`,
           updatedAt: new Date(),
         })
         .where(
           and(
             eq(wholesaleInventoryTable.warehouseId, updated.warehouseId),
             eq(wholesaleInventoryTable.productId, item.productId),
+            sql`${wholesaleInventoryTable.stockQuantity} >= ${item.quantity}`,
           ),
-        );
+        )
+        .returning({ id: wholesaleInventoryTable.id });
+
+      if (!depot) {
+        // Product stock was decremented in this same transaction — abort so both roll back.
+        return {
+          ok: false,
+          error: `Insufficient depot inventory for product ${item.productId}`,
+        };
+      }
     }
   }
   return { ok: true };
@@ -216,36 +259,20 @@ async function syncPaymentCardInChat(paymentRequestId: number): Promise<void> {
 }
 
 function moneyFromMinor(minor: number): number {
-  return Math.round((Number(minor) || 0)) / 100;
+  return Math.round(Number(minor) || 0) / 100;
 }
 
-/**
- * Mark wholesale payment paid after Stripe webhook verification (or FM Card debit).
- * Never call from an unverified frontend success callback alone.
- */
-export async function markWholesalePaymentPaid(input: {
-  paymentRequestId?: number;
-  stripePaymentIntentId?: string;
-  amountMinor: number;
-  currency: string;
-  method: "stripe" | "fm_card";
-  actorId?: number | null;
-}): Promise<{ ok: true; orderId: number } | { ok: false; error: string }> {
-  const [pr] = input.paymentRequestId
-    ? await db
-        .select()
-        .from(wholesalePaymentRequestsTable)
-        .where(eq(wholesalePaymentRequestsTable.id, input.paymentRequestId))
-        .limit(1)
-    : input.stripePaymentIntentId
-      ? await db
-          .select()
-          .from(wholesalePaymentRequestsTable)
-          .where(eq(wholesalePaymentRequestsTable.stripePaymentIntentId, input.stripePaymentIntentId))
-          .limit(1)
-      : [];
-
-  if (!pr) return { ok: false, error: "Payment request not found" };
+async function completeWholesalePaymentInTx(
+  tx: DbTx,
+  input: {
+    pr: typeof wholesalePaymentRequestsTable.$inferSelect;
+    amountMinor: number;
+    currency: string;
+    method: "stripe" | "fm_card";
+    actorId?: number | null;
+  },
+): Promise<{ ok: true; orderId: number } | { ok: false; error: string }> {
+  const { pr } = input;
   if (pr.status === "paid") {
     return { ok: true, orderId: pr.orderId || 0 };
   }
@@ -257,16 +284,16 @@ export async function markWholesalePaymentPaid(input: {
       { expected: pr.amountMinor, got: input.amountMinor, id: pr.id },
       "Wholesale payment amount mismatch",
     );
-    await db
+    await tx
       .update(wholesalePaymentRequestsTable)
       .set({ status: "failed", updatedAt: new Date() })
       .where(eq(wholesalePaymentRequestsTable.id, pr.id));
     return { ok: false, error: "Payment amount mismatch" };
   }
 
-  const inventory = await reserveInventoryForQuotation(pr.quotationId);
+  const inventory = await reserveInventoryForQuotation(tx, pr.quotationId);
   if (!inventory.ok) {
-    await db
+    await tx
       .update(wholesalePaymentRequestsTable)
       .set({ status: "failed", updatedAt: new Date() })
       .where(eq(wholesalePaymentRequestsTable.id, pr.id));
@@ -275,7 +302,7 @@ export async function markWholesalePaymentPaid(input: {
 
   let orderId = pr.orderId;
   if (!orderId) {
-    const [order] = await db
+    const [order] = await tx
       .insert(wholesaleOrdersTable)
       .values({
         publicRef: "tmp",
@@ -297,12 +324,12 @@ export async function markWholesalePaymentPaid(input: {
       .returning();
     orderId = order.id;
     const publicRef = makeWholesalePublicRef("WO", order.id);
-    await db
+    await tx
       .update(wholesaleOrdersTable)
       .set({ publicRef })
       .where(eq(wholesaleOrdersTable.id, order.id));
 
-    await db.insert(wholesaleOrderEventsTable).values({
+    await tx.insert(wholesaleOrderEventsTable).values({
       orderId: order.id,
       actorId: input.actorId ?? null,
       fromStatus: "awaiting_payment",
@@ -310,7 +337,7 @@ export async function markWholesalePaymentPaid(input: {
       note: `Paid via ${input.method}`,
     });
   } else {
-    await db
+    await tx
       .update(wholesaleOrdersTable)
       .set({
         status: "payment_confirmed",
@@ -320,7 +347,7 @@ export async function markWholesalePaymentPaid(input: {
       .where(eq(wholesaleOrdersTable.id, orderId));
   }
 
-  await db
+  await tx
     .update(wholesalePaymentRequestsTable)
     .set({
       status: "paid",
@@ -331,7 +358,7 @@ export async function markWholesalePaymentPaid(input: {
     })
     .where(eq(wholesalePaymentRequestsTable.id, pr.id));
 
-  await db
+  await tx
     .update(wholesaleQuotationsTable)
     .set({
       status: "paid",
@@ -340,18 +367,33 @@ export async function markWholesalePaymentPaid(input: {
     })
     .where(eq(wholesaleQuotationsTable.id, pr.quotationId));
 
-  await syncPaymentCardInChat(pr.id);
+  return { ok: true, orderId: orderId! };
+}
 
-  if (pr.conversationId) {
-    const note = `Payment confirmed for ${pr.publicRef}. Order #${orderId} is confirmed.`;
+async function postPaymentChatSync(
+  paymentRequestId: number,
+  orderId: number,
+  sellerId: number,
+  conversationId: number | null,
+  publicRef: string,
+): Promise<void> {
+  try {
+    await syncPaymentCardInChat(paymentRequestId);
+  } catch (err) {
+    logger.warn({ err, paymentRequestId }, "Wholesale payment card chat sync failed");
+  }
+
+  if (!conversationId) return;
+  try {
+    const note = `Payment confirmed for ${publicRef}. Order #${orderId} is confirmed.`;
     const [msg] = await db
       .insert(messagesTable)
       .values({
-        conversationId: pr.conversationId,
-        senderId: pr.sellerId,
+        conversationId,
+        senderId: sellerId,
         content: note,
         messageType: "text",
-        clientMessageId: `wholesale-paid-${pr.id}`,
+        clientMessageId: `wholesale-paid-${paymentRequestId}`,
       })
       .onConflictDoNothing()
       .returning();
@@ -359,45 +401,136 @@ export async function markWholesalePaymentPaid(input: {
       await db
         .update(conversationsTable)
         .set({ lastMessage: note, lastMessageAt: msg.createdAt })
-        .where(eq(conversationsTable.id, pr.conversationId));
-      emitNewMessage(pr.conversationId, msg);
-      emitConvUpdate(pr.conversationId, { lastMessage: note });
+        .where(eq(conversationsTable.id, conversationId));
+      emitNewMessage(conversationId, msg);
+      emitConvUpdate(conversationId, { lastMessage: note });
     }
+  } catch (err) {
+    logger.warn({ err, paymentRequestId }, "Wholesale paid chat note failed");
   }
-
-  return { ok: true, orderId: orderId! };
 }
 
+/**
+ * Mark wholesale payment paid after Stripe webhook verification (or FM Card debit).
+ * Never call from an unverified frontend success callback alone.
+ * Inventory + order + payment status commit atomically in PostgreSQL.
+ * Stripe money movement is external — reconciled via webhook amount + idempotent paid status.
+ */
+export async function markWholesalePaymentPaid(input: {
+  paymentRequestId?: number;
+  stripePaymentIntentId?: string;
+  amountMinor: number;
+  currency: string;
+  method: "stripe" | "fm_card";
+  actorId?: number | null;
+}): Promise<{ ok: true; orderId: number } | { ok: false; error: string }> {
+  const result = await db.transaction(async (tx) => {
+    const [pr] = input.paymentRequestId
+      ? await tx
+          .select()
+          .from(wholesalePaymentRequestsTable)
+          .where(eq(wholesalePaymentRequestsTable.id, input.paymentRequestId))
+          .for("update")
+          .limit(1)
+      : input.stripePaymentIntentId
+        ? await tx
+            .select()
+            .from(wholesalePaymentRequestsTable)
+            .where(eq(wholesalePaymentRequestsTable.stripePaymentIntentId, input.stripePaymentIntentId))
+            .for("update")
+            .limit(1)
+        : [];
+
+    if (!pr) return { ok: false as const, error: "Payment request not found" };
+
+    const completed = await completeWholesalePaymentInTx(tx, {
+      pr,
+      amountMinor: input.amountMinor,
+      currency: input.currency,
+      method: input.method,
+      actorId: input.actorId,
+    });
+    if (!completed.ok) return completed;
+    return {
+      ok: true as const,
+      orderId: completed.orderId,
+      paymentRequestId: pr.id,
+      sellerId: pr.sellerId,
+      conversationId: pr.conversationId,
+      publicRef: pr.publicRef,
+    };
+  });
+
+  if (!result.ok) return result;
+  await postPaymentChatSync(
+    result.paymentRequestId,
+    result.orderId,
+    result.sellerId,
+    result.conversationId,
+    result.publicRef,
+  );
+  return { ok: true, orderId: result.orderId };
+}
+
+/**
+ * FM Card (promo wallet) debit + order confirmation in ONE PostgreSQL transaction.
+ * Never debits balance without recording the matching paid payment + order + inventory.
+ * Website Haiti only — callers must enforce platform payment rules before invoking.
+ */
 export async function payWholesaleWithFmCard(input: {
   paymentRequestId: number;
   buyerId: number;
 }): Promise<{ ok: true; orderId: number } | { ok: false; status: number; error: string; code?: string }> {
-  const [pr] = await db
-    .select()
-    .from(wholesalePaymentRequestsTable)
-    .where(eq(wholesalePaymentRequestsTable.id, input.paymentRequestId))
-    .limit(1);
-  if (!pr) return { ok: false, status: 404, error: "Payment request not found" };
-  if (pr.buyerId !== input.buyerId) {
-    return { ok: false, status: 403, error: "Not allowed", code: "FORBIDDEN" };
-  }
-  if (pr.status === "paid") return { ok: true, orderId: pr.orderId || 0 };
-  if (pr.status !== "pending") {
-    return { ok: false, status: 409, error: `Payment request is ${pr.status}` };
-  }
-
-  const amountUsd = moneyFromMinor(pr.amountMinor);
   try {
-    await db.transaction(async (tx) => {
+    const result = await db.transaction(async (tx) => {
+      const [pr] = await tx
+        .select()
+        .from(wholesalePaymentRequestsTable)
+        .where(eq(wholesalePaymentRequestsTable.id, input.paymentRequestId))
+        .for("update")
+        .limit(1);
+
+      if (!pr) {
+        throw Object.assign(new Error("NOT_FOUND"), { code: "NOT_FOUND", http: 404 });
+      }
+      if (pr.buyerId !== input.buyerId) {
+        throw Object.assign(new Error("FORBIDDEN"), { code: "FORBIDDEN", http: 403 });
+      }
+      if (pr.status === "paid") {
+        return {
+          ok: true as const,
+          orderId: pr.orderId || 0,
+          paymentRequestId: pr.id,
+          sellerId: pr.sellerId,
+          conversationId: pr.conversationId,
+          publicRef: pr.publicRef,
+          alreadyPaid: true,
+        };
+      }
+      if (pr.status !== "pending") {
+        throw Object.assign(new Error(`Payment request is ${pr.status}`), {
+          code: "CONFLICT",
+          http: 409,
+        });
+      }
+
+      const amountUsd = moneyFromMinor(pr.amountMinor);
+
       const [wallet] = await tx
         .select()
         .from(promoWalletTable)
         .where(eq(promoWalletTable.userId, input.buyerId))
+        .for("update")
         .limit(1);
+
       if (!wallet || Number(wallet.balanceUsd) < amountUsd) {
-        throw Object.assign(new Error("INSUFFICIENT_FUNDS"), { code: "INSUFFICIENT_FUNDS" });
+        throw Object.assign(new Error("INSUFFICIENT_FUNDS"), {
+          code: "INSUFFICIENT_FUNDS",
+          http: 400,
+        });
       }
-      await tx
+
+      const [debited] = await tx
         .update(promoWalletTable)
         .set({
           balanceUsd: sql`${promoWalletTable.balanceUsd} - ${amountUsd}`,
@@ -408,7 +541,16 @@ export async function payWholesaleWithFmCard(input: {
             eq(promoWalletTable.userId, input.buyerId),
             sql`${promoWalletTable.balanceUsd} >= ${amountUsd}`,
           ),
-        );
+        )
+        .returning({ id: promoWalletTable.id, balanceUsd: promoWalletTable.balanceUsd });
+
+      if (!debited) {
+        throw Object.assign(new Error("INSUFFICIENT_FUNDS"), {
+          code: "INSUFFICIENT_FUNDS",
+          http: 400,
+        });
+      }
+
       await tx.insert(walletTransactionsTable).values({
         userId: input.buyerId,
         type: "wholesale_fm_card_debit",
@@ -417,9 +559,47 @@ export async function payWholesaleWithFmCard(input: {
         paymentRef: pr.publicRef,
         note: `Wholesale payment ${pr.publicRef}`,
       });
+
+      const completed = await completeWholesalePaymentInTx(tx, {
+        pr,
+        amountMinor: pr.amountMinor,
+        currency: pr.currency,
+        method: "fm_card",
+        actorId: input.buyerId,
+      });
+
+      if (!completed.ok) {
+        // Throwing rolls back wallet debit + ledger + any partial inventory.
+        throw Object.assign(new Error(completed.error), {
+          code: "PAYMENT_COMPLETE_FAILED",
+          http: 409,
+        });
+      }
+
+      return {
+        ok: true as const,
+        orderId: completed.orderId,
+        paymentRequestId: pr.id,
+        sellerId: pr.sellerId,
+        conversationId: pr.conversationId,
+        publicRef: pr.publicRef,
+        alreadyPaid: false,
+      };
     });
-  } catch (err: any) {
-    if (err?.code === "INSUFFICIENT_FUNDS" || String(err?.message).includes("INSUFFICIENT_FUNDS")) {
+
+    if (!result.alreadyPaid) {
+      await postPaymentChatSync(
+        result.paymentRequestId,
+        result.orderId,
+        result.sellerId,
+        result.conversationId,
+        result.publicRef,
+      );
+    }
+    return { ok: true, orderId: result.orderId };
+  } catch (err: unknown) {
+    const e = err as { code?: string; http?: number; message?: string };
+    if (e?.code === "INSUFFICIENT_FUNDS" || String(e?.message).includes("INSUFFICIENT_FUNDS")) {
       return {
         ok: false,
         status: 400,
@@ -427,18 +607,22 @@ export async function payWholesaleWithFmCard(input: {
         code: "INSUFFICIENT_FUNDS",
       };
     }
+    if (e?.code === "NOT_FOUND") {
+      return { ok: false, status: 404, error: "Payment request not found", code: "NOT_FOUND" };
+    }
+    if (e?.code === "FORBIDDEN") {
+      return { ok: false, status: 403, error: "Not allowed", code: "FORBIDDEN" };
+    }
+    if (e?.http === 409) {
+      return {
+        ok: false,
+        status: 409,
+        error: e.message || "Payment could not be completed",
+        code: e.code || "CONFLICT",
+      };
+    }
     throw err;
   }
-
-  const paid = await markWholesalePaymentPaid({
-    paymentRequestId: pr.id,
-    amountMinor: pr.amountMinor,
-    currency: pr.currency,
-    method: "fm_card",
-    actorId: input.buyerId,
-  });
-  if (!paid.ok) return { ok: false, status: 409, error: paid.error };
-  return { ok: true, orderId: paid.orderId };
 }
 
 export async function markWholesalePaymentPaidFromStripe(

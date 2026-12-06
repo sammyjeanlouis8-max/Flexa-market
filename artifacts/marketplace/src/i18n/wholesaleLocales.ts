@@ -75,7 +75,6 @@ export const wholesaleEn: WholesaleLocale = {
   sellerEmptyBody: "Add warehouse stock with volume pricing. Buyers reach you in Market chat only.",
   modelNote: "Wholesale only · no buy button · chat the seller · depot in their country.",
   sellerModelNote: "Sell wholesale in your country from your warehouse. Deals close in Market chat only.",
-  allCountries: "All countries",
   wholesaleOnly: "Wholesale only",
   sellsInCountry: "Sells in",
   country: "Country",

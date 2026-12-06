@@ -163,11 +163,22 @@ router.get("/og/music/:id", async (req, res) => {
   if (isNaN(id)) { res.status(400).send("Invalid track ID"); return; }
 
   try {
+    // Mirror GET /api/music/:id — uploader display name + Wasabi cover_storage_key.
+    // Raw artist/cover_url alone yield wrong WhatsApp cards (genre text + generic OG image).
     const [row] = await rawQ<{
-      id: number; title: string; artist: string;
-      cover_url: string | null; play_count: number;
-    }>(`SELECT id, title, artist, cover_url, play_count
-        FROM music_tracks WHERE id = ${id} AND is_active = TRUE LIMIT 1`);
+      id: number;
+      title: string;
+      artist: string;
+      cover_url: string | null;
+      cover_storage_key: string | null;
+      play_count: number;
+      uploader_name: string | null;
+    }>(`SELECT mt.id, mt.title, mt.artist, mt.cover_url, mt.cover_storage_key, mt.play_count,
+               u.name AS uploader_name
+        FROM music_tracks mt
+        LEFT JOIN users u ON u.id = mt.artist_user_id
+        WHERE mt.id = ${id} AND mt.is_active = TRUE
+        LIMIT 1`);
 
     if (!row) { res.status(404).send("Track not found"); return; }
 
@@ -175,11 +186,24 @@ router.get("/og/music/:id", async (req, res) => {
     const protocol = host.startsWith("localhost") ? "http" : "https";
     const baseUrl  = `${protocol}://${host}`;
     const trackUrl = `${baseUrl}/music/play/${id}`;
+    const displayArtist =
+      (row.uploader_name && String(row.uploader_name).trim()) ||
+      (row.artist && String(row.artist).trim()) ||
+      "Flexa Music";
 
-    // WhatsApp rejects SVG og:image — prefer raster cover, else marketplace JPEG.
-    let coverUrl = row.cover_url
-      ? (row.cover_url.startsWith("http") ? row.cover_url : `${baseUrl}${row.cover_url}`)
-      : `${baseUrl}/opengraph.jpg`;
+    // Prefer private Wasabi cover proxy (same as toClientTrack); then public cover_url.
+    let coverUrl: string;
+    const coverKey = row.cover_storage_key ? String(row.cover_storage_key) : "";
+    if (coverKey && !coverKey.startsWith("cld:")) {
+      coverUrl = `${baseUrl}/api/storage/wasabi-image?key=${encodeURIComponent(coverKey)}`;
+    } else if (row.cover_url) {
+      coverUrl = row.cover_url.startsWith("http")
+        ? row.cover_url
+        : `${baseUrl}${row.cover_url}`;
+    } else {
+      coverUrl = `${baseUrl}/opengraph.jpg`;
+    }
+    // WhatsApp rejects SVG og:image — fall back to marketplace JPEG.
     if (/\.svg(\?|$)/i.test(coverUrl)) {
       coverUrl = `${baseUrl}/opengraph.jpg`;
     }
@@ -188,9 +212,9 @@ router.get("/og/music/:id", async (req, res) => {
       coverUrl = coverUrl.replace("/upload/", "/upload/f_jpg,q_auto:good/");
     }
 
-    const ogTitle = escapeHtml(`${row.title} — ${row.artist}`);
+    const ogTitle = escapeHtml(`${row.title} — ${displayArtist}`);
     const ogDesc  = escapeHtml(
-      `${row.play_count > 0 ? `${row.play_count.toLocaleString()} jwe • ` : ""}Koute sou Flexa Music`
+      `${row.play_count > 0 ? `${row.play_count.toLocaleString()} jwe • ` : ""}Koute « ${row.title} » pa ${displayArtist} sou Flexa Music`
     );
     const ogImg   = escapeHtml(coverUrl);
     const urlSafe = escapeHtml(trackUrl);
@@ -199,7 +223,9 @@ router.get("/og/music/:id", async (req, res) => {
       : "image/jpeg";
 
     res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
+    // Short cache so cover/artist fixes propagate; Vary avoids CDN mixing bot vs SPA HTML.
+    res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+    res.setHeader("Vary", "User-Agent");
 
     res.send(`<!DOCTYPE html>
 <html lang="ht">
@@ -222,7 +248,7 @@ router.get("/og/music/:id", async (req, res) => {
   <meta property="og:image:alt"         content="${ogTitle}" />
   <meta property="og:audio"             content="${urlSafe}" />
   <meta property="og:locale"            content="ht_HT" />
-  <meta property="music:musician"       content="${escapeHtml(row.artist)}" />
+  <meta property="music:musician"       content="${escapeHtml(displayArtist)}" />
 
   <!-- Twitter / X Card -->
   <meta name="twitter:card"             content="summary_large_image" />

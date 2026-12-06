@@ -20,7 +20,7 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "@/contexts/auth";
 import { useLocation } from "wouter";
 import { useMusicUpload } from "@/contexts/MusicUpload";
-import { gAudio, getMusicState, patchMusicState, subscribeMusicState, setFlexaMusicMounted, musicPlayNext, musicSkipNext, musicPlayPrev, musicRequestPause, musicRequestPlay, musicSeek, musicToggleShuffle, musicCycleRepeat, musicSetSleepTimer, clearSleepTimer, musicSetPlaybackRate, musicShareTrack, musicSetUiMode, musicSetFloatPos, musicStop, type MusicRepeatMode } from "@/lib/musicStore";
+import { gAudio, getMusicState, patchMusicState, subscribeMusicState, setFlexaMusicMounted, musicPlayNext, musicSkipNext, musicPlayPrev, musicRequestPause, musicRequestPlay, musicSeek, musicToggleShuffle, musicCycleRepeat, musicSetSleepTimer, clearSleepTimer, musicSetPlaybackRate, musicShareTrack, musicShareUrl, musicSetUiMode, musicSetFloatPos, musicStop, type MusicRepeatMode } from "@/lib/musicStore";
 import { areNativeDigitalPurchasesDisabled } from "@/lib/androidPurchasePolicy";
 import { isNativeMobileApp } from "@/lib/nativeMobileApp";
 import { musicListeningIsFree, musicUploadsAreFree, MUSIC_COMMERCE_ENABLED } from "@/lib/musicCommerce";
@@ -330,7 +330,7 @@ function MoreSheet({ track, liked, onClose, onLike, onDownload, onBuy, isAdmin, 
           { icon: liked ? <Heart size={19} fill="currentColor" /> : <Heart size={19} />, label: liked ? t("music.removeFromFavorites") : t("music.addToFavorites"), action: () => { onLike(); onClose(); } },
           ...(isPaidLocked ? [] : [{ icon: <Download size={19} />, label: t("music.download"), action: () => { onDownload(); onClose(); } }]),
           { icon: <Send size={19} />, label: t("music.shareTrack"),  action: () => {
-            const url = `${window.location.origin}/music/play/${track.id}`;
+            const url = musicShareUrl(track.id);
             if (navigator.share) {
               navigator.share({ title: track.title, text: `${track.title} — ${track.artist}`, url }).catch(() => {});
             } else {

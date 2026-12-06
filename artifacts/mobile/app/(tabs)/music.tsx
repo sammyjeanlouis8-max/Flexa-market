@@ -26,6 +26,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import {
   absoluteMusicUrl,
   fetchMusicCatalog,
+  fetchMusicForYou,
   fetchTrackLikes,
   toggleTrackLike,
   type MusicTrack,
@@ -114,7 +115,20 @@ export default function MusicTab() {
         );
 
         const heroIds = new Set(heroes.map((h) => h.id));
-        setRecommended(catalog.filter((t) => !heroIds.has(t.id)).slice(0, 12));
+        let forYouRows: MusicTrack[] = [];
+        if (token) {
+          try {
+            forYouRows = await fetchMusicForYou({ token });
+          } catch {
+            forYouRows = [];
+          }
+        }
+        const forYouIds = new Set(forYouRows.map((t) => t.id));
+        setRecommended(
+          forYouRows.length >= 3
+            ? forYouRows.slice(0, 12)
+            : catalog.filter((t) => !heroIds.has(t.id) && !forYouIds.has(t.id)).slice(0, 12),
+        );
 
         const stored = await AsyncStorage.getItem(RECENT_KEY);
         setRecent(stored ? JSON.parse(stored) : []);
@@ -312,6 +326,21 @@ export default function MusicTab() {
             ))}
           </View>
 
+          {recommended.length > 0 ? (
+            <Section
+              icon="star"
+              title={token ? t("music_forYou") : t("music_recommended")}
+              seeAll={t("music_seeAll")}
+              onSeeAll={() => router.push("/music/search")}
+            >
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                {recommended.map((tr) => (
+                  <TrackTile key={tr.id} track={tr} onPress={() => void play(tr, recommended)} />
+                ))}
+              </ScrollView>
+            </Section>
+          ) : null}
+
           {recent.length > 0 ? (
             <Section
               icon="clock"
@@ -362,16 +391,6 @@ export default function MusicTab() {
                     coverUrl={a.cover}
                     onPress={() => void play(a.tracks[0], a.tracks)}
                   />
-                ))}
-              </ScrollView>
-            </Section>
-          ) : null}
-
-          {recommended.length > 0 ? (
-            <Section icon="star" title={t("music_recommended")}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                {recommended.map((tr) => (
-                  <TrackTile key={tr.id} track={tr} onPress={() => void play(tr, recommended)} />
                 ))}
               </ScrollView>
             </Section>

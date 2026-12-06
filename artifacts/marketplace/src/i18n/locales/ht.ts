@@ -6446,6 +6446,8 @@ export default {
     // Player / Home UI
     likedSongs: "Chante Renmen",
     basedOnLikes: "Baze sou sa ou renmen",
+    forYou: "Pou ou",
+    forYouDesc: "Sa w renmen, mizik popilè ak nouvo mizik",
     seeAll: "Tout wè",
     mixedFor: "Mixé pou {{name}}",
     allSongs: "Tout Chante",

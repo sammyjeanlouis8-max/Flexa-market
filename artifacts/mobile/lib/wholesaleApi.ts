@@ -48,7 +48,11 @@ export type WholesaleProduct = {
   warehouse?: WholesaleWarehouse | null;
   minOrderQty: number;
   wholesaleUnitType: string;
+  itemsPerPackage: number;
+  quantityIncrement: number;
+  wholesaleConfigComplete?: boolean;
   stockQuantity: number;
+  stockVisible?: boolean;
   sku: string | null;
   status: string;
   contactOnly: boolean;
@@ -466,6 +470,131 @@ export async function startWholesaleChat(
   return { id: Number(data.id) };
 }
 
+/** Buyer quotation request → existing buyer-seller wholesale conversation. */
+export async function requestWholesaleQuote(
+  input: {
+    sellerId: number;
+    productId: number;
+    qty: number;
+    deliveryLocation?: string;
+    preferredDeliveryDate?: string;
+    additionalRequirements?: string;
+  },
+  opts: AuthOpts,
+): Promise<{ conversationId: number; inquiry: { id: number } }> {
+  const res = await fetch(`${getApiBase()}/wholesale/quote-requests`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(input),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Could not send quotation request");
+  return { conversationId: Number(data.conversationId), inquiry: data.inquiry };
+}
+
+export async function fetchWholesaleQuotation(id: number, opts: AuthOpts): Promise<any> {
+  const res = await fetch(`${getApiBase()}/wholesale/quotations/${id}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Quotation not found");
+  return data;
+}
+
+export async function respondWholesaleQuotation(
+  id: number,
+  body: { action: "accept" | "decline" | "request_changes"; note?: string; acceptTerms?: boolean },
+  opts: AuthOpts,
+): Promise<any> {
+  const res = await fetch(`${getApiBase()}/wholesale/quotations/${id}/respond`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Could not respond");
+  return data.quotation;
+}
+
+export async function checkoutWholesalePayment(
+  id: number,
+  body: { method: "stripe" | "fm_card"; acceptTerms: boolean },
+  opts: AuthOpts,
+): Promise<any> {
+  const res = await fetch(`${getApiBase()}/wholesale/payment-requests/${id}/checkout`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Checkout failed");
+  return data;
+}
+
+export async function fetchWholesalePaymentRequest(id: number, opts: AuthOpts): Promise<any> {
+  const res = await fetch(`${getApiBase()}/wholesale/payment-requests/${id}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Payment request not found");
+  return data.paymentRequest;
+}
+
+export async function fetchWholesaleOrders(
+  role: "buyer" | "seller" | "all",
+  opts: AuthOpts,
+): Promise<any[]> {
+  const res = await fetch(`${getApiBase()}/wholesale/orders?role=${role}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Failed to load orders");
+  return data.orders ?? [];
+}
+
+export async function fetchWholesaleOrder(id: number, opts: AuthOpts): Promise<any> {
+  const res = await fetch(`${getApiBase()}/wholesale/orders/${id}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Order not found");
+  return data;
+}
+
+export async function patchWholesaleOrderStatus(
+  id: number,
+  body: { status: string; note?: string; trackingRef?: string },
+  opts: AuthOpts,
+): Promise<any> {
+  const res = await fetch(`${getApiBase()}/wholesale/orders/${id}/status`, {
+    method: "PATCH",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Could not update order");
+  return data.order;
+}
+
+export async function sendWholesalePaymentRequest(quotationId: number, opts: AuthOpts): Promise<any> {
+  const res = await fetch(`${getApiBase()}/wholesale/quotations/${quotationId}/payment-request`, {
+    method: "POST",
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Could not create payment request");
+  return data;
+}
+
 export function priceForQty(product: WholesaleProduct, qty: number): number {
   const sorted = [...(product.tiers ?? [])].sort((a, b) => b.minQuantity - a.minQuantity);
   for (const tier of sorted) {
@@ -475,6 +604,14 @@ export function priceForQty(product: WholesaleProduct, qty: number): number {
   }
   return product.unitPrice;
 }
+
+export {
+  WHOLESALE_PACKAGING_TYPES,
+  clampWholesaleQty,
+  totalItemsForQty,
+  isWholesaleConfigComplete,
+  normalizePackagingType,
+} from "./wholesalePackaging";
 
 export function formatMoney(amount: number, currency = "USD"): string {
   try {
@@ -488,29 +625,94 @@ export function formatMoney(amount: number, currency = "USD"): string {
   }
 }
 
-export async function fetchSellerProfile(opts: AuthOpts): Promise<WholesaleSellerProfile> {
-  const res = await fetch(`${getApiBase()}/wholesale/seller/profile`, {
+export type WholesaleSellerSettings = {
+  company: string;
+  chatAuto: boolean;
+  showStock: boolean;
+  logoUrl?: string | null;
+  coverUrl?: string | null;
+};
+
+/** Real SoT: GET/PUT /wholesale/seller/settings (not /seller/profile). */
+export async function fetchSellerSettings(opts: AuthOpts): Promise<WholesaleSellerSettings> {
+  const res = await fetch(`${getApiBase()}/wholesale/seller/settings`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
   const data = await readJson(res);
-  if (!res.ok) throw new Error(data.error || "Failed to load seller profile");
-  return data.profile;
+  if (!res.ok) throw new Error(data.error || "Failed to load seller settings");
+  return data.settings as WholesaleSellerSettings;
+}
+
+export async function putSellerSettings(
+  body: { company: string; chatAuto: boolean; showStock: boolean; logoUrl?: string | null; coverUrl?: string | null },
+  opts: AuthOpts,
+): Promise<WholesaleSellerSettings> {
+  const res = await fetch(`${getApiBase()}/wholesale/seller/settings`, {
+    method: "PUT",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Could not update settings");
+  return data.settings as WholesaleSellerSettings;
+}
+
+/** Compatibility: map settings → profile-shaped object for older screens. */
+export async function fetchSellerProfile(opts: AuthOpts): Promise<WholesaleSellerProfile> {
+  const settings = await fetchSellerSettings(opts);
+  const now = new Date().toISOString();
+  return {
+    id: 0,
+    userId: 0,
+    businessName: settings.company || "",
+    bio: "",
+    phone: null,
+    website: null,
+    plan: "free",
+    onboardingComplete: !!settings.company,
+    verificationStatus: "unverified",
+    hours: {},
+    settings: {
+      notifyQuotes: true,
+      notifyChat: true,
+      autoReply: false,
+      showStock: settings.showStock,
+    },
+    createdAt: now,
+    updatedAt: now,
+  };
 }
 
 export async function patchSellerProfile(
   body: Record<string, unknown>,
   opts: AuthOpts,
 ): Promise<WholesaleSellerProfile> {
-  const res = await fetch(`${getApiBase()}/wholesale/seller/profile`, {
-    method: "PATCH",
-    headers: headers(opts.token),
-    body: JSON.stringify(body),
-    signal: opts.signal,
-  });
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(data.error || "Could not update profile");
-  return data.profile;
+  const current = await fetchSellerSettings(opts);
+  const company =
+    typeof body.businessName === "string"
+      ? body.businessName
+      : typeof body.company === "string"
+        ? body.company
+        : current.company;
+  const showStock =
+    typeof (body as any).showStock === "boolean"
+      ? (body as any).showStock
+      : typeof (body.settings as any)?.showStock === "boolean"
+        ? (body.settings as any).showStock
+        : current.showStock;
+  await putSellerSettings(
+    {
+      company: String(company || "").trim().slice(0, 160),
+      chatAuto: false,
+      showStock: !!showStock,
+      logoUrl: current.logoUrl ?? null,
+      coverUrl: current.coverUrl ?? null,
+    },
+    opts,
+  );
+  return fetchSellerProfile(opts);
 }
 
 export async function fetchSellerAnalytics(opts: AuthOpts): Promise<{
@@ -526,7 +728,13 @@ export async function fetchSellerAnalytics(opts: AuthOpts): Promise<{
   });
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || "Failed to load analytics");
-  return data;
+  return {
+    products: data.products,
+    inquiries: data.inquiries,
+    warehouses: data.warehouses,
+    plan: data.plan ?? "free",
+    verificationStatus: data.verificationStatus ?? "unverified",
+  };
 }
 
 export async function fetchSellerCustomers(opts: AuthOpts): Promise<

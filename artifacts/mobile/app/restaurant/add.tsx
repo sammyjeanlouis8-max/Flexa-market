@@ -79,6 +79,7 @@ type FormState = {
   whatsapp: string;
   logoUrl: string;
   coverUrl: string;
+  galleryPhotos: string[];
   latitude: string;
   longitude: string;
   fulfillment: "pickup" | "delivery" | "both";
@@ -128,6 +129,7 @@ export default function RestaurantAddScreen() {
     whatsapp: "",
     logoUrl: "",
     coverUrl: "",
+    galleryPhotos: [],
     latitude: "",
     longitude: "",
     fulfillment: "pickup",
@@ -149,6 +151,9 @@ export default function RestaurantAddScreen() {
           ...f,
           ...parsed.form,
           dayHours: Array.isArray(parsed.form?.dayHours) ? parsed.form.dayHours : f.dayHours,
+          galleryPhotos: Array.isArray(parsed.form?.galleryPhotos)
+            ? parsed.form.galleryPhotos
+            : f.galleryPhotos,
         }));
         if (typeof parsed.step === "number") setStep(Math.min(5, Math.max(0, parsed.step)));
       } catch {
@@ -238,6 +243,7 @@ export default function RestaurantAddScreen() {
         contactEmail: form.email.trim() || undefined,
         logoUrl: form.logoUrl || undefined,
         coverUrl: form.coverUrl || undefined,
+        galleryPhotos: form.galleryPhotos.length ? form.galleryPhotos : undefined,
         latitude: form.latitude ? Number(form.latitude) : undefined,
         longitude: form.longitude ? Number(form.longitude) : undefined,
         fulfillment: form.fulfillment,
@@ -249,6 +255,15 @@ export default function RestaurantAddScreen() {
   }
 
   async function persistHours(id: number, tok: string) {
+    await updateRestaurant(
+      id,
+      {
+        logoUrl: form.logoUrl || null,
+        coverUrl: form.coverUrl || null,
+        galleryPhotos: form.galleryPhotos,
+      },
+      { token: tok },
+    );
     await saveRestaurantHours(
       id,
       form.dayHours.map((d) => ({
@@ -390,6 +405,20 @@ export default function RestaurantAddScreen() {
             showError={showErr && !form.logoUrl && !form.coverUrl}
             label={t("restaurant_cover") || "Cover photo (16:9)"}
             testID="restaurant-add-cover"
+          />
+          <NativePhotoField
+            token={token}
+            value={form.galleryPhotos}
+            onChange={(urls) => setForm((f) => ({ ...f, galleryPhotos: urls }))}
+            max={12}
+            multiple
+            label={t("restaurant_businessPhotos") || "Business photos"}
+            helpText={
+              t("restaurant_businessPhotosHelp") ||
+              "Add extra photos of your kitchen, dining area, or food."
+            }
+            addLabel={t("restaurant_photoPicker") || "Photo Picker"}
+            testID="restaurant-add-gallery"
           />
         </View>
       )}

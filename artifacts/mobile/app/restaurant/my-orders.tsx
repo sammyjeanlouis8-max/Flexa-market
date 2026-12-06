@@ -17,6 +17,7 @@ import {
   fetchRestaurantOrders,
   formatMoney,
   patchOrderStatus,
+  rateRestaurant,
   statusLabel,
   type Order,
 } from "@/lib/restaurantApi";
@@ -30,6 +31,8 @@ export default function RestaurantMyOrdersScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [ratedIds, setRatedIds] = useState<Record<number, number>>({});
+  const [ratingBusy, setRatingBusy] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -54,6 +57,20 @@ export default function RestaurantMyOrdersScreen() {
       setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
     } catch (e: any) {
       setError(e?.message || "Cancel failed");
+    }
+  }
+
+  async function rate(order: Order, stars: number) {
+    if (!token || ratingBusy) return;
+    setRatingBusy(order.id);
+    setError(null);
+    try {
+      await rateRestaurant(order.restaurantId, { orderId: order.id, stars }, { token });
+      setRatedIds((prev) => ({ ...prev, [order.id]: stars }));
+    } catch (e: any) {
+      setError(e?.message || "Rating failed");
+    } finally {
+      setRatingBusy(null);
     }
   }
 
@@ -100,6 +117,31 @@ export default function RestaurantMyOrdersScreen() {
                   <Text style={styles.cancelText}>{t("restaurant_orderCancelled") || "Cancel"}</Text>
                 </Pressable>
               ) : null}
+              {o.status === "completed" ? (
+                <View style={styles.rateRow}>
+                  <Text style={styles.rateLabel}>
+                    {ratedIds[o.id]
+                      ? t("restaurant_ratingThanks") || "Thanks for your rating"
+                      : t("restaurant_rateOrder") || "Rate this order"}
+                  </Text>
+                  <View style={styles.stars}>
+                    {[1, 2, 3, 4, 5].map((n) => {
+                      const active = (ratedIds[o.id] || 0) >= n;
+                      return (
+                        <Pressable
+                          key={n}
+                          testID={`auto-my-orders-rate-${n}`}
+                          disabled={!!ratedIds[o.id] || ratingBusy === o.id}
+                          onPress={() => void rate(o, n)}
+                          style={styles.starBtn}
+                        >
+                          <Text style={[styles.star, active && styles.starOn]}>{active ? "★" : "☆"}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              ) : null}
             </View>
           ))
         )}
@@ -144,4 +186,10 @@ const styles = StyleSheet.create({
   btnText: { color: T.white, fontWeight: "900" },
   cancel: { marginTop: 10, alignSelf: "flex-start" },
   cancelText: { color: "#b91c1c", fontWeight: "800", fontSize: 12 },
+  rateRow: { marginTop: 12, gap: 6 },
+  rateLabel: { fontSize: 12, fontWeight: "700", color: T.ink },
+  stars: { flexDirection: "row", gap: 4 },
+  starBtn: { padding: 2 },
+  star: { fontSize: 22, color: "#CBD5E1" },
+  starOn: { color: "#F59E0B" },
 });

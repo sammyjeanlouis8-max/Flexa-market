@@ -17,7 +17,7 @@ import { BeautyShell } from "@/components/beauty/BeautyShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
-  BEAUTY_HUB_DISPLAY_CATEGORIES,
+  BEAUTY_HOME_CATEGORIES,
   BEAUTY_PRIMARY_CATEGORIES,
 } from "@/lib/beautyCategoriesCatalog";
 import { fetchBeautyBusinesses, fetchBeautyLaunch, type BeautyBusiness } from "@/lib/beautyApi";
@@ -32,12 +32,17 @@ export default function BeautyHubScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
-  const country = user?.country || "HT";
+  // Never invent a marketplace country (no HT/Haiti default) — require profile country.
+  const country = (user?.country || "").trim();
 
   const load = useCallback(async () => {
     setError(null);
     try {
       await fetchBeautyLaunch({ token }).catch(() => null);
+      if (!country) {
+        setRows([]);
+        return;
+      }
       setRows(
         await fetchBeautyBusinesses(
           { country, sortBy: "rating", limit: 12 },
@@ -63,6 +68,7 @@ export default function BeautyHubScreen() {
   return (
     <BeautyShell compactHeader scroll={false}>
       <ScrollView
+        style={{ flex: 1 }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -75,6 +81,7 @@ export default function BeautyHubScreen() {
         }
         contentContainerStyle={{ paddingBottom: 28 }}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
         <View style={styles.privacy}>
           <Text style={styles.privacyText}>
@@ -143,7 +150,7 @@ export default function BeautyHubScreen() {
           </Pressable>
         </View>
 
-        {BEAUTY_HUB_DISPLAY_CATEGORIES.length === 0 ? (
+        {BEAUTY_HOME_CATEGORIES.length === 0 ? (
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>{t("beauty_categoriesEmpty") || "Categories unavailable"}</Text>
             <Text style={styles.emptyBody}>
@@ -151,8 +158,8 @@ export default function BeautyHubScreen() {
             </Text>
           </View>
         ) : (
-          <View style={styles.grid}>
-            {BEAUTY_HUB_DISPLAY_CATEGORIES.map((c) => (
+          <View style={styles.grid} testID="beauty-home-categories-grid">
+            {BEAUTY_HOME_CATEGORIES.map((c) => (
               <BeautyCategoryTile
                 key={c.slug}
                 href={c.href}
@@ -303,7 +310,13 @@ const styles = StyleSheet.create({
   },
   sectionTitle: { fontSize: 16, fontWeight: "900", color: T.ink },
   seeAll: { fontSize: 12, fontWeight: "700", color: T.accent },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 10, justifyContent: "space-between" },
+  grid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+    justifyContent: "space-between",
+    alignContent: "flex-start",
+  },
   viewAll: {
     marginTop: 12,
     flexDirection: "row",

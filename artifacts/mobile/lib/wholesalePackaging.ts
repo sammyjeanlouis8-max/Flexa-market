@@ -1,0 +1,125 @@
+/**
+ * Flexa Wholesale B2B packaging rules — shared validation for publish + quotes.
+ * Retail single-item "unit" listings are not allowed for public catalog.
+ */
+
+export const WHOLESALE_PACKAGING_TYPES = [
+  "dozen",
+  "carton",
+  "box",
+  "bag",
+  "bundle",
+  "case",
+  "pallet",
+  "bulk",
+  "custom",
+] as const;
+
+export type WholesalePackagingType = (typeof WHOLESALE_PACKAGING_TYPES)[number];
+
+export function normalizePackagingType(raw: unknown): WholesalePackagingType | null {
+  const v = String(raw ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, "");
+  if (!v) return null;
+  // Accept common aliases
+  const aliases: Record<string, WholesalePackagingType> = {
+    dozen: "dozen",
+    doz: "dozen",
+    carton: "carton",
+    cartons: "carton",
+    box: "box",
+    boxes: "box",
+    bag: "bag",
+    bags: "bag",
+    bundle: "bundle",
+    bundles: "bundle",
+    case: "case",
+    cases: "case",
+    pallet: "pallet",
+    pallets: "pallet",
+    bulk: "bulk",
+    bulkunit: "bulk",
+    bulkunits: "bulk",
+    custom: "custom",
+    customlot: "custom",
+    lot: "custom",
+  };
+  return aliases[v] ?? null;
+}
+
+export function isWholesaleConfigComplete(input: {
+  wholesaleUnitType?: unknown;
+  itemsPerPackage?: unknown;
+  minOrderQty?: unknown;
+  quantityIncrement?: unknown;
+  unitPrice?: unknown;
+}): boolean {
+  const pack = normalizePackagingType(input.wholesaleUnitType);
+  if (!pack) return false;
+  const items = Math.floor(Number(input.itemsPerPackage));
+  const moq = Math.floor(Number(input.minOrderQty));
+  const inc = Math.floor(Number(input.quantityIncrement));
+  const price = Number(input.unitPrice);
+  if (!Number.isFinite(items) || items < 1) return false;
+  if (!Number.isFinite(moq) || moq < 1) return false;
+  if (!Number.isFinite(inc) || inc < 1) return false;
+  if (!Number.isFinite(price) || price <= 0) return false;
+  return true;
+}
+
+/** Clamp buyer package qty to MOQ / increment / stock. */
+export function clampWholesaleQty(
+  qty: number,
+  opts: { minOrderQty: number; quantityIncrement: number; stockQuantity: number | null | undefined },
+): number {
+  const moq = Math.max(1, Math.floor(opts.minOrderQty) || 1);
+  const inc = Math.max(1, Math.floor(opts.quantityIncrement) || 1);
+  let q = Math.max(moq, Math.floor(Number(qty) || moq));
+  // Snap up to next valid increment step from MOQ
+  const steps = Math.ceil((q - moq) / inc);
+  q = moq + steps * inc;
+  if (opts.stockQuantity != null && Number.isFinite(opts.stockQuantity)) {
+    const stock = Math.max(0, Math.floor(opts.stockQuantity));
+    if (stock < moq) return moq; // seller inventory issue — still show MOQ
+    while (q > stock) q -= inc;
+    if (q < moq) q = moq;
+  }
+  return q;
+}
+
+export function totalItemsForQty(qty: number, itemsPerPackage: number): number {
+  return Math.max(0, Math.floor(qty) * Math.max(1, Math.floor(itemsPerPackage) || 1));
+}
+
+export function validateWholesalePublishFields(body: {
+  wholesaleUnitType?: unknown;
+  itemsPerPackage?: unknown;
+  minOrderQty?: unknown;
+  quantityIncrement?: unknown;
+  unitPrice?: unknown;
+}): { ok: true; packaging: WholesalePackagingType; itemsPerPackage: number; minOrderQty: number; quantityIncrement: number } | { ok: false; error: string } {
+  const packaging = normalizePackagingType(body.wholesaleUnitType);
+  if (!packaging) {
+    return {
+      ok: false,
+      error:
+        "Wholesale packaging type is required (dozen, carton, box, bag, bundle, case, pallet, bulk, or custom). Retail single-item units are not allowed.",
+    };
+  }
+  const itemsPerPackage = Math.max(1, Math.floor(Number(body.itemsPerPackage) || 0));
+  if (!Number.isFinite(Number(body.itemsPerPackage)) || itemsPerPackage < 1) {
+    return { ok: false, error: "Items per package must be at least 1" };
+  }
+  const minOrderQty = Math.max(1, Math.floor(Number(body.minOrderQty) || 0));
+  if (!Number.isFinite(Number(body.minOrderQty)) || minOrderQty < 1) {
+    return { ok: false, error: "Minimum order quantity (packages) must be at least 1" };
+  }
+  const quantityIncrement = Math.max(1, Math.floor(Number(body.quantityIncrement) || 1));
+  const unitPrice = Number(body.unitPrice);
+  if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
+    return { ok: false, error: "Wholesale price per package is required" };
+  }
+  return { ok: true, packaging, itemsPerPackage, minOrderQty, quantityIncrement };
+}

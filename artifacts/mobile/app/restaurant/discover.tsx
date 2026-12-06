@@ -1,4 +1,4 @@
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Location from "expo-location";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -31,9 +31,18 @@ export default function RestaurantDiscoverScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
-  const [q, setQ] = useState("");
+  const params = useLocalSearchParams<{ q?: string; cuisine?: string; openNow?: string }>();
+  const initialQ = typeof params.q === "string" ? params.q : Array.isArray(params.q) ? params.q[0] : "";
+  const initialCuisine =
+    typeof params.cuisine === "string"
+      ? params.cuisine
+      : Array.isArray(params.cuisine)
+        ? params.cuisine[0]
+        : "";
+  const [q, setQ] = useState(initialQ || "");
+  const [cuisine, setCuisine] = useState(initialCuisine || "");
   const [businessType, setBusinessType] = useState("all");
-  const [openNow, setOpenNow] = useState(false);
+  const [openNow, setOpenNow] = useState(params.openNow === "1");
   const [rows, setRows] = useState<Restaurant[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -43,6 +52,12 @@ export default function RestaurantDiscoverScreen() {
   const [radiusKm, setRadiusKm] = useState(40);
   const [country, setCountry] = useState(user?.country || "Haiti");
   const [showLocationPicker, setShowLocationPicker] = useState(false);
+
+  useEffect(() => {
+    if (initialQ) setQ(initialQ);
+    if (initialCuisine) setCuisine(initialCuisine);
+    if (params.openNow === "1") setOpenNow(true);
+  }, [initialQ, initialCuisine, params.openNow]);
 
   useEffect(() => {
     let cancelled = false;
@@ -72,6 +87,7 @@ export default function RestaurantDiscoverScreen() {
         await fetchRestaurants(
           {
             q: q.trim() || undefined,
+            cuisine: cuisine.trim() || undefined,
             country: country || undefined,
             businessType: businessType === "all" ? undefined : businessType,
             openNow: openNow || undefined,
@@ -99,7 +115,7 @@ export default function RestaurantDiscoverScreen() {
     } finally {
       setLoading(false);
     }
-  }, [token, country, q, businessType, openNow, lat, lng, radiusKm]);
+  }, [token, country, q, cuisine, businessType, openNow, lat, lng, radiusKm]);
 
   useEffect(() => {
     if (user?.country) setCountry(user.country);

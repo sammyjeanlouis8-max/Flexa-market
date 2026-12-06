@@ -1,10 +1,11 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchWholesaleProducts } from "@/lib/wholesaleApi";
+import { WHOLESALE_CATEGORIES, findWholesaleCategory } from "@/lib/wholesaleTaxonomy";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function WholesaleCategoriesScreen() {
@@ -12,7 +13,7 @@ export default function WholesaleCategoriesScreen() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [categories, setCategories] = useState<{ name: string; count: number }[]>([]);
+  const [counts, setCounts] = useState<Record<string, number>>({});
   const country = user?.country || "";
 
   const load = useCallback(async () => {
@@ -22,20 +23,17 @@ export default function WholesaleCategoriesScreen() {
     try {
       if (!country) {
         setError("Your account country is required.");
-        setCategories([]);
+        setCounts({});
         return;
       }
-      const products = await fetchWholesaleProducts({ country, limit: 50 }, { token });
-      const map = new Map<string, number>();
+      const products = await fetchWholesaleProducts({ country, limit: 100 }, { token });
+      const map: Record<string, number> = {};
       for (const p of products) {
-        const key = (p.category || "Uncategorized").trim() || "Uncategorized";
-        map.set(key, (map.get(key) || 0) + 1);
+        const resolved = findWholesaleCategory(p.category);
+        if (!resolved) continue;
+        map[resolved.slug] = (map[resolved.slug] || 0) + 1;
       }
-      setCategories(
-        [...map.entries()]
-          .map(([name, count]) => ({ name, count }))
-          .sort((a, b) => a.name.localeCompare(b.name)),
-      );
+      setCounts(map);
     } catch (e: any) {
       setError(e?.message || "Failed to load categories");
     } finally {
@@ -50,7 +48,7 @@ export default function WholesaleCategoriesScreen() {
   );
 
   const subtitle = useMemo(
-    () => (country ? `Categories available in ${country}` : "Browse by category"),
+    () => (country ? `B2B wholesale categories · ${country}` : "Browse by category"),
     [country],
   );
 
@@ -61,23 +59,28 @@ export default function WholesaleCategoriesScreen() {
           <ActivityIndicator color={T.accent} />
         ) : error ? (
           <Text style={styles.error}>{error}</Text>
-        ) : categories.length === 0 ? (
-          <Text style={styles.empty}>No categories with verified warehouse stock in {country}.</Text>
         ) : (
-          <View style={styles.list}>
-            {categories.map((c) => (
-              <Pressable testID="auto-index-4203911b"
-                key={c.name}
-                style={styles.row}
-                onPress={() =>
-                  router.push(`/wholesale/categories/${encodeURIComponent(c.name)}` as any)
-                }
-              >
-                <Text style={styles.title}>{c.name}</Text>
-                <Text style={styles.meta}>{c.count}</Text>
-              </Pressable>
-            ))}
-          </View>
+          <ScrollView contentContainerStyle={styles.list}>
+            {WHOLESALE_CATEGORIES.map((c) => {
+              const count = counts[c.slug] ?? 0;
+              return (
+                <Pressable
+                  key={c.slug}
+                  testID={`wholesale-category-${c.slug}`}
+                  style={styles.row}
+                  onPress={() => router.push(`/wholesale/categories/${encodeURIComponent(c.slug)}` as any)}
+                >
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.title}>{c.name}</Text>
+                    <Text style={styles.subs} numberOfLines={1}>
+                      {c.subcategories.slice(0, 3).join(" · ")}
+                    </Text>
+                  </View>
+                  <Text style={styles.meta}>{count > 0 ? String(count) : "—"}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
         )}
       </WholesaleShell>
     </WholesaleGate>
@@ -85,18 +88,20 @@ export default function WholesaleCategoriesScreen() {
 }
 
 const styles = StyleSheet.create({
-  list: { gap: 8 },
+  list: { gap: 8, paddingBottom: 24 },
   row: {
     flexDirection: "row",
     justifyContent: "space-between",
+    alignItems: "center",
     backgroundColor: T.white,
     borderRadius: 12,
     padding: 14,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
+    gap: 10,
   },
   title: { fontSize: 14, fontWeight: "700", color: T.ink },
+  subs: { marginTop: 2, fontSize: 11, fontWeight: "500", color: T.muted },
   meta: { fontSize: 13, fontWeight: "800", color: T.accent },
-  empty: { color: T.muted },
-  error: { color: T.danger, fontWeight: "700" },
+  error: { color: "#B91C1C" },
 });

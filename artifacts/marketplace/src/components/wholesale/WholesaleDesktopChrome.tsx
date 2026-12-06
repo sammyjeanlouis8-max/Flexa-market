@@ -105,7 +105,7 @@ export function WholesaleDesktopChrome({
     country ||
     shopping.country ||
     user?.country ||
-    "";
+    "Haiti";
   const langCode = (i18n.language || "en").slice(0, 2).toUpperCase();
 
   const submitSearch = (e?: FormEvent) => {

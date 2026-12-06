@@ -14,6 +14,7 @@ import {
   Warehouse,
 } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
+import { useShoppingLocation } from "@/contexts/shopping-location";
 import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
 import { WholesaleProductCard } from "@/components/wholesale/WholesaleProductCard";
 import { WholesaleEmpty, WholesaleShell } from "@/components/wholesale/WholesaleShell";
@@ -173,17 +174,24 @@ function SellerOnboardingCard() {
 function FlexaWholesaleCatalog() {
   const { t } = useTranslation();
   const { user } = useAuth();
+  const shopping = useShoppingLocation();
   const [, setLocation] = useLocation();
   const restored = typeof window !== "undefined" ? readWholesaleNavContext() : null;
   const [q, setQ] = useState(restored?.q ?? "");
-  const [country, setCountry] = useState(restored?.country ?? user?.country ?? "");
+  const [country, setCountry] = useState(
+    restored?.country ?? user?.country ?? shopping.country ?? "Haiti",
+  );
   const [products, setProducts] = useState<WholesaleProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (user?.country && !country) setCountry(user.country);
-  }, [user?.country, country]);
+    if (user?.country && country !== user.country && !restored?.country) {
+      setCountry(user.country);
+    } else if (!country) {
+      setCountry(shopping.country || "Haiti");
+    }
+  }, [user?.country, country, shopping.country, restored?.country]);
 
   useEffect(() => {
     const ctx = readWholesaleNavContext();
@@ -251,7 +259,10 @@ function FlexaWholesaleCatalog() {
         if (next.trim()) setLocation(`/wholesale/search?q=${encodeURIComponent(next.trim())}`);
       }}
       country={country}
-      onCountryChange={setCountry}
+      onCountryChange={(c) => {
+        setCountry(c);
+        shopping.setGuestCountry(c);
+      }}
     >
       {/* Hero 75 / 25 */}
       <div className="mb-6 grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(240px,1fr)] lg:items-stretch">

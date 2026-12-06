@@ -1226,7 +1226,7 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
     const limit = accountAgeDays < 1 ? 3 : 5;
     if (dailyCount >= limit) {
       res.status(429).json({
-        error: `New accounts can post a maximum of ${limit} listing${limit === 1 ? "" : "s"} per day. Your limit resets at midnight.`,
+        error: `New accounts can post a maximum of ${limit} listings per day. Your limit resets at midnight.`,
       });
       return;
     }
@@ -1648,8 +1648,12 @@ router.put("/listings/:id", requireAuth, async (req, res): Promise<void> => {
 
   const nextTitle = parsed.data.title ?? existing.title;
   const nextDescription = parsed.data.description ?? existing.description;
-  const nextCategoryId = parsed.data.categoryId ?? existing.categoryId;
-  const nextSubcategoryId = parsed.data.subcategoryId !== undefined ? parsed.data.subcategoryId : existing.subcategoryId;
+  const taxonomyPatch = parsed.data as typeof parsed.data & {
+    categoryId?: number;
+    subcategoryId?: number | null;
+  };
+  const nextCategoryId = taxonomyPatch.categoryId ?? existing.categoryId;
+  const nextSubcategoryId = taxonomyPatch.subcategoryId !== undefined ? taxonomyPatch.subcategoryId : existing.subcategoryId;
   // Price-only and stock-only updates must NOT re-run AI / eligibility.
   const contentChanged =
     nextTitle !== existing.title ||

@@ -25,6 +25,13 @@ const assertShim = path.resolve(projectRoot, "shims/assert.js");
 // Keep require.context rooted in this package so Expo Router keys stay
 // `./(tabs)/index.tsx` instead of deep pnpm-relative paths (unmatched `/`).
 const expoRouterCtxShim = path.resolve(projectRoot, "shims/expo-router-ctx.js");
+// Local Expo module lives under modules/ for native autolinking. Resolve the
+// JS package name here instead of a file: dependency so expo-doctor does not
+// treat modules/ + node_modules/ as duplicate native installs.
+const flexaMusicNowPlaying = path.resolve(
+  projectRoot,
+  "modules/flexa-music-now-playing/src/index.ts",
+);
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   const importer = context.originModulePath || "";
   if (
@@ -42,6 +49,9 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
     moduleName === "expo-router/_ctx.ios.js"
   ) {
     return { type: "sourceFile", filePath: expoRouterCtxShim };
+  }
+  if (moduleName === "flexa-music-now-playing") {
+    return { type: "sourceFile", filePath: flexaMusicNowPlaying };
   }
   return context.resolveRequest(context, moduleName, platform);
 };

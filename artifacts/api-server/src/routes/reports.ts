@@ -138,6 +138,9 @@ router.get("/admin/reports", requireRole("moderator"), async (req, res): Promise
       const [target] = await db.select().from(listingsTable).where(eq(listingsTable.id, r.reports.targetId));
       // Fail closed when a listing target has no geography or was deleted.
       visible = !!target && (!!req.user!.isSuperAdmin || (!!target.country && userInAdminScope(req.user!, { ...req.user!, country: target.country, location: target.city })));
+    } else if (r.reports.targetType === "music_track" || COMMENT_REPORT_TYPES.has(r.reports.targetType)) {
+      // Music / comment reports: Super Admin sees all; others use reporter geography.
+      visible = !!req.user!.isSuperAdmin || (!!r.users && userInAdminScope(req.user!, r.users));
     } else {
       // Historical non-targeted records retain reporter scoping only.
       visible = !!r.users && userInAdminScope(req.user!, r.users);
@@ -149,7 +152,84 @@ router.get("/admin/reports", requireRole("moderator"), async (req, res): Promise
     status: r.reports.status, priority: r.reports.priority, assignedAdminId: r.reports.assignedAdminId, createdAt: r.reports.createdAt.toISOString(),
     });
   }
-  res.json(reports);
+  const typeFilter = String(req.query.targetType || "").trim();
+  const filtered = typeFilter
+    ? reports.filter((r) => r.targetType === typeFilter)
+    : reports;
+  res.json(filtered);
+});
+
+/** PATCH /api/admin/reports/:id — moderation status (pending → reviewing → resolved/rejected/taken_down) */
+router.patch("/admin/reports/:id", requireRole("moderator"), async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const status = String(req.body?.status || "").trim();
+  const allowed = new Set(["pending", "open", "reviewing", "resolved", "rejected", "taken_down", "appealed"]);
+  if (!id || !allowed.has(status)) {
+    res.status(400).json({ error: "Valid id and status required" });
+    return;
+  }
+  const [existing] = await db.select().from(reportsTable).where(eq(reportsTable.id, id)).limit(1);
+  if (!existing) {
+    res.status(404).json({ error: "Report not found" });
+    return;
+  }
+  const [updated] = await db
+    .update(reportsTable)
+    .set({
+      status,
+      assignedAdminId: req.userId!,
+    } as any)
+    .where(eq(reportsTable.id, id))
+    .returning();
+
+  // Takedown: deactivate music track when copyright/unauthorized report is upheld.
+  if (status === "taken_down" && existing.targetType === "music_track") {
+    try {
+      await db.execute(sql`
+        UPDATE music_tracks
+        SET is_active = FALSE, copyright_status = 'dmca', updated_at = NOW()
+        WHERE id = ${existing.targetId}
+      `);
+      const artistRows = await db.execute(sql`
+        SELECT artist_user_id, title FROM music_tracks WHERE id = ${existing.targetId} LIMIT 1
+      `);
+      const row = (artistRows as any)?.rows?.[0] ?? (Array.isArray(artistRows) ? (artistRows as any)[0] : null);
+      const artistId = Number(row?.artist_user_id || 0);
+      if (artistId) {
+        await db.insert(notificationsTable).values({
+          userId: artistId,
+          actorId: req.userId!,
+          type: "music_track_takedown",
+          message: `Your track "${String(row?.title || existing.targetId)}" was taken down after a moderation review. You may appeal.`,
+        }).catch(() => {});
+      }
+    } catch {
+      /* non-fatal — status still updated */
+    }
+  }
+
+  // Appeal accepted → restore track if previously taken down for this report.
+  if (status === "appealed" && existing.targetType === "music_track") {
+    try {
+      await db.execute(sql`
+        UPDATE music_tracks
+        SET is_active = TRUE, copyright_status = 'unverified', updated_at = NOW()
+        WHERE id = ${existing.targetId} AND copyright_status = 'dmca'
+      `);
+    } catch {
+      /* */
+    }
+  }
+
+  res.json({
+    ok: true,
+    report: {
+      id: updated.id,
+      status: updated.status,
+      targetType: updated.targetType,
+      targetId: updated.targetId,
+    },
+  });
 });
 
 export default router;

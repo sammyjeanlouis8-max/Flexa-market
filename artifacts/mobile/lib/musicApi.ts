@@ -114,6 +114,18 @@ export async function fetchMusicLibrary(opts: FetchOpts & { token: string }): Pr
   return Array.isArray(data.tracks) ? data.tracks : [];
 }
 
+/** Server listening history (music_play_events). Falls back empty on 404. */
+export async function fetchMusicHistory(
+  opts: FetchOpts & { token: string; limit?: number },
+): Promise<MusicTrack[]> {
+  const q = opts.limit != null ? `?limit=${opts.limit}` : "";
+  const res = await musicFetch(`/music/me/history${q}`, opts);
+  if (res.status === 401 || res.status === 403 || res.status === 404) return [];
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `History failed (${res.status})`);
+  return Array.isArray(data.tracks) ? data.tracks : [];
+}
+
 export async function fetchPlaylists(opts: FetchOpts = {}): Promise<MusicPlaylist[]> {
   const res = await musicFetch("/music/playlists", opts);
   if (res.status === 404) return [];

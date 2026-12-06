@@ -166,14 +166,16 @@ const MAX_UPLOAD_BYTES = 300 * 1024 * 1024;
       const { name = "file", size = 0, contentType = "application/octet-stream" } =
         (req.body ?? {}) as { name?: string; size?: number; contentType?: string };
       if (!USE_WASABI) {
-        return res.status(503).json({
+        res.status(503).json({
           error: "Wasabi storage is not configured. Set WASABI_ACCESS_KEY, WASABI_SECRET_KEY, and WASABI_BUCKET_NAME.",
         });
+        return;
       }
       validateMimeType(contentType);
       const expectedBytes = Number(size);
       if (!Number.isFinite(expectedBytes) || expectedBytes <= 0 || expectedBytes > MAX_UPLOAD_BYTES) {
-        return res.status(400).json({ error: "Invalid file size. Maximum size is 300 MB." });
+        res.status(400).json({ error: "Invalid file size. Maximum size is 300 MB." });
+        return;
       }
       const uploadToken = issueUploadProxyToken({
         contentType,
@@ -345,9 +347,10 @@ router.put("/storage/uploads/put-proxy/:token", optionalAuth, async (req: Reques
       return;
     }
 
-    return res.status(503).json({
+    res.status(503).json({
       error: "Wasabi storage is not configured. Uploads are not sent to Cloudinary.",
     });
+    return;
   } catch (err: any) {
     req.log.error({ err, token }, "Proxy upload failed");
     const msg: string = err?.message ?? "Upload failed";

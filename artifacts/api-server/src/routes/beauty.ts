@@ -1749,12 +1749,13 @@ router.post(
   (req, res, next) => {
     const ct = String(req.headers["content-type"] || "");
     if (ct.includes("multipart/form-data")) {
-      return beautyDocUpload.fields([
+      beautyDocUpload.fields([
         { name: "documentFront", maxCount: 1 },
         { name: "documentBack", maxCount: 1 },
         { name: "selfie", maxCount: 1 },
         { name: "businessDoc", maxCount: 1 },
       ])(req, res, next);
+      return;
     }
     next();
   },

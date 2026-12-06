@@ -5,6 +5,7 @@ import { validateMimeType } from "../lib/s3";
 import { uploadToStorage } from "../lib/storage";
 import { extractToken, verifyToken } from "../lib/auth";
 import { logger } from "../lib/logger";
+import { routeParam } from "../lib/routeParams";
 
 // ── In-memory session store (no DB — sessions expire in 10 min) ───────────────
 interface SelfieSession {
@@ -73,7 +74,7 @@ router.get("/driver/selfie-session/:id", async (req: Request, res: Response): Pr
   const payload = verifyToken(token);
   if (!payload) { res.status(401).json({ error: "Invalid token" }); return; }
 
-  const id = req.params["id"] ?? "";
+  const id = routeParam(req.params.id);
   const session = sessions.get(id);
 
   if (!session || session.userId !== payload.userId) {
@@ -97,7 +98,7 @@ router.post(
   "/driver/selfie-session/:id/complete",
   upload.single("file"),
   async (req: Request, res: Response): Promise<void> => {
-    const sessionId = req.params["id"] ?? "";
+    const sessionId = routeParam(req.params.id);
     const body = req.body as Record<string, string>;
     const sessionToken = body["st"] ?? (req.headers["x-session-token"] as string | undefined) ?? "";
 

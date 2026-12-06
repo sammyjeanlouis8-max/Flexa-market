@@ -6,6 +6,7 @@ import { CreateOfferBody } from "@workspace/api-zod";
 import { sendPushToUser } from "../lib/push";
 import { sendExpoPushToUser } from "../lib/expo-push";
 import { z } from "zod";
+import { routeParam } from "../lib/routeParams";
 
 const router = Router();
 
@@ -159,7 +160,7 @@ router.post("/offers", requireAuth, async (req, res): Promise<void> => {
 
 // ── POST /offers/:id/accept ────────────────────────────────────────────────
 router.post("/offers/:id/accept", requireAuth, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [offer] = await db.select().from(offersTable).where(eq(offersTable.id, id));
   if (!offer) { res.status(404).json({ error: "Not found" }); return; }
   if (offer.sellerId !== req.userId) { res.status(403).json({ error: "Only the seller can accept an offer" }); return; }
@@ -191,7 +192,7 @@ router.post("/offers/:id/accept", requireAuth, async (req, res): Promise<void> =
 
 // ── POST /offers/:id/reject ────────────────────────────────────────────────
 router.post("/offers/:id/reject", requireAuth, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [offer] = await db.select().from(offersTable).where(eq(offersTable.id, id));
   if (!offer) { res.status(404).json({ error: "Not found" }); return; }
   if (offer.sellerId !== req.userId) { res.status(403).json({ error: "Only the seller can reject an offer" }); return; }
@@ -230,7 +231,7 @@ const CounterBody = z.object({
 });
 
 router.post("/offers/:id/counter", requireAuth, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const parsed = CounterBody.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid request" }); return; }
 
@@ -264,7 +265,7 @@ router.post("/offers/:id/counter", requireAuth, async (req, res): Promise<void> 
 
 // ── POST /offers/:id/accept-counter ───────────────────────────────────────
 router.post("/offers/:id/accept-counter", requireAuth, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [offer] = await db.select().from(offersTable).where(eq(offersTable.id, id));
   if (!offer) { res.status(404).json({ error: "Not found" }); return; }
   if (offer.buyerId !== req.userId) { res.status(403).json({ error: "Only the buyer can accept a counter offer" }); return; }

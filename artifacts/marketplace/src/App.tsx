@@ -653,7 +653,7 @@ function LayoutRoutes() {
             <Route path="/restaurant/checkout" component={RestaurantCheckout} />
             <Route path="/restaurant/cart" component={RestaurantCart} />
             <Route path="/restaurant/favorites" component={RestaurantFavorites} />
-            <Route path="/restaurant/discover" component={RestaurantDiscover} />
+            <Route path="/restaurant/discover" component={() => <RestaurantDiscover />} />
             <Route path="/restaurant/map" component={RestaurantMapPage} />
             <Route path="/restaurant/restaurants" component={RestaurantCategoryPage} />
             <Route path="/restaurant/food-trucks" component={FoodTruckCategoryPage} />

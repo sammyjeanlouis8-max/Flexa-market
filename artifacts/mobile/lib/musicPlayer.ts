@@ -14,6 +14,12 @@ import {
   type MusicTrack,
 } from "./musicApi";
 import { recordNaturalSongCompletion, resetAdCounter } from "./musicAdBreak";
+import {
+  clearNowPlaying,
+  subscribeRemoteCommands,
+  updateNowPlaying,
+  updatePlaybackState,
+} from "flexa-music-now-playing";
 
 /** UI presentation only — never owns a second audio engine. */
 export type MusicUiMode = "full" | "mini" | "floating" | "edge_hidden";
@@ -97,6 +103,9 @@ let appStateWired = false;
 let loadSeq = 0;
 /** Serialize setQueue / next / previous / toggle so they never overlap. */
 let opChain: Promise<void> = Promise.resolve();
+/** System Now Playing / MediaSession remote command subscription. */
+let remoteCommandsWired = false;
+let lastNowPlayingTrackId: number | null = null;
 
 /** Play-count session — accumulates actual playback (not seeks/buffer gaps). */
 let playSessionId: string | null = null;
@@ -179,6 +188,63 @@ function emit() {
   const s = snapshot();
   for (const l of listeners) l(s);
   schedulePersist();
+  syncNowPlaying(s);
+}
+
+function wireRemoteCommands() {
+  if (remoteCommandsWired) return;
+  remoteCommandsWired = true;
+  subscribeRemoteCommands((cmd) => {
+    void (async () => {
+      switch (cmd.type) {
+        case "play":
+          await play();
+          break;
+        case "pause":
+          await pause();
+          break;
+        case "next":
+          await next();
+          break;
+        case "previous":
+          await previous();
+          break;
+        case "seek":
+          await seek(cmd.positionMs);
+          break;
+        case "stop":
+          await stopPlayer();
+          break;
+      }
+    })();
+  });
+}
+
+function syncNowPlaying(s: PlayerState) {
+  wireRemoteCommands();
+  const track = s.track;
+  if (!track) {
+    if (lastNowPlayingTrackId != null) {
+      lastNowPlayingTrackId = null;
+      void clearNowPlaying();
+    }
+    return;
+  }
+  const trackChanged = lastNowPlayingTrackId !== track.id;
+  lastNowPlayingTrackId = track.id;
+  if (trackChanged) {
+    void updateNowPlaying({
+      title: track.title || "Flexa Music",
+      artist: track.artist || "",
+      album: track.album ?? null,
+      artworkUrl: absoluteMusicUrl(track.cover_url),
+      durationMs: s.durationMillis,
+      positionMs: s.positionMillis,
+      isPlaying: s.isPlaying,
+    });
+  } else {
+    void updatePlaybackState(s.isPlaying, s.positionMillis);
+  }
 }
 
 function schedulePersist() {
@@ -455,10 +521,21 @@ async function handleNaturalTrackEnd() {
 
   const hasNext = queueHasNextAfterCurrent();
 
-  // Queue ending into silence — never burn an ad; leave the counter as-is.
+  // Queue ending into silence — never burn an ad; never restart unless Repeat.
+  // Seek to 0 + unload so UI is not stuck on didJustFinish / phantom restart.
   if (!hasNext) {
     playbackIntent = false;
     isPlaying = false;
+    try {
+      if (sound) {
+        await sound.setPositionAsync(0);
+        await sound.pauseAsync();
+      }
+    } catch {
+      /* */
+    }
+    positionMillis = 0;
+    await unload();
     emit();
     return;
   }

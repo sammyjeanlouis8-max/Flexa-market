@@ -294,7 +294,7 @@ router.get("/services/digital/listings/:id", optionalAuth, async (req, res): Pro
       },
       packages: packages.map((p) => ({
         ...p,
-        price: p.price_cents / 100,
+        price: Number(p.price_cents) / 100,
       })),
     });
   } catch (err) {

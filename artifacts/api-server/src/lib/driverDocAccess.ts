@@ -11,7 +11,11 @@ export const driverDocUpload = multer({
   limits: { fileSize: 12 * 1024 * 1024, files: 1 },
   fileFilter: (_req, file, cb) => {
     const ok = ["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(file.mimetype);
-    cb(ok ? null : new Error("Unsupported file type"), ok);
+    if (ok) {
+      cb(null, true);
+      return;
+    }
+    (cb as (error: Error, accept: false) => void)(new Error("Unsupported file type"), false);
   },
 });
 

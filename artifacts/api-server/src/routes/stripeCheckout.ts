@@ -68,8 +68,14 @@ router.get("/stripe/config", optionalAuth, async (req: any, res) => {
 router.get("/stripe/payment-methods", requireAuth, async (req: any, res) => {
   try {
     const [user] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId));
-    if (!user) return res.status(401).json({ error: "Unauthorized" });
-    if (!user.stripeCustomerId) return res.json({ paymentMethods: [] });
+    if (!user) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+    if (!user.stripeCustomerId) {
+      res.json({ paymentMethods: [] });
+      return;
+    }
 
     const stripe = await getStripeClient();
     const list = await stripe.paymentMethods.list({
@@ -87,6 +93,7 @@ router.get("/stripe/payment-methods", requireAuth, async (req: any, res) => {
         allowRedisplay: pm.allow_redisplay ?? null,
       })),
     });
+    return;
   } catch (err) {
     logger.error({ err }, "stripe/payment-methods list error");
     res.status(500).json({ error: "Failed to load saved cards" });
@@ -100,19 +107,27 @@ router.get("/stripe/payment-methods", requireAuth, async (req: any, res) => {
 router.delete("/stripe/payment-methods/:id", requireAuth, async (req: any, res) => {
   try {
     const pmId = String(req.params.id || "");
-    if (!pmId.startsWith("pm_")) return res.status(400).json({ error: "Invalid payment method" });
+    if (!pmId.startsWith("pm_")) {
+      res.status(400).json({ error: "Invalid payment method" });
+      return;
+    }
 
     const [user] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId));
-    if (!user?.stripeCustomerId) return res.status(404).json({ error: "No saved cards" });
+    if (!user?.stripeCustomerId) {
+      res.status(404).json({ error: "No saved cards" });
+      return;
+    }
 
     const stripe = await getStripeClient();
     const pm = await stripe.paymentMethods.retrieve(pmId);
     if (pm.customer !== user.stripeCustomerId) {
-      return res.status(403).json({ error: "Payment method does not belong to this account" });
+      res.status(403).json({ error: "Payment method does not belong to this account" });
+      return;
     }
     await stripe.paymentMethods.detach(pmId);
     logger.info({ userId: req.userId, pmId }, "Detached Stripe payment method");
     res.json({ ok: true });
+    return;
   } catch (err) {
     logger.error({ err }, "stripe/payment-methods delete error");
     res.status(500).json({ error: "Failed to remove card" });
@@ -397,7 +412,7 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
     };
 
     if (embedded) {
-      sessionParams.ui_mode = "embedded";
+      sessionParams.ui_mode = "embedded" as Stripe.Checkout.SessionCreateParams["ui_mode"];
       sessionParams.return_url = `${BASE_URL}/checkout/success?session_id={CHECKOUT_SESSION_ID}`;
     } else {
       sessionParams.success_url = `${BASE_URL}/checkout/success?session_id={CHECKOUT_SESSION_ID}`;

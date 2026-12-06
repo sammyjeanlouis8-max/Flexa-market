@@ -48,11 +48,16 @@ describe("wholesale production mock data removal", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("earnings screens declare revenue tracking unavailable", () => {
+  it("earnings screens load verified paid-order revenue (no fabricated ledgers)", () => {
     const earningsMobile = readFileSync(join(root, "mobile/app/wholesale/seller/earnings.tsx"), "utf8");
     const earningsWeb = readFileSync(join(root, "marketplace/src/pages/wholesale/WholesaleSellerEarnings.tsx"), "utf8");
-    expect(earningsMobile).toMatch(/Revenue tracking unavailable|earningsUntracked/);
-    expect(earningsWeb).toMatch(/Revenue tracking unavailable|earningsUntracked/);
-    expect(earningsMobile).toMatch(/items=\{\[\]\}/);
+    // Pro Max: real Stripe-paid wholesale orders only — never chat GMV or demo ledgers.
+    expect(earningsMobile).toMatch(/fetchSellerEarnings/);
+    expect(earningsWeb).toMatch(/fetchWholesaleSellerEarnings/);
+    expect(earningsMobile).toMatch(/Paid order revenue|wholesale_earningsPaidTitle|verified paid/i);
+    expect(earningsWeb).toMatch(/Paid order revenue|earningsPaidTitle|verified paid/i);
+    expect(earningsMobile).not.toMatch(/Revenue tracking unavailable|earningsUntracked/);
+    expect(earningsWeb).not.toMatch(/Revenue tracking unavailable|earningsUntracked/);
+    expect(earningsMobile).not.toMatch(/items=\{\[\]\}/);
   });
 });

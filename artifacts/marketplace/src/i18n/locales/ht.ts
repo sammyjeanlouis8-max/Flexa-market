@@ -6370,6 +6370,7 @@ export default {
     more: "Plis",
     previous: "Anvan",
     next: "Pwochen",
+    play: "Jwe",
     pause: "Poz",
 
     title: "Flexa Music",
@@ -6545,10 +6546,6 @@ export default {
     eq: "EQ",
     volume: "Volim",
     shuffle: "Melanje",
-    previous: "Avan",
-    next: "Apre",
-    play: "Jwe",
-    pause: "Poz",
     repeat: "Repete",
     favorite: "Favori",
     mute: "Silans",

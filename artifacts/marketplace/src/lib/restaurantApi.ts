@@ -47,6 +47,7 @@ export type Restaurant = {
   serviceArea?: string | null;
   addressPrivacyNote?: string | null;
   fulfillment?: string;
+  deliveryZones?: string[];
   deliveryFee?: number;
   minOrderAmount?: number;
   estimatedPrepMinutes?: number;

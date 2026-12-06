@@ -41,6 +41,11 @@ assert.match(appJson, /"audio"/); // UIBackgroundModes
 assert.match(modIndex, /updateNowPlaying/);
 assert.match(modIndex, /subscribeRemoteCommands/);
 assert.match(modIndex, /isNowPlayingNativeAvailable/);
+assert.match(modIndex, /resolveEmitter/);
+// SDK 52+: native module IS the emitter — wrapping with new EventEmitter drops AVRCP events.
+assert.doesNotMatch(modIndex, /new\s+expoModules\.EventEmitter\s*\(\s*native\s*\)/);
+assert.match(modIndex, /mod\.addListener|typeof mod\?\.addListener/);
+assert.match(modIndex, /parseRemoteEvent/);
 
 assert.match(iosSwift, /MPNowPlayingInfoCenter/);
 assert.match(iosSwift, /MPRemoteCommandCenter/);
@@ -69,6 +74,8 @@ assert.match(eng, /updateNowPlaying/);
 assert.match(eng, /clearNowPlaying/);
 assert.match(eng, /lastNowPlayingTrackId = null/);
 assert.match(eng, /syncNowPlaying\(snapshot\(\)\)/);
+assert.match(eng, /wireRemoteCommands\(\);/);
+assert.match(eng, /playbackIntent = true/);
 
 // Continuous listening: natural end advances with wrap when playback intent is set.
 assert.match(eng, /nextInternal\(true,\s*\{\s*wrap:\s*true/);

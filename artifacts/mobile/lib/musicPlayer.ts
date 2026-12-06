@@ -278,29 +278,44 @@ function wireRemoteCommands() {
   remoteCommandsWired = true;
   subscribeRemoteCommands((cmd) => {
     void (async () => {
-      switch (cmd.type) {
-        case "play":
-          await play();
-          break;
-        case "pause":
-          await pause();
-          break;
-        case "next":
-          await next();
-          break;
-        case "previous":
-          await previous();
-          break;
-        case "seek":
-          await seek(cmd.positionMs);
-          break;
-        case "stop":
-          await stopPlayer();
-          break;
+      try {
+        // Bluetooth / car AVRCP often arrives while JS was backgrounded — reclaim
+        // the music audio session before mutating the queue.
+        audioModeReady = false;
+        await ensureAudioMode();
+        switch (cmd.type) {
+          case "play":
+            await play();
+            break;
+          case "pause":
+            await pause();
+            break;
+          case "next":
+            playbackIntent = true;
+            clearInterruptResume();
+            await next();
+            break;
+          case "previous":
+            playbackIntent = true;
+            clearInterruptResume();
+            await previous();
+            break;
+          case "seek":
+            await seek(cmd.positionMs);
+            break;
+          case "stop":
+            await stopPlayer();
+            break;
+        }
+      } catch {
+        /* never throw across the native→JS remote bridge */
       }
     })();
   });
 }
+
+/** Eagerly subscribe so Bluetooth keys work even before the first emit(). */
+wireRemoteCommands();
 
 function syncNowPlaying(s: PlayerState) {
   wireRemoteCommands();
@@ -1149,6 +1164,7 @@ export function getMusicUiMode(): MusicUiMode {
 export async function hydrateMusicPlayer(opts?: { autoplay?: boolean }): Promise<void> {
   if (hydratePromise) return hydratePromise;
   hydratePromise = (async () => {
+    wireRemoteCommands();
     await ensureAudioMode();
     try {
       const raw = await AsyncStorage.getItem(PERSIST_KEY);

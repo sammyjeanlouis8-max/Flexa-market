@@ -148,7 +148,14 @@ try {
 
 const fps = new Set([iosFp, androidFp].filter(Boolean));
 const match = builds.find((b) => {
-  const rv = b.runtimeVersion || b?.appVersion || "";
+  // EAS JSON may put the fingerprint hash on fingerprint.hash while
+  // runtimeVersion is null/undefined for policy=fingerprint builds.
+  const rv =
+    b.runtimeVersion ||
+    b?.fingerprint?.hash ||
+    b?.fingerprintHash ||
+    b?.appVersion ||
+    "";
   return fps.has(String(rv));
 });
 

@@ -27,7 +27,7 @@ const ACTIONS: Array<{
     testId: "wholesale-quick-my-warehouses",
   },
   {
-    href: "/wholesale/seller",
+    href: "/wholesale/seller?new=1",
     labelKey: "wholesale.addProduct",
     fallback: "Add Product",
     icon: PackagePlus,

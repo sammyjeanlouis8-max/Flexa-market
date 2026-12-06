@@ -66,14 +66,24 @@ export default function WholesaleSellerDashboard() {
         subtitle={t("wholesale.sellerDashSubtitle", {
           defaultValue: "Monitor depot stock and chat deals — no cart orders.",
         })}
+        dense
         actions={
-          <Link
-            href="/wholesale/seller/warehouse?new=1"
-            className="rounded-lg bg-white px-3 py-2 text-[12px] font-bold text-[hsl(152,65%,18%)]"
-            data-testid="wholesale-header-add-warehouse"
-          >
-            + Add Warehouse
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/wholesale/seller?new=1"
+              className="rounded-lg bg-[#FFCC00] px-3 py-2 text-[12px] font-extrabold text-[#111827]"
+              data-testid="wholesale-header-add-product"
+            >
+              + Add Product
+            </Link>
+            <Link
+              href="/wholesale/seller/warehouse?new=1"
+              className="rounded-lg bg-white px-3 py-2 text-[12px] font-bold text-[hsl(152,65%,18%)]"
+              data-testid="wholesale-header-add-warehouse"
+            >
+              + Add Warehouse
+            </Link>
+          </div>
         }
       >
         <WholesaleSellerQuickActions warehouseCount={stats?.warehouses.total ?? 0} />
@@ -82,13 +92,13 @@ export default function WholesaleSellerDashboard() {
           <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
         ) : null}
         {loading ? (
-          <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-4">
             {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="h-20 animate-pulse rounded-2xl bg-muted/70" />
+              <div key={i} className="h-20 animate-pulse rounded-xl bg-muted/70" />
             ))}
           </div>
         ) : stats ? (
-          <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="wholesale-seller-stats">
             <WholesaleStat label="Active" value={stats.listings.active} />
             <WholesaleStat label="Drafts" value={stats.listings.draft} />
             <WholesaleStat label="Verified depots" value={stats.warehouses.verified} />

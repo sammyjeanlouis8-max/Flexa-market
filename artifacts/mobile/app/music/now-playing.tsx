@@ -3,10 +3,13 @@
  * Shares the single musicPlayer.ts engine; minimize returns to MINI without stopping.
  */
 import { Feather } from "@expo/vector-icons";
+import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Modal,
@@ -262,13 +265,18 @@ export default function NowPlayingScreen() {
     setShowMore(false);
     try {
       const uri =
-        absoluteMusicUrl(track.audio_url) || (await fetchMusicStreamUrl(track.id, { token }));
+        (await fetchMusicStreamUrl(track.id, { token }).catch(() => null)) ||
+        absoluteMusicUrl(track.audio_url);
       if (!uri) throw new Error("Stream unavailable");
       const dir = FileSystem.documentDirectory || FileSystem.cacheDirectory;
       if (!dir) throw new Error("Storage unavailable");
       const safe = String(track.title || track.id).replace(/[^a-z0-9-_]+/gi, "_").slice(0, 48);
       const dest = `${dir}flexa-music-${track.id}-${safe}.mp3`;
-      const result = await FileSystem.downloadAsync(uri, dest);
+      const result = await FileSystem.downloadAsync(
+        uri,
+        dest,
+        token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
+      );
       Alert.alert(
         t("music_download") || "Download",
         result.uri ? `Saved for offline play:\n${result.uri}` : "Download complete.",
@@ -283,7 +291,7 @@ export default function NowPlayingScreen() {
 
   if (!track) {
     return (
-      <View style={[styles.root, { paddingTop: insets.top + 24 }]}>
+      <View style={[styles.root, styles.content, { paddingTop: insets.top + 24 }]}>
         <Pressable testID="auto-now-playing-52318e71" onPress={minimize} hitSlop={12}>
           <Feather name="chevron-down" size={28} color={musicTheme.text} />
         </Pressable>
@@ -295,8 +303,26 @@ export default function NowPlayingScreen() {
     );
   }
 
+  const needsAuth = state.lastErrorCode === "MUSIC_STREAM_AUTH_REQUIRED";
+  const needsPurchase = state.lastErrorCode === "MUSIC_STREAM_PURCHASE_REQUIRED";
+
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 4 }]} testID="music-now-playing">
+    <View style={styles.root} testID="music-now-playing">
+      {cover ? (
+        <Image
+          source={{ uri: cover }}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          blurRadius={48}
+          recyclingKey={`np-bg-${track.id}`}
+        />
+      ) : null}
+      <LinearGradient
+        colors={["rgba(8,22,16,0.55)", "rgba(8,22,16,0.82)", "#0A1F16"]}
+        style={StyleSheet.absoluteFill}
+      />
+
+      <View style={[styles.content, { paddingTop: insets.top + 4 }]}>
       <View style={styles.topBar}>
         <Pressable testID="auto-now-playing-16e000d9" onPress={minimize} hitSlop={12} accessibilityLabel={t("music_minimize") || "Minimize"}>
           <Feather name="chevron-down" size={28} color={musicTheme.text} />
@@ -316,13 +342,15 @@ export default function NowPlayingScreen() {
       </View>
 
       <View style={styles.artWrap}>
-        <VinylDisc
-          uri={cover}
-          size={vinylSize}
-          spinning={state.isPlaying && !state.loading}
-          visible
-          testID="music-full-vinyl"
-        />
+        <View style={styles.artShadow}>
+          <VinylDisc
+            uri={cover}
+            size={vinylSize}
+            spinning={state.isPlaying && !state.loading}
+            visible
+            testID="music-full-vinyl"
+          />
+        </View>
       </View>
 
       <View style={styles.titleRow}>
@@ -338,6 +366,44 @@ export default function NowPlayingScreen() {
           <Feather name="heart" size={24} color={liked ? musicTheme.emerald : musicTheme.white} fill={liked ? musicTheme.emerald : "transparent"} />
         </Pressable>
       </View>
+
+      {state.lastError ? (
+        <View style={styles.errorBanner} testID="music-playback-error">
+          <Text style={styles.errorText}>{state.lastError}</Text>
+          <View style={styles.errorActions}>
+            {needsAuth ? (
+              <Pressable
+                style={styles.errorBtn}
+                onPress={() => router.push("/auth/login" as any)}
+                testID="music-signin-to-play"
+              >
+                <Text style={styles.errorBtnText}>{t("common_signIn") || "Sign in"}</Text>
+              </Pressable>
+            ) : null}
+            {needsPurchase ? (
+              <Pressable
+                style={styles.errorBtn}
+                onPress={() =>
+                  Alert.alert(
+                    t("music_purchase") || "Purchase",
+                    "Buy this track to unlock streaming and downloads.",
+                  )
+                }
+                testID="music-purchase-to-play"
+              >
+                <Text style={styles.errorBtnText}>{t("music_purchase") || "Purchase"}</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              style={[styles.errorBtn, styles.errorBtnGhost]}
+              onPress={() => void togglePlayPause()}
+              testID="music-retry-play"
+            >
+              <Text style={styles.errorBtnGhostText}>{t("common_retry") || "Retry"}</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
 
       <View style={styles.engRow} testID="music-engagement-stats">
         <Text style={styles.engText}>
@@ -417,17 +483,15 @@ export default function NowPlayingScreen() {
               : t("music_play")
           }
         >
-          <Feather
-            name={
-              state.loading
-                ? "loader"
-                : state.isPlaying || state.interrupted
-                  ? "pause"
-                  : "play"
-            }
-            size={30}
-            color={musicTheme.white}
-          />
+          {state.loading ? (
+            <ActivityIndicator color={musicTheme.white} />
+          ) : (
+            <Feather
+              name={state.isPlaying || state.interrupted ? "pause" : "play"}
+              size={30}
+              color={musicTheme.white}
+            />
+          )}
         </Pressable>
         <Pressable
           testID="auto-now-playing-b5bd1b82"
@@ -450,7 +514,7 @@ export default function NowPlayingScreen() {
         </Pressable>
         <Pressable testID="auto-now-playing-2cf0df5d" style={styles.secBtn} onPress={() => setShowQueue(true)}>
           <Feather name="list" size={20} color={musicTheme.muted} />
-          <Text style={styles.secLabel}>{t("music_queue") || "Queue"}</Text>
+          <Text style={styles.secLabel}>{t("music_upNext") || "Up next"}</Text>
         </Pressable>
         <Pressable testID="auto-now-playing-e80c9eb0" style={styles.secBtn} onPress={onDownload}>
           <Feather name="download" size={20} color={musicTheme.muted} />
@@ -460,6 +524,7 @@ export default function NowPlayingScreen() {
           <Feather name="share-2" size={20} color={musicTheme.muted} />
           <Text style={styles.secLabel}>{t("music_share") || "Share"}</Text>
         </Pressable>
+      </View>
       </View>
 
       <Modal visible={showQueue} animationType="slide" transparent onRequestClose={() => setShowQueue(false)}>
@@ -690,17 +755,18 @@ export default function NowPlayingScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#0B3022", paddingHorizontal: 22 },
+  root: { flex: 1, backgroundColor: "#0A1F16" },
+  content: { flex: 1, paddingHorizontal: 22 },
   engRow: {
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "center",
     gap: 6,
-    marginTop: 8,
-    marginBottom: 4,
+    marginTop: 6,
+    marginBottom: 2,
   },
-  engText: { color: "rgba(255,255,255,0.72)", fontSize: 12, fontWeight: "700" },
-  engDot: { color: "rgba(255,255,255,0.35)", fontSize: 12 },
+  engText: { color: "rgba(255,255,255,0.68)", fontSize: 12, fontWeight: "700" },
+  engDot: { color: "rgba(255,255,255,0.3)", fontSize: 12 },
   followRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -719,32 +785,68 @@ const styles = StyleSheet.create({
   },
   followBtnActive: { backgroundColor: "rgba(16,185,129,0.2)" },
   followBtnText: { color: musicTheme.emerald, fontWeight: "800", fontSize: 12 },
-  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
+  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
   brandRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   brandBars: { flexDirection: "row", alignItems: "flex-end", gap: 2, height: 16 },
   bar: { width: 3, borderRadius: 1 },
   brand: { color: musicTheme.white, fontWeight: "800", fontSize: 15, letterSpacing: 0.2 },
-  artWrap: { alignItems: "center", marginTop: 8, marginBottom: 22 },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 18 },
-  title: { color: musicTheme.white, fontSize: 24, fontWeight: "800" },
-  artist: { color: "rgba(255,255,255,0.65)", marginTop: 4, fontSize: 15 },
-  scrubber: { marginBottom: 10 },
+  artWrap: { alignItems: "center", marginTop: 4, marginBottom: 18 },
+  artShadow: {
+    borderRadius: 999,
+    shadowColor: "#000",
+    shadowOpacity: 0.45,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 12 },
+    elevation: 12,
+  },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 10 },
+  title: { color: musicTheme.white, fontSize: 26, fontWeight: "800", letterSpacing: -0.3 },
+  artist: { color: "rgba(255,255,255,0.7)", marginTop: 5, fontSize: 15, fontWeight: "600" },
+  errorBanner: {
+    backgroundColor: "rgba(239,68,68,0.16)",
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(239,68,68,0.35)",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 12,
+  },
+  errorText: { color: "#FECACA", fontSize: 13, fontWeight: "700", lineHeight: 18 },
+  errorActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
+  errorBtn: {
+    backgroundColor: musicTheme.emerald,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  errorBtnText: { color: "#FFF", fontWeight: "800", fontSize: 12 },
+  errorBtnGhost: {
+    backgroundColor: "transparent",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.28)",
+  },
+  errorBtnGhostText: { color: musicTheme.white, fontWeight: "800", fontSize: 12 },
+  scrubber: { marginBottom: 8, marginTop: 6 },
   scrubTrack: {
-    height: 4,
-    backgroundColor: "rgba(255,255,255,0.18)",
-    borderRadius: 2,
+    height: 5,
+    backgroundColor: "rgba(255,255,255,0.16)",
+    borderRadius: 3,
     overflow: "visible",
     justifyContent: "center",
   },
-  scrubFill: { height: 4, backgroundColor: musicTheme.emerald, borderRadius: 2 },
+  scrubFill: { height: 5, backgroundColor: musicTheme.emerald, borderRadius: 3 },
   scrubKnob: {
     position: "absolute",
-    width: 14,
-    height: 14,
-    borderRadius: 7,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
     backgroundColor: musicTheme.white,
-    marginLeft: -7,
-    top: -5,
+    marginLeft: -8,
+    top: -5.5,
+    shadowColor: "#000",
+    shadowOpacity: 0.35,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
   },
   scrubLabels: { flexDirection: "row", justifyContent: "space-between", marginTop: 8 },
   time: { color: "rgba(255,255,255,0.55)", fontSize: 12, fontVariant: ["tabular-nums"] },
@@ -753,21 +855,28 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 4,
-    marginVertical: 18,
+    marginVertical: 16,
   },
   bigPlay: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+    width: 76,
+    height: 76,
+    borderRadius: 38,
     backgroundColor: musicTheme.emerald,
     alignItems: "center",
     justifyContent: "center",
+    shadowColor: musicTheme.emerald,
+    shadowOpacity: 0.45,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 8,
   },
   secondary: {
     marginTop: "auto",
     flexDirection: "row",
     justifyContent: "space-around",
-    paddingTop: 8,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "rgba(255,255,255,0.08)",
   },
   secBtn: { alignItems: "center", gap: 6, minWidth: 72 },
   secLabel: { color: musicTheme.muted, fontSize: 11, fontWeight: "600" },

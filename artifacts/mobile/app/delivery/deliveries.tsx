@@ -2,7 +2,6 @@ import React, { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Image,
   Linking,
   Modal,
   Platform,
@@ -14,6 +13,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { Image } from "expo-image";
 import { Feather } from "@expo/vector-icons";
 import { Redirect, useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -35,7 +35,7 @@ type Job = {
   status?: string;
   earningsHtg?: number | null;
   createdAt?: string;
-  preview?: { uri: string; minutes: number; km: number } | null;
+  preview?: { uri: string; minutes: number | null; km: number | null } | null;
 };
 
 type Feed = { deliveries: Job[]; activeId?: number };
@@ -443,11 +443,13 @@ function Offers({ token, staff }: { token: string; staff: boolean }) {
         ) : (
           <>
             <View style={[s.mapShell, { height: mapHeight }]}>
-              {preview ? (
+              {preview?.uri ? (
                 <Image
                   accessibilityLabel={t.map}
                   source={{ uri: preview.uri }}
-                  resizeMode="cover"
+                  contentFit="cover"
+                  cachePolicy="memory-disk"
+                  transition={200}
                   style={StyleSheet.absoluteFillObject}
                 />
               ) : (
@@ -473,9 +475,11 @@ function Offers({ token, staff }: { token: string; staff: boolean }) {
                 <View style={s.offerBadge}>
                   <Text style={s.offerEyebrow}>{t.offer}</Text>
                 </View>
-                {preview ? (
+                {preview && (preview.minutes != null || preview.km != null) ? (
                   <Text style={s.etaChip}>
-                    {t.eta} · {preview.minutes} min · {preview.km} km
+                    {t.eta}
+                    {preview.minutes != null ? ` · ${preview.minutes} min` : ""}
+                    {preview.km != null ? ` · ${preview.km} km` : ""}
                   </Text>
                 ) : null}
               </View>

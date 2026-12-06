@@ -26,6 +26,8 @@ test("Haiti deliveries screen is native satellite offer UI", () => {
   assert.match(screen, /routeRail|dotPickup|dotDrop/);
   assert.match(screen, /adminBanner/);
   assert.match(screen, /mapFallbackCta/);
+  assert.match(screen, /expo-image/);
+  assert.match(screen, /contentFit="cover"/);
 });
 
 test("music mini players hide on Livrezon delivery routes", () => {

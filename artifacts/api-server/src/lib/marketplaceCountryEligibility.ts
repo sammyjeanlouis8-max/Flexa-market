@@ -21,9 +21,69 @@ export type CountryEligibilityInput = {
   viewerCountry?: string | null;
 };
 
+/** ISO-2 / common aliases → canonical marketplace country labels stored on listings. */
+const ISO_TO_CANONICAL: Record<string, string> = {
+  HT: "Haiti",
+  DO: "Dominican Republic",
+  US: "USA",
+  USA: "USA",
+  CA: "Canada",
+  MX: "Mexico",
+  BR: "Brazil",
+  CL: "Chile",
+  GB: "United Kingdom",
+  UK: "United Kingdom",
+  FR: "France",
+  DE: "Germany",
+  ES: "Spain",
+  IT: "Italy",
+  JM: "Jamaica",
+  PR: "Puerto Rico",
+  TT: "Trinidad and Tobago",
+};
+
+const NAME_ALIASES: Record<string, string> = {
+  haiti: "Haiti",
+  ayiti: "Haiti",
+  "dominican republic": "Dominican Republic",
+  "united states": "USA",
+  "united states of america": "USA",
+  usa: "USA",
+  "u.s.a.": "USA",
+  "u.s.": "USA",
+  canada: "Canada",
+  mexico: "Mexico",
+  brazil: "Brazil",
+  chile: "Chile",
+  "united kingdom": "United Kingdom",
+  france: "France",
+  germany: "Germany",
+  spain: "Spain",
+  italy: "Italy",
+  jamaica: "Jamaica",
+  "puerto rico": "Puerto Rico",
+  "trinidad and tobago": "Trinidad and Tobago",
+};
+
+/**
+ * Canonicalize guest/profile/query country values so ISO codes (`HT`) match
+ * listing rows stored as full names (`Haiti`).
+ */
+export function canonicalizeMarketplaceCountry(
+  raw: string | null | undefined,
+): string | null {
+  const trimmed = String(raw ?? "").trim().replace(/\s+/g, " ");
+  if (!trimmed) return null;
+  const isoHit = ISO_TO_CANONICAL[trimmed.toUpperCase()];
+  if (isoHit) return isoHit;
+  const aliasHit = NAME_ALIASES[trimmed.toLowerCase()];
+  if (aliasHit) return aliasHit;
+  return trimmed;
+}
+
 function normalizeCountry(raw: string | null | undefined): string | null {
-  const c = (raw ?? "").trim();
-  return c ? c.toLowerCase() : null;
+  const canonical = canonicalizeMarketplaceCountry(raw);
+  return canonical ? canonical.toLowerCase() : null;
 }
 
 /** True when listing.country equals the viewer's marketplace country. */

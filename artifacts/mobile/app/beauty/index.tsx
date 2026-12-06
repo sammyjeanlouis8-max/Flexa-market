@@ -32,12 +32,17 @@ export default function BeautyHubScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
-  const country = user?.country || "HT";
+  // Never invent a marketplace country (no HT/Haiti default) — require profile country.
+  const country = (user?.country || "").trim();
 
   const load = useCallback(async () => {
     setError(null);
     try {
       await fetchBeautyLaunch({ token }).catch(() => null);
+      if (!country) {
+        setRows([]);
+        return;
+      }
       setRows(
         await fetchBeautyBusinesses(
           { country, sortBy: "rating", limit: 12 },

@@ -397,6 +397,8 @@ export default function WholesaleSellerNewScreen() {
       <WholesaleShell
         title="Add wholesale product"
         subtitle="Photo · warehouse · wholesale pricing"
+        showHeaderSell={false}
+        backHref="/wholesale/seller"
       >
         <Text style={styles.section}>1 · Verified depot (required first)</Text>
         <Text style={styles.hint}>

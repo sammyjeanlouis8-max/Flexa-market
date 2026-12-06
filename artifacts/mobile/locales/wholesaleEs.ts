@@ -51,6 +51,7 @@ export const WHOLESALE_ES: Record<string, string> = {
   wholesale_inventory: "Inventario",
   wholesale_buyerInquiries: "Consultas de compradores",
   wholesale_sellerSettings: "Ajustes del vendedor",
+  wholesale_back: "Atrás",
   wholesale_backDiscover: "Volver al catálogo",
   wholesale_catFood: "Alimentos y bebidas",
   wholesale_catBeauty: "Belleza y cuidado personal",

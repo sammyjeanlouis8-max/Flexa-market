@@ -79,6 +79,8 @@ export default function SellerSettingsScreen() {
       <WholesaleShell
         title="Seller settings"
         subtitle="Company profile · stock visibility · chat-only (no auto-reply)"
+        showHeaderSell={false}
+        backHref="/wholesale/seller"
       >
         {loading ? (
           <ActivityIndicator color={T.accent} />

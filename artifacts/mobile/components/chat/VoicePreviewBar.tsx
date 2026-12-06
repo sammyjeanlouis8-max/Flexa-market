@@ -3,6 +3,11 @@ import { Feather } from "@expo/vector-icons";
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { chatTheme as T } from "./chatTheme";
+import {
+  applyMusicAudioSession,
+  pauseForInterruption,
+  resumeAfterInterruption,
+} from "@/lib/musicPlayer";
 
 type Props = {
   uri: string;
@@ -37,10 +42,20 @@ export function VoicePreviewBar({
   const [progress, setProgress] = useState(0);
   const [finished, setFinished] = useState(false);
 
+  const releaseMusic = async (reason: string) => {
+    try {
+      await applyMusicAudioSession();
+      await resumeAfterInterruption(reason);
+    } catch {
+      /* optional */
+    }
+  };
+
   useEffect(() => {
     return () => {
       void soundRef.current?.unloadAsync().catch(() => {});
       soundRef.current = null;
+      void releaseMusic("voice-preview-unmount");
     };
   }, []);
 
@@ -51,6 +66,7 @@ export function VoicePreviewBar({
         if (st.isLoaded && st.isPlaying) {
           await soundRef.current.pauseAsync();
           setPlaying(false);
+          await releaseMusic("voice-preview-pause");
           return;
         }
         if (st.isLoaded) {
@@ -59,11 +75,13 @@ export function VoicePreviewBar({
             setProgress(0);
             setFinished(false);
           }
+          await pauseForInterruption("voice-preview").catch(() => {});
           await soundRef.current.playAsync();
           setPlaying(true);
           return;
         }
       }
+      await pauseForInterruption("voice-preview").catch(() => {});
       await Audio.setAudioModeAsync({
         allowsRecordingIOS: false,
         playsInSilentModeIOS: true,
@@ -79,6 +97,7 @@ export function VoicePreviewBar({
             setPlaying(false);
             setProgress(1);
             setFinished(true);
+            void releaseMusic("voice-preview-end");
           }
         },
       );
@@ -87,6 +106,7 @@ export function VoicePreviewBar({
       setFinished(false);
     } catch {
       setPlaying(false);
+      await releaseMusic("voice-preview-error");
     }
   };
 
@@ -106,7 +126,18 @@ export function VoicePreviewBar({
         accessibilityRole="button"
         accessibilityLabel="Delete recording"
         style={styles.trashBtn}
-        onPress={onDelete}
+        onPress={() => {
+          void (async () => {
+            try {
+              await soundRef.current?.stopAsync();
+              await soundRef.current?.unloadAsync();
+            } catch { /* */ }
+            soundRef.current = null;
+            setPlaying(false);
+            await releaseMusic("voice-preview-delete");
+            onDelete();
+          })();
+        }}
         disabled={sending}
       >
         <Feather name="trash-2" size={18} color={T.danger} />

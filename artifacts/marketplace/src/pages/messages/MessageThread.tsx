@@ -42,6 +42,10 @@ import {
 } from "@/lib/messageOutbox";
 import { compressChatImage } from "@/lib/compressChatImage";
 import { publicDisplayName } from "@/lib/publicDisplayName";
+import {
+  musicPauseForInterruption,
+  musicResumeAfterInterruption,
+} from "@/lib/musicStore";
 import { type ChatTheme, type ChatMessage, type Conversation, type MsgType, T, FLEXA } from "./chatTheme";
 import {
   clearPromoChatDraft,
@@ -483,11 +487,15 @@ const AudioBubble = React.memo(function AudioBubble({
     if (rafRef.current !== null) { cancelAnimationFrame(rafRef.current); rafRef.current = null; }
   }, []);
 
-  // Cleanup on unmount
+  // Cleanup on unmount — release soft music hold if this bubble owned audio focus.
   useEffect(() => {
     return () => {
       stopRaf();
-      if (_globalAudioEl === audioRef.current) _globalAudioEl = null;
+      const owned = _globalAudioEl === audioRef.current;
+      if (owned) {
+        _globalAudioEl = null;
+        musicResumeAfterInterruption("chat-voice-unmount");
+      }
       if (stallRef.current) clearTimeout(stallRef.current);
     };
   }, [stopRaf]);
@@ -518,10 +526,12 @@ const AudioBubble = React.memo(function AudioBubble({
       setFracSnap(0);
       if (fillRef.current) fillRef.current.style.width = "0%";
     }
+    musicPauseForInterruption("chat-voice-playback");
     el.play().catch(() => {
       setPlaying(false);
       setPlaybackError(true);
       if (_globalAudioEl === el) _globalAudioEl = null;
+      musicResumeAfterInterruption("chat-voice-playback-error");
     });
   };
 
@@ -539,13 +549,21 @@ const AudioBubble = React.memo(function AudioBubble({
   const handlePlay = () => {
     setPlaying(true);
     startRaf();
+    // Ensure latch even if play() raced ahead of toggle's soft-pause.
+    musicPauseForInterruption("chat-voice-playback");
     if (!isMe && !isListened && !listenedRef.current) {
       listenedRef.current = true;
       onListened?.();
     }
   };
 
-  const handlePause = () => { setPlaying(false); stopRaf(); paintFrame(); };
+  const handlePause = () => {
+    setPlaying(false);
+    stopRaf();
+    paintFrame();
+    // User paused the voice note (or switched bubbles) — resume music if eligible.
+    musicResumeAfterInterruption("chat-voice-playback-pause");
+  };
 
   const handleEnded = () => {
     setPlaying(false);
@@ -566,6 +584,7 @@ const AudioBubble = React.memo(function AudioBubble({
       timeRef.current.textContent = `${fmt(d)} / ${fmt(d)}`;
     }
     if (_globalAudioEl === audioRef.current) _globalAudioEl = null;
+    musicResumeAfterInterruption("chat-voice-playback-end");
   };
 
   // Stall recovery
@@ -2401,6 +2420,8 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
           autoGainControl: true,
         },
       });
+      // Soft-hold Flexa Music while the mic owns audio focus.
+      musicPauseForInterruption("chat-voice-recording");
       const isAppleMobile =
         /iPad|iPhone|iPod/.test(navigator.userAgent) ||
         (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -2431,6 +2452,9 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
         session.stream.getTracks().forEach(t => t.stop());
         if (voiceSessionRef.current === session) voiceSessionRef.current = null;
         if (mediaRecorderRef.current === session.recorder) mediaRecorderRef.current = null;
+        musicResumeAfterInterruption(
+          session.cancelled ? "chat-voice-recording-cancel" : "chat-voice-recording-end",
+        );
         try {
           if (session.cancelled || session.failed) return;
           // iOS often emits the last chunk a tick after `stop` — wait briefly.
@@ -2504,6 +2528,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
       voiceBusyRef.current = false;
       setVoiceFinalizing(false);
       stopRecordingMeter();
+      musicResumeAfterInterruption("chat-voice-recording-error");
       toast({ title: t("messages.micDenied"), variant: "destructive" });
     }
   };

@@ -4516,7 +4516,7 @@ export default {
     forgotPasswordA: "Ale nan Konekte → 'Bliye modpas'. Antre email ou oswa nimewo telefòn. Ou pral resevwa yon kòd OTP. Si ou pa ka resevwa OTP, ou ka itilize kesyon sekirite ou te konfigire a.",
     forgotPasswordCat: "catAccount",
     deleteAccountQ: "Kijan pou efase kont mwen?",
-    deleteAccountA: "Ale nan Paramèt → Sekirite → 'Efase kont mwen'. Oswa vizite /delete-account pou enstriksyon konplè. Kont efase pèmanman apre 30 jou.",
+    deleteAccountA: "Ale nan Paramèt → Sekirite → 'Efase kont mwen'. Oswa vizite /delete-account pou enstriksyon konplè. Pwofil ou anonimize imedyatman; kèk dosye tranzaksyon ka kenbe pou rezon legal.",
     deleteAccountCat: "catAccount",
     ordersQ: "Kijan sistèm kòmann nan travay?",
     ordersA: "Lè ou achte yon pwodwi, lajan ou blokan nan escrow. Vandè voye kòmann lan. Lè ou konfime resepsyon an, lajan lib pou vandè a. Si ou pa resevwa li, ouvri yon dispit.",

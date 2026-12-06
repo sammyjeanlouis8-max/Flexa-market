@@ -45,7 +45,7 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
     sub_loadError: "We could not load the plans",
     sub_purchaseBlockedTitle: "Purchase unavailable",
     sub_purchaseBlockedBody:
-      "Subscriptions cannot be purchased in the store app (digital goods policy). View plans here; buy on the website or via in-app billing when available.",
+      "Subscriptions cannot be purchased in the store app (digital goods policy). Plans are shown for transparency only.",
     sub_cancel: "Cancel renewal",
     sub_uncancel: "Keep subscription",
     sub_cancelConfirmTitle: "Cancel renewal?",
@@ -66,7 +66,7 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
     sub_perMonth: "/ month",
     sub_getPlan: "Get {{plan}}",
     sub_viewOnWeb: "View on website",
-    sub_policyShort: "In-app purchase unavailable — open the website to subscribe.",
+    sub_policyShort: "Plans are shown for transparency. Paid subscriptions cannot be purchased in this store app.",
 
     videos_title: "Promotional Videos",
     videos_all: "All",
@@ -104,10 +104,10 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
     boost_duration: "Duration",
     boost_payBlockedTitle: "Boost purchase unavailable",
     boost_payBlockedBody:
-      "Paid boosts cannot be purchased in the store app (digital goods policy). Use the website to start a paid campaign.",
+      "Paid boosts cannot be purchased in the store app (digital goods policy). Drafts and existing campaigns remain available.",
     boost_continuePay: "Continue to pay {{amount}}",
     boost_viewOnWeb: "Open on website",
-    boost_policyShort: "Paid boosts open on the website (store policy).",
+    boost_policyShort: "Paid boosts are unavailable in the store app (digital goods policy).",
     boost_dayPlan: "{{n}} day",
     boost_daysPlan: "{{n}} days",
 
@@ -680,7 +680,7 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
     sub_loadError: "Nou pa t kapab chaje plan yo",
     sub_purchaseBlockedTitle: "Acha pa disponib",
     sub_purchaseBlockedBody:
-      "Ou pa ka achte abònman nan app magazen an (règ dijital). Ou ka wè plan yo isit; achte sou sit la oswa lè billing in-app disponib.",
+      "Ou pa ka achte abònman nan app magazen an (règ dijital). Plan yo montre sèlman pou transparans.",
     sub_cancel: "Anile renouvèlman",
     sub_uncancel: "Kenbe abònman",
     sub_cancelConfirmTitle: "Anile renouvèlman?",
@@ -701,7 +701,7 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
     sub_perMonth: "/ mwa",
     sub_getPlan: "Pran {{plan}}",
     sub_viewOnWeb: "Wè sou sit la",
-    sub_policyShort: "Acha nan app pa disponib — louvri sit la pou abòne.",
+    sub_policyShort: "Plan yo montre pou transparans. Ou pa ka achte abònman peye nan app magazen an.",
 
     videos_title: "Videyo Pwomosyonèl",
     videos_all: "Tout",
@@ -739,10 +739,10 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
     boost_duration: "Dire",
     boost_payBlockedTitle: "Acha boost pa disponib",
     boost_payBlockedBody:
-      "Ou pa ka achte boost peye nan app magazen an (règ dijital). Itilize sit la pou kòmanse yon kanpay.",
+      "Ou pa ka achte boost peye nan app magazen an (règ dijital). Draft ak kanpay ki deja la rete disponib.",
     boost_continuePay: "Kontinye pou peye {{amount}}",
     boost_viewOnWeb: "Louvri sou sit la",
-    boost_policyShort: "Boost peye louvri sou sit la (règ magazen).",
+    boost_policyShort: "Boost peye pa disponib nan app magazen an (règ dijital).",
     boost_dayPlan: "{{n}} jou",
     boost_daysPlan: "{{n}} jou",
 
@@ -1299,7 +1299,7 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
     sub_loadError: "Impossible de charger les plans",
     sub_purchaseBlockedTitle: "Achat indisponible",
     sub_purchaseBlockedBody:
-      "Les abonnements ne peuvent pas être achetés dans l’app store (biens numériques). Consultez les plans ici ; achetez sur le site.",
+      "Les abonnements ne peuvent pas être achetés dans l’app store (biens numériques). Les plans sont affichés pour transparence uniquement.",
     sub_cancel: "Annuler le renouvellement",
     sub_uncancel: "Garder l’abonnement",
     sub_cancelConfirmTitle: "Annuler le renouvellement ?",
@@ -1320,7 +1320,7 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
     sub_perMonth: "/ mois",
     sub_getPlan: "Prendre {{plan}}",
     sub_viewOnWeb: "Voir sur le site",
-    sub_policyShort: "Achat in-app indisponible — ouvrez le site pour vous abonner.",
+    sub_policyShort: "Les plans sont affichés pour transparence. Les abonnements payants ne peuvent pas être achetés dans cette app store.",
 
     videos_title: "Vidéos promotionnelles",
     videos_all: "Tous",
@@ -1358,10 +1358,10 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
     boost_duration: "Durée",
     boost_payBlockedTitle: "Achat de boost indisponible",
     boost_payBlockedBody:
-      "Les boosts payants ne peuvent pas être achetés dans l’app store. Utilisez le site pour lancer une campagne.",
+      "Les boosts payants ne peuvent pas être achetés dans l’app store (biens numériques). Les brouillons et campagnes existantes restent disponibles.",
     boost_continuePay: "Continuer pour payer {{amount}}",
     boost_viewOnWeb: "Ouvrir sur le site",
-    boost_policyShort: "Les boosts payants s’ouvrent sur le site (politique store).",
+    boost_policyShort: "Les boosts payants sont indisponibles dans l’app store (biens numériques).",
     boost_dayPlan: "{{n}} jour",
     boost_daysPlan: "{{n}} jours",
 
@@ -1918,7 +1918,7 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
     sub_loadError: "No se pudieron cargar los planes",
     sub_purchaseBlockedTitle: "Compra no disponible",
     sub_purchaseBlockedBody:
-      "No se pueden comprar suscripciones en la app de la tienda (bienes digitales). Mira los planes aquí; compra en el sitio.",
+      "No se pueden comprar suscripciones en la app de la tienda (bienes digitales). Los planes se muestran solo para transparencia.",
     sub_cancel: "Cancelar renovación",
     sub_uncancel: "Mantener suscripción",
     sub_cancelConfirmTitle: "¿Cancelar renovación?",
@@ -1939,7 +1939,7 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
     sub_perMonth: "/ mes",
     sub_getPlan: "Obtener {{plan}}",
     sub_viewOnWeb: "Ver en el sitio",
-    sub_policyShort: "Compra in-app no disponible — abre el sitio para suscribirte.",
+    sub_policyShort: "Los planes se muestran para transparencia. No se pueden comprar suscripciones de pago en esta app de tienda.",
 
     videos_title: "Videos promocionales",
     videos_all: "Todos",
@@ -1977,10 +1977,10 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
     boost_duration: "Duración",
     boost_payBlockedTitle: "Compra de boost no disponible",
     boost_payBlockedBody:
-      "Los boosts de pago no se pueden comprar en la app de la tienda. Usa el sitio para iniciar una campaña.",
+      "Los boosts de pago no se pueden comprar en la app de la tienda (bienes digitales). Los borradores y campañas existentes siguen disponibles.",
     boost_continuePay: "Continuar para pagar {{amount}}",
     boost_viewOnWeb: "Abrir en el sitio",
-    boost_policyShort: "Los boosts de pago se abren en el sitio (política de tienda).",
+    boost_policyShort: "Los boosts de pago no están disponibles en la app de la tienda (bienes digitales).",
     boost_dayPlan: "{{n}} día",
     boost_daysPlan: "{{n}} días",
 

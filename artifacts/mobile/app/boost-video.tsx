@@ -28,7 +28,6 @@ import {
   fetchBoostMethods,
   fetchBoosterMeta,
   NATIVE_VIDEO_BOOST_PLANS,
-  quoteNativeVideoBoost,
   saveBoosterCampaign,
   type BoostEstimate,
 } from "@/lib/boostApi";
@@ -362,36 +361,19 @@ export default function BoostVideoScreen() {
       router.push("/sell" as any);
       return;
     }
-    setBusy(true);
-    try {
-      const quote = await quoteNativeVideoBoost(
-        {
-          planId: selectedPlan.id,
-          budget: selectedPlan.amountUsd,
-          durationDays: selectedPlan.days,
-        },
-        { token },
-      );
-      // Store digital goods: Apple/Google IAP required — wallet checkout is not used on native.
-      Alert.alert(
-        "Pay with App Store / Google Play",
-        `Plan: ${selectedPlan.label}\nPayable: $${quote.amountUsd.toFixed(2)} USD\nSKU: ${quote.iapProductId}\n\n${quote.note || "Complete purchase with in-app billing for this SKU. Wallet payment is not available in the store apps."}`,
-      );
-    } catch (e) {
-      Alert.alert(
-        "Pricing validation failed",
-        e instanceof Error ? e.message : "Could not validate native boost pricing",
-      );
-    } finally {
-      setBusy(false);
-    }
+    // Digital boost purchase is not available in store binaries until real
+    // StoreKit / Play Billing ships. Do not teaser fake IAP SKUs or external pay links.
+    Alert.alert(
+      "Boost purchase unavailable",
+      "Paid video boosts cannot be purchased in the iOS or Android app (digital goods policy). You can still save a draft and manage existing campaigns.",
+    );
   };
 
   const onConfirmRenew = async () => {
     setConfirmOpen(false);
     Alert.alert(
-      "Renew with store billing",
-      `Renewals use the same fixed plans (1 day $5 / 7 days $15) via App Store or Google Play IAP (${selectedPlan.iapProductId}). Wallet renew is not available in the native apps.`,
+      "Boost renew unavailable",
+      "Paid boost renewals are not available in the store app until in-app billing is approved. Wallet renew is not offered here.",
     );
   };
 
@@ -573,7 +555,7 @@ export default function BoostVideoScreen() {
                 <Text style={[styles.planPrice, on && styles.planPriceOn]}>
                   {formatMoney(p.amountUsd, "USD")}
                 </Text>
-                <Text style={styles.planMeta}>USD · App Store / Play</Text>
+                <Text style={styles.planMeta}>USD · reference pricing</Text>
                 <View style={[styles.planRadio, on && styles.planRadioOn]}>
                   {on ? <View style={styles.planRadioDot} /> : null}
                 </View>
@@ -585,8 +567,8 @@ export default function BoostVideoScreen() {
           <Text style={styles.payableLabel}>Payable total</Text>
           <Text style={styles.payableValue}>{formatMoney(selectedPlan.amountUsd, "USD")}</Text>
           <Text style={styles.payableHint}>
-            {selectedPlan.days} day{selectedPlan.days === 1 ? "" : "s"} · fixed price ·{" "}
-            {selectedPlan.iapProductId}
+            {selectedPlan.days} day{selectedPlan.days === 1 ? "" : "s"} · fixed reference price · purchase
+            unavailable in app
           </Text>
           {estimate ? (
             <Text style={styles.hint}>
@@ -611,7 +593,7 @@ export default function BoostVideoScreen() {
               {busy ? (
                 <ActivityIndicator color="#fff" />
               ) : (
-                <Text style={styles.primaryText}>Continue to store billing</Text>
+                <Text style={styles.primaryText}>Unavailable in app</Text>
               )}
             </Pressable>
             <Pressable testID="auto-boost-video-d9883d96" style={styles.secondaryBtn} onPress={() => setConfirmOpen(false)}>
@@ -621,16 +603,20 @@ export default function BoostVideoScreen() {
         ) : (
           <>
             <Pressable
-              style={[styles.primaryBtn, busy && styles.disabled]}
-              disabled={busy}
+              style={[styles.primaryBtn, styles.disabled]}
+              disabled
               onPress={() => void onContinue()}
               testID="boost-continue"
+              accessibilityState={{ disabled: true }}
             >
-              {busy ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={styles.primaryText}>{isRenew ? "Continue" : "Continue"}</Text>
-              )}
+              <Text style={styles.primaryText}>Purchase unavailable in app</Text>
+            </Pressable>
+            <Pressable
+              style={styles.secondaryBtn}
+              onPress={() => void onContinue()}
+              testID="boost-purchase-info"
+            >
+              <Text style={styles.secondaryText}>Why can’t I pay here?</Text>
             </Pressable>
             {!isRenew ? (
               <Pressable

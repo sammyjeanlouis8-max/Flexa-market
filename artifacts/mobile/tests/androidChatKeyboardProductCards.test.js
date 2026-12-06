@@ -24,6 +24,11 @@ test("MessageBubble renders compact product cards outside orange mine chrome", (
   assert.doesNotMatch(bubble, /parseWholesaleCard\(content\)/);
   // Product cards use white chrome, not bubbleMine background
   assert.match(bubble, /backgroundColor:\s*"#FFFFFF"/);
+  // Full-bleed hero image (fixed aspect) — not a stretched side thumb
+  assert.match(bubble, /productHero/);
+  assert.match(bubble, /aspectRatio:\s*4\s*\/\s*3/);
+  assert.match(bubble, /flexDirection:\s*"column"/);
+  assert.doesNotMatch(bubble, /productThumb/);
 });
 
 test("chatProductCard normalizes wholesale/autoparts/services/beauty", () => {

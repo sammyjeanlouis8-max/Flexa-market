@@ -57,7 +57,7 @@ const EXACT: Record<string, string> = {
   "/driver": "/driver-dashboard",
   "/driver/dashboard": "/driver-dashboard",
   "/delivery/apply": "/driver-apply",
-  "/delivery/deliveries": "/driver-dashboard",
+  "/delivery/deliveries": "/delivery/deliveries",
   "/chatbot": "/chatbot",
   "/auth/login": "/auth/login",
   "/auth/register": "/auth/register",

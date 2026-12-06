@@ -225,7 +225,7 @@ export default function NowPlayingScreen() {
           : prev,
       );
     } catch (e) {
-      Alert.alert("Follow", e instanceof Error ? e.message : "Could not update follow");
+      Alert.alert(t("music_favorite"), e instanceof Error ? e.message : t("music_followFailed"));
     }
   };
 
@@ -242,7 +242,7 @@ export default function NowPlayingScreen() {
       const next = await fetchMusicEngagement(track.id, token);
       setEng(next);
     } catch (e) {
-      Alert.alert("Comment", e instanceof Error ? e.message : "Could not post");
+      Alert.alert(t("music_comments"), e instanceof Error ? e.message : t("music_commentFailed"));
     }
   };
 
@@ -267,7 +267,7 @@ export default function NowPlayingScreen() {
       setShowMore(false);
       Alert.alert(
         t("music_download") || "Download",
-        "Purchase this track to download it for offline listening.",
+        t("music_downloadNeedPurchase"),
       );
       return;
     }
@@ -276,24 +276,24 @@ export default function NowPlayingScreen() {
       const uri =
         (await fetchMusicStreamUrl(track.id, { token }).catch(() => null)) ||
         absoluteMusicUrl(track.audio_url);
-      if (!uri) throw new Error("Stream unavailable");
+      if (!uri) throw new Error(t("music_downloadUnavailable"));
       const dir = FileSystem.documentDirectory || FileSystem.cacheDirectory;
-      if (!dir) throw new Error("Storage unavailable");
+      if (!dir) throw new Error(t("music_downloadFailed"));
       const safe = String(track.title || track.id).replace(/[^a-z0-9-_]+/gi, "_").slice(0, 48);
       const dest = `${dir}flexa-music-${track.id}-${safe}.mp3`;
-      const result = await FileSystem.downloadAsync(
+      await FileSystem.downloadAsync(
         uri,
         dest,
         token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
       );
       Alert.alert(
         t("music_download") || "Download",
-        result.uri ? `Saved for offline play:\n${result.uri}` : "Download complete.",
+        t("music_downloadSaved"),
       );
     } catch (e) {
       Alert.alert(
         t("music_download") || "Download",
-        e instanceof Error ? e.message : "Download failed",
+        e instanceof Error ? e.message : t("music_downloadFailed"),
       );
     }
   };
@@ -412,7 +412,7 @@ export default function NowPlayingScreen() {
                 onPress={() =>
                   Alert.alert(
                     t("music_purchase") || "Purchase",
-                    "Buy this track to unlock streaming and downloads.",
+                    t("music_purchaseUnavailable"),
                   )
                 }
                 testID="music-purchase-to-play"
@@ -692,15 +692,15 @@ export default function NowPlayingScreen() {
                 onPress={() => {
                   setShowMore(false);
                   Alert.alert(
-                    "Report track",
-                    "Choose a reason",
+                    t("music_reportTrack"),
+                    t("music_reportChoose"),
                     [
-                      "Copyright infringement",
-                      "Unauthorized music publication",
-                      "Inappropriate content",
-                      "Spam",
-                      "Misleading information",
-                      "Other violations",
+                      t("music_reportReasonCopyright"),
+                      t("music_reportReasonUnauthorized"),
+                      t("music_reportReasonInappropriate"),
+                      t("music_reportReasonSpam"),
+                      t("music_reportReasonMisleading"),
+                      t("music_reportReasonOther"),
                     ].map((reason) => ({
                       text: reason,
                       onPress: () => {
@@ -709,22 +709,22 @@ export default function NowPlayingScreen() {
                           token,
                         )
                           .then(() =>
-                            Alert.alert("Reported", "Thanks — moderators will review."),
+                            Alert.alert(t("music_report"), t("music_reportThanks")),
                           )
                           .catch((e) =>
                             Alert.alert(
-                              "Report",
-                              e instanceof Error ? e.message : "Failed",
+                              t("music_report"),
+                              e instanceof Error ? e.message : t("music_reportFailed"),
                             ),
                           );
                       },
-                    })).concat([{ text: "Cancel", style: "cancel" } as any]),
+                    })).concat([{ text: t("common_cancel"), style: "cancel" } as any]),
                   );
                 }}
               >
                 <Feather name="flag" size={18} color={musicTheme.danger} />
                 <Text style={[styles.moreText, { color: musicTheme.danger }]}>
-                  Report track
+                  {t("music_reportTrack")}
                 </Text>
               </Pressable>
             ) : null}
@@ -793,14 +793,14 @@ export default function NowPlayingScreen() {
         >
           <View style={[styles.sheetCard, { paddingBottom: Math.max(insets.bottom, 12) }]}>
             <View style={styles.sheetHead}>
-              <Text style={styles.sheetTitle}>Comments</Text>
+              <Text style={styles.sheetTitle}>{t("music_comments")}</Text>
               <Pressable onPress={() => setShowComments(false)} hitSlop={8}>
                 <Feather name="x" size={22} color={musicTheme.text} />
               </Pressable>
             </View>
             <ScrollView style={{ maxHeight: 360 }} keyboardShouldPersistTaps="handled">
               {comments.length === 0 ? (
-                <Text style={[styles.empty, { marginTop: 16 }]}>No comments yet.</Text>
+                <Text style={[styles.empty, { marginTop: 16 }]}>{t("music_noComments")}</Text>
               ) : (
                 comments.map((c) => (
                   <View key={c.id} style={{ paddingHorizontal: 16, paddingVertical: 10 }}>
@@ -820,7 +820,9 @@ export default function NowPlayingScreen() {
                     <Text style={{ color: musicTheme.muted, marginTop: 4 }}>{c.content}</Text>
                     <View style={{ flexDirection: "row", gap: 12, marginTop: 6 }}>
                       <Text style={{ color: musicTheme.muted, fontSize: 12 }}>
-                        {c.like_count || 0} likes · {c.dislike_count || 0} dislikes
+                        {t("music_likesDislikes")
+                          .replace("{likes}", String(c.like_count || 0))
+                          .replace("{dislikes}", String(c.dislike_count || 0))}
                       </Text>
                       {token ? (
                         <Pressable
@@ -829,18 +831,21 @@ export default function NowPlayingScreen() {
                               {
                                 targetType: "music_comment",
                                 targetId: c.id,
-                                reason: "Reported music comment",
+                                reason: t("music_reportCommentReason"),
                               },
                               token,
                             )
-                              .then(() => Alert.alert("Reported", "Thanks — moderators will review."))
+                              .then(() => Alert.alert(t("music_report"), t("music_reportThanks")))
                               .catch((e) =>
-                                Alert.alert("Report", e instanceof Error ? e.message : "Failed"),
+                                Alert.alert(
+                                  t("music_report"),
+                                  e instanceof Error ? e.message : t("music_reportFailed"),
+                                ),
                               )
                           }
                         >
                           <Text style={{ color: musicTheme.danger, fontSize: 12, fontWeight: "600" }}>
-                            Report
+                            {t("music_report")}
                           </Text>
                         </Pressable>
                       ) : null}
@@ -865,7 +870,7 @@ export default function NowPlayingScreen() {
                   paddingVertical: 10,
                   color: musicTheme.white,
                 }}
-                placeholder="Comment at current time…"
+                placeholder={t("music_commentPlaceholder")}
                 placeholderTextColor={musicTheme.muted}
                 value={commentDraft}
                 onChangeText={setCommentDraft}

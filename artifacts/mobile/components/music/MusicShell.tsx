@@ -74,16 +74,28 @@ export function MusicShell({
 
   const navPad = insets.bottom > 0 ? insets.bottom : 8;
 
+  const onHeaderBack = () => {
+    if (isMusicHome) {
+      exitToMarket(router);
+      return;
+    }
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    exitToMarket(router);
+  };
+
   return (
     <View style={[styles.root, { paddingTop: insets.top }]} testID="music-shell">
       <View style={styles.header}>
         {showBack ? (
           <Pressable
-            onPress={() => exitToMarket(router)}
+            onPress={onHeaderBack}
             style={styles.backBtn}
             hitSlop={12}
             accessibilityRole="button"
-            accessibilityLabel={t("music_back")}
+            accessibilityLabel={isMusicHome ? t("music_back") : t("music_backNested")}
             testID="music-back"
           >
             <Feather name="arrow-left" size={22} color={musicTheme.text} />

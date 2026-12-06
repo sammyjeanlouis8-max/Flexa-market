@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { ResizeMode, Video } from "expo-av";
 import { MusicShell } from "@/components/music/MusicShell";
+import { useLanguage } from "@/context/LanguageContext";
 import {
   clearSponsoredAdHistory,
   clearUnseenSponsoredAdCount,
@@ -24,6 +25,7 @@ import { musicTheme } from "@/lib/musicTheme";
 
 export default function SponsoredAdsScreen() {
   const router = useRouter();
+  const { t } = useLanguage();
   const [history, setHistory] = useState<SponsoredAdHistoryEntry[]>([]);
   const [watch, setWatch] = useState<SponsoredAdHistoryEntry | null>(null);
   const resumeRef = React.useRef<{ ms: number; shouldResume: boolean } | null>(null);
@@ -38,10 +40,10 @@ export default function SponsoredAdsScreen() {
   }, [refresh]);
 
   const onClear = () => {
-    Alert.alert("Clear history?", "Remove all recent sponsored ads you heard in the background.", [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(t("music_sponsoredClearTitle"), t("music_sponsoredClearBody"), [
+      { text: t("common_cancel"), style: "cancel" },
       {
-        text: "Clear",
+        text: t("music_sponsoredClear"),
         style: "destructive",
         onPress: () => {
           void clearSponsoredAdHistory().then(refresh);
@@ -79,22 +81,20 @@ export default function SponsoredAdsScreen() {
 
   return (
     <MusicShell
-      title="Recent Sponsored Ads"
+      title={t("music_sponsoredTitle")}
       showNav={false}
       headerRight={
         history.length ? (
           <Pressable testID="auto-sponsored-ads-4155f3e8" onPress={onClear} hitSlop={8}>
-            <Text style={styles.clear}>Clear</Text>
+            <Text style={styles.clear}>{t("music_sponsoredClear")}</Text>
           </Pressable>
         ) : null
       }
     >
-      <Text style={styles.subtitle}>Heard while listening</Text>
+      <Text style={styles.subtitle}>{t("music_sponsoredSubtitle")}</Text>
       <ScrollView contentContainerStyle={styles.scroll}>
         {history.length === 0 ? (
-          <Text style={styles.muted}>
-            Ads you hear while Flexa Music runs in the background will show up here.
-          </Text>
+          <Text style={styles.muted}>{t("music_sponsoredEmpty")}</Text>
         ) : (
           history.map((entry) => (
             <View key={entry.id} style={styles.row}>
@@ -112,13 +112,13 @@ export default function SponsoredAdsScreen() {
                 <View style={styles.subRow}>
                   <Feather name="headphones" size={12} color={musicTheme.muted} />
                   <Text style={styles.sub} numberOfLines={1}>
-                    {entry.heardInBackground ? "Heard in background." : "Heard."}
+                    {entry.heardInBackground ? t("music_sponsoredHeardBg") : t("music_sponsoredHeard")}
                   </Text>
                 </View>
               </View>
               <Pressable testID="auto-sponsored-ads-59aed74a" style={styles.watch} onPress={() => openWatch(entry)}>
                 <Feather name="play" size={12} color={musicTheme.charcoal} />
-                <Text style={styles.watchText}>Watch</Text>
+                <Text style={styles.watchText}>{t("music_sponsoredWatch")}</Text>
               </Pressable>
               {entry.productPath ? (
                 <Pressable testID="auto-sponsored-ads-99729b99" onPress={() => openProduct(entry)} hitSlop={8}>
@@ -147,7 +147,7 @@ export default function SponsoredAdsScreen() {
               }}
             />
           ) : null}
-          <Text style={styles.modalNote}>Manual replays do not affect your listening ad schedule.</Text>
+          <Text style={styles.modalNote}>{t("music_sponsoredReplayNote")}</Text>
         </View>
       </Modal>
     </MusicShell>

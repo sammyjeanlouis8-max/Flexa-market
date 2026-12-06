@@ -93,9 +93,16 @@ describe("autoparts smoke", () => {
       '"/autoparts/admin/stores/:id/suspend"',
       '"/autoparts/admin/catalog"',
       '"/autoparts/admin/metrics"',
+      '"/autoparts/fitment/vehicles"',
+      '"/autoparts/listings/me/:id/fitment"',
+      '"/autoparts/fitment/:id"',
+      '"/autoparts/listings/:id/fitment"',
     ]) {
       expect(routes).toContain(path);
     }
+    expect(routes).toContain("FITMENT_AI_NOT_ALLOWED");
+    expect(routes).toContain("seller_confirmed");
+    expect(routes).toContain("stockQty");
     expect(routes).toContain('conversationType: "autoparts"');
     expect(routes).toContain("AUTOPARTS_CARD_MESSAGE_TYPE");
     expect(routes).toContain("Cannot chat with yourself");

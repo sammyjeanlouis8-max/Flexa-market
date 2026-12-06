@@ -13,6 +13,7 @@ import { BoostAdOverlayHost } from "@/components/BoostAdOverlay";
 import { FullMusicPlayer } from "@/components/music/FullMusicPlayer";
 import { GlobalMiniPlayer } from "@/components/music/GlobalMiniPlayer";
 import { MusicMiniPlayer } from "@/components/music/MusicMiniPlayer";
+import { MusicAdBreakHost } from "@/components/music/MusicSponsoredBreak";
 import { AppDrawer } from "@/components/shell/AppDrawer";
 import { AuthProvider } from "@/context/AuthContext";
 import { CartProvider } from "@/context/CartContext";
@@ -21,6 +22,7 @@ import { MarketplaceProvider } from "@/context/MarketplaceContext";
 import { MusicPlayerProvider } from "@/context/MusicPlayerContext";
 import { NavigationProvider } from "@/context/NavigationContext";
 import { ThemeProvider } from "@/context/ThemeContext";
+import { StripeProviderGate } from "@/components/StripeProviderGate";
 import { hydrateMusicPlayer } from "@/lib/musicPlayer";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -37,6 +39,7 @@ export default function RootLayout() {
         <AuthProvider>
           <ThemeProvider>
           <LanguageProvider>
+            <StripeProviderGate>
             <MarketplaceProvider>
               <CartProvider>
                 <MusicPlayerProvider>
@@ -112,6 +115,8 @@ export default function RootLayout() {
                     <Stack.Screen name="music/library" />
                     <Stack.Screen name="music/playlists" />
                     <Stack.Screen name="music/playlist/[id]" />
+                    <Stack.Screen name="music/play/[id]" />
+                    <Stack.Screen name="music/earnings" />
                     <Stack.Screen name="music/upload" />
                     <Stack.Screen name="music/profile" />
                     <Stack.Screen name="music/sponsored-ads" />
@@ -130,10 +135,13 @@ export default function RootLayout() {
                   <GlobalMiniPlayer />
                   <MusicMiniPlayer />
                   <FullMusicPlayer />
+                  {/* MUSIC-P0-005: foreground sponsored break host */}
+                  <MusicAdBreakHost />
                 </NavigationProvider>
                 </MusicPlayerProvider>
               </CartProvider>
             </MarketplaceProvider>
+            </StripeProviderGate>
           </LanguageProvider>
           </ThemeProvider>
         </AuthProvider>

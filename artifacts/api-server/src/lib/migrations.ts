@@ -6418,6 +6418,10 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
     logger.warn({ err: err?.message }, "Migration: listings social aggregate columns failed (non-fatal)");
   }
 
+  // Isolate listing_reactions from comment_reactions: a multi-statement query
+  // runs in one implicit transaction — if comment_reactions fails (e.g. comments
+  // FK), listing_reactions is rolled back and PDP likes 500 while GET engagement
+  // (unauthenticated) still returns 200.
   try {
     await db.execute(sql.raw(`
       CREATE TABLE IF NOT EXISTS listing_reactions (
@@ -6430,7 +6434,18 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
         UNIQUE (user_id, listing_id)
       );
       CREATE INDEX IF NOT EXISTS listing_reactions_listing_idx ON listing_reactions(listing_id);
+      CREATE UNIQUE INDEX IF NOT EXISTS listing_reactions_user_listing_uidx
+        ON listing_reactions(user_id, listing_id);
+    `);
+    applied += 1;
+    logger.info("Migration: listing_reactions table");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: listing_reactions failed (non-fatal)");
+  }
 
+  try {
+    await client.query(`
       CREATE TABLE IF NOT EXISTS comment_reactions (
         id SERIAL PRIMARY KEY,
         comment_id INTEGER NOT NULL REFERENCES comments(id) ON DELETE CASCADE,
@@ -6439,12 +6454,14 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         UNIQUE (user_id, comment_id)
       );
-    `))
+      CREATE UNIQUE INDEX IF NOT EXISTS comment_reactions_user_comment_uidx
+        ON comment_reactions(user_id, comment_id);
+    `);
     applied += 1;
-    logger.info("Migration: listing/comment reaction tables");
+    logger.info("Migration: comment_reactions table");
   } catch (err: any) {
     failed += 1;
-    logger.warn({ err: err?.message }, "Migration: listing/comment reaction tables failed (non-fatal)");
+    logger.warn({ err: err?.message }, "Migration: comment_reactions failed (non-fatal)");
   }
 
   try {
@@ -6695,6 +6712,21 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
   } catch (err: any) {
     failed += 1;
     logger.warn({ err: err?.message }, "Migration: wholesale B2B commerce failed (non-fatal)");
+  }
+
+  // ── Listener playlists: public/private visibility (MUSIC-P0-002) ───────────
+  try {
+    await client.query(`
+      ALTER TABLE music_playlists
+        ADD COLUMN IF NOT EXISTS is_public BOOLEAN NOT NULL DEFAULT FALSE;
+      CREATE INDEX IF NOT EXISTS music_playlists_owner_idx ON music_playlists(created_by);
+      CREATE INDEX IF NOT EXISTS music_playlists_public_idx ON music_playlists(is_public) WHERE is_public = TRUE;
+    `);
+    applied += 1;
+    logger.info("Migration: music_playlists.is_public");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: music_playlists.is_public failed (non-fatal)");
   }
 
   logger.info({ applied, failed }, "Startup migrations complete");

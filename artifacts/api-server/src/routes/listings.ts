@@ -1519,7 +1519,13 @@ router.get("/listings/:id", optionalAuth, async (req, res): Promise<void> => {
       return;
     }
     if (String(row.listings.country).toLowerCase() !== effectiveCountry.toLowerCase()) {
-      res.status(404).json({ error: "Listing not found" });
+      // Distinct from genuine 404 — clients must offer a country switch, not "Listing not found".
+      res.status(403).json({
+        error: "This product is not available in your selected marketplace country.",
+        code: "LISTING_COUNTRY_MISMATCH",
+        listingCountry: row.listings.country,
+        selectedCountry: effectiveCountry,
+      });
       return;
     }
   }

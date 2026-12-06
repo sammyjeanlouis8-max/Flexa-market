@@ -65,6 +65,12 @@ import {
 } from "../lib/servicesCategoriesCatalog";
 import { fromMinorUnits } from "../lib/servicesMoney";
 import { createServicesPaymentIntent } from "../lib/servicesStripe";
+import {
+  assertOwnedServicesIdvKey,
+  servicesDocUpload,
+  serveServicesIdentityDocument,
+  uploadServicesIdentityDoc,
+} from "../lib/servicesDocAccess";
 import { ANDROID_DIGITAL_PURCHASE_UNAVAILABLE, isStoreNativeApp } from "../middlewares/androidDigitalPurchaseGuard";
 import {
   canCustomerConfirmInPerson,
@@ -4346,12 +4352,34 @@ router.get("/services/my-businesses/:id/identity", requireServicesAuthAccess, as
   });
 });
 
-router.post("/services/my-businesses/:id/identity", requireServicesAuthAccess, async (req, res): Promise<void> => {
+router.get("/services/identity/document", requireAuth, serveServicesIdentityDocument);
+
+router.post(
+  "/services/my-businesses/:id/identity",
+  requireServicesAuthAccess,
+  (req, res, next) => {
+    const ct = String(req.headers["content-type"] || "");
+    if (ct.includes("multipart/form-data")) {
+      return servicesDocUpload.fields([
+        { name: "documentFront", maxCount: 1 },
+        { name: "documentBack", maxCount: 1 },
+        { name: "selfie", maxCount: 1 },
+        { name: "businessDoc", maxCount: 1 },
+      ])(req, res, next);
+    }
+    next();
+  },
+  async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const business = await requireOwnedBusiness(req, res, id);
   if (!business) return;
   const body = req.body ?? {};
-  if (!body.privacyNoticeAccepted) {
+  const privacyOk =
+    body.privacyNoticeAccepted === true
+    || body.privacyNoticeAccepted === "true"
+    || body.privacyAccepted === true
+    || body.privacyAccepted === "true";
+  if (!privacyOk) {
     res.status(400).json({
       error: "You must accept the confidentiality notice before submitting identity documents",
       privacyNotice: SERVICES_IDV_PRIVACY_NOTICE,
@@ -4360,27 +4388,77 @@ router.post("/services/my-businesses/:id/identity", requireServicesAuthAccess, a
   }
   const legalName = String(body.legalName || "").trim().slice(0, 160);
   const documentType = String(body.documentType || "").trim().slice(0, 80);
-  const documentFrontKey = String(body.documentFrontKey || "").trim().slice(0, 500);
-  const selfieKey = String(body.selfieKey || "").trim().slice(0, 500);
-  if (!legalName || !documentType || !documentFrontKey || !selfieKey) {
-    res.status(400).json({ error: "legalName, documentType, documentFrontKey, and selfieKey are required" });
+  if (!legalName || !documentType) {
+    res.status(400).json({ error: "legalName and documentType are required" });
+    return;
+  }
+
+  const userId = req.userId!;
+  let documentFrontKey: string;
+  let selfieKey: string;
+  let documentBackKey: string | null = null;
+  let businessDocKey: string | null = null;
+
+  const files = req.files as { [k: string]: Express.Multer.File[] } | undefined;
+  const front = files?.documentFront?.[0];
+  const selfie = files?.selfie?.[0];
+
+  try {
+    if (front || selfie) {
+      if (!front || !selfie) {
+        res.status(400).json({ error: "Document front and selfie are required" });
+        return;
+      }
+      const [frontUp, selfieUp] = await Promise.all([
+        uploadServicesIdentityDoc(userId, front.buffer, front.mimetype),
+        uploadServicesIdentityDoc(userId, selfie.buffer, selfie.mimetype),
+      ]);
+      if (!frontUp.key || !selfieUp.key) {
+        res.status(500).json({ error: "Could not store documents privately" });
+        return;
+      }
+      documentFrontKey = frontUp.key;
+      selfieKey = selfieUp.key;
+      const back = files?.documentBack?.[0];
+      if (back) {
+        const backUp = await uploadServicesIdentityDoc(userId, back.buffer, back.mimetype);
+        documentBackKey = backUp.key;
+      }
+      const businessDoc = files?.businessDoc?.[0];
+      if (businessDoc) {
+        const bizUp = await uploadServicesIdentityDoc(userId, businessDoc.buffer, businessDoc.mimetype);
+        businessDocKey = bizUp.key;
+      }
+    } else {
+      // Never trust arbitrary client keys — must be under services-idv/{userId}/.
+      documentFrontKey = assertOwnedServicesIdvKey(userId, String(body.documentFrontKey || ""), "documentFrontKey");
+      selfieKey = assertOwnedServicesIdvKey(userId, String(body.selfieKey || ""), "selfieKey");
+      if (body.documentBackKey) {
+        documentBackKey = assertOwnedServicesIdvKey(userId, String(body.documentBackKey), "documentBackKey");
+      }
+      if (body.businessDocKey) {
+        businessDocKey = assertOwnedServicesIdvKey(userId, String(body.businessDocKey), "businessDocKey");
+      }
+    }
+  } catch (err: any) {
+    res.status(err?.status || 400).json({ error: err?.message || "Invalid identity document keys", code: err?.code });
     return;
   }
 
   const [created] = await db.insert(servicesIdentityVerificationsTable).values({
     businessId: id,
-    userId: req.userId!,
+    userId,
     legalName,
     countryOfResidence: String(body.countryOfResidence || business.country || "").slice(0, 80),
     documentIssuingCountry: String(body.documentIssuingCountry || business.country || "").slice(0, 80),
     documentType,
     documentFrontKey,
-    documentBackKey: body.documentBackKey ? String(body.documentBackKey).slice(0, 500) : null,
+    documentBackKey,
     selfieKey,
-    businessDocKey: body.businessDocKey ? String(body.businessDocKey).slice(0, 500) : null,
+    businessDocKey,
     privacyNoticeAcceptedAt: new Date(),
     status: "pending_review",
-    reusedMarketKyc: !!body.reusedMarketKyc,
+    reusedMarketKyc: !!body.reusedMarketKyc && body.reusedMarketKyc !== "false",
   }).returning();
 
   await db.update(servicesBusinessesTable).set({
@@ -4389,7 +4467,7 @@ router.post("/services/my-businesses/:id/identity", requireServicesAuthAccess, a
   }).where(eq(servicesBusinessesTable.id, id));
 
   await writeAudit({
-    actorId: req.userId!,
+    actorId: userId,
     businessId: id,
     action: "identity_submitted",
     entityType: "identity_verification",

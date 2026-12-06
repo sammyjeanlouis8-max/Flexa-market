@@ -45,10 +45,13 @@ test("music player wires natural finish to ad break helper", () => {
   assert.match(src, /setMusicAdBreakHandler/);
   assert.match(src, /resetAdCounter/);
   // Count always; only skip playing an ad into silence.
+  // Root cause of prior FAIL: assertion looked for single-line `if (!hasNext) return`
+  // but production correctly uses a multi-line silence gate after counting.
   assert.match(src, /Queue ending into silence/);
   const countIdx = src.indexOf("recordNaturalSongCompletion");
-  const silenceIdx = src.indexOf("if (!hasNext) return");
+  const silenceIdx = src.indexOf("if (!hasNext)");
   assert.ok(countIdx > 0 && silenceIdx > countIdx, "count before silence gate");
+  assert.match(src.slice(silenceIdx, silenceIdx + 180), /return/);
   assert.doesNotMatch(src, /export async function next\(\)[\s\S]*recordNaturalSongCompletion/);
 });
 

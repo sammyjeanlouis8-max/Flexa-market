@@ -26,6 +26,8 @@ export type MusicPlaylist = {
   cover_url?: string | null;
   track_count?: number;
   is_featured?: boolean;
+  is_public?: boolean;
+  created_by?: number | null;
 };
 
 type FetchOpts = { token?: string | null; signal?: AbortSignal };
@@ -197,4 +199,91 @@ export async function registerMusicTrack(
 export function proxyUploadUrl(relative: string): string {
   if (relative.startsWith("http")) return relative;
   return `${musicMediaOrigin()}${relative.startsWith("/") ? relative : `/${relative}`}`;
+}
+
+/** Listener-owned playlists */
+export async function fetchMyPlaylists(opts: FetchOpts & { token: string }): Promise<MusicPlaylist[]> {
+  const res = await musicFetch("/music/me/playlists", opts);
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `My playlists failed (${res.status})`);
+  return Array.isArray(data.playlists) ? data.playlists : [];
+}
+
+export async function createMyPlaylist(
+  body: { title: string; description?: string; is_public?: boolean; cover_url?: string | null },
+  opts: FetchOpts & { token: string },
+): Promise<MusicPlaylist> {
+  const res = await musicFetch("/music/me/playlists", { ...opts, method: "POST", body });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `Create playlist failed (${res.status})`);
+  return data.playlist as MusicPlaylist;
+}
+
+export async function updateMyPlaylist(
+  id: number | string,
+  body: { title?: string; description?: string; is_public?: boolean; cover_url?: string | null },
+  opts: FetchOpts & { token: string },
+): Promise<MusicPlaylist> {
+  const res = await musicFetch(`/music/me/playlists/${id}`, { ...opts, method: "PATCH", body });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `Update playlist failed (${res.status})`);
+  return data.playlist as MusicPlaylist;
+}
+
+export async function deleteMyPlaylist(
+  id: number | string,
+  opts: FetchOpts & { token: string },
+): Promise<void> {
+  const res = await musicFetch(`/music/me/playlists/${id}`, { ...opts, method: "DELETE" });
+  if (!res.ok) {
+    const data = await readJson(res);
+    throw new Error(data.error || `Delete playlist failed (${res.status})`);
+  }
+}
+
+export async function addTrackToMyPlaylist(
+  playlistId: number | string,
+  trackId: number,
+  opts: FetchOpts & { token: string },
+): Promise<void> {
+  const res = await musicFetch(`/music/me/playlists/${playlistId}/tracks`, {
+    ...opts,
+    method: "POST",
+    body: { trackId },
+  });
+  if (!res.ok) {
+    const data = await readJson(res);
+    throw new Error(data.error || `Add track failed (${res.status})`);
+  }
+}
+
+export async function removeTrackFromMyPlaylist(
+  playlistId: number | string,
+  trackId: number,
+  opts: FetchOpts & { token: string },
+): Promise<void> {
+  const res = await musicFetch(`/music/me/playlists/${playlistId}/tracks/${trackId}`, {
+    ...opts,
+    method: "DELETE",
+  });
+  if (!res.ok) {
+    const data = await readJson(res);
+    throw new Error(data.error || `Remove track failed (${res.status})`);
+  }
+}
+
+export async function reorderMyPlaylistTracks(
+  playlistId: number | string,
+  trackIds: number[],
+  opts: FetchOpts & { token: string },
+): Promise<void> {
+  const res = await musicFetch(`/music/me/playlists/${playlistId}/reorder`, {
+    ...opts,
+    method: "PUT",
+    body: { trackIds },
+  });
+  if (!res.ok) {
+    const data = await readJson(res);
+    throw new Error(data.error || `Reorder failed (${res.status})`);
+  }
 }

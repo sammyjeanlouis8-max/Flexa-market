@@ -1,0 +1,5 @@
+Sun Dec  6 12:44:34 AM UTC 2026
+GET https://flexamarket.com/api/listings/70?country=USA -> HTTP 404 {"error":"Listing not found"}
+GET https://flexamarket.com/api/listings/70?country=Haiti -> HTTP 200 {"id":70,"title":"PlayStation 4 (PS4) 500GB – Konsole Gaming an Bon Eta","description":"Plonje nan
+GET https://flexamarket.com/api/listings/1?country=USA -> HTTP 404 {"error":"Listing not found"}
+GET https://flexamarket.com/api/listings/1?country=Haiti -> HTTP 200 {"id":1,"title":"Multi-Head Body Massager – Deep Tissue Muscle Relief (Portable","description":"Po

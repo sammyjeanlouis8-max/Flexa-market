@@ -143,19 +143,31 @@ describe("wholesale seller product edit + stock 0", () => {
         }),
       });
       expect(patch.status).toBe(200);
-      const saved = await patch.json();
-      expect(saved.product.title).toBe("Updated Cement Bags");
-      expect(saved.product.unitPrice).toBe(19.75);
-      expect(saved.product.stockQuantity).toBe(0);
+      const saved: unknown = await patch.json();
+      expect(saved).toEqual(
+        expect.objectContaining({
+          product: expect.objectContaining({
+            title: "Updated Cement Bags",
+            unitPrice: 19.75,
+            stockQuantity: 0,
+          }),
+        }),
+      );
 
       const reload = await fetch(`${baseUrl}/api/wholesale/products/${productId}`, {
         headers: { "x-test-user": String(sellerA) },
       });
       expect(reload.status).toBe(200);
-      const body = await reload.json();
-      expect(body.product.title).toBe("Updated Cement Bags");
-      expect(body.product.unitPrice).toBe(19.75);
-      expect(body.product.stockQuantity).toBe(0);
+      const body: unknown = await reload.json();
+      expect(body).toEqual(
+        expect.objectContaining({
+          product: expect.objectContaining({
+            title: "Updated Cement Bags",
+            unitPrice: 19.75,
+            stockQuantity: 0,
+          }),
+        }),
+      );
 
       const [inv] = await db.select().from(wholesaleInventoryTable)
         .where(eq(wholesaleInventoryTable.productId, productId));

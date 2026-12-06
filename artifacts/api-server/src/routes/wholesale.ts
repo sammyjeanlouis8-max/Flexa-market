@@ -776,7 +776,17 @@ router.post("/wholesale/products", requireWholesaleAuthAccess, async (req, res):
   const images = Array.isArray(body.images)
     ? body.images.map((x: unknown) => String(x).trim()).filter(Boolean).slice(0, 8)
     : [];
-  const tiersInput = Array.isArray(body.tiers) ? body.tiers : [];
+  const tiersInput: Array<{ minQuantity?: unknown; maxQuantity?: unknown; unitPrice?: unknown }> = Array.isArray(
+    body.tiers,
+  )
+    ? body.tiers
+        .filter((row: unknown): row is Record<string, unknown> => !!row && typeof row === "object")
+        .map((row: Record<string, unknown>) => ({
+          minQuantity: row.minQuantity,
+          maxQuantity: row.maxQuantity,
+          unitPrice: row.unitPrice,
+        }))
+    : [];
   const subcategoryRaw = body.subcategory ? String(body.subcategory).trim().slice(0, 80) : "";
   const categoryResolved = canonicalizeWholesaleCategory(body.category);
   const category = categoryResolved
@@ -913,7 +923,7 @@ router.post("/wholesale/products", requireWholesaleAuthAccess, async (req, res):
   }
 
   const tierRows = tiersInput
-    .map((t: { minQuantity?: unknown; maxQuantity?: unknown; unitPrice?: unknown }) => ({
+    .map((t) => ({
       productId: created.id,
       minQuantity: Math.max(1, Math.floor(Number(t.minQuantity) || 1)),
       maxQuantity: t.maxQuantity == null || t.maxQuantity === "" ? null : Math.floor(Number(t.maxQuantity)),
@@ -1077,14 +1087,21 @@ router.patch("/wholesale/products/:id", requireWholesaleAuthAccess, async (req, 
 
   if (Array.isArray(body.tiers)) {
     await db.delete(wholesalePriceTiersTable).where(eq(wholesalePriceTiersTable.productId, id));
-    const tierRows = body.tiers
-      .map((t: { minQuantity?: unknown; maxQuantity?: unknown; unitPrice?: unknown }) => ({
+    const patchTiers: Array<{ minQuantity?: unknown; maxQuantity?: unknown; unitPrice?: unknown }> = body.tiers
+      .filter((row: unknown): row is Record<string, unknown> => !!row && typeof row === "object")
+      .map((row: Record<string, unknown>) => ({
+        minQuantity: row.minQuantity,
+        maxQuantity: row.maxQuantity,
+        unitPrice: row.unitPrice,
+      }));
+    const tierRows = patchTiers
+      .map((t) => ({
         productId: id,
         minQuantity: Math.max(1, Math.floor(Number(t.minQuantity) || 1)),
         maxQuantity: t.maxQuantity == null || t.maxQuantity === "" ? null : Math.floor(Number(t.maxQuantity)),
         unitPrice: Number(t.unitPrice),
       }))
-      .filter((t: { unitPrice: number }) => Number.isFinite(t.unitPrice) && t.unitPrice > 0);
+      .filter((t) => Number.isFinite(t.unitPrice) && t.unitPrice > 0);
     if (tierRows.length) {
       await db.insert(wholesalePriceTiersTable).values(tierRows);
     }

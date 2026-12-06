@@ -18,6 +18,15 @@ describe("engagement API surface", () => {
     assert.match(src, /Sellers cannot rate their own products/);
     assert.match(src, /delivered/);
     assert.match(src, /listingReactionsTable/);
+    assert.match(src, /ensureListingReactionsSchema/);
+    assert.match(src, /LISTING_REACTIONS_SCHEMA_MISSING|LISTING_REACTION_FAILED/);
+  });
+
+  it("self-heals listing_reactions DDL when the table is missing", () => {
+    const schema = read("lib/listingReactionsSchema.ts");
+    assert.match(schema, /CREATE TABLE IF NOT EXISTS listing_reactions/);
+    assert.match(schema, /isMissingRelationError/);
+    assert.match(schema, /42P01/);
   });
 
   it("music routes track plays and timestamped comments", () => {

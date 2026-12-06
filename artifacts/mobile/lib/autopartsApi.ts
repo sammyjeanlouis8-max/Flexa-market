@@ -461,6 +461,43 @@ export async function fetchAutopartsFitmentVehicles(opts: AuthOpts = {}) {
   };
 }
 
+export type AutopartsFitmentInput = {
+  make: string;
+  model: string;
+  yearFrom?: number | null;
+  yearTo?: number | null;
+  year?: number | null;
+  engine?: string | null;
+  trim?: string | null;
+  transmission?: string | null;
+  drivetrain?: string | null;
+  status?: "verified" | "possible" | "unknown";
+};
+
+/** Seller-confirmed fitment write — never send AI-only guesses as verified. */
+export async function createAutopartsListingFitment(
+  listingId: number | string,
+  body: AutopartsFitmentInput,
+  opts: AuthOpts = {},
+) {
+  const res = await fetch(`${getApiBase()}/autoparts/listings/me/${listingId}/fitment`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  return parseJson<{ fitment: any; note?: string }>(res, "Failed to save fitment");
+}
+
+export async function deleteAutopartsFitment(fitmentId: number | string, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/fitment/${fitmentId}`, {
+    method: "DELETE",
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson<{ ok: boolean }>(res, "Failed to delete fitment");
+}
+
 /** Haversine distance in km; returns null if coords missing. */
 export function distanceKmBetween(
   a: { latitude?: number | null; longitude?: number | null },

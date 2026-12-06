@@ -21,6 +21,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import DeliveryCodeAlert from "@/components/DeliveryCodeAlert";
 import GlobalBroadcastPlayer from "@/components/GlobalBroadcastPlayer";
 import GlobalMusicPlayer from "@/components/GlobalMusicPlayer";
+import MusicSponsoredBreakHost from "@/components/music/MusicSponsoredBreak";
 import VideoUploadCenter from "@/components/VideoUploadCenter";
 import { isNativeMobileApp } from "@/lib/nativeMobileApp";
 import { prefetchCriticalRoutes } from "@/lib/prefetchRoutes";
@@ -924,6 +925,8 @@ function App() {
                     <Router />
                     <GlobalBroadcastPlayer />
                     <GlobalMusicPlayer />
+                    {/* MUSIC-P0-005: mount sponsored break host at app root */}
+                    <MusicSponsoredBreakHost />
                   </WouterRouter>
                 </MusicUploadProvider>
               </BroadcastProvider>

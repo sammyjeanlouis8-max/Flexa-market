@@ -179,7 +179,7 @@ export default function GlobalMusicPlayer() {
   const pct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
 
   const charcoal = "#0B0B0F";
-  const accent = "#FF7900";
+  const accent = "#1ED760";
 
   const mount =
     typeof document !== "undefined" ? document.body : null;

@@ -823,7 +823,8 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
           }}
           data-testid="music-immersive-shell"
         >
-          <div className="flex-1 min-h-0 overflow-y-auto">{children}</div>
+          {/* overflow-hidden so Pro Max desktop shell (fm27) can own internal scroll panes */}
+          <div className="flex-1 min-h-0 overflow-hidden flex flex-col">{children}</div>
         </div>
       </DeliveryMenuCountryContext.Provider>
     );

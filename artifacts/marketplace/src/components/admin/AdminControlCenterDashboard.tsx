@@ -655,6 +655,7 @@ export default function AdminControlCenterDashboard() {
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <ModuleCard href="/admin/services/live" title="Live Service Monitoring" desc="Bookings, PINs & safety alerts" icon={Activity} color="bg-orange-600" />
           <ModuleCard href="/admin/autoparts" title="Flexa Autoparts" desc="Store applications & catalog" icon={Car} color="bg-[hsl(152,55%,22%)]" />
+          <ModuleCard href="/admin/wholesale" title="Flexa Wholesale" desc="Depots, quotes, paid orders & disputes" icon={Package} color="bg-[hsl(152,40%,28%)]" />
           <ModuleCard href="/admin/push-notifications" title="Push Notifications" desc="Campaigns & alerts" icon={BellRing} color="bg-emerald-600" />
           <ModuleCard href="/admin/stripe-transactions" title="Stripe Payments" desc="Charges & payouts" icon={CreditCard} color="bg-slate-800" />
           <ModuleCard href="/admin?tab=payments" title="Refunds & Disputes" desc="Payment recovery" icon={RotateCcw} color="bg-violet-600" />

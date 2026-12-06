@@ -24,6 +24,10 @@ import {
 } from "./wholesaleQuoteChat";
 import { makeWholesalePublicRef } from "./wholesalePricing";
 import { emitConvUpdate, emitNewMessage } from "./socketServer";
+import {
+  afterWholesalePaymentFulfillment,
+  resolveWholesaleFulfillmentFromQuotation,
+} from "./wholesaleFulfillment";
 
 type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -300,6 +304,15 @@ async function completeWholesalePaymentInTx(
     return inventory;
   }
 
+  // Fulfillment resolve uses the outer db (read-only) — quotation/products already committed.
+  const fulfillment = await resolveWholesaleFulfillmentFromQuotation(pr.quotationId);
+  let nextStatus = "payment_confirmed";
+  if (fulfillment.fulfillmentMode === "pickup") {
+    nextStatus = "ready_for_shipment";
+  } else if (fulfillment.fulfillmentMode === "livrezon" || fulfillment.fulfillmentMode === "carrier") {
+    nextStatus = "processing";
+  }
+
   let orderId = pr.orderId;
   if (!orderId) {
     const [order] = await tx
@@ -311,14 +324,21 @@ async function completeWholesalePaymentInTx(
         buyerId: pr.buyerId,
         sellerId: pr.sellerId,
         conversationId: pr.conversationId,
-        status: "payment_confirmed",
+        status: nextStatus,
         totalMinor: pr.amountMinor,
         currency: pr.currency,
+        fulfillmentMode: fulfillment.fulfillmentMode,
+        listingCountry: fulfillment.listingCountry,
+        shippingCity: fulfillment.shippingCity,
+        shippingAddress: fulfillment.shippingAddress,
+        paidAt: new Date(),
         receiptJson: JSON.stringify({
           paymentMethod: input.method,
           paidAt: new Date().toISOString(),
           amountMinor: pr.amountMinor,
           currency: pr.currency,
+          fulfillmentMode: fulfillment.fulfillmentMode,
+          listingCountry: fulfillment.listingCountry,
         }),
       })
       .returning();
@@ -333,15 +353,20 @@ async function completeWholesalePaymentInTx(
       orderId: order.id,
       actorId: input.actorId ?? null,
       fromStatus: "awaiting_payment",
-      toStatus: "payment_confirmed",
-      note: `Paid via ${input.method}`,
+      toStatus: nextStatus,
+      note: `Paid via ${input.method} · ${fulfillment.fulfillmentMode}`,
     });
   } else {
     await tx
       .update(wholesaleOrdersTable)
       .set({
-        status: "payment_confirmed",
+        status: nextStatus,
         paymentRequestId: pr.id,
+        fulfillmentMode: fulfillment.fulfillmentMode,
+        listingCountry: fulfillment.listingCountry,
+        shippingCity: fulfillment.shippingCity ?? undefined,
+        shippingAddress: fulfillment.shippingAddress ?? undefined,
+        paidAt: new Date(),
         updatedAt: new Date(),
       })
       .where(eq(wholesaleOrdersTable.id, orderId));
@@ -469,6 +494,7 @@ export async function markWholesalePaymentPaid(input: {
     result.conversationId,
     result.publicRef,
   );
+  await afterWholesalePaymentFulfillment(result.orderId);
   return { ok: true, orderId: result.orderId };
 }
 
@@ -595,6 +621,7 @@ export async function payWholesaleWithFmCard(input: {
         result.conversationId,
         result.publicRef,
       );
+      await afterWholesalePaymentFulfillment(result.orderId);
     }
     return { ok: true, orderId: result.orderId };
   } catch (err: unknown) {

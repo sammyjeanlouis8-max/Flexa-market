@@ -258,6 +258,12 @@ export const wholesalePaymentRequestsTable = pgTable("wholesale_payment_requests
   stripePiUniq: uniqueIndex("wholesale_payment_requests_stripe_pi_uidx").on(t.stripePaymentIntentId),
 }));
 
+/**
+ * Paid wholesale orders from accepted quotations.
+ * Haiti delivery → Flexa Livrezon (`fulfillmentMode=livrezon` + deliveries row).
+ * Other countries → seller carrier + trackingNumber. Pickup always allowed.
+ * `trackingRef` kept for backward compatibility with earlier quote status patches.
+ */
 export const wholesaleOrdersTable = pgTable("wholesale_orders", {
   id: serial("id").primaryKey(),
   publicRef: text("public_ref").notNull(),
@@ -268,7 +274,7 @@ export const wholesaleOrdersTable = pgTable("wholesale_orders", {
   conversationId: integer("conversation_id"),
   /**
    * awaiting_payment | payment_confirmed | processing | ready_for_shipment
-   * | shipped | delivered | cancelled | disputed | refunded
+   * | shipped | out_for_delivery | delivered | cancelled | disputed | refunded
    */
   status: text("status").notNull().default("awaiting_payment"),
   totalMinor: integer("total_minor").notNull(),
@@ -276,7 +282,23 @@ export const wholesaleOrdersTable = pgTable("wholesale_orders", {
   receiptJson: text("receipt_json"),
   invoiceJson: text("invoice_json"),
   shippingNote: text("shipping_note"),
+  /** Legacy free-text tracking (prefer carrier + trackingNumber). */
   trackingRef: text("tracking_ref"),
+  /** pickup | livrezon | carrier */
+  fulfillmentMode: text("fulfillment_mode").notNull().default("pickup"),
+  carrier: text("carrier"),
+  trackingNumber: text("tracking_number"),
+  shippingName: text("shipping_name"),
+  shippingPhone: text("shipping_phone"),
+  shippingCity: text("shipping_city"),
+  shippingAddress: text("shipping_address"),
+  shippingRegion: text("shipping_region"),
+  shippingPostal: text("shipping_postal"),
+  listingCountry: text("listing_country"),
+  deliveryId: integer("delivery_id"),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
+  shippedAt: timestamp("shipped_at", { withTimezone: true }),
+  deliveredAt: timestamp("delivered_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 }, (t) => ({
@@ -314,6 +336,47 @@ export const wholesaleDisputesTable = pgTable("wholesale_disputes", {
   statusIdx: index("wholesale_disputes_status_idx").on(t.status),
 }));
 
+export const wholesaleReviewsTable = pgTable("wholesale_reviews", {
+  id: serial("id").primaryKey(),
+  orderId: integer("order_id").notNull().references(() => wholesaleOrdersTable.id),
+  sellerId: integer("seller_id").notNull().references(() => usersTable.id),
+  buyerId: integer("buyer_id").notNull().references(() => usersTable.id),
+  productId: integer("product_id").references(() => wholesaleProductsTable.id, { onDelete: "set null" }),
+  overallRating: integer("overall_rating").notNull(),
+  comment: text("comment").notNull().default(""),
+  ownerReply: text("owner_reply"),
+  ownerRepliedAt: timestamp("owner_replied_at", { withTimezone: true }),
+  /** published | hidden | reported */
+  status: text("status").notNull().default("published"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
+}, (t) => ({
+  orderUniq: uniqueIndex("wholesale_reviews_order_uniq").on(t.orderId),
+  sellerIdx: index("wholesale_reviews_seller_idx").on(t.sellerId),
+  buyerIdx: index("wholesale_reviews_buyer_idx").on(t.buyerId),
+  productIdx: index("wholesale_reviews_product_idx").on(t.productId),
+  statusIdx: index("wholesale_reviews_status_idx").on(t.status),
+}));
+
+export const wholesaleReportsTable = pgTable("wholesale_reports", {
+  id: serial("id").primaryKey(),
+  reporterId: integer("reporter_id").notNull().references(() => usersTable.id),
+  sellerId: integer("seller_id").references(() => usersTable.id),
+  productId: integer("product_id").references(() => wholesaleProductsTable.id),
+  reviewId: integer("review_id").references(() => wholesaleReviewsTable.id),
+  orderId: integer("order_id").references(() => wholesaleOrdersTable.id),
+  reason: text("reason").notNull(),
+  details: text("details").notNull().default(""),
+  /** open | reviewing | resolved | dismissed */
+  status: text("status").notNull().default("open"),
+  resolvedBy: integer("resolved_by").references(() => usersTable.id),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  statusIdx: index("wholesale_reports_status_idx").on(t.status),
+  reporterIdx: index("wholesale_reports_reporter_idx").on(t.reporterId),
+}));
+
 export type InsertWholesaleWarehouse = z.infer<typeof insertWholesaleWarehouseSchema>;
 export type WholesaleWarehouse = typeof wholesaleWarehousesTable.$inferSelect;
 export type InsertWholesaleProduct = z.infer<typeof insertWholesaleProductSchema>;
@@ -326,3 +389,5 @@ export type WholesaleQuotation = typeof wholesaleQuotationsTable.$inferSelect;
 export type WholesaleQuotationItem = typeof wholesaleQuotationItemsTable.$inferSelect;
 export type WholesalePaymentRequest = typeof wholesalePaymentRequestsTable.$inferSelect;
 export type WholesaleOrder = typeof wholesaleOrdersTable.$inferSelect;
+export type WholesaleReview = typeof wholesaleReviewsTable.$inferSelect;
+export type WholesaleReport = typeof wholesaleReportsTable.$inferSelect;

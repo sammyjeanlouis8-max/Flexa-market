@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
 import { Link, useRoute } from "wouter";
+import { useTranslation } from "react-i18next";
 import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
+import { useAuth } from "@/contexts/auth";
 import {
+  confirmWholesaleOrderDelivered,
   fetchWholesaleOrder,
   fetchWholesaleOrders,
   formatMoney,
-  patchWholesaleOrderStatus,
+  shipWholesaleOrder,
+  submitWholesaleOrderReview,
 } from "@/lib/wholesaleApi";
 
 function OrdersList({ role }: { role: "buyer" | "seller" }) {
@@ -30,7 +34,9 @@ function OrdersList({ role }: { role: "buyer" | "seller" }) {
         >
           <div>
             <p className="font-semibold">{o.publicRef}</p>
-            <p className="text-xs text-muted-foreground">{o.status}</p>
+            <p className="text-xs text-muted-foreground">
+              {o.status} · {o.fulfillmentMode || "—"}
+            </p>
           </div>
           <p className="font-bold">{formatMoney(o.total, o.currency)}</p>
         </Link>
@@ -60,11 +66,15 @@ export function WholesaleOrdersHub() {
 }
 
 export default function WholesaleOrderDetail() {
+  const { t } = useTranslation();
+  const { user } = useAuth();
   const [, params] = useRoute("/wholesale/orders/:id");
   const id = Number(params?.id);
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState("");
 
   const load = async () => {
     if (!Number.isFinite(id)) return;
@@ -81,14 +91,51 @@ export default function WholesaleOrderDetail() {
   }, [id]);
 
   const order = data?.order;
+  const isBuyer = user?.id === order?.buyerId;
+  const isSeller = user?.id === order?.sellerId;
+  const isPaid = !!(order?.paidAt || (order && order.status !== "awaiting_payment" && order.status !== "cancelled"));
 
-  const setStatus = async (status: string) => {
+  const onShip = async () => {
+    if (!order || busy) return;
     setBusy(true);
     try {
-      await patchWholesaleOrderStatus(id, { status });
+      if (order.fulfillmentMode === "carrier") {
+        const carrier = window.prompt("Carrier company:")?.trim();
+        const trackingNumber = window.prompt("Tracking number:")?.trim();
+        if (!carrier || !trackingNumber) return;
+        await shipWholesaleOrder(order.id, { carrier, trackingNumber });
+      } else {
+        await shipWholesaleOrder(order.id, {});
+      }
       await load();
     } catch (e: any) {
-      setError(e?.message || "Update failed");
+      setError(e?.message || "Ship failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onConfirm = async () => {
+    if (!order || busy) return;
+    setBusy(true);
+    try {
+      await confirmWholesaleOrderDelivered(order.id);
+      await load();
+    } catch (e: any) {
+      setError(e?.message || "Confirm failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onReview = async () => {
+    if (!order || busy) return;
+    setBusy(true);
+    try {
+      await submitWholesaleOrderReview(order.id, { overallRating: rating, comment });
+      await load();
+    } catch (e: any) {
+      setError(e?.message || "Review failed");
     } finally {
       setBusy(false);
     }
@@ -96,33 +143,109 @@ export default function WholesaleOrderDetail() {
 
   return (
     <WholesalePageGate requireAuth>
-      <WholesaleShell title={order?.publicRef || "Order"} subtitle="Receipt, invoice, and status sync">
+      <WholesaleShell title={order?.publicRef || "Order"} subtitle="Fulfillment, Livrezon / carrier, reviews">
         {error && <p className="mb-3 text-sm text-red-600">{error}</p>}
         {!order ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : (
           <div className="space-y-4">
             <div className="rounded-2xl border border-border/70 bg-white p-4 dark:bg-[hsl(152,16%,12%)]">
-              <p className="text-sm font-semibold uppercase">{order.status}</p>
+              <p className="text-sm font-semibold uppercase">
+                {order.status} · {order.fulfillmentMode}
+              </p>
               <p className="mt-2 text-2xl font-extrabold">{formatMoney(order.total, order.currency)}</p>
-              {order.trackingRef && <p className="mt-2 text-sm">Tracking: {order.trackingRef}</p>}
+              <p className="mt-2 text-xs text-muted-foreground">
+                {t("wholesale.deliveryRuleHint")}
+              </p>
+              {order.fulfillmentMode === "livrezon" ? (
+                <p className="mt-2 text-sm font-semibold">
+                  {t("wholesale.livrezonDelivery")}
+                  {order.deliveryId ? ` · #${order.deliveryId}` : ""}
+                </p>
+              ) : null}
+              {order.carrier && (order.trackingNumber || order.trackingRef) ? (
+                <p className="mt-2 text-sm">
+                  {order.carrier}: {order.trackingNumber || order.trackingRef}
+                </p>
+              ) : null}
+              {(order.shippingAddress || order.shippingCity) ? (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {[order.shippingName, order.shippingPhone, order.shippingAddress, order.shippingCity, order.shippingRegion, order.shippingPostal]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              ) : order.fulfillmentMode === "pickup" ? (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {t("wholesale.warehousePickup")}
+                </p>
+              ) : null}
               <pre className="mt-4 overflow-auto rounded-lg bg-muted/50 p-3 text-xs">
                 {JSON.stringify(order.invoice || order.receipt, null, 2)}
               </pre>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {["processing", "ready_for_shipment", "shipped", "delivered", "cancelled", "disputed"].map((s) => (
+
+            {isSeller && isPaid && !["delivered", "shipped", "cancelled"].includes(order.status) ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void onShip()}
+                className="w-full rounded-xl border border-border/70 bg-white py-3 text-sm font-bold disabled:opacity-60"
+              >
+                {order.fulfillmentMode === "carrier"
+                  ? t("wholesale.addCarrierTracking")
+                  : order.fulfillmentMode === "livrezon"
+                    ? t("wholesale.markPackageReady")
+                    : t("wholesale.markReadyPickup")}
+              </button>
+            ) : null}
+
+            {(isBuyer || isSeller) && isPaid && order.status !== "delivered" ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void onConfirm()}
+                className="w-full rounded-xl border border-border/70 bg-white py-3 text-sm font-bold disabled:opacity-60"
+              >
+                {t("wholesale.confirmDelivered")}
+              </button>
+            ) : null}
+
+            {isBuyer && isPaid && !data.review ? (
+              <div className="space-y-2 rounded-2xl border border-border/70 bg-white p-4">
+                <p className="text-sm font-bold">{t("wholesale.leaveReview")}</p>
+                <select
+                  value={rating}
+                  onChange={(e) => setRating(Number(e.target.value))}
+                  className="w-full rounded-lg border px-3 py-2 text-sm"
+                >
+                  {[5, 4, 3, 2, 1].map((n) => (
+                    <option key={n} value={n}>{n}</option>
+                  ))}
+                </select>
+                <textarea
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  rows={3}
+                  className="w-full rounded-lg border px-3 py-2 text-sm"
+                  placeholder={t("wholesale.reviewComment")}
+                />
                 <button
-                  key={s}
                   type="button"
                   disabled={busy}
-                  onClick={() => void setStatus(s)}
-                  className="h-10 rounded-xl border px-3 text-xs font-bold capitalize"
+                  onClick={() => void onReview()}
+                  className="w-full rounded-xl bg-[#0B3929] py-2.5 text-sm font-bold text-white disabled:opacity-60"
                 >
-                  {s.replaceAll("_", " ")}
+                  {t("wholesale.submitReview")}
                 </button>
-              ))}
-            </div>
+              </div>
+            ) : null}
+
+            {data.review ? (
+              <p className="text-sm">
+                Review: {data.review.overallRating}/5 — {data.review.comment || "—"}
+              </p>
+            ) : null}
+
             <ul className="space-y-1 text-xs text-muted-foreground">
               {(data.events || []).map((e: any) => (
                 <li key={e.id}>

@@ -1,46 +1,85 @@
-import { useRouter } from "expo-router";
-import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useFocusEffect, useRouter } from "expo-router";
+import React, { useCallback, useState } from "react";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
+import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
+import { fetchSellerEarnings, formatMoney } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
-/**
- * Wholesale is chat-only — closed chats are not verified payments.
- * Never invent revenue, pending payouts, or deal ledgers.
- *
- * Honesty marker kept in source for static regression checks:
- * items={[]}
- */
+/** Paid-order revenue only — never invent chat GMV. */
 export default function SellerEarningsScreen() {
   const router = useRouter();
+  const { token } = useAuth();
+  const { t } = useLanguage();
+  const [data, setData] = useState<Awaited<ReturnType<typeof fetchSellerEarnings>> | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    try {
+      setData(await fetchSellerEarnings({ token }));
+      setError(null);
+    } catch (e: any) {
+      setError(e?.message || "Failed");
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   return (
     <WholesaleGate>
       <WholesaleShell
-        title="Earnings"
-        subtitle="Payment tracking is not enabled for Flexa Wholesale."
+        title={t("wholesale_earningsPaidTitle") || "Paid order revenue"}
+        subtitle={t("wholesale_earningsPaidSubtitle") || "Verified paid wholesale orders only"}
       >
-        <View style={styles.wrap}>
+        {loading ? (
+          <ActivityIndicator color={T.accent} />
+        ) : error ? (
+          <Text style={styles.error}>{error}</Text>
+        ) : !data || data.deals.length === 0 ? (
           <View style={styles.hero}>
-            <Text style={styles.label}>Status</Text>
-            <Text style={styles.value}>Revenue tracking unavailable</Text>
-            <Text style={styles.meta}>
-              Buyers negotiate in chat. Closing a conversation does not prove a sale. Flexa Wholesale
-              does not calculate earnings from chats, inquiries, or stock changes.
-            </Text>
-          </View>
-          <View style={styles.list}>
+            <Text style={styles.value}>{t("wholesale_paidOrders") || "Paid orders"}</Text>
+            <Text style={styles.meta}>{data?.note || "No paid orders yet."}</Text>
             <Pressable
               testID="auto-earnings-9d7ea742"
               style={styles.row}
-              onPress={() => router.push("/wholesale/seller/inquiries")}
+              onPress={() => router.push("/wholesale/orders")}
             >
-              <Text style={styles.title}>Open buyer chats</Text>
-              <Text style={styles.meta}>Negotiate and confirm deals in Market chat only.</Text>
+              <Text style={styles.title}>Open orders</Text>
             </Pressable>
           </View>
-        </View>
+        ) : (
+          <View style={styles.wrap}>
+            <View style={styles.hero}>
+              <Text style={styles.label}>{t("wholesale_paidOrders") || "Paid orders"}</Text>
+              <Text style={styles.value}>{data.closedDeals}</Text>
+              <Text style={styles.meta}>
+                {formatMoney(data.estimatedTotal, (data as any).currency || "USD")}
+              </Text>
+              <Text style={styles.meta}>{data.note}</Text>
+            </View>
+            <View style={styles.list}>
+              {data.deals.map((d: any) => (
+                <Pressable
+                  key={d.id}
+                  style={styles.row}
+                  onPress={() => router.push(`/wholesale/orders/${d.id}`)}
+                >
+                  <Text style={styles.title}>{d.publicRef}</Text>
+                  <Text style={styles.meta}>
+                    {d.status} · {formatMoney(d.total, d.currency)}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        )}
       </WholesaleShell>
     </WholesaleGate>
   );
@@ -67,4 +106,5 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 14, fontWeight: "700", color: T.ink },
   meta: { marginTop: 2, fontSize: 12, color: T.muted },
+  error: { color: "#b91c1c", fontWeight: "700" },
 });

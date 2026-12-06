@@ -6068,6 +6068,74 @@ CREATE INDEX IF NOT EXISTS autoparts_reports_reporter_idx ON autoparts_reports(r
 CREATE INDEX IF NOT EXISTS deliveries_autoparts_order_id_idx ON deliveries(autoparts_order_id)`,
   });
 
+  // Wholesale Pro Max — fulfillment / Livrezon / reviews / reports.
+  migrations.push({
+    name: "wholesale_orders.fulfillment.v1",
+    sql: `ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS fulfillment_mode TEXT NOT NULL DEFAULT 'pickup';
+ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS carrier TEXT;
+ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS tracking_number TEXT;
+ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS shipping_name TEXT;
+ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS shipping_phone TEXT;
+ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS shipping_city TEXT;
+ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS shipping_address TEXT;
+ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS shipping_region TEXT;
+ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS shipping_postal TEXT;
+ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS listing_country TEXT;
+ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS delivery_id INTEGER;
+ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ;
+ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS shipped_at TIMESTAMPTZ;
+ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS delivered_at TIMESTAMPTZ`,
+  });
+
+  migrations.push({
+    name: "wholesale_reviews.create.v1",
+    sql: `CREATE TABLE IF NOT EXISTS wholesale_reviews (
+      id SERIAL PRIMARY KEY,
+      order_id INTEGER NOT NULL REFERENCES wholesale_orders(id),
+      seller_id INTEGER NOT NULL REFERENCES users(id),
+      buyer_id INTEGER NOT NULL REFERENCES users(id),
+      product_id INTEGER REFERENCES wholesale_products(id) ON DELETE SET NULL,
+      overall_rating INTEGER NOT NULL,
+      comment TEXT NOT NULL DEFAULT '',
+      owner_reply TEXT,
+      owner_replied_at TIMESTAMPTZ,
+      status TEXT NOT NULL DEFAULT 'published',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE UNIQUE INDEX IF NOT EXISTS wholesale_reviews_order_uniq ON wholesale_reviews(order_id);
+CREATE INDEX IF NOT EXISTS wholesale_reviews_seller_idx ON wholesale_reviews(seller_id);
+CREATE INDEX IF NOT EXISTS wholesale_reviews_buyer_idx ON wholesale_reviews(buyer_id);
+CREATE INDEX IF NOT EXISTS wholesale_reviews_product_idx ON wholesale_reviews(product_id);
+CREATE INDEX IF NOT EXISTS wholesale_reviews_status_idx ON wholesale_reviews(status)`,
+  });
+
+  migrations.push({
+    name: "wholesale_reports.create.v1",
+    sql: `CREATE TABLE IF NOT EXISTS wholesale_reports (
+      id SERIAL PRIMARY KEY,
+      reporter_id INTEGER NOT NULL REFERENCES users(id),
+      seller_id INTEGER REFERENCES users(id),
+      product_id INTEGER REFERENCES wholesale_products(id),
+      review_id INTEGER REFERENCES wholesale_reviews(id),
+      order_id INTEGER REFERENCES wholesale_orders(id),
+      reason TEXT NOT NULL,
+      details TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'open',
+      resolved_by INTEGER REFERENCES users(id),
+      resolved_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+CREATE INDEX IF NOT EXISTS wholesale_reports_status_idx ON wholesale_reports(status);
+CREATE INDEX IF NOT EXISTS wholesale_reports_reporter_idx ON wholesale_reports(reporter_id)`,
+  });
+
+  migrations.push({
+    name: "deliveries.wholesale_order_id.v1",
+    sql: `ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS wholesale_order_id INTEGER;
+CREATE INDEX IF NOT EXISTS deliveries_wholesale_order_id_idx ON deliveries(wholesale_order_id)`,
+  });
+
   // Séduire Beauty — DB-level overlap protection (btree_gist exclusion) + reservation index.
   // Soft holds use advisory locks + expireAbandonedBeautyAppointments; exclusion is the hard stop.
   migrations.push({
@@ -6958,6 +7026,70 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
   } catch (err: any) {
     failed += 1;
     logger.warn({ err: err?.message }, "Migration: autoparts Pro Max commerce failed (non-fatal)");
+  }
+
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS fulfillment_mode TEXT NOT NULL DEFAULT 'pickup';
+      ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS carrier TEXT;
+      ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS tracking_number TEXT;
+      ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS shipping_name TEXT;
+      ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS shipping_phone TEXT;
+      ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS shipping_city TEXT;
+      ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS shipping_address TEXT;
+      ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS shipping_region TEXT;
+      ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS shipping_postal TEXT;
+      ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS listing_country TEXT;
+      ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS delivery_id INTEGER;
+      ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ;
+      ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS shipped_at TIMESTAMPTZ;
+      ALTER TABLE wholesale_orders ADD COLUMN IF NOT EXISTS delivered_at TIMESTAMPTZ;
+
+      CREATE TABLE IF NOT EXISTS wholesale_reviews (
+        id SERIAL PRIMARY KEY,
+        order_id INTEGER NOT NULL REFERENCES wholesale_orders(id),
+        seller_id INTEGER NOT NULL REFERENCES users(id),
+        buyer_id INTEGER NOT NULL REFERENCES users(id),
+        product_id INTEGER REFERENCES wholesale_products(id) ON DELETE SET NULL,
+        overall_rating INTEGER NOT NULL,
+        comment TEXT NOT NULL DEFAULT '',
+        owner_reply TEXT,
+        owner_replied_at TIMESTAMPTZ,
+        status TEXT NOT NULL DEFAULT 'published',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS wholesale_reviews_order_uniq ON wholesale_reviews(order_id);
+      CREATE INDEX IF NOT EXISTS wholesale_reviews_seller_idx ON wholesale_reviews(seller_id);
+      CREATE INDEX IF NOT EXISTS wholesale_reviews_buyer_idx ON wholesale_reviews(buyer_id);
+      CREATE INDEX IF NOT EXISTS wholesale_reviews_product_idx ON wholesale_reviews(product_id);
+      CREATE INDEX IF NOT EXISTS wholesale_reviews_status_idx ON wholesale_reviews(status);
+
+      CREATE TABLE IF NOT EXISTS wholesale_reports (
+        id SERIAL PRIMARY KEY,
+        reporter_id INTEGER NOT NULL REFERENCES users(id),
+        seller_id INTEGER REFERENCES users(id),
+        product_id INTEGER REFERENCES wholesale_products(id),
+        review_id INTEGER REFERENCES wholesale_reviews(id),
+        order_id INTEGER REFERENCES wholesale_orders(id),
+        reason TEXT NOT NULL,
+        details TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'open',
+        resolved_by INTEGER REFERENCES users(id),
+        resolved_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS wholesale_reports_status_idx ON wholesale_reports(status);
+      CREATE INDEX IF NOT EXISTS wholesale_reports_reporter_idx ON wholesale_reports(reporter_id);
+
+      ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS wholesale_order_id INTEGER;
+      CREATE INDEX IF NOT EXISTS deliveries_wholesale_order_id_idx ON deliveries(wholesale_order_id);
+    `));
+    applied += 1;
+    logger.info("Migration: wholesale Pro Max fulfillment / reviews / reports + deliveries.wholesale_order_id");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: wholesale Pro Max commerce failed (non-fatal)");
   }
 
   logger.info({ applied, failed }, "Startup migrations complete");

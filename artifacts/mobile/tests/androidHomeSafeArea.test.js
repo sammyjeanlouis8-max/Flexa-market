@@ -82,6 +82,10 @@ test("native home mirrors WebView sections with live data hooks", () => {
   assert.match(home, /home-country-chip/);
   assert.match(home, /home-sell-chip/);
   assert.doesNotMatch(home, /quickEntryRow/);
+  // No secondary product rail under Sponsored; categories are classic compact chips.
+  assert.doesNotMatch(home, /heroStrip|stripCard/);
+  assert.match(home, /home-category-grid/);
+  assert.match(home, /catTileIconWrap/);
   assert.match(home, /fetchHomeStats/);
   assert.match(home, /fetchCategories/);
   assert.match(home, /useTabContentPaddingBottom/);

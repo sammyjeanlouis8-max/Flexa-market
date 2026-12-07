@@ -208,7 +208,7 @@ router.get("/listings/:id/engagement", optionalAuth, async (req, res): Promise<v
       .limit(1);
     myRating = existing?.rating ?? null;
 
-    if (req.userId !== listing.sellerId) {
+    if (Number(req.userId) !== Number(listing.sellerId)) {
       const [purchase] = await db
         .select({ id: transactionsTable.id })
         .from(transactionsTable)

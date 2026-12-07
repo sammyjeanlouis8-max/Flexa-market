@@ -343,7 +343,11 @@ async function main() {
   renderYamlLockCheck(join(import.meta.dirname, "..", "..", "render.yaml"));
 
   // ── 1. Environment variables ────────────────────────────────────────────────
-  envCheck("Environment", "Database URL",        "NEON_DATABASE_URL");
+  if (process.env["DATABASE_URL"] || process.env["NEON_DATABASE_URL"]) {
+    pass("Environment", "Database URL", "set");
+  } else {
+    fail("Environment", "Database URL", "DATABASE_URL or NEON_DATABASE_URL is not set");
+  }
   envCheck("Environment", "Stripe secret key",   "STRIPE_SECRET_KEY");
   envCheck("Environment", "Stripe publishable",  "STRIPE_PUBLISHABLE_KEY");
   envCheck("Environment", "Stripe webhook",      "STRIPE_WEBHOOK_SECRET");

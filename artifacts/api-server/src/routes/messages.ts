@@ -289,12 +289,12 @@ router.post("/conversations", requireAuth, requireNotRestricted, async (req, res
     res.status(404).json({ error: "Listing not found" });
     return;
   }
-  if (listingOwner.sellerId !== sellerId) {
+  if (Number(listingOwner.sellerId) !== Number(sellerId)) {
     res.status(400).json({ error: "Seller does not own this listing" });
     return;
   }
 
-  if (req.userId === sellerId) { res.status(400).json({ error: "Cannot chat with yourself" }); return; }
+  if (Number(req.userId) === Number(sellerId)) { res.status(400).json({ error: "Cannot chat with yourself" }); return; }
 
   const [existing] = await db.select().from(conversationsTable)
     .where(sql`${conversationsTable.listingId} = ${listingId} AND ${conversationsTable.buyerId} = ${Number(req.userId)} AND ${conversationsTable.sellerId} = ${sellerId}`);

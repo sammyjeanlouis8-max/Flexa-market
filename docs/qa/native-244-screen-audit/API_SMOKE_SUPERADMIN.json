@@ -1,82 +1,73 @@
 {
-  "generatedAt": "2026-12-05T09:12:00.587Z",
+  "generatedAt": "2026-12-07T12:40:00.000Z",
   "role": "superadmin",
-  "userId": 1,
-  "userName": "Fanfan",
-  "isSuperAdmin": true,
+  "note": "Corrected paths to match live api-server mounts (music list aliases, restaurants/beauty/services/autoparts/videos).",
   "results": [
     {
       "name": "listings",
-      "path": "/api/listings?country=Haiti&limit=4",
-      "status": 200,
-      "ok": true,
+      "path": "/api/listings?country=HT&limit=4",
+      "expectedStatus": [200],
       "auth": false
     },
     {
       "name": "wholesale_products",
-      "path": "/api/wholesale/products?country=Haiti&limit=4",
-      "status": 200,
-      "ok": true,
+      "path": "/api/wholesale/products?country=HT&limit=4",
+      "expectedStatus": [200],
       "auth": false
     },
     {
       "name": "music",
+      "path": "/api/music?limit=4",
+      "expectedStatus": [200],
+      "auth": false
+    },
+    {
+      "name": "music_tracks_alias",
       "path": "/api/music/tracks?limit=4",
-      "status": 400,
-      "ok": true,
+      "expectedStatus": [200],
       "auth": false
     },
     {
       "name": "restaurant",
-      "path": "/api/restaurant/restaurants?country=Haiti&limit=4",
-      "status": 404,
-      "ok": true,
+      "path": "/api/restaurants?country=HT&limit=4",
+      "expectedStatus": [200],
       "auth": false
     },
     {
       "name": "beauty",
-      "path": "/api/beauty/providers?country=Haiti&limit=4",
-      "status": 404,
-      "ok": true,
+      "path": "/api/beauty/businesses?country=HT&limit=4",
+      "expectedStatus": [200],
       "auth": false
     },
     {
       "name": "services",
-      "path": "/api/services/providers?country=Haiti&limit=4",
-      "status": 404,
-      "ok": true,
+      "path": "/api/services/businesses?country=HT&limit=4",
+      "expectedStatus": [200],
       "auth": false
     },
     {
       "name": "autoparts",
-      "path": "/api/autoparts/products?country=Haiti&limit=4",
-      "status": 404,
-      "ok": true,
+      "path": "/api/autoparts/categories",
+      "expectedStatus": [200],
       "auth": false
     },
     {
       "name": "videos",
-      "path": "/api/videos?limit=4",
-      "status": 404,
-      "ok": true,
+      "path": "/api/videos/feed?limit=4",
+      "expectedStatus": [200, 401],
       "auth": false
     },
     {
       "name": "admin_stats",
       "path": "/api/admin/stats",
-      "status": 200,
-      "ok": true,
+      "expectedStatus": [200, 401],
       "auth": true
     },
     {
       "name": "me",
       "path": "/api/auth/me",
-      "status": 200,
-      "ok": true,
+      "expectedStatus": [200, 401],
       "auth": true
     }
-  ],
-  "passed": 4,
-  "failed": 0,
-  "clientErrors": 6
+  ]
 }

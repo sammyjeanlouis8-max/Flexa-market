@@ -1010,7 +1010,7 @@ router.get("/autoparts/stores/:idOrSlug", requireAutopartsAccess, async (req, re
     return;
   }
 
-  const isOwner = req.userId === store.ownerId;
+  const isOwner = Number(req.userId) === Number(store.ownerId);
   const isStaff = canAccessAutopartsStaff(req.user) || hasRole(req.user, "moderator");
   if (!AUTOPARTS_PUBLIC_STORE_STATUSES.has(store.status) && !isOwner && !isStaff) {
     res.status(404).json({ error: "Store not found" });
@@ -1352,7 +1352,7 @@ router.get("/autoparts/listings/:id", requireAutopartsAccess, async (req, res): 
     .where(eq(autopartsStoresTable.id, listing.storeId))
     .limit(1);
 
-  const isOwner = store && store.ownerId === req.userId;
+  const isOwner = store && Number(store.ownerId) === Number(req.userId);
   const isStaff = canAccessAutopartsStaff(req.user) || hasRole(req.user, "moderator");
   if (listing.status !== "published" && !isOwner && !isStaff) {
     res.status(404).json({ error: "Listing not found" });
@@ -2373,7 +2373,7 @@ router.post("/autoparts/orders", requireAutopartsAuthAccess, requireNotRestricte
     res.status(404).json({ error: "Store not available" });
     return;
   }
-  if (store.ownerId === req.userId) {
+  if (Number(store.ownerId) === Number(req.userId)) {
     res.status(400).json({ error: "Cannot order your own listing" });
     return;
   }

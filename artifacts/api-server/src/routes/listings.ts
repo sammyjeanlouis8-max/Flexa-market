@@ -1815,12 +1815,12 @@ router.get("/listings/:id", optionalAuth, async (req, res): Promise<void> => {
     .leftJoin(subcategoriesTable, eq(listingsTable.subcategoryId, subcategoriesTable.id))
     .where(eq(listingsTable.id, id));
    if (!row) { res.status(404).json({ error: "Listing not found" }); return; }
-   if (req.userId && req.userId !== row.listings.sellerId) {
+   if (req.userId && Number(req.userId) !== Number(row.listings.sellerId)) {
      const blocked = await db.execute(sql`SELECT 1 FROM user_blocks WHERE blocker_id = ${req.userId} AND blocked_id = ${row.listings.sellerId} LIMIT 1`);
      if (blocked.rows.length) { res.status(404).json({ error: "Listing not found" }); return; }
    }
    const isAdminD = hasRole(req.user, "admin");
-   const isOwnerD = req.userId === row.listings.sellerId;
+   const isOwnerD = Number(req.userId) === Number(row.listings.sellerId);
    if (isAdminD && !isOwnerD && !listingInAdminScope(req.user!, {
      country: row.listings.country,
      city: row.listings.city,
@@ -1905,7 +1905,7 @@ router.get("/listings/:id", optionalAuth, async (req, res): Promise<void> => {
     .where(eq(sellerPayoutAccountsTable.userId, row.listings.sellerId));
   const sellerMonCashNumber = (payoutAccount?.moncashVerified && payoutAccount?.moncashNumber) ? payoutAccount.moncashNumber : null;
 
-  const isOwnerDetail = req.userId === row.listings.sellerId;
+  const isOwnerDetail = Number(req.userId) === Number(row.listings.sellerId);
   const isStaffDetail = hasRole(req.user, "moderator");
   const base = await formatListing(row.listings, row.users!, row.categories, row.subcategories, geoUserD, {
     includeUnapprovedMedia: isOwnerDetail || isStaffDetail,
@@ -1922,7 +1922,7 @@ router.put("/listings/:id", requireAuth, async (req, res): Promise<void> => {
   const id = parseInt(rawId, 10);
   const [existing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Not found" }); return; }
-  if (existing.sellerId !== req.userId) { res.status(403).json({ error: "Forbidden" }); return; }
+  if (Number(existing.sellerId) !== Number(req.userId)) { res.status(403).json({ error: "Forbidden" }); return; }
 
   const parsed = UpdateListingBody.safeParse(req.body);
   if (!parsed.success) {
@@ -2105,7 +2105,7 @@ router.post("/listings/:id/appeal", requireAuth, async (req, res): Promise<void>
   }
   const [existing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Not found" }); return; }
-  if (existing.sellerId !== req.userId) { res.status(403).json({ error: "Forbidden" }); return; }
+  if (Number(existing.sellerId) !== Number(req.userId)) { res.status(403).json({ error: "Forbidden" }); return; }
   if (!["rejected", "pending"].includes(existing.moderationStatus) && (existing as any).lifecycleStatus !== "suspended") {
     res.status(400).json({ error: "Only pending, rejected, or suspended listings can be appealed." });
     return;
@@ -2143,7 +2143,7 @@ router.post("/listings/:id/resubmit", requireAuth, requireListingPublicationAcce
   const id = parseInt(String(req.params.id), 10);
   const [existing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Not found" }); return; }
-  if (existing.sellerId !== req.userId) { res.status(403).json({ error: "Forbidden" }); return; }
+  if (Number(existing.sellerId) !== Number(req.userId)) { res.status(403).json({ error: "Forbidden" }); return; }
   if ((existing as any).lifecycleStatus === "suspended") {
     res.status(403).json({ error: "Suspended listings cannot be resubmitted by the seller." });
     return;
@@ -2231,7 +2231,7 @@ router.delete("/listings/:id", requireAuth, async (req, res): Promise<void> => {
       // pages should succeed when the listing is already gone.
       if (!existing) return { status: 200 as const, alreadyMissing: true };
 
-      const isOwner = existing.sellerId === req.userId;
+      const isOwner = Number(existing.sellerId) === Number(req.userId);
       const isScopedModerator =
         hasRole(req.user, "moderator") &&
         !isAdminAccessSuspended(req.user) &&
@@ -2363,7 +2363,7 @@ router.delete("/listings/:id/video", requireAuth, async (req, res): Promise<void
   try {
     const [existing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
     if (!existing) { res.status(404).json({ error: "Not found" }); return; }
-    if (existing.sellerId !== req.userId) { res.status(403).json({ error: "Forbidden" }); return; }
+    if (Number(existing.sellerId) !== Number(req.userId)) { res.status(403).json({ error: "Forbidden" }); return; }
 
     const [updated] = await db
       .update(listingsTable)
@@ -2390,7 +2390,7 @@ router.post("/listings/:id/boost", requireAuth, async (req, res): Promise<void> 
   const id = parseInt(rawId, 10);
   const [existing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Not found" }); return; }
-  if (existing.sellerId !== req.userId && !hasRole(req.user, "admin")) {
+  if (Number(existing.sellerId) !== Number(req.userId) && !hasRole(req.user, "admin")) {
     res.status(403).json({ error: "Forbidden" }); return;
   }
 
@@ -2519,7 +2519,7 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
     res.status(409).json(contactOnlyError);
     return;
   }
-  if (listing.sellerId === req.userId) { res.status(400).json({ error: "Cannot buy your own listing" }); return; }
+  if (Number(listing.sellerId) === Number(req.userId)) { res.status(400).json({ error: "Cannot buy your own listing" }); return; }
   if (listing.status === "sold") { res.status(409).json({ error: "Listing already sold" }); return; }
   if ((listing as any).moderationStatus && (listing as any).moderationStatus !== "approved") {
     res.status(409).json({ error: "Listing is not available for purchase", code: "LISTING_NOT_APPROVED" });
@@ -2966,7 +2966,7 @@ router.post("/listings/:id/share", optionalAuth, async (req, res): Promise<void>
     if (!updated) { res.status(404).json({ error: "Not found" }); return; }
 
     // Notify seller when a logged-in user (who is not the seller) shares
-    if (req.userId && req.userId !== updated.sellerId) {
+    if (req.userId && Number(req.userId) !== Number(updated.sellerId)) {
       await db.insert(notificationsTable).values({
         userId: updated.sellerId, actorId: req.userId, type: "share", listingId: id,
       }).catch(() => {});
@@ -3047,7 +3047,7 @@ router.post("/listings/:id/mark-sold", requireAuth, async (req, res): Promise<vo
   const id = parseInt(rawId, 10);
   const [existing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Not found" }); return; }
-  if (existing.sellerId !== req.userId) { res.status(403).json({ error: "Forbidden" }); return; }
+  if (Number(existing.sellerId) !== Number(req.userId)) { res.status(403).json({ error: "Forbidden" }); return; }
 
   const update = decrementStock(existing);
   const [listing] = await db.update(listingsTable).set(update).where(eq(listingsTable.id, id)).returning();
@@ -3087,7 +3087,7 @@ router.patch("/listings/:id/restock", requireAuth, requireNotRestricted, async (
 
   const [existing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Not found" }); return; }
-  if (existing.sellerId !== req.userId) { res.status(403).json({ error: "Forbidden" }); return; }
+  if (Number(existing.sellerId) !== Number(req.userId)) { res.status(403).json({ error: "Forbidden" }); return; }
 
   const currentQty = existing.stockQuantity ?? 0;
   const newQty = currentQty + add;

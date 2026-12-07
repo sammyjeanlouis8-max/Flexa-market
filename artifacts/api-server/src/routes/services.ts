@@ -445,7 +445,7 @@ function shapeBooking(
 async function loadOwnerBusiness(ownerId: number, businessId: number) {
   const [row] = await db.select().from(servicesBusinessesTable).where(and(
     eq(servicesBusinessesTable.id, businessId),
-    eq(servicesBusinessesTable.ownerId, ownerId),
+    eq(servicesBusinessesTable.ownerId, Number(ownerId)),
   )).limit(1);
   return row ?? null;
 }
@@ -1010,7 +1010,7 @@ router.get("/services/businesses/:id", requireServicesAccess, async (req, res): 
 router.get("/services/businesses/:id/portfolio", requireServicesAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const [biz] = await db.select().from(servicesBusinessesTable).where(eq(servicesBusinessesTable.id, id)).limit(1);
-  if (!biz || (!SERVICES_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && req.userId !== biz.ownerId)) {
+  if (!biz || (!SERVICES_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && Number(req.userId) !== Number(biz.ownerId))) {
     res.status(404).json({ error: "Business not found" }); return;
   }
   const items = await db.select().from(servicesPortfolioItemsTable).where(and(
@@ -1023,7 +1023,7 @@ router.get("/services/businesses/:id/portfolio", requireServicesAccess, async (r
 router.get("/services/businesses/:id/reviews", requireServicesAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const [biz] = await db.select().from(servicesBusinessesTable).where(eq(servicesBusinessesTable.id, id)).limit(1);
-  if (!biz || (!SERVICES_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && req.userId !== biz.ownerId)) {
+  if (!biz || (!SERVICES_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && Number(req.userId) !== Number(biz.ownerId))) {
     res.status(404).json({ error: "Business not found" }); return;
   }
   const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
@@ -1059,7 +1059,7 @@ router.get("/services/staff/:id", requireServicesAccess, async (req, res): Promi
   if (!pro || !pro.isActive) { res.status(404).json({ error: "Staff not found" }); return; }
   const [biz] = await db.select().from(servicesBusinessesTable)
     .where(eq(servicesBusinessesTable.id, pro.businessId)).limit(1);
-  if (!biz || (!SERVICES_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && req.userId !== biz.ownerId)) {
+  if (!biz || (!SERVICES_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && Number(req.userId) !== Number(biz.ownerId))) {
     res.status(404).json({ error: "Staff not found" }); return;
   }
   const assignments = await db.select().from(servicesOfferingAssignmentsTable)
@@ -1090,7 +1090,7 @@ router.get("/services/professionals/:id", requireServicesAccess, async (req, res
   if (!pro || !pro.isActive) { res.status(404).json({ error: "Professional not found" }); return; }
   const [biz] = await db.select().from(servicesBusinessesTable)
     .where(eq(servicesBusinessesTable.id, pro.businessId)).limit(1);
-  if (!biz || (!SERVICES_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && req.userId !== biz.ownerId)) {
+  if (!biz || (!SERVICES_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && Number(req.userId) !== Number(biz.ownerId))) {
     res.status(404).json({ error: "Professional not found" }); return;
   }
   const assignments = await db.select().from(servicesOfferingAssignmentsTable)
@@ -1120,7 +1120,7 @@ router.get("/services/offerings/:id", requireServicesAccess, async (req, res): P
   if (!svc || svc.status !== "active") { res.status(404).json({ error: "Offering not found" }); return; }
   const [biz] = await db.select().from(servicesBusinessesTable)
     .where(eq(servicesBusinessesTable.id, svc.businessId)).limit(1);
-  if (!biz || (!SERVICES_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && req.userId !== biz.ownerId)) {
+  if (!biz || (!SERVICES_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && Number(req.userId) !== Number(biz.ownerId))) {
     res.status(404).json({ error: "Offering not found" }); return;
   }
   const assignments = await db.select().from(servicesOfferingAssignmentsTable)
@@ -1151,7 +1151,7 @@ router.get("/services/services/:id", requireServicesAccess, async (req, res): Pr
   if (!svc || svc.status !== "active") { res.status(404).json({ error: "Service not found" }); return; }
   const [biz] = await db.select().from(servicesBusinessesTable)
     .where(eq(servicesBusinessesTable.id, svc.businessId)).limit(1);
-  if (!biz || (!SERVICES_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && req.userId !== biz.ownerId)) {
+  if (!biz || (!SERVICES_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && Number(req.userId) !== Number(biz.ownerId))) {
     res.status(404).json({ error: "Service not found" }); return;
   }
   const assignments = await db.select().from(servicesOfferingAssignmentsTable)

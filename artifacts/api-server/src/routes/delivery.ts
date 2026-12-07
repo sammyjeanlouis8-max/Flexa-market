@@ -1,6 +1,6 @@
 import { satellitePreview } from "../lib/driverSatellite";
 import { Router } from "express";
-import { db, driverApplicationsTable, driversTable, deliveriesTable, usersTable, notificationsTable, promoWalletTable, walletTransactionsTable, transactionsTable, listingsTable } from "@workspace/db";
+import { db, driverApplicationsTable, driversTable, deliveriesTable, usersTable, notificationsTable, promoWalletTable, walletTransactionsTable, transactionsTable, listingsTable, conversationsTable } from "@workspace/db";
 import { eq, and, desc, or, sql, inArray, isNull, isNotNull, notInArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { releaseEscrow } from "./transactions";
@@ -3456,6 +3456,98 @@ router.post("/delivery/:id/confirm-return", requireAuth, async (req, res): Promi
 
   req.log.info({ deliveryId, driverUserId: userId, driverReturnEarnings }, "Delivery return confirmed");
   res.json({ success: true, driverReturnEarnings });
+});
+
+// POST /api/delivery/:id/contact-driver — buyer/seller opens (or reuses) a delivery chat with the assigned driver
+router.post("/delivery/:id/contact-driver", requireAuth, async (req, res): Promise<void> => {
+  const userId = Number(req.userId);
+  const deliveryId = parseInt(String(req.params.id), 10);
+  if (!Number.isFinite(deliveryId) || deliveryId <= 0) {
+    res.status(400).json({ error: "Invalid delivery id" });
+    return;
+  }
+
+  const [delivery] = await db
+    .select({
+      id: deliveriesTable.id,
+      buyerId: deliveriesTable.buyerId,
+      sellerId: deliveriesTable.sellerId,
+      driverUserId: deliveriesTable.driverUserId,
+    })
+    .from(deliveriesTable)
+    .where(eq(deliveriesTable.id, deliveryId))
+    .limit(1);
+
+  if (!delivery) {
+    res.status(404).json({ error: "Delivery not found" });
+    return;
+  }
+
+  const isParty =
+    Number(delivery.buyerId) === userId || Number(delivery.sellerId) === userId;
+  if (!isParty) {
+    res.status(403).json({ error: "Not your delivery" });
+    return;
+  }
+
+  const driverUserId = Number(delivery.driverUserId);
+  if (!Number.isFinite(driverUserId) || driverUserId <= 0) {
+    res.status(400).json({ error: "No driver assigned yet" });
+    return;
+  }
+  if (driverUserId === userId) {
+    res.status(400).json({ error: "Cannot chat with yourself" });
+    return;
+  }
+
+  const [driver] = await db
+    .select({ id: usersTable.id, name: usersTable.name, avatar: usersTable.avatar })
+    .from(usersTable)
+    .where(eq(usersTable.id, driverUserId))
+    .limit(1);
+  if (!driver) {
+    res.status(404).json({ error: "Driver not found" });
+    return;
+  }
+
+  const [existing] = await db
+    .select()
+    .from(conversationsTable)
+    .where(and(
+      eq(conversationsTable.buyerId, userId),
+      eq(conversationsTable.sellerId, driverUserId),
+      eq(conversationsTable.conversationType, "delivery"),
+      isNull(conversationsTable.listingId),
+    ))
+    .limit(1);
+
+  const conversation = existing
+    ?? (await db.insert(conversationsTable).values({
+      listingId: null,
+      buyerId: userId,
+      sellerId: driverUserId,
+      conversationType: "delivery",
+      lastMessage: `Livrezon #${deliveryId}`,
+      lastMessageAt: new Date(),
+    }).returning())[0];
+
+  res.json({
+    conversationId: conversation.id,
+    isNew: !existing,
+    conversation: {
+      id: conversation.id,
+      listingId: null,
+      listingTitle: `🚚 Livrezon #${deliveryId}`,
+      listingImage: null,
+      listingPrice: 0,
+      otherUserId: driverUserId,
+      otherUserName: driver.name,
+      otherUserAvatar: driver.avatar,
+      unreadCount: 0,
+      lastMessage: conversation.lastMessage ?? null,
+      lastMessageAt: conversation.lastMessageAt?.toISOString() ?? null,
+    },
+  });
 });
 
 // GET /api/delivery/tracking/:id — buyer/seller sees tracking

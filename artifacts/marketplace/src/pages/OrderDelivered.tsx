@@ -332,7 +332,22 @@ export default function OrderDelivered() {
             variant="outline"
             className="w-full h-11 font-bold rounded-xl border-2"
             style={{ borderColor: FLEXA_BRAND.success, color: FLEXA_BRAND.success }}
-            onClick={() => setLocation(`/messages?userId=${order.fmDelivery!.driverUserId}`)}
+            onClick={async () => {
+              try {
+                const tk = localStorage.getItem("flexamarket_token") ?? "";
+                const res = await fetch(`/api/delivery/${order.fmDelivery!.id}/contact-driver`, {
+                  method: "POST",
+                  headers: { Authorization: `Bearer ${tk}` },
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.conversationId) {
+                  throw new Error(data.error || "Could not open chat");
+                }
+                setLocation(`/messages/${data.conversationId}`);
+              } catch {
+                setLocation("/messages");
+              }
+            }}
             data-testid="contact-driver"
           >
             <Headphones className="h-4 w-4 mr-2" />

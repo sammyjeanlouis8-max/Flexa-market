@@ -145,17 +145,14 @@ export function notificationNativeHref(n: AppNotification): string {
     case "delivery_delivered":
     case "driver_assigned":
     case "delivery_paid":
-      if (n.referenceId) {
-        // referenceId may be delivery id or order id depending on emitter;
-        // prefer order detail when present, else delivery tracking.
-        return `/orders/${n.referenceId}`;
-      }
+      // Server emits delivery id as referenceId for these types.
+      if (n.referenceId) return `/delivery-tracking?id=${n.referenceId}`;
       return "/delivery-tracking";
     case "message":
       // Kominike: conversation thread when referenceId is conversation id
       return n.referenceId ? `/chat/${n.referenceId}` : "/inbox";
     case "follow":
-      return n.actorId ? `/user/${n.actorId}` : "/notifications";
+      return n.actorId ? `/shop/${n.actorId}` : "/notifications";
     case "like":
     case "comment":
     case "comment_like":

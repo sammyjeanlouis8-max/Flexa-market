@@ -55,7 +55,7 @@ router.get("/media-reviews/:id", requireAuth, async (req, res): Promise<void> =>
     res.status(404).json({ error: "Not found" });
     return;
   }
-  const isOwner = row.ownerId === req.userId;
+  const isOwner = Number(row.ownerId) === Number(req.userId);
   const isStaff = hasRole(req.user, "moderator");
   if (!isOwner && !isStaff) {
     res.status(403).json({ error: "Forbidden" });

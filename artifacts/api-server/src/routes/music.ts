@@ -453,8 +453,8 @@ router.get("/music/sponsored-ad", optionalAuth, async (req, res): Promise<void> 
   }
 });
 
-// GET /api/music — list tracks
-router.get("/music", async (req, res): Promise<void> => {
+// GET /api/music — list tracks (+ legacy/monitor aliases /music/tracks|/music/home)
+async function listMusicTracks(req: any, res: any): Promise<void> {
   try {
     const { genre, artist, search, featured, limit = "50", offset = "0" } = req.query as Record<string, string>;
     let where = "WHERE is_active = TRUE";
@@ -480,7 +480,8 @@ router.get("/music", async (req, res): Promise<void> => {
     );
     res.json({ tracks: rows.map(toClientTrack) }); return;
   } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
-});
+}
+router.get(["/music", "/music/tracks", "/music/home"], listMusicTracks);
 
 // GET /api/music/purchased — list track IDs the authenticated user has bought
 // ⚠️ Named route — MUST be before /music/:id wildcard

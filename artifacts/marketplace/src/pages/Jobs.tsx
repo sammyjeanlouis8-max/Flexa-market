@@ -133,16 +133,17 @@ async function fetchJobs(path: string): Promise<JobItem[]> {
 
 async function uploadFile(file: File): Promise<string> {
   const tk = localStorage.getItem("flexamarket_token") ?? "";
-  const presignRes = await fetch("/api/s3-upload/presign", {
+  const form = new FormData();
+  form.append("file", file);
+  const upRes = await fetch("/api/upload", {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${tk}` },
-    body: JSON.stringify({ filename: file.name, contentType: file.type }),
+    headers: { Authorization: `Bearer ${tk}` },
+    body: form,
   });
-  if (!presignRes.ok) throw new Error("Failed to get upload URL");
-  const { uploadUrl, publicUrl } = await presignRes.json();
-  const putRes = await fetch(uploadUrl, { method: "PUT", body: file, headers: { "Content-Type": file.type } });
-  if (!putRes.ok) throw new Error("Upload failed");
-  return publicUrl as string;
+  if (!upRes.ok) throw new Error("Failed to upload file");
+  const data = (await upRes.json()) as { url?: string };
+  if (!data.url) throw new Error("Upload failed");
+  return data.url;
 }
 
 function timeAgo(iso: string): string {

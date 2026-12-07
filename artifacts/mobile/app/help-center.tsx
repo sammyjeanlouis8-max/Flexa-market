@@ -2,6 +2,7 @@
  * Help Center — FAQ categories + deep links to support / legal / settings.
  */
 import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import React, { useMemo, useState } from "react";
 import {
@@ -13,21 +14,31 @@ import {
   View,
 } from "react-native";
 import { AppHeader } from "@/components/shell/AppHeader";
-import colors from "@/constants/colors";
 
+const FOREST = "#146C43";
+const FOREST_DARK = "#0F5434";
+const MINT = "#ECFDF5";
 type Article = { title: string; href: string };
 type Category = {
   icon: React.ComponentProps<typeof Feather>["name"];
   title: string;
-  tint: string;
+  tone: keyof typeof TONE_BG;
   articles: Article[];
 };
+
+const TONE_BG = {
+  emerald: { bg: "#ECFDF5", fg: "#065F46" },
+  blue: { bg: "#EFF6FF", fg: "#1D4ED8" },
+  amber: { bg: "#FFFBEB", fg: "#B45309" },
+  violet: { bg: "#F5F3FF", fg: "#6D28D9" },
+  rose: { bg: "#FFF1F2", fg: "#E11D48" },
+} as const;
 
 const CATEGORIES: Category[] = [
   {
     icon: "package",
     title: "Orders & delivery",
-    tint: "#3B82F6",
+    tone: "blue",
     articles: [
       { title: "Place an order", href: "/orders" },
       { title: "Track a delivery", href: "/track" },
@@ -38,7 +49,7 @@ const CATEGORIES: Category[] = [
   {
     icon: "credit-card",
     title: "Payments & orders",
-    tint: colors.flexaGreen,
+    tone: "emerald",
     articles: [
       { title: "How card checkout works", href: "/settings/payments" },
       { title: "My orders", href: "/orders" },
@@ -49,7 +60,7 @@ const CATEGORIES: Category[] = [
   {
     icon: "zap",
     title: "Boost & selling",
-    tint: colors.flexaOrange,
+    tone: "amber",
     articles: [
       { title: "My boosts", href: "/my-boosts" },
       { title: "Create a listing", href: "/sell" },
@@ -60,7 +71,7 @@ const CATEGORIES: Category[] = [
   {
     icon: "user",
     title: "Account & security",
-    tint: "#8B5CF6",
+    tone: "violet",
     articles: [
       { title: "Security settings", href: "/settings/security" },
       { title: "Forgot password", href: "/auth/forgot-password" },
@@ -71,7 +82,7 @@ const CATEGORIES: Category[] = [
   {
     icon: "shield",
     title: "Safety",
-    tint: "#EF4444",
+    tone: "rose",
     articles: [
       { title: "Safety tips", href: "/legal/safety" },
       { title: "Community guidelines", href: "/legal/community-guidelines" },
@@ -100,6 +111,12 @@ const FAQ = [
   },
 ];
 
+const QUICK = [
+  { label: "Support", icon: "message-circle" as const, href: "/support", filled: true },
+  { label: "FlexaBot", icon: "cpu" as const, href: "/chatbot", filled: false },
+  { label: "Track", icon: "map-pin" as const, href: "/track", filled: false },
+];
+
 export default function HelpCenterScreen() {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -118,63 +135,89 @@ export default function HelpCenterScreen() {
     <View style={styles.root}>
       <AppHeader title="Help Center" showBack />
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.hero}>How can we help?</Text>
-        <Text style={styles.sub}>Browse topics or search for an answer.</Text>
-        <View style={styles.search}>
-          <Feather name="search" size={18} color="#94A3B8" />
-          <TextInput
-            style={styles.searchInput}
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Search help…"
-            placeholderTextColor="#94A3B8"
-          />
-        </View>
+        <LinearGradient
+          colors={[FOREST, FOREST_DARK]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.hero}
+        >
+          <Text style={styles.heroEyebrow}>Support</Text>
+          <Text style={styles.heroTitle}>How can we help?</Text>
+          <Text style={styles.heroSub}>Browse topics or search for an answer.</Text>
+          <View style={styles.search}>
+            <Feather name="search" size={18} color="#64748B" />
+            <TextInput
+              style={styles.searchInput}
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Search help…"
+              placeholderTextColor="#94A3B8"
+            />
+            {query.length > 0 ? (
+              <Pressable onPress={() => setQuery("")} hitSlop={8}>
+                <Feather name="x" size={18} color="#64748B" />
+              </Pressable>
+            ) : null}
+          </View>
+        </LinearGradient>
 
         <View style={styles.quickRow}>
-          <Pressable testID="auto-help-center-1b6ddcb7" style={styles.quick} onPress={() => router.push("/support")}>
-            <Feather name="message-circle" size={18} color={colors.flexaGreen} />
-            <Text style={styles.quickText}>Support</Text>
-          </Pressable>
-          <Pressable testID="auto-help-center-fd6fb1ca" style={styles.quick} onPress={() => router.push("/chatbot")}>
-            <Feather name="cpu" size={18} color={colors.flexaGreen} />
-            <Text style={styles.quickText}>FlexaBot</Text>
-          </Pressable>
-          <Pressable testID="auto-help-center-780a8a6e" style={styles.quick} onPress={() => router.push("/track")}>
-            <Feather name="map-pin" size={18} color={colors.flexaGreen} />
-            <Text style={styles.quickText}>Track</Text>
-          </Pressable>
+          {QUICK.map((q) => (
+            <Pressable
+              testID={
+                q.href === "/support"
+                  ? "auto-help-center-1b6ddcb7"
+                  : q.href === "/chatbot"
+                    ? "auto-help-center-fd6fb1ca"
+                    : "auto-help-center-780a8a6e"
+              }
+              key={q.href}
+              style={[styles.quick, q.filled && styles.quickFilled]}
+              onPress={() => router.push(q.href as any)}
+            >
+              <Feather name={q.icon} size={18} color={q.filled ? "#fff" : FOREST} />
+              <Text style={[styles.quickText, q.filled && styles.quickTextFilled]}>{q.label}</Text>
+            </Pressable>
+          ))}
         </View>
 
-        {filtered.map((cat) => (
-          <View key={cat.title} style={styles.card}>
-            <View style={styles.catHead}>
-              <View style={[styles.iconWrap, { backgroundColor: `${cat.tint}18` }]}>
-                <Feather name={cat.icon} size={18} color={cat.tint} />
+        {filtered.map((cat) => {
+          const tone = TONE_BG[cat.tone];
+          return (
+            <View key={cat.title} style={styles.card}>
+              <View style={styles.catHead}>
+                <View style={[styles.iconWrap, { backgroundColor: tone.bg }]}>
+                  <Feather name={cat.icon} size={18} color={tone.fg} />
+                </View>
+                <Text style={styles.catTitle}>{cat.title}</Text>
               </View>
-              <Text style={styles.catTitle}>{cat.title}</Text>
+              {cat.articles.map((a, idx) => (
+                <Pressable
+                  testID="auto-help-center-3082d0ec"
+                  key={a.title}
+                  style={[styles.article, idx === cat.articles.length - 1 && styles.articleLast]}
+                  onPress={() => router.push(a.href as any)}
+                >
+                  <Text style={styles.articleText}>{a.title}</Text>
+                  <Feather name="chevron-right" size={16} color="#94A3B8" />
+                </Pressable>
+              ))}
             </View>
-            {cat.articles.map((a) => (
-              <Pressable testID="auto-help-center-3082d0ec"
-                key={a.title}
-                style={styles.article}
-                onPress={() => router.push(a.href as any)}
-              >
-                <Text style={styles.articleText}>{a.title}</Text>
-                <Feather name="chevron-right" size={16} color="#94A3B8" />
-              </Pressable>
-            ))}
-          </View>
-        ))}
+          );
+        })}
 
         <Text style={styles.section}>FAQ</Text>
         {FAQ.map((item, i) => (
-          <Pressable testID="auto-help-center-1b64a9f8"
+          <Pressable
+            testID="auto-help-center-1b64a9f8"
             key={item.q}
-            style={styles.faq}
+            style={[styles.faq, openFaq === i && styles.faqOpen]}
             onPress={() => setOpenFaq(openFaq === i ? null : i)}
           >
             <View style={styles.faqRow}>
+              <View style={styles.faqIcon}>
+                <Feather name="help-circle" size={16} color={FOREST} />
+              </View>
               <Text style={styles.faqQ}>{item.q}</Text>
               <Feather
                 name={openFaq === i ? "chevron-up" : "chevron-down"}
@@ -191,77 +234,124 @@ export default function HelpCenterScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.light.background },
-  content: { padding: 16, paddingBottom: 40 },
-  hero: { fontSize: 22, fontWeight: "800", color: colors.light.text },
-  sub: { marginTop: 4, marginBottom: 14, color: colors.light.mutedForeground, fontSize: 14 },
+  root: { flex: 1, backgroundColor: "#F8FAFC" },
+  content: { padding: 16, paddingBottom: 40, gap: 4 },
+  hero: {
+    borderRadius: 20,
+    padding: 16,
+    marginBottom: 12,
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
+  },
+  heroEyebrow: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "rgba(255,255,255,0.75)",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+  },
+  heroTitle: { fontSize: 22, fontWeight: "900", color: "#fff", marginTop: 4 },
+  heroSub: { fontSize: 13, color: "rgba(255,255,255,0.88)", marginTop: 6, lineHeight: 18 },
   search: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
     backgroundColor: "#fff",
-    borderWidth: 1,
-    borderColor: colors.light.border,
-    borderRadius: 12,
+    borderRadius: 14,
     paddingHorizontal: 12,
     height: 46,
-    marginBottom: 14,
+    marginTop: 14,
   },
-  searchInput: { flex: 1, fontSize: 15, color: colors.light.text },
-  quickRow: { flexDirection: "row", gap: 8, marginBottom: 16 },
+  searchInput: { flex: 1, fontSize: 15, color: "#0F172A" },
+  quickRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
   quick: {
     flex: 1,
-    backgroundColor: "#fff",
-    borderRadius: 12,
+    backgroundColor: MINT,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.light.border,
+    borderColor: "#A7F3D0",
     paddingVertical: 12,
     alignItems: "center",
     gap: 6,
   },
-  quickText: { fontSize: 12, fontWeight: "700", color: colors.light.text },
+  quickFilled: {
+    backgroundColor: FOREST_DARK,
+    borderColor: FOREST_DARK,
+  },
+  quickText: { fontSize: 12, fontWeight: "800", color: FOREST_DARK },
+  quickTextFilled: { color: "#fff" },
   card: {
     backgroundColor: "#fff",
-    borderRadius: 14,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: colors.light.border,
-    padding: 12,
+    borderColor: "#E2E8F0",
+    padding: 4,
     marginBottom: 12,
+    overflow: "hidden",
   },
-  catHead: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 8 },
+  catHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 8,
+  },
   iconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+    width: 38,
+    height: 38,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
   },
-  catTitle: { fontSize: 15, fontWeight: "800", color: colors.light.text },
+  catTitle: { fontSize: 15, fontWeight: "800", color: "#0F172A" },
   article: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingVertical: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.light.border,
+    borderTopColor: "#E2E8F0",
   },
-  articleText: { fontSize: 14, color: colors.light.text, flex: 1, paddingRight: 8 },
+  articleLast: { borderBottomWidth: 0 },
+  articleText: { fontSize: 14, fontWeight: "600", color: "#0F172A", flex: 1, paddingRight: 8 },
   section: {
     marginTop: 8,
     marginBottom: 8,
-    fontSize: 16,
+    marginLeft: 4,
+    fontSize: 11,
     fontWeight: "800",
-    color: colors.light.text,
+    color: "#64748B",
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
   },
   faq: {
     backgroundColor: "#fff",
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.light.border,
+    borderColor: "#E2E8F0",
     padding: 14,
     marginBottom: 8,
   },
-  faqRow: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
-  faqQ: { flex: 1, fontWeight: "700", color: colors.light.text, fontSize: 14 },
-  faqA: { marginTop: 8, color: colors.light.mutedForeground, lineHeight: 20, fontSize: 13 },
+  faqOpen: { borderColor: "#BBF7D0", backgroundColor: MINT },
+  faqRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  faqIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#BBF7D0",
+  },
+  faqQ: { flex: 1, fontWeight: "700", color: "#0F172A", fontSize: 14 },
+  faqA: {
+    marginTop: 10,
+    marginLeft: 42,
+    color: "#475569",
+    lineHeight: 20,
+    fontSize: 13,
+  },
 });

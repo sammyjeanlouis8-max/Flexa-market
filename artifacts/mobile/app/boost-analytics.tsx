@@ -1,6 +1,9 @@
 /**
  * Native Boost Analytics — GET /api/boost-analytics
  */
+import { Feather } from "@expo/vector-icons";
+import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import {
@@ -12,16 +15,36 @@ import {
   Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/shell/AppHeader";
-import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { fetchBoostAnalytics, type BoostAnalyticsSummary } from "@/lib/boostApi";
 import { formatMoney } from "@/lib/orderUi";
+import { resolveMediaUrl } from "@/lib/mediaUrl";
+
+const FOREST = "#146C43";
+const FOREST_DARK = "#0F5434";
+const MINT = "#ECFDF5";
 
 const RANGES = ["7d", "30d", "90d"] as const;
 
+const RANGE_LABELS: Record<(typeof RANGES)[number], string> = {
+  "7d": "7 days",
+  "30d": "30 days",
+  "90d": "90 days",
+};
+
+function statusStyle(status: string): { bg: string; fg: string } {
+  const s = status.toLowerCase();
+  if (s === "active" || s === "running") return { bg: MINT, fg: FOREST_DARK };
+  if (s === "pending") return { bg: "#DBEAFE", fg: "#1D4ED8" };
+  if (s === "paused") return { bg: "#FEF3C7", fg: "#B45309" };
+  return { bg: "#F1F5F9", fg: "#475569" };
+}
+
 export default function BoostAnalyticsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { token, isLoading: authLoading } = useAuth();
   const [range, setRange] = useState<(typeof RANGES)[number]>("7d");
   const [data, setData] = useState<BoostAnalyticsSummary | null>(null);
@@ -57,97 +80,193 @@ export default function BoostAnalyticsScreen() {
   );
 
   const totals = data?.totals || {};
+  const campaignCount = data?.campaigns?.length ?? 0;
+
+  const listHeader = (
+    <View>
+      <LinearGradient
+        colors={[FOREST, FOREST_DARK]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.hero}
+      >
+        <Text style={styles.heroEyebrow}>Boost performance</Text>
+        <Text style={styles.heroTitle}>Boost analytics</Text>
+        <Text style={styles.heroSub}>
+          Impressions, clicks, and spend from your active video campaigns.
+        </Text>
+      </LinearGradient>
+
+      <View style={styles.tabs}>
+        {RANGES.map((r) => {
+          const on = range === r;
+          return (
+            <Pressable
+              testID="auto-boost-analytics-8bf700e6"
+              key={r}
+              style={[styles.tab, on && styles.tabOn]}
+              onPress={() => setRange(r)}
+            >
+              <Text style={[styles.tabText, on && styles.tabTextOn]}>{RANGE_LABELS[r]}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <View style={styles.statsGrid}>
+        <Stat icon="eye" label="Impressions" value={String(totals.impressions ?? 0)} />
+        <Stat icon="mouse-pointer" label="Clicks" value={String(totals.clicks ?? 0)} />
+        <Stat icon="dollar-sign" label="Spend" value={formatMoney(Number(totals.spend ?? 0))} />
+        <Stat icon="play-circle" label="Video views" value={String(totals.videoViews ?? 0)} />
+      </View>
+
+      <View style={styles.sectionHead}>
+        <Feather name="zap" size={16} color={FOREST_DARK} />
+        <Text style={styles.sectionTitle}>
+          Campaigns {data ? `(${campaignCount})` : ""}
+        </Text>
+      </View>
+    </View>
+  );
 
   return (
     <View style={styles.root}>
       <AppHeader title="Boost analytics" showBrand={false} showBack showCart={false} />
-      <View style={styles.tabs}>
-        {RANGES.map((r) => (
-          <Pressable testID="auto-boost-analytics-8bf700e6"
-            key={r}
-            style={[styles.tab, range === r && styles.tabOn]}
-            onPress={() => setRange(r)}
-          >
-            <Text style={[styles.tabText, range === r && styles.tabTextOn]}>{r}</Text>
-          </Pressable>
-        ))}
-      </View>
-
       {!data && !error ? (
         <View style={styles.center}>
-          <ActivityIndicator color={colors.flexaGreen} />
+          <ActivityIndicator color={FOREST} />
+          <Text style={styles.loadingHint}>Loading analytics…</Text>
         </View>
       ) : (
         <FlatList
           data={data?.campaigns ?? []}
           keyExtractor={(item) => String(item.boostId)}
+          ListHeaderComponent={listHeader}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => void load("refresh")}
-              tintColor={colors.flexaGreen}
+              tintColor={FOREST}
             />
           }
-          ListHeaderComponent={
-            <View style={styles.summary}>
-              <Stat label="Impressions" value={String(totals.impressions ?? 0)} />
-              <Stat label="Clicks" value={String(totals.clicks ?? 0)} />
-              <Stat label="Spend" value={formatMoney(Number(totals.spend ?? 0))} />
-              <Stat label="Video views" value={String(totals.videoViews ?? 0)} />
+          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 32 }]}
+          ListEmptyComponent={
+            <View style={styles.emptyCard}>
+              <View style={styles.emptyIconWrap}>
+                <Feather name="zap" size={26} color={FOREST} />
+              </View>
+              <Text style={styles.emptyTitle}>
+                {error ? "Could not load analytics" : "No boost campaigns yet"}
+              </Text>
+              <Text style={styles.emptySub}>
+                {error || "Run a boost from a listing to see metrics here."}
+              </Text>
             </View>
           }
-          contentContainerStyle={styles.list}
-          ListEmptyComponent={
-            <Text style={styles.empty}>{error || "No boost campaigns yet."}</Text>
-          }
-          renderItem={({ item }) => (
-            <Pressable testID="auto-boost-analytics-0dbc97d6"
-              style={styles.card}
-              onPress={() => router.push(`/listing/${item.listingId}`)}
-            >
-              <Text style={styles.title} numberOfLines={2}>
-                {item.title}
-              </Text>
-              <Text style={styles.sub}>
-                {item.status} · CTR {item.ctr}%
-              </Text>
-              <Text style={styles.stats}>
-                {item.impressions} imps · {item.clicks} clicks · spend{" "}
-                {formatMoney(item.spend)} / {formatMoney(item.budget)}
-              </Text>
-            </Pressable>
-          )}
+          renderItem={({ item }) => {
+            const thumb = resolveMediaUrl(item.thumbnail) || item.thumbnail;
+            const chip = statusStyle(item.status);
+            return (
+              <Pressable
+                testID="auto-boost-analytics-0dbc97d6"
+                style={styles.card}
+                onPress={() => router.push(`/listing/${item.listingId}`)}
+              >
+                {thumb ? (
+                  <Image source={{ uri: thumb }} style={styles.thumb} contentFit="cover" />
+                ) : (
+                  <View style={[styles.thumb, styles.thumbEmpty]}>
+                    <Feather name="image" size={18} color={FOREST} />
+                  </View>
+                )}
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.title} numberOfLines={2}>
+                    {item.title}
+                  </Text>
+                  <View style={[styles.statusPill, { backgroundColor: chip.bg }]}>
+                    <Text style={[styles.statusPillText, { color: chip.fg }]}>
+                      {item.status} · CTR {item.ctr}%
+                    </Text>
+                  </View>
+                  <Text style={styles.stats}>
+                    {item.impressions} imps · {item.clicks} clicks
+                  </Text>
+                  <Text style={styles.spendLine}>
+                    Spend {formatMoney(item.spend)} / {formatMoney(item.budget)}
+                  </Text>
+                </View>
+                <View style={styles.chevronTile}>
+                  <Feather name="chevron-right" size={18} color={FOREST} />
+                </View>
+              </Pressable>
+            );
+          }}
         />
       )}
     </View>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({
+  icon,
+  label,
+  value,
+}: {
+  icon: keyof typeof Feather.glyphMap;
+  label: string;
+  value: string;
+}) {
   return (
     <View style={styles.stat}>
-      <Text style={styles.statValue}>{value}</Text>
+      <View style={styles.statIconWrap}>
+        <Feather name={icon} size={14} color={FOREST} />
+      </View>
+      <Text style={styles.statValue} numberOfLines={1}>
+        {value}
+      </Text>
       <Text style={styles.statLabel}>{label}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.light.background },
-  tabs: { flexDirection: "row", padding: 12, gap: 8 },
+  root: { flex: 1, backgroundColor: "#F8FAFC" },
+  hero: {
+    marginBottom: 12,
+    borderRadius: 20,
+    padding: 16,
+  },
+  heroEyebrow: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "rgba(255,255,255,0.75)",
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
+  },
+  heroTitle: { fontSize: 22, fontWeight: "900", color: "#FFFFFF", marginTop: 4 },
+  heroSub: {
+    fontSize: 13,
+    color: "rgba(255,255,255,0.88)",
+    marginTop: 6,
+    lineHeight: 18,
+  },
+  tabs: { flexDirection: "row", paddingBottom: 12, gap: 6 },
   tab: {
     flex: 1,
     paddingVertical: 10,
-    borderRadius: 10,
-    backgroundColor: "#E2E8F0",
+    borderRadius: 14,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
     alignItems: "center",
   },
-  tabOn: { backgroundColor: colors.flexaGreen },
-  tabText: { fontWeight: "700", color: "#475569" },
+  tabOn: { backgroundColor: FOREST_DARK, borderColor: FOREST_DARK },
+  tabText: { fontSize: 12, fontWeight: "800", color: "#475569" },
   tabTextOn: { color: "#fff" },
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  list: { padding: 16, paddingBottom: 40 },
-  summary: {
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10 },
+  loadingHint: { fontSize: 13, color: "#64748B", fontWeight: "600" },
+  list: { paddingHorizontal: 12, paddingTop: 4 },
+  statsGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 8,
@@ -155,24 +274,92 @@ const styles = StyleSheet.create({
   },
   stat: {
     width: "48%",
-    backgroundColor: "#fff",
-    borderRadius: 12,
+    flexGrow: 1,
+    backgroundColor: MINT,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.light.border,
+    borderColor: "#A7F3D0",
     padding: 12,
   },
-  statValue: { fontSize: 18, fontWeight: "800", color: colors.flexaGreen },
-  statLabel: { marginTop: 4, fontSize: 12, color: "#64748B" },
-  card: {
-    backgroundColor: "#fff",
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.light.border,
-    padding: 14,
+  statIconWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 10,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 6,
+  },
+  statValue: { fontSize: 17, fontWeight: "900", color: FOREST_DARK },
+  statLabel: { marginTop: 4, fontSize: 11, fontWeight: "700", color: "#64748B" },
+  sectionHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
     marginBottom: 10,
   },
-  title: { fontSize: 15, fontWeight: "700", color: "#0F172A" },
-  sub: { marginTop: 4, fontSize: 12, color: "#64748B", textTransform: "capitalize" },
-  stats: { marginTop: 6, fontSize: 13, color: "#334155" },
-  empty: { textAlign: "center", color: "#64748B", marginTop: 24 },
+  sectionTitle: { fontSize: 16, fontWeight: "800", color: "#0F172A" },
+  card: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: "#fff",
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    padding: 12,
+    marginBottom: 10,
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  thumb: { width: 64, height: 64, borderRadius: 12, backgroundColor: MINT },
+  thumbEmpty: { alignItems: "center", justifyContent: "center" },
+  title: { fontSize: 15, fontWeight: "800", color: "#0F172A" },
+  statusPill: {
+    alignSelf: "flex-start",
+    marginTop: 6,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  statusPillText: { fontSize: 10, fontWeight: "800", textTransform: "capitalize" },
+  stats: { marginTop: 6, fontSize: 12, color: "#64748B", fontWeight: "600" },
+  spendLine: { marginTop: 2, fontSize: 13, fontWeight: "800", color: FOREST },
+  chevronTile: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: MINT,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptyCard: {
+    marginTop: 8,
+    backgroundColor: "#fff",
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    padding: 24,
+    alignItems: "center",
+  },
+  emptyIconWrap: {
+    width: 56,
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: MINT,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 12,
+  },
+  emptyTitle: { fontSize: 16, fontWeight: "800", color: "#0F172A", textAlign: "center" },
+  emptySub: {
+    marginTop: 8,
+    fontSize: 13,
+    color: "#64748B",
+    textAlign: "center",
+    lineHeight: 18,
+  },
 });

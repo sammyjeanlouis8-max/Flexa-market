@@ -3,8 +3,9 @@
  */
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -15,10 +16,11 @@ import {
   Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/shell/AppHeader";
-import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import type { Listing } from "@/lib/api";
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { formatMoney } from "@/lib/orderUi";
 import {
   fetchShopListings,
@@ -28,9 +30,14 @@ import {
   type PublicShop,
 } from "@/lib/shopApi";
 
+const FOREST = "#146C43";
+const FOREST_DARK = "#0F5434";
+const MINT = "#ECFDF5";
+
 export default function ShopScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { token, user } = useAuth();
   const [shop, setShop] = useState<PublicShop | null>(null);
   const [listings, setListings] = useState<Listing[]>([]);
@@ -85,36 +92,98 @@ export default function ShopScreen() {
     }
   };
 
+  const avatarUri = useMemo(
+    () => resolveMediaUrl(shop?.avatar) || shop?.avatar || null,
+    [shop?.avatar],
+  );
+
+  const listingCount = shop?.listingCount ?? listings.length;
+  const ratingLabel =
+    shop && Number(shop.rating ?? 0) > 0 ? Number(shop.rating).toFixed(1) : "—";
+
   const header = (
-    <View style={styles.profile}>
-      {shop?.avatar ? (
-        <Image source={{ uri: shop.avatar }} style={styles.avatar} contentFit="cover" />
-      ) : (
-        <View style={[styles.avatar, styles.avatarEmpty]}>
-          <Feather name="user" size={28} color="#94A3B8" />
+    <View>
+      <LinearGradient
+        colors={[FOREST, FOREST_DARK]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.hero}
+      >
+        <View style={styles.avatarRing}>
+          {avatarUri ? (
+            <Image source={{ uri: avatarUri }} style={styles.avatar} contentFit="cover" />
+          ) : (
+            <View style={[styles.avatar, styles.avatarEmpty]}>
+              <Feather name="user" size={32} color="rgba(255,255,255,0.7)" />
+            </View>
+          )}
+          {shop?.isVerified ? (
+            <View style={styles.verifyBadge}>
+              <Feather name="check" size={11} color="#fff" />
+            </View>
+          ) : null}
         </View>
-      )}
-      <Text style={styles.name}>{shop?.name || "Seller"}</Text>
-      {shop?.bio ? <Text style={styles.bio}>{shop.bio}</Text> : null}
-      <Text style={styles.meta}>
-        {shop?.location || shop?.country || "—"}
-        {shop?.isVerified ? " · Verified" : ""}
-      </Text>
-      <Text style={styles.meta}>
-        ★ {Number(shop?.rating ?? 0).toFixed(1)} ({shop?.reviewCount ?? 0}) ·{" "}
-        {shop?.listingCount ?? listings.length} listings · {shop?.totalSales ?? 0} sales
-      </Text>
-      {user?.id !== shop?.id ? (
-        <Pressable testID="auto-id-b1679c4a"
-          style={[styles.follow, shop?.isFollowing && styles.following]}
-          disabled={followBusy}
-          onPress={() => void onFollow()}
-        >
-          <Text style={styles.followText}>{shop?.isFollowing ? "Following" : "Follow"}</Text>
-        </Pressable>
-      ) : null}
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      <Text style={styles.section}>Listings</Text>
+        <Text style={styles.heroName} numberOfLines={1}>
+          {shop?.name || "Seller"}
+        </Text>
+        {shop?.bio ? (
+          <Text style={styles.heroBio} numberOfLines={3}>
+            {shop.bio}
+          </Text>
+        ) : null}
+        <View style={styles.locationRow}>
+          <Feather name="map-pin" size={12} color="rgba(255,255,255,0.75)" />
+          <Text style={styles.heroMeta} numberOfLines={1}>
+            {shop?.location || shop?.country || "—"}
+          </Text>
+        </View>
+        {user?.id !== shop?.id ? (
+          <Pressable
+            testID="auto-id-b1679c4a"
+            style={[styles.follow, shop?.isFollowing && styles.following]}
+            disabled={followBusy}
+            onPress={() => void onFollow()}
+          >
+            <Feather
+              name={shop?.isFollowing ? "user-check" : "user-plus"}
+              size={14}
+              color="#fff"
+            />
+            <Text style={styles.followText}>{shop?.isFollowing ? "Following" : "Follow"}</Text>
+          </Pressable>
+        ) : null}
+        {error ? <Text style={styles.heroError}>{error}</Text> : null}
+      </LinearGradient>
+
+      <View style={styles.statsGrid}>
+        <View style={styles.statTile}>
+          <Feather name="star" size={14} color={FOREST} style={styles.statIcon} />
+          <Text style={styles.statValue}>{ratingLabel}</Text>
+          <Text style={styles.statLabel}>{shop?.reviewCount ?? 0} reviews</Text>
+        </View>
+        <View style={styles.statTile}>
+          <Feather name="package" size={14} color={FOREST} style={styles.statIcon} />
+          <Text style={styles.statValue}>{listingCount}</Text>
+          <Text style={styles.statLabel}>Listings</Text>
+        </View>
+        <View style={styles.statTile}>
+          <Feather name="shopping-bag" size={14} color={FOREST} style={styles.statIcon} />
+          <Text style={styles.statValue}>{shop?.totalSales ?? 0}</Text>
+          <Text style={styles.statLabel}>Sales</Text>
+        </View>
+        <View style={styles.statTile}>
+          <Feather name="users" size={14} color={FOREST} style={styles.statIcon} />
+          <Text style={styles.statValue}>{shop?.followerCount ?? 0}</Text>
+          <Text style={styles.statLabel}>Followers</Text>
+        </View>
+      </View>
+
+      <View style={styles.sectionHead}>
+        <View style={styles.sectionIcon}>
+          <Feather name="grid" size={16} color={FOREST} />
+        </View>
+        <Text style={styles.section}>Listings</Text>
+      </View>
     </View>
   );
 
@@ -123,7 +192,8 @@ export default function ShopScreen() {
       <AppHeader title="Shop" showBrand={false} showBack />
       {loading && !shop ? (
         <View style={styles.center}>
-          <ActivityIndicator color={colors.flexaGreen} />
+          <ActivityIndicator color={FOREST} />
+          <Text style={styles.loadingHint}>Loading storefront…</Text>
         </View>
       ) : (
         <FlatList
@@ -132,17 +202,26 @@ export default function ShopScreen() {
           ListHeaderComponent={header}
           numColumns={2}
           columnWrapperStyle={styles.row}
-          contentContainerStyle={styles.list}
+          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 32 }]}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => void load("refresh")}
-              tintColor={colors.flexaGreen}
+              tintColor={FOREST}
             />
           }
-          ListEmptyComponent={<Text style={styles.empty}>No public listings.</Text>}
+          ListEmptyComponent={
+            <View style={styles.emptyCard}>
+              <View style={styles.emptyIconWrap}>
+                <Feather name="package" size={26} color={FOREST} />
+              </View>
+              <Text style={styles.emptyTitle}>No public listings</Text>
+              <Text style={styles.emptySub}>This seller has not published items yet.</Text>
+            </View>
+          }
           renderItem={({ item }) => (
-            <Pressable testID="auto-id-3b7f3881"
+            <Pressable
+              testID="auto-id-3b7f3881"
               style={styles.card}
               onPress={() => router.push(`/listing/${item.id}`)}
             >
@@ -150,15 +229,17 @@ export default function ShopScreen() {
                 <Image source={{ uri: item.images[0] }} style={styles.thumb} contentFit="cover" />
               ) : (
                 <View style={[styles.thumb, styles.thumbEmpty]}>
-                  <Feather name="image" size={18} color="#94A3B8" />
+                  <Feather name="image" size={20} color={FOREST} />
                 </View>
               )}
-              <Text style={styles.cardTitle} numberOfLines={2}>
-                {item.title}
-              </Text>
-              <Text style={styles.cardPrice}>
-                {formatMoney(Number(item.price), item.currency)}
-              </Text>
+              <View style={styles.cardBody}>
+                <Text style={styles.cardTitle} numberOfLines={2}>
+                  {item.title}
+                </Text>
+                <Text style={styles.cardPrice}>
+                  {formatMoney(Number(item.price), item.currency)}
+                </Text>
+              </View>
             </Pressable>
           )}
         />
@@ -168,53 +249,161 @@ export default function ShopScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.light.background },
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  list: { padding: 12, paddingBottom: 40 },
-  profile: { alignItems: "center", paddingHorizontal: 8, paddingBottom: 8 },
-  avatar: { width: 84, height: 84, borderRadius: 42, backgroundColor: "#E2E8F0" },
+  root: { flex: 1, backgroundColor: "#F8FAFC" },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10 },
+  loadingHint: { fontSize: 13, color: "#64748B", fontWeight: "600" },
+  list: { paddingHorizontal: 12, paddingTop: 4 },
+  hero: {
+    borderRadius: 20,
+    padding: 20,
+    alignItems: "center",
+    marginBottom: 12,
+  },
+  avatarRing: { position: "relative" },
+  avatar: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    backgroundColor: "rgba(255,255,255,0.15)",
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.35)",
+  },
   avatarEmpty: { alignItems: "center", justifyContent: "center" },
-  name: { marginTop: 10, fontSize: 22, fontWeight: "800", color: "#0F172A" },
-  bio: { marginTop: 6, textAlign: "center", color: "#475569", paddingHorizontal: 12 },
-  meta: { marginTop: 6, fontSize: 12, color: "#64748B", textAlign: "center" },
-  follow: {
-    marginTop: 12,
-    backgroundColor: colors.flexaGreen,
-    paddingHorizontal: 22,
-    paddingVertical: 10,
+  verifyBadge: {
+    position: "absolute",
+    right: 2,
+    bottom: 2,
+    width: 24,
+    height: 24,
     borderRadius: 12,
+    backgroundColor: "#059669",
+    borderWidth: 2,
+    borderColor: FOREST_DARK,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  following: { backgroundColor: "#94A3B8" },
-  followText: { color: "#fff", fontWeight: "800" },
-  error: { marginTop: 8, color: "#B91C1C" },
-  section: {
-    alignSelf: "flex-start",
-    marginTop: 18,
-    marginBottom: 8,
-    fontSize: 16,
-    fontWeight: "800",
-    color: "#0F172A",
+  heroName: {
+    marginTop: 12,
+    fontSize: 22,
+    fontWeight: "900",
+    color: "#FFFFFF",
+    maxWidth: "100%",
   },
+  heroBio: {
+    marginTop: 8,
+    textAlign: "center",
+    color: "rgba(255,255,255,0.88)",
+    fontSize: 13,
+    lineHeight: 18,
+    paddingHorizontal: 8,
+  },
+  locationRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 8,
+    maxWidth: "100%",
+  },
+  heroMeta: { fontSize: 12, color: "rgba(255,255,255,0.78)", flex: 1 },
+  follow: {
+    marginTop: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "rgba(255,255,255,0.2)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.45)",
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 14,
+  },
+  following: { backgroundColor: "rgba(255,255,255,0.12)" },
+  followText: { color: "#fff", fontWeight: "800", fontSize: 13 },
+  heroError: { marginTop: 10, color: "#FECACA", fontSize: 12, textAlign: "center" },
+  statsGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 14,
+  },
+  statTile: {
+    width: "48%",
+    flexGrow: 1,
+    backgroundColor: MINT,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    alignItems: "center",
+  },
+  statIcon: { marginBottom: 4 },
+  statValue: { fontSize: 20, fontWeight: "900", color: FOREST_DARK },
+  statLabel: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: "#64748B",
+    marginTop: 2,
+    textAlign: "center",
+  },
+  sectionHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 10,
+  },
+  sectionIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: MINT,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  section: { fontSize: 16, fontWeight: "800", color: "#0F172A" },
   row: { gap: 10 },
   card: {
     flex: 1,
     backgroundColor: "#fff",
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.light.border,
+    borderColor: "#E2E8F0",
     overflow: "hidden",
     marginBottom: 10,
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
   },
-  thumb: { width: "100%", aspectRatio: 1, backgroundColor: "#E2E8F0" },
+  thumb: { width: "100%", aspectRatio: 1, backgroundColor: MINT },
   thumbEmpty: { alignItems: "center", justifyContent: "center" },
-  cardTitle: { paddingHorizontal: 8, paddingTop: 8, fontSize: 13, fontWeight: "700", color: "#0F172A" },
+  cardBody: { paddingHorizontal: 10, paddingTop: 8, paddingBottom: 10 },
+  cardTitle: { fontSize: 13, fontWeight: "800", color: "#0F172A", minHeight: 34 },
   cardPrice: {
-    paddingHorizontal: 8,
-    paddingBottom: 10,
-    paddingTop: 4,
-    fontSize: 13,
-    fontWeight: "800",
-    color: colors.flexaGreen,
+    marginTop: 4,
+    fontSize: 14,
+    fontWeight: "900",
+    color: FOREST,
   },
-  empty: { textAlign: "center", color: "#64748B", marginTop: 16 },
+  emptyCard: {
+    marginTop: 8,
+    backgroundColor: "#fff",
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    padding: 24,
+    alignItems: "center",
+  },
+  emptyIconWrap: {
+    width: 56,
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: MINT,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 12,
+  },
+  emptyTitle: { fontSize: 16, fontWeight: "800", color: "#0F172A" },
+  emptySub: { marginTop: 8, fontSize: 13, color: "#64748B", textAlign: "center" },
 });

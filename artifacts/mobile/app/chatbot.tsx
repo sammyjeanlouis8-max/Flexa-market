@@ -2,6 +2,7 @@
  * FlexaBot — POST /api/chatbot/message
  */
 import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -22,6 +23,10 @@ import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { mapWebPathToNative } from "@/lib/nativePath";
 import { apiRequest } from "@/lib/request";
+
+const FOREST = "#146C43";
+const FOREST_DARK = "#0F5434";
+const MINT = "#ECFDF5";
 
 type Msg = {
   id: string;
@@ -124,6 +129,9 @@ export default function ChatbotScreen() {
       <View style={styles.root}>
         <AppHeader title="FlexaBot" showBack showCart={false} />
         <View style={styles.center}>
+          <View style={styles.emptyIcon}>
+            <Feather name="cpu" size={28} color={FOREST} />
+          </View>
           <Text style={styles.emptyTitle}>Sign in to chat with FlexaBot</Text>
           <Pressable testID="auto-chatbot-1eeb54c8" style={styles.cta} onPress={() => router.push("/auth/login")}>
             <Text style={styles.ctaText}>Log in</Text>
@@ -133,6 +141,9 @@ export default function ChatbotScreen() {
     );
   }
 
+  const statusDot =
+    status === "Online" ? "#34D399" : status === "Limited" ? "#FBBF24" : "#F87171";
+
   return (
     <View style={styles.root}>
       <AppHeader
@@ -141,10 +152,27 @@ export default function ChatbotScreen() {
         showCart={false}
         rightExtra={
           status ? (
-            <Text style={styles.status}>{status}</Text>
+            <View style={styles.statusPill}>
+              <View style={[styles.statusDot, { backgroundColor: statusDot }]} />
+              <Text style={styles.status}>{status}</Text>
+            </View>
           ) : null
         }
       />
+      <LinearGradient
+        colors={[FOREST, FOREST_DARK]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.shell}
+      >
+        <View style={styles.shellIcon}>
+          <Feather name="cpu" size={20} color="#fff" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.shellTitle}>FlexaBot</Text>
+          <Text style={styles.shellSub}>Verified answers · orders, delivery & account</Text>
+        </View>
+      </LinearGradient>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -153,38 +181,44 @@ export default function ChatbotScreen() {
           ref={listRef}
           data={messages}
           keyExtractor={(m) => m.id}
-          contentContainerStyle={{ padding: 16, gap: 10 }}
+          contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 8 }}
           onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
-          renderItem={({ item }) => (
-            <View
-              style={[
-                styles.bubble,
-                item.role === "user" ? styles.user : styles.bot,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.text,
-                  item.role === "user" ? { color: "#fff" } : { color: colors.light.text },
-                ]}
+          renderItem={({ item }) =>
+            item.role === "user" ? (
+              <LinearGradient
+                colors={[FOREST, FOREST_DARK]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={[styles.bubble, styles.user]}
               >
-                {item.content}
-              </Text>
-              {item.deepLinks?.length ? (
-                <View style={styles.links}>
-                  {item.deepLinks.map((l) => (
-                    <Pressable testID="auto-chatbot-cec0b0ae" key={l} style={styles.linkChip} onPress={() => openLink(l)}>
-                      <Text style={styles.linkText}>{l}</Text>
-                    </Pressable>
-                  ))}
+                <Text style={[styles.text, { color: "#fff" }]}>{item.content}</Text>
+              </LinearGradient>
+            ) : (
+              <View style={[styles.bubble, styles.bot]}>
+                <View style={styles.botHead}>
+                  <View style={styles.botAvatar}>
+                    <Feather name="cpu" size={14} color={FOREST} />
+                  </View>
+                  <Text style={styles.botLabel}>FlexaBot</Text>
                 </View>
-              ) : null}
-            </View>
-          )}
+                <Text style={[styles.text, { color: colors.light.text }]}>{item.content}</Text>
+                {item.deepLinks?.length ? (
+                  <View style={styles.links}>
+                    {item.deepLinks.map((l) => (
+                      <Pressable testID="auto-chatbot-cec0b0ae" key={l} style={styles.linkChip} onPress={() => openLink(l)}>
+                        <Feather name="arrow-right" size={12} color={FOREST_DARK} />
+                        <Text style={styles.linkText}>{l}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
+              </View>
+            )
+          }
           ListFooterComponent={
             sending ? (
               <View style={styles.typing}>
-                <ActivityIndicator color={colors.flexaGreen} size="small" />
+                <ActivityIndicator color={FOREST} size="small" />
                 <Text style={styles.typingText}>Thinking…</Text>
               </View>
             ) : null
@@ -200,7 +234,8 @@ export default function ChatbotScreen() {
             multiline
             maxLength={2000}
           />
-          <Pressable testID="auto-chatbot-f96931d9"
+          <Pressable
+            testID="auto-chatbot-f96931d9"
             style={[styles.send, (!draft.trim() || sending) && { opacity: 0.5 }]}
             onPress={() => void send(draft)}
             disabled={!draft.trim() || sending}
@@ -214,36 +249,98 @@ export default function ChatbotScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.light.background },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
-  emptyTitle: { fontWeight: "700", marginBottom: 12, color: colors.light.text },
-  cta: {
-    backgroundColor: colors.flexaGreen,
-    height: 44,
-    paddingHorizontal: 20,
-    borderRadius: 12,
+  root: { flex: 1, backgroundColor: "#F8FAFC" },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 12 },
+  emptyIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 20,
+    backgroundColor: MINT,
     alignItems: "center",
     justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+  },
+  emptyTitle: { fontWeight: "800", fontSize: 16, color: "#0F172A", textAlign: "center" },
+  cta: {
+    backgroundColor: FOREST,
+    height: 48,
+    paddingHorizontal: 24,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 4,
   },
   ctaText: { color: "#fff", fontWeight: "800" },
-  status: { color: "#fff", fontSize: 11, fontWeight: "700", marginRight: 4 },
-  bubble: { maxWidth: "90%", borderRadius: 16, padding: 12 },
-  user: { alignSelf: "flex-end", backgroundColor: colors.flexaGreen },
+  statusPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginRight: 4,
+  },
+  statusDot: { width: 7, height: 7, borderRadius: 4 },
+  status: { color: "#fff", fontSize: 11, fontWeight: "700" },
+  shell: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginHorizontal: 16,
+    marginTop: 8,
+    marginBottom: 4,
+    padding: 14,
+    borderRadius: 18,
+  },
+  shellIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.25)",
+  },
+  shellTitle: { fontSize: 16, fontWeight: "900", color: "#fff" },
+  shellSub: { fontSize: 12, color: "rgba(255,255,255,0.85)", marginTop: 2 },
+  bubble: { maxWidth: "92%", borderRadius: 18, padding: 12 },
+  user: { alignSelf: "flex-end" },
   bot: {
     alignSelf: "flex-start",
     backgroundColor: "#fff",
     borderWidth: 1,
-    borderColor: colors.light.border,
+    borderColor: "#E2E8F0",
+    shadowColor: "#0F172A",
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
   },
+  botHead: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 },
+  botAvatar: {
+    width: 28,
+    height: 28,
+    borderRadius: 10,
+    backgroundColor: MINT,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#BBF7D0",
+  },
+  botLabel: { fontSize: 11, fontWeight: "800", color: FOREST_DARK, textTransform: "uppercase" },
   text: { fontSize: 15, lineHeight: 22 },
   links: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
   linkChip: {
-    backgroundColor: "#ECFDF5",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: MINT,
     borderRadius: 999,
     paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingVertical: 5,
+    borderWidth: 1,
+    borderColor: "#BBF7D0",
   },
-  linkText: { color: colors.flexaGreen, fontSize: 12, fontWeight: "700" },
+  linkText: { color: FOREST_DARK, fontSize: 12, fontWeight: "700" },
   typing: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6 },
   typingText: { color: "#64748B", fontSize: 13 },
   composer: {
@@ -253,26 +350,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: colors.light.border,
+    borderTopColor: "#E2E8F0",
     backgroundColor: "#fff",
   },
   input: {
     flex: 1,
-    minHeight: 42,
+    minHeight: 44,
     maxHeight: 120,
     borderWidth: 1,
-    borderColor: colors.light.border,
-    borderRadius: 12,
+    borderColor: "#E2E8F0",
+    borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 15,
     color: colors.light.text,
+    backgroundColor: "#F8FAFC",
   },
   send: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: colors.flexaGreen,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: FOREST,
     alignItems: "center",
     justifyContent: "center",
   },

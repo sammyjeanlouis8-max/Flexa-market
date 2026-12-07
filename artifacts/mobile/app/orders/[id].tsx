@@ -6,6 +6,7 @@
  */
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -39,6 +40,11 @@ import {
   listStatusLabel,
   orderRef,
 } from "@/lib/orderUi";
+
+const FOREST = "#146C43";
+const FOREST_DARK = "#0F5434";
+const MINT = "#ECFDF5";
+const ORANGE = "#F97316";
 
 const DOMINICAN_COMPANY_CARRIERS = ["Domex / Enviamex", "Vimenpaq", "Caribe Pack"];
 
@@ -315,18 +321,18 @@ export default function OrderDetailScreen() {
             router.canGoBack() ? router.back() : router.replace("/orders")
           }
         >
-          <Feather name="arrow-left" size={22} color="#0F172A" />
+          <Feather name="arrow-left" size={22} color={FOREST_DARK} />
         </Pressable>
         <Text style={styles.topTitle}>{t("market_orderDetails")}</Text>
         <View style={{ width: 40 }} />
       </View>
 
       {loading || authLoading ? (
-        <ActivityIndicator color="#F97316" style={{ marginTop: 48 }} />
+        <ActivityIndicator color={FOREST} style={{ marginTop: 48 }} />
       ) : error || !order ? (
         <View style={styles.centered}>
           <Text style={styles.error}>{error ?? t("market_orderNotFound")}</Text>
-          <Pressable testID="order-retry" style={styles.primaryBtn} onPress={() => load("initial")}>
+          <Pressable testID="order-retry" style={styles.primaryBtnForest} onPress={() => load("initial")}>
             <Text style={styles.primaryBtnText}>{t("common_retry")}</Text>
           </Pressable>
         </View>
@@ -341,36 +347,46 @@ export default function OrderDetailScreen() {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => load("refresh")}
-              tintColor="#F97316"
+              tintColor={FOREST}
             />
           }
         >
-          <View style={styles.card}>
-            <View style={styles.row}>
+          <LinearGradient
+            colors={[FOREST, FOREST_DARK]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.hero}
+          >
+            <Text style={styles.heroEyebrow}>{t("market_orderDetails")}</Text>
+            <View style={styles.heroRow}>
               {img ? (
-                <Image source={{ uri: img }} style={styles.thumb} contentFit="cover" />
+                <Image source={{ uri: img }} style={styles.heroThumb} contentFit="cover" />
               ) : (
-                <View style={[styles.thumb, styles.thumbEmpty]}>
-                  <Feather name="image" size={20} color="#94A3B8" />
+                <View style={[styles.heroThumb, styles.thumbEmpty]}>
+                  <Feather name="package" size={22} color="rgba(255,255,255,0.7)" />
                 </View>
               )}
-              <View style={{ flex: 1, gap: 4 }}>
-                <Text style={styles.title}>{order.listing.title}</Text>
-                <Text style={styles.muted}>
+              <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
+                <Text style={styles.heroTitle} numberOfLines={2}>
+                  {order.listing.title}
+                </Text>
+                <Text style={styles.heroMeta}>
                   {order.orderRef || orderRef(order.orderId)} · {formatDate(order.createdAt)}
                 </Text>
-                <Text style={styles.price}>{formatMoney(order.amount, order.currency)}</Text>
-                {status ? (
-                  <View style={[styles.badge, { backgroundColor: status.bg }]}>
-                    <Text style={[styles.badgeText, { color: status.color }]}>{status.label}</Text>
-                  </View>
-                ) : null}
+                <Text style={styles.heroPrice}>{formatMoney(order.amount, order.currency)}</Text>
               </View>
             </View>
-            <Pressable testID="order-view-product" onPress={() => router.push(`/listing/${order.listing.id}`)}>
-              <Text style={styles.link}>{t("market_viewProduct")}</Text>
+            {status ? (
+              <View style={styles.heroPill}>
+                <Feather name="activity" size={13} color={FOREST_DARK} />
+                <Text style={styles.heroPillText}>{status.label}</Text>
+              </View>
+            ) : null}
+            <Pressable testID="order-view-product" style={styles.heroLink} onPress={() => router.push(`/listing/${order.listing.id}`)}>
+              <Text style={styles.heroLinkText}>{t("market_viewProduct")}</Text>
+              <Feather name="external-link" size={14} color={MINT} />
             </Pressable>
-          </View>
+          </LinearGradient>
 
           <View style={styles.card}>
             <Text style={styles.section}>{t("market_payment")}</Text>
@@ -685,71 +701,118 @@ const styles = StyleSheet.create({
   iconBtn: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: MINT,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: "#A7F3D0",
   },
-  topTitle: { fontSize: 17, fontWeight: "800", color: "#0F172A" },
+  topTitle: { fontSize: 17, fontWeight: "800", color: FOREST_DARK },
+  hero: {
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 18,
+    gap: 10,
+    marginBottom: 4,
+  },
+  heroEyebrow: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "rgba(255,255,255,0.75)",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+  },
+  heroRow: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
+  heroThumb: {
+    width: 72,
+    height: 72,
+    borderRadius: 14,
+    backgroundColor: "rgba(255,255,255,0.15)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.25)",
+  },
+  heroTitle: { fontSize: 16, fontWeight: "800", color: "#FFFFFF", lineHeight: 21 },
+  heroMeta: { fontSize: 12, color: "rgba(255,255,255,0.8)", fontWeight: "600" },
+  heroPrice: { fontSize: 20, fontWeight: "900", color: MINT },
+  heroPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-start",
+    backgroundColor: MINT,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  heroPillText: { fontSize: 12, fontWeight: "800", color: FOREST_DARK },
+  heroLink: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-start",
+    marginTop: 2,
+  },
+  heroLinkText: { color: MINT, fontWeight: "800", fontSize: 13 },
   card: {
     backgroundColor: "#FFFFFF",
     borderRadius: 16,
-    padding: 14,
+    padding: 16,
     borderWidth: 1,
     borderColor: "#E2E8F0",
     gap: 8,
+    shadowColor: "#0F172A",
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
   },
   pinCard: { borderColor: "#FDBA74", backgroundColor: "#FFF7ED" },
   row: { flexDirection: "row", gap: 12 },
-  thumb: { width: 84, height: 84, borderRadius: 12, backgroundColor: "#E2E8F0" },
   thumbEmpty: { alignItems: "center", justifyContent: "center" },
-  title: { fontSize: 16, fontWeight: "800", color: "#0F172A" },
-  price: { fontSize: 18, fontWeight: "900", color: "#0F172A" },
   muted: { fontSize: 13, color: "#64748B", lineHeight: 18 },
   hint: { fontSize: 12, color: "#64748B", lineHeight: 17, fontWeight: "600" },
   section: {
     fontSize: 11,
     fontWeight: "800",
-    color: "#94A3B8",
+    color: FOREST_DARK,
     textTransform: "uppercase",
     letterSpacing: 0.7,
   },
   line: { fontSize: 14, color: "#334155", fontWeight: "600" },
-  badge: {
-    alignSelf: "flex-start",
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  badgeText: { fontSize: 11, fontWeight: "800" },
   pin: {
     fontSize: 28,
     fontWeight: "900",
     letterSpacing: 4,
     color: "#C2410C",
   },
-  link: { color: "#F97316", fontWeight: "800", fontSize: 13 },
   primaryBtn: {
     height: 50,
     borderRadius: 14,
-    backgroundColor: "#F97316",
+    backgroundColor: ORANGE,
     alignItems: "center",
     justifyContent: "center",
+  },
+  primaryBtnForest: {
+    height: 50,
+    borderRadius: 14,
+    backgroundColor: FOREST,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 24,
   },
   primaryBtnText: { color: "#fff", fontWeight: "800", fontSize: 15 },
   secondaryBtn: {
     marginTop: 4,
     height: 44,
     borderRadius: 12,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: MINT,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: "#A7F3D0",
     alignItems: "center",
     justifyContent: "center",
   },
-  secondaryBtnText: { color: "#0F172A", fontWeight: "800" },
+  secondaryBtnText: { color: FOREST_DARK, fontWeight: "800" },
   modeRow: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
   modeBtn: {
     flex: 1,
@@ -762,9 +825,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  modeBtnOn: { backgroundColor: "#FFF7ED", borderColor: "#F97316" },
+  modeBtnOn: { backgroundColor: MINT, borderColor: "#A7F3D0" },
   modeText: { fontSize: 13, fontWeight: "800", color: "#64748B" },
-  modeTextOn: { color: "#C2410C" },
+  modeTextOn: { color: FOREST_DARK },
   chip: {
     borderRadius: 999,
     borderWidth: 1,
@@ -773,9 +836,9 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     backgroundColor: "#F8FAFC",
   },
-  chipOn: { backgroundColor: "#FFF7ED", borderColor: "#F97316" },
+  chipOn: { backgroundColor: MINT, borderColor: "#A7F3D0" },
   chipText: { fontSize: 12, fontWeight: "700", color: "#64748B" },
-  chipTextOn: { color: "#C2410C" },
+  chipTextOn: { color: FOREST_DARK },
   input: {
     borderWidth: 1,
     borderColor: "#E2E8F0",

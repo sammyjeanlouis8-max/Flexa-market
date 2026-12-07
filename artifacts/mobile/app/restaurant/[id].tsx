@@ -1,3 +1,5 @@
+import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
@@ -28,6 +30,11 @@ import {
 import { upsertCartLine } from "@/lib/restaurantCart";
 import { isFavorite } from "@/lib/restaurantFavorites";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
+
+const FOREST = "#146C43";
+const FOREST_DARK = "#0F5434";
+const MINT = "#ECFDF5";
+const ORANGE = "#F97316";
 
 export default function RestaurantDetailScreen() {
   const { t } = useLanguage();
@@ -174,17 +181,57 @@ export default function RestaurantDetailScreen() {
               setRefreshing(true);
               void load().finally(() => setRefreshing(false));
             }}
-            tintColor={T.accent}
+            tintColor={FOREST}
           />
         }
+        contentContainerStyle={{ paddingBottom: 28 }}
       >
         {loading ? (
-          <ActivityIndicator color={T.accent} />
+          <ActivityIndicator color={FOREST} style={{ marginTop: 24 }} />
         ) : error || !row ? (
           <Text style={styles.err}>{error || t("restaurant_notFound")}</Text>
         ) : (
           <>
-            <Text style={styles.note}>{t("restaurant_deliveryManagedByBusiness")}</Text>
+            <View style={styles.heroWrap}>
+              {(row.coverUrl || row.logoUrl) ? (
+                <Image source={{ uri: (row.coverUrl || row.logoUrl) as string }} style={styles.heroImg} />
+              ) : null}
+              <LinearGradient
+                colors={["transparent", "rgba(15,84,52,0.92)"]}
+                style={styles.heroOverlay}
+              >
+                <Text style={styles.heroEyebrow}>{row.city}</Text>
+                <Text style={styles.heroTitle}>{row.name}</Text>
+                <View style={styles.heroMeta}>
+                  {(row.avgRating ?? 0) > 0 ? (
+                    <View style={styles.heroPill}>
+                      <Feather name="star" size={13} color={ORANGE} />
+                      <Text style={styles.heroPillText}>
+                        {(row.avgRating ?? 0).toFixed(1)}
+                        {(row.ratingCount ?? 0) > 0 ? ` (${row.ratingCount})` : ""}
+                      </Text>
+                    </View>
+                  ) : null}
+                  <View style={styles.heroPill}>
+                    <Feather name="clock" size={13} color={FOREST_DARK} />
+                    <Text style={styles.heroPillText}>
+                      {row.openNow || row.isOpenNow ? t("restaurant_openNow") : t("restaurant_closed")}
+                    </Text>
+                  </View>
+                  {items.length > 0 ? (
+                    <View style={styles.heroPill}>
+                      <Feather name="book-open" size={13} color={FOREST_DARK} />
+                      <Text style={styles.heroPillText}>{items.length}</Text>
+                    </View>
+                  ) : null}
+                </View>
+              </LinearGradient>
+            </View>
+
+            <View style={styles.deliveryNote}>
+              <Feather name="info" size={14} color={FOREST} />
+              <Text style={styles.note}>{t("restaurant_deliveryManagedByBusiness")}</Text>
+            </View>
             <RestaurantContactBar
               restaurant={row}
               saved={fav}
@@ -194,26 +241,51 @@ export default function RestaurantDetailScreen() {
               }}
               onReserve={() => setMsg(t("restaurant_reserveHint") || "Choose a meal to reserve.")}
             />
-            <Text style={styles.body}>{row.description || t("restaurant_noDescription") || ""}</Text>
-            <Text style={styles.section}>{t("restaurant_todayMenu") || "Today's menu"}</Text>
+            {row.description ? (
+              <View style={styles.aboutCard}>
+                <Text style={styles.body}>{row.description}</Text>
+              </View>
+            ) : (
+              <Text style={styles.bodyMuted}>{t("restaurant_noDescription") || ""}</Text>
+            )}
+
+            <View style={styles.sectionHeader}>
+              <Feather name="book-open" size={18} color={FOREST_DARK} />
+              <Text style={styles.section}>{t("restaurant_todayMenu") || "Today's menu"}</Text>
+            </View>
             {items.length === 0 ? (
-              <Text style={styles.muted}>{t("restaurant_emptyMenu") || "No meals yet."}</Text>
+              <View style={styles.emptyMenu}>
+                <Feather name="coffee" size={22} color={FOREST_DARK} />
+                <Text style={styles.muted}>{t("restaurant_emptyMenu") || "No meals yet."}</Text>
+              </View>
             ) : (
               items.map((item) => (
                 <View key={item.id} style={styles.card}>
                   <View style={styles.cardRow}>
                     <View style={styles.thumb}>
-                      {item.photos?.[0] ? <Image source={{ uri: item.photos[0] }} style={styles.thumbImg} /> : null}
+                      {item.photos?.[0] ? (
+                        <Image source={{ uri: item.photos[0] }} style={styles.thumbImg} />
+                      ) : (
+                        <View style={styles.thumbPlaceholder}>
+                          <Feather name="image" size={20} color={FOREST} />
+                        </View>
+                      )}
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.cardTitle}>{item.name}</Text>
                       <Text style={styles.price}>{formatMoney(item.price, item.currency)}</Text>
-                      {item.allergens ? <Text style={styles.muted}>{item.allergens}</Text> : null}
+                      {item.allergens ? (
+                        <View style={styles.allergenRow}>
+                          <Feather name="alert-circle" size={12} color={T.muted} />
+                          <Text style={styles.muted}>{item.allergens}</Text>
+                        </View>
+                      ) : null}
                       <Pressable testID="auto-id-00b53e8a"
                         style={[styles.addBtn, !item.orderableNow && styles.addDisabled]}
                         disabled={!item.orderableNow}
                         onPress={() => void openCustomize(item)}
                       >
+                        <Feather name="plus" size={14} color={T.white} />
                         <Text style={styles.addText}>{t("restaurant_addToCart") || "Add"}</Text>
                       </Pressable>
                     </View>
@@ -222,8 +294,16 @@ export default function RestaurantDetailScreen() {
               ))
             )}
             {msg ? <Text style={styles.msg}>{msg}</Text> : null}
-            <Pressable testID="auto-id-664fd0a5" style={styles.cartBar} onPress={() => router.push("/restaurant/cart" as any)}>
-              <Text style={styles.cartBarText}>{t("restaurant_viewCart") || "View cart"}</Text>
+            <Pressable testID="auto-id-664fd0a5" onPress={() => router.push("/restaurant/cart" as any)}>
+              <LinearGradient
+                colors={[FOREST, FOREST_DARK]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={styles.cartBar}
+              >
+                <Feather name="shopping-bag" size={18} color={T.white} />
+                <Text style={styles.cartBarText}>{t("restaurant_viewCart") || "View cart"}</Text>
+              </LinearGradient>
             </Pressable>
           </>
         )}
@@ -277,7 +357,72 @@ export default function RestaurantDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  note: { fontSize: 12, color: T.accent, marginBottom: 6, lineHeight: 17 },
+  heroWrap: {
+    height: 180,
+    borderRadius: 16,
+    overflow: "hidden",
+    marginBottom: 12,
+    backgroundColor: FOREST_DARK,
+  },
+  heroImg: { ...StyleSheet.absoluteFillObject, width: "100%", height: "100%" },
+  heroOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    justifyContent: "flex-end",
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  heroEyebrow: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "rgba(255,255,255,0.8)",
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
+  },
+  heroTitle: { fontSize: 22, fontWeight: "900", color: "#FFFFFF", marginTop: 4 },
+  heroMeta: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
+  heroPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: MINT,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  heroPillText: { fontSize: 11, fontWeight: "800", color: FOREST_DARK },
+  deliveryNote: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    marginBottom: 10,
+    backgroundColor: MINT,
+    borderRadius: 12,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+  },
+  note: { flex: 1, fontSize: 12, color: FOREST_DARK, lineHeight: 17, fontWeight: "600" },
+  aboutCard: {
+    backgroundColor: T.white,
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+  },
+  bodyMuted: { fontSize: 13, color: T.muted, marginBottom: 12 },
+  sectionHeader: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 },
+  emptyMenu: {
+    alignItems: "center",
+    gap: 8,
+    padding: 24,
+    backgroundColor: T.white,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    marginBottom: 8,
+  },
+  allergenRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 },
   favBtn: {
     alignSelf: "flex-start",
     marginBottom: 10,
@@ -290,25 +435,42 @@ const styles = StyleSheet.create({
   },
   favText: { fontWeight: "800", color: T.accent, fontSize: 13 },
   body: { fontSize: 14, color: T.ink, lineHeight: 20, marginBottom: 12 },
-  section: { fontSize: 16, fontWeight: "800", color: T.ink, marginBottom: 8 },
+  section: { fontSize: 16, fontWeight: "800", color: FOREST_DARK },
   card: {
     backgroundColor: T.white,
-    borderRadius: 14,
+    borderRadius: 16,
     padding: 12,
     marginBottom: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    shadowColor: "#0F172A",
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
   },
   cardRow: { flexDirection: "row", gap: 12 },
-  thumb: { width: 80, height: 80, borderRadius: 12, backgroundColor: "rgba(26,107,71,0.08)", overflow: "hidden" },
+  thumb: {
+    width: 88,
+    height: 88,
+    borderRadius: 14,
+    backgroundColor: MINT,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+  },
   thumbImg: { width: "100%", height: "100%" },
+  thumbPlaceholder: { flex: 1, alignItems: "center", justifyContent: "center" },
   cardTitle: { fontWeight: "800", color: T.ink, fontSize: 15 },
   price: { color: T.accent, fontWeight: "800", marginTop: 2 },
   muted: { color: T.muted, fontSize: 12, marginTop: 2 },
   addBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
     marginTop: 8,
     alignSelf: "flex-start",
-    backgroundColor: T.accent,
+    backgroundColor: FOREST,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 20,
@@ -318,13 +480,15 @@ const styles = StyleSheet.create({
   addDisabled: { opacity: 0.4 },
   addText: { color: T.white, fontWeight: "800", fontSize: 12 },
   cartBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
     marginTop: 16,
-    backgroundColor: T.forest,
     borderRadius: 16,
     paddingVertical: 14,
-    alignItems: "center",
   },
-  cartBarText: { color: T.white, fontWeight: "900" },
+  cartBarText: { color: T.white, fontWeight: "900", fontSize: 15 },
   msg: { marginTop: 8, color: T.accent, fontWeight: "700" },
   err: { color: "#b91c1c" },
   modalWrap: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end" },

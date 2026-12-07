@@ -4,6 +4,7 @@
  */
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {
@@ -30,6 +31,11 @@ import {
 } from "@/lib/chatSocket";
 import { resolveChatAvatarSource } from "@/lib/messageSystemAvatar";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
+
+const FOREST = "#146C43";
+const FOREST_DARK = "#0F5434";
+const MINT = "#ECFDF5";
+const ORANGE = "#F97316";
 
 type RoleFilter = "all" | "buyer" | "seller";
 
@@ -103,27 +109,42 @@ export default function InboxTab() {
     [rows],
   );
 
+  const inboxStats = useMemo(() => {
+    const list = rows ?? [];
+    const buying = list.filter((c) => c.myRole === "buyer").length;
+    const selling = list.filter((c) => c.myRole === "seller").length;
+    return {
+      total: list.length,
+      unread: totalUnread,
+      buying,
+      selling,
+    };
+  }, [rows, totalUnread]);
+
   const renderItem = ({ item }: { item: Conversation }) => {
     const unread = (item.unreadCount || 0) > 0;
     return (
-      <Pressable testID="auto-inbox-fb90f5d0"
+      <Pressable
+        testID="auto-inbox-fb90f5d0"
         style={[styles.row, unread && styles.rowUnread]}
         onPress={() => router.push(`/chat/${item.id}`)}
       >
-        {(() => {
-          const avatarSrc = resolveChatAvatarSource(item);
-          const listingUri = item.listingImage
-            ? resolveMediaUrl(item.listingImage) || item.listingImage
-            : null;
-          const source = avatarSrc || (listingUri ? { uri: listingUri } : null);
-          return source ? (
-            <Image source={source} style={styles.avatar} contentFit="cover" />
-          ) : (
-            <View style={[styles.avatar, styles.avatarEmpty]}>
-              <Feather name="user" size={20} color="#94A3B8" />
-            </View>
-          );
-        })()}
+        <View style={[styles.avatarRing, unread && styles.avatarRingUnread]}>
+          {(() => {
+            const avatarSrc = resolveChatAvatarSource(item);
+            const listingUri = item.listingImage
+              ? resolveMediaUrl(item.listingImage) || item.listingImage
+              : null;
+            const source = avatarSrc || (listingUri ? { uri: listingUri } : null);
+            return source ? (
+              <Image source={source} style={styles.avatar} contentFit="cover" />
+            ) : (
+              <View style={[styles.avatar, styles.avatarEmpty]}>
+                <Feather name="user" size={20} color={FOREST_DARK} />
+              </View>
+            );
+          })()}
+        </View>
         <View style={styles.meta}>
           <View style={styles.topLine}>
             <Text style={[styles.name, unread && styles.nameUnread]} numberOfLines={1}>
@@ -145,25 +166,54 @@ export default function InboxTab() {
             </Text>
           </View>
         ) : (
-          <Feather name="chevron-right" size={16} color="#CBD5E1" />
+          <Feather name="chevron-right" size={18} color="#CBD5E1" />
         )}
       </Pressable>
     );
   };
 
-  return (
-    <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.title}>Flexa Chat</Text>
-          <Text style={styles.subtitle}>
-            {totalUnread > 0 ? `${totalUnread} unread` : "Messages with buyers & sellers"}
-          </Text>
+  const listHeader = (
+    <View style={styles.listHeader}>
+      <LinearGradient
+        colors={[FOREST, FOREST_DARK]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.hero, { marginTop: insets.top + 8 }]}
+      >
+        <View style={styles.heroTop}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.heroEyebrow}>Flexa Chat</Text>
+            <Text style={styles.heroTitle}>Messages with buyers & sellers</Text>
+          </View>
+          <Pressable
+            testID="auto-inbox-021aeb3c"
+            style={styles.notifBtn}
+            onPress={() => router.push("/notifications")}
+          >
+            <Feather name="bell" size={18} color={FOREST_DARK} />
+          </Pressable>
         </View>
-        <Pressable testID="auto-inbox-021aeb3c" style={styles.notifBtn} onPress={() => router.push("/notifications")}>
-          <Feather name="bell" size={18} color="#0F172A" />
-        </Pressable>
-      </View>
+        {rows !== null ? (
+          <View style={styles.statsRow}>
+            <View style={styles.statTile}>
+              <Text style={styles.statValue}>{inboxStats.unread}</Text>
+              <Text style={styles.statLabel}>Unread</Text>
+            </View>
+            <View style={styles.statTile}>
+              <Text style={styles.statValue}>{inboxStats.total}</Text>
+              <Text style={styles.statLabel}>Threads</Text>
+            </View>
+            <View style={styles.statTile}>
+              <Text style={styles.statValue}>{inboxStats.buying}</Text>
+              <Text style={styles.statLabel}>Buying</Text>
+            </View>
+            <View style={styles.statTile}>
+              <Text style={styles.statValue}>{inboxStats.selling}</Text>
+              <Text style={styles.statLabel}>Selling</Text>
+            </View>
+          </View>
+        ) : null}
+      </LinearGradient>
 
       <View style={styles.filters}>
         {(
@@ -173,7 +223,8 @@ export default function InboxTab() {
             ["seller", "Selling"],
           ] as const
         ).map(([key, label]) => (
-          <Pressable testID="auto-inbox-0f00e0a8"
+          <Pressable
+            testID="auto-inbox-0f00e0a8"
             key={key}
             style={[styles.chip, filter === key && styles.chipOn]}
             onPress={() => setFilter(key)}
@@ -183,25 +234,41 @@ export default function InboxTab() {
         ))}
       </View>
 
+      {error ? (
+        <View style={styles.errCard}>
+          <Feather name="alert-circle" size={16} color="#DC2626" />
+          <Text style={styles.error}>{error}</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+
+  return (
+    <View style={styles.root}>
       {rows === null && !error ? (
-        <ActivityIndicator color="#F97316" style={{ marginTop: 40 }} />
+        <View style={[styles.loadingWrap, { paddingTop: insets.top + 48 }]}>
+          <ActivityIndicator color={FOREST} />
+        </View>
       ) : (
         <FlatList
           data={filtered ?? []}
           keyExtractor={(item) => String(item.id)}
           renderItem={renderItem}
+          ListHeaderComponent={listHeader}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => void load("refresh")}
-              tintColor="#F97316"
+              tintColor={FOREST}
             />
           }
-          contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
-          ListHeaderComponent={error ? <Text style={styles.error}>{error}</Text> : null}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 24 }}
+          showsVerticalScrollIndicator={false}
           ListEmptyComponent={
             <View style={styles.empty}>
-              <Feather name="message-circle" size={36} color="#CBD5E1" />
+              <View style={styles.emptyIcon}>
+                <Feather name="message-circle" size={32} color={FOREST} />
+              </View>
               <Text style={styles.emptyTitle}>No conversations yet</Text>
               <Text style={styles.emptyBody}>
                 Open a listing and tap Message to start a real buyer–seller chat.
@@ -215,26 +282,61 @@ export default function InboxTab() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#F8FAFC", paddingHorizontal: 16 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 12,
+  root: { flex: 1, backgroundColor: "#F8FAFC" },
+  loadingWrap: { flex: 1, alignItems: "center" },
+  listHeader: { marginHorizontal: -16 },
+  hero: {
+    marginHorizontal: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 18,
+    borderRadius: 16,
+    marginBottom: 14,
   },
-  title: { fontSize: 22, fontWeight: "800", color: "#0F172A", letterSpacing: -0.3 },
-  subtitle: { fontSize: 13, color: "#64748B", marginTop: 2 },
+  heroTop: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
+  heroEyebrow: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "rgba(255,255,255,0.75)",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+    marginBottom: 6,
+  },
+  heroTitle: { fontSize: 15, fontWeight: "700", color: MINT, lineHeight: 21 },
   notifBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 42,
+    height: 42,
+    borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: MINT,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: "rgba(255,255,255,0.25)",
   },
-  filters: { flexDirection: "row", gap: 8, marginBottom: 12 },
+  statsRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 14,
+  },
+  statTile: {
+    flex: 1,
+    backgroundColor: MINT,
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.2)",
+  },
+  statValue: { fontSize: 17, fontWeight: "900", color: FOREST_DARK },
+  statLabel: {
+    fontSize: 9,
+    fontWeight: "800",
+    color: "#065F46",
+    marginTop: 2,
+    textTransform: "uppercase",
+    letterSpacing: 0.3,
+  },
+  filters: { flexDirection: "row", gap: 8, marginBottom: 12, paddingHorizontal: 16 },
   chip: {
     paddingHorizontal: 14,
     paddingVertical: 8,
@@ -243,47 +345,83 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#E2E8F0",
   },
-  chipOn: { backgroundColor: "#FFF7ED", borderColor: "#F97316" },
+  chipOn: { backgroundColor: MINT, borderColor: "#A7F3D0" },
   chipText: { fontWeight: "700", color: "#64748B", fontSize: 13 },
-  chipTextOn: { color: "#C2410C" },
-  error: { color: "#B91C1C", marginBottom: 8, fontWeight: "600" },
+  chipTextOn: { color: FOREST_DARK },
+  errCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginHorizontal: 16,
+    marginBottom: 10,
+    backgroundColor: "#FEF2F2",
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: "#FECACA",
+  },
+  error: { flex: 1, color: "#DC2626", fontWeight: "600", fontSize: 13 },
   row: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
     backgroundColor: "#FFFFFF",
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: "#E2E8F0",
-    padding: 12,
-    marginBottom: 8,
+    padding: 14,
+    marginBottom: 10,
+    shadowColor: "#0F172A",
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
   },
-  rowUnread: { borderColor: "#FED7AA", backgroundColor: "#FFFBEB" },
+  rowUnread: { borderColor: "#A7F3D0", backgroundColor: MINT },
+  avatarRing: {
+    borderRadius: 26,
+    padding: 2,
+    borderWidth: 2,
+    borderColor: "transparent",
+  },
+  avatarRingUnread: { borderColor: ORANGE },
   avatar: { width: 48, height: 48, borderRadius: 24 },
   avatarEmpty: {
-    backgroundColor: "#E2E8F0",
+    backgroundColor: MINT,
     alignItems: "center",
     justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
   },
   meta: { flex: 1, minWidth: 0 },
   topLine: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
   name: { flex: 1, fontSize: 15, fontWeight: "700", color: "#0F172A" },
-  nameUnread: { fontWeight: "800" },
+  nameUnread: { fontWeight: "800", color: FOREST_DARK },
   time: { fontSize: 11, color: "#94A3B8", fontWeight: "600" },
-  listing: { fontSize: 12, color: "#F97316", fontWeight: "600", marginTop: 2 },
+  listing: { fontSize: 12, color: FOREST, fontWeight: "700", marginTop: 3 },
   preview: { fontSize: 13, color: "#64748B", marginTop: 2 },
   previewUnread: { color: "#0F172A", fontWeight: "600" },
   badge: {
-    minWidth: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: "#F97316",
+    minWidth: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: ORANGE,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 6,
   },
   badgeText: { color: "#fff", fontSize: 11, fontWeight: "800" },
-  empty: { alignItems: "center", paddingTop: 64, paddingHorizontal: 24, gap: 8 },
+  empty: { alignItems: "center", paddingTop: 48, paddingHorizontal: 24, gap: 8 },
+  emptyIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 20,
+    backgroundColor: MINT,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+  },
   emptyTitle: { fontSize: 16, fontWeight: "800", color: "#0F172A", marginTop: 8 },
   emptyBody: { textAlign: "center", color: "#94A3B8", lineHeight: 20 },
 });

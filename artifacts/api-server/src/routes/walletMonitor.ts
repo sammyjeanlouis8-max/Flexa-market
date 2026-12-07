@@ -2,15 +2,9 @@ import { Router } from "express";
 import { requireAdmin, requireSuperAdmin } from "../middlewares/auth";
 import { db } from "@workspace/db";
 import { sql } from "drizzle-orm";
-import Anthropic from "@anthropic-ai/sdk";
+import { completeChat, isFlexaAiMasterEnabled } from "../lib/flexaAi";
 
 const router = Router();
-
-const anthropicBaseURL = process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL;
-const anthropicApiKey  = process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY;
-const ai = anthropicBaseURL && anthropicApiKey
-  ? new Anthropic({ baseURL: anthropicBaseURL, apiKey: anthropicApiKey })
-  : null;
 
 /** drizzle `db.execute` may return RowList or a pg Result-like `{ rows }`. */
 function rowsOf(result: unknown): any[] {
@@ -180,9 +174,13 @@ router.get("/admin/wallet-monitor/:userId/transactions", requireAdmin, async (re
 });
 
 // ─── POST /api/admin/wallet-monitor/:userId/analyze ───────────────────────────
-// AI analysis of a user's wallet activity
+// AI analysis of a user's wallet activity (Gemini-first via completeChat).
 router.post("/admin/wallet-monitor/:userId/analyze", requireSuperAdmin, async (req, res): Promise<void> => {
-  if (!ai) { res.status(503).json({ error: "AI pa konfigire" }); return; }
+  // Never emit 503 — App Platform HTML-wraps gateway-class statuses.
+  if (!isFlexaAiMasterEnabled()) {
+    res.status(500).json({ error: "AI pa konfigire", code: "AI_DISABLED" });
+    return;
+  }
 
   const userId = parseInt(String(req.params.userId));
   if (isNaN(userId)) { res.status(400).json({ error: "Invalid userId" }); return; }
@@ -241,24 +239,31 @@ Fè yon analiz kout (4-8 fraz) ki di:
 
 Repon an dwe kout, kler, ak pratik.`;
 
-    const msg = await ai.messages.create({
-      model:      "claude-opus-4-5",
-      max_tokens: 800,
-      messages:   [{ role: "user", content: prompt }],
+    const result = await completeChat({
+      system: "You are a financial fraud analyst for Flexa Market. Reply in Haitian Creole. Keep answers short and practical.",
+      messages: [{ role: "user", content: prompt }],
+      maxTokens: 800,
+      temperature: 0.3,
+      timeoutMs: 12_000,
     });
 
-    const analysis = (msg.content[0] as any)?.text ?? "";
     res.json({
       userId,
       userName:  user.full_name,
       balance,
       expected:  parseFloat(expected.toFixed(2)),
       gap:       parseFloat(gap),
-      analysis,
+      analysis: result.text,
+      provider: result.provider,
+      model: result.model,
     });
   } catch (err: any) {
     req.log.error({ err }, "wallet-monitor analyze error");
-    res.status(500).json({ error: "Analiz echwe" });
+    res.status(500).json({
+      error: "Analiz echwe",
+      code: err?.code ?? "AI_ERROR",
+      detail: String(err?.message ?? "").slice(0, 200) || undefined,
+    });
   }
 });
 

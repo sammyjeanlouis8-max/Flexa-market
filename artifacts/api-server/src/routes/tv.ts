@@ -12,6 +12,36 @@ const router = Router();
 
 const uploadMiddleware = multer({ storage: multer.memoryStorage(), limits: { fileSize: 4 * 1024 * 1024 * 1024 } });
 
+/** YTS mirrors — yts.mx often fails DNS/egress on App Platform; try fallbacks. */
+const YTS_API_BASES = [
+  "https://yts.rs/api/v2",
+  "https://yts.lt/api/v2",
+  "https://yts.mx/api/v2",
+  "https://movies-api.accel.li/api/v2",
+];
+
+async function fetchYtsListMovies(params: URLSearchParams): Promise<{ ok: true; json: any } | { ok: false; detail: string }> {
+  const errors: string[] = [];
+  for (const base of YTS_API_BASES) {
+    try {
+      const resp = await fetch(`${base}/list_movies.json?${params}`, {
+        headers: { "User-Agent": "FlexaMarket/1.0" },
+        signal: AbortSignal.timeout(8_000),
+        redirect: "follow",
+      });
+      if (!resp.ok) {
+        errors.push(`${base}→HTTP ${resp.status}`);
+        continue;
+      }
+      const json = await resp.json();
+      return { ok: true, json };
+    } catch (err) {
+      errors.push(`${base}→${String((err as Error)?.message ?? err).slice(0, 80)}`);
+    }
+  }
+  return { ok: false, detail: errors.join("; ") || "YTS unreachable" };
+}
+
 // ══════════════════════════════════════════════════════════════════════════════
 // BROADCAST STATE — in-memory + persisted to platform_settings for crash recovery
 // ══════════════════════════════════════════════════════════════════════════════
@@ -1005,10 +1035,22 @@ router.get("/admin/tv/import/anime", requireAdmin, async (req, res): Promise<voi
       url = `https://api.jikan.moe/v4/top/anime?${p}`;
     }
 
-    const resp = await fetch(url, { signal: AbortSignal.timeout(8_000) });
-    if (!resp.ok) return void res.status(502).json({ error: "Jikan unreachable" });
-    const data = await resp.json() as { data?: Array<Record<string, unknown>> };
-    const items = data?.data ?? [];
+    let items: Array<Record<string, unknown>> = [];
+    let upstreamDegraded = false;
+    let upstreamDetail: string | undefined;
+    try {
+      const resp = await fetch(url, { signal: AbortSignal.timeout(8_000) });
+      if (!resp.ok) {
+        upstreamDegraded = true;
+        upstreamDetail = `Jikan HTTP ${resp.status}`;
+      } else {
+        const data = await resp.json() as { data?: Array<Record<string, unknown>> };
+        items = data?.data ?? [];
+      }
+    } catch (err) {
+      upstreamDegraded = true;
+      upstreamDetail = String((err as Error)?.message ?? err).slice(0, 200);
+    }
 
     const results = items.map((a) => {
       const images  = a.images  as Record<string, Record<string, string>> | null;
@@ -1029,7 +1071,8 @@ router.get("/admin/tv/import/anime", requireAdmin, async (req, res): Promise<voi
       };
     });
 
-    return void res.json({ results });
+    // Soft-degrade: never 5xx for upstream DNS/timeout — admin UI can show empty + banner.
+    return void res.json({ results, upstreamDegraded, upstreamDetail });
   } catch (err) {
     return void res.status(500).json({ error: "Failed to search anime", detail: String(err) });
   }
@@ -1150,13 +1193,19 @@ router.get("/tv/movies", async (req, res): Promise<void> => {
     if (q)     params.set("query_term", q);
     if (genre && genre !== "All") params.set("genre", genre);
 
-    const resp = await fetch(`https://yts.mx/api/v2/list_movies.json?${params}`, {
-      headers: { "User-Agent": "FlexaMarket/1.0" },
-      signal: AbortSignal.timeout(8_000),
-    });
-    if (!resp.ok) return void res.status(502).json({ error: "YTS unreachable" });
+    const fetched = await fetchYtsListMovies(params);
+    if (!fetched.ok) {
+      // Soft-degrade so Films tab stays usable when YTS DNS/egress fails.
+      return void res.json({
+        numFound: 0,
+        page,
+        results: [],
+        upstreamDegraded: true,
+        upstreamDetail: fetched.detail,
+      });
+    }
 
-    const data = await resp.json() as {
+    const data = fetched.json as {
       data?: { movie_count?: number; movies?: Array<Record<string, unknown>> };
     };
     const movies = data?.data?.movies ?? [];
@@ -1199,12 +1248,16 @@ router.get("/admin/tv/import/yts", requireAdmin, async (req, res): Promise<void>
     if (genre)   params.set("genre", genre);
     if (quality && quality !== "all") params.set("quality", quality);
 
-    const resp = await fetch(`https://yts.mx/api/v2/list_movies.json?${params.toString()}`, {
-      headers: { "User-Agent": "FlexaMarket/1.0" },
-    });
-    if (!resp.ok) return void res.status(502).json({ error: "YTS unreachable" });
+    const fetched = await fetchYtsListMovies(params);
+    if (!fetched.ok) {
+      return void res.json({
+        results: [],
+        upstreamDegraded: true,
+        upstreamDetail: fetched.detail,
+      });
+    }
 
-    const data = await resp.json() as {
+    const data = fetched.json as {
       data?: {
         movie_count?: number;
         movies?: Array<Record<string, unknown>>;

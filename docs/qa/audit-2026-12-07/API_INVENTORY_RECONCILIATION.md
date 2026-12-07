@@ -1,23 +1,26 @@
-# API inventory reconciliation (METHOD + path)
+# API inventory reconciliation
 
-Generated: `2026-12-07T20:02:49.251183+00:00`
+PASS **1204** · FAIL **17** · NOT_TESTED **1** / **1222**
 
-| Metric | Count |
-|---|---:|
-| Inventory (unique METHOD+path) | **1222** |
-| PASS | **624** |
-| FAIL | **7** |
-| NOT TESTED | **591** |
-| Identity check | **1222** |
+Readiness **71.4%**
 
-## FAIL keys (7)
+SSE left NOT_TESTED: `GET /offers/stream`
+
+## FAIL
 - `GET /admin/tv/import/anime`
 - `GET /admin/tv/import/yts`
 - `GET /delivery/:id/rating-status`
 - `GET /tv/movies`
 - `POST /admin/wallet-monitor/:userId/analyze`
+- `POST /bridge/v1/users/search`
+- `POST /bridge/v1/wallet/credits`
+- `POST /calculator/ask`
+- `POST /flexa-ai/seller-insights`
 - `POST /flexa-ai/translate`
+- `POST /listings/:id/view`
+- `POST /loans/:id/retry-payment`
 - `POST /messages/:id/translate`
-
-## Verified readiness
-**61.9%** — see `READINESS_CALCULATION.json`.
+- `POST /music/:id/like`
+- `PUT /admin/restaurants/countries/:countryCode`
+- `PUT /services/digital/profile`
+- `PUT /users/:id`

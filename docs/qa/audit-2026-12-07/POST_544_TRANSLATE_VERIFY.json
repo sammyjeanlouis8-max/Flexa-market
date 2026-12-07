@@ -1,0 +1,25 @@
+{
+  "generatedAt": "2026-12-07T20:09:53.178672+00:00",
+  "deployLastModified": "Mon, 07 Dec 2026 20:07:36 GMT",
+  "findings": {
+    "jsonErrorsRestored": true,
+    "htmlViaUpstreamGoneForTranslate": true,
+    "businessSuccess": false,
+    "rootCause": "gemini-2.5-flash retired for new Google AI keys; Google recommends gemini-3.5-flash-lite",
+    "detailSnippet": "This model models/gemini-2.5-flash is no longer available to new users"
+  },
+  "probes": [
+    {
+      "path": "/messages/2/translate",
+      "status": 500,
+      "code": "TRANSLATE_NOT_CONFIGURED",
+      "json": true
+    },
+    {
+      "path": "/flexa-ai/translate",
+      "status": 500,
+      "json": true
+    }
+  ],
+  "fixInFlight": "#545 remaps default+deprecated GEMINI_MODEL to gemini-3.5-flash-lite"
+}

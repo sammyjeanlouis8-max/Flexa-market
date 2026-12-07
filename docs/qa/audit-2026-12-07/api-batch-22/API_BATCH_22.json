@@ -1,0 +1,1411 @@
+{
+  "generatedAt": "2026-12-07T20:05:54.244924+00:00",
+  "batch": "API_BATCH_22",
+  "counts": {
+    "PASS": 136,
+    "FAIL": 4
+  },
+  "total": 140,
+  "results": [
+    {
+      "id": "POST /delivery/:id/accept",
+      "method": "POST",
+      "path": "/delivery/:id/accept",
+      "probedPath": "/delivery/1/accept",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"error\":\"Not an approved driver\"}"
+    },
+    {
+      "id": "POST /delivery/:id/confirm-buyer-return",
+      "method": "POST",
+      "path": "/delivery/:id/confirm-buyer-return",
+      "probedPath": "/delivery/1/confirm-buyer-return",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"K\u00f2d retou obligatwa.\"}"
+    },
+    {
+      "id": "POST /delivery/:id/confirm-return",
+      "method": "POST",
+      "path": "/delivery/:id/confirm-return",
+      "probedPath": "/delivery/1/confirm-return",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"error\":\"Return code required\"}"
+    },
+    {
+      "id": "POST /delivery/:id/contact-driver",
+      "method": "POST",
+      "path": "/delivery/:id/contact-driver",
+      "probedPath": "/delivery/1/contact-driver",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 57,
+      "notes": "{\"error\":\"Not your delivery\"}"
+    },
+    {
+      "id": "POST /delivery/:id/decline",
+      "method": "POST",
+      "path": "/delivery/:id/decline",
+      "probedPath": "/delivery/1/decline",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 50,
+      "notes": "{\"error\":\"Not an approved driver\"}"
+    },
+    {
+      "id": "POST /delivery/:id/driver-cancel",
+      "method": "POST",
+      "path": "/delivery/:id/driver-cancel",
+      "probedPath": "/delivery/1/driver-cancel",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 78,
+      "notes": "{\"error\":\"Pa livrezon ou sa\"}"
+    },
+    {
+      "id": "POST /delivery/:id/driver-return",
+      "method": "POST",
+      "path": "/delivery/:id/driver-return",
+      "probedPath": "/delivery/1/driver-return",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 78,
+      "notes": "{\"error\":\"Forbidden\"}"
+    },
+    {
+      "id": "PATCH /delivery/:id/photos",
+      "method": "PATCH",
+      "path": "/delivery/:id/photos",
+      "probedPath": "/delivery/1/photos",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 59,
+      "notes": "{\"error\":\"Not a driver\"}"
+    },
+    {
+      "id": "POST /delivery/:id/rate-driver",
+      "method": "POST",
+      "path": "/delivery/:id/rate-driver",
+      "probedPath": "/delivery/1/rate-driver",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 72,
+      "notes": "{\"error\":\"Rating must be between 1 and 5\"}"
+    },
+    {
+      "id": "POST /delivery/:id/report-buyer-absent",
+      "method": "POST",
+      "path": "/delivery/:id/report-buyer-absent",
+      "probedPath": "/delivery/1/report-buyer-absent",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 63,
+      "notes": "{\"error\":\"Forbidden\"}"
+    },
+    {
+      "id": "POST /delivery/:id/report-failed",
+      "method": "POST",
+      "path": "/delivery/:id/report-failed",
+      "probedPath": "/delivery/1/report-failed",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 93,
+      "notes": "{\"error\":\"Forbidden\"}"
+    },
+    {
+      "id": "POST /delivery/:id/reschedule",
+      "method": "POST",
+      "path": "/delivery/:id/reschedule",
+      "probedPath": "/delivery/1/reschedule",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 56,
+      "notes": "{\"error\":\"S\u00e8lman acht\u00e8 a ka resk\u00e8de\"}"
+    },
+    {
+      "id": "POST /delivery/:id/seller-accept",
+      "method": "POST",
+      "path": "/delivery/:id/seller-accept",
+      "probedPath": "/delivery/1/seller-accept",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 67,
+      "notes": "{\"error\":\"You can only self-deliver your own orders\"}"
+    },
+    {
+      "id": "POST /delivery/:id/seller-closed",
+      "method": "POST",
+      "path": "/delivery/:id/seller-closed",
+      "probedPath": "/delivery/1/seller-closed",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 51,
+      "notes": "{\"error\":\"Forbidden\"}"
+    },
+    {
+      "id": "PATCH /delivery/:id/seller-status",
+      "method": "PATCH",
+      "path": "/delivery/:id/seller-status",
+      "probedPath": "/delivery/1/seller-status",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"error\":\"Forbidden\"}"
+    },
+    {
+      "id": "POST /delivery/:id/seller-verify-code",
+      "method": "POST",
+      "path": "/delivery/:id/seller-verify-code",
+      "probedPath": "/delivery/1/seller-verify-code",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 66,
+      "notes": "{\"error\":\"Forbidden\"}"
+    },
+    {
+      "id": "PATCH /delivery/:id/status",
+      "method": "PATCH",
+      "path": "/delivery/:id/status",
+      "probedPath": "/delivery/1/status",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 53,
+      "notes": "{\"error\":\"Invalid status\"}"
+    },
+    {
+      "id": "PATCH /delivery/:id/tip",
+      "method": "PATCH",
+      "path": "/delivery/:id/tip",
+      "probedPath": "/delivery/1/tip",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "{\"error\":\"tipUsd required\"}"
+    },
+    {
+      "id": "POST /delivery/:id/tip",
+      "method": "POST",
+      "path": "/delivery/:id/tip",
+      "probedPath": "/delivery/1/tip",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 51,
+      "notes": "{\"error\":\"Minimum tip is $0.50\"}"
+    },
+    {
+      "id": "POST /delivery/:id/verify-code",
+      "method": "POST",
+      "path": "/delivery/:id/verify-code",
+      "probedPath": "/delivery/1/verify-code",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 62,
+      "notes": "{\"error\":\"Forbidden\"}"
+    },
+    {
+      "id": "PUT /delivery/application/draft",
+      "method": "PUT",
+      "path": "/delivery/application/draft",
+      "probedPath": "/delivery/application/draft",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 103,
+      "notes": "{\"application\":{\"id\":5,\"userId\":1,\"status\":\"draft\",\"firstName\":\"Applicant\",\"lastName\":\"Driver\",\"dateOfBirth\":\"1900-01-01\",\"address\":\"\u2014\",\"city\":\"\u2014\",\"country\":\"Ha"
+    },
+    {
+      "id": "POST /delivery/application/upload",
+      "method": "POST",
+      "path": "/delivery/application/upload",
+      "probedPath": "/delivery/application/upload",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 50,
+      "notes": "{\"error\":\"No file provided\"}"
+    },
+    {
+      "id": "POST /delivery/apply",
+      "method": "POST",
+      "path": "/delivery/apply",
+      "probedPath": "/delivery/apply",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 53,
+      "notes": "{\"error\":\"Missing required fields\",\"code\":\"MISSING_FIELDS\"}"
+    },
+    {
+      "id": "POST /delivery/calculate-price",
+      "method": "POST",
+      "path": "/delivery/calculate-price",
+      "probedPath": "/delivery/calculate-price",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 46,
+      "notes": "{\"error\":\"Missing required fields: sellerCity, buyerCity, country, method\"}"
+    },
+    {
+      "id": "PATCH /delivery/driver/location",
+      "method": "PATCH",
+      "path": "/delivery/driver/location",
+      "probedPath": "/delivery/driver/location",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 64,
+      "notes": "{\"error\":\"Not a driver\"}"
+    },
+    {
+      "id": "POST /delivery/local-quote",
+      "method": "POST",
+      "path": "/delivery/local-quote",
+      "probedPath": "/delivery/local-quote",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 43,
+      "notes": "{\"error\":\"country obligatwa\"}"
+    },
+    {
+      "id": "POST /driver/selfie-session",
+      "method": "POST",
+      "path": "/driver/selfie-session",
+      "probedPath": "/driver/selfie-session",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"sessionId\":\"3aeb2e3ef816aedbca33eb8e3f196fe0\",\"mobileUrl\":\"https:///driver-selfie?sid=3aeb2e3ef816aedbca33eb8e3f196fe0&st=9baadd0d25159ea063e7f57bae710f84d48d"
+    },
+    {
+      "id": "POST /driver/selfie-session/:id/complete",
+      "method": "POST",
+      "path": "/driver/selfie-session/:id/complete",
+      "probedPath": "/driver/selfie-session/1/complete",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"error\":\"Session not found\"}"
+    },
+    {
+      "id": "POST /driver/verify-vehicle-photo",
+      "method": "POST",
+      "path": "/driver/verify-vehicle-photo",
+      "probedPath": "/driver/verify-vehicle-photo",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"valid\":false,\"reason\":\"imageUrl and vehicleType are required\"}"
+    },
+    {
+      "id": "DELETE /favorites/:listingId",
+      "method": "DELETE",
+      "path": "/favorites/:listingId",
+      "probedPath": "/favorites/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "{\"message\":\"Removed\"}"
+    },
+    {
+      "id": "POST /favorites/:listingId",
+      "method": "POST",
+      "path": "/favorites/:listingId",
+      "probedPath": "/favorites/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 92,
+      "notes": "{\"message\":\"Saved\"}"
+    },
+    {
+      "id": "POST /fintech/admin/vendors/:id/pay",
+      "method": "POST",
+      "path": "/fintech/admin/vendors/:id/pay",
+      "probedPath": "/fintech/admin/vendors/1/pay",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 63,
+      "notes": "{\"error\":\"Balans la vide\"}"
+    },
+    {
+      "id": "POST /fintech/orders",
+      "method": "POST",
+      "path": "/fintech/orders",
+      "probedPath": "/fintech/orders",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"vendorId ak amount obligatwa\"}"
+    },
+    {
+      "id": "POST /fintech/orders/:id/complete",
+      "method": "POST",
+      "path": "/fintech/orders/:id/complete",
+      "probedPath": "/fintech/orders/1/complete",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 64,
+      "notes": "{\"error\":\"K\u00f2mand pa jwenn\"}"
+    },
+    {
+      "id": "PUT /fintech/vendor/me",
+      "method": "PUT",
+      "path": "/fintech/vendor/me",
+      "probedPath": "/fintech/vendor/me",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 47,
+      "notes": "{\"error\":\"Nimewo MonCash la dwe k\u00f2manse pa 509 epi gen 11 chif\"}"
+    },
+    {
+      "id": "POST /flex-card/repay",
+      "method": "POST",
+      "path": "/flex-card/repay",
+      "probedPath": "/flex-card/repay",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 45,
+      "notes": "{\"error\":\"amountUsd must be greater than 0\"}"
+    },
+    {
+      "id": "POST /flexa-ai/admin-assist",
+      "method": "POST",
+      "path": "/flexa-ai/admin-assist",
+      "probedPath": "/flexa-ai/admin-assist",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 39,
+      "notes": "{\"error\":\"message required\"}"
+    },
+    {
+      "id": "POST /flexa-ai/autoparts-scan",
+      "method": "POST",
+      "path": "/flexa-ai/autoparts-scan",
+      "probedPath": "/flexa-ai/autoparts-scan",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 39,
+      "notes": "{\"error\":\"No image provided (multipart field 'image')\"}"
+    },
+    {
+      "id": "POST /flexa-ai/boost-recommend",
+      "method": "POST",
+      "path": "/flexa-ai/boost-recommend",
+      "probedPath": "/flexa-ai/boost-recommend",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 51,
+      "notes": "{\"error\":\"listingId or context required\"}"
+    },
+    {
+      "id": "POST /flexa-ai/product-assist",
+      "method": "POST",
+      "path": "/flexa-ai/product-assist",
+      "probedPath": "/flexa-ai/product-assist",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"ok\":true,\"analysisSource\":\"rules\",\"categoryRecommendationMandatory\":false,\"imageCount\":0,\"mode\":\"balanced\",\"substantialMismatch\":null,\"suggestions\":[],\"note\":"
+    },
+    {
+      "id": "POST /flexa-ai/product-description",
+      "method": "POST",
+      "path": "/flexa-ai/product-description",
+      "probedPath": "/flexa-ai/product-description",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 46,
+      "notes": "{\"error\":\"title required\"}"
+    },
+    {
+      "id": "POST /flexa-ai/restaurant-assist",
+      "method": "POST",
+      "path": "/flexa-ai/restaurant-assist",
+      "probedPath": "/flexa-ai/restaurant-assist",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"name required\"}"
+    },
+    {
+      "id": "POST /flexa-ai/scan-product",
+      "method": "POST",
+      "path": "/flexa-ai/scan-product",
+      "probedPath": "/flexa-ai/scan-product",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 38,
+      "notes": "{\"error\":\"No image provided (multipart field 'image')\"}"
+    },
+    {
+      "id": "POST /flexa-ai/seller-insights",
+      "method": "POST",
+      "path": "/flexa-ai/seller-insights",
+      "probedPath": "/flexa-ai/seller-insights",
+      "status": 504,
+      "verdict": "FAIL",
+      "ms": 262,
+      "notes": "      <!DOCTYPE html>       <html>       <head>           <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">           <meta name=\"robots\" con"
+    },
+    {
+      "id": "POST /fraud/fingerprint",
+      "method": "POST",
+      "path": "/fraud/fingerprint",
+      "probedPath": "/fraud/fingerprint",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 45,
+      "notes": "{\"error\":\"Invalid fingerprint\"}"
+    },
+    {
+      "id": "POST /friend-pay-request",
+      "method": "POST",
+      "path": "/friend-pay-request",
+      "probedPath": "/friend-pay-request",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"toUserId and listingId are required\"}"
+    },
+    {
+      "id": "POST /jobs",
+      "method": "POST",
+      "path": "/jobs",
+      "probedPath": "/jobs",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 51,
+      "notes": "{\"error\":\"Title is required (max 120 chars)\"}"
+    },
+    {
+      "id": "DELETE /jobs/:id",
+      "method": "DELETE",
+      "path": "/jobs/:id",
+      "probedPath": "/jobs/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 61,
+      "notes": "{\"error\":\"Not found or not deletable\"}"
+    },
+    {
+      "id": "PATCH /jobs/:id/applications/:appId",
+      "method": "PATCH",
+      "path": "/jobs/:id/applications/:appId",
+      "probedPath": "/jobs/1/applications/1",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 42,
+      "notes": "{\"error\":\"Invalid status\"}"
+    },
+    {
+      "id": "POST /jobs/:id/apply",
+      "method": "POST",
+      "path": "/jobs/:id/apply",
+      "probedPath": "/jobs/1/apply",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 205,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /jobs/:id/claim",
+      "method": "POST",
+      "path": "/jobs/:id/claim",
+      "probedPath": "/jobs/1/claim",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 67,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /jobs/:id/pay",
+      "method": "POST",
+      "path": "/jobs/:id/pay",
+      "probedPath": "/jobs/1/pay",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 46,
+      "notes": "{\"error\":\"Invalid payment method\"}"
+    },
+    {
+      "id": "POST /jobs/employer-apply",
+      "method": "POST",
+      "path": "/jobs/employer-apply",
+      "probedPath": "/jobs/employer-apply",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 53,
+      "notes": "{\"error\":\"Full name, phone, and address are required.\"}"
+    },
+    {
+      "id": "POST /kyc/submit",
+      "method": "POST",
+      "path": "/kyc/submit",
+      "probedPath": "/kyc/submit",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 67,
+      "notes": "{\"error\":\"docType pa valid\"}"
+    },
+    {
+      "id": "DELETE /listings/:id",
+      "method": "DELETE",
+      "path": "/listings/:id",
+      "probedPath": "/listings/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 225,
+      "notes": "{\"message\":\"Deleted\"}"
+    },
+    {
+      "id": "PUT /listings/:id",
+      "method": "PUT",
+      "path": "/listings/:id",
+      "probedPath": "/listings/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 178,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /listings/:id/appeal",
+      "method": "POST",
+      "path": "/listings/:id/appeal",
+      "probedPath": "/listings/1/appeal",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"Appeal note is required.\"}"
+    },
+    {
+      "id": "POST /listings/:id/boost",
+      "method": "POST",
+      "path": "/listings/:id/boost",
+      "probedPath": "/listings/1/boost",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 59,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /listings/:id/boost/confirm",
+      "method": "POST",
+      "path": "/listings/:id/boost/confirm",
+      "probedPath": "/listings/1/boost/confirm",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 51,
+      "notes": "{\"error\":\"Listing not found\"}"
+    },
+    {
+      "id": "POST /listings/:id/boost/initiate",
+      "method": "POST",
+      "path": "/listings/:id/boost/initiate",
+      "probedPath": "/listings/1/boost/initiate",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 56,
+      "notes": "{\"error\":\"Listing not found\"}"
+    },
+    {
+      "id": "POST /listings/:id/comments",
+      "method": "POST",
+      "path": "/listings/:id/comments",
+      "probedPath": "/listings/1/comments",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 45,
+      "notes": "{\"error\":\"Comment cannot be empty\"}"
+    },
+    {
+      "id": "POST /listings/:id/impression",
+      "method": "POST",
+      "path": "/listings/:id/impression",
+      "probedPath": "/listings/1/impression",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /listings/:id/mark-sold",
+      "method": "POST",
+      "path": "/listings/:id/mark-sold",
+      "probedPath": "/listings/1/mark-sold",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 53,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /listings/:id/purchase",
+      "method": "POST",
+      "path": "/listings/:id/purchase",
+      "probedPath": "/listings/1/purchase",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 56,
+      "notes": "{\"error\":\"Listing not found\"}"
+    },
+    {
+      "id": "POST /listings/:id/ratings",
+      "method": "POST",
+      "path": "/listings/:id/ratings",
+      "probedPath": "/listings/1/ratings",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 53,
+      "notes": "{\"error\":\"Rating must be 1-5\"}"
+    },
+    {
+      "id": "POST /listings/:id/reactions",
+      "method": "POST",
+      "path": "/listings/:id/reactions",
+      "probedPath": "/listings/1/reactions",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 53,
+      "notes": "{\"error\":\"Listing not found\"}"
+    },
+    {
+      "id": "PATCH /listings/:id/restock",
+      "method": "PATCH",
+      "path": "/listings/:id/restock",
+      "probedPath": "/listings/1/restock",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 45,
+      "notes": "{\"error\":\"add must be 1-9999\"}"
+    },
+    {
+      "id": "POST /listings/:id/resubmit",
+      "method": "POST",
+      "path": "/listings/:id/resubmit",
+      "probedPath": "/listings/1/resubmit",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 59,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /listings/:id/share",
+      "method": "POST",
+      "path": "/listings/:id/share",
+      "probedPath": "/listings/1/share",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 60,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "DELETE /listings/:id/video",
+      "method": "DELETE",
+      "path": "/listings/:id/video",
+      "probedPath": "/listings/1/video",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 55,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /listings/:id/view",
+      "method": "POST",
+      "path": "/listings/:id/view",
+      "probedPath": "/listings/1/view",
+      "status": 500,
+      "verdict": "FAIL",
+      "ms": 76,
+      "notes": "{\"error\":\"Failed to track view\"}"
+    },
+    {
+      "id": "POST /listings/search-history",
+      "method": "POST",
+      "path": "/listings/search-history",
+      "probedPath": "/listings/search-history",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"query too short\"}"
+    },
+    {
+      "id": "POST /listings/visual-search",
+      "method": "POST",
+      "path": "/listings/visual-search",
+      "probedPath": "/listings/visual-search",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 43,
+      "notes": "{\"error\":\"No image provided. Send the image in a multipart field named 'image'.\"}"
+    },
+    {
+      "id": "POST /loans/:id/retry-payment",
+      "method": "POST",
+      "path": "/loans/:id/retry-payment",
+      "probedPath": "/loans/1/retry-payment",
+      "status": 500,
+      "verdict": "FAIL",
+      "ms": 56,
+      "notes": "{\"error\":\"Server error\"}"
+    },
+    {
+      "id": "POST /loans/apply",
+      "method": "POST",
+      "path": "/loans/apply",
+      "probedPath": "/loans/apply",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 107,
+      "notes": "{\"error\":\"Loan amount must be between $200 and $3000\"}"
+    },
+    {
+      "id": "POST /manager/orders/:id/ready",
+      "method": "POST",
+      "path": "/manager/orders/:id/ready",
+      "probedPath": "/manager/orders/1/ready",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 56,
+      "notes": "{\"error\":\"You are not a store manager.\"}"
+    },
+    {
+      "id": "POST /me/addresses",
+      "method": "POST",
+      "path": "/me/addresses",
+      "probedPath": "/me/addresses",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 62,
+      "notes": "{\"error\":\"Full name is required\"}"
+    },
+    {
+      "id": "DELETE /me/addresses/:id",
+      "method": "DELETE",
+      "path": "/me/addresses/:id",
+      "probedPath": "/me/addresses/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 55,
+      "notes": "{\"error\":\"Address not found\"}"
+    },
+    {
+      "id": "PATCH /me/addresses/:id",
+      "method": "PATCH",
+      "path": "/me/addresses/:id",
+      "probedPath": "/me/addresses/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "{\"error\":\"Address not found\"}"
+    },
+    {
+      "id": "POST /me/addresses/:id/default",
+      "method": "POST",
+      "path": "/me/addresses/:id/default",
+      "probedPath": "/me/addresses/1/default",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 78,
+      "notes": "{\"error\":\"Address not found\"}"
+    },
+    {
+      "id": "PATCH /me/country",
+      "method": "PATCH",
+      "path": "/me/country",
+      "probedPath": "/me/country",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 43,
+      "notes": "{\"error\":\"country is required\"}"
+    },
+    {
+      "id": "PATCH /me/location",
+      "method": "PATCH",
+      "path": "/me/location",
+      "probedPath": "/me/location",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 47,
+      "notes": "{\"error\":\"No valid location fields provided\"}"
+    },
+    {
+      "id": "POST /me/phone-change-confirm",
+      "method": "POST",
+      "path": "/me/phone-change-confirm",
+      "probedPath": "/me/phone-change-confirm",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 40,
+      "notes": "{\"error\":\"K\u00f2d obligatwa\"}"
+    },
+    {
+      "id": "POST /me/phone-change-request",
+      "method": "POST",
+      "path": "/me/phone-change-request",
+      "probedPath": "/me/phone-change-request",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 46,
+      "notes": "{\"error\":\"Nimewo telef\u00f2n pa valid\"}"
+    },
+    {
+      "id": "POST /me/phone-verify-confirm",
+      "method": "POST",
+      "path": "/me/phone-verify-confirm",
+      "probedPath": "/me/phone-verify-confirm",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"error\":\"K\u00f2d obligatwa\"}"
+    },
+    {
+      "id": "POST /me/phone-verify-request",
+      "method": "POST",
+      "path": "/me/phone-verify-request",
+      "probedPath": "/me/phone-verify-request",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 52,
+      "notes": "{\"ok\":true,\"alreadyVerified\":true,\"maskedEmail\":\"je***@gmail.com\"}"
+    },
+    {
+      "id": "POST /media-reviews/:id/appeal",
+      "method": "POST",
+      "path": "/media-reviews/:id/appeal",
+      "probedPath": "/media-reviews/1/appeal",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 61,
+      "notes": "{\"error\":\"Forbidden\"}"
+    },
+    {
+      "id": "POST /media-reviews/:id/replace",
+      "method": "POST",
+      "path": "/media-reviews/:id/replace",
+      "probedPath": "/media-reviews/1/replace",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 82,
+      "notes": "{\"error\":\"assetUrl required\"}"
+    },
+    {
+      "id": "POST /moncash/otp/send",
+      "method": "POST",
+      "path": "/moncash/otp/send",
+      "probedPath": "/moncash/otp/send",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"error\":\"boostId and listingId are required\"}"
+    },
+    {
+      "id": "POST /moncash/otp/verify",
+      "method": "POST",
+      "path": "/moncash/otp/verify",
+      "probedPath": "/moncash/otp/verify",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 43,
+      "notes": "{\"error\":\"boostId, listingId, and code are required\"}"
+    },
+    {
+      "id": "POST /moncash/pay",
+      "method": "POST",
+      "path": "/moncash/pay",
+      "probedPath": "/moncash/pay",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 39,
+      "notes": "{\"error\":\"boostId and listingId are required\"}"
+    },
+    {
+      "id": "DELETE /music/:id",
+      "method": "DELETE",
+      "path": "/music/:id",
+      "probedPath": "/music/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 53,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "PUT /music/:id",
+      "method": "PUT",
+      "path": "/music/:id",
+      "probedPath": "/music/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 56,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /music/:id/buy",
+      "method": "POST",
+      "path": "/music/:id/buy",
+      "probedPath": "/music/1/buy",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"error\":\"Track not found\"}"
+    },
+    {
+      "id": "POST /music/:id/buy/wallet",
+      "method": "POST",
+      "path": "/music/:id/buy/wallet",
+      "probedPath": "/music/1/buy/wallet",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "{\"error\":\"Track not found\"}"
+    },
+    {
+      "id": "POST /music/:id/comments",
+      "method": "POST",
+      "path": "/music/:id/comments",
+      "probedPath": "/music/1/comments",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 46,
+      "notes": "{\"error\":\"Comment cannot be empty\"}"
+    },
+    {
+      "id": "POST /music/:id/dislike",
+      "method": "POST",
+      "path": "/music/:id/dislike",
+      "probedPath": "/music/1/dislike",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 97,
+      "notes": "{\"disliked\":true,\"likeCount\":0,\"dislikeCount\":1}"
+    },
+    {
+      "id": "POST /music/:id/like",
+      "method": "POST",
+      "path": "/music/:id/like",
+      "probedPath": "/music/1/like",
+      "status": 500,
+      "verdict": "FAIL",
+      "ms": 78,
+      "notes": "{\"error\":\"Failed query: INSERT INTO music_likes (track_id, user_id) VALUES (1, 1) ON CONFLICT DO NOTHING\\nparams: \"}"
+    },
+    {
+      "id": "POST /music/:id/play-progress",
+      "method": "POST",
+      "path": "/music/:id/play-progress",
+      "probedPath": "/music/1/play-progress",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 46,
+      "notes": "{\"error\":\"sessionId required\"}"
+    },
+    {
+      "id": "POST /music/artist/subscribe",
+      "method": "POST",
+      "path": "/music/artist/subscribe",
+      "probedPath": "/music/artist/subscribe",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 624,
+      "notes": "{\"url\":\"https://checkout.stripe.com/g/pay/cs_live_agyLMQXvjY4GMHmL8UxbOrMpTavapztViF1F4MARXvJQBXHPp9J0er0Dwa#fidnandhYHdWcXxpYCc%2FJ2FgY2RwaXEnKSdicyc%2FNiknZHV"
+    },
+    {
+      "id": "POST /music/artist/subscribe/wallet",
+      "method": "POST",
+      "path": "/music/artist/subscribe/wallet",
+      "probedPath": "/music/artist/subscribe/wallet",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 135,
+      "notes": "{\"ok\":true,\"alreadyActive\":false,\"isArtistPlan\":true,\"expiresAt\":\"2027-12-07T20:05:51.804Z\",\"promoUsed\":0,\"realUsed\":50}"
+    },
+    {
+      "id": "POST /music/artist/withdraw",
+      "method": "POST",
+      "path": "/music/artist/withdraw",
+      "probedPath": "/music/artist/withdraw",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 61,
+      "notes": "{\"error\":\"Music payouts are paused during the free-launch phase. Super Admin approval required.\",\"code\":\"MUSIC_WITHDRAW_FREE_LAUNCH\",\"freeLaunch\":true}"
+    },
+    {
+      "id": "POST /music/cleanup-orphan",
+      "method": "POST",
+      "path": "/music/cleanup-orphan",
+      "probedPath": "/music/cleanup-orphan",
+      "status": 410,
+      "verdict": "PASS",
+      "ms": 90,
+      "notes": "{\"error\":\"Cloudinary cleanup is retired. Music uploads use Wasabi only.\"}"
+    },
+    {
+      "id": "DELETE /music/comments/:commentId",
+      "method": "DELETE",
+      "path": "/music/comments/:commentId",
+      "probedPath": "/music/comments/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 99,
+      "notes": "{\"error\":\"Comment not found\"}"
+    },
+    {
+      "id": "POST /music/comments/:commentId/reactions",
+      "method": "POST",
+      "path": "/music/comments/:commentId/reactions",
+      "probedPath": "/music/comments/1/reactions",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 89,
+      "notes": "{\"error\":\"Comment not found\"}"
+    },
+    {
+      "id": "POST /music/impression",
+      "method": "POST",
+      "path": "/music/impression",
+      "probedPath": "/music/impression",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "{\"error\":\"trackId and sessionId required\"}"
+    },
+    {
+      "id": "POST /music/me/playlists",
+      "method": "POST",
+      "path": "/music/me/playlists",
+      "probedPath": "/music/me/playlists",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 42,
+      "notes": "{\"error\":\"title required (max 120 chars)\"}"
+    },
+    {
+      "id": "DELETE /music/me/playlists/:id",
+      "method": "DELETE",
+      "path": "/music/me/playlists/:id",
+      "probedPath": "/music/me/playlists/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "{\"error\":\"Playlist not found\"}"
+    },
+    {
+      "id": "PATCH /music/me/playlists/:id",
+      "method": "PATCH",
+      "path": "/music/me/playlists/:id",
+      "probedPath": "/music/me/playlists/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 52,
+      "notes": "{\"error\":\"Playlist not found\"}"
+    },
+    {
+      "id": "PUT /music/me/playlists/:id/reorder",
+      "method": "PUT",
+      "path": "/music/me/playlists/:id/reorder",
+      "probedPath": "/music/me/playlists/1/reorder",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 70,
+      "notes": "{\"error\":\"trackIds required\"}"
+    },
+    {
+      "id": "POST /music/me/playlists/:id/tracks",
+      "method": "POST",
+      "path": "/music/me/playlists/:id/tracks",
+      "probedPath": "/music/me/playlists/1/tracks",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "{\"error\":\"trackId required\"}"
+    },
+    {
+      "id": "DELETE /music/me/playlists/:id/tracks/:trackId",
+      "method": "DELETE",
+      "path": "/music/me/playlists/:id/tracks/:trackId",
+      "probedPath": "/music/me/playlists/1/tracks/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 57,
+      "notes": "{\"error\":\"Playlist not found\"}"
+    },
+    {
+      "id": "POST /music/register",
+      "method": "POST",
+      "path": "/music/register",
+      "probedPath": "/music/register",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 43,
+      "notes": "{\"error\":\"Title required\"}"
+    },
+    {
+      "id": "POST /music/upload",
+      "method": "POST",
+      "path": "/music/upload",
+      "probedPath": "/music/upload",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 46,
+      "notes": "{\"error\":\"Titre obligatwa\",\"step\":4,\"stepName\":\"validation\",\"uploadId\":\"upload-1796673952636-1\"}"
+    },
+    {
+      "id": "POST /music/upload-signature",
+      "method": "POST",
+      "path": "/music/upload-signature",
+      "probedPath": "/music/upload-signature",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 39,
+      "notes": "{\"error\":\"Audio metadata required\"}"
+    },
+    {
+      "id": "POST /notifications/:id/read",
+      "method": "POST",
+      "path": "/notifications/:id/read",
+      "probedPath": "/notifications/1/read",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 47,
+      "notes": "{\"message\":\"Marked as read\"}"
+    },
+    {
+      "id": "POST /notifications/read-all",
+      "method": "POST",
+      "path": "/notifications/read-all",
+      "probedPath": "/notifications/read-all",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 61,
+      "notes": "{\"message\":\"All marked as read\"}"
+    },
+    {
+      "id": "POST /notifications/video-ready",
+      "method": "POST",
+      "path": "/notifications/video-ready",
+      "probedPath": "/notifications/video-ready",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 61,
+      "notes": "{\"ok\":true,\"id\":2939}"
+    },
+    {
+      "id": "POST /offers",
+      "method": "POST",
+      "path": "/offers",
+      "probedPath": "/offers",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 45,
+      "notes": "{\"error\":\"[\\n  {\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"expected\\\": \\\"number\\\",\\n    \\\"received\\\": \\\"undefined\\\",\\n    \\\"path\\\": [\\n      \\\"listingId\\\"\\n    ],"
+    },
+    {
+      "id": "POST /offers/:id/accept",
+      "method": "POST",
+      "path": "/offers/:id/accept",
+      "probedPath": "/offers/1/accept",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 74,
+      "notes": "{\"error\":\"Only the seller can accept an offer\"}"
+    },
+    {
+      "id": "POST /offers/:id/accept-counter",
+      "method": "POST",
+      "path": "/offers/:id/accept-counter",
+      "probedPath": "/offers/1/accept-counter",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "{\"error\":\"Only the buyer can accept a counter offer\"}"
+    },
+    {
+      "id": "POST /offers/:id/counter",
+      "method": "POST",
+      "path": "/offers/:id/counter",
+      "probedPath": "/offers/1/counter",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 39,
+      "notes": "{\"error\":\"Required\"}"
+    },
+    {
+      "id": "POST /offers/:id/reject",
+      "method": "POST",
+      "path": "/offers/:id/reject",
+      "probedPath": "/offers/1/reject",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 47,
+      "notes": "{\"error\":\"Only the seller can reject an offer\"}"
+    },
+    {
+      "id": "POST /orders/:id/confirm-delivery",
+      "method": "POST",
+      "path": "/orders/:id/confirm-delivery",
+      "probedPath": "/orders/1/confirm-delivery",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 50,
+      "notes": "{\"error\":\"Order not found\"}"
+    },
+    {
+      "id": "POST /orders/:id/deliver",
+      "method": "POST",
+      "path": "/orders/:id/deliver",
+      "probedPath": "/orders/1/deliver",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "{\"error\":\"Order not found\"}"
+    },
+    {
+      "id": "POST /orders/:id/pickup-update",
+      "method": "POST",
+      "path": "/orders/:id/pickup-update",
+      "probedPath": "/orders/1/pickup-update",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 55,
+      "notes": "{\"error\":\"status must be one of: en_route, arrived, collected\"}"
+    },
+    {
+      "id": "POST /orders/:id/return",
+      "method": "POST",
+      "path": "/orders/:id/return",
+      "probedPath": "/orders/1/return",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"Rezon pa valid\"}"
+    },
+    {
+      "id": "POST /orders/:id/seller-confirm-bus-code",
+      "method": "POST",
+      "path": "/orders/:id/seller-confirm-bus-code",
+      "probedPath": "/orders/1/seller-confirm-bus-code",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 57,
+      "notes": "{\"error\":\"Order not found\"}"
+    },
+    {
+      "id": "POST /orders/:id/seller-reject",
+      "method": "POST",
+      "path": "/orders/:id/seller-reject",
+      "probedPath": "/orders/1/seller-reject",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 63,
+      "notes": "{\"error\":\"S\u00e8lman machann an ka refize k\u00f2mand sa\"}"
+    },
+    {
+      "id": "POST /orders/:id/ship",
+      "method": "POST",
+      "path": "/orders/:id/ship",
+      "probedPath": "/orders/1/ship",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 63,
+      "notes": "{\"error\":\"Order not found\"}"
+    },
+    {
+      "id": "PATCH /orders/:id/shipping-address",
+      "method": "PATCH",
+      "path": "/orders/:id/shipping-address",
+      "probedPath": "/orders/1/shipping-address",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"Shipping name is required\"}"
+    },
+    {
+      "id": "POST /orders/:id/simulate-tracking",
+      "method": "POST",
+      "path": "/orders/:id/simulate-tracking",
+      "probedPath": "/orders/1/simulate-tracking",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"status must be one of: in_transit, out_for_delivery, delivered\"}"
+    },
+    {
+      "id": "PATCH /orders/:id/tracking",
+      "method": "PATCH",
+      "path": "/orders/:id/tracking",
+      "probedPath": "/orders/1/tracking",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 53,
+      "notes": "{\"error\":\"Carrier and tracking number are required\"}"
+    },
+    {
+      "id": "POST /orders/:id/tracking",
+      "method": "POST",
+      "path": "/orders/:id/tracking",
+      "probedPath": "/orders/1/tracking",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 41,
+      "notes": "{\"error\":\"Carrier and tracking number are required\"}"
+    },
+    {
+      "id": "POST /otp/send",
+      "method": "POST",
+      "path": "/otp/send",
+      "probedPath": "/otp/send",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 296,
+      "notes": "{\"sent\":true,\"expiresAt\":\"2026-12-07T20:10:53.876Z\",\"channel\":\"email\",\"maskedEmail\":\"je***@gmail.com\"}"
+    },
+    {
+      "id": "POST /otp/verify",
+      "method": "POST",
+      "path": "/otp/verify",
+      "probedPath": "/otp/verify",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 46,
+      "notes": "{\"error\":\"K\u00f2d la dwe gen 6 chif\"}"
+    },
+    {
+      "id": "POST /presence/ping",
+      "method": "POST",
+      "path": "/presence/ping",
+      "probedPath": "/presence/ping",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 53,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /promo-purchase-commissions/regenerate-code",
+      "method": "POST",
+      "path": "/promo-purchase-commissions/regenerate-code",
+      "probedPath": "/promo-purchase-commissions/regenerate-code",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 66,
+      "notes": "{\"referralCode\":\"Fanfan79\",\"referralLink\":\"https://flexamarket.com/auth/register?ref=Fanfan79\"}"
+    },
+    {
+      "id": "POST /promo-purchase-commissions/withdraw",
+      "method": "POST",
+      "path": "/promo-purchase-commissions/withdraw",
+      "probedPath": "/promo-purchase-commissions/withdraw",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 51,
+      "notes": "{\"error\":\"No available commissions to withdraw\"}"
+    },
+    {
+      "id": "POST /promo/validate",
+      "method": "POST",
+      "path": "/promo/validate",
+      "probedPath": "/promo/validate",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"K\u00f2d obligatwa\"}"
+    }
+  ]
+}

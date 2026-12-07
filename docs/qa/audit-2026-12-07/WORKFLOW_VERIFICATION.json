@@ -1,0 +1,26 @@
+{
+  "generatedAt": "2026-12-07T20:08:08.536572+00:00",
+  "policy": "Distinguish HTTP smoke from business workflow success",
+  "httpSmoke": {
+    "PASS": 1205,
+    "FAIL": 17,
+    "NOT_TESTED": 0
+  },
+  "businessWorkflows": {
+    "listing_publish": "PASS",
+    "driver_reviews_admin": "PASS",
+    "driver_tips_admin": "PASS",
+    "users_me": "PASS",
+    "wallet_monitor_read": "PASS",
+    "promo_codes_read": "PASS",
+    "message_translate_success": "FAIL_PENDING",
+    "flexa_ai_translate_success": "FAIL_PENDING",
+    "tv_movies_catalog": "FAIL_PENDING_UPSTREAM",
+    "checkout_stripe_test": "BLOCKED",
+    "refunds": "BLOCKED",
+    "seller_payouts": "BLOCKED",
+    "multi_role_buyer_seller_driver": "BLOCKED",
+    "native_device_e2e": "BLOCKED"
+  },
+  "notes": "Translate must return translatedText after deploy \u2014 JSON error alone is not success."
+}

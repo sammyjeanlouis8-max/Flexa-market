@@ -6,7 +6,7 @@
  *
  * Env:
  *   GEMINI_API_KEY  — required for Gemini
- *   GEMINI_MODEL    — default gemini-2.5-flash (stable multimodal)
+ *   GEMINI_MODEL    — default gemini-3.5-flash-lite (gemini-2.5-flash retired for new keys)
  *   AI_PROVIDER     — gemini | anthropic | auto (default auto)
  *   AI_ENABLED      — master switch (also accepts FLEXA_AI_ENABLED)
  */
@@ -14,7 +14,15 @@ import { GoogleGenAI } from "@google/genai";
 import { createHash } from "crypto";
 import { logger } from "./logger";
 
-export const GEMINI_DEFAULT_MODEL = "gemini-2.5-flash";
+export const GEMINI_DEFAULT_MODEL = "gemini-3.5-flash-lite";
+
+/** Models Google returns 404 for on new API keys — remap to the current default. */
+const DEPRECATED_GEMINI_MODELS = new Set([
+  "gemini-2.5-flash",
+  "models/gemini-2.5-flash",
+  "gemini-2.0-flash-exp",
+  "models/gemini-2.0-flash-exp",
+]);
 
 export type AiProviderName = "gemini" | "anthropic" | "groq" | "openai";
 
@@ -74,7 +82,16 @@ export function getGeminiApiKeyPresent(): boolean {
 }
 
 export function getConfiguredGeminiModel(): string {
-  return process.env.GEMINI_MODEL?.trim() || GEMINI_DEFAULT_MODEL;
+  const raw = process.env.GEMINI_MODEL?.trim() || GEMINI_DEFAULT_MODEL;
+  const normalized = raw.replace(/^models\//, "");
+  if (DEPRECATED_GEMINI_MODELS.has(raw) || DEPRECATED_GEMINI_MODELS.has(normalized)) {
+    logger.warn(
+      { configured: raw, using: GEMINI_DEFAULT_MODEL },
+      "GEMINI_MODEL is deprecated for new Google AI keys; remapping",
+    );
+    return GEMINI_DEFAULT_MODEL;
+  }
+  return normalized || GEMINI_DEFAULT_MODEL;
 }
 
 /** Preferred provider from env. "auto" picks Gemini when key exists. */
@@ -199,11 +216,11 @@ function parseJsonLoose(text: string): unknown {
  */
 export async function completeWithGemini(opts: GeminiCompleteOptions): Promise<GeminiCompleteResult> {
   if (!isAiMasterEnabled()) {
-    throw Object.assign(new Error("AI is disabled"), { code: "AI_DISABLED", status: 503 });
+    throw Object.assign(new Error("AI is disabled"), { code: "AI_DISABLED", status: 500 });
   }
   const client = getGeminiClient();
   if (!client) {
-    throw Object.assign(new Error("Gemini not configured"), { code: "AI_NOT_CONFIGURED", status: 503 });
+    throw Object.assign(new Error("Gemini not configured"), { code: "AI_NOT_CONFIGURED", status: 500 });
   }
 
   const model = opts.model || getConfiguredGeminiModel();
@@ -247,13 +264,25 @@ export async function completeWithGemini(opts: GeminiCompleteOptions): Promise<G
       const response = await Promise.race([
         generate,
         new Promise<never>((_, reject) => {
-          setTimeout(() => reject(Object.assign(new Error("Gemini request timed out"), { code: "AI_TIMEOUT", status: 504 })), timeoutMs);
+          // Avoid 504 — App Platform HTML-wraps gateway-class statuses.
+          setTimeout(() => reject(Object.assign(new Error("Gemini request timed out"), { code: "AI_TIMEOUT", status: 500 })), timeoutMs);
         }),
       ]);
 
-      const text = String((response as any)?.text ?? "").trim();
+      const raw = response as any;
+      let text = String(raw?.text ?? "").trim();
       if (!text) {
-        throw Object.assign(new Error("Empty Gemini response"), { code: "AI_EMPTY", status: 502 });
+        const parts = raw?.candidates?.[0]?.content?.parts;
+        if (Array.isArray(parts)) {
+          text = parts.map((p: any) => String(p?.text ?? "")).join("").trim();
+        }
+      }
+      if (!text) {
+        const block = raw?.promptFeedback?.blockReason || raw?.candidates?.[0]?.finishReason;
+        throw Object.assign(
+          new Error(block ? `Empty Gemini response (${block})` : "Empty Gemini response"),
+          { code: "AI_EMPTY", status: 500 },
+        );
       }
 
       const usage = extractUsage(response);

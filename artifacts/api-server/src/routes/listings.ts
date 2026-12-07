@@ -2940,14 +2940,20 @@ router.post("/listings/:id/view", optionalAuth, async (req, res): Promise<void> 
   const cooldownAgo = new Date(Date.now() - 30 * 60 * 1000);
 
   try {
+    const [existingListing] = await db
+      .select({ viewCount: listingsTable.viewCount })
+      .from(listingsTable)
+      .where(eq(listingsTable.id, id))
+      .limit(1);
+    if (!existingListing) { res.status(404).json({ error: "Not found" }); return; }
+
     // Dedup: same IP OR same logged-in user within the 30-minute window
+    const dupParts = [eq(listingViewsTable.ipHash, ipHash)];
+    if (userId) dupParts.push(eq(listingViewsTable.userId, userId));
     const dupFilter = and(
       eq(listingViewsTable.listingId, id),
       gte(listingViewsTable.viewedAt, cooldownAgo),
-      or(
-        eq(listingViewsTable.ipHash, ipHash),
-        ...(userId ? [eq(listingViewsTable.userId, userId)] : []),
-      )!,
+      or(...dupParts),
     );
 
     const [dup] = await db
@@ -2957,12 +2963,7 @@ router.post("/listings/:id/view", optionalAuth, async (req, res): Promise<void> 
       .limit(1);
 
     if (dup) {
-      // Already counted — return current count without touching it
-      const [listing] = await db
-        .select({ viewCount: listingsTable.viewCount })
-        .from(listingsTable)
-        .where(eq(listingsTable.id, id));
-      res.json({ viewCount: listing?.viewCount ?? 0, counted: false });
+      res.json({ viewCount: existingListing.viewCount ?? 0, counted: false });
       return;
     }
 
@@ -2972,7 +2973,7 @@ router.post("/listings/:id/view", optionalAuth, async (req, res): Promise<void> 
     // Increment the canonical counter
     const [updated] = await db
       .update(listingsTable)
-      .set({ viewCount: sql`${listingsTable.viewCount} + 1` })
+      .set({ viewCount: sql`COALESCE(${listingsTable.viewCount}, 0) + 1` })
       .where(eq(listingsTable.id, id))
       .returning({ viewCount: listingsTable.viewCount });
 

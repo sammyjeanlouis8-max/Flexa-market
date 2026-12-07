@@ -182,7 +182,7 @@ router.post("/admin/wallet-monitor/:userId/analyze", requireSuperAdmin, async (r
   try {
     // Fetch user + their recent transactions
     const userRows = await db.execute(sql`
-      SELECT u.id, u.full_name, u.email, u.country,
+      SELECT u.id, u.name AS full_name, u.email, u.country,
              COALESCE(pw.balance_usd, 0) AS balance_usd
       FROM users u
       LEFT JOIN promo_wallets pw ON pw.user_id = u.id
@@ -193,7 +193,7 @@ router.post("/admin/wallet-monitor/:userId/analyze", requireSuperAdmin, async (r
     const user = (userRows as unknown as any[])[0];
 
     const txRows = await db.execute(sql`
-      SELECT type, amount_usd, description, created_at
+      SELECT type, amount_usd, note AS description, created_at
       FROM wallet_transactions
       WHERE user_id = ${userId}
       ORDER BY created_at DESC

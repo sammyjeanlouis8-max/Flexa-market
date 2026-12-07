@@ -5,16 +5,16 @@ import { resolve } from "node:path";
 describe("wallet-monitor SQL matches live users/wallet schema", () => {
   const src = readFileSync(resolve(__dirname, "../routes/walletMonitor.ts"), "utf8");
 
-  it("selects users.name (aliased) and does not reference users.full_name / is_deleted", () => {
+  it("selects users.name (aliased) and does not query users.full_name / is_deleted columns", () => {
     expect(src).toContain("u.name");
     expect(src).toContain("AS full_name");
-    expect(src).not.toMatch(/u\.full_name\b/);
-    expect(src).not.toMatch(/u\.is_deleted\b/);
+    expect(src).not.toMatch(/SELECT[^;]*\bu\.full_name\b/s);
+    expect(src).not.toMatch(/\bis_deleted\b/);
   });
 
-  it("maps wallet_transactions note/payment_ref for the per-user tx list", () => {
+  it("maps wallet_transactions note/payment_ref for tx lists", () => {
     expect(src).toContain("note AS description");
     expect(src).toContain("payment_ref AS reference_id");
-    expect(src).not.toMatch(/SELECT id, type, amount_usd, description, created_at, reference_id/);
+    expect(src).not.toMatch(/amount_usd, description, created_at/);
   });
 });

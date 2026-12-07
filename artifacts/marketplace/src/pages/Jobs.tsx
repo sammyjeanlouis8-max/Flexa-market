@@ -366,13 +366,13 @@ function EmployerVerifyBanner({ status, onApply, onKyc, onVerifyPhone }: {
 
   if (!status.kycApproved || !status.phoneVerified) {
     return (
-      <div className="rounded-xl border border-indigo-200 bg-indigo-50 dark:bg-indigo-950/25 dark:border-indigo-800 px-4 py-3 flex items-start gap-3">
-        <Shield className="h-5 w-5 text-indigo-500 shrink-0 mt-0.5" />
+      <div className="rounded-2xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/25 dark:border-emerald-800 px-4 py-3 flex items-start gap-3">
+        <Shield className="h-5 w-5 text-emerald-700 shrink-0 mt-0.5" />
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-semibold text-indigo-900 dark:text-indigo-200">
+          <p className="text-sm font-semibold text-emerald-950 dark:text-emerald-100">
             Konfime idantite ou pou Djòb
           </p>
-          <p className="text-xs text-indigo-800 dark:text-indigo-300 mt-0.5">
+          <p className="text-xs text-emerald-900/80 dark:text-emerald-200/90 mt-0.5">
             Tou de moun k ap poste ak moun k ap aplike dwe verifye telefòn yo epi fini KYC (ID + selfie) anvan.
             {!status.phoneVerified ? " Telefòn poko verifye." : ""}
             {!status.kycApproved ? ` KYC: ${status.kycStatus || "not_submitted"}.` : ""}
@@ -382,11 +382,11 @@ function EmployerVerifyBanner({ status, onApply, onKyc, onVerifyPhone }: {
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
             {!status.phoneVerified && (
-              <Button size="sm" className="h-7 text-xs" variant="secondary" onClick={onVerifyPhone}>
+              <Button size="sm" className="h-8 text-xs rounded-xl" variant="secondary" onClick={onVerifyPhone}>
                 {t("auth.confirmViaEmailShort", "Confirm by email")}
               </Button>
             )}
-            <Button size="sm" className="h-7 text-xs" onClick={onKyc}>
+            <Button size="sm" className="h-8 text-xs rounded-xl bg-emerald-800 hover:bg-emerald-900" onClick={onKyc}>
               Ale nan KYC
             </Button>
           </div>

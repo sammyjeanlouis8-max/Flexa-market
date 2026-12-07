@@ -17,6 +17,8 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppHeader } from "@/components/shell/AppHeader";
+import colors from "@/constants/colors";
 import { useAuth, getBaseUrl } from "@/context/AuthContext";
 import { useLanguage, LANGUAGES, type Lang } from "@/context/LanguageContext";
 import {
@@ -234,20 +236,19 @@ export default function EditProfileScreen() {
   };
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
-      <View style={styles.topBar}>
-        <Pressable testID="auto-edit-profile-29118baf"
-          style={styles.back}
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
-        >
-          <Feather name="arrow-left" size={22} color="#0F172A" />
-        </Pressable>
-        <Text style={styles.title}>{t("sEditProfile") || "Edit Profile"}</Text>
-        <View style={{ width: 40 }} />
-      </View>
+    <View style={styles.root}>
+      <AppHeader
+        title={t("sEditProfile") || "Edit Profile"}
+        showBrand={false}
+        showBack
+        showCart={false}
+        showMenu={false}
+        showBell={false}
+        showProfile={false}
+      />
 
       <ScrollView
-        contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
+        contentContainerStyle={[styles.scrollPad, { paddingBottom: insets.bottom + 32 }]}
         keyboardShouldPersistTaps="handled"
       >
         <Pressable testID="auto-edit-profile-10a4a738" style={styles.avatarWrap} onPress={() => void onPickAvatar()}>
@@ -293,7 +294,7 @@ export default function EditProfileScreen() {
                   keyboardType="number-pad"
                   maxLength={6}
                   placeholder="000000"
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor={colors.light.mutedForeground}
                 />
                 <Pressable
                   style={[styles.saveBtn, phoneVerifyBusy && { opacity: 0.7 }]}
@@ -429,7 +430,7 @@ function Field(props: {
         value={props.value}
         onChangeText={props.onChangeText}
         placeholder={props.placeholder}
-        placeholderTextColor="#94A3B8"
+        placeholderTextColor={colors.light.mutedForeground}
         multiline={props.multiline}
         secureTextEntry={props.secureTextEntry}
         keyboardType={props.keyboardType}
@@ -442,38 +443,22 @@ function Field(props: {
 const styles = StyleSheet.create({
   verifyBox: {
     marginBottom: 12,
-    padding: 12,
-    borderRadius: 12,
+    padding: 14,
+    borderRadius: colors.radius,
     borderWidth: 1,
-    borderColor: "#FED7AA",
-    backgroundColor: "#FFF7ED",
+    borderColor: colors.flexaGreen,
+    backgroundColor: colors.flexaEmeraldLight,
     gap: 8,
   },
-  verifyTitle: { fontSize: 14, fontWeight: "800", color: "#9A3412" },
-  verifyHint: { fontSize: 12, color: "#9A3412", lineHeight: 17 },
-  resendLink: { color: "#EA580C", fontWeight: "700", fontSize: 12, marginTop: 4 },
-  root: { flex: 1, backgroundColor: "#F8FAFC", paddingHorizontal: 16 },
-  topBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 8,
-  },
-  back: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-  },
-  title: { fontSize: 18, fontWeight: "800", color: "#0F172A" },
+  verifyTitle: { fontSize: 14, fontWeight: "800", color: colors.flexaGreenDeep },
+  verifyHint: { fontSize: 12, color: colors.flexaEmerald, lineHeight: 17 },
+  resendLink: { color: colors.flexaGreen, fontWeight: "700", fontSize: 12, marginTop: 4 },
+  root: { flex: 1, backgroundColor: colors.light.background },
+  scrollPad: { paddingHorizontal: 16, paddingTop: 12 },
   avatarWrap: { alignSelf: "center", marginTop: 8 },
   avatar: { width: 96, height: 96, borderRadius: 48 },
   avatarEmpty: {
-    backgroundColor: "#E2E8F0",
+    backgroundColor: colors.light.border,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -484,13 +469,13 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: "#F97316",
+    backgroundColor: colors.flexaGreen,
     alignItems: "center",
     justifyContent: "center",
   },
   hint: {
     textAlign: "center",
-    color: "#94A3B8",
+    color: colors.light.mutedForeground,
     marginTop: 8,
     marginBottom: 16,
     fontSize: 13,
@@ -498,7 +483,7 @@ const styles = StyleSheet.create({
   section: {
     fontSize: 15,
     fontWeight: "800",
-    color: "#0F172A",
+    color: colors.flexaGreen,
     marginTop: 8,
     marginBottom: 10,
   },
@@ -506,31 +491,31 @@ const styles = StyleSheet.create({
   fieldLabel: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#94A3B8",
+    color: colors.light.mutedForeground,
     marginBottom: 6,
   },
   input: {
     minHeight: 48,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
-    backgroundColor: "#FFFFFF",
+    borderColor: colors.light.border,
+    backgroundColor: colors.light.card,
     paddingHorizontal: 14,
-    color: "#0F172A",
+    color: colors.light.foreground,
     fontSize: 15,
   },
   inputMulti: { minHeight: 88, paddingTop: 12, textAlignVertical: "top" },
-  meta: { color: "#64748B", fontSize: 13, marginBottom: 4 },
+  meta: { color: colors.light.mutedForeground, fontSize: 13, marginBottom: 4 },
   saveBtn: {
     marginTop: 14,
     height: 52,
-    borderRadius: 999,
-    backgroundColor: "#F97316",
+    borderRadius: colors.radius,
+    backgroundColor: colors.flexaGreen,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 8,
   },
-  saveBtnText: { color: "#fff", fontWeight: "800", fontSize: 16 },
+  saveBtnText: { color: colors.light.primaryForeground, fontWeight: "800", fontSize: 16 },
   langGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 },
   langChip: {
     flexDirection: "row",
@@ -540,23 +525,23 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
-    backgroundColor: "#FFFFFF",
+    borderColor: colors.light.border,
+    backgroundColor: colors.light.card,
   },
-  langChipOn: { borderColor: "#F97316", backgroundColor: "#FFF7ED" },
+  langChipOn: { borderColor: colors.flexaGreen, backgroundColor: colors.flexaEmeraldLight },
   langFlag: { fontSize: 16 },
-  langText: { fontSize: 12, fontWeight: "700", color: "#64748B" },
-  langTextOn: { color: "#C2410C" },
+  langText: { fontSize: 12, fontWeight: "700", color: colors.light.mutedForeground },
+  langTextOn: { color: colors.flexaGreenDeep },
   secondaryBtn: {
     height: 48,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    backgroundColor: "#FFFFFF",
+    borderRadius: colors.radius,
+    borderWidth: 1.5,
+    borderColor: colors.flexaGreen,
+    backgroundColor: colors.light.card,
     alignItems: "center",
     justifyContent: "center",
     marginTop: 4,
     marginBottom: 16,
   },
-  secondaryBtnText: { fontWeight: "800", color: "#0F172A" },
+  secondaryBtnText: { fontWeight: "800", color: colors.flexaGreenDeep },
 });

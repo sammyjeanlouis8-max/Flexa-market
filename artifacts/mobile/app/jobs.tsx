@@ -213,9 +213,69 @@ export default function JobsScreen() {
     (tab === "mine" && mine === null) ||
     (tab === "applications" && applications === null);
 
+  const openPostJob = () => {
+    if (!requireIdentity()) return;
+    Alert.alert(
+      "Poste yon djòb",
+      "Soti sou Flexa Market (web) pou pibliye yon djòb ak detay konplè, oswa verifye ou kòm anplwayè nan KYC.",
+      [
+        { text: "Ale nan KYC", onPress: () => router.push("/kyc") },
+        { text: "OK", style: "cancel" },
+      ],
+    );
+  };
+
   return (
     <View style={styles.root}>
       <AppHeader title="Djòb" showBack />
+
+      <View style={styles.hero}>
+        <View style={styles.heroDecorA} />
+        <View style={styles.heroDecorB} />
+        <Text style={styles.heroEyebrow}>JOBS · DJÒB</Text>
+        <Text style={styles.heroTitle}>Jwenn bon djòb,{"\n"}lavi ou chanje!</Text>
+        <Text style={styles.heroSub}>Achte, vann, epi jwenn travay an sekirite sou Flexa Market.</Text>
+        <View style={styles.heroActions}>
+          <Pressable style={styles.heroCtaPrimary} onPress={openPostJob}>
+            <View style={styles.heroCtaIcon}>
+              <Feather name="plus" size={18} color="#fff" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.heroCtaTitle}>Poste Djòb</Text>
+              <Text style={styles.heroCtaMeta}>Pibliye yon travay</Text>
+            </View>
+            <Feather name="chevron-right" size={16} color="rgba(255,255,255,0.85)" />
+          </Pressable>
+          <Pressable style={styles.heroCtaSecondary} onPress={() => setTab("browse")}>
+            <View style={[styles.heroCtaIcon, { backgroundColor: colors.flexaGreen }]}>
+              <Feather name="user" size={18} color="#fff" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.heroCtaTitle}>Aplike</Text>
+              <Text style={styles.heroCtaMeta}>Jwenn travay</Text>
+            </View>
+            <Feather name="chevron-right" size={16} color="rgba(255,255,255,0.85)" />
+          </Pressable>
+        </View>
+      </View>
+
+      <View style={styles.featureRow}>
+        {(
+          [
+            { icon: "shield" as const, label: "Sekirite", color: colors.flexaGreen },
+            { icon: "zap" as const, label: "Rapid", color: colors.flexaOrange },
+            { icon: "map-pin" as const, label: "Toupre", color: "#0EA5E9" },
+            { icon: "check-circle" as const, label: "Verifye", color: "#059669" },
+          ] as const
+        ).map((f) => (
+          <View key={f.label} style={styles.featureItem}>
+            <View style={[styles.featureIcon, { backgroundColor: `${f.color}18`, borderColor: `${f.color}30` }]}>
+              <Feather name={f.icon} size={18} color={f.color} />
+            </View>
+            <Text style={styles.featureLabel}>{f.label}</Text>
+          </View>
+        ))}
+      </View>
 
       <View style={styles.tabs}>
         {(
@@ -237,7 +297,7 @@ export default function JobsScreen() {
 
       {identity && !identity.adminBypass && !identity.canApply ? (
         <View style={styles.identityBanner}>
-          <Feather name="shield" size={16} color="#4338CA" />
+          <Feather name="shield" size={16} color={colors.flexaGreen} />
           <View style={{ flex: 1, gap: 6 }}>
             <Text style={styles.identityText}>
               Konfime idantite (telefòn + KYC) obligatwa pou poste ak aplike.
@@ -256,8 +316,8 @@ export default function JobsScreen() {
                   <Text style={styles.identityBtnText}>Konfime pa email</Text>
                 </Pressable>
               ) : null}
-              <Pressable style={styles.identityBtn} onPress={() => router.push("/kyc")}>
-                <Text style={styles.identityBtnText}>Ale nan KYC</Text>
+              <Pressable style={[styles.identityBtn, styles.identityBtnAlt]} onPress={() => router.push("/kyc")}>
+                <Text style={[styles.identityBtnText, { color: colors.flexaGreen }]}>Ale nan KYC</Text>
               </Pressable>
             </View>
           </View>
@@ -345,7 +405,7 @@ export default function JobsScreen() {
               <View style={styles.card}>
                 <View style={styles.cardTop}>
                   <Text style={styles.title}>{item.title}</Text>
-                  {item.posterVerified ? <Feather name="check-circle" size={16} color="#2563EB" /> : null}
+                  {item.posterVerified ? <Feather name="check-circle" size={16} color={colors.flexaGreen} /> : null}
                 </View>
                 {item.category ? <Text style={styles.chip}>{item.category}</Text> : null}
                 {item.description ? (
@@ -435,29 +495,125 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.light.background },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, padding: 24 },
   emptyPad: { flexGrow: 1, justifyContent: "center", padding: 24 },
-  tabs: { flexDirection: "row", marginHorizontal: 16, marginTop: 8, borderRadius: 12, overflow: "hidden", borderWidth: 1, borderColor: colors.light.border },
-  tab: { flex: 1, paddingVertical: 10, backgroundColor: "#fff", alignItems: "center" },
+  hero: {
+    marginHorizontal: 16,
+    marginTop: 10,
+    borderRadius: 20,
+    padding: 16,
+    overflow: "hidden",
+    backgroundColor: colors.flexaGreenDeep,
+  },
+  heroDecorA: {
+    position: "absolute",
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: "rgba(255,255,255,0.08)",
+    top: -24,
+    right: -10,
+  },
+  heroDecorB: {
+    position: "absolute",
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: "rgba(255,255,255,0.06)",
+    bottom: 12,
+    left: 20,
+  },
+  heroEyebrow: {
+    color: "rgba(255,255,255,0.7)",
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 1.2,
+    marginBottom: 6,
+  },
+  heroTitle: { color: "#fff", fontSize: 22, fontWeight: "900", lineHeight: 28 },
+  heroSub: { color: "rgba(255,255,255,0.82)", fontSize: 13, lineHeight: 18, marginTop: 8, marginBottom: 14 },
+  heroActions: { flexDirection: "row", gap: 10 },
+  heroCtaPrimary: {
+    flex: 1,
+    borderRadius: 16,
+    padding: 12,
+    backgroundColor: colors.flexaOrange,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  heroCtaSecondary: {
+    flex: 1,
+    borderRadius: 16,
+    padding: 12,
+    backgroundColor: "rgba(255,255,255,0.14)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.22)",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  heroCtaIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 12,
+    backgroundColor: "rgba(255,255,255,0.22)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  heroCtaTitle: { color: "#fff", fontSize: 13, fontWeight: "800" },
+  heroCtaMeta: { color: "rgba(255,255,255,0.85)", fontSize: 10, marginTop: 1 },
+  featureRow: {
+    flexDirection: "row",
+    marginHorizontal: 16,
+    marginTop: 12,
+    gap: 8,
+  },
+  featureItem: { flex: 1, alignItems: "center", gap: 6 },
+  featureIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  featureLabel: { fontSize: 10, fontWeight: "700", color: "#64748B" },
+  tabs: {
+    flexDirection: "row",
+    marginHorizontal: 16,
+    marginTop: 12,
+    borderRadius: 14,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: colors.light.border,
+    backgroundColor: "#fff",
+  },
+  tab: { flex: 1, paddingVertical: 11, alignItems: "center" },
   tabActive: { backgroundColor: colors.flexaGreen },
   tabText: { fontSize: 12, fontWeight: "700", color: "#64748B" },
   tabTextActive: { color: "#fff" },
   identityBanner: {
     marginHorizontal: 16,
     marginTop: 10,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#C7D2FE",
-    backgroundColor: "#EEF2FF",
+    borderColor: "#A7F3D0",
+    backgroundColor: colors.flexaEmeraldLight,
     padding: 12,
     flexDirection: "row",
     gap: 8,
     alignItems: "flex-start",
   },
-  identityText: { color: "#3730A3", fontSize: 12, fontWeight: "600", lineHeight: 17 },
+  identityText: { color: colors.flexaGreenDeep, fontSize: 12, fontWeight: "600", lineHeight: 17 },
   identityBtn: {
-    backgroundColor: "#4338CA",
-    borderRadius: 8,
+    backgroundColor: colors.flexaGreen,
+    borderRadius: 10,
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 7,
+  },
+  identityBtnAlt: {
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
   },
   identityBtnText: { color: "#fff", fontSize: 11, fontWeight: "700" },
   searchWrap: {
@@ -466,35 +622,40 @@ const styles = StyleSheet.create({
     marginBottom: 4,
     borderWidth: 1,
     borderColor: colors.light.border,
-    borderRadius: 12,
+    borderRadius: 14,
     backgroundColor: "#fff",
     paddingHorizontal: 12,
-    height: 42,
+    height: 44,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
   },
   search: { flex: 1, color: colors.light.text, fontSize: 14 },
   intro: { color: "#64748B", marginBottom: 12, fontSize: 13 },
-  banner: { backgroundColor: "#FEF2F2", padding: 10, borderRadius: 10, marginBottom: 10 },
+  banner: { backgroundColor: "#FEF2F2", padding: 10, borderRadius: 12, marginBottom: 10 },
   bannerText: { color: "#B91C1C", fontSize: 13 },
   empty: { fontWeight: "800", color: colors.light.text, marginTop: 8, textAlign: "center" },
   sub: { color: "#94A3B8", textAlign: "center" },
   card: {
     backgroundColor: "#fff",
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: colors.light.border,
     padding: 14,
     marginBottom: 10,
+    shadowColor: "#0F172A",
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
   },
   cardTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   title: { fontSize: 16, fontWeight: "800", color: colors.light.text, flex: 1 },
   chip: {
     alignSelf: "flex-start",
     marginTop: 8,
-    backgroundColor: "#EFF6FF",
-    color: "#1D4ED8",
+    backgroundColor: colors.flexaEmeraldLight,
+    color: colors.flexaGreenDeep,
     overflow: "hidden",
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -510,8 +671,8 @@ const styles = StyleSheet.create({
   statusNote: { marginTop: 8, fontSize: 12, color: "#64748B", fontWeight: "600" },
   btn: {
     marginTop: 12,
-    height: 42,
-    borderRadius: 10,
+    height: 44,
+    borderRadius: 14,
     backgroundColor: colors.flexaGreen,
     alignItems: "center",
     justifyContent: "center",
@@ -522,8 +683,8 @@ const styles = StyleSheet.create({
   modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end" },
   modalCard: {
     backgroundColor: "#fff",
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
     padding: 18,
     gap: 10,
   },
@@ -532,7 +693,7 @@ const styles = StyleSheet.create({
   input: {
     borderWidth: 1,
     borderColor: colors.light.border,
-    borderRadius: 12,
+    borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 10,
     color: colors.light.text,
@@ -541,8 +702,8 @@ const styles = StyleSheet.create({
   modalActions: { flexDirection: "row", gap: 10, marginTop: 4 },
   btnGhost: {
     flex: 1,
-    height: 42,
-    borderRadius: 10,
+    height: 44,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: colors.light.border,
     alignItems: "center",

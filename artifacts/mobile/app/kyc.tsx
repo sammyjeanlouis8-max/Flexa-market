@@ -26,6 +26,19 @@ const DOC_TYPES = [
   { id: "driving_license" as const, label: "Driving license" },
 ];
 
+const KYC_STEPS = ["Document", "ID photo", "Selfie"] as const;
+
+const STATUS_BORDER: Record<string, string> = {
+  approved: colors.flexaGreen,
+  pending: "#F59E0B",
+  rejected: colors.light.destructive,
+};
+
+function statusBorderColor(status?: string | null): string {
+  if (!status) return colors.light.border;
+  return STATUS_BORDER[status] ?? colors.light.mutedForeground;
+}
+
 export default function KycScreen() {
   const router = useRouter();
   const { t } = useLanguage();
@@ -102,6 +115,8 @@ export default function KycScreen() {
     status.status !== "approved" &&
     status.status !== "pending";
 
+  const activeStep = documentUri ? (selfieUri ? 3 : 2) : 1;
+
   return (
     <View style={styles.root}>
       <AppHeader title={t("kycTitle") || "Identity verification"} showBrand={false} showBack showCart={false} />
@@ -113,9 +128,22 @@ export default function KycScreen() {
         <ScrollView contentContainerStyle={styles.pad}>
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
-          <View style={styles.statusCard}>
+          <View
+            style={[
+              styles.statusCard,
+              { borderLeftColor: statusBorderColor(status?.status) },
+            ]}
+          >
             <Text style={styles.statusLabel}>Status</Text>
-            <Text style={styles.statusValue}>{status?.status || "unknown"}</Text>
+            <Text
+              style={[
+                styles.statusValue,
+                status?.status === "pending" && styles.statusPending,
+                status?.status === "rejected" && styles.statusRejected,
+              ]}
+            >
+              {status?.status || "unknown"}
+            </Text>
             {status?.rejectionReason ? (
               <Text style={styles.reject}>Reason: {status.rejectionReason}</Text>
             ) : null}
@@ -126,6 +154,42 @@ export default function KycScreen() {
 
           {canSubmit ? (
             <>
+              <View style={styles.stepRow} accessibilityRole="tablist">
+                {KYC_STEPS.map((label, i) => {
+                  const n = i + 1;
+                  const done = n < activeStep;
+                  const active = n === activeStep;
+                  return (
+                    <React.Fragment key={label}>
+                      {i > 0 ? (
+                        <View style={[styles.stepLine, done && styles.stepLineDone]} />
+                      ) : null}
+                      <View style={styles.stepItem}>
+                        <View
+                          style={[
+                            styles.stepDot,
+                            done && styles.stepDotDone,
+                            active && styles.stepDotActive,
+                          ]}
+                        >
+                          {done ? (
+                            <Feather name="check" size={12} color="#fff" />
+                          ) : (
+                            <Text style={[styles.stepNum, active && styles.stepNumActive]}>{n}</Text>
+                          )}
+                        </View>
+                        <Text
+                          style={[styles.stepLabel, (done || active) && styles.stepLabelOn]}
+                          numberOfLines={1}
+                        >
+                          {label}
+                        </Text>
+                      </View>
+                    </React.Fragment>
+                  );
+                })}
+              </View>
+
               <Text style={styles.label}>Document type</Text>
               <View style={styles.chipRow}>
                 {DOC_TYPES.map((d) => (
@@ -146,10 +210,13 @@ export default function KycScreen() {
                 {documentUri ? (
                   <Image source={{ uri: documentUri }} style={styles.preview} contentFit="cover" />
                 ) : (
-                  <>
-                    <Feather name="file-text" size={22} color={colors.flexaGreen} />
+                  <View style={styles.uploadInner}>
+                    <View style={styles.uploadIconBox}>
+                      <Feather name="file-text" size={22} color={colors.flexaGreen} />
+                    </View>
                     <Text style={styles.uploadText}>Choose document photo</Text>
-                  </>
+                    <Text style={styles.uploadSub}>Clear photo of the front of your ID</Text>
+                  </View>
                 )}
               </Pressable>
 
@@ -158,10 +225,13 @@ export default function KycScreen() {
                 {selfieUri ? (
                   <Image source={{ uri: selfieUri }} style={styles.preview} contentFit="cover" />
                 ) : (
-                  <>
-                    <Feather name="camera" size={22} color={colors.flexaGreen} />
+                  <View style={styles.uploadInner}>
+                    <View style={styles.uploadIconBox}>
+                      <Feather name="camera" size={22} color={colors.flexaGreen} />
+                    </View>
                     <Text style={styles.uploadText}>Choose selfie</Text>
-                  </>
+                    <Text style={styles.uploadSub}>Face clearly visible, good lighting</Text>
+                  </View>
                 )}
               </Pressable>
 
@@ -194,16 +264,17 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.light.background },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   pad: { padding: 16, paddingBottom: 48 },
-  error: { color: "#B91C1C", marginBottom: 12 },
+  error: { color: colors.light.destructive, marginBottom: 12 },
   statusCard: {
-    backgroundColor: "#fff",
-    borderRadius: 14,
+    backgroundColor: colors.light.card,
+    borderRadius: colors.radius,
     borderWidth: 1,
     borderColor: colors.light.border,
+    borderLeftWidth: 4,
     padding: 14,
-    marginBottom: 8,
+    marginBottom: 16,
   },
-  statusLabel: { fontSize: 12, color: "#64748B", fontWeight: "600" },
+  statusLabel: { fontSize: 12, color: colors.light.mutedForeground, fontWeight: "600" },
   statusValue: {
     marginTop: 4,
     fontSize: 20,
@@ -211,43 +282,108 @@ const styles = StyleSheet.create({
     color: colors.flexaGreen,
     textTransform: "capitalize",
   },
-  reject: { marginTop: 8, color: "#B91C1C" },
-  meta: { marginTop: 6, fontSize: 12, color: "#64748B" },
-  label: { marginTop: 16, marginBottom: 8, fontSize: 13, fontWeight: "700", color: "#334155" },
+  statusPending: { color: "#D97706" },
+  statusRejected: { color: colors.light.destructive },
+  reject: { marginTop: 8, color: colors.light.destructive },
+  meta: { marginTop: 6, fontSize: 12, color: colors.light.mutedForeground },
+  stepRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    marginBottom: 20,
+    paddingHorizontal: 4,
+  },
+  stepItem: { alignItems: "center", flex: 1, minWidth: 0 },
+  stepLine: {
+    flex: 0.5,
+    height: 2,
+    backgroundColor: colors.light.border,
+    marginTop: 13,
+    maxWidth: 32,
+  },
+  stepLineDone: { backgroundColor: colors.flexaGreen },
+  stepDot: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: colors.light.border,
+    backgroundColor: colors.light.card,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stepDotDone: {
+    borderColor: colors.flexaGreen,
+    backgroundColor: colors.flexaGreen,
+  },
+  stepDotActive: {
+    borderColor: colors.flexaGreen,
+    backgroundColor: colors.flexaEmeraldLight,
+  },
+  stepNum: { fontSize: 12, fontWeight: "800", color: colors.light.mutedForeground },
+  stepNumActive: { color: colors.flexaGreenDeep },
+  stepLabel: {
+    marginTop: 6,
+    fontSize: 11,
+    fontWeight: "600",
+    color: colors.light.mutedForeground,
+    textAlign: "center",
+  },
+  stepLabelOn: { color: colors.flexaGreenDeep, fontWeight: "700" },
+  label: {
+    marginTop: 16,
+    marginBottom: 8,
+    fontSize: 13,
+    fontWeight: "700",
+    color: colors.flexaEmerald,
+  },
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: 10,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: colors.light.secondary,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: colors.light.border,
   },
   chipOn: { backgroundColor: colors.flexaGreen, borderColor: colors.flexaGreen },
-  chipText: { fontSize: 12, fontWeight: "700", color: "#475569" },
-  chipTextOn: { color: "#fff" },
+  chipText: { fontSize: 12, fontWeight: "700", color: colors.light.mutedForeground },
+  chipTextOn: { color: colors.light.primaryForeground },
   upload: {
-    minHeight: 120,
-    borderRadius: 14,
+    minHeight: 132,
+    borderRadius: colors.radius,
     borderWidth: 1.5,
     borderStyle: "dashed",
     borderColor: colors.flexaGreen,
-    backgroundColor: "#ECFDF5",
+    backgroundColor: colors.flexaEmeraldLight,
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
     overflow: "hidden",
   },
-  uploadText: { fontWeight: "700", color: colors.flexaGreen },
+  uploadInner: { alignItems: "center", padding: 16, gap: 6 },
+  uploadIconBox: {
+    width: 52,
+    height: 52,
+    borderRadius: 12,
+    backgroundColor: colors.light.card,
+    borderWidth: 1,
+    borderColor: colors.light.border,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
+  uploadText: { fontWeight: "800", fontSize: 15, color: colors.flexaGreenDeep },
+  uploadSub: { fontSize: 12, color: colors.light.mutedForeground, textAlign: "center" },
   preview: { width: "100%", height: 160 },
   submit: {
     marginTop: 22,
     backgroundColor: colors.flexaGreen,
-    borderRadius: 14,
+    borderRadius: colors.radius,
     paddingVertical: 16,
     alignItems: "center",
+    width: "100%",
   },
   submitDisabled: { opacity: 0.6 },
-  submitText: { color: "#fff", fontSize: 16, fontWeight: "800" },
-  hint: { marginTop: 16, color: "#64748B", lineHeight: 20 },
+  submitText: { color: colors.light.primaryForeground, fontSize: 16, fontWeight: "800" },
+  hint: { marginTop: 16, color: colors.light.mutedForeground, lineHeight: 20 },
 });

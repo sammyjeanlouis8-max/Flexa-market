@@ -9,6 +9,11 @@ import {
   WholesaleStat,
 } from "@/components/wholesale/WholesaleShell";
 
+const forestBtn =
+  "inline-flex h-11 items-center justify-center rounded-xl bg-[#105D33] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#0d4c29]";
+const forestOutlineBtn =
+  "inline-flex h-11 items-center justify-center rounded-xl border border-[#105D33]/30 bg-white px-4 text-sm font-bold text-[#105D33] shadow-sm hover:bg-[#ECFDF5]";
+
 export type SimpleItem = { title: string; meta: string; href?: string; badge?: string };
 
 export function WholesaleSimplePage({
@@ -22,6 +27,7 @@ export function WholesaleSimplePage({
   children,
   emptyTitle,
   emptyBody,
+  emptyAction,
   requireAuth = false,
 }: {
   title?: string;
@@ -34,6 +40,7 @@ export function WholesaleSimplePage({
   children?: ReactNode;
   emptyTitle?: string;
   emptyBody?: string;
+  emptyAction?: ReactNode;
   requireAuth?: boolean;
 }) {
   const { t } = useTranslation();
@@ -86,9 +93,11 @@ export function WholesaleSimplePage({
               })
             }
             action={
-              <Link href="/wholesale" className="text-sm font-semibold underline">
-                {t("wholesale.backCatalog", { defaultValue: "Back to catalog" })}
-              </Link>
+              emptyAction ?? (
+                <Link href="/wholesale" className={forestBtn}>
+                  {t("wholesale.backCatalog", { defaultValue: "Back to catalog" })}
+                </Link>
+              )
             }
           />
         ) : null}
@@ -127,7 +136,7 @@ export function WholesaleFormPage({
     <WholesalePageGate requireAuth>
       <WholesaleShell title={resolvedTitle} subtitle={resolvedSubtitle}>
         <form
-          className="space-y-3 rounded-2xl border border-border/70 bg-white p-4 dark:bg-[hsl(152,16%,12%)]"
+          className="space-y-3 rounded-2xl border border-border/70 bg-white p-4 shadow-sm dark:bg-[hsl(152,16%,12%)]"
           onSubmit={(e) => e.preventDefault()}
         >
           {fields.map((f) => (
@@ -147,11 +156,11 @@ export function WholesaleFormPage({
               defaultValue: "Wholesale chat-only · depot in your country · no buy button.",
             })}
           </p>
-          <button type="submit" className="inline-flex h-11 w-fit items-center justify-center rounded-lg bg-[#105D33] px-4 text-sm font-bold text-white hover:bg-[#0d4c29]">
+          <button type="submit" className={forestBtn}>
             {resolvedSubmit}
           </button>
         </form>
-        <Link href="/wholesale/seller/dashboard" className="mt-4 inline-block text-sm font-semibold underline">
+        <Link href="/wholesale/seller/dashboard" className={`mt-4 ${forestOutlineBtn}`}>
           {t("wholesale.backSellerDash", { defaultValue: "Back to seller dashboard" })}
         </Link>
       </WholesaleShell>

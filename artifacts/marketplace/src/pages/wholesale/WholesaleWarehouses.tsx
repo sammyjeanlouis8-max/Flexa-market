@@ -72,7 +72,7 @@ export default function WholesaleWarehouses() {
             {warehouses.map((w) => (
               <Link
                 key={w.id}
-                href={`/wholesale/stores/${w.id}`}
+                href={`/wholesale/stores/${w.sellerId}`}
                 className="rounded-2xl border border-border/70 bg-white p-4 dark:bg-[hsl(152,16%,12%)]"
                 data-testid={`wholesale-depot-${w.id}`}
               >

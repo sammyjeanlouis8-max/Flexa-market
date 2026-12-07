@@ -77,7 +77,7 @@ export default function WholesaleSellerAnalytics() {
             )}
             {topDepot && (
               <WholesaleListCard
-                href={`/wholesale/stores/${topDepot.id}`}
+                href={`/wholesale/stores/${topDepot.sellerId}`}
                 title={t("wholesale.topDepot")}
                 meta={`${topDepot.name} · ${topDepot.city}`}
                 badge="#1"

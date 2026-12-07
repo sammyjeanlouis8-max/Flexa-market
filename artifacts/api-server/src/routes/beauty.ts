@@ -938,7 +938,7 @@ router.get("/beauty/businesses/:id", requireBeautyAccess, async (req, res): Prom
 router.get("/beauty/businesses/:id/portfolio", requireBeautyAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const [biz] = await db.select().from(beautyBusinessesTable).where(eq(beautyBusinessesTable.id, id)).limit(1);
-  if (!biz || (!BEAUTY_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && req.userId !== biz.ownerId)) {
+  if (!biz || (!BEAUTY_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && Number(req.userId) !== Number(biz.ownerId))) {
     res.status(404).json({ error: "Business not found" }); return;
   }
   const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 24));
@@ -969,7 +969,7 @@ router.get("/beauty/businesses/:id/portfolio", requireBeautyAccess, async (req, 
 router.get("/beauty/businesses/:id/reviews", requireBeautyAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const [biz] = await db.select().from(beautyBusinessesTable).where(eq(beautyBusinessesTable.id, id)).limit(1);
-  if (!biz || (!BEAUTY_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && req.userId !== biz.ownerId)) {
+  if (!biz || (!BEAUTY_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && Number(req.userId) !== Number(biz.ownerId))) {
     res.status(404).json({ error: "Business not found" }); return;
   }
   const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
@@ -1005,7 +1005,7 @@ router.get("/beauty/professionals/:id", requireBeautyAccess, async (req, res): P
   if (!pro || !pro.isActive) { res.status(404).json({ error: "Professional not found" }); return; }
   const [biz] = await db.select().from(beautyBusinessesTable)
     .where(eq(beautyBusinessesTable.id, pro.businessId)).limit(1);
-  if (!biz || (!BEAUTY_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && req.userId !== biz.ownerId)) {
+  if (!biz || (!BEAUTY_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && Number(req.userId) !== Number(biz.ownerId))) {
     res.status(404).json({ error: "Professional not found" }); return;
   }
   const assignments = await db.select().from(beautyServiceAssignmentsTable)
@@ -1032,7 +1032,7 @@ router.get("/beauty/services/:id", requireBeautyAccess, async (req, res): Promis
   if (!svc || svc.status !== "active") { res.status(404).json({ error: "Service not found" }); return; }
   const [biz] = await db.select().from(beautyBusinessesTable)
     .where(eq(beautyBusinessesTable.id, svc.businessId)).limit(1);
-  if (!biz || (!BEAUTY_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && req.userId !== biz.ownerId)) {
+  if (!biz || (!BEAUTY_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && Number(req.userId) !== Number(biz.ownerId))) {
     res.status(404).json({ error: "Service not found" }); return;
   }
   const assignments = await db.select().from(beautyServiceAssignmentsTable)

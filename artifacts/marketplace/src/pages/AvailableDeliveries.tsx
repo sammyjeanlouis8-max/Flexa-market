@@ -932,7 +932,7 @@ function ActiveDeliveryCard({ delivery, onUpdateStatus, onDriverCancel, updating
     try {
       const form = new FormData();
       form.append("file", file);
-      const upRes = await fetch("/api/s3-upload", {
+      const upRes = await fetch("/api/upload", {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
         body: form,

@@ -1010,7 +1010,7 @@ router.get("/autoparts/stores/:idOrSlug", requireAutopartsAccess, async (req, re
     return;
   }
 
-  const isOwner = req.userId === store.ownerId;
+  const isOwner = Number(req.userId) === Number(store.ownerId);
   const isStaff = canAccessAutopartsStaff(req.user) || hasRole(req.user, "moderator");
   if (!AUTOPARTS_PUBLIC_STORE_STATUSES.has(store.status) && !isOwner && !isStaff) {
     res.status(404).json({ error: "Store not found" });

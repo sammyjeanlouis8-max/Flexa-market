@@ -1,5 +1,7 @@
+import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -22,6 +24,13 @@ import {
   type Order,
 } from "@/lib/restaurantApi";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
+
+const FOREST = "#146C43";
+const FOREST_DARK = "#0F5434";
+const MINT = "#ECFDF5";
+const ORANGE = "#F97316";
+
+const ACTIVE = new Set(["order_placed", "pending_payment", "confirmed", "pending", "preparing", "ready"]);
 
 export default function RestaurantMyOrdersScreen() {
   const { t } = useLanguage();
@@ -51,6 +60,16 @@ export default function RestaurantMyOrdersScreen() {
     }, [load]),
   );
 
+  const summary = useMemo(() => {
+    let active = 0;
+    let completed = 0;
+    for (const o of orders) {
+      if (o.status === "completed") completed += 1;
+      else if (ACTIVE.has(o.status)) active += 1;
+    }
+    return { total: orders.length, active, completed };
+  }, [orders]);
+
   async function cancel(orderId: number) {
     try {
       const updated = await patchOrderStatus(orderId, "canceled", { token: token! });
@@ -77,6 +96,7 @@ export default function RestaurantMyOrdersScreen() {
   return (
     <RestaurantShell title={t("restaurant_myOrdersTitle")} subtitle={t("restaurant_myOrdersSubtitle")} scroll={false}>
       <ScrollView
+        contentContainerStyle={styles.scrollContent}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -84,34 +104,85 @@ export default function RestaurantMyOrdersScreen() {
               setRefreshing(true);
               void load().finally(() => setRefreshing(false));
             }}
-            tintColor={T.accent}
+            tintColor={FOREST}
           />
         }
       >
-        <Text style={styles.note}>{t("restaurant_deliveryManagedByBusiness")}</Text>
+        <LinearGradient
+          colors={[FOREST, FOREST_DARK]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.hero}
+        >
+          <Text style={styles.heroEyebrow}>{t("restaurant_myOrdersTitle")}</Text>
+          <Text style={styles.heroTitle}>{t("restaurant_myOrdersSubtitle")}</Text>
+          {!loading && orders.length > 0 ? (
+            <View style={styles.heroPill}>
+              <Feather name="shopping-bag" size={14} color={FOREST_DARK} />
+              <Text style={styles.heroPillText}>{summary.total} orders</Text>
+            </View>
+          ) : null}
+        </LinearGradient>
+
+        {!loading && orders.length > 0 ? (
+          <View style={styles.statsGrid}>
+            <View style={styles.statTile}>
+              <Text style={styles.statVal}>{summary.total}</Text>
+              <Text style={styles.statLabel}>{t("common_all") || "Total"}</Text>
+            </View>
+            <View style={styles.statTile}>
+              <Text style={styles.statVal}>{summary.active}</Text>
+              <Text style={styles.statLabel}>Active</Text>
+            </View>
+            <View style={styles.statTile}>
+              <Text style={styles.statVal}>{summary.completed}</Text>
+              <Text style={styles.statLabel}>{t("beauty_past") || "Completed"}</Text>
+            </View>
+          </View>
+        ) : null}
+
+        <View style={styles.noteCard}>
+          <Feather name="info" size={14} color={FOREST} />
+          <Text style={styles.note}>{t("restaurant_deliveryManagedByBusiness")}</Text>
+        </View>
+
         {loading ? (
-          <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} />
+          <ActivityIndicator color={FOREST} style={{ marginTop: 24 }} />
         ) : error ? (
           <Text style={styles.err}>{error}</Text>
         ) : orders.length === 0 ? (
-          <>
+          <View style={styles.emptyCard}>
+            <View style={styles.emptyIconTile}>
+              <Feather name="package" size={22} color={FOREST_DARK} />
+            </View>
             <Text style={styles.text}>{t("restaurant_noOrders")}</Text>
             <Pressable testID="auto-my-orders-c1474164" style={styles.btn} onPress={() => router.push("/restaurant/discover" as any)}>
               <Text style={styles.btnText}>{t("restaurant_discoverTitle")}</Text>
             </Pressable>
-          </>
+          </View>
         ) : (
           orders.map((o) => (
             <View key={o.id} style={styles.card}>
               <View style={styles.rowBetween}>
-                <Text style={styles.title}>#{o.id}</Text>
+                <View style={styles.idRow}>
+                  <View style={styles.iconTile}>
+                    <Feather name="hash" size={14} color={FOREST_DARK} />
+                  </View>
+                  <Text style={styles.title}>#{o.id}</Text>
+                </View>
                 <Text style={styles.badge}>{statusLabel(o.status)}</Text>
               </View>
-              <Text style={styles.muted}>
-                {formatMoney(o.total, o.currency)} · {o.fulfillment}
-                {o.paymentStatus ? ` · ${o.paymentStatus}` : ""}
-              </Text>
-              <Text style={styles.muted}>{new Date(o.createdAt).toLocaleString()}</Text>
+              <View style={styles.metaRow}>
+                <Feather name="dollar-sign" size={13} color={T.muted} />
+                <Text style={styles.muted}>
+                  {formatMoney(o.total, o.currency)} · {o.fulfillment}
+                  {o.paymentStatus ? ` · ${o.paymentStatus}` : ""}
+                </Text>
+              </View>
+              <View style={styles.metaRow}>
+                <Feather name="clock" size={13} color={T.muted} />
+                <Text style={styles.muted}>{new Date(o.createdAt).toLocaleString()}</Text>
+              </View>
               {["order_placed", "pending_payment", "confirmed", "pending"].includes(o.status) ? (
                 <Pressable testID="auto-my-orders-d0794398" style={styles.cancel} onPress={() => void cancel(o.id)}>
                   <Text style={styles.cancelText}>{t("restaurant_orderCancelled") || "Cancel"}</Text>
@@ -151,37 +222,134 @@ export default function RestaurantMyOrdersScreen() {
 }
 
 const styles = StyleSheet.create({
-  note: { fontSize: 12, color: T.accent, marginBottom: 10, lineHeight: 17 },
+  scrollContent: { paddingBottom: 28 },
+  hero: {
+    marginBottom: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 18,
+    borderRadius: 16,
+  },
+  heroEyebrow: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "rgba(255,255,255,0.75)",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+    marginBottom: 6,
+  },
+  heroTitle: { fontSize: 16, fontWeight: "700", color: MINT, lineHeight: 22 },
+  heroPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-start",
+    marginTop: 12,
+    backgroundColor: MINT,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  heroPillText: { fontSize: 12, fontWeight: "800", color: FOREST_DARK },
+  statsGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 10,
+  },
+  statTile: {
+    flex: 1,
+    minWidth: "30%",
+    backgroundColor: MINT,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    alignItems: "center",
+  },
+  statVal: { fontWeight: "900", color: FOREST_DARK, fontSize: 16 },
+  statLabel: { color: "#64748B", fontSize: 10, marginTop: 4, fontWeight: "700", textAlign: "center" },
+  noteCard: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    backgroundColor: MINT,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+    padding: 12,
+    marginBottom: 10,
+  },
+  note: { flex: 1, fontSize: 12, color: FOREST_DARK, lineHeight: 17, fontWeight: "600" },
   text: { fontWeight: "700", color: T.ink },
   card: {
     backgroundColor: T.white,
-    borderRadius: 14,
+    borderRadius: 16,
     padding: 14,
     marginBottom: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    shadowColor: "#0F172A",
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
   },
-  rowBetween: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
-  title: { fontWeight: "900", color: T.ink },
+  rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
+  idRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  iconTile: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: MINT,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+  },
+  title: { fontWeight: "900", color: T.ink, fontSize: 15 },
   badge: {
     fontSize: 10,
     fontWeight: "800",
     textTransform: "uppercase",
-    color: T.accent,
-    backgroundColor: "rgba(26,107,71,0.1)",
+    color: FOREST,
+    backgroundColor: MINT,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 999,
     overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
   },
-  muted: { marginTop: 4, fontSize: 12, color: T.muted },
-  err: { color: "#b91c1c" },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6 },
+  muted: { fontSize: 12, color: T.muted, flex: 1 },
+  err: { color: "#b91c1c", marginTop: 8 },
+  emptyCard: {
+    backgroundColor: T.white,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    padding: 16,
+    gap: 10,
+  },
+  emptyIconTile: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: MINT,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+  },
   btn: {
-    marginTop: 16,
-    backgroundColor: T.accent,
+    marginTop: 8,
+    backgroundColor: ORANGE,
     borderRadius: 16,
     paddingVertical: 12,
     alignItems: "center",
+    alignSelf: "flex-start",
+    paddingHorizontal: 20,
   },
   btnText: { color: T.white, fontWeight: "900" },
   cancel: { marginTop: 10, alignSelf: "flex-start" },

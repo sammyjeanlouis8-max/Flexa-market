@@ -1,25 +1,40 @@
 /**
  * Notification preferences — GET/PUT /api/users/me/preferences
  */
+import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
+  ScrollView,
   StyleSheet,
   Switch,
   Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest } from "@/lib/request";
 
+const FOREST = "#146C43";
+const FOREST_DARK = "#0F5434";
+const MINT = "#ECFDF5";
+
 type Prefs = { notifyPush?: boolean; notifyEmail?: boolean; notifySms?: boolean };
+
+const ROWS = [
+  { key: "notifyPush" as const, title: "Push notifications", sub: "Order updates, chat, and alerts", icon: "bell" as const },
+  { key: "notifyEmail" as const, title: "Email", sub: "Receipts and security notices", icon: "mail" as const },
+  { key: "notifySms" as const, title: "SMS", sub: "OTP and delivery texts where available", icon: "message-square" as const },
+];
 
 export default function SettingsNotificationsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { token, isLoading: authLoading } = useAuth();
   const [prefs, setPrefs] = useState<Prefs | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -62,24 +77,48 @@ export default function SettingsNotificationsScreen() {
     }
   };
 
+  const enabledCount = prefs
+    ? [prefs.notifyPush, prefs.notifyEmail, prefs.notifySms].filter(Boolean).length
+    : 0;
+
   return (
     <View style={styles.root}>
       <AppHeader title="Notifications" showBack showCart={false} />
       {!prefs ? (
         <View style={styles.center}>
-          <ActivityIndicator color={colors.flexaGreen} />
+          <ActivityIndicator color={FOREST} />
         </View>
       ) : (
-        <View style={styles.body}>
-          {error ? <Text style={styles.err}>{error}</Text> : null}
-          {(
-            [
-              ["notifyPush", "Push notifications", "Order updates, chat, and alerts"],
-              ["notifyEmail", "Email", "Receipts and security notices"],
-              ["notifySms", "SMS", "OTP and delivery texts where available"],
-            ] as const
-          ).map(([key, title, sub]) => (
+        <ScrollView
+          contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 24 }]}
+          showsVerticalScrollIndicator={false}
+        >
+          <LinearGradient
+            colors={[FOREST, FOREST_DARK]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.hero}
+          >
+            <Text style={styles.heroEyebrow}>Preferences</Text>
+            <Text style={styles.heroTitle}>Stay in the loop on orders, chat, and security</Text>
+            <View style={styles.heroPill}>
+              <Feather name="sliders" size={13} color={FOREST_DARK} />
+              <Text style={styles.heroPillText}>{enabledCount} of 3 channels on</Text>
+            </View>
+          </LinearGradient>
+
+          {error ? (
+            <View style={styles.errCard}>
+              <Feather name="alert-circle" size={16} color="#DC2626" />
+              <Text style={styles.err}>{error}</Text>
+            </View>
+          ) : null}
+
+          {ROWS.map(({ key, title, sub, icon }) => (
             <View key={key} style={styles.row}>
+              <View style={styles.iconTile}>
+                <Feather name={icon} size={18} color={FOREST_DARK} />
+              </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.title}>{title}</Text>
                 <Text style={styles.sub}>{sub}</Text>
@@ -87,15 +126,23 @@ export default function SettingsNotificationsScreen() {
               <Switch
                 value={!!prefs[key]}
                 onValueChange={(v) => void update(key, v)}
-                trackColor={{ true: colors.flexaGreen, false: "#CBD5E1" }}
+                trackColor={{ true: FOREST, false: "#CBD5E1" }}
+                thumbColor="#FFFFFF"
                 disabled={saving}
               />
             </View>
           ))}
-          <Pressable testID="auto-notifications-2456a59c" onPress={() => router.push("/notifications")}>
+
+          <Pressable
+            testID="auto-notifications-2456a59c"
+            style={styles.linkCard}
+            onPress={() => router.push("/notifications")}
+          >
+            <Feather name="inbox" size={18} color={FOREST} />
             <Text style={styles.link}>Open notification center</Text>
+            <Feather name="chevron-right" size={18} color="#94A3B8" />
           </Pressable>
-        </View>
+        </ScrollView>
       )}
     </View>
   );
@@ -104,20 +151,84 @@ export default function SettingsNotificationsScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.light.background },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  body: { padding: 16 },
-  err: { color: "#DC2626", marginBottom: 10 },
+  scroll: { padding: 16 },
+  hero: {
+    marginBottom: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 18,
+    borderRadius: 16,
+  },
+  heroEyebrow: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "rgba(255,255,255,0.75)",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+    marginBottom: 6,
+  },
+  heroTitle: { fontSize: 15, fontWeight: "700", color: MINT, lineHeight: 21 },
+  heroPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-start",
+    marginTop: 12,
+    backgroundColor: MINT,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  heroPillText: { fontSize: 12, fontWeight: "800", color: FOREST_DARK },
+  errCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 10,
+    backgroundColor: "#FEF2F2",
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: "#FECACA",
+  },
+  err: { flex: 1, color: "#DC2626", fontWeight: "600", fontSize: 13 },
   row: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
     backgroundColor: "#fff",
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.light.border,
+    borderColor: "#E2E8F0",
     padding: 14,
     marginBottom: 10,
+    shadowColor: "#0F172A",
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
   },
-  title: { fontWeight: "700", color: colors.light.text },
-  sub: { color: "#64748B", fontSize: 12, marginTop: 2 },
-  link: { marginTop: 8, color: colors.flexaGreen, fontWeight: "800" },
+  iconTile: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: MINT,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+  },
+  title: { fontWeight: "800", color: colors.light.text, fontSize: 15 },
+  sub: { color: "#64748B", fontSize: 12, marginTop: 3, lineHeight: 17 },
+  linkCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginTop: 6,
+    backgroundColor: MINT,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+    padding: 14,
+  },
+  link: { flex: 1, color: FOREST_DARK, fontWeight: "800", fontSize: 14 },
 });

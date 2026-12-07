@@ -1,0 +1,1 @@
+import{j as r}from"./vendor-react-Dfcb5DwK.js";import{W as t}from"./WholesaleSellerProductList-rUvwk6Xj.js";import"./vendor-Cubk0yvj.js";import"./WholesalePageGate-DeQhBtjt.js";import"./index-ynk0TqJ_.js";import"./WholesaleShell-BJCnIdmA.js";import"./wholesaleApi-BewJnDaQ.js";function a(){return r.jsx(t,{view:"drafts"})}export{a as default};

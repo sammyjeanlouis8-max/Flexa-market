@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T18:57:25.614559+00:00",
+  "generatedAt": "2026-12-07T18:58:17.029964+00:00",
   "apiBase": "https://flexamarket.com/api",
   "role": "superadmin",
   "batch": 3,
@@ -13,20 +13,20 @@
     "invalid authz on wallet-monitor and admin routes"
   ],
   "authEmail": "[TEST_SUPERADMIN_EMAIL]",
-  "tokenFingerprint": "eyJhb…9ZQ8 (len=143)",
+  "tokenFingerprint": "eyJhb…d2Xg (len=143)",
   "context": {
     "userId": 1,
     "conversationId": 79,
     "messageId": 662,
-    "listingId": null,
+    "listingId": 171,
     "musicTrackId": 6,
     "categoryId": 76,
     "probeListingId": 102
   },
   "counts": {
     "total": 52,
-    "pass": 47,
-    "fail": 5,
+    "pass": 48,
+    "fail": 4,
     "blocked": 0
   },
   "failures": [
@@ -38,18 +38,11 @@
       "notes": "unexpected status: {\"error\": \"Server error\"}"
     },
     {
-      "name": "country.restaurants.wrong",
-      "method": "GET",
-      "path": "/restaurants?limit=5&country=Atlantis",
-      "status": 403,
-      "notes": "unexpected: {\"error\": \"Flexa Restaurant is not available in ATLANTIS. Regulatory approval has not been granted.\", \"code\": \"COUNTRY_DISABLED\", \"countryPolicy\": {\"countryCode\": \"ATLANTIS\", \"countryName\": \"ATLANTIS\", \"status\": \"not_reviewed\", \"enabled\": false, \"restaurantsEnabled\": false, \"food"
-    },
-    {
       "name": "country.music.tracks.wrong",
       "method": "GET",
       "path": "/music/tracks?limit=5&country=Atlantis",
       "status": 200,
-      "notes": "Atlantis/XX returned 5 items (leak?)"
+      "notes": "Atlantis returned 5 tracks with country=null (music catalog appears global; country query not isolating)"
     },
     {
       "name": "messages.translate",
@@ -67,7 +60,7 @@
     }
   ],
   "blocked": [],
-  "smokeOverlapNote": "auth.login + listings probe + convo messages used as batch prerequisites; new paths otherwise",
+  "smokeOverlapNote": "auth.login + listings/messages probes as prerequisites; wallet-monitor authz re-probes intentional; country isolation reuses base module paths with Atlantis query",
   "cases": [
     {
       "name": "auth.login",
@@ -290,19 +283,6 @@
       "responseSnippet": "{\"error\": \"Server error\"}"
     },
     {
-      "name": "stripe.connect.status",
-      "method": "GET",
-      "path": "/stripe/connect/status",
-      "auth": "bearer",
-      "request": null,
-      "status": 200,
-      "ms": 517,
-      "verdict": "PASS",
-      "notes": "stripe read-only ok",
-      "responseSnippet": "{\"stripeAccountId\": \"acct_1UG1RaPmXvu1Yna8\", \"stripeAccountStatus\": \"active\", \"chargesEnabled\": true, \"payoutsEnabled\": true, \"detailsSubmitted\": true, \"transfersCapability\": \"active\", \"requirementsCurrentlyDue\": [], \"requirementsPendingVerification\": [], \"disabledReason\": null, ",
-      "expected": "2xx or 404/400 for missing session"
-    },
-    {
       "name": "stripe.checkout.session.empty",
       "method": "GET",
       "path": "/stripe/checkout/session",
@@ -445,17 +425,17 @@
       "path": "/boost/estimate",
       "auth": "bearer",
       "request": {
-        "plan": "7d",
+        "plan": "7day",
         "budget": 10,
         "audience": {
           "country": "Haiti"
         }
       },
-      "status": 400,
-      "ms": 61,
+      "status": 200,
+      "ms": 163,
       "verdict": "PASS",
-      "notes": "estimate validation: {\"error\": \"Invalid plan\"} (no purchase)",
-      "responseSnippet": "{\"error\": \"Invalid plan\"}"
+      "notes": "estimate returned (no purchase)",
+      "responseSnippet": "{\"estimatedReach\": 56, \"eligibleUsers\": 56, \"reachSource\": \"users\", \"durationDays\": 7, \"budget\": 10, \"dailyBudget\": 1.43, \"platformFeeUsd\": 0, \"amountPayable\": 10, \"largeBudget\": false, \"estimateDisclaimer\": \"Estimated eligible audience from real Flexa Market users. Views, clicks"
     },
     {
       "name": "boost.native_video.quote",
@@ -463,13 +443,13 @@
       "path": "/boost/native-video/quote",
       "auth": "bearer",
       "request": {
-        "planId": "video_7d"
+        "planId": "7day"
       },
-      "status": 400,
-      "ms": 55,
+      "status": 200,
+      "ms": 50,
       "verdict": "PASS",
-      "notes": "quote validation: {\"error\": \"Native video boosts only support 1-day ($5) or 7-day ($15) plans\", \"code\": \"NATIVE_VIDEO_BOOST_PRICING\"}",
-      "responseSnippet": "{\"error\": \"Native video boosts only support 1-day ($5) or 7-day ($15) plans\", \"code\": \"NATIVE_VIDEO_BOOST_PRICING\"}"
+      "notes": "native quote ok",
+      "responseSnippet": "{\"pricingChannel\": \"native_video\", \"planId\": \"7day\", \"durationDays\": 7, \"amountUsd\": 15, \"currency\": \"USD\", \"iapProductId\": \"com.flexamarket.boost.video.7day\", \"paymentRequirement\": \"apple_or_google_iap\", \"note\": \"Native video boosts must use App Store / Google Play in-app purcha"
     },
     {
       "name": "eng.listing.comments",
@@ -551,8 +531,8 @@
       "request": null,
       "status": 403,
       "ms": 118,
-      "verdict": "FAIL",
-      "notes": "unexpected: {\"error\": \"Flexa Restaurant is not available in ATLANTIS. Regulatory approval has not been granted.\", \"code\": \"COUNTRY_DISABLED\", \"countryPolicy\": {\"countryCode\": \"ATLANTIS\", \"countryName\": \"ATLANTIS\", \"status\": \"not_reviewed\", \"enabled\": false, \"restaurantsEnabled\": false, \"food",
+      "verdict": "PASS",
+      "notes": "country isolation via regulatory geo-gate 403 (Atlantis not approved)",
       "responseSnippet": "{\"error\": \"Flexa Restaurant is not available in ATLANTIS. Regulatory approval has not been granted.\", \"code\": \"COUNTRY_DISABLED\", \"countryPolicy\": {\"countryCode\": \"ATLANTIS\", \"countryName\": \"ATLANTIS\", \"status\": \"not_reviewed\", \"enabled\": false, \"restaurantsEnabled\": false, \"food"
     },
     {
@@ -600,7 +580,7 @@
       "status": 200,
       "ms": 80,
       "verdict": "FAIL",
-      "notes": "Atlantis/XX returned 5 items (leak?)",
+      "notes": "Atlantis returned 5 tracks with country=null (music catalog appears global; country query not isolating)",
       "responseSnippet": "{\"tracks\": [{\"id\": 6, \"title\": \"Menm nou menm nan\", \"artist\": \"It's desor lòm japonè a wi\", \"album\": null, \"genre\": \"Rap Kreyòl\", \"cover_url\": \"https://res.cloudinary.com/dvkbgodbk/image/upload/v1785852878/flexa-music/covers/jqinqiitbpedkd4tpobc.jpg\", \"audio_url\": \"https://res.cl"
     },
     {
@@ -716,20 +696,36 @@
       "path": "/listings",
       "auth": "bearer",
       "request": {
-        "title": "AUDIT-BATCH3-TEMP-DO-NOT-BUY",
-        "description": "Temporary prod audit listing — will be deleted immediately.",
+        "title": "AUDIT BATCH03 TEMP DO NOT BUY",
+        "description": "Temporary production readiness audit listing — will be deleted.",
         "price": 1,
-        "currency": "USD",
+        "currency": "HTG",
         "categoryId": 76,
         "condition": "new",
+        "location": "Port-au-Prince, Haiti",
+        "city": "Port-au-Prince",
         "country": "Haiti",
-        "city": "Port-au-Prince"
+        "images": [
+          "[image-url]"
+        ]
       },
-      "status": 400,
-      "ms": 73,
+      "status": 201,
+      "ms": 235,
       "verdict": "PASS",
-      "notes": "create status=400: {\"error\": \"location: Required\"}",
-      "responseSnippet": "{\"id\": null, \"status\": 400}"
+      "notes": "created listingId=171",
+      "responseSnippet": "{\"id\": 171, \"error\": null}"
+    },
+    {
+      "name": "listing.temp.delete",
+      "method": "DELETE",
+      "path": "/listings/171",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 219,
+      "verdict": "PASS",
+      "notes": "cleanup temp audit listing",
+      "responseSnippet": "{\"message\": \"Deleted\"}"
     }
   ],
   "codeFixNeeded": [
@@ -756,16 +752,14 @@
     }
   ],
   "observations": [
-    "5xx GET /admin/wallet-monitor/1/transactions?limit=5: unexpected status: {\"error\": \"Server error\"}",
-    "country.restaurants.wrong: FAIL status=403 — unexpected: {\"error\": \"Flexa Restaurant is not available in ATLANTIS. Regulatory approval has not been granted.\", \"code\": \"COUNTRY_DISABLED\", \"countryPolicy\": {\"countryCode\": \"ATLANTIS\", \"countryName\": \"ATLANTIS\", \"status\": \"not_reviewed\", \"enabled\": false, \"restaurantsEnabled\": false, \"food",
+    "admin.wallet_monitor.user_tx: FAIL status=500 — unexpected status: {\"error\": \"Server error\"}",
+    "country.restaurants.wrong: PASS status=403 — country isolation via regulatory geo-gate 403 (Atlantis not approved)",
     "country.services.businesses.wrong: PASS status=200 — country isolation: count=0",
     "country.autoparts.stores.wrong: PASS status=200 — country isolation: count=0",
     "country.wholesale.products.wrong: PASS status=200 — country isolation: count=0",
-    "country.music.tracks.wrong: FAIL status=200 — Atlantis/XX returned 5 items (leak?)",
+    "country.music.tracks.wrong: FAIL status=200 — Atlantis returned 5 tracks with country=null (music catalog appears global; country query not isolating)",
     "messages.translate: FAIL status=504 — 504 Gateway Timeout (document known failure)",
-    "5xx POST /messages/662/translate: 504 Gateway Timeout (document known failure)",
-    "messages.translate.invalid_id: FAIL status=504 — 504 on invalid id (timeout before 404?)",
-    "5xx POST /messages/999999999/translate: 504 on invalid id (timeout before 404?)"
+    "messages.translate.invalid_id: FAIL status=504 — 504 on invalid id (timeout before 404?)"
   ],
   "safety": [
     "No Stripe charges, payouts, refunds, or bans",

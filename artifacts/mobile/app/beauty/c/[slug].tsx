@@ -12,10 +12,12 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { BeautyCountryPicker } from "@/components/beauty/BeautyCountryPicker";
 import { BeautyShell } from "@/components/beauty/BeautyShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
+import { hasMinRole } from "@/lib/adminAccess";
 import { beautyCategoryBySlug } from "@/lib/beautyCategoriesCatalog";
 import { fetchBeautyBusinesses, type BeautyBusiness } from "@/lib/beautyApi";
 import { beautyTheme as T } from "@/lib/beautyTheme";
@@ -23,11 +25,15 @@ import { beautyTheme as T } from "@/lib/beautyTheme";
 export default function BeautyCategorySlugScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
-  const { country: marketCountry } = useMarketplace();
+  const { country: marketCountry, setCountry } = useMarketplace();
   const router = useRouter();
   const { slug } = useLocalSearchParams<{ slug?: string }>();
   const cat = beautyCategoryBySlug(String(slug || ""));
-  const browseCountry = (user?.country || marketCountry || "").trim() || undefined;
+  const staffBrowse = hasMinRole(user, "moderator");
+  // Staff: marketplace picker. Shoppers: profile country wins.
+  const browseCountry = (
+    staffBrowse ? marketCountry || user?.country : user?.country || marketCountry
+  )?.trim() || undefined;
 
   const [q, setQ] = useState("");
   const [minRating, setMinRating] = useState(0);
@@ -127,6 +133,13 @@ export default function BeautyCategorySlugScreen() {
           onChangeText={setQ}
           placeholder={t("beauty_searchPlaceholder")}
           placeholderTextColor={T.muted}
+        />
+
+        <BeautyCountryPicker
+          value={browseCountry}
+          onChange={(c) => {
+            void setCountry(c);
+          }}
         />
 
         <View style={styles.filters}>

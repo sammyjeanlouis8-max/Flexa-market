@@ -54,6 +54,61 @@ function posterFromJoin(user: typeof usersTable.$inferSelect | null) {
   };
 }
 
+type JobsIdentity = {
+  phoneVerified: boolean;
+  kycStatus: string;
+  kycApproved: boolean;
+  isVerifiedEmployer: boolean;
+  canApply: boolean;
+  canPost: boolean;
+  missing: string[];
+};
+
+async function loadJobsIdentity(userId: number, user: typeof usersTable.$inferSelect | null | undefined): Promise<JobsIdentity> {
+  const [row] = await db
+    .select({
+      kycStatus: sql<string>`coalesce(kyc_status, 'not_submitted')`,
+      isPhoneVerified: usersTable.isPhoneVerified,
+      isVerifiedEmployer: usersTable.isVerifiedEmployer,
+    })
+    .from(usersTable)
+    .where(eq(usersTable.id, userId));
+
+  const phoneVerified = Boolean(row?.isPhoneVerified ?? user?.isPhoneVerified);
+  const kycStatus = String(row?.kycStatus || "not_submitted");
+  const kycApproved = kycStatus === "approved";
+  const isVerifiedEmployer = Boolean(row?.isVerifiedEmployer ?? (user as any)?.isVerifiedEmployer);
+  const missing: string[] = [];
+  if (!phoneVerified) missing.push("phone");
+  if (!kycApproved) missing.push("kyc");
+  const canApply = missing.length === 0;
+  if (!isVerifiedEmployer) missing.push("employer");
+  const canPost = canApply && isVerifiedEmployer;
+  return {
+    phoneVerified,
+    kycStatus,
+    kycApproved,
+    isVerifiedEmployer,
+    canApply,
+    canPost,
+    missing,
+  };
+}
+
+function identityBlocked(res: any, code: string, message: string, identity: JobsIdentity): void {
+  res.status(403).json({
+    error: message,
+    code,
+    identity: {
+      phoneVerified: identity.phoneVerified,
+      kycStatus: identity.kycStatus,
+      kycApproved: identity.kycApproved,
+      isVerifiedEmployer: identity.isVerifiedEmployer,
+      missing: identity.missing,
+    },
+  });
+}
+
 /**
  * Determine the posting fee for a given country. Posters in Haiti pay
  * 250 HTG via mobile money (or USDT); everyone else pays $15 USD via
@@ -185,17 +240,37 @@ router.get("/jobs/my-applications", requireAuth, async (req, res): Promise<void>
 router.get("/jobs/employer-status", requireAuth, async (req, res): Promise<void> => {
   const userId = req.userId!;
   const user = req.user as any;
-  if (user?.isSuperAdmin) {
-    res.json({ status: "approved", isVerifiedEmployer: true, adminBypass: true });
+  if (user?.isSuperAdmin || user?.isAdmin) {
+    res.json({
+      status: "approved",
+      isVerifiedEmployer: true,
+      adminBypass: true,
+      phoneVerified: true,
+      kycStatus: "approved",
+      kycApproved: true,
+      canApply: true,
+      canPost: true,
+      missing: [],
+    });
     return;
   }
+  const identity = await loadJobsIdentity(userId, req.user);
   const result = await db.execute(sql`
     SELECT id, status, rejection_reason, created_at FROM employer_verifications
     WHERE user_id = ${userId} ORDER BY created_at DESC LIMIT 1
   `);
   const app = result.rows[0] as any ?? null;
-  const isVerifiedEmployer = Boolean(user?.isVerifiedEmployer);
-  res.json({ status: app?.status ?? null, isVerifiedEmployer, application: app });
+  res.json({
+    status: app?.status ?? null,
+    isVerifiedEmployer: identity.isVerifiedEmployer,
+    application: app,
+    phoneVerified: identity.phoneVerified,
+    kycStatus: identity.kycStatus,
+    kycApproved: identity.kycApproved,
+    canApply: identity.canApply,
+    canPost: identity.canPost,
+    missing: identity.missing,
+  });
 });
 
 
@@ -283,14 +358,26 @@ router.post("/jobs", requireAuth, requireNotRestricted, async (req, res): Promis
     return;
   }
 
-  const isVerifiedEmployer = Boolean((req.user as { isVerifiedEmployer?: boolean } | null)?.isVerifiedEmployer);
-  if (!isAdmin && !isVerifiedEmployer) {
-    res.status(403).json({
-      error: "Verify as an employer before posting jobs",
-      code: "EMPLOYER_VERIFICATION_REQUIRED",
-    });
+  const identity = await loadJobsIdentity(req.userId!, req.user);
+  if (!isAdmin && !identity.canApply) {
+    identityBlocked(
+      res,
+      "JOBS_IDENTITY_REQUIRED",
+      "Verify your phone and complete KYC before posting jobs",
+      identity,
+    );
     return;
   }
+  if (!isAdmin && !identity.isVerifiedEmployer) {
+    identityBlocked(
+      res,
+      "EMPLOYER_VERIFICATION_REQUIRED",
+      "Verify as an employer (ID front/back + selfie) before posting jobs",
+      identity,
+    );
+    return;
+  }
+  const isVerifiedEmployer = identity.isVerifiedEmployer;
 
   const [created] = await db.insert(jobsTable).values({
     posterId: req.userId!,
@@ -436,10 +523,24 @@ router.post("/jobs/:id/pay", requireAuth, async (req, res): Promise<void> => {
  * the UPDATE only matches if status is still "open" and the claimer is not
  * the poster.
  */
-router.post("/jobs/:id/claim", requireAuth, async (req, res): Promise<void> => {
+router.post("/jobs/:id/claim", requireAuth, requireNotRestricted, async (req, res): Promise<void> => {
   const id = parseInt(String(req.params.id), 10);
   if (!id) { res.status(400).json({ error: "Invalid id" }); return; }
   const userId = req.userId!;
+  const isAdmin = Boolean((req.user as { isSuperAdmin?: boolean; isAdmin?: boolean } | null)?.isSuperAdmin)
+    || Boolean((req.user as { isAdmin?: boolean } | null)?.isAdmin);
+  if (!isAdmin) {
+    const identity = await loadJobsIdentity(userId, req.user);
+    if (!identity.canApply) {
+      identityBlocked(
+        res,
+        "JOBS_IDENTITY_REQUIRED",
+        "Verify your phone and complete KYC before accepting a job",
+        identity,
+      );
+      return;
+    }
+  }
 
   const updated = await db.update(jobsTable)
     .set({
@@ -502,6 +603,23 @@ router.post("/jobs/employer-apply", requireAuth, async (req, res): Promise<void>
   if (!fullName?.trim() || !phone?.trim() || !address?.trim()) {
     res.status(400).json({ error: "Full name, phone, and address are required." }); return;
   }
+  if (!String(idFront || "").trim() || !String(idBack || "").trim() || !String(idSelfie || "").trim()) {
+    res.status(400).json({
+      error: "ID front, ID back, and selfie holding your ID are required.",
+      code: "EMPLOYER_ID_PHOTOS_REQUIRED",
+    });
+    return;
+  }
+  const identity = await loadJobsIdentity(userId, req.user);
+  if (!identity.canApply) {
+    identityBlocked(
+      res,
+      "JOBS_IDENTITY_REQUIRED",
+      "Verify your phone and complete KYC before employer verification",
+      identity,
+    );
+    return;
+  }
   const existing = await db.execute(sql`
     SELECT id, status FROM employer_verifications WHERE user_id = ${userId} AND status IN ('pending','approved') ORDER BY created_at DESC LIMIT 1
   `);
@@ -510,7 +628,7 @@ router.post("/jobs/employer-apply", requireAuth, async (req, res): Promise<void>
   }
   await db.execute(sql`
     INSERT INTO employer_verifications (user_id, full_name, phone, whatsapp, address, business_name, business_address, id_selfie, id_front, id_back, business_photos, social_links)
-    VALUES (${userId}, ${fullName.trim()}, ${phone.trim()}, ${whatsapp?.trim() ?? null}, ${address.trim()}, ${businessName?.trim() ?? null}, ${businessAddress?.trim() ?? null}, ${idSelfie ?? null}, ${idFront ?? null}, ${idBack ?? null}, ${businessPhotos ? JSON.stringify(businessPhotos) : null}, ${socialLinks ? JSON.stringify(socialLinks) : null})
+    VALUES (${userId}, ${fullName.trim()}, ${phone.trim()}, ${whatsapp?.trim() ?? null}, ${address.trim()}, ${businessName?.trim() ?? null}, ${businessAddress?.trim() ?? null}, ${String(idSelfie).trim()}, ${String(idFront).trim()}, ${String(idBack).trim()}, ${businessPhotos ? JSON.stringify(businessPhotos) : null}, ${socialLinks ? JSON.stringify(socialLinks) : null})
   `);
   res.json({ message: "Application submitted. Super Admin will review shortly." });
 });
@@ -539,6 +657,20 @@ router.post("/jobs/:id/apply", requireAuth, requireNotRestricted, async (req, re
   const jobId = parseInt(String(req.params.id), 10);
   const userId = req.userId!;
   if (!jobId) { res.status(400).json({ error: "Invalid id" }); return; }
+  const isAdmin = Boolean((req.user as { isSuperAdmin?: boolean; isAdmin?: boolean } | null)?.isSuperAdmin)
+    || Boolean((req.user as { isAdmin?: boolean } | null)?.isAdmin);
+  if (!isAdmin) {
+    const identity = await loadJobsIdentity(userId, req.user);
+    if (!identity.canApply) {
+      identityBlocked(
+        res,
+        "JOBS_IDENTITY_REQUIRED",
+        "Verify your phone and complete KYC before applying to jobs",
+        identity,
+      );
+      return;
+    }
+  }
   const [job] = await db.select().from(jobsTable).where(eq(jobsTable.id, jobId));
   if (!job) { res.status(404).json({ error: "Not found" }); return; }
   if (job.status !== "open") { res.status(409).json({ error: "This job is no longer accepting applications." }); return; }

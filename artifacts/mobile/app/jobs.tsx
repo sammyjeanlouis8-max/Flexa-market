@@ -79,6 +79,13 @@ export default function JobsScreen() {
   const [whatsapp, setWhatsapp] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [query, setQuery] = useState("");
+  const [identity, setIdentity] = useState<{
+    canApply?: boolean;
+    phoneVerified?: boolean;
+    kycApproved?: boolean;
+    kycStatus?: string;
+    adminBypass?: boolean;
+  } | null>(null);
 
   const isHaiti =
     !user ||
@@ -93,14 +100,16 @@ export default function JobsScreen() {
       if (!token) return;
       if (mode === "refresh") setRefreshing(true);
       try {
-        const [b, m, apps] = await Promise.all([
+        const [b, m, apps, status] = await Promise.all([
           apiRequest<Job[]>("/jobs", { token }).catch(() => []),
           apiRequest<Job[]>("/jobs/me", { token }).catch(() => []),
           apiRequest<MyApplication[]>("/jobs/my-applications", { token }).catch(() => []),
+          apiRequest<any>("/jobs/employer-status", { token }).catch(() => null),
         ]);
         setBrowse(Array.isArray(b) ? b : []);
         setMine(Array.isArray(m) ? m : []);
         setApplications(Array.isArray(apps) ? apps : []);
+        setIdentity(status && typeof status === "object" ? status : null);
         setError(null);
       } catch (e) {
         setError(e instanceof Error ? e.message : "Pa ka chaje djòb yo");
@@ -113,6 +122,19 @@ export default function JobsScreen() {
     },
     [token],
   );
+
+  const requireIdentity = () => {
+    if (identity?.adminBypass || identity?.canApply) return true;
+    Alert.alert(
+      "Konfime idantite",
+      "Ou dwe verifye telefòn ou epi fini KYC (ID + selfie) anvan ou aplike oswa asepte yon djòb.",
+      [
+        { text: "Anile", style: "cancel" },
+        { text: "Ale nan KYC", onPress: () => router.push("/kyc") },
+      ],
+    );
+    return false;
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -142,6 +164,7 @@ export default function JobsScreen() {
 
   const submitApply = async () => {
     if (!token || !applying) return;
+    if (!requireIdentity()) return;
     setSubmitting(true);
     try {
       await apiRequest(`/jobs/${applying.id}/apply`, {
@@ -158,8 +181,15 @@ export default function JobsScreen() {
       setWhatsapp("");
       await load();
       setTab("applications");
-    } catch (e) {
-      Alert.alert("Pa ka aplike", e instanceof Error ? e.message : "Eseye ankò");
+    } catch (e: any) {
+      if (e?.body?.code === "JOBS_IDENTITY_REQUIRED" || /KYC|idantite|identity/i.test(String(e?.message || ""))) {
+        Alert.alert("Konfime idantite", e?.message || "Verifye telefòn + KYC anvan.", [
+          { text: "Anile", style: "cancel" },
+          { text: "Ale nan KYC", onPress: () => router.push("/kyc") },
+        ]);
+      } else {
+        Alert.alert("Pa ka aplike", e instanceof Error ? e.message : "Eseye ankò");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -204,6 +234,17 @@ export default function JobsScreen() {
           </Pressable>
         ))}
       </View>
+
+      {identity && !identity.adminBypass && !identity.canApply ? (
+        <Pressable style={styles.identityBanner} onPress={() => router.push("/kyc")}>
+          <Feather name="shield" size={16} color="#4338CA" />
+          <Text style={styles.identityText}>
+            Konfime idantite (telefòn + KYC) obligatwa pou poste ak aplike.
+            {!identity.phoneVerified ? " Telefòn poko verifye." : ""}
+            {!identity.kycApproved ? ` KYC: ${identity.kycStatus || "not_submitted"}.` : ""}
+          </Text>
+        </Pressable>
+      ) : null}
 
       {tab !== "applications" ? (
         <View style={styles.searchWrap}>
@@ -311,6 +352,7 @@ export default function JobsScreen() {
                     style={[styles.btn, !canApply && styles.btnDisabled]}
                     onPress={() => {
                       if (!canApply) return;
+                      if (!requireIdentity()) return;
                       setApplying(item);
                     }}
                     disabled={!canApply}
@@ -380,6 +422,19 @@ const styles = StyleSheet.create({
   tabActive: { backgroundColor: colors.flexaGreen },
   tabText: { fontSize: 12, fontWeight: "700", color: "#64748B" },
   tabTextActive: { color: "#fff" },
+  identityBanner: {
+    marginHorizontal: 16,
+    marginTop: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#C7D2FE",
+    backgroundColor: "#EEF2FF",
+    padding: 12,
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "flex-start",
+  },
+  identityText: { flex: 1, color: "#3730A3", fontSize: 12, fontWeight: "600", lineHeight: 17 },
   searchWrap: {
     marginHorizontal: 16,
     marginTop: 10,

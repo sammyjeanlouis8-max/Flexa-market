@@ -1,0 +1,67 @@
+module,surface,case_id,title,status,severity,evidence
+Inventory,meta,INV-001,Freeze web routes count 357,PASS,—,SCREEN_ROUTE_INVENTORY.md
+Inventory,meta,INV-002,Freeze native screens count 263,PASS,—,SCREEN_ROUTE_INVENTORY.md
+Inventory,meta,INV-003,Freeze API endpoints count 1217,PASS,—,API_ENDPOINT_INVENTORY.json
+Automation,ci,AT-001,storeComplianceGaps 53,PASS,—,AUTOMATED_GATES.json
+Automation,ci,AT-002,androidHomeSafeArea 8,PASS,—,AUTOMATED_GATES.json
+Automation,ci,AT-003,walletRemovalNative,PASS,—,AUTOMATED_GATES.json
+Automation,ci,AT-004,walletApiQuarantine,PASS,—,AUTOMATED_GATES.json
+Automation,ci,AT-005,API vitest personalized/RBAC focus 32,PASS,—,AUTOMATED_GATES.json
+Automation,ci,AT-006,marketplace webAliasRedirects,PASS,—,AUTOMATED_GATES.json
+Automation,ci,AT-007,marketplace extra node:test loaders,FAIL,P2,AUTOMATED_GATES.json
+Automation,ci,AT-008,mobile typecheck,PASS,—,AUTOMATED_GATES.json
+API,live,API-001,GET /healthz,PASS,—,API_LIVE_SMOKE.json
+API,live,API-002,GET /auth/me,PASS,—,API_LIVE_SMOKE.json
+API,live,API-003,GET /categories,PASS,—,API_LIVE_SMOKE.json
+API,live,API-004,GET /listings?limit=5&country=Haiti,PASS,—,API_LIVE_SMOKE.json
+API,live,API-005,GET /listings/personalized,PASS,—,API_LIVE_SMOKE.json
+API,live,API-006,GET /listings/search-history,PASS,—,API_LIVE_SMOKE.json
+API,live,API-007,GET /stats/home?country=Haiti,PASS,—,API_LIVE_SMOKE.json
+API,live,API-008,GET /home/banners,PASS,—,API_LIVE_SMOKE.json
+API,live,API-009,GET /notifications?limit=5,PASS,—,API_LIVE_SMOKE.json
+API,live,API-010,GET /conversations?limit=5,PASS,—,API_LIVE_SMOKE.json
+API,live,API-011,GET /favorites,PASS,—,API_LIVE_SMOKE.json
+API,live,API-012,GET /music/tracks?limit=5,PASS,—,API_LIVE_SMOKE.json
+API,live,API-013,GET /music/personalized,PASS,—,API_LIVE_SMOKE.json
+API,live,API-014,GET /admin/stats,PASS,—,API_LIVE_SMOKE.json
+API,live,API-015,GET /admin/users?limit=5,PASS,—,API_LIVE_SMOKE.json
+API,live,API-016,GET /wholesale/products?limit=5,PASS,—,API_LIVE_SMOKE.json
+API,live,API-017,GET /wallet/balance,PASS,—,API_LIVE_SMOKE.json
+API,live,API-018,GET /wallet/balance,PASS,—,API_LIVE_SMOKE.json
+API,live,API-019,GET /wallet/balance,PASS,—,API_LIVE_SMOKE.json
+API,live,API-020,GET /admin/stats,PASS,—,API_LIVE_SMOKE.json
+API,live,API-021,GET /auth/me,PASS,—,API_LIVE_SMOKE.json
+Web,browser,WEB-001,Route /,PASS,—,/opt/cursor/artifacts/prod-audit-2026-12-07/screens/desktop_home.png
+Web,browser,WEB-002,Route /search,PASS,—,/opt/cursor/artifacts/prod-audit-2026-12-07/screens/desktop_search.png
+Web,browser,WEB-003,Route /sell,PASS,—,/opt/cursor/artifacts/prod-audit-2026-12-07/screens/desktop_sell.png
+Web,browser,WEB-004,Route /saved,PASS,—,/opt/cursor/artifacts/prod-audit-2026-12-07/screens/desktop_saved.png
+Web,browser,WEB-005,Route /favorites,PASS,—,/opt/cursor/artifacts/prod-audit-2026-12-07/screens/desktop_favorites.png
+Web,browser,WEB-006,Route /privacy,PASS,—,/opt/cursor/artifacts/prod-audit-2026-12-07/screens/desktop_privacy.png
+Web,browser,WEB-007,Route /privacy-policy,PASS,—,/opt/cursor/artifacts/prod-audit-2026-12-07/screens/desktop_privacy-policy.png
+Web,browser,WEB-008,Route /settings,PASS,—,/opt/cursor/artifacts/prod-audit-2026-12-07/screens/desktop_settings.png
+Web,browser,WEB-009,Route /messages,PASS,—,/opt/cursor/artifacts/prod-audit-2026-12-07/screens/desktop_messages.png
+Web,browser,WEB-010,Route /music,PASS,—,/opt/cursor/artifacts/prod-audit-2026-12-07/screens/desktop_music.png
+Web,browser,WEB-011,Route /admin,PASS,P2,/opt/cursor/artifacts/prod-audit-2026-12-07/screens/desktop_admin.png
+Web,browser,WEB-012,Route /,PASS,—,/opt/cursor/artifacts/prod-audit-2026-12-07/screens/mobile_home.png
+Web,browser,WEB-013,Route /sell,PASS,—,/opt/cursor/artifacts/prod-audit-2026-12-07/screens/mobile_sell.png
+Web,browser,WEB-ADMIN-I18N,Admin sidebar missing translation keys,FAIL,P2,WEB_SMOKE.json / desktop_admin.png
+Cross-role,e2e,BLK-001,Customer role full journey,BLOCKED,—,Missing role secrets and/or device
+Cross-role,e2e,BLK-002,Seller role full journey,BLOCKED,—,Missing role secrets and/or device
+Cross-role,e2e,BLK-003,Driver delivery completion,BLOCKED,—,Missing role secrets and/or device
+Cross-role,e2e,BLK-004,Beauty pro onboarding publish,BLOCKED,—,Missing role secrets and/or device
+Cross-role,e2e,BLK-005,Restaurant menu publish,BLOCKED,—,Missing role secrets and/or device
+Cross-role,e2e,BLK-006,Services digital sell,BLOCKED,—,Missing role secrets and/or device
+Cross-role,e2e,BLK-007,Autoparts add product camera,BLOCKED,—,Missing role secrets and/or device
+Cross-role,e2e,BLK-008,Wholesale RFQ + Stripe quotation pay,BLOCKED,—,Missing role secrets and/or device
+Cross-role,e2e,BLK-009,Native iOS device E2E pack,BLOCKED,—,Missing role secrets and/or device
+Cross-role,e2e,BLK-010,Native Android device E2E pack,BLOCKED,—,Missing role secrets and/or device
+Residual,planned,NT-001,Stripe test checkout end-to-end,NOT_TESTED,—,Deferred to next audit session
+Residual,planned,NT-002,Stripe webhook signature + idempotency,NOT_TESTED,—,Deferred to next audit session
+Residual,planned,NT-003,Wasabi upload persistence proof,NOT_TESTED,—,Deferred to next audit session
+Residual,planned,NT-004,Listing publish moderation path,NOT_TESTED,—,Deferred to next audit session
+Residual,planned,NT-005,Voice message record/upload/play,NOT_TESTED,—,Deferred to next audit session
+Residual,planned,NT-006,Music lock-screen / BT controls on device,NOT_TESTED,—,Deferred to next audit session
+Residual,planned,NT-007,Full 1217-endpoint authz matrix,NOT_TESTED,—,Deferred to next audit session
+Residual,planned,NT-008,ASC/Play console questionnaires,NOT_TESTED,—,Deferred to next audit session
+Residual,planned,NT-009,Direct DO Postgres schema/index review,NOT_TESTED,—,Deferred to next audit session
+Residual,planned,NT-010,Dependency CVE scan CI artifact,NOT_TESTED,—,Deferred to next audit session

@@ -1,0 +1,32 @@
+[
+  {
+    "ua": "FlexaMarketiOS/1.0",
+    "status": 403,
+    "blocked": true,
+    "snippet": "{\"error\":\"Digital purchases are unavailable in the iOS app.\",\"code\":\"ANDROID_DIG"
+  },
+  {
+    "ua": "FlexaMarketAndroid/1.0",
+    "status": 403,
+    "blocked": true,
+    "snippet": "{\"error\":\"Digital purchases are unavailable in the Android app.\",\"code\":\"ANDROID"
+  },
+  {
+    "ua": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 ReactNative",
+    "status": 403,
+    "blocked": true,
+    "snippet": "{\"error\":\"Digital purchases are unavailable in the iOS app.\",\"code\":\"ANDROID_DIG"
+  },
+  {
+    "ua": "Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 FlexaMarket",
+    "status": 403,
+    "blocked": true,
+    "snippet": "{\"error\":\"Digital purchases are unavailable in the Android app.\",\"code\":\"ANDROID"
+  },
+  {
+    "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X) Chrome/120",
+    "status": 200,
+    "blocked": false,
+    "snippet": "{\"balanceUsd\":9997556,\"availableUsd\":9997554.5,\"minReservedUsd\":1.5,\"securityBal"
+  }
+]

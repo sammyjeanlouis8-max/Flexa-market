@@ -22,6 +22,7 @@ import { useAuth } from "@/context/AuthContext";
 import type { Listing } from "@/lib/api";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { formatMoney } from "@/lib/orderUi";
+import { blockUser, reportContent } from "@/lib/engagementApi";
 import {
   fetchShopListings,
   fetchShopProfile,
@@ -92,6 +93,63 @@ export default function ShopScreen() {
     }
   };
 
+  const onReportSeller = () => {
+    if (!shop || user?.id === shop.id) return;
+    if (!token) {
+      router.push("/auth/login");
+      return;
+    }
+    Alert.alert("Report seller", "Report this seller to Flexa moderation?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Inappropriate",
+        onPress: () =>
+          void reportContent(
+            { targetType: "user", targetId: shop.id, reason: "Inappropriate shop" },
+            token,
+          )
+            .then(() => Alert.alert("Reported", "Thanks — our team will review this seller."))
+            .catch((e: unknown) =>
+              Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+            ),
+      },
+      {
+        text: "Scam / fraud",
+        style: "destructive",
+        onPress: () =>
+          void reportContent(
+            { targetType: "user", targetId: shop.id, reason: "Suspected shop scam" },
+            token,
+          )
+            .then(() => Alert.alert("Reported", "Thanks — our team will review this seller."))
+            .catch((e: unknown) =>
+              Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+            ),
+      },
+    ]);
+  };
+
+  const onBlockSeller = () => {
+    if (!shop || user?.id === shop.id) return;
+    if (!token) {
+      router.push("/auth/login");
+      return;
+    }
+    Alert.alert("Block seller", "You will no longer see this seller’s listings or messages. Continue?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Block",
+        style: "destructive",
+        onPress: () =>
+          void blockUser(shop.id, token)
+            .then(() => Alert.alert("Blocked", "Seller blocked."))
+            .catch((e: unknown) =>
+              Alert.alert("Block failed", e instanceof Error ? e.message : "Try again"),
+            ),
+      },
+    ]);
+  };
+
   const avatarUri = useMemo(
     () => resolveMediaUrl(shop?.avatar) || shop?.avatar || null,
     [shop?.avatar],
@@ -151,6 +209,16 @@ export default function ShopScreen() {
             />
             <Text style={styles.followText}>{shop?.isFollowing ? "Following" : "Follow"}</Text>
           </Pressable>
+        ) : null}
+        {user?.id !== shop?.id && shop ? (
+          <View style={styles.safetyRow}>
+            <Pressable testID="shop-report-seller" style={styles.safetyBtn} onPress={onReportSeller}>
+              <Text style={styles.safetyText}>Report</Text>
+            </Pressable>
+            <Pressable testID="shop-block-seller" style={styles.safetyBtn} onPress={onBlockSeller}>
+              <Text style={styles.safetyText}>Block</Text>
+            </Pressable>
+          </View>
         ) : null}
         {error ? <Text style={styles.heroError}>{error}</Text> : null}
       </LinearGradient>
@@ -318,6 +386,18 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   following: { backgroundColor: "rgba(255,255,255,0.12)" },
+  safetyRow: { flexDirection: "row", gap: 8, marginTop: 12, width: "100%" },
+  safetyBtn: {
+    flex: 1,
+    height: 36,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.14)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.28)",
+  },
+  safetyText: { color: "#fff", fontWeight: "800", fontSize: 13 },
   followText: { color: "#fff", fontWeight: "800", fontSize: 13 },
   heroError: { marginTop: 10, color: "#FECACA", fontSize: 12, textAlign: "center" },
   statsGrid: {

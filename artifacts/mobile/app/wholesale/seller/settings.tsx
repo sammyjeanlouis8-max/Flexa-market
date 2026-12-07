@@ -15,6 +15,11 @@ import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import {
+  createStripeConnectDashboardLink,
+  createStripeConnectOnboardLink,
+  fetchStripeConnectStatus,
+} from "@/lib/stripeConnectApi";
 import { fetchSellerSettings, putSellerSettings } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
@@ -132,8 +137,22 @@ export default function SellerSettingsScreen() {
               testID="wholesale-settings-connect"
               style={[styles.btn, { backgroundColor: T.white, borderWidth: StyleSheet.hairlineWidth, borderColor: T.line }]}
               onPress={() => {
-                const web = (process.env.EXPO_PUBLIC_WEB_ORIGIN || "https://flexamarket.com").replace(/\/$/, "");
-                void WebBrowser.openBrowserAsync(`${web}/wholesale/seller/settings`);
+                if (!token) return;
+                void (async () => {
+                  try {
+                    const status = await fetchStripeConnectStatus({ token });
+                    const link =
+                      status.stripeAccountStatus === "active"
+                        ? await createStripeConnectDashboardLink({ token })
+                        : await createStripeConnectOnboardLink({ token });
+                    await WebBrowser.openBrowserAsync(link.url, {
+                      enableDefaultShareMenuItem: false,
+                      showInRecents: true,
+                    });
+                  } catch (e: unknown) {
+                    setError(e instanceof Error ? e.message : "Stripe Connect unavailable");
+                  }
+                })();
               }}
             >
               <Text style={[styles.btnText, { color: T.ink }]}>

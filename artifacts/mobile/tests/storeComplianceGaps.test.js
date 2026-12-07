@@ -220,3 +220,41 @@ test("admin rates UI omits MonCash and cashout rows", () => {
   assert.equal(/MonCash platform #/.test(src), false);
   assert.equal(/Cashout HTG → USD/.test(src), false);
 });
+
+test("seller payout CTAs open Stripe Connect not flexamarket.com settings pages", () => {
+  for (const rel of [
+    "app/beauty/center-settings.tsx",
+    "app/services/center-settings.tsx",
+    "app/wholesale/seller/settings.tsx",
+  ]) {
+    const src = read(rel);
+    assert.match(src, /createStripeConnectOnboardLink|createStripeConnectDashboardLink/);
+    assert.equal(/flexamarket\.com\/(beauty|services|wholesale)\//.test(src), false);
+  }
+});
+
+test("shop, jobs, and TV expose report actions", () => {
+  const shop = read("app/shop/[id].tsx");
+  assert.match(shop, /shop-report-seller/);
+  assert.match(shop, /shop-block-seller/);
+  const jobs = read("app/jobs.tsx");
+  assert.match(jobs, /jobs-report-/);
+  assert.match(jobs, /jobs-block-/);
+  const tv = read("app/tv.tsx");
+  assert.match(tv, /tv-report-/);
+  assert.match(tv, /reportContent/);
+});
+
+test("wholesale paid plans are blocked pending IAP", () => {
+  const src = read("app/wholesale/seller/plans.tsx");
+  assert.match(src, /Purchase unavailable in app/);
+  assert.match(src, /selectable: false/);
+  assert.match(src, /wholesale-plan-\$\{p\.id\}/);
+  assert.match(src, /id: "growth"/);
+});
+test("legacy admin-hub-OLD redirects to native admin", () => {
+  const src = read("app/admin-hub-OLD.tsx");
+  assert.match(src, /Redirect/);
+  assert.match(src, /\/admin/);
+  assert.equal(/flexamarket\.com\/admin/.test(src), false);
+});

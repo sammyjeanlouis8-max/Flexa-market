@@ -21,6 +21,7 @@ import {
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
+import { blockUser, reportContent } from "@/lib/engagementApi";
 import { apiRequest, formatWhen, money } from "@/lib/request";
 
 type Job = {
@@ -445,6 +446,78 @@ export default function JobsScreen() {
                     {typeof item.applicationCount === "number" ? ` · ${item.applicationCount} kandida` : ""}
                   </Text>
                 )}
+                {tab === "browse" && !isMyPosting && item.posterId ? (
+                  <View style={styles.safetyRow}>
+                    <Pressable
+                      testID={`jobs-report-${item.id}`}
+                      style={styles.safetyBtn}
+                      onPress={() => {
+                        if (!token) {
+                          router.push("/auth/login");
+                          return;
+                        }
+                        Alert.alert("Rapòte djòb", "Rapòte anons sa a bay moderasyon Flexa?", [
+                          { text: "Anile", style: "cancel" },
+                          {
+                            text: "Rapòte",
+                            style: "destructive",
+                            onPress: () =>
+                              void reportContent(
+                                {
+                                  targetType: "user",
+                                  targetId: Number(item.posterId),
+                                  reason: "Inappropriate or abusive job posting",
+                                },
+                                token,
+                              )
+                                .then(() => Alert.alert("Rapòte", "Mèsi — ekip la ap verifye."))
+                                .catch((e: unknown) =>
+                                  Alert.alert(
+                                    "Echwe",
+                                    e instanceof Error ? e.message : "Eseye ankò",
+                                  ),
+                                ),
+                          },
+                        ]);
+                      }}
+                    >
+                      <Text style={styles.safetyText}>Rapòte</Text>
+                    </Pressable>
+                    <Pressable
+                      testID={`jobs-block-${item.id}`}
+                      style={styles.safetyBtn}
+                      onPress={() => {
+                        if (!token) {
+                          router.push("/auth/login");
+                          return;
+                        }
+                        Alert.alert("Bloke anplwayè", "Ou pap wè anons yo ankò. Kontinye?", [
+                          { text: "Anile", style: "cancel" },
+                          {
+                            text: "Bloke",
+                            style: "destructive",
+                            onPress: () =>
+                              void blockUser(Number(item.posterId), token)
+                                .then(() => {
+                                  setBrowse((prev) =>
+                                    (prev || []).filter((j) => j.posterId !== item.posterId),
+                                  );
+                                  Alert.alert("Bloke", "Anplwayè bloke.");
+                                })
+                                .catch((e: unknown) =>
+                                  Alert.alert(
+                                    "Echwe",
+                                    e instanceof Error ? e.message : "Eseye ankò",
+                                  ),
+                                ),
+                          },
+                        ]);
+                      }}
+                    >
+                      <Text style={styles.safetyText}>Bloke</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
               </View>
             );
           }}
@@ -669,6 +742,18 @@ const styles = StyleSheet.create({
   pay: { fontWeight: "800", color: colors.flexaGreen },
   when: { marginTop: 4, fontSize: 11, color: "#94A3B8" },
   statusNote: { marginTop: 8, fontSize: 12, color: "#64748B", fontWeight: "600" },
+  safetyRow: { flexDirection: "row", gap: 8, marginTop: 10 },
+  safetyBtn: {
+    flex: 1,
+    height: 36,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#F1F5F9",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#E2E8F0",
+  },
+  safetyText: { fontSize: 12, fontWeight: "800", color: "#0F172A" },
   btn: {
     marginTop: 12,
     height: 44,

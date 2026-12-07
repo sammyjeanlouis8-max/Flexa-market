@@ -1,6 +1,6 @@
 import { useFocusEffect } from "expo-router";
 import React, { useCallback, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
@@ -8,9 +8,19 @@ import { fetchSellerProfile, patchSellerProfile } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 const PLANS = [
-  { id: "free", title: "Free", meta: "Verified warehouse required · chat only" },
-  { id: "growth", title: "Growth", meta: "Featured slots + team invites" },
-  { id: "pro", title: "Pro", meta: "Priority verification + media library" },
+  { id: "free", title: "Free", meta: "Verified warehouse required · chat only", selectable: true },
+  {
+    id: "growth",
+    title: "Growth",
+    meta: "Paid plan unavailable in App Store / Play until IAP is enabled",
+    selectable: false,
+  },
+  {
+    id: "pro",
+    title: "Pro",
+    meta: "Paid plan unavailable in App Store / Play until IAP is enabled",
+    selectable: false,
+  },
 ] as const;
 
 export default function SellerPlansScreen() {
@@ -35,8 +45,15 @@ export default function SellerPlansScreen() {
 
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
-  const select = async (next: string) => {
+  const select = async (next: string, selectable: boolean) => {
     if (!token) return;
+    if (!selectable) {
+      Alert.alert(
+        "Unavailable in app",
+        "Paid wholesale plans cannot be purchased in the App Store / Google Play app until in-app purchases are enabled.",
+      );
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -51,22 +68,27 @@ export default function SellerPlansScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Plans" subtitle="Wholesale plan preference (billing not charged in closed beta)">
+      <WholesaleShell
+        title="Plans"
+        subtitle="Free plan selectable in-app · paid tiers blocked pending IAP"
+      >
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : (
           <View style={styles.list}>
             {error ? <Text style={styles.error}>{error}</Text> : null}
             {PLANS.map((p) => (
-              <Pressable testID="auto-plans-7062fa4b"
+              <Pressable
+                testID={`wholesale-plan-${p.id}`}
                 key={p.id}
-                style={[styles.card, plan === p.id && styles.cardOn]}
-                onPress={() => void select(p.id)}
+                style={[styles.card, plan === p.id && styles.cardOn, !p.selectable && styles.cardMuted]}
+                onPress={() => void select(p.id, p.selectable)}
                 disabled={saving}
               >
                 <Text style={styles.title}>{p.title}</Text>
                 <Text style={styles.meta}>{p.meta}</Text>
                 {plan === p.id ? <Text style={styles.current}>Current</Text> : null}
+                {!p.selectable ? <Text style={styles.blocked}>Purchase unavailable in app</Text> : null}
               </Pressable>
             ))}
           </View>
@@ -87,8 +109,10 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   cardOn: { borderColor: T.accent, backgroundColor: T.accentSoft },
+  cardMuted: { opacity: 0.72 },
   title: { fontSize: 16, fontWeight: "800", color: T.ink },
   meta: { fontSize: 13, color: T.muted },
   current: { marginTop: 4, color: T.accent, fontWeight: "800" },
+  blocked: { marginTop: 4, color: "#B45309", fontWeight: "700", fontSize: 12 },
   error: { color: T.danger, fontWeight: "700" },
 });

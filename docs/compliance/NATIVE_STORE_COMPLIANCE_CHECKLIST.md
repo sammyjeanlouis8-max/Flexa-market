@@ -25,6 +25,7 @@ Never claim **100% compliance** without device review + console questionnaires c
 | **2** | MonCash WebView + UGC parity + admin wallet tiles | Digicel MonCash → `blocked`; wholesale/beauty/restaurant/services Report+Block; hide MonCash/FM Card/transactions admin tiles |
 | **3** | Delivery copy, promo videos block, privacy/ATT | Remove false “FM Escrow” claim; promo videos Block seller; assert privacy/delete + no ATT SDK |
 | **4** | Admin deep-link quarantine + copy cleanup | Block wallet/loan/agent admin modules; strip MonCash/cashout from rates; CalcAI/wholesale terms copy |
+| **5** | Web-steer / UGC / plans | Stripe Connect instead of website settings; shop/jobs/TV report; paid wholesale plans blocked; admin-hub-OLD redirect |
 
 ---
 
@@ -132,6 +133,17 @@ Never claim **100% compliance** without device review + console questionnaires c
 | C14 | `+not-found.tsx` | Apple 3.1.1 | MEDIUM | Incomplete fintech bounce list | Expand moncash/bnpl/loans/agents redirects | storeComplianceGaps |
 | C15 | `wholesale/terms.tsx` | Accurate disclosure | LOW | FM Card debit wording | Native Stripe + web-only wallet note | — |
 
+### Fixed — Batch 5
+
+| ID | Screen / file | Policy | Risk | Root cause | Correction | Tests |
+|----|---------------|--------|------|------------|------------|-------|
+| C16 | Beauty / Services / Wholesale seller settings | Apple 3.1.1 web-steer | HIGH | Opened flexamarket.com settings (wallet risk) | Stripe Connect onboard/dashboard only; beauty KYC → `/kyc` | storeComplianceGaps |
+| C17 | `shop/[id].tsx` | Apple 1.2 UGC | HIGH | No report/block | Report + Block | storeComplianceGaps |
+| C18 | `jobs.tsx` | Apple 1.2 UGC | HIGH | No report/block on job posts | Rapòte + Bloke | storeComplianceGaps |
+| C19 | `tv.tsx` | Apple 1.2 | MEDIUM | No report on programs | Flag → reportContent | storeComplianceGaps |
+| C20 | `wholesale/seller/plans.tsx` | Apple 3.1.1 | HIGH | Paid plan selectable without IAP | Growth/Pro blocked | storeComplianceGaps |
+| C21 | `admin-hub-OLD.tsx` | Apple 3.1.1 | MEDIUM | Legacy hub linked website admin | Redirect → `/admin` | storeComplianceGaps |
+
 ### Open / UNVERIFIED (next batches)
 
 | ID | Issue | Risk | Status |
@@ -151,7 +163,7 @@ Never claim **100% compliance** without device review + console questionnaires c
 
 ```text
 node --test artifacts/mobile/tests/storeComplianceGaps.test.js
-→ 26 pass / 0 fail (Batches 1–4)
+→ 30 pass / 0 fail (Batches 1–5)
 
 node --experimental-strip-types --test artifacts/mobile/tests/webviewPolicy.test.ts
 → 4 pass / 0 fail (MonCash hosts blocked)

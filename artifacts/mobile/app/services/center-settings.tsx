@@ -23,6 +23,11 @@ import {
 import { servicesTheme as T } from "@/lib/servicesTheme";
 import * as WebBrowser from "expo-web-browser";
 import { getApiBase } from "@/lib/api";
+import {
+  createStripeConnectDashboardLink,
+  createStripeConnectOnboardLink,
+  fetchStripeConnectStatus,
+} from "@/lib/stripeConnectApi";
 
 export default function ServicesCenterSettingsScreen() {
   const { t } = useLanguage();
@@ -199,18 +204,39 @@ export default function ServicesCenterSettingsScreen() {
 
           <Text style={styles.section}>{t("services_payoutsTitle") || "Payouts"}</Text>
           <Pressable
+            testID="services-stripe-connect"
             style={styles.btnOutline}
             onPress={() => {
-              const web = (process.env.EXPO_PUBLIC_WEB_ORIGIN || "https://flexamarket.com").replace(/\/$/, "");
-              void WebBrowser.openBrowserAsync(`${web}/services/center/${biz.id}/settings`);
+              if (!token) {
+                router.push("/auth/login" as any);
+                return;
+              }
+              void (async () => {
+                try {
+                  const status = await fetchStripeConnectStatus({ token });
+                  const link =
+                    status.stripeAccountStatus === "active"
+                      ? await createStripeConnectDashboardLink({ token })
+                      : await createStripeConnectOnboardLink({ token });
+                  await WebBrowser.openBrowserAsync(link.url, {
+                    enableDefaultShareMenuItem: false,
+                    showInRecents: true,
+                  });
+                } catch (e: unknown) {
+                  setMessage(e instanceof Error ? e.message : "Stripe Connect unavailable");
+                }
+              })();
             }}
           >
             <Text style={styles.btnOutlineText}>
-              {t("services_openPayoutSetup") || "Open payout / Stripe Connect setup"}
+              {t("services_openPayoutSetup") || "Open Stripe Connect payout setup"}
             </Text>
           </Pressable>
           <Text style={styles.hint}>
-            {getApiBase() ? (t("services_payoutsBody") || "Complete Stripe Connect on web to receive booking payments.") : ""}
+            {getApiBase()
+              ? t("services_payoutsBody") ||
+                "Complete Stripe Connect in-app. Wallet / MonCash are not available in the store app."
+              : ""}
           </Text>
 
           {message ? <Text style={styles.msg}>{message}</Text> : null}

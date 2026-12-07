@@ -1,0 +1,1622 @@
+{
+  "generatedAt": "2026-12-07T18:40:21.255176+00:00",
+  "apiBase": "https://flexamarket.com/api",
+  "role": "superadmin",
+  "batch": 2,
+  "priority": [
+    "authz negatives (401/403) on admin routes",
+    "country isolation listings/modules",
+    "remaining admin read GETs",
+    "orders/transactions/wallet/stripe read-only",
+    "messaging + notifications mark-read",
+    "music/delivery/jobs/wholesale safe GETs",
+    "invalid-body POSTs (no customer mutation)"
+  ],
+  "authEmail": "[TEST_SUPERADMIN_EMAIL]",
+  "tokenFingerprint": "eyJhbG…Kes8 (len=143)",
+  "context": {
+    "notificationId": 2882,
+    "conversationId": 79,
+    "musicTrackId": 6,
+    "orderId": null,
+    "userId": 1
+  },
+  "counts": {
+    "total": 100,
+    "pass": 99,
+    "fail": 1,
+    "blocked": 0
+  },
+  "failures": [
+    {
+      "name": "admin.wallet_monitor",
+      "method": "GET",
+      "path": "/admin/wallet-monitor",
+      "status": 500,
+      "notes": "authenticated admin gets 500 Server error (likely SQL/schema mismatch in walletMonitor.ts)"
+    }
+  ],
+  "blocked": [],
+  "smokeOverlapNote": "auth.login retained as batch prerequisite; conversations/notifications list used for id discovery only",
+  "cases": [
+    {
+      "name": "auth.login",
+      "method": "POST",
+      "path": "/auth/login",
+      "auth": "none",
+      "request": {
+        "email": "[TEST_SUPERADMIN_EMAIL]",
+        "password": "***REDACTED***",
+        "eulaAccepted": true
+      },
+      "status": 200,
+      "ms": 1015,
+      "verdict": "PASS",
+      "notes": "token=eyJhbG…Kes8 (len=143)",
+      "responseSnippet": "{\"user\": {\"id\": 1, \"name\": \"Fanfan\", \"email\": \"[TEST_SUPERADMIN_EMAIL]\", \"eulaAcceptedAt\": \"2026-12-07T18:39:54.132Z\", \"eulaVersion\": \"2025-05-01\", \"phone\": \"+50936000001\", \"country\": \"Haiti\", \"isPhoneVerified\": true, \"avatar\": \"\", \"location\": \"West Palm Beach\", \"state\": \"Floride\", \"neighborhood\": null, \"latitude\": 26.781788, \"longitude\": -80.08521, \"bio\": \"\", \"username\": \"fanfan\", \"videoBio\": nu…(+1562 chars)"
+    },
+    {
+      "name": "neg.admin.stats.no_token",
+      "method": "GET",
+      "path": "/admin/stats",
+      "auth": "none",
+      "request": null,
+      "status": 401,
+      "ms": 107,
+      "verdict": "PASS",
+      "notes": "authz negative: no bearer",
+      "responseSnippet": {
+        "error": "Unauthorized"
+      }
+    },
+    {
+      "name": "neg.admin.users.no_token",
+      "method": "GET",
+      "path": "/admin/users?limit=3",
+      "auth": "none",
+      "request": null,
+      "status": 401,
+      "ms": 101,
+      "verdict": "PASS",
+      "notes": "authz negative: no bearer",
+      "responseSnippet": {
+        "error": "Unauthorized"
+      }
+    },
+    {
+      "name": "neg.admin.moderation.no_token",
+      "method": "GET",
+      "path": "/admin/moderation/overview",
+      "auth": "none",
+      "request": null,
+      "status": 401,
+      "ms": 187,
+      "verdict": "PASS",
+      "notes": "authz negative: no bearer",
+      "responseSnippet": {
+        "error": "Unauthorized"
+      }
+    },
+    {
+      "name": "neg.admin.orders_overview.no_token",
+      "method": "GET",
+      "path": "/admin/orders-overview",
+      "auth": "none",
+      "request": null,
+      "status": 401,
+      "ms": 113,
+      "verdict": "PASS",
+      "notes": "authz negative: no bearer",
+      "responseSnippet": {
+        "error": "Unauthorized"
+      }
+    },
+    {
+      "name": "neg.admin.transactions.no_token",
+      "method": "GET",
+      "path": "/admin/transactions?limit=3",
+      "auth": "none",
+      "request": null,
+      "status": 401,
+      "ms": 214,
+      "verdict": "PASS",
+      "notes": "authz negative: no bearer",
+      "responseSnippet": {
+        "error": "Unauthorized"
+      }
+    },
+    {
+      "name": "neg.admin.system_health.no_token",
+      "method": "GET",
+      "path": "/admin/system-health",
+      "auth": "none",
+      "request": null,
+      "status": 401,
+      "ms": 71,
+      "verdict": "PASS",
+      "notes": "authz negative: no bearer",
+      "responseSnippet": {
+        "error": "Unauthorized"
+      }
+    },
+    {
+      "name": "neg.admin.stats.invalid_token",
+      "method": "GET",
+      "path": "/admin/stats",
+      "auth": "invalid",
+      "request": {
+        "Authorization": "Bearer invalid-token-batch02"
+      },
+      "status": 401,
+      "ms": 49,
+      "verdict": "PASS",
+      "notes": "authz negative: invalid bearer",
+      "responseSnippet": {
+        "error": "Invalid token"
+      }
+    },
+    {
+      "name": "neg.admin.users.invalid_token",
+      "method": "GET",
+      "path": "/admin/users?limit=3",
+      "auth": "invalid",
+      "request": {
+        "Authorization": "Bearer invalid-token-batch02"
+      },
+      "status": 401,
+      "ms": 50,
+      "verdict": "PASS",
+      "notes": "authz negative: invalid bearer",
+      "responseSnippet": {
+        "error": "Invalid token"
+      }
+    },
+    {
+      "name": "neg.admin.wallet_monitor.invalid_token",
+      "method": "GET",
+      "path": "/admin/wallet-monitor",
+      "auth": "invalid",
+      "request": {
+        "Authorization": "Bearer invalid-token-batch02"
+      },
+      "status": 401,
+      "ms": 70,
+      "verdict": "PASS",
+      "notes": "authz negative: invalid bearer",
+      "responseSnippet": {
+        "error": "Invalid token"
+      }
+    },
+    {
+      "name": "neg.wallet.balance.no_token",
+      "method": "GET",
+      "path": "/wallet/balance",
+      "auth": "none",
+      "request": null,
+      "status": 401,
+      "ms": 89,
+      "verdict": "PASS",
+      "notes": "authz negative: wallet requires auth",
+      "responseSnippet": {
+        "error": "Unauthorized"
+      }
+    },
+    {
+      "name": "neg.orders.purchases.no_token",
+      "method": "GET",
+      "path": "/orders/purchases",
+      "auth": "none",
+      "request": null,
+      "status": 401,
+      "ms": 62,
+      "verdict": "PASS",
+      "notes": "authz negative: orders require auth",
+      "responseSnippet": {
+        "error": "Unauthorized"
+      }
+    },
+    {
+      "name": "country.listings.missing",
+      "method": "GET",
+      "path": "/listings?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 220,
+      "verdict": "PASS",
+      "notes": "country isolation: missing country query (ok if defaults or rejects)",
+      "responseSnippet": "{\"listings\": [{\"id\": 58, \"title\": \"men senti elektrik pou kase vant move move\", \"description\": \"Senti masaj ak sipò pou ren ak vant – Chofaj entèlijan ak vibrasyon\\n\\nAmelyore konfò w chak jou ak senti modèn sa a ki fèt pou bay sipò ak detant. Li gen fonksyon chofaj, vibrasyon/masaj, ak diferan nivo entansite pou ede soulaje fatig, tansyon nan ren, ak bay plis konfò pandan aktivite w yo. Materyèl …(+10128 chars)"
+    },
+    {
+      "name": "country.listings.wrong",
+      "method": "GET",
+      "path": "/listings?limit=5&country=Atlantis",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 93,
+      "verdict": "PASS",
+      "notes": "country isolation: unknown country — expect empty or 400",
+      "responseSnippet": "{\"listings\": [], \"total\": 0, \"page\": 1, \"totalPages\": 0, \"scope\": null, \"expandedFromScope\": null, \"promaxRotation\": {\"hourKey\": \"2026-12-07T18:00:00.000Z\", \"demotedListingIds\": [], \"demotionsPinned\": true, \"freshListingIds\": [], \"freshIdsPinned\": true, \"resolvedScope\": null, \"groups\": [{\"key\": \"booster_vip\", \"listingIds\": []}, {\"key\": \"booster_ordinary\", \"listingIds\": []}, {\"key\": \"vip\", \"listing…(+330 chars)"
+    },
+    {
+      "name": "country.listings.wrong_code",
+      "method": "GET",
+      "path": "/listings?limit=5&country=XX",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 170,
+      "verdict": "PASS",
+      "notes": "country isolation: invalid country code",
+      "responseSnippet": "{\"listings\": [], \"total\": 0, \"page\": 1, \"totalPages\": 0, \"scope\": null, \"expandedFromScope\": null, \"promaxRotation\": {\"hourKey\": \"2026-12-07T18:00:00.000Z\", \"demotedListingIds\": [], \"demotionsPinned\": true, \"freshListingIds\": [], \"freshIdsPinned\": true, \"resolvedScope\": null, \"groups\": [{\"key\": \"booster_vip\", \"listingIds\": []}, {\"key\": \"booster_ordinary\", \"listingIds\": []}, {\"key\": \"vip\", \"listing…(+330 chars)"
+    },
+    {
+      "name": "country.stats.home.wrong",
+      "method": "GET",
+      "path": "/stats/home?country=Atlantis",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 198,
+      "verdict": "PASS",
+      "notes": "country isolation: stats home unknown country",
+      "responseSnippet": "{\"totalListings\": 0, \"totalUsers\": 113, \"categoryCounts\": [{\"category\": \"Phones & Tablets\", \"count\": 0}, {\"category\": \"Computers & Laptops\", \"count\": 0}, {\"category\": \"TVs & Home Cinema\", \"count\": 0}, {\"category\": \"Cameras & Photography\", \"count\": 0}, {\"category\": \"Printers & Scanners\", \"count\": 0}, {\"category\": \"Networking & Internet\", \"count\": 0}, {\"category\": \"Smart Home & Gadgets\", \"count\": 0}…(+10149 chars)"
+    },
+    {
+      "name": "country.beauty.wrong",
+      "method": "GET",
+      "path": "/beauty/businesses?limit=5&country=Atlantis",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 89,
+      "verdict": "PASS",
+      "notes": "country isolation: beauty wrong country",
+      "responseSnippet": {
+        "businesses": [],
+        "total": 0,
+        "platformFees": {
+          "commission": 0
+        }
+      }
+    },
+    {
+      "name": "country.jobs.wrong",
+      "method": "GET",
+      "path": "/jobs?limit=5&country=Atlantis",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 78,
+      "verdict": "PASS",
+      "notes": "country isolation: jobs wrong country",
+      "responseSnippet": []
+    },
+    {
+      "name": "country.delivery.browse.wrong",
+      "method": "GET",
+      "path": "/delivery/browse?country=Atlantis",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 141,
+      "verdict": "PASS",
+      "notes": "country isolation: delivery browse wrong country",
+      "responseSnippet": {
+        "deliveries": [],
+        "driverCta": "approved",
+        "isApprovedDriver": false,
+        "isAdminView": true,
+        "driverHasGps": false,
+        "driverCommune": null,
+        "rejectedAllowEdit": false,
+        "rejectedAdminNote": null,
+        "effectiveCountry": "Atlantis",
+        "adminScopeCountry": null
+      }
+    },
+    {
+      "name": "admin.me",
+      "method": "GET",
+      "path": "/admin/me",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 60,
+      "verdict": "PASS",
+      "notes": "ok: admin read may 404 if feature off",
+      "responseSnippet": "{\"id\": 1, \"name\": \"Fanfan\", \"email\": \"[TEST_SUPERADMIN_EMAIL]\", \"role\": \"superadmin\", \"scopeLevel\": \"Super Admin\", \"scopeCountry\": null, \"scopeCountries\": null, \"scopeDepartment\": null, \"scopeCity\": null, \"permissions\": {\"users\": true, \"bans\": true, \"moderation\": true, \"listings\": true, \"payments\": true, \"refunds\": true, \"boosts\": true, \"adminTeam\": true, \"resetPasswords\": true, \"logs\": true, \"re…(+32 chars)"
+    },
+    {
+      "name": "admin.system_health",
+      "method": "GET",
+      "path": "/admin/system-health",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 102,
+      "verdict": "PASS",
+      "notes": "ok: admin read may 404 if feature off",
+      "responseSnippet": "{\"status\": \"ok\", \"generatedAt\": \"2026-12-07T18:40:12.094Z\", \"latencyMs\": 55, \"onlineUsers\": 1, \"activeSockets\": 0, \"queues\": {\"openReports\": 0, \"pendingBoosts\": 1, \"openAppeals\": 0}, \"emergency\": {\"freezeBoosts\": false, \"freezePayouts\": false, \"freezeNewListings\": false, \"freezeLogins\": false, \"maintenanceMessage\": \"\", \"updatedAt\": null}, \"checks\": [{\"id\": \"database\", \"label\": \"Postgres\", \"ok\": tr…(+342 chars)"
+    },
+    {
+      "name": "admin.moderation_overview",
+      "method": "GET",
+      "path": "/admin/moderation/overview",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 79,
+      "verdict": "PASS",
+      "notes": "ok: admin read may 404 if feature off",
+      "responseSnippet": {
+        "pendingReviews": 1,
+        "approvedToday": 0,
+        "rejectedToday": 0,
+        "userReports": 0,
+        "activeDisputes": 0,
+        "flaggedContent": 4,
+        "tabCounts": {
+          "all": 9,
+          "products": 1,
+          "videos": 0,
+          "reports": 0,
+          "boosts": 8
+        },
+        "scopeCountry": null,
+        "scopeLevel": "Super Admin"
+      }
+    },
+    {
+      "name": "admin.orders_overview",
+      "method": "GET",
+      "path": "/admin/orders-overview",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 88,
+      "verdict": "PASS",
+      "notes": "ok: admin read may 404 if feature off",
+      "responseSnippet": "[{\"id\": 73, \"orderRef\": \"BZH-000073\", \"orderStatus\": \"pending\", \"amount\": 60, \"paymentMethod\": \"stripe\", \"listingCountry\": \"USA\", \"driverName\": null, \"driverPhone\": null, \"deliveryDescription\": null, \"deliveryType\": \"delivery\", \"shippingCity\": \"Miami, FL\", \"shippingRegion\": null, \"createdAt\": \"2026-11-20 23:41:20.244832+00\", \"shippedAt\": null, \"autoReleaseAt\": null, \"escrowReleased\": false, \"buyer…(+45958 chars)"
+    },
+    {
+      "name": "admin.transactions",
+      "method": "GET",
+      "path": "/admin/transactions?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 89,
+      "verdict": "PASS",
+      "notes": "ok: admin read may 404 if feature off",
+      "responseSnippet": "[{\"id\": 73, \"type\": \"purchase\", \"amount\": 60, \"currency\": \"USD\", \"paymentMethod\": \"stripe\", \"paymentStatus\": \"pending\", \"paymentRef\": null, \"description\": null, \"createdAt\": \"2026-11-20T23:41:20.244Z\", \"listingTitle\": \"Cordless Mattress Vacuum Cleaner (Anti-Dust Mite\", \"userName\": \"jackson pierre\", \"userEmail\": \"samjean537@gmail.com\"}, {\"id\": 72, \"type\": \"purchase\", \"amount\": 98.99, \"currency\": \"U…(+24939 chars)"
+    },
+    {
+      "name": "admin.payments",
+      "method": "GET",
+      "path": "/admin/payments?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 91,
+      "verdict": "PASS",
+      "notes": "ok: admin read may 404 if feature off",
+      "responseSnippet": "[{\"id\": 73, \"userId\": 23, \"listingId\": 4, \"type\": \"purchase\", \"amount\": 60, \"currency\": \"USD\", \"paymentMethod\": \"stripe\", \"paymentStatus\": \"pending\", \"paymentRef\": null, \"description\": null, \"createdAt\": \"2026-11-20T23:41:20.244Z\", \"listingTitle\": \"Cordless Mattress Vacuum Cleaner (Anti-Dust Mite\", \"userName\": \"jackson pierre\", \"userEmail\": \"samjean537@gmail.com\", \"userIsBanned\": false, \"userIsFla…(+45516 chars)"
+    },
+    {
+      "name": "admin.referrals_stats",
+      "method": "GET",
+      "path": "/admin/referrals/stats",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 98,
+      "verdict": "PASS",
+      "notes": "ok: admin read may 404 if feature off",
+      "responseSnippet": {
+        "total": 5,
+        "flagged": 1,
+        "totalPoints": 40
+      }
+    },
+    {
+      "name": "admin.referral_settings",
+      "method": "GET",
+      "path": "/admin/referral/settings",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 164,
+      "verdict": "PASS",
+      "notes": "ok: admin read may 404 if feature off",
+      "responseSnippet": {
+        "referralOfNetPct": 0.05,
+        "minPayoutMinor": 500,
+        "validationDays": 14,
+        "payoutMethods": "stripe,fm_card",
+        "countryAllowlist": "",
+        "requirePayoutApproval": false
+      }
+    },
+    {
+      "name": "admin.fraud_dashboard",
+      "method": "GET",
+      "path": "/admin/fraud/dashboard",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 103,
+      "verdict": "PASS",
+      "notes": "ok: admin read may 404 if feature off",
+      "responseSnippet": {
+        "stats": {
+          "open_alerts": 0,
+          "critical_alerts": 0,
+          "high_alerts": 0,
+          "critical_users": 0,
+          "high_users": 0,
+          "medium_users": 0,
+          "flagged_users": 4,
+          "banned_users": 0,
+          "events_24h": 0,
+          "scam_msgs_24h": 0,
+          "vpn_24h": 0,
+          "bypass_24h": 0
+        },
+        "recentAlerts": [],
+        "topRiskUsers": []
+      }
+    },
+    {
+      "name": "admin.fraud_alerts",
+      "method": "GET",
+      "path": "/admin/fraud/alerts?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 83,
+      "verdict": "PASS",
+      "notes": "ok: admin read may 404 if feature off",
+      "responseSnippet": {
+        "alerts": [],
+        "total": 0,
+        "page": 1,
+        "limit": 30
+      }
+    },
+    {
+      "name": "admin.wallet_monitor",
+      "method": "GET",
+      "path": "/admin/wallet-monitor",
+      "auth": "bearer",
+      "request": null,
+      "status": 500,
+      "ms": 58,
+      "verdict": "FAIL",
+      "notes": "FAIL: authenticated admin gets 500 Server error (likely SQL/schema mismatch in walletMonitor.ts)",
+      "responseSnippet": {
+        "error": "Server error"
+      }
+    },
+    {
+      "name": "admin.platform_revenue",
+      "method": "GET",
+      "path": "/admin/platform-revenue",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 93,
+      "verdict": "PASS",
+      "notes": "ok: admin read may 404 if feature off",
+      "responseSnippet": "{\"period\": \"all\", \"summary\": {\"totalRevenue\": 2754.13, \"rechargeFees\": 0.27, \"totalRechargeRevenue\": 0.27, \"merchantCommission\": 759.02, \"boostRevenue\": 1184.47, \"subscriptionRevenue\": 745, \"transferFees\": 0, \"walletFees\": 0, \"p2pTransferFees\": 63.47, \"deliveryFees\": 0, \"musicRevenue\": 1.9, \"rechargeCount\": 3, \"orderCount\": 58, \"boostCount\": 87, \"subscriptionCount\": 30, \"transferFeeCount\": 0, \"mus…(+393 chars)"
+    },
+    {
+      "name": "admin.exchange_rate",
+      "method": "GET",
+      "path": "/admin/exchange-rate",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 84,
+      "verdict": "PASS",
+      "notes": "ok: admin read may 404 if feature off",
+      "responseSnippet": {
+        "rate": 138,
+        "spread": 2,
+        "displayRate": 140,
+        "cashoutRate": 134,
+        "dopRate": 60,
+        "htg": {
+          "rate": 138,
+          "spread": 2,
+          "displayRate": 140,
+          "cashoutRate": 134
+        },
+        "dop": {
+          "rate": 60
+        }
+      }
+    },
+    {
+      "name": "admin.emergency_status",
+      "method": "GET",
+      "path": "/admin/emergency/status",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 59,
+      "verdict": "PASS",
+      "notes": "ok: admin read may 404 if feature off",
+      "responseSnippet": {
+        "freezeBoosts": false,
+        "freezePayouts": false,
+        "freezeNewListings": false,
+        "freezeLogins": false,
+        "maintenanceMessage": "",
+        "anyActive": false
+      }
+    },
+    {
+      "name": "admin.music_stats",
+      "method": "GET",
+      "path": "/admin/music/stats",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 105,
+      "verdict": "PASS",
+      "notes": "ok: admin read may 404 if feature off",
+      "responseSnippet": "{\"summary\": {\"total_tracks\": 20, \"total_valid_impressions\": 144, \"total_paid_out\": \"0\", \"total_estimated\": \"0\"}, \"daily\": [{\"date\": \"2026-11-24\", \"impressions\": 0, \"paid_out\": 0}, {\"date\": \"2026-11-25\", \"impressions\": 0, \"paid_out\": 0}, {\"date\": \"2026-11-26\", \"impressions\": 0, \"paid_out\": 0}, {\"date\": \"2026-11-27\", \"impressions\": 0, \"paid_out\": 0}, {\"date\": \"2026-11-28\", \"impressions\": 0, \"paid_ou…(+522 chars)"
+    },
+    {
+      "name": "admin.music_providers",
+      "method": "GET",
+      "path": "/admin/music/providers",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 76,
+      "verdict": "PASS",
+      "notes": "ok: admin read may 404 if feature off",
+      "responseSnippet": {
+        "connected": {
+          "pixabay": true
+        }
+      }
+    },
+    {
+      "name": "admin.delivery_list",
+      "method": "GET",
+      "path": "/admin/delivery/list?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 219,
+      "verdict": "PASS",
+      "notes": "ok: admin read may 404 if feature off",
+      "responseSnippet": "{\"deliveries\": [{\"id\": 29, \"status\": \"waiting\", \"deliveryMethod\": \"motorcycle\", \"country\": \"Haiti\", \"deliveryCity\": \"Port-au-Prince\", \"totalAmount\": null, \"currency\": \"USD\", \"createdAt\": \"2026-11-18T08:59:25.884Z\", \"sellerName\": \"Chelot goat\", \"pickupPhotoUrl\": null, \"dropoffPhotoUrl\": null}, {\"id\": 28, \"status\": \"waiting\", \"deliveryMethod\": \"motorcycle\", \"country\": \"Haiti\", \"deliveryCity\": \"Port-…(+7263 chars)"
+    },
+    {
+      "name": "admin.jobs",
+      "method": "GET",
+      "path": "/admin/jobs?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 91,
+      "verdict": "PASS",
+      "notes": "ok: admin read may 404 if feature off",
+      "responseSnippet": []
+    },
+    {
+      "name": "admin.kyc",
+      "method": "GET",
+      "path": "/admin/kyc?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 77,
+      "verdict": "PASS",
+      "notes": "ok: admin read may 404 if feature off",
+      "responseSnippet": {
+        "applications": [],
+        "count": 0,
+        "documentsVisible": true
+      }
+    },
+    {
+      "name": "admin.reports",
+      "method": "GET",
+      "path": "/admin/reports?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 68,
+      "verdict": "PASS",
+      "notes": "ok: admin read may 404 if feature off",
+      "responseSnippet": []
+    },
+    {
+      "name": "admin.home_banners",
+      "method": "GET",
+      "path": "/admin/home-banners",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 75,
+      "verdict": "PASS",
+      "notes": "ok: admin read may 404 if feature off",
+      "responseSnippet": {
+        "banners": []
+      }
+    },
+    {
+      "name": "admin.scope_options",
+      "method": "GET",
+      "path": "/admin/scope-options",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 101,
+      "verdict": "PASS",
+      "notes": "ok: admin read may 404 if feature off",
+      "responseSnippet": "[{\"country\": \"Haiti\", \"departments\": [\"Ouest\", \"Nord\", \"Nord-Est\", \"Nord-Ouest\", \"Artibonite\", \"Centre\", \"Sud\", \"Grand'Anse\", \"Sud-Est\", \"Nippes\"], \"citiesByDept\": {\"Ouest\": [\"Port-au-Prince\", \"Pétion-Ville\", \"Delmas\", \"Carrefour\"], \"Nord\": [\"Cap-Haïtien\"], \"Nord-Ouest\": [\"Port-de-Paix\"], \"Sud-Est\": [\"Jacmel\"], \"Sud\": [\"Les Cayes\"], \"Artibonite\": [\"Gonaïves\"], \"Grand'Anse\": [\"Jérémie\"]}}, {\"countr…(+883 chars)"
+    },
+    {
+      "name": "admin.stats_online",
+      "method": "GET",
+      "path": "/admin/stats/online",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 103,
+      "verdict": "PASS",
+      "notes": "ok: admin read may 404 if feature off",
+      "responseSnippet": {
+        "onlineUsers": 1,
+        "definition": "Authenticated users with an active presence heartbeat (not anonymous visitors)",
+        "refreshedAt": "2026-1…093Z (len=24)"
+      }
+    },
+    {
+      "name": "admin.notifications_feed",
+      "method": "GET",
+      "path": "/admin/notifications/feed?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 67,
+      "verdict": "PASS",
+      "notes": "ok: admin read may 404 if feature off",
+      "responseSnippet": "{\"items\": [{\"id\": 187, \"title\": \"trust_user\", \"body\": \"Marked QA Driver 9bb2 as trusted\", \"createdAt\": \"2026-12-05T12:08:22.307Z\", \"href\": \"/admin/users?userId=3815\"}, {\"id\": 186, \"title\": \"trust_user\", \"body\": \"Marked QA Restaurant Owner 9bb2 as trusted\", \"createdAt\": \"2026-12-05T12:08:22.241Z\", \"href\": \"/admin/users?userId=3814\"}, {\"id\": 185, \"title\": \"trust_user\", \"body\": \"Marked QA Service Pro…(+415 chars)"
+    },
+    {
+      "name": "wallet.balance",
+      "method": "GET",
+      "path": "/wallet/balance",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 163,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": "{\"balanceUsd\": 9997556, \"availableUsd\": 9997554.5, \"minReservedUsd\": 1.5, \"securityBalance\": 0, \"firstRechargeDone\": true, \"balanceHtg\": 1399657840, \"balanceDop\": 599853360, \"pendingBalanceUsd\": 0, \"promoBalance\": 0, \"unlockedBalance\": 0, \"newUnlockableUsd\": 0, \"totalRealBoostSpend\": 86.44, \"rateHtgToUsd\": 140, \"cashoutRateHtgToUsd\": 134, \"rateDopToUsd\": 60, \"bonusPct\": 0, \"accountNumber\": \"FM-460…(+34 chars)"
+    },
+    {
+      "name": "wallet.history",
+      "method": "GET",
+      "path": "/wallet/history?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 82,
+      "verdict": "PASS",
+      "notes": "ok: history",
+      "responseSnippet": "{\"transactions\": [{\"id\": 2152, \"userId\": 1, \"type\": \"vendor_subscription\", \"amountUsd\": -15, \"amountHtg\": null, \"rateUsed\": null, \"bonusPct\": null, \"paymentRef\": null, \"status\": \"completed\", \"note\": \"[Real] Renouvèlman abònman Standard — mwa\", \"toUserId\": null, \"confirmedBy\": null, \"confirmedAt\": null, \"userTransferRef\": null, \"screenshotUrl\": null, \"createdAt\": \"2026-12-06T02:38:23.302Z\"}, {\"id\":…(+1530 chars)"
+    },
+    {
+      "name": "wallet.settings",
+      "method": "GET",
+      "path": "/wallet/settings",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 71,
+      "verdict": "PASS",
+      "notes": "ok: settings",
+      "responseSnippet": {
+        "rateHtgToUsd": 140,
+        "cashoutRateHtgToUsd": 134,
+        "rateDopToUsd": 60,
+        "bonusPct": 0,
+        "moncashPlatformNumber": ""
+      }
+    },
+    {
+      "name": "wallet.referral",
+      "method": "GET",
+      "path": "/wallet/referral",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 96,
+      "verdict": "PASS",
+      "notes": "ok: referral",
+      "responseSnippet": {
+        "referralCode": "Samy93",
+        "usedPromoCode": false,
+        "totalReferred": 0,
+        "bonusesPaid": 0,
+        "pendingBonuses": 0,
+        "bonusPerReferral": 0.5,
+        "minRechargeForBonus": 0,
+        "greenBalanceUsd": 9997556,
+        "promoBalance": 0,
+        "unlockedBalance": 0,
+        "pendingBalanceUsd": 0,
+        "totalEarnedUsd": 0
+      }
+    },
+    {
+      "name": "wallet.promo_status",
+      "method": "GET",
+      "path": "/wallet/promo/status",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 101,
+      "verdict": "PASS",
+      "notes": "ok: promo status",
+      "responseSnippet": {
+        "promoBalance": 0,
+        "unlockedBalance": 0,
+        "newUnlockableUsd": 0,
+        "totalRealBoostSpend": 86.44,
+        "totalAlreadyUnlocked": 0,
+        "spendInCurrentBlock": 6.44,
+        "toNextUnlock": 13.56,
+        "progressPct": 32
+      }
+    },
+    {
+      "name": "wallet.p2p_history",
+      "method": "GET",
+      "path": "/wallet/p2p/history?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 78,
+      "verdict": "PASS",
+      "notes": "ok: p2p history",
+      "responseSnippet": "{\"transfers\": [{\"id\": 7, \"amountUsd\": 15, \"feeUsd\": 0.75, \"netAmountUsd\": 14.25, \"note\": null, \"status\": \"completed\", \"isInternational\": false, \"createdAt\": \"2026-06-16T02:27:19.713Z\", \"fromUserId\": 1, \"toUserId\": 49, \"otherUserName\": \"It's desor lòm japonè a wi\", \"otherUserAvatar\": \"https://res.cloudinary.com/dvkbgodbk/image/upload/v1785854059/flexa-market/n4fa6xqzoycrmymvc8lm.jpg\", \"direction\": …(+401 chars)"
+    },
+    {
+      "name": "transactions.me",
+      "method": "GET",
+      "path": "/transactions/me?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 68,
+      "verdict": "PASS",
+      "notes": "ok: my transactions",
+      "responseSnippet": "[{\"id\": 40, \"type\": \"purchase\", \"amount\": 4, \"currency\": \"USD\", \"paymentMethod\": \"wallet\", \"paymentStatus\": \"completed\", \"paymentRef\": \"WALLET-1781576488249\", \"description\": \"Purchase of \\\"🌬️ Ventilateur Oscillant Rechargeable 5400mAh USB-C – Silencieux et Puissant\\\"\", \"createdAt\": \"2026-06-16T02:21:28.383Z\", \"listingTitle\": \"🌬️ Ventilateur Oscillant Rechargeable 5400mAh USB-C – Silencieux et Puis…(+389 chars)"
+    },
+    {
+      "name": "orders.purchases",
+      "method": "GET",
+      "path": "/orders/purchases?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 103,
+      "verdict": "PASS",
+      "notes": "ok: purchases",
+      "responseSnippet": "[{\"id\": 40, \"amount\": 4, \"currency\": \"USD\", \"paymentMethod\": \"wallet\", \"paymentStatus\": \"completed\", \"orderStatus\": \"completed\", \"trackingNumber\": null, \"carrier\": null, \"trackingStatus\": \"pending\", \"shipmentId\": null, \"estimatedDelivery\": null, \"escrowReleased\": true, \"shippedAt\": \"2026-06-16T02:22:53.765Z\", \"deliveredAt\": \"2026-06-16T08:28:48.524Z\", \"createdAt\": \"2026-06-16T02:21:28.383Z\", \"list…(+1925 chars)"
+    },
+    {
+      "name": "orders.sales",
+      "method": "GET",
+      "path": "/orders/sales?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 84,
+      "verdict": "PASS",
+      "notes": "ok: sales",
+      "responseSnippet": []
+    },
+    {
+      "name": "orders.carriers",
+      "method": "GET",
+      "path": "/orders/carriers",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 93,
+      "verdict": "PASS",
+      "notes": "ok: carriers",
+      "responseSnippet": {
+        "carriers": [
+          "UPS",
+          "FedEx",
+          "DHL",
+          "USPS",
+          "Canada Post",
+          "Royal Mail",
+          "La Poste",
+          "Australia Post",
+          "Colissimo",
+          "Amazon Logistics",
+          "Other"
+        ]
+      }
+    },
+    {
+      "name": "stripe.config",
+      "method": "GET",
+      "path": "/stripe/config",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 73,
+      "verdict": "PASS",
+      "notes": "ok: publishable config only",
+      "responseSnippet": {
+        "publishableKey": "pk_live_51PeQECBF82J2l2BPlrMgfOTQssKLt1ncORSujq7Aeg7kLH0Hk39uOWxq0pfOZTZPtjDDmJGyqrzoXsNJ5ghCO5jw00cevLx6F8",
+        "capabilities": {
+          "applePay": true,
+          "googlePay": true,
+          "card": true,
+          "link": true,
+          "flexaCard": true,
+          "currency": "usd"
+        }
+      }
+    },
+    {
+      "name": "stripe.connect_status",
+      "method": "GET",
+      "path": "/stripe/connect/status",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 480,
+      "verdict": "PASS",
+      "notes": "ok: connect status read",
+      "responseSnippet": {
+        "stripeAccountId": "acct_1UG1RaPmXvu1Yna8",
+        "stripeAccountStatus": "active",
+        "chargesEnabled": true,
+        "payoutsEnabled": true,
+        "detailsSubmitted": true,
+        "transfersCapability": "active",
+        "requirementsCurrentlyDue": [],
+        "requirementsPendingVerification": [],
+        "disabledReason": null,
+        "country": "US"
+      }
+    },
+    {
+      "name": "stripe.payment_methods",
+      "method": "GET",
+      "path": "/stripe/payment-methods",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 270,
+      "verdict": "PASS",
+      "notes": "ok: list PM (no charge)",
+      "responseSnippet": {
+        "paymentMethods": []
+      }
+    },
+    {
+      "name": "referrals.my_stats",
+      "method": "GET",
+      "path": "/referrals/my-stats",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 101,
+      "verdict": "PASS",
+      "notes": "ok: referral stats",
+      "responseSnippet": {
+        "referralLink": "https://bonjour-tool.replit.app/auth/register?ref=Samy93",
+        "referralCode": "Samy93",
+        "referralPoints": 0,
+        "referralCount": 0,
+        "leaderboardRank": 5,
+        "history": []
+      }
+    },
+    {
+      "name": "referrals.leaderboard",
+      "method": "GET",
+      "path": "/referrals/leaderboard",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 210,
+      "verdict": "PASS",
+      "notes": "ok: leaderboard",
+      "responseSnippet": "{\"leaderboard\": [{\"rank\": 1, \"id\": 467, \"name\": \"Djouby Louis\", \"avatar\": null, \"referralPoints\": 10, \"referralCount\": 1}, {\"rank\": 2, \"id\": 63, \"name\": \"Louis Warens Kensley\", \"avatar\": \"https://res.cloudinary.com/dvkbgodbk/image/upload/v1786119868/flexa-market/ofsekfaiuwudnsxkrlna.jpg\", \"referralPoints\": 10, \"referralCount\": 1}, {\"rank\": 3, \"id\": 6, \"name\": \"Franklein Brown \", \"avatar\": \"https:/…(+354 chars)"
+    },
+    {
+      "name": "conversations.unread_count",
+      "method": "GET",
+      "path": "/conversations/unread-count",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 55,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "count": 0
+      }
+    },
+    {
+      "name": "conversations.messages",
+      "method": "GET",
+      "path": "/conversations/79/messages?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 100,
+      "verdict": "PASS",
+      "notes": "ok: conversation messages",
+      "responseSnippet": "[{\"id\": 662, \"conversationId\": 79, \"senderId\": 1, \"senderName\": \"Fanfan\", \"senderAvatar\": \"\", \"senderIsAdmin\": true, \"content\": \"Hello\", \"messageType\": \"text\", \"mediaUrl\": null, \"imageUrl\": null, \"isRead\": true, \"isListened\": false, \"isDeleted\": false, \"clientMessageId\": \"c-1796482197280-ojjmmv\", \"replyToMessageId\": null, \"createdAt\": \"2026-12-05T14:49:55.762Z\"}, {\"id\": 663, \"conversationId\": 79, …(+2160 chars)"
+    },
+    {
+      "name": "notifications.unread_count",
+      "method": "GET",
+      "path": "/notifications/unread-count",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 72,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "count": 35
+      }
+    },
+    {
+      "name": "notifications.mark_one_read",
+      "method": "POST",
+      "path": "/notifications/2882/read",
+      "auth": "bearer",
+      "request": {},
+      "status": 200,
+      "ms": 88,
+      "verdict": "PASS",
+      "notes": "ok: mark single notification read (safe)",
+      "responseSnippet": {
+        "message": "Marked as read"
+      }
+    },
+    {
+      "name": "music.library",
+      "method": "GET",
+      "path": "/music/library?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 113,
+      "verdict": "PASS",
+      "notes": "ok: library",
+      "responseSnippet": {
+        "tracks": []
+      }
+    },
+    {
+      "name": "music.playlists",
+      "method": "GET",
+      "path": "/music/playlists?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 83,
+      "verdict": "PASS",
+      "notes": "ok: playlists",
+      "responseSnippet": {
+        "playlists": []
+      }
+    },
+    {
+      "name": "music.me_playlists",
+      "method": "GET",
+      "path": "/music/me/playlists",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 79,
+      "verdict": "PASS",
+      "notes": "ok: my playlists",
+      "responseSnippet": {
+        "playlists": []
+      }
+    },
+    {
+      "name": "music.me_history",
+      "method": "GET",
+      "path": "/music/me/history?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 67,
+      "verdict": "PASS",
+      "notes": "ok: history",
+      "responseSnippet": {
+        "tracks": []
+      }
+    },
+    {
+      "name": "music.purchased",
+      "method": "GET",
+      "path": "/music/purchased?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 210,
+      "verdict": "PASS",
+      "notes": "ok: purchased",
+      "responseSnippet": {
+        "purchasedIds": [
+          4
+        ]
+      }
+    },
+    {
+      "name": "music.sponsored_ad",
+      "method": "GET",
+      "path": "/music/sponsored-ad",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 193,
+      "verdict": "PASS",
+      "notes": "ok: sponsored ad",
+      "responseSnippet": {
+        "listing": null
+      }
+    },
+    {
+      "name": "music.diagnose",
+      "method": "GET",
+      "path": "/music/diagnose",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 244,
+      "verdict": "PASS",
+      "notes": "ok: diagnose",
+      "responseSnippet": "{\"timestamp\": \"2026-12-07T18:40:17.910Z\", \"durationMs\": 173, \"env\": {\"WASABI_ACCESS_KEY\": \"✅ found as \\\"WASABI_ACCESS_KEY_ID\\\" (20 chars) — rename to \\\"WASABI_ACCESS_KEY\\\"\", \"WASABI_SECRET_KEY\": \"✅ found as \\\"WASABI_SECRET_ACCESS_KEY\\\" (40 chars) — rename to \\\"WASABI_SECRET_KEY\\\"\", \"WASABI_BUCKET_NAME\": \"✅ flexa-market-images\", \"WASABI_REGION\": \"✅ us-east-1\", \"WASABI_ENDPOINT\": \"✅ https://s3.us-ea…(+692 chars)"
+    },
+    {
+      "name": "music.artist_plan",
+      "method": "GET",
+      "path": "/music/artist/plan",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 82,
+      "verdict": "PASS",
+      "notes": "ok: artist plan",
+      "responseSnippet": {
+        "isArtistPlan": false,
+        "canUpload": true,
+        "songCount": 1,
+        "freeSongLimit": 9007199254740991,
+        "expiresAt": "2027-01-06T02:26:09.783Z",
+        "priceUsd": 50
+      }
+    },
+    {
+      "name": "music.artist_earnings",
+      "method": "GET",
+      "path": "/music/artist/earnings",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 266,
+      "verdict": "PASS",
+      "notes": "ok: artist earnings",
+      "responseSnippet": {
+        "earnings": [],
+        "monthly": [],
+        "sales": [],
+        "salesTotals": {
+          "totalSales": 0,
+          "totalRevenue": 0
+        },
+        "musicEarningsBalance": 0,
+        "minWithdraw": 1,
+        "followerCount": 0,
+        "freeLaunch": true,
+        "monetizationActive": false
+      }
+    },
+    {
+      "name": "music.track_get",
+      "method": "GET",
+      "path": "/music/6",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 83,
+      "verdict": "PASS",
+      "notes": "ok: track detail",
+      "responseSnippet": "{\"track\": {\"id\": 6, \"title\": \"Menm nou menm nan\", \"artist\": \"It's desor lòm japonè a wi\", \"album\": null, \"genre\": \"Rap Kreyòl\", \"cover_url\": \"https://res.cloudinary.com/dvkbgodbk/image/upload/v1785852878/flexa-music/covers/jqinqiitbpedkd4tpobc.jpg\", \"audio_url\": \"https://res.cloudinary.com/dvkbgodbk/video/upload/v1785852876/flexa-music/audio/jefqcab3lp8wtblpqj61.mp3\", \"duration_seconds\": null, \"ty…(+293 chars)"
+    },
+    {
+      "name": "music.track_engagement",
+      "method": "GET",
+      "path": "/music/6/engagement",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 129,
+      "verdict": "PASS",
+      "notes": "ok: track engagement",
+      "responseSnippet": {
+        "playCount": 17,
+        "likeCount": 0,
+        "dislikeCount": 0,
+        "commentCount": 0,
+        "followerCount": 2,
+        "liked": false,
+        "disliked": false,
+        "following": false,
+        "artistUserId": 49
+      }
+    },
+    {
+      "name": "delivery.countries",
+      "method": "GET",
+      "path": "/delivery/countries",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 68,
+      "verdict": "PASS",
+      "notes": "ok: delivery countries",
+      "responseSnippet": "{\"driverMatchingCountries\": [\"Haiti\", \"Dominican Republic\"], \"carrierCountries\": [\"USA\", \"Canada\", \"Mexico\", \"Brazil\", \"Colombia\", \"Chile\", \"Jamaica\", \"Trinidad and Tobago\", \"Barbados\", \"Bahamas\", \"Puerto Rico\", \"United Kingdom\", \"France\", \"Germany\", \"Italy\", \"Netherlands\", \"Belgium\", \"Portugal\", \"Switzerland\", \"Sweden\", \"Norway\", \"Nigeria\", \"Ghana\", \"Kenya\", \"Senegal\", \"South Africa\", \"Philippine…(+538 chars)"
+    },
+    {
+      "name": "delivery.cities",
+      "method": "GET",
+      "path": "/delivery/cities",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 135,
+      "verdict": "PASS",
+      "notes": "ok: delivery cities",
+      "responseSnippet": {
+        "cities": []
+      }
+    },
+    {
+      "name": "delivery.browse",
+      "method": "GET",
+      "path": "/delivery/browse?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 78,
+      "verdict": "PASS",
+      "notes": "ok: delivery browse",
+      "responseSnippet": "{\"deliveries\": [{\"id\": 29, \"deliveryMethod\": \"motorcycle\", \"pickupAddress\": null, \"pickupCity\": \"Pétion-Ville\", \"deliveryAddress\": \"12 Rue Capois, Port-au-Prince, Ouest\", \"deliveryCity\": \"Port-au-Prince\", \"country\": \"Haiti\", \"status\": \"waiting\", \"feeUsd\": 10, \"feeLocal\": 1400, \"distanceKm\": null, \"tipUsd\": null, \"currency\": \"USD\", \"sellerNote\": \"Panye — tshot for man\", \"speedTier\": null, \"transact…(+4278 chars)"
+    },
+    {
+      "name": "delivery.available",
+      "method": "GET",
+      "path": "/delivery/available",
+      "auth": "bearer",
+      "request": null,
+      "status": 403,
+      "ms": 82,
+      "verdict": "PASS",
+      "notes": "ok: driver-only role gate (Not an approved driver)",
+      "responseSnippet": {
+        "error": "Not an approved driver"
+      }
+    },
+    {
+      "name": "delivery.my",
+      "method": "GET",
+      "path": "/delivery/my",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 91,
+      "verdict": "PASS",
+      "notes": "ok: my deliveries",
+      "responseSnippet": {
+        "deliveries": []
+      }
+    },
+    {
+      "name": "delivery.buyer_active",
+      "method": "GET",
+      "path": "/delivery/buyer/active",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 213,
+      "verdict": "PASS",
+      "notes": "ok: buyer active",
+      "responseSnippet": {
+        "delivery": null
+      }
+    },
+    {
+      "name": "delivery.application",
+      "method": "GET",
+      "path": "/delivery/application",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 67,
+      "verdict": "PASS",
+      "notes": "ok: application status",
+      "responseSnippet": {
+        "application": null,
+        "driver": null
+      }
+    },
+    {
+      "name": "delivery.driver_stats",
+      "method": "GET",
+      "path": "/delivery/driver/stats",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 139,
+      "verdict": "PASS",
+      "notes": "ok: driver stats",
+      "responseSnippet": {
+        "driver": {
+          "id": null,
+          "userId": 1,
+          "status": "active",
+          "isOnline": true,
+          "country": "Haiti",
+          "department": null,
+          "commune": null,
+          "workZones": []
+        },
+        "stats": {
+          "deliveriesToday": 0,
+          "earningsTodayHtg": 0,
+          "earningsWeekHtg": 0,
+          "earningsMonthHtg": 0,
+          "completedTotal": 0,
+          "earningsTotalUsd": 0,
+          "availableCount": 0,
+          "activeCount": 0,
+          "currency": "HTG"
+        },
+        "isAdminView": true
+      }
+    },
+    {
+      "name": "jobs.list",
+      "method": "GET",
+      "path": "/jobs?limit=5&country=Haiti",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 86,
+      "verdict": "PASS",
+      "notes": "ok: jobs list",
+      "responseSnippet": []
+    },
+    {
+      "name": "jobs.me",
+      "method": "GET",
+      "path": "/jobs/me",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 92,
+      "verdict": "PASS",
+      "notes": "ok: my jobs",
+      "responseSnippet": []
+    },
+    {
+      "name": "jobs.my_applications",
+      "method": "GET",
+      "path": "/jobs/my-applications",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 159,
+      "verdict": "PASS",
+      "notes": "ok: my applications",
+      "responseSnippet": []
+    },
+    {
+      "name": "jobs.employer_status",
+      "method": "GET",
+      "path": "/jobs/employer-status",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 141,
+      "verdict": "PASS",
+      "notes": "ok: employer status",
+      "responseSnippet": {
+        "status": "approved",
+        "isVerifiedEmployer": true,
+        "adminBypass": true,
+        "phoneVerified": true,
+        "kycStatus": "approved",
+        "kycApproved": true,
+        "canApply": true,
+        "canPost": true,
+        "missing": []
+      }
+    },
+    {
+      "name": "wholesale.launch",
+      "method": "GET",
+      "path": "/wholesale/launch",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 66,
+      "verdict": "PASS",
+      "notes": "ok: wholesale launch",
+      "responseSnippet": "{\"configured\": false, \"url\": null, \"label\": \"Flexa Wholesale\", \"native\": true, \"publicLaunch\": true, \"lang\": null, \"categories\": [{\"slug\": \"food-beverages\", \"name\": \"Food & Beverages\", \"aliases\": [\"food\", \"food & grocery\", \"food-grocery\", \"beverages\", \"grocery\", \"drinks\"], \"subcategories\": [\"Rice & Grains\", \"Cooking Oils\", \"Canned & Dry Goods\", \"Snacks & Confectionery\", \"Soft Drinks & Juice\", \"Wat…(+2709 chars)"
+    },
+    {
+      "name": "wholesale.favorites",
+      "method": "GET",
+      "path": "/wholesale/favorites",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 88,
+      "verdict": "PASS",
+      "notes": "ok: favorites",
+      "responseSnippet": {
+        "favorites": [],
+        "pagination": {
+          "limit": 20,
+          "offset": 0,
+          "total": 0,
+          "hasMore": false
+        },
+        "countryFilter": null
+      }
+    },
+    {
+      "name": "wholesale.orders",
+      "method": "GET",
+      "path": "/wholesale/orders?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 136,
+      "verdict": "PASS",
+      "notes": "ok: wholesale orders",
+      "responseSnippet": {
+        "orders": []
+      }
+    },
+    {
+      "name": "wholesale.quotations",
+      "method": "GET",
+      "path": "/wholesale/quotations?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 71,
+      "verdict": "PASS",
+      "notes": "ok: quotations",
+      "responseSnippet": {
+        "quotations": []
+      }
+    },
+    {
+      "name": "wholesale.inquiries",
+      "method": "GET",
+      "path": "/wholesale/inquiries?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 80,
+      "verdict": "PASS",
+      "notes": "ok: inquiries",
+      "responseSnippet": "{\"inquiries\": [{\"id\": 9, \"buyerId\": 1, \"sellerId\": 3812, \"productId\": 10, \"productTitle\": \"QA-ISO-1796467867 Rice 25lb\", \"productCountry\": \"Haiti\", \"qty\": 1, \"message\": \"📦 QA-ISO-1796467867 Rice 25lb\", \"status\": \"open\", \"conversationId\": 80, \"createdAt\": \"2026-12-05T15:25:37.012Z\"}, {\"id\": 3, \"buyerId\": 1, \"sellerId\": 1, \"productId\": 4, \"productTitle\": \"Haitian black beans 25lb\", \"productCountry\":…(+648 chars)"
+    },
+    {
+      "name": "wholesale.admin_overview",
+      "method": "GET",
+      "path": "/wholesale/admin/overview",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 103,
+      "verdict": "PASS",
+      "notes": "ok: wholesale admin overview",
+      "responseSnippet": {
+        "products": {
+          "active": 2,
+          "draft": 0,
+          "total": 11
+        },
+        "warehouses": {
+          "pending": 0,
+          "verified": 5,
+          "total": 5
+        },
+        "sellers": 2,
+        "publicLaunch": true
+      }
+    },
+    {
+      "name": "wholesale.admin_categories",
+      "method": "GET",
+      "path": "/wholesale/admin/categories",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 68,
+      "verdict": "PASS",
+      "notes": "ok: wholesale admin categories",
+      "responseSnippet": {
+        "categories": [
+          {
+            "category": "food",
+            "count": 2,
+            "active": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "wholesale.payment_methods",
+      "method": "GET",
+      "path": "/wholesale/payment-methods",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 64,
+      "verdict": "PASS",
+      "notes": "ok: payment methods",
+      "responseSnippet": {
+        "platform": "web",
+        "methods": [
+          "stripe",
+          "fm_card"
+        ],
+        "reason": "Haiti website checkout allows Stripe or FM Card.",
+        "walletAvailable": false,
+        "fmCardOnNative": false
+      }
+    },
+    {
+      "name": "users.me_preferences",
+      "method": "GET",
+      "path": "/users/me/preferences",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 71,
+      "verdict": "PASS",
+      "notes": "ok: preferences",
+      "responseSnippet": {
+        "notifyPush": true,
+        "notifyEmail": true,
+        "notifySms": true
+      }
+    },
+    {
+      "name": "users.me_blocks",
+      "method": "GET",
+      "path": "/users/me/blocks",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 73,
+      "verdict": "PASS",
+      "notes": "ok: blocks",
+      "responseSnippet": {
+        "blocks": []
+      }
+    },
+    {
+      "name": "users.by_id",
+      "method": "GET",
+      "path": "/users/1",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 86,
+      "verdict": "PASS",
+      "notes": "ok: public user profile",
+      "responseSnippet": "{\"id\": 1, \"name\": \"Fanfan\", \"avatar\": \"\", \"bio\": \"\", \"country\": \"Haiti\", \"location\": \"West Palm Beach\", \"state\": \"Floride\", \"neighborhood\": null, \"rating\": 0, \"reviewCount\": 0, \"isVerified\": true, \"isVerifiedEmployer\": false, \"followerCount\": 1, \"followingCount\": 2, \"listingCount\": 1, \"subscriptionPlan\": \"standard\", \"createdAt\": \"2026-04-26T11:42:48.888Z\", \"lastSeenAt\": \"2026-12-06T10:57:28.230Z\",…(+122 chars)"
+    },
+    {
+      "name": "users.listings",
+      "method": "GET",
+      "path": "/users/1/listings?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 86,
+      "verdict": "PASS",
+      "notes": "ok: user listings",
+      "responseSnippet": "[{\"id\": 163, \"title\": \"Batch6 test listing — Fanfan edit\", \"description\": \"Temporary listing for Android edit-listing parity capture. Safe to ignore.\", \"price\": 1, \"category\": \"Electronics\", \"categorySlug\": \"electronics\", \"condition\": \"new\", \"location\": \"Port-au-Prince\", \"images\": [\"https://res.cloudinary.com/dvkbgodbk/image/upload/v1781183448/flexa-market/wtz3xxsnxjtbgp2bybaw.jpg\"], \"status\": \"av…(+381 chars)"
+    },
+    {
+      "name": "neg.post.listings.invalid_body",
+      "method": "POST",
+      "path": "/listings",
+      "auth": "bearer",
+      "request": {
+        "title": 12345,
+        "price": "not-a-number",
+        "country": null
+      },
+      "status": 400,
+      "ms": 85,
+      "verdict": "PASS",
+      "notes": "negative: invalid listing body must not create",
+      "responseSnippet": {
+        "error": "title: Expected string, received number"
+      }
+    },
+    {
+      "name": "neg.post.conversations.invalid_body",
+      "method": "POST",
+      "path": "/conversations",
+      "auth": "bearer",
+      "request": {
+        "participantId": "not-an-id",
+        "listingId": -1
+      },
+      "status": 400,
+      "ms": 63,
+      "verdict": "PASS",
+      "notes": "negative: invalid conversation create must not mutate",
+      "responseSnippet": {
+        "error": "[\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"number\",\n    \"received\": \"undefined\",\n    \"path\": [\n      \"sellerId\"\n    ],\n    \"message\": \"Required\"\n  }\n]"
+      }
+    },
+    {
+      "name": "neg.post.wallet.p2p.invalid_body",
+      "method": "POST",
+      "path": "/wallet/p2p",
+      "auth": "bearer",
+      "request": {
+        "amount": -999,
+        "toUserId": "nope"
+      },
+      "status": 400,
+      "ms": 60,
+      "verdict": "PASS",
+      "notes": "negative: invalid p2p transfer must not mutate balances",
+      "responseSnippet": {
+        "error": "Invalid input"
+      }
+    }
+  ],
+  "codeFixNeeded": [
+    {
+      "path": "/admin/wallet-monitor",
+      "status": 500,
+      "severity": "GET /admin/wallet-monitor returns 500 Server error for authenticated admin; likely SQL/schema mismatch in walletMonitor.ts (promo_wallets/wallet_transactions/users columns)",
+      "needsPR": true
+    }
+  ],
+  "observations": [
+    "Country isolation: country=Atlantis returns empty listings (PASS); missing country defaults to USA for this account",
+    "GET /delivery/available returns 403 for non-drivers (expected); staff preview requires ?preview=satellite"
+  ]
+}

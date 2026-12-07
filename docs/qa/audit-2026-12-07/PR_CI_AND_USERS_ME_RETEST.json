@@ -1,0 +1,46 @@
+{
+  "checkedAt": "2026-12-07T18:53:47Z",
+  "note": "Repo workflows are deploy/mobile/EAS oriented; no PR unit CI reported on these branches.",
+  "prs": {
+    "533": {
+      "state": "OPEN",
+      "merged": false,
+      "checks": "none reported",
+      "title": "admin i18n"
+    },
+    "534": {
+      "state": "OPEN",
+      "merged": false,
+      "checks": "none reported",
+      "title": "users/me 500 fix",
+      "prodRetest": "still 500 \u2014 not deployed"
+    },
+    "535": {
+      "state": "OPEN",
+      "merged": false,
+      "checks": "none reported",
+      "title": "audit docs 38%",
+      "mergeable_was": "dirty then reconciled with main"
+    },
+    "536": {
+      "state": "OPEN",
+      "merged": false,
+      "checks": "pending/subscribe",
+      "title": "wallet-monitor 500 fix"
+    }
+  },
+  "usersMeProd": {
+    "method": "GET",
+    "path": "/users/me",
+    "status": 500,
+    "verdict": "FAIL",
+    "blockedOn": "merge+deploy #534"
+  },
+  "usersAbcProd": {
+    "method": "GET",
+    "path": "/users/abc",
+    "status": 500,
+    "verdict": "FAIL",
+    "note": "same NaN :id class"
+  }
+}

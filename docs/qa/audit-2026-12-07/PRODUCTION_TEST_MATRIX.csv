@@ -78,3 +78,38 @@ ListingPublish,market,LP-009,DELETE listing cleanup,PASS,—,message Deleted
 WebBatch01,web,WB01-001..025,25 SPA route shells 200,PASS,—,WEB_BATCH_01.json
 WebBatch01,web,WB01-026..029,Admin listings/users/media-reviews/stats APIs,PASS,—,WEB_BATCH_01.json
 AdminI18n,web,AI18N-001,Missing adminNav/tabAppeals keys fixed in code,PASS,PR #533 not on prod yet,cursor/admin-i18n-nav-keys-9bb2
+APIBatch01,api,AB01,Live API batch 01 (75 cases),PASS_WITH_FAILS,1 fail GET /users/me 500,API_BATCH_01.json
+APIBatch01,api,AB01-FAIL,GET /users/me authenticated,FAIL,500 NaN :id match,fix PR #534
+CI,meta,CI-533,PR #533 checks,BLOCKED,no checks reported,workflows are deploy/mobile only
+CI,meta,CI-534,PR #534 checks,BLOCKED,no checks reported,workflows are deploy/mobile only
+CI,meta,CI-535,PR #535 checks,BLOCKED,no checks reported,workflows are deploy/mobile only
+UsersMe,api,UME-RETEST,GET /users/me after #534,FAIL,still 500 on prod,await merge+deploy #534
+UsersMe,api,UME-ABC,GET /users/abc non-numeric,FAIL,500 NaN class,covered by #534
+APIBatch02,api,AB02,Live API batch 02 (100 cases),PASS_WITH_FAILS,1 fail wallet-monitor,API_BATCH_02.json
+APIBatch02,api,AB02-FAIL,GET /admin/wallet-monitor,FAIL,500 schema mismatch,fix PR #536
+WebBatch02,web,WB02,Interactive web flows batch 02,PASS_WITH_FAILS,admin i18n still raw,web-batch-02/
+WebBatch02,web,WB02-I18N,Admin sidebar i18n keys,FAIL,raw keys on prod,#533 not deployed
+WebBatch02,web,WB02-TRANSLATE,Message translate endpoints,FAIL,504 on translate,web-batch-02 notes
+PRValidate,meta,PRV-533,Rebase+validate #533 i18n,PASS,mergeable CLEAN,PR_MERGE_VALIDATION.json
+PRValidate,meta,PRV-534,Validate #534 users/me fix,PASS,vitest PASS mergeable,PR_MERGE_VALIDATION.json
+PRValidate,meta,PRV-535,Validate #535 docs,PASS,mergeable,PR_MERGE_VALIDATION.json
+PRValidate,meta,PRV-536,Validate #536 wallet-monitor,PASS,vitest PASS mergeable,PR_MERGE_VALIDATION.json
+PRValidate,meta,PRV-537,Validate #537 translate timeout,PASS,vitest PASS,PR_MERGE_VALIDATION.json
+PRValidate,meta,PRV-538,PR validation workflow added,PASS,CI pending first runs,#538
+WalletNative,native,WN-001,wallet-monitor absent from mobile,PASS,—,rg + quarantine tests
+WalletNative,native,WN-002,walletApiQuarantine+removal,PASS,—,node --test
+Translate,api,TR-FIX,Translate timeout code fix,PASS,not deployed,#537
+Secrets,meta,SEC-ROLES,Multi-role FLEXA_TEST_* secrets,BLOCKED,only superadmin,Sammy inject
+NativeE2E,native,NE2E-PREP,Device E2E plan authored,NOT_TESTED,0 device credit,NATIVE_E2E_PREP.md
+APIBatch03,api,AB03,Live API batch 03 (52 cases),PASS_WITH_FAILS,47 pass / 5 fail,API_BATCH_03.json
+APIBatch03,api,AB03-WMTX,GET /admin/wallet-monitor/:id/transactions,FAIL,500 pending #536 deploy,API_BATCH_03.json
+APIBatch03,api,AB03-TR,POST /messages/:id/translate,FAIL,504 pending #537 deploy,API_BATCH_03.json
+APIBatch03,api,AB03-MUSIC,Music tracks country=Atlantis,FAIL,returns 5 tracks (no filter),P2 B-P2-4
+APIBatch03,api,AB03-REST,Restaurants country=Atlantis,PASS,403 COUNTRY_DISABLED expected,reclassified
+APIBatch04,api,AB04,Live API batch 04 (73 cases),PASS_WITH_FAILS,71 pass / 2 fail / 2 blocked,API_BATCH_04.json
+APIBatch04,api,AB04-USERSME,GET /users/me,FAIL,500 pending #534 deploy,API_BATCH_04.json
+APIBatch04,api,AB04-APSEARCH,GET /autoparts/products/search unauth,FAIL,200 empty public catalog,P2 B-P2-6
+WebBatch03,web,WB03,Web interactive batch 03,PASS_WITH_FAILS,15 pass / 5 fail / 1 blocked,WEB_BATCH_03.json
+WebBatch03,web,WB03-I18N,Admin sidebar i18n,FAIL,raw keys pending #533 deploy,WEB_BATCH_03.json
+WalletNative,native,WN-Q,Wallet quarantine unit tests,PASS,2/2 + 0 wallet-monitor refs,local node --test
+CI,ci,CI538,PR validation hard gates,PASS,unit+quarantine+integration; tsc soft,PR #538

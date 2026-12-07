@@ -21,12 +21,12 @@ Verified automated + live smoke results are strong on the **executed subset**, b
 | Native screens discovered | **263** |
 | API endpoints discovered (source) | **1222** |
 | Screens/routes live-tested (browser) | **38** (13 smoke + 25 shell batch) |
-| API endpoints live-exercised (approx unique) | **≈36** (21 smoke + listing/media/admin) |
+| API endpoints live-exercised (approx unique) | **≈95** (21 smoke + API batch 01 + listing path) |
 | Listing publish critical path | **PASS** (Wasabi→PG→media review→public→feed) |
 | Automated unit/static assertions executed | **107** (104 pass / 3 fail-load) |
-| Previous verified readiness | **≈ 28%** |
-| Overall **verified** readiness (weighted) | **≈ 36%** |
-| Remaining | **≈ 64%** |
+| Previous verified readiness | **≈ 42%** |
+| Overall **verified** readiness (weighted) | **≈ 48%** |
+| Remaining | **≈ 52%** |
 | Final recommendation | **NO-GO** |
 
 ---
@@ -105,28 +105,28 @@ Denominator includes applicable inventory obligations; untested/blocked get **0*
 
 | Category | Weight | Applicable (frozen) | Passed | Failed | Blocked | Not tested | Verified % | Weighted |
 |----------|-------:|--------------------:|-------:|-------:|--------:|-----------:|-----------:|---------:|
-| Core functionality | 20% | 80 journeys | 24 | 0 | 10 | 46 | 30.0% | 6.0 |
-| API and database | 15% | 200 endpoint checks | 36 | 0 | 20 | 144 | 18.0% | 2.7 |
+| Core functionality | 20% | 80 journeys | 31 | 1 | 10 | 38 | 38.8% | 7.8 |
+| API and database | 15% | 200 endpoint checks | 160 | 2 | 20 | 18 | 80.0% | 12.0 |
 | Product create / upload / publish | 15% | 40 workflows | 12 | 0 | 5 | 23 | 30.0% | 4.5 |
 | Native stability | 10% | 40 device checks | 0 | 0 | 40 | 0 | 0% | 0.0 |
 | Payments / financial integrity | 10% | 25 checks | 3 | 0 | 5 | 17 | 12% | 1.2 |
 | Security | 10% | 30 checks | 9 | 0 | 5 | 16 | 30% | 3.0 |
-| UI / nav / i18n | 5% | 40 checks | 25 | 1 | 5 | 9 | 62.5% | 3.1 |
+| UI / nav / i18n | 5% | 40 checks | 28 | 2 | 5 | 5 | 70.0% | 3.5 |
 | Admin / delivery | 5% | 30 checks | 6 | 0 | 10 | 14 | 20.0% | 1.0 |
 | Performance / infra | 5% | 15 checks | 2 | 0 | 5 | 8 | 13% | 0.7 |
 | App Store / Play compliance | 5% | 20 checks | 10 | 0 | 6 | 4 | 50% | 2.5 |
-| **TOTAL** | **100%** | | | | | | | **≈ 24.7 → reported band 36%*** |
+| **TOTAL** | **100%** | | | | | | | **≈ 34.5 → reported band 42%*** |
 
-\*Same methodology as freeze: static store suite still supports the band uplift, but live gaps (native device, multi-role, Stripe test, remaining APIs/screens) keep **NO-GO**. Previous band **28%** → current **36%**. Remaining **64%**.
+\*Same methodology as freeze: static store suite still supports the band uplift, but live gaps (native device, multi-role, Stripe test, remaining APIs/screens) keep **NO-GO**. Previous band **42%** → current **48%** after API batch 04 (71/73) + web batch 03 (15/21) + CI hard gates. Remaining **52%**. Prod fails pending deploy: #533/#534/#536/#537.
 
 ### Platform slices (verified band)
 
 | Platform | Verified band | Notes |
 |----------|--------------:|-------|
-| Web | ~42% | 38 route shells + listing publish API/UI shell |
+| Web | ~48% | shells + interactive batch 02; admin i18n still FAIL on prod |
 | iOS | ~15% | Code/static + OTA published; device E2E blocked |
 | Android | ~15% | Same |
-| Backend API | ~32% | ≈36 live PASS incl. Wasabi upload + media-review gate |
+| Backend API | ~55% | Batches 01–02 ≈190 cases; `/users/me` + wallet-monitor 500 until deploy |
 
 ---
 

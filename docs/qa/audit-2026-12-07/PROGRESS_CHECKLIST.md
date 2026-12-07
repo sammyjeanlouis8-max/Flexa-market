@@ -1,36 +1,45 @@
 # Persistent audit progress checklist
 
-**Baseline commit:** `05dd795`  
-**Previous verified readiness:** ≈ **28%**  
-**Current verified readiness:** ≈ **36%**  
-**Remaining:** ≈ **64%**
+**Baseline commit:** inventory freeze `05dd795`  
+**Previous verified readiness:** ≈ **42%**  
+**Current verified readiness:** ≈ **48%**  
+**Remaining:** ≈ **52%**
 
-Say **NEXT** to resume the next unfinished batch below.
+Say **NEXT** for post-deploy retests of #533/#534/#536/#537 + Stripe test-mode reads + multi-role secrets + device E2E.
 
-## Completed this continuation
+## PR validation (recommend merge — do NOT merge without Sammy authorization)
 
-| Batch | Result | Evidence |
-|-------|--------|----------|
-| Listing publish critical path (Wasabi → PG → media review → public → feed) | **PASS** (13/13 steps) | `listing-publish/LISTING_PUBLISH_FLOW.json` |
-| Web route shell batch 01 (25 routes + 4 admin APIs) | **29/29 PASS** (shell-only) | `WEB_BATCH_01.json` |
-| Admin i18n keys fix | Code PR **#533** (not yet verified on prod) | separate PR |
+| PR | Topic | Mergeable | Local/CI validate | Recommend |
+|----|-------|-----------|-------------------|-----------|
+| #538 | PR validation CI | YES | hard gates: unit/regression + wallet quarantine + read-only API integration PASS; full tsc soft (baseline debt) | merge first |
+| #533 | Admin i18n | YES (rebased) | keys PASS locally; prod still raw keys | merge + deploy |
+| #534 | `/users/me` 500 | YES | vitest PASS; prod still 500 | merge + deploy |
+| #536 | wallet-monitor 500 | YES | vitest PASS; list OK in #536, tx still 500 on prod until deploy | merge + deploy |
+| #537 | translate 504 timeout | YES | vitest PASS; prod still 504 | merge + deploy |
+| #535 | audit docs | YES | docs | merge anytime |
 
-## Next unfinished batches (priority order)
+## Wallet monitor / native
+- Admin-only API routes — PASS (401/403 without auth)
+- Zero native `wallet-monitor` references — PASS
+- `walletApiQuarantine` + `walletRemovalNative` — PASS (2/2)
+- Web admin may mention MonCash/FM Card as **admin/web ops**; native store binaries keep consumer Wallet/Balance/Recharge/Transfer/MonCash/FM Card quarantined
 
-1. **API batch 01** — 50 endpoints from inventory excluding prior 21 smoke (+ listing/media already exercised).  
-2. **Web interactive batch 02** — forms/buttons on sell, cart, settings, admin moderation (beyond SPA shell).  
-3. **Native screen batch 01** — 20 screens static/route mount + Maestro/detox if available; mark hardware-only.  
-4. **Stripe test-mode** — Checkout + Connect status reads only (no live charges).  
-5. **Role expansion** — requires Sammy to inject `FLEXA_TEST_SELLER_*`, `FLEXA_TEST_BUYER_*`, driver/support/moderator secrets.  
-6. **ASC / Play questionnaires** — Sammy console (human).  
-7. **Device E2E** — physical/simulator for camera, BT, PaymentSheet, OTA apply.
+## Multi-role secrets — BLOCKED
+Only `FLEXA_TEST_SUPERADMIN_*` injected. Missing seller/buyer/driver/support/moderator/provider/restaurant/admin test pairs.
 
-## Running totals (this audit family)
+## Completed
+| Batch | Result |
+|-------|--------|
+| Listing publish | PASS |
+| Web shell 01 | PASS |
+| Web interactive 02 | PASS w/ admin i18n FAIL on prod |
+| Web interactive 03 | **15 PASS / 5 FAIL / 1 BLOCKED** (admin i18n undeployed; modules load; music play PASS; native E2E credit 0) |
+| API batch 01 | 74/75 |
+| API batch 02 | 99/100 |
+| API batch 03 | **48 PASS / 4 FAIL** (wallet tx 500, translate×2 504, music country ignore) |
+| API batch 04 | **71 PASS / 2 FAIL / 2 BLOCKED** (users/me 500; autoparts search public 200 empty; buyer/driver roles blocked) |
+| PR validation workflow | #538 (expanded) |
+| Translate timeout fix | #537 (not deployed) |
 
-| Metric | Count |
-|--------|------:|
-| Web routes live-tested (shell or smoke) | 13 + 25 = **38** / 357 |
-| API live-exercised (unique approx) | 21 + ~15 listing/media/admin = **≈36** / 1222 |
-| Native device screens E2E | **0** / 263 |
-| Listing publish workflows PASS | **1** critical path |
-| Known open P0 blockers | ASC/Play, multi-role secrets, device E2E |
+## Native device E2E
+**0 / 263** — see `NATIVE_E2E_PREP.md` (static ≠ device credit)

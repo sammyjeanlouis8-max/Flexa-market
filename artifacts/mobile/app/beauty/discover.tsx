@@ -14,10 +14,12 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { BeautyCountryPicker } from "@/components/beauty/BeautyCountryPicker";
 import { BeautyShell } from "@/components/beauty/BeautyShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
+import { hasMinRole } from "@/lib/adminAccess";
 import { fetchBeautyBusinesses, type BeautyBusiness } from "@/lib/beautyApi";
 import { beautyTheme as T } from "@/lib/beautyTheme";
 
@@ -37,7 +39,7 @@ const TYPES = [
 export default function BeautyDiscoverScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
-  const { country: marketCountry } = useMarketplace();
+  const { country: marketCountry, setCountry } = useMarketplace();
   const router = useRouter();
   const [q, setQ] = useState("");
   const [businessType, setBusinessType] = useState("all");
@@ -48,7 +50,10 @@ export default function BeautyDiscoverScreen() {
   const [error, setError] = useState<"auth" | "restricted" | "load" | null>(null);
   const [lat, setLat] = useState<number | null>(null);
   const [lng, setLng] = useState<number | null>(null);
-  const browseCountry = (user?.country || marketCountry || "").trim() || undefined;
+  const staffBrowse = hasMinRole(user, "moderator");
+  const browseCountry = (
+    staffBrowse ? marketCountry || user?.country : user?.country || marketCountry
+  )?.trim() || undefined;
 
   useEffect(() => {
     let cancelled = false;
@@ -170,6 +175,13 @@ export default function BeautyDiscoverScreen() {
             </Pressable>
           ) : null}
         </View>
+
+        <BeautyCountryPicker
+          value={browseCountry}
+          onChange={(c) => {
+            void setCountry(c);
+          }}
+        />
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.typeRow}>
           {TYPES.map((type) => {

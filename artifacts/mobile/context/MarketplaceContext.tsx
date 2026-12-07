@@ -7,6 +7,7 @@ import React, {
   useMemo,
   useState,
 } from "react";
+import { hasMinRole } from "@/lib/adminAccess";
 import { useAuth } from "./AuthContext";
 
 const COUNTRY_KEY = "flexamarket_marketplace_country";
@@ -28,6 +29,8 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
   const { user } = useAuth();
   const [country, setCountryState] = useState(DEFAULT_COUNTRY);
   const [isReady, setIsReady] = useState(false);
+  /** Staff may browse another market without profile country snapping back. */
+  const [staffOverride, setStaffOverride] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -46,19 +49,22 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
     };
   }, []);
 
-  // Authenticated users with a profile country win over guest preference.
+  // Authenticated shoppers: profile country wins. Moderator+ can override for ops.
   useEffect(() => {
-    if (user?.country) setCountryState(user.country);
-  }, [user?.country]);
+    if (!user?.country) return;
+    if (hasMinRole(user, "moderator") && staffOverride) return;
+    setCountryState(user.country);
+  }, [user?.country, user, staffOverride]);
 
   const setCountry = useCallback(async (next: string) => {
     setCountryState(next);
+    if (hasMinRole(user, "moderator")) setStaffOverride(true);
     try {
       await AsyncStorage.setItem(COUNTRY_KEY, next);
     } catch {
       /* ignore */
     }
-  }, []);
+  }, [user]);
 
   const value = useMemo(
     () => ({ country, setCountry, isReady }),

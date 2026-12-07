@@ -30,7 +30,7 @@ import {
   beautyRecentlyViewedTable,
   beautyIdentityVerificationsTable,
 } from "@workspace/db";
-import { hasRole, requireAuth, requireModerator, requireNotRestricted, requireSuperAdmin } from "../middlewares/auth";
+import { hasRole, optionalAuth, requireAuth, requireModerator, requireNotRestricted, requireSuperAdmin } from "../middlewares/auth";
 import { publicDisplayName } from "../lib/publicDisplayName";
 import { isValidBusinessPhone, normalizeDialablePhone } from "../lib/restaurantPhone";
 import {
@@ -700,7 +700,7 @@ router.get("/beauty/countries", requireBeautyAccess, async (_req, res): Promise<
 
 /* ─── DISCOVER ───────────────────────────────────────────────────────────── */
 
-router.get("/beauty/businesses", requireBeautyAccess, async (req, res): Promise<void> => {
+router.get("/beauty/businesses", optionalAuth, requireBeautyAccess, async (req, res): Promise<void> => {
   try {
     const q = String(req.query.q || "").trim();
     const city = String(req.query.city || "").trim();
@@ -728,11 +728,16 @@ router.get("/beauty/businesses", requireBeautyAccess, async (req, res): Promise<
     const queryCountry = String(req.query.country || "").trim();
     const profileCountry = String(req.user?.country || "").trim();
     const staff = isStaff(req.user);
+    // Super Admin / Moderator may pass ?country= to QA other markets (native + web pickers).
+    const staffBrowse = staff || hasRole(req.user, "moderator");
     // Authenticated buyers: profile country wins (query cannot spoof).
-    const country = profileCountry || queryCountry;
+    // Staff: explicit query country wins so ops can inspect DR shops while profile stays Haiti.
+    const country = staffBrowse && queryCountry
+      ? queryCountry
+      : (profileCountry || queryCountry);
     // Guests without a country: empty success so the UI can prompt for location
     // instead of treating discovery as a hard failure.
-    if (!country && !staff) {
+    if (!country && !staffBrowse) {
       res.json({
         businesses: [],
         total: 0,
@@ -742,7 +747,7 @@ router.get("/beauty/businesses", requireBeautyAccess, async (req, res): Promise<
       });
       return;
     }
-    if (queryCountry && profileCountry && !staff
+    if (queryCountry && profileCountry && !staffBrowse
       && queryCountry.toLowerCase() !== profileCountry.toLowerCase()) {
       res.status(403).json({ error: "Cannot browse beauty businesses outside your selected country" });
       return;

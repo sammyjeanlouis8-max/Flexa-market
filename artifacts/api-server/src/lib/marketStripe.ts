@@ -223,24 +223,47 @@ export async function markMarketOrderPaidFromStripe(
       .catch(() => {});
   }
 
-  // Referral commission (idempotent per transaction) — Stripe path was previously missing.
+  // Referral commission: 5% of platform net revenue; one per referred user.
   if (buyerUserId && updatedTx.id) {
     try {
-      const [buyer] = await db
-        .select({ referredByUserId: usersTable.referredByUserId })
-        .from(usersTable)
-        .where(eq(usersTable.id, buyerUserId))
-        .limit(1);
       const purchaseAmount = Number(updatedTx.amount) || 0;
-      if (buyer?.referredByUserId && purchaseAmount > 14.99) {
+      const platformRevenue = Number(updatedTx.commissionAmount) || 0;
+      if (platformRevenue > 0) {
         const { awardReferralCommission } = await import("./referralCommissions");
-        await awardReferralCommission({
-          referrerUserId: buyer.referredByUserId,
-          buyerUserId,
-          transactionId: updatedTx.id,
-          purchaseAmount,
-          currency: updatedTx.currency || "USD",
-        });
+        const [buyer] = await db
+          .select({ referredByUserId: usersTable.referredByUserId })
+          .from(usersTable)
+          .where(eq(usersTable.id, buyerUserId))
+          .limit(1);
+        if (buyer?.referredByUserId) {
+          await awardReferralCommission({
+            referrerUserId: buyer.referredByUserId,
+            referredUserId: buyerUserId,
+            transactionId: updatedTx.id,
+            platformRevenueAmount: platformRevenue,
+            purchaseAmount,
+            currency: updatedTx.currency || "USD",
+            sourceType: "purchase",
+          });
+        }
+        if (updatedTx.sellerUserId) {
+          const [seller] = await db
+            .select({ referredByUserId: usersTable.referredByUserId })
+            .from(usersTable)
+            .where(eq(usersTable.id, updatedTx.sellerUserId))
+            .limit(1);
+          if (seller?.referredByUserId) {
+            await awardReferralCommission({
+              referrerUserId: seller.referredByUserId,
+              referredUserId: updatedTx.sellerUserId,
+              transactionId: updatedTx.id,
+              platformRevenueAmount: platformRevenue,
+              purchaseAmount,
+              currency: updatedTx.currency || "USD",
+              sourceType: "sale",
+            });
+          }
+        }
       }
     } catch (err) {
       logger.error({ err, orderId: updatedTx.id }, "Market referral commission award failed (non-fatal)");

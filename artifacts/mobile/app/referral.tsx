@@ -43,7 +43,8 @@ const FALLBACK: Record<string, string> = {
   "referral.retry": "Retry",
   "referral.copied": "Code copied",
   "referral.payoutOk": "Payout submitted",
-  "referral.payoutWebHint": "Open flexamarket.com to finish Haiti / web payouts.",
+  "referral.payoutWebHint":
+    "FM Card, MonCash, and Stripe Connect payouts are available only on flexamarket.com.",
   "common.copy": "Copy",
   "common.share": "Share",
 };
@@ -65,7 +66,6 @@ export default function ReferralRoute() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [payoutLoading, setPayoutLoading] = useState(false);
 
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
@@ -126,52 +126,19 @@ export default function ReferralRoute() {
   };
 
   const onRequestPayout = async () => {
-    if (!token || !data) return;
-    if (data.payoutMode === "web") {
-      const url = "https://flexamarket.com/referral";
-      Alert.alert(t("referral.payoutOnWeb"), t("referral.payoutWebHint"), [
-        { text: "OK", style: "cancel" },
-        {
-          text: "Open",
-          onPress: () => {
-            void WebBrowser.openBrowserAsync(url);
-          },
+    // Store compliance: never run FM Card / MonCash / Wallet cashout inside native apps.
+    // Keep dashboard + history; payout execution stays on the website.
+    if (!data) return;
+    const url = "https://flexamarket.com/referral";
+    Alert.alert(t("referral.payoutOnWeb"), t("referral.payoutWebHint"), [
+      { text: "OK", style: "cancel" },
+      {
+        text: "Open",
+        onPress: () => {
+          void WebBrowser.openBrowserAsync(url);
         },
-      ]);
-      return;
-    }
-    if (data.payoutMode === "unavailable") {
-      Alert.alert(t("referral.payoutOnWeb"), t("referral.payoutWebHint"));
-      return;
-    }
-    setPayoutLoading(true);
-    try {
-      const res = await fetch(`${getApiBase()}/referral/payout`, {
-        method: "POST",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          idempotencyKey: `native-${Date.now()}`,
-        }),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        if (body.code === "REFERRAL_PAYOUT_WEB_ONLY" && body.payoutWebUrl) {
-          await WebBrowser.openBrowserAsync(String(body.payoutWebUrl));
-          return;
-        }
-        throw new Error(body.error || "Payout failed");
-      }
-      Alert.alert(t("referral.payoutOk"));
-      await load("refresh");
-    } catch (e) {
-      Alert.alert("Error", e instanceof Error ? e.message : "Payout failed");
-    } finally {
-      setPayoutLoading(false);
-    }
+      },
+    ]);
   };
 
   return (
@@ -191,7 +158,7 @@ export default function ReferralRoute() {
       ) : data ? (
         <ReferralScreen
           data={data}
-          payoutLoading={payoutLoading}
+          payoutLoading={false}
           onRequestPayout={() => void onRequestPayout()}
           onCopy={(c) => void onCopy(c)}
           onHistory={() => router.push("/referral/history" as any)}

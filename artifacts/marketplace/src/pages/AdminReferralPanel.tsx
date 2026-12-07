@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
 function getToken() {
@@ -69,6 +69,15 @@ interface FlagDialogState {
   revokePoints: boolean;
 }
 
+type PayoutSettings = {
+  referralOfNetPct: number;
+  minPayoutMinor: number;
+  validationDays: number;
+  payoutMethods: string;
+  countryAllowlist: string;
+  requirePayoutApproval: boolean;
+};
+
 export default function AdminReferralPanel() {
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -76,10 +85,30 @@ export default function AdminReferralPanel() {
   const [flaggedOnly, setFlaggedOnly] = useState(false);
   const [adjustDialog, setAdjustDialog] = useState<AdjustDialogState>({ referral: null, points: 0, note: "" });
   const [flagDialog, setFlagDialog] = useState<FlagDialogState>({ referral: null, flag: true, reason: "", revokePoints: false });
+  const [payoutForm, setPayoutForm] = useState<PayoutSettings | null>(null);
 
   const { data: stats, isLoading: statsLoading } = useQuery<ReferralStats>({
     queryKey: ["/api/admin/referrals/stats"],
     queryFn: () => apiGet("/api/admin/referrals/stats"),
+  });
+
+  const { data: payoutSettings } = useQuery<PayoutSettings>({
+    queryKey: ["/api/admin/referral/settings"],
+    queryFn: () => apiGet("/api/admin/referral/settings"),
+  });
+
+  useEffect(() => {
+    if (payoutSettings && !payoutForm) setPayoutForm(payoutSettings);
+  }, [payoutSettings, payoutForm]);
+
+  const savePayoutMut = useMutation({
+    mutationFn: (body: PayoutSettings) => apiPut("/api/admin/referral/settings", body),
+    onSuccess: (saved) => {
+      toast({ title: "Referral payout settings saved" });
+      setPayoutForm(saved as PayoutSettings);
+      qc.invalidateQueries({ queryKey: ["/api/admin/referral/settings"] });
+    },
+    onError: () => toast({ title: "Failed to save payout settings", variant: "destructive" }),
   });
 
   const { data, isLoading, refetch } = useQuery<{
@@ -126,6 +155,112 @@ export default function AdminReferralPanel() {
 
   return (
     <div className="space-y-4">
+      <Card data-testid="admin-referral-payout-settings">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Referral payout configuration</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {(payoutForm || payoutSettings) && (
+            <>
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                <div>
+                  <Label className="text-xs">Commission % of net revenue</Label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    min={0}
+                    max={0.5}
+                    value={(payoutForm ?? payoutSettings)!.referralOfNetPct}
+                    onChange={(e) =>
+                      setPayoutForm({
+                        ...(payoutForm ?? payoutSettings)!,
+                        referralOfNetPct: Number(e.target.value),
+                      })
+                    }
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Min payout (cents)</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={(payoutForm ?? payoutSettings)!.minPayoutMinor}
+                    onChange={(e) =>
+                      setPayoutForm({
+                        ...(payoutForm ?? payoutSettings)!,
+                        minPayoutMinor: Math.floor(Number(e.target.value) || 0),
+                      })
+                    }
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Validation days (refund window)</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={90}
+                    value={(payoutForm ?? payoutSettings)!.validationDays}
+                    onChange={(e) =>
+                      setPayoutForm({
+                        ...(payoutForm ?? payoutSettings)!,
+                        validationDays: Math.floor(Number(e.target.value) || 0),
+                      })
+                    }
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Payout methods (comma)</Label>
+                  <Input
+                    value={(payoutForm ?? payoutSettings)!.payoutMethods}
+                    onChange={(e) =>
+                      setPayoutForm({
+                        ...(payoutForm ?? payoutSettings)!,
+                        payoutMethods: e.target.value,
+                      })
+                    }
+                    placeholder="stripe,fm_card"
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Country allowlist (empty = all)</Label>
+                  <Input
+                    value={(payoutForm ?? payoutSettings)!.countryAllowlist}
+                    onChange={(e) =>
+                      setPayoutForm({
+                        ...(payoutForm ?? payoutSettings)!,
+                        countryAllowlist: e.target.value,
+                      })
+                    }
+                    placeholder="haiti,united states"
+                  />
+                </div>
+                <div className="flex items-end gap-2 pb-1">
+                  <Switch
+                    id="require-approval"
+                    checked={(payoutForm ?? payoutSettings)!.requirePayoutApproval}
+                    onCheckedChange={(v) =>
+                      setPayoutForm({
+                        ...(payoutForm ?? payoutSettings)!,
+                        requirePayoutApproval: v,
+                      })
+                    }
+                  />
+                  <Label htmlFor="require-approval" className="text-xs">Require payout approval</Label>
+                </div>
+              </div>
+              <Button
+                size="sm"
+                className="bg-[#146744] hover:bg-[#0F5132]"
+                disabled={savePayoutMut.isPending || !payoutForm}
+                onClick={() => payoutForm && savePayoutMut.mutate(payoutForm)}
+              >
+                Save payout settings
+              </Button>
+            </>
+          )}
+        </CardContent>
+      </Card>
+
       {/* Stats Cards */}
       <div className="grid grid-cols-3 gap-3">
         {statsLoading ? (

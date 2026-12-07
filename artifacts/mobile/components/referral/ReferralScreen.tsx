@@ -84,30 +84,18 @@ export default function ReferralScreen({
         <Pressable
           accessibilityRole="button"
           testID="referral-request-payout"
-          disabled={
-            payoutLoading ||
-            data.available <= 0 ||
-            data.payoutMode === "unavailable"
-          }
+          disabled={payoutLoading || data.available <= 0}
           onPress={onRequestPayout}
           style={({ pressed }) => [
             s.payout,
-            (payoutLoading ||
-              data.available <= 0 ||
-              data.payoutMode === "unavailable") && { opacity: 0.5 },
+            (payoutLoading || data.available <= 0) && { opacity: 0.5 },
             pressed && { opacity: 0.8 },
           ]}
         >
           {payoutLoading ? (
             <ActivityIndicator color="#146744" />
           ) : (
-            <Text style={s.greenText}>
-              {t(
-                data.payoutMode === "web"
-                  ? "referral.payoutOnWeb"
-                  : "referral.requestPayout",
-              )}
-            </Text>
+            <Text style={s.greenText}>{t("referral.payoutOnWeb")}</Text>
           )}
         </Pressable>
       </View>

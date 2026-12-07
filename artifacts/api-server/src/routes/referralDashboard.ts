@@ -1,6 +1,7 @@
 /**
  * Unified Referral Program API — monetary commissions + points leaderboard.
- * Paths match product contract: /api/referral/me, /api/referral/top, payout.
+ * Website payout methods: Stripe Connect + FM Card (Haiti keeps both selectable).
+ * Native store apps: dashboard + history only; FM Card / MonCash cashout stay on web.
  */
 import { Router } from "express";
 import {
@@ -9,9 +10,11 @@ import {
   referralPayoutsTable,
   usersTable,
   referralsTable,
+  promoWalletTable,
+  walletTransactionsTable,
 } from "@workspace/db";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { requireAuth } from "../middlewares/auth";
+import { requireAuth, requireAdmin } from "../middlewares/auth";
 import { getStripeClient } from "../lib/stripeClient";
 import { logger } from "../lib/logger";
 import {
@@ -19,11 +22,15 @@ import {
   currentCycleMonth,
   effectiveCommissionStatus,
   fromMinor,
+  getReferralSettings,
   loadAvailableCommissionRows,
-  resolveReferralPayoutMode,
+  resolveAvailablePayoutMethods,
   sumCommissionBuckets,
+  writeReferralSetting,
+  type ReferralPayoutMethod,
 } from "../lib/referralCommissions";
 import { isStoreNativeApp } from "../middlewares/androidDigitalPurchaseGuard";
+import { getOrCreateWallet } from "./wallet";
 
 const router = Router();
 
@@ -34,7 +41,7 @@ function inviteUrl(code: string | null | undefined): string {
   return `${SITE}/auth/register?ref=${encodeURIComponent(code)}`;
 }
 
-/** GET /api/referral/me — dashboard payload for native + web ReferralScreen */
+/** GET /api/referral/me */
 router.get("/referral/me", requireAuth, async (req, res): Promise<void> => {
   try {
     const userId = req.userId!;
@@ -58,9 +65,13 @@ router.get("/referral/me", requireAuth, async (req, res): Promise<void> => {
       return;
     }
 
-    const buckets = await sumCommissionBuckets(userId);
-    const payoutMode = resolveReferralPayoutMode({
+    const [buckets, settings] = await Promise.all([
+      sumCommissionBuckets(userId),
+      getReferralSettings(),
+    ]);
+    const methodsInfo = resolveAvailablePayoutMethods({
       country: me.country,
+      settings,
       stripeAccountId: me.stripeAccountId,
       stripeAccountStatus: me.stripeAccountStatus,
     });
@@ -82,7 +93,6 @@ router.get("/referral/me", requireAuth, async (req, res): Promise<void> => {
       .orderBy(desc(usersTable.referralPoints), desc(usersTable.referralCount))
       .limit(10);
 
-    // Qualified sales = unique buyers who generated a non-reversed commission
     const [buyerStats] = await db
       .select({
         total: sql<number>`count(distinct ${promoPurchaseCommissionsTable.buyerUserId})::int`,
@@ -95,6 +105,8 @@ router.get("/referral/me", requireAuth, async (req, res): Promise<void> => {
         ),
       );
 
+    const storeNative = isStoreNativeApp(req.get("user-agent") || undefined);
+
     res.json({
       currency: buckets.currency,
       totalEarned: fromMinor(buckets.totalEarnedMinor, buckets.currency),
@@ -106,17 +118,34 @@ router.get("/referral/me", requireAuth, async (req, res): Promise<void> => {
       availableMinor: buckets.availableMinor,
       pendingMinor: buckets.pendingMinor,
       paidMinor: buckets.paidMinor,
+      minPayoutMinor: settings.minPayoutMinor,
+      minPayout: fromMinor(settings.minPayoutMinor, buckets.currency),
       code: me.referralCode,
       inviteUrl: inviteUrl(me.referralCode),
       referrals: me.referralCount ?? 0,
       points: me.referralPoints ?? 0,
       rank,
       qualifiedSales: Number(buyerStats?.total ?? 0),
-      payoutMode,
+      /** @deprecated use payoutMethods — kept for older clients */
+      payoutMode: storeNative
+        ? "web"
+        : methodsInfo.methods.includes("stripe") && methodsInfo.stripeConnectReady
+          ? "stripe"
+          : methodsInfo.methods.includes("fm_card")
+            ? "web"
+            : "unavailable",
+      payoutMethods: methodsInfo.methods,
+      stripeConnectReady: methodsInfo.stripeConnectReady,
+      primaryHint: methodsInfo.primaryHint,
       payoutWebUrl: `${SITE}/referral`,
-      connectReady: me.stripeAccountStatus === "active" && !!me.stripeAccountId,
+      connectOnboardUrl: `${SITE}/settings/payments`,
+      connectReady: methodsInfo.stripeConnectReady,
       country: me.country,
       cycleMonth: buckets.month,
+      referralOfNetPct: settings.referralOfNetPct,
+      validationDays: settings.validationDays,
+      /** Native store: FM Card / MonCash cashout stay on website only */
+      nativePayoutBlocked: storeNative,
       leaderboard: top.map((u) => ({
         id: String(u.id),
         name: u.name || "—",
@@ -130,7 +159,6 @@ router.get("/referral/me", requireAuth, async (req, res): Promise<void> => {
   }
 });
 
-/** GET /api/referral/top?limit=10 — public points leaderboard */
 router.get("/referral/top", async (req, res): Promise<void> => {
   try {
     const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 10));
@@ -163,11 +191,9 @@ router.get("/referral/top", async (req, res): Promise<void> => {
   }
 });
 
-/** GET /api/referral/history — commission + referral signup history */
 router.get("/referral/history", requireAuth, async (req, res): Promise<void> => {
   try {
     const userId = req.userId!;
-    const month = currentCycleMonth();
     const [commissions, signups] = await Promise.all([
       db
         .select()
@@ -193,13 +219,15 @@ router.get("/referral/history", requireAuth, async (req, res): Promise<void> => 
     res.json({
       commissions: commissions.map((r) => ({
         id: r.id,
-        amount: fromMinor(commissionMinorOf(r), r.currency || "USD"),
+        amount: fromMinor(commissionMinorOf(r), (r as any).currency || "USD"),
         amountMinor: commissionMinorOf(r),
         purchaseAmount: r.purchaseAmount,
         cycleMonth: r.cycleMonth,
-        status: effectiveCommissionStatus(r, month),
+        status: effectiveCommissionStatus(r),
         rawStatus: r.status,
         transactionId: r.transactionId,
+        availableAt: (r as any).availableAt ?? null,
+        sourceType: (r as any).sourceType ?? "purchase",
         createdAt: r.createdAt,
       })),
       signups: signups.map((h) => ({
@@ -218,19 +246,36 @@ router.get("/referral/history", requireAuth, async (req, res): Promise<void> => 
 
 /**
  * POST /api/referral/payout
- * Body: { idempotencyKey?: string }
- * - US with active Connect → Stripe Transfer (minor units)
- * - Haiti / DR → create web_request payout (fulfill on flexamarket.com); native gets redirect
- * Never credits FM Wallet / recharge / loans.
+ * Body: { method: "stripe"|"fm_card", amountMinor?: number, idempotencyKey?: string }
  */
 router.post("/referral/payout", requireAuth, async (req, res): Promise<void> => {
   try {
     const userId = req.userId!;
+    const methodRaw = String(req.body?.method || "").trim().toLowerCase();
+    const method = methodRaw as ReferralPayoutMethod;
+    if (method !== "stripe" && method !== "fm_card") {
+      res.status(400).json({
+        error: "method must be stripe or fm_card",
+        code: "REFERRAL_METHOD_REQUIRED",
+      });
+      return;
+    }
+
+    const storeNative = isStoreNativeApp(req.get("user-agent") || undefined);
+    // Native apps: never credit FM Card / run MonCash — website only.
+    if (storeNative) {
+      res.status(403).json({
+        error: "Request payout on flexamarket.com (FM Card & MonCash are website-only)",
+        code: "REFERRAL_PAYOUT_WEB_ONLY",
+        payoutWebUrl: `${SITE}/referral`,
+      });
+      return;
+    }
+
     const idempotencyKey =
       String(req.body?.idempotencyKey || "").trim() ||
-      `ref-payout-${userId}-${currentCycleMonth()}-${Date.now()}`;
+      `ref-payout-${userId}-${method}-${Date.now()}`;
 
-    // Idempotent replay
     const [existing] = await db
       .select()
       .from(referralPayoutsTable)
@@ -244,6 +289,7 @@ router.post("/referral/payout", requireAuth, async (req, res): Promise<void> => 
         amountMinor: existing.amountMinor,
         method: existing.method,
         duplicate: true,
+        paymentRef: existing.stripeTransferId || `REF-PAY-${existing.id}`,
       });
       return;
     }
@@ -263,34 +309,25 @@ router.post("/referral/payout", requireAuth, async (req, res): Promise<void> => 
       return;
     }
 
-    const payoutMode = resolveReferralPayoutMode({
+    const settings = await getReferralSettings();
+    const methodsInfo = resolveAvailablePayoutMethods({
       country: me.country,
+      settings,
       stripeAccountId: me.stripeAccountId,
       stripeAccountStatus: me.stripeAccountStatus,
     });
-
-    if (payoutMode === "unavailable") {
+    if (!methodsInfo.methods.includes(method)) {
       res.status(403).json({
-        error: "Referral payouts are not available for your account country",
-        code: "REFERRAL_PAYOUT_UNAVAILABLE",
-        payoutMode,
-      });
-      return;
-    }
-
-    // Haiti: native store apps must open web — do not process cash payout in-app.
-    if (payoutMode === "web" && isStoreNativeApp(req.get("user-agent") || undefined)) {
-      res.status(403).json({
-        error: "Request payout on flexamarket.com",
-        code: "REFERRAL_PAYOUT_WEB_ONLY",
-        payoutMode: "web",
-        payoutWebUrl: `${SITE}/referral`,
+        error: "Selected payout method is not enabled for your account",
+        code: "REFERRAL_METHOD_DISABLED",
+        payoutMethods: methodsInfo.methods,
       });
       return;
     }
 
     const available = await loadAvailableCommissionRows(userId);
-    if (available.length === 0) {
+    const availableMinorTotal = available.reduce((s, r) => s + commissionMinorOf(r), 0);
+    if (availableMinorTotal <= 0 || available.length === 0) {
       res.status(400).json({
         error: "No available commissions to pay out",
         code: "REFERRAL_NOTHING_AVAILABLE",
@@ -298,33 +335,236 @@ router.post("/referral/payout", requireAuth, async (req, res): Promise<void> => 
       return;
     }
 
-    const amountMinor = available.reduce((s, r) => s + commissionMinorOf(r), 0);
-    if (amountMinor <= 0) {
-      res.status(400).json({ error: "Nothing to pay out", code: "REFERRAL_NOTHING_AVAILABLE" });
+    let amountMinor =
+      req.body?.amountMinor != null ? Math.floor(Number(req.body.amountMinor)) : availableMinorTotal;
+    if (!Number.isFinite(amountMinor) || amountMinor <= 0) {
+      res.status(400).json({ error: "Invalid amount", code: "REFERRAL_INVALID_AMOUNT" });
+      return;
+    }
+    if (amountMinor > availableMinorTotal) {
+      res.status(400).json({
+        error: "Amount exceeds available commission",
+        code: "REFERRAL_AMOUNT_EXCEEDS",
+        availableMinor: availableMinorTotal,
+      });
+      return;
+    }
+    if (amountMinor < settings.minPayoutMinor) {
+      res.status(400).json({
+        error: `Minimum payout is ${fromMinor(settings.minPayoutMinor)}`,
+        code: "REFERRAL_BELOW_MINIMUM",
+        minPayoutMinor: settings.minPayoutMinor,
+      });
       return;
     }
 
+    // Select commission rows covering amountMinor (FIFO)
+    const selected: typeof available = [];
+    let remaining = amountMinor;
+    for (const row of available) {
+      if (remaining <= 0) break;
+      selected.push(row);
+      remaining -= commissionMinorOf(row);
+    }
+    // If FIFO overshoots slightly, still pay exact amountMinor and mark selected paid.
     const currency = available[0]?.currency || "USD";
-    const commissionIds = available.map((r) => r.id);
-    const method = payoutMode === "stripe" ? "stripe" : "web_request";
+    const commissionIds = selected.map((r) => r.id);
 
-    // Lock rows → processing (transactional)
+    if (settings.requirePayoutApproval) {
+      await db.transaction(async (tx) => {
+        await tx.insert(referralPayoutsTable).values({
+          userId,
+          amountMinor,
+          currency,
+          method,
+          status: "pending_approval",
+          country: me.country,
+          stripeAccountId: method === "stripe" ? me.stripeAccountId : null,
+          idempotencyKey,
+          commissionIds: JSON.stringify(commissionIds),
+        });
+        await tx
+          .update(promoPurchaseCommissionsTable)
+          .set({ status: "processing", updatedAt: new Date() })
+          .where(inArray(promoPurchaseCommissionsTable.id, commissionIds));
+      });
+      const [pending] = await db
+        .select()
+        .from(referralPayoutsTable)
+        .where(eq(referralPayoutsTable.idempotencyKey, idempotencyKey))
+        .limit(1);
+      res.status(202).json({
+        id: pending?.id,
+        status: "pending_approval",
+        amount: fromMinor(amountMinor, currency),
+        amountMinor,
+        method,
+        message: "Payout submitted for admin approval",
+      });
+      return;
+    }
+
+    if (method === "stripe") {
+      if (!me.stripeAccountId || me.stripeAccountStatus !== "active") {
+        res.status(400).json({
+          error: "Complete Stripe Connect onboarding first. Stripe verifies identity and bank eligibility.",
+          code: "REFERRAL_CONNECT_REQUIRED",
+          connectOnboardUrl: `${SITE}/settings/payments`,
+          payoutMethods: methodsInfo.methods,
+        });
+        return;
+      }
+
+      await db.transaction(async (tx) => {
+        await tx.insert(referralPayoutsTable).values({
+          userId,
+          amountMinor,
+          currency,
+          method: "stripe",
+          status: "processing",
+          country: me.country,
+          stripeAccountId: me.stripeAccountId,
+          idempotencyKey,
+          commissionIds: JSON.stringify(commissionIds),
+        });
+        await tx
+          .update(promoPurchaseCommissionsTable)
+          .set({ status: "processing", updatedAt: new Date() })
+          .where(inArray(promoPurchaseCommissionsTable.id, commissionIds));
+      });
+
+      const [payout] = await db
+        .select()
+        .from(referralPayoutsTable)
+        .where(eq(referralPayoutsTable.idempotencyKey, idempotencyKey))
+        .limit(1);
+
+      try {
+        const stripe = await getStripeClient();
+        const transfer = await stripe.transfers.create(
+          {
+            amount: amountMinor,
+            currency: currency.toLowerCase(),
+            destination: me.stripeAccountId!,
+            transfer_group: `referral-payout-${payout?.id ?? userId}`,
+            metadata: {
+              flexaModule: "referral",
+              userId: String(userId),
+              payoutId: String(payout?.id ?? ""),
+              idempotencyKey,
+            },
+          },
+          { idempotencyKey: `referral-payout-${idempotencyKey}` },
+        );
+
+        await db.transaction(async (tx) => {
+          await tx
+            .update(referralPayoutsTable)
+            .set({
+              status: "paid",
+              stripeTransferId: transfer.id,
+              paidAt: new Date(),
+              updatedAt: new Date(),
+            })
+            .where(eq(referralPayoutsTable.idempotencyKey, idempotencyKey));
+          await tx
+            .update(promoPurchaseCommissionsTable)
+            .set({
+              status: "paid",
+              payoutId: payout?.id ?? null,
+              updatedAt: new Date(),
+            })
+            .where(inArray(promoPurchaseCommissionsTable.id, commissionIds));
+        });
+
+        res.status(201).json({
+          id: payout?.id,
+          status: "paid",
+          amount: fromMinor(amountMinor, currency),
+          amountMinor,
+          method: "stripe",
+          stripeTransferId: transfer.id,
+          paymentRef: transfer.id,
+        });
+      } catch (err: unknown) {
+        const msg = String((err as { message?: string })?.message || err);
+        logger.error({ err, userId }, "referral Stripe payout failed");
+        await db
+          .update(referralPayoutsTable)
+          .set({ status: "failed", failureReason: msg.slice(0, 500), updatedAt: new Date() })
+          .where(eq(referralPayoutsTable.idempotencyKey, idempotencyKey));
+        await db
+          .update(promoPurchaseCommissionsTable)
+          .set({ status: "available", updatedAt: new Date() })
+          .where(inArray(promoPurchaseCommissionsTable.id, commissionIds));
+        res.status(502).json({
+          error: msg.includes("account")
+            ? "Stripe rejected eligibility. You can use FM Card instead."
+            : "Stripe payout failed. Commissions restored to available.",
+          code: "REFERRAL_STRIPE_PAYOUT_FAILED",
+          payoutMethods: methodsInfo.methods,
+        });
+      }
+      return;
+    }
+
+    // ── FM Card credit (reuse existing promo_wallets + wallet_transactions) ──
+    const paymentRef = `REF-FM-${userId}-${Date.now()}`;
+    const amountUsd = fromMinor(amountMinor, currency);
+    await getOrCreateWallet(userId);
+
     await db.transaction(async (tx) => {
       await tx.insert(referralPayoutsTable).values({
         userId,
         amountMinor,
         currency,
-        method,
+        method: "fm_card",
         status: "processing",
         country: me.country,
-        stripeAccountId: me.stripeAccountId,
         idempotencyKey,
         commissionIds: JSON.stringify(commissionIds),
+        stripeTransferId: paymentRef,
       });
-
       await tx
         .update(promoPurchaseCommissionsTable)
         .set({ status: "processing", updatedAt: new Date() })
+        .where(inArray(promoPurchaseCommissionsTable.id, commissionIds));
+
+      await tx
+        .update(promoWalletTable)
+        .set({
+          balanceUsd: sql`${promoWalletTable.balanceUsd} + ${amountUsd}`,
+          updatedAt: new Date(),
+        })
+        .where(eq(promoWalletTable.userId, userId));
+
+      await tx.insert(walletTransactionsTable).values({
+        userId,
+        type: "referral_commission_income",
+        amountUsd,
+        status: "completed",
+        paymentRef,
+        note: `Referral commission payout → FM Card (${commissionIds.length} row(s))`,
+        confirmedAt: new Date(),
+      });
+
+      const [payout] = await tx
+        .select()
+        .from(referralPayoutsTable)
+        .where(eq(referralPayoutsTable.idempotencyKey, idempotencyKey))
+        .limit(1);
+
+      await tx
+        .update(referralPayoutsTable)
+        .set({ status: "paid", paidAt: new Date(), updatedAt: new Date() })
+        .where(eq(referralPayoutsTable.idempotencyKey, idempotencyKey));
+      await tx
+        .update(promoPurchaseCommissionsTable)
+        .set({
+          status: "paid",
+          payoutId: payout?.id ?? null,
+          updatedAt: new Date(),
+        })
         .where(inArray(promoPurchaseCommissionsTable.id, commissionIds));
     });
 
@@ -334,105 +574,79 @@ router.post("/referral/payout", requireAuth, async (req, res): Promise<void> => 
       .where(eq(referralPayoutsTable.idempotencyKey, idempotencyKey))
       .limit(1);
 
-    if (method === "web_request") {
-      // Web fulfillment queue — no wallet credit, no Stripe secret exposure.
-      res.status(201).json({
-        id: payout?.id,
-        status: "processing",
-        amount: fromMinor(amountMinor, currency),
-        amountMinor,
-        method,
-        payoutMode: "web",
-        message: "Payout request submitted. Complete or track it on flexamarket.com.",
-        payoutWebUrl: `${SITE}/referral`,
-      });
-      return;
-    }
-
-    // Stripe Connect transfer
-    if (!me.stripeAccountId || me.stripeAccountStatus !== "active") {
-      await db
-        .update(referralPayoutsTable)
-        .set({ status: "failed", failureReason: "Connect not active", updatedAt: new Date() })
-        .where(eq(referralPayoutsTable.idempotencyKey, idempotencyKey));
-      await db
-        .update(promoPurchaseCommissionsTable)
-        .set({ status: "available", updatedAt: new Date() })
-        .where(inArray(promoPurchaseCommissionsTable.id, commissionIds));
-      res.status(400).json({
-        error: "Complete Stripe Connect onboarding on the website first",
-        code: "REFERRAL_CONNECT_REQUIRED",
-        payoutMode: "web",
-        payoutWebUrl: `${SITE}/settings/payments`,
-      });
-      return;
-    }
-
-    try {
-      const stripe = await getStripeClient();
-      const transfer = await stripe.transfers.create(
-        {
-          amount: amountMinor,
-          currency: currency.toLowerCase(),
-          destination: me.stripeAccountId,
-          transfer_group: `referral-payout-${payout?.id ?? userId}`,
-          metadata: {
-            flexaModule: "referral",
-            userId: String(userId),
-            payoutId: String(payout?.id ?? ""),
-            idempotencyKey,
-          },
-        },
-        { idempotencyKey: `referral-payout-${idempotencyKey}` },
-      );
-
-      await db.transaction(async (tx) => {
-        await tx
-          .update(referralPayoutsTable)
-          .set({
-            status: "paid",
-            stripeTransferId: transfer.id,
-            paidAt: new Date(),
-            updatedAt: new Date(),
-          })
-          .where(eq(referralPayoutsTable.idempotencyKey, idempotencyKey));
-        await tx
-          .update(promoPurchaseCommissionsTable)
-          .set({
-            status: "paid",
-            payoutId: payout?.id ?? null,
-            updatedAt: new Date(),
-          })
-          .where(inArray(promoPurchaseCommissionsTable.id, commissionIds));
-      });
-
-      res.status(201).json({
-        id: payout?.id,
-        status: "paid",
-        amount: fromMinor(amountMinor, currency),
-        amountMinor,
-        method: "stripe",
-        stripeTransferId: transfer.id,
-      });
-    } catch (err: unknown) {
-      const msg = String((err as { message?: string })?.message || err);
-      logger.error({ err, userId }, "referral Stripe payout failed");
-      await db
-        .update(referralPayoutsTable)
-        .set({ status: "failed", failureReason: msg.slice(0, 500), updatedAt: new Date() })
-        .where(eq(referralPayoutsTable.idempotencyKey, idempotencyKey));
-      await db
-        .update(promoPurchaseCommissionsTable)
-        .set({ status: "available", updatedAt: new Date() })
-        .where(inArray(promoPurchaseCommissionsTable.id, commissionIds));
-      res.status(502).json({
-        error: "Stripe payout failed. Commissions restored to available.",
-        code: "REFERRAL_STRIPE_PAYOUT_FAILED",
-      });
-    }
+    res.status(201).json({
+      id: payout?.id,
+      status: "paid",
+      amount: amountUsd,
+      amountMinor,
+      method: "fm_card",
+      paymentRef,
+      message:
+        "Credited to your FM Card. Open FM Card → Cash Out → MonCash to withdraw on the website.",
+      cashOutUrl: `${SITE}/wallet`,
+    });
   } catch (err) {
     logger.error({ err }, "POST /referral/payout failed");
     res.status(500).json({ error: "Payout failed" });
+  }
+});
+
+/** GET /api/admin/referral/settings */
+router.get("/admin/referral/settings", requireAdmin, async (_req, res): Promise<void> => {
+  try {
+    const settings = await getReferralSettings();
+    res.json(settings);
+  } catch (err) {
+    logger.error({ err }, "GET /admin/referral/settings failed");
+    res.status(500).json({ error: "Failed to load settings" });
+  }
+});
+
+/** PUT /api/admin/referral/settings */
+router.put("/admin/referral/settings", requireAdmin, async (req, res): Promise<void> => {
+  try {
+    const body = req.body || {};
+    if (body.referralOfNetPct != null) {
+      const pct = Number(body.referralOfNetPct);
+      if (!Number.isFinite(pct) || pct < 0 || pct > 0.5) {
+        res.status(400).json({ error: "referralOfNetPct must be 0–0.5" });
+        return;
+      }
+      await writeReferralSetting("referral_of_net_revenue_pct", String(pct));
+    }
+    if (body.minPayoutMinor != null) {
+      const min = Math.floor(Number(body.minPayoutMinor));
+      if (!Number.isFinite(min) || min < 0) {
+        res.status(400).json({ error: "Invalid minPayoutMinor" });
+        return;
+      }
+      await writeReferralSetting("referral_min_payout_minor", String(min));
+    }
+    if (body.validationDays != null) {
+      const days = Math.floor(Number(body.validationDays));
+      if (!Number.isFinite(days) || days < 0 || days > 90) {
+        res.status(400).json({ error: "validationDays must be 0–90" });
+        return;
+      }
+      await writeReferralSetting("referral_validation_days", String(days));
+    }
+    if (body.payoutMethods != null) {
+      await writeReferralSetting("referral_payout_methods", String(body.payoutMethods));
+    }
+    if (body.countryAllowlist != null) {
+      await writeReferralSetting("referral_payout_countries", String(body.countryAllowlist));
+    }
+    if (body.requirePayoutApproval != null) {
+      await writeReferralSetting(
+        "referral_payout_require_approval",
+        body.requirePayoutApproval ? "true" : "false",
+      );
+    }
+    const settings = await getReferralSettings();
+    res.json(settings);
+  } catch (err) {
+    logger.error({ err }, "PUT /admin/referral/settings failed");
+    res.status(500).json({ error: "Failed to save settings" });
   }
 });
 

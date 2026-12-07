@@ -7220,6 +7220,37 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
     logger.warn({ err: err?.message }, "Migration: referral commissions/payouts failed (non-fatal)");
   }
 
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE promo_purchase_commissions
+        ADD COLUMN IF NOT EXISTS available_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS platform_revenue_minor INTEGER,
+        ADD COLUMN IF NOT EXISTS referral_rate_bps INTEGER,
+        ADD COLUMN IF NOT EXISTS source_type TEXT NOT NULL DEFAULT 'purchase';
+
+      -- Allow buyer-purchase + seller-sale commissions on the same order.
+      DROP INDEX IF EXISTS promo_purchase_commissions_tx_uidx;
+      CREATE UNIQUE INDEX IF NOT EXISTS promo_purchase_commissions_tx_referred_uidx
+        ON promo_purchase_commissions(transaction_id, buyer_user_id)
+        WHERE transaction_id IS NOT NULL;
+
+      INSERT INTO platform_settings (key, value)
+        VALUES
+          ('referral_of_net_revenue_pct', '0.05'),
+          ('referral_min_payout_minor', '500'),
+          ('referral_validation_days', '14'),
+          ('referral_payout_methods', 'stripe,fm_card'),
+          ('referral_payout_countries', ''),
+          ('referral_payout_require_approval', 'false')
+        ON CONFLICT (key) DO NOTHING;
+    `));
+    applied += 1;
+    logger.info("Migration: referral payout rules + dual methods settings");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: referral payout rules failed (non-fatal)");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

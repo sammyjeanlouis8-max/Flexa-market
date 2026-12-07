@@ -372,6 +372,15 @@ export async function releaseEscrow(
     logger.warn({ txId, triggeredBy }, "releaseEscrow: already settled by a concurrent call");
     return;
   }
+  // Start referral commission validation window after successful delivery/settlement.
+  void import("../lib/referralCommissions")
+    .then(({ scheduleReferralCommissionAvailability }) =>
+      scheduleReferralCommissionAvailability(txId, new Date()),
+    )
+    .catch((err) =>
+      logger.error({ err, txId }, "scheduleReferralCommissionAvailability failed (non-fatal)"),
+    );
+
   // Refund/dispute webhooks that observed processing are durably deferred;
   // apply their explicit post-payout recovery state only after this claim has
   // committed paid/escrowReleased.

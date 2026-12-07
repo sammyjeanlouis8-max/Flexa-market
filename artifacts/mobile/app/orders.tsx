@@ -15,6 +15,8 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppHeader } from "@/components/shell/AppHeader";
+import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import {
   fetchPurchases,
@@ -30,6 +32,20 @@ import {
   orderRef,
   type OrderFilterKey,
 } from "@/lib/orderUi";
+
+const FOREST = colors.flexaGreen;
+const FOREST_DEEP = "#105D33";
+const MINT = colors.flexaEmeraldLight;
+
+function orderKpis(rows: PurchaseOrder[]) {
+  const counts = { all: rows.length, processing: 0, shipped: 0, delivered: 0 };
+  for (const o of rows) {
+    if (matchesOrderFilter("processing", o)) counts.processing += 1;
+    if (matchesOrderFilter("shipped", o)) counts.shipped += 1;
+    if (matchesOrderFilter("delivered", o)) counts.delivered += 1;
+  }
+  return counts;
+}
 
 export default function OrdersScreen() {
   const insets = useSafeAreaInsets();
@@ -80,14 +96,18 @@ export default function OrdersScreen() {
     );
   }, [orders, filter]);
 
+  const kpis = useMemo(() => (orders ? orderKpis(orders) : null), [orders]);
+
   const renderItem = ({ item }: { item: PurchaseOrder }) => {
     const img = item.listingImages?.[0] ?? null;
     const status = listStatusLabel(item);
     return (
-      <Pressable testID="auto-orders-829e9c9e"
+      <Pressable
+        testID="auto-orders-829e9c9e"
         style={styles.card}
         onPress={() => router.push(`/orders/${item.id}`)}
       >
+        <View style={styles.cardAccent} />
         {img ? (
           <Image source={{ uri: img }} style={styles.thumb} contentFit="cover" />
         ) : (
@@ -117,26 +137,39 @@ export default function OrdersScreen() {
     );
   };
 
-  return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
-      <View style={styles.topBar}>
-        <Pressable testID="auto-orders-d9f470b3"
-          style={styles.iconBtn}
-          onPress={() =>
-            router.canGoBack() ? router.back() : router.replace("/")
-          }
-        >
-          <Feather name="arrow-left" size={22} color="#0F172A" />
-        </Pressable>
-        <Text style={styles.topTitle}>My orders</Text>
-        <View style={{ width: 40 }} />
+  const listHeader = (
+    <>
+      <View style={styles.hero}>
+        <Text style={styles.heroEyebrow}>Purchases</Text>
+        <Text style={styles.heroTitle}>My orders</Text>
+        <Text style={styles.heroSub}>
+          Track shipments and delivery status for card checkouts.
+        </Text>
+        {kpis ? (
+          <View style={styles.kpiRow}>
+            {(
+              [
+                ["all", "Total", kpis.all],
+                ["processing", "Processing", kpis.processing],
+                ["shipped", "In transit", kpis.shipped],
+                ["delivered", "Delivered", kpis.delivered],
+              ] as const
+            ).map(([key, label, count]) => (
+              <View key={key} style={styles.kpiChip}>
+                <Text style={styles.kpiValue}>{count}</Text>
+                <Text style={styles.kpiLabel}>{label}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
       </View>
 
       <View style={styles.filters}>
         {ORDER_FILTERS.map((key) => {
           const on = filter === key;
           return (
-            <Pressable testID="auto-orders-846470a6"
+            <Pressable
+              testID="auto-orders-846470a6"
               key={key}
               style={[styles.chip, on && styles.chipOn]}
               onPress={() => setFilter(key)}
@@ -148,14 +181,25 @@ export default function OrdersScreen() {
           );
         })}
       </View>
+    </>
+  );
+
+  return (
+    <View style={styles.root}>
+      <AppHeader title="My orders" showBack showBrand={false} showCart={false} />
 
       {authLoading || (token && orders === null && !error) ? (
-        <ActivityIndicator color="#F97316" style={{ marginTop: 40 }} />
+        <ActivityIndicator color={colors.flexaOrange} style={{ marginTop: 40 }} />
       ) : error ? (
-        <View style={styles.empty}>
+        <View style={styles.emptyCard}>
+          <Feather name="alert-circle" size={36} color="#B91C1C" />
           <Text style={styles.error}>{error}</Text>
-          <Pressable testID="auto-orders-23ca784e" style={styles.retry} onPress={() => load("initial")}>
-            <Text style={styles.retryText}>Retry</Text>
+          <Pressable
+            testID="auto-orders-23ca784e"
+            style={styles.ctaPrimary}
+            onPress={() => load("initial")}
+          >
+            <Text style={styles.ctaPrimaryText}>Retry</Text>
           </Pressable>
         </View>
       ) : (
@@ -163,6 +207,7 @@ export default function OrdersScreen() {
           data={filtered ?? []}
           keyExtractor={(item) => String(item.id)}
           renderItem={renderItem}
+          ListHeaderComponent={listHeader}
           contentContainerStyle={{
             paddingHorizontal: 12,
             paddingBottom: insets.bottom + 24,
@@ -173,28 +218,39 @@ export default function OrdersScreen() {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => load("refresh")}
-              tintColor="#F97316"
+              tintColor={FOREST}
             />
           }
           ListEmptyComponent={
-            <View style={styles.empty}>
-              <Feather name="shopping-bag" size={40} color="#CBD5E1" />
+            <View style={styles.emptyCard}>
+              <View style={styles.emptyIconWrap}>
+                <Feather name="shopping-bag" size={28} color={FOREST} />
+              </View>
               <Text style={styles.emptyTitle}>
                 {orders && orders.length > 0
                   ? "No orders in this filter"
                   : "No orders yet"}
               </Text>
               <Text style={styles.emptySub}>
-                {user
-                  ? "Purchases paid with card appear here after checkout."
-                  : "Sign in to view your purchases."}
+                {orders && orders.length > 0
+                  ? "Try another status filter or show all orders."
+                  : user
+                    ? "Purchases paid with card appear here after checkout."
+                    : "Sign in to view your purchases."}
               </Text>
-              <Pressable testID="auto-orders-2516dd8b"
-                style={styles.retry}
-                onPress={() => router.replace("/")}
-              >
-                <Text style={styles.retryText}>Browse marketplace</Text>
-              </Pressable>
+              {orders && orders.length > 0 ? (
+                <Pressable style={styles.ctaOutline} onPress={() => setFilter("all")}>
+                  <Text style={styles.ctaOutlineText}>Show all orders</Text>
+                </Pressable>
+              ) : (
+                <Pressable
+                  testID="auto-orders-2516dd8b"
+                  style={styles.ctaPrimary}
+                  onPress={() => router.replace("/")}
+                >
+                  <Text style={styles.ctaPrimaryText}>Browse marketplace</Text>
+                </Pressable>
+              )}
             </View>
           }
         />
@@ -205,29 +261,46 @@ export default function OrdersScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#F8FAFC" },
-  topBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  iconBtn: {
-    width: 40,
-    height: 40,
+  hero: {
+    marginTop: 4,
+    marginBottom: 12,
     borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
+    padding: 16,
+    backgroundColor: FOREST,
+    overflow: "hidden",
   },
-  topTitle: { fontSize: 17, fontWeight: "800", color: "#0F172A" },
+  heroEyebrow: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "rgba(255,255,255,0.75)",
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
+  },
+  heroTitle: { fontSize: 22, fontWeight: "900", color: "#FFFFFF", marginTop: 4 },
+  heroSub: {
+    fontSize: 13,
+    color: "rgba(255,255,255,0.88)",
+    marginTop: 6,
+    lineHeight: 18,
+  },
+  kpiRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 14 },
+  kpiChip: {
+    flexGrow: 1,
+    minWidth: "22%",
+    backgroundColor: "rgba(255,255,255,0.14)",
+    borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.2)",
+  },
+  kpiValue: { fontSize: 18, fontWeight: "900", color: "#FFFFFF" },
+  kpiLabel: { fontSize: 10, fontWeight: "700", color: "rgba(255,255,255,0.85)", marginTop: 2 },
   filters: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 8,
-    paddingHorizontal: 12,
-    paddingBottom: 10,
+    paddingBottom: 12,
   },
   chip: {
     paddingHorizontal: 14,
@@ -237,7 +310,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#E2E8F0",
   },
-  chipOn: { backgroundColor: "#0F172A", borderColor: "#0F172A" },
+  chipOn: { backgroundColor: FOREST_DEEP, borderColor: FOREST_DEEP },
   chipText: { fontSize: 13, fontWeight: "700", color: "#475569" },
   chipTextOn: { color: "#FFFFFF" },
   card: {
@@ -245,17 +318,31 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
     backgroundColor: "#FFFFFF",
-    borderRadius: 16,
+    borderRadius: 20,
     padding: 12,
     borderWidth: 1,
     borderColor: "#E2E8F0",
+    overflow: "hidden",
+    shadowColor: "#0F172A",
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
   },
-  thumb: { width: 72, height: 72, borderRadius: 12, backgroundColor: "#E2E8F0" },
+  cardAccent: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 4,
+    backgroundColor: FOREST,
+  },
+  thumb: { width: 72, height: 72, borderRadius: 14, backgroundColor: "#E2E8F0" },
   thumbEmpty: { alignItems: "center", justifyContent: "center" },
   meta: { flex: 1, gap: 3 },
   title: { fontSize: 14, fontWeight: "800", color: "#0F172A" },
   sub: { fontSize: 12, color: "#64748B" },
-  price: { fontSize: 14, fontWeight: "800", color: "#0F172A" },
+  price: { fontSize: 14, fontWeight: "800", color: FOREST_DEEP },
   badge: {
     alignSelf: "flex-start",
     marginTop: 4,
@@ -264,28 +351,52 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   badgeText: { fontSize: 11, fontWeight: "800" },
-  empty: {
-    flex: 1,
+  emptyCard: {
     alignItems: "center",
     justifyContent: "center",
-    padding: 32,
+    padding: 28,
     gap: 10,
-    minHeight: 280,
+    minHeight: 260,
+    marginTop: 8,
+    borderRadius: 20,
+    backgroundColor: MINT,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+  },
+  emptyIconWrap: {
+    width: 56,
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#BBF7D0",
   },
   emptyTitle: { fontSize: 17, fontWeight: "800", color: "#0F172A" },
   emptySub: {
     fontSize: 14,
-    color: "#64748B",
+    color: "#475569",
     textAlign: "center",
     lineHeight: 20,
   },
   error: { color: "#B91C1C", textAlign: "center", fontWeight: "700" },
-  retry: {
+  ctaPrimary: {
     marginTop: 8,
-    backgroundColor: "#F97316",
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    backgroundColor: FOREST,
+    borderRadius: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
   },
-  retryText: { color: "#fff", fontWeight: "800" },
+  ctaPrimaryText: { color: "#fff", fontWeight: "800", fontSize: 14 },
+  ctaOutline: {
+    marginTop: 8,
+    borderRadius: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderWidth: 1.5,
+    borderColor: FOREST,
+    backgroundColor: "#FFFFFF",
+  },
+  ctaOutlineText: { color: FOREST, fontWeight: "800", fontSize: 14 },
 });

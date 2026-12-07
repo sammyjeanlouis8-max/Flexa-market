@@ -22,6 +22,20 @@ import { fetchListing } from "@/lib/api";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { estimateBoost, fetchBoostMethods, type BoostEstimate, type BoostPlan } from "@/lib/boostApi";
 
+const FOREST = colors.flexaGreen;
+const FOREST_DEEP = "#105D33";
+const MINT = colors.flexaEmeraldLight;
+
+function planPerks(p: BoostPlan): string[] {
+  const perks = [`${p.days} day${p.days === 1 ? "" : "s"} campaign window`];
+  if (p.basePrice > 0) {
+    perks.push(`Budget from API: $${p.basePrice.toFixed(2)}`);
+  }
+  perks.push("Higher placement in marketplace feeds");
+  perks.push("Reach estimate updates when you select a plan");
+  return perks;
+}
+
 export default function BoostScreen() {
   const { listingId: listingIdParam } = useLocalSearchParams<{ listingId?: string }>();
   const listingId = Number(listingIdParam);
@@ -101,6 +115,8 @@ export default function BoostScreen() {
     };
   }, [token, plan, plans]);
 
+  const selectedPlan = plans.find((p) => p.id === plan);
+
   return (
     <View style={styles.root}>
       <AppHeader title={t("boost_title") || "Boost"} showBrand={false} showBack showCart={false} />
@@ -110,6 +126,15 @@ export default function BoostScreen() {
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.pad}>
+          <View style={styles.hero}>
+            <Text style={styles.heroEyebrow}>Promote</Text>
+            <Text style={styles.heroTitle}>{t("boost_title") || "Boost listing"}</Text>
+            <Text style={styles.heroSub}>
+              {t("boost_policyShort") ||
+                "Preview plans and reach estimates. Paid boosts complete on Flexa web."}
+            </Text>
+          </View>
+
           {listingId ? (
             <View style={styles.listingCard}>
               {listingThumb ? (
@@ -131,31 +156,57 @@ export default function BoostScreen() {
               style={styles.pick}
               onPress={() => router.push("/my-listings")}
             >
-              <Feather name="list" size={18} color={colors.flexaGreen} />
+              <Feather name="list" size={18} color={FOREST} />
               <Text style={styles.pickText}>{t("boost_chooseListing") || "Choose a listing"}</Text>
             </Pressable>
           )}
 
-          <Text style={styles.label}>{t("boost_duration") || "Duration"}</Text>
-          <View style={styles.chipRow}>
-            {plans.map((p) => (
-              <Pressable
-                key={p.id}
-                testID={`boost-plan-${p.id}`}
-                style={[styles.chip, plan === p.id && styles.chipOn]}
-                onPress={() => setPlan(p.id)}
-              >
-                <Text style={[styles.chipText, plan === p.id && styles.chipTextOn]}>
-                  {p.id} · {p.days}d
-                </Text>
-              </Pressable>
-            ))}
+          <Text style={styles.label}>{t("boost_duration") || "Plans"}</Text>
+          <View style={styles.planStack}>
+            {plans.map((p) => {
+              const on = plan === p.id;
+              const perks = planPerks(p);
+              return (
+                <Pressable
+                  key={p.id}
+                  testID={`boost-plan-${p.id}`}
+                  style={[styles.planCard, on && styles.planCardOn]}
+                  onPress={() => setPlan(p.id)}
+                >
+                  <View style={[styles.preview, on && styles.previewOn]}>
+                    {listingThumb ? (
+                      <Image source={{ uri: listingThumb }} style={styles.previewImg} contentFit="cover" />
+                    ) : (
+                      <View style={styles.previewPlaceholder}>
+                        <Feather name="zap" size={22} color={on ? "#fff" : FOREST} />
+                      </View>
+                    )}
+                    <View style={styles.previewBadge}>
+                      <Text style={styles.previewBadgeText}>
+                        {p.id} · {p.days}d
+                      </Text>
+                    </View>
+                  </View>
+                  <View style={styles.planBody}>
+                    <Text style={[styles.planName, on && styles.planNameOn]}>
+                      {String(p.id).replace(/_/g, " ")}
+                    </Text>
+                    {perks.map((line) => (
+                      <View key={line} style={styles.perkRow}>
+                        <Feather name="check" size={14} color={on ? "#fff" : FOREST} />
+                        <Text style={[styles.perkText, on && styles.perkTextOn]}>{line}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </Pressable>
+              );
+            })}
           </View>
 
-          {estimate ? (
+          {estimate && selectedPlan ? (
             <View style={styles.estimate}>
               <Text style={styles.estimateTitle}>
-                ~{estimate.estimatedReach.toLocaleString()} · {estimate.durationDays} days
+                ~{estimate.estimatedReach.toLocaleString()} reach · {estimate.durationDays} days
               </Text>
               {estimate.estimateDisclaimer ? (
                 <Text style={styles.disclaimer}>{estimate.estimateDisclaimer}</Text>
@@ -173,16 +224,24 @@ export default function BoostScreen() {
 
           <View style={styles.blockedChip} testID="boost-pay-blocked">
             <Text style={styles.blockedChipText}>
-              {t("boost_payBlockedTitle") || "Boost purchase unavailable"}
+              {t("boost_payBlockedTitle") || "Boost purchase unavailable in app"}
             </Text>
           </View>
 
           <Pressable
-            style={styles.secondary}
+            style={styles.primaryCta}
             onPress={() => router.push("/my-boosts" as any)}
             testID="boost-manage-in-app"
           >
-            <Text style={styles.secondaryText}>{t("boost_goListings") || "My listings"}</Text>
+            <Text style={styles.primaryCtaText}>
+              {t("boost_goListings") || "View my listings & boosts"}
+            </Text>
+          </Pressable>
+
+          <Pressable style={styles.secondary} onPress={() => router.push("/my-listings" as any)}>
+            <Text style={styles.secondaryText}>
+              {t("boost_chooseListing") || "Choose another listing"}
+            </Text>
           </Pressable>
         </ScrollView>
       )}
@@ -193,18 +252,32 @@ export default function BoostScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.light.background },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  pad: { padding: 16, paddingBottom: 48 },
+  pad: { padding: 16, paddingBottom: 48, gap: 4 },
+  hero: {
+    borderRadius: 20,
+    padding: 16,
+    backgroundColor: FOREST,
+    marginBottom: 8,
+  },
+  heroEyebrow: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "rgba(255,255,255,0.75)",
+    textTransform: "uppercase",
+  },
+  heroTitle: { fontSize: 22, fontWeight: "900", color: "#fff", marginTop: 4 },
+  heroSub: { fontSize: 13, color: "rgba(255,255,255,0.88)", marginTop: 6, lineHeight: 18 },
   listingCard: {
     flexDirection: "row",
     gap: 12,
     backgroundColor: "#fff",
-    borderRadius: 14,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: colors.light.border,
     padding: 12,
-    marginBottom: 8,
+    marginBottom: 4,
   },
-  thumb: { width: 64, height: 64, borderRadius: 10, backgroundColor: "#E2E8F0" },
+  thumb: { width: 64, height: 64, borderRadius: 14, backgroundColor: "#E2E8F0" },
   thumbEmpty: { alignItems: "center", justifyContent: "center" },
   listingTitle: { fontSize: 15, fontWeight: "700", color: "#0F172A" },
   pick: {
@@ -212,64 +285,110 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 10,
     padding: 14,
-    borderRadius: 12,
-    backgroundColor: "#ECFDF5",
+    borderRadius: 16,
+    backgroundColor: MINT,
     borderWidth: 1,
     borderColor: "#A7F3D0",
-    marginBottom: 8,
+    marginBottom: 4,
   },
-  pickText: { fontWeight: "700", color: colors.flexaGreen },
-  label: { marginTop: 16, marginBottom: 8, fontSize: 13, fontWeight: "700", color: "#334155" },
-  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 10,
-    backgroundColor: "#F1F5F9",
-    borderWidth: 1,
+  pickText: { fontWeight: "700", color: FOREST },
+  label: { marginTop: 12, marginBottom: 8, fontSize: 13, fontWeight: "800", color: "#334155" },
+  planStack: { gap: 10 },
+  planCard: {
+    borderRadius: 20,
+    borderWidth: 1.5,
     borderColor: "#E2E8F0",
+    backgroundColor: "#fff",
+    overflow: "hidden",
   },
-  chipOn: { backgroundColor: colors.flexaGreen, borderColor: colors.flexaGreen },
-  chipText: { fontSize: 12, fontWeight: "700", color: "#475569", textTransform: "capitalize" },
-  chipTextOn: { color: "#fff" },
+  planCardOn: {
+    borderColor: FOREST,
+    backgroundColor: FOREST_DEEP,
+  },
+  preview: {
+    height: 112,
+    backgroundColor: MINT,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  previewOn: { backgroundColor: "rgba(255,255,255,0.12)" },
+  previewImg: { width: "100%", height: "100%" },
+  previewPlaceholder: {
+    width: 52,
+    height: 52,
+    borderRadius: 16,
+    backgroundColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  previewBadge: {
+    position: "absolute",
+    top: 10,
+    right: 10,
+    backgroundColor: colors.flexaOrange,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  previewBadgeText: { color: "#fff", fontSize: 11, fontWeight: "800" },
+  planBody: { padding: 14, gap: 6 },
+  planName: {
+    fontSize: 15,
+    fontWeight: "900",
+    color: "#0F172A",
+    textTransform: "capitalize",
+  },
+  planNameOn: { color: "#fff" },
+  perkRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  perkText: { flex: 1, fontSize: 12, fontWeight: "600", color: "#475569", lineHeight: 17 },
+  perkTextOn: { color: "rgba(255,255,255,0.92)" },
   estimate: {
-    marginTop: 16,
+    marginTop: 12,
     padding: 14,
-    borderRadius: 12,
-    backgroundColor: "#F8FAFC",
+    borderRadius: 16,
+    backgroundColor: MINT,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: "#BBF7D0",
   },
-  estimateTitle: { fontWeight: "800", color: "#0F172A" },
+  estimateTitle: { fontWeight: "800", color: FOREST_DEEP },
   disclaimer: { marginTop: 6, fontSize: 12, color: "#64748B" },
   noteBox: {
-    marginTop: 16,
+    marginTop: 12,
     flexDirection: "row",
     gap: 10,
     padding: 14,
-    borderRadius: 12,
+    borderRadius: 16,
     backgroundColor: "#F0F9FF",
     borderWidth: 1,
     borderColor: "#BAE6FD",
   },
   noteText: { flex: 1, color: "#0C4A6E", fontSize: 13, lineHeight: 18, fontWeight: "600" },
   blockedChip: {
-    marginTop: 16,
+    marginTop: 12,
     paddingVertical: 14,
-    borderRadius: 12,
+    borderRadius: 14,
     backgroundColor: "#F1F5F9",
     alignItems: "center",
   },
   blockedChipText: { fontWeight: "800", color: "#64748B" },
-  secondary: {
+  primaryCta: {
     marginTop: 12,
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: FOREST,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  primaryCtaText: { color: "#fff", fontWeight: "900", fontSize: 15 },
+  secondary: {
+    marginTop: 10,
     height: 44,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: colors.flexaOrange,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "#fff",
   },
-  secondaryText: { fontWeight: "800", color: "#0F172A" },
+  secondaryText: { fontWeight: "800", color: colors.flexaOrange },
 });

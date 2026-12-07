@@ -17,6 +17,8 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppHeader } from "@/components/shell/AppHeader";
+import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -256,56 +258,70 @@ export default function StripeCheckoutScreen() {
 
   const dominican = isDominicanListingCountry(listing?.country);
   const price = Number(listing?.price ?? 0) || 0;
+  const orderTotal = price + deliveryFee;
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
-      <View style={styles.topBar}>
-        <Pressable testID="auto-stripe-checkout-8b55df5e"
-          style={styles.back}
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
-        >
-          <Feather name="arrow-left" size={22} color="#0F172A" />
-        </Pressable>
-        <Text style={styles.title}>{t("market_cardCheckout")}</Text>
-        <View style={{ width: 40 }} />
-      </View>
+    <View style={styles.root}>
+      <AppHeader
+        title={t("market_cardCheckout")}
+        showBack
+        showMenu={false}
+        showBell={false}
+        showCart={false}
+        showProfile={false}
+        onBack={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+      />
 
       {!listing && !loadError ? (
-        <ActivityIndicator color="#F97316" style={{ marginTop: 40 }} />
+        <ActivityIndicator color={colors.flexaGreen} style={{ marginTop: 40 }} />
       ) : loadError || !listing ? (
         <View style={styles.centered}>
           <Text style={styles.error}>{loadError ?? "Listing not found"}</Text>
         </View>
       ) : (
         <ScrollView
-          contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
+          contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 32 }}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.summary}>
+          <View style={styles.heroSummary}>
+            <View style={styles.heroDecorA} />
+            <View style={styles.heroDecorB} />
+            <Text style={styles.heroEyebrow}>ORDER TOTAL</Text>
+            <Text style={styles.heroPrice}>
+              $
+              {orderTotal.toLocaleString(undefined, {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}
+            </Text>
             <Text style={styles.summaryTitle} numberOfLines={2}>
               {listing.title}
             </Text>
-            <Text style={styles.summaryPrice}>
-              ${(price + deliveryFee).toLocaleString(undefined, {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}{" "}
-              <Text style={styles.summaryMuted}>
-                (item ${price.toFixed(2)}
-                {deliveryLoading ? " · delivery…" : deliveryFee ? ` · delivery $${deliveryFee.toFixed(2)}` : ""}
-                )
-              </Text>
+            <Text style={styles.summaryBreakdown}>
+              Item ${price.toFixed(2)}
+              {deliveryLoading
+                ? " · delivery…"
+                : deliveryFee > 0
+                  ? ` · delivery $${deliveryFee.toFixed(2)}`
+                  : deliveryMethod === "pickup"
+                    ? " · pickup"
+                    : ""}
             </Text>
-            <Text style={styles.drNote}>
+          </View>
+
+          <View style={styles.trustStrip}>
+            <Feather name="lock" size={14} color={colors.flexaEmerald} />
+            <Text style={styles.trustText}>
               {dominican ? t("market_checkoutDominicanNote") : t("market_checkoutSecureNote")}
             </Text>
           </View>
 
           {addresses.length > 0 ? (
-            <View style={styles.savedBlock}>
-              <Text style={styles.section}>Saved addresses</Text>
+            <View style={styles.sectionCard}>
+              <SectionHeader icon="map-pin" title="Saved addresses" />
               {addresses.slice(0, 3).map((a) => (
-                <Pressable testID="auto-stripe-checkout-873cd45a"
+                <Pressable
+                  testID="auto-stripe-checkout-873cd45a"
                   key={a.id}
                   style={styles.savedRow}
                   onPress={() => {
@@ -326,45 +342,49 @@ export default function StripeCheckoutScreen() {
             </View>
           ) : null}
 
-          <Text style={styles.section}>Shipping</Text>
-          <Field label="Full name" value={name} onChangeText={setName} />
-          <Field label="Phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-          <Field
-            label="Email"
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            keyboardType="email-address"
-          />
-          <Field label="Street" value={street} onChangeText={setStreet} />
-          <Field label="City" value={city} onChangeText={setCity} />
-          <Field label="Region / state" value={region} onChangeText={setRegion} />
-          <Field label="Postal code" value={zip} onChangeText={setZip} />
-
-          <Text style={styles.section}>Delivery method</Text>
-          <View style={styles.methods}>
-            {(
-              [
-                ["motorcycle", "Motorcycle"],
-                ["car", "Car"],
-                ["pickup", "Pickup"],
-              ] as const
-            ).map(([key, label]) => (
-              <Pressable testID="auto-stripe-checkout-aca13a53"
-                key={key}
-                style={[styles.method, deliveryMethod === key && styles.methodOn]}
-                onPress={() => setDeliveryMethod(key)}
-              >
-                <Text
-                  style={[styles.methodText, deliveryMethod === key && styles.methodTextOn]}
-                >
-                  {label}
-                </Text>
-              </Pressable>
-            ))}
+          <View style={styles.sectionCard}>
+            <SectionHeader icon="truck" title="Shipping" />
+            <Field label="Full name" value={name} onChangeText={setName} />
+            <Field label="Phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+            <Field
+              label="Email"
+              value={email}
+              onChangeText={setEmail}
+              autoCapitalize="none"
+              keyboardType="email-address"
+            />
+            <Field label="Street" value={street} onChangeText={setStreet} />
+            <Field label="City" value={city} onChangeText={setCity} />
+            <Field label="Region / state" value={region} onChangeText={setRegion} />
+            <Field label="Postal code" value={zip} onChangeText={setZip} />
           </View>
 
-          <Pressable testID="auto-stripe-checkout-dac0ee9f"
+          <View style={styles.sectionCard}>
+            <SectionHeader icon="navigation" title="Delivery method" />
+            <View style={styles.methods}>
+              {(
+                [
+                  ["motorcycle", "Motorcycle"],
+                  ["car", "Car"],
+                  ["pickup", "Pickup"],
+                ] as const
+              ).map(([key, label]) => (
+                <Pressable
+                  testID="auto-stripe-checkout-aca13a53"
+                  key={key}
+                  style={[styles.method, deliveryMethod === key && styles.methodOn]}
+                  onPress={() => setDeliveryMethod(key)}
+                >
+                  <Text style={[styles.methodText, deliveryMethod === key && styles.methodTextOn]}>
+                    {label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+
+          <Pressable
+            testID="auto-stripe-checkout-dac0ee9f"
             style={[styles.payBtn, submitting && { opacity: 0.7 }]}
             onPress={() => void onPay()}
             disabled={submitting}
@@ -372,12 +392,26 @@ export default function StripeCheckoutScreen() {
             {submitting ? (
               <ActivityIndicator color="#fff" />
             ) : (
-              <Text style={styles.payBtnText}>{t("market_payWithCard")}</Text>
+              <>
+                <Feather name="credit-card" size={18} color="#fff" />
+                <Text style={styles.payBtnText}>{t("market_payWithCard")}</Text>
+              </>
             )}
           </Pressable>
           <Text style={styles.footerNote}>{t("market_paymentSheetHint")}</Text>
         </ScrollView>
       )}
+    </View>
+  );
+}
+
+function SectionHeader({ icon, title }: { icon: keyof typeof Feather.glyphMap; title: string }) {
+  return (
+    <View style={styles.sectionHeadRow}>
+      <View style={styles.sectionIcon}>
+        <Feather name={icon} size={16} color={colors.flexaGreen} />
+      </View>
+      <Text style={styles.section}>{title}</Text>
     </View>
   );
 }
@@ -405,103 +439,138 @@ function Field(props: {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#F8FAFC", paddingHorizontal: 16 },
-  topBar: {
+  root: { flex: 1, backgroundColor: colors.light.background },
+  centered: { paddingTop: 40, alignItems: "center", paddingHorizontal: 16 },
+  error: { color: colors.light.destructive, fontWeight: "600" },
+  heroSummary: {
+    borderRadius: colors.radius + 4,
+    padding: 18,
+    marginBottom: 12,
+    overflow: "hidden",
+    backgroundColor: colors.flexaGreenDeep,
+  },
+  heroDecorA: {
+    position: "absolute",
+    width: 110,
+    height: 110,
+    borderRadius: 55,
+    backgroundColor: "rgba(255,255,255,0.08)",
+    top: -28,
+    right: -12,
+  },
+  heroDecorB: {
+    position: "absolute",
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: "rgba(255,255,255,0.06)",
+    bottom: 10,
+    left: 16,
+  },
+  heroEyebrow: {
+    color: "rgba(255,255,255,0.72)",
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.8,
+  },
+  heroPrice: { color: "#fff", fontSize: 30, fontWeight: "900", marginTop: 4 },
+  summaryTitle: { color: "rgba(255,255,255,0.95)", fontSize: 15, fontWeight: "800", marginTop: 10 },
+  summaryBreakdown: { color: "rgba(255,255,255,0.78)", fontSize: 13, marginTop: 6, fontWeight: "600" },
+  trustStrip: {
     flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 8,
-  },
-  back: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#FFFFFF",
+    alignItems: "flex-start",
+    gap: 8,
+    backgroundColor: colors.flexaEmeraldLight,
+    borderRadius: colors.radius,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: "#A7F3D0",
+    padding: 12,
+    marginBottom: 12,
   },
-  title: { fontSize: 18, fontWeight: "800", color: "#0F172A" },
-  centered: { paddingTop: 40, alignItems: "center" },
-  error: { color: "#B91C1C", fontWeight: "600" },
-  summary: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 14,
+  trustText: { flex: 1, fontSize: 12, lineHeight: 17, fontWeight: "600", color: colors.flexaEmerald },
+  sectionCard: {
+    backgroundColor: colors.light.card,
+    borderRadius: colors.radius,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: colors.light.border,
     padding: 14,
     marginBottom: 12,
   },
-  summaryTitle: { fontSize: 16, fontWeight: "800", color: "#0F172A" },
-  summaryPrice: { marginTop: 8, fontSize: 20, fontWeight: "800", color: "#0F172A" },
-  summaryMuted: { fontSize: 13, fontWeight: "600", color: "#64748B" },
-  drNote: { marginTop: 10, fontSize: 13, lineHeight: 18, color: "#64748B" },
-  savedBlock: { marginBottom: 8 },
+  sectionHeadRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 12 },
+  sectionIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: colors.flexaEmeraldLight,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   section: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: "800",
-    color: "#0F172A",
-    marginTop: 8,
-    marginBottom: 10,
+    color: colors.light.text,
+    marginBottom: 0,
+    marginTop: 0,
   },
   savedRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.light.secondary,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: colors.light.border,
     paddingHorizontal: 12,
     paddingVertical: 12,
     marginBottom: 8,
   },
-  savedText: { flex: 1, color: "#0F172A", fontWeight: "600", marginRight: 8 },
+  savedText: { flex: 1, color: colors.light.text, fontWeight: "600", marginRight: 8 },
   field: { marginBottom: 12 },
   fieldLabel: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#94A3B8",
+    color: colors.light.mutedForeground,
     marginBottom: 6,
   },
   input: {
     height: 48,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
-    backgroundColor: "#FFFFFF",
+    borderColor: colors.light.border,
+    backgroundColor: colors.light.card,
     paddingHorizontal: 14,
-    color: "#0F172A",
+    color: colors.light.text,
     fontSize: 15,
   },
-  methods: { flexDirection: "row", gap: 8, marginBottom: 16 },
+  methods: { flexDirection: "row", gap: 8 },
   method: {
     flex: 1,
     height: 44,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
-    backgroundColor: "#FFFFFF",
+    borderColor: colors.light.border,
+    backgroundColor: colors.light.secondary,
     alignItems: "center",
     justifyContent: "center",
   },
-  methodOn: { borderColor: "#F97316", backgroundColor: "#FFF7ED" },
-  methodText: { fontWeight: "700", color: "#64748B", fontSize: 13 },
-  methodTextOn: { color: "#C2410C" },
+  methodOn: { borderColor: colors.flexaGreen, backgroundColor: colors.flexaEmeraldLight },
+  methodText: { fontWeight: "700", color: colors.light.mutedForeground, fontSize: 13 },
+  methodTextOn: { color: colors.flexaGreenDeep },
   payBtn: {
     height: 52,
     borderRadius: 999,
-    backgroundColor: "#635BFF",
+    backgroundColor: colors.flexaGreen,
     alignItems: "center",
     justifyContent: "center",
+    flexDirection: "row",
+    gap: 8,
   },
-  payBtnText: { color: "#fff", fontWeight: "800", fontSize: 16 },
+  payBtnText: { color: colors.light.primaryForeground, fontWeight: "800", fontSize: 16 },
   footerNote: {
     marginTop: 12,
     fontSize: 12,
     lineHeight: 17,
-    color: "#64748B",
+    color: colors.light.mutedForeground,
     textAlign: "center",
   },
 });

@@ -3,7 +3,7 @@
  */
 import { Feather } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -33,6 +33,17 @@ type Thread = {
   createdAt?: string;
 };
 
+const FOREST = colors.flexaGreen;
+const FOREST_DEEP = "#105D33";
+const MINT = colors.flexaEmeraldLight;
+
+const FAQ_TILES = [
+  { icon: "shopping-bag" as const, label: "Orders", subject: "Order & delivery help" },
+  { icon: "credit-card" as const, label: "Payments", subject: "Payment or refund question" },
+  { icon: "user" as const, label: "Account", subject: "Account access help" },
+  { icon: "message-circle" as const, label: "FlexaBot", route: "/chatbot" as const },
+];
+
 export default function SupportListScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -45,6 +56,12 @@ export default function SupportListScreen() {
   const [message, setMessage] = useState("");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+
+  const openCount = useMemo(
+    () =>
+      (threads ?? []).filter((t) => t.status !== "closed").length,
+    [threads],
+  );
 
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
@@ -74,6 +91,11 @@ export default function SupportListScreen() {
       if (token) void load("initial");
     }, [authLoading, token, router, load]),
   );
+
+  const openCompose = (presetSubject?: string) => {
+    if (presetSubject) setSubject(presetSubject);
+    setCompose(true);
+  };
 
   const createTicket = async () => {
     if (!token || !subject.trim() || !message.trim()) return;
@@ -107,9 +129,48 @@ export default function SupportListScreen() {
       case "closed":
         return "#64748B";
       default:
-        return colors.flexaGreen;
+        return FOREST;
     }
   };
+
+  const listHeader = (
+    <View style={styles.heroBlock}>
+      <View style={styles.hero}>
+        <Text style={styles.heroEyebrow}>Help center</Text>
+        <Text style={styles.heroTitle}>Support</Text>
+        <Text style={styles.heroSub}>
+          {threads
+            ? `${openCount} open ticket${openCount === 1 ? "" : "s"}`
+            : "We reply in-app — usually within one business day."}
+        </Text>
+      </View>
+
+      <View style={styles.faqRow}>
+        {FAQ_TILES.map((tile) => (
+          <Pressable
+            key={tile.label}
+            style={styles.faqTile}
+            onPress={() => {
+              if ("route" in tile && tile.route) router.push(tile.route);
+              else openCompose(tile.subject);
+            }}
+          >
+            <Feather name={tile.icon} size={18} color={FOREST} />
+            <Text style={styles.faqLabel}>{tile.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {error ? (
+        <View style={styles.banner}>
+          <Text style={styles.bannerText}>{error}</Text>
+          <Pressable testID="auto-support-cd494252" onPress={() => void load("initial")}>
+            <Text style={styles.retry}>Retry</Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </View>
+  );
 
   return (
     <View style={styles.root}>
@@ -117,92 +178,102 @@ export default function SupportListScreen() {
         title="Support"
         showBack
         rightExtra={
-          <Pressable testID="auto-support-9c3e7ef3" style={styles.headerBtn} onPress={() => setCompose(true)}>
+          <Pressable testID="auto-support-9c3e7ef3" style={styles.headerBtn} onPress={() => openCompose()}>
             <Feather name="plus" size={20} color="#fff" />
           </Pressable>
         }
       />
       {threads === null && !error ? (
         <View style={styles.center}>
-          <ActivityIndicator color={colors.flexaGreen} />
+          <ActivityIndicator color={FOREST} />
         </View>
       ) : (
-        <FlatList
-          data={threads ?? []}
-          keyExtractor={(t) => String(t.id)}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => void load("refresh")}
-              tintColor={colors.flexaGreen}
-            />
-          }
-          contentContainerStyle={
-            !(threads && threads.length)
-              ? { flexGrow: 1, justifyContent: "center", padding: 24 }
-              : { padding: 16, paddingBottom: 40 }
-          }
-          ListHeaderComponent={
-            error ? (
-              <View style={styles.banner}>
-                <Text style={styles.bannerText}>{error}</Text>
-                <Pressable testID="auto-support-cd494252" onPress={() => void load("initial")}>
-                  <Text style={styles.retry}>Retry</Text>
+        <>
+          <FlatList
+            data={threads ?? []}
+            keyExtractor={(t) => String(t.id)}
+            ListHeaderComponent={listHeader}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={() => void load("refresh")}
+                tintColor={FOREST}
+              />
+            }
+            contentContainerStyle={
+              !(threads && threads.length)
+                ? { flexGrow: 1, paddingHorizontal: 16, paddingBottom: insets.bottom + 88 }
+                : { paddingHorizontal: 16, paddingBottom: insets.bottom + 88 }
+            }
+            ListEmptyComponent={
+              <View style={styles.emptyCard}>
+                <View style={styles.emptyIconWrap}>
+                  <Feather name="life-buoy" size={28} color={FOREST} />
+                </View>
+                <Text style={styles.emptyTitle}>No support tickets yet</Text>
+                <Text style={styles.emptySub}>
+                  Open a ticket and our team will reply in-app.
+                </Text>
+                <Pressable
+                  testID="auto-support-e534a2d7"
+                  style={styles.ctaPrimary}
+                  onPress={() => openCompose()}
+                >
+                  <Text style={styles.ctaPrimaryText}>New ticket</Text>
+                </Pressable>
+                <Pressable testID="auto-support-cabfb5fc" onPress={() => router.push("/chatbot")}>
+                  <Text style={styles.link}>Or ask FlexaBot</Text>
                 </Pressable>
               </View>
-            ) : null
-          }
-          ListEmptyComponent={
-            <View style={styles.center}>
-              <Feather name="life-buoy" size={36} color="#94A3B8" />
-              <Text style={styles.emptyTitle}>No support tickets yet</Text>
-              <Text style={styles.emptySub}>
-                Open a ticket and our team will reply in-app.
-              </Text>
-              <Pressable testID="auto-support-e534a2d7" style={styles.cta} onPress={() => setCompose(true)}>
-                <Text style={styles.ctaText}>New ticket</Text>
+            }
+            renderItem={({ item }) => (
+              <Pressable
+                testID="auto-support-6ccd487c"
+                style={styles.row}
+                onPress={() => router.push(`/support/${item.id}`)}
+              >
+                <View style={styles.rowAccent} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <View style={styles.rowTop}>
+                    <Text style={styles.ref}>#{item.ticketRef || item.id}</Text>
+                    <View style={[styles.badge, { backgroundColor: `${statusColor(item.status)}22` }]}>
+                      <Text style={[styles.badgeText, { color: statusColor(item.status) }]}>
+                        {item.status.replace(/_/g, " ")}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={styles.subject} numberOfLines={1}>
+                    {item.subject}
+                  </Text>
+                  {item.lastMessage ? (
+                    <Text style={styles.preview} numberOfLines={1}>
+                      {item.lastMessage}
+                    </Text>
+                  ) : null}
+                  <Text style={styles.when}>
+                    {formatWhen(item.lastMessageAt || item.createdAt)}
+                  </Text>
+                </View>
+                {(item.unreadByUser ?? 0) > 0 ? (
+                  <View style={styles.unread}>
+                    <Text style={styles.unreadText}>{item.unreadByUser}</Text>
+                  </View>
+                ) : (
+                  <Feather name="chevron-right" size={18} color="#94A3B8" />
+                )}
               </Pressable>
-              <Pressable testID="auto-support-cabfb5fc" onPress={() => router.push("/chatbot")}>
-                <Text style={styles.link}>Or ask FlexaBot</Text>
+            )}
+          />
+
+          {threads && threads.length > 0 ? (
+            <View style={[styles.stickyCta, { paddingBottom: insets.bottom + 10 }]}>
+              <Pressable style={styles.ctaPrimaryWide} onPress={() => openCompose()}>
+                <Feather name="plus" size={18} color="#fff" />
+                <Text style={styles.ctaPrimaryText}>New ticket</Text>
               </Pressable>
             </View>
-          }
-          renderItem={({ item }) => (
-            <Pressable testID="auto-support-6ccd487c"
-              style={styles.row}
-              onPress={() => router.push(`/support/${item.id}`)}
-            >
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <View style={styles.rowTop}>
-                  <Text style={styles.ref}>#{item.ticketRef || item.id}</Text>
-                  <View style={[styles.badge, { backgroundColor: `${statusColor(item.status)}22` }]}>
-                    <Text style={[styles.badgeText, { color: statusColor(item.status) }]}>
-                      {item.status.replace(/_/g, " ")}
-                    </Text>
-                  </View>
-                </View>
-                <Text style={styles.subject} numberOfLines={1}>
-                  {item.subject}
-                </Text>
-                {item.lastMessage ? (
-                  <Text style={styles.preview} numberOfLines={1}>
-                    {item.lastMessage}
-                  </Text>
-                ) : null}
-                <Text style={styles.when}>
-                  {formatWhen(item.lastMessageAt || item.createdAt)}
-                </Text>
-              </View>
-              {(item.unreadByUser ?? 0) > 0 ? (
-                <View style={styles.unread}>
-                  <Text style={styles.unreadText}>{item.unreadByUser}</Text>
-                </View>
-              ) : (
-                <Feather name="chevron-right" size={18} color="#94A3B8" />
-              )}
-            </Pressable>
-          )}
-        />
+          ) : null}
+        </>
       )}
 
       <Modal visible={compose} animationType="slide" onRequestClose={() => setCompose(false)}>
@@ -252,38 +323,103 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8 },
-  emptyTitle: { fontSize: 16, fontWeight: "800", color: colors.light.text, marginTop: 8 },
-  emptySub: { textAlign: "center", color: colors.light.mutedForeground, marginBottom: 8 },
-  cta: {
+  heroBlock: { gap: 12, paddingTop: 4, paddingBottom: 8 },
+  hero: {
+    borderRadius: 20,
+    padding: 16,
+    backgroundColor: FOREST,
+  },
+  heroEyebrow: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "rgba(255,255,255,0.75)",
+    textTransform: "uppercase",
+  },
+  heroTitle: { fontSize: 22, fontWeight: "900", color: "#fff", marginTop: 4 },
+  heroSub: { fontSize: 13, color: "rgba(255,255,255,0.88)", marginTop: 6, lineHeight: 18 },
+  faqRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  faqTile: {
+    width: "48%",
+    flexGrow: 1,
+    minWidth: "46%",
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#BBF7D0",
+    backgroundColor: MINT,
+    padding: 12,
+    gap: 8,
+  },
+  faqLabel: { fontSize: 13, fontWeight: "800", color: FOREST_DEEP },
+  emptyCard: {
+    alignItems: "center",
+    padding: 24,
+    gap: 8,
+    borderRadius: 20,
+    backgroundColor: MINT,
+    borderWidth: 1,
+    borderColor: "#BBF7D0",
     marginTop: 8,
-    backgroundColor: colors.flexaGreen,
+  },
+  emptyIconWrap: {
+    width: 56,
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#BBF7D0",
+  },
+  emptyTitle: { fontSize: 16, fontWeight: "800", color: colors.light.text, marginTop: 4 },
+  emptySub: { textAlign: "center", color: colors.light.mutedForeground, marginBottom: 4 },
+  ctaPrimary: {
+    marginTop: 8,
+    backgroundColor: FOREST,
     paddingHorizontal: 18,
     height: 44,
-    borderRadius: 12,
+    borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
   },
-  ctaText: { color: "#fff", fontWeight: "800" },
-  link: { marginTop: 12, color: colors.flexaGreen, fontWeight: "700" },
+  ctaPrimaryWide: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: FOREST,
+    height: 48,
+    borderRadius: 16,
+    paddingHorizontal: 18,
+  },
+  ctaPrimaryText: { color: "#fff", fontWeight: "800" },
+  link: { marginTop: 12, color: FOREST, fontWeight: "700" },
   banner: {
     backgroundColor: "#FEF2F2",
-    borderRadius: 12,
+    borderRadius: 14,
     padding: 12,
-    marginBottom: 12,
     gap: 6,
   },
   bannerText: { color: "#B91C1C", fontSize: 13 },
-  retry: { color: colors.flexaGreen, fontWeight: "700" },
+  retry: { color: FOREST, fontWeight: "700" },
   row: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
     backgroundColor: "#fff",
-    borderRadius: 14,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: colors.light.border,
     padding: 14,
     marginBottom: 10,
+    overflow: "hidden",
+  },
+  rowAccent: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 4,
+    backgroundColor: FOREST,
   },
   rowTop: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 },
   ref: { fontSize: 12, fontWeight: "700", color: "#64748B" },
@@ -302,6 +438,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 5,
   },
   unreadText: { color: "#fff", fontSize: 11, fontWeight: "800" },
+  stickyCta: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    bottom: 0,
+    paddingTop: 8,
+    backgroundColor: "rgba(248,250,252,0.94)",
+  },
   modal: { flex: 1, backgroundColor: colors.light.background, paddingHorizontal: 16 },
   modalBar: {
     flexDirection: "row",
@@ -311,7 +455,7 @@ const styles = StyleSheet.create({
   },
   modalTitle: { fontSize: 16, fontWeight: "800", color: colors.light.text },
   cancel: { color: "#64748B", fontWeight: "600" },
-  send: { color: colors.flexaGreen, fontWeight: "800" },
+  send: { color: FOREST, fontWeight: "800" },
   input: {
     backgroundColor: "#fff",
     borderWidth: 1,

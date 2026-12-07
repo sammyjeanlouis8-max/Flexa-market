@@ -14,6 +14,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppHeader } from "@/components/shell/AppHeader";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -48,6 +49,12 @@ export default function CheckoutScreen() {
     [items, selectedIds],
   );
 
+  const cartSubtotal = useMemo(
+    () =>
+      checkoutItems.reduce((sum, i) => sum + Number(i.price) * (i.quantity || 1), 0),
+    [checkoutItems],
+  );
+
   const payItem = (listingId: number) => {
     if (!token || !user) {
       router.push("/auth/login");
@@ -70,122 +77,202 @@ export default function CheckoutScreen() {
   }, [checkoutItems, token, user, router]);
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 8 }]} testID="checkout-stripe-only">
-      <View style={styles.topBar}>
-        <Pressable
-          testID="auto-checkout-27d893b5"
-          style={styles.back}
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/cart"))}
-        >
-          <Feather name="arrow-left" size={22} color="#0F172A" />
-        </Pressable>
-        <Text style={styles.title}>{t("market_checkoutTitle")}</Text>
-        <View style={{ width: 40 }} />
-      </View>
+    <View style={styles.root} testID="checkout-stripe-only">
+      <AppHeader
+        title={t("market_checkoutTitle")}
+        showBack
+        showMenu={false}
+        showBell={false}
+        showCart={false}
+        showProfile={false}
+        onBack={() => (router.canGoBack() ? router.back() : router.replace("/cart"))}
+      />
 
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }}>
-        <View style={styles.banner}>
-          <Feather name="credit-card" size={18} color={colors.flexaGreen} />
-          <Text style={styles.bannerText}>{t("market_checkoutSequentialNote")}</Text>
-        </View>
-
-        {checkoutItems.length > 1 ? (
-          <Text style={styles.multiHint} testID="checkout-multi-item-hint">
-            {`${t("market_checkoutMultiItemHint")} (${checkoutItems.length})`}
-          </Text>
+        {checkoutItems.length > 0 ? (
+          <View style={styles.heroCard}>
+            <View style={styles.heroDecorA} />
+            <View style={styles.heroDecorB} />
+            <Text style={styles.heroEyebrow}>ORDER SUMMARY</Text>
+            <Text style={styles.heroTotal}>
+              ${cartSubtotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </Text>
+            <Text style={styles.heroMeta}>
+              {checkoutItems.length} item{checkoutItems.length === 1 ? "" : "s"} · pay each with card
+            </Text>
+          </View>
         ) : null}
 
-        {checkoutItems.length === 0 ? (
-          <Text style={styles.empty}>{t("market_checkoutEmpty")}</Text>
-        ) : (
-          checkoutItems.map((item, index) => (
-            <View key={item.listingId} style={styles.row}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.itemTitle} numberOfLines={2}>
-                  {index + 1}. {item.title}
-                </Text>
-                <Text style={styles.itemMeta}>
-                  {t("market_qty")} {item.quantity} · ${Number(item.price).toFixed(2)}
-                </Text>
-              </View>
-              <Pressable
-                style={styles.payBtn}
-                onPress={() => payItem(item.listingId)}
-                testID={`checkout-pay-${item.listingId}`}
-              >
-                <Text style={styles.payBtnText}>{t("market_payWithCard")}</Text>
-              </Pressable>
+        <View style={styles.trustStrip}>
+          <Feather name="lock" size={14} color={colors.flexaEmerald} />
+          <Text style={styles.trustText}>Secure Stripe payment · encrypted checkout</Text>
+          <Feather name="shield" size={14} color={colors.flexaGreen} />
+        </View>
+
+        <View style={styles.sectionCard}>
+          <View style={styles.sectionHeader}>
+            <View style={styles.sectionIcon}>
+              <Feather name="credit-card" size={16} color={colors.flexaGreen} />
             </View>
-          ))
-        )}
+            <Text style={styles.sectionTitle}>How checkout works</Text>
+          </View>
+          <Text style={styles.bannerText}>{t("market_checkoutSequentialNote")}</Text>
+
+          {checkoutItems.length > 1 ? (
+            <View style={styles.multiHint} testID="checkout-multi-item-hint">
+              <Feather name="info" size={14} color="#B45309" />
+              <Text style={styles.multiHintText}>
+                {`${t("market_checkoutMultiItemHint")} (${checkoutItems.length})`}
+              </Text>
+            </View>
+          ) : null}
+
+          {checkoutItems.length === 0 ? (
+            <Text style={styles.empty}>{t("market_checkoutEmpty")}</Text>
+          ) : (
+            checkoutItems.map((item, index) => (
+              <View key={item.listingId} style={styles.itemCard}>
+                <View style={styles.itemIndex}>
+                  <Text style={styles.itemIndexText}>{index + 1}</Text>
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.itemTitle} numberOfLines={2}>
+                    {item.title}
+                  </Text>
+                  <Text style={styles.itemMeta}>
+                    {t("market_qty")} {item.quantity} · $
+                    {(Number(item.price) * (item.quantity || 1)).toFixed(2)}
+                  </Text>
+                </View>
+                <Pressable
+                  style={styles.payBtn}
+                  onPress={() => payItem(item.listingId)}
+                  testID={`checkout-pay-${item.listingId}`}
+                >
+                  <Text style={styles.payBtnText}>{t("market_payWithCard")}</Text>
+                </Pressable>
+              </View>
+            ))
+          )}
+        </View>
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#F8FAFC" },
-  topBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 12,
-    marginBottom: 4,
+  root: { flex: 1, backgroundColor: colors.light.background },
+  heroCard: {
+    borderRadius: colors.radius + 4,
+    padding: 18,
+    marginBottom: 12,
+    overflow: "hidden",
+    backgroundColor: colors.flexaGreenDeep,
   },
-  back: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+  heroDecorA: {
+    position: "absolute",
+    width: 110,
+    height: 110,
+    borderRadius: 55,
+    backgroundColor: "rgba(255,255,255,0.08)",
+    top: -28,
+    right: -12,
+  },
+  heroDecorB: {
+    position: "absolute",
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: "rgba(255,255,255,0.06)",
+    bottom: 10,
+    left: 16,
+  },
+  heroEyebrow: {
+    color: "rgba(255,255,255,0.72)",
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.8,
+  },
+  heroTotal: { color: "#fff", fontSize: 32, fontWeight: "900", marginTop: 6 },
+  heroMeta: { color: "rgba(255,255,255,0.82)", fontSize: 13, marginTop: 6, fontWeight: "600" },
+  trustStrip: {
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-  },
-  title: { fontSize: 18, fontWeight: "800", color: "#0F172A" },
-  banner: {
-    flexDirection: "row",
-    gap: 10,
-    alignItems: "flex-start",
-    backgroundColor: "#ECFDF5",
-    borderRadius: 12,
+    gap: 8,
+    backgroundColor: colors.flexaEmeraldLight,
+    borderRadius: colors.radius,
     borderWidth: 1,
     borderColor: "#A7F3D0",
-    padding: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
     marginBottom: 14,
   },
-  bannerText: { flex: 1, fontSize: 13, lineHeight: 19, color: "#065F46", fontWeight: "600" },
-  multiHint: {
-    fontSize: 13,
-    lineHeight: 18,
-    color: "#92400E",
-    fontWeight: "600",
-    backgroundColor: "#FFFBEB",
+  trustText: { fontSize: 12, fontWeight: "700", color: colors.flexaEmerald, flex: 1, textAlign: "center" },
+  sectionCard: {
+    backgroundColor: colors.light.card,
+    borderRadius: colors.radius,
+    borderWidth: 1,
+    borderColor: colors.light.border,
+    padding: 14,
+  },
+  sectionHeader: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 10 },
+  sectionIcon: {
+    width: 34,
+    height: 34,
     borderRadius: 10,
+    backgroundColor: colors.flexaEmeraldLight,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sectionTitle: { fontSize: 16, fontWeight: "800", color: colors.light.text },
+  bannerText: { fontSize: 13, lineHeight: 19, color: colors.light.mutedForeground, fontWeight: "600" },
+  multiHint: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    marginTop: 12,
+    backgroundColor: "#FFFBEB",
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: "#FDE68A",
     padding: 10,
-    marginBottom: 12,
   },
-  empty: { color: "#64748B", fontWeight: "600", marginTop: 24, textAlign: "center" },
-  row: {
+  multiHintText: { flex: 1, fontSize: 13, lineHeight: 18, color: "#92400E", fontWeight: "600" },
+  empty: {
+    color: colors.light.mutedForeground,
+    fontWeight: "600",
+    marginTop: 16,
+    textAlign: "center",
+    paddingVertical: 12,
+  },
+  itemCard: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    backgroundColor: "#FFFFFF",
+    gap: 10,
+    backgroundColor: colors.light.secondary,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
-    padding: 14,
-    marginBottom: 10,
+    borderColor: colors.light.border,
+    padding: 12,
+    marginTop: 10,
   },
-  itemTitle: { fontSize: 15, fontWeight: "700", color: "#0F172A" },
-  itemMeta: { fontSize: 12, color: "#64748B", marginTop: 4, fontWeight: "600" },
+  itemIndex: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.flexaGreen,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  itemIndexText: { color: "#fff", fontWeight: "800", fontSize: 12 },
+  itemTitle: { fontSize: 14, fontWeight: "800", color: colors.light.text },
+  itemMeta: { fontSize: 12, color: colors.light.mutedForeground, marginTop: 4, fontWeight: "600" },
   payBtn: {
     backgroundColor: colors.flexaGreen,
-    borderRadius: 10,
+    borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
-  payBtnText: { color: "#FFFFFF", fontWeight: "800", fontSize: 12 },
+  payBtnText: { color: colors.light.primaryForeground, fontWeight: "800", fontSize: 11 },
 });

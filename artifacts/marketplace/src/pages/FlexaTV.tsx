@@ -153,9 +153,13 @@ function getEmbedInfo(program: TvProgram): EmbedInfo | null {
       const url = program.videoUrl.includes("autoplay=1") ? program.videoUrl : `${program.videoUrl}${sep}autoplay=1`;
       return { url, isIframe: true, isDirect: false };
     }
-    // vidsrc.to / vidsrc.me — IMDB/TMDB embed (iframe, no autoplay param needed)
-    if (program.videoUrl.includes("vidsrc.to/embed/") || program.videoUrl.includes("vidsrc.me/embed/")) {
-      return { url: program.videoUrl, isIframe: true, isDirect: false };
+    // vidsrc / YTS embeds are unauthorized — never play in Flexa TV.
+    if (
+      program.videoUrl.includes("vidsrc.to/") ||
+      program.videoUrl.includes("vidsrc.me/") ||
+      program.videoUrl.includes("yts.")
+    ) {
+      return null;
     }
     return { url: program.videoUrl, isIframe: false, isDirect: true };
   }
@@ -987,18 +991,33 @@ export default function FlexaTV() {
   });
 
   const movieSearchQ = activeTab === "films" ? search : "";
-  const { data: moviesData, isFetching: moviesFetching } = useQuery<{ numFound: number; page: number; results: YtsMovie[] }>({
+  const { data: moviesData, isFetching: moviesFetching } = useQuery<{
+    numFound: number;
+    page: number;
+    results: YtsMovie[];
+    code?: string;
+    message?: string;
+  }>({
     queryKey: ["/tv/movies", movieGenre, moviePage, movieSearchQ],
-    queryFn: () => {
+    queryFn: async () => {
       const params = new URLSearchParams({ page: String(moviePage) });
       if (movieGenre !== "All") params.set("genre", movieGenre);
       if (movieSearchQ) params.set("q", movieSearchQ);
-      return fetch(`/api/tv/movies?${params}`).then(r => r.json());
+      const r = await fetch(`/api/tv/movies?${params}`);
+      const json = await r.json();
+      // Unauthorized YTS/vidsrc catalogs are disabled server-side.
+      if (r.status === 403 || json?.code === "UNAUTHORIZED_SOURCE_DISABLED") {
+        return { numFound: 0, page: 1, results: [], code: json?.code, message: json?.message };
+      }
+      return json;
     },
     staleTime: 5 * 60_000,
     enabled: activeTab === "films",
   });
-  const playableMovies = (moviesData?.results ?? []).filter(movie => Boolean(movie.videoUrl));
+  const unauthorizedFilmsDisabled = moviesData?.code === "UNAUTHORIZED_SOURCE_DISABLED";
+  const playableMovies = unauthorizedFilmsDisabled
+    ? []
+    : (moviesData?.results ?? []).filter(movie => Boolean(movie.videoUrl));
 
   const viewMutation = useMutation({
     mutationFn: (id: number) => fetch(`/api/tv/programs/${id}/view`, { method: "POST" }),
@@ -1346,18 +1365,30 @@ export default function FlexaTV() {
               </div>
             )}
 
-            {/* YTS movie grid */}
-            {moviesFetching && playableMovies.length === 0 ? (
+            {/* Unauthorized YTS catalog disabled — show Flexa-owned films only */}
+            {unauthorizedFilmsDisabled ? (
+              <div className="text-center py-10 px-4 rounded-xl border border-border bg-muted/30 text-muted-foreground mb-4">
+                <Film size={36} className="mx-auto mb-3 opacity-40" />
+                <p className="text-sm font-semibold text-foreground">Authorized Flexa films only</p>
+                <p className="text-xs mt-1 max-w-md mx-auto">
+                  {moviesData?.message ||
+                    "Third-party film catalogs are disabled. Watch programs uploaded or approved by Flexa."}
+                </p>
+              </div>
+            ) : null}
+
+            {/* Legacy YTS movie grid (only if API still returns results) */}
+            {!unauthorizedFilmsDisabled && moviesFetching && playableMovies.length === 0 ? (
               <div className="flex flex-col items-center py-16 gap-3 text-muted-foreground">
                 <Loader2 size={32} className="animate-spin opacity-50" />
                 <p className="text-sm">Chaje fim yo…</p>
               </div>
-            ) : playableMovies.length === 0 ? (
+            ) : !unauthorizedFilmsDisabled && playableMovies.length === 0 ? (
               <div className="text-center py-12 text-muted-foreground">
                 <Film size={40} className="mx-auto mb-3 opacity-30" />
                 <p className="text-sm">Pa gen rezilta pou {movieGenre}</p>
               </div>
-            ) : (
+            ) : !unauthorizedFilmsDisabled ? (
               <>
                 <div className="grid grid-cols-3 gap-2">
                   {playableMovies.map((m) => (

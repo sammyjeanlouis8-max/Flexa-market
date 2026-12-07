@@ -20,15 +20,14 @@ describe("prod API FAIL hardening", () => {
     expect(wallet).not.toContain("@anthropic-ai/sdk");
   });
 
-  it("TV YTS routes use multi-mirror helper and soft-degrade", () => {
-    expect(tv).toContain("fetchYtsListMovies");
-    expect(tv).toContain("YTS_API_BASES");
-    expect(tv).toContain("upstreamDegraded");
-    expect(tv).toMatch(/tv\/movies[\s\S]*upstreamDegraded/);
-  });
-
-  it("anime import soft-degrades instead of hard 500 on upstream timeout", () => {
-    expect(tv).toMatch(/admin\/tv\/import\/anime[\s\S]*upstreamDegraded/);
+  it("disables unauthorized YTS/vidsrc/Jikan TV catalogs", () => {
+    expect(tv).toContain("UNAUTHORIZED_SOURCE_DISABLED");
+    expect(tv).toContain("UNAUTHORIZED_TV_SOURCE");
+    expect(tv).not.toContain("fetchYtsListMovies");
+    expect(tv).not.toContain("YTS_API_BASES");
+    expect(tv).toMatch(/tv\/movies[\s\S]*UNAUTHORIZED_TV_SOURCE/);
+    expect(tv).toMatch(/admin\/tv\/import\/yts[\s\S]*UNAUTHORIZED_TV_SOURCE/);
+    expect(tv).toMatch(/admin\/tv\/import\/anime[\s\S]*UNAUTHORIZED_TV_SOURCE/);
   });
 
   it("translate soft failures stay on non-gateway status", () => {

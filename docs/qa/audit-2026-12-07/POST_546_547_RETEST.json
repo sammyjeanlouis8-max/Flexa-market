@@ -1,0 +1,55 @@
+{
+  "login": 200,
+  "flexaAiTranslate": {
+    "status": 200,
+    "body": {
+      "content": "Hello, how are you today?",
+      "model": "gemini-3.5-flash-lite",
+      "provider": "gemini",
+      "quota": {
+        "limit": 80,
+        "used": 2,
+        "remaining": 77
+      }
+    }
+  },
+  "msgTranslate": {
+    "status": 200,
+    "body": {
+      "translatedText": "hello",
+      "detectedLanguage": "English",
+      "fromCache": true
+    }
+  },
+  "ratingStatus": {
+    "status": 200,
+    "body": {
+      "alreadyRated": false,
+      "review": null
+    }
+  },
+  "walletMonitor": {
+    "status": 200
+  },
+  "digitalMe": {
+    "status": 200,
+    "body": {
+      "profile": null
+    }
+  },
+  "musicLike": {
+    "status": 200,
+    "body": {
+      "liked": true,
+      "likeCount": 1,
+      "dislikeCount": 0
+    },
+    "trackId": 6
+  },
+  "loanRetry": {
+    "status": 404,
+    "body": {
+      "error": "Installment not found"
+    }
+  }
+}

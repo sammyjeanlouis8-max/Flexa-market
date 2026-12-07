@@ -22,11 +22,14 @@ Commit: `05dd79525787386d3b58ce05d0bc0d6a03f636ae`
 
 | B-P1-5 | `GET /users/me` returns **500** (matched `/users/:id` with NaN) | `API_BATCH_01.json` | Fix PR **#534** — deploy then re-probe |
 
+| B-P1-6 | `GET /admin/wallet-monitor` returns **500** (SQL column mismatch) | `API_BATCH_02.json` | Fix PR **#536** — deploy then re-probe |
+| B-P1-7 | No GitHub PR unit CI on audit/fix branches (only deploy/mobile workflows) | `gh pr checks` empty | Optional: add lint/test workflow; not blocking product |
+
 ## P2 — quality / polish
 
 | ID | Issue | Evidence | Fix |
 |----|-------|----------|-----|
-| B-P2-1 | Admin sidebar raw i18n keys (`admin.tabAppeals`, `adminNav.homeBanners`) | Web smoke `/admin`; fix in PR **#533** (not deployed) | Merge/deploy #533 then re-verify `/admin` |
+| B-P2-1 | Admin sidebar raw i18n keys (`admin.tabAppeals`, `adminNav.homeBanners`) | Web smoke `/admin`; fix in PR **#533** (OPEN, not deployed; web batch 02 reconfirmed FAIL) | Merge/deploy #533 then re-verify `/admin` |
 | B-P2-2 | Marketplace node:test loader failures (3 files) | `AUTOMATED_GATES.json` | Align test runner (vitest vs node:test) |
 | B-P2-3 | Prior page crawl false 404s on aliases | Historical `PAGE_CRAWL_SUMMARY.json` | Prefer corrected aliases (#530); keep crawl dictionary updated |
 

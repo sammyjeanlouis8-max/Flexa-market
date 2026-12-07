@@ -80,3 +80,13 @@ WebBatch01,web,WB01-026..029,Admin listings/users/media-reviews/stats APIs,PASS,
 AdminI18n,web,AI18N-001,Missing adminNav/tabAppeals keys fixed in code,PASS,PR #533 not on prod yet,cursor/admin-i18n-nav-keys-9bb2
 APIBatch01,api,AB01,Live API batch 01 (75 cases),PASS_WITH_FAILS,1 fail GET /users/me 500,API_BATCH_01.json
 APIBatch01,api,AB01-FAIL,GET /users/me authenticated,FAIL,500 NaN :id match,fix PR #534
+CI,meta,CI-533,PR #533 checks,BLOCKED,no checks reported,workflows are deploy/mobile only
+CI,meta,CI-534,PR #534 checks,BLOCKED,no checks reported,workflows are deploy/mobile only
+CI,meta,CI-535,PR #535 checks,BLOCKED,no checks reported,workflows are deploy/mobile only
+UsersMe,api,UME-RETEST,GET /users/me after #534,FAIL,still 500 on prod,await merge+deploy #534
+UsersMe,api,UME-ABC,GET /users/abc non-numeric,FAIL,500 NaN class,covered by #534
+APIBatch02,api,AB02,Live API batch 02 (100 cases),PASS_WITH_FAILS,1 fail wallet-monitor,API_BATCH_02.json
+APIBatch02,api,AB02-FAIL,GET /admin/wallet-monitor,FAIL,500 schema mismatch,fix PR #536
+WebBatch02,web,WB02,Interactive web flows batch 02,PASS_WITH_FAILS,admin i18n still raw,web-batch-02/
+WebBatch02,web,WB02-I18N,Admin sidebar i18n keys,FAIL,raw keys on prod,#533 not deployed
+WebBatch02,web,WB02-TRANSLATE,Message translate endpoints,FAIL,504 on translate,web-batch-02 notes

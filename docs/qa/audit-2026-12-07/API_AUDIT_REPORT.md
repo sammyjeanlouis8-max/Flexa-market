@@ -9,11 +9,11 @@
 | Metric | Count |
 |--------|------:|
 | Endpoints from `artifacts/api-server/src/routes/**/*.ts` | **1222** |
-| Live-exercised (cumulative continuation) | **≈95** |
-| Live pass | **≈94** |
-| Live fail | **1** (`GET /users/me` 500) |
+| Live-exercised (cumulative continuation) | **≈190** |
+| Live pass | **≈188** |
+| Live fail | **2** (`GET /users/me`, `GET /admin/wallet-monitor`) |
 | Live fail | **0** |
-| Coverage of discovered surface | **≈7.8%** |
+| Coverage of discovered surface | **≈15.5%** |
 | Listing publish + Wasabi + media-review path | **PASS** | See `listing-publish/` |
 
 Inventory file: `API_ENDPOINT_INVENTORY.json`
@@ -75,3 +75,7 @@ Declaring the API “production ready” would be false: **98%+ of endpoints lac
 
 ## Batch 01
 See `API_BATCH_01.json` / `API_BATCH_01_SUMMARY.md`. Fix for `/users/me`: PR #534.
+
+
+## Batch 02
+See `API_BATCH_02.json`. Fail → PR #536.

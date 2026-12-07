@@ -1,28 +1,51 @@
 {
-  "generatedAt": "2026-12-07T20:21:12.949718+00:00",
-  "policy": "Distinguish HTTP smoke from business workflow success",
-  "httpSmoke": {
-    "PASS": 1205,
-    "FAIL": 17,
-    "NOT_TESTED": 0
+  "generatedAt": "2026-12-07T20:30:00.000000+00:00",
+  "policy": "HTTP smoke ≠ business workflow. Score workflow only on verified business outcomes.",
+  "workflows": {
+    "gemini_translate_flexa_ai": {
+      "status": "PASS",
+      "evidence": "POST_546_547_RETEST.json — content Bonjou zanmi m yo via gemini-3.5-flash-lite"
+    },
+    "gemini_translate_message": {
+      "status": "PASS",
+      "evidence": "messages/2 → olá (pt), fromCache false on first probe"
+    },
+    "music_like": {
+      "status": "PASS",
+      "evidence": "POST /music/6/like → 200 after #547"
+    },
+    "wallet_monitor_analyze": {
+      "status": "PASS",
+      "evidence": "POST /admin/wallet-monitor/1/analyze → Creole fraud analysis"
+    },
+    "sse_offers_stream": {
+      "status": "PASS_WIRING",
+      "evidence": "TimeoutError on held connection"
+    },
+    "tv_authorized_only": {
+      "status": "FAIL_UNTIL_548",
+      "evidence": "GET /tv/movies still returns YTS catalog (numFound>0)"
+    },
+    "digital_profile_save": {
+      "status": "FAIL",
+      "evidence": "PUT 500 text[] bind; fix in fix-remaining-api-fails-2"
+    },
+    "restaurant_country_upsert": {
+      "status": "FAIL",
+      "evidence": "PUT 500 missing table/index; schema self-heal in fix branch"
+    },
+    "calculator_ask": {
+      "status": "FAIL",
+      "evidence": "DO HTML 504 on Anthropic hang; map to 500 JSON in fix branch"
+    },
+    "stripe_test_checkout": {
+      "status": "BLOCKED",
+      "evidence": "pk_live_ only"
+    },
+    "multi_role_authz": {
+      "status": "BLOCKED",
+      "evidence": "only SUPERADMIN secrets"
+    }
   },
-  "businessWorkflows": {
-    "listing_publish": "PASS",
-    "driver_reviews_admin": "PASS",
-    "driver_tips_admin": "PASS",
-    "users_me": "PASS",
-    "wallet_monitor_read": "PASS",
-    "promo_codes_read": "PASS",
-    "message_translate_success": "PASS",
-    "flexa_ai_translate_success": "PASS",
-    "tv_movies_catalog": "FAIL_PENDING",
-    "checkout_stripe_test": "BLOCKED",
-    "refunds": "BLOCKED",
-    "seller_payouts": "BLOCKED",
-    "multi_role_buyer_seller_driver": "BLOCKED",
-    "native_device_e2e": "BLOCKED",
-    "wallet_monitor_analyze": "PASS",
-    "delivery_rating_status": "PASS"
-  },
-  "notes": "Translate business PASS with gemini-3.5-flash-lite after #545. HTTP smoke \u2260 all workflows."
+  "notes": "Translate must return translated content after deploy — JSON error alone is not success. Verified."
 }

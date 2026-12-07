@@ -1,0 +1,102 @@
+{
+  "generatedAt": "2026-12-07T20:45:21.047128+00:00",
+  "apiModulePaths": [
+    {
+      "path": "/services/digital/listings?limit=2",
+      "status": 200,
+      "preview": "{'listings': []}"
+    },
+    {
+      "path": "/delivery/available?limit=2",
+      "status": 403,
+      "preview": "{'error': 'Not an approved driver'}"
+    },
+    {
+      "path": "/admin/stats",
+      "status": 200,
+      "preview": "{'globalTotalRegisteredUsers': 113, 'totalUsers': 113, 'onlineUsers': 2, 'activeUsers': 14, 'newRegistrations': 6, 'newR"
+    },
+    {
+      "path": "/wallet/balance",
+      "status": 200,
+      "preview": "{'balanceUsd': 9997491, 'availableUsd': 9997489.5, 'minReservedUsd': 1.5, 'securityBalance': 0, 'firstRechargeDone': Tru"
+    },
+    {
+      "path": "/users/me",
+      "status": 200,
+      "preview": "{'id': 1, 'name': 'Fanfan', 'avatar': '', 'bio': 'audit', 'country': 'Haiti', 'location': 'West Palm Beach', 'state': 'F"
+    },
+    {
+      "path": "/notifications?limit=5",
+      "status": 200,
+      "preview": "[{'id': 2995, 'type': 'media_review', 'isRead': False, 'listingId': None, 'referenceId': 13, 'commentId': None, 'actorId"
+    },
+    {
+      "path": "/favorites?limit=5",
+      "status": 200,
+      "preview": "[{'id': 102, 'title': \"4-Pack Men's Polyester Micro-Elastic Breathable Muscle Tank Tops, Durable Fitness Apparel for All"
+    }
+  ],
+  "webPages": [
+    {
+      "url": "https://flexamarket.com/",
+      "status": 200,
+      "len": 8000
+    },
+    {
+      "url": "https://flexamarket.com/sell",
+      "status": 200,
+      "len": 8000
+    },
+    {
+      "url": "https://flexamarket.com/messages",
+      "status": 200,
+      "len": 8000
+    },
+    {
+      "url": "https://flexamarket.com/admin",
+      "status": 200,
+      "len": 8000
+    },
+    {
+      "url": "https://flexamarket.com/tv",
+      "status": 200,
+      "len": 8000
+    },
+    {
+      "url": "https://flexamarket.com/music",
+      "status": 200,
+      "len": 8000
+    },
+    {
+      "url": "https://flexamarket.com/wholesale",
+      "status": 200,
+      "len": 8000
+    },
+    {
+      "url": "https://flexamarket.com/restaurants",
+      "status": 200,
+      "len": 8000
+    },
+    {
+      "url": "https://flexamarket.com/jobs",
+      "status": 200,
+      "len": 8000
+    },
+    {
+      "url": "https://flexamarket.com/beauty",
+      "status": 200,
+      "len": 8000
+    },
+    {
+      "url": "https://flexamarket.com/services",
+      "status": 200,
+      "len": 8000
+    },
+    {
+      "url": "https://flexamarket.com/listing/172",
+      "status": 200,
+      "len": 8000
+    }
+  ]
+}

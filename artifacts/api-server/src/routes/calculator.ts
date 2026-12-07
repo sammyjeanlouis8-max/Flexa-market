@@ -9,7 +9,7 @@ const baseURL = process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL;
 const apiKey  = process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY;
 
 const client = baseURL && apiKey
-  ? new Anthropic({ baseURL, apiKey, timeout: 25000 })
+  ? new Anthropic({ baseURL, apiKey, timeout: 12000 })
   : null;
 
 const calcLimiter = rateLimit({
@@ -55,8 +55,9 @@ RULES:
 type ChatMessage = { role: "user" | "assistant"; content: string };
 
 router.post("/calculator/ask", requireAuth, calcLimiter, async (req, res) => {
+  // Never 503 — DigitalOcean App Platform HTML-wraps gateway-class statuses.
   if (!client) {
-    res.status(503).json({ error: "Calculator AI is not configured" });
+    res.status(500).json({ error: "Calculator AI is not configured", code: "CALCULATOR_NOT_CONFIGURED" });
     return;
   }
 
@@ -90,12 +91,17 @@ router.post("/calculator/ask", requireAuth, calcLimiter, async (req, res) => {
   }
 
   try {
-    const response = await client.messages.create({
-      model: "claude-haiku-4-5",
-      max_tokens: 1024,
-      system: SYSTEM_PROMPT,
-      messages: cleaned,
-    });
+    const response = await Promise.race([
+      client.messages.create({
+        model: "claude-haiku-4-5",
+        max_tokens: 1024,
+        system: SYSTEM_PROMPT,
+        messages: cleaned,
+      }),
+      new Promise<never>((_, reject) => {
+        setTimeout(() => reject(Object.assign(new Error("Calculator timed out"), { status: 504 })), 14000);
+      }),
+    ]);
 
     const text = response.content
       .filter((b): b is Anthropic.TextBlock => b.type === "text")
@@ -109,7 +115,11 @@ router.post("/calculator/ask", requireAuth, calcLimiter, async (req, res) => {
     if (status === 429) {
       res.status(429).json({ error: "Too many requests. Wait a moment and try again." });
     } else {
-      res.status(500).json({ error: "The calculator is not responding. Try again." });
+      // Map upstream timeouts to 500 JSON (not 502/503/504 gateway) so DO does not HTML-wrap.
+      res.status(500).json({
+        error: "The calculator is not responding. Try again.",
+        code: status === 504 ? "CALCULATOR_TIMEOUT" : "CALCULATOR_UPSTREAM_ERROR",
+      });
     }
   }
 });

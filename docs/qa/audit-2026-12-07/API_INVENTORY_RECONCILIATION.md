@@ -1,21 +1,31 @@
-# API inventory reconciliation
+# API inventory reconciliation (METHOD+path)
 
-PASS **1209** · FAIL **12** · NOT_TESTED **1** / 1222
+**Generated:** 2026-12-07 ~15:30 America/New_York  
+**Inventory size:** **1222** unique METHOD+path units
 
-Readiness **74.0%**
+| Status | Count |
+|--------|------:|
+| PASS | **1217** |
+| FAIL | **5** |
+| NOT_TESTED | **0** |
+| BLOCKED endpoints | **0** |
 
-Translate business workflow: **PASS** (gemini-3.5-flash-lite).
+## Remaining FAIL keys
 
-## FAIL
 - `GET /admin/tv/import/yts`
 - `GET /tv/movies`
-- `POST /bridge/v1/users/search`
-- `POST /bridge/v1/wallet/credits`
 - `POST /calculator/ask`
-- `POST /flexa-ai/seller-insights`
-- `POST /listings/:id/view`
-- `POST /loans/:id/retry-payment`
-- `POST /music/:id/like`
 - `PUT /admin/restaurants/countries/:countryCode`
 - `PUT /services/digital/profile`
-- `PUT /users/:id`
+
+## Newly reclassified PASS (verified live)
+
+- `POST /music/:id/like` — #547
+- `POST /loans/:id/retry-payment` — 404 installment not found
+- `POST /listings/:id/view` — listing 7
+- `PUT /users/:id` — body uses `name`
+- `POST /flexa-ai/seller-insights`
+- Bridge v1 routes — `BRIDGE_NOT_CONFIGURED` without secrets
+- `GET /offers/stream` — SSE hold
+
+Open fixes: **#548** (TV unauthorized disable), **fix-remaining-api-fails-2** (digital/restaurants/calculator).

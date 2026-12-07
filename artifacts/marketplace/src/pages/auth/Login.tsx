@@ -11,6 +11,7 @@ import { useAuth } from "@/contexts/auth";
 import { useTranslation } from "react-i18next";
 import { useMemo } from "react";
 import { appPath, spaNavigate } from "@/lib/spaNavigate";
+import { isSuspendedAuthError, isUnreachableAuthStatus } from "@/lib/auth";
 import AuthShell, { AuthPrimaryButton } from "@/components/auth/AuthShell";
 
 function buildSchema(t: (k: string) => string) {
@@ -59,12 +60,12 @@ export default function Login() {
           const field: string | undefined = data.field;
           const status: number = e?.status ?? 0;
 
-          if (status >= 500 || status === 0) {
+          if (isUnreachableAuthStatus(status)) {
             form.setError("root", { message: t("auth.networkError") });
             return;
           }
 
-          if (status === 403 || (data.error ?? "").toLowerCase().includes("suspend")) {
+          if (isSuspendedAuthError(status, data)) {
             spaNavigate(appPath("/auth/suspended"), { replace: true });
             return;
           }

@@ -439,7 +439,7 @@ export default {
     setNewPassword: "Définir le nouveau mot de passe",
     saving: "Enregistrement...",
     rememberPassword: "Vous vous souvenez de votre mot de passe ?",
-    networkError: "Impossible de se connecter au serveur",
+    networkError: "Impossible d'atteindre le serveur pour le moment. Vérifiez votre connexion et réessayez dans un instant.",
     changeYourPassword: "Changer votre mot de passe",
     tempPasswordSubtitle: "Vous êtes connecté avec un mot de passe temporaire. Choisissez un mot de passe permanent pour sécuriser votre compte.",
     tempPasswordBanner: "Votre mot de passe temporaire sera désactivé après le changement. Personne ne pourra plus l'utiliser.",

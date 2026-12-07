@@ -96,7 +96,11 @@ export async function loginWithEmail(input: {
   } catch {
     return {
       ok: false,
-      error: { status: 0, error: "Could not connect to server" },
+      error: {
+        status: 0,
+        error:
+          "Can't reach the server right now. Check your connection and try again in a moment.",
+      },
     };
   }
 }
@@ -145,7 +149,11 @@ export async function registerAccount(input: {
   } catch {
     return {
       ok: false,
-      error: { status: 0, error: "Could not connect to server" },
+      error: {
+        status: 0,
+        error:
+          "Can't reach the server right now. Check your connection and try again in a moment.",
+      },
     };
   }
 }

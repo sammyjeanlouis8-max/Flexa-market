@@ -439,7 +439,7 @@ export default {
     setNewPassword: "Set New Password",
     saving: "Saving...",
     rememberPassword: "Remember your password?",
-    networkError: "Could not connect to server",
+    networkError: "Can't reach the server right now. Check your connection and try again in a moment.",
     changeYourPassword: "Change Your Password",
     tempPasswordSubtitle: "You are logged in with a temporary password. Choose a permanent password to secure your account.",
     tempPasswordBanner: "Your temporary password will be deactivated after the change. No one will be able to use it again.",

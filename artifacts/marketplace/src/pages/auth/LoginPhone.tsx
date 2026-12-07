@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { PHONE_COUNTRIES, getPhoneCountry, ISO_TO_COUNTRY } from "@/lib/phoneCountries";
 import { appPath, spaNavigate } from "@/lib/spaNavigate";
+import { isSuspendedAuthError, isUnreachableAuthStatus } from "@/lib/auth";
 import AuthShell, { AuthPrimaryButton } from "@/components/auth/AuthShell";
 
 type OtpChannel = "sms" | "email";
@@ -108,8 +109,9 @@ export default function LoginPhone() {
               },
               onError: (e: any) => {
                 const status: number = e?.status ?? 0;
-                const rawMsg: string = e?.data?.error ?? "";
-                if (status >= 500 || status === 0) {
+                const data = e?.data ?? {};
+                const rawMsg: string = data.error ?? "";
+                if (isUnreachableAuthStatus(status)) {
                   toast({
                     title: t("auth.loginFailed"),
                     description: t("auth.networkError"),
@@ -117,7 +119,7 @@ export default function LoginPhone() {
                   });
                   return;
                 }
-                if (status === 403 || rawMsg.toLowerCase().includes("suspend")) {
+                if (isSuspendedAuthError(status, data)) {
                   spaNavigate(appPath("/auth/suspended"), { replace: true });
                   return;
                 }

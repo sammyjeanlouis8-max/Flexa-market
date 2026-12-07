@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-07T19:50:18.831445+00:00",
-  "verifiedReadinessPercent": 50.3,
+  "generatedAt": "2026-12-07T20:00:44.611346+00:00",
+  "verifiedReadinessPercent": 58.9,
   "components": {
     "automated_gates_store_compliance": {
       "weight": 0.12,
@@ -19,17 +19,17 @@
     },
     "critical_prod_api_defects": {
       "weight": 0.18,
-      "score": 0.42857142857142855,
-      "evidence": "3/7 PASS: users/me, wallet-monitor, promo; FAIL: driver-reviews, driver-tips, translate(:id), tv movies/imports partial"
+      "score": 0.7142857142857143,
+      "evidence": "5/7 PASS: users/me, wallet-monitor, promo, driver-reviews, driver-tips; FAIL: translate HTML-502 wrap (500-hotfix pending), tv movies/imports"
     },
     "api_inventory_coverage": {
       "weight": 0.2,
-      "score": 0.34124386252045824,
-      "evidence": "417/1222 METHOD+path PASS"
+      "score": 0.4132569558101473,
+      "evidence": "505/1222 METHOD+path PASS"
     },
     "web_interactive_coverage": {
       "weight": 0.12,
-      "score": 0.36694677871148457,
+      "score": 0.3669,
       "evidence": "~131 web routes/cases across batches 01-06 / 357"
     },
     "multi_role_authz": {
@@ -49,17 +49,23 @@
     },
     "ci_actions_health": {
       "weight": 0.02,
-      "score": 0.0,
-      "evidence": "Actions startup_failure / forever-queued; #542/#543 not mergeable under policy"
+      "score": 1.0,
+      "evidence": "Actions recovered; #542+#543 merged green; Deploy SUCCESS"
     }
   },
   "formula": "sum(weight_i * score_i) * 100",
   "policy": "BLOCKED/NOT_TESTED/undeployed fixes score 0. No inflation. Exact API counts separate from weighted readiness.",
   "apiExactCounts": {
-    "PASS": 417,
+    "PASS": 505,
     "FAIL": 6,
-    "NOT_TESTED": 799,
+    "BLOCKED": 0,
+    "NOT_TESTED": 711,
     "TOTAL": 1222
   },
-  "webCasesApprox": 131
+  "webCasesApprox": 131,
+  "mergedPrs": [
+    "#542",
+    "#543"
+  ],
+  "openHotfix": "cursor/fix-translate-do-502-wrap-9bb2"
 }

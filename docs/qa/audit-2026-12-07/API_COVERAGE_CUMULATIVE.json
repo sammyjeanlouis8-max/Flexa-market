@@ -1,21 +1,22 @@
 {
-  "generatedAt": "2026-12-07T19:40:17.678752+00:00",
+  "generatedAt": "2026-12-07T20:00:44.611298+00:00",
   "inventoryEndpoints": 1222,
   "inventoryUniquePaths": 1092,
-  "liveProbedUniquePaths": 408,
-  "PASS": 394,
+  "PASS": 505,
   "FAIL": 6,
-  "NOT_TESTED_paths": 729,
-  "BLOCKED": {
-    "multi_role_authz_matrix": "BLOCKED \u2014 only FLEXA_TEST_SUPERADMIN_*",
-    "stripe_test_charges": "BLOCKED \u2014 pk_live_* on prod",
-    "native_device_e2e": "BLOCKED \u2014 no device; no new builds"
+  "NOT_TESTED": 711,
+  "BLOCKED_workflows": {
+    "multi_role": "BLOCKED \u2014 only FLEXA_TEST_SUPERADMIN_* present",
+    "stripe_test": "BLOCKED \u2014 pk_live_* on production",
+    "native_e2e": "BLOCKED \u2014 no device; no new builds authorized"
   },
   "failPaths": [
-    "/admin/driver-reviews",
-    "/admin/driver-tips",
-    "/admin/tv/import/anime",
-    "/admin/tv/import/yts"
+    "GET /admin/tv/import/anime",
+    "GET /admin/tv/import/yts",
+    "GET /delivery/:id/rating-status",
+    "GET /tv/movies",
+    "POST /flexa-ai/translate",
+    "POST /messages/:id/translate"
   ],
-  "notes": "FAIL list includes historical fails not all revalidated this minute; post-#539 wallet/promo/users/me are PASS on live."
+  "notes": "Exact METHOD+path after batches 17\u201319 + post-#542 live rechecks. SSE /offers/stream left NOT_TESTED."
 }

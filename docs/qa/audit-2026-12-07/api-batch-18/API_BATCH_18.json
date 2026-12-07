@@ -1,0 +1,1011 @@
+{
+  "generatedAt": "2026-12-07T19:59:22.848283+00:00",
+  "batch": "API_BATCH_18",
+  "counts": {
+    "PASS": 99,
+    "FAIL": 1
+  },
+  "total": 100,
+  "results": [
+    {
+      "id": "GET /beauty/businesses/:id/portfolio",
+      "method": "GET",
+      "path": "/beauty/businesses/:id/portfolio",
+      "probedPath": "/beauty/businesses/1/portfolio",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 87,
+      "notes": "{\"items\":[],\"pagination\":{\"limit\":24,\"offset\":0,\"total\":0,\"hasMore\":false,\"nextOffset\":null}}"
+    },
+    {
+      "id": "GET /beauty/businesses/:id/reviews",
+      "method": "GET",
+      "path": "/beauty/businesses/:id/reviews",
+      "probedPath": "/beauty/businesses/1/reviews",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 82,
+      "notes": "{\"reviews\":[],\"avgRating\":0,\"ratingCount\":0}"
+    },
+    {
+      "id": "GET /beauty/categories",
+      "method": "GET",
+      "path": "/beauty/categories",
+      "probedPath": "/beauty/categories",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 397,
+      "notes": "{\"categories\":[{\"id\":1,\"kind\":\"primary\",\"slug\":\"beauty-studio\",\"nameEn\":\"Beauty Studio\",\"nameFr\":\"Studio de beaut\u00e9\",\"nameHt\":\"Estidyo bote\",\"nameEs\":\"Estudio de"
+    },
+    {
+      "id": "GET /beauty/center/:businessId/appointments",
+      "method": "GET",
+      "path": "/beauty/center/:businessId/appointments",
+      "probedPath": "/beauty/center/1/appointments",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 90,
+      "notes": "{\"appointments\":[]}"
+    },
+    {
+      "id": "GET /beauty/center/:businessId/calendar",
+      "method": "GET",
+      "path": "/beauty/center/:businessId/calendar",
+      "probedPath": "/beauty/center/1/calendar",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 142,
+      "notes": "{\"error\":\"from and to are required ISO dates\"}"
+    },
+    {
+      "id": "GET /beauty/center/:businessId/overview",
+      "method": "GET",
+      "path": "/beauty/center/:businessId/overview",
+      "probedPath": "/beauty/center/1/overview",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 176,
+      "notes": "{\"business\":{\"id\":1,\"ownerId\":3812,\"businessType\":\"beauty_studio\",\"name\":\"QA-ISO-1796467899 Salon\",\"slug\":\"qa-iso-1796467899-salon\",\"description\":\"Isolated QA b"
+    },
+    {
+      "id": "GET /beauty/center/:businessId/revenue",
+      "method": "GET",
+      "path": "/beauty/center/:businessId/revenue",
+      "probedPath": "/beauty/center/1/revenue",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 93,
+      "notes": "{\"currency\":\"USD\",\"from\":\"2026-11-07T19:59:12.659Z\",\"to\":\"2026-12-07T19:59:12.659Z\",\"totalMinor\":0,\"total\":0,\"breakdown\":{\"collectedMinor\":0,\"collected\":0,\"depo"
+    },
+    {
+      "id": "GET /beauty/countries",
+      "method": "GET",
+      "path": "/beauty/countries",
+      "probedPath": "/beauty/countries",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 86,
+      "notes": "{\"countries\":[{\"countryCode\":\"HT\",\"enabled\":true,\"status\":\"approved\",\"publiclyActive\":true,\"notes\":\"Public launch market for S\u00e9duire Beauty\"}]}"
+    },
+    {
+      "id": "GET /beauty/identity/document",
+      "method": "GET",
+      "path": "/beauty/identity/document",
+      "probedPath": "/beauty/identity/document",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 62,
+      "notes": "{\"error\":\"Invalid document key\"}"
+    },
+    {
+      "id": "GET /beauty/identity/privacy-notice",
+      "method": "GET",
+      "path": "/beauty/identity/privacy-notice",
+      "probedPath": "/beauty/identity/privacy-notice",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 70,
+      "notes": "{\"notice\":\"Your identification documents and selfie are strictly confidential. They are used to verify your identity and protect the Flexa Market community. Onl"
+    },
+    {
+      "id": "GET /beauty/launch",
+      "method": "GET",
+      "path": "/beauty/launch",
+      "probedPath": "/beauty/launch",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 79,
+      "notes": "{\"native\":true,\"publicLaunch\":true,\"access\":\"public\",\"privacyNotice\":\"Your identification documents and selfie are strictly confidential. They are used to verif"
+    },
+    {
+      "id": "GET /beauty/my-appointments",
+      "method": "GET",
+      "path": "/beauty/my-appointments",
+      "probedPath": "/beauty/my-appointments",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 56,
+      "notes": "{\"appointments\":[]}"
+    },
+    {
+      "id": "GET /beauty/my-businesses",
+      "method": "GET",
+      "path": "/beauty/my-businesses",
+      "probedPath": "/beauty/my-businesses",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 60,
+      "notes": "{\"businesses\":[]}"
+    },
+    {
+      "id": "GET /beauty/my-businesses/:id",
+      "method": "GET",
+      "path": "/beauty/my-businesses/:id",
+      "probedPath": "/beauty/my-businesses/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 176,
+      "notes": "{\"business\":{\"id\":1,\"ownerId\":3812,\"businessType\":\"beauty_studio\",\"name\":\"QA-ISO-1796467899 Salon\",\"slug\":\"qa-iso-1796467899-salon\",\"description\":\"Isolated QA b"
+    },
+    {
+      "id": "GET /beauty/my-businesses/:id/identity",
+      "method": "GET",
+      "path": "/beauty/my-businesses/:id/identity",
+      "probedPath": "/beauty/my-businesses/1/identity",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 81,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "GET /beauty/professionals/:id",
+      "method": "GET",
+      "path": "/beauty/professionals/:id",
+      "probedPath": "/beauty/professionals/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 96,
+      "notes": "{\"professional\":{\"id\":1,\"businessId\":1,\"fullName\":\"QA Seller 9bb2\",\"photoUrl\":null,\"biography\":\"\",\"yearsExperience\":0,\"specializations\":[],\"certifications\":[],\""
+    },
+    {
+      "id": "GET /beauty/recently-viewed",
+      "method": "GET",
+      "path": "/beauty/recently-viewed",
+      "probedPath": "/beauty/recently-viewed",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 71,
+      "notes": "{\"recentlyViewed\":[]}"
+    },
+    {
+      "id": "GET /beauty/services/:id",
+      "method": "GET",
+      "path": "/beauty/services/:id",
+      "probedPath": "/beauty/services/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 74,
+      "notes": "{\"error\":\"Service not found\"}"
+    },
+    {
+      "id": "GET /bnpl/eligibility",
+      "method": "GET",
+      "path": "/bnpl/eligibility",
+      "probedPath": "/bnpl/eligibility",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 103,
+      "notes": "{\"eligible\":true,\"score\":75,\"accountAgeDays\":225,\"completedOrders\":1,\"isPhoneVerified\":true,\"avgRating\":0,\"checks\":[{\"label\":\"Kont aktif 90+ jou\",\"passed\":true,"
+    },
+    {
+      "id": "GET /bnpl/settings",
+      "method": "GET",
+      "path": "/bnpl/settings",
+      "probedPath": "/bnpl/settings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 98,
+      "notes": "{\"klarnaEnabled\":true,\"affirmEnabled\":true,\"afterpayEnabled\":true,\"minAmountUsd\":50,\"maxAmountUsd\":2000,\"platformFeePct\":3.5}"
+    },
+    {
+      "id": "GET /boost-analytics",
+      "method": "GET",
+      "path": "/boost-analytics",
+      "probedPath": "/boost-analytics",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 174,
+      "notes": "{\"range\":{\"key\":\"30d\",\"from\":\"2026-11-08T00:00:00.000Z\",\"to\":\"2026-12-07T19:59:13.867Z\"},\"attributionWindowDays\":7,\"summary\":{\"totalBoostSpend\":{\"value\":0.53,\"a"
+    },
+    {
+      "id": "GET /boost-analytics/:boostId",
+      "method": "GET",
+      "path": "/boost-analytics/:boostId",
+      "probedPath": "/boost-analytics/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 81,
+      "notes": "{\"error\":\"Campaign not found\"}"
+    },
+    {
+      "id": "GET /boost/random-video",
+      "method": "GET",
+      "path": "/boost/random-video",
+      "probedPath": "/boost/random-video",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 82,
+      "notes": "{\"listing\":null}"
+    },
+    {
+      "id": "GET /booster/analytics",
+      "method": "GET",
+      "path": "/booster/analytics",
+      "probedPath": "/booster/analytics",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 85,
+      "notes": "{\"totals\":{\"impressions\":75,\"reach\":null,\"reachAvailable\":false,\"videoViews\":0,\"clicks\":0,\"skips\":0,\"spend\":0.38,\"campaigns\":3},\"series\":[],\"note\":\"Series uses "
+    },
+    {
+      "id": "GET /booster/audiences",
+      "method": "GET",
+      "path": "/booster/audiences",
+      "probedPath": "/booster/audiences",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 74,
+      "notes": "{\"audiences\":[]}"
+    },
+    {
+      "id": "GET /booster/campaigns",
+      "method": "GET",
+      "path": "/booster/campaigns",
+      "probedPath": "/booster/campaigns",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 91,
+      "notes": "{\"campaigns\":[{\"boostId\":105,\"listingId\":135,\"title\":\"Video Promo\",\"description\":null,\"thumbnail\":null,\"boostVideoUrl\":null,\"boostImageUrl\":null,\"adFormat\":\"vid"
+    },
+    {
+      "id": "GET /booster/meta",
+      "method": "GET",
+      "path": "/booster/meta",
+      "probedPath": "/booster/meta",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 75,
+      "notes": "{\"maxVideoSeconds\":120,\"budgetPresets\":[2,5,10,20],\"haitiDepartments\":[\"Ouest\",\"Nord\",\"Nord-Est\",\"Nord-Ouest\",\"Artibonite\",\"Centre\",\"Sud\",\"Sud-Est\",\"Grand'Anse\""
+    },
+    {
+      "id": "GET /chatbot/status",
+      "method": "GET",
+      "path": "/chatbot/status",
+      "probedPath": "/chatbot/status",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 57,
+      "notes": "{\"available\":true,\"provider\":\"gemini\",\"model\":\"gemini-2.5-flash\",\"geminiModel\":\"gemini-2.5-flash\",\"geminiConfigured\":true,\"preferredProvider\":\"auto\",\"capabiliti"
+    },
+    {
+      "id": "GET /commission/quote",
+      "method": "GET",
+      "path": "/commission/quote",
+      "probedPath": "/commission/quote",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 85,
+      "notes": "{\"error\":\"listingId required\"}"
+    },
+    {
+      "id": "GET /conversations/:id/messages",
+      "method": "GET",
+      "path": "/conversations/:id/messages",
+      "probedPath": "/conversations/1/messages",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 135,
+      "notes": "[{\"id\":1,\"conversationId\":1,\"senderId\":1,\"senderName\":\"Fanfan\",\"senderAvatar\":\"\",\"senderIsAdmin\":true,\"content\":\"konbyen li vann\",\"messageType\":\"text\",\"mediaUrl"
+    },
+    {
+      "id": "GET /conversations/unread-count",
+      "method": "GET",
+      "path": "/conversations/unread-count",
+      "probedPath": "/conversations/unread-count",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 75,
+      "notes": "{\"count\":0}"
+    },
+    {
+      "id": "GET /credit-score/my",
+      "method": "GET",
+      "path": "/credit-score/my",
+      "probedPath": "/credit-score/my",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 177,
+      "notes": "{\"score\":377,\"level\":\"poor\",\"loanRecommendation\":\"declined\",\"breakdown\":{\"salesPts\":0,\"reviewsPts\":0,\"activityPts\":98,\"ordersPts\":0,\"agePts\":46,\"responseRatePts"
+    },
+    {
+      "id": "GET /credit-score/user/:id",
+      "method": "GET",
+      "path": "/credit-score/user/:id",
+      "probedPath": "/credit-score/user/1",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 200,
+      "notes": "{\"error\":\"Forbidden\"}"
+    },
+    {
+      "id": "GET /delivery/:id/driver-view",
+      "method": "GET",
+      "path": "/delivery/:id/driver-view",
+      "probedPath": "/delivery/1/driver-view",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 86,
+      "notes": "{\"error\":\"Not your delivery\"}"
+    },
+    {
+      "id": "GET /delivery/:id/rating-status",
+      "method": "GET",
+      "path": "/delivery/:id/rating-status",
+      "probedPath": "/delivery/1/rating-status",
+      "status": 500,
+      "verdict": "FAIL",
+      "ms": 151,
+      "notes": "{\"error\":\"Internal server error\"}"
+    },
+    {
+      "id": "GET /delivery/:id/tip-status",
+      "method": "GET",
+      "path": "/delivery/:id/tip-status",
+      "probedPath": "/delivery/1/tip-status",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 59,
+      "notes": "{\"alreadyTipped\":false,\"tip\":null}"
+    },
+    {
+      "id": "GET /delivery/application",
+      "method": "GET",
+      "path": "/delivery/application",
+      "probedPath": "/delivery/application",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 77,
+      "notes": "{\"application\":null,\"driver\":null}"
+    },
+    {
+      "id": "GET /delivery/browse",
+      "method": "GET",
+      "path": "/delivery/browse",
+      "probedPath": "/delivery/browse",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 174,
+      "notes": "{\"deliveries\":[{\"id\":29,\"deliveryMethod\":\"motorcycle\",\"pickupAddress\":null,\"pickupCity\":\"P\u00e9tion-Ville\",\"deliveryAddress\":\"12 Rue Capois, Port-au-Prince, Ouest\","
+    },
+    {
+      "id": "GET /delivery/buyer/active",
+      "method": "GET",
+      "path": "/delivery/buyer/active",
+      "probedPath": "/delivery/buyer/active",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 189,
+      "notes": "{\"delivery\":null}"
+    },
+    {
+      "id": "GET /delivery/cities",
+      "method": "GET",
+      "path": "/delivery/cities",
+      "probedPath": "/delivery/cities",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 123,
+      "notes": "{\"cities\":[]}"
+    },
+    {
+      "id": "GET /delivery/countries",
+      "method": "GET",
+      "path": "/delivery/countries",
+      "probedPath": "/delivery/countries",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "{\"driverMatchingCountries\":[\"Haiti\",\"Dominican Republic\"],\"carrierCountries\":[\"USA\",\"Canada\",\"Mexico\",\"Brazil\",\"Colombia\",\"Chile\",\"Jamaica\",\"Trinidad and Tobago"
+    },
+    {
+      "id": "GET /delivery/driver/stats",
+      "method": "GET",
+      "path": "/delivery/driver/stats",
+      "probedPath": "/delivery/driver/stats",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 152,
+      "notes": "{\"driver\":{\"id\":null,\"userId\":1,\"status\":\"active\",\"isOnline\":true,\"country\":\"Haiti\",\"department\":null,\"commune\":null,\"workZones\":[]},\"stats\":{\"deliveriesToday\":"
+    },
+    {
+      "id": "GET /delivery/my",
+      "method": "GET",
+      "path": "/delivery/my",
+      "probedPath": "/delivery/my",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 102,
+      "notes": "{\"deliveries\":[]}"
+    },
+    {
+      "id": "GET /delivery/tracking/:id",
+      "method": "GET",
+      "path": "/delivery/tracking/:id",
+      "probedPath": "/delivery/tracking/1",
+      "status": 410,
+      "verdict": "PASS",
+      "ms": 82,
+      "notes": "{\"error\":\"This delivery was cancelled and is no longer available\"}"
+    },
+    {
+      "id": "GET /driver/delivery-history",
+      "method": "GET",
+      "path": "/driver/delivery-history",
+      "probedPath": "/driver/delivery-history",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 78,
+      "notes": "{\"deliveries\":[],\"isAdminView\":true}"
+    },
+    {
+      "id": "GET /driver/selfie-session/:id",
+      "method": "GET",
+      "path": "/driver/selfie-session/:id",
+      "probedPath": "/driver/selfie-session/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"error\":\"Session not found\"}"
+    },
+    {
+      "id": "GET /exchange-rate",
+      "method": "GET",
+      "path": "/exchange-rate",
+      "probedPath": "/exchange-rate",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 99,
+      "notes": "{\"rate\":138,\"spread\":2,\"displayRate\":140,\"cashoutRate\":134,\"dopRate\":60,\"htg\":{\"rate\":138,\"spread\":2,\"displayRate\":140,\"cashoutRate\":134},\"dop\":{\"rate\":60}}"
+    },
+    {
+      "id": "GET /fintech/admin/orders",
+      "method": "GET",
+      "path": "/fintech/admin/orders",
+      "probedPath": "/fintech/admin/orders",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 76,
+      "notes": "[]"
+    },
+    {
+      "id": "GET /fintech/admin/payouts",
+      "method": "GET",
+      "path": "/fintech/admin/payouts",
+      "probedPath": "/fintech/admin/payouts",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 73,
+      "notes": "[]"
+    },
+    {
+      "id": "GET /fintech/admin/stats",
+      "method": "GET",
+      "path": "/fintech/admin/stats",
+      "probedPath": "/fintech/admin/stats",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 86,
+      "notes": "{\"totalVendors\":1,\"totalOrders\":0,\"totalRevenue\":0,\"totalCommission\":0,\"pendingPayouts\":0,\"paidPayouts\":0}"
+    },
+    {
+      "id": "GET /fintech/admin/vendors",
+      "method": "GET",
+      "path": "/fintech/admin/vendors",
+      "probedPath": "/fintech/admin/vendors",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 130,
+      "notes": "[{\"id\":1,\"userId\":1,\"moncashNumber\":null,\"moncashConfirmed\":false,\"balance\":0,\"name\":\"Fanfan\",\"email\":\"[REDACTED_EMAIL]\"}]"
+    },
+    {
+      "id": "GET /fintech/orders",
+      "method": "GET",
+      "path": "/fintech/orders",
+      "probedPath": "/fintech/orders",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 73,
+      "notes": "[]"
+    },
+    {
+      "id": "GET /fintech/vendor/me",
+      "method": "GET",
+      "path": "/fintech/vendor/me",
+      "probedPath": "/fintech/vendor/me",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 72,
+      "notes": "{\"id\":1,\"userId\":1,\"moncashNumber\":null,\"moncashConfirmed\":false,\"balance\":0,\"name\":\"Fanfan\",\"email\":\"[REDACTED_EMAIL]\"}"
+    },
+    {
+      "id": "GET /fintech/vendor/orders",
+      "method": "GET",
+      "path": "/fintech/vendor/orders",
+      "probedPath": "/fintech/vendor/orders",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 141,
+      "notes": "[]"
+    },
+    {
+      "id": "GET /fintech/vendor/payouts",
+      "method": "GET",
+      "path": "/fintech/vendor/payouts",
+      "probedPath": "/fintech/vendor/payouts",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 84,
+      "notes": "[]"
+    },
+    {
+      "id": "GET /fintech/vendor/stats",
+      "method": "GET",
+      "path": "/fintech/vendor/stats",
+      "probedPath": "/fintech/vendor/stats",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 80,
+      "notes": "{\"totalEarnings\":0,\"pendingBalance\":0,\"paidOut\":0,\"totalOrders\":0}"
+    },
+    {
+      "id": "GET /fintech/vendors",
+      "method": "GET",
+      "path": "/fintech/vendors",
+      "probedPath": "/fintech/vendors",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "[{\"id\":1,\"userId\":1,\"moncashNumber\":null,\"moncashConfirmed\":false,\"balance\":0,\"name\":\"Fanfan\",\"email\":\"[REDACTED_EMAIL]\"}]"
+    },
+    {
+      "id": "GET /flex-card/me",
+      "method": "GET",
+      "path": "/flex-card/me",
+      "probedPath": "/flex-card/me",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 107,
+      "notes": "{\"blocked\":false,\"debt\":null,\"repayments\":[],\"walletBalanceUsd\":9997556}"
+    },
+    {
+      "id": "GET /flexa-ai/status",
+      "method": "GET",
+      "path": "/flexa-ai/status",
+      "probedPath": "/flexa-ai/status",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 51,
+      "notes": "{\"available\":true,\"provider\":\"gemini\",\"model\":\"gemini-2.5-flash\",\"geminiModel\":\"gemini-2.5-flash\",\"geminiConfigured\":true,\"preferredProvider\":\"auto\",\"capabiliti"
+    },
+    {
+      "id": "GET /home/banners",
+      "method": "GET",
+      "path": "/home/banners",
+      "probedPath": "/home/banners",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 97,
+      "notes": "{\"banners\":[{\"id\":\"official-tech\",\"imageUrl\":\"https://images.unsplash.com/photo-1498049794561-7780e7231661?auto=format&fit=crop&w=1600&h=900&q=80\",\"title\":\"Tech"
+    },
+    {
+      "id": "GET /jobs",
+      "method": "GET",
+      "path": "/jobs",
+      "probedPath": "/jobs",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 61,
+      "notes": "[]"
+    },
+    {
+      "id": "GET /jobs/:id/applications",
+      "method": "GET",
+      "path": "/jobs/:id/applications",
+      "probedPath": "/jobs/1/applications",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "GET /jobs/employer-status",
+      "method": "GET",
+      "path": "/jobs/employer-status",
+      "probedPath": "/jobs/employer-status",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 87,
+      "notes": "{\"status\":\"approved\",\"isVerifiedEmployer\":true,\"adminBypass\":true,\"phoneVerified\":true,\"kycStatus\":\"approved\",\"kycApproved\":true,\"canApply\":true,\"canPost\":true,"
+    },
+    {
+      "id": "GET /jobs/me",
+      "method": "GET",
+      "path": "/jobs/me",
+      "probedPath": "/jobs/me",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 83,
+      "notes": "[]"
+    },
+    {
+      "id": "GET /jobs/my-applications",
+      "method": "GET",
+      "path": "/jobs/my-applications",
+      "probedPath": "/jobs/my-applications",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 90,
+      "notes": "[]"
+    },
+    {
+      "id": "GET /listings/:id/boosts",
+      "method": "GET",
+      "path": "/listings/:id/boosts",
+      "probedPath": "/listings/1/boosts",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 73,
+      "notes": "{\"error\":\"Forbidden\"}"
+    },
+    {
+      "id": "GET /listings/:id/comments",
+      "method": "GET",
+      "path": "/listings/:id/comments",
+      "probedPath": "/listings/1/comments",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 138,
+      "notes": "{\"comments\":[],\"total\":0,\"limit\":20,\"offset\":0,\"hasMore\":false}"
+    },
+    {
+      "id": "GET /listings/:id/engagement",
+      "method": "GET",
+      "path": "/listings/:id/engagement",
+      "probedPath": "/listings/1/engagement",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 123,
+      "notes": "{\"listingId\":1,\"likeCount\":0,\"dislikeCount\":0,\"commentCount\":0,\"favoriteCount\":3,\"ratingAvg\":0,\"ratingCount\":0,\"likeCountLabel\":\"0\",\"dislikeCountLabel\":\"0\",\"com"
+    },
+    {
+      "id": "GET /listings/:id/ratings",
+      "method": "GET",
+      "path": "/listings/:id/ratings",
+      "probedPath": "/listings/1/ratings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 78,
+      "notes": "{\"ratingAvg\":0,\"ratingCount\":0,\"ratings\":[]}"
+    },
+    {
+      "id": "GET /listings/boosted-feed",
+      "method": "GET",
+      "path": "/listings/boosted-feed",
+      "probedPath": "/listings/boosted-feed",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 81,
+      "notes": "{\"listings\":[]}"
+    },
+    {
+      "id": "GET /listings/featured",
+      "method": "GET",
+      "path": "/listings/featured",
+      "probedPath": "/listings/featured",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 96,
+      "notes": "[]"
+    },
+    {
+      "id": "GET /listings/foryou",
+      "method": "GET",
+      "path": "/listings/foryou",
+      "probedPath": "/listings/foryou",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 521,
+      "notes": "[{\"id\":157,\"title\":\"Bout pantalon\",\"description\":\"Bon kalite\",\"price\":1000,\"currency\":\"DOP\",\"category\":\"Fashion\",\"categorySlug\":\"fashion\",\"categoryIcon\":\"\ud83d\udc57\",\"su"
+    },
+    {
+      "id": "GET /listings/my-count",
+      "method": "GET",
+      "path": "/listings/my-count",
+      "probedPath": "/listings/my-count",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 217,
+      "notes": "{\"activeCount\":1,\"totalCount\":7}"
+    },
+    {
+      "id": "GET /listings/trending",
+      "method": "GET",
+      "path": "/listings/trending",
+      "probedPath": "/listings/trending",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 409,
+      "notes": "[{\"id\":1,\"title\":\"Multi-Head Body Massager \u2013 Deep Tissue Muscle Relief (Portable\",\"description\":\"Powerful multi-head body massager designed to relieve muscle te"
+    },
+    {
+      "id": "GET /loans/eligibility",
+      "method": "GET",
+      "path": "/loans/eligibility",
+      "probedPath": "/loans/eligibility",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 132,
+      "notes": "{\"eligible\":true,\"countryEligible\":true,\"country\":\"Haiti\",\"accountCreatedAt\":\"2026-04-26T11:42:48.888Z\",\"daysOnPlatform\":225,\"daysRemaining\":0,\"minDays\":90,\"int"
+    },
+    {
+      "id": "GET /loans/my",
+      "method": "GET",
+      "path": "/loans/my",
+      "probedPath": "/loans/my",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 156,
+      "notes": "{\"applications\":[]}"
+    },
+    {
+      "id": "GET /loans/my/installments",
+      "method": "GET",
+      "path": "/loans/my/installments",
+      "probedPath": "/loans/my/installments",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 222,
+      "notes": "{\"installments\":[]}"
+    },
+    {
+      "id": "GET /locations/autocomplete",
+      "method": "GET",
+      "path": "/locations/autocomplete",
+      "probedPath": "/locations/autocomplete",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 69,
+      "notes": "{\"results\":[]}"
+    },
+    {
+      "id": "GET /manager/me",
+      "method": "GET",
+      "path": "/manager/me",
+      "probedPath": "/manager/me",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 153,
+      "notes": "{\"error\":\"You are not a store manager.\"}"
+    },
+    {
+      "id": "GET /manager/orders",
+      "method": "GET",
+      "path": "/manager/orders",
+      "probedPath": "/manager/orders",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "{\"error\":\"You are not a store manager.\"}"
+    },
+    {
+      "id": "GET /me/addresses",
+      "method": "GET",
+      "path": "/me/addresses",
+      "probedPath": "/me/addresses",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 70,
+      "notes": "{\"addresses\":[],\"defaultAddress\":null}"
+    },
+    {
+      "id": "GET /media-reviews/:id",
+      "method": "GET",
+      "path": "/media-reviews/:id",
+      "probedPath": "/media-reviews/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 105,
+      "notes": "{\"review\":{\"id\":1,\"scope\":\"listing_image\",\"entityId\":162,\"assetUrl\":\"https://flexamarket.com/assets/placeholder-product.png\",\"mediaType\":\"image\",\"status\":\"pendi"
+    },
+    {
+      "id": "GET /moncash/return",
+      "method": "GET",
+      "path": "/moncash/return",
+      "probedPath": "/moncash/return",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 141,
+      "notes": "<!DOCTYPE html> <html lang=\"en\" dir=\"ltr\">   <head>     <meta charset=\"UTF-8\" />     <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maxim"
+    },
+    {
+      "id": "GET /music",
+      "method": "GET",
+      "path": "/music",
+      "probedPath": "/music",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 66,
+      "notes": "{\"tracks\":[{\"id\":6,\"title\":\"Menm nou menm nan\",\"artist\":\"It's desor l\u00f2m japon\u00e8 a wi\",\"album\":null,\"genre\":\"Rap Krey\u00f2l\",\"cover_url\":\"https://res.cloudinary.com/d"
+    },
+    {
+      "id": "GET /music/:id/comments",
+      "method": "GET",
+      "path": "/music/:id/comments",
+      "probedPath": "/music/1/comments",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 88,
+      "notes": "{\"comments\":[{\"id\":1,\"content\":\"sa bon\",\"created_at\":\"2026-07-31 15:17:24.735307+00\",\"parent_id\":null,\"timestamp_ms\":null,\"is_deleted\":false,\"user_id\":2,\"user_n"
+    },
+    {
+      "id": "GET /music/:id/download",
+      "method": "GET",
+      "path": "/music/:id/download",
+      "probedPath": "/music/1/download",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 211,
+      "notes": "<?xml version=\"1.0\" encoding=\"UTF-8\"?> <Error><Code>NoSuchKey</Code><Message>The specified key does not exist.</Message><Key>cld:flexa-music/audio/ws4cbtrh2oxou"
+    },
+    {
+      "id": "GET /music/:id/engagement",
+      "method": "GET",
+      "path": "/music/:id/engagement",
+      "probedPath": "/music/1/engagement",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 125,
+      "notes": "{\"playCount\":0,\"likeCount\":0,\"dislikeCount\":0,\"commentCount\":0,\"followerCount\":5,\"liked\":false,\"disliked\":false,\"following\":false,\"artistUserId\":2}"
+    },
+    {
+      "id": "GET /music/:id/likes",
+      "method": "GET",
+      "path": "/music/:id/likes",
+      "probedPath": "/music/1/likes",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 87,
+      "notes": "{\"count\":0,\"liked\":false}"
+    },
+    {
+      "id": "GET /music/activity",
+      "method": "GET",
+      "path": "/music/activity",
+      "probedPath": "/music/activity",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 81,
+      "notes": "{\"activity\":[]}"
+    },
+    {
+      "id": "GET /music/artist/earnings",
+      "method": "GET",
+      "path": "/music/artist/earnings",
+      "probedPath": "/music/artist/earnings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 112,
+      "notes": "{\"earnings\":[],\"monthly\":[],\"sales\":[],\"salesTotals\":{\"totalSales\":0,\"totalRevenue\":0},\"musicEarningsBalance\":0,\"minWithdraw\":1,\"followerCount\":0,\"freeLaunch\":t"
+    },
+    {
+      "id": "GET /music/artist/plan",
+      "method": "GET",
+      "path": "/music/artist/plan",
+      "probedPath": "/music/artist/plan",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 72,
+      "notes": "{\"isArtistPlan\":false,\"canUpload\":true,\"songCount\":1,\"freeSongLimit\":9007199254740991,\"expiresAt\":\"2027-01-06T02:26:09.783Z\",\"priceUsd\":50}"
+    },
+    {
+      "id": "GET /music/artist/stats",
+      "method": "GET",
+      "path": "/music/artist/stats",
+      "probedPath": "/music/artist/stats",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 86,
+      "notes": "{\"tracks\":[{\"id\":14,\"title\":\"L\u2019eclat de lumi\u00e8re\",\"artist\":\"Claude\",\"cover_url\":null,\"genre\":\"Rap Krey\u00f2l\",\"valid_impressions\":0,\"total_impressions\":0,\"play_count"
+    },
+    {
+      "id": "GET /music/diagnose",
+      "method": "GET",
+      "path": "/music/diagnose",
+      "probedPath": "/music/diagnose",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 295,
+      "notes": "{\"timestamp\":\"2026-12-07T19:59:22.300Z\",\"durationMs\":221,\"env\":{\"WASABI_ACCESS_KEY\":\"\u2705 found as \\\"WASABI_ACCESS_KEY_ID\\\" (20 chars) \u2014 rename to \\\"WASABI_ACCESS_"
+    },
+    {
+      "id": "GET /music/library",
+      "method": "GET",
+      "path": "/music/library",
+      "probedPath": "/music/library",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 84,
+      "notes": "{\"tracks\":[]}"
+    },
+    {
+      "id": "GET /music/me/history",
+      "method": "GET",
+      "path": "/music/me/history",
+      "probedPath": "/music/me/history",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 76,
+      "notes": "{\"tracks\":[]}"
+    },
+    {
+      "id": "GET /music/me/playlists",
+      "method": "GET",
+      "path": "/music/me/playlists",
+      "probedPath": "/music/me/playlists",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 79,
+      "notes": "{\"playlists\":[]}"
+    },
+    {
+      "id": "GET /music/personalized",
+      "method": "GET",
+      "path": "/music/personalized",
+      "probedPath": "/music/personalized",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "{\"tracks\":[{\"id\":6,\"title\":\"Menm nou menm nan\",\"artist\":\"It's desor l\u00f2m japon\u00e8 a wi\",\"album\":null,\"genre\":\"Rap Krey\u00f2l\",\"cover_url\":\"https://res.cloudinary.com/d"
+    },
+    {
+      "id": "GET /music/playlists",
+      "method": "GET",
+      "path": "/music/playlists",
+      "probedPath": "/music/playlists",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 84,
+      "notes": "{\"playlists\":[]}"
+    },
+    {
+      "id": "GET /music/playlists/:id",
+      "method": "GET",
+      "path": "/music/playlists/:id",
+      "probedPath": "/music/playlists/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 86,
+      "notes": "{\"error\":\"Playlist not found\"}"
+    },
+    {
+      "id": "GET /music/purchased",
+      "method": "GET",
+      "path": "/music/purchased",
+      "probedPath": "/music/purchased",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 53,
+      "notes": "{\"purchasedIds\":[4]}"
+    }
+  ]
+}

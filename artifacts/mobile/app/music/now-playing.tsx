@@ -871,6 +871,7 @@ export default function NowPlayingScreen() {
                       </Text>
                       {token ? (
                         <Pressable
+                          testID={`music-comment-report-${c.id}`}
                           onPress={() =>
                             void reportContent(
                               {
@@ -891,6 +892,43 @@ export default function NowPlayingScreen() {
                         >
                           <Text style={{ color: musicTheme.danger, fontSize: 12, fontWeight: "600" }}>
                             {t("music_report")}
+                          </Text>
+                        </Pressable>
+                      ) : null}
+                      {token && c.user_id && Number(user?.id) !== Number(c.user_id) ? (
+                        <Pressable
+                          testID={`music-comment-block-${c.id}`}
+                          onPress={() =>
+                            Alert.alert(
+                              t("music_block") || "Block",
+                              t("music_blockCommentUserBody") ||
+                                "You will no longer see this user’s comments or messages. Continue?",
+                              [
+                                { text: t("common_cancel") || "Cancel", style: "cancel" },
+                                {
+                                  text: t("music_block") || "Block",
+                                  style: "destructive",
+                                  onPress: () =>
+                                    void blockUser(Number(c.user_id), token)
+                                      .then(() =>
+                                        Alert.alert(
+                                          t("music_blockedTitle") || "Blocked",
+                                          t("music_blockedBody") || "User blocked.",
+                                        ),
+                                      )
+                                      .catch((e: unknown) =>
+                                        Alert.alert(
+                                          t("music_blockFailed") || "Block failed",
+                                          e instanceof Error ? e.message : "Try again",
+                                        ),
+                                      ),
+                                },
+                              ],
+                            )
+                          }
+                        >
+                          <Text style={{ color: musicTheme.danger, fontSize: 12, fontWeight: "600" }}>
+                            {t("music_block") || "Block"}
                           </Text>
                         </Pressable>
                       ) : null}

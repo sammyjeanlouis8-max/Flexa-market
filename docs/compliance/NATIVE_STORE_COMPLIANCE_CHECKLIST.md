@@ -30,6 +30,7 @@ Never claim **100% compliance** without device review + console questionnaires c
 | **7** | Wholesale store + promo comments + inventory | Wholesale store Report/Block; promo comment report; full 260-screen inventory |
 | **8** | Music artist block | Typed `artist_user_id` + Block artist using track/engagement id |
 | **9** | Comment UGC + terms copy | Core/promo comment Block; wholesale terms no website-wallet steer |
+| **10** | Music comment block | Report + Block on now-playing music comments (`user_id`) |
 
 ---
 
@@ -193,6 +194,12 @@ Never claim **100% compliance** without device review + console questionnaires c
 | C30 | `PromoVideoCommentsSheet.tsx` | Apple 1.2 UGC | HIGH | Report without Block on promo comments | Block user action | storeComplianceGaps |
 | C31 | `wholesale/terms.tsx` | Apple 3.1.1 steer | MEDIUM | Terms mentioned website Wallet/FM Card | Store-safe: wallet/MonCash/FM Card unavailable | storeComplianceGaps |
 
+### Fixed — Batch 10
+
+| ID | Screen / file | Policy | Risk | Root cause | Correction | Tests |
+|----|---------------|--------|------|------------|------------|-------|
+| C32 | `music/now-playing.tsx` comments | Apple 1.2 UGC | HIGH | Music comments had Report only | Block commenter via `user_id` | storeComplianceGaps |
+
 ### Open / UNVERIFIED (next batches)
 
 | ID | Issue | Risk | Status |
@@ -207,11 +214,11 @@ Never claim **100% compliance** without device review + console questionnaires c
 
 ---
 
-## Automated evidence (Batches 1–9)
+## Automated evidence (Batches 1–10)
 
 ```text
 node --test artifacts/mobile/tests/storeComplianceGaps.test.js
-→ 40 pass / 0 fail (Batches 1–9)
+→ 41 pass / 0 fail (Batches 1–10)
 
 Screen inventory: `docs/compliance/NATIVE_SCREEN_INVENTORY.md` (260 routes; device UNVERIFIED).
 

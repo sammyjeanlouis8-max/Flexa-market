@@ -335,3 +335,11 @@ test("wholesale terms do not steer to website wallet settlement", () => {
   assert.match(src, /Wallet, MonCash, and FM Card are not available/);
   assert.doesNotMatch(src, /website only where offered/);
 });
+
+test("music comments expose report and block", () => {
+  const src = read("app/music/now-playing.tsx");
+  assert.match(src, /music-comment-report-/);
+  assert.match(src, /music-comment-block-/);
+  assert.match(src, /targetType: "music_comment"/);
+  assert.match(src, /blockUser\(Number\(c\.user_id\)/);
+});

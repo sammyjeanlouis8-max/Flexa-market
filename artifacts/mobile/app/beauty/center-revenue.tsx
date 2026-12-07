@@ -1,3 +1,5 @@
+import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import {
@@ -18,6 +20,10 @@ import {
   formatBeautyMoney,
 } from "@/lib/beautyApi";
 import { beautyTheme as T } from "@/lib/beautyTheme";
+
+const FOREST = "#146C43";
+const FOREST_DARK = "#0F5434";
+const MINT = "#ECFDF5";
 
 export default function BeautyCenterRevenueScreen() {
   const { t } = useLanguage();
@@ -63,6 +69,9 @@ export default function BeautyCenterRevenueScreen() {
     }, [load, t]),
   );
 
+  const recent = series.slice(-14);
+  const periodBookings = recent.reduce((sum, row) => sum + row.count, 0);
+
   return (
     <BeautyShell title={t("beauty_revenue") || "Revenue"} scroll={false}>
       <Pressable
@@ -73,9 +82,10 @@ export default function BeautyCenterRevenueScreen() {
               : ("/beauty/center" as any),
           )
         }
-        style={{ marginBottom: 12 }}
+        style={styles.backRow}
       >
-        <Text style={styles.back}>← {t("beauty_tabCenter") || "Center"}</Text>
+        <Feather name="arrow-left" size={16} color={FOREST} />
+        <Text style={styles.back}>{t("beauty_tabCenter") || "Center"}</Text>
       </Pressable>
       <ScrollView
         refreshControl={
@@ -85,28 +95,57 @@ export default function BeautyCenterRevenueScreen() {
               setRefreshing(true);
               void load().finally(() => setRefreshing(false));
             }}
-            tintColor={T.accent}
+            tintColor={FOREST}
           />
         }
+        contentContainerStyle={{ paddingBottom: 28 }}
       >
         {loading ? (
-          <ActivityIndicator color={T.accent} />
+          <ActivityIndicator color={FOREST} style={{ marginTop: 16 }} />
         ) : error ? (
           <Text style={styles.err}>{error}</Text>
         ) : (
           <>
-            <View style={styles.card}>
-              <Text style={styles.label}>{t("beauty_totalRevenue") || "Total"}</Text>
-              <Text style={styles.total}>{formatBeautyMoney(total, currency)}</Text>
-            </View>
-            {series.slice(-14).map((row) => (
-              <View key={row.day} style={styles.row}>
-                <Text style={styles.day}>{row.day}</Text>
-                <Text style={styles.amt}>
-                  {formatBeautyMoney(row.total, currency)} · {row.count}
-                </Text>
+            <LinearGradient
+              colors={[FOREST, FOREST_DARK]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.hero}
+            >
+              <Text style={styles.heroEyebrow}>{t("beauty_revenue") || "Revenue"}</Text>
+              <Text style={styles.heroLabel}>{t("beauty_totalRevenue") || "Total"}</Text>
+              <Text style={styles.heroTotal}>{formatBeautyMoney(total, currency)}</Text>
+              {recent.length > 0 ? (
+                <View style={styles.heroMeta}>
+                  <Feather name="trending-up" size={14} color={MINT} />
+                  <Text style={styles.heroMetaText}>
+                    {periodBookings} {t("beauty_appointments")} · {recent.length} days
+                  </Text>
+                </View>
+              ) : null}
+            </LinearGradient>
+
+            {recent.length === 0 ? (
+              <Text style={styles.mutedEmpty}>{t("beauty_noAppointments")}</Text>
+            ) : (
+              <View style={styles.listCard}>
+                <Text style={styles.listTitle}>{t("beauty_revenue") || "Revenue"}</Text>
+                {recent.map((row, idx) => (
+                  <View
+                    key={row.day}
+                    style={[styles.row, idx === recent.length - 1 && styles.rowLast]}
+                  >
+                    <View style={styles.rowLeft}>
+                      <View style={styles.rowDot} />
+                      <Text style={styles.day}>{row.day}</Text>
+                    </View>
+                    <Text style={styles.amt}>
+                      {formatBeautyMoney(row.total, currency)} · {row.count}
+                    </Text>
+                  </View>
+                ))}
               </View>
-            ))}
+            )}
           </>
         )}
       </ScrollView>
@@ -115,28 +154,73 @@ export default function BeautyCenterRevenueScreen() {
 }
 
 const styles = StyleSheet.create({
-  back: { color: T.muted, fontWeight: "600", fontSize: 13 },
-  card: {
-    backgroundColor: T.white,
-    borderRadius: 14,
-    padding: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-    marginBottom: 10,
+  backRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginBottom: 12,
   },
-  label: { color: T.muted, fontSize: 12, fontWeight: "700" },
-  total: { marginTop: 6, fontSize: 28, fontWeight: "900", color: T.accent },
+  back: { color: FOREST, fontWeight: "700", fontSize: 13 },
+  hero: {
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 20,
+    marginBottom: 12,
+  },
+  heroEyebrow: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "rgba(255,255,255,0.75)",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+    marginBottom: 8,
+  },
+  heroLabel: { color: MINT, fontSize: 13, fontWeight: "700" },
+  heroTotal: { marginTop: 6, fontSize: 32, fontWeight: "900", color: "#FFFFFF" },
+  heroMeta: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 12,
+  },
+  heroMetaText: { color: "rgba(255,255,255,0.85)", fontSize: 12, fontWeight: "600" },
+  listCard: {
+    backgroundColor: T.white,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    overflow: "hidden",
+  },
+  listTitle: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "#64748B",
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
+    marginBottom: 4,
+    paddingHorizontal: 4,
+  },
   row: {
     flexDirection: "row",
     justifyContent: "space-between",
-    backgroundColor: T.white,
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 6,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    alignItems: "center",
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "#E2E8F0",
+    gap: 8,
+  },
+  rowLast: { borderBottomWidth: 0 },
+  rowLeft: { flexDirection: "row", alignItems: "center", gap: 8, flex: 1, minWidth: 0 },
+  rowDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: FOREST,
   },
   day: { color: T.ink, fontWeight: "700", fontSize: 13 },
-  amt: { color: T.muted, fontWeight: "600", fontSize: 12 },
+  amt: { color: T.muted, fontWeight: "600", fontSize: 12, fontVariant: ["tabular-nums"] },
+  mutedEmpty: { color: T.muted, fontSize: 13, paddingHorizontal: 4 },
   err: { color: "#b91c1c" },
 });

@@ -2,8 +2,9 @@
  * Native Address Book — list / add / edit / delete / default via /api/me/addresses
  */
 import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -30,6 +31,11 @@ import {
   type AddressKind,
   type UserAddress,
 } from "@/lib/addressesApi";
+
+const FOREST = "#146C43";
+const FOREST_DARK = "#0F5434";
+const MINT = "#ECFDF5";
+const ORANGE = "#F97316";
 
 const COUNTRIES = [
   { code: "Haiti", label: "Haiti 🇭🇹" },
@@ -179,47 +185,111 @@ export default function AddressesScreen() {
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
-  return (
-    <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
-      <View style={styles.topBar}>
-        <Pressable testID="auto-addresses-48dc0538"
-          style={styles.back}
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/settings"))}
-        >
-          <Feather name="arrow-left" size={22} color="#0F172A" />
-        </Pressable>
-        <Text style={styles.title}>{screenTitle}</Text>
-        <Pressable testID="auto-addresses-0fd1905d" style={styles.addBtn} onPress={openCreate}>
-          <Feather name="plus" size={20} color="#FFFFFF" />
-        </Pressable>
-      </View>
+  const savedCount = rows?.length ?? 0;
+  const defaultCount = useMemo(
+    () => (rows ?? []).filter((a) => a.isDefault).length,
+    [rows],
+  );
 
-      {rows === null && !error ? (
-        <ActivityIndicator color="#F97316" style={{ marginTop: 40 }} />
-      ) : (
-        <FlatList
-          data={rows ?? []}
-          keyExtractor={(item) => String(item.id)}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => void load("refresh")}
-              tintColor="#F97316"
-            />
-          }
-          contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
-          ListHeaderComponent={error ? <Text style={styles.error}>{error}</Text> : null}
-          ListEmptyComponent={
-            <Text style={styles.empty}>
-              No saved delivery addresses yet. Add one for faster checkout.
-            </Text>
-          }
-          renderItem={({ item }) => (
-            <View style={styles.card}>
+  const goBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace("/settings");
+  };
+
+  const heroHint =
+    addressKind === "ship_from"
+      ? "Pickup and ship-from locations for your listings."
+      : "Saved on your account — reused automatically at checkout.";
+
+  const listHeader = (
+    <>
+      <LinearGradient
+        colors={[FOREST, FOREST_DARK]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.hero, { paddingTop: insets.top + 10 }]}
+      >
+        <View style={styles.heroTop}>
+          <Pressable testID="auto-addresses-48dc0538" style={styles.heroBack} onPress={goBack}>
+            <Feather name="arrow-left" size={22} color="#FFFFFF" />
+          </Pressable>
+          <Pressable testID="auto-addresses-0fd1905d" style={styles.heroAdd} onPress={openCreate}>
+            <Feather name="plus" size={20} color="#FFFFFF" />
+          </Pressable>
+        </View>
+        <Text style={styles.heroEyebrow}>
+          {addressKind === "ship_from" ? "Selling" : "Account"}
+        </Text>
+        <Text style={styles.heroTitle}>{screenTitle}</Text>
+        <Text style={styles.heroHint}>{heroHint}</Text>
+        {rows != null && savedCount > 0 ? (
+          <View style={styles.heroStats}>
+            <View style={styles.heroStatTile}>
+              <Text style={styles.heroStatValue}>{savedCount}</Text>
+              <Text style={styles.heroStatLabel}>Saved</Text>
+            </View>
+            <View style={styles.heroStatTile}>
+              <Text style={styles.heroStatValue}>{defaultCount}</Text>
+              <Text style={styles.heroStatLabel}>Default</Text>
+            </View>
+          </View>
+        ) : null}
+      </LinearGradient>
+      {error ? (
+        <View style={styles.bodyPad}>
+          <Text style={styles.error}>{error}</Text>
+        </View>
+      ) : null}
+    </>
+  );
+
+  return (
+    <View style={styles.root}>
+      <FlatList
+        data={rows ?? []}
+        keyExtractor={(item) => String(item.id)}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void load("refresh")}
+            tintColor={ORANGE}
+          />
+        }
+        contentContainerStyle={{
+          paddingBottom: insets.bottom + 24,
+          flexGrow: rows?.length ? undefined : 1,
+        }}
+        ListHeaderComponent={listHeader}
+        ListEmptyComponent={
+          rows === null && !error ? (
+            <View style={styles.loadingWrap}>
+              <ActivityIndicator color={ORANGE} />
+            </View>
+          ) : (
+            <View style={styles.emptyCard}>
+              <View style={styles.emptyIcon}>
+                <Feather name="map-pin" size={28} color={FOREST} />
+              </View>
+              <Text style={styles.emptyTitle}>No addresses yet</Text>
+              <Text style={styles.empty}>
+                {addressKind === "ship_from"
+                  ? "Add a warehouse or depot so buyers know where items ship from."
+                  : "Add a delivery address for faster checkout on every order."}
+              </Text>
+              <Pressable style={styles.emptyBtn} onPress={openCreate}>
+                <Feather name="plus" size={18} color="#fff" />
+                <Text style={styles.emptyBtnText}>Add address</Text>
+              </Pressable>
+            </View>
+          )
+        }
+        renderItem={({ item }) => (
+            <View style={[styles.card, item.isDefault && styles.cardDefault]}>
               <View style={styles.cardTop}>
                 <Text style={styles.cardLabel}>{item.label || "Address"}</Text>
                 {item.isDefault ? (
                   <View style={styles.defaultBadge}>
+                    <Feather name="star" size={10} color={FOREST_DARK} />
                     <Text style={styles.defaultBadgeText}>Default</Text>
                   </View>
                 ) : null}
@@ -252,8 +322,8 @@ export default function AddressesScreen() {
               </View>
             </View>
           )}
-        />
-      )}
+        style={styles.list}
+      />
 
       <Modal visible={editorOpen} animationType="slide" onRequestClose={() => setEditorOpen(false)}>
         <View style={[styles.modalRoot, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 }]}>
@@ -316,7 +386,7 @@ export default function AddressesScreen() {
               <Feather
                 name={form.isDefault ? "check-square" : "square"}
                 size={20}
-                color={form.isDefault ? "#F97316" : "#94A3B8"}
+                color={form.isDefault ? FOREST : "#94A3B8"}
               />
               <Text style={styles.checkText}>Set as default delivery address</Text>
             </Pressable>
@@ -339,8 +409,61 @@ export default function AddressesScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#F8FAFC", paddingHorizontal: 16 },
+  root: { flex: 1, backgroundColor: "#F8FAFC" },
   modalRoot: { flex: 1, backgroundColor: "#F8FAFC", paddingHorizontal: 16 },
+  list: { paddingHorizontal: 16 },
+  hero: {
+    paddingHorizontal: 16,
+    paddingBottom: 18,
+    marginHorizontal: -16,
+    marginBottom: 14,
+    borderBottomLeftRadius: 16,
+    borderBottomRightRadius: 16,
+  },
+  heroTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
+  heroBack: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.18)",
+  },
+  heroAdd: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: ORANGE,
+  },
+  heroEyebrow: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "rgba(255,255,255,0.75)",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+  },
+  heroTitle: { fontSize: 22, fontWeight: "900", color: "#FFFFFF", marginTop: 4 },
+  heroHint: { fontSize: 13, color: "rgba(255,255,255,0.88)", marginTop: 6, lineHeight: 18 },
+  heroStats: { flexDirection: "row", gap: 8, marginTop: 14 },
+  heroStatTile: {
+    flex: 1,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.22)",
+    backgroundColor: "rgba(255,255,255,0.12)",
+    paddingVertical: 10,
+    alignItems: "center",
+  },
+  heroStatValue: { fontSize: 18, fontWeight: "900", color: "#FFFFFF" },
+  heroStatLabel: { fontSize: 11, fontWeight: "700", color: "rgba(255,255,255,0.85)", marginTop: 2 },
+  bodyPad: { marginBottom: 8 },
   topBar: {
     flexDirection: "row",
     alignItems: "center",
@@ -357,34 +480,65 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#E2E8F0",
   },
-  addBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+  title: { fontSize: 18, fontWeight: "800", color: "#0F172A" },
+  error: { color: "#B91C1C", fontWeight: "600" },
+  loadingWrap: { paddingVertical: 48, alignItems: "center" },
+  emptyCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#D1FAE5",
+    padding: 24,
+    alignItems: "center",
+    marginTop: 4,
+  },
+  emptyIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: MINT,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F97316",
+    marginBottom: 12,
   },
-  title: { fontSize: 18, fontWeight: "800", color: "#0F172A" },
-  error: { color: "#B91C1C", marginBottom: 8, fontWeight: "600" },
-  empty: { textAlign: "center", color: "#94A3B8", marginTop: 40, lineHeight: 20 },
+  emptyTitle: { fontSize: 17, fontWeight: "800", color: "#0F172A", marginBottom: 6 },
+  empty: { textAlign: "center", color: "#64748B", lineHeight: 20, fontSize: 14 },
+  emptyBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 16,
+    backgroundColor: FOREST,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderRadius: 999,
+  },
+  emptyBtnText: { color: "#fff", fontWeight: "800", fontSize: 15 },
   card: {
     backgroundColor: "#FFFFFF",
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: "#E2E8F0",
     padding: 14,
     marginBottom: 10,
   },
+  cardDefault: {
+    borderColor: "#A7F3D0",
+    borderWidth: 2,
+    backgroundColor: MINT,
+  },
   cardTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   cardLabel: { fontSize: 12, fontWeight: "700", color: "#94A3B8" },
   defaultBadge: {
-    backgroundColor: "#FFF7ED",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#D1FAE5",
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 999,
   },
-  defaultBadgeText: { color: "#C2410C", fontSize: 11, fontWeight: "800" },
+  defaultBadgeText: { color: FOREST_DARK, fontSize: 11, fontWeight: "800" },
   cardName: { fontSize: 16, fontWeight: "800", color: "#0F172A", marginTop: 4 },
   cardLine: { color: "#475569", marginTop: 2, fontSize: 14 },
   cardPhone: { color: "#0F172A", marginTop: 6, fontWeight: "600" },
@@ -395,7 +549,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   cardActionsRight: { flexDirection: "row", gap: 16 },
-  link: { color: "#F97316", fontWeight: "700", fontSize: 14 },
+  link: { color: FOREST, fontWeight: "700", fontSize: 14 },
   field: { marginBottom: 12 },
   fieldLabel: {
     fontSize: 12,
@@ -422,15 +576,15 @@ const styles = StyleSheet.create({
     borderColor: "#E2E8F0",
     backgroundColor: "#FFFFFF",
   },
-  countryChipOn: { borderColor: "#F97316", backgroundColor: "#FFF7ED" },
+  countryChipOn: { borderColor: FOREST, backgroundColor: MINT },
   countryChipText: { fontWeight: "700", color: "#64748B", fontSize: 13 },
-  countryChipTextOn: { color: "#C2410C" },
+  countryChipTextOn: { color: FOREST_DARK },
   checkRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 16 },
   checkText: { color: "#0F172A", fontWeight: "600" },
   saveBtn: {
     height: 52,
     borderRadius: 999,
-    backgroundColor: "#F97316",
+    backgroundColor: ORANGE,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 24,

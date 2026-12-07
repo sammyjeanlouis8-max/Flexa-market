@@ -418,3 +418,11 @@ test("delete-account copy avoids wallet balance language", () => {
   assert.match(src, /Promo credits/);
   assert.doesNotMatch(src, /Promo balances/);
 });
+
+test("music upload requires rights attestation before submit", () => {
+  const src = read("app/music/upload.tsx");
+  assert.match(src, /music-upload-rights/);
+  assert.match(src, /rightsConfirmed/);
+  assert.match(src, /music_rightsRequired|own or have license/);
+  assert.match(src, /disabled=\{busy \|\| !rightsConfirmed\}/);
+});

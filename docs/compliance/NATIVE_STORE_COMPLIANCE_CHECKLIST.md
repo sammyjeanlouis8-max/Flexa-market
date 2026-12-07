@@ -35,6 +35,7 @@ Never claim **100% compliance** without device review + console questionnaires c
 | **12** | Admin defense + playlist UGC + review notes | AdminActionList blocks fintech kinds; playlist Report/Block; ASC notes draft |
 | **13** | PDP + seller-center reviews + guidelines | Seller review Report/Block on PDP; center review Report; guidelines Block section |
 | **14** | Beauty/wholesale center reviews + delete copy | Report on beauty/wholesale seller reviews; delete-account promo wording |
+| **15** | Music upload rights attestation | Required checkbox before track upload (ownership/license) |
 
 ---
 
@@ -234,12 +235,18 @@ Never claim **100% compliance** without device review + console questionnaires c
 | C41 | `wholesale/seller/reviews.tsx` | Apple 1.2 UGC | MEDIUM | Seller inbox lacked report | Report review | storeComplianceGaps |
 | C42 | `delete-account.tsx` | Apple 3.1.1 copy | LOW | “Promo balances” wallet-like phrasing | Promo credits wording | storeComplianceGaps |
 
+### Fixed — Batch 15
+
+| ID | Screen / file | Policy | Risk | Root cause | Correction | Tests |
+|----|---------------|--------|------|------------|------------|-------|
+| C43 | `music/upload.tsx` | Apple Music / UGC rights | HIGH | No uploader rights attestation | Required ownership/license checkbox gates upload | storeComplianceGaps |
+
 ### Open / UNVERIFIED (next batches)
 
 | ID | Issue | Risk | Status |
 |----|-------|------|--------|
 | O1 | ASC App Privacy + Play Data Safety questionnaires | CRITICAL for submit | **UNVERIFIED** |
-| O2 | Music copyright / content rights answers | HIGH | **UNVERIFIED** (notes draft started) |
+| O2 | Music copyright / content rights answers | HIGH | In-app attestation shipped; console answers still **UNVERIFIED** |
 | O3 | Device E2E: permissions, PaymentSheet, chat report | HIGH | **UNVERIFIED** |
 | O4 | Remaining non-wallet admin tooling still in consumer binary (API-gated) | MEDIUM | Open — staff app later; fintech kinds hard-blocked |
 | O6 | IAP implementation for boost/subs (if product requires paid digital in-app) | HIGH product | Blocked by design until IAP project |
@@ -248,11 +255,11 @@ Never claim **100% compliance** without device review + console questionnaires c
 
 ---
 
-## Automated evidence (Batches 1–14)
+## Automated evidence (Batches 1–15)
 
 ```text
 node --test artifacts/mobile/tests/storeComplianceGaps.test.js
-→ 50 pass / 0 fail (Batches 1–14)
+→ 51 pass / 0 fail (Batches 1–15)
 
 Screen inventory: `docs/compliance/NATIVE_SCREEN_INVENTORY.md` (260 routes; device UNVERIFIED).
 

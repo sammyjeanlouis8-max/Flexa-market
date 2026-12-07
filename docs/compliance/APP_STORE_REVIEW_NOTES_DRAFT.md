@@ -29,7 +29,8 @@ _Fill before submit:_ username / password for a non-staff buyer with sample list
 
 ## Music rights
 
-_Fill before submit:_ rights attestation for streamed catalog (owned / licensed). Copyright contact email: _TBD_.
+Native upload requires an in-app rights attestation checkbox before submit (`music/upload.tsx`).  
+_Fill before submit:_ catalog-wide rights statement for Flexa-hosted streams (owned / licensed). Copyright contact email: _TBD_.
 
 ## Staff admin residual
 

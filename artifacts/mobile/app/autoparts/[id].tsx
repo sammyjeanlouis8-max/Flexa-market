@@ -3,6 +3,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -20,11 +21,12 @@ import {
   type AutopartsStore,
 } from "@/lib/autopartsApi";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
+import { blockUser, reportContent } from "@/lib/engagementApi";
 
 export default function AutopartsStoreDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t } = useLanguage();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const router = useRouter();
   const [store, setStore] = useState<AutopartsStore | null>(null);
   const [listings, setListings] = useState<AutopartsListing[]>([]);
@@ -99,6 +101,93 @@ export default function AutopartsStoreDetailScreen() {
 
           {store.description ? <Text style={styles.body}>{store.description}</Text> : null}
 
+          {store.ownerId && user?.id !== store.ownerId ? (
+            <View style={styles.safetyRow}>
+              <Pressable
+                testID="autoparts-store-report"
+                style={styles.safetyBtn}
+                onPress={() => {
+                  if (!token) {
+                    router.push("/auth/login" as any);
+                    return;
+                  }
+                  Alert.alert(
+                    t("autoparts_reportStore") || "Report store",
+                    t("autoparts_reportStoreBody") || "Report this Auto Parts store to Flexa moderation?",
+                    [
+                      { text: t("common_cancel") || "Cancel", style: "cancel" },
+                      {
+                        text: t("autoparts_report") || "Report",
+                        style: "destructive",
+                        onPress: () =>
+                          void reportContent(
+                            {
+                              targetType: "user",
+                              targetId: Number(store.ownerId),
+                              reason: "Inappropriate autoparts store",
+                            },
+                            token,
+                          )
+                            .then(() =>
+                              Alert.alert(
+                                t("autoparts_reportedTitle") || "Reported",
+                                t("autoparts_reportedBody") || "Thanks — our team will review.",
+                              ),
+                            )
+                            .catch((e: unknown) =>
+                              Alert.alert(
+                                t("autoparts_reportFailed") || "Report failed",
+                                e instanceof Error ? e.message : "Try again",
+                              ),
+                            ),
+                      },
+                    ],
+                  );
+                }}
+              >
+                <Text style={styles.safetyText}>{t("autoparts_report") || "Report"}</Text>
+              </Pressable>
+              <Pressable
+                testID="autoparts-store-block"
+                style={styles.safetyBtn}
+                onPress={() => {
+                  if (!token) {
+                    router.push("/auth/login" as any);
+                    return;
+                  }
+                  Alert.alert(
+                    t("autoparts_blockSeller") || "Block store owner",
+                    t("autoparts_blockSellerBody") ||
+                      "You will no longer see this seller’s listings or messages. Continue?",
+                    [
+                      { text: t("common_cancel") || "Cancel", style: "cancel" },
+                      {
+                        text: t("autoparts_block") || "Block",
+                        style: "destructive",
+                        onPress: () =>
+                          void blockUser(Number(store.ownerId), token)
+                            .then(() =>
+                              Alert.alert(
+                                t("autoparts_blockedTitle") || "Blocked",
+                                t("autoparts_blockedBody") || "Store owner blocked.",
+                              ),
+                            )
+                            .catch((e: unknown) =>
+                              Alert.alert(
+                                t("autoparts_blockFailed") || "Block failed",
+                                e instanceof Error ? e.message : "Try again",
+                              ),
+                            ),
+                      },
+                    ],
+                  );
+                }}
+              >
+                <Text style={styles.safetyText}>{t("autoparts_block") || "Block"}</Text>
+              </Pressable>
+            </View>
+          ) : null}
+
           <Text style={[styles.section, { marginTop: 16 }]}>
             {t("autoparts_storeProducts") || "Products"}
           </Text>
@@ -145,6 +234,18 @@ const styles = StyleSheet.create({
   section: { fontSize: 15, fontWeight: "800", color: T.ink, marginBottom: 8 },
   meta: { fontSize: 12, color: T.muted, marginTop: 2 },
   body: { marginTop: 10, color: T.ink, fontSize: 13, lineHeight: 18 },
+  safetyRow: { flexDirection: "row", gap: 8, marginTop: 12 },
+  safetyBtn: {
+    flex: 1,
+    height: 40,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(20,83,45,0.08)",
+    borderWidth: 1,
+    borderColor: T.border,
+  },
+  safetyText: { fontSize: 13, fontWeight: "800", color: T.ink },
   gallery: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
   galleryImg: { width: 96, height: 72, borderRadius: 10, backgroundColor: T.blushSoft },
   row: {

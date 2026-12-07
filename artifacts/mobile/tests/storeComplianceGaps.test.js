@@ -258,3 +258,26 @@ test("legacy admin-hub-OLD redirects to native admin", () => {
   assert.match(src, /\/admin/);
   assert.equal(/flexamarket\.com\/admin/.test(src), false);
 });
+
+test("delivery tracking exposes report driver/seller safety actions", () => {
+  const src = read("app/delivery-tracking.tsx");
+  assert.match(src, /delivery-report-driver/);
+  assert.match(src, /delivery-report-seller/);
+  assert.match(src, /reportContent/);
+  assert.match(src, /blockUser/);
+});
+
+test("autoparts store detail exposes report and block", () => {
+  const src = read("app/autoparts/[id].tsx");
+  assert.match(src, /autoparts-store-report/);
+  assert.match(src, /autoparts-store-block/);
+  assert.match(src, /reportContent/);
+  assert.match(src, /blockUser/);
+});
+
+test("music purchase CTA stays unavailable (no pay steer)", () => {
+  const src = read("app/music/now-playing.tsx");
+  assert.match(src, /music-stream-unavailable-info/);
+  assert.match(src, /music_purchaseUnavailable/);
+  assert.equal(/openBrowserAsync/.test(src), false);
+});

@@ -26,6 +26,7 @@ Never claim **100% compliance** without device review + console questionnaires c
 | **3** | Delivery copy, promo videos block, privacy/ATT | Remove false “FM Escrow” claim; promo videos Block seller; assert privacy/delete + no ATT SDK |
 | **4** | Admin deep-link quarantine + copy cleanup | Block wallet/loan/agent admin modules; strip MonCash/cashout from rates; CalcAI/wholesale terms copy |
 | **5** | Web-steer / UGC / plans | Stripe Connect instead of website settings; shop/jobs/TV report; paid wholesale plans blocked; admin-hub-OLD redirect |
+| **6** | Delivery + Auto Parts store UGC | Delivery report driver/seller; Autoparts store Report/Block; music purchase still blocked |
 
 ---
 
@@ -144,6 +145,29 @@ Never claim **100% compliance** without device review + console questionnaires c
 | C20 | `wholesale/seller/plans.tsx` | Apple 3.1.1 | HIGH | Paid plan selectable without IAP | Growth/Pro blocked | storeComplianceGaps |
 | C21 | `admin-hub-OLD.tsx` | Apple 3.1.1 | MEDIUM | Legacy hub linked website admin | Redirect → `/admin` | storeComplianceGaps |
 
+### Fixed — Batch 6
+
+| ID | Screen / file | Policy | Risk | Root cause | Correction | Tests |
+|----|---------------|--------|------|------------|------------|-------|
+| C22 | `delivery-tracking.tsx` | Apple 1.2 UGC | HIGH | No report on live delivery parties | Report driver + report/block seller | storeComplianceGaps |
+| C23 | `autoparts/[id].tsx` | Apple 1.2 UGC | HIGH | Store PDP lacked report/block | Report + Block owner | storeComplianceGaps |
+| C24 | Music now-playing purchase | Apple 3.1.1 | HIGH (regression check) | Digital music pay | Remains unavailable; no browser steer | storeComplianceGaps |
+
+### Module coverage snapshot (code audit)
+
+| Module | Fintech / pay | UGC report/block | Status |
+|--------|---------------|------------------|--------|
+| Market core | Stripe physical; wallet gone | PDP + shop + chat | **PASS** / device **UNVERIFIED** |
+| Wholesale | Stripe quotes; paid plans blocked | Product + chat | **PASS** / device **UNVERIFIED** |
+| Restaurant / Beauty / Services | Stripe bookings; digital services blocked | Business PDPs | **PASS** / device **UNVERIFIED** |
+| Auto Parts | Stripe goods | Product + store | **PASS** / device **UNVERIFIED** |
+| Music | Buy blocked | Track report (no artist block id) | **PASS** / O10 open |
+| TV / Promo videos | Boost pay blocked | Report (+ block on videos) | **PASS** / device **UNVERIFIED** |
+| Messaging | — | Chat report/block | **PASS** / device **UNVERIFIED** |
+| Delivery | No wallet/escrow claims | Report driver/seller | **PASS** / device **UNVERIFIED** |
+| Account / Settings | Delete + privacy | — | **PASS** / console **UNVERIFIED** |
+| Admin | Wallet/loan/agent hidden | — | **PASS** stance / residual staff UI |
+
 ### Open / UNVERIFIED (next batches)
 
 | ID | Issue | Risk | Status |
@@ -163,7 +187,7 @@ Never claim **100% compliance** without device review + console questionnaires c
 
 ```text
 node --test artifacts/mobile/tests/storeComplianceGaps.test.js
-→ 30 pass / 0 fail (Batches 1–5)
+→ 33 pass / 0 fail (Batches 1–6)
 
 node --experimental-strip-types --test artifacts/mobile/tests/webviewPolicy.test.ts
 → 4 pass / 0 fail (MonCash hosts blocked)

@@ -2831,8 +2831,9 @@ router.post("/music/:id/dislike", requireAuth, async (req, res): Promise<void> =
       await q(`DELETE FROM music_dislikes WHERE track_id = ${trackId} AND user_id = ${req.userId}`);
     } else {
       await q(`DELETE FROM music_likes WHERE track_id = ${trackId} AND user_id = ${req.userId}`);
+      // Plain insert — unique(track_id,user_id) may be missing on older DBs; we already de-duped above.
       await q(
-        `INSERT INTO music_dislikes (track_id, user_id) VALUES (${trackId}, ${req.userId}) ON CONFLICT (track_id, user_id) DO NOTHING`,
+        `INSERT INTO music_dislikes (track_id, user_id) VALUES (${trackId}, ${req.userId})`,
       );
     }
     const [likes] = await q<{ c: number }>(`SELECT COUNT(*)::int AS c FROM music_likes WHERE track_id = ${trackId}`);
@@ -2856,8 +2857,9 @@ router.post("/music/:id/like", requireAuth, async (req, res): Promise<void> => {
       await q(`DELETE FROM music_likes WHERE track_id = ${trackId} AND user_id = ${req.userId}`);
     } else {
       await q(`DELETE FROM music_dislikes WHERE track_id = ${trackId} AND user_id = ${req.userId}`);
+      // Plain insert — unique(track_id,user_id) may be missing on older DBs; we already de-duped above.
       await q(
-        `INSERT INTO music_likes (track_id, user_id) VALUES (${trackId}, ${req.userId}) ON CONFLICT (track_id, user_id) DO NOTHING`,
+        `INSERT INTO music_likes (track_id, user_id) VALUES (${trackId}, ${req.userId})`,
       );
     }
     const [likes] = await q<{ c: number }>(`SELECT COUNT(*)::int AS c FROM music_likes WHERE track_id = ${trackId}`);

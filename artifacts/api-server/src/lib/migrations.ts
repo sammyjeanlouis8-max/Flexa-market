@@ -2595,6 +2595,16 @@ export async function runStartupMigrations(): Promise<void> {
   });
   migrations.push({ name: "music_likes.track_idx", sql: "CREATE INDEX IF NOT EXISTS music_likes_track_idx ON music_likes(track_id)" });
   migrations.push({ name: "music_likes.user_idx",  sql: "CREATE INDEX IF NOT EXISTS music_likes_user_idx  ON music_likes(user_id)" });
+  migrations.push({
+    name: "music_likes.unique_track_user",
+    sql: `DO $$ BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'music_likes_track_id_user_id_key'
+      ) THEN
+        ALTER TABLE music_likes ADD CONSTRAINT music_likes_track_id_user_id_key UNIQUE (track_id, user_id);
+      END IF;
+    END $$;`,
+  });
 
   // ── Music Comments ────────────────────────────────────────────────────────
   migrations.push({

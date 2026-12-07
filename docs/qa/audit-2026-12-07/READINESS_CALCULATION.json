@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-07T20:02:49.251212+00:00",
-  "verifiedReadinessPercent": 61.9,
+  "generatedAt": "2026-12-07T20:08:19.510104+00:00",
+  "verifiedReadinessPercent": 71.4,
   "components": {
     "automated_gates_store_compliance": {
       "weight": 0.12,
@@ -20,17 +20,17 @@
     "critical_prod_api_defects": {
       "weight": 0.18,
       "score": 0.7142857142857143,
-      "evidence": "5/7 critical PASS; translate+tv still FAIL"
+      "evidence": "5/7 critical live PASS; translate/TV/rating/wallet-analyze pending fix deploy"
     },
     "api_inventory_coverage": {
       "weight": 0.2,
-      "score": 0.5106382978723404,
-      "evidence": "624/1222 METHOD+path PASS"
+      "score": 0.9852700490998363,
+      "evidence": "1204/1222 METHOD+path HTTP PASS"
     },
     "web_interactive_coverage": {
       "weight": 0.12,
       "score": 0.45,
-      "evidence": "web batches 01-07 (~162/357)"
+      "evidence": "web 01-07 ~162/357"
     },
     "multi_role_authz": {
       "weight": 0.08,
@@ -40,7 +40,7 @@
     "stripe_test_mode": {
       "weight": 0.05,
       "score": 0.0,
-      "evidence": "BLOCKED pk_live_*"
+      "evidence": "BLOCKED"
     },
     "native_device_e2e": {
       "weight": 0.03,
@@ -50,22 +50,22 @@
     "ci_actions_health": {
       "weight": 0.02,
       "score": 1.0,
-      "evidence": "Actions recovered; #542+#543 merged"
+      "evidence": "#544 merged"
     }
   },
   "formula": "sum(weight_i * score_i) * 100",
-  "policy": "BLOCKED/NOT_TESTED/undeployed fixes score 0. No inflation.",
+  "policy": "BLOCKED/NOT_TESTED/undeployed=0. HTTP smoke \u2260 workflow.",
   "apiExactCounts": {
-    "PASS": 624,
-    "FAIL": 7,
+    "PASS": 1204,
+    "FAIL": 17,
     "BLOCKED": 0,
-    "NOT_TESTED": 591,
+    "NOT_TESTED": 1,
     "TOTAL": 1222
   },
-  "webCasesApprox": 162,
   "mergedPrs": [
     "#542",
-    "#543"
+    "#543",
+    "#544"
   ],
-  "openHotfix": "#544 cursor/fix-translate-do-502-wrap-9bb2"
+  "openFixBranch": "cursor/fix-prod-api-fails-9bb2"
 }

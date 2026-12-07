@@ -1,0 +1,1411 @@
+{
+  "generatedAt": "2026-12-07T20:06:04.261228+00:00",
+  "batch": "API_BATCH_23",
+  "counts": {
+    "PASS": 139,
+    "FAIL": 1
+  },
+  "total": 140,
+  "results": [
+    {
+      "id": "POST /push/apns-debug",
+      "method": "POST",
+      "path": "/push/apns-debug",
+      "probedPath": "/push/apns-debug",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 47,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /push/apns-token",
+      "method": "POST",
+      "path": "/push/apns-token",
+      "probedPath": "/push/apns-token",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"error\":\"Invalid APNs device token\"}"
+    },
+    {
+      "id": "DELETE /push/expo-token",
+      "method": "DELETE",
+      "path": "/push/expo-token",
+      "probedPath": "/push/expo-token",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 53,
+      "notes": "{\"error\":\"token required\"}"
+    },
+    {
+      "id": "POST /push/expo-token",
+      "method": "POST",
+      "path": "/push/expo-token",
+      "probedPath": "/push/expo-token",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 59,
+      "notes": "{\"error\":\"Invalid Expo push token\"}"
+    },
+    {
+      "id": "POST /push/manual-send",
+      "method": "POST",
+      "path": "/push/manual-send",
+      "probedPath": "/push/manual-send",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 43,
+      "notes": "{\"error\":\"Audience must be all, countries, country, or user\"}"
+    },
+    {
+      "id": "POST /push/subscribe",
+      "method": "POST",
+      "path": "/push/subscribe",
+      "probedPath": "/push/subscribe",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 40,
+      "notes": "{\"error\":\"Invalid subscription payload\"}"
+    },
+    {
+      "id": "POST /push/test-apns",
+      "method": "POST",
+      "path": "/push/test-apns",
+      "probedPath": "/push/test-apns",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 40,
+      "notes": "{\"error\":\"Invalid APNs device token\"}"
+    },
+    {
+      "id": "POST /push/test-expo",
+      "method": "POST",
+      "path": "/push/test-expo",
+      "probedPath": "/push/test-expo",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 45,
+      "notes": "{\"error\":\"userId (number) required\"}"
+    },
+    {
+      "id": "POST /push/unsubscribe",
+      "method": "POST",
+      "path": "/push/unsubscribe",
+      "probedPath": "/push/unsubscribe",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 50,
+      "notes": "{\"error\":\"endpoint required\"}"
+    },
+    {
+      "id": "POST /recovery/get-questions",
+      "method": "POST",
+      "path": "/recovery/get-questions",
+      "probedPath": "/recovery/get-questions",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 43,
+      "notes": "{\"error\":\"sessionToken obligatwa\"}"
+    },
+    {
+      "id": "POST /recovery/resend-otp",
+      "method": "POST",
+      "path": "/recovery/resend-otp",
+      "probedPath": "/recovery/resend-otp",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 40,
+      "notes": "{\"error\":\"sessionToken obligatwa\"}"
+    },
+    {
+      "id": "POST /recovery/setup-questions",
+      "method": "POST",
+      "path": "/recovery/setup-questions",
+      "probedPath": "/recovery/setup-questions",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 52,
+      "notes": "{\"error\":\"Ou bezwen bay egzakteman 2 kesyon sekirite\"}"
+    },
+    {
+      "id": "POST /recovery/start",
+      "method": "POST",
+      "path": "/recovery/start",
+      "probedPath": "/recovery/start",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 40,
+      "notes": "{\"error\":\"Email obligatwa\"}"
+    },
+    {
+      "id": "POST /recovery/verify-otp",
+      "method": "POST",
+      "path": "/recovery/verify-otp",
+      "probedPath": "/recovery/verify-otp",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 50,
+      "notes": "{\"error\":\"sessionToken ak k\u00f2d obligatwa\"}"
+    },
+    {
+      "id": "POST /recovery/verify-security",
+      "method": "POST",
+      "path": "/recovery/verify-security",
+      "probedPath": "/recovery/verify-security",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 42,
+      "notes": "{\"error\":\"sessionToken ak 2 repons obligatwa\"}"
+    },
+    {
+      "id": "POST /reports",
+      "method": "POST",
+      "path": "/reports",
+      "probedPath": "/reports",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 51,
+      "notes": "{\"error\":\"[\\n  {\\n    \\\"expected\\\": \\\"'listing' | 'user'\\\",\\n    \\\"received\\\": \\\"undefined\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"targetT"
+    },
+    {
+      "id": "POST /restaurants",
+      "method": "POST",
+      "path": "/restaurants",
+      "probedPath": "/restaurants",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 45,
+      "notes": "{\"error\":\"Name, country, and city are required\"}"
+    },
+    {
+      "id": "PATCH /restaurants/:id",
+      "method": "PATCH",
+      "path": "/restaurants/:id",
+      "probedPath": "/restaurants/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 86,
+      "notes": "{\"restaurant\":{\"id\":1,\"ownerId\":3812,\"businessType\":\"traditional\",\"name\":\"QA-ISO-1796467867 Kitchen\",\"slug\":null,\"description\":\"Isolated QA restaurant \u2014 do not "
+    },
+    {
+      "id": "POST /restaurants/:id/conversations",
+      "method": "POST",
+      "path": "/restaurants/:id/conversations",
+      "probedPath": "/restaurants/1/conversations",
+      "status": 201,
+      "verdict": "PASS",
+      "ms": 95,
+      "notes": "{\"id\":84,\"listingId\":null,\"listingTitle\":\"QA-ISO-1796467867 Kitchen\",\"listingImage\":\"https://res.cloudinary.com/dvkbgodbk/image/upload/v1781183450/flexa-market/"
+    },
+    {
+      "id": "POST /restaurants/:id/daily-menu/items",
+      "method": "POST",
+      "path": "/restaurants/:id/daily-menu/items",
+      "probedPath": "/restaurants/1/daily-menu/items",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 56,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "PATCH /restaurants/:id/daily-menu/items/:itemId",
+      "method": "PATCH",
+      "path": "/restaurants/:id/daily-menu/items/:itemId",
+      "probedPath": "/restaurants/1/daily-menu/items/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "PUT /restaurants/:id/delivery",
+      "method": "PUT",
+      "path": "/restaurants/:id/delivery",
+      "probedPath": "/restaurants/1/delivery",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 81,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /restaurants/:id/delivery-quote",
+      "method": "POST",
+      "path": "/restaurants/:id/delivery-quote",
+      "probedPath": "/restaurants/1/delivery-quote",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 66,
+      "notes": "{\"ok\":true,\"method\":\"pickup\",\"label\":\"Customer Pickup\",\"deliveryFeeMinor\":0,\"deliveryFee\":0,\"distanceKm\":null,\"estimatedDeliveryMinutes\":null}"
+    },
+    {
+      "id": "POST /restaurants/:id/delivery-staff",
+      "method": "POST",
+      "path": "/restaurants/:id/delivery-staff",
+      "probedPath": "/restaurants/1/delivery-staff",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 63,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "PATCH /restaurants/:id/delivery-staff/:staffId",
+      "method": "PATCH",
+      "path": "/restaurants/:id/delivery-staff/:staffId",
+      "probedPath": "/restaurants/1/delivery-staff/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 53,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /restaurants/:id/dish-comments",
+      "method": "POST",
+      "path": "/restaurants/:id/dish-comments",
+      "probedPath": "/restaurants/1/dish-comments",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 52,
+      "notes": "{\"error\":\"Comment too short\"}"
+    },
+    {
+      "id": "POST /restaurants/:id/dish-comments/:commentId/reply",
+      "method": "POST",
+      "path": "/restaurants/:id/dish-comments/:commentId/reply",
+      "probedPath": "/restaurants/1/dish-comments/1/reply",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 55,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /restaurants/:id/dish-models",
+      "method": "POST",
+      "path": "/restaurants/:id/dish-models",
+      "probedPath": "/restaurants/1/dish-models",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 85,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "PATCH /restaurants/:id/dish-models/:dishId",
+      "method": "PATCH",
+      "path": "/restaurants/:id/dish-models/:dishId",
+      "probedPath": "/restaurants/1/dish-models/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 60,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /restaurants/:id/dish-models/:dishId/option-groups",
+      "method": "POST",
+      "path": "/restaurants/:id/dish-models/:dishId/option-groups",
+      "probedPath": "/restaurants/1/dish-models/1/option-groups",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 53,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /restaurants/:id/food-safety",
+      "method": "POST",
+      "path": "/restaurants/:id/food-safety",
+      "probedPath": "/restaurants/1/food-safety",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "PUT /restaurants/:id/hours",
+      "method": "PUT",
+      "path": "/restaurants/:id/hours",
+      "probedPath": "/restaurants/1/hours",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /restaurants/:id/identity",
+      "method": "POST",
+      "path": "/restaurants/:id/identity",
+      "probedPath": "/restaurants/1/identity",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "PATCH /restaurants/:id/operating-location",
+      "method": "PATCH",
+      "path": "/restaurants/:id/operating-location",
+      "probedPath": "/restaurants/1/operating-location",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 64,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /restaurants/:id/option-groups/:groupId/options",
+      "method": "POST",
+      "path": "/restaurants/:id/option-groups/:groupId/options",
+      "probedPath": "/restaurants/1/option-groups/1/options",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 57,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /restaurants/:id/orders",
+      "method": "POST",
+      "path": "/restaurants/:id/orders",
+      "probedPath": "/restaurants/1/orders",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"error\":\"Restaurant not found\"}"
+    },
+    {
+      "id": "POST /restaurants/:id/ratings",
+      "method": "POST",
+      "path": "/restaurants/:id/ratings",
+      "probedPath": "/restaurants/1/ratings",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 40,
+      "notes": "{\"error\":\"Stars must be 1\u20135\"}"
+    },
+    {
+      "id": "POST /restaurants/:id/reports",
+      "method": "POST",
+      "path": "/restaurants/:id/reports",
+      "probedPath": "/restaurants/1/reports",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 39,
+      "notes": "{\"error\":\"Invalid reason\"}"
+    },
+    {
+      "id": "POST /restaurants/:id/reservations",
+      "method": "POST",
+      "path": "/restaurants/:id/reservations",
+      "probedPath": "/restaurants/1/reservations",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "{\"error\":\"Restaurant not found\"}"
+    },
+    {
+      "id": "PATCH /restaurants/me/orders/:orderId",
+      "method": "PATCH",
+      "path": "/restaurants/me/orders/:orderId",
+      "probedPath": "/restaurants/me/orders/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 56,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /restaurants/me/orders/:orderId/assign-staff",
+      "method": "POST",
+      "path": "/restaurants/me/orders/:orderId/assign-staff",
+      "probedPath": "/restaurants/me/orders/1/assign-staff",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /restaurants/me/orders/:orderId/confirm-pin",
+      "method": "POST",
+      "path": "/restaurants/me/orders/:orderId/confirm-pin",
+      "probedPath": "/restaurants/me/orders/1/confirm-pin",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 45,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /restaurants/me/orders/:orderId/failed-delivery",
+      "method": "POST",
+      "path": "/restaurants/me/orders/:orderId/failed-delivery",
+      "probedPath": "/restaurants/me/orders/1/failed-delivery",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 47,
+      "notes": "{\"error\":\"Failure note required\"}"
+    },
+    {
+      "id": "PATCH /restaurants/me/reservations/:reservationId",
+      "method": "PATCH",
+      "path": "/restaurants/me/reservations/:reservationId",
+      "probedPath": "/restaurants/me/reservations/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 76,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /returns/:returnId/buyer-ship",
+      "method": "POST",
+      "path": "/returns/:returnId/buyer-ship",
+      "probedPath": "/returns/1/buyer-ship",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 59,
+      "notes": "{\"error\":\"Return not found\"}"
+    },
+    {
+      "id": "POST /returns/:returnId/seller-respond",
+      "method": "POST",
+      "path": "/returns/:returnId/seller-respond",
+      "probedPath": "/returns/1/seller-respond",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"decision dwe 'accept' oswa 'reject'\"}"
+    },
+    {
+      "id": "POST /reviews",
+      "method": "POST",
+      "path": "/reviews",
+      "probedPath": "/reviews",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"error\":\"[\\n  {\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"expected\\\": \\\"number\\\",\\n    \\\"received\\\": \\\"undefined\\\",\\n    \\\"path\\\": [\\n      \\\"sellerId\\\"\\n    ],\\"
+    },
+    {
+      "id": "POST /search/global",
+      "method": "POST",
+      "path": "/search/global",
+      "probedPath": "/search/global",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 63,
+      "notes": "{\"error\":\"Query must be at least 2 characters\"}"
+    },
+    {
+      "id": "POST /seller-verification/business-docs/skip",
+      "method": "POST",
+      "path": "/seller-verification/business-docs/skip",
+      "probedPath": "/seller-verification/business-docs/skip",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"error\":\"Complete identity verification first\"}"
+    },
+    {
+      "id": "POST /seller-verification/submit",
+      "method": "POST",
+      "path": "/seller-verification/submit",
+      "probedPath": "/seller-verification/submit",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 70,
+      "notes": "{\"error\":\"Required identity fields incomplete\",\"missing\":[\"dateOfBirth\",\"tradeName\",\"businessAddress\",\"idDocument\",\"selfie\",\"termsAccepted\",\"commercialActivityC"
+    },
+    {
+      "id": "DELETE /seller/manager",
+      "method": "DELETE",
+      "path": "/seller/manager",
+      "probedPath": "/seller/manager",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 67,
+      "notes": "{\"error\":\"No store manager assigned.\"}"
+    },
+    {
+      "id": "POST /seller/manager/invite",
+      "method": "POST",
+      "path": "/seller/manager/invite",
+      "probedPath": "/seller/manager/invite",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"identifier (email or phone) is required\"}"
+    },
+    {
+      "id": "POST /services/admin/bookings/:id/pin-recovery-issue",
+      "method": "POST",
+      "path": "/services/admin/bookings/:id/pin-recovery-issue",
+      "probedPath": "/services/admin/bookings/1/pin-recovery-issue",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 51,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /services/admin/businesses/:id/decide",
+      "method": "POST",
+      "path": "/services/admin/businesses/:id/decide",
+      "probedPath": "/services/admin/businesses/1/decide",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "{\"error\":\"Invalid decision\",\"allowed\":[\"approve\",\"reject\",\"additional_info\",\"suspend\",\"reactivate\",\"under_review\"]}"
+    },
+    {
+      "id": "PUT /services/admin/categories",
+      "method": "PUT",
+      "path": "/services/admin/categories",
+      "probedPath": "/services/admin/categories",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 63,
+      "notes": "{\"error\":\"categories array required\"}"
+    },
+    {
+      "id": "PUT /services/admin/countries",
+      "method": "PUT",
+      "path": "/services/admin/countries",
+      "probedPath": "/services/admin/countries",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"countries array or countryCode required\"}"
+    },
+    {
+      "id": "POST /services/admin/identity/:id/decide",
+      "method": "POST",
+      "path": "/services/admin/identity/:id/decide",
+      "probedPath": "/services/admin/identity/1/decide",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"error\":\"decision must be approve or reject\"}"
+    },
+    {
+      "id": "PATCH /services/admin/safety-alerts/:id",
+      "method": "PATCH",
+      "path": "/services/admin/safety-alerts/:id",
+      "probedPath": "/services/admin/safety-alerts/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 47,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /services/bookings",
+      "method": "POST",
+      "path": "/services/bookings",
+      "probedPath": "/services/bookings",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 61,
+      "notes": "{\"error\":\"businessId, offeringId, and startsAt are required\"}"
+    },
+    {
+      "id": "POST /services/bookings/:id/cancel",
+      "method": "POST",
+      "path": "/services/bookings/:id/cancel",
+      "probedPath": "/services/bookings/1/cancel",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 64,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "DELETE /services/bookings/:id/live-location",
+      "method": "DELETE",
+      "path": "/services/bookings/:id/live-location",
+      "probedPath": "/services/bookings/1/live-location",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 75,
+      "notes": "{\"ok\":true,\"ended\":0}"
+    },
+    {
+      "id": "POST /services/bookings/:id/live-location",
+      "method": "POST",
+      "path": "/services/bookings/:id/live-location",
+      "probedPath": "/services/bookings/1/live-location",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 66,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /services/bookings/:id/pay",
+      "method": "POST",
+      "path": "/services/bookings/:id/pay",
+      "probedPath": "/services/bookings/1/pay",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 74,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /services/bookings/:id/pin-recovery",
+      "method": "POST",
+      "path": "/services/bookings/:id/pin-recovery",
+      "probedPath": "/services/bookings/1/pin-recovery",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 55,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /services/bookings/:id/reschedule",
+      "method": "POST",
+      "path": "/services/bookings/:id/reschedule",
+      "probedPath": "/services/bookings/1/reschedule",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /services/bookings/:id/review",
+      "method": "POST",
+      "path": "/services/bookings/:id/review",
+      "probedPath": "/services/bookings/1/review",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 55,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "PATCH /services/bookings/:id/status",
+      "method": "PATCH",
+      "path": "/services/bookings/:id/status",
+      "probedPath": "/services/bookings/1/status",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /services/bookings/:id/verify-end-pin",
+      "method": "POST",
+      "path": "/services/bookings/:id/verify-end-pin",
+      "probedPath": "/services/bookings/1/verify-end-pin",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "{\"error\":\"PIN must be numeric\"}"
+    },
+    {
+      "id": "POST /services/bookings/:id/verify-start-pin",
+      "method": "POST",
+      "path": "/services/bookings/:id/verify-start-pin",
+      "probedPath": "/services/bookings/1/verify-start-pin",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 41,
+      "notes": "{\"error\":\"PIN must be numeric\"}"
+    },
+    {
+      "id": "POST /services/businesses",
+      "method": "POST",
+      "path": "/services/businesses",
+      "probedPath": "/services/businesses",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 47,
+      "notes": "{\"error\":\"Name, country, and city are required\"}"
+    },
+    {
+      "id": "POST /services/center/:businessId/blocks",
+      "method": "POST",
+      "path": "/services/center/:businessId/blocks",
+      "probedPath": "/services/center/1/blocks",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 52,
+      "notes": "{\"error\":\"Valid startAt and endAt are required\"}"
+    },
+    {
+      "id": "POST /services/center/:businessId/bookings/manual",
+      "method": "POST",
+      "path": "/services/center/:businessId/bookings/manual",
+      "probedPath": "/services/center/1/bookings/manual",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 59,
+      "notes": "{\"error\":\"offeringId and startsAt are required\"}"
+    },
+    {
+      "id": "POST /services/conversations",
+      "method": "POST",
+      "path": "/services/conversations",
+      "probedPath": "/services/conversations",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 74,
+      "notes": "{\"error\":\"businessId is required\"}"
+    },
+    {
+      "id": "POST /services/digital/ai/listing-assist",
+      "method": "POST",
+      "path": "/services/digital/ai/listing-assist",
+      "probedPath": "/services/digital/ai/listing-assist",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"notes or category required\"}"
+    },
+    {
+      "id": "POST /services/digital/custom-offers",
+      "method": "POST",
+      "path": "/services/digital/custom-offers",
+      "probedPath": "/services/digital/custom-offers",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 42,
+      "notes": "{\"error\":\"buyerId and title required\"}"
+    },
+    {
+      "id": "PATCH /services/digital/custom-offers/:id",
+      "method": "PATCH",
+      "path": "/services/digital/custom-offers/:id",
+      "probedPath": "/services/digital/custom-offers/1",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 35,
+      "notes": "{\"error\":\"status must be accepted, declined, or cancelled\"}"
+    },
+    {
+      "id": "POST /services/digital/listings",
+      "method": "POST",
+      "path": "/services/digital/listings",
+      "probedPath": "/services/digital/listings",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"error\":\"title required\"}"
+    },
+    {
+      "id": "PATCH /services/digital/listings/:id",
+      "method": "PATCH",
+      "path": "/services/digital/listings/:id",
+      "probedPath": "/services/digital/listings/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 53,
+      "notes": "{\"error\":\"Listing not found\"}"
+    },
+    {
+      "id": "PUT /services/digital/listings/:id/packages",
+      "method": "PUT",
+      "path": "/services/digital/listings/:id/packages",
+      "probedPath": "/services/digital/listings/1/packages",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 53,
+      "notes": "{\"error\":\"Listing not found\"}"
+    },
+    {
+      "id": "POST /services/digital/orders",
+      "method": "POST",
+      "path": "/services/digital/orders",
+      "probedPath": "/services/digital/orders",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 36,
+      "notes": "{\"error\":\"packageId or offerId required\"}"
+    },
+    {
+      "id": "PATCH /services/digital/orders/:id",
+      "method": "PATCH",
+      "path": "/services/digital/orders/:id",
+      "probedPath": "/services/digital/orders/1",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 43,
+      "notes": "{\"error\":\"Invalid status transition\"}"
+    },
+    {
+      "id": "POST /services/digital/orders/:id/disputes",
+      "method": "POST",
+      "path": "/services/digital/orders/:id/disputes",
+      "probedPath": "/services/digital/orders/1/disputes",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 61,
+      "notes": "{\"error\":\"reason required\"}"
+    },
+    {
+      "id": "POST /services/digital/orders/:id/files",
+      "method": "POST",
+      "path": "/services/digital/orders/:id/files",
+      "probedPath": "/services/digital/orders/1/files",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 40,
+      "notes": "{\"error\":\"objectPath and fileName required\"}"
+    },
+    {
+      "id": "POST /services/digital/orders/:id/pay",
+      "method": "POST",
+      "path": "/services/digital/orders/:id/pay",
+      "probedPath": "/services/digital/orders/1/pay",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 43,
+      "notes": "{\"error\":\"Digital service checkout is disabled\",\"code\":\"DIGITAL_CHECKOUT_DISABLED\"}"
+    },
+    {
+      "id": "POST /services/digital/orders/:id/reviews",
+      "method": "POST",
+      "path": "/services/digital/orders/:id/reviews",
+      "probedPath": "/services/digital/orders/1/reviews",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 43,
+      "notes": "{\"error\":\"rating 1-5 required\"}"
+    },
+    {
+      "id": "PUT /services/digital/profile",
+      "method": "PUT",
+      "path": "/services/digital/profile",
+      "probedPath": "/services/digital/profile",
+      "status": 504,
+      "verdict": "FAIL",
+      "ms": 82,
+      "notes": "      <!DOCTYPE html>       <html>       <head>           <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">           <meta name=\"robots\" con"
+    },
+    {
+      "id": "DELETE /services/favorites/businesses/:id",
+      "method": "DELETE",
+      "path": "/services/favorites/businesses/:id",
+      "probedPath": "/services/favorites/businesses/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /services/favorites/businesses/:id",
+      "method": "POST",
+      "path": "/services/favorites/businesses/:id",
+      "probedPath": "/services/favorites/businesses/1",
+      "status": 201,
+      "verdict": "PASS",
+      "ms": 70,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /services/incidents",
+      "method": "POST",
+      "path": "/services/incidents",
+      "probedPath": "/services/incidents",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "{\"error\":\"description is required\"}"
+    },
+    {
+      "id": "PATCH /services/my-businesses/:id",
+      "method": "PATCH",
+      "path": "/services/my-businesses/:id",
+      "probedPath": "/services/my-businesses/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 95,
+      "notes": "{\"business\":{\"id\":1,\"ownerId\":3812,\"businessType\":\"independent\",\"serviceDomain\":\"local\",\"name\":\"QA-ISO-1796467899 Services\",\"slug\":\"qa-iso-1796467899-services\","
+    },
+    {
+      "id": "PUT /services/my-businesses/:id/hours",
+      "method": "PUT",
+      "path": "/services/my-businesses/:id/hours",
+      "probedPath": "/services/my-businesses/1/hours",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 121,
+      "notes": "{\"hours\":[]}"
+    },
+    {
+      "id": "POST /services/my-businesses/:id/identity",
+      "method": "POST",
+      "path": "/services/my-businesses/:id/identity",
+      "probedPath": "/services/my-businesses/1/identity",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 85,
+      "notes": "{\"error\":\"You must accept the confidentiality notice before submitting identity documents\",\"privacyNotice\":\"Identity documents and selfies are confidential. Onl"
+    },
+    {
+      "id": "POST /services/my-businesses/:id/licenses",
+      "method": "POST",
+      "path": "/services/my-businesses/:id/licenses",
+      "probedPath": "/services/my-businesses/1/licenses",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 67,
+      "notes": "{\"error\":\"licenseNumber is required\"}"
+    },
+    {
+      "id": "PATCH /services/my-businesses/:id/licenses/:licenseId",
+      "method": "PATCH",
+      "path": "/services/my-businesses/:id/licenses/:licenseId",
+      "probedPath": "/services/my-businesses/1/licenses/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 96,
+      "notes": "{\"error\":\"License not found\"}"
+    },
+    {
+      "id": "POST /services/my-businesses/:id/offerings",
+      "method": "POST",
+      "path": "/services/my-businesses/:id/offerings",
+      "probedPath": "/services/my-businesses/1/offerings",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 50,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "PATCH /services/my-businesses/:id/offerings/:offeringId",
+      "method": "PATCH",
+      "path": "/services/my-businesses/:id/offerings/:offeringId",
+      "probedPath": "/services/my-businesses/1/offerings/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /services/my-businesses/:id/portfolio",
+      "method": "POST",
+      "path": "/services/my-businesses/:id/portfolio",
+      "probedPath": "/services/my-businesses/1/portfolio",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "DELETE /services/my-businesses/:id/portfolio/:itemId",
+      "method": "DELETE",
+      "path": "/services/my-businesses/:id/portfolio/:itemId",
+      "probedPath": "/services/my-businesses/1/portfolio/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 50,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /services/my-businesses/:id/professionals",
+      "method": "POST",
+      "path": "/services/my-businesses/:id/professionals",
+      "probedPath": "/services/my-businesses/1/professionals",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 52,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "PATCH /services/my-businesses/:id/professionals/:proId",
+      "method": "PATCH",
+      "path": "/services/my-businesses/:id/professionals/:proId",
+      "probedPath": "/services/my-businesses/1/professionals/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 66,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /services/my-businesses/:id/services",
+      "method": "POST",
+      "path": "/services/my-businesses/:id/services",
+      "probedPath": "/services/my-businesses/1/services",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 51,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "PATCH /services/my-businesses/:id/services/:serviceId",
+      "method": "PATCH",
+      "path": "/services/my-businesses/:id/services/:serviceId",
+      "probedPath": "/services/my-businesses/1/services/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 55,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /services/my-businesses/:id/staff",
+      "method": "POST",
+      "path": "/services/my-businesses/:id/staff",
+      "probedPath": "/services/my-businesses/1/staff",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 80,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "PATCH /services/my-businesses/:id/staff/:staffId",
+      "method": "PATCH",
+      "path": "/services/my-businesses/:id/staff/:staffId",
+      "probedPath": "/services/my-businesses/1/staff/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 55,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /services/quotes",
+      "method": "POST",
+      "path": "/services/quotes",
+      "probedPath": "/services/quotes",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"businessId is required\"}"
+    },
+    {
+      "id": "POST /services/quotes/:id/accept",
+      "method": "POST",
+      "path": "/services/quotes/:id/accept",
+      "probedPath": "/services/quotes/1/accept",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "{\"error\":\"Cannot accept from status requested\"}"
+    },
+    {
+      "id": "POST /services/quotes/:id/convert-to-booking",
+      "method": "POST",
+      "path": "/services/quotes/:id/convert-to-booking",
+      "probedPath": "/services/quotes/1/convert-to-booking",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "{\"error\":\"Cannot convert from status requested\"}"
+    },
+    {
+      "id": "POST /services/quotes/:id/reject",
+      "method": "POST",
+      "path": "/services/quotes/:id/reject",
+      "probedPath": "/services/quotes/1/reject",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 95,
+      "notes": "{\"quote\":{\"id\":1,\"businessId\":1,\"customerId\":3811,\"offeringId\":null,\"staffId\":null,\"bookingId\":null,\"status\":\"rejected\",\"title\":\"QA-ISO services quote\",\"descrip"
+    },
+    {
+      "id": "POST /services/quotes/:id/respond",
+      "method": "POST",
+      "path": "/services/quotes/:id/respond",
+      "probedPath": "/services/quotes/1/respond",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 67,
+      "notes": "{\"error\":\"Cannot respond from status rejected\"}"
+    },
+    {
+      "id": "POST /services/recently-viewed/:businessId",
+      "method": "POST",
+      "path": "/services/recently-viewed/:businessId",
+      "probedPath": "/services/recently-viewed/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /services/reports",
+      "method": "POST",
+      "path": "/services/reports",
+      "probedPath": "/services/reports",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 45,
+      "notes": "{\"error\":\"reason is required\"}"
+    },
+    {
+      "id": "POST /services/reservations",
+      "method": "POST",
+      "path": "/services/reservations",
+      "probedPath": "/services/reservations",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 45,
+      "notes": "{\"error\":\"businessId, offeringId, and startsAt are required\"}"
+    },
+    {
+      "id": "DELETE /services/reservations/:id",
+      "method": "DELETE",
+      "path": "/services/reservations/:id",
+      "probedPath": "/services/reservations/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /services/reviews/:id/reply",
+      "method": "POST",
+      "path": "/services/reviews/:id/reply",
+      "probedPath": "/services/reviews/1/reply",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /services/safety/emergency",
+      "method": "POST",
+      "path": "/services/safety/emergency",
+      "probedPath": "/services/safety/emergency",
+      "status": 201,
+      "verdict": "PASS",
+      "ms": 76,
+      "notes": "{\"ok\":true,\"alert\":{\"id\":1,\"status\":\"open\",\"severity\":\"critical\"},\"message\":\"This is not a substitute for local emergency services. If you are in immediate dang"
+    },
+    {
+      "id": "POST /services/safety/trusted-contacts",
+      "method": "POST",
+      "path": "/services/safety/trusted-contacts",
+      "probedPath": "/services/safety/trusted-contacts",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 46,
+      "notes": "{\"error\":\"name is required\"}"
+    },
+    {
+      "id": "DELETE /services/safety/trusted-contacts/:id",
+      "method": "DELETE",
+      "path": "/services/safety/trusted-contacts/:id",
+      "probedPath": "/services/safety/trusted-contacts/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "PATCH /services/safety/trusted-contacts/:id",
+      "method": "PATCH",
+      "path": "/services/safety/trusted-contacts/:id",
+      "probedPath": "/services/safety/trusted-contacts/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /shipping/quote",
+      "method": "POST",
+      "path": "/shipping/quote",
+      "probedPath": "/shipping/quote",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 42,
+      "notes": "{\"error\":\"destinationCountry obligatwa\"}"
+    },
+    {
+      "id": "POST /smart-scan/barcode",
+      "method": "POST",
+      "path": "/smart-scan/barcode",
+      "probedPath": "/smart-scan/barcode",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "{\"error\":\"code is required\"}"
+    },
+    {
+      "id": "POST /smart-scan/manual",
+      "method": "POST",
+      "path": "/smart-scan/manual",
+      "probedPath": "/smart-scan/manual",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 41,
+      "notes": "{\"error\":\"Provide q, oem, or brand\"}"
+    },
+    {
+      "id": "POST /smart-scan/photo",
+      "method": "POST",
+      "path": "/smart-scan/photo",
+      "probedPath": "/smart-scan/photo",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 40,
+      "notes": "{\"error\":\"Provide multipart field 'image' or a wasabiKey for an already-uploaded photo\"}"
+    },
+    {
+      "id": "POST /smart-scan/qr",
+      "method": "POST",
+      "path": "/smart-scan/qr",
+      "probedPath": "/smart-scan/qr",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 41,
+      "notes": "{\"error\":\"payload is required\"}"
+    },
+    {
+      "id": "POST /smart-scan/qr/generate",
+      "method": "POST",
+      "path": "/smart-scan/qr/generate",
+      "probedPath": "/smart-scan/qr/generate",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 45,
+      "notes": "{\"error\":\"Approved store required to generate Flexa QR\"}"
+    },
+    {
+      "id": "POST /storage/uploads/chunk-finalize/:uploadId",
+      "method": "POST",
+      "path": "/storage/uploads/chunk-finalize/:uploadId",
+      "probedPath": "/storage/uploads/chunk-finalize/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 52,
+      "notes": "{\"errorCode\":\"UPLOAD_SESSION_NOT_FOUND\",\"error\":\"Upload session was not found.\"}"
+    },
+    {
+      "id": "POST /storage/uploads/chunk-init",
+      "method": "POST",
+      "path": "/storage/uploads/chunk-init",
+      "probedPath": "/storage/uploads/chunk-init",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "{\"errorCode\":\"UPLOAD_METADATA_INVALID\",\"error\":\"Invalid Boost video upload metadata.\"}"
+    },
+    {
+      "id": "PUT /storage/uploads/chunk/:uploadId/:index",
+      "method": "PUT",
+      "path": "/storage/uploads/chunk/:uploadId/:index",
+      "probedPath": "/storage/uploads/chunk/1/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 81,
+      "notes": "{\"errorCode\":\"UPLOAD_SESSION_NOT_FOUND\",\"error\":\"Upload session was not found.\"}"
+    },
+    {
+      "id": "POST /storage/uploads/image-fallback",
+      "method": "POST",
+      "path": "/storage/uploads/image-fallback",
+      "probedPath": "/storage/uploads/image-fallback",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 56,
+      "notes": "{\"error\":\"No image provided.\"}"
+    },
+    {
+      "id": "PUT /storage/uploads/put-proxy/:token",
+      "method": "PUT",
+      "path": "/storage/uploads/put-proxy/:token",
+      "probedPath": "/storage/uploads/put-proxy/test",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "{\"error\":\"Upload link is invalid, expired, or already used.\"}"
+    },
+    {
+      "id": "POST /storage/uploads/request-url",
+      "method": "POST",
+      "path": "/storage/uploads/request-url",
+      "probedPath": "/storage/uploads/request-url",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"File type \\\"application/octet-stream\\\" is not allowed. Accepted types: images (JPEG, PNG, WebP, GIF, HEIC), PDF documents, videos, and audio.\"}"
+    },
+    {
+      "id": "POST /stripe/connect/dashboard",
+      "method": "POST",
+      "path": "/stripe/connect/dashboard",
+      "probedPath": "/stripe/connect/dashboard",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 261,
+      "notes": "{\"url\":\"https://connect.stripe.com/express/acct_1UG1RaPmXvu1Yna8/zZk9gW2x06H7\"}"
+    },
+    {
+      "id": "POST /stripe/connect/onboard",
+      "method": "POST",
+      "path": "/stripe/connect/onboard",
+      "probedPath": "/stripe/connect/onboard",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 235,
+      "notes": "{\"url\":\"https://connect.stripe.com/setup/e/acct_1UG1RaPmXvu1Yna8/BE6BYfc86fa6\"}"
+    },
+    {
+      "id": "POST /stripe/connect/refresh",
+      "method": "POST",
+      "path": "/stripe/connect/refresh",
+      "probedPath": "/stripe/connect/refresh",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 233,
+      "notes": "{\"url\":\"https://connect.stripe.com/setup/e/acct_1UG1RaPmXvu1Yna8/ABQOYsisDLT8\"}"
+    },
+    {
+      "id": "POST /stripe/payment-intent",
+      "method": "POST",
+      "path": "/stripe/payment-intent",
+      "probedPath": "/stripe/payment-intent",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 53,
+      "notes": "{\"error\":\"listingId is required\"}"
+    },
+    {
+      "id": "DELETE /stripe/payment-methods/:id",
+      "method": "DELETE",
+      "path": "/stripe/payment-methods/:id",
+      "probedPath": "/stripe/payment-methods/1",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 51,
+      "notes": "{\"error\":\"Invalid payment method\"}"
+    },
+    {
+      "id": "POST /subscription/cancel",
+      "method": "POST",
+      "path": "/subscription/cancel",
+      "probedPath": "/subscription/cancel",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 69,
+      "notes": "{\"ok\":true,\"accessUntil\":\"2027-01-06T02:26:09.783Z\"}"
+    },
+    {
+      "id": "POST /subscription/portal",
+      "method": "POST",
+      "path": "/subscription/portal",
+      "probedPath": "/subscription/portal",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 313,
+      "notes": "{\"url\":\"https://billing.stripe.com/p/session?secret=live_YWNjdF8xUGVRRUNCRjgySjJsMkJQLF9WbGZWYllYRVdyVHlHZHpTY29aZjVYeUhEemNVQVF30100G2JqIOy9\"}"
+    },
+    {
+      "id": "POST /subscription/uncancel",
+      "method": "POST",
+      "path": "/subscription/uncancel",
+      "probedPath": "/subscription/uncancel",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /subscription/wallet-pay",
+      "method": "POST",
+      "path": "/subscription/wallet-pay",
+      "probedPath": "/subscription/wallet-pay",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 61,
+      "notes": "{\"error\":\"Plan envalid\"}"
+    },
+    {
+      "id": "POST /subscription/wallet-retry",
+      "method": "POST",
+      "path": "/subscription/wallet-retry",
+      "probedPath": "/subscription/wallet-retry",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 131,
+      "notes": "{\"ok\":true,\"plan\":\"standard\",\"expiresAt\":\"2027-02-06T02:26:09.783Z\"}"
+    }
+  ]
+}

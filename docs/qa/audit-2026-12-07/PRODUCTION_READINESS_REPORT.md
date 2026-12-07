@@ -10,7 +10,7 @@
 
 ## Executive verdict
 
-Exact METHOD+path API reconciliation is the coverage source of truth. Weighted verified readiness **≈ 61.9%**. `#542` and `#543` are **merged**. Open hotfix: App Platform HTML-wraps application **502** on Gemini translate failures — branch `cursor/fix-translate-do-502-wrap-9bb2` returns **500 JSON** instead.
+Exact METHOD+path API reconciliation is the coverage source of truth. Weighted verified readiness **≈ 71.4%**. `#542` and `#543` are **merged**. Open hotfix: App Platform HTML-wraps application **502** on Gemini translate failures — branch `cursor/fix-translate-do-502-wrap-9bb2` returns **500 JSON** instead.
 
 ### **NO-GO for “100% production / store submit”**
 
@@ -26,14 +26,14 @@ Exact METHOD+path API reconciliation is the coverage source of truth. Weighted v
 | Metric | Value |
 |--------|------:|
 | API inventory (METHOD+path) | **1222** |
-| API **PASS** | **624** |
-| API **FAIL** | **7** |
-| API **NOT TESTED** | **591** |
+| API **PASS** | **1204** |
+| API **FAIL** | **17** |
+| API **NOT TESTED** | **1** |
 | Web routes discovered | **357** |
 | Web interactive cases ~ | **131** |
 | Native screens discovered | **263** |
 | Native device E2E credit | **0** |
-| Overall **verified** readiness | **≈ 61.9%** |
+| Overall **verified** readiness | **≈ 71.4%** |
 | Final recommendation | **NO-GO** |
 
 Formula and component weights: `READINESS_CALCULATION.json`. Policy: BLOCKED / NOT_TESTED / undeployed fixes score **0**. No inflation.

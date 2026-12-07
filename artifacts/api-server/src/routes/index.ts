@@ -129,6 +129,16 @@ const authLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+// Session hydrate (/auth/me) is polled by web + native — keep login brute-force
+// strict above, but allow healthy session reads without 15-minute lockouts.
+const sessionMeLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 90,
+  message: { error: "Too many requests. Please slow down." },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 const registerLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 5,
@@ -207,7 +217,7 @@ router.use("/auth/send-otp", otpLimiter);
 router.use("/auth/verify-otp", otpLimiter);
 router.use("/auth/login", authLimiter);
 router.use("/auth/logout", authLimiter);
-router.use("/auth/me", authLimiter);
+router.use("/auth/me", sessionMeLimiter);
 router.use("/auth/forgot-password", passwordLimiter);
 router.use("/auth/change-password", passwordLimiter);
 

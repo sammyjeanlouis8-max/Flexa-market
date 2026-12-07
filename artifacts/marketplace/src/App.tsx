@@ -466,7 +466,50 @@ function LayoutRoutes() {
           <Route path="/messages/:id"><Messages /></Route>
           <Route path="/offers" component={Offers} />
           <Route path="/saved" component={Saved} />
+          <Route path="/favorites">
+            {() => { setLocation("/saved"); return null; }}
+          </Route>
           <Route path="/jobs" component={Jobs} />
+          <Route path="/my-listings">
+            {() => {
+              // Seller listings live on the public profile page.
+              try {
+                const raw = localStorage.getItem("flexamarket_user_cache");
+                const id = raw ? (JSON.parse(raw) as { id?: number })?.id : null;
+                setLocation(id ? `/profile/${id}` : "/settings");
+              } catch {
+                setLocation("/settings");
+              }
+              return null;
+            }}
+          </Route>
+          <Route path="/analytics">
+            {() => { setLocation("/settings/analytics"); return null; }}
+          </Route>
+          <Route path="/addresses">
+            {() => { setLocation("/settings/addresses"); return null; }}
+          </Route>
+          <Route path="/notifications">
+            {() => { setLocation("/settings/notifications"); return null; }}
+          </Route>
+          <Route path="/privacy">
+            {() => { setLocation("/privacy-policy"); return null; }}
+          </Route>
+          <Route path="/legal/privacy">
+            {() => { setLocation("/privacy-policy"); return null; }}
+          </Route>
+          <Route path="/legal/terms">
+            {() => { setLocation("/terms"); return null; }}
+          </Route>
+          <Route path="/legal/community-guidelines">
+            {() => { setLocation("/community-guidelines"); return null; }}
+          </Route>
+          <Route path="/driver-apply">
+            {() => { setLocation("/delivery/apply"); return null; }}
+          </Route>
+          <Route path="/website">
+            {() => { setLocation("/"); return null; }}
+          </Route>
           <Route path="/profile/edit" component={EditProfile} />
           <Route path="/profile/:id" component={Profile} />
           <Route path="/boost/:listingId" component={Boost} />

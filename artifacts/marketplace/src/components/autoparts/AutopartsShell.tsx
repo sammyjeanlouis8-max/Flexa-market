@@ -8,11 +8,13 @@ import {
   Heart,
   Home,
   Package,
+  ScanSearch,
   ShoppingBag,
   ShoppingCart,
   Store,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import "./autoparts-desktop.css";
 
 const TABS = [
   {
@@ -33,7 +35,7 @@ const TABS = [
   {
     href: "/autoparts/categories",
     labelKey: "autoparts.tabProducts",
-    fallback: "Products",
+    fallback: "Shop Parts",
     icon: Package,
     match: (p: string) =>
       p.startsWith("/autoparts/categories")
@@ -42,9 +44,23 @@ const TABS = [
       || p.startsWith("/autoparts/scan-results"),
   },
   {
+    href: "/autoparts/garage",
+    labelKey: "autoparts.tabGarage",
+    fallback: "Find by Vehicle",
+    icon: Car,
+    match: (p: string) => p.startsWith("/autoparts/garage"),
+  },
+  {
+    href: "/smart-scan",
+    labelKey: "autoparts.smartScan",
+    fallback: "Smart Scan",
+    icon: ScanSearch,
+    match: (p: string) => p.startsWith("/smart-scan"),
+  },
+  {
     href: "/autoparts/request",
     labelKey: "autoparts.tabRequest",
-    fallback: "Request a Part",
+    fallback: "Part Request",
     icon: ClipboardList,
     match: (p: string) =>
       p.startsWith("/autoparts/request") || p.startsWith("/autoparts/requests"),
@@ -58,18 +74,22 @@ const TABS = [
   },
 ] as const;
 
-/** Premium Autoparts chrome — matches design system. */
+/** Compact Autoparts desktop tokens — Pro Max 2027. */
 const shellVars = {
-  "--ap-blush": "#F7FAF8",
-  "--ap-blush-deep": "#E8F3EC",
-  "--ap-charcoal": "#0B3929",
-  "--ap-charcoal-soft": "#287A55",
-  "--ap-accent": "#287A55",
+  "--ap-blush": "#f7f9f8",
+  "--ap-blush-deep": "#edf7f1",
+  "--ap-charcoal": "#00452d",
+  "--ap-charcoal-soft": "#008c4b",
+  "--ap-accent": "#008c4b",
   "--ap-orange": "#FF7518",
-  "--ap-ink": "#0F172A",
-  "--ap-muted": "#64748B",
+  "--ap-ink": "#17221c",
+  "--ap-muted": "#68756d",
   "--ap-card": "#ffffff",
-  "--ap-border": "rgba(11, 57, 41, 0.14)",
+  "--ap-border": "#e3e8e5",
+  "--ap-green": "#008c4b",
+  "--ap-dark": "#00452d",
+  "--ap-light": "#edf7f1",
+  "--ap-text": "#17221c",
 } as CSSProperties;
 
 export function AutopartsShell({
@@ -77,17 +97,24 @@ export function AutopartsShell({
   title,
   subtitle,
   actions,
+  /** Hide sticky chrome when a page renders its own desktop header (e.g. home). */
+  chrome = "default",
+  /** Wider main for dense product grids / Smart Scan two-col. */
+  wide = true,
 }: {
   children: ReactNode;
   title?: string;
   subtitle?: string;
   actions?: ReactNode;
+  chrome?: "default" | "none";
+  wide?: boolean;
 }) {
   const { t } = useTranslation();
   const [location] = useLocation();
   const brand = t("nav.flexaAutoparts", { defaultValue: "Flexa Auto Parts" });
   const marketLabel = t("autoparts.toFlexaMarket", { defaultValue: "Flexa Market" });
   const atHome = location === "/autoparts" || location === "/autoparts/";
+  const contentMax = wide ? "max-w-[1680px]" : "max-w-5xl";
 
   useEffect(() => {
     const prev = document.title;
@@ -97,18 +124,31 @@ export function AutopartsShell({
     };
   }, [brand, title]);
 
+  if (chrome === "none") {
+    return (
+      <div
+        className="ap-desktop min-h-dvh bg-[var(--ap-blush)]"
+        style={shellVars}
+        data-testid="autoparts-shell"
+        data-chrome="none"
+      >
+        {children}
+      </div>
+    );
+  }
+
   return (
     <div
-      className="min-h-dvh bg-[var(--ap-blush)] dark:bg-[hsl(152,14%,8%)]"
+      className="ap-desktop min-h-dvh bg-[var(--ap-blush)] dark:bg-[hsl(152,14%,8%)]"
       style={shellVars}
       data-testid="autoparts-shell"
     >
       <header className="sticky top-0 z-30 border-b border-black/10 bg-[var(--ap-charcoal)] text-white pt-[env(safe-area-inset-top)]">
-        <div className="mx-auto flex max-w-5xl items-center gap-2 px-3 py-2.5 sm:gap-3 sm:px-4">
+        <div className={cn("mx-auto flex items-center gap-2 px-3 py-2 sm:gap-3 sm:px-5", contentMax)}>
           {!atHome ? (
             <Link
               href="/autoparts"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 hover:bg-white/15"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white/10 hover:bg-white/15"
               aria-label={t("autoparts.backHome", { defaultValue: "Back to Autoparts" })}
             >
               <ArrowLeft className="h-4 w-4" />
@@ -116,31 +156,31 @@ export function AutopartsShell({
           ) : (
             <Link
               href="/"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 hover:bg-white/15"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white/10 hover:bg-white/15"
               aria-label={marketLabel}
               data-testid="autoparts-exit-to-market"
             >
               <ArrowLeft className="h-4 w-4" />
             </Link>
           )}
-          <Link href="/autoparts" className="flex min-w-0 flex-1 items-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[var(--ap-accent)] shadow-sm">
-              <Car className="h-5 w-5" />
+          <Link href="/autoparts" className="flex min-w-0 flex-1 items-center gap-2">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-[var(--ap-accent)] shadow-sm">
+              <Car className="h-4 w-4" />
             </span>
             <div className="min-w-0">
-              <h1 className="truncate text-[17px] font-extrabold leading-tight tracking-tight sm:text-[19px]">
+              <h1 className="truncate text-[15px] font-extrabold leading-tight tracking-tight sm:text-[17px]">
                 {brand}
               </h1>
-              <p className="truncate text-[10px] font-medium text-white/70 sm:text-[11px]">
+              <p className="truncate text-[10px] font-medium text-white/70">
                 {t("autoparts.brandLine", {
-                  defaultValue: "Auto Parts • Accessories • Experts",
+                  defaultValue: "Parts · Accessories · Experts",
                 })}
               </p>
             </div>
           </Link>
           <Link
             href="/autoparts/favorites"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 hover:bg-white/15"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white/10 hover:bg-white/15"
             aria-label={t("autoparts.tabFavorites", { defaultValue: "Favorites" })}
             data-testid="autoparts-favorites"
           >
@@ -148,7 +188,7 @@ export function AutopartsShell({
           </Link>
           <Link
             href="/autoparts/orders"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 hover:bg-white/15"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white/10 hover:bg-white/15"
             aria-label={t("autoparts.tabOrders", { defaultValue: "My Orders" })}
             data-testid="autoparts-cart"
           >
@@ -158,7 +198,7 @@ export function AutopartsShell({
         </div>
 
         <nav
-          className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-3 pb-2.5 sm:px-4"
+          className={cn("mx-auto flex gap-1 overflow-x-auto px-3 pb-2 sm:px-5", contentMax)}
           aria-label="Flexa Auto Parts"
         >
           {TABS.map((tab) => {
@@ -169,7 +209,7 @@ export function AutopartsShell({
                 key={tab.href}
                 href={tab.href}
                 className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors",
+                  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-semibold transition-colors",
                   active
                     ? "bg-white text-[var(--ap-charcoal)]"
                     : "text-white/85 hover:bg-white/10",
@@ -183,15 +223,15 @@ export function AutopartsShell({
         </nav>
       </header>
 
-      <main className="mx-auto max-w-5xl px-3 py-4 pb-24 sm:px-4 sm:py-5">
+      <main className={cn("mx-auto px-3 py-4 pb-28 sm:px-5 sm:py-5", contentMax)}>
         {(title || subtitle) && (
-          <div className="mb-4">
+          <div className="mb-3">
             {title && (
-              <h2 className="text-xl font-extrabold tracking-tight text-[var(--ap-ink)] sm:text-2xl">
+              <h2 className="text-lg font-extrabold tracking-tight text-[var(--ap-ink)] sm:text-xl">
                 {title}
               </h2>
             )}
-            {subtitle && <p className="mt-1 text-sm text-[var(--ap-muted)]">{subtitle}</p>}
+            {subtitle && <p className="mt-0.5 text-xs text-[var(--ap-muted)] sm:text-sm">{subtitle}</p>}
           </div>
         )}
         {children}
@@ -210,10 +250,10 @@ export function AutopartsEmpty({
   action?: ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-dashed border-[var(--ap-border)] bg-white px-5 py-8 text-center shadow-sm">
-      <Car className="mx-auto h-8 w-8 text-[var(--ap-accent)]" />
-      <h2 className="mt-3 text-base font-bold text-foreground">{title}</h2>
-      <p className="mx-auto mt-1.5 max-w-sm text-sm text-muted-foreground">{body}</p>
+    <div className="rounded-lg border border-dashed border-[var(--ap-border)] bg-white px-5 py-8 text-center shadow-sm">
+      <Car className="mx-auto h-7 w-7 text-[var(--ap-accent)]" />
+      <h2 className="mt-3 text-sm font-bold text-foreground">{title}</h2>
+      <p className="mx-auto mt-1.5 max-w-sm text-xs text-muted-foreground sm:text-sm">{body}</p>
       {action && <div className="mt-4 flex justify-center">{action}</div>}
     </div>
   );
@@ -221,7 +261,7 @@ export function AutopartsEmpty({
 
 export function AutopartsNotice({ children }: { children: ReactNode }) {
   return (
-    <p className="rounded-xl border border-[var(--ap-border)] bg-[var(--ap-blush-deep)] px-3 py-2 text-xs text-[var(--ap-charcoal)]">
+    <p className="rounded-md border border-[var(--ap-border)] bg-[var(--ap-blush-deep)] px-3 py-2 text-xs text-[var(--ap-charcoal)]">
       {children}
     </p>
   );

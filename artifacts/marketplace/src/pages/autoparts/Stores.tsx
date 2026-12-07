@@ -60,14 +60,14 @@ export default function AutopartsStoresPage() {
             })}
           />
         ) : (
-          <div className="space-y-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {stores.map((store) => {
               const hasRating = store.ratingCount > 0 && store.avgRating > 0;
               return (
                 <Link
                   key={store.id}
                   href={`/autoparts/store/${store.id}`}
-                  className="flex gap-3 rounded-xl border border-[hsl(152,20%,88%)] bg-white p-3"
+                  className="flex gap-3 rounded-lg border border-[var(--ap-border,#e3e8e5)] bg-white p-3 transition-colors hover:border-[var(--ap-green,#008c4b)]"
                 >
                   <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[hsl(152,30%,94%)]">
                     {store.logoUrl ? (

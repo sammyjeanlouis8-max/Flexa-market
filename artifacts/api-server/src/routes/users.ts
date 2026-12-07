@@ -83,8 +83,33 @@ function formatListing(listing: typeof listingsTable.$inferSelect, seller: typeo
   };
 }
 
+/**
+ * Own profile alias. Must be registered before `/users/:id` so `"me"` is not
+ * parsed as a numeric id (NaN → DB 500). Full private fields stay on `/auth/me`;
+ * this returns the same public-safe shape used for other profile cards plus
+ * follow/sales stats for the signed-in user.
+ */
+router.get("/users/me", requireAuth, async (req, res): Promise<void> => {
+  const id = req.userId!;
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, id));
+  if (!user) { res.status(404).json({ error: "User not found" }); return; }
+
+  const [salesRow] = await db
+    .select({ total: sql<number>`count(*)::int` })
+    .from(transactionsTable)
+    .where(and(eq(transactionsTable.sellerUserId, id), eq(transactionsTable.paymentStatus, "completed")));
+  const totalSales = salesRow?.total ?? 0;
+
+  res.json({ ...formatPublicUser(user), isFollowing: false, totalSales, isOwner: true });
+});
+
 router.get("/users/:id", optionalAuth, async (req, res): Promise<void> => {
   const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  // Reject non-numeric ids so aliases like /users/me never hit parseInt→NaN→500.
+  if (!/^\d+$/.test(String(rawId ?? ""))) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
   const id = parseInt(rawId, 10);
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!user) { res.status(404).json({ error: "User not found" }); return; }

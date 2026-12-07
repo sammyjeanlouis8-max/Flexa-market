@@ -1,45 +1,60 @@
 # Persistent audit progress checklist
 
 **Baseline commit:** inventory freeze `05dd795`  
-**Previous verified readiness:** ≈ **42%**  
-**Current verified readiness:** ≈ **48%**  
-**Remaining:** ≈ **52%**
+**Main tip:** `07194f1` (+ open recovery/fix PRs `#539` `#541` `#540`)  
+**Previous verified readiness:** ≈ **50%**  
+**Current verified readiness:** ≈ **52%**  
+**Remaining:** ≈ **48%**
 
-Say **NEXT** for post-deploy retests of #533/#534/#536/#537 + Stripe test-mode reads + multi-role secrets + device E2E.
+> Credits only production-verified evidence. Open PR fixes are not PASS until deployed + retested.
 
-## PR validation (recommend merge — do NOT merge without Sammy authorization)
+## P0 — DigitalOcean / Actions recovery (diagnosed)
 
-| PR | Topic | Mergeable | Local/CI validate | Recommend |
-|----|-------|-----------|-------------------|-----------|
-| #538 | PR validation CI | YES | hard gates: unit/regression + wallet quarantine + read-only API integration PASS; full tsc soft (baseline debt) | merge first |
-| #533 | Admin i18n | YES (rebased) | keys PASS locally; prod still raw keys | merge + deploy |
-| #534 | `/users/me` 500 | YES | vitest PASS; prod still 500 | merge + deploy |
-| #536 | wallet-monitor 500 | YES | vitest PASS; list OK in #536, tx still 500 on prod until deploy | merge + deploy |
-| #537 | translate 504 timeout | YES | vitest PASS; prod still 504 | merge + deploy |
-| #535 | audit docs | YES | docs | merge anytime |
+### Root cause
+**Not** App Platform crash. GitHub Actions returned `startup_failure` with **0 jobs** and left forever-`queued` Deploy runs after rapid merges. Last Actions-driven success was `#538` (`e16e3e4`).
 
-## Wallet monitor / native
-- Admin-only API routes — PASS (401/403 without auth)
-- Zero native `wallet-monitor` references — PASS
-- `walletApiQuarantine` + `walletRemovalNative` — PASS (2/2)
-- Web admin may mention MonCash/FM Card as **admin/web ops**; native store binaries keep consumer Wallet/Balance/Recharge/Transfer/MonCash/FM Card quarantined
+RCA: `DO_DEPLOY_STARTUP_FAILURE_RCA.md`  
+Code fix: PR **#541** (`cancel-in-progress: true`)
 
-## Multi-role secrets — BLOCKED
-Only `FLEXA_TEST_SUPERADMIN_*` injected. Missing seller/buyer/driver/support/moderator/provider/restaurant/admin test pairs.
+### Live DO state (America/New_York ~14:19)
+App Platform **auto-deployed tip content** despite Actions failure (`last-modified` 19:17Z; `/users/me` fixed):
 
-## Completed
+| Endpoint | Status | Notes |
+|----------|-------:|-------|
+| `/healthz` | 200 | healthy |
+| `/users/me` | **200** | `#534` **PASS** on prod |
+| `/users/not-a-number` | 404 | NaN guard live |
+| `/admin/wallet-monitor` list | **500** | drizzle `execute` Result not unwrapped — fix in `#539` |
+| `/admin/wallet-monitor/:id/transactions` | 200* | *raw Result shape; `#539` normalizes |
+| translate | **HTML 504** | gateway beats app timeout — `#539` lowers to 8s |
+| `/admin/driver-reviews|tips`, `/admin/promo/codes` | **500** | `#539` migration + fallbacks |
+| Autoparts guest search | 200 | PASS |
+| Stripe publishable | `pk_live_*` | test charges **blocked** |
+
+### Sammy ops (agent 403 on cancel/dispatch)
+1. Cancel stuck Deploy runs `47899663881` + `47899775977`
+2. Run Deploy workflow on `main` (`dry_run=false`, `force_build=true`) after merging `#541`/`#539` **or** rely on DO GitHub auto-deploy once Actions accepts PR merges
+3. Inject Cloud Agent secrets: `DO_API_TOKEN`, multi-role `FLEXA_TEST_*`, optional `STRIPE_TEST_*`
+
+## Open PRs (do not merge without green CI)
+
+| PR | Topic | Gate |
+|----|-------|------|
+| #541 | Deploy concurrency recovery + RCA | CI not starting (Actions intake stalled) |
+| #539 | wallet-monitor rowsOf + promo/driver 500s + translate 8s | CI not starting |
+| #540 | readiness docs @ ~52% | CI not starting |
+
+## Multi-role / Stripe
+- Secrets: only superadmin injected → **BLOCKED**
+- Stripe test mode: prod live key → **BLOCKED** for charges (reads only)
+
+## Batches
 | Batch | Result |
 |-------|--------|
-| Listing publish | PASS |
-| Web shell 01 | PASS |
-| Web interactive 02 | PASS w/ admin i18n FAIL on prod |
-| Web interactive 03 | **15 PASS / 5 FAIL / 1 BLOCKED** (admin i18n undeployed; modules load; music play PASS; native E2E credit 0) |
-| API batch 01 | 74/75 |
-| API batch 02 | 99/100 |
-| API batch 03 | **48 PASS / 4 FAIL** (wallet tx 500, translate×2 504, music country ignore) |
-| API batch 04 | **71 PASS / 2 FAIL / 2 BLOCKED** (users/me 500; autoparts search public 200 empty; buyer/driver roles blocked) |
-| PR validation workflow | #538 (expanded) |
-| Translate timeout fix | #537 (not deployed) |
+| API 05–07 | prior |
+| API 08 | **58 PASS / 4 FAIL** (wallet list, driver-reviews/tips, promo/codes) |
+| Web 04 shells | 20/20 SPA |
+| Native E2E | **0** (no new builds) |
 
-## Native device E2E
-**0 / 263** — see `NATIVE_E2E_PREP.md` (static ≠ device credit)
+## Wallet / native
+Admin-only wallet-monitor preserved; native consumer Wallet quarantine unchanged.

@@ -112,7 +112,7 @@
       "ms": 75,
       "verdict": "PASS",
       "notes": "admin GET ok",
-      "responseSnippet": "[{\"id\": 3815, \"name\": \"QA Driver 9bb2\", \"email\": \"jeanlouis.samy+qa.driver.9bb2@gmail.com\", \"eulaAcceptedAt\": \"2026-12-07T16:44:05.245Z\", \"eulaVersion\": \"2025-05-01\", \"phone\": null, \"country\": \"Haiti\", \"isPhoneVerified\": false, \"avatar\": null, \"location\": null, \"state\": null, \"ne"
+      "responseSnippet": "[{\"id\": 3815, \"name\": \"QA Driver 9bb2\", \"email\": \"[REDACTED_EMAIL]\", \"eulaAcceptedAt\": \"2026-12-07T16:44:05.245Z\", \"eulaVersion\": \"2025-05-01\", \"phone\": null, \"country\": \"Haiti\", \"isPhoneVerified\": false, \"avatar\": null, \"location\": null, \"state\": null, \"ne"
     },
     {
       "name": "admin.ai_guardian.stats",
@@ -331,7 +331,7 @@
       "ms": 86,
       "verdict": "PASS",
       "notes": "stripe read-only ok",
-      "responseSnippet": "[{\"id\": 3815, \"name\": \"QA Driver 9bb2\", \"email\": \"jeanlouis.samy+qa.driver.9bb2@gmail.com\", \"country\": \"Haiti\", \"stripeAccountId\": null, \"stripeAccountStatus\": \"not_connected\", \"createdAt\": \"2026-12-05T09:25:59.928Z\"}, {\"id\": 3814, \"name\": \"QA Restaurant Owner 9bb2\", \"email\": \"je",
+      "responseSnippet": "[{\"id\": 3815, \"name\": \"QA Driver 9bb2\", \"email\": \"[REDACTED_EMAIL]\", \"country\": \"Haiti\", \"stripeAccountId\": null, \"stripeAccountStatus\": \"not_connected\", \"createdAt\": \"2026-12-05T09:25:59.928Z\"}, {\"id\": 3814, \"name\": \"QA Restaurant Owner 9bb2\", \"email\": \"je",
       "expected": "2xx or 404/400 for missing session"
     },
     {

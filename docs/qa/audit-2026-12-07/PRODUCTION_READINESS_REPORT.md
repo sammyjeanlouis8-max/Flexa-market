@@ -1,10 +1,10 @@
 # Flexa Market — Production Readiness Audit Report
 
-**Frozen commit:** `05dd79525787386d3b58ce05d0bc0d6a03f636ae` (`main`)  
-**Title:** fix(mobile): drop home product strip; classic compact categories (#531)  
+**Inventory freeze commit:** `05dd79525787386d3b58ce05d0bc0d6a03f636ae`  
+**Main tip under audit:** `07194f1` (#538→#533→#534→#536→#537→#535 merged; tip DO deploy **pending**)  
 **Audit window:** 2026-12-07 (America/New_York)  
 **Environment under test:** Production web/API `https://flexamarket.com` + source inventories + automated gates  
-**Deploy rule:** No deploy / merge / native release / store submit performed in this audit.
+**Deploy rule:** Controlled merges authorized this continuation; **no native builds / store submit**.
 
 ---
 
@@ -12,21 +12,21 @@
 
 ### **NO-GO for “100% production / store submit”**
 
-Verified automated + live smoke results are strong on the **executed subset**, but the frozen inventory is far larger than what this session executed with real authenticated multi-role / device / Stripe-test / upload evidence. Untested and blocked work receives **zero pass credit**. Store console questionnaires remain **UNVERIFIED**.
+API coverage continued (batches 05–08). Authorized merges `#538→#535` landed on `main`. **Root cause of Deploy `startup_failure`:** GitHub Actions never assigned runners (0-job failures / forever-queued), not App Platform crash — see `DO_DEPLOY_STARTUP_FAILURE_RCA.md`. DO GitHub auto-deploy still shipped tip enough that **`/users/me` is now PASS**; wallet-monitor list, translate HTML 504, and admin driver/promo 500s remain. Untested/blocked work gets **zero** PASS credit. Stripe publishable key is **live** — no test charges.
 
 | Metric | Value |
 |--------|------:|
-| Git commit tested | `05dd79525` |
+| Inventory freeze | `05dd79525` |
+| Main tip | `07194f1` (fixes merged, **undeployed**) |
 | Web routes discovered | **357** |
 | Native screens discovered | **263** |
 | API endpoints discovered (source) | **1222** |
-| Screens/routes live-tested (browser) | **38** (13 smoke + 25 shell batch) |
-| API endpoints live-exercised (approx unique) | **≈95** (21 smoke + API batch 01 + listing path) |
-| Listing publish critical path | **PASS** (Wasabi→PG→media review→public→feed) |
-| Automated unit/static assertions executed | **107** (104 pass / 3 fail-load) |
-| Previous verified readiness | **≈ 42%** |
-| Overall **verified** readiness (weighted) | **≈ 48%** |
-| Remaining | **≈ 52%** |
+| Screens/routes live-tested (browser) | **≈43** (smoke + shells + web batch 03) |
+| API unique paths with PASS | **≈305** / 1222 |
+| Listing publish critical path | **PASS** |
+| Previous verified readiness | **≈ 50%** |
+| Overall **verified** readiness (weighted) | **≈ 52%** |
+| Remaining | **≈ 48%** |
 | Final recommendation | **NO-GO** |
 
 ---

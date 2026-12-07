@@ -87,7 +87,7 @@ export default function CommissionPromoScreen() {
   const onWithdrawBlocked = () => {
     Alert.alert(
       "Withdraw unavailable in app",
-      "Commission withdrawals credit a wallet balance and are not available in the App Store / Play app (digital goods policy).",
+      "Commission withdrawals are not available in the App Store / Play app (digital goods / payouts policy).",
     );
   };
 

@@ -36,6 +36,7 @@ Never claim **100% compliance** without device review + console questionnaires c
 | **13** | PDP + seller-center reviews + guidelines | Seller review Report/Block on PDP; center review Report; guidelines Block section |
 | **14** | Beauty/wholesale center reviews + delete copy | Report on beauty/wholesale seller reviews; delete-account promo wording |
 | **15** | Music upload rights attestation | Required checkbox before track upload (ownership/license) |
+| **16** | Code-side closure | Commission-promo copy; declare CODE_SIDE complete pending console/device |
 
 ---
 
@@ -241,25 +242,38 @@ Never claim **100% compliance** without device review + console questionnaires c
 |----|---------------|--------|------|------------|------------|-------|
 | C43 | `music/upload.tsx` | Apple Music / UGC rights | HIGH | No uploader rights attestation | Required ownership/license checkbox gates upload | storeComplianceGaps |
 
-### Open / UNVERIFIED (next batches)
+### Fixed — Batch 16
+
+| ID | Screen / file | Policy | Risk | Root cause | Correction | Tests |
+|----|---------------|--------|------|------------|------------|-------|
+| C44 | `commission-promo.tsx` | Apple 3.1.1 copy | LOW | Withdraw alert mentioned “wallet balance” | Digital-goods/payouts policy wording | storeComplianceGaps |
+| C45 | Checklist status | Process | — | Need clear code-vs-console split | **CODE_SIDE_COMPLETE** declared below | storeComplianceGaps |
+
+### Code-side status
+
+**CODE_SIDE_COMPLETE** for P0 static/native compliance gaps covered by Batches 1–16 (wallet/fintech removal, UGC report/block matrix, MonCash WebView block, digital-pay blocks, music rights attest, review notes draft).  
+
+**Not** store submission ready: O1–O3 / O8–O9 remain **UNVERIFIED** until Sammy completes console forms + device evidence. No claim of 100%.
+
+### Open / UNVERIFIED (needs Sammy / device / console)
 
 | ID | Issue | Risk | Status |
 |----|-------|------|--------|
 | O1 | ASC App Privacy + Play Data Safety questionnaires | CRITICAL for submit | **UNVERIFIED** |
 | O2 | Music copyright / content rights answers | HIGH | In-app attestation shipped; console answers still **UNVERIFIED** |
 | O3 | Device E2E: permissions, PaymentSheet, chat report | HIGH | **UNVERIFIED** |
-| O4 | Remaining non-wallet admin tooling still in consumer binary (API-gated) | MEDIUM | Open — staff app later; fintech kinds hard-blocked |
+| O4 | Remaining non-fintech admin tooling still in consumer binary (API-gated) | MEDIUM | Open — staff app later; fintech kinds hard-blocked |
 | O6 | IAP implementation for boost/subs (if product requires paid digital in-app) | HIGH product | Blocked by design until IAP project |
 | O8 | Screenshot evidence per screen | — | Pending device / approval for builds |
 | O9 | Full 260-screen matrix with device evidence | — | Inventory exists; device PASS pending |
 
 ---
 
-## Automated evidence (Batches 1–15)
+## Automated evidence (Batches 1–16)
 
 ```text
 node --test artifacts/mobile/tests/storeComplianceGaps.test.js
-→ 51 pass / 0 fail (Batches 1–15)
+→ 53 pass / 0 fail (Batches 1–16)
 
 Screen inventory: `docs/compliance/NATIVE_SCREEN_INVENTORY.md` (260 routes; device UNVERIFIED).
 

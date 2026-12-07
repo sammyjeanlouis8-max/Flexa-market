@@ -426,3 +426,20 @@ test("music upload requires rights attestation before submit", () => {
   assert.match(src, /music_rightsRequired|own or have license/);
   assert.match(src, /disabled=\{busy \|\| !rightsConfirmed\}/);
 });
+
+test("commission promo withdraw copy avoids wallet balance language", () => {
+  const src = read("app/commission-promo.tsx");
+  assert.match(src, /commission-withdraw-blocked/);
+  assert.match(src, /digital goods \/ payouts policy/);
+  assert.doesNotMatch(src, /credit a wallet balance/);
+});
+
+test("checklist declares CODE_SIDE_COMPLETE pending console/device", () => {
+  const checklist = fs.readFileSync(
+    path.join(__dirname, "../../../docs/compliance/NATIVE_STORE_COMPLIANCE_CHECKLIST.md"),
+    "utf8",
+  );
+  assert.match(checklist, /CODE_SIDE_COMPLETE/);
+  assert.match(checklist, /Not\*\* store submission ready|Not\*\* claiming 100%|not claiming 100%|Not\*\* 100%/i);
+  assert.match(checklist, /UNVERIFIED/);
+});

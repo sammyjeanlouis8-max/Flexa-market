@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-07T20:08:19.510104+00:00",
-  "verifiedReadinessPercent": 71.4,
+  "generatedAt": "2026-12-07T20:21:13.252957+00:00",
+  "verifiedReadinessPercent": 74.0,
   "components": {
     "automated_gates_store_compliance": {
       "weight": 0.12,
@@ -19,13 +19,13 @@
     },
     "critical_prod_api_defects": {
       "weight": 0.18,
-      "score": 0.7142857142857143,
-      "evidence": "5/7 critical live PASS; translate/TV/rating/wallet-analyze pending fix deploy"
+      "score": 0.8571428571428571,
+      "evidence": "6/7 critical PASS including real Gemini translate; TV movies still FAIL"
     },
     "api_inventory_coverage": {
       "weight": 0.2,
-      "score": 0.9852700490998363,
-      "evidence": "1204/1222 METHOD+path HTTP PASS"
+      "score": 0.9893617021276596,
+      "evidence": "1209/1222 METHOD+path PASS"
     },
     "web_interactive_coverage": {
       "weight": 0.12,
@@ -56,8 +56,8 @@
   "formula": "sum(weight_i * score_i) * 100",
   "policy": "BLOCKED/NOT_TESTED/undeployed=0. HTTP smoke \u2260 workflow.",
   "apiExactCounts": {
-    "PASS": 1204,
-    "FAIL": 17,
+    "PASS": 1209,
+    "FAIL": 12,
     "BLOCKED": 0,
     "NOT_TESTED": 1,
     "TOTAL": 1222
@@ -65,7 +65,9 @@
   "mergedPrs": [
     "#542",
     "#543",
-    "#544"
+    "#544",
+    "#545",
+    "#546"
   ],
   "openFixBranch": "cursor/fix-prod-api-fails-9bb2"
 }

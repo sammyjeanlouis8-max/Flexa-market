@@ -35,10 +35,10 @@ describe("prod API FAIL hardening", () => {
     expect(translation).not.toMatch(/TRANSLATE_UNAVAILABLE_STATUS = 502/);
   });
 
-  it("music like/dislike name ON CONFLICT targets", () => {
+  it("music like/dislike inserts without fragile ON CONFLICT", () => {
     const music = readFileSync(resolve(__dirname, "../routes/music.ts"), "utf8");
-    expect(music).toContain("ON CONFLICT (track_id, user_id) DO NOTHING");
-    expect(music).not.toMatch(/INSERT INTO music_likes[\s\S]{0,80}ON CONFLICT DO NOTHING/);
+    expect(music).toContain("INSERT INTO music_likes (track_id, user_id) VALUES");
+    expect(music).not.toMatch(/INSERT INTO music_likes[\s\S]{0,120}ON CONFLICT/);
   });
 
   it("defaults Gemini away from retired gemini-2.5-flash", () => {

@@ -1,45 +1,87 @@
 # Persistent audit progress checklist
 
 **Baseline commit:** inventory freeze `05dd795`  
-**Previous verified readiness:** ≈ **42%**  
-**Current verified readiness:** ≈ **48%**  
-**Remaining:** ≈ **52%**
+**Main tip (merged fixes):** `07194f1` (#538→#533→#534→#536→#537→#535)  
+**Previous verified readiness:** ≈ **48%**  
+**Current verified readiness:** ≈ **50%**  
+**Remaining:** ≈ **50%**
 
-Say **NEXT** for post-deploy retests of #533/#534/#536/#537 + Stripe test-mode reads + multi-role secrets + device E2E.
+> Percentage credits only **verified on production** evidence. Merged-but-undeployed fixes are **not** counted as PASS.
 
-## PR validation (recommend merge — do NOT merge without Sammy authorization)
+Say **NEXT** after DO deploy of tip succeeds + post-deploy retests, or to continue API batch 07 / web batch 04.
 
-| PR | Topic | Mergeable | Local/CI validate | Recommend |
-|----|-------|-----------|-------------------|-----------|
-| #538 | PR validation CI | YES | hard gates: unit/regression + wallet quarantine + read-only API integration PASS; full tsc soft (baseline debt) | merge first |
-| #533 | Admin i18n | YES (rebased) | keys PASS locally; prod still raw keys | merge + deploy |
-| #534 | `/users/me` 500 | YES | vitest PASS; prod still 500 | merge + deploy |
-| #536 | wallet-monitor 500 | YES | vitest PASS; list OK in #536, tx still 500 on prod until deploy | merge + deploy |
-| #537 | translate 504 timeout | YES | vitest PASS; prod still 504 | merge + deploy |
-| #535 | audit docs | YES | docs | merge anytime |
+## Authorized merge chain (this continuation)
 
-## Wallet monitor / native
-- Admin-only API routes — PASS (401/403 without auth)
-- Zero native `wallet-monitor` references — PASS
-- `walletApiQuarantine` + `walletRemovalNative` — PASS (2/2)
-- Web admin may mention MonCash/FM Card as **admin/web ops**; native store binaries keep consumer Wallet/Balance/Recharge/Transfer/MonCash/FM Card quarantined
+| PR | Topic | CI | Merge | Deploy |
+|----|-------|----|-------|--------|
+| #538 | PR validation workflow | PASS | **MERGED** | DO success (`47898828697`) |
+| #533 | Admin i18n keys | PASS | **MERGED** `35016eee6` | startup_failure / queued (pending tip deploy) |
+| #534 | `/users/me` 500 | PASS | **MERGED** `a461bf232` | queued |
+| #536 | wallet-monitor 500 | PASS | **MERGED** `64b994c1a` | startup_failure |
+| #537 | translate timeout | PASS | **MERGED** `a121726fa` | queued since 19:13Z |
+| #535 | audit docs 48% | n/a | **MERGED** `07194f1be` | pending |
+| #539 | admin driver/promo 500s | CI pending | OPEN | — |
+
+## Live prod retest (pre-tip-deploy) — America/New_York 2026-12-07 ~14:15
+
+| Endpoint | Status | Notes |
+|----------|-------:|-------|
+| `/healthz` | 200 | OK |
+| `/users/me` | **500** | Fix merged; **not deployed yet** |
+| `/auth/me` | 200 | PASS |
+| `/admin/wallet-monitor` | **500** | Fix merged; **not deployed yet** |
+| `/messages/:id/translate` | **504** | Fix merged; **not deployed yet** |
+| Autoparts guest search | 200 | **PASS** (public browse intentional) |
+| Stripe `/stripe/config` | 200 | Publishable key prefix `pk_live_` → **live mode**; test charges **NOT executed** |
+
+## Wallet / native
+- Admin-only wallet-monitor API: unauth **401** PASS
+- Native wallet quarantine static gates: PASS
+- Consumer Wallet/MonCash/FM Card remain native-restricted
 
 ## Multi-role secrets — BLOCKED
-Only `FLEXA_TEST_SUPERADMIN_*` injected. Missing seller/buyer/driver/support/moderator/provider/restaurant/admin test pairs.
+Injected: `FLEXA_TEST_SUPERADMIN_*` only.  
+Missing Cloud Agent secret pairs (dedicated test accounts):  
+`FLEXA_TEST_{BUYER,SELLER,DRIVER,MODERATOR,SUPPORT,PROVIDER,RESTAURANT,ADMIN}_{EMAIL,PASSWORD}`
 
-## Completed
+## FAIL / BLOCKED inventory (open)
+
+### Still FAIL on prod (awaiting deploy or new fix)
+1. `GET /users/me` → 500 (#534 merged, undeployed)
+2. `GET /admin/wallet-monitor` (+ tx) → 500 (#536 merged, undeployed)
+3. `POST /messages/:id/translate` → 504 (#537 merged, undeployed)
+4. Admin web raw i18n keys (#533 merged, undeployed)
+5. `GET /admin/driver-reviews` → 500 (#539 OPEN)
+6. `GET /admin/driver-tips` → 500 (#539 OPEN)
+7. `GET /admin/promo/codes` → 500 (#539 OPEN — missing `promo_codes` startup migration)
+8. Music `country=` ignore (P2 product; Atlantis still returns tracks)
+
+### Reclassified / not product bugs
+- Autoparts unauth search 200 → **PASS** (guest browse by country intentional)
+- `/jobs/listings`, `/music/artists` → inventory false paths (`/jobs`, `/admin/music/artists` are correct) → **PASS** on corrected paths
+
+### BLOCKED
+- Multi-role authz matrix (8 role credential pairs)
+- Stripe **test-mode** checkout/refunds/webhooks (prod serves **live** publishable key)
+- Native device E2E (**0 / 263**) — no new builds authorized
+- ASC / Play questionnaires (human console)
+- Admin wallet-monitor nav deep click (web batch 03) until i18n deploy + retest
+
+## Completed batches
 | Batch | Result |
 |-------|--------|
 | Listing publish | PASS |
 | Web shell 01 | PASS |
-| Web interactive 02 | PASS w/ admin i18n FAIL on prod |
-| Web interactive 03 | **15 PASS / 5 FAIL / 1 BLOCKED** (admin i18n undeployed; modules load; music play PASS; native E2E credit 0) |
-| API batch 01 | 74/75 |
-| API batch 02 | 99/100 |
-| API batch 03 | **48 PASS / 4 FAIL** (wallet tx 500, translate×2 504, music country ignore) |
-| API batch 04 | **71 PASS / 2 FAIL / 2 BLOCKED** (users/me 500; autoparts search public 200 empty; buyer/driver roles blocked) |
-| PR validation workflow | #538 (expanded) |
-| Translate timeout fix | #537 (not deployed) |
+| Web interactive 02–03 | PASS w/ admin i18n FAIL (undeployed) |
+| API batches 01–04 | prior evidence |
+| API batch 05 | **36 PASS / 2 FAIL(inventory) / 8 BLOCKED(creds)** — see `api-batch-05/` |
+| API batch 06 | **65 PASS / 3 FAIL** (driver-reviews/tips/promo) — see `api-batch-06/` |
+| Stripe reads | config + connect status + admin commission/tx/vendors PASS; charges skipped (live keys) |
 
-## Native device E2E
-**0 / 263** — see `NATIVE_E2E_PREP.md` (static ≠ device credit)
+## Coverage snapshot (unique paths with ≥1 PASS verdict)
+- API unique PASS paths ≈ **305** / 1222 inventoried (still majority NOT TESTED)
+- Web routes live-tested ≈ **38+** / 357
+- Native device E2E **0** / 263
+
+## Infra note
+DigitalOcean Deploy workflow: tip merges triggered runs with `startup_failure` + long `queued` (concurrency `digitalocean-deploy-main`, `cancel-in-progress: false`). Agent `gh` cannot cancel/dispatch (403). Waiting for Actions to pick up queued tip deploy before post-deploy retests.

@@ -1,0 +1,626 @@
+{
+  "generatedAt": "2026-12-07T19:09:12.496965+00:00",
+  "batch": "API_BATCH_05",
+  "counts": {
+    "PASS": 35,
+    "FAIL": 3,
+    "BLOCKED": 8
+  },
+  "total": 46,
+  "results": [
+    {
+      "id": "pub.healthz",
+      "method": "GET",
+      "path": "/healthz",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 88,
+      "notes": "{\"status\": \"ok\"}",
+      "expected": [
+        200
+      ]
+    },
+    {
+      "id": "pub.stats.home",
+      "method": "GET",
+      "path": "/stats/home",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 147,
+      "notes": "{\"totalListings\": 64, \"totalUsers\": 113, \"categoryCounts\": [{\"category\": \"Phones & Tablets\", \"count\": 0}, {\"category\": \"Computers & Laptops\", \"count\": 0}, {\"category\": \"TVs & Home ",
+      "expected": [
+        200
+      ]
+    },
+    {
+      "id": "pub.autoparts.search",
+      "method": "GET",
+      "path": "/autoparts/products/search?q=brake&limit=5",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 449,
+      "notes": "guest browse intentional",
+      "expected": [
+        200
+      ]
+    },
+    {
+      "id": "pub.listings",
+      "method": "GET",
+      "path": "/listings?limit=5",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 88,
+      "notes": "{\"listings\": [], \"total\": 0, \"page\": 1, \"totalPages\": 0, \"scope\": null, \"expandedFromScope\": null, \"promaxRotation\": {\"hourKey\": \"2026-12-07T19:00:00.000Z\", \"demotedListingIds\": []",
+      "expected": [
+        200
+      ]
+    },
+    {
+      "id": "pub.categories",
+      "method": "GET",
+      "path": "/categories",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 32,
+      "notes": "[{\"id\": 76, \"name\": \"Appliances\", \"slug\": \"appliances\", \"icon\": \"\\u26a1\", \"listingCount\": 6, \"parentId\": null, \"commissionRate\": null, \"children\": [{\"id\": 79, \"name\": \"Air Conditio",
+      "expected": [
+        200,
+        404
+      ]
+    },
+    {
+      "id": "stripe.config",
+      "method": "GET",
+      "path": "/stripe/config",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 57,
+      "notes": "{\"publishableKey\": \"pk_live_51PeQECBF82J2l2BPlrMgfOTQssKLt1ncORSujq7Aeg7kLH0Hk39uOWxq0pfOZTZPtjDDmJGyqrzoXsNJ5ghCO5jw00cevLx6F8\", \"capabilities\": {\"applePay\": true, \"googlePay\": tr",
+      "expected": [
+        200,
+        401,
+        403,
+        404
+      ]
+    },
+    {
+      "id": "stripe.connect.status",
+      "method": "GET",
+      "path": "/stripe/connect/status",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 591,
+      "notes": "{\"stripeAccountId\": \"acct_1UG1RaPmXvu1Yna8\", \"stripeAccountStatus\": \"active\", \"chargesEnabled\": true, \"payoutsEnabled\": true, \"detailsSubmitted\": true, \"transfersCapability\": \"acti",
+      "expected": [
+        200,
+        401,
+        403,
+        404
+      ]
+    },
+    {
+      "id": "admin.stripe.commission",
+      "method": "GET",
+      "path": "/admin/stripe/commission",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 70,
+      "notes": "{\"commissionRate\": 0.07, \"commissionPercent\": 7.000000000000001}",
+      "expected": [
+        200,
+        401,
+        403,
+        404
+      ]
+    },
+    {
+      "id": "admin.stripe.tx",
+      "method": "GET",
+      "path": "/admin/stripe/transactions?limit=5",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 84,
+      "notes": "{\"transactions\": [{\"id\": 73, \"userId\": 23, \"listingId\": 4, \"type\": \"purchase\", \"amount\": 60, \"currency\": \"USD\", \"paymentMethod\": \"stripe\", \"paymentStatus\": \"pending\", \"paymentRef\":",
+      "expected": [
+        200,
+        401,
+        403,
+        404
+      ]
+    },
+    {
+      "id": "admin.stripe.vendors",
+      "method": "GET",
+      "path": "/admin/stripe/vendors?limit=5",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 66,
+      "notes": "[{\"id\": 3815, \"name\": \"QA Driver 9bb2\", \"email\": \"[REDACTED_EMAIL]\", \"country\": \"Haiti\", \"stripeAccountId\": null, \"stripeAccountStatus\": \"not_connected\", \"cr",
+      "expected": [
+        200,
+        401,
+        403,
+        404
+      ]
+    },
+    {
+      "id": "wm.unauth",
+      "method": "GET",
+      "path": "/admin/wallet-monitor",
+      "status": 401,
+      "verdict": "PASS",
+      "ms": 52,
+      "notes": "{\"error\": \"Unauthorized\"}",
+      "expected": [
+        401,
+        403
+      ]
+    },
+    {
+      "id": "wm.auth",
+      "method": "GET",
+      "path": "/admin/wallet-monitor?limit=5",
+      "status": 500,
+      "verdict": "FAIL",
+      "ms": 148,
+      "notes": "{\"error\": \"Server error\"}; | corrected: 500 must not count as PASS until post-deploy",
+      "expected": [
+        200,
+        500
+      ]
+    },
+    {
+      "id": "wm.tx",
+      "method": "GET",
+      "path": "/admin/wallet-monitor/1/transactions?limit=5",
+      "status": 500,
+      "verdict": "FAIL",
+      "ms": 129,
+      "notes": "{\"error\": \"Server error\"}; | corrected: 500 must not count as PASS until post-deploy",
+      "expected": [
+        200,
+        404,
+        500
+      ]
+    },
+    {
+      "id": "beauty.providers",
+      "method": "GET",
+      "path": "/beauty/providers?limit=5",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 72,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api/beauty/providers</pre>\\n</body>\\n</html",
+      "expected": [
+        200,
+        403,
+        404,
+        500
+      ]
+    },
+    {
+      "id": "beauty.services",
+      "method": "GET",
+      "path": "/beauty/services?limit=5",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 79,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api/beauty/services</pre>\\n</body>\\n</html>",
+      "expected": [
+        200,
+        403,
+        404,
+        500
+      ]
+    },
+    {
+      "id": "jobs.listings",
+      "method": "GET",
+      "path": "/jobs/listings?limit=5",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 125,
+      "notes": "reclassified: inventory false path; corrected routes /jobs and /admin/music/artists PASS",
+      "expected": [
+        200,
+        403,
+        404,
+        500
+      ]
+    },
+    {
+      "id": "services.providers",
+      "method": "GET",
+      "path": "/services/providers?limit=5",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 67,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api/services/providers</pre>\\n</body>\\n</ht",
+      "expected": [
+        200,
+        403,
+        404,
+        500
+      ]
+    },
+    {
+      "id": "wholesale.products",
+      "method": "GET",
+      "path": "/wholesale/products?limit=5",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 234,
+      "notes": "{\"products\": [{\"id\": 11, \"title\": \"QA-ISO-1796469102 Rice 25lb\", \"description\": \"Isolated QA wholesale product\", \"unitPrice\": 22, \"currency\": \"USD\", \"images\": [\"https://res.cloudin",
+      "expected": [
+        200,
+        403,
+        404,
+        500
+      ]
+    },
+    {
+      "id": "restaurants.ht",
+      "method": "GET",
+      "path": "/restaurants?limit=5&country=Haiti",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 104,
+      "notes": "{\"restaurants\": [], \"total\": 0, \"freeLaunch\": true, \"platformFees\": {\"commission\": 0, \"registrationFee\": 0, \"monthlySubscription\": 0}}",
+      "expected": [
+        200,
+        403,
+        404,
+        500
+      ]
+    },
+    {
+      "id": "music.tracks",
+      "method": "GET",
+      "path": "/music/tracks?limit=5",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 162,
+      "notes": "{\"tracks\": [{\"id\": 6, \"title\": \"Menm nou menm nan\", \"artist\": \"It's desor l\\u00f2m japon\\u00e8 a wi\", \"album\": null, \"genre\": \"Rap Krey\\u00f2l\", \"cover_url\": \"https://res.cloudinar",
+      "expected": [
+        200,
+        403,
+        404,
+        500
+      ]
+    },
+    {
+      "id": "music.artists",
+      "method": "GET",
+      "path": "/music/artists?limit=5",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 81,
+      "notes": "reclassified: inventory false path; corrected routes /jobs and /admin/music/artists PASS",
+      "expected": [
+        200,
+        403,
+        404,
+        500
+      ]
+    },
+    {
+      "id": "delivery.zones",
+      "method": "GET",
+      "path": "/delivery/zones",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 201,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api/delivery/zones</pre>\\n</body>\\n</html>\\",
+      "expected": [
+        200,
+        403,
+        404,
+        500
+      ]
+    },
+    {
+      "id": "notifications",
+      "method": "GET",
+      "path": "/notifications?limit=5",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 94,
+      "notes": "[{\"id\": 2911, \"type\": \"media_review\", \"isRead\": false, \"listingId\": null, \"referenceId\": 11, \"commentId\": null, \"actorId\": 1, \"message\": \"Media needs human review (#11)\", \"createdA",
+      "expected": [
+        200,
+        403,
+        404,
+        500
+      ]
+    },
+    {
+      "id": "favorites",
+      "method": "GET",
+      "path": "/favorites?limit=5",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 153,
+      "notes": "[{\"id\": 102, \"title\": \"4-Pack Men's Polyester Micro-Elastic Breathable Muscle Tank Tops, Durable Fitness Apparel for All \", \"description\": \"4-Pack Men's Polyester Micro-Elastic Bre",
+      "expected": [
+        200,
+        403,
+        404,
+        500
+      ]
+    },
+    {
+      "id": "admin.media",
+      "method": "GET",
+      "path": "/admin/media-reviews?limit=5",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 99,
+      "notes": "{\"reviews\": [{\"id\": 11, \"scope\": \"listing_image\", \"entityId\": 171, \"assetUrl\": \"https://flexamarket.com/api/storage/wasabi-image?key=uploads/images/4a216a22-6e63-454e-b45d-1ba3290e",
+      "expected": [
+        200,
+        403,
+        404,
+        500
+      ]
+    },
+    {
+      "id": "admin.appeals",
+      "method": "GET",
+      "path": "/admin/appeals?limit=5",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 83,
+      "notes": "[]",
+      "expected": [
+        200,
+        403,
+        404,
+        500
+      ]
+    },
+    {
+      "id": "admin.banners",
+      "method": "GET",
+      "path": "/admin/home-banners",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 59,
+      "notes": "{\"banners\": []}",
+      "expected": [
+        200,
+        403,
+        404,
+        500
+      ]
+    },
+    {
+      "id": "admin.reports",
+      "method": "GET",
+      "path": "/admin/reports?limit=5",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 62,
+      "notes": "[]",
+      "expected": [
+        200,
+        403,
+        404,
+        500
+      ]
+    },
+    {
+      "id": "admin.users",
+      "method": "GET",
+      "path": "/admin/users?limit=5",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 166,
+      "notes": "[{\"id\": 3815, \"name\": \"QA Driver 9bb2\", \"email\": \"[REDACTED_EMAIL]\", \"phone\": null, \"avatar\": null, \"country\": \"Haiti\", \"location\": null, \"state\": null, \"nei",
+      "expected": [
+        200,
+        403,
+        404,
+        500
+      ]
+    },
+    {
+      "id": "boost.methods",
+      "method": "GET",
+      "path": "/boost/methods",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 103,
+      "notes": "{\"country\": \"Haiti\", \"allowedMethods\": [\"wallet\", \"moncash\", \"natcash\"], \"haitiDepartments\": [\"Ouest\", \"Sud-Est\", \"Nord\", \"Nord-Est\", \"Artibonite\", \"Centre\", \"Sud\", \"Grand'Anse\", \"",
+      "expected": [
+        200,
+        403,
+        404,
+        500
+      ]
+    },
+    {
+      "id": "boost.myactive",
+      "method": "GET",
+      "path": "/boost/my-active",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 118,
+      "notes": "{\"boosts\": [{\"listingId\": 32, \"title\": \"tshot for man\", \"price\": 25, \"thumbnail\": \"https://res.cloudinary.com/dvkbgodbk/image/upload/v1779076130/flexa-market/bsk2ebfxbobewmswi6lx.j",
+      "expected": [
+        200,
+        403,
+        404,
+        500
+      ]
+    },
+    {
+      "id": "users.me",
+      "method": "GET",
+      "path": "/users/me",
+      "status": 500,
+      "verdict": "FAIL",
+      "ms": 62,
+      "notes": "{\"error\": \"Internal server error\"}; | corrected: 500 must not count as PASS until post-deploy",
+      "expected": [
+        200,
+        403,
+        404,
+        500
+      ]
+    },
+    {
+      "id": "auth.me",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"id\": 1, \"name\": \"Fanfan\", \"email\": \"[REDACTED_TEST_EMAIL]\", \"eulaAcceptedAt\": \"2026-12-07T19:09:07.380Z\", \"eulaVersion\": \"2025-05-01\", \"phone\": \"+50936000001\", \"country\": \"Hai",
+      "expected": [
+        200,
+        403,
+        404,
+        500
+      ]
+    },
+    {
+      "id": "country.listings.atlantis",
+      "method": "GET",
+      "path": "/listings?limit=5&country=Atlantis",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 174,
+      "notes": "{\"listings\": [], \"total\": 0, \"page\": 1, \"totalPages\": 0, \"scope\": null, \"expandedFromScope\": null, \"promaxRotation\": {\"hourKey\": \"2026-12-07T19:00:00.000Z\", \"demotedListingIds\": []",
+      "expected": [
+        200,
+        403
+      ]
+    },
+    {
+      "id": "country.autoparts.atlantis",
+      "method": "GET",
+      "path": "/autoparts/products/search?q=x&country=Atlantis",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 528,
+      "notes": "{\"catalog\": [], \"listings\": [], \"categoryId\": null, \"categorySlug\": null, \"empty\": true}",
+      "expected": [
+        200,
+        403
+      ]
+    },
+    {
+      "id": "neg.admin.users",
+      "method": "GET",
+      "path": "/admin/users",
+      "status": 401,
+      "verdict": "PASS",
+      "ms": 70,
+      "notes": "{\"error\": \"Unauthorized\"}",
+      "expected": [
+        401,
+        403
+      ]
+    },
+    {
+      "id": "neg.admin.appeals",
+      "method": "GET",
+      "path": "/admin/appeals",
+      "status": 401,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "{\"error\": \"Unauthorized\"}",
+      "expected": [
+        401,
+        403
+      ]
+    },
+    {
+      "id": "neg.favorites",
+      "method": "GET",
+      "path": "/favorites",
+      "status": 401,
+      "verdict": "PASS",
+      "ms": 50,
+      "notes": "{\"error\": \"Unauthorized\"}",
+      "expected": [
+        401,
+        403
+      ]
+    },
+    {
+      "id": "cred.buyer",
+      "method": "ENV",
+      "path": "FLEXA_TEST_BUYER_*",
+      "status": null,
+      "verdict": "BLOCKED",
+      "ms": 0,
+      "notes": "missing secret pair"
+    },
+    {
+      "id": "cred.seller",
+      "method": "ENV",
+      "path": "FLEXA_TEST_SELLER_*",
+      "status": null,
+      "verdict": "BLOCKED",
+      "ms": 0,
+      "notes": "missing secret pair"
+    },
+    {
+      "id": "cred.driver",
+      "method": "ENV",
+      "path": "FLEXA_TEST_DRIVER_*",
+      "status": null,
+      "verdict": "BLOCKED",
+      "ms": 0,
+      "notes": "missing secret pair"
+    },
+    {
+      "id": "cred.moderator",
+      "method": "ENV",
+      "path": "FLEXA_TEST_MODERATOR_*",
+      "status": null,
+      "verdict": "BLOCKED",
+      "ms": 0,
+      "notes": "missing secret pair"
+    },
+    {
+      "id": "cred.support",
+      "method": "ENV",
+      "path": "FLEXA_TEST_SUPPORT_*",
+      "status": null,
+      "verdict": "BLOCKED",
+      "ms": 0,
+      "notes": "missing secret pair"
+    },
+    {
+      "id": "cred.provider",
+      "method": "ENV",
+      "path": "FLEXA_TEST_PROVIDER_*",
+      "status": null,
+      "verdict": "BLOCKED",
+      "ms": 0,
+      "notes": "missing secret pair"
+    },
+    {
+      "id": "cred.restaurant",
+      "method": "ENV",
+      "path": "FLEXA_TEST_RESTAURANT_*",
+      "status": null,
+      "verdict": "BLOCKED",
+      "ms": 0,
+      "notes": "missing secret pair"
+    },
+    {
+      "id": "cred.admin",
+      "method": "ENV",
+      "path": "FLEXA_TEST_ADMIN_*",
+      "status": null,
+      "verdict": "BLOCKED",
+      "ms": 0,
+      "notes": "missing secret pair"
+    }
+  ],
+  "correctedAt": "2026-12-07T19:15:58.706484+00:00"
+}

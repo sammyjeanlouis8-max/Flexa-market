@@ -390,7 +390,7 @@
       "ms": 89,
       "verdict": "PASS",
       "notes": "ok: admin read may 404 if feature off",
-      "responseSnippet": "[{\"id\": 73, \"type\": \"purchase\", \"amount\": 60, \"currency\": \"USD\", \"paymentMethod\": \"stripe\", \"paymentStatus\": \"pending\", \"paymentRef\": null, \"description\": null, \"createdAt\": \"2026-11-20T23:41:20.244Z\", \"listingTitle\": \"Cordless Mattress Vacuum Cleaner (Anti-Dust Mite\", \"userName\": \"jackson pierre\", \"userEmail\": \"samjean537@gmail.com\"}, {\"id\": 72, \"type\": \"purchase\", \"amount\": 98.99, \"currency\": \"U…(+24939 chars)"
+      "responseSnippet": "[{\"id\": 73, \"type\": \"purchase\", \"amount\": 60, \"currency\": \"USD\", \"paymentMethod\": \"stripe\", \"paymentStatus\": \"pending\", \"paymentRef\": null, \"description\": null, \"createdAt\": \"2026-11-20T23:41:20.244Z\", \"listingTitle\": \"Cordless Mattress Vacuum Cleaner (Anti-Dust Mite\", \"userName\": \"jackson pierre\", \"userEmail\": \"[REDACTED_EMAIL]\"}, {\"id\": 72, \"type\": \"purchase\", \"amount\": 98.99, \"currency\": \"U…(+24939 chars)"
     },
     {
       "name": "admin.payments",
@@ -402,7 +402,7 @@
       "ms": 91,
       "verdict": "PASS",
       "notes": "ok: admin read may 404 if feature off",
-      "responseSnippet": "[{\"id\": 73, \"userId\": 23, \"listingId\": 4, \"type\": \"purchase\", \"amount\": 60, \"currency\": \"USD\", \"paymentMethod\": \"stripe\", \"paymentStatus\": \"pending\", \"paymentRef\": null, \"description\": null, \"createdAt\": \"2026-11-20T23:41:20.244Z\", \"listingTitle\": \"Cordless Mattress Vacuum Cleaner (Anti-Dust Mite\", \"userName\": \"jackson pierre\", \"userEmail\": \"samjean537@gmail.com\", \"userIsBanned\": false, \"userIsFla…(+45516 chars)"
+      "responseSnippet": "[{\"id\": 73, \"userId\": 23, \"listingId\": 4, \"type\": \"purchase\", \"amount\": 60, \"currency\": \"USD\", \"paymentMethod\": \"stripe\", \"paymentStatus\": \"pending\", \"paymentRef\": null, \"description\": null, \"createdAt\": \"2026-11-20T23:41:20.244Z\", \"listingTitle\": \"Cordless Mattress Vacuum Cleaner (Anti-Dust Mite\", \"userName\": \"jackson pierre\", \"userEmail\": \"[REDACTED_EMAIL]\", \"userIsBanned\": false, \"userIsFla…(+45516 chars)"
     },
     {
       "name": "admin.referrals_stats",

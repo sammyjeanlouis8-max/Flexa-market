@@ -1,0 +1,149 @@
+{
+  "generatedAt": "2026-12-07T19:15:54.349693+00:00",
+  "batch": "WEB_BATCH_04_SHELL",
+  "counts": {
+    "PASS": 20
+  },
+  "results": [
+    {
+      "route": "/",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 63,
+      "notes": "spa-shell"
+    },
+    {
+      "route": "/search",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "spa-shell"
+    },
+    {
+      "route": "/sell",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 141,
+      "notes": "spa-shell"
+    },
+    {
+      "route": "/music",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "spa-shell"
+    },
+    {
+      "route": "/jobs",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 43,
+      "notes": "spa-shell"
+    },
+    {
+      "route": "/wholesale",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 266,
+      "notes": "spa-shell"
+    },
+    {
+      "route": "/restaurants",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 69,
+      "notes": "spa-shell"
+    },
+    {
+      "route": "/beauty",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "spa-shell"
+    },
+    {
+      "route": "/services",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 43,
+      "notes": "spa-shell"
+    },
+    {
+      "route": "/autoparts",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 98,
+      "notes": "spa-shell"
+    },
+    {
+      "route": "/cart",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 79,
+      "notes": "spa-shell"
+    },
+    {
+      "route": "/settings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 60,
+      "notes": "spa-shell"
+    },
+    {
+      "route": "/messages",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 45,
+      "notes": "spa-shell"
+    },
+    {
+      "route": "/admin",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 52,
+      "notes": "spa-shell"
+    },
+    {
+      "route": "/admin/wallet-monitor",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "spa-shell"
+    },
+    {
+      "route": "/admin/media-review",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 111,
+      "notes": "spa-shell"
+    },
+    {
+      "route": "/admin/home-banners",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "spa-shell"
+    },
+    {
+      "route": "/privacy-policy",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 71,
+      "notes": "spa-shell"
+    },
+    {
+      "route": "/saved",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 43,
+      "notes": "spa-shell"
+    },
+    {
+      "route": "/boost",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "spa-shell"
+    }
+  ]
+}

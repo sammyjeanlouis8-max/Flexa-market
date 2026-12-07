@@ -6560,7 +6560,7 @@
             "bucket": "users",
             "id": 2561,
             "title": "James vernet",
-            "subtitle": "jamesvernet62@gmail.com · Haiti",
+            "subtitle": "[REDACTED_EMAIL] · Haiti",
             "href": "/admin/users?userId=2561",
             "meta": {
               "isBanned": false
@@ -6571,7 +6571,7 @@
             "bucket": "users",
             "id": 1585,
             "title": "Stanleystfleur",
-            "subtitle": "stanleyghigher@gmail.com · +18294571854 · Dominican Republic",
+            "subtitle": "[REDACTED_EMAIL] · +18294571854 · Dominican Republic",
             "href": "/admin/users?userId=1585",
             "meta": {
               "isBanned": false
@@ -6582,7 +6582,7 @@
             "bucket": "users",
             "id": 10,
             "title": "Marie Kenderline Paraisy",
-            "subtitle": "mariekenderlineparaisy@gmail.com · +18294417845 · Dominican Republic",
+            "subtitle": "[REDACTED_EMAIL] · +18294417845 · Dominican Republic",
             "href": "/admin/users?userId=10",
             "meta": {
               "isBanned": false
@@ -6615,7 +6615,7 @@
             "bucket": "users",
             "id": 8,
             "title": "philip jhonn",
-            "subtitle": "philipjhinn@gmail.com · +50934485623 · Haiti",
+            "subtitle": "[REDACTED_EMAIL] · +50934485623 · Haiti",
             "href": "/admin/users?userId=8",
             "meta": {
               "isBanned": false
@@ -6842,7 +6842,7 @@
             "description": null,
             "shippingName": "jackson pierre",
             "shippingPhone": "+15612344333",
-            "shippingEmail": "samjean537@gmail.com",
+            "shippingEmail": "[REDACTED_EMAIL]",
             "shippingStreet": "123 Main St",
             "shippingCity": "Miami, FL",
             "shippingRegion": null,
@@ -6902,17 +6902,17 @@
             "buyer": {
               "id": 23,
               "name": "jackson pierre",
-              "email": "samjean537@gmail.com"
+              "email": "[REDACTED_EMAIL]"
             },
             "user": {
               "id": 23,
               "name": "jackson pierre",
-              "email": "samjean537@gmail.com"
+              "email": "[REDACTED_EMAIL]"
             },
             "seller": {
               "id": 2,
               "name": "Chelot goat",
-              "email": "sammyjeanlouis8@gmail.com"
+              "email": "[REDACTED_EMAIL]"
             },
             "listing": {
               "id": 4,
@@ -7026,7 +7026,7 @@
             "seller": {
               "id": 2,
               "name": "Chelot goat",
-              "email": "sammyjeanlouis8@gmail.com"
+              "email": "[REDACTED_EMAIL]"
             },
             "listing": {
               "id": 1,
@@ -7140,7 +7140,7 @@
             "seller": {
               "id": 2,
               "name": "Chelot goat",
-              "email": "sammyjeanlouis8@gmail.com"
+              "email": "[REDACTED_EMAIL]"
             },
             "listing": {
               "id": 1,
@@ -7184,7 +7184,7 @@
             "description": null,
             "shippingName": "Guiven-g Michel",
             "shippingPhone": "+50942292126",
-            "shippingEmail": "michelguiveng@gmail.com",
+            "shippingEmail": "[REDACTED_EMAIL]",
             "shippingStreet": "Trou-du-Nord",
             "shippingCity": "Pétion-Ville",
             "shippingRegion": "Nord-Est Department",
@@ -7244,17 +7244,17 @@
             "buyer": {
               "id": 2580,
               "name": "Michel Guivendjy",
-              "email": "guivenghtpromo@gmail.com"
+              "email": "[REDACTED_EMAIL]"
             },
             "user": {
               "id": 2580,
               "name": "Michel Guivendjy",
-              "email": "guivenghtpromo@gmail.com"
+              "email": "[REDACTED_EMAIL]"
             },
             "seller": {
               "id": 2,
               "name": "Chelot goat",
-              "email": "sammyjeanlouis8@gmail.com"
+              "email": "[REDACTED_EMAIL]"
             },
             "listing": {
               "id": 32,
@@ -7298,7 +7298,7 @@
             "description": null,
             "shippingName": "Guiven-g Michel",
             "shippingPhone": "+50942292126",
-            "shippingEmail": "michelguiveng@gmail.com",
+            "shippingEmail": "[REDACTED_EMAIL]",
             "shippingStreet": "Trou-du-Nord",
             "shippingCity": "Commune Trou-du-Nord",
             "shippingRegion": "Nord-Est Department",
@@ -7358,17 +7358,17 @@
             "buyer": {
               "id": 2580,
               "name": "Michel Guivendjy",
-              "email": "guivenghtpromo@gmail.com"
+              "email": "[REDACTED_EMAIL]"
             },
             "user": {
               "id": 2580,
               "name": "Michel Guivendjy",
-              "email": "guivenghtpromo@gmail.com"
+              "email": "[REDACTED_EMAIL]"
             },
             "seller": {
               "id": 2,
               "name": "Chelot goat",
-              "email": "sammyjeanlouis8@gmail.com"
+              "email": "[REDACTED_EMAIL]"
             },
             "listing": {
               "id": 73,

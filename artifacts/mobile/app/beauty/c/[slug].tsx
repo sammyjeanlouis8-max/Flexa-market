@@ -31,7 +31,9 @@ export default function BeautyCategorySlugScreen() {
 
   const [q, setQ] = useState("");
   const [minRating, setMinRating] = useState(0);
-  const [homeService, setHomeService] = useState(!!cat?.mobileDelivery);
+  // Never start with Open now / Mobile on — they hide closed shops like Extase barberia.
+  // Mobile-delivery categories still default Mobile on.
+  const [homeService, setHomeService] = useState(() => !!beautyCategoryBySlug(String(slug || ""))?.mobileDelivery);
   const [openNow, setOpenNow] = useState(false);
   const [rows, setRows] = useState<BeautyBusiness[]>([]);
   const [loading, setLoading] = useState(true);
@@ -39,6 +41,7 @@ export default function BeautyCategorySlugScreen() {
   const [error, setError] = useState<string | null>(null);
   const [lat, setLat] = useState<number | null>(null);
   const [lng, setLng] = useState<number | null>(null);
+  const filtersActive = openNow || homeService || minRating > 0 || !!q.trim();
 
   useEffect(() => {
     let cancelled = false;
@@ -164,8 +167,32 @@ export default function BeautyCategorySlugScreen() {
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>{t("beauty_emptyTitle")}</Text>
             <Text style={styles.emptyBody}>
-              {t("beauty_emptyBody") || "No professionals match these filters."}
+              {openNow
+                ? (t("beauty_emptyOpenNow") ||
+                  "Nothing open right now. Turn off “Open now” to see all barbers.")
+                : filtersActive
+                  ? (t("beauty_emptyBody") || "No professionals match these filters.")
+                  : browseCountry
+                    ? (t("beauty_emptyCountry") ||
+                      `No approved barbers in ${browseCountry} yet. Switch marketplace country if the shop is elsewhere.`)
+                    : (t("beauty_emptyBody") || "No professionals match these filters.")}
             </Text>
+            {filtersActive ? (
+              <Pressable
+                testID="beauty-clear-filters"
+                style={styles.clearBtn}
+                onPress={() => {
+                  setOpenNow(false);
+                  setHomeService(false);
+                  setMinRating(0);
+                  setQ("");
+                }}
+              >
+                <Text style={styles.clearBtnText}>
+                  {t("beauty_clearFilters") || "Clear filters"}
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         ) : (
           rows.map((r) => (
@@ -268,5 +295,14 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { fontWeight: "800", color: T.ink },
   emptyBody: { color: T.muted, fontSize: 12, marginTop: 4 },
+  clearBtn: {
+    alignSelf: "flex-start",
+    marginTop: 12,
+    backgroundColor: T.rose,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  clearBtnText: { color: T.white, fontWeight: "800", fontSize: 12 },
   err: { color: "#b91c1c", marginTop: 12 },
 });

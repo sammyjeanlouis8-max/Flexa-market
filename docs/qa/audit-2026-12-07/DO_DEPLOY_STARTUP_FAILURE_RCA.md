@@ -51,3 +51,9 @@ Live probes after #538-only deploy:
 - Not a Postgres connection failure (healthz + auth/me work).
 - Not a missing PORT / Dockerfile regression on the last successful deploy.
 - Not an App Platform OOM visible in Actions (no job ever started for the failures).
+
+## Update after #541 merge (America/New_York ~14:35)
+
+`#541` landed `cancel-in-progress: true` on Deploy. **Already-queued** runs created under the old policy remain stuck (`47899663881`, `47899775977`, `47900145721`) and new tip pushes still conclude `startup_failure` with 0 jobs — GitHub Actions intake/runner assignment is still unhealthy.
+
+Production tip content for `#539` nonetheless reached users via **DigitalOcean GitHub auto-deploy** (`last-modified: 2026-12-07 19:24:54 GMT`). Prefer auto-deploy + live probes until Actions recovers; cancel stuck queued runs in the Actions UI before expecting green Deploy workflow runs.

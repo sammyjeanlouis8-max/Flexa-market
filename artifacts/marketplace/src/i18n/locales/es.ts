@@ -3245,6 +3245,9 @@ export default {
       wasabi: "Salud almacenamiento Wasabi",
     },
   },
+  admin: {
+    tabAppeals: "Apelaciones",
+  },
   adminNav: {
     consoleTitle: "Consola de administración",
     roleSuper: "Super Admin",
@@ -3296,6 +3299,23 @@ export default {
     fraud: "Fraud",
     logs: "Logs",
     settings: "Fees & settings",
+    homeBanners: "Banners de inicio",
+    groupModules: "Módulos",
+    restaurants: "Restaurantes",
+    services: "Servicios",
+    wholesale: "Mayoreo",
+    aiControl: "Control de IA",
+    autoparts: "Autopartes",
+    servicesLive: "Monitoreo de servicios en vivo",
+    auditExport: "Exportación de auditoría",
+    bulkModeration: "Moderación masiva",
+    deliveryLive: "Entrega en vivo",
+    emergency: "Emergencia",
+    finance: "Finanzas",
+    mfa: "MFA del personal",
+    search: "Búsqueda global",
+    systemHealth: "Salud del sistema",
+
   },
   adminAnalytics: {
     title: "Tráfico del sitio",

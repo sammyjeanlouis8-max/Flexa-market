@@ -4979,6 +4979,13 @@ export default {
     logs: "Logs",
     auditExport: "Audit export",
     settings: "Fees & settings",
+    homeBanners: "Homepage banners",
+    groupModules: "Modules",
+    restaurants: "Restaurants",
+    services: "Services",
+    wholesale: "Wholesale",
+    aiControl: "AI control",
+
   },
   adminAnalytics: {
     title: "Site traffic",
@@ -5182,6 +5189,8 @@ export default {
     tabReports: "Reports",
     tabWallet: "Wallet",
     tabAdminChat: "Admin Chat",
+    tabAppeals: "Appeals",
+
   },
   adminDelivery: {
     cancelBtn: "Cancel",

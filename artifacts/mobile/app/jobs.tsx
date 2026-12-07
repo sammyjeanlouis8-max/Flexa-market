@@ -34,7 +34,7 @@ type Job = {
 
 export default function JobsScreen() {
   const router = useRouter();
-  const { token, isLoading: authLoading } = useAuth();
+  const { token, user, isLoading: authLoading } = useAuth();
   const [jobs, setJobs] = useState<Job[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -45,8 +45,20 @@ export default function JobsScreen() {
       if (!token) return;
       if (mode === "refresh") setRefreshing(true);
       try {
-        const data = await apiRequest<Job[]>("/jobs", { token });
-        setJobs(Array.isArray(data) ? data : []);
+        const browse = await apiRequest<Job[]>("/jobs", { token }).catch(() => []);
+        const browseJobs = Array.isArray(browse) ? browse : [];
+
+        // `/api/jobs` excludes your own postings. If that makes the feed
+        // empty, fall back to your open jobs so the screen doesn't look
+        // like "Jobs are missing".
+        let nextJobs = browseJobs;
+        if (browseJobs.length === 0 && user?.id) {
+          const mine = await apiRequest<Job[]>("/jobs/me", { token }).catch(() => []);
+          const mineJobs = Array.isArray(mine) ? mine : [];
+          nextJobs = mineJobs.filter((j: any) => j?.status === "open");
+        }
+
+        setJobs(nextJobs);
         setError(null);
       } catch (e) {
         setError(e instanceof Error ? e.message : "Could not load jobs");
@@ -55,7 +67,7 @@ export default function JobsScreen() {
         setRefreshing(false);
       }
     },
-    [token],
+    [token, user?.id],
   );
 
   useFocusEffect(
@@ -115,6 +127,10 @@ export default function JobsScreen() {
           }
           renderItem={({ item }) => {
             const pay = item.budgetUsd ?? item.payAmount;
+            const myId = user?.id ?? null;
+            const isMyPosting = myId != null && (item as any).posterId === myId;
+            const isMyClaim = myId != null && (item as any).claimedById === myId;
+            const canApply = item.status === "open" && !isMyPosting && !isMyClaim;
             return (
               <View style={styles.card}>
                 <Text style={styles.title}>{item.title}</Text>
@@ -131,11 +147,26 @@ export default function JobsScreen() {
                 </View>
                 <Text style={styles.when}>{formatWhen(item.createdAt)}</Text>
                 <Pressable testID="auto-jobs-3a9fd2f4"
-                  style={[styles.btn, applying === item.id && { opacity: 0.6 }]}
-                  onPress={() => void apply(item.id)}
-                  disabled={applying === item.id}
+                  style={[
+                    styles.btn,
+                    !canApply && { backgroundColor: "#94A3B8" },
+                    applying === item.id && { opacity: 0.6 },
+                  ]}
+                  onPress={() => {
+                    if (!canApply) return;
+                    void apply(item.id);
+                  }}
+                  disabled={!canApply || applying === item.id}
                 >
-                  <Text style={styles.btnText}>{applying === item.id ? "Applying…" : "Apply"}</Text>
+                  <Text style={styles.btnText}>
+                    {applying === item.id
+                      ? "Applying…"
+                      : canApply
+                        ? "Apply"
+                        : isMyPosting
+                          ? "Se djòb ou"
+                          : "Ou pran djòb sa"}
+                  </Text>
                 </Pressable>
               </View>
             );

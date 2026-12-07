@@ -262,41 +262,9 @@ export function AdminActionList({
             }
             break;
           }
-          case "loans": {
-            const res = await apiRequest<any>(join("/admin/loans?limit=50"), { token });
-            next = Array.isArray(res) ? res : res.applications ?? res.items ?? [];
-            break;
-          }
-          case "flex-card": {
-            const res = await apiRequest<any>(join("/admin/flex-card/users?limit=50"), { token }).catch(
-              () => apiRequest<any>(join("/admin/flex-card"), { token }),
-            );
-            next = Array.isArray(res) ? res : res.items ?? res.users ?? [];
-            extraData = { totalOutstandingUsd: res?.totalOutstandingUsd };
-            break;
-          }
-          case "transactions": {
-            const res = await apiRequest<any>(
-              join("/wallet/admin/transactions?limit=50"),
-              { token },
-            ).catch(() => apiRequest<any>("/wallet/admin/all", { token }));
-            next = Array.isArray(res)
-              ? res
-              : res.transactions ?? res.items ?? [];
-            extraData = {
-              totalIn: res?.totalIn,
-              totalOut: res?.totalOut,
-              count: res?.count,
-            };
-            break;
-          }
+          // loans / flex-card / transactions / agent-applications: store-blocked above (no API).
           case "driver-applications": {
             const res = await apiRequest<any>(join("/admin/delivery/applications"), { token });
-            next = Array.isArray(res) ? res : res.applications ?? res.items ?? [];
-            break;
-          }
-          case "agent-applications": {
-            const res = await apiRequest<any>(join("/admin/agents"), { token });
             next = Array.isArray(res) ? res : res.applications ?? res.items ?? [];
             break;
           }

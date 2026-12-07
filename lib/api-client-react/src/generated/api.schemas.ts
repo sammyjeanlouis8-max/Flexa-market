@@ -619,6 +619,8 @@ export interface Review {
 export interface CreateReviewBody {
   sellerId: number;
   listingId?: number;
+  /** Delivered purchase transaction id (orders/:id). */
+  orderId: number;
   rating: number;
   comment: string;
 }

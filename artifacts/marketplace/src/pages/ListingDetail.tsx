@@ -1431,35 +1431,17 @@ export default function ListingDetail() {
 
   const handleSubmitReview = async () => {
     if (!user) { if (!isLoading) setLocation("/auth/login"); return; }
-    if (reviewRating === 0) {
-      toast({ title: t("review.chooseStars", { defaultValue: "Please choose a star rating" }), variant: "destructive" });
-      return;
-    }
-    setReviewLoading(true);
-    try {
-      const res = await fetch("/api/reviews", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ sellerId: (listing as any).sellerId, listingId: id, rating: reviewRating, comment: reviewComment.trim() }),
-      });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData?.error ?? `HTTP ${res.status}`);
-      }
-      toast({ title: t("review.success", { defaultValue: "Review submitted!" }) });
-      setReviewOpen(false);
-      setReviewRating(0);
-      setReviewComment("");
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "";
-      toast({
-        title: t("review.error", { defaultValue: "Could not submit review" }),
-        description: msg && !msg.startsWith("HTTP") ? msg : undefined,
-        variant: "destructive",
-      });
-    } finally {
-      setReviewLoading(false);
-    }
+    // Pro Max: reviews are order-bound — leave them from a delivered purchase, not the PDP.
+    toast({
+      title: t("review.orderRequired", {
+        defaultValue: "Reviews require a delivered purchase",
+      }),
+      description: t("review.leaveFromOrders", {
+        defaultValue: "Open My Orders → delivered order → Leave a review.",
+      }),
+    });
+    setReviewOpen(false);
+    setLocation("/orders");
   };
 
   const handleCallSeller = () => {

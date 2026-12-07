@@ -4,6 +4,11 @@ import { CheckCircle2, Loader2, XCircle, Package, ArrowRight, ArrowLeft, AlertCi
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useTranslation } from "react-i18next";
+import {
+  advanceCartStripeQueue,
+  clearCartStripeQueue,
+  readCartStripeQueue,
+} from "@/lib/cartStripeQueue";
 
 interface SessionResult {
   status: string;
@@ -29,6 +34,8 @@ export default function CheckoutSuccess() {
   const [timedOut, setTimedOut] = useState(false);
   const [result, setResult] = useState<SessionResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [resumeBusy, setResumeBusy] = useState(false);
+  const [resumeNote, setResumeNote] = useState<string | null>(null);
 
   useEffect(() => {
     if (!sessionId) { setError("Invalid session"); setLoading(false); return; }
@@ -45,11 +52,73 @@ export default function CheckoutSuccess() {
       signal: controller.signal,
     })
       .then(r => r.json())
-      .then(data => {
+      .then(async (data) => {
         clearTimeout(timer);
         if (data.error) throw new Error(data.error);
         setResult(data);
         setTimedOut(false);
+
+        const paid =
+          (data.paymentState === "paid" || data.status === "paid") && !!data.transaction?.id;
+        if (!paid) return;
+
+        // Multi-item cart: only resume when this session matches the queued listing.
+        const queued = readCartStripeQueue();
+        const paidListingId = data.transaction?.listingId;
+        if (
+          !queued ||
+          paidListingId == null ||
+          Number(queued.items[queued.index]?.listingId) !== Number(paidListingId)
+        ) {
+          // Stale or unrelated checkout — do not hijack single-listing success.
+          if (queued && paidListingId != null) clearCartStripeQueue();
+          return;
+        }
+
+        const remaining = advanceCartStripeQueue();
+        if (!remaining) return;
+        const next = remaining.items[remaining.index];
+        if (!next || !tk) return;
+
+        setResumeBusy(true);
+        setResumeNote(
+          t("cart.stripeResumeNext", {
+            defaultValue: `Continuing card checkout ${remaining.index + 1}/${remaining.items.length}: ${next.title.slice(0, 40)}`,
+            current: remaining.index + 1,
+            total: remaining.items.length,
+            title: next.title.slice(0, 40),
+          }),
+        );
+        try {
+          const res = await fetch("/api/stripe/checkout", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${tk}`,
+            },
+            body: JSON.stringify({
+              listingId: next.listingId,
+              quantity: next.quantity,
+              ...remaining.shipping,
+              deliveryMethod: remaining.deliveryMethod,
+            }),
+            signal: controller.signal,
+          });
+          const nextData = await res.json();
+          if (!res.ok || !nextData.url) {
+            throw new Error(nextData.error || "Next Stripe checkout failed");
+          }
+          window.location.assign(nextData.url as string);
+        } catch (e) {
+          setResumeBusy(false);
+          setResumeNote(
+            e instanceof Error
+              ? e.message
+              : t("cart.stripeResumeFailed", {
+                  defaultValue: "Could not start the next cart item. Return to cart to finish.",
+                }),
+          );
+        }
       })
       .catch(err => {
         clearTimeout(timer);
@@ -58,16 +127,24 @@ export default function CheckoutSuccess() {
       .finally(() => setLoading(false));
 
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [sessionId]);
+  }, [sessionId, t]);
 
-  if (loading) {
+  if (loading || resumeBusy) {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center gap-5 px-4">
         <div className="text-center space-y-2">
           <Loader2 className="h-9 w-9 animate-spin text-primary mx-auto" />
-          <p className="text-muted-foreground text-sm font-medium">{t("payment.verifyingPayment")}</p>
+          <p className="text-muted-foreground text-sm font-medium">
+            {resumeBusy
+              ? (resumeNote ?? t("payment.verifyingPayment"))
+              : t("payment.verifyingPayment")}
+          </p>
           <p className="text-[11px] text-muted-foreground max-w-xs mx-auto">
-            Confirming payment with Stripe. Do not close this page.
+            {resumeBusy
+              ? t("cart.stripeResumeHint", {
+                  defaultValue: "Starting the next listing in your cart. Do not close this page.",
+                })
+              : "Confirming payment with Stripe. Do not close this page."}
           </p>
         </div>
         {timedOut && (
@@ -207,14 +284,34 @@ export default function CheckoutSuccess() {
         </CardContent>
       </Card>
 
+      {resumeNote && !resumeBusy && (
+        <p
+          className="text-center text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2"
+          data-testid="cart-stripe-resume-error"
+        >
+          {resumeNote}
+        </p>
+      )}
+
       <div className="flex gap-2.5">
         <Link href={result.transaction ? `/orders/${result.transaction.id}` : "/orders"} className="flex-1">
           <Button className="w-full h-11" size="default">
             {t("payment.trackOrder")} <ArrowRight className="ml-2 h-4 w-4" />
           </Button>
         </Link>
-        <Link href="/" className="flex-1">
-          <Button variant="outline" className="w-full h-11" size="default">{t("payment.continueShopping")}</Button>
+        <Link href={readCartStripeQueue() ? "/cart" : "/"} className="flex-1">
+          <Button
+            variant="outline"
+            className="w-full h-11"
+            size="default"
+            onClick={() => {
+              if (!readCartStripeQueue()) clearCartStripeQueue();
+            }}
+          >
+            {readCartStripeQueue()
+              ? t("cart.finishRemaining", { defaultValue: "Finish remaining cart items" })
+              : t("payment.continueShopping")}
+          </Button>
         </Link>
       </div>
 

@@ -18,6 +18,8 @@ describe("market core pro max smoke", () => {
   const mobileAdmin = readFileSync(resolve(root, "mobile/components/admin/AdminActionList.tsx"), "utf8");
   const mobileConnectApi = readFileSync(resolve(root, "mobile/lib/stripeConnectApi.ts"), "utf8");
   const cart = readFileSync(resolve(__dirname, "../pages/Cart.tsx"), "utf8");
+  const checkoutSuccess = readFileSync(resolve(__dirname, "../pages/CheckoutSuccess.tsx"), "utf8");
+  const cartStripeQueue = readFileSync(resolve(__dirname, "cartStripeQueue.ts"), "utf8");
   const marketStripe = readFileSync(resolve(root, "api-server/src/lib/marketStripe.ts"), "utf8");
   const stripeCheckout = readFileSync(resolve(root, "api-server/src/routes/stripeCheckout.ts"), "utf8");
   const boostVideo = readFileSync(resolve(root, "mobile/app/boost-video.tsx"), "utf8");
@@ -58,8 +60,10 @@ describe("market core pro max smoke", () => {
   it("wires reviews, Connect, global search, sequential cart Stripe", () => {
     expect(mobileReviewsApi).toContain("POST");
     expect(mobileReviewsApi).toContain("/reviews");
+    expect(mobileReviewsApi).toContain("orderId");
     expect(mobileOrder).toContain("createReview");
     expect(mobileOrder).toContain("order-leave-review");
+    expect(mobileOrder).toContain("orderId: order.orderId");
     expect(mobileConnectApi).toContain("/stripe/connect/status");
     expect(mobileConnectApi).toContain("/stripe/connect/onboard");
     expect(mobileConnectApi).toContain("/stripe/connect/dashboard");
@@ -72,6 +76,12 @@ describe("market core pro max smoke", () => {
     expect(cart).toContain('data-testid="cart-pay-stripe"');
     expect(cart).toContain("/api/stripe/checkout");
     expect(cart).toContain("handleStripeSequential");
+    expect(cart).toContain("saveCartStripeQueue");
+    expect(cart).not.toContain('data-testid="cart-pay-wallet"');
+    expect(cartStripeQueue).toContain("CART_STRIPE_QUEUE_KEY");
+    expect(cartStripeQueue).toContain("advanceCartStripeQueue");
+    expect(checkoutSuccess).toContain("advanceCartStripeQueue");
+    expect(checkoutSuccess).toContain("stripeResumeNext");
   });
 
   it("wires admin suspend + boost days; keeps boost IAP blocked", () => {

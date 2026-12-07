@@ -28,6 +28,9 @@ describe("market core pro max api smoke", () => {
     expect(reviews).toContain('router.post("/reviews"');
     expect(reviews).toContain("REVIEW_PURCHASE_REQUIRED");
     expect(reviews).toContain("REVIEW_DUPLICATE");
+    expect(reviews).toContain("REVIEW_ORDER_REQUIRED");
+    expect(reviews).toContain("orderId");
+    expect(reviews).toContain("reviews_order_uidx");
     expect(reviews).toContain("delivered");
     expect(connect).toContain("/stripe/connect/status");
     expect(connect).toContain("/stripe/connect/onboard");

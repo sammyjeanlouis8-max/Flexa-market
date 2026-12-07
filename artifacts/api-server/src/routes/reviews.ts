@@ -13,29 +13,35 @@ router.post("/reviews", requireAuth, async (req, res): Promise<void> => {
   if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
   if (parsed.data.rating < 1 || parsed.data.rating > 5) { res.status(400).json({ error: "Rating must be 1-5" }); return; }
 
-  const listingId = parsed.data.listingId;
-  if (listingId == null || !Number.isFinite(listingId) || listingId <= 0) {
+  const orderId = parsed.data.orderId;
+  if (orderId == null || !Number.isFinite(orderId) || orderId <= 0) {
     res.status(400).json({
-      error: "listingId is required",
-      code: "REVIEW_LISTING_REQUIRED",
+      error: "orderId is required (delivered purchase)",
+      code: "REVIEW_ORDER_REQUIRED",
     });
     return;
   }
 
-  // Pro Max: only buyers with a paid + delivered/completed (or escrow-released) order may review.
+  const listingIdBody = parsed.data.listingId;
+
+  // Pro Max: bind review to a specific delivered/completed purchase transaction (one per order).
   const [purchase] = await db
     .select({
       id: transactionsTable.id,
+      listingId: transactionsTable.listingId,
       sellerUserId: transactionsTable.sellerUserId,
       orderStatus: transactionsTable.orderStatus,
       escrowReleased: transactionsTable.escrowReleased,
       deliveredAt: transactionsTable.deliveredAt,
+      paymentStatus: transactionsTable.paymentStatus,
+      type: transactionsTable.type,
+      userId: transactionsTable.userId,
     })
     .from(transactionsTable)
     .where(
       and(
+        eq(transactionsTable.id, orderId),
         eq(transactionsTable.userId, req.userId!),
-        eq(transactionsTable.listingId, listingId),
         eq(transactionsTable.type, "purchase"),
         eq(transactionsTable.paymentStatus, "completed"),
         or(
@@ -47,10 +53,18 @@ router.post("/reviews", requireAuth, async (req, res): Promise<void> => {
     )
     .limit(1);
 
-  if (!purchase) {
+  if (!purchase || !purchase.listingId) {
     res.status(403).json({
-      error: "Review requires a delivered purchase for this listing",
+      error: "Review requires a delivered purchase for this order",
       code: "REVIEW_PURCHASE_REQUIRED",
+    });
+    return;
+  }
+
+  if (listingIdBody != null && Number(listingIdBody) !== Number(purchase.listingId)) {
+    res.status(400).json({
+      error: "listingId does not match the order listing",
+      code: "REVIEW_LISTING_MISMATCH",
     });
     return;
   }
@@ -66,11 +80,14 @@ router.post("/reviews", requireAuth, async (req, res): Promise<void> => {
     return;
   }
 
+  const listingId = Number(purchase.listingId);
+
   try {
     const [review] = await db.insert(reviewsTable).values({
       reviewerId: req.userId!,
       sellerId: parsed.data.sellerId,
       listingId,
+      orderId: purchase.id,
       rating: parsed.data.rating,
       comment: parsed.data.comment,
       isVerifiedPurchase: true,
@@ -98,6 +115,7 @@ router.post("/reviews", requireAuth, async (req, res): Promise<void> => {
       reviewerAvatar: reviewer.avatar ?? null,
       sellerId: review.sellerId,
       listingId: review.listingId ?? null,
+      orderId: review.orderId ?? purchase.id,
       rating: review.rating,
       comment: review.comment,
       isVerifiedPurchase: review.isVerifiedPurchase,
@@ -105,9 +123,9 @@ router.post("/reviews", requireAuth, async (req, res): Promise<void> => {
     });
   } catch (err: unknown) {
     const msg = String((err as { message?: string })?.message || err);
-    if (/reviews_reviewer_listing_uidx|unique/i.test(msg)) {
+    if (/reviews_order_uidx|reviews_reviewer_listing_uidx|unique/i.test(msg)) {
       res.status(409).json({
-        error: "You already reviewed this listing",
+        error: "You already reviewed this order",
         code: "REVIEW_DUPLICATE",
       });
       return;

@@ -1,0 +1,1211 @@
+{
+  "generatedAt": "2026-12-07T19:59:54.675787+00:00",
+  "batch": "API_BATCH_19",
+  "counts": {
+    "PASS": 118,
+    "FAIL": 2
+  },
+  "total": 120,
+  "results": [
+    {
+      "id": "GET /music/sponsored-ad",
+      "method": "GET",
+      "path": "/music/sponsored-ad",
+      "probedPath": "/music/sponsored-ad",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 169,
+      "notes": "{\"listing\":null}"
+    },
+    {
+      "id": "GET /music/stream-url/:trackId",
+      "method": "GET",
+      "path": "/music/stream-url/:trackId",
+      "probedPath": "/music/stream-url/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 74,
+      "notes": "{\"url\":\"https://res.cloudinary.com/dvkbgodbk/video/upload/v1785189443/flexa-music/audio/ws4cbtrh2oxouzszw8a5.mp3\",\"key\":\"cld:flexa-music/audio/ws4cbtrh2oxouzszw"
+    },
+    {
+      "id": "GET /music/stream/*key",
+      "method": "GET",
+      "path": "/music/stream/*key",
+      "probedPath": "/music/stream/*key",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 66,
+      "notes": "{\"error\":\"Invalid music storage key\"}"
+    },
+    {
+      "id": "GET /notifications/unread-count",
+      "method": "GET",
+      "path": "/notifications/unread-count",
+      "probedPath": "/notifications/unread-count",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"count\":39}"
+    },
+    {
+      "id": "GET /offers",
+      "method": "GET",
+      "path": "/offers",
+      "probedPath": "/offers",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 96,
+      "notes": "{\"sent\":[],\"received\":[]}"
+    },
+    {
+      "id": "GET /offers/stream",
+      "method": "GET",
+      "path": "/offers/stream",
+      "probedPath": "/offers/stream",
+      "status": 0,
+      "verdict": "FAIL",
+      "ms": 20031,
+      "notes": "The read operation timed out"
+    },
+    {
+      "id": "GET /og/:id",
+      "method": "GET",
+      "path": "/og/:id",
+      "probedPath": "/og/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 99,
+      "notes": "<!DOCTYPE html> <html lang=\"ht\"> <head>   <meta charset=\"UTF-8\" />   <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />   <title>Multi-Hea"
+    },
+    {
+      "id": "GET /og/music/:id",
+      "method": "GET",
+      "path": "/og/music/:id",
+      "probedPath": "/og/music/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 86,
+      "notes": "<!DOCTYPE html> <html lang=\"ht\"> <head>   <meta charset=\"UTF-8\" />   <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />   <title>Bon Dieu "
+    },
+    {
+      "id": "GET /orders/:id",
+      "method": "GET",
+      "path": "/orders/:id",
+      "probedPath": "/orders/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 116,
+      "notes": "{\"orderId\":1,\"orderRef\":\"BZH-000001\",\"createdAt\":\"2026-04-30T12:37:22.793Z\",\"amount\":98.99,\"currency\":\"HTG\",\"paymentMethod\":\"natcash\",\"paymentStatus\":\"completed"
+    },
+    {
+      "id": "GET /orders/:id/card-cancellation",
+      "method": "GET",
+      "path": "/orders/:id/card-cancellation",
+      "probedPath": "/orders/1/card-cancellation",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 93,
+      "notes": "{\"eligible\":false,\"request\":null,\"canRequest\":false}"
+    },
+    {
+      "id": "GET /orders/:id/label",
+      "method": "GET",
+      "path": "/orders/:id/label",
+      "probedPath": "/orders/1/label",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 155,
+      "notes": "{\"error\":\"Forbidden\"}"
+    },
+    {
+      "id": "GET /orders/:id/return",
+      "method": "GET",
+      "path": "/orders/:id/return",
+      "probedPath": "/orders/1/return",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 89,
+      "notes": "null"
+    },
+    {
+      "id": "GET /orders/:id/tracking",
+      "method": "GET",
+      "path": "/orders/:id/tracking",
+      "probedPath": "/orders/1/tracking",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 140,
+      "notes": "{\"orderId\":1,\"orderStatus\":\"delivered\",\"paymentStatus\":\"completed\",\"shipment\":null,\"events\":[]}"
+    },
+    {
+      "id": "GET /orders/carriers",
+      "method": "GET",
+      "path": "/orders/carriers",
+      "probedPath": "/orders/carriers",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"carriers\":[\"UPS\",\"FedEx\",\"DHL\",\"USPS\",\"Canada Post\",\"Royal Mail\",\"La Poste\",\"Australia Post\",\"Colissimo\",\"Amazon Logistics\",\"Other\"]}"
+    },
+    {
+      "id": "GET /orders/purchases",
+      "method": "GET",
+      "path": "/orders/purchases",
+      "probedPath": "/orders/purchases",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 79,
+      "notes": "[{\"id\":40,\"amount\":4,\"currency\":\"USD\",\"paymentMethod\":\"wallet\",\"paymentStatus\":\"completed\",\"orderStatus\":\"completed\",\"trackingNumber\":null,\"carrier\":null,\"track"
+    },
+    {
+      "id": "GET /orders/sales",
+      "method": "GET",
+      "path": "/orders/sales",
+      "probedPath": "/orders/sales",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 84,
+      "notes": "[]"
+    },
+    {
+      "id": "GET /payment-providers/enabled",
+      "method": "GET",
+      "path": "/payment-providers/enabled",
+      "probedPath": "/payment-providers/enabled",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 160,
+      "notes": "{\"stripe\":{\"enabled\":false,\"mode\":\"test\"},\"moncash\":{\"enabled\":false,\"mode\":\"sandbox\"},\"natcash\":{\"enabled\":false,\"mode\":\"sandbox\"}}"
+    },
+    {
+      "id": "GET /payment-providers/numbers",
+      "method": "GET",
+      "path": "/payment-providers/numbers",
+      "probedPath": "/payment-providers/numbers",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 74,
+      "notes": "{\"moncash\":\"+509 3600-3636\",\"natcash\":\"+509 3900-3636\"}"
+    },
+    {
+      "id": "GET /payment-providers/usdt-wallet",
+      "method": "GET",
+      "path": "/payment-providers/usdt-wallet",
+      "probedPath": "/payment-providers/usdt-wallet",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 209,
+      "notes": "{\"address\":\"\"}"
+    },
+    {
+      "id": "GET /promo-purchase-commissions/my",
+      "method": "GET",
+      "path": "/promo-purchase-commissions/my",
+      "probedPath": "/promo-purchase-commissions/my",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 80,
+      "notes": "{\"currentMonth\":\"2026-12\",\"pendingAmount\":0,\"pendingCount\":0,\"availableAmount\":0,\"availableCount\":0,\"totalReferrals\":0,\"buyersWhoSpent\":0,\"referralCode\":\"Samy93"
+    },
+    {
+      "id": "GET /promo/campaign",
+      "method": "GET",
+      "path": "/promo/campaign",
+      "probedPath": "/promo/campaign",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 66,
+      "notes": "{\"enabled\":true,\"threshold\":20,\"bonusAmount\":1,\"campaignActive\":false,\"campaignMultiplier\":2,\"campaignEndsAt\":null,\"campaignLabel\":\"B\u00f2nus Espesyal\",\"effectiveBo"
+    },
+    {
+      "id": "GET /promo/progress",
+      "method": "GET",
+      "path": "/promo/progress",
+      "probedPath": "/promo/progress",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 96,
+      "notes": "{\"totalSpendUsd\":4.72,\"totalBonusEarned\":0,\"threshold\":20,\"bonusAmount\":1,\"spendInCurrentBlock\":4.72,\"toNextReward\":15.28,\"progressPct\":24,\"campaignActive\":fals"
+    },
+    {
+      "id": "GET /push/apns-debug",
+      "method": "GET",
+      "path": "/push/apns-debug",
+      "probedPath": "/push/apns-debug",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 69,
+      "notes": ""
+    },
+    {
+      "id": "GET /push/apns-status",
+      "method": "GET",
+      "path": "/push/apns-status",
+      "probedPath": "/push/apns-status",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 115,
+      "notes": "{\"configured\":true,\"keyId\":\"FPC9...\",\"production\":true}"
+    },
+    {
+      "id": "GET /push/manual-recipients",
+      "method": "GET",
+      "path": "/push/manual-recipients",
+      "probedPath": "/push/manual-recipients",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 78,
+      "notes": "{\"recipients\":[{\"id\":33,\"name\":\"Albertiny Rood Gulit Attignol\",\"deviceCount\":1},{\"id\":2,\"name\":\"Chelot goat\",\"deviceCount\":4},{\"id\":5,\"name\":\"Chris\",\"deviceCoun"
+    },
+    {
+      "id": "GET /push/test-ios-latest",
+      "method": "GET",
+      "path": "/push/test-ios-latest",
+      "probedPath": "/push/test-ios-latest",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 57,
+      "notes": ""
+    },
+    {
+      "id": "GET /push/tokens",
+      "method": "GET",
+      "path": "/push/tokens",
+      "probedPath": "/push/tokens",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 146,
+      "notes": "{\"total\":28,\"apns\":9,\"expo\":19,\"android\":15,\"ios\":13,\"unknown\":0}"
+    },
+    {
+      "id": "GET /push/tokens/detail",
+      "method": "GET",
+      "path": "/push/tokens/detail",
+      "probedPath": "/push/tokens/detail",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 132,
+      "notes": "[{\"userId\":733,\"userName\":\"Glain Pixo\",\"platform\":\"ios\",\"tokenPrefix\":\"apns:1f6c0bd259a723a4fd5bccb95cf0e2cd595996d0\u2026\",\"deviceId\":null,\"updatedAt\":\"2026-08-22T0"
+    },
+    {
+      "id": "GET /push/vapid-public-key",
+      "method": "GET",
+      "path": "/push/vapid-public-key",
+      "probedPath": "/push/vapid-public-key",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 205,
+      "notes": "{\"publicKey\":\"BKoUIkGfmYa33i5O_TIqItAg0sSORfJgB1aMdgvor9SgqUKtQM0uSucO9MEgpeu3BB_0gTO3S2kCzI8TbEoXLOI\"}"
+    },
+    {
+      "id": "GET /recovery/has-questions",
+      "method": "GET",
+      "path": "/recovery/has-questions",
+      "probedPath": "/recovery/has-questions",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 71,
+      "notes": "{\"hasQuestions\":false,\"count\":0}"
+    },
+    {
+      "id": "GET /recovery/my-questions",
+      "method": "GET",
+      "path": "/recovery/my-questions",
+      "probedPath": "/recovery/my-questions",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 77,
+      "notes": "{\"questions\":[]}"
+    },
+    {
+      "id": "GET /recovery/questions-list",
+      "method": "GET",
+      "path": "/recovery/questions-list",
+      "probedPath": "/recovery/questions-list",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "{\"questions\":[{\"key\":\"mother_maiden_name\",\"text\":\"Ki te prenon manman ou anvan marye? / What was your mother's maiden name?\"},{\"key\":\"first_pet_name\",\"text\":\"Ki"
+    },
+    {
+      "id": "GET /referral/history",
+      "method": "GET",
+      "path": "/referral/history",
+      "probedPath": "/referral/history",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 75,
+      "notes": "{\"commissions\":[],\"signups\":[]}"
+    },
+    {
+      "id": "GET /referral/top",
+      "method": "GET",
+      "path": "/referral/top",
+      "probedPath": "/referral/top",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 72,
+      "notes": "{\"leaderboard\":[{\"rank\":1,\"id\":\"467\",\"name\":\"Djouby Louis\",\"avatar\":null,\"referrals\":1,\"points\":10},{\"rank\":2,\"id\":\"63\",\"name\":\"Louis Warens Kensley\",\"avatar\":\""
+    },
+    {
+      "id": "GET /referrals/leaderboard",
+      "method": "GET",
+      "path": "/referrals/leaderboard",
+      "probedPath": "/referrals/leaderboard",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "{\"leaderboard\":[{\"rank\":1,\"id\":467,\"name\":\"Djouby Louis\",\"avatar\":null,\"referralPoints\":10,\"referralCount\":1},{\"rank\":2,\"id\":63,\"name\":\"Louis Warens Kensley\",\"a"
+    },
+    {
+      "id": "GET /referrals/my-stats",
+      "method": "GET",
+      "path": "/referrals/my-stats",
+      "probedPath": "/referrals/my-stats",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 80,
+      "notes": "{\"referralLink\":\"https://bonjour-tool.replit.app/auth/register?ref=Samy93\",\"referralCode\":\"Samy93\",\"referralPoints\":0,\"referralCount\":0,\"leaderboardRank\":5,\"his"
+    },
+    {
+      "id": "GET /restaurants",
+      "method": "GET",
+      "path": "/restaurants",
+      "probedPath": "/restaurants",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 59,
+      "notes": "{\"restaurants\":[],\"total\":0,\"freeLaunch\":true,\"code\":\"COUNTRY_REQUIRED\",\"message\":\"Select a country or city to browse nearby businesses.\",\"platformFees\":{\"commi"
+    },
+    {
+      "id": "GET /restaurants/:id",
+      "method": "GET",
+      "path": "/restaurants/:id",
+      "probedPath": "/restaurants/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 74,
+      "notes": "{\"error\":\"Restaurant not found\"}"
+    },
+    {
+      "id": "GET /restaurants/:id/daily-menu",
+      "method": "GET",
+      "path": "/restaurants/:id/daily-menu",
+      "probedPath": "/restaurants/1/daily-menu",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 72,
+      "notes": "{\"error\":\"Restaurant not found\"}"
+    },
+    {
+      "id": "GET /restaurants/:id/delivery-staff",
+      "method": "GET",
+      "path": "/restaurants/:id/delivery-staff",
+      "probedPath": "/restaurants/1/delivery-staff",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 88,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "GET /restaurants/:id/dish-comments",
+      "method": "GET",
+      "path": "/restaurants/:id/dish-comments",
+      "probedPath": "/restaurants/1/dish-comments",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 79,
+      "notes": "{\"comments\":[]}"
+    },
+    {
+      "id": "GET /restaurants/:id/dish-models",
+      "method": "GET",
+      "path": "/restaurants/:id/dish-models",
+      "probedPath": "/restaurants/1/dish-models",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 141,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "GET /restaurants/:id/dish-models/:dishId/options",
+      "method": "GET",
+      "path": "/restaurants/:id/dish-models/:dishId/options",
+      "probedPath": "/restaurants/1/dish-models/1/options",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 73,
+      "notes": "{\"groups\":[]}"
+    },
+    {
+      "id": "GET /restaurants/:id/orders",
+      "method": "GET",
+      "path": "/restaurants/:id/orders",
+      "probedPath": "/restaurants/1/orders",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 82,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "GET /restaurants/:id/owner-stats",
+      "method": "GET",
+      "path": "/restaurants/:id/owner-stats",
+      "probedPath": "/restaurants/1/owner-stats",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 219,
+      "notes": "{\"restaurantId\":1,\"orders\":{\"new\":0,\"preparing\":0,\"ready\":0,\"outForDelivery\":0,\"completed\":0,\"cancelled\":0,\"total\":0},\"reservations\":{\"pending\":0,\"confirmed\":0,"
+    },
+    {
+      "id": "GET /restaurants/:id/reservations",
+      "method": "GET",
+      "path": "/restaurants/:id/reservations",
+      "probedPath": "/restaurants/1/reservations",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "GET /restaurants/:id/stats",
+      "method": "GET",
+      "path": "/restaurants/:id/stats",
+      "probedPath": "/restaurants/1/stats",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 144,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "GET /restaurants/food-safety/quiz",
+      "method": "GET",
+      "path": "/restaurants/food-safety/quiz",
+      "probedPath": "/restaurants/food-safety/quiz",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "{\"articleVersion\":\"restaurant-food-safety-v2-business-delivery\",\"passScore\":5,\"sections\":[{\"id\":\"hygiene\",\"titleKey\":\"restaurant.safety.hygieneTitle\",\"bodyKey\":"
+    },
+    {
+      "id": "GET /restaurants/identity/document",
+      "method": "GET",
+      "path": "/restaurants/identity/document",
+      "probedPath": "/restaurants/identity/document",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 127,
+      "notes": "{\"error\":\"Invalid document key\"}"
+    },
+    {
+      "id": "GET /restaurants/identity/privacy-notice",
+      "method": "GET",
+      "path": "/restaurants/identity/privacy-notice",
+      "probedPath": "/restaurants/identity/privacy-notice",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "{\"notice\":\"Your identification documents and selfie are strictly confidential. They are used to verify your identity and protect the Flexa Market community. Onl"
+    },
+    {
+      "id": "GET /restaurants/launch",
+      "method": "GET",
+      "path": "/restaurants/launch",
+      "probedPath": "/restaurants/launch",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 159,
+      "notes": "{\"native\":true,\"freeLaunch\":true,\"publicLaunch\":true,\"commission\":0,\"registrationFee\":0,\"monthlySubscriptionRequired\":false,\"subscriptionEnforcementEnabled\":fal"
+    },
+    {
+      "id": "GET /restaurants/me/notifications",
+      "method": "GET",
+      "path": "/restaurants/me/notifications",
+      "probedPath": "/restaurants/me/notifications",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"notifications\":[]}"
+    },
+    {
+      "id": "GET /restaurants/me/orders",
+      "method": "GET",
+      "path": "/restaurants/me/orders",
+      "probedPath": "/restaurants/me/orders",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 77,
+      "notes": "{\"orders\":[]}"
+    },
+    {
+      "id": "GET /restaurants/me/reservations",
+      "method": "GET",
+      "path": "/restaurants/me/reservations",
+      "probedPath": "/restaurants/me/reservations",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 71,
+      "notes": "{\"reservations\":[]}"
+    },
+    {
+      "id": "GET /sales/dashboard",
+      "method": "GET",
+      "path": "/sales/dashboard",
+      "probedPath": "/sales/dashboard",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 155,
+      "notes": "{\"period\":\"overview\",\"timezone\":\"UTC\",\"currency\":\"USD\",\"asOf\":\"2026-12-07T19:59:48.645Z\",\"cards\":{\"total\":{\"amount\":0,\"orders\":0,\"changePct\":null},\"today\":{\"amo"
+    },
+    {
+      "id": "GET /sales/summary",
+      "method": "GET",
+      "path": "/sales/summary",
+      "probedPath": "/sales/summary",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 79,
+      "notes": "{\"orderCount\":0,\"totalSales\":0,\"totalCommission\":0,\"netEarnings\":0}"
+    },
+    {
+      "id": "GET /search/global",
+      "method": "GET",
+      "path": "/search/global",
+      "probedPath": "/search/global",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 66,
+      "notes": "{\"error\":\"Query must be at least 2 characters\"}"
+    },
+    {
+      "id": "GET /seller-verification/business-docs",
+      "method": "GET",
+      "path": "/seller-verification/business-docs",
+      "probedPath": "/seller-verification/business-docs",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 191,
+      "notes": "{\"countryCode\":\"XX\",\"documents\":[{\"countryCode\":\"XX\",\"countryName\":\"XX\",\"documentKey\":\"business_registration\",\"officialName\":\"Business Registration Document\",\"n"
+    },
+    {
+      "id": "GET /seller-verification/documents/file",
+      "method": "GET",
+      "path": "/seller-verification/documents/file",
+      "probedPath": "/seller-verification/documents/file",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "{\"error\":\"Invalid document key\"}"
+    },
+    {
+      "id": "GET /seller-verification/status",
+      "method": "GET",
+      "path": "/seller-verification/status",
+      "probedPath": "/seller-verification/status",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 124,
+      "notes": "{\"profile\":null,\"marketKyc\":{\"approved\":false,\"documentType\":null,\"canReuse\":false},\"account\":{\"phone\":\"+50936000001\",\"phoneVerified\":true,\"email\":\"jeanlouis.sa"
+    },
+    {
+      "id": "GET /seller/analytics",
+      "method": "GET",
+      "path": "/seller/analytics",
+      "probedPath": "/seller/analytics",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 115,
+      "notes": "{\"range\":\"7d\",\"from\":\"2026-11-30T19:59:49.254Z\",\"to\":\"2026-12-07T19:59:49.254Z\",\"overview\":{\"views\":75,\"organicViews\":0,\"sponsoredViews\":75,\"clicks\":0,\"sales\":0"
+    },
+    {
+      "id": "GET /seller/manager",
+      "method": "GET",
+      "path": "/seller/manager",
+      "probedPath": "/seller/manager",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 78,
+      "notes": "{\"manager\":null}"
+    },
+    {
+      "id": "GET /seo/categories/:slug",
+      "method": "GET",
+      "path": "/seo/categories/:slug",
+      "probedPath": "/seo/categories/test",
+      "status": 404,
+      "verdict": "FAIL",
+      "ms": 77,
+      "notes": "<!DOCTYPE html><title>Not found</title><p>Category not found</p>"
+    },
+    {
+      "id": "GET /seo/listings/:id",
+      "method": "GET",
+      "path": "/seo/listings/:id",
+      "probedPath": "/seo/listings/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 155,
+      "notes": "<!DOCTYPE html> <html lang=\"en\"> <head>   <meta charset=\"UTF-8\" />   <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />   <title>Multi-Hea"
+    },
+    {
+      "id": "GET /services/admin/audit",
+      "method": "GET",
+      "path": "/services/admin/audit",
+      "probedPath": "/services/admin/audit",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 70,
+      "notes": "{\"logs\":[{\"id\":4,\"actorId\":3812,\"businessId\":2,\"action\":\"business_created\",\"entityType\":\"business\",\"entityId\":2,\"meta\":{},\"createdAt\":\"2026-12-05T11:11:46.223Z\""
+    },
+    {
+      "id": "GET /services/admin/businesses",
+      "method": "GET",
+      "path": "/services/admin/businesses",
+      "probedPath": "/services/admin/businesses",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 74,
+      "notes": "{\"businesses\":[{\"id\":1,\"ownerId\":3812,\"businessType\":\"independent\",\"serviceDomain\":\"local\",\"name\":\"QA-ISO-1796467899 Services\",\"slug\":\"qa-iso-1796467899-service"
+    },
+    {
+      "id": "GET /services/admin/categories",
+      "method": "GET",
+      "path": "/services/admin/categories",
+      "probedPath": "/services/admin/categories",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 734,
+      "notes": "{\"categories\":[{\"id\":1,\"kind\":\"local\",\"slug\":\"plumbing\",\"nameEn\":\"Plumbing\",\"nameFr\":\"Plomberie\",\"nameHt\":\"Plonbri\",\"nameEs\":\"Plomer\u00eda\",\"descriptionEn\":\"Pipes, "
+    },
+    {
+      "id": "GET /services/admin/countries",
+      "method": "GET",
+      "path": "/services/admin/countries",
+      "probedPath": "/services/admin/countries",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 75,
+      "notes": "{\"countries\":[{\"id\":1,\"countryCode\":\"HT\",\"enabled\":true,\"status\":\"approved\",\"notes\":\"Public launch market for Flexa Services\",\"updatedBy\":null,\"createdAt\":\"2026"
+    },
+    {
+      "id": "GET /services/admin/live-monitoring",
+      "method": "GET",
+      "path": "/services/admin/live-monitoring",
+      "probedPath": "/services/admin/live-monitoring",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 95,
+      "notes": "{\"counts\":{\"confirmed\":0,\"onTheWay\":0,\"arrived\":0,\"inProgress\":0,\"disputed\":0,\"openAlerts\":0},\"bookings\":[],\"alerts\":[],\"module\":{\"id\":\"flexa-services-safety\",\""
+    },
+    {
+      "id": "GET /services/admin/live-monitoring/:bookingId",
+      "method": "GET",
+      "path": "/services/admin/live-monitoring/:bookingId",
+      "probedPath": "/services/admin/live-monitoring/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 90,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "GET /services/admin/overview",
+      "method": "GET",
+      "path": "/services/admin/overview",
+      "probedPath": "/services/admin/overview",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 159,
+      "notes": "{\"businesses\":{\"total\":2,\"approved\":1,\"submitted\":0,\"suspended\":0},\"bookings\":{\"total\":0,\"completed\":0,\"pending\":0},\"openReports\":0,\"publicLaunch\":true}"
+    },
+    {
+      "id": "GET /services/admin/reports",
+      "method": "GET",
+      "path": "/services/admin/reports",
+      "probedPath": "/services/admin/reports",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 129,
+      "notes": "{\"reports\":[]}"
+    },
+    {
+      "id": "GET /services/availability",
+      "method": "GET",
+      "path": "/services/availability",
+      "probedPath": "/services/availability",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "{\"error\":\"businessId, offeringId, and date (YYYY-MM-DD) are required\"}"
+    },
+    {
+      "id": "GET /services/bookings/:id",
+      "method": "GET",
+      "path": "/services/bookings/:id",
+      "probedPath": "/services/bookings/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 124,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "GET /services/businesses",
+      "method": "GET",
+      "path": "/services/businesses",
+      "probedPath": "/services/businesses",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "{\"businesses\":[],\"total\":0,\"code\":\"COUNTRY_REQUIRED\",\"message\":\"Select a country or city to browse nearby service businesses.\",\"platformFees\":{\"commission\":0}}"
+    },
+    {
+      "id": "GET /services/businesses/:id/portfolio",
+      "method": "GET",
+      "path": "/services/businesses/:id/portfolio",
+      "probedPath": "/services/businesses/1/portfolio",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 90,
+      "notes": "{\"items\":[]}"
+    },
+    {
+      "id": "GET /services/businesses/:id/reviews",
+      "method": "GET",
+      "path": "/services/businesses/:id/reviews",
+      "probedPath": "/services/businesses/1/reviews",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 85,
+      "notes": "{\"reviews\":[],\"avgRating\":0,\"ratingCount\":0}"
+    },
+    {
+      "id": "GET /services/center/:businessId/bookings",
+      "method": "GET",
+      "path": "/services/center/:businessId/bookings",
+      "probedPath": "/services/center/1/bookings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 83,
+      "notes": "{\"bookings\":[]}"
+    },
+    {
+      "id": "GET /services/center/:businessId/calendar",
+      "method": "GET",
+      "path": "/services/center/:businessId/calendar",
+      "probedPath": "/services/center/1/calendar",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 137,
+      "notes": "{\"error\":\"from and to are required ISO dates\"}"
+    },
+    {
+      "id": "GET /services/center/:businessId/overview",
+      "method": "GET",
+      "path": "/services/center/:businessId/overview",
+      "probedPath": "/services/center/1/overview",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 120,
+      "notes": "{\"business\":{\"id\":1,\"ownerId\":3812,\"businessType\":\"independent\",\"serviceDomain\":\"local\",\"name\":\"QA-ISO-1796467899 Services\",\"slug\":\"qa-iso-1796467899-services\","
+    },
+    {
+      "id": "POST /admin/:kind/bulk",
+      "method": "POST",
+      "path": "/admin/:kind/bulk",
+      "probedPath": "/admin/listing/bulk",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 60,
+      "notes": "{\"error\":\"ids must be an array\"}"
+    },
+    {
+      "id": "PATCH /admin/agents/:id/approve",
+      "method": "PATCH",
+      "path": "/admin/agents/:id/approve",
+      "probedPath": "/admin/agents/1/approve",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 97,
+      "notes": "{\"success\":true}"
+    },
+    {
+      "id": "PATCH /admin/agents/:id/reject",
+      "method": "PATCH",
+      "path": "/admin/agents/:id/reject",
+      "probedPath": "/admin/agents/1/reject",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 90,
+      "notes": "{\"success\":true}"
+    },
+    {
+      "id": "PATCH /admin/agents/:id/request-changes",
+      "method": "PATCH",
+      "path": "/admin/agents/:id/request-changes",
+      "probedPath": "/admin/agents/1/request-changes",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 95,
+      "notes": "{\"success\":true}"
+    },
+    {
+      "id": "POST /admin/agents/add-manual",
+      "method": "POST",
+      "path": "/admin/agents/add-manual",
+      "probedPath": "/admin/agents/add-manual",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 51,
+      "notes": "{\"error\":\"userId, fullName, city, country, phone obligatwa\"}"
+    },
+    {
+      "id": "PATCH /admin/ai-guardian/decisions/:id/review",
+      "method": "PATCH",
+      "path": "/admin/ai-guardian/decisions/:id/review",
+      "probedPath": "/admin/ai-guardian/decisions/1/review",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 59,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /admin/ai-guardian/run",
+      "method": "POST",
+      "path": "/admin/ai-guardian/run",
+      "probedPath": "/admin/ai-guardian/run",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 53,
+      "notes": "{\"ok\":true,\"message\":\"Scan started in background\"}"
+    },
+    {
+      "id": "PATCH /admin/ai/control",
+      "method": "PATCH",
+      "path": "/admin/ai/control",
+      "probedPath": "/admin/ai/control",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 127,
+      "notes": "{\"ok\":true,\"aiEnabled\":null,\"notes\":null}"
+    },
+    {
+      "id": "POST /admin/ai/ping",
+      "method": "POST",
+      "path": "/admin/ai/ping",
+      "probedPath": "/admin/ai/ping",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 168,
+      "notes": "{\"ok\":false,\"model\":\"gemini-2.5-flash\",\"latencyMs\":86,\"error\":\"{\\\"error\\\":{\\\"code\\\":404,\\\"message\\\":\\\"This model models/gemini-2.5-flash is no longer available "
+    },
+    {
+      "id": "POST /admin/appeals",
+      "method": "POST",
+      "path": "/admin/appeals",
+      "probedPath": "/admin/appeals",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 56,
+      "notes": "{\"error\":\"Invalid appeal\"}"
+    },
+    {
+      "id": "POST /admin/appeals/:id/decision",
+      "method": "POST",
+      "path": "/admin/appeals/:id/decision",
+      "probedPath": "/admin/appeals/1/decision",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 50,
+      "notes": "{\"error\":\"Decision and nonblank decisionReason (max 2000) are required\"}"
+    },
+    {
+      "id": "PATCH /admin/audit-logs/:id/flag",
+      "method": "PATCH",
+      "path": "/admin/audit-logs/:id/flag",
+      "probedPath": "/admin/audit-logs/1/flag",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 107,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "PATCH /admin/bnpl/settings",
+      "method": "PATCH",
+      "path": "/admin/bnpl/settings",
+      "probedPath": "/admin/bnpl/settings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 69,
+      "notes": "{\"success\":true}"
+    },
+    {
+      "id": "POST /admin/boosts/:boostId/approve",
+      "method": "POST",
+      "path": "/admin/boosts/:boostId/approve",
+      "probedPath": "/admin/boosts/1/approve",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 63,
+      "notes": "{\"error\":\"Cannot approve a boost with status 'pending'\"}"
+    },
+    {
+      "id": "POST /admin/boosts/:boostId/reject",
+      "method": "POST",
+      "path": "/admin/boosts/:boostId/reject",
+      "probedPath": "/admin/boosts/1/reject",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "{\"error\":\"Cannot reject a boost with status 'pending'\"}"
+    },
+    {
+      "id": "POST /admin/broadcast-email",
+      "method": "POST",
+      "path": "/admin/broadcast-email",
+      "probedPath": "/admin/broadcast-email",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 45,
+      "notes": "{\"error\":\"subject obligatwa\"}"
+    },
+    {
+      "id": "POST /admin/broadcast-sms",
+      "method": "POST",
+      "path": "/admin/broadcast-sms",
+      "probedPath": "/admin/broadcast-sms",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 42,
+      "notes": "{\"error\":\"Mesaj SMS obligatwa\"}"
+    },
+    {
+      "id": "POST /admin/chat/messages/:adminId",
+      "method": "POST",
+      "path": "/admin/chat/messages/:adminId",
+      "probedPath": "/admin/chat/messages/1",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "{\"error\":\"Cannot message yourself\"}"
+    },
+    {
+      "id": "PUT /admin/commission/buyer-fee",
+      "method": "PUT",
+      "path": "/admin/commission/buyer-fee",
+      "probedPath": "/admin/commission/buyer-fee",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"rate required\"}"
+    },
+    {
+      "id": "PUT /admin/commission/method-rates",
+      "method": "PUT",
+      "path": "/admin/commission/method-rates",
+      "probedPath": "/admin/commission/method-rates",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"error\":\"Provide at least one of moncash, stripe\"}"
+    },
+    {
+      "id": "PUT /admin/commission/settings",
+      "method": "PUT",
+      "path": "/admin/commission/settings",
+      "probedPath": "/admin/commission/settings",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "{\"error\":\"Invalid rate\"}"
+    },
+    {
+      "id": "POST /admin/cross-app/reconcile",
+      "method": "POST",
+      "path": "/admin/cross-app/reconcile",
+      "probedPath": "/admin/cross-app/reconcile",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"attempted\":0,\"completed\":0,\"pending\":0}"
+    },
+    {
+      "id": "POST /admin/deliveries/:id/cancel",
+      "method": "POST",
+      "path": "/admin/deliveries/:id/cancel",
+      "probedPath": "/admin/deliveries/1/cancel",
+      "status": 409,
+      "verdict": "PASS",
+      "ms": 95,
+      "notes": "{\"error\":\"Delivery can no longer be cancelled because confirmation or payment already started\",\"currentStatus\":\"cancelled\"}"
+    },
+    {
+      "id": "POST /admin/deliveries/:id/force-complete",
+      "method": "POST",
+      "path": "/admin/deliveries/:id/force-complete",
+      "probedPath": "/admin/deliveries/1/force-complete",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 55,
+      "notes": "{\"error\":\"Cannot complete a cancelled delivery\"}"
+    },
+    {
+      "id": "PATCH /admin/delivery/applications/:id/approve",
+      "method": "PATCH",
+      "path": "/admin/delivery/applications/:id/approve",
+      "probedPath": "/admin/delivery/applications/1/approve",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 112,
+      "notes": "{\"success\":true}"
+    },
+    {
+      "id": "PATCH /admin/delivery/applications/:id/reactivate",
+      "method": "PATCH",
+      "path": "/admin/delivery/applications/:id/reactivate",
+      "probedPath": "/admin/delivery/applications/1/reactivate",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 102,
+      "notes": "{\"success\":true}"
+    },
+    {
+      "id": "PATCH /admin/delivery/applications/:id/reject",
+      "method": "PATCH",
+      "path": "/admin/delivery/applications/:id/reject",
+      "probedPath": "/admin/delivery/applications/1/reject",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 102,
+      "notes": "{\"success\":true}"
+    },
+    {
+      "id": "PATCH /admin/delivery/applications/:id/request-changes",
+      "method": "PATCH",
+      "path": "/admin/delivery/applications/:id/request-changes",
+      "probedPath": "/admin/delivery/applications/1/request-changes",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 89,
+      "notes": "{\"success\":true}"
+    },
+    {
+      "id": "PATCH /admin/driver-reviews/:id/flag",
+      "method": "PATCH",
+      "path": "/admin/driver-reviews/:id/flag",
+      "probedPath": "/admin/driver-reviews/1/flag",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "{\"success\":true}"
+    },
+    {
+      "id": "PATCH /admin/drivers/:id/unflag",
+      "method": "PATCH",
+      "path": "/admin/drivers/:id/unflag",
+      "probedPath": "/admin/drivers/1/unflag",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "{\"success\":true}"
+    },
+    {
+      "id": "PUT /admin/emergency",
+      "method": "PUT",
+      "path": "/admin/emergency",
+      "probedPath": "/admin/emergency",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 67,
+      "notes": "{\"error\":\"Invalid emergency key\"}"
+    },
+    {
+      "id": "PATCH /admin/employer-verifications/:id",
+      "method": "PATCH",
+      "path": "/admin/employer-verifications/:id",
+      "probedPath": "/admin/employer-verifications/1",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 46,
+      "notes": "{\"error\":\"Invalid action\"}"
+    },
+    {
+      "id": "PUT /admin/exchange-rate",
+      "method": "PUT",
+      "path": "/admin/exchange-rate",
+      "probedPath": "/admin/exchange-rate",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 156,
+      "notes": "{\"rate\":138,\"spread\":2,\"displayRate\":140,\"cashoutRate\":134,\"dopRate\":60,\"htg\":{\"rate\":138,\"spread\":2,\"displayRate\":140,\"cashoutRate\":134},\"dop\":{\"rate\":60}}"
+    },
+    {
+      "id": "POST /admin/flex-card/adjust",
+      "method": "POST",
+      "path": "/admin/flex-card/adjust",
+      "probedPath": "/admin/flex-card/adjust",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 42,
+      "notes": "{\"error\":\"userId is required\"}"
+    },
+    {
+      "id": "POST /admin/flex-card/block",
+      "method": "POST",
+      "path": "/admin/flex-card/block",
+      "probedPath": "/admin/flex-card/block",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 46,
+      "notes": "{\"error\":\"userId is required\"}"
+    },
+    {
+      "id": "POST /admin/flex-card/record-repayment",
+      "method": "POST",
+      "path": "/admin/flex-card/record-repayment",
+      "probedPath": "/admin/flex-card/record-repayment",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 52,
+      "notes": "{\"error\":\"userId required\"}"
+    },
+    {
+      "id": "POST /admin/flex-card/unblock",
+      "method": "POST",
+      "path": "/admin/flex-card/unblock",
+      "probedPath": "/admin/flex-card/unblock",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 64,
+      "notes": "{\"error\":\"userId is required\"}"
+    },
+    {
+      "id": "POST /admin/fraud/alerts/:id/resolve",
+      "method": "POST",
+      "path": "/admin/fraud/alerts/:id/resolve",
+      "probedPath": "/admin/fraud/alerts/1/resolve",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 55,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /admin/fraud/rules",
+      "method": "POST",
+      "path": "/admin/fraud/rules",
+      "probedPath": "/admin/fraud/rules",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 46,
+      "notes": "{\"error\":\"ruleKey and ruleValue required\"}"
+    },
+    {
+      "id": "POST /admin/fraud/user/:id/action",
+      "method": "POST",
+      "path": "/admin/fraud/user/:id/action",
+      "probedPath": "/admin/fraud/user/1/action",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"Invalid action\"}"
+    }
+  ]
+}

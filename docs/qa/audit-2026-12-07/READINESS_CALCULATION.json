@@ -1,65 +1,71 @@
 {
-  "generatedAt": "2026-12-07T19:50:18.831445+00:00",
-  "verifiedReadinessPercent": 50.3,
+  "generatedAt": "2026-12-07T20:02:49.251212+00:00",
+  "verifiedReadinessPercent": 61.9,
   "components": {
     "automated_gates_store_compliance": {
       "weight": 0.12,
       "score": 0.95,
-      "evidence": "AUTOMATED_GATES.json / storeComplianceGaps"
+      "evidence": "AUTOMATED_GATES.json"
     },
     "listing_publish_critical_path": {
       "weight": 0.1,
       "score": 1.0,
-      "evidence": "listing-publish/LISTING_PUBLISH_FLOW.json"
+      "evidence": "LISTING_PUBLISH_FLOW.json"
     },
     "security_permissions_country_baseline": {
       "weight": 0.1,
       "score": 1.0,
-      "evidence": "SECURITY_COUNTRY_REGRESSION.json + MEDIA_COUNTRY_PROBES.json"
+      "evidence": "SECURITY + MEDIA_COUNTRY"
     },
     "critical_prod_api_defects": {
       "weight": 0.18,
-      "score": 0.42857142857142855,
-      "evidence": "3/7 PASS: users/me, wallet-monitor, promo; FAIL: driver-reviews, driver-tips, translate(:id), tv movies/imports partial"
+      "score": 0.7142857142857143,
+      "evidence": "5/7 critical PASS; translate+tv still FAIL"
     },
     "api_inventory_coverage": {
       "weight": 0.2,
-      "score": 0.34124386252045824,
-      "evidence": "417/1222 METHOD+path PASS"
+      "score": 0.5106382978723404,
+      "evidence": "624/1222 METHOD+path PASS"
     },
     "web_interactive_coverage": {
       "weight": 0.12,
-      "score": 0.36694677871148457,
-      "evidence": "~131 web routes/cases across batches 01-06 / 357"
+      "score": 0.45,
+      "evidence": "web batches 01-07 (~162/357)"
     },
     "multi_role_authz": {
       "weight": 0.08,
       "score": 0.0,
-      "evidence": "BLOCKED \u2014 only superadmin secret"
+      "evidence": "BLOCKED"
     },
     "stripe_test_mode": {
       "weight": 0.05,
       "score": 0.0,
-      "evidence": "BLOCKED \u2014 pk_live_*"
+      "evidence": "BLOCKED pk_live_*"
     },
     "native_device_e2e": {
       "weight": 0.03,
       "score": 0.0,
-      "evidence": "BLOCKED \u2014 no device; no new builds"
+      "evidence": "BLOCKED"
     },
     "ci_actions_health": {
       "weight": 0.02,
-      "score": 0.0,
-      "evidence": "Actions startup_failure / forever-queued; #542/#543 not mergeable under policy"
+      "score": 1.0,
+      "evidence": "Actions recovered; #542+#543 merged"
     }
   },
   "formula": "sum(weight_i * score_i) * 100",
-  "policy": "BLOCKED/NOT_TESTED/undeployed fixes score 0. No inflation. Exact API counts separate from weighted readiness.",
+  "policy": "BLOCKED/NOT_TESTED/undeployed fixes score 0. No inflation.",
   "apiExactCounts": {
-    "PASS": 417,
-    "FAIL": 6,
-    "NOT_TESTED": 799,
+    "PASS": 624,
+    "FAIL": 7,
+    "BLOCKED": 0,
+    "NOT_TESTED": 591,
     "TOTAL": 1222
   },
-  "webCasesApprox": 131
+  "webCasesApprox": 162,
+  "mergedPrs": [
+    "#542",
+    "#543"
+  ],
+  "openHotfix": "#544 cursor/fix-translate-do-502-wrap-9bb2"
 }

@@ -12,10 +12,12 @@ describe("message translate timeout + staff access", () => {
     expect(src).toContain("TRANSLATE_TIMEOUT");
   });
 
-  it("avoids App Platform HTML 503 wrapping by returning 502 JSON on soft failures", () => {
+  it("avoids App Platform HTML gateway wrapping by returning 500 JSON on soft failures", () => {
     expect(src).toContain("TRANSLATE_UNAVAILABLE_STATUS");
-    expect(src).toContain("502");
+    expect(src).toContain("= 500");
+    expect(src).not.toMatch(/TRANSLATE_UNAVAILABLE_STATUS = 502/);
     expect(src).not.toMatch(/res\.status\(503\)/);
+    expect(src).not.toMatch(/timedOut \? 504/);
   });
 
   it("allows staff to translate without buyer/seller membership", () => {

@@ -1,35 +1,34 @@
 {
-  "generatedAt": "2026-12-07T19:50:18.831445+00:00",
+  "generatedAt": "2026-12-07T20:02:49.251183+00:00",
   "unit": "HTTP_METHOD + route path",
   "inventoryUniqueMethodPath": 1222,
   "byMethod": {
-    "GET": 546,
     "POST": 493,
+    "GET": 546,
     "PATCH": 90,
     "PUT": 49,
     "DELETE": 44
   },
-  "PASS": 417,
-  "FAIL": 6,
-  "NOT_TESTED": 799,
-  "TESTED": 423,
+  "PASS": 624,
+  "FAIL": 7,
+  "BLOCKED_endpoints": 0,
+  "NOT_TESTED": 591,
+  "TESTED": 631,
   "identityCheck": 1222,
   "failKeys": [
-    "GET /admin/driver-reviews",
-    "GET /admin/driver-tips",
     "GET /admin/tv/import/anime",
     "GET /admin/tv/import/yts",
+    "GET /delivery/:id/rating-status",
     "GET /tv/movies",
+    "POST /admin/wallet-monitor/:userId/analyze",
+    "POST /flexa-ai/translate",
     "POST /messages/:id/translate"
   ],
   "BLOCKED": {
-    "multi_role": "BLOCKED",
-    "stripe_test": "BLOCKED",
-    "native_e2e": "BLOCKED",
-    "github_actions_ci": "BLOCKED (queued/startup_failure; agent cannot cancel)"
+    "multi_role": "BLOCKED \u2014 only FLEXA_TEST_SUPERADMIN_* present",
+    "stripe_test": "BLOCKED \u2014 pk_live_* on production",
+    "native_e2e": "BLOCKED \u2014 no device; no new builds authorized"
   },
-  "priorPathOnlyDiscrepancy": "Earlier ~408 probed / ~729 NOT TESTED collapsed methods into unique paths and mixed stale FAILs. Exact METHOD+path is the source of truth.",
-  "paramMappedFails": {
-    "POST /messages/:id/translate": "concrete POST /messages/1/translate and /messages/not-a-number/translate \u2192 HTML 504 via_upstream"
-  }
+  "ci_actions_health": "RECOVERED \u2014 #542+#543 merged; #544 CI in flight",
+  "batchesCompleted": "API_BATCH_01..20"
 }

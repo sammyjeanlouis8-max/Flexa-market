@@ -9,7 +9,7 @@ describe("wallet-monitor SQL matches live users/wallet schema", () => {
     expect(src).toContain("u.name");
     expect(src).toContain("AS full_name");
     expect(src).not.toMatch(/SELECT[^;]*\bu\.full_name\b/s);
-    expect(src).not.toMatch(/\bis_deleted\b/);
+    expect(src.includes("is_deleted")).toBe(false);
   });
 
   it("maps wallet_transactions note/payment_ref for tx lists", () => {

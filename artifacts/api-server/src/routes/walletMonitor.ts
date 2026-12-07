@@ -16,7 +16,7 @@ const ai = anthropicBaseURL && anthropicApiKey
 // Returns per-user wallet audit: balance, sum_in, sum_out, expected, gap, flags
 router.get("/admin/wallet-monitor", requireAdmin, async (req, res): Promise<void> => {
   try {
-    // Schema note: `users.name` (not full_name); users has no is_deleted column.
+    // Schema note: `users.name` (not a separate display-name column).
     const rows = await db.execute(sql`
       SELECT
         u.id                                                        AS user_id,

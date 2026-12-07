@@ -17,4 +17,10 @@ describe("wallet-monitor SQL matches live users/wallet schema", () => {
     expect(src).toContain("payment_ref AS reference_id");
     expect(src).not.toMatch(/amount_usd, description, created_at/);
   });
+
+  it("unwraps drizzle execute Result.rows before .map (avoids list 500)", () => {
+    expect(src).toContain("function rowsOf");
+    expect(src).toContain("rowsOf(executed)");
+    expect(src).not.toMatch(/\(rows as unknown as any\[\]\)\.map/);
+  });
 });

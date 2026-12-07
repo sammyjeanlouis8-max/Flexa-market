@@ -12,12 +12,19 @@ const ai = anthropicBaseURL && anthropicApiKey
   ? new Anthropic({ baseURL: anthropicBaseURL, apiKey: anthropicApiKey })
   : null;
 
+/** drizzle `db.execute` may return RowList or a pg Result-like `{ rows }`. */
+function rowsOf(result: unknown): any[] {
+  if (Array.isArray(result)) return result as any[];
+  const rows = (result as { rows?: unknown } | null)?.rows;
+  return Array.isArray(rows) ? rows : [];
+}
+
 // ─── GET /api/admin/wallet-monitor ────────────────────────────────────────────
 // Returns per-user wallet audit: balance, sum_in, sum_out, expected, gap, flags
 router.get("/admin/wallet-monitor", requireAdmin, async (req, res): Promise<void> => {
   try {
     // Schema note: `users.name` (not a separate display-name column).
-    const rows = await db.execute(sql`
+    const executed = await db.execute(sql`
       SELECT
         u.id                                                        AS user_id,
         u.name                                                      AS full_name,
@@ -67,8 +74,9 @@ router.get("/admin/wallet-monitor", requireAdmin, async (req, res): Promise<void
       )) DESC, u.id
       LIMIT 500
     `);
+    const rows = rowsOf(executed);
 
-    const accounts = (rows as unknown as any[]).map((r) => {
+    const accounts = rows.map((r) => {
       const balance       = parseFloat(r.balance_usd)    ?? 0;
       const sumIn         = parseFloat(r.sum_in)         ?? 0;
       const sumOut        = parseFloat(r.sum_out)        ?? 0;
@@ -157,14 +165,14 @@ router.get("/admin/wallet-monitor/:userId/transactions", requireAdmin, async (re
 
   try {
     // wallet_transactions columns: note / payment_ref (not description / reference_id).
-    const rows = await db.execute(sql`
+    const executed = await db.execute(sql`
       SELECT id, type, amount_usd, note AS description, created_at, payment_ref AS reference_id
       FROM wallet_transactions
       WHERE user_id = ${userId}
       ORDER BY created_at DESC
       LIMIT 100
     `);
-    res.json({ transactions: rows as unknown as any[] });
+    res.json({ transactions: rowsOf(executed) });
   } catch (err: any) {
     req.log.error({ err }, "wallet-monitor tx error");
     res.status(500).json({ error: "Server error" });
@@ -181,25 +189,24 @@ router.post("/admin/wallet-monitor/:userId/analyze", requireSuperAdmin, async (r
 
   try {
     // Fetch user + their recent transactions
-    const userRows = await db.execute(sql`
+    const userRows = rowsOf(await db.execute(sql`
       SELECT u.id, u.name AS full_name, u.email, u.country,
              COALESCE(pw.balance_usd, 0) AS balance_usd
       FROM users u
       LEFT JOIN promo_wallets pw ON pw.user_id = u.id
       WHERE u.id = ${userId}
       LIMIT 1
-    `);
-    if ((userRows as unknown as any[]).length === 0) { res.status(404).json({ error: "Kont pa jwenn" }); return; }
-    const user = (userRows as unknown as any[])[0];
+    `));
+    if (userRows.length === 0) { res.status(404).json({ error: "Kont pa jwenn" }); return; }
+    const user = userRows[0];
 
-    const txRows = await db.execute(sql`
+    const txs = rowsOf(await db.execute(sql`
       SELECT type, amount_usd, note AS description, created_at
       FROM wallet_transactions
       WHERE user_id = ${userId}
       ORDER BY created_at DESC
       LIMIT 60
-    `);
-    const txs = txRows as unknown as any[];
+    `));
 
     const sumIn  = txs.filter(t => parseFloat(t.amount_usd) > 0).reduce((s, t) => s + parseFloat(t.amount_usd), 0);
     const sumOut = txs.filter(t => parseFloat(t.amount_usd) < 0).reduce((s, t) => s + parseFloat(t.amount_usd), 0);

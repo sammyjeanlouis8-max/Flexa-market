@@ -1,0 +1,136 @@
+# Flexa Market — Native App Store / Google Play Compliance Checklist
+
+**Updated:** 2026-12-07 (America/New_York)  
+**Branch:** `cursor/store-compliance-p0-audit-9bb2`  
+**Sources:** [Apple App Store Review Guidelines](https://developer.apple.com/app-store/review/guidelines/), [Google Play Developer Program Policies](https://play.google.com/about/developer-content-policy/)  
+**Constraint:** No new binary / OTA / store submit without Sammy approval. DigitalOcean Postgres only (no Neon).
+
+## How to read status
+
+| Status | Meaning |
+|--------|---------|
+| **PASS** | Code + automated tests (and/or prior merged compliance PRs) support store-safe behavior |
+| **FAIL** | Confirmed violation or high-risk surface still present in native binary |
+| **UNVERIFIED** | Needs App Store Connect / Play Console / device review evidence |
+
+Never claim **100% compliance** without device review + console questionnaires completed.
+
+---
+
+## Batch log
+
+| Batch | Scope | Corrections |
+|-------|--------|-------------|
+| **1** | Wallet/fintech residual + chat UGC + web-steer | Loans/credit-score → `/orders` redirects; chat Report/Block; website no `flexamarket.com` browser; deep-link maps; `storeComplianceGaps.test.js` (13 PASS) |
+
+---
+
+## Cross-cutting controls (platform)
+
+| Control | Apple / Google | Status | Evidence |
+|---------|----------------|--------|----------|
+| Native Wallet / MonCash / FM Card / BNPL / Agents UI | Apple 3.1.1 / Play Payments | **PASS** | Removed routes; `nativePath` → `/orders`; `walletApi` quarantine; PRs #390/#463/#504 |
+| Server digital-purchase guard (native UA) | Apple 3.1.1 / Play Billing | **PASS** | `androidDigitalPurchaseGuard.ts`; `docs/FLEXA_GLOBAL_API_STORE_COMPLIANCE.md` |
+| Boost / subscription / music buy CTAs | Apple 3.1.1 | **PASS** | Blocked in-app; no IAP IDs; tests |
+| Stripe for physical goods / on-site services | Apple 3.1.3(b) / Play | **PASS** (policy stance) | PaymentSheet + hosted; **UNVERIFIED** reviewer classification of edge SKUs |
+| Account deletion | Apple 5.1.1(v) | **PASS** | `delete-account.tsx`; Privacy / Security / Profile |
+| Privacy / Terms / EULA in-app | Apple 5.1 / Play | **PASS** | `legal/[slug].tsx`; `settings/privacy.tsx` |
+| Register 18+ | Apple 1.2 / Play | **PASS** | `RegisterScreen.tsx` test |
+| ATT / tracking | Apple ATT | **PASS** (N/A) | No ATT SDK / no `NSUserTrackingUsageDescription` — **UNVERIFIED** if future ads SDK added |
+| Permissions copy (camera/mic/photos/location) | Apple 5.1.1 / Play | **PASS** (strings) | `app.json` infoPlist — **UNVERIFIED** runtime prompt UX on device |
+| Play Data Safety / ASC Privacy Nutrition | Console forms | **UNVERIFIED** | Needs console access |
+| Target SDK / iOS deploy | Platform reqs | **PASS** (config) | Android `targetSdkVersion` 36; iOS 15.1 — **UNVERIFIED** on signed AAB/IPA |
+
+---
+
+## Module matrix (Batch 1 summary)
+
+### Flexa Market (core)
+
+| Screen / area | Path | Risk | Status | Notes |
+|---------------|------|------|--------|-------|
+| Home / Search / Cart / Checkout | `(tabs)/*`, `checkout*`, `stripe-checkout` | MEDIUM | **PASS** / **UNVERIFIED** device | Physical Stripe allowed; wallet cart blocked |
+| PDP report/block | `PremiumListingDetail.tsx` | CRITICAL if missing | **PASS** | Tests assert report/block |
+| Sell / listings / boost | `sell*`, `boost*`, `my-boosts` | CRITICAL IAP | **PASS** | Digital pay blocked |
+| Inbox / Chat | `(tabs)/inbox`, `chat/[id]` | HIGH UGC | **PASS** (Batch 1) | Report/Block via header menu |
+| Website shell | `website.tsx` | CRITICAL web-steer | **PASS** (Batch 1) | No browser to flexamarket.com; Home CTA |
+| Loans / credit score | `loans.tsx`, `credit-score.tsx` | CRITICAL fintech | **PASS** (Batch 1) | Redirect `/orders` |
+| Wallet deep links | `nativePath.ts` | CRITICAL | **PASS** | Map to `/orders` |
+
+### Flexa Wholesale
+
+| Area | Status | Notes |
+|------|--------|-------|
+| Catalog / RFQ / chat | **PASS** (prior) / **UNVERIFIED** device | Chat-first B2B; Stripe quotation paths — review as physical goods |
+| Admin | **UNVERIFIED** | Staff-gated; still in binary |
+
+### Flexa Restaurant / Séduire Beauty / Flexa Services / Auto Parts
+
+| Area | Status | Notes |
+|------|--------|-------|
+| Bookings / menus / parts (physical or on-site) | **PASS** stance / **UNVERIFIED** device | Stripe PaymentSheet used |
+| Services digital remote SKUs | **PASS** blocked (doc) / **UNVERIFIED** all call sites | `FLEXA_SERVICES_STORE_COMPLIANCE_REPORT.md` |
+| Identity docs | **PASS** stance | Private pipelines; **UNVERIFIED** Data Safety form |
+
+### Flexa Music / TV / Promo videos
+
+| Area | Status | Notes |
+|------|--------|-------|
+| Track purchase | **PASS** | Unavailable in app |
+| Copyright / licensing | **UNVERIFIED** | Needs rights attestation for store review |
+| Promo video boost pay | **PASS** | Unavailable in app |
+| Report on music/video | **PASS** | now-playing / videos report |
+
+### Messaging / Delivery / Account / Admin
+
+| Area | Status | Notes |
+|------|--------|-------|
+| Chat report/block | **PASS** (Batch 1) | |
+| Delivery / driver | **PASS** stance / **UNVERIFIED** device | Physical delivery |
+| Delete account / privacy | **PASS** | |
+| Flexa Control admin | **MEDIUM** residual | Same binary; API-gated — declare in review notes |
+
+---
+
+## Issue register (Batch 1)
+
+### Fixed this batch
+
+| ID | Screen / file | Policy | Risk | Root cause | Correction | Tests |
+|----|---------------|--------|------|------------|------------|-------|
+| C1 | `loans.tsx`, `credit-score.tsx` | Apple 3.2.1 / Play Financial | CRITICAL | Full lending UI in consumer app | Redirect → `/orders` | storeComplianceGaps |
+| C2 | `nativePath.ts` | same | CRITICAL | Deep links still opened fintech | Map `/loans`, `/credit-score`, `/credit` → `/orders` | storeComplianceGaps |
+| C3 | `chat/[id].tsx`, `ChatHeader.tsx` | Apple 1.2 / Play UGC | HIGH | No in-thread report/block | Header menu Report/Block via `engagementApi` | storeComplianceGaps |
+| C4 | `website.tsx` | Apple 3.1.1 steer-to-web | CRITICAL | Opened full website (wallet on web) | Native Home only; no `openBrowserAsync` | storeComplianceGaps |
+
+### Open / UNVERIFIED (next batches)
+
+| ID | Issue | Risk | Status |
+|----|-------|------|--------|
+| O1 | ASC App Privacy + Play Data Safety questionnaires | CRITICAL for submit | **UNVERIFIED** |
+| O2 | Music copyright / content rights answers | HIGH | **UNVERIFIED** |
+| O3 | Device E2E: permissions, PaymentSheet, chat report | HIGH | **UNVERIFIED** |
+| O4 | Admin / loans tooling still compiled into consumer binary (gated) | MEDIUM | Open — consider separate staff app later |
+| O5 | Dead `SafeWebView` / legacy `App.tsx` MonCash allowlist | LOW | Open cleanup |
+| O6 | IAP implementation for boost/subs (if product requires paid digital in-app) | HIGH product | Blocked by design until IAP project |
+| O7 | Wholesale chat report/block parity | MEDIUM | Next batch |
+| O8 | Screenshot evidence per screen | — | Pending device / approval for builds |
+
+---
+
+## Automated evidence (Batch 1)
+
+```text
+node --test artifacts/mobile/tests/storeComplianceGaps.test.js
+→ 13 pass / 0 fail
+```
+
+Related: `walletRemovalNative.test.js`, `walletApiQuarantine.test.js`, `androidDigitalPurchaseGuard.test.ts` (prior merges).
+
+## Explicit non-actions
+
+- No EAS build / TestFlight / Play upload  
+- No OTA publish  
+- No Neon  
+- No production DB mutation  
+EOF

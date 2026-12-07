@@ -82,3 +82,30 @@ test("register EULA confirms 18+ age", () => {
   const src = read("screens/auth/RegisterScreen.tsx");
   assert.match(src, /at least 18 years old/);
 });
+
+test("fintech loans and credit-score routes redirect to orders", () => {
+  for (const rel of ["app/loans.tsx", "app/credit-score.tsx"]) {
+    const src = read(rel);
+    assert.match(src, /Redirect/);
+    assert.match(src, /\/orders/);
+  }
+});
+
+test("chat thread exposes UGC report and block actions", () => {
+  const src = read("app/chat/[id].tsx");
+  assert.match(src, /reportContent/);
+  assert.match(src, /blockUser/);
+  assert.ok(/chat-more/.test(src) || /onMore/.test(src));
+});
+
+test("website screen does not open flexamarket.com in browser", () => {
+  const src = read("app/website.tsx");
+  assert.equal(/openBrowserAsync/.test(src), false);
+  assert.equal(/flexamarket\.com/.test(src), false);
+});
+
+test("nativePath maps wallet and loans deep links to orders", () => {
+  const src = read("lib/nativePath.ts");
+  assert.match(src, /"\/wallet": "\/orders"/);
+  assert.match(src, /"\/loans": "\/orders"/);
+});

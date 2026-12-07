@@ -18,6 +18,7 @@ type Props = {
   avatarSource?: ImageSourcePropType | null;
   onBack: () => void;
   onOpenProduct?: (() => void) | null;
+  onMore?: () => void;
   testIDPrefix?: string;
   /** Optional override — keeps FINAL QA catalog auto-ids from main. */
   backTestID?: string;
@@ -31,6 +32,7 @@ export function ChatHeader({
   avatarSource,
   onBack,
   onOpenProduct,
+  onMore,
   testIDPrefix = "chat",
   backTestID,
   productTestID,
@@ -71,20 +73,34 @@ export function ChatHeader({
         ) : null}
       </View>
 
-      {onOpenProduct ? (
-        <Pressable
-          testID={productTestID || `${testIDPrefix}-product`}
-          accessibilityRole="button"
-          accessibilityLabel="Open product"
-          style={styles.iconBtn}
-          onPress={onOpenProduct}
-          hitSlop={8}
-        >
-          <Feather name="shopping-bag" size={18} color={T.orange} />
-        </Pressable>
-      ) : (
-        <View style={{ width: 40 }} />
-      )}
+      <View style={styles.rightActions}>
+        {onOpenProduct ? (
+          <Pressable
+            testID={productTestID || `${testIDPrefix}-product`}
+            accessibilityRole="button"
+            accessibilityLabel="Open product"
+            style={styles.iconBtn}
+            onPress={onOpenProduct}
+            hitSlop={8}
+          >
+            <Feather name="shopping-bag" size={18} color={T.orange} />
+          </Pressable>
+        ) : null}
+        {onMore ? (
+          <Pressable
+            testID="chat-more"
+            accessibilityRole="button"
+            accessibilityLabel="More options"
+            style={styles.iconBtn}
+            onPress={onMore}
+            hitSlop={8}
+          >
+            <Feather name="more-vertical" size={20} color={T.ink} />
+          </Pressable>
+        ) : !onOpenProduct ? (
+          <View style={{ width: 40 }} />
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -121,6 +137,7 @@ const styles = StyleSheet.create({
   },
   avatarLetter: { color: T.white, fontWeight: "800", fontSize: 15 },
   meta: { flex: 1, minWidth: 0 },
+  rightActions: { flexDirection: "row", alignItems: "center" },
   title: { fontSize: 16, fontWeight: "800", color: T.ink },
   subtitle: { fontSize: 12, color: T.orange, fontWeight: "600", marginTop: 1 },
 });

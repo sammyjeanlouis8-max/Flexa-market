@@ -9,7 +9,7 @@ Commit: `05dd79525787386d3b58ce05d0bc0d6a03f636ae`
 | B-P0-1 | ASC App Privacy + Play Data Safety questionnaires **UNVERIFIED** | `docs/compliance/NATIVE_STORE_COMPLIANCE_CHECKLIST.md` O1 | Sammy (console) |
 | B-P0-2 | Device E2E evidence missing this session (permissions, PaymentSheet, Report/Block, OTA apply) | No device run logs in `/opt/cursor/artifacts/prod-audit-2026-12-07` | QA + Sammy |
 | B-P0-3 | Multi-role authorization matrix not executed (only superadmin secret injected) | Env has `FLEXA_TEST_SUPERADMIN_*` only | Secrets + QA |
-| B-P0-4 | Full add-product → upload → publish → discovery not completed on production | Listing draft POST returned 400 earlier; no Wasabi proof | Engineering/QA |
+| B-P0-4 | ~~Full add-product → upload → publish → discovery~~ **CLOSED for market-core API path** | `listing-publish/LISTING_PUBLISH_FLOW.json` PASS (Wasabi PNG + media-review approve required before public images/feed) | Re-open if module verticals fail |
 
 ## P1 — high risk before broad GO
 
@@ -24,7 +24,7 @@ Commit: `05dd79525787386d3b58ce05d0bc0d6a03f636ae`
 
 | ID | Issue | Evidence | Fix |
 |----|-------|----------|-----|
-| B-P2-1 | Admin sidebar raw i18n keys (`admin.tabAppeals`, `adminNav.homeBanners`) | Web smoke `/admin` screenshot + notes | Add missing locale strings |
+| B-P2-1 | Admin sidebar raw i18n keys (`admin.tabAppeals`, `adminNav.homeBanners`) | Web smoke `/admin`; fix in PR **#533** (not deployed) | Merge/deploy #533 then re-verify `/admin` |
 | B-P2-2 | Marketplace node:test loader failures (3 files) | `AUTOMATED_GATES.json` | Align test runner (vitest vs node:test) |
 | B-P2-3 | Prior page crawl false 404s on aliases | Historical `PAGE_CRAWL_SUMMARY.json` | Prefer corrected aliases (#530); keep crawl dictionary updated |
 

@@ -9,10 +9,11 @@
 | Metric | Count |
 |--------|------:|
 | Endpoints from `artifacts/api-server/src/routes/**/*.ts` | **1222** |
-| Live-exercised this session | **21** |
-| Live pass | **21** |
+| Live-exercised (cumulative continuation) | **≈36** |
+| Live pass | **≈36** |
 | Live fail | **0** |
-| Coverage of discovered surface | **1.7%** |
+| Coverage of discovered surface | **≈2.9%** |
+| Listing publish + Wasabi + media-review path | **PASS** | See `listing-publish/` |
 
 Inventory file: `API_ENDPOINT_INVENTORY.json`
 

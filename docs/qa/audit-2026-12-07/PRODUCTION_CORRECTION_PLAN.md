@@ -9,7 +9,7 @@ Ordered by blocker severity. **No business-logic changes applied during the audi
 | 1 | Inject remaining `FLEXA_TEST_*` role secrets into Cloud Agent env | 1–2 h | Sammy / secrets |
 | 2 | Complete ASC Privacy + Play Data Safety forms | 2–4 h human | Sammy console |
 | 3 | Device E2E pack: OTA apply, wallet blocked UI, Stripe PaymentSheet physical SKU, chat Report/Block, camera/gallery | 8–16 h | Hardware + builds |
-| 4 | Sell happy-path: create listing + multi-image Wasabi upload + publish + appear in search/home | 6–10 h | Test seller account |
+| 4 | Sell happy-path (market-core single-image): **EXECUTED PASS** — multi-image/video + seller-role still open | 2–4 h remaining | Seller secret for non-admin path |
 
 ## Next (P1)
 

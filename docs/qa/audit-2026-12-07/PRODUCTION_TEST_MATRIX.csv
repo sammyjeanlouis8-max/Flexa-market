@@ -66,3 +66,15 @@ Residual,planned,NT-007,Full 1222-endpoint authz matrix,NOT_TESTED,—,Deferred 
 Residual,planned,NT-008,ASC/Play console questionnaires,NOT_TESTED,—,Deferred to next audit session
 Residual,planned,NT-009,Direct DO Postgres schema/index review,NOT_TESTED,—,Deferred to next audit session
 Residual,planned,NT-010,Dependency CVE scan CI artifact,NOT_TESTED,—,Deferred to next audit session
+ListingPublish,market,LP-001,Auth login superadmin Bearer,PASS,—,listing-publish/LISTING_PUBLISH_FLOW.json
+ListingPublish,market,LP-002,POST /storage/uploads/request-url,PASS,—,listing-publish
+ListingPublish,market,LP-003,PUT put-proxy Wasabi image PNG magic,PASS,—,wasabi key uploads/images/2f5247b0-...
+ListingPublish,market,LP-004,POST /listings create approved+published,PASS,listing 169 deleted after,PG persistence via GET
+ListingPublish,market,LP-005,Public GET without country returns COUNTRY_REQUIRED,PASS,—,expected gate
+ListingPublish,market,LP-006,Public images empty while media-review pending,PASS,—,filterPublicMediaUrls
+ListingPublish,market,LP-007,POST /admin/media-reviews/:id/decide approved,PASS,—,review id 9
+ListingPublish,market,LP-008,Public GET images + feed discovery after approve,PASS,—,feed count 34 includes id
+ListingPublish,market,LP-009,DELETE listing cleanup,PASS,—,message Deleted
+WebBatch01,web,WB01-001..025,25 SPA route shells 200,PASS,—,WEB_BATCH_01.json
+WebBatch01,web,WB01-026..029,Admin listings/users/media-reviews/stats APIs,PASS,—,WEB_BATCH_01.json
+AdminI18n,web,AI18N-001,Missing adminNav/tabAppeals keys fixed in code,PASS,PR #533 not on prod yet,cursor/admin-i18n-nav-keys-9bb2

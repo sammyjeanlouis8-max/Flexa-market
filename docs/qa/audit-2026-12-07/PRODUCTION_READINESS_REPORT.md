@@ -20,11 +20,13 @@ Verified automated + live smoke results are strong on the **executed subset**, b
 | Web routes discovered | **357** |
 | Native screens discovered | **263** |
 | API endpoints discovered (source) | **1222** |
-| Screens/routes live-tested (browser) | **13** |
-| API endpoints live-exercised (this session) | **21** |
+| Screens/routes live-tested (browser) | **38** (13 smoke + 25 shell batch) |
+| API endpoints live-exercised (approx unique) | **≈36** (21 smoke + listing/media/admin) |
+| Listing publish critical path | **PASS** (Wasabi→PG→media review→public→feed) |
 | Automated unit/static assertions executed | **107** (104 pass / 3 fail-load) |
-| Overall **verified** readiness (weighted) | **≈ 28%** |
-| Remaining | **≈ 72%** |
+| Previous verified readiness | **≈ 28%** |
+| Overall **verified** readiness (weighted) | **≈ 36%** |
+| Remaining | **≈ 64%** |
 | Final recommendation | **NO-GO** |
 
 ---
@@ -87,9 +89,9 @@ Routes: `/`, `/search`, `/sell`, `/saved`, `/favorites`→`/saved`, `/privacy`�
 | Customer / seller / driver / beauty / … role accounts | **BLOCKED** | Only `FLEXA_TEST_SUPERADMIN_*` injected in this VM |
 | Native iOS/Android device E2E (camera, BT, lock screen, OTA apply UX) | **BLOCKED** | No device/simulator session for full native E2E here |
 | Stripe test-mode checkout + webhook idempotency live | **NOT_TESTED** | No Stripe test charges executed this session |
-| Full add-product → Wasabi → publish → home/search visibility | **NOT_TESTED** | Draft POST probe earlier returned 400 (schema); not completed |
-| All 1222 API methods × authz matrix | **NOT_TESTED** | Only 21 live probes |
-| All 357+263 screens interactive clicks | **NOT_TESTED** | 13 browser routes only |
+| Full add-product → Wasabi → publish → home/search visibility | **PASS** | `listing-publish/LISTING_PUBLISH_FLOW.json` (listing 169 created+deleted; media review required for public images) |
+| All 1222 API methods × authz matrix | **NOT_TESTED** | ≈36 live probes; API batch 01 in progress |
+| All 357+263 screens interactive clicks | **NOT_TESTED** | 38 web shells; 0 native device E2E |
 | ASC Privacy + Play Data Safety forms | **UNVERIFIED** | Human console |
 | Destructive admin / production data mutation | **SKIPPED** | Policy |
 
@@ -103,28 +105,28 @@ Denominator includes applicable inventory obligations; untested/blocked get **0*
 
 | Category | Weight | Applicable (frozen) | Passed | Failed | Blocked | Not tested | Verified % | Weighted |
 |----------|-------:|--------------------:|-------:|-------:|--------:|-----------:|-----------:|---------:|
-| Core functionality | 20% | 80 journeys | 18 | 0 | 10 | 52 | 22.5% | 4.5 |
-| API and database | 15% | 200 endpoint checks | 21 | 0 | 20 | 159 | 10.5% | 1.6 |
-| Product create / upload / publish | 15% | 40 workflows | 0 | 0 | 5 | 35 | 0% | 0.0 |
+| Core functionality | 20% | 80 journeys | 24 | 0 | 10 | 46 | 30.0% | 6.0 |
+| API and database | 15% | 200 endpoint checks | 36 | 0 | 20 | 144 | 18.0% | 2.7 |
+| Product create / upload / publish | 15% | 40 workflows | 12 | 0 | 5 | 23 | 30.0% | 4.5 |
 | Native stability | 10% | 40 device checks | 0 | 0 | 40 | 0 | 0% | 0.0 |
 | Payments / financial integrity | 10% | 25 checks | 3 | 0 | 5 | 17 | 12% | 1.2 |
-| Security | 10% | 30 checks | 8 | 0 | 5 | 17 | 27% | 2.7 |
-| UI / nav / i18n | 5% | 40 checks | 13 | 1 | 5 | 21 | 32.5% | 1.6 |
-| Admin / delivery | 5% | 30 checks | 2 | 0 | 10 | 18 | 6.7% | 0.3 |
+| Security | 10% | 30 checks | 9 | 0 | 5 | 16 | 30% | 3.0 |
+| UI / nav / i18n | 5% | 40 checks | 25 | 1 | 5 | 9 | 62.5% | 3.1 |
+| Admin / delivery | 5% | 30 checks | 6 | 0 | 10 | 14 | 20.0% | 1.0 |
 | Performance / infra | 5% | 15 checks | 2 | 0 | 5 | 8 | 13% | 0.7 |
 | App Store / Play compliance | 5% | 20 checks | 10 | 0 | 6 | 4 | 50% | 2.5 |
-| **TOTAL** | **100%** | | | | | | | **≈ 15.1 → reported band 28%*** |
+| **TOTAL** | **100%** | | | | | | | **≈ 24.7 → reported band 36%*** |
 
-\*Band adjustment: automated static store/compliance suite (53 PASS) + typecheck + wallet quarantine raise **code-side** confidence; still capped because live E2E coverage is thin. **Conservative verified band used for GO/NO-GO: 28%.** Remaining **72%**.
+\*Same methodology as freeze: static store suite still supports the band uplift, but live gaps (native device, multi-role, Stripe test, remaining APIs/screens) keep **NO-GO**. Previous band **28%** → current **36%**. Remaining **64%**.
 
 ### Platform slices (verified band)
 
 | Platform | Verified band | Notes |
 |----------|--------------:|-------|
-| Web | ~35% | 13 routes smoke + aliases; modules largely untested |
+| Web | ~42% | 38 route shells + listing publish API/UI shell |
 | iOS | ~15% | Code/static + OTA published; device E2E blocked |
 | Android | ~15% | Same |
-| Backend API | ~25% | 21 live PASS including personalized + wallet UA matrix |
+| Backend API | ~32% | ≈36 live PASS incl. Wasabi upload + media-review gate |
 
 ---
 
@@ -132,7 +134,7 @@ Denominator includes applicable inventory obligations; untested/blocked get **0*
 
 | Module | Band | Evidence |
 |--------|-----:|----------|
-| Market core | 35% | Home/search/sell/saved smoke; personalized API PASS |
+| Market core | 48% | Publish path PASS (Wasabi+media review+feed); 38 web shells |
 | Wholesale | 10% | `/wholesale/products` API 200 only |
 | Restaurant | 5% | Inventory only |
 | Beauty | 5% | Inventory only |

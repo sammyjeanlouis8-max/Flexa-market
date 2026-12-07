@@ -17,7 +17,7 @@ import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import colors from "@/constants/colors";
 import { useLanguage } from "@/context/LanguageContext";
-import { reportContent } from "@/lib/engagementApi";
+import { blockUser, reportContent } from "@/lib/engagementApi";
 import { setMusicChromeSuppressed } from "@/lib/musicPlayer";
 import {
   deleteListingComment,
@@ -152,6 +152,7 @@ export default function PromoVideoCommentsSheet({
               <Text style={[styles.action, styles.danger]}>{t("pvDeleteComment")}</Text>
             </Pressable>
           ) : (
+            <>
             <Pressable
               testID={`promo-comment-report-${item.id}`}
               hitSlop={8}
@@ -189,6 +190,42 @@ export default function PromoVideoCommentsSheet({
             >
               <Text style={[styles.action, styles.danger]}>{t("pvReport") || "Report"}</Text>
             </Pressable>
+            <Pressable
+              testID={`promo-comment-block-${item.id}`}
+              hitSlop={8}
+              onPress={() => {
+                if (!token) {
+                  onRequireAuth?.();
+                  return;
+                }
+                if (!item.userId) return;
+                Alert.alert(
+                  t("pvBlockUser") || "Block user",
+                  t("pvBlockUserBody") || "You will no longer see this user’s comments. Continue?",
+                  [
+                    { text: t("common_cancel") || "Cancel", style: "cancel" },
+                    {
+                      text: t("pvBlock") || "Block",
+                      style: "destructive",
+                      onPress: () =>
+                        void blockUser(Number(item.userId), token)
+                          .then(() =>
+                            Alert.alert(t("pvBlocked") || "Blocked", t("pvBlockedBody") || "User blocked."),
+                          )
+                          .catch((e: unknown) =>
+                            Alert.alert(
+                              t("pvLoadError") || "Block failed",
+                              e instanceof Error ? e.message : "Try again",
+                            ),
+                          ),
+                    },
+                  ],
+                );
+              }}
+            >
+              <Text style={[styles.action, styles.danger]}>{t("pvBlock") || "Block"}</Text>
+            </Pressable>
+            </>
           )}
         </View>
         {(item.replies || []).map((r) => renderComment(r, true))}

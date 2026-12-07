@@ -29,6 +29,7 @@ Never claim **100% compliance** without device review + console questionnaires c
 | **6** | Delivery + Auto Parts store UGC | Delivery report driver/seller; Autoparts store Report/Block; music purchase still blocked |
 | **7** | Wholesale store + promo comments + inventory | Wholesale store Report/Block; promo comment report; full 260-screen inventory |
 | **8** | Music artist block | Typed `artist_user_id` + Block artist using track/engagement id |
+| **9** | Comment UGC + terms copy | Core/promo comment Block; wholesale terms no website-wallet steer |
 
 ---
 
@@ -184,6 +185,14 @@ Never claim **100% compliance** without device review + console questionnaires c
 |----|---------------|--------|------|------------|------------|-------|
 | C28 | `musicApi.ts` + `now-playing.tsx` | Apple 1.2 UGC | MEDIUM | Artist block needed `artist_user_id` | Type field + Block artist (track/engagement) | storeComplianceGaps |
 
+### Fixed — Batch 9
+
+| ID | Screen / file | Policy | Risk | Root cause | Correction | Tests |
+|----|---------------|--------|------|------------|------------|-------|
+| C29 | `CoreCommentsSheet.tsx` | Apple 1.2 UGC | HIGH | Report without Block on listing comments | Report + Block user in comment menu | storeComplianceGaps |
+| C30 | `PromoVideoCommentsSheet.tsx` | Apple 1.2 UGC | HIGH | Report without Block on promo comments | Block user action | storeComplianceGaps |
+| C31 | `wholesale/terms.tsx` | Apple 3.1.1 steer | MEDIUM | Terms mentioned website Wallet/FM Card | Store-safe: wallet/MonCash/FM Card unavailable | storeComplianceGaps |
+
 ### Open / UNVERIFIED (next batches)
 
 | ID | Issue | Risk | Status |
@@ -198,11 +207,11 @@ Never claim **100% compliance** without device review + console questionnaires c
 
 ---
 
-## Automated evidence (Batches 1–8)
+## Automated evidence (Batches 1–9)
 
 ```text
 node --test artifacts/mobile/tests/storeComplianceGaps.test.js
-→ 37 pass / 0 fail (Batches 1–8)
+→ 40 pass / 0 fail (Batches 1–9)
 
 Screen inventory: `docs/compliance/NATIVE_SCREEN_INVENTORY.md` (260 routes; device UNVERIFIED).
 

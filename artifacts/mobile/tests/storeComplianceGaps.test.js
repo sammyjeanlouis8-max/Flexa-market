@@ -313,3 +313,25 @@ test("music now-playing can block artist via artist_user_id / engagement", () =>
   assert.match(src, /blockUser/);
   assert.match(src, /artistUserId|artist_user_id/);
 });
+
+test("core listing comments expose report and block", () => {
+  const src = read("components/listing/CoreCommentsSheet.tsx");
+  assert.match(src, /core-comment-menu-/);
+  assert.match(src, /reportContent/);
+  assert.match(src, /blockUser/);
+  assert.match(src, /Block user/);
+});
+
+test("promo comments expose report and block", () => {
+  const src = read("components/videos/PromoVideoCommentsSheet.tsx");
+  assert.match(src, /promo-comment-report-/);
+  assert.match(src, /promo-comment-block-/);
+  assert.match(src, /reportContent/);
+  assert.match(src, /blockUser/);
+});
+
+test("wholesale terms do not steer to website wallet settlement", () => {
+  const src = read("app/wholesale/terms.tsx");
+  assert.match(src, /Wallet, MonCash, and FM Card are not available/);
+  assert.doesNotMatch(src, /website only where offered/);
+});

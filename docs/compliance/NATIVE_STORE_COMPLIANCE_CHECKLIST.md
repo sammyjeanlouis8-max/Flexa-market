@@ -201,6 +201,12 @@ Never claim **100% compliance** without device review + console questionnaires c
 |----|---------------|--------|------|------------|------------|-------|
 | C32 | `music/now-playing.tsx` comments | Apple 1.2 UGC | HIGH | Music comments had Report only | Block commenter via `user_id` | storeComplianceGaps |
 
+### Fixed — Batch 11
+
+| ID | Screen / file | Policy | Risk | Root cause | Correction | Tests |
+|----|---------------|--------|------|------------|------------|-------|
+| C33 | `beauty/[id].tsx` reviews | Apple 1.2 UGC | HIGH | Published reviews had no report | Report review via `engagementApi` | storeComplianceGaps |
+
 ### Open / UNVERIFIED (next batches)
 
 | ID | Issue | Risk | Status |
@@ -215,11 +221,11 @@ Never claim **100% compliance** without device review + console questionnaires c
 
 ---
 
-## Automated evidence (Batches 1–10)
+## Automated evidence (Batches 1–11)
 
 ```text
 node --test artifacts/mobile/tests/storeComplianceGaps.test.js
-→ 41 pass / 0 fail (Batches 1–10)
+→ 42 pass / 0 fail (Batches 1–11)
 
 Screen inventory: `docs/compliance/NATIVE_SCREEN_INVENTORY.md` (260 routes; device UNVERIFIED).
 

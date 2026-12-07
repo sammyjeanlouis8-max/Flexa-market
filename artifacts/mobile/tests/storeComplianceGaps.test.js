@@ -343,3 +343,10 @@ test("music comments expose report and block", () => {
   assert.match(src, /targetType: "music_comment"/);
   assert.match(src, /blockUser\(Number\(c\.user_id\)/);
 });
+
+test("beauty business reviews expose report action", () => {
+  const src = read("app/beauty/[id].tsx");
+  assert.match(src, /beauty-review-report-/);
+  assert.match(src, /targetType: "beauty_review"/);
+  assert.match(src, /reportContent/);
+});

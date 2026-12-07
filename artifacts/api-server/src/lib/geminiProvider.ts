@@ -6,7 +6,7 @@
  *
  * Env:
  *   GEMINI_API_KEY  — required for Gemini
- *   GEMINI_MODEL    — default gemini-2.5-flash (stable multimodal)
+ *   GEMINI_MODEL    — default gemini-3.5-flash-lite (gemini-2.5-flash retired for new keys)
  *   AI_PROVIDER     — gemini | anthropic | auto (default auto)
  *   AI_ENABLED      — master switch (also accepts FLEXA_AI_ENABLED)
  */
@@ -14,7 +14,15 @@ import { GoogleGenAI } from "@google/genai";
 import { createHash } from "crypto";
 import { logger } from "./logger";
 
-export const GEMINI_DEFAULT_MODEL = "gemini-2.5-flash";
+export const GEMINI_DEFAULT_MODEL = "gemini-3.5-flash-lite";
+
+/** Models Google returns 404 for on new API keys — remap to the current default. */
+const DEPRECATED_GEMINI_MODELS = new Set([
+  "gemini-2.5-flash",
+  "models/gemini-2.5-flash",
+  "gemini-2.0-flash-exp",
+  "models/gemini-2.0-flash-exp",
+]);
 
 export type AiProviderName = "gemini" | "anthropic" | "groq" | "openai";
 
@@ -74,7 +82,16 @@ export function getGeminiApiKeyPresent(): boolean {
 }
 
 export function getConfiguredGeminiModel(): string {
-  return process.env.GEMINI_MODEL?.trim() || GEMINI_DEFAULT_MODEL;
+  const raw = process.env.GEMINI_MODEL?.trim() || GEMINI_DEFAULT_MODEL;
+  const normalized = raw.replace(/^models\//, "");
+  if (DEPRECATED_GEMINI_MODELS.has(raw) || DEPRECATED_GEMINI_MODELS.has(normalized)) {
+    logger.warn(
+      { configured: raw, using: GEMINI_DEFAULT_MODEL },
+      "GEMINI_MODEL is deprecated for new Google AI keys; remapping",
+    );
+    return GEMINI_DEFAULT_MODEL;
+  }
+  return normalized || GEMINI_DEFAULT_MODEL;
 }
 
 /** Preferred provider from env. "auto" picks Gemini when key exists. */

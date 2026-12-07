@@ -41,4 +41,10 @@ describe("prod API FAIL hardening", () => {
     expect(music).toContain("ON CONFLICT (track_id, user_id) DO NOTHING");
     expect(music).not.toMatch(/INSERT INTO music_likes[\s\S]{0,80}ON CONFLICT DO NOTHING/);
   });
+
+  it("defaults Gemini away from retired gemini-2.5-flash", () => {
+    const gemini = readFileSync(resolve(__dirname, "../lib/geminiProvider.ts"), "utf8");
+    expect(gemini).toContain('GEMINI_DEFAULT_MODEL = "gemini-3.5-flash-lite"');
+    expect(gemini).toContain("DEPRECATED_GEMINI_MODELS");
+  });
 });

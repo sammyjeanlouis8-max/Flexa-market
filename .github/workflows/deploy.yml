@@ -35,9 +35,12 @@ on:
         type: boolean
         default: true
 
+# Tip deploys must win over stale queued runs. Rapid sequential merges previously
+# left forever-queued jobs (0 runners) + startup_failure with cancel-in-progress:false,
+# so main tip never reached DigitalOcean while /healthz stayed on an older SHA.
 concurrency:
   group: digitalocean-deploy-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   deploy:

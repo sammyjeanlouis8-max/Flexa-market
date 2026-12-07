@@ -8,7 +8,7 @@
 
 | Metric | Count |
 |--------|------:|
-| Endpoints from `artifacts/api-server/src/routes/**/*.ts` | **1217** |
+| Endpoints from `artifacts/api-server/src/routes/**/*.ts` | **1222** |
 | Live-exercised this session | **21** |
 | Live pass | **21** |
 | Live fail | **0** |

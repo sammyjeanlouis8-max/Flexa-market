@@ -1,7 +1,8 @@
 module,surface,case_id,title,status,severity,evidence
 Inventory,meta,INV-001,Freeze web routes count 357,PASS,—,SCREEN_ROUTE_INVENTORY.md
 Inventory,meta,INV-002,Freeze native screens count 263,PASS,—,SCREEN_ROUTE_INVENTORY.md
-Inventory,meta,INV-003,Freeze API endpoints count 1217,PASS,—,API_ENDPOINT_INVENTORY.json
+Inventory,meta,INV-003,Freeze API endpoints count 1222,PASS,—,API_ENDPOINT_INVENTORY.json
+Inventory,meta,INV-004,Note web duplicate path= occurrences (7) + native tab/root overlaps (3),PASS,—,SCREEN_ROUTE_INVENTORY.md / inventory freeze
 Automation,ci,AT-001,storeComplianceGaps 53,PASS,—,AUTOMATED_GATES.json
 Automation,ci,AT-002,androidHomeSafeArea 8,PASS,—,AUTOMATED_GATES.json
 Automation,ci,AT-003,walletRemovalNative,PASS,—,AUTOMATED_GATES.json
@@ -61,7 +62,7 @@ Residual,planned,NT-003,Wasabi upload persistence proof,NOT_TESTED,—,Deferred 
 Residual,planned,NT-004,Listing publish moderation path,NOT_TESTED,—,Deferred to next audit session
 Residual,planned,NT-005,Voice message record/upload/play,NOT_TESTED,—,Deferred to next audit session
 Residual,planned,NT-006,Music lock-screen / BT controls on device,NOT_TESTED,—,Deferred to next audit session
-Residual,planned,NT-007,Full 1217-endpoint authz matrix,NOT_TESTED,—,Deferred to next audit session
+Residual,planned,NT-007,Full 1222-endpoint authz matrix,NOT_TESTED,—,Deferred to next audit session
 Residual,planned,NT-008,ASC/Play console questionnaires,NOT_TESTED,—,Deferred to next audit session
 Residual,planned,NT-009,Direct DO Postgres schema/index review,NOT_TESTED,—,Deferred to next audit session
 Residual,planned,NT-010,Dependency CVE scan CI artifact,NOT_TESTED,—,Deferred to next audit session

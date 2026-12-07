@@ -15,7 +15,7 @@ Commit: `05dd79525787386d3b58ce05d0bc0d6a03f636ae`
 
 | ID | Issue | Evidence | Fix direction |
 |----|-------|----------|---------------|
-| B-P1-1 | &lt;2% of 1217 API endpoints live-tested | `API_LIVE_SMOKE.json` (21 cases) | Expand authenticated contract suite |
+| B-P1-1 | &lt;2% of 1222 API endpoints live-tested | `API_LIVE_SMOKE.json` (21 cases) | Expand authenticated contract suite |
 | B-P1-2 | Stripe test-mode checkout + webhook idempotency not run | Not in session logs | Stripe test cards + webhook fixture replay |
 | B-P1-3 | Native iOS rebuild blocked earlier (Live Activity widget credentials interactive) | EAS credentials error in prior OTA turn | Interactive `eas credentials` for widget target |
 | B-P1-4 | Module verticals (Restaurant/Beauty/Services/Autoparts/Delivery) mostly inventory-only | `MODULE_MAP.md` vs executed tests | Role-based E2E packs |

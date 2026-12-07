@@ -15,7 +15,7 @@ Ordered by blocker severity. **No business-logic changes applied during the audi
 
 | # | Action | Effort |
 |---|--------|-------:|
-| 5 | Expand live API contract suite to ≥200 endpoints across authz roles | 16–24 h |
+| 5 | Expand live API contract suite to ≥200 of 1222 endpoints across authz roles | 16–24 h |
 | 6 | Stripe test-mode checkout + webhook idempotency fixtures | 8–12 h |
 | 7 | Fix iOS Live Activity widget EAS credentials (interactive) then preview-testflight binary | 2–4 h + build wait |
 | 8 | Vertical module smoke packs (Wholesale, Restaurant, Beauty, Services, Autoparts, Delivery) | 20–30 h |

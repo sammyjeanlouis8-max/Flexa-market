@@ -19,7 +19,7 @@ Verified automated + live smoke results are strong on the **executed subset**, b
 | Git commit tested | `05dd79525` |
 | Web routes discovered | **357** |
 | Native screens discovered | **263** |
-| API endpoints discovered (source) | **1217** |
+| API endpoints discovered (source) | **1222** |
 | Screens/routes live-tested (browser) | **13** |
 | API endpoints live-exercised (this session) | **21** |
 | Automated unit/static assertions executed | **107** (104 pass / 3 fail-load) |
@@ -35,8 +35,10 @@ Verified automated + live smoke results are strong on the **executed subset**, b
 |---------|------:|--------|
 | Web `App.tsx` routes | 357 | `SCREEN_ROUTE_INVENTORY.md` |
 | Native Expo screens | 263 | `artifacts/mobile/app/**/*.tsx` |
-| API `router.*` endpoints | 1217 | `API_ENDPOINT_INVENTORY.json` |
-| Modules mapped | 16 | `MODULE_MAP.md` |
+| API `router.*` endpoints | 1222 | `API_ENDPOINT_INVENTORY.json` |
+| Modules mapped | 14 (+ unmapped API files) | `MODULE_MAP.md` |
+
+**Inventory notes (from freeze):** web `App.tsx` has 7 duplicate `path=` occurrences (364 raw vs 357 unique); native has 3 overlapping routes (`/cart`, `/music`, `/sell` — tabs + root) and 1 orphan/legacy file.
 
 Undocumented / alias findings (executed): `/favorites`→`/saved`, `/privacy`→`/privacy-policy` (PASS after #530). Prior crawl false-404s for aliases should use corrected routes (`docs/qa/CORRECTED_ROUTES.json`).
 
@@ -86,7 +88,7 @@ Routes: `/`, `/search`, `/sell`, `/saved`, `/favorites`→`/saved`, `/privacy`�
 | Native iOS/Android device E2E (camera, BT, lock screen, OTA apply UX) | **BLOCKED** | No device/simulator session for full native E2E here |
 | Stripe test-mode checkout + webhook idempotency live | **NOT_TESTED** | No Stripe test charges executed this session |
 | Full add-product → Wasabi → publish → home/search visibility | **NOT_TESTED** | Draft POST probe earlier returned 400 (schema); not completed |
-| All 1217 API methods × authz matrix | **NOT_TESTED** | Only 21 live probes |
+| All 1222 API methods × authz matrix | **NOT_TESTED** | Only 21 live probes |
 | All 357+263 screens interactive clicks | **NOT_TESTED** | 13 browser routes only |
 | ASC Privacy + Play Data Safety forms | **UNVERIFIED** | Human console |
 | Destructive admin / production data mutation | **SKIPPED** | Policy |

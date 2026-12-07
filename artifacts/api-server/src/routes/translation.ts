@@ -10,8 +10,8 @@ const baseURL = process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL;
 const apiKey = process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY;
 const client = baseURL && apiKey ? new Anthropic({ baseURL, apiKey }) : null;
 
-/** Keep under typical DO/App Platform gateway limits so clients get JSON 504, not an empty proxy timeout. */
-const TRANSLATE_TIMEOUT_MS = 12_000;
+/** Keep under App Platform / edge gateway limits so clients get JSON 504, not an HTML proxy timeout. */
+const TRANSLATE_TIMEOUT_MS = 8_000;
 
 const TRANSLATION_ENABLED_KEY = "translation_enabled";
 

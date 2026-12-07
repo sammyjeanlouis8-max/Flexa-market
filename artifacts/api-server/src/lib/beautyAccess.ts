@@ -2,7 +2,9 @@
  * Séduire Beauty public launch gate.
  * Keep in sync with marketplace + mobile `BEAUTY_PUBLIC_LAUNCH`.
  *
- * While false: Super Admin ONLY (not regular Admin / Moderator).
+ * While false: module preview is Super Admin ONLY (not regular Admin / Moderator).
+ * When true: public discover is live; business application approve/reject is
+ * available to Moderator+ (identity docs / country rollout stay Super Admin).
  * Intentionally avoids importing auth middleware (SESSION_SECRET side effects).
  */
 export const BEAUTY_PUBLIC_LAUNCH = true;

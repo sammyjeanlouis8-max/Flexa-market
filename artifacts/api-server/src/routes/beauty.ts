@@ -30,7 +30,7 @@ import {
   beautyRecentlyViewedTable,
   beautyIdentityVerificationsTable,
 } from "@workspace/db";
-import { requireAuth, requireNotRestricted, requireSuperAdmin } from "../middlewares/auth";
+import { hasRole, requireAuth, requireModerator, requireNotRestricted, requireSuperAdmin } from "../middlewares/auth";
 import { publicDisplayName } from "../lib/publicDisplayName";
 import { isValidBusinessPhone, normalizeDialablePhone } from "../lib/restaurantPhone";
 import {
@@ -142,6 +142,40 @@ async function notify(userId: number, input: {
     body: input.body ?? "",
     href: input.href ?? null,
   });
+}
+
+/** Alert moderators+ when a beauty business enters the review queue. */
+async function notifyBeautyStaffOfSubmission(input: {
+  actorId: number;
+  businessId: number;
+  name: string;
+  city?: string | null;
+  country?: string | null;
+}) {
+  try {
+    const staff = await db.select({
+      id: usersTable.id,
+      role: usersTable.role,
+      isAdmin: usersTable.isAdmin,
+      isSuperAdmin: usersTable.isSuperAdmin,
+    }).from(usersTable);
+    const mods = staff.filter((s) => hasRole(s as any, "moderator") && s.id !== input.actorId);
+    if (!mods.length) return;
+    const where = [input.city, input.country].filter(Boolean).join(", ");
+    const title = "Séduire Beauty application submitted";
+    const body = where
+      ? `"${input.name}" in ${where} is waiting for review.`
+      : `"${input.name}" is waiting for review.`;
+    await Promise.all(mods.map((m) => notify(m.id, {
+      businessId: input.businessId,
+      type: "business_submitted",
+      title,
+      body,
+      href: "/admin/beauty",
+    })));
+  } catch (err) {
+    console.warn("beauty staff submit notify skipped", err);
+  }
 }
 
 async function appendAppointmentHistory(input: {
@@ -1414,6 +1448,16 @@ router.patch("/beauty/my-businesses/:id", requireBeautyAuthAccess, async (req, r
     entityType: "business",
     entityId: id,
   });
+
+  if (body.submit === true && updated) {
+    await notifyBeautyStaffOfSubmission({
+      actorId: req.userId!,
+      businessId: id,
+      name: updated.name || row.name || "Business",
+      city: updated.city ?? row.city,
+      country: updated.country ?? row.country,
+    });
+  }
 
   res.json({ business: shapeOwnerBusiness(updated) });
 });
@@ -3425,7 +3469,7 @@ router.patch("/beauty/admin/identity/:idvId/decide", requireAuth, requireSuperAd
   res.json({ ok: true, identityStatus: decision });
 });
 
-router.get("/beauty/admin/overview", requireAuth, requireSuperAdmin, async (_req, res) => {
+router.get("/beauty/admin/overview", requireAuth, requireModerator, async (_req, res) => {
   const [bizCounts] = await db.select({
     total: sql<number>`count(*)::int`,
     approved: sql<number>`count(*) FILTER (WHERE status = 'approved')::int`,
@@ -3451,7 +3495,7 @@ router.get("/beauty/admin/overview", requireAuth, requireSuperAdmin, async (_req
   });
 });
 
-router.get("/beauty/admin/businesses", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+router.get("/beauty/admin/businesses", requireAuth, requireModerator, async (req, res): Promise<void> => {
   const status = String(req.query.status || "").trim();
   const conds = status
     ? [eq(beautyBusinessesTable.status, status)]
@@ -3463,7 +3507,7 @@ router.get("/beauty/admin/businesses", requireAuth, requireSuperAdmin, async (re
   res.json({ businesses: rows.map(shapeOwnerBusiness) });
 });
 
-router.post("/beauty/admin/businesses/:id/decide", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+router.post("/beauty/admin/businesses/:id/decide", requireAuth, requireModerator, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const [biz] = await db.select().from(beautyBusinessesTable)
     .where(eq(beautyBusinessesTable.id, id)).limit(1);
@@ -3615,7 +3659,7 @@ router.put("/beauty/admin/countries", requireAuth, requireSuperAdmin, async (req
   res.json({ countries: saved });
 });
 
-router.get("/beauty/admin/reports", requireAuth, requireSuperAdmin, async (req, res) => {
+router.get("/beauty/admin/reports", requireAuth, requireModerator, async (req, res) => {
   const status = String(req.query.status || "").trim();
   const conds = status ? [eq(beautyReportsTable.status, status)] : [];
   const rows = await db.select().from(beautyReportsTable)
@@ -3625,7 +3669,7 @@ router.get("/beauty/admin/reports", requireAuth, requireSuperAdmin, async (req, 
   res.json({ reports: rows });
 });
 
-router.get("/beauty/admin/audit", requireAuth, requireSuperAdmin, async (req, res) => {
+router.get("/beauty/admin/audit", requireAuth, requireModerator, async (req, res) => {
   const businessId = req.query.businessId != null ? Number(req.query.businessId) : null;
   const conds = businessId != null && Number.isFinite(businessId)
     ? [eq(beautyAuditLogsTable.businessId, businessId)]

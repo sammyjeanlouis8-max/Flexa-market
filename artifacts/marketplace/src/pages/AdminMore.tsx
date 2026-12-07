@@ -68,7 +68,6 @@ export default function AdminMore() {
       title: t("adminNav.beauty", { defaultValue: "Séduire Beauty" }),
       desc: t("adminUsers.beautyDesc", { defaultValue: "Applications, categories, and country rollout" }),
       icon: Scissors,
-      superAdminOnly: true,
     },
     {
       href: "/admin/ai",

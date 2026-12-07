@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db, jobsTable, usersTable } from "@workspace/db";
 import { eq, and, desc, ne, or, isNull, sql, inArray } from "drizzle-orm";
-import { requireAuth, requireNotRestricted, requireSuperAdmin } from "../middlewares/auth";
+import { requireAuth, requireNotRestricted, requireSuperAdmin, invalidateAuthUserCache } from "../middlewares/auth";
 import { deductWalletHybrid } from "./wallet";
 
 const router = Router();
@@ -11,14 +11,24 @@ const MAX_DESCRIPTION = 2000;
 const MAX_LOCATION = 120;
 const MAX_BUDGET = 1_000_000;
 
-function shapeJob(row: typeof jobsTable.$inferSelect, poster: { id: number; name: string; avatar: string | null } | null) {
+function shapeJob(
+  row: typeof jobsTable.$inferSelect,
+  poster: { id: number; name: string; avatar: string | null; isVerifiedEmployer?: boolean | null } | null,
+) {
   return {
     id: row.id,
     title: row.title,
     description: row.description,
     budget: row.budget ?? null,
+    salaryMax: row.salaryMax ?? null,
     location: row.location ?? null,
     country: row.country ?? null,
+    category: row.category ?? null,
+    jobType: row.jobType ?? null,
+    workSchedule: row.workSchedule ?? null,
+    experienceLevel: row.experienceLevel ?? null,
+    deadline: row.deadline?.toISOString() ?? null,
+    applicationCount: row.applicationCount ?? 0,
     status: row.status,
     paid: Boolean(row.paid),
     feeAmount: row.feeAmount ?? null,
@@ -27,9 +37,20 @@ function shapeJob(row: typeof jobsTable.$inferSelect, poster: { id: number; name
     posterId: row.posterId,
     posterName: poster?.name ?? null,
     posterAvatar: poster?.avatar ?? null,
+    posterVerified: Boolean(poster?.isVerifiedEmployer),
     claimedById: row.claimedById ?? null,
     claimedAt: row.claimedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
+  };
+}
+
+function posterFromJoin(user: typeof usersTable.$inferSelect | null) {
+  if (!user) return null;
+  return {
+    id: user.id,
+    name: user.name,
+    avatar: user.avatar,
+    isVerifiedEmployer: user.isVerifiedEmployer,
   };
 }
 
@@ -65,11 +86,20 @@ router.get("/jobs", requireAuth, async (req, res): Promise<void> => {
   const userId = req.userId!;
   const viewerCountry = req.user?.country ?? null;
   const isAdmin = Boolean((req.user as { isSuperAdmin?: boolean } | null)?.isSuperAdmin);
+  const q = String(req.query.q ?? "").trim().toLowerCase();
+  const category = String(req.query.category ?? "").trim();
 
   const baseConds = [
     eq(jobsTable.status, "open"),
     ne(jobsTable.posterId, userId),
   ];
+  if (category) baseConds.push(eq(jobsTable.category, category));
+
+  const matchesQuery = (job: typeof jobsTable.$inferSelect) => {
+    if (!q) return true;
+    const hay = `${job.title} ${job.description} ${job.location ?? ""} ${job.category ?? ""} ${job.jobType ?? ""}`.toLowerCase();
+    return hay.includes(q);
+  };
 
   // Admins always see the global feed — no country filter, no fallback.
   if (isAdmin) {
@@ -78,7 +108,7 @@ router.get("/jobs", requireAuth, async (req, res): Promise<void> => {
       .where(and(...baseConds))
       .orderBy(desc(jobsTable.createdAt))
       .limit(200);
-    res.json(rows.map(r => shapeJob(r.jobs, r.users ? { id: r.users.id, name: r.users.name, avatar: r.users.avatar } : null)));
+    res.json(rows.filter((r) => matchesQuery(r.jobs)).map(r => shapeJob(r.jobs, posterFromJoin(r.users))));
     return;
   }
 
@@ -99,7 +129,7 @@ router.get("/jobs", requireAuth, async (req, res): Promise<void> => {
       .limit(100);
   }
 
-  res.json(rows.map(r => shapeJob(r.jobs, r.users ? { id: r.users.id, name: r.users.name, avatar: r.users.avatar } : null)));
+  res.json(rows.filter((r) => matchesQuery(r.jobs)).map(r => shapeJob(r.jobs, posterFromJoin(r.users))));
 });
 
 /**
@@ -114,13 +144,61 @@ router.get("/jobs/me", requireAuth, async (req, res): Promise<void> => {
     .orderBy(desc(jobsTable.createdAt))
     .limit(200);
 
-  res.json(rows.map(r => shapeJob(r.jobs, r.users ? { id: r.users.id, name: r.users.name, avatar: r.users.avatar } : null)));
+  res.json(rows.map(r => shapeJob(r.jobs, posterFromJoin(r.users))));
 });
 
 /**
  * GET /api/jobs/:id — single job. Visible to the poster, the claimer, or to
  * anyone if the job is still open.
  */
+// ── My applications (job seeker sees their own submissions) ───────────────────
+
+router.get("/jobs/my-applications", requireAuth, async (req, res): Promise<void> => {
+  const userId = req.userId!;
+  const rows = await db.execute(sql`
+    SELECT ja.id, ja.job_id, ja.status, ja.cover_letter, ja.whatsapp, ja.employer_note, ja.created_at,
+           j.title as job_title, j.status as job_status, j.poster_id,
+           u.name as poster_name
+    FROM job_applications ja
+    JOIN jobs j ON j.id = ja.job_id
+    JOIN users u ON u.id = j.poster_id
+    WHERE ja.applicant_id = ${userId}
+    ORDER BY ja.created_at DESC
+    LIMIT 100
+  `);
+  res.json(rows.rows.map((r: any) => ({
+    id: r.id,
+    job_id: r.job_id,
+    job_title: r.job_title,
+    job_status: r.job_status,
+    poster_name: r.poster_name,
+    status: r.status,
+    cover_letter: r.cover_letter,
+    whatsapp: r.whatsapp,
+    employer_note: r.employer_note,
+    created_at: r.created_at,
+  })));
+});
+
+// ── Employer verification routes ──────────────────────────────────────────────
+
+router.get("/jobs/employer-status", requireAuth, async (req, res): Promise<void> => {
+  const userId = req.userId!;
+  const user = req.user as any;
+  if (user?.isSuperAdmin) {
+    res.json({ status: "approved", isVerifiedEmployer: true, adminBypass: true });
+    return;
+  }
+  const result = await db.execute(sql`
+    SELECT id, status, rejection_reason, created_at FROM employer_verifications
+    WHERE user_id = ${userId} ORDER BY created_at DESC LIMIT 1
+  `);
+  const app = result.rows[0] as any ?? null;
+  const isVerifiedEmployer = Boolean(user?.isVerifiedEmployer);
+  res.json({ status: app?.status ?? null, isVerifiedEmployer, application: app });
+});
+
+
 router.get("/jobs/:id", requireAuth, async (req, res): Promise<void> => {
   const id = parseInt(String(req.params.id), 10);
   if (!id) { res.status(400).json({ error: "Invalid id" }); return; }
@@ -137,7 +215,7 @@ router.get("/jobs/:id", requireAuth, async (req, res): Promise<void> => {
     res.status(404).json({ error: "Not found" });
     return;
   }
-  res.json(shapeJob(job, row.users ? { id: row.users.id, name: row.users.name, avatar: row.users.avatar } : null));
+  res.json(shapeJob(job, posterFromJoin(row.users)));
 });
 
 /**
@@ -149,6 +227,11 @@ router.post("/jobs", requireAuth, requireNotRestricted, async (req, res): Promis
   const description = String(req.body?.description ?? "").trim();
   const location = req.body?.location ? String(req.body.location).trim() : null;
   const rawBudget = req.body?.budget;
+  const category = req.body?.category ? String(req.body.category).trim().slice(0, 80) : null;
+  const jobType = req.body?.jobType ? String(req.body.jobType).trim().slice(0, 80) : null;
+  const workSchedule = req.body?.workSchedule ? String(req.body.workSchedule).trim().slice(0, 80) : null;
+  const experienceLevel = req.body?.experienceLevel ? String(req.body.experienceLevel).trim().slice(0, 80) : null;
+  const rawSalaryMax = req.body?.salaryMax;
 
   if (!title || title.length > MAX_TITLE) {
     res.status(400).json({ error: "Title is required (max 120 chars)" });
@@ -173,12 +256,23 @@ router.post("/jobs", requireAuth, requireNotRestricted, async (req, res): Promis
     budget = n;
   }
 
+  let salaryMax: number | null = null;
+  if (rawSalaryMax !== undefined && rawSalaryMax !== null && rawSalaryMax !== "") {
+    const n = typeof rawSalaryMax === "number" ? rawSalaryMax : parseFloat(String(rawSalaryMax));
+    if (!Number.isFinite(n) || n < 0 || n > MAX_BUDGET) {
+      res.status(400).json({ error: "Invalid salaryMax" });
+      return;
+    }
+    salaryMax = n;
+  }
+
   const country = req.user?.country ?? null;
   const fee = feeForCountry(country);
 
   // Admins / superadmins post for free — they help seed the marketplace
   // and shouldn't be paywalled. Their jobs are created already-paid + open.
-  const isAdmin = Boolean((req.user as { isSuperAdmin?: boolean } | null)?.isSuperAdmin);
+  const isAdmin = Boolean((req.user as { isSuperAdmin?: boolean; isAdmin?: boolean } | null)?.isSuperAdmin)
+    || Boolean((req.user as { isAdmin?: boolean } | null)?.isAdmin);
 
   // Jobs is currently a Haiti-only feature — non-Haiti payment processing
   // (international card rails) is too complex for the current MVP, so we
@@ -189,12 +283,26 @@ router.post("/jobs", requireAuth, requireNotRestricted, async (req, res): Promis
     return;
   }
 
+  const isVerifiedEmployer = Boolean((req.user as { isVerifiedEmployer?: boolean } | null)?.isVerifiedEmployer);
+  if (!isAdmin && !isVerifiedEmployer) {
+    res.status(403).json({
+      error: "Verify as an employer before posting jobs",
+      code: "EMPLOYER_VERIFICATION_REQUIRED",
+    });
+    return;
+  }
+
   const [created] = await db.insert(jobsTable).values({
     posterId: req.userId!,
     title,
     description,
     location,
     budget,
+    salaryMax,
+    category,
+    jobType,
+    workSchedule,
+    experienceLevel,
     country,
     status: isAdmin ? "open" : "draft",
     paid: isAdmin,
@@ -205,7 +313,12 @@ router.post("/jobs", requireAuth, requireNotRestricted, async (req, res): Promis
   }).returning();
 
   res.status(201).json({
-    ...shapeJob(created, req.user ? { id: req.user.id, name: req.user.name, avatar: req.user.avatar } : null),
+    ...shapeJob(created, req.user ? {
+      id: req.user.id,
+      name: req.user.name,
+      avatar: req.user.avatar,
+      isVerifiedEmployer,
+    } : null),
     fee: {
       amount: fee.amount,
       currency: fee.currency,
@@ -265,9 +378,22 @@ router.post("/jobs/:id/pay", requireAuth, async (req, res): Promise<void> => {
   // FM Wallet: instant deduction from user's balance
   if (paymentMethod === "fm_wallet") {
     const feeUsd = fee.currency === "HTG" ? fee.amount / 150 : fee.amount;
-    const ok = await deductWalletHybrid(userId, feeUsd, `Djòb posting fee — job #${id}`, "boost_debit", userId);
-    if (!ok) {
-      res.status(402).json({ error: "Insufficient wallet balance. Please top up and try again." });
+    const result = await deductWalletHybrid(
+      userId,
+      feeUsd,
+      `Djòb posting fee — job #${id}`,
+      "job_posting_debit",
+      userId,
+    );
+    if (!result.ok) {
+      const total = result.promoBalance + result.realBalance;
+      res.status(402).json({
+        error: "Insufficient wallet balance. Please top up and try again.",
+        code: "INSUFFICIENT_WALLET",
+        promoBalance: parseFloat(result.promoBalance.toFixed(2)),
+        realBalance: parseFloat(result.realBalance.toFixed(2)),
+        totalBalance: parseFloat(total.toFixed(2)),
+      });
       return;
     }
   }
@@ -370,53 +496,6 @@ router.delete("/jobs/:id", requireAuth, async (req, res): Promise<void> => {
   res.json({ message: "Deleted" });
 });
 
-// ── My applications (job seeker sees their own submissions) ───────────────────
-
-router.get("/jobs/my-applications", requireAuth, async (req, res): Promise<void> => {
-  const userId = req.userId!;
-  const rows = await db.execute(sql`
-    SELECT ja.id, ja.job_id, ja.status, ja.cover_letter, ja.whatsapp, ja.employer_note, ja.created_at,
-           j.title as job_title, j.status as job_status, j.poster_id,
-           u.name as poster_name
-    FROM job_applications ja
-    JOIN jobs j ON j.id = ja.job_id
-    JOIN users u ON u.id = j.poster_id
-    WHERE ja.applicant_id = ${userId}
-    ORDER BY ja.created_at DESC
-    LIMIT 100
-  `);
-  res.json(rows.rows.map((r: any) => ({
-    id: r.id,
-    job_id: r.job_id,
-    job_title: r.job_title,
-    job_status: r.job_status,
-    poster_name: r.poster_name,
-    status: r.status,
-    cover_letter: r.cover_letter,
-    whatsapp: r.whatsapp,
-    employer_note: r.employer_note,
-    created_at: r.created_at,
-  })));
-});
-
-// ── Employer verification routes ──────────────────────────────────────────────
-
-router.get("/jobs/employer-status", requireAuth, async (req, res): Promise<void> => {
-  const userId = req.userId!;
-  const user = req.user as any;
-  if (user?.isSuperAdmin) {
-    res.json({ status: "approved", isVerifiedEmployer: true, adminBypass: true });
-    return;
-  }
-  const result = await db.execute(sql`
-    SELECT id, status, rejection_reason, created_at FROM employer_verifications
-    WHERE user_id = ${userId} ORDER BY created_at DESC LIMIT 1
-  `);
-  const app = result.rows[0] as any ?? null;
-  const isVerifiedEmployer = Boolean(user?.isVerifiedEmployer);
-  res.json({ status: app?.status ?? null, isVerifiedEmployer, application: app });
-});
-
 router.post("/jobs/employer-apply", requireAuth, async (req, res): Promise<void> => {
   const userId = req.userId!;
   const { fullName, phone, whatsapp, address, businessName, businessAddress, idSelfie, idFront, idBack, businessPhotos, socialLinks } = req.body as any;
@@ -488,10 +567,29 @@ router.patch("/jobs/:id/applications/:appId", requireAuth, async (req, res): Pro
   if (!["shortlisted", "rejected", "hired"].includes(status)) { res.status(400).json({ error: "Invalid status" }); return; }
   const [job] = await db.select().from(jobsTable).where(eq(jobsTable.id, jobId));
   if (!job || job.posterId !== userId) { res.status(403).json({ error: "Forbidden" }); return; }
-  await db.execute(sql`
+  const updated = await db.execute(sql`
     UPDATE job_applications SET status = ${status}, employer_note = ${employerNote ?? null}, updated_at = NOW()
     WHERE id = ${appId} AND job_id = ${jobId}
+    RETURNING applicant_id
   `);
+  if (!updated.rows.length) { res.status(404).json({ error: "Application not found" }); return; }
+
+  // Hire closes the job and auto-rejects other pending apps (single hiring model).
+  if (status === "hired") {
+    const applicantId = Number((updated.rows[0] as any).applicant_id);
+    await db.update(jobsTable)
+      .set({
+        status: "claimed",
+        claimedById: applicantId || null,
+        claimedAt: new Date(),
+      })
+      .where(and(eq(jobsTable.id, jobId), eq(jobsTable.posterId, userId), eq(jobsTable.status, "open")));
+    await db.execute(sql`
+      UPDATE job_applications
+      SET status = 'rejected', updated_at = NOW()
+      WHERE job_id = ${jobId} AND id <> ${appId} AND status = 'pending'
+    `);
+  }
   res.json({ message: "Updated" });
 });
 
@@ -523,6 +621,7 @@ router.patch("/admin/employer-verifications/:id", requireSuperAdmin, async (req,
   } else {
     await db.execute(sql`UPDATE employer_verifications SET status = 'rejected', rejection_reason = ${rejectionReason ?? null}, reviewed_by = ${req.userId!}, reviewed_at = NOW(), updated_at = NOW() WHERE id = ${id}`);
   }
+  invalidateAuthUserCache(Number(targetUserId));
   res.json({ message: action === "approve" ? "Employer verified successfully." : "Application rejected." });
 });
 

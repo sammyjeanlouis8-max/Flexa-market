@@ -68,6 +68,7 @@ interface JobItem {
   claimedAt: string | null;
   createdAt: string;
   applicationCount?: number;
+  posterVerified?: boolean;
 }
 
 type PayMethod = "card" | "moncash" | "natcash" | "usdt" | "fm_wallet";
@@ -1073,7 +1074,11 @@ function ReportJobDialog({ job, onClose }: { job: JobItem; onClose: () => void }
     try {
       await authFetch("/api/reports", {
         method: "POST",
-        body: JSON.stringify({ listingId: job.id, reason: `[JOB REPORT] ${reason}: ${detail}` }),
+        body: JSON.stringify({
+          targetType: "job",
+          targetId: job.id,
+          reason: `${reason}${detail ? `: ${detail}` : ""}`,
+        }),
       });
       toast({ title: "Rapò soumèt! Nou ap revize sa." });
       onClose();
@@ -1191,7 +1196,7 @@ function JobCard({ job, currentUserId, isEmployer, myApplicationStatus, onClaim,
               <span className="flex items-center gap-1">
                 <Building2 className="h-3 w-3" />
                 {job.posterName ?? "—"}
-                {!isDraft && (
+                {job.posterVerified && (
                   <span title="Anplwayè Verifye">
                     <BadgeCheck className="h-3 w-3 text-blue-500" />
                   </span>
@@ -1251,14 +1256,10 @@ function JobCard({ job, currentUserId, isEmployer, myApplicationStatus, onClaim,
             )}
             {!isMine && !claimed && !isDraft && (
               <>
-                {myApplicationStatus ? null : isEmployer ? (
-                  <Button size="sm" disabled={busy} onClick={handleClaim} className="h-8 text-xs" data-testid={`button-claim-job-${job.id}`}>
-                    {busy ? "..." : "Pran djòb la"}
-                  </Button>
-                ) : (
+                {!myApplicationStatus && onApply && (
                   <Button
                     size="sm"
-                    onClick={() => onApply?.(job)}
+                    onClick={() => onApply(job)}
                     className="h-8 text-xs"
                     style={{ background: "linear-gradient(135deg, #7c3aed, #4f46e5)" }}
                     data-testid={`button-apply-job-${job.id}`}
@@ -1639,7 +1640,7 @@ export default function Jobs() {
                       });
                     }
                   : undefined}
-                onApply={tab === "browse" && !isVerifiedEmployer ? (j) => setApplyingToJob(j) : undefined}
+                onApply={tab === "browse" ? (j) => setApplyingToJob(j) : undefined}
                 onViewApps={tab === "mine" && job.posterId === user?.id ? (j) => setViewingApps(j) : undefined}
                 onReport={tab === "browse" && job.posterId !== user?.id ? (j) => setReportingJob(j) : undefined}
               />

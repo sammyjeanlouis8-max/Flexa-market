@@ -84,7 +84,7 @@ export function getNotificationHref(n: NotificationNavInput): string {
   }
 
   if (type.startsWith("support_")) {
-    return n.referenceId ? `/support/tickets/${n.referenceId}` : "/support";
+    return n.referenceId ? `/support/${n.referenceId}` : "/support";
   }
 
   if (LISTING_TYPES.has(type)) {

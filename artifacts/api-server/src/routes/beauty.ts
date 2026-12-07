@@ -390,7 +390,7 @@ function shapeAppointment(
 async function loadOwnerBusiness(ownerId: number, businessId: number) {
   const [row] = await db.select().from(beautyBusinessesTable).where(and(
     eq(beautyBusinessesTable.id, businessId),
-    eq(beautyBusinessesTable.ownerId, ownerId),
+    eq(beautyBusinessesTable.ownerId, Number(ownerId)),
   )).limit(1);
   return row ?? null;
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useRoute } from "wouter";
+import { Link, useLocation, useRoute } from "wouter";
 import { useTranslation } from "react-i18next";
 import { MessageCircle } from "lucide-react";
 import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
@@ -12,12 +12,14 @@ import {
 import {
   fetchWholesaleStore,
   formatMoney,
+  startWholesaleChat,
   type WholesaleProduct,
   type WholesaleWarehouse,
 } from "@/lib/wholesaleApi";
 
 export default function WholesaleStore() {
   const { t } = useTranslation();
+  const [, setLocation] = useLocation();
   const [, params] = useRoute("/wholesale/stores/:id");
   const sellerId = Number(params?.id);
   const [sellerName, setSellerName] = useState("");
@@ -26,6 +28,7 @@ export default function WholesaleStore() {
   const [products, setProducts] = useState<WholesaleProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [chatting, setChatting] = useState(false);
 
   useEffect(() => {
     if (!Number.isFinite(sellerId) || sellerId <= 0) {
@@ -63,15 +66,34 @@ export default function WholesaleStore() {
           defaultValue: "Chat-only storefront · verified depots",
         })}
         actions={
-          Number.isFinite(sellerId) ? (
-            <Link
-              href={`/messages?userId=${sellerId}`}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-[12px] font-bold text-[hsl(152,65%,18%)]"
+          Number.isFinite(sellerId) && products[0] ? (
+            <button
+              type="button"
+              disabled={chatting}
+              onClick={async () => {
+                const product = products[0];
+                if (!product || chatting) return;
+                setChatting(true);
+                setError(null);
+                try {
+                  const conv = await startWholesaleChat({
+                    sellerId,
+                    productId: product.id,
+                    productTitle: product.title,
+                  });
+                  setLocation(`/messages/${conv.id}`);
+                } catch (err: any) {
+                  setError(err?.message || t("wholesale.chatFailed", { defaultValue: "Could not start chat" }));
+                } finally {
+                  setChatting(false);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-[12px] font-bold text-[hsl(152,65%,18%)] disabled:opacity-60"
               data-testid="wholesale-store-chat"
             >
               <MessageCircle className="h-3.5 w-3.5" />
-              Chat
-            </Link>
+              {chatting ? "…" : "Chat"}
+            </button>
           ) : undefined
         }
       >

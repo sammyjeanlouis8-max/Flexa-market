@@ -86,7 +86,7 @@ async function loadBookingAccess(userId: number, bookingId: number, user?: { isS
   const [business] = await db.select().from(servicesBusinessesTable)
     .where(eq(servicesBusinessesTable.id, booking.businessId)).limit(1);
   const isCustomer = booking.customerId === userId;
-  const isPro = !!(business && (business.ownerId === userId || canAccessServicesStaff(user)));
+  const isPro = !!(business && (Number(business.ownerId) === Number(userId) || canAccessServicesStaff(user)));
   return { booking, isCustomer, isPro, business: business ?? null };
 }
 

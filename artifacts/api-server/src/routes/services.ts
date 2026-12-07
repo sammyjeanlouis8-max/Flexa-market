@@ -445,7 +445,7 @@ function shapeBooking(
 async function loadOwnerBusiness(ownerId: number, businessId: number) {
   const [row] = await db.select().from(servicesBusinessesTable).where(and(
     eq(servicesBusinessesTable.id, businessId),
-    eq(servicesBusinessesTable.ownerId, ownerId),
+    eq(servicesBusinessesTable.ownerId, Number(ownerId)),
   )).limit(1);
   return row ?? null;
 }

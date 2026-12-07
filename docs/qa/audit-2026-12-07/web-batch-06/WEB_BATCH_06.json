@@ -1,0 +1,569 @@
+{
+  "generatedAt": "2026-12-07T19:48:43.703Z",
+  "batch": "WEB_BATCH_06",
+  "base": "https://flexamarket.com",
+  "auth": "superadmin UI login",
+  "mutation": "none",
+  "scope": "Under-tested interactive SPA routes across jobs/music/restaurant/services/beauty/autoparts/wholesale/messages/sell/settings + unauth /admin + wallet consumer chrome recheck",
+  "counts": {
+    "PASS": 41,
+    "FAIL": 0,
+    "BLOCKED": 0,
+    "NOT_TESTED": 0
+  },
+  "total": 41,
+  "special": {
+    "unauthAdmin": {
+      "id": "unauth_admin_wall",
+      "route": "/admin",
+      "url": "https://flexamarket.com/auth/login",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; url=https://flexamarket.com/auth/login; loginWall=true; adminChrome=false",
+      "ms": 6086,
+      "screenshot": "unauth_admin.png"
+    },
+    "walletConsumer": {
+      "id": "wallet_consumer_exposure",
+      "route": "/wallet",
+      "url": "https://flexamarket.com/wallet",
+      "verdict": "PASS",
+      "notes": "bottomPrimaryWallet=false; topBannerWallet=false; accountSideMenuWallet=true; walletRouteUi=True; url=https://flexamarket.com/wallet; wallet_not_in_primary_consumer_tabs; haiti_desktop_account_menu_ok",
+      "ms": 6736,
+      "screenshot": "wallet_route.png",
+      "probe": {
+        "home": {
+          "bottomHasWallet": false,
+          "headerWalletLinks": [
+            {
+              "href": "/wallet",
+              "text": "Wallet"
+            },
+            {
+              "href": "/wallet",
+              "text": "Promo Account"
+            }
+          ],
+          "visibleWalletAnchors": [
+            "/wallet",
+            "/wallet"
+          ],
+          "bodySnippet": "Skip to content\nFlexa Market\nBuy \u00b7 Sell \u00b7 Delivery\nSearch\nMy Account\n39\nQuick jump\n\u2318K\n\ud83c\uddfa\ud83c\uddf8\nEN\nF\n\nAktive notifikasyon sou navigat\u00e8 a\n\nResevwa yon al\u00e8t imedyatman l\u00e8 ou jwenn yon mesaj, yon \u00f2f, oswa yon mizajou k\u00f2mand \u2014 menm l\u00e8 ongl\u00e8 a f\u00e8men.\n\nAktive\nFlexa Market\n\nBuy and sell online across Haiti and other supported markets.\n\nAdmin View\n\u2014 All Countries\n\ud83c\udf0d All Countries\nFlexa Market\nTech Deals\n& More"
+        },
+        "wallet": {
+          "url": "https://flexamarket.com/wallet",
+          "title": "Flexa Market \u2014 Buy & sell online | flexamarket.com",
+          "hasWalletUi": true,
+          "bodyLen": 2582,
+          "snippet": "Skip to content FLEXA MARKET Search My Account 39 Quick jump \u2318K \ud83c\uddfa\ud83c\uddf8 EN F Aktive notifikasyon sou navigat\u00e8 a Resevwa yon al\u00e8t imedyatman l\u00e8 ou jwenn yon mesaj, yon \u00f2f, oswa yon miz"
+        }
+      },
+      "refinedProbe": {
+        "bottomPrimaryHasWallet": false,
+        "topBannerHasWallet": false,
+        "accountSideMenuHasWallet": true,
+        "walletRouteLoads": true,
+        "interpretation": "Wallet not in bottom tabs or top banner; reachable via account/side menu on Haiti desktop web (expected). Native UA wallet API remains blocked separately."
+      }
+    }
+  },
+  "results": [
+    {
+      "id": "unauth_admin_wall",
+      "route": "/admin",
+      "url": "https://flexamarket.com/auth/login",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; url=https://flexamarket.com/auth/login; loginWall=true; adminChrome=false",
+      "ms": 6086,
+      "screenshot": "unauth_admin.png"
+    },
+    {
+      "id": "login",
+      "route": "/auth/login",
+      "url": "https://flexamarket.com/",
+      "verdict": "PASS",
+      "notes": "landed=https://flexamarket.com/",
+      "screenshot": "01_after_login.png"
+    },
+    {
+      "id": "jobs_interactive",
+      "route": "/jobs",
+      "url": "https://flexamarket.com/jobs",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Dj\u00f2b \u2014 Travay ann Ayiti \u2014 Flexa Market; url=https://flexamarket.com/jobs; cta=Categories; after=https://flexamarket.com/search",
+      "ms": 5472,
+      "screenshot": "jobs_interactive.png",
+      "cta": {
+        "clicked": true,
+        "label": "Categories",
+        "href": null
+      }
+    },
+    {
+      "id": "music_sponsored_ads",
+      "route": "/music/sponsored-ads",
+      "url": "https://flexamarket.com/music/sponsored-ads",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Flexa Market \u2014 Buy & sell online | flexamarket.com; url=https://flexamarket.com/music/sponsored-ads; cta=Skip to content; after=https://flexamarket.com/music/sponsored-ads#root",
+      "ms": 4821,
+      "screenshot": "music_sponsored_ads.png",
+      "cta": {
+        "clicked": true,
+        "label": "Skip to content",
+        "href": "#root"
+      }
+    },
+    {
+      "id": "music_home_nav",
+      "route": "/music",
+      "url": "https://flexamarket.com/music",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Flexa Market \u2014 Buy & sell online | flexamarket.com; url=https://flexamarket.com/music; cta=Featured 1; after=https://flexamarket.com/music",
+      "ms": 8010,
+      "screenshot": "music_home_nav.png",
+      "cta": {
+        "clicked": true,
+        "label": "Featured 1",
+        "href": null
+      }
+    },
+    {
+      "id": "restaurant_restaurants",
+      "route": "/restaurant/restaurants",
+      "url": "https://flexamarket.com/restaurant/restaurants",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Discover \u00b7 Flexa Restaurant; url=https://flexamarket.com/restaurant/restaurants; cta=Orders; after=https://flexamarket.com/restaurant/my-orders",
+      "ms": 5614,
+      "screenshot": "restaurant_restaurants.png",
+      "cta": {
+        "clicked": true,
+        "label": "Orders",
+        "href": "/restaurant/my-orders"
+      }
+    },
+    {
+      "id": "restaurant_food_trucks",
+      "route": "/restaurant/food-trucks",
+      "url": "https://flexamarket.com/restaurant/food-trucks",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Discover \u00b7 Flexa Restaurant; url=https://flexamarket.com/restaurant/food-trucks",
+      "ms": 2832,
+      "screenshot": "restaurant_food_trucks.png"
+    },
+    {
+      "id": "restaurant_bakeries",
+      "route": "/restaurant/bakeries",
+      "url": "https://flexamarket.com/restaurant/bakeries",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Discover \u00b7 Flexa Restaurant; url=https://flexamarket.com/restaurant/bakeries",
+      "ms": 2945,
+      "screenshot": "restaurant_bakeries.png"
+    },
+    {
+      "id": "restaurant_catering",
+      "route": "/restaurant/catering",
+      "url": "https://flexamarket.com/restaurant/catering",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Discover \u00b7 Flexa Restaurant; url=https://flexamarket.com/restaurant/catering",
+      "ms": 2850,
+      "screenshot": "restaurant_catering.png"
+    },
+    {
+      "id": "restaurant_home_kitchens",
+      "route": "/restaurant/home-kitchens",
+      "url": "https://flexamarket.com/restaurant/home-kitchens",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Discover \u00b7 Flexa Restaurant; url=https://flexamarket.com/restaurant/home-kitchens",
+      "ms": 3781,
+      "screenshot": "restaurant_home_kitchens.png"
+    },
+    {
+      "id": "restaurant_cart",
+      "route": "/restaurant/cart",
+      "url": "https://flexamarket.com/restaurant/cart",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Cart \u00b7 Flexa Restaurant; url=https://flexamarket.com/restaurant/cart",
+      "ms": 2762,
+      "screenshot": "restaurant_cart.png"
+    },
+    {
+      "id": "restaurant_my_orders",
+      "route": "/restaurant/my-orders",
+      "url": "https://flexamarket.com/restaurant/my-orders",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=My orders \u00b7 Flexa Restaurant; url=https://flexamarket.com/restaurant/my-orders",
+      "ms": 3021,
+      "screenshot": "restaurant_my_orders.png"
+    },
+    {
+      "id": "services_favorites",
+      "route": "/services/favorites",
+      "url": "https://flexamarket.com/services/favorites",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Favorites \u00b7 Flexa Services; url=https://flexamarket.com/services/favorites",
+      "ms": 2914,
+      "screenshot": "services_favorites.png"
+    },
+    {
+      "id": "services_my_bookings",
+      "route": "/services/my-bookings",
+      "url": "https://flexamarket.com/services/my-bookings",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=My bookings \u00b7 Flexa Services; url=https://flexamarket.com/services/my-bookings",
+      "ms": 3101,
+      "screenshot": "services_my_bookings.png"
+    },
+    {
+      "id": "services_my_quotes",
+      "route": "/services/my-quotes",
+      "url": "https://flexamarket.com/services/my-quotes",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=My quotes \u00b7 Flexa Services; url=https://flexamarket.com/services/my-quotes",
+      "ms": 3125,
+      "screenshot": "services_my_quotes.png"
+    },
+    {
+      "id": "services_safety",
+      "route": "/services/safety",
+      "url": "https://flexamarket.com/services/safety",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Safety Center \u00b7 Flexa Services; url=https://flexamarket.com/services/safety; cta=My Bookings; after=https://flexamarket.com/services/my-bookings",
+      "ms": 5392,
+      "screenshot": "services_safety.png",
+      "cta": {
+        "clicked": true,
+        "label": "My Bookings",
+        "href": "/services/my-bookings"
+      }
+    },
+    {
+      "id": "services_digital",
+      "route": "/services/digital",
+      "url": "https://flexamarket.com/services/digital",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Flexa Market \u2014 Buy & sell online | flexamarket.com; url=https://flexamarket.com/services/digital; cta=Skip to content; after=https://flexamarket.com/services/digital#root",
+      "ms": 4883,
+      "screenshot": "services_digital.png",
+      "cta": {
+        "clicked": true,
+        "label": "Skip to content",
+        "href": "#root"
+      }
+    },
+    {
+      "id": "beauty_my_appointments",
+      "route": "/beauty/my-appointments",
+      "url": "https://flexamarket.com/beauty/my-appointments",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=My appointments \u00b7 S\u00e9duire Beauty; url=https://flexamarket.com/beauty/my-appointments",
+      "ms": 2770,
+      "screenshot": "beauty_my_appointments.png"
+    },
+    {
+      "id": "beauty_studio",
+      "route": "/beauty/studio",
+      "url": "https://flexamarket.com/beauty/studio",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Beauty Studio \u00b7 S\u00e9duire Beauty; url=https://flexamarket.com/beauty/studio; cta=My Appointments; after=https://flexamarket.com/beauty/my-appointments",
+      "ms": 4592,
+      "screenshot": "beauty_studio.png",
+      "cta": {
+        "clicked": true,
+        "label": "My Appointments",
+        "href": "/beauty/my-appointments"
+      }
+    },
+    {
+      "id": "beauty_barbershop",
+      "route": "/beauty/barbershop",
+      "url": "https://flexamarket.com/beauty/barbershop",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Barbershop \u00b7 S\u00e9duire Beauty; url=https://flexamarket.com/beauty/barbershop",
+      "ms": 2798,
+      "screenshot": "beauty_barbershop.png"
+    },
+    {
+      "id": "beauty_onboarding",
+      "route": "/beauty/onboarding",
+      "url": "https://flexamarket.com/beauty/onboarding",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Register \u00b7 S\u00e9duire Beauty; url=https://flexamarket.com/beauty/onboarding",
+      "ms": 2946,
+      "screenshot": "beauty_onboarding.png"
+    },
+    {
+      "id": "autoparts_favorites",
+      "route": "/autoparts/favorites",
+      "url": "https://flexamarket.com/autoparts/favorites",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Favorites \u00b7 Autoparts; url=https://flexamarket.com/autoparts/favorites",
+      "ms": 2788,
+      "screenshot": "autoparts_favorites.png"
+    },
+    {
+      "id": "autoparts_orders",
+      "route": "/autoparts/orders",
+      "url": "https://flexamarket.com/autoparts/orders",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Orders \u00b7 Autoparts; url=https://flexamarket.com/autoparts/orders",
+      "ms": 3043,
+      "screenshot": "autoparts_orders.png"
+    },
+    {
+      "id": "autoparts_request",
+      "route": "/autoparts/request",
+      "url": "https://flexamarket.com/autoparts/request",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Request a part \u00b7 Autoparts; url=https://flexamarket.com/autoparts/request",
+      "ms": 2819,
+      "screenshot": "autoparts_request.png"
+    },
+    {
+      "id": "autoparts_compatibility",
+      "route": "/autoparts/compatibility",
+      "url": "https://flexamarket.com/autoparts/compatibility",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Compatibility \u00b7 Autoparts; url=https://flexamarket.com/autoparts/compatibility",
+      "ms": 2846,
+      "screenshot": "autoparts_compatibility.png"
+    },
+    {
+      "id": "wholesale_featured",
+      "route": "/wholesale/featured",
+      "url": "https://flexamarket.com/wholesale/featured",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Featured wholesale \u00b7 Flexa Wholesale; url=https://flexamarket.com/wholesale/featured; cta=Messages; after=https://flexamarket.com/messages",
+      "ms": 4524,
+      "screenshot": "wholesale_featured.png",
+      "cta": {
+        "clicked": true,
+        "label": "Messages",
+        "href": "/messages"
+      }
+    },
+    {
+      "id": "wholesale_map",
+      "route": "/wholesale/map",
+      "url": "https://flexamarket.com/wholesale/map",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Map \u00b7 Flexa Wholesale; url=https://flexamarket.com/wholesale/map",
+      "ms": 3020,
+      "screenshot": "wholesale_map.png"
+    },
+    {
+      "id": "wholesale_favorites",
+      "route": "/wholesale/favorites",
+      "url": "https://flexamarket.com/wholesale/favorites",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Favorites \u00b7 Flexa Wholesale; url=https://flexamarket.com/wholesale/favorites",
+      "ms": 2813,
+      "screenshot": "wholesale_favorites.png"
+    },
+    {
+      "id": "wholesale_terms",
+      "route": "/wholesale/terms",
+      "url": "https://flexamarket.com/wholesale/terms",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Wholesale Terms & Conditions \u00b7 Flexa Wholesale; url=https://flexamarket.com/wholesale/terms",
+      "ms": 3518,
+      "screenshot": "wholesale_terms.png"
+    },
+    {
+      "id": "wholesale_recent",
+      "route": "/wholesale/recent",
+      "url": "https://flexamarket.com/wholesale/recent",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Recently viewed \u00b7 Flexa Wholesale; url=https://flexamarket.com/wholesale/recent",
+      "ms": 2906,
+      "screenshot": "wholesale_recent.png"
+    },
+    {
+      "id": "messages_hub",
+      "route": "/messages",
+      "url": "https://flexamarket.com/messages",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Flexa Market \u2014 Buy & sell online | flexamarket.com; url=https://flexamarket.com/messages; cta=Messages; after=https://flexamarket.com/messages",
+      "ms": 5646,
+      "screenshot": "messages_hub.png",
+      "cta": {
+        "clicked": true,
+        "label": "Messages",
+        "href": "/messages"
+      }
+    },
+    {
+      "id": "sell_publish_entry",
+      "route": "/sell",
+      "url": "https://flexamarket.com/sell",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Flexa Market \u2014 Buy & sell online | flexamarket.com; url=https://flexamarket.com/sell; cta=Dashboard; after=https://flexamarket.com/sales",
+      "ms": 5226,
+      "screenshot": "sell_publish_entry.png",
+      "cta": {
+        "clicked": true,
+        "label": "Dashboard",
+        "href": "/sales"
+      }
+    },
+    {
+      "id": "settings_hub",
+      "route": "/settings",
+      "url": "https://flexamarket.com/settings",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Flexa Market \u2014 Buy & sell online | flexamarket.com; url=https://flexamarket.com/settings; cta=Categories; after=https://flexamarket.com/search",
+      "ms": 4950,
+      "screenshot": "settings_hub.png",
+      "cta": {
+        "clicked": true,
+        "label": "Categories",
+        "href": "/search"
+      }
+    },
+    {
+      "id": "settings_security",
+      "route": "/settings/security",
+      "url": "https://flexamarket.com/settings/security",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Flexa Market \u2014 Buy & sell online | flexamarket.com; url=https://flexamarket.com/settings/security",
+      "ms": 2889,
+      "screenshot": "settings_security.png"
+    },
+    {
+      "id": "settings_notifications",
+      "route": "/settings/notifications",
+      "url": "https://flexamarket.com/settings/notifications",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Flexa Market \u2014 Buy & sell online | flexamarket.com; url=https://flexamarket.com/settings/notifications",
+      "ms": 2873,
+      "screenshot": "settings_notifications.png"
+    },
+    {
+      "id": "settings_help",
+      "route": "/settings/help",
+      "url": "https://flexamarket.com/settings/help",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Flexa Market \u2014 Buy & sell online | flexamarket.com; url=https://flexamarket.com/settings/help",
+      "ms": 3034,
+      "screenshot": "settings_help.png"
+    },
+    {
+      "id": "settings_payments",
+      "route": "/settings/payments",
+      "url": "https://flexamarket.com/settings/payments",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Flexa Market \u2014 Buy & sell online | flexamarket.com; url=https://flexamarket.com/settings/payments",
+      "ms": 3331,
+      "screenshot": "settings_payments.png"
+    },
+    {
+      "id": "settings_addresses",
+      "route": "/settings/addresses",
+      "url": "https://flexamarket.com/settings/addresses",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Flexa Market \u2014 Buy & sell online | flexamarket.com; url=https://flexamarket.com/settings/addresses",
+      "ms": 2827,
+      "screenshot": "settings_addresses.png"
+    },
+    {
+      "id": "settings_preferences",
+      "route": "/settings/preferences",
+      "url": "https://flexamarket.com/settings/preferences",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Flexa Market \u2014 Buy & sell online | flexamarket.com; url=https://flexamarket.com/settings/preferences",
+      "ms": 2926,
+      "screenshot": "settings_preferences.png"
+    },
+    {
+      "id": "settings_country_region",
+      "route": "/settings/country-region",
+      "url": "https://flexamarket.com/settings/country-region",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Flexa Market \u2014 Buy & sell online | flexamarket.com; url=https://flexamarket.com/settings/country-region",
+      "ms": 2849,
+      "screenshot": "settings_country_region.png"
+    },
+    {
+      "id": "wallet_consumer_exposure",
+      "route": "/wallet",
+      "url": "https://flexamarket.com/wallet",
+      "verdict": "PASS",
+      "notes": "bottomPrimaryWallet=false; topBannerWallet=false; accountSideMenuWallet=true; walletRouteUi=True; url=https://flexamarket.com/wallet; wallet_not_in_primary_consumer_tabs; haiti_desktop_account_menu_ok",
+      "ms": 6736,
+      "screenshot": "wallet_route.png",
+      "probe": {
+        "home": {
+          "bottomHasWallet": false,
+          "headerWalletLinks": [
+            {
+              "href": "/wallet",
+              "text": "Wallet"
+            },
+            {
+              "href": "/wallet",
+              "text": "Promo Account"
+            }
+          ],
+          "visibleWalletAnchors": [
+            "/wallet",
+            "/wallet"
+          ],
+          "bodySnippet": "Skip to content\nFlexa Market\nBuy \u00b7 Sell \u00b7 Delivery\nSearch\nMy Account\n39\nQuick jump\n\u2318K\n\ud83c\uddfa\ud83c\uddf8\nEN\nF\n\nAktive notifikasyon sou navigat\u00e8 a\n\nResevwa yon al\u00e8t imedyatman l\u00e8 ou jwenn yon mesaj, yon \u00f2f, oswa yon mizajou k\u00f2mand \u2014 menm l\u00e8 ongl\u00e8 a f\u00e8men.\n\nAktive\nFlexa Market\n\nBuy and sell online across Haiti and other supported markets.\n\nAdmin View\n\u2014 All Countries\n\ud83c\udf0d All Countries\nFlexa Market\nTech Deals\n& More"
+        },
+        "wallet": {
+          "url": "https://flexamarket.com/wallet",
+          "title": "Flexa Market \u2014 Buy & sell online | flexamarket.com",
+          "hasWalletUi": true,
+          "bodyLen": 2582,
+          "snippet": "Skip to content FLEXA MARKET Search My Account 39 Quick jump \u2318K \ud83c\uddfa\ud83c\uddf8 EN F Aktive notifikasyon sou navigat\u00e8 a Resevwa yon al\u00e8t imedyatman l\u00e8 ou jwenn yon mesaj, yon \u00f2f, oswa yon miz"
+        }
+      },
+      "refinedProbe": {
+        "bottomPrimaryHasWallet": false,
+        "topBannerHasWallet": false,
+        "accountSideMenuHasWallet": true,
+        "walletRouteLoads": true,
+        "interpretation": "Wallet not in bottom tabs or top banner; reachable via account/side menu on Haiti desktop web (expected). Native UA wallet API remains blocked separately."
+      }
+    }
+  ],
+  "walletRecheckNote": "Refined: primary bottom/top chrome only; account/side menu exposure expected for Haiti desktop web."
+}

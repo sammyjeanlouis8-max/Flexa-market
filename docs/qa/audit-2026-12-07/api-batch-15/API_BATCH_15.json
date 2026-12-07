@@ -1,0 +1,65 @@
+{
+  "generatedAt": "2026-12-07T19:44:59.816083+00:00",
+  "batch": "API_BATCH_15",
+  "counts": {
+    "PASS": 5,
+    "FAIL": 1
+  },
+  "total": 6,
+  "results": [
+    {
+      "id": "POST /auth/register",
+      "method": "POST",
+      "path": "/auth/register",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"error\":\"Full name is required or invalid\",\"field\":\"name\"}"
+    },
+    {
+      "id": "POST /listings",
+      "method": "POST",
+      "path": "/listings",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 66,
+      "notes": "{\"error\":\"title: Required\"}"
+    },
+    {
+      "id": "POST /messages/not-a-number/translate",
+      "method": "POST",
+      "path": "/messages/not-a-number/translate",
+      "status": 504,
+      "verdict": "FAIL",
+      "ms": 42,
+      "notes": "App Platform HTML via_upstream 503 wrap"
+    },
+    {
+      "id": "POST /flexa-ai/translate",
+      "method": "POST",
+      "path": "/flexa-ai/translate",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"error\":\"text and targetLanguage required\"}"
+    },
+    {
+      "id": "POST /flexa-ai/support",
+      "method": "POST",
+      "path": "/flexa-ai/support",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"error\":\"message or messages required\"}"
+    },
+    {
+      "id": "GET /search/global?q=phone",
+      "method": "GET",
+      "path": "/search/global?q=phone",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 112,
+      "notes": "{\"query\":\"phone\",\"country\":null,\"modules\":\"all\",\"total\":0,\"groups\":{\"auto-parts\":[],\"market\":[]},\"results\":[],\"restoreToken\":\"eyJxIjoicGhvbmUiLCJtb2R1bGVzIjpudW"
+    }
+  ]
+}

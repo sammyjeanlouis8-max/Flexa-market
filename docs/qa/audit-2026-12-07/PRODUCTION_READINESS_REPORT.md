@@ -10,6 +10,9 @@
 
 ## Executive verdict
 
+Exact METHOD+path API reconciliation (`API_INVENTORY_RECONCILIATION.md`) revises coverage math; weighted readiness **≈ 51%** (was ≈56% on path-collapsed estimates). `#542`/`#543` unmerged pending green CI.
+
+
 ### **NO-GO for “100% production / store submit”**
 
 Post-`#539` live verify: **`/users/me`**, **`/admin/wallet-monitor`**, **`/admin/promo/codes`**, and **admin sidebar i18n** are PASS on production. Still FAIL: **`/admin/driver-reviews`**, **`/admin/driver-tips`** (fix open in `#542`), translate **HTML 504**. Actions `startup_failure`/queued runs persist — cancel stuck IDs in UI. API batch 10 **55/55 PASS**; web batch 05 **32/32 PASS**. Stripe publishable remains **`pk_live_*`** — no test charges. Untested/blocked work gets **zero** PASS credit.
@@ -24,9 +27,9 @@ Post-`#539` live verify: **`/users/me`**, **`/admin/wallet-monitor`**, **`/admin
 | Screens/routes live-tested (browser) | **≈75** (through web batch 05) |
 | API unique paths with PASS | **≈485** / 1222 |
 | Listing publish critical path | **PASS** |
-| Previous verified readiness | **≈ 52%** |
-| Overall **verified** readiness (weighted) | **≈ 56%** |
-| Remaining | **≈ 44%** |
+| Previous verified readiness | **≈ 56%** |
+| Overall **verified** readiness (weighted) | **≈ 51%** |
+| Remaining | **≈ 49%** |
 | Final recommendation | **NO-GO** |
 
 ---

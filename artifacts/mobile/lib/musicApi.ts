@@ -17,6 +17,8 @@ export type MusicTrack = {
   play_count?: number;
   created_at?: string;
   lyrics?: string | null;
+  /** Uploading artist user id from API (`music_tracks.artist_user_id`) — for block/report UGC. */
+  artist_user_id?: number | null;
 };
 
 export type MusicPlaylist = {

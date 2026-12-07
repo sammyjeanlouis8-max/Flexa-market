@@ -28,6 +28,7 @@ Never claim **100% compliance** without device review + console questionnaires c
 | **5** | Web-steer / UGC / plans | Stripe Connect instead of website settings; shop/jobs/TV report; paid wholesale plans blocked; admin-hub-OLD redirect |
 | **6** | Delivery + Auto Parts store UGC | Delivery report driver/seller; Autoparts store Report/Block; music purchase still blocked |
 | **7** | Wholesale store + promo comments + inventory | Wholesale store Report/Block; promo comment report; full 260-screen inventory |
+| **8** | Music artist block | Typed `artist_user_id` + Block artist using track/engagement id |
 
 ---
 
@@ -162,7 +163,7 @@ Never claim **100% compliance** without device review + console questionnaires c
 | Wholesale | Stripe quotes; paid plans blocked | Product + chat | **PASS** / device **UNVERIFIED** |
 | Restaurant / Beauty / Services | Stripe bookings; digital services blocked | Business PDPs | **PASS** / device **UNVERIFIED** |
 | Auto Parts | Stripe goods | Product + store | **PASS** / device **UNVERIFIED** |
-| Music | Buy blocked | Track report (no artist block id) | **PASS** / O10 open |
+| Music | Buy blocked | Track report + artist block | **PASS** / device **UNVERIFIED** |
 | TV / Promo videos | Boost pay blocked | Report (+ block on videos) | **PASS** / device **UNVERIFIED** |
 | Messaging | — | Chat report/block | **PASS** / device **UNVERIFIED** |
 | Delivery | No wallet/escrow claims | Report driver/seller | **PASS** / device **UNVERIFIED** |
@@ -177,6 +178,12 @@ Never claim **100% compliance** without device review + console questionnaires c
 | C26 | `PromoVideoCommentsSheet.tsx` | Apple 1.2 UGC | HIGH | Comments lacked report | Report on others’ comments | storeComplianceGaps |
 | C27 | `NATIVE_SCREEN_INVENTORY.md` | Process | — | Incomplete screen coverage tracking | 260-route inventory (device still UNVERIFIED) | storeComplianceGaps |
 
+### Fixed — Batch 8
+
+| ID | Screen / file | Policy | Risk | Root cause | Correction | Tests |
+|----|---------------|--------|------|------------|------------|-------|
+| C28 | `musicApi.ts` + `now-playing.tsx` | Apple 1.2 UGC | MEDIUM | Artist block needed `artist_user_id` | Type field + Block artist (track/engagement) | storeComplianceGaps |
+
 ### Open / UNVERIFIED (next batches)
 
 | ID | Issue | Risk | Status |
@@ -188,15 +195,14 @@ Never claim **100% compliance** without device review + console questionnaires c
 | O6 | IAP implementation for boost/subs (if product requires paid digital in-app) | HIGH product | Blocked by design until IAP project |
 | O8 | Screenshot evidence per screen | — | Pending device / approval for builds |
 | O9 | Full 260-screen matrix with device evidence | — | Inventory exists; device PASS pending |
-| O10 | Music artist block (track type lacks uploader user id) | MEDIUM | Track report exists; artist block needs API field |
 
 ---
 
-## Automated evidence (Batches 1–2)
+## Automated evidence (Batches 1–8)
 
 ```text
 node --test artifacts/mobile/tests/storeComplianceGaps.test.js
-→ 36 pass / 0 fail (Batches 1–7)
+→ 37 pass / 0 fail (Batches 1–8)
 
 Screen inventory: `docs/compliance/NATIVE_SCREEN_INVENTORY.md` (260 routes; device UNVERIFIED).
 

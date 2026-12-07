@@ -304,3 +304,12 @@ test("native screen inventory covers all app route files", () => {
   assert.match(inv, /Total screens: \*\*260\*\*/);
   assert.match(inv, /DEVICE\/CONSOLE remain UNVERIFIED/);
 });
+
+test("music now-playing can block artist via artist_user_id / engagement", () => {
+  const trackType = read("lib/musicApi.ts");
+  assert.match(trackType, /artist_user_id\?:/);
+  const src = read("app/music/now-playing.tsx");
+  assert.match(src, /music-block-artist/);
+  assert.match(src, /blockUser/);
+  assert.match(src, /artistUserId|artist_user_id/);
+});

@@ -56,15 +56,17 @@ export default function BeautyBusinessProfileScreen() {
   const load = useCallback(async () => {
     if (!Number.isFinite(businessId)) return;
     setError(null);
+    // Do not send profile country — approved deep links must open across markets
+    // (Extase barberia is Dominican Republic; many shoppers profile as Haiti).
     const [biz, items, revs] = await Promise.all([
-      fetchBeautyBusiness(businessId, { token, country: user?.country ?? undefined }),
+      fetchBeautyBusiness(businessId, { token }),
       fetchBeautyPortfolio(businessId, { token }).catch(() => []),
       fetchBeautyReviews(businessId, { token }).catch(() => []),
     ]);
     setRow(biz);
     setPortfolio(items.filter((i) => !!i.mediaUrl));
     setReviews(revs);
-  }, [businessId, token, user?.country]);
+  }, [businessId, token]);
 
   useEffect(() => {
     setLoading(true);

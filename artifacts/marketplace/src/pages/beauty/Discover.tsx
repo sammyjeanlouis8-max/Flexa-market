@@ -378,11 +378,45 @@ function DiscoverBody({
           title={
             error === "restricted" || error === "auth"
               ? friendlyError!
-              : t("beauty.emptyNearbyTitle", { defaultValue: "No beauty businesses available near you yet." })
+              : openNow
+                ? t("beauty.emptyOpenNowTitle", {
+                    defaultValue: "Nothing open right now",
+                  })
+                : t("beauty.emptyNearbyTitle", {
+                    defaultValue: "No beauty businesses available near you yet.",
+                  })
           }
-          body={t("beauty.emptyBody")}
+          body={
+            error === "restricted" || error === "auth"
+              ? t("beauty.emptyBody")
+              : openNow
+                ? t("beauty.emptyOpenNowBody", {
+                    defaultValue: "Turn off “Open now” or switch country to see approved shops like barbers in Dominican Republic.",
+                  })
+                : country
+                  ? t("beauty.emptyCountryBody", {
+                      defaultValue:
+                        "No approved shops in {{country}} for these filters. Switch country (e.g. Dominican Republic) or clear filters.",
+                      country,
+                    })
+                  : t("beauty.emptyBody")
+          }
           action={
             <div className="flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                className="rounded-full border border-[hsl(350,30%,75%)] px-4 py-2 text-sm font-bold text-[hsl(350,45%,40%)]"
+                onClick={() => {
+                  setOpenNow(false);
+                  setHomeService(!!categorySlug && categorySlug === "mobile-beauty");
+                  setMinRating(0);
+                  setMaxPrice("");
+                  setQ("");
+                  setShowFilters(true);
+                }}
+              >
+                {t("beauty.clearFilters", { defaultValue: "Clear filters" })}
+              </button>
               <button
                 type="button"
                 className="rounded-full border border-[hsl(350,30%,75%)] px-4 py-2 text-sm font-bold text-[hsl(350,45%,40%)]"
@@ -390,29 +424,23 @@ function DiscoverBody({
               >
                 {t("beauty.changeLocation", { defaultValue: "Change location" })}
               </button>
+              {country !== "Dominican Republic" && (
+                <button
+                  type="button"
+                  className="rounded-full border border-[hsl(350,30%,75%)] px-4 py-2 text-sm font-bold text-[hsl(350,45%,40%)]"
+                  onClick={() => setCountry("Dominican Republic")}
+                >
+                  {t("beauty.tryDominicanRepublic", {
+                    defaultValue: "Try Dominican Republic",
+                  })}
+                </button>
+              )}
               <button
                 type="button"
                 className="rounded-full border border-[hsl(350,30%,75%)] px-4 py-2 text-sm font-bold text-[hsl(350,45%,40%)]"
                 onClick={() => setRadiusKm((r) => Math.min(200, r + 20))}
               >
                 {t("beauty.expandRadius", { defaultValue: "Expand search radius" })}
-              </button>
-              <button
-                type="button"
-                className="rounded-full border border-[hsl(350,30%,75%)] px-4 py-2 text-sm font-bold text-[hsl(350,45%,40%)]"
-                onClick={() => {
-                  if (!navigator.geolocation) return;
-                  navigator.geolocation.getCurrentPosition(
-                    (pos) => {
-                      setLat(pos.coords.latitude);
-                      setLng(pos.coords.longitude);
-                    },
-                    () => undefined,
-                    { enableHighAccuracy: false, timeout: 8000 },
-                  );
-                }}
-              >
-                {t("beauty.useMyLocation", { defaultValue: "Use my current location" })}
               </button>
               <Link href="/beauty" className="rounded-full bg-[hsl(350,45%,40%)] px-4 py-2 text-sm font-bold text-white">
                 {t("beauty.browseAvailable", { defaultValue: "Browse available businesses" })}

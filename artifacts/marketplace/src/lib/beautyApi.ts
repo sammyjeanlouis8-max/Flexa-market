@@ -390,8 +390,14 @@ export async function fetchBeautyBusinesses(params?: {
   return { businesses: data.businesses ?? [], total: data.total ?? 0 };
 }
 
-export async function fetchBeautyBusiness(id: number): Promise<BeautyBusiness> {
-  const res = await fetch(`/api/beauty/businesses/${id}`, { headers: authHeaders() });
+export async function fetchBeautyBusiness(
+  id: number,
+  opts?: { country?: string },
+): Promise<BeautyBusiness> {
+  const qs = new URLSearchParams();
+  if (opts?.country) qs.set("country", opts.country);
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  const res = await fetch(`/api/beauty/businesses/${id}${suffix}`, { headers: authHeaders() });
   const data = await parseJson<{ business: BeautyBusiness }>(res, "Business not found");
   return data.business;
 }

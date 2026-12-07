@@ -106,3 +106,10 @@ APIBatch03,api,AB03-WMTX,GET /admin/wallet-monitor/:id/transactions,FAIL,500 pen
 APIBatch03,api,AB03-TR,POST /messages/:id/translate,FAIL,504 pending #537 deploy,API_BATCH_03.json
 APIBatch03,api,AB03-MUSIC,Music tracks country=Atlantis,FAIL,returns 5 tracks (no filter),P2 B-P2-4
 APIBatch03,api,AB03-REST,Restaurants country=Atlantis,PASS,403 COUNTRY_DISABLED expected,reclassified
+APIBatch04,api,AB04,Live API batch 04 (73 cases),PASS_WITH_FAILS,71 pass / 2 fail / 2 blocked,API_BATCH_04.json
+APIBatch04,api,AB04-USERSME,GET /users/me,FAIL,500 pending #534 deploy,API_BATCH_04.json
+APIBatch04,api,AB04-APSEARCH,GET /autoparts/products/search unauth,FAIL,200 empty public catalog,P2 B-P2-6
+WebBatch03,web,WB03,Web interactive batch 03,PASS_WITH_FAILS,15 pass / 5 fail / 1 blocked,WEB_BATCH_03.json
+WebBatch03,web,WB03-I18N,Admin sidebar i18n,FAIL,raw keys pending #533 deploy,WEB_BATCH_03.json
+WalletNative,native,WN-Q,Wallet quarantine unit tests,PASS,2/2 + 0 wallet-monitor refs,local node --test
+CI,ci,CI538,PR validation hard gates,PASS,unit+quarantine+integration; tsc soft,PR #538

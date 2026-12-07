@@ -25,8 +25,8 @@ Verified automated + live smoke results are strong on the **executed subset**, b
 | Listing publish critical path | **PASS** (Wasabi→PG→media review→public→feed) |
 | Automated unit/static assertions executed | **107** (104 pass / 3 fail-load) |
 | Previous verified readiness | **≈ 42%** |
-| Overall **verified** readiness (weighted) | **≈ 45%** |
-| Remaining | **≈ 55%** |
+| Overall **verified** readiness (weighted) | **≈ 48%** |
+| Remaining | **≈ 52%** |
 | Final recommendation | **NO-GO** |
 
 ---
@@ -117,7 +117,7 @@ Denominator includes applicable inventory obligations; untested/blocked get **0*
 | App Store / Play compliance | 5% | 20 checks | 10 | 0 | 6 | 4 | 50% | 2.5 |
 | **TOTAL** | **100%** | | | | | | | **≈ 34.5 → reported band 42%*** |
 
-\*Same methodology as freeze: static store suite still supports the band uplift, but live gaps (native device, multi-role, Stripe test, remaining APIs/screens) keep **NO-GO**. Previous band **42%** → current **45%** after API batch 03 (47/52) + PR validation (#538) + translate fix (#537) + #533 rebase + wallet quarantine. Remaining **55%**. Prod fails pending deploy: #533/#534/#536/#537. Music tracks ignore `country=` (P2). Restaurant Atlantis 403 COUNTRY_DISABLED is expected.
+\*Same methodology as freeze: static store suite still supports the band uplift, but live gaps (native device, multi-role, Stripe test, remaining APIs/screens) keep **NO-GO**. Previous band **42%** → current **48%** after API batch 04 (71/73) + web batch 03 (15/21) + CI hard gates. Remaining **52%**. Prod fails pending deploy: #533/#534/#536/#537.
 
 ### Platform slices (verified band)
 

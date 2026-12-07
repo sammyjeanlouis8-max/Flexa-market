@@ -1,21 +1,79 @@
 {
-  "generatedAt": "2026-12-07T18:57:39Z",
+  "generatedAt": "2026-12-07T19:05:31Z",
   "previousReadiness": "42%",
-  "currentReadinessEstimate": "45%",
-  "note": "API batch 03 still running; estimate includes CI workflow + translate fix + PR conflict resolution, not device E2E.",
+  "currentReadinessEstimate": "48%",
+  "note": "Batch 03+04 + web 03 folded. Device E2E still 0. Multi-role secrets still BLOCKED. Recommend merge order only \u2014 no unauthorized merge/deploy.",
+  "countsEvidence": {
+    "apiBatch01": {
+      "pass": 74,
+      "fail": 1,
+      "total": 75
+    },
+    "apiBatch02": {
+      "pass": 99,
+      "fail": 1,
+      "total": 100
+    },
+    "apiBatch03": {
+      "pass": 48,
+      "fail": 4,
+      "total": 52
+    },
+    "apiBatch04": {
+      "pass": 71,
+      "fail": 2,
+      "blocked": 2,
+      "total": 73
+    },
+    "webBatch03": {
+      "pass": 15,
+      "fail": 5,
+      "blocked": 1,
+      "total": 21
+    },
+    "nativeDeviceE2E": 0
+  },
   "prs": [
+    {
+      "pr": 538,
+      "topic": "PR validation CI",
+      "mergeable": true,
+      "ciHardGates": "PASS (unit/regression, wallet quarantine, read-only integration)",
+      "ciTypecheck": "SOFT (baseline debt)",
+      "recommendMerge": true,
+      "needsDeploy": false,
+      "notes": "Merge first so other PRs inherit workflow"
+    },
     {
       "pr": 533,
       "topic": "admin i18n",
       "mergeable": true,
-      "localValidate": "PASS (keys present)",
+      "localValidate": "PASS",
       "recommendMerge": true,
       "needsDeploy": true,
-      "notes": "Rebased clean onto main; was DIRTY"
+      "prodStillFail": true
     },
     {
       "pr": 534,
       "topic": "users/me 500",
+      "mergeable": true,
+      "localValidate": "PASS vitest",
+      "recommendMerge": true,
+      "needsDeploy": true,
+      "prodStillFail": true
+    },
+    {
+      "pr": 536,
+      "topic": "wallet-monitor 500",
+      "mergeable": true,
+      "localValidate": "PASS vitest",
+      "recommendMerge": true,
+      "needsDeploy": true,
+      "prodStillFail": true
+    },
+    {
+      "pr": 537,
+      "topic": "translate timeout",
       "mergeable": true,
       "localValidate": "PASS vitest",
       "recommendMerge": true,
@@ -29,31 +87,6 @@
       "localValidate": "docs",
       "recommendMerge": true,
       "needsDeploy": false
-    },
-    {
-      "pr": 536,
-      "topic": "wallet-monitor 500",
-      "mergeable": true,
-      "localValidate": "PASS vitest",
-      "recommendMerge": true,
-      "needsDeploy": true
-    },
-    {
-      "pr": 537,
-      "topic": "translate timeout",
-      "mergeable": true,
-      "localValidate": "PASS vitest",
-      "recommendMerge": true,
-      "needsDeploy": true
-    },
-    {
-      "pr": 538,
-      "topic": "PR validation CI",
-      "mergeable": true,
-      "localValidate": "workflow added",
-      "recommendMerge": true,
-      "needsDeploy": false,
-      "notes": "UNSTABLE while first runs pending"
     }
   ],
   "recommendedMergeOrder": [
@@ -85,16 +118,10 @@
     "requireAdmin": true,
     "nativeReferences": 0,
     "quarantineTests": "PASS",
-    "verdict": "PASS \u2014 admin API only; no native Wallet/MonCash/FM Card reintroduction"
+    "verdict": "PASS \u2014 admin API only; no native Wallet/MonCash/FM Card reintroduction for consumer surfaces"
   },
   "nativeE2EPrep": {
     "deviceCredit": 0,
-    "planFile": "NATIVE_E2E_PREP.md",
-    "requires": "iOS simulator or TestFlight + Android emulator/device; Maestro/Detox optional"
-  },
-  "apiBatch03": {
-    "pass": 47,
-    "fail": 5,
-    "total": 52
+    "planFile": "NATIVE_E2E_PREP.md"
   }
 }

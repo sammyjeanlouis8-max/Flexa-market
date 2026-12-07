@@ -35,4 +35,10 @@ describe("prod API FAIL hardening", () => {
     expect(translation).toContain("TRANSLATE_UNAVAILABLE_STATUS = 500");
     expect(translation).not.toMatch(/TRANSLATE_UNAVAILABLE_STATUS = 502/);
   });
+
+  it("music like/dislike name ON CONFLICT targets", () => {
+    const music = readFileSync(resolve(__dirname, "../routes/music.ts"), "utf8");
+    expect(music).toContain("ON CONFLICT (track_id, user_id) DO NOTHING");
+    expect(music).not.toMatch(/INSERT INTO music_likes[\s\S]{0,80}ON CONFLICT DO NOTHING/);
+  });
 });

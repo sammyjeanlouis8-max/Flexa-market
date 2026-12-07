@@ -403,3 +403,18 @@ test("community guidelines mention Report and Block", () => {
   assert.match(src, /Report and Block/);
   assert.match(src, /heading: "Blocking"/);
 });
+
+test("beauty and wholesale seller center reviews expose report", () => {
+  const beauty = read("app/beauty/center-reviews.tsx");
+  assert.match(beauty, /beauty-center-review-report-/);
+  assert.match(beauty, /reportContent/);
+  const wholesale = read("app/wholesale/seller/reviews.tsx");
+  assert.match(wholesale, /wholesale-seller-review-report-/);
+  assert.match(wholesale, /reportContent/);
+});
+
+test("delete-account copy avoids wallet balance language", () => {
+  const src = read("app/delete-account.tsx");
+  assert.match(src, /Promo credits/);
+  assert.doesNotMatch(src, /Promo balances/);
+});

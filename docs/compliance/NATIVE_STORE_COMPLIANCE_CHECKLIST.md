@@ -34,6 +34,7 @@ Never claim **100% compliance** without device review + console questionnaires c
 | **11** | Beauty review report | Report action on published beauty business reviews |
 | **12** | Admin defense + playlist UGC + review notes | AdminActionList blocks fintech kinds; playlist Report/Block; ASC notes draft |
 | **13** | PDP + seller-center reviews + guidelines | Seller review Report/Block on PDP; center review Report; guidelines Block section |
+| **14** | Beauty/wholesale center reviews + delete copy | Report on beauty/wholesale seller reviews; delete-account promo wording |
 
 ---
 
@@ -225,6 +226,14 @@ Never claim **100% compliance** without device review + console questionnaires c
 | C38 | Services + Autoparts center reviews | Apple 1.2 UGC | MEDIUM | Seller inbox lacked report | Report review | storeComplianceGaps |
 | C39 | `legalContent.ts` community guidelines | Apple 1.2 | MEDIUM | Guidelines omitted Block | Report/Block + Blocking section | storeComplianceGaps |
 
+### Fixed — Batch 14
+
+| ID | Screen / file | Policy | Risk | Root cause | Correction | Tests |
+|----|---------------|--------|------|------------|------------|-------|
+| C40 | `beauty/center-reviews.tsx` | Apple 1.2 UGC | MEDIUM | Seller inbox lacked report | Report review | storeComplianceGaps |
+| C41 | `wholesale/seller/reviews.tsx` | Apple 1.2 UGC | MEDIUM | Seller inbox lacked report | Report review | storeComplianceGaps |
+| C42 | `delete-account.tsx` | Apple 3.1.1 copy | LOW | “Promo balances” wallet-like phrasing | Promo credits wording | storeComplianceGaps |
+
 ### Open / UNVERIFIED (next batches)
 
 | ID | Issue | Risk | Status |
@@ -239,11 +248,11 @@ Never claim **100% compliance** without device review + console questionnaires c
 
 ---
 
-## Automated evidence (Batches 1–13)
+## Automated evidence (Batches 1–14)
 
 ```text
 node --test artifacts/mobile/tests/storeComplianceGaps.test.js
-→ 48 pass / 0 fail (Batches 1–13)
+→ 50 pass / 0 fail (Batches 1–14)
 
 Screen inventory: `docs/compliance/NATIVE_SCREEN_INVENTORY.md` (260 routes; device UNVERIFIED).
 

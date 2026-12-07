@@ -2,6 +2,7 @@ import { useFocusEffect } from "expo-router";
 import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   StyleSheet,
   Text,
@@ -12,6 +13,7 @@ import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { reportContent } from "@/lib/engagementApi";
 import { fetchWholesaleSellerReviews, replyWholesaleReview } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
@@ -70,7 +72,53 @@ export default function SellerReviewsScreen() {
           <View style={styles.list}>
             {reviews.map((r) => (
               <View key={r.id} style={styles.card}>
-                <Text style={styles.label}>{r.overallRating}/5 · order #{r.orderId}</Text>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                  <Text style={styles.label}>{r.overallRating}/5 · order #{r.orderId}</Text>
+                  {token ? (
+                    <Pressable
+                      testID={`wholesale-seller-review-report-${r.id}`}
+                      hitSlop={8}
+                      onPress={() =>
+                        Alert.alert(
+                          t("wholesale_reportReview") || "Report review",
+                          t("wholesale_reportReviewBody") || "Report this review as inappropriate?",
+                          [
+                            { text: t("common_cancel") || "Cancel", style: "cancel" },
+                            {
+                              text: t("wholesale_report") || "Report",
+                              style: "destructive",
+                              onPress: () =>
+                                void reportContent(
+                                  {
+                                    targetType: "wholesale_review",
+                                    targetId: r.id,
+                                    reason: "Inappropriate wholesale review",
+                                  },
+                                  token,
+                                )
+                                  .then(() =>
+                                    Alert.alert(
+                                      t("wholesale_reported") || "Reported",
+                                      t("wholesale_reportedBody") || "Thanks — moderators will review.",
+                                    ),
+                                  )
+                                  .catch((e: unknown) =>
+                                    Alert.alert(
+                                      t("wholesale_reportFailed") || "Report failed",
+                                      e instanceof Error ? e.message : "Try again",
+                                    ),
+                                  ),
+                            },
+                          ],
+                        )
+                      }
+                    >
+                      <Text style={{ color: "#b91c1c", fontWeight: "700", fontSize: 12 }}>
+                        {t("wholesale_report") || "Report"}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
                 <Text style={styles.value}>{r.comment || "—"}</Text>
                 {r.ownerReply ? (
                   <Text style={styles.meta}>

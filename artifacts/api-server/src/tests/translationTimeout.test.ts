@@ -5,11 +5,17 @@ import { resolve } from "node:path";
 describe("message translate timeout + staff access", () => {
   const src = readFileSync(resolve(__dirname, "../routes/translation.ts"), "utf8");
 
-  it("bounds Anthropic calls with withTimeout and TRANSLATE_TIMEOUT_MS", () => {
+  it("uses Flexa AI completeChat with a hard timeout budget", () => {
     expect(src).toContain("TRANSLATE_TIMEOUT_MS");
-    expect(src).toContain("withTimeout");
+    expect(src).toContain("completeChat");
+    expect(src).toContain("timeoutMs: TRANSLATE_TIMEOUT_MS");
     expect(src).toContain("TRANSLATE_TIMEOUT");
-    expect(src).toMatch(/status === 504/);
+  });
+
+  it("avoids App Platform HTML 503 wrapping by returning 502 JSON on soft failures", () => {
+    expect(src).toContain("TRANSLATE_UNAVAILABLE_STATUS");
+    expect(src).toContain("502");
+    expect(src).not.toMatch(/res\.status\(503\)/);
   });
 
   it("allows staff to translate without buyer/seller membership", () => {

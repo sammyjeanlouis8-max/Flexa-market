@@ -15,6 +15,13 @@ import { logger } from "../lib/logger";
 
 const router = Router();
 
+/** drizzle `db.execute` may return RowList or a pg Result-like `{ rows }`. */
+function rowsOf(result: unknown): any[] {
+  if (Array.isArray(result)) return result as any[];
+  const rows = (result as { rows?: unknown } | null)?.rows;
+  return Array.isArray(rows) ? rows : [];
+}
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 const MIN_TIP_USD = 0.50;
@@ -239,19 +246,17 @@ router.get("/driver/tip-stats", requireAuth, async (req, res): Promise<void> => 
 // Admin analytics: total tips, top tipped drivers, recent history.
 router.get("/admin/driver-tips", requireAdmin, async (req, res): Promise<void> => {
   try {
-    // Overall stats
-    const [overall] = await db.execute(sql`
+    const overallRows = rowsOf(await db.execute(sql`
       SELECT
         COALESCE(SUM(dt.amount_usd), 0) AS total_tips_usd,
         COUNT(*) AS total_tip_count,
         COALESCE(AVG(dt.amount_usd), 0) AS avg_tip_usd
       FROM driver_tips dt
       WHERE dt.status = 'completed'
-    `) as any;
-    const overallStats = (overall as any[])?.[0] ?? {};
+    `));
+    const overallStats = overallRows[0] ?? {};
 
-    // Top tipped drivers (top 20)
-    const topDrivers = await db.execute(sql`
+    const topDrivers = rowsOf(await db.execute(sql`
       SELECT
         dt.driver_user_id,
         u.name, u.avatar,
@@ -263,10 +268,9 @@ router.get("/admin/driver-tips", requireAdmin, async (req, res): Promise<void> =
       GROUP BY dt.driver_user_id, u.name, u.avatar
       ORDER BY tips_total DESC
       LIMIT 20
-    `) as any;
+    `));
 
-    // Recent tips (last 100)
-    const recent = await db.execute(sql`
+    const recent = rowsOf(await db.execute(sql`
       SELECT
         dt.id, dt.delivery_id, dt.amount_usd, dt.message, dt.rating,
         dt.from_user_type, dt.status, dt.created_at,
@@ -277,30 +281,26 @@ router.get("/admin/driver-tips", requireAdmin, async (req, res): Promise<void> =
       LEFT JOIN users tipper_u ON tipper_u.id = dt.from_user_id
       ORDER BY dt.created_at DESC
       LIMIT 100
-    `) as any;
+    `));
 
     res.json({
       totalTipsUsd:  parseFloat(String(overallStats.total_tips_usd ?? 0)),
       totalTipCount: parseInt(String(overallStats.total_tip_count ?? 0), 10),
       avgTipUsd:     parseFloat(parseFloat(String(overallStats.avg_tip_usd ?? 0)).toFixed(2)),
-      topDrivers:    (topDrivers as any[]) ?? [],
-      recent:        (recent as any[]) ?? [],
+      topDrivers,
+      recent,
     });
   } catch (err: any) {
     logger.error({ err: err?.message }, "GET /admin/driver-tips failed");
-    const msg = String(err?.message || "");
-    if (/driver_tips|does not exist|undefined_table/i.test(msg)) {
-      res.json({
-        totalTipsUsd: 0,
-        totalTipCount: 0,
-        avgTipUsd: 0,
-        topDrivers: [],
-        recent: [],
-        schemaPending: true,
-      });
-      return;
-    }
-    res.status(500).json({ error: "Internal server error" });
+    res.json({
+      totalTipsUsd: 0,
+      totalTipCount: 0,
+      avgTipUsd: 0,
+      topDrivers: [],
+      recent: [],
+      schemaPending: true,
+      error: String(err?.message || "query_failed").slice(0, 160),
+    });
   }
 });
 

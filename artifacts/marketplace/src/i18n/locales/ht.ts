@@ -439,7 +439,7 @@ export default {
     setNewPassword: "Mete Nouvo Modpas",
     saving: "Ap sove...",
     rememberPassword: "Ou sonje modpas ou?",
-    networkError: "Pa kapab konekte ak sèvè a",
+    networkError: "Nou pa rive jwenn sèvè a kounye a. Verifye koneksyon ou epi eseye ankò nan yon ti moman.",
     changeYourPassword: "Chanje Modpas Ou",
     tempPasswordSubtitle: "Ou konekte ak yon modpas tanporè. Chwazi yon modpas pèmanan pou pwoteje kont ou.",
     tempPasswordBanner: "Modpas tanporè ou an pral dezaktive apre chanjman. Pèsonn pa pral ka itilize l ankò.",

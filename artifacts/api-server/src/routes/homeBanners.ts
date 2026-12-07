@@ -230,6 +230,8 @@ async function loadOfficialFromDb(country: string): Promise<BannerRow[]> {
 
 async function loadSellerCandidates(country: string): Promise<BannerRow[]> {
   try {
+    // Include: (1) AI-approved consented heroes, (2) active paid Boost listings with real photos.
+    // Boost priority does not change paid Boost entitlements — selection only.
     const res = await db.execute(sql`
       SELECT
         l.id,
@@ -251,7 +253,14 @@ async function loadSellerCandidates(country: string): Promise<BannerRow[]> {
         l.currency,
         l.updated_at,
         u.is_banned AS seller_banned,
-        u.is_admin_suspended AS seller_suspended
+        u.is_admin_suspended AS seller_suspended,
+        EXISTS (
+          SELECT 1 FROM boosts b
+          WHERE b.listing_id = l.id
+            AND b.payment_status = 'paid'
+            AND b.expires_at > NOW()
+            AND COALESCE(b.campaign_status, 'active') IN ('active', 'pending', 'completed')
+        ) AS is_boosted
       FROM listings l
       JOIN users u ON u.id = l.user_id
       LEFT JOIN LATERAL (
@@ -265,15 +274,25 @@ async function loadSellerCandidates(country: string): Promise<BannerRow[]> {
         AND l.status = 'available'
         AND l.moderation_status = 'approved'
         AND COALESCE(l.lifecycle_status, 'published') IN ('published', 'approved')
-        AND COALESCE(l.promotional_consent, FALSE) = TRUE
-        AND COALESCE(l.hero_image_approved, FALSE) = TRUE
-        AND COALESCE(l.hero_image_quality_score, 0) >= 85
         AND COALESCE(l.stock_quantity, 1) > 0
         AND u.is_banned = FALSE
         AND COALESCE(u.is_admin_suspended, FALSE) = FALSE
         AND cardinality(l.images) > 0
-      ORDER BY l.hero_image_quality_score DESC NULLS LAST, l.updated_at DESC
-      LIMIT 80
+        AND (
+          (
+            COALESCE(l.promotional_consent, FALSE) = TRUE
+            AND COALESCE(l.hero_image_approved, FALSE) = TRUE
+            AND COALESCE(l.hero_image_quality_score, 0) >= 85
+          )
+          OR EXISTS (
+            SELECT 1 FROM boosts b
+            WHERE b.listing_id = l.id
+              AND b.payment_status = 'paid'
+              AND b.expires_at > NOW()
+          )
+        )
+      ORDER BY is_boosted DESC, l.hero_image_quality_score DESC NULLS LAST, l.updated_at DESC
+      LIMIT 120
     `);
     const rows = ((res as any)?.rows ?? res) as any[];
     if (!Array.isArray(rows) || !rows.length) return [];
@@ -282,11 +301,20 @@ async function loadSellerCandidates(country: string): Promise<BannerRow[]> {
       .map((r) => {
         const images = Array.isArray(r.images) ? r.images : [];
         const imageUrl = String(images[0] || "");
+        if (!imageUrl) return null;
         const width = Number(r.image_width || 0);
         const height = Number(r.image_height || 0);
-        // Require known dims when present; allow missing dims only if already hero_image_approved
-        if (width > 0 && width < 1000) return null;
-        if (height > 0 && height < 700) return null;
+        const isBoosted = Boolean(r.is_boosted);
+        const aiApproved =
+          Boolean(r.promotional_consent)
+          && Boolean(r.hero_image_approved)
+          && Number(r.hero_image_quality_score || 0) >= 85;
+        // Non-boosted still need known dims when present; boosted use real listing photo as-is.
+        if (!isBoosted) {
+          if (width > 0 && width < 1000) return null;
+          if (height > 0 && height < 700) return null;
+          if (!aiApproved) return null;
+        }
         return {
           id: String(r.id),
           sellerId: String(r.seller_id),
@@ -296,6 +324,7 @@ async function loadSellerCandidates(country: string): Promise<BannerRow[]> {
           price: Number(r.price),
           currency: String(r.currency || "USD"),
           quality: Number(r.hero_image_quality_score || 0),
+          isBoosted,
         };
       })
       .filter(Boolean) as Array<{
@@ -307,23 +336,49 @@ async function loadSellerCandidates(country: string): Promise<BannerRow[]> {
       price: number;
       currency: string;
       quality: number;
+      isBoosted: boolean;
     }>;
 
-    // Fair daily rotation + seller/category diversity
-    candidates.sort((a, b) => dailyRank(a.id) - dailyRank(b.id) || b.quality - a.quality);
+    // Boosted first, then fair daily rotation within each tier + seller/category diversity
+    candidates.sort(
+      (a, b) =>
+        Number(b.isBoosted) - Number(a.isBoosted)
+        || dailyRank(a.id) - dailyRank(b.id)
+        || b.quality - a.quality,
+    );
+
+    const boostedCount = candidates.filter((c) => c.isBoosted).length;
+    const limit = boostedCount >= 3 ? 6 : 4;
 
     const selected: typeof candidates = [];
     const sellers = new Set<string>();
     const categories = new Set<string>();
+
     for (const c of candidates) {
-      if (selected.length >= 4) break;
+      if (selected.length >= limit) break;
+      if (!c.isBoosted) continue;
       if (sellers.has(c.sellerId) || categories.has(c.categoryId)) continue;
       selected.push(c);
       sellers.add(c.sellerId);
       categories.add(c.categoryId);
     }
     for (const c of candidates) {
-      if (selected.length >= 4) break;
+      if (selected.length >= limit) break;
+      if (!c.isBoosted) continue;
+      if (sellers.has(c.sellerId)) continue;
+      selected.push(c);
+      sellers.add(c.sellerId);
+    }
+    for (const c of candidates) {
+      if (selected.length >= limit) break;
+      if (c.isBoosted) continue;
+      if (sellers.has(c.sellerId) || categories.has(c.categoryId)) continue;
+      selected.push(c);
+      sellers.add(c.sellerId);
+      categories.add(c.categoryId);
+    }
+    for (const c of candidates) {
+      if (selected.length >= limit) break;
       if (sellers.has(c.sellerId)) continue;
       selected.push(c);
       sellers.add(c.sellerId);
@@ -345,8 +400,10 @@ async function loadSellerCandidates(country: string): Promise<BannerRow[]> {
         source: "seller" as const,
         imageUrl: c.imageUrl,
         title: c.title,
-        subtitle: "Discover more",
-        description: "Available on Flexa Market from a verified seller.",
+        subtitle: c.isBoosted ? "" : "Discover more",
+        description: c.isBoosted
+          ? ""
+          : "Available on Flexa Market from a verified seller.",
         buttonLabel: "Shop Now",
         targetUrl: `/listings/${c.id}`,
         countryCode: country,
@@ -362,9 +419,17 @@ async function loadSellerCandidates(country: string): Promise<BannerRow[]> {
 }
 
 function interleave(official: BannerRow[], sellers: BannerRow[]): BannerRow[] {
-  const officialQueue = official.slice(0, 6);
+  const officialCap = sellers.length >= 5 ? 4 : 6;
+  const officialQueue = official.slice(0, officialCap);
   const sellerQueue = [...sellers];
   const result: BannerRow[] = [];
+
+  // Lead with a real product slide when seller inventory exists (boost-first already sorted).
+  if (sellerQueue.length) {
+    const lead = sellerQueue.shift();
+    if (lead) result.push(lead);
+  }
+
   while (result.length < 10 && (officialQueue.length || sellerQueue.length)) {
     const a = officialQueue.shift();
     if (a) result.push(a);

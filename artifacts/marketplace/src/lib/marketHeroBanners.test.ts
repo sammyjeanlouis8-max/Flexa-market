@@ -89,6 +89,33 @@ describe("market hero banner selection", () => {
     assert.ok(banners.every((b) => b.source === "official"));
   });
 
+  it("prioritizes boosted products ahead of non-boosted AI candidates", () => {
+    const eligible = selectEligibleProducts(
+      [
+        product({
+          id: "ai-high",
+          sellerId: "s1",
+          categoryId: "c1",
+          imageQualityScore: 99,
+          isBoosted: false,
+        }),
+        product({
+          id: "boost-low",
+          sellerId: "s2",
+          categoryId: "c2",
+          imageQualityScore: 40,
+          imageApproved: false,
+          promotionalConsent: false,
+          isBoosted: true,
+        }),
+      ],
+      "Haiti",
+    );
+    assert.equal(eligible[0]?.id, "boost-low");
+    const picked = selectDiverseProducts(eligible, 2, "2026-06-01");
+    assert.equal(picked[0]?.id, "boost-low");
+  });
+
   it("daily rotation rank is stable for a day", () => {
     assert.equal(dailyRotationRank("42", "2026-03-01"), dailyRotationRank("42", "2026-03-01"));
     assert.notEqual(dailyRotationRank("42", "2026-03-01"), dailyRotationRank("42", "2026-03-02"));

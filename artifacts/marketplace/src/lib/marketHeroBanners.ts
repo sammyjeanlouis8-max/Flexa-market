@@ -41,29 +41,57 @@ export type SellerProductCandidate = {
   imageHeight: number;
   updatedAt: Date | string;
   priceLabel?: string | null;
+  /** Active paid Boost — homepage priority only; never invents boost status. */
+  isBoosted?: boolean;
 };
 
+function baseListingEligible(
+  product: SellerProductCandidate,
+  country: string,
+): boolean {
+  return (
+    String(product.countryCode || "").trim().toLowerCase() === country
+    && product.published
+    && product.approved
+    && product.sellerActive
+    && product.stockQuantity > 0
+    && Boolean(product.imageUrl)
+  );
+}
+
+/** AI-approved promo path (consent + quality). */
+function isAiApprovedHero(product: SellerProductCandidate): boolean {
+  const dimsOk =
+    (product.imageWidth <= 0 && product.imageHeight <= 0)
+    || (product.imageWidth >= 1000 && product.imageHeight >= 700);
+  return (
+    product.promotionalConsent
+    && product.imageApproved
+    && product.imageQualityScore >= 85
+    && dimsOk
+  );
+}
+
+/**
+ * Eligible seller hero candidates.
+ * - Active Boost listings: real posted photo/title/price (boost = paid promo).
+ * - Non-boosted: require promotional consent + AI image approval.
+ * Boost status is never invented — callers must pass real `isBoosted`.
+ */
 export function selectEligibleProducts(
   products: SellerProductCandidate[],
   countryCode: string,
 ): SellerProductCandidate[] {
   const country = String(countryCode || "").trim().toLowerCase();
   return products
-    .filter(
-      (product) =>
-        String(product.countryCode || "").trim().toLowerCase() === country
-        && product.published
-        && product.approved
-        && product.sellerActive
-        && product.stockQuantity > 0
-        && product.promotionalConsent
-        && product.imageApproved
-        && product.imageQualityScore >= 85
-        && product.imageWidth >= 1000
-        && product.imageHeight >= 700
-        && Boolean(product.imageUrl),
-    )
+    .filter((product) => {
+      if (!baseListingEligible(product, country)) return false;
+      if (product.isBoosted) return true;
+      return isAiApprovedHero(product);
+    })
     .sort((a, b) => {
+      const boost = Number(Boolean(b.isBoosted)) - Number(Boolean(a.isBoosted));
+      if (boost !== 0) return boost;
       const score = b.imageQualityScore - a.imageQualityScore;
       if (score !== 0) return score;
       return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
@@ -85,7 +113,10 @@ export function selectDiverseProducts(
   limit = 4,
   dayKey = new Date().toISOString().slice(0, 10),
 ): SellerProductCandidate[] {
+  // Boosted first, then fair daily rotation within each tier.
   const ranked = [...products].sort((a, b) => {
+    const boost = Number(Boolean(b.isBoosted)) - Number(Boolean(a.isBoosted));
+    if (boost !== 0) return boost;
     const ra = dailyRotationRank(a.id, dayKey);
     const rb = dailyRotationRank(b.id, dayKey);
     if (ra !== rb) return ra - rb;
@@ -96,8 +127,30 @@ export function selectDiverseProducts(
   const sellers = new Set<string>();
   const categories = new Set<string>();
 
+  // Pass 1: prefer boosted with seller + category diversity
   for (const product of ranked) {
     if (selected.length >= limit) break;
+    if (!product.isBoosted) continue;
+    if (sellers.has(product.sellerId)) continue;
+    if (categories.has(product.categoryId)) continue;
+    selected.push(product);
+    sellers.add(product.sellerId);
+    categories.add(product.categoryId);
+  }
+
+  // Pass 2: remaining boosted without repeating sellers
+  for (const product of ranked) {
+    if (selected.length >= limit) break;
+    if (!product.isBoosted) continue;
+    if (sellers.has(product.sellerId)) continue;
+    selected.push(product);
+    sellers.add(product.sellerId);
+  }
+
+  // Pass 3: non-boosted AI-approved fill with diversity
+  for (const product of ranked) {
+    if (selected.length >= limit) break;
+    if (product.isBoosted) continue;
     if (sellers.has(product.sellerId)) continue;
     if (categories.has(product.categoryId)) continue;
     selected.push(product);
@@ -138,17 +191,25 @@ export function buildHomepageBanners(
     .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
 
   const eligible = selectEligibleProducts(products, country);
-  const selected = selectDiverseProducts(eligible, 4);
+  // Prefer more seller product slides when boosted inventory exists (still ≤10 total).
+  const boostedCount = eligible.filter((p) => p.isBoosted).length;
+  const sellerLimit = boostedCount >= 3 ? 6 : 4;
+  const selected = selectDiverseProducts(eligible, sellerLimit);
 
   const sellerBanners: MarketHeroBanner[] = selected.map((product) => ({
     id: `product-${product.id}`,
     source: "seller",
     imageUrl: product.imageUrl,
     title: product.title,
-    subtitle: t("home.heroDiscoverMore", { defaultValue: "Discover more" }),
-    description: t("home.heroAvailableOnFlexa", {
-      defaultValue: "Available on Flexa Market from a verified seller.",
-    }),
+    // Boosted product slides: real title + verified price only (no fake promo copy).
+    subtitle: product.isBoosted
+      ? ""
+      : t("home.heroDiscoverMore", { defaultValue: "Discover more" }),
+    description: product.isBoosted
+      ? ""
+      : t("home.heroAvailableOnFlexa", {
+          defaultValue: "Available on Flexa Market from a verified seller.",
+        }),
     buttonLabel: t("home.shopNow", { defaultValue: "Shop Now" }),
     targetUrl: productUrl(product.id),
     countryCode: country,
@@ -157,9 +218,17 @@ export function buildHomepageBanners(
     listingId: Number(product.id) || null,
   }));
 
-  const officialQueue = official.slice(0, 6);
+  // When many boosted sellers are available, give product slides more slots.
+  const officialCap = sellerBanners.length >= 5 ? 4 : 6;
+  const officialQueue = official.slice(0, officialCap);
   const sellerQueue = [...sellerBanners];
   const result: MarketHeroBanner[] = [];
+
+  // Prefer leading with a boosted seller product when available.
+  if (sellerQueue.length && selected.some((p) => p.isBoosted)) {
+    const firstSeller = sellerQueue.shift();
+    if (firstSeller) result.push(firstSeller);
+  }
 
   while (result.length < 10 && (officialQueue.length || sellerQueue.length)) {
     const first = officialQueue.shift();

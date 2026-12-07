@@ -177,13 +177,16 @@ async function completeWithAnthropic(opts: CompleteOptions): Promise<{ text: str
   const useOpus = Boolean(opts.allowOpus) && isOpusAllowed();
   const model = useOpus ? FLEXA_AI_OPUS : FLEXA_AI_HAIKU;
 
-  const response = await client.messages.create({
-    model,
-    max_tokens: opts.maxTokens ?? 1024,
-    temperature: opts.temperature ?? 0.4,
-    system: opts.system,
-    messages: opts.messages.map((m) => ({ role: m.role, content: m.content })),
-  });
+  const response = await client.messages.create(
+    {
+      model,
+      max_tokens: opts.maxTokens ?? 1024,
+      temperature: opts.temperature ?? 0.4,
+      system: opts.system,
+      messages: opts.messages.map((m) => ({ role: m.role, content: m.content })),
+    },
+    opts.timeoutMs ? { signal: AbortSignal.timeout(opts.timeoutMs) } : undefined,
+  );
 
   return { text: extractText(response), model, provider: "anthropic" };
 }

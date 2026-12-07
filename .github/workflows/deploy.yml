@@ -39,7 +39,7 @@ on:
 # left forever-queued jobs (0 runners) + startup_failure with cancel-in-progress:false,
 # so main tip never reached DigitalOcean while /healthz stayed on an older SHA.
 concurrency:
-  group: digitalocean-deploy-${{ github.ref }}
+  group: digitalocean-deploy-v2-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

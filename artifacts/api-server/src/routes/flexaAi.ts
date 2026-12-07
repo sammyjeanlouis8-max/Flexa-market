@@ -89,7 +89,8 @@ If unsure, say so. Prefer Haiku-cost concise answers.`;
 
 function rejectIfDisabled(cap: FlexaAiCapability, res: import("express").Response): boolean {
   if (!isCapabilityEnabled(cap)) {
-    res.status(503).json({
+    // Prefer 502 over 503 — App Platform HTML-wraps application 503 responses.
+    res.status(502).json({
       error: `Flexa AI capability "${cap}" is disabled`,
       code: "AI_CAPABILITY_DISABLED",
     });
@@ -146,9 +147,14 @@ async function runCapability(opts: {
       quota: { ...quota, remaining: Math.max(0, quota.remaining - 1) },
     });
   } catch (err: any) {
-    const status = err?.status ?? (err?.code === "AI_QUOTA_EXCEEDED" ? 429 : err?.code === "AI_NOT_CONFIGURED" ? 503 : 500);
+    // App Platform rewrites application 503 into HTML via_upstream pages.
+    // Prefer 502 JSON so clients (and QA probes) always see structured errors.
+    const raw =
+      err?.status ??
+      (err?.code === "AI_QUOTA_EXCEEDED" ? 429 : err?.code === "AI_NOT_CONFIGURED" ? 502 : 500);
+    const status = raw === 503 || raw === 500 ? 502 : raw;
     if (status >= 500) logger.warn({ err: err?.message, capability: opts.capability }, "Flexa AI request failed");
-    opts.res.status(status === 500 ? 503 : status).json({
+    opts.res.status(status).json({
       error: err?.message ?? "Flexa AI unavailable",
       code: err?.code ?? "AI_ERROR",
     });

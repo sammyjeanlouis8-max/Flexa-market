@@ -379,3 +379,27 @@ test("review notes draft exists for console submit prep", () => {
   assert.match(notes, /UNVERIFIED/);
   assert.match(notes, /Stripe PaymentSheet/);
 });
+
+test("PDP seller reviews expose report and block", () => {
+  const src = read("components/listing/PremiumListingDetail.tsx");
+  assert.match(src, /pdp-review-report-/);
+  assert.match(src, /pdp-review-block-/);
+  assert.match(src, /targetType: "seller_review"/);
+  assert.match(src, /blockUser/);
+});
+
+test("seller center reviews expose report (services + autoparts)", () => {
+  const services = read("app/services/center-reviews.tsx");
+  assert.match(services, /services-center-review-report-/);
+  assert.match(services, /reportContent/);
+  const parts = read("app/autoparts/center-reviews.tsx");
+  assert.match(parts, /autoparts-center-review-report-/);
+  assert.match(parts, /reportContent/);
+});
+
+test("community guidelines mention Report and Block", () => {
+  const src = read("constants/legalContent.ts");
+  assert.match(src, /"community-guidelines"/);
+  assert.match(src, /Report and Block/);
+  assert.match(src, /heading: "Blocking"/);
+});

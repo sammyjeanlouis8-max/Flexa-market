@@ -1559,6 +1559,71 @@ export default function PremiumListingDetail() {
                         <Text style={styles.verifiedPillText}>Verified</Text>
                       </View>
                     ) : null}
+                    {token && r.reviewerId && Number(user?.id) !== Number(r.reviewerId) ? (
+                      <View style={{ flexDirection: "row", gap: 10, marginLeft: "auto" }}>
+                        <Pressable
+                          testID={`pdp-review-report-${r.id}`}
+                          hitSlop={8}
+                          onPress={() =>
+                            Alert.alert("Report review", "Report this review as inappropriate?", [
+                              { text: "Cancel", style: "cancel" },
+                              {
+                                text: "Report",
+                                style: "destructive",
+                                onPress: () =>
+                                  void reportContent(
+                                    {
+                                      targetType: "seller_review",
+                                      targetId: r.id,
+                                      reason: "Inappropriate seller review",
+                                    },
+                                    token,
+                                  )
+                                    .then(() =>
+                                      Alert.alert("Reported", "Thanks — moderators will review."),
+                                    )
+                                    .catch((e: unknown) =>
+                                      Alert.alert(
+                                        "Report failed",
+                                        e instanceof Error ? e.message : "Try again",
+                                      ),
+                                    ),
+                              },
+                            ])
+                          }
+                        >
+                          <Text style={{ color: "#B91C1C", fontWeight: "700", fontSize: 12 }}>Report</Text>
+                        </Pressable>
+                        <Pressable
+                          testID={`pdp-review-block-${r.id}`}
+                          hitSlop={8}
+                          onPress={() =>
+                            Alert.alert(
+                              "Block user",
+                              "You will no longer see this user’s reviews or messages. Continue?",
+                              [
+                                { text: "Cancel", style: "cancel" },
+                                {
+                                  text: "Block",
+                                  style: "destructive",
+                                  onPress: () =>
+                                    void blockUser(Number(r.reviewerId), token)
+                                      .then(() => Alert.alert("Blocked", "User blocked."))
+                                      .catch((e: unknown) =>
+                                        Alert.alert(
+                                          "Block failed",
+                                          e instanceof Error ? e.message : "Try again",
+                                        ),
+                                      ),
+                                },
+                              ],
+                            )
+                          }
+                        >
+                          <Text style={{ color: "#B91C1C", fontWeight: "700", fontSize: 12 }}>Block</Text>
+                        </Pressable>
+                      </View>
+                    ) : null}
                   </View>
                   <Text style={styles.reviewComment} numberOfLines={4}>
                     {r.comment}

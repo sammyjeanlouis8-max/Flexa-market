@@ -2,6 +2,7 @@ import { useLocalSearchParams } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   StyleSheet,
   Text,
@@ -16,6 +17,7 @@ import {
   replyToAutopartsReview,
   type AutopartsReview,
 } from "@/lib/autopartsApi";
+import { reportContent } from "@/lib/engagementApi";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 
 export default function AutopartsCenterReviewsScreen() {
@@ -66,7 +68,53 @@ export default function AutopartsCenterReviewsScreen() {
       ) : (
         rows.map((r) => (
           <View key={r.id} style={styles.card}>
-            <Text style={styles.rating}>★ {r.overallRating}</Text>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+              <Text style={styles.rating}>★ {r.overallRating}</Text>
+              {token ? (
+                <Pressable
+                  testID={`autoparts-center-review-report-${r.id}`}
+                  hitSlop={8}
+                  onPress={() =>
+                    Alert.alert(
+                      t("autoparts_reportReview") || "Report review",
+                      t("autoparts_reportReviewBody") || "Report this review as inappropriate?",
+                      [
+                        { text: t("common_cancel") || "Cancel", style: "cancel" },
+                        {
+                          text: t("autoparts_report") || "Report",
+                          style: "destructive",
+                          onPress: () =>
+                            void reportContent(
+                              {
+                                targetType: "autoparts_review",
+                                targetId: r.id,
+                                reason: "Inappropriate autoparts review",
+                              },
+                              token,
+                            )
+                              .then(() =>
+                                Alert.alert(
+                                  t("autoparts_reported") || "Reported",
+                                  t("autoparts_reportedBody") || "Thanks — moderators will review.",
+                                ),
+                              )
+                              .catch((e: unknown) =>
+                                Alert.alert(
+                                  t("autoparts_reportFailed") || "Report failed",
+                                  e instanceof Error ? e.message : "Try again",
+                                ),
+                              ),
+                        },
+                      ],
+                    )
+                  }
+                >
+                  <Text style={{ color: "#b91c1c", fontWeight: "700", fontSize: 12 }}>
+                    {t("autoparts_report") || "Report"}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
             <Text style={styles.comment}>{r.comment || "—"}</Text>
             {r.ownerReply ? (
               <Text style={styles.reply}>

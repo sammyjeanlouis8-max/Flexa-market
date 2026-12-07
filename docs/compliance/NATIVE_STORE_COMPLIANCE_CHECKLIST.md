@@ -33,6 +33,7 @@ Never claim **100% compliance** without device review + console questionnaires c
 | **10** | Music comment block | Report + Block on now-playing music comments (`user_id`) |
 | **11** | Beauty review report | Report action on published beauty business reviews |
 | **12** | Admin defense + playlist UGC + review notes | AdminActionList blocks fintech kinds; playlist Report/Block; ASC notes draft |
+| **13** | PDP + seller-center reviews + guidelines | Seller review Report/Block on PDP; center review Report; guidelines Block section |
 
 ---
 
@@ -216,6 +217,14 @@ Never claim **100% compliance** without device review + console questionnaires c
 | C35 | `music/playlist/[id].tsx` | Apple 1.2 UGC | HIGH | Public playlists lacked report/block | Report playlist + Block owner | storeComplianceGaps |
 | C36 | `APP_STORE_REVIEW_NOTES_DRAFT.md` | Process | — | No paste-ready review notes | Draft notes for ASC/Play (demo + rights TBD) | storeComplianceGaps |
 
+### Fixed — Batch 13
+
+| ID | Screen / file | Policy | Risk | Root cause | Correction | Tests |
+|----|---------------|--------|------|------------|------------|-------|
+| C37 | `PremiumListingDetail.tsx` reviews | Apple 1.2 UGC | HIGH | Seller reviews had no report/block | Report + Block reviewer | storeComplianceGaps |
+| C38 | Services + Autoparts center reviews | Apple 1.2 UGC | MEDIUM | Seller inbox lacked report | Report review | storeComplianceGaps |
+| C39 | `legalContent.ts` community guidelines | Apple 1.2 | MEDIUM | Guidelines omitted Block | Report/Block + Blocking section | storeComplianceGaps |
+
 ### Open / UNVERIFIED (next batches)
 
 | ID | Issue | Risk | Status |
@@ -230,11 +239,11 @@ Never claim **100% compliance** without device review + console questionnaires c
 
 ---
 
-## Automated evidence (Batches 1–12)
+## Automated evidence (Batches 1–13)
 
 ```text
 node --test artifacts/mobile/tests/storeComplianceGaps.test.js
-→ 45 pass / 0 fail (Batches 1–12)
+→ 48 pass / 0 fail (Batches 1–13)
 
 Screen inventory: `docs/compliance/NATIVE_SCREEN_INVENTORY.md` (260 routes; device UNVERIFIED).
 

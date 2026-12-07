@@ -16,10 +16,11 @@ const ai = anthropicBaseURL && anthropicApiKey
 // Returns per-user wallet audit: balance, sum_in, sum_out, expected, gap, flags
 router.get("/admin/wallet-monitor", requireAdmin, async (req, res): Promise<void> => {
   try {
+    // Schema note: `users.name` (not full_name); users has no is_deleted column.
     const rows = await db.execute(sql`
       SELECT
         u.id                                                        AS user_id,
-        u.full_name,
+        u.name                                                      AS full_name,
         u.email,
         u.phone,
         u.country,
@@ -56,8 +57,7 @@ router.get("/admin/wallet-monitor", requireAdmin, async (req, res): Promise<void
       FROM users u
       LEFT JOIN promo_wallets pw ON pw.user_id = u.id
       LEFT JOIN wallet_transactions wt ON wt.user_id = u.id
-      WHERE u.is_deleted IS DISTINCT FROM true
-      GROUP BY u.id, u.full_name, u.email, u.phone, u.country,
+      GROUP BY u.id, u.name, u.email, u.phone, u.country,
                u.is_flagged, u.is_banned, pw.balance_usd, pw.promo_balance
       HAVING COALESCE(pw.balance_usd, 0) > 0
           OR COUNT(wt.id) > 0
@@ -156,8 +156,9 @@ router.get("/admin/wallet-monitor/:userId/transactions", requireAdmin, async (re
   if (isNaN(userId)) { res.status(400).json({ error: "Invalid userId" }); return; }
 
   try {
+    // wallet_transactions columns: note / payment_ref (not description / reference_id).
     const rows = await db.execute(sql`
-      SELECT id, type, amount_usd, description, created_at, reference_id
+      SELECT id, type, amount_usd, note AS description, created_at, payment_ref AS reference_id
       FROM wallet_transactions
       WHERE user_id = ${userId}
       ORDER BY created_at DESC

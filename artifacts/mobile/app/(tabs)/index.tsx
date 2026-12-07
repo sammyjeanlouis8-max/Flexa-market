@@ -1,6 +1,7 @@
 /**
- * Native Home — matches mobile web layout (green chrome via AppHeader/drawer,
- * category strip, boosted hero, Shop by Category, Today's Picks 2-col grid, FAB CalcAI).
+ * Native Home — green chrome via AppHeader/drawer, boosted hero,
+ * compact classic Shop by Category, Today's Picks 2-col grid, FAB CalcAI.
+ * No secondary product strip / quick-entry row (Orders & Favorites live in Account).
  */
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
@@ -12,7 +13,6 @@ import {
   FlatList,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -226,14 +226,6 @@ export default function HomeTab() {
     );
   }, [featured, listings]);
 
-  const heroStrip = useMemo(() => {
-    const pool = [...featured, ...listings].filter(
-      (l, i, arr) => arr.findIndex((x) => x.id === l.id) === i,
-    );
-    const boosted = pool.filter((l) => l.isBoosted);
-    return (boosted.length ? boosted : pool).slice(0, 8);
-  }, [featured, listings]);
-
   const listPadBottom = useTabContentPaddingBottom(88);
 
   // Essential top sections MUST stay above the product feed (website parity).
@@ -333,45 +325,6 @@ export default function HomeTab() {
         </Pressable>
       ) : null}
 
-      {heroStrip.length > 1 ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.heroStripContent}
-          style={styles.heroStrip}
-        >
-          {heroStrip.map((item) => {
-            const img = resolveMediaUrl(item.images?.[0]);
-            return (
-              <Pressable
-                key={item.id}
-                style={styles.stripCard}
-                onPress={() =>
-                  router.push({ pathname: "/listing/[id]", params: { id: String(item.id) } })
-                }
-              >
-                {img ? (
-                  <Image source={{ uri: img }} style={styles.stripThumb} contentFit="cover" />
-                ) : (
-                  <View style={[styles.stripThumb, styles.stripThumbPh]} />
-                )}
-                <View style={styles.stripMeta}>
-                  <Text style={styles.stripTitle} numberOfLines={1}>
-                    {item.title}
-                  </Text>
-                  <Text style={styles.stripPrice}>{formatPrice(item)}</Text>
-                </View>
-                {item.isBoosted ? (
-                  <View style={styles.stripBoost}>
-                    <Text style={styles.stripBoostText}>↑</Text>
-                  </View>
-                ) : null}
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      ) : null}
-
       {categories.length > 0 ? (
         <View style={styles.section}>
           <View style={styles.sectionHead}>
@@ -381,9 +334,10 @@ export default function HomeTab() {
               <Feather name="chevron-right" size={14} color={colors.flexaGreen} />
             </Pressable>
           </View>
-          <View style={styles.catGrid}>
+          <View style={styles.catGrid} testID="home-category-grid">
             {categories.slice(0, 8).map((cat) => (
-              <Pressable testID="auto-index-362451a9"
+              <Pressable
+                testID={`home-cat-${cat.slug}`}
                 key={String(cat.id)}
                 style={styles.catTile}
                 onPress={() => {
@@ -391,7 +345,9 @@ export default function HomeTab() {
                   router.push({ pathname: "/search", params: { category: cat.slug } } as any);
                 }}
               >
-                <Text style={styles.catTileIcon}>{cat.icon || "📦"}</Text>
+                <View style={styles.catTileIconWrap}>
+                  <Text style={styles.catTileIcon}>{cat.icon || "📦"}</Text>
+                </View>
                 <Text style={styles.catTileName} numberOfLines={2}>
                   {cat.name}
                 </Text>
@@ -586,36 +542,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     textTransform: "uppercase",
   },
-  heroStrip: { marginTop: 0, marginHorizontal: -12 },
-  heroStripContent: { paddingHorizontal: 12, gap: 8 },
-  stripCard: {
-    width: 124,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    backgroundColor: MINT,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: "#A7F3D0",
-    padding: 7,
-  },
-  stripThumb: { width: 40, height: 40, borderRadius: 10, backgroundColor: "#D1FAE5" },
-  stripThumbPh: { backgroundColor: "#D1FAE5" },
-  stripMeta: { flex: 1, minWidth: 0 },
-  stripTitle: { fontSize: 10, fontWeight: "800", color: "#0F172A" },
-  stripPrice: { fontSize: 11, fontWeight: "700", color: FOREST_DARK, marginTop: 2 },
-  stripBoost: {
-    position: "absolute",
-    top: 6,
-    right: 6,
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: colors.flexaOrange,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  stripBoostText: { color: "#fff", fontSize: 9, fontWeight: "900" },
   boostBadge: {
     alignSelf: "flex-start",
     backgroundColor: colors.flexaOrange,
@@ -650,24 +576,40 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 14, fontWeight: "800", color: "#0F172A" },
   seeAll: { flexDirection: "row", alignItems: "center", gap: 2 },
   seeAllText: { color: colors.flexaGreen, fontSize: 11, fontWeight: "700" },
-  catGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  // Classic compact 4-col: small icon chip + label (no bulky mint tiles).
+  catGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    rowGap: 10,
+    columnGap: 0,
+  },
   catTile: {
-    width: "23%",
-    flexGrow: 1,
-    minWidth: "22%",
-    maxWidth: "24%",
-    backgroundColor: MINT,
-    borderWidth: 1,
-    borderColor: "#A7F3D0",
-    borderRadius: 14,
-    paddingVertical: 8,
-    paddingHorizontal: 4,
+    width: "24%",
+    alignItems: "center",
+    justifyContent: "flex-start",
+    gap: 4,
+    paddingVertical: 2,
+    paddingHorizontal: 2,
+  },
+  catTileIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    backgroundColor: "#F8FAFC",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#E2E8F0",
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
   },
-  catTileIcon: { fontSize: 22 },
-  catTileName: { fontSize: 10, fontWeight: "800", textAlign: "center", color: FOREST_DARK, lineHeight: 12 },
+  catTileIcon: { fontSize: 18 },
+  catTileName: {
+    fontSize: 9,
+    fontWeight: "600",
+    textAlign: "center",
+    color: "#334155",
+    lineHeight: 11,
+  },
   signInBanner: {
     flexDirection: "row",
     alignItems: "center",

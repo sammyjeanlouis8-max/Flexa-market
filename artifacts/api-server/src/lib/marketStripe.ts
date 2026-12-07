@@ -4,7 +4,7 @@
  * Settlement reuses listing checkout stock/order activation (ready_to_ship).
  */
 import { and, eq, sql } from "drizzle-orm";
-import { db, listingsTable, notificationsTable, transactionsTable } from "@workspace/db";
+import { db, listingsTable, notificationsTable, transactionsTable, usersTable } from "@workspace/db";
 import type Stripe from "stripe";
 import { getStripeClient } from "./stripeClient";
 import { logger } from "./logger";
@@ -221,6 +221,30 @@ export async function markMarketOrderPaidFromStripe(
         referenceId: updatedTx.id,
       })
       .catch(() => {});
+  }
+
+  // Referral commission (idempotent per transaction) — Stripe path was previously missing.
+  if (buyerUserId && updatedTx.id) {
+    try {
+      const [buyer] = await db
+        .select({ referredByUserId: usersTable.referredByUserId })
+        .from(usersTable)
+        .where(eq(usersTable.id, buyerUserId))
+        .limit(1);
+      const purchaseAmount = Number(updatedTx.amount) || 0;
+      if (buyer?.referredByUserId && purchaseAmount > 14.99) {
+        const { awardReferralCommission } = await import("./referralCommissions");
+        await awardReferralCommission({
+          referrerUserId: buyer.referredByUserId,
+          buyerUserId,
+          transactionId: updatedTx.id,
+          purchaseAmount,
+          currency: updatedTx.currency || "USD",
+        });
+      }
+    } catch (err) {
+      logger.error({ err, orderId: updatedTx.id }, "Market referral commission award failed (non-fatal)");
+    }
   }
 
   logger.info(

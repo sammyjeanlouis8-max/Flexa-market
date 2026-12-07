@@ -7160,6 +7160,66 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
     logger.warn({ err: err?.message }, "Migration: market hero banners failed (non-fatal)");
   }
 
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE promo_purchase_commissions
+        ADD COLUMN IF NOT EXISTS purchase_amount_minor INTEGER,
+        ADD COLUMN IF NOT EXISTS commission_amount_minor INTEGER,
+        ADD COLUMN IF NOT EXISTS currency TEXT NOT NULL DEFAULT 'USD',
+        ADD COLUMN IF NOT EXISTS payout_id INTEGER,
+        ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+      UPDATE promo_purchase_commissions
+        SET commission_amount_minor = ROUND(commission_amount * 100)::int
+        WHERE commission_amount_minor IS NULL;
+      UPDATE promo_purchase_commissions
+        SET purchase_amount_minor = ROUND(purchase_amount * 100)::int
+        WHERE purchase_amount_minor IS NULL;
+
+      -- Deduplicate before unique index (keep newest row per transaction).
+      DELETE FROM promo_purchase_commissions a
+        USING promo_purchase_commissions b
+        WHERE a.transaction_id IS NOT NULL
+          AND a.transaction_id = b.transaction_id
+          AND a.id < b.id;
+
+      CREATE UNIQUE INDEX IF NOT EXISTS promo_purchase_commissions_tx_uidx
+        ON promo_purchase_commissions(transaction_id)
+        WHERE transaction_id IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS promo_purchase_commissions_referrer_idx
+        ON promo_purchase_commissions(referrer_user_id);
+      CREATE INDEX IF NOT EXISTS promo_purchase_commissions_status_idx
+        ON promo_purchase_commissions(status);
+
+      CREATE TABLE IF NOT EXISTS referral_payouts (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id),
+        amount_minor INTEGER NOT NULL,
+        currency TEXT NOT NULL DEFAULT 'USD',
+        method TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        country TEXT,
+        stripe_transfer_id TEXT,
+        stripe_account_id TEXT,
+        idempotency_key TEXT NOT NULL,
+        failure_reason TEXT,
+        commission_ids TEXT NOT NULL DEFAULT '[]',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        paid_at TIMESTAMPTZ
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS referral_payouts_idempotency_uidx
+        ON referral_payouts(idempotency_key);
+      CREATE INDEX IF NOT EXISTS referral_payouts_user_idx ON referral_payouts(user_id);
+      CREATE INDEX IF NOT EXISTS referral_payouts_status_idx ON referral_payouts(status);
+    `));
+    applied += 1;
+    logger.info("Migration: referral commissions minor units + payouts table");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: referral commissions/payouts failed (non-fatal)");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

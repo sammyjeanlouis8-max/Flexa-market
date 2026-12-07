@@ -86,6 +86,8 @@ const AdminBroadcastPage          = lazy(() => import("@/pages/AdminBroadcastPag
 const AdminSmsBroadcastPage       = lazy(() => import("@/pages/AdminSmsBroadcastPage"));
 const AdminPushNotificationsPage  = lazy(() => import("@/pages/AdminPushNotificationsPage"));
 const CommissionPromo       = lazy(() => import("@/pages/CommissionPromo"));
+const ReferralProgramPage   = lazy(() => import("@/pages/ReferralProgram"));
+const ReferralHistoryPage   = lazy(() => import("@/pages/ReferralHistory"));
 const Chatbot            = lazy(() => import("@/pages/Chatbot"));
 const CalculatorPage     = lazy(() => import("@/pages/Calculator"));
 const WalletPage         = lazy(() => import("@/pages/Wallet"));
@@ -511,6 +513,8 @@ function LayoutRoutes() {
           <Route path="/support/:id" component={Support} />
           <Route path="/wallet" component={WalletPage} />
           <Route path="/commission-promo" component={CommissionPromo} />
+          <Route path="/referral" component={ReferralProgramPage} />
+          <Route path="/referral/history" component={ReferralHistoryPage} />
           <Route path="/wallet/history" component={WalletHistory} />
           <Route path="/subscription" component={SubscriptionPage} />
           <Route path="/agent" component={AgentDashboard} />

@@ -395,11 +395,11 @@ export default function PremiumSideMenu({ open, onClose, onNavigate, showDeliver
         { icon: Music2, label: "Flexa Music", href: "/music", testId: "drawer-flexa-music" },
         ...(user ? [
           { icon: Zap, label: t("nav.myBoosts"), href: "/booster", testId: "drawer-my-boosts" } as NavItem,
-          { icon: Coins, label: t("nav.commissionPromo"), href: "/commission-promo", testId: "drawer-commission-promo" } as NavItem,
+          { icon: Coins, label: t("nav.commissionPromo"), href: "/referral", testId: "drawer-commission-promo" } as NavItem,
         ] : []),
         { icon: Briefcase, label: t("nav.jobsOpportunities", { defaultValue: t("nav.jobs") }), href: "/jobs", testId: "drawer-jobs" },
         ...(user ? [
-          { icon: Award, label: t("nav.referralProgram", { defaultValue: "Referral Program" }), href: "/leaderboard", testId: "drawer-referral" } as NavItem,
+          { icon: Award, label: t("nav.referralProgram", { defaultValue: "Referral Program" }), href: "/referral", testId: "drawer-referral" } as NavItem,
         ] : []),
         { icon: Sparkles, label: "FlexaBot AI", href: "/chatbot", testId: "drawer-chatbot" },
         { icon: HelpCircle, label: t("nav.supportHelp", { defaultValue: t("nav.support") }), href: "/support", testId: "drawer-support" },

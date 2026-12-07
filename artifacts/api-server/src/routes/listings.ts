@@ -2806,24 +2806,21 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
     ]).catch(e => req.log.error({ err: e }, "[purchase] promo code recording failed"));
   }
 
-  // Award $0.40 referral purchase commission (best-effort, non-fatal).
-  // Reuses buyerReferredByUserId already fetched above (avoids a second DB query).
-  if (productPrice > 14.99 && buyerReferredByUserId) {
-    (async () => {
-      try {
-        const cycleMonth = new Date().toISOString().slice(0, 7); // "YYYY-MM"
-        await db.insert(promoPurchaseCommissionsTable).values({
+  // Award $0.40 referral purchase commission (best-effort, idempotent per transaction).
+  if (productPrice > 14.99 && buyerReferredByUserId && insertedTxId) {
+    void import("../lib/referralCommissions")
+      .then(({ awardReferralCommission }) =>
+        awardReferralCommission({
           referrerUserId: buyerReferredByUserId!,
           buyerUserId: req.userId!,
           transactionId: insertedTxId,
           purchaseAmount: productPrice,
-          commissionAmount: 0.40,
-          cycleMonth,
-        });
-      } catch (commErr) {
+          currency: listing.currency || "USD",
+        }),
+      )
+      .catch((commErr) => {
         req.log.error({ err: commErr }, "[purchase] commission award failed (non-fatal)");
-      }
-    })();
+      });
   }
 
   // Best-effort notifications (non-critical).

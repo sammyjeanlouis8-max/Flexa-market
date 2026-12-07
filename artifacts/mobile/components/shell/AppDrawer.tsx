@@ -304,12 +304,12 @@ export function AppDrawer() {
         ...(user
           ? ([
               { icon: "zap", label: "My Active Boosts", href: "/my-boosts", testID: "drawer-my-boosts" },
-              { icon: "percent", label: "Commission Promo", href: "/commission-promo", testID: "drawer-commission" },
+              { icon: "percent", label: "Commission Promo", href: "/referral", testID: "drawer-commission" },
             ] as DrawerItem[])
           : []),
         { icon: "briefcase", label: "Jobs & Opportunities", href: "/jobs", testID: "drawer-jobs" },
         ...(user
-          ? ([{ icon: "award", label: "Referral Program", href: "/leaderboard", testID: "drawer-referral" }] as DrawerItem[])
+          ? ([{ icon: "award", label: "Referral Program", href: "/referral", testID: "drawer-referral" }] as DrawerItem[])
           : []),
         { icon: "star", label: "FlexaBot AI", href: "/chatbot", testID: "drawer-chatbot" },
         { icon: "help-circle", label: "Support & Help", href: "/support", testID: "drawer-support" },

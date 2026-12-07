@@ -21,8 +21,15 @@ export const jobsTable = pgTable("jobs", {
   title: text("title").notNull(),
   description: text("description").notNull(),
   budget: real("budget"),                 // optional (e.g. cash/HTG amount)
+  salaryMax: real("salary_max"),
   location: text("location"),
   country: text("country"),
+  category: text("category"),
+  jobType: text("job_type"),
+  workSchedule: text("work_schedule"),
+  experienceLevel: text("experience_level"),
+  deadline: timestamp("deadline", { withTimezone: true }),
+  applicationCount: integer("application_count").notNull().default(0),
   status: text("status").notNull().default("draft"),  // 'draft' | 'open' | 'claimed' | 'cancelled'
   paid: boolean("paid").notNull().default(false),
   paymentMethod: text("payment_method"),   // 'card' | 'moncash' | 'natcash' | 'usdt'

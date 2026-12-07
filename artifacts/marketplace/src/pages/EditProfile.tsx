@@ -14,7 +14,7 @@ import { useAuth } from "@/contexts/auth";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import {
-  Camera, Check, CheckCircle, Clock, Globe, Loader2,
+  Camera, Check, CheckCircle, Clock, Globe, Loader2, Mail,
   Lock, Phone, Shield, Sparkles, Star, Store, UserPlus, UserX, AlertTriangle,
 } from "lucide-react";
 import { useUpload } from "@workspace/object-storage-web";
@@ -508,6 +508,8 @@ export default function EditProfile() {
   const [newPhone, setNewPhone] = useState("");
   const [otp, setOtp] = useState("");
   const [devCode, setDevCode] = useState<string | null>(null);
+  const [otpChannel, setOtpChannel] = useState<"sms" | "email">("sms");
+  const [otpMaskedEmail, setOtpMaskedEmail] = useState<string | null>(null);
 
   // ── Phone-change state (email OTP flow) ────────────────────────────────────
   const [phoneEditOpen, setPhoneEditOpen]       = useState(false);
@@ -569,6 +571,17 @@ export default function EditProfile() {
   };
 
   useEffect(() => { if (!isLoading && !user) setLocation("/auth/login"); }, [user, isLoading]);
+
+  // Deep-link from Jobs identity gate: /profile/edit?verifyPhone=1
+  useEffect(() => {
+    if (!user) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("verifyPhone") !== "1") return;
+    setPhoneEditOpen(true);
+    if (user.phone && !user.isPhoneVerified) {
+      setNewPhoneInput(user.phone);
+    }
+  }, [user]);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -658,18 +671,43 @@ export default function EditProfile() {
   // Map ISO → canonical country name expected by the backend
   const newCountryName = newPhoneIso ? (ISO_TO_COUNTRY[newPhoneIso] ?? selectedCountryInfo?.name ?? "") : "";
 
-  const handleSendOtp = () => {
+  const fullNewPhone = selectedCountryInfo
+    ? `${selectedCountryInfo.dialCode}${newPhone.replace(/\D/g, "")}`
+    : newPhone.trim();
+
+  const handleSendOtp = (channel: "sms" | "email" = "sms") => {
     if (!newPhoneIso || !newPhone.trim()) return;
     sendOtp.mutate(
-      { data: { phone: newPhone.trim(), country: newCountryName } },
+      { data: { phone: fullNewPhone, country: newCountryName, channel } as any },
       {
         onSuccess: (res: any) => {
           setDevCode(res.devCode ?? null);
-          toast({ title: "Code sent! 📱" });
+          setOtpChannel((res?.channel as "sms" | "email") || channel);
+          setOtpMaskedEmail(res?.maskedEmail ?? null);
+          toast({
+            title: channel === "email" || res?.channel === "email"
+              ? t("auth.codeSentEmail", "Code sent by email")
+              : "Code sent! 📱",
+          });
           setChangeStep("otp");
         },
-        onError: (e: any) =>
-          toast({ title: "That number doesn't look right", description: e?.data?.error ?? "Check it and try again", variant: "destructive" }),
+        onError: (e: any) => {
+          const emailFallback = e?.data?.emailFallbackAvailable === true || e?.data?.code === "SMS_UNAVAILABLE";
+          if (channel === "sms" && emailFallback) {
+            setOtpChannel("sms");
+            setChangeStep("otp");
+            toast({
+              title: t("auth.smsUnavailable", "SMS unavailable"),
+              description: t("auth.tryEmailFallback", "We couldn't deliver SMS. Try confirmation by email."),
+            });
+            return;
+          }
+          toast({
+            title: "That number doesn't look right",
+            description: e?.data?.error ?? "Check it and try again",
+            variant: "destructive",
+          });
+        },
       }
     );
   };
@@ -677,7 +715,7 @@ export default function EditProfile() {
   const handleVerifyAndChange = () => {
     if (!newPhoneIso || !newPhone || !otp) return;
     verifyOtp.mutate(
-      { data: { phone: newPhone.trim(), country: newCountryName, code: otp.trim() } },
+      { data: { phone: fullNewPhone, country: newCountryName, code: otp.trim() } },
       {
         onSuccess: (res: any) => {
           changeCountry.mutate(
@@ -981,10 +1019,50 @@ export default function EditProfile() {
             )}
           </div>
           {!phoneEditOpen && (
-            <Button variant="outline" size="sm" onClick={() => setPhoneEditOpen(true)} className="rounded-xl shrink-0">
-              <Phone className="h-3.5 w-3.5 mr-1.5" />
-              {user?.phone ? t("editProfile.change") : t("editProfile.add")}
-            </Button>
+            <div className="flex flex-col items-end gap-2 shrink-0">
+              <Button variant="outline" size="sm" onClick={() => setPhoneEditOpen(true)} className="rounded-xl">
+                <Phone className="h-3.5 w-3.5 mr-1.5" />
+                {user?.phone ? t("editProfile.change") : t("editProfile.add")}
+              </Button>
+              {user?.phone && !user.isPhoneVerified && (
+                <Button
+                  size="sm"
+                  className="rounded-xl h-8 text-xs"
+                  data-testid="button-verify-phone-email"
+                  onClick={async () => {
+                    setPhoneEditOpen(true);
+                    setNewPhoneInput(user.phone || "");
+                    setPhoneSending(true);
+                    try {
+                      const r = await fetch(`${BASE}/api/users/me/phone-verify-request`, {
+                        method: "POST",
+                        headers: { Authorization: authHeader, "Content-Type": "application/json" },
+                        body: JSON.stringify({ phone: user.phone }),
+                      });
+                      const d = await r.json();
+                      if (!r.ok) throw new Error(d.error ?? "Erè");
+                      if (d.alreadyVerified) {
+                        queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
+                        toast({ title: t("editProfile.phoneUpdated") });
+                        setPhoneEditOpen(false);
+                        return;
+                      }
+                      setMaskedEmail(d.maskedEmail ?? "");
+                      setPhoneStep("otp");
+                      toast({ title: t("auth.codeSentEmail", "Code sent by email") });
+                    } catch (e: any) {
+                      toast({ title: e?.message ?? "Erè", variant: "destructive" });
+                    } finally {
+                      setPhoneSending(false);
+                    }
+                  }}
+                  disabled={phoneSending}
+                >
+                  <Mail className="h-3.5 w-3.5 mr-1.5" />
+                  {t("auth.confirmViaEmailShort", "Confirm by email")}
+                </Button>
+              )}
+            </div>
           )}
         </div>
 
@@ -994,6 +1072,9 @@ export default function EditProfile() {
               <>
                 <p className="text-xs text-muted-foreground">
                   {t("editProfile.phoneChangeInstructions")}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {t("auth.phoneEmailFallbackHint", "If you don't receive an SMS code, confirmation is sent by email.")}
                 </p>
                 <div className="flex gap-2">
                   <Input
@@ -1124,7 +1205,7 @@ export default function EditProfile() {
                   data-testid="input-new-phone"
                 />
               </div>
-              <Button className="w-full rounded-xl" onClick={handleSendOtp} disabled={sendOtp.isPending || !newPhone.trim()}>
+              <Button className="w-full rounded-xl" onClick={() => handleSendOtp("sms")} disabled={sendOtp.isPending || !newPhone.trim()}>
                 {sendOtp.isPending ? t("editProfile.sending") : t("editProfile.sendCode")}
               </Button>
             </div>
@@ -1133,7 +1214,9 @@ export default function EditProfile() {
           {changeStep === "otp" && (
             <div>
               <p className="text-sm text-muted-foreground mb-4">
-                {t("editProfile.enterCode", { phone: `${selectedCountryInfo?.dialCode} ${newPhone}` })}
+                {otpChannel === "email"
+                  ? t("editProfile.emailCodeInstructions", { email: otpMaskedEmail || t("auth.yourEmail", "your email") })
+                  : t("editProfile.enterCode", { phone: `${selectedCountryInfo?.dialCode} ${newPhone}` })}
               </p>
               {devCode && (
                 <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl p-3 mb-4">
@@ -1157,6 +1240,17 @@ export default function EditProfile() {
               >
                 {verifyOtp.isPending || changeCountry.isPending ? t("editProfile.verifying") : t("editProfile.confirmChange")}
               </Button>
+              {otpChannel !== "email" && (
+                <button
+                  type="button"
+                  className="mt-3 w-full text-sm font-semibold text-primary hover:underline disabled:opacity-50"
+                  disabled={sendOtp.isPending}
+                  onClick={() => handleSendOtp("email")}
+                  data-testid="button-country-otp-email"
+                >
+                  {t("auth.confirmViaEmail", "Didn't get SMS? Confirm by email")}
+                </button>
+              )}
             </div>
           )}
         </DialogContent>

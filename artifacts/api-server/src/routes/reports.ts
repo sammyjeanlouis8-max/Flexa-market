@@ -26,13 +26,14 @@ router.post("/reports", requireAuth, async (req, res): Promise<void> => {
   // Allow comment/music_comment/music_track reports even if zod enum lags — still validate shape.
   const isCommentReport = COMMENT_REPORT_TYPES.has(rawType);
   const isMusicTrackReport = MUSIC_TRACK_REPORT_TYPES.has(rawType);
-  const parsed = isCommentReport || isMusicTrackReport
+  const isJobReport = rawType === "job" || rawType === "jobs";
+  const parsed = isCommentReport || isMusicTrackReport || isJobReport
     ? {
         success: true as const,
         data: {
-          targetType: isMusicTrackReport ? "music_track" : String(body.targetType),
+          targetType: isMusicTrackReport ? "music_track" : isJobReport ? "job" : String(body.targetType),
           targetId: Number(body.targetId),
-          reason: String(body.reason || "").trim() || (isMusicTrackReport ? "Other violations" : "Reported comment"),
+          reason: String(body.reason || "").trim() || (isMusicTrackReport ? "Other violations" : isJobReport ? "Reported job" : "Reported comment"),
         },
       }
     : CreateReportBody.safeParse(req.body);

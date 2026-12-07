@@ -32,12 +32,14 @@ export default function LoginPhoneScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [devCode, setDevCode] = useState<string | null>(null);
+  const [channel, setChannel] = useState<"sms" | "email">("sms");
+  const [maskedEmail, setMaskedEmail] = useState<string | null>(null);
 
   const countryDef = getPhoneCountry(phoneIso)!;
   const countryName = ISO_TO_COUNTRY[phoneIso] ?? countryDef.name;
   const fullPhone = `${countryDef.dialCode}${phoneLocal.replace(/\D/g, "")}`;
 
-  const sendOtp = async () => {
+  const sendOtp = async (nextChannel: "sms" | "email" = "sms") => {
     if (!phoneLocal.trim()) {
       setError("Enter your phone number");
       return;
@@ -48,10 +50,21 @@ export default function LoginPhoneScreen() {
       const res = await fetch(`${getBaseUrl()}/auth/send-otp`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ phone: fullPhone, country: countryName }),
+        body: JSON.stringify({ phone: fullPhone, country: countryName, channel: nextChannel }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        const emailFallback =
+          data.emailFallbackAvailable === true || data.code === "SMS_UNAVAILABLE";
+        if (nextChannel === "sms" && emailFallback) {
+          setChannel("sms");
+          setStep(2);
+          setError(
+            data.error ||
+              "SMS pa disponib. Peze « Konfime pa email » pou resevwa kòd la.",
+          );
+          return;
+        }
         throw new Error(
           data.error ||
             (res.status === 404
@@ -59,6 +72,8 @@ export default function LoginPhoneScreen() {
               : `Could not send code (${res.status})`),
         );
       }
+      setChannel((data.channel as "sms" | "email") || nextChannel);
+      setMaskedEmail(typeof data.maskedEmail === "string" ? data.maskedEmail : null);
       setDevCode(typeof data.devCode === "string" ? data.devCode : null);
       setStep(2);
     } catch (e) {
@@ -157,11 +172,15 @@ export default function LoginPhoneScreen() {
             />
           </View>
           {error ? <Text style={styles.error}>{error}</Text> : null}
-          <AuthPrimaryButton title="Send code" onPress={() => void sendOtp()} disabled={loading} loading={loading} />
+          <AuthPrimaryButton title="Send code" onPress={() => void sendOtp("sms")} disabled={loading} loading={loading} />
         </>
       ) : (
         <>
-          <Text style={styles.hint}>Code sent to {fullPhone}</Text>
+          <Text style={styles.hint}>
+            {channel === "email"
+              ? `Kòd voye nan email ${maskedEmail || "ou"}`
+              : `Code sent to ${fullPhone}`}
+          </Text>
           {devCode ? <Text style={styles.dev}>Dev code: {devCode}</Text> : null}
           <Text style={styles.label}>Verification code</Text>
           <TextInput
@@ -189,7 +208,21 @@ export default function LoginPhoneScreen() {
             disabled={loading}
             loading={loading}
           />
-          <AuthLink label="Change number" onPress={() => { setStep(1); setError(null); }} />
+          {channel !== "email" ? (
+            <AuthLink
+              label="Pa resevwa SMS? Konfime pa email"
+              onPress={() => void sendOtp("email")}
+            />
+          ) : null}
+          <AuthLink
+            label="Change number"
+            onPress={() => {
+              setStep(1);
+              setError(null);
+              setChannel("sms");
+              setMaskedEmail(null);
+            }}
+          />
         </>
       )}
     </AuthShell>

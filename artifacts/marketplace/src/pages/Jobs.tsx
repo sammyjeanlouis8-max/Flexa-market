@@ -68,6 +68,7 @@ interface JobItem {
   claimedAt: string | null;
   createdAt: string;
   applicationCount?: number;
+  posterVerified?: boolean;
 }
 
 type PayMethod = "card" | "moncash" | "natcash" | "usdt" | "fm_wallet";
@@ -86,6 +87,12 @@ interface EmployerStatus {
   isVerifiedEmployer: boolean;
   adminBypass?: boolean;
   application?: { id: number; rejection_reason?: string } | null;
+  phoneVerified?: boolean;
+  kycStatus?: string;
+  kycApproved?: boolean;
+  canApply?: boolean;
+  canPost?: boolean;
+  missing?: string[];
 }
 
 interface JobApplication {
@@ -348,9 +355,47 @@ function SafetyWarningModal({ jobTitle, onConfirm, onCancel, lang }: {
 
 // ── Employer verification banner ──────────────────────────────────────────────
 
-function EmployerVerifyBanner({ status, onApply }: { status: EmployerStatus | null; onApply: () => void }) {
+function EmployerVerifyBanner({ status, onApply, onKyc, onVerifyPhone }: {
+  status: EmployerStatus | null;
+  onApply: () => void;
+  onKyc: () => void;
+  onVerifyPhone: () => void;
+}) {
   const { t } = useTranslation();
-  if (!status || status.isVerifiedEmployer || status.adminBypass) return null;
+  if (!status || status.adminBypass) return null;
+
+  if (!status.kycApproved || !status.phoneVerified) {
+    return (
+      <div className="rounded-xl border border-indigo-200 bg-indigo-50 dark:bg-indigo-950/25 dark:border-indigo-800 px-4 py-3 flex items-start gap-3">
+        <Shield className="h-5 w-5 text-indigo-500 shrink-0 mt-0.5" />
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold text-indigo-900 dark:text-indigo-200">
+            Konfime idantite ou pou Djòb
+          </p>
+          <p className="text-xs text-indigo-800 dark:text-indigo-300 mt-0.5">
+            Tou de moun k ap poste ak moun k ap aplike dwe verifye telefòn yo epi fini KYC (ID + selfie) anvan.
+            {!status.phoneVerified ? " Telefòn poko verifye." : ""}
+            {!status.kycApproved ? ` KYC: ${status.kycStatus || "not_submitted"}.` : ""}
+            {!status.phoneVerified
+              ? " Si ou pa resevwa kòd SMS, ou ka konfime telefòn lan pa email."
+              : ""}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {!status.phoneVerified && (
+              <Button size="sm" className="h-7 text-xs" variant="secondary" onClick={onVerifyPhone}>
+                {t("auth.confirmViaEmailShort", "Confirm by email")}
+              </Button>
+            )}
+            <Button size="sm" className="h-7 text-xs" onClick={onKyc}>
+              Ale nan KYC
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (status.isVerifiedEmployer) return null;
 
   if (status.status === "pending") {
     return (
@@ -377,7 +422,22 @@ function EmployerVerifyBanner({ status, onApply }: { status: EmployerStatus | nu
     );
   }
 
-  return null;
+  return (
+    <div className="rounded-xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/25 dark:border-emerald-800 px-4 py-3 flex items-start gap-3">
+      <BadgeCheck className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-semibold text-emerald-900 dark:text-emerald-200">
+          Verifye kòm anplwayè pou poste djòb
+        </p>
+        <p className="text-xs text-emerald-800 dark:text-emerald-300 mt-0.5">
+          Ou bezwen ID (devan/dèyè) + selfie ak ID nan men ou. Kandida yo bezwen KYC tou.
+        </p>
+        <Button size="sm" className="mt-2 h-7 text-xs" onClick={onApply}>
+          Soumèt ID anplwayè
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 // ── Employer KYC application form (3 steps + photo uploads) ───────────────────
@@ -875,6 +935,16 @@ function ApplyToJobDialog({ job, onApplied, onCancel, lang }: {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
+        if (err?.code === "JOBS_IDENTITY_REQUIRED") {
+          toast({
+            title: "Konfime idantite ou",
+            description: err?.error ?? "Verifye telefòn + KYC anvan ou aplike.",
+            variant: "destructive",
+          });
+          onCancel();
+          window.location.assign("/kyc");
+          return;
+        }
         toast({ title: err?.error ?? "Something went wrong. Try again.", variant: "destructive" }); return;
       }
       toast({ title: "Aplikasyon soumèt bay anplwayè a!" });
@@ -1073,7 +1143,11 @@ function ReportJobDialog({ job, onClose }: { job: JobItem; onClose: () => void }
     try {
       await authFetch("/api/reports", {
         method: "POST",
-        body: JSON.stringify({ listingId: job.id, reason: `[JOB REPORT] ${reason}: ${detail}` }),
+        body: JSON.stringify({
+          targetType: "job",
+          targetId: job.id,
+          reason: `${reason}${detail ? `: ${detail}` : ""}`,
+        }),
       });
       toast({ title: "Rapò soumèt! Nou ap revize sa." });
       onClose();
@@ -1191,7 +1265,7 @@ function JobCard({ job, currentUserId, isEmployer, myApplicationStatus, onClaim,
               <span className="flex items-center gap-1">
                 <Building2 className="h-3 w-3" />
                 {job.posterName ?? "—"}
-                {!isDraft && (
+                {job.posterVerified && (
                   <span title="Anplwayè Verifye">
                     <BadgeCheck className="h-3 w-3 text-blue-500" />
                   </span>
@@ -1251,14 +1325,10 @@ function JobCard({ job, currentUserId, isEmployer, myApplicationStatus, onClaim,
             )}
             {!isMine && !claimed && !isDraft && (
               <>
-                {myApplicationStatus ? null : isEmployer ? (
-                  <Button size="sm" disabled={busy} onClick={handleClaim} className="h-8 text-xs" data-testid={`button-claim-job-${job.id}`}>
-                    {busy ? "..." : "Pran djòb la"}
-                  </Button>
-                ) : (
+                {!myApplicationStatus && onApply && (
                   <Button
                     size="sm"
-                    onClick={() => onApply?.(job)}
+                    onClick={() => onApply(job)}
                     className="h-8 text-xs"
                     style={{ background: "linear-gradient(135deg, #7c3aed, #4f46e5)" }}
                     data-testid={`button-apply-job-${job.id}`}
@@ -1461,6 +1531,15 @@ export default function Jobs() {
           <button
             type="button"
             onClick={() => {
+              if (!employerStatus?.canApply && !employerStatus?.adminBypass) {
+                toast({
+                  title: "Konfime idantite ou anvan",
+                  description: "Verifye telefòn + KYC (ID + selfie), epi verifye kòm anplwayè.",
+                  variant: "destructive",
+                });
+                setLocation("/kyc");
+                return;
+              }
               if (isVerifiedEmployer) { setShowForm(true); }
               else { setShowEmployerApply(true); }
             }}
@@ -1518,7 +1597,12 @@ export default function Jobs() {
       </div>
 
       {/* ── Employer status banners ──────────────────────────────────────────── */}
-      <EmployerVerifyBanner status={employerStatus} onApply={() => setShowEmployerApply(true)} />
+      <EmployerVerifyBanner
+        status={employerStatus}
+        onApply={() => setShowEmployerApply(true)}
+        onKyc={() => setLocation("/kyc")}
+        onVerifyPhone={() => setLocation("/profile/edit?verifyPhone=1")}
+      />
 
       {/* ── Post Job Form (inline) ───────────────────────────────────────────── */}
       {showForm && (
@@ -1639,7 +1723,18 @@ export default function Jobs() {
                       });
                     }
                   : undefined}
-                onApply={tab === "browse" && !isVerifiedEmployer ? (j) => setApplyingToJob(j) : undefined}
+                onApply={tab === "browse" ? (j) => {
+                  if (!employerStatus?.canApply && !employerStatus?.adminBypass) {
+                    toast({
+                      title: "Konfime idantite ou anvan ou aplike",
+                      description: "Telefòn verifye + KYC (ID + selfie) obligatwa pou Djòb.",
+                      variant: "destructive",
+                    });
+                    setLocation("/kyc");
+                    return;
+                  }
+                  setApplyingToJob(j);
+                } : undefined}
                 onViewApps={tab === "mine" && job.posterId === user?.id ? (j) => setViewingApps(j) : undefined}
                 onReport={tab === "browse" && job.posterId !== user?.id ? (j) => setReportingJob(j) : undefined}
               />

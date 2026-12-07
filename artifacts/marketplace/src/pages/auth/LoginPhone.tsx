@@ -5,12 +5,14 @@ import { Input } from "@/components/ui/input";
 import { useSendOtp, useVerifyOtp, useLoginPhone } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/auth";
 import { useToast } from "@/hooks/use-toast";
-import { Phone, ShieldCheck } from "lucide-react";
+import { Phone, ShieldCheck, Mail } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { PHONE_COUNTRIES, getPhoneCountry, ISO_TO_COUNTRY } from "@/lib/phoneCountries";
 import { appPath, spaNavigate } from "@/lib/spaNavigate";
 import AuthShell, { AuthPrimaryButton } from "@/components/auth/AuthShell";
+
+type OtpChannel = "sms" | "email";
 
 export default function LoginPhone() {
   const { t } = useTranslation();
@@ -27,41 +29,67 @@ export default function LoginPhone() {
   const [otp, setOtp] = useState("");
   const [devCode, setDevCode] = useState<string | null>(null);
   const [eulaAccepted, setEulaAccepted] = useState(false);
+  const [channel, setChannel] = useState<OtpChannel>("sms");
+  const [maskedEmail, setMaskedEmail] = useState<string | null>(null);
   const countryDef = getPhoneCountry(phoneIso)!;
   const countryName = ISO_TO_COUNTRY[phoneIso] ?? countryDef.name;
+  const fullPhone = `${countryDef.dialCode}${phone.replace(/\D/g, "")}`;
 
   const steps = [
     { label: t("auth.phone"), icon: Phone },
     { label: t("auth.verify", "Verify"), icon: ShieldCheck },
   ];
 
-  const handleSendOtp = () => {
+  const requestOtp = (nextChannel: OtpChannel) => {
     if (!phone.trim()) return;
     sendOtp.mutate(
-      { data: { phone: phone.trim(), country: countryName } },
+      { data: { phone: fullPhone, country: countryName, channel: nextChannel } as any },
       {
         onSuccess: (res: any) => {
+          setChannel((res?.channel as OtpChannel) || nextChannel);
+          setMaskedEmail(res?.maskedEmail ?? null);
           setDevCode(res?.devCode ?? null);
           toast({
             title: t("auth.codeSent", "Code sent"),
-            description: t("auth.checkPhone", "Check your phone for the code."),
+            description:
+              (res?.channel || nextChannel) === "email"
+                ? t("auth.checkEmail", "Check your email for the code.")
+                : t("auth.checkPhone", "Check your phone for the code."),
           });
           setStep(2);
         },
-        onError: (e: any) =>
+        onError: (e: any) => {
+          const code = e?.data?.code ?? "";
+          const emailFallback = e?.data?.emailFallbackAvailable === true || code === "SMS_UNAVAILABLE";
+          if (nextChannel === "sms" && emailFallback) {
+            toast({
+              title: t("auth.smsUnavailable", "SMS unavailable"),
+              description: t(
+                "auth.tryEmailFallback",
+                "We couldn't deliver SMS. Try confirmation by email.",
+              ),
+            });
+            setStep(2);
+            setChannel("sms");
+            return;
+          }
           toast({
             title: t("auth.couldNotSend", "Could not send code"),
             description: e?.data?.error ?? t("auth.connectionError"),
             variant: "destructive",
-          }),
+          });
+        },
       },
     );
   };
 
+  const handleSendOtp = () => requestOtp("sms");
+  const handleSendEmailOtp = () => requestOtp("email");
+
   const handleVerifyAndLogin = () => {
     if (otp.length < 4) return;
     verifyOtp.mutate(
-      { data: { phone: phone.trim(), country: countryName, code: otp } },
+      { data: { phone: fullPhone, country: countryName, code: otp } },
       {
         onSuccess: (vRes: any) => {
           loginPhone.mutate(
@@ -241,6 +269,8 @@ export default function LoginPhone() {
               setStep(1);
               setOtp("");
               setDevCode(null);
+              setMaskedEmail(null);
+              setChannel("sms");
             }}
             className="text-xs font-semibold text-[var(--auth-muted)] hover:text-[var(--auth-accent)]"
           >
@@ -252,9 +282,13 @@ export default function LoginPhone() {
               {t("auth.enterOtp", "Enter the code")}
             </h3>
             <p className="mt-1 text-sm text-[var(--auth-muted)]">
-              {t("auth.otpSentTo", "Code sent to")}{" "}
+              {channel === "email"
+                ? t("auth.otpSentToEmail", "Code sent to email")
+                : t("auth.otpSentTo", "Code sent to")}{" "}
               <strong className="text-[var(--auth-fg)]">
-                {countryDef.dialCode} {phone}
+                {channel === "email"
+                  ? maskedEmail || t("auth.yourEmail", "your email")
+                  : `${countryDef.dialCode} ${phone}`}
               </strong>
             </p>
           </div>
@@ -313,17 +347,29 @@ export default function LoginPhone() {
             {isPending ? t("auth.signingIn", "Signing in…") : t("auth.signIn", "Sign in")}
           </AuthPrimaryButton>
 
-          <button
-            type="button"
-            onClick={() => {
-              setStep(1);
-              setOtp("");
-              setDevCode(null);
-            }}
-            className="w-full text-xs font-medium text-[var(--auth-muted)] hover:text-[var(--auth-accent)]"
-          >
-            {t("auth.resend", "Didn't get it? Resend")}
-          </button>
+          <div className="space-y-2 text-center">
+            <button
+              type="button"
+              onClick={() => requestOtp(channel)}
+              disabled={sendOtp.isPending}
+              className="w-full text-xs font-medium text-[var(--auth-muted)] hover:text-[var(--auth-accent)]"
+            >
+              {t("auth.resend", "Didn't get it? Resend")}
+            </button>
+
+            {channel !== "email" && (
+              <button
+                type="button"
+                onClick={handleSendEmailOtp}
+                disabled={sendOtp.isPending}
+                data-testid="button-otp-via-email"
+                className="inline-flex w-full items-center justify-center gap-1.5 text-sm font-semibold text-[var(--auth-accent)] hover:underline disabled:opacity-50"
+              >
+                <Mail className="h-4 w-4" />
+                {t("auth.confirmViaEmail", "Didn't get SMS? Confirm by email")}
+              </button>
+            )}
+          </div>
         </div>
       )}
     </AuthShell>

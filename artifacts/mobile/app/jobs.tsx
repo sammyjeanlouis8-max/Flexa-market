@@ -1,17 +1,21 @@
 /**
- * Jobs board — GET /api/jobs, POST /api/jobs/:id/apply
+ * Jobs (Djòb) — native board with browse / mine / applications parity.
+ * GET /api/jobs, /api/jobs/me, /api/jobs/my-applications
+ * POST /api/jobs/:id/apply
  */
 import { Feather } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Modal,
   Pressable,
   RefreshControl,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { AppHeader } from "@/components/shell/AppHeader";
@@ -23,52 +27,114 @@ type Job = {
   id: number;
   title: string;
   description?: string;
+  location?: string | null;
   city?: string | null;
   country?: string | null;
+  budget?: number | null;
   budgetUsd?: number | null;
   payAmount?: number | null;
+  salaryMax?: number | null;
+  category?: string | null;
+  jobType?: string | null;
   status?: string;
-  createdAt?: string;
+  posterId?: number | null;
+  claimedById?: number | null;
   posterName?: string | null;
+  posterVerified?: boolean;
+  applicationCount?: number;
+  createdAt?: string;
+  paid?: boolean;
 };
+
+type Tab = "browse" | "mine" | "applications";
+
+type MyApplication = {
+  id: number;
+  job_id: number;
+  job_title?: string;
+  status: string;
+  created_at?: string;
+};
+
+function jobPay(job: Job): number | null {
+  const n = job.budget ?? job.budgetUsd ?? job.payAmount;
+  return typeof n === "number" && Number.isFinite(n) ? n : null;
+}
+
+function jobPlace(job: Job): string {
+  return [job.location || job.city, job.country].filter(Boolean).join(", ") || "Kote TBD";
+}
 
 export default function JobsScreen() {
   const router = useRouter();
   const { token, user, isLoading: authLoading } = useAuth();
-  const [jobs, setJobs] = useState<Job[] | null>(null);
+  const [tab, setTab] = useState<Tab>("browse");
+  const [browse, setBrowse] = useState<Job[] | null>(null);
+  const [mine, setMine] = useState<Job[] | null>(null);
+  const [applications, setApplications] = useState<MyApplication[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [applying, setApplying] = useState<number | null>(null);
+  const [applying, setApplying] = useState<Job | null>(null);
+  const [coverLetter, setCoverLetter] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [query, setQuery] = useState("");
+  const [identity, setIdentity] = useState<{
+    canApply?: boolean;
+    phoneVerified?: boolean;
+    kycApproved?: boolean;
+    kycStatus?: string;
+    adminBypass?: boolean;
+  } | null>(null);
+
+  const isHaiti =
+    !user ||
+    String(user.country || "")
+      .trim()
+      .toLowerCase() === "haiti" ||
+    Boolean(user.isSuperAdmin) ||
+    Boolean(user.isAdmin);
 
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
       if (!token) return;
       if (mode === "refresh") setRefreshing(true);
       try {
-        const browse = await apiRequest<Job[]>("/jobs", { token }).catch(() => []);
-        const browseJobs = Array.isArray(browse) ? browse : [];
-
-        // `/api/jobs` excludes your own postings. If that makes the feed
-        // empty, fall back to your open jobs so the screen doesn't look
-        // like "Jobs are missing".
-        let nextJobs = browseJobs;
-        if (browseJobs.length === 0 && user?.id) {
-          const mine = await apiRequest<Job[]>("/jobs/me", { token }).catch(() => []);
-          const mineJobs = Array.isArray(mine) ? mine : [];
-          nextJobs = mineJobs.filter((j: any) => j?.status === "open");
-        }
-
-        setJobs(nextJobs);
+        const [b, m, apps, status] = await Promise.all([
+          apiRequest<Job[]>("/jobs", { token }).catch(() => []),
+          apiRequest<Job[]>("/jobs/me", { token }).catch(() => []),
+          apiRequest<MyApplication[]>("/jobs/my-applications", { token }).catch(() => []),
+          apiRequest<any>("/jobs/employer-status", { token }).catch(() => null),
+        ]);
+        setBrowse(Array.isArray(b) ? b : []);
+        setMine(Array.isArray(m) ? m : []);
+        setApplications(Array.isArray(apps) ? apps : []);
+        setIdentity(status && typeof status === "object" ? status : null);
         setError(null);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not load jobs");
-        setJobs((p) => p ?? []);
+        setError(e instanceof Error ? e.message : "Pa ka chaje djòb yo");
+        setBrowse((p) => p ?? []);
+        setMine((p) => p ?? []);
+        setApplications((p) => p ?? []);
       } finally {
         setRefreshing(false);
       }
     },
-    [token, user?.id],
+    [token],
   );
+
+  const requireIdentity = () => {
+    if (identity?.adminBypass || identity?.canApply) return true;
+    Alert.alert(
+      "Konfime idantite",
+      "Ou dwe verifye telefòn ou epi fini KYC (ID + selfie) anvan ou aplike oswa asepte yon djòb.",
+      [
+        { text: "Anile", style: "cancel" },
+        { text: "Ale nan KYC", onPress: () => router.push("/kyc") },
+      ],
+    );
+    return false;
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -80,110 +146,339 @@ export default function JobsScreen() {
     }, [authLoading, token, router, load]),
   );
 
-  const apply = async (id: number) => {
-    if (!token) return;
-    setApplying(id);
+  const myAppMap = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const a of applications ?? []) map.set(a.job_id, a.status);
+    return map;
+  }, [applications]);
+
+  const listData = useMemo(() => {
+    const raw = tab === "browse" ? browse ?? [] : tab === "mine" ? mine ?? [] : [];
+    const q = query.trim().toLowerCase();
+    if (!q) return raw;
+    return raw.filter((j) => {
+      const hay = `${j.title} ${j.description || ""} ${j.category || ""} ${jobPlace(j)}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [tab, browse, mine, query]);
+
+  const submitApply = async () => {
+    if (!token || !applying) return;
+    if (!requireIdentity()) return;
+    setSubmitting(true);
     try {
-      await apiRequest(`/jobs/${id}/apply`, { token, method: "POST", body: {} });
-      Alert.alert("Applied", "Your application was submitted.");
-      await load();
-    } catch (e) {
-      Alert.alert("Could not apply", e instanceof Error ? e.message : "Try again");
-    } finally {
+      await apiRequest(`/jobs/${applying.id}/apply`, {
+        token,
+        method: "POST",
+        body: {
+          coverLetter: coverLetter.trim() || undefined,
+          whatsapp: whatsapp.trim() || undefined,
+        },
+      });
+      Alert.alert("Aplikasyon voye", "Anplwayè a ap wè aplikasyon ou.");
       setApplying(null);
+      setCoverLetter("");
+      setWhatsapp("");
+      await load();
+      setTab("applications");
+    } catch (e: any) {
+      if (e?.body?.code === "JOBS_IDENTITY_REQUIRED" || /KYC|idantite|identity/i.test(String(e?.message || ""))) {
+        Alert.alert("Konfime idantite", e?.message || "Verifye telefòn + KYC anvan.", [
+          { text: "Anile", style: "cancel" },
+          { text: "Ale nan KYC", onPress: () => router.push("/kyc") },
+        ]);
+      } else {
+        Alert.alert("Pa ka aplike", e instanceof Error ? e.message : "Eseye ankò");
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
+  if (!authLoading && token && !isHaiti) {
+    return (
+      <View style={styles.root}>
+        <AppHeader title="Djòb" showBack />
+        <View style={styles.center}>
+          <Feather name="briefcase" size={36} color="#94A3B8" />
+          <Text style={styles.empty}>Djòb disponib ann Ayiti sèlman</Text>
+          <Text style={styles.sub}>Nou ap elaji pi vit. Mèsi pou pasyans ou.</Text>
+        </View>
+      </View>
+    );
+  }
+
+  const loading =
+    (tab === "browse" && browse === null) ||
+    (tab === "mine" && mine === null) ||
+    (tab === "applications" && applications === null);
+
   return (
     <View style={styles.root}>
-      <AppHeader title="Jobs" showBack />
-      {jobs === null && !error ? (
+      <AppHeader title="Djòb" showBack />
+
+      <View style={styles.tabs}>
+        {(
+          [
+            { id: "browse" as const, label: "Disponib" },
+            { id: "mine" as const, label: "Pa m" },
+            { id: "applications" as const, label: "Aplikasyon" },
+          ] as const
+        ).map((t) => (
+          <Pressable
+            key={t.id}
+            style={[styles.tab, tab === t.id && styles.tabActive]}
+            onPress={() => setTab(t.id)}
+          >
+            <Text style={[styles.tabText, tab === t.id && styles.tabTextActive]}>{t.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {identity && !identity.adminBypass && !identity.canApply ? (
+        <View style={styles.identityBanner}>
+          <Feather name="shield" size={16} color="#4338CA" />
+          <View style={{ flex: 1, gap: 6 }}>
+            <Text style={styles.identityText}>
+              Konfime idantite (telefòn + KYC) obligatwa pou poste ak aplike.
+              {!identity.phoneVerified ? " Telefòn poko verifye." : ""}
+              {!identity.kycApproved ? ` KYC: ${identity.kycStatus || "not_submitted"}.` : ""}
+              {!identity.phoneVerified
+                ? " Si ou pa resevwa SMS, konfime telefòn lan pa email."
+                : ""}
+            </Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              {!identity.phoneVerified ? (
+                <Pressable
+                  style={styles.identityBtn}
+                  onPress={() => router.push("/edit-profile?verifyPhone=1")}
+                >
+                  <Text style={styles.identityBtnText}>Konfime pa email</Text>
+                </Pressable>
+              ) : null}
+              <Pressable style={styles.identityBtn} onPress={() => router.push("/kyc")}>
+                <Text style={styles.identityBtnText}>Ale nan KYC</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      ) : null}
+
+      {tab !== "applications" ? (
+        <View style={styles.searchWrap}>
+          <Feather name="search" size={16} color="#94A3B8" />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Chèche djòb, kategori, kote…"
+            placeholderTextColor="#94A3B8"
+            style={styles.search}
+          />
+        </View>
+      ) : null}
+
+      {loading && !error ? (
         <View style={styles.center}>
           <ActivityIndicator color={colors.flexaGreen} />
         </View>
+      ) : tab === "applications" ? (
+        <FlatList
+          data={applications ?? []}
+          keyExtractor={(a) => String(a.id)}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={() => void load("refresh")} tintColor={colors.flexaGreen} />
+          }
+          contentContainerStyle={!(applications && applications.length) ? styles.emptyPad : { padding: 16 }}
+          ListEmptyComponent={
+            <View style={styles.center}>
+              <Feather name="file-text" size={36} color="#94A3B8" />
+              <Text style={styles.empty}>Pa gen aplikasyon toujou</Text>
+              <Text style={styles.sub}>Aplike sou yon djòb nan tab Disponib.</Text>
+            </View>
+          }
+          renderItem={({ item }) => (
+            <View style={styles.card}>
+              <Text style={styles.title}>{item.job_title || `Djòb #${item.job_id}`}</Text>
+              <Text style={styles.metaText}>Status: {item.status}</Text>
+              <Text style={styles.when}>{formatWhen(item.created_at)}</Text>
+            </View>
+          )}
+        />
       ) : (
         <FlatList
-          data={jobs ?? []}
+          data={listData}
           keyExtractor={(j) => String(j.id)}
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={() => void load("refresh")} tintColor={colors.flexaGreen} />
           }
-          contentContainerStyle={!(jobs && jobs.length) ? { flexGrow: 1, justifyContent: "center", padding: 24 } : { padding: 16 }}
+          contentContainerStyle={!listData.length ? styles.emptyPad : { padding: 16 }}
           ListHeaderComponent={
             error ? (
               <View style={styles.banner}>
                 <Text style={styles.bannerText}>{error}</Text>
               </View>
             ) : (
-              <Text style={styles.intro}>Open gigs near you. Apply directly from the board.</Text>
+              <Text style={styles.intro}>
+                {tab === "browse"
+                  ? "Djòb ouvè toupre ou. Aplike dirèkteman sou board la."
+                  : "Djòb ou poste oswa ou pran."}
+              </Text>
             )
           }
           ListEmptyComponent={
             <View style={styles.center}>
               <Feather name="briefcase" size={36} color="#94A3B8" />
-              <Text style={styles.empty}>No open jobs right now</Text>
-              <Text style={styles.sub}>Pull to refresh or check back later.</Text>
+              <Text style={styles.empty}>
+                {tab === "browse" ? "Pa gen djòb ouvè kounye a" : "Ou poko gen djòb"}
+              </Text>
+              <Text style={styles.sub}>Rale pou rafrechi oswa tounen pita.</Text>
             </View>
           }
           renderItem={({ item }) => {
-            const pay = item.budgetUsd ?? item.payAmount;
+            const pay = jobPay(item);
             const myId = user?.id ?? null;
-            const isMyPosting = myId != null && (item as any).posterId === myId;
-            const isMyClaim = myId != null && (item as any).claimedById === myId;
-            const canApply = item.status === "open" && !isMyPosting && !isMyClaim;
+            const isMyPosting = myId != null && item.posterId === myId;
+            const isMyClaim = myId != null && item.claimedById === myId;
+            const already = myAppMap.get(item.id);
+            const canApply = tab === "browse" && item.status === "open" && !isMyPosting && !isMyClaim && !already;
             return (
               <View style={styles.card}>
-                <Text style={styles.title}>{item.title}</Text>
+                <View style={styles.cardTop}>
+                  <Text style={styles.title}>{item.title}</Text>
+                  {item.posterVerified ? <Feather name="check-circle" size={16} color="#2563EB" /> : null}
+                </View>
+                {item.category ? <Text style={styles.chip}>{item.category}</Text> : null}
                 {item.description ? (
                   <Text style={styles.desc} numberOfLines={3}>
                     {item.description}
                   </Text>
                 ) : null}
                 <View style={styles.meta}>
-                  <Text style={styles.metaText}>
-                    {[item.city, item.country].filter(Boolean).join(", ") || "Location TBD"}
-                  </Text>
+                  <Text style={styles.metaText}>{jobPlace(item)}</Text>
                   {pay != null ? <Text style={styles.pay}>{money(pay)}</Text> : null}
                 </View>
-                <Text style={styles.when}>{formatWhen(item.createdAt)}</Text>
-                <Pressable testID="auto-jobs-3a9fd2f4"
-                  style={[
-                    styles.btn,
-                    !canApply && { backgroundColor: "#94A3B8" },
-                    applying === item.id && { opacity: 0.6 },
-                  ]}
-                  onPress={() => {
-                    if (!canApply) return;
-                    void apply(item.id);
-                  }}
-                  disabled={!canApply || applying === item.id}
-                >
-                  <Text style={styles.btnText}>
-                    {applying === item.id
-                      ? "Applying…"
-                      : canApply
-                        ? "Apply"
-                        : isMyPosting
-                          ? "Se djòb ou"
-                          : "Ou pran djòb sa"}
+                <Text style={styles.when}>
+                  {item.posterName ? `${item.posterName} · ` : ""}
+                  {formatWhen(item.createdAt)}
+                </Text>
+                {already ? (
+                  <Text style={styles.statusNote}>Aplikasyon: {already}</Text>
+                ) : null}
+                {tab === "browse" ? (
+                  <Pressable
+                    testID="auto-jobs-3a9fd2f4"
+                    style={[styles.btn, !canApply && styles.btnDisabled]}
+                    onPress={() => {
+                      if (!canApply) return;
+                      if (!requireIdentity()) return;
+                      setApplying(item);
+                    }}
+                    disabled={!canApply}
+                  >
+                    <Text style={styles.btnText}>
+                      {canApply ? "Aplike" : isMyPosting ? "Se djòb ou" : already ? "Deja aplike" : "Pa disponib"}
+                    </Text>
+                  </Pressable>
+                ) : (
+                  <Text style={styles.statusNote}>
+                    Status: {item.status}
+                    {typeof item.applicationCount === "number" ? ` · ${item.applicationCount} kandida` : ""}
                   </Text>
-                </Pressable>
+                )}
               </View>
             );
           }}
         />
       )}
+
+      <Modal visible={!!applying} animationType="slide" transparent onRequestClose={() => setApplying(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Aplike: {applying?.title}</Text>
+            <Text style={styles.modalHint}>Ekri yon ti mesaj (opsyonèl) epi WhatsApp ou.</Text>
+            <TextInput
+              value={coverLetter}
+              onChangeText={setCoverLetter}
+              placeholder="Poukisa ou se bon kandida…"
+              placeholderTextColor="#94A3B8"
+              multiline
+              style={[styles.input, { minHeight: 90 }]}
+            />
+            <TextInput
+              value={whatsapp}
+              onChangeText={setWhatsapp}
+              placeholder="WhatsApp (+509…)"
+              placeholderTextColor="#94A3B8"
+              keyboardType="phone-pad"
+              style={styles.input}
+            />
+            <View style={styles.modalActions}>
+              <Pressable style={styles.btnGhost} onPress={() => setApplying(null)}>
+                <Text style={styles.btnGhostText}>Anile</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.btn, submitting && { opacity: 0.6 }]}
+                onPress={() => void submitApply()}
+                disabled={submitting}
+              >
+                <Text style={styles.btnText}>{submitting ? "Ap voye…" : "Voye aplikasyon"}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.light.background },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, padding: 24 },
+  emptyPad: { flexGrow: 1, justifyContent: "center", padding: 24 },
+  tabs: { flexDirection: "row", marginHorizontal: 16, marginTop: 8, borderRadius: 12, overflow: "hidden", borderWidth: 1, borderColor: colors.light.border },
+  tab: { flex: 1, paddingVertical: 10, backgroundColor: "#fff", alignItems: "center" },
+  tabActive: { backgroundColor: colors.flexaGreen },
+  tabText: { fontSize: 12, fontWeight: "700", color: "#64748B" },
+  tabTextActive: { color: "#fff" },
+  identityBanner: {
+    marginHorizontal: 16,
+    marginTop: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#C7D2FE",
+    backgroundColor: "#EEF2FF",
+    padding: 12,
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "flex-start",
+  },
+  identityText: { color: "#3730A3", fontSize: 12, fontWeight: "600", lineHeight: 17 },
+  identityBtn: {
+    backgroundColor: "#4338CA",
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  identityBtnText: { color: "#fff", fontSize: 11, fontWeight: "700" },
+  searchWrap: {
+    marginHorizontal: 16,
+    marginTop: 10,
+    marginBottom: 4,
+    borderWidth: 1,
+    borderColor: colors.light.border,
+    borderRadius: 12,
+    backgroundColor: "#fff",
+    paddingHorizontal: 12,
+    height: 42,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  search: { flex: 1, color: colors.light.text, fontSize: 14 },
   intro: { color: "#64748B", marginBottom: 12, fontSize: 13 },
   banner: { backgroundColor: "#FEF2F2", padding: 10, borderRadius: 10, marginBottom: 10 },
   bannerText: { color: "#B91C1C", fontSize: 13 },
-  empty: { fontWeight: "800", color: colors.light.text, marginTop: 8 },
+  empty: { fontWeight: "800", color: colors.light.text, marginTop: 8, textAlign: "center" },
   sub: { color: "#94A3B8", textAlign: "center" },
   card: {
     backgroundColor: "#fff",
@@ -193,12 +488,26 @@ const styles = StyleSheet.create({
     padding: 14,
     marginBottom: 10,
   },
-  title: { fontSize: 16, fontWeight: "800", color: colors.light.text },
+  cardTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  title: { fontSize: 16, fontWeight: "800", color: colors.light.text, flex: 1 },
+  chip: {
+    alignSelf: "flex-start",
+    marginTop: 8,
+    backgroundColor: "#EFF6FF",
+    color: "#1D4ED8",
+    overflow: "hidden",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    fontSize: 11,
+    fontWeight: "700",
+  },
   desc: { marginTop: 6, color: "#475569", lineHeight: 20, fontSize: 13 },
-  meta: { flexDirection: "row", justifyContent: "space-between", marginTop: 10 },
+  meta: { flexDirection: "row", justifyContent: "space-between", marginTop: 10, gap: 8 },
   metaText: { color: "#64748B", fontSize: 12, flex: 1 },
   pay: { fontWeight: "800", color: colors.flexaGreen },
   when: { marginTop: 4, fontSize: 11, color: "#94A3B8" },
+  statusNote: { marginTop: 8, fontSize: 12, color: "#64748B", fontWeight: "600" },
   btn: {
     marginTop: 12,
     height: 42,
@@ -206,6 +515,38 @@ const styles = StyleSheet.create({
     backgroundColor: colors.flexaGreen,
     alignItems: "center",
     justifyContent: "center",
+    paddingHorizontal: 14,
   },
+  btnDisabled: { backgroundColor: "#94A3B8" },
   btnText: { color: "#fff", fontWeight: "800" },
+  modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end" },
+  modalCard: {
+    backgroundColor: "#fff",
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    padding: 18,
+    gap: 10,
+  },
+  modalTitle: { fontSize: 17, fontWeight: "800", color: colors.light.text },
+  modalHint: { fontSize: 13, color: "#64748B" },
+  input: {
+    borderWidth: 1,
+    borderColor: colors.light.border,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    color: colors.light.text,
+    fontSize: 14,
+  },
+  modalActions: { flexDirection: "row", gap: 10, marginTop: 4 },
+  btnGhost: {
+    flex: 1,
+    height: 42,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.light.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  btnGhostText: { fontWeight: "700", color: colors.light.text },
 });

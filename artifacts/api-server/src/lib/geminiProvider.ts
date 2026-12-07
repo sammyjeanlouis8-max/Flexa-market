@@ -199,11 +199,11 @@ function parseJsonLoose(text: string): unknown {
  */
 export async function completeWithGemini(opts: GeminiCompleteOptions): Promise<GeminiCompleteResult> {
   if (!isAiMasterEnabled()) {
-    throw Object.assign(new Error("AI is disabled"), { code: "AI_DISABLED", status: 503 });
+    throw Object.assign(new Error("AI is disabled"), { code: "AI_DISABLED", status: 500 });
   }
   const client = getGeminiClient();
   if (!client) {
-    throw Object.assign(new Error("Gemini not configured"), { code: "AI_NOT_CONFIGURED", status: 503 });
+    throw Object.assign(new Error("Gemini not configured"), { code: "AI_NOT_CONFIGURED", status: 500 });
   }
 
   const model = opts.model || getConfiguredGeminiModel();
@@ -247,13 +247,25 @@ export async function completeWithGemini(opts: GeminiCompleteOptions): Promise<G
       const response = await Promise.race([
         generate,
         new Promise<never>((_, reject) => {
-          setTimeout(() => reject(Object.assign(new Error("Gemini request timed out"), { code: "AI_TIMEOUT", status: 504 })), timeoutMs);
+          // Avoid 504 — App Platform HTML-wraps gateway-class statuses.
+          setTimeout(() => reject(Object.assign(new Error("Gemini request timed out"), { code: "AI_TIMEOUT", status: 500 })), timeoutMs);
         }),
       ]);
 
-      const text = String((response as any)?.text ?? "").trim();
+      const raw = response as any;
+      let text = String(raw?.text ?? "").trim();
       if (!text) {
-        throw Object.assign(new Error("Empty Gemini response"), { code: "AI_EMPTY", status: 502 });
+        const parts = raw?.candidates?.[0]?.content?.parts;
+        if (Array.isArray(parts)) {
+          text = parts.map((p: any) => String(p?.text ?? "")).join("").trim();
+        }
+      }
+      if (!text) {
+        const block = raw?.promptFeedback?.blockReason || raw?.candidates?.[0]?.finishReason;
+        throw Object.assign(
+          new Error(block ? `Empty Gemini response (${block})` : "Empty Gemini response"),
+          { code: "AI_EMPTY", status: 500 },
+        );
       }
 
       const usage = extractUsage(response);

@@ -278,6 +278,8 @@ export async function completeChat(opts: CompleteOptions): Promise<{
         maxTokens: opts.maxTokens,
         temperature: opts.temperature,
         timeoutMs: opts.timeoutMs,
+        // Prefer structured JSON when the system prompt asks for JSON-only replies.
+        json: /json/i.test(opts.system) || opts.messages.some((m) => /\{[\s\S]*translatedText/i.test(m.content)),
       });
       return { text: result.text, model: result.model, provider: "gemini" };
     } catch (err) {

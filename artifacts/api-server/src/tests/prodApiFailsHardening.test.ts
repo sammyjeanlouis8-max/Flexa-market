@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+describe("prod API FAIL hardening", () => {
+  const ratings = readFileSync(resolve(__dirname, "../routes/ratings.ts"), "utf8");
+  const wallet = readFileSync(resolve(__dirname, "../routes/walletMonitor.ts"), "utf8");
+  const tv = readFileSync(resolve(__dirname, "../routes/tv.ts"), "utf8");
+  const translation = readFileSync(resolve(__dirname, "../routes/translation.ts"), "utf8");
+
+  it("rating-status uses rowsOf (drizzle execute shape)", () => {
+    expect(ratings).toMatch(/rating-status[\s\S]*rowsOf\(await db\.execute/);
+    expect(ratings).not.toMatch(/const \[rows\] = await db\.execute/);
+  });
+
+  it("wallet-monitor analyze uses completeChat and never 503", () => {
+    expect(wallet).toContain('completeChat');
+    expect(wallet).toContain('isFlexaAiMasterEnabled');
+    expect(wallet).not.toMatch(/res\.status\(503\)/);
+    expect(wallet).not.toContain("@anthropic-ai/sdk");
+  });
+
+  it("TV YTS routes use multi-mirror helper and soft-degrade", () => {
+    expect(tv).toContain("fetchYtsListMovies");
+    expect(tv).toContain("YTS_API_BASES");
+    expect(tv).toContain("upstreamDegraded");
+    expect(tv).toMatch(/tv\/movies[\s\S]*upstreamDegraded/);
+  });
+
+  it("anime import soft-degrades instead of hard 500 on upstream timeout", () => {
+    expect(tv).toMatch(/admin\/tv\/import\/anime[\s\S]*upstreamDegraded/);
+  });
+
+  it("translate soft failures stay on non-gateway status", () => {
+    expect(translation).toContain("TRANSLATE_UNAVAILABLE_STATUS = 500");
+    expect(translation).not.toMatch(/TRANSLATE_UNAVAILABLE_STATUS = 502/);
+  });
+});

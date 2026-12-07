@@ -11,7 +11,8 @@ const router = Router();
  * App Platform rewrites application **502/503/504** into via_upstream HTML pages.
  * Prefer Gemini via completeChat and return **500 JSON** on soft failures.
  */
-const TRANSLATE_TIMEOUT_MS = 4_000;
+/** Gemini flash usually returns in <3s; keep under App Platform proxy budgets. */
+const TRANSLATE_TIMEOUT_MS = 12_000;
 
 const TRANSLATION_ENABLED_KEY = "translation_enabled";
 

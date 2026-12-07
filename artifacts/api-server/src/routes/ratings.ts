@@ -151,15 +151,19 @@ router.get("/delivery/:id/rating-status", requireAuth, async (req, res): Promise
   const userId = req.userId!;
   if (isNaN(deliveryId)) { res.status(400).json({ error: "Invalid ID" }); return; }
 
-  const [rows] = await db.execute(sql`
-    SELECT id, rating, comment, tags, created_at
-    FROM driver_reviews
-    WHERE delivery_id = ${deliveryId} AND from_user_id = ${userId}
-    LIMIT 1
-  `) as any;
-  const review = (rows as any[])?.[0] ?? null;
-
-  res.json({ alreadyRated: !!review, review });
+  try {
+    const rows = rowsOf(await db.execute(sql`
+      SELECT id, rating, comment, tags, created_at
+      FROM driver_reviews
+      WHERE delivery_id = ${deliveryId} AND from_user_id = ${userId}
+      LIMIT 1
+    `));
+    const review = rows[0] ?? null;
+    res.json({ alreadyRated: !!review, review });
+  } catch (err) {
+    logger.error({ err, deliveryId, userId }, "[rating-status] query failed");
+    res.status(500).json({ error: "Internal server error" });
+  }
 });
 
 // ── GET /api/driver/my-reviews ────────────────────────────────────────────────

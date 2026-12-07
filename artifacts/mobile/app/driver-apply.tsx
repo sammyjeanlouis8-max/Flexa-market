@@ -16,10 +16,15 @@ import {
   View,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest } from "@/lib/request";
+
+const FOREST = "#146C43";
+const FOREST_DARK = "#0F5434";
+const MINT = "#ECFDF5";
 
 const VEHICLES = ["moto", "car", "compact", "suv", "van", "truck", "other"] as const;
 
@@ -265,6 +270,16 @@ export default function DriverApplyScreen() {
 
   const locked = status === "pending" || status === "approved";
 
+  const stepLabel = !status
+    ? "Step 1 · Application"
+    : status === "draft"
+      ? "Draft saved"
+      : status === "pending"
+        ? "Under review"
+        : status === "approved"
+          ? "Approved"
+          : `Status · ${status}`;
+
   const toggleWorkCommune = (c: string) => {
     if (locked) return;
     setForm((f) => {
@@ -293,160 +308,202 @@ export default function DriverApplyScreen() {
       ) : (
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
           {error ? <Text style={styles.err}>{error}</Text> : null}
-          {status || applicationId ? (
-            <View style={styles.statusCard}>
-              {status ? <Text style={styles.status}>Status: {status}</Text> : null}
-              {applicationId ? (
-                <Text style={styles.appId}>Application ID: {applicationId}</Text>
-              ) : null}
-              {adminNote ? <Text style={styles.note}>{adminNote}</Text> : null}
-              {status === "approved" ? (
-                <Pressable testID="auto-driver-apply-08622499" style={styles.btn} onPress={() => router.push("/driver-dashboard")}>
-                  <Text style={styles.btnText}>Open driver dashboard</Text>
-                </Pressable>
+
+          <LinearGradient
+            colors={[FOREST, FOREST_DARK]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.hero}
+          >
+            <Text style={styles.heroEyebrow}>LIVREZÒN · DRIVER</Text>
+            <Text style={styles.heroTitle}>Apply as driver</Text>
+            <Text style={styles.heroSub}>{stepLabel}</Text>
+            {applicationId ? (
+              <Text style={styles.heroId}>ID {applicationId}</Text>
+            ) : null}
+            {adminNote ? <Text style={styles.heroNote}>{adminNote}</Text> : null}
+            {status === "approved" ? (
+              <Pressable
+                testID="auto-driver-apply-08622499"
+                style={styles.heroBtn}
+                onPress={() => router.push("/driver-dashboard")}
+              >
+                <Text style={styles.heroBtnText}>Open driver dashboard</Text>
+                <Feather name="arrow-right" size={16} color={FOREST_DARK} />
+              </Pressable>
+            ) : null}
+          </LinearGradient>
+
+          <View style={styles.sectionCard}>
+            <View style={styles.sectionHead}>
+              <Feather name="user" size={16} color={FOREST} />
+              <Text style={styles.sectionTitle}>Personal</Text>
+            </View>
+            <Text style={styles.label}>First name</Text>
+            <TextInput
+              style={styles.input}
+              editable={!locked}
+              value={form.firstName}
+              onChangeText={(v) => set("firstName", v)}
+            />
+            <Text style={styles.label}>Last name</Text>
+            <TextInput
+              style={styles.input}
+              editable={!locked}
+              value={form.lastName}
+              onChangeText={(v) => set("lastName", v)}
+            />
+          </View>
+
+          <View style={styles.sectionCard}>
+            <View style={styles.sectionHead}>
+              <Feather name="map-pin" size={16} color={FOREST} />
+              <Text style={styles.sectionTitle}>Residence & work zones</Text>
+            </View>
+            <Text style={styles.label}>Residential department</Text>
+            <Pressable
+              testID="auto-driver-apply-58842271"
+              style={styles.select}
+              disabled={locked}
+              onPress={() => setPicker("residentialDept")}
+            >
+              <Text style={styles.selectText}>
+                {form.residentialDepartment || "Select department"}
+              </Text>
+              <Feather name="chevron-down" size={18} color="#64748B" />
+            </Pressable>
+
+            <Text style={styles.label}>Residential commune</Text>
+            <Pressable
+              testID="auto-driver-apply-c2edc4c6"
+              style={styles.select}
+              disabled={locked || !form.residentialDepartment}
+              onPress={() => setPicker("residentialCommune")}
+            >
+              <Text style={styles.selectText}>
+                {form.residentialCommune || "Select commune"}
+              </Text>
+              <Feather name="chevron-down" size={18} color="#64748B" />
+            </Pressable>
+
+            <Text style={styles.label}>Work department</Text>
+            <Pressable
+              testID="auto-driver-apply-ade0265b"
+              style={styles.select}
+              disabled={locked}
+              onPress={() => setPicker("workDept")}
+            >
+              <Text style={styles.selectText}>{form.workDepartment || "Select department"}</Text>
+              <Feather name="chevron-down" size={18} color="#64748B" />
+            </Pressable>
+
+            <Text style={styles.label}>Work communes</Text>
+            <Text style={styles.hint}>
+              Separate from your residential address. Choose where you want to accept deliveries.
+            </Text>
+            <View style={styles.chips}>
+              {workCommunesOptions.map((c) => {
+                const on = form.workCommunes.includes(c);
+                return (
+                  <Pressable
+                    testID="auto-driver-apply-a3b63182"
+                    key={c}
+                    disabled={locked}
+                    style={[styles.chip, on && styles.chipOn]}
+                    onPress={() => toggleWorkCommune(c)}
+                  >
+                    <Text style={[styles.chipText, on && { color: "#fff" }]}>{c}</Text>
+                  </Pressable>
+                );
+              })}
+              {!form.workDepartment ? (
+                <Text style={styles.hint}>Select a work department first.</Text>
+              ) : workCommunesOptions.length === 0 ? (
+                <Text style={styles.hint}>No communes available.</Text>
               ) : null}
             </View>
-          ) : null}
+          </View>
 
-          <Text style={styles.label}>First name</Text>
-          <TextInput
-            style={styles.input}
-            editable={!locked}
-            value={form.firstName}
-            onChangeText={(v) => set("firstName", v)}
-          />
-          <Text style={styles.label}>Last name</Text>
-          <TextInput
-            style={styles.input}
-            editable={!locked}
-            value={form.lastName}
-            onChangeText={(v) => set("lastName", v)}
-          />
+          <View style={styles.sectionCard}>
+            <View style={styles.sectionHead}>
+              <Feather name="phone" size={16} color={FOREST} />
+              <Text style={styles.sectionTitle}>Contact</Text>
+            </View>
+            <Text style={styles.label}>WhatsApp</Text>
+            <TextInput
+              style={styles.input}
+              editable={!locked}
+              value={form.whatsappNumber}
+              onChangeText={(v) => set("whatsappNumber", v)}
+              keyboardType="phone-pad"
+            />
+            <Text style={styles.label}>Call phone</Text>
+            <TextInput
+              style={styles.input}
+              editable={!locked}
+              value={form.callPhone}
+              onChangeText={(v) => set("callPhone", v)}
+              keyboardType="phone-pad"
+            />
+          </View>
 
-          <Text style={styles.label}>Residential department</Text>
-          <Pressable testID="auto-driver-apply-58842271"
-            style={styles.select}
-            disabled={locked}
-            onPress={() => setPicker("residentialDept")}
-          >
-            <Text style={styles.selectText}>
-              {form.residentialDepartment || "Select department"}
-            </Text>
-            <Feather name="chevron-down" size={18} color="#64748B" />
-          </Pressable>
-
-          <Text style={styles.label}>Residential commune</Text>
-          <Pressable testID="auto-driver-apply-c2edc4c6"
-            style={styles.select}
-            disabled={locked || !form.residentialDepartment}
-            onPress={() => setPicker("residentialCommune")}
-          >
-            <Text style={styles.selectText}>
-              {form.residentialCommune || "Select commune"}
-            </Text>
-            <Feather name="chevron-down" size={18} color="#64748B" />
-          </Pressable>
-
-          <Text style={styles.label}>Work department</Text>
-          <Pressable testID="auto-driver-apply-ade0265b"
-            style={styles.select}
-            disabled={locked}
-            onPress={() => setPicker("workDept")}
-          >
-            <Text style={styles.selectText}>{form.workDepartment || "Select department"}</Text>
-            <Feather name="chevron-down" size={18} color="#64748B" />
-          </Pressable>
-
-          <Text style={styles.label}>Work communes</Text>
-          <Text style={styles.hint}>
-            Separate from your residential address. Choose where you want to accept deliveries.
-          </Text>
-          <View style={styles.chips}>
-            {workCommunesOptions.map((c) => {
-              const on = form.workCommunes.includes(c);
-              return (
-                <Pressable testID="auto-driver-apply-a3b63182"
-                  key={c}
+          <View style={styles.sectionCard}>
+            <View style={styles.sectionHead}>
+              <Feather name="truck" size={16} color={FOREST} />
+              <Text style={styles.sectionTitle}>Vehicle</Text>
+            </View>
+            <Text style={styles.label}>Vehicle type</Text>
+            <View style={styles.chips}>
+              {VEHICLES.map((v) => (
+                <Pressable
+                  testID="auto-driver-apply-ad06bbee"
+                  key={v}
                   disabled={locked}
-                  style={[styles.chip, on && styles.chipOn]}
-                  onPress={() => toggleWorkCommune(c)}
+                  style={[styles.chip, form.vehicleType === v && styles.chipOn]}
+                  onPress={() => set("vehicleType", v)}
                 >
-                  <Text style={[styles.chipText, on && { color: "#fff" }]}>{c}</Text>
+                  <Text style={[styles.chipText, form.vehicleType === v && { color: "#fff" }]}>
+                    {v}
+                  </Text>
                 </Pressable>
-              );
-            })}
-            {!form.workDepartment ? (
-              <Text style={styles.hint}>Select a work department first.</Text>
-            ) : workCommunesOptions.length === 0 ? (
-              <Text style={styles.hint}>No communes available.</Text>
-            ) : null}
+              ))}
+            </View>
+            <Text style={styles.label}>Vehicle brand</Text>
+            <TextInput
+              style={styles.input}
+              editable={!locked}
+              value={form.vehicleBrand}
+              onChangeText={(v) => set("vehicleBrand", v)}
+            />
+            <Text style={styles.label}>Vehicle model</Text>
+            <TextInput
+              style={styles.input}
+              editable={!locked}
+              value={form.vehicleModel}
+              onChangeText={(v) => set("vehicleModel", v)}
+            />
+            <Text style={styles.label}>License plate</Text>
+            <TextInput
+              style={styles.input}
+              editable={!locked}
+              value={form.licensePlateNumber}
+              onChangeText={(v) => set("licensePlateNumber", v)}
+              autoCapitalize="characters"
+            />
           </View>
-
-          <Text style={styles.label}>WhatsApp</Text>
-          <TextInput
-            style={styles.input}
-            editable={!locked}
-            value={form.whatsappNumber}
-            onChangeText={(v) => set("whatsappNumber", v)}
-            keyboardType="phone-pad"
-          />
-          <Text style={styles.label}>Call phone</Text>
-          <TextInput
-            style={styles.input}
-            editable={!locked}
-            value={form.callPhone}
-            onChangeText={(v) => set("callPhone", v)}
-            keyboardType="phone-pad"
-          />
-
-          <Text style={styles.label}>Vehicle type</Text>
-          <View style={styles.chips}>
-            {VEHICLES.map((v) => (
-              <Pressable testID="auto-driver-apply-ad06bbee"
-                key={v}
-                disabled={locked}
-                style={[styles.chip, form.vehicleType === v && styles.chipOn]}
-                onPress={() => set("vehicleType", v)}
-              >
-                <Text style={[styles.chipText, form.vehicleType === v && { color: "#fff" }]}>
-                  {v}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-          <Text style={styles.label}>Vehicle brand</Text>
-          <TextInput
-            style={styles.input}
-            editable={!locked}
-            value={form.vehicleBrand}
-            onChangeText={(v) => set("vehicleBrand", v)}
-          />
-          <Text style={styles.label}>Vehicle model</Text>
-          <TextInput
-            style={styles.input}
-            editable={!locked}
-            value={form.vehicleModel}
-            onChangeText={(v) => set("vehicleModel", v)}
-          />
-          <Text style={styles.label}>License plate</Text>
-          <TextInput
-            style={styles.input}
-            editable={!locked}
-            value={form.licensePlateNumber}
-            onChangeText={(v) => set("licensePlateNumber", v)}
-            autoCapitalize="characters"
-          />
 
           {!locked ? (
-            <View style={{ gap: 10, marginTop: 16 }}>
-              <Pressable testID="auto-driver-apply-3e6f5a82"
+            <View style={{ gap: 10, marginTop: 4 }}>
+              <Pressable
+                testID="auto-driver-apply-3e6f5a82"
                 style={[styles.btnGhost, busy && { opacity: 0.6 }]}
                 onPress={() => void saveDraft()}
                 disabled={busy}
               >
                 <Text style={styles.btnGhostText}>Save draft</Text>
               </Pressable>
-              <Pressable testID="auto-driver-apply-608357c9"
+              <Pressable
+                testID="auto-driver-apply-608357c9"
                 style={[styles.btn, busy && { opacity: 0.6 }]}
                 onPress={() => void submit()}
                 disabled={busy}
@@ -507,21 +564,48 @@ export default function DriverApplyScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.light.background },
+  root: { flex: 1, backgroundColor: "#F8FAFC" },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   err: { color: colors.light.destructive, marginBottom: 8 },
-  statusCard: {
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.light.border,
-    padding: 12,
-    marginBottom: 12,
-    gap: 6,
+  hero: {
+    borderRadius: 20,
+    padding: 16,
+    marginBottom: 14,
+    gap: 4,
   },
-  status: { fontWeight: "800", color: colors.light.text, textTransform: "capitalize" },
-  appId: { fontWeight: "700", color: "#334155", fontSize: 13 },
-  note: { marginTop: 6, color: "#92400E" },
+  heroEyebrow: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "rgba(255,255,255,0.75)",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+  },
+  heroTitle: { fontSize: 22, fontWeight: "900", color: "#fff", marginTop: 2 },
+  heroSub: { fontSize: 13, color: MINT, fontWeight: "700", marginTop: 4, textTransform: "capitalize" },
+  heroId: { fontSize: 12, color: "rgba(255,255,255,0.85)", fontWeight: "700", marginTop: 4 },
+  heroNote: { marginTop: 6, color: "#FEF3C7", fontSize: 13, lineHeight: 18 },
+  heroBtn: {
+    marginTop: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: "#fff",
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+  },
+  heroBtnText: { color: FOREST_DARK, fontWeight: "800" },
+  sectionCard: {
+    backgroundColor: "#fff",
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    padding: 14,
+    marginBottom: 12,
+  },
+  sectionHead: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 },
+  sectionTitle: { fontSize: 15, fontWeight: "800", color: "#0F172A" },
   label: { fontSize: 12, fontWeight: "700", color: "#94A3B8", marginTop: 10, marginBottom: 4 },
   hint: { fontSize: 12, color: "#64748B", marginBottom: 8 },
   input: {
@@ -556,12 +640,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  chipOn: { backgroundColor: colors.flexaGreen, borderColor: colors.flexaGreen },
+  chipOn: { backgroundColor: FOREST, borderColor: FOREST },
   chipText: { fontWeight: "700", color: colors.light.text, textTransform: "capitalize" },
   btn: {
     height: 48,
-    borderRadius: 12,
-    backgroundColor: colors.flexaGreen,
+    borderRadius: 16,
+    backgroundColor: FOREST,
     alignItems: "center",
     justifyContent: "center",
     marginTop: 8,

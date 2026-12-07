@@ -1,3 +1,5 @@
+import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -24,6 +26,11 @@ import {
 } from "@/lib/beautyApi";
 import { presentBeautyPayment } from "@/lib/beautyStripePay";
 import { beautyTheme as T } from "@/lib/beautyTheme";
+
+const FOREST = "#146C43";
+const FOREST_DARK = "#0F5434";
+const MINT = "#ECFDF5";
+const ORANGE = "#F97316";
 
 const BOOKING_HORIZON_DAYS = 90;
 
@@ -293,18 +300,76 @@ export default function BeautyBookScreen() {
     year: "numeric",
   });
 
+  const slotLabel = useMemo(() => {
+    if (!slot) return null;
+    return new Date(slot).toLocaleString(undefined, {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }, [slot]);
+
+  const bookingStep = useMemo(() => {
+    if (pendingPayApptId) return 5;
+    if (slot) return 4;
+    if (date) return 3;
+    if (serviceId && selectedService) return 2;
+    return 1;
+  }, [pendingPayApptId, slot, date, serviceId, selectedService]);
+
   return (
     <BeautyShell title={t("beauty_bookTitle")} subtitle={biz?.name} scroll={false}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 32 }}>
         {loading ? (
-          <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} />
+          <ActivityIndicator color={FOREST} style={{ marginTop: 24 }} />
         ) : error && !biz ? (
           <Text style={styles.err}>{error}</Text>
         ) : !biz || !selectedService ? (
           <Text style={styles.muted}>{t("beauty_notFound")}</Text>
         ) : (
           <>
-            <Text style={styles.label}>{t("beauty_services")}</Text>
+            <LinearGradient
+              colors={[FOREST, FOREST_DARK]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.hero}
+            >
+              <Text style={styles.heroEyebrow}>{t("beauty_bookTitle")}</Text>
+              <Text style={styles.heroTitle}>{biz.name}</Text>
+              <Text style={styles.heroSub}>
+                {selectedService.name} · {formatBeautyMoney(selectedService.price, selectedService.currency)}
+              </Text>
+              <View style={styles.heroMeta}>
+                <View style={styles.heroPill}>
+                  <Feather name="layers" size={13} color={FOREST_DARK} />
+                  <Text style={styles.heroPillText}>
+                    {t("beauty_bookTitle")} · {bookingStep}/5
+                  </Text>
+                </View>
+                {slotLabel ? (
+                  <View style={styles.heroPill}>
+                    <Feather name="clock" size={13} color={FOREST_DARK} />
+                    <Text style={styles.heroPillText} numberOfLines={1}>
+                      {slotLabel}
+                    </Text>
+                  </View>
+                ) : null}
+                {pendingPayApptId ? (
+                  <View style={[styles.heroPill, styles.heroPillWarn]}>
+                    <Feather name="alert-circle" size={13} color={ORANGE} />
+                    <Text style={styles.heroPillText}>{t("beauty_retryPayment") || "Payment pending"}</Text>
+                  </View>
+                ) : null}
+              </View>
+            </LinearGradient>
+
+            <View style={styles.section}>
+              <View style={styles.sectionHead}>
+                <Feather name="scissors" size={16} color={FOREST} />
+                <Text style={styles.label}>{t("beauty_services")}</Text>
+              </View>
             <View style={styles.wrap}>
               {services.map((svc) => {
                 const active = svc.id === selectedService.id;
@@ -321,10 +386,14 @@ export default function BeautyBookScreen() {
                 );
               })}
             </View>
+            </View>
 
             {(biz.professionals || []).length > 0 ? (
-              <>
-                <Text style={styles.label}>{t("beauty_staff")}</Text>
+              <View style={styles.section}>
+                <View style={styles.sectionHead}>
+                  <Feather name="users" size={16} color={FOREST} />
+                  <Text style={styles.label}>{t("beauty_staff")}</Text>
+                </View>
                 <View style={styles.wrap}>
                   <Pressable testID="auto-book-d91e92e8"
                     style={[styles.chip, professionalId == null && styles.chipActive]}
@@ -347,12 +416,15 @@ export default function BeautyBookScreen() {
                     );
                   })}
                 </View>
-              </>
+              </View>
             ) : null}
 
             {biz.homeServiceAvailable ? (
-              <>
-                <Text style={styles.label}>{t("beauty_location")}</Text>
+              <View style={styles.section}>
+                <View style={styles.sectionHead}>
+                  <Feather name="map-pin" size={16} color={FOREST} />
+                  <Text style={styles.label}>{t("beauty_location")}</Text>
+                </View>
                 <View style={styles.wrap}>
                   {(["at_business", "at_customer"] as const).map((loc) => {
                     const active = serviceLocation === loc;
@@ -369,10 +441,14 @@ export default function BeautyBookScreen() {
                     );
                   })}
                 </View>
-              </>
+              </View>
             ) : null}
 
-            <Text style={styles.label}>{t("beauty_date")}</Text>
+            <View style={styles.section}>
+              <View style={styles.sectionHead}>
+                <Feather name="calendar" size={16} color={FOREST} />
+                <Text style={styles.label}>{t("beauty_date")}</Text>
+              </View>
             <View style={styles.calHeader}>
               <Pressable testID="auto-book-f8420f01"
                 style={styles.calNav}
@@ -383,7 +459,7 @@ export default function BeautyBookScreen() {
                   });
                 }}
               >
-                <Text style={styles.calNavText}>‹</Text>
+                <Feather name="chevron-left" size={20} color={FOREST_DARK} />
               </Pressable>
               <Text style={styles.calMonth}>{monthLabel}</Text>
               <Pressable testID="auto-book-d6d20513"
@@ -395,7 +471,7 @@ export default function BeautyBookScreen() {
                   });
                 }}
               >
-                <Text style={styles.calNavText}>›</Text>
+                <Feather name="chevron-right" size={20} color={FOREST_DARK} />
               </Pressable>
             </View>
             <View style={styles.calWeekRow}>
@@ -427,10 +503,15 @@ export default function BeautyBookScreen() {
             <Text style={styles.horizonNote}>
               {t("beauty_bookingHorizon") || `Book up to ${BOOKING_HORIZON_DAYS} days ahead.`}
             </Text>
+            </View>
 
-            <Text style={styles.label}>{t("beauty_time")}</Text>
+            <View style={styles.section}>
+              <View style={styles.sectionHead}>
+                <Feather name="clock" size={16} color={FOREST} />
+                <Text style={styles.label}>{t("beauty_time")}</Text>
+              </View>
             {slotsLoading ? (
-              <ActivityIndicator color={T.accent} />
+              <ActivityIndicator color={FOREST} />
             ) : slots.length === 0 ? (
               <Text style={styles.muted}>{t("beauty_noSlots")}</Text>
             ) : (
@@ -450,8 +531,13 @@ export default function BeautyBookScreen() {
                 })}
               </View>
             )}
+            </View>
 
-            <Text style={styles.label}>{t("beauty_paymentMode")}</Text>
+            <View style={styles.section}>
+              <View style={styles.sectionHead}>
+                <Feather name="credit-card" size={16} color={FOREST} />
+                <Text style={styles.label}>{t("beauty_paymentMode")}</Text>
+              </View>
             <View style={styles.wrap}>
               {([
                 ["pay_at_location", "beauty_payAtLocation"],
@@ -470,8 +556,13 @@ export default function BeautyBookScreen() {
                 );
               })}
             </View>
+            </View>
 
-            <Text style={styles.label}>{t("beauty_phone")}</Text>
+            <View style={styles.section}>
+              <View style={styles.sectionHead}>
+                <Feather name="phone" size={16} color={FOREST} />
+                <Text style={styles.label}>{t("beauty_phone")}</Text>
+              </View>
             <TextInput
               style={styles.input}
               value={phone}
@@ -483,7 +574,7 @@ export default function BeautyBookScreen() {
 
             {serviceLocation === "at_customer" ? (
               <>
-                <Text style={styles.label}>{t("beauty_address")}</Text>
+                <Text style={[styles.label, { marginTop: 12 }]}>{t("beauty_address")}</Text>
                 <TextInput
                   style={styles.input}
                   value={address}
@@ -494,7 +585,7 @@ export default function BeautyBookScreen() {
               </>
             ) : null}
 
-            <Text style={styles.label}>{t("beauty_notes")}</Text>
+            <Text style={[styles.label, { marginTop: 12 }]}>{t("beauty_notes")}</Text>
             <TextInput
               style={[styles.input, { minHeight: 80, textAlignVertical: "top" }]}
               value={notes}
@@ -503,37 +594,52 @@ export default function BeautyBookScreen() {
               placeholder={t("beauty_notesPlaceholder")}
               placeholderTextColor={T.muted}
             />
+            </View>
 
             {error ? <Text style={styles.err}>{error}</Text> : null}
             {msg ? <Text style={styles.ok}>{msg}</Text> : null}
 
             {pendingPayApptId ? (
               <Pressable testID="auto-book-0ebb4d61"
-                style={[styles.submit, submitting && styles.submitDisabled]}
                 disabled={submitting}
                 onPress={() => void retryPayment(pendingPayApptId)}
               >
-                {submitting ? (
-                  <ActivityIndicator color={T.white} />
-                ) : (
-                  <Text style={styles.submitText}>{t("beauty_retryPayment") || "Retry payment"}</Text>
-                )}
+                <LinearGradient
+                  colors={[ORANGE, "#EA580C"]}
+                  style={[styles.submit, submitting && styles.submitDisabled]}
+                >
+                  {submitting ? (
+                    <ActivityIndicator color={T.white} />
+                  ) : (
+                    <>
+                      <Feather name="refresh-cw" size={16} color={T.white} />
+                      <Text style={styles.submitText}>{t("beauty_retryPayment") || "Retry payment"}</Text>
+                    </>
+                  )}
+                </LinearGradient>
               </Pressable>
             ) : (
               <Pressable testID="auto-book-32b51f8e"
-                style={[styles.submit, (!slot || submitting) && styles.submitDisabled]}
                 disabled={!slot || submitting}
                 onPress={() => void submit()}
               >
-                {submitting ? (
-                  <ActivityIndicator color={T.white} />
-                ) : (
-                  <Text style={styles.submitText}>
-                    {paymentMode === "pay_at_location"
-                      ? t("beauty_confirmBooking")
-                      : (t("beauty_confirmAndPay") || "Confirm & pay")}
-                  </Text>
-                )}
+                <LinearGradient
+                  colors={!slot || submitting ? ["#94A3B8", "#64748B"] : [FOREST, FOREST_DARK]}
+                  style={styles.submit}
+                >
+                  {submitting ? (
+                    <ActivityIndicator color={T.white} />
+                  ) : (
+                    <>
+                      <Feather name="check-circle" size={16} color={T.white} />
+                      <Text style={styles.submitText}>
+                        {paymentMode === "pay_at_location"
+                          ? t("beauty_confirmBooking")
+                          : (t("beauty_confirmAndPay") || "Confirm & pay")}
+                      </Text>
+                    </>
+                  )}
+                </LinearGradient>
               </Pressable>
             )}
           </>
@@ -544,41 +650,86 @@ export default function BeautyBookScreen() {
 }
 
 const styles = StyleSheet.create({
-  label: { fontWeight: "800", color: T.ink, fontSize: 13, marginTop: 14, marginBottom: 8 },
+  hero: {
+    marginBottom: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 18,
+    borderRadius: 16,
+  },
+  heroEyebrow: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "rgba(255,255,255,0.75)",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+    marginBottom: 6,
+  },
+  heroTitle: { fontSize: 20, fontWeight: "800", color: "#FFFFFF" },
+  heroSub: { fontSize: 13, color: MINT, marginTop: 6, fontWeight: "600" },
+  heroMeta: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
+  heroPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: MINT,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    maxWidth: "100%",
+  },
+  heroPillWarn: { backgroundColor: "#FFFBEB", borderWidth: 1, borderColor: "#FED7AA" },
+  heroPillText: { fontSize: 11, fontWeight: "800", color: FOREST_DARK, flexShrink: 1 },
+  section: {
+    backgroundColor: T.white,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    padding: 14,
+    marginBottom: 10,
+    shadowColor: "#0F172A",
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
+  },
+  sectionHead: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 },
+  label: { fontWeight: "800", color: FOREST_DARK, fontSize: 14, marginTop: 0, marginBottom: 0 },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: 12,
-    backgroundColor: T.white,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    backgroundColor: MINT,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
   },
-  chipActive: { backgroundColor: T.accent, borderColor: T.accent },
-  chipText: { color: T.ink, fontWeight: "700", fontSize: 12 },
+  chipActive: { backgroundColor: FOREST, borderColor: FOREST },
+  chipText: { color: FOREST_DARK, fontWeight: "700", fontSize: 12 },
   chipTextActive: { color: T.white },
   input: {
     backgroundColor: T.white,
     borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 14,
     color: T.ink,
   },
   submit: {
-    marginTop: 20,
-    backgroundColor: T.accent,
-    borderRadius: 14,
-    paddingVertical: 14,
+    flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    marginTop: 20,
+    borderRadius: 16,
+    paddingVertical: 16,
   },
-  submitDisabled: { opacity: 0.5 },
+  submitDisabled: { opacity: 0.65 },
   submitText: { color: T.white, fontWeight: "800", fontSize: 15 },
   muted: { color: T.muted, fontSize: 13 },
   err: { color: "#b91c1c", marginTop: 10 },
-  ok: { color: T.accent, marginTop: 10, fontWeight: "700" },
+  ok: { color: FOREST, marginTop: 10, fontWeight: "700" },
   calHeader: {
     flexDirection: "row",
     alignItems: "center",
@@ -586,16 +737,15 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   calNav: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: T.white,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: MINT,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
   },
-  calNavText: { fontSize: 20, fontWeight: "700", color: T.ink },
   calMonth: { fontWeight: "800", color: T.ink, fontSize: 14 },
   calWeekRow: { flexDirection: "row", marginBottom: 4 },
   calWeekday: {
@@ -613,7 +763,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderRadius: 10,
   },
-  calDayActive: { backgroundColor: T.accent },
+  calDayActive: { backgroundColor: FOREST },
   calDayDisabled: { opacity: 0.25 },
   calDayText: { fontWeight: "700", color: T.ink, fontSize: 13 },
   calDayTextActive: { color: T.white },

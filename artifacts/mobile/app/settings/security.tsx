@@ -2,10 +2,10 @@
  * Security settings — change password, link to delete account / recovery.
  */
 import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,13 +13,19 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest } from "@/lib/request";
 
+const FOREST = "#146C43";
+const FOREST_DARK = "#0F5434";
+const MINT = "#ECFDF5";
+
 export default function SettingsSecurityScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { token, login, isLoading: authLoading } = useAuth();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -39,6 +45,11 @@ export default function SettingsSecurityScreen() {
       .then((d) => setHasQuestions(!!d.hasQuestions))
       .catch(() => setHasQuestions(false));
   }, [token]);
+
+  const recoveryLabel = useMemo(() => {
+    if (hasQuestions == null) return "Checking recovery status…";
+    return hasQuestions ? "Security questions configured" : "Security questions not set up";
+  }, [hasQuestions]);
 
   const changePassword = async () => {
     if (!token) return;
@@ -74,26 +85,90 @@ export default function SettingsSecurityScreen() {
   return (
     <View style={styles.root}>
       <AppHeader title="Security" showBack showCart={false} />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
-        <Text style={styles.intro}>Protect your account with a strong password and recovery options.</Text>
+      <ScrollView
+        contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 24 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        <LinearGradient
+          colors={[FOREST, FOREST_DARK]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.hero}
+        >
+          <Text style={styles.heroEyebrow}>Account protection</Text>
+          <Text style={styles.heroTitle}>
+            Protect your account with a strong password and recovery options.
+          </Text>
+          <View style={styles.heroPill}>
+            <Feather name={hasQuestions ? "check-circle" : "shield"} size={13} color={FOREST_DARK} />
+            <Text style={styles.heroPillText}>{recoveryLabel}</Text>
+          </View>
+        </LinearGradient>
 
         <View style={styles.card}>
-          <Text style={styles.section}>Change password</Text>
+          <View style={styles.cardHead}>
+            <View style={styles.iconTile}>
+              <Feather name="lock" size={18} color={FOREST_DARK} />
+            </View>
+            <Text style={styles.section}>Change password</Text>
+          </View>
           <Text style={styles.label}>Current password</Text>
-          <TextInput style={styles.input} secureTextEntry value={currentPassword} onChangeText={setCurrentPassword} placeholderTextColor="#94A3B8" placeholder="••••••••" />
+          <TextInput
+            style={styles.input}
+            secureTextEntry
+            value={currentPassword}
+            onChangeText={setCurrentPassword}
+            placeholderTextColor="#94A3B8"
+            placeholder="••••••••"
+          />
           <Text style={styles.label}>New password</Text>
-          <TextInput style={styles.input} secureTextEntry value={newPassword} onChangeText={setNewPassword} placeholderTextColor="#94A3B8" placeholder="At least 6 characters" />
+          <TextInput
+            style={styles.input}
+            secureTextEntry
+            value={newPassword}
+            onChangeText={setNewPassword}
+            placeholderTextColor="#94A3B8"
+            placeholder="At least 6 characters"
+          />
           <Text style={styles.label}>Confirm</Text>
-          <TextInput style={styles.input} secureTextEntry value={confirm} onChangeText={setConfirm} placeholderTextColor="#94A3B8" placeholder="Repeat new password" />
-          {error ? <Text style={styles.err}>{error}</Text> : null}
-          {ok ? <Text style={styles.ok}>{ok}</Text> : null}
-          <Pressable testID="auto-security-52258b2b" style={[styles.btn, busy && { opacity: 0.6 }]} onPress={() => void changePassword()} disabled={busy}>
+          <TextInput
+            style={styles.input}
+            secureTextEntry
+            value={confirm}
+            onChangeText={setConfirm}
+            placeholderTextColor="#94A3B8"
+            placeholder="Repeat new password"
+          />
+          {error ? (
+            <View style={styles.errCard}>
+              <Feather name="alert-circle" size={14} color="#DC2626" />
+              <Text style={styles.err}>{error}</Text>
+            </View>
+          ) : null}
+          {ok ? (
+            <View style={styles.okCard}>
+              <Feather name="check" size={14} color={FOREST_DARK} />
+              <Text style={styles.ok}>{ok}</Text>
+            </View>
+          ) : null}
+          <Pressable
+            testID="auto-security-52258b2b"
+            style={[styles.btn, busy && { opacity: 0.6 }]}
+            onPress={() => void changePassword()}
+            disabled={busy}
+          >
             <Text style={styles.btnText}>{busy ? "Saving…" : "Update password"}</Text>
           </Pressable>
         </View>
 
-        <Pressable testID="auto-security-e6f46eac" style={styles.row} onPress={() => router.push("/auth/forgot-password")}>
-          <Feather name="key" size={18} color={colors.flexaGreen} />
+        <Pressable
+          testID="auto-security-e6f46eac"
+          style={styles.row}
+          onPress={() => router.push("/auth/forgot-password")}
+        >
+          <View style={styles.iconTile}>
+            <Feather name="key" size={18} color={FOREST_DARK} />
+          </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.rowTitle}>Account recovery</Text>
             <Text style={styles.meta}>Forgot password flow</Text>
@@ -102,7 +177,9 @@ export default function SettingsSecurityScreen() {
         </Pressable>
 
         <View style={styles.row}>
-          <Feather name="shield" size={18} color={colors.flexaGreen} />
+          <View style={styles.iconTile}>
+            <Feather name="shield" size={18} color={FOREST_DARK} />
+          </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.rowTitle}>Security questions</Text>
             <Text style={styles.meta}>
@@ -111,11 +188,14 @@ export default function SettingsSecurityScreen() {
           </View>
         </View>
 
-        <Pressable testID="auto-security-4c02e74e"
-          style={[styles.row, { borderColor: "#FECACA" }]}
+        <Pressable
+          testID="auto-security-4c02e74e"
+          style={[styles.row, styles.rowDestructive]}
           onPress={() => router.push("/delete-account")}
         >
-          <Feather name="trash-2" size={18} color="#DC2626" />
+          <View style={[styles.iconTile, styles.iconTileDestructive]}>
+            <Feather name="trash-2" size={18} color="#DC2626" />
+          </View>
           <View style={{ flex: 1 }}>
             <Text style={[styles.rowTitle, { color: "#DC2626" }]}>Delete my account</Text>
             <Text style={styles.meta}>Permanent anonymization</Text>
@@ -129,48 +209,121 @@ export default function SettingsSecurityScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.light.background },
-  intro: { color: "#64748B", marginBottom: 14 },
+  scroll: { padding: 16 },
+  hero: {
+    marginBottom: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 18,
+    borderRadius: 16,
+  },
+  heroEyebrow: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "rgba(255,255,255,0.75)",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+    marginBottom: 6,
+  },
+  heroTitle: { fontSize: 15, fontWeight: "700", color: MINT, lineHeight: 21 },
+  heroPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-start",
+    marginTop: 12,
+    backgroundColor: MINT,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  heroPillText: { fontSize: 12, fontWeight: "800", color: FOREST_DARK },
   card: {
     backgroundColor: "#fff",
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.light.border,
-    padding: 14,
+    borderColor: "#E2E8F0",
+    padding: 16,
     marginBottom: 12,
+    shadowColor: "#0F172A",
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
   },
-  section: { fontWeight: "800", color: colors.light.text, marginBottom: 8 },
-  label: { fontSize: 12, fontWeight: "700", color: "#94A3B8", marginTop: 8, marginBottom: 4 },
+  cardHead: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 4 },
+  section: { fontWeight: "800", color: colors.light.text, fontSize: 15 },
+  label: { fontSize: 12, fontWeight: "700", color: "#94A3B8", marginTop: 10, marginBottom: 4 },
   input: {
     borderWidth: 1,
-    borderColor: colors.light.border,
-    borderRadius: 10,
-    height: 44,
+    borderColor: "#E2E8F0",
+    borderRadius: 12,
+    height: 46,
     paddingHorizontal: 12,
     backgroundColor: colors.light.background,
     color: colors.light.text,
+    fontSize: 14,
   },
-  err: { color: "#DC2626", marginTop: 8 },
-  ok: { color: colors.flexaGreen, marginTop: 8, fontWeight: "700" },
+  errCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 10,
+    backgroundColor: "#FEF2F2",
+    borderRadius: 10,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: "#FECACA",
+  },
+  err: { flex: 1, color: "#DC2626", fontWeight: "600", fontSize: 13 },
+  okCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 10,
+    backgroundColor: MINT,
+    borderRadius: 10,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+  },
+  ok: { color: FOREST_DARK, fontWeight: "700", fontSize: 13 },
   btn: {
     marginTop: 14,
-    height: 44,
-    borderRadius: 10,
-    backgroundColor: colors.flexaGreen,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: FOREST,
     alignItems: "center",
     justifyContent: "center",
   },
-  btnText: { color: "#fff", fontWeight: "800" },
+  btnText: { color: "#fff", fontWeight: "800", fontSize: 15 },
   row: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
     backgroundColor: "#fff",
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.light.border,
+    borderColor: "#E2E8F0",
     padding: 14,
-    marginBottom: 8,
+    marginBottom: 10,
+    shadowColor: "#0F172A",
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
   },
-  rowTitle: { fontWeight: "700", color: colors.light.text },
-  meta: { color: "#64748B", fontSize: 12, marginTop: 2 },
+  rowDestructive: { borderColor: "#FECACA", backgroundColor: "#FFFBEB" },
+  iconTile: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: MINT,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+  },
+  iconTileDestructive: { backgroundColor: "#FEF2F2", borderColor: "#FECACA" },
+  rowTitle: { fontWeight: "800", color: colors.light.text, fontSize: 15 },
+  meta: { color: "#64748B", fontSize: 12, marginTop: 3, lineHeight: 17 },
 });

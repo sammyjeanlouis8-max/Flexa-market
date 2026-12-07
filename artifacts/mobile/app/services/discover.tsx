@@ -1,6 +1,8 @@
+import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Location from "expo-location";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -18,6 +20,11 @@ import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchServicesBusinesses, type ServicesBusiness } from "@/lib/servicesApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
+
+const FOREST = "#146C43";
+const FOREST_DARK = "#0F5434";
+const MINT = "#ECFDF5";
+const ORANGE = "#F97316";
 
 type DomainFilter = "all" | "local" | "digital";
 
@@ -105,11 +112,13 @@ export default function ServicesDiscoverScreen() {
     return () => clearTimeout(id);
   }, [load]);
 
-  const chips: Array<{ id: DomainFilter; label: string }> = [
-    { id: "all", label: t("services_allDomains") || "All" },
-    { id: "local", label: t("services_localServices") || "Local" },
-    { id: "digital", label: t("services_digitalServices") || "Digital" },
+  const chips: Array<{ id: DomainFilter; label: string; icon: keyof typeof Feather.glyphMap }> = [
+    { id: "all", label: t("services_allDomains") || "All", icon: "grid" },
+    { id: "local", label: t("services_localServices") || "Local", icon: "map-pin" },
+    { id: "digital", label: t("services_digitalServices") || "Digital", icon: "monitor" },
   ];
+
+  const openCount = useMemo(() => rows.filter((r) => r.openNow).length, [rows]);
 
   return (
     <ServicesShell title={t("services_discoverTitle")} subtitle={t("services_discoverSubtitle")} scroll={false}>
@@ -122,31 +131,70 @@ export default function ServicesDiscoverScreen() {
               setRefreshing(true);
               void load().finally(() => setRefreshing(false));
             }}
-            tintColor={T.accent}
+            tintColor={FOREST}
           />
         }
-        contentContainerStyle={{ paddingBottom: 24 }}
+        contentContainerStyle={styles.scrollContent}
       >
-        <TextInput
-          style={styles.input}
-          placeholder={t("services_searchPlaceholder")}
-          placeholderTextColor={T.muted}
-          value={q}
-          onChangeText={setQ}
-          autoCorrect={false}
-        />
+        <LinearGradient
+          colors={[FOREST, FOREST_DARK]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.hero}
+        >
+          <Text style={styles.heroEyebrow}>{t("services_discoverTitle")}</Text>
+          <Text style={styles.heroTitle}>{t("services_discoverSubtitle")}</Text>
+          <View style={styles.heroMeta}>
+            {browseCountry ? (
+              <View style={styles.heroPill}>
+                <Feather name="map-pin" size={13} color={FOREST_DARK} />
+                <Text style={styles.heroPillText} numberOfLines={1}>
+                  {browseCountry}
+                  {domain !== "digital" && lat != null && lng != null ? " · 40 km" : ""}
+                </Text>
+              </View>
+            ) : null}
+            {!loading && rows.length > 0 ? (
+              <View style={styles.heroPill}>
+                <Feather name="briefcase" size={13} color={FOREST_DARK} />
+                <Text style={styles.heroPillText}>{rows.length}</Text>
+              </View>
+            ) : null}
+          </View>
+        </LinearGradient>
+
+        <View style={styles.searchWrap}>
+          <Feather name="search" size={18} color={T.muted} style={styles.searchIcon} />
+          <TextInput
+            style={styles.search}
+            placeholder={t("services_searchPlaceholder")}
+            placeholderTextColor={T.muted}
+            value={q}
+            onChangeText={setQ}
+            autoCorrect={false}
+          />
+          {q.length > 0 ? (
+            <Pressable onPress={() => setQ("")} hitSlop={8}>
+              <Feather name="x-circle" size={18} color={T.muted} />
+            </Pressable>
+          ) : null}
+        </View>
+
         {mapView ? (
           <View style={styles.mapBanner}>
-            <Text style={styles.mapBannerTitle}>{t("services_mapTitle") || "Services nearby"}</Text>
-            <Text style={styles.mapBannerBody}>
-              {t("services_mapNativeHint")
-                || "Map mode: sorted by distance. Open a pro for directions."}
-            </Text>
-            {lat != null && lng != null ? (
-              <Text style={styles.hint}>
-                GPS {lat.toFixed(3)}, {lng.toFixed(3)}
+            <Feather name="map" size={18} color={FOREST} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.mapBannerTitle}>{t("services_mapTitle") || "Services nearby"}</Text>
+              <Text style={styles.mapBannerBody}>
+                {t("services_mapNativeHint")
+                  || "Map mode: sorted by distance. Open a pro for directions."}
               </Text>
-            ) : null}
+              {lat != null && lng != null ? (
+                <Text style={styles.hint}>
+                  GPS {lat.toFixed(3)}, {lng.toFixed(3)}
+                </Text>
+              ) : null}
+            </View>
           </View>
         ) : null}
         {geoDenied ? (
@@ -155,56 +203,97 @@ export default function ServicesDiscoverScreen() {
               || "Location is optional. Browse by country or enable location for nearby local pros."}
           </Text>
         ) : null}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips}>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.typeRow}>
           {chips.map((chip) => {
             const active = domain === chip.id;
             return (
               <Pressable testID="auto-discover-bd5e8c30"
                 key={chip.id}
-                style={[styles.chip, active && styles.chipActive]}
+                style={[styles.typeChip, active && styles.typeChipActive]}
                 onPress={() => setDomain(chip.id)}
               >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>{chip.label}</Text>
+                <Feather name={chip.icon} size={14} color={active ? T.white : FOREST_DARK} />
+                <Text style={[styles.typeChipText, active && styles.typeChipTextActive]}>{chip.label}</Text>
               </Pressable>
             );
           })}
-          <Pressable testID="auto-discover-b2f823e5"
-            style={[styles.chip, openNow && styles.chipActive]}
-            onPress={() => setOpenNow((v) => !v)}
-          >
-            <Text style={[styles.chipText, openNow && styles.chipTextActive]}>{t("services_openNow")}</Text>
-          </Pressable>
         </ScrollView>
 
+        <View style={styles.filterRow}>
+          <Pressable testID="auto-discover-b2f823e5"
+            style={[styles.chip, openNow && styles.chipOn]}
+            onPress={() => setOpenNow((v) => !v)}
+          >
+            <Feather name="clock" size={13} color={openNow ? T.white : FOREST_DARK} />
+            <Text style={[styles.chipText, openNow && styles.chipTextOn]}>{t("services_openNow")}</Text>
+          </Pressable>
+          {!loading && rows.length > 0 && openCount > 0 ? (
+            <View style={styles.countChip}>
+              <Text style={styles.countChipText}>
+                {openCount} {t("services_openNow")}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+
+        <Text style={styles.section}>
+          {t("services_discoverTitle")}
+          {!loading && !error ? ` (${rows.length})` : ""}
+        </Text>
+
         {loading ? (
-          <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} />
+          <ActivityIndicator color={FOREST} style={{ marginTop: 24 }} />
         ) : error ? (
-          <Text style={styles.err}>
-            {error === "auth"
-              ? t("common_sessionExpired")
-              : error === "restricted"
-                ? t("services_staffPreviewOnly")
-                : t("services_loadError")}
-          </Text>
+          <View style={styles.emptyCard}>
+            <Feather name="alert-circle" size={22} color="#b91c1c" />
+            <Text style={styles.err}>
+              {error === "auth"
+                ? t("common_sessionExpired")
+                : error === "restricted"
+                  ? t("services_staffPreviewOnly")
+                  : t("services_loadError")}
+            </Text>
+          </View>
         ) : rows.length === 0 ? (
-          <Text style={styles.muted}>{t("services_emptyTitle")}</Text>
+          <View style={styles.emptyCard}>
+            <View style={styles.emptyIconTile}>
+              <Feather name="briefcase" size={22} color={FOREST_DARK} />
+            </View>
+            <Text style={styles.emptyTitle}>{t("services_emptyTitle")}</Text>
+          </View>
         ) : (
           rows.map((r) => (
             <Pressable testID="auto-discover-0b449ae9" key={r.id} style={styles.card} onPress={() => router.push(`/services/${r.id}` as any)}>
-              <View style={styles.row}>
+              <View style={styles.cardRow}>
                 <View style={styles.thumb}>
                   {(r.coverUrl || r.logoUrl) ? (
                     <Image source={{ uri: (r.coverUrl || r.logoUrl) as string }} style={styles.thumbImg} />
-                  ) : null}
+                  ) : (
+                    <View style={styles.thumbPlaceholder}>
+                      <Feather name="image" size={20} color={FOREST} />
+                    </View>
+                  )}
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.title}>{r.name}</Text>
-                  <Text style={styles.muted}>
-                    {(r.avgRating ?? 0) > 0 ? `★ ${(r.avgRating ?? 0).toFixed(1)} · ` : ""}
+                  <Text style={styles.cardTitle}>{r.name}</Text>
+                  <View style={styles.metaRow}>
+                    <Feather name="star" size={12} color={ORANGE} />
+                    <Text style={styles.muted}>
+                      {(r.avgRating ?? 0) > 0 ? `${(r.avgRating ?? 0).toFixed(1)}` : "—"}
+                    </Text>
+                  </View>
+                  <View style={styles.metaRow}>
+                    <Feather name="map-pin" size={12} color={T.muted} />
+                    <Text style={styles.muted} numberOfLines={1}>
+                      {r.distanceKm != null ? `${r.distanceKm} km` : r.city}
+                    </Text>
+                  </View>
+                  <Text style={[styles.badge, r.openNow ? styles.badgeOpen : null]}>
                     {r.openNow ? t("services_openNow") : t("services_closed")}
-                    {r.distanceKm != null ? ` · ${r.distanceKm} km` : ` · ${r.city}`}
                   </Text>
                 </View>
+                <Feather name="chevron-right" size={18} color="#CBD5E1" style={{ alignSelf: "center" }} />
               </View>
             </Pressable>
           ))
@@ -215,53 +304,166 @@ export default function ServicesDiscoverScreen() {
 }
 
 const styles = StyleSheet.create({
-  input: {
-    backgroundColor: T.white,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 14,
-    color: T.ink,
-    marginBottom: 10,
+  scrollContent: { paddingBottom: 28 },
+  hero: {
+    marginBottom: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 18,
+    borderRadius: 16,
   },
+  heroEyebrow: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "rgba(255,255,255,0.75)",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+    marginBottom: 6,
+  },
+  heroTitle: { fontSize: 16, fontWeight: "700", color: MINT, lineHeight: 22 },
+  heroMeta: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
+  heroPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: MINT,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    maxWidth: "100%",
+  },
+  heroPillText: { fontSize: 12, fontWeight: "800", color: FOREST_DARK },
+  searchWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 10,
+    backgroundColor: T.white,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    paddingHorizontal: 12,
+    shadowColor: "#0F172A",
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
+  },
+  searchIcon: { marginRight: 8 },
+  search: { flex: 1, paddingVertical: 12, fontSize: 14, color: T.ink },
   hint: { fontSize: 11, color: T.muted, marginBottom: 8, lineHeight: 15 },
   mapBanner: {
+    flexDirection: "row",
+    gap: 10,
+    alignItems: "flex-start",
     backgroundColor: T.white,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
     padding: 12,
     marginBottom: 10,
   },
   mapBannerTitle: { fontWeight: "800", color: T.ink, fontSize: 14 },
   mapBannerBody: { color: T.muted, fontSize: 12, marginTop: 4, lineHeight: 16 },
-  chips: { marginBottom: 10, maxHeight: 44 },
-  chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 20,
+  typeRow: { gap: 8, paddingBottom: 8 },
+  typeChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
     backgroundColor: T.white,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-    marginRight: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
   },
-  chipActive: { backgroundColor: T.accent, borderColor: T.accent },
-  chipText: { color: T.ink, fontWeight: "700", fontSize: 12 },
-  chipTextActive: { color: T.white },
+  typeChipActive: { backgroundColor: FOREST, borderColor: FOREST },
+  typeChipText: { color: FOREST_DARK, fontWeight: "800", fontSize: 12 },
+  typeChipTextActive: { color: T.white },
+  filterRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 8 },
+  chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: MINT,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+  },
+  chipOn: { backgroundColor: FOREST, borderColor: FOREST },
+  chipText: { color: FOREST_DARK, fontWeight: "800", fontSize: 12 },
+  chipTextOn: { color: T.white },
+  countChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: T.white,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+  },
+  countChipText: { fontSize: 11, fontWeight: "700", color: "#64748B" },
+  section: { fontSize: 16, fontWeight: "800", color: FOREST_DARK, marginTop: 8, marginBottom: 8 },
   card: {
     backgroundColor: T.white,
-    borderRadius: 14,
+    borderRadius: 16,
     padding: 12,
-    marginBottom: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    marginTop: 8,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    shadowColor: "#0F172A",
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
   },
-  row: { flexDirection: "row", gap: 12 },
-  thumb: { width: 64, height: 64, borderRadius: 12, backgroundColor: "rgba(15,92,58,0.08)", overflow: "hidden" },
+  cardRow: { flexDirection: "row", gap: 12 },
+  thumb: {
+    width: 88,
+    height: 88,
+    borderRadius: 14,
+    backgroundColor: MINT,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+  },
   thumbImg: { width: "100%", height: "100%" },
-  title: { fontWeight: "800", color: T.ink },
-  muted: { color: T.muted, fontSize: 12, marginTop: 2 },
-  err: { color: "#b91c1c", marginTop: 16 },
+  thumbPlaceholder: { flex: 1, alignItems: "center", justifyContent: "center" },
+  cardTitle: { fontWeight: "800", color: T.ink, fontSize: 15 },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 },
+  muted: { color: T.muted, fontSize: 12, flex: 1 },
+  badge: {
+    alignSelf: "flex-start",
+    marginTop: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    overflow: "hidden",
+    backgroundColor: "#F1F5F9",
+    color: "#64748B",
+    fontSize: 10,
+    fontWeight: "800",
+    textTransform: "uppercase",
+  },
+  badgeOpen: { backgroundColor: MINT, color: FOREST_DARK, borderWidth: 1, borderColor: "#A7F3D0" },
+  err: { color: "#b91c1c", fontWeight: "700" },
+  emptyCard: {
+    marginTop: 8,
+    gap: 10,
+    backgroundColor: T.white,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    padding: 16,
+  },
+  emptyIconTile: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: MINT,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+  },
+  emptyTitle: { color: T.ink, fontWeight: "900", fontSize: 15 },
 });

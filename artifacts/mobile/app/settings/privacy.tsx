@@ -2,25 +2,34 @@
  * Privacy settings — links to policies + basic controls.
  */
 import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import React, { useEffect } from "react";
+import React, { useEffect, useMemo } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 
+const FOREST = "#146C43";
+const FOREST_DARK = "#0F5434";
+const MINT = "#ECFDF5";
+
 const LINKS = [
-  { title: "Privacy policy", href: "/legal/privacy" },
-  { title: "Terms of service", href: "/legal/terms" },
-  { title: "EULA", href: "/legal/eula" },
-  { title: "Cookie policy", href: "/legal/cookies" },
-  { title: "Data deletion", href: "/legal/data-deletion" },
-  { title: "Delete account", href: "/delete-account" },
+  { title: "Privacy policy", href: "/legal/privacy", icon: "file-text" as const },
+  { title: "Terms of service", href: "/legal/terms", icon: "book" as const },
+  { title: "EULA", href: "/legal/eula", icon: "layers" as const },
+  { title: "Cookie policy", href: "/legal/cookies", icon: "cpu" as const },
+  { title: "Data deletion", href: "/legal/data-deletion", icon: "database" as const },
+  { title: "Delete account", href: "/delete-account", icon: "trash-2" as const, destructive: true },
 ];
 
 export default function SettingsPrivacyScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { token, isLoading: authLoading } = useAuth();
+
+  const docCount = useMemo(() => LINKS.filter((l) => !l.destructive).length, []);
 
   useEffect(() => {
     if (!authLoading && !token) router.replace("/auth/login");
@@ -29,13 +38,37 @@ export default function SettingsPrivacyScreen() {
   return (
     <View style={styles.root}>
       <AppHeader title="Privacy" showBack showCart={false} />
-      <ScrollView contentContainerStyle={{ padding: 16 }}>
-        <Text style={styles.intro}>
-          Control how Flexa Market uses your data. Review policies or request deletion.
-        </Text>
+      <ScrollView
+        contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 24 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        <LinearGradient
+          colors={[FOREST, FOREST_DARK]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.hero}
+        >
+          <Text style={styles.heroEyebrow}>Your data</Text>
+          <Text style={styles.heroTitle}>
+            Control how Flexa Market uses your data. Review policies or request deletion.
+          </Text>
+          <View style={styles.heroPill}>
+            <Feather name="shield" size={13} color={FOREST_DARK} />
+            <Text style={styles.heroPillText}>{docCount} policy documents</Text>
+          </View>
+        </LinearGradient>
+
         {LINKS.map((l) => (
-          <Pressable testID="auto-privacy-d27d065b" key={l.href} style={styles.row} onPress={() => router.push(l.href as any)}>
-            <Text style={styles.title}>{l.title}</Text>
+          <Pressable
+            testID="auto-privacy-d27d065b"
+            key={l.href}
+            style={[styles.row, l.destructive && styles.rowDestructive]}
+            onPress={() => router.push(l.href as any)}
+          >
+            <View style={[styles.iconTile, l.destructive && styles.iconTileDestructive]}>
+              <Feather name={l.icon} size={18} color={l.destructive ? "#DC2626" : FOREST_DARK} />
+            </View>
+            <Text style={[styles.title, l.destructive && styles.titleDestructive]}>{l.title}</Text>
             <Feather name="chevron-right" size={18} color="#94A3B8" />
           </Pressable>
         ))}
@@ -46,17 +79,62 @@ export default function SettingsPrivacyScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.light.background },
-  intro: { color: "#64748B", marginBottom: 14, lineHeight: 20 },
+  scroll: { padding: 16 },
+  hero: {
+    marginBottom: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 18,
+    borderRadius: 16,
+  },
+  heroEyebrow: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "rgba(255,255,255,0.75)",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+    marginBottom: 6,
+  },
+  heroTitle: { fontSize: 15, fontWeight: "700", color: MINT, lineHeight: 21 },
+  heroPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-start",
+    marginTop: 12,
+    backgroundColor: MINT,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  heroPillText: { fontSize: 12, fontWeight: "800", color: FOREST_DARK },
   row: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    gap: 12,
     backgroundColor: "#fff",
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.light.border,
+    borderColor: "#E2E8F0",
     padding: 14,
-    marginBottom: 8,
+    marginBottom: 10,
+    shadowColor: "#0F172A",
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
   },
-  title: { fontWeight: "700", color: colors.light.text },
+  rowDestructive: { borderColor: "#FECACA", backgroundColor: "#FFFBEB" },
+  iconTile: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: MINT,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+  },
+  iconTileDestructive: { backgroundColor: "#FEF2F2", borderColor: "#FECACA" },
+  title: { flex: 1, fontWeight: "800", color: colors.light.text, fontSize: 15 },
+  titleDestructive: { color: "#DC2626" },
 });

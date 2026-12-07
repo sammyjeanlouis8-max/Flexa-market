@@ -1,0 +1,1211 @@
+{
+  "generatedAt": "2026-12-07T20:02:41.806787+00:00",
+  "batch": "API_BATCH_20",
+  "counts": {
+    "PASS": 119,
+    "FAIL": 1
+  },
+  "total": 120,
+  "results": [
+    {
+      "id": "GET /services/center/:businessId/quotes",
+      "method": "GET",
+      "path": "/services/center/:businessId/quotes",
+      "probedPath": "/services/center/1/quotes",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 103,
+      "notes": "{\"quotes\":[{\"id\":2,\"businessId\":1,\"customerId\":3811,\"offeringId\":null,\"staffId\":null,\"bookingId\":null,\"status\":\"requested\",\"title\":\"QA-ISO services quote\",\"desc"
+    },
+    {
+      "id": "GET /services/center/:businessId/revenue",
+      "method": "GET",
+      "path": "/services/center/:businessId/revenue",
+      "probedPath": "/services/center/1/revenue",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 78,
+      "notes": "{\"currency\":\"USD\",\"from\":\"2026-11-07T20:02:31.324Z\",\"to\":\"2026-12-07T20:02:31.324Z\",\"totalMinor\":0,\"total\":0,\"series\":[]}"
+    },
+    {
+      "id": "GET /services/countries",
+      "method": "GET",
+      "path": "/services/countries",
+      "probedPath": "/services/countries",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"countries\":[{\"countryCode\":\"HT\",\"enabled\":true,\"status\":\"approved\",\"publiclyActive\":true,\"notes\":\"Public launch market for Flexa Services\"},{\"countryCode\":\"US"
+    },
+    {
+      "id": "GET /services/digital/custom-offers",
+      "method": "GET",
+      "path": "/services/digital/custom-offers",
+      "probedPath": "/services/digital/custom-offers",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 52,
+      "notes": "{\"offers\":[]}"
+    },
+    {
+      "id": "GET /services/digital/listings",
+      "method": "GET",
+      "path": "/services/digital/listings",
+      "probedPath": "/services/digital/listings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 77,
+      "notes": "{\"listings\":[]}"
+    },
+    {
+      "id": "GET /services/digital/listings/:id",
+      "method": "GET",
+      "path": "/services/digital/listings/:id",
+      "probedPath": "/services/digital/listings/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 121,
+      "notes": "{\"error\":\"Listing not found\"}"
+    },
+    {
+      "id": "GET /services/digital/listings/:id/packages",
+      "method": "GET",
+      "path": "/services/digital/listings/:id/packages",
+      "probedPath": "/services/digital/listings/1/packages",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 72,
+      "notes": "{\"packages\":[]}"
+    },
+    {
+      "id": "GET /services/digital/listings/:id/reviews",
+      "method": "GET",
+      "path": "/services/digital/listings/:id/reviews",
+      "probedPath": "/services/digital/listings/1/reviews",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 73,
+      "notes": "{\"reviews\":[]}"
+    },
+    {
+      "id": "GET /services/digital/orders",
+      "method": "GET",
+      "path": "/services/digital/orders",
+      "probedPath": "/services/digital/orders",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 86,
+      "notes": "{\"orders\":[]}"
+    },
+    {
+      "id": "GET /services/digital/orders/:id",
+      "method": "GET",
+      "path": "/services/digital/orders/:id",
+      "probedPath": "/services/digital/orders/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 73,
+      "notes": "{\"error\":\"Order not found\"}"
+    },
+    {
+      "id": "GET /services/digital/orders/:id/files",
+      "method": "GET",
+      "path": "/services/digital/orders/:id/files",
+      "probedPath": "/services/digital/orders/1/files",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 96,
+      "notes": "{\"error\":\"Order not found\"}"
+    },
+    {
+      "id": "GET /services/digital/profile/me",
+      "method": "GET",
+      "path": "/services/digital/profile/me",
+      "probedPath": "/services/digital/profile/me",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 81,
+      "notes": "{\"profile\":null}"
+    },
+    {
+      "id": "GET /services/digital/profiles/:userId",
+      "method": "GET",
+      "path": "/services/digital/profiles/:userId",
+      "probedPath": "/services/digital/profiles/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 71,
+      "notes": "{\"error\":\"Profile not found\"}"
+    },
+    {
+      "id": "GET /services/hub",
+      "method": "GET",
+      "path": "/services/hub",
+      "probedPath": "/services/hub",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 64,
+      "notes": "{\"sections\":[{\"id\":\"local\",\"path\":\"/services\"},{\"id\":\"digital\",\"path\":\"/services/digital\"}]}"
+    },
+    {
+      "id": "GET /services/identity/document",
+      "method": "GET",
+      "path": "/services/identity/document",
+      "probedPath": "/services/identity/document",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 59,
+      "notes": "{\"error\":\"Invalid document key\"}"
+    },
+    {
+      "id": "GET /services/launch",
+      "method": "GET",
+      "path": "/services/launch",
+      "probedPath": "/services/launch",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 127,
+      "notes": "{\"native\":true,\"publicLaunch\":true,\"access\":\"public\",\"privacyNotice\":\"Your identification documents and selfie are strictly confidential. They are used to verif"
+    },
+    {
+      "id": "GET /services/my-bookings",
+      "method": "GET",
+      "path": "/services/my-bookings",
+      "probedPath": "/services/my-bookings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 69,
+      "notes": "{\"bookings\":[]}"
+    },
+    {
+      "id": "GET /services/my-businesses",
+      "method": "GET",
+      "path": "/services/my-businesses",
+      "probedPath": "/services/my-businesses",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 80,
+      "notes": "{\"businesses\":[]}"
+    },
+    {
+      "id": "GET /services/my-businesses/:id",
+      "method": "GET",
+      "path": "/services/my-businesses/:id",
+      "probedPath": "/services/my-businesses/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 146,
+      "notes": "{\"business\":{\"id\":1,\"ownerId\":3812,\"businessType\":\"independent\",\"serviceDomain\":\"local\",\"name\":\"QA-ISO-1796467899 Services\",\"slug\":\"qa-iso-1796467899-services\","
+    },
+    {
+      "id": "GET /services/my-businesses/:id/identity",
+      "method": "GET",
+      "path": "/services/my-businesses/:id/identity",
+      "probedPath": "/services/my-businesses/1/identity",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 220,
+      "notes": "{\"identityStatus\":\"unverified\",\"privacyNotice\":\"Identity documents and selfies are confidential. Only authorized Flexa security personnel may access them for ve"
+    },
+    {
+      "id": "GET /services/my-businesses/:id/licenses",
+      "method": "GET",
+      "path": "/services/my-businesses/:id/licenses",
+      "probedPath": "/services/my-businesses/1/licenses",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 92,
+      "notes": "{\"licenses\":[]}"
+    },
+    {
+      "id": "GET /services/my-notifications",
+      "method": "GET",
+      "path": "/services/my-notifications",
+      "probedPath": "/services/my-notifications",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 75,
+      "notes": "{\"notifications\":[]}"
+    },
+    {
+      "id": "GET /services/my-quotes",
+      "method": "GET",
+      "path": "/services/my-quotes",
+      "probedPath": "/services/my-quotes",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 83,
+      "notes": "{\"quotes\":[]}"
+    },
+    {
+      "id": "GET /services/offerings/:id",
+      "method": "GET",
+      "path": "/services/offerings/:id",
+      "probedPath": "/services/offerings/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 97,
+      "notes": "{\"offering\":{\"id\":1,\"businessId\":1,\"categoryId\":null,\"name\":\"QA Digital Gig\",\"description\":\"Isolated QA digital\",\"imageUrl\":\"https://flexamarket.com/favicon.ico"
+    },
+    {
+      "id": "GET /services/professionals/:id",
+      "method": "GET",
+      "path": "/services/professionals/:id",
+      "probedPath": "/services/professionals/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 97,
+      "notes": "{\"staff\":{\"id\":1,\"businessId\":1,\"fullName\":\"QA Seller 9bb2\",\"photoUrl\":null,\"biography\":\"\",\"yearsExperience\":0,\"specializations\":[],\"certifications\":[],\"role\":\""
+    },
+    {
+      "id": "GET /services/recently-viewed",
+      "method": "GET",
+      "path": "/services/recently-viewed",
+      "probedPath": "/services/recently-viewed",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "{\"recentlyViewed\":[]}"
+    },
+    {
+      "id": "GET /services/safety/eligibility",
+      "method": "GET",
+      "path": "/services/safety/eligibility",
+      "probedPath": "/services/safety/eligibility",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 87,
+      "notes": "{\"customer\":{\"canConfirmInPerson\":false,\"isPhoneVerified\":true,\"kycStatus\":\"not_submitted\",\"reasons\":[\"kyc_not_approved\"],\"browseWithoutKyc\":true},\"professional"
+    },
+    {
+      "id": "GET /services/safety/trusted-contacts",
+      "method": "GET",
+      "path": "/services/safety/trusted-contacts",
+      "probedPath": "/services/safety/trusted-contacts",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 76,
+      "notes": "{\"contacts\":[]}"
+    },
+    {
+      "id": "GET /services/services/:id",
+      "method": "GET",
+      "path": "/services/services/:id",
+      "probedPath": "/services/services/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 70,
+      "notes": "{\"offering\":{\"id\":1,\"businessId\":1,\"categoryId\":null,\"name\":\"QA Digital Gig\",\"description\":\"Isolated QA digital\",\"imageUrl\":\"https://flexamarket.com/favicon.ico"
+    },
+    {
+      "id": "GET /services/staff/:id",
+      "method": "GET",
+      "path": "/services/staff/:id",
+      "probedPath": "/services/staff/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 87,
+      "notes": "{\"staff\":{\"id\":1,\"businessId\":1,\"fullName\":\"QA Seller 9bb2\",\"photoUrl\":null,\"biography\":\"\",\"yearsExperience\":0,\"specializations\":[],\"certifications\":[],\"role\":\""
+    },
+    {
+      "id": "GET /shipments/:trackingId",
+      "method": "GET",
+      "path": "/shipments/:trackingId",
+      "probedPath": "/shipments/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 145,
+      "notes": "{\"error\":\"Shipment not found\"}"
+    },
+    {
+      "id": "GET /shipping/carriers",
+      "method": "GET",
+      "path": "/shipping/carriers",
+      "probedPath": "/shipping/carriers",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 60,
+      "notes": "{\"carriers\":[{\"id\":\"dhl\",\"name\":\"DHL Express\",\"logoUrl\":\"https://www.dhl.com/favicon.ico\",\"levels\":[\"standard\",\"express\"]},{\"id\":\"fedex\",\"name\":\"FedEx Internati"
+    },
+    {
+      "id": "GET /shipping/countries",
+      "method": "GET",
+      "path": "/shipping/countries",
+      "probedPath": "/shipping/countries",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 149,
+      "notes": "{\"countries\":[{\"name\":\"Antigua & Barbuda\",\"code\":\"AG\",\"zone\":\"A\",\"returnWindowDays\":7,\"returnPolicy\":\"Retou 7 jou apre livrezon\",\"currency\":\"XCD\"},{\"name\":\"Arge"
+    },
+    {
+      "id": "GET /shipping/return-policy",
+      "method": "GET",
+      "path": "/shipping/return-policy",
+      "probedPath": "/shipping/return-policy",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 127,
+      "notes": "{\"error\":\"country obligatwa\"}"
+    },
+    {
+      "id": "GET /sitemap-categories.xml",
+      "method": "GET",
+      "path": "/sitemap-categories.xml",
+      "probedPath": "/sitemap-categories.xml",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 81,
+      "notes": "<?xml version=\"1.0\" encoding=\"UTF-8\"?> <urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">   <url>     <loc>https://flexamarket.com/categories/applianc"
+    },
+    {
+      "id": "GET /sitemap-listings.xml",
+      "method": "GET",
+      "path": "/sitemap-listings.xml",
+      "probedPath": "/sitemap-listings.xml",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 90,
+      "notes": "<?xml version=\"1.0\" encoding=\"UTF-8\"?> <urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">   <url>     <loc>https://flexamarket.com/listings/145</loc> "
+    },
+    {
+      "id": "GET /smart-scan/history",
+      "method": "GET",
+      "path": "/smart-scan/history",
+      "probedPath": "/smart-scan/history",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 79,
+      "notes": "{\"events\":[]}"
+    },
+    {
+      "id": "GET /storage/uploads/chunk-status/:uploadId",
+      "method": "GET",
+      "path": "/storage/uploads/chunk-status/:uploadId",
+      "probedPath": "/storage/uploads/chunk-status/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 225,
+      "notes": "{\"errorCode\":\"UPLOAD_SESSION_NOT_FOUND\",\"error\":\"Upload session was not found.\"}"
+    },
+    {
+      "id": "GET /storage/wasabi-image",
+      "method": "GET",
+      "path": "/storage/wasabi-image",
+      "probedPath": "/storage/wasabi-image",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 202,
+      "notes": "{\"error\":\"Missing or invalid 'key' query parameter.\"}"
+    },
+    {
+      "id": "GET /stripe/payment-methods",
+      "method": "GET",
+      "path": "/stripe/payment-methods",
+      "probedPath": "/stripe/payment-methods",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 274,
+      "notes": "{\"paymentMethods\":[]}"
+    },
+    {
+      "id": "GET /subscription/android/purchase-status",
+      "method": "GET",
+      "path": "/subscription/android/purchase-status",
+      "probedPath": "/subscription/android/purchase-status",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 80,
+      "notes": "{\"active\":false,\"plan\":null}"
+    },
+    {
+      "id": "GET /subscription/android/status",
+      "method": "GET",
+      "path": "/subscription/android/status",
+      "probedPath": "/subscription/android/status",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 43,
+      "notes": "{\"enabled\":true}"
+    },
+    {
+      "id": "GET /subscription/hidden-listings",
+      "method": "GET",
+      "path": "/subscription/hidden-listings",
+      "probedPath": "/subscription/hidden-listings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 55,
+      "notes": "{\"count\":0,\"listings\":[]}"
+    },
+    {
+      "id": "GET /support/orders/:orderId",
+      "method": "GET",
+      "path": "/support/orders/:orderId",
+      "probedPath": "/support/orders/1",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 99,
+      "notes": "{\"error\":\"threadId required\"}"
+    },
+    {
+      "id": "GET /support/threads/:id",
+      "method": "GET",
+      "path": "/support/threads/:id",
+      "probedPath": "/support/threads/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 184,
+      "notes": "{\"id\":1,\"ticketRef\":\"FM-2026-000001\",\"subject\":\"\ud83d\udd10 Pwobl\u00e8m kont\",\"status\":\"open\",\"priority\":\"normal\",\"category\":\"other\",\"userId\":1,\"userName\":\"Fanfan\",\"userAvata"
+    },
+    {
+      "id": "GET /support/threads/:id/customer",
+      "method": "GET",
+      "path": "/support/threads/:id/customer",
+      "probedPath": "/support/threads/1/customer",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 98,
+      "notes": "{\"customer\":{\"id\":1,\"name\":\"Fanfan\",\"avatar\":\"\",\"country\":\"Haiti\",\"createdAt\":\"2026-04-26T11:42:48.888Z\",\"isVerified\":true,\"email\":\"[REDACTED_EMAIL]\",\"p"
+    },
+    {
+      "id": "GET /support/tickets/by-ref/:ref",
+      "method": "GET",
+      "path": "/support/tickets/by-ref/:ref",
+      "probedPath": "/support/tickets/by-ref/1",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 66,
+      "notes": "{\"error\":\"Invalid ticket reference\"}"
+    },
+    {
+      "id": "GET /users/:id/listings",
+      "method": "GET",
+      "path": "/users/:id/listings",
+      "probedPath": "/users/1/listings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 78,
+      "notes": "[{\"id\":163,\"title\":\"Batch6 test listing \u2014 Fanfan edit\",\"description\":\"Temporary listing for Android edit-listing parity capture. Safe to ignore.\",\"price\":1,\"cat"
+    },
+    {
+      "id": "GET /users/:id/presence",
+      "method": "GET",
+      "path": "/users/:id/presence",
+      "probedPath": "/users/1/presence",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 62,
+      "notes": "{\"isOnline\":false,\"lastSeenAt\":\"2026-12-07T18:51:36.317Z\"}"
+    },
+    {
+      "id": "GET /users/:id/reviews",
+      "method": "GET",
+      "path": "/users/:id/reviews",
+      "probedPath": "/users/1/reviews",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 78,
+      "notes": "[]"
+    },
+    {
+      "id": "GET /videos/profile/:userId",
+      "method": "GET",
+      "path": "/videos/profile/:userId",
+      "probedPath": "/videos/profile/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 223,
+      "notes": "{\"id\":1,\"name\":\"Fanfan\",\"username\":\"fanfan\",\"videoBio\":null,\"avatar\":\"\",\"isVerified\":true,\"country\":\"Haiti\",\"followerCount\":1,\"followingCount\":2,\"likesReceived\""
+    },
+    {
+      "id": "GET /videos/profile/:userId/liked",
+      "method": "GET",
+      "path": "/videos/profile/:userId/liked",
+      "probedPath": "/videos/profile/1/liked",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "{\"videos\":[],\"page\":1,\"hasMore\":false,\"nextPage\":null}"
+    },
+    {
+      "id": "GET /videos/profile/:userId/saved",
+      "method": "GET",
+      "path": "/videos/profile/:userId/saved",
+      "probedPath": "/videos/profile/1/saved",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 77,
+      "notes": "{\"videos\":[],\"page\":1,\"hasMore\":false,\"nextPage\":null}"
+    },
+    {
+      "id": "GET /videos/profile/:userId/videos",
+      "method": "GET",
+      "path": "/videos/profile/:userId/videos",
+      "probedPath": "/videos/profile/1/videos",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 57,
+      "notes": "{\"videos\":[],\"page\":1,\"hasMore\":false,\"nextPage\":null}"
+    },
+    {
+      "id": "GET /wallet/admin/user/:id",
+      "method": "GET",
+      "path": "/wallet/admin/user/:id",
+      "probedPath": "/wallet/admin/user/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 127,
+      "notes": "{\"user\":{\"id\":1,\"name\":\"Fanfan\",\"email\":\"[REDACTED_EMAIL]\",\"phone\":\"+50936000001\",\"country\":\"Haiti\",\"isAdmin\":true,\"isRestricted\":false,\"createdAt\":\"202"
+    },
+    {
+      "id": "GET /wallet/lookup/:accountNumber",
+      "method": "GET",
+      "path": "/wallet/lookup/:accountNumber",
+      "probedPath": "/wallet/lookup/1",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 72,
+      "notes": "{\"error\":\"Format nimewo kont invalide\"}"
+    },
+    {
+      "id": "GET /wholesale/inquiries/:id",
+      "method": "GET",
+      "path": "/wholesale/inquiries/:id",
+      "probedPath": "/wholesale/inquiries/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"inquiry\":{\"id\":1,\"buyerId\":1,\"sellerId\":1,\"productId\":1,\"qty\":10,\"message\":\"\ud83d\udce6 Rice 50lb bags\",\"status\":\"open\",\"quotedUnitPrice\":null,\"conversationId\":75,\"crea"
+    },
+    {
+      "id": "GET /wholesale/orders/:id",
+      "method": "GET",
+      "path": "/wholesale/orders/:id",
+      "probedPath": "/wholesale/orders/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 69,
+      "notes": "{\"error\":\"Order not found\"}"
+    },
+    {
+      "id": "GET /wholesale/payment-requests/:id",
+      "method": "GET",
+      "path": "/wholesale/payment-requests/:id",
+      "probedPath": "/wholesale/payment-requests/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 62,
+      "notes": "{\"error\":\"Payment request not found\"}"
+    },
+    {
+      "id": "GET /wholesale/products",
+      "method": "GET",
+      "path": "/wholesale/products",
+      "probedPath": "/wholesale/products",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 108,
+      "notes": "{\"products\":[{\"id\":11,\"title\":\"QA-ISO-1796469102 Rice 25lb\",\"description\":\"Isolated QA wholesale product\",\"unitPrice\":22,\"currency\":\"USD\",\"images\":[\"https://res"
+    },
+    {
+      "id": "GET /wholesale/products/:id",
+      "method": "GET",
+      "path": "/wholesale/products/:id",
+      "probedPath": "/wholesale/products/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 161,
+      "notes": "{\"product\":{\"id\":1,\"title\":\"Rice 50lb bags\",\"description\":\"Premium long-grain rice in 50lb bags. Warehouse pickup in Delmas. Chat to confirm MOQ and delivery.\","
+    },
+    {
+      "id": "GET /wholesale/stores/:sellerId",
+      "method": "GET",
+      "path": "/wholesale/stores/:sellerId",
+      "probedPath": "/wholesale/stores/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 147,
+      "notes": "{\"seller\":{\"id\":1,\"name\":\"Fanfan\",\"avatar\":\"\",\"country\":\"Haiti\"},\"profile\":null,\"warehouses\":[{\"id\":3,\"sellerId\":1,\"sellerName\":\"Fanfan\",\"name\":\"PV Cold Store\","
+    },
+    {
+      "id": "POST /admin/international-business-documents",
+      "method": "POST",
+      "path": "/admin/international-business-documents",
+      "probedPath": "/admin/international-business-documents",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 50,
+      "notes": "{\"error\":\"countryCode, documentKey, officialName, nameEn required\"}"
+    },
+    {
+      "id": "POST /admin/listings/:id/boost",
+      "method": "POST",
+      "path": "/admin/listings/:id/boost",
+      "probedPath": "/admin/listings/1/boost",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 124,
+      "notes": "{\"message\":\"Listing boosted for 7 day(s)\",\"expiresAt\":\"2026-12-14T20:02:37.485Z\",\"used\":null,\"limit\":null,\"isSuperAdmin\":true,\"audienceCountry\":\"Haiti\"}"
+    },
+    {
+      "id": "POST /admin/listings/:id/boost/extend",
+      "method": "POST",
+      "path": "/admin/listings/:id/boost/extend",
+      "probedPath": "/admin/listings/1/boost/extend",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 98,
+      "notes": "{\"message\":\"Boost extended by 3 day(s)\",\"expiresAt\":\"2026-12-17T20:02:37.485Z\"}"
+    },
+    {
+      "id": "POST /admin/listings/:id/feature",
+      "method": "POST",
+      "path": "/admin/listings/:id/feature",
+      "probedPath": "/admin/listings/1/feature",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 107,
+      "notes": "{\"isFeatured\":false}"
+    },
+    {
+      "id": "POST /admin/listings/:id/remove",
+      "method": "POST",
+      "path": "/admin/listings/:id/remove",
+      "probedPath": "/admin/listings/1/remove",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 129,
+      "notes": "{\"message\":\"Listing removed\"}"
+    },
+    {
+      "id": "POST /admin/loans/:id/installments/:instId/retry",
+      "method": "POST",
+      "path": "/admin/loans/:id/installments/:instId/retry",
+      "probedPath": "/admin/loans/1/installments/1/retry",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 60,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /admin/media-reviews/:id/appeal-decision",
+      "method": "POST",
+      "path": "/admin/media-reviews/:id/appeal-decision",
+      "probedPath": "/admin/media-reviews/1/appeal-decision",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 75,
+      "notes": "{\"error\":\"No open appeal\"}"
+    },
+    {
+      "id": "POST /admin/media-reviews/:id/decide",
+      "method": "POST",
+      "path": "/admin/media-reviews/:id/decide",
+      "probedPath": "/admin/media-reviews/1/decide",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 69,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /admin/media-reviews/sweep",
+      "method": "POST",
+      "path": "/admin/media-reviews/sweep",
+      "probedPath": "/admin/media-reviews/sweep",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 79,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /admin/mfa/confirm",
+      "method": "POST",
+      "path": "/admin/mfa/confirm",
+      "probedPath": "/admin/mfa/confirm",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"error\":\"No pending MFA enrollment. Call /admin/mfa/enroll first.\"}"
+    },
+    {
+      "id": "POST /admin/mfa/enroll",
+      "method": "POST",
+      "path": "/admin/mfa/enroll",
+      "probedPath": "/admin/mfa/enroll",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 85,
+      "notes": "{\"ok\":true,\"secret\":\"BXMFJC7WC3OQJDY5KMXL44K7BNJNCX3J\",\"otpauthUrl\":\"otpauth://totp/Flexa%20Market%20Admin%3Ajeanlouis.samy%40gmail.com?secret=BXMFJC7WC3OQJDY5K"
+    },
+    {
+      "id": "POST /admin/moderation/:id/approve",
+      "method": "POST",
+      "path": "/admin/moderation/:id/approve",
+      "probedPath": "/admin/moderation/1/approve",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 119,
+      "notes": "{\"message\":\"Listing approved\"}"
+    },
+    {
+      "id": "POST /admin/moderation/:id/reject",
+      "method": "POST",
+      "path": "/admin/moderation/:id/reject",
+      "probedPath": "/admin/moderation/1/reject",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 127,
+      "notes": "{\"message\":\"Listing rejected\"}"
+    },
+    {
+      "id": "POST /admin/moderation/bulk",
+      "method": "POST",
+      "path": "/admin/moderation/bulk",
+      "probedPath": "/admin/moderation/bulk",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 51,
+      "notes": "{\"error\":\"action must be approve | reject | suspend\"}"
+    },
+    {
+      "id": "POST /admin/music",
+      "method": "POST",
+      "path": "/admin/music",
+      "probedPath": "/admin/music",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 47,
+      "notes": "{\"error\":\"title required\"}"
+    },
+    {
+      "id": "POST /admin/music/bulk-action",
+      "method": "POST",
+      "path": "/admin/music/bulk-action",
+      "probedPath": "/admin/music/bulk-action",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 56,
+      "notes": "{\"error\":\"ids required\"}"
+    },
+    {
+      "id": "POST /admin/music/jamendo/bulk",
+      "method": "POST",
+      "path": "/admin/music/jamendo/bulk",
+      "probedPath": "/admin/music/jamendo/bulk",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 217,
+      "notes": "{\"imported\":0,\"skipped\":0}"
+    },
+    {
+      "id": "POST /admin/music/playlists",
+      "method": "POST",
+      "path": "/admin/music/playlists",
+      "probedPath": "/admin/music/playlists",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"error\":\"title required\"}"
+    },
+    {
+      "id": "POST /admin/music/providers/connect",
+      "method": "POST",
+      "path": "/admin/music/providers/connect",
+      "probedPath": "/admin/music/providers/connect",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 51,
+      "notes": "{\"error\":\"provider and apiKey required\"}"
+    },
+    {
+      "id": "POST /admin/music/providers/disconnect",
+      "method": "POST",
+      "path": "/admin/music/providers/disconnect",
+      "probedPath": "/admin/music/providers/disconnect",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 59,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /admin/music/providers/test",
+      "method": "POST",
+      "path": "/admin/music/providers/test",
+      "probedPath": "/admin/music/providers/test",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 56,
+      "notes": "{\"error\":\"Pwovide enkoni\"}"
+    },
+    {
+      "id": "POST /admin/nudge-cooldown-settings",
+      "method": "POST",
+      "path": "/admin/nudge-cooldown-settings",
+      "probedPath": "/admin/nudge-cooldown-settings",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 42,
+      "notes": "{\"error\":\"Invalid cooldown. Allowed values: 6, 12, 24, 48, 72 hours.\"}"
+    },
+    {
+      "id": "POST /admin/orders/:id/cancel",
+      "method": "POST",
+      "path": "/admin/orders/:id/cancel",
+      "probedPath": "/admin/orders/1/cancel",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 91,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /admin/payments/:id/mark-verified",
+      "method": "POST",
+      "path": "/admin/payments/:id/mark-verified",
+      "probedPath": "/admin/payments/1/mark-verified",
+      "status": 409,
+      "verdict": "PASS",
+      "ms": 80,
+      "notes": "{\"error\":\"Payment already completed \u2014 duplicate verification blocked\",\"code\":\"already_completed\",\"paymentStatus\":\"completed\",\"stripeVerifiedAt\":null}"
+    },
+    {
+      "id": "POST /admin/promo/codes",
+      "method": "POST",
+      "path": "/admin/promo/codes",
+      "probedPath": "/admin/promo/codes",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 45,
+      "notes": "{\"error\":\"K\u00f2d dwe gen omwen 3 karakt\u00e8\"}"
+    },
+    {
+      "id": "POST /admin/reports/:id/assign",
+      "method": "POST",
+      "path": "/admin/reports/:id/assign",
+      "probedPath": "/admin/reports/1/assign",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "{\"error\":\"Invalid assignee or scope\"}"
+    },
+    {
+      "id": "POST /admin/reports/:id/decision",
+      "method": "POST",
+      "path": "/admin/reports/:id/decision",
+      "probedPath": "/admin/reports/1/decision",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 50,
+      "notes": "{\"error\":\"Decision and nonblank resolution (max 2000) are required\"}"
+    },
+    {
+      "id": "POST /admin/restaurants/countries/:countryCode/requirements",
+      "method": "POST",
+      "path": "/admin/restaurants/countries/:countryCode/requirements",
+      "probedPath": "/admin/restaurants/countries/1/requirements",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"requirementKey and label are required\"}"
+    },
+    {
+      "id": "POST /admin/returns/:returnId/decide",
+      "method": "POST",
+      "path": "/admin/returns/:returnId/decide",
+      "probedPath": "/admin/returns/1/decide",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 52,
+      "notes": "{\"error\":\"decision dwe 'approve' oswa 'reject'\"}"
+    },
+    {
+      "id": "POST /admin/stripe/commission",
+      "method": "POST",
+      "path": "/admin/stripe/commission",
+      "probedPath": "/admin/stripe/commission",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"commissionPercent must be 0\u201350\"}"
+    },
+    {
+      "id": "POST /admin/subscriptions/activate",
+      "method": "POST",
+      "path": "/admin/subscriptions/activate",
+      "probedPath": "/admin/subscriptions/activate",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "{\"error\":\"subscriptionId required\"}"
+    },
+    {
+      "id": "POST /admin/subscriptions/grant",
+      "method": "POST",
+      "path": "/admin/subscriptions/grant",
+      "probedPath": "/admin/subscriptions/grant",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 46,
+      "notes": "{\"error\":\"userId and plan required\"}"
+    },
+    {
+      "id": "POST /admin/subscriptions/revoke",
+      "method": "POST",
+      "path": "/admin/subscriptions/revoke",
+      "probedPath": "/admin/subscriptions/revoke",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 42,
+      "notes": "{\"error\":\"userId required\"}"
+    },
+    {
+      "id": "POST /admin/tv/broadcast/pause",
+      "method": "POST",
+      "path": "/admin/tv/broadcast/pause",
+      "probedPath": "/admin/tv/broadcast/pause",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 69,
+      "notes": "{\"ok\":true,\"broadcast\":{\"programId\":null,\"programTitle\":null,\"videoUrl\":null,\"videoKey\":null,\"state\":\"paused\",\"startedAt\":null,\"updatedAt\":\"2026-12-07T20:02:39."
+    },
+    {
+      "id": "POST /admin/tv/broadcast/play",
+      "method": "POST",
+      "path": "/admin/tv/broadcast/play",
+      "probedPath": "/admin/tv/broadcast/play",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 40,
+      "notes": "{\"ok\":true,\"broadcast\":{\"programId\":null,\"programTitle\":null,\"videoUrl\":null,\"videoKey\":null,\"state\":\"playing\",\"startedAt\":\"2026-12-07T20:02:39.882Z\",\"updatedAt"
+    },
+    {
+      "id": "POST /admin/tv/broadcast/stop",
+      "method": "POST",
+      "path": "/admin/tv/broadcast/stop",
+      "probedPath": "/admin/tv/broadcast/stop",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 62,
+      "notes": "{\"ok\":true,\"broadcast\":{\"programId\":null,\"programTitle\":null,\"videoUrl\":null,\"videoKey\":null,\"state\":\"stopped\",\"startedAt\":null,\"updatedAt\":\"2026-12-07T20:02:39"
+    },
+    {
+      "id": "POST /admin/tv/programs",
+      "method": "POST",
+      "path": "/admin/tv/programs",
+      "probedPath": "/admin/tv/programs",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 143,
+      "notes": "{\"error\":\"title required\"}"
+    },
+    {
+      "id": "POST /admin/tv/series",
+      "method": "POST",
+      "path": "/admin/tv/series",
+      "probedPath": "/admin/tv/series",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 112,
+      "notes": "{\"error\":\"title required\"}"
+    },
+    {
+      "id": "POST /admin/tv/upload-video",
+      "method": "POST",
+      "path": "/admin/tv/upload-video",
+      "probedPath": "/admin/tv/upload-video",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 85,
+      "notes": "{\"error\":\"No file uploaded\"}"
+    },
+    {
+      "id": "POST /admin/users/:id/internal-note",
+      "method": "POST",
+      "path": "/admin/users/:id/internal-note",
+      "probedPath": "/admin/users/1/internal-note",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 92,
+      "notes": "{\"error\":\"A note of at least 3 characters is required\"}"
+    },
+    {
+      "id": "POST /admin/users/:id/restrict",
+      "method": "POST",
+      "path": "/admin/users/:id/restrict",
+      "probedPath": "/admin/users/1/restrict",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 285,
+      "notes": "{\"error\":\"Cannot suspend a Super Admin\"}"
+    },
+    {
+      "id": "POST /admin/users/:id/set-country",
+      "method": "POST",
+      "path": "/admin/users/:id/set-country",
+      "probedPath": "/admin/users/1/set-country",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 60,
+      "notes": "{\"error\":\"Registered country is read-only. Administrators cannot change or clear a user\u2019s country.\",\"code\":\"COUNTRY_READ_ONLY\"}"
+    },
+    {
+      "id": "POST /admin/users/:id/set-role",
+      "method": "POST",
+      "path": "/admin/users/:id/set-role",
+      "probedPath": "/admin/users/1/set-role",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 60,
+      "notes": "{\"error\":\"Invalid role\"}"
+    },
+    {
+      "id": "POST /admin/users/:id/set-scope",
+      "method": "POST",
+      "path": "/admin/users/:id/set-scope",
+      "probedPath": "/admin/users/1/set-scope",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 176,
+      "notes": "{\"error\":\"Super Admins have no scope restrictions\"}"
+    },
+    {
+      "id": "POST /admin/users/:id/sign-out-all",
+      "method": "POST",
+      "path": "/admin/users/:id/sign-out-all",
+      "probedPath": "/admin/users/1/sign-out-all",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 84,
+      "notes": "{\"success\":true}"
+    },
+    {
+      "id": "POST /admin/users/:id/trust",
+      "method": "POST",
+      "path": "/admin/users/:id/trust",
+      "probedPath": "/admin/users/1/trust",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 74,
+      "notes": "{\"message\":\"User marked as trusted\"}"
+    },
+    {
+      "id": "POST /admin/users/:id/unflag",
+      "method": "POST",
+      "path": "/admin/users/:id/unflag",
+      "probedPath": "/admin/users/1/unflag",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 90,
+      "notes": "{\"message\":\"User cleared\"}"
+    },
+    {
+      "id": "POST /admin/users/:id/unrestrict",
+      "method": "POST",
+      "path": "/admin/users/:id/unrestrict",
+      "probedPath": "/admin/users/1/unrestrict",
+      "status": 409,
+      "verdict": "PASS",
+      "ms": 55,
+      "notes": "{\"error\":\"User is not suspended\"}"
+    },
+    {
+      "id": "POST /admin/users/:id/untrust",
+      "method": "POST",
+      "path": "/admin/users/:id/untrust",
+      "probedPath": "/admin/users/1/untrust",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 78,
+      "notes": "{\"message\":\"Trusted status removed\"}"
+    },
+    {
+      "id": "POST /admin/users/:id/unverify",
+      "method": "POST",
+      "path": "/admin/users/:id/unverify",
+      "probedPath": "/admin/users/1/unverify",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 41,
+      "notes": "{\"error\":\"A reason is required to remove verified status\"}"
+    },
+    {
+      "id": "POST /admin/users/:id/verify",
+      "method": "POST",
+      "path": "/admin/users/:id/verify",
+      "probedPath": "/admin/users/1/verify",
+      "status": 409,
+      "verdict": "PASS",
+      "ms": 56,
+      "notes": "{\"error\":\"Identity verification requires a pending KYC application with submitted documents\",\"code\":\"kyc_required\",\"kycStatus\":\"not_submitted\",\"hint\":\"User must"
+    },
+    {
+      "id": "POST /admin/users/add-admin-by-email",
+      "method": "POST",
+      "path": "/admin/users/add-admin-by-email",
+      "probedPath": "/admin/users/add-admin-by-email",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "{\"error\":\"Email required\"}"
+    },
+    {
+      "id": "POST /admin/vehicle-images",
+      "method": "POST",
+      "path": "/admin/vehicle-images",
+      "probedPath": "/admin/vehicle-images",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 53,
+      "notes": "{\"error\":\"brand, model and imageUrl are required\"}"
+    },
+    {
+      "id": "POST /admin/videos/:id/reject",
+      "method": "POST",
+      "path": "/admin/videos/:id/reject",
+      "probedPath": "/admin/videos/1/reject",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 53,
+      "notes": "{\"error\":\"A rejection reason is required\"}"
+    },
+    {
+      "id": "POST /admin/wallet-monitor/:userId/analyze",
+      "method": "POST",
+      "path": "/admin/wallet-monitor/:userId/analyze",
+      "probedPath": "/admin/wallet-monitor/1/analyze",
+      "status": 504,
+      "verdict": "FAIL",
+      "ms": 50,
+      "notes": "      <!DOCTYPE html>       <html>       <head>           <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">           <meta name=\"robots\" con"
+    },
+    {
+      "id": "POST /agents/:userId/start-chat",
+      "method": "POST",
+      "path": "/agents/:userId/start-chat",
+      "probedPath": "/agents/1/start-chat",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 47,
+      "notes": "{\"error\":\"Cannot chat with yourself\"}"
+    },
+    {
+      "id": "POST /agents/apply",
+      "method": "POST",
+      "path": "/agents/apply",
+      "probedPath": "/agents/apply",
+      "status": 409,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "{\"error\":\"Ou genyen yon aplikasyon deja\",\"status\":\"approved\"}"
+    },
+    {
+      "id": "POST /agents/cards/purchase",
+      "method": "POST",
+      "path": "/agents/cards/purchase",
+      "probedPath": "/agents/cards/purchase",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 45,
+      "notes": "{\"error\":\"amountUsd obligatwa\"}"
+    }
+  ]
+}

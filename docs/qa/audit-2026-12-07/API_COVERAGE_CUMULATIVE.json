@@ -1,22 +1,17 @@
 {
-  "generatedAt": "2026-12-07T20:00:44.611298+00:00",
+  "generatedAt": "2026-12-07T20:02:49.251183+00:00",
   "inventoryEndpoints": 1222,
-  "inventoryUniquePaths": 1092,
-  "PASS": 505,
-  "FAIL": 6,
-  "NOT_TESTED": 711,
-  "BLOCKED_workflows": {
-    "multi_role": "BLOCKED \u2014 only FLEXA_TEST_SUPERADMIN_* present",
-    "stripe_test": "BLOCKED \u2014 pk_live_* on production",
-    "native_e2e": "BLOCKED \u2014 no device; no new builds authorized"
-  },
+  "PASS": 624,
+  "FAIL": 7,
+  "NOT_TESTED": 591,
   "failPaths": [
     "GET /admin/tv/import/anime",
     "GET /admin/tv/import/yts",
     "GET /delivery/:id/rating-status",
     "GET /tv/movies",
+    "POST /admin/wallet-monitor/:userId/analyze",
     "POST /flexa-ai/translate",
     "POST /messages/:id/translate"
   ],
-  "notes": "Exact METHOD+path after batches 17\u201319 + post-#542 live rechecks. SSE /offers/stream left NOT_TESTED."
+  "notes": "Through API_BATCH_20. Exact METHOD+path."
 }

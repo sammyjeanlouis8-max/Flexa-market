@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T20:00:44.611298+00:00",
+  "generatedAt": "2026-12-07T20:02:49.251183+00:00",
   "unit": "HTTP_METHOD + route path",
   "inventoryUniqueMethodPath": 1222,
   "byMethod": {
@@ -9,17 +9,18 @@
     "PUT": 49,
     "DELETE": 44
   },
-  "PASS": 505,
-  "FAIL": 6,
+  "PASS": 624,
+  "FAIL": 7,
   "BLOCKED_endpoints": 0,
-  "NOT_TESTED": 711,
-  "TESTED": 511,
+  "NOT_TESTED": 591,
+  "TESTED": 631,
   "identityCheck": 1222,
   "failKeys": [
     "GET /admin/tv/import/anime",
     "GET /admin/tv/import/yts",
     "GET /delivery/:id/rating-status",
     "GET /tv/movies",
+    "POST /admin/wallet-monitor/:userId/analyze",
     "POST /flexa-ai/translate",
     "POST /messages/:id/translate"
   ],
@@ -28,12 +29,6 @@
     "stripe_test": "BLOCKED \u2014 pk_live_* on production",
     "native_e2e": "BLOCKED \u2014 no device; no new builds authorized"
   },
-  "ci_actions_health": "RECOVERED \u2014 #542+#543 merged after green checks; Deploy #542 SUCCESS",
-  "post542": {
-    "driver_reviews": "PASS",
-    "driver_tips": "PASS",
-    "translate": "FAIL \u2014 App Platform HTML-wraps app 502; hotfix branch uses 500 JSON"
-  },
-  "batchesCompleted": "API_BATCH_01..19",
-  "priorPathOnlyDiscrepancy": "Earlier ~408 probed / ~729 NOT TESTED collapsed methods into unique paths. Exact METHOD+path is source of truth."
+  "ci_actions_health": "RECOVERED \u2014 #542+#543 merged; #544 CI in flight",
+  "batchesCompleted": "API_BATCH_01..20"
 }

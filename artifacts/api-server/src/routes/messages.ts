@@ -23,6 +23,13 @@ import { publicDisplayName } from "../lib/publicDisplayName";
 import { resolveConversationInboxTitle } from "../lib/conversationSourceLabels";
 import { autopartsSourceLabel } from "../lib/autopartsChatCard";
 import { BEAUTY_SOURCE_LABEL } from "../lib/beautyChatCard";
+import {
+  MARKET_CARD_MESSAGE_TYPE,
+  buildMarketCardPayload,
+  marketCardClientMessageId,
+  marketCardPreview,
+  serializeMarketCard,
+} from "../lib/marketChatCard";
 import { z } from "zod";
 
 const SITE_BASE_URL = process.env["PUBLIC_BASE_URL"] ?? "https://flexamarket.com";
@@ -312,13 +319,91 @@ router.post("/conversations", requireAuth, requireNotRestricted, async (req, res
     };
   };
 
+  /** Seed durable market listing card once per listing conversation (buyer + seller). */
+  const ensureMarketCard = async (
+    conversationId: number,
+    listing: typeof listingsTable.$inferSelect,
+    sellerName: string | null,
+  ): Promise<{ cardInserted: boolean; preview: string | null }> => {
+    const image =
+      listing.images?.[0] ?? listing.boostImageUrl ?? null;
+    const card = buildMarketCardPayload({
+      listingId: listing.id,
+      title: listing.title,
+      image,
+      price: Number(listing.price) || 0,
+      currency: listing.currency,
+      condition: listing.condition,
+      city: listing.city,
+      sellerName,
+    });
+    const cardContent = serializeMarketCard(card);
+    const preview = marketCardPreview(card);
+    const clientMessageId = marketCardClientMessageId(listing.id);
+
+    const [existingCard] = await db
+      .select({ id: messagesTable.id })
+      .from(messagesTable)
+      .where(
+        and(
+          eq(messagesTable.conversationId, conversationId),
+          eq(messagesTable.isDeleted, false),
+          sql`(
+            ${messagesTable.clientMessageId} = ${clientMessageId}
+            OR (
+              ${messagesTable.messageType} = ${MARKET_CARD_MESSAGE_TYPE}
+              AND ${messagesTable.content} ILIKE ${`%"listingId":${listing.id}%`}
+            )
+          )`,
+        ),
+      )
+      .limit(1);
+
+    if (existingCard) {
+      return { cardInserted: false, preview: null };
+    }
+
+    await db.insert(messagesTable).values({
+      conversationId,
+      senderId: req.userId!,
+      content: cardContent,
+      messageType: MARKET_CARD_MESSAGE_TYPE,
+      imageUrl: image,
+      clientMessageId,
+      isRead: false,
+    } as any);
+
+    await db
+      .update(conversationsTable)
+      .set({ lastMessage: preview, lastMessageAt: new Date() })
+      .where(eq(conversationsTable.id, conversationId));
+
+    return { cardInserted: true, preview };
+  };
+
   if (existing) {
     const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, existing.listingId!));
     const [otherUser] = await db.select().from(usersTable).where(eq(usersTable.id, sellerId));
+    let lastMessage = existing.lastMessage ?? null;
+    let lastMessageAt = existing.lastMessageAt?.toISOString() ?? null;
+    let cardInserted = false;
+    if (listing) {
+      const seeded = await ensureMarketCard(
+        existing.id,
+        listing,
+        publicDisplayName(otherUser?.name, ""),
+      );
+      cardInserted = seeded.cardInserted;
+      if (seeded.cardInserted && seeded.preview) {
+        lastMessage = seeded.preview;
+        lastMessageAt = new Date().toISOString();
+      }
+    }
     res.json({
       id: existing.id, listingId: existing.listingId, ...listingPreview(listing),
       otherUserId: sellerId, otherUserName: publicDisplayName(otherUser?.name, ""), otherUserAvatar: otherUser?.avatar ?? null,
-      lastMessage: existing.lastMessage ?? null, lastMessageAt: existing.lastMessageAt?.toISOString() ?? null, unreadCount: 0,
+      lastMessage, lastMessageAt, unreadCount: 0,
+      cardInserted,
     });
     return;
   }
@@ -326,10 +411,24 @@ router.post("/conversations", requireAuth, requireNotRestricted, async (req, res
   const [conv] = await db.insert(conversationsTable).values({ listingId, buyerId: req.userId!, sellerId }).returning();
   const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, listingId));
   const [otherUser] = await db.select().from(usersTable).where(eq(usersTable.id, sellerId));
+  let lastMessage: string | null = null;
+  let lastMessageAt: string | null = null;
+  if (listing) {
+    const seeded = await ensureMarketCard(
+      conv.id,
+      listing,
+      publicDisplayName(otherUser?.name, ""),
+    );
+    if (seeded.cardInserted && seeded.preview) {
+      lastMessage = seeded.preview;
+      lastMessageAt = new Date().toISOString();
+    }
+  }
   res.json({
     id: conv.id, listingId: conv.listingId, ...listingPreview(listing),
     otherUserId: sellerId, otherUserName: publicDisplayName(otherUser?.name, ""), otherUserAvatar: otherUser?.avatar ?? null,
-    lastMessage: null, lastMessageAt: null, unreadCount: 0,
+    lastMessage, lastMessageAt, unreadCount: 0,
+    cardInserted: !!lastMessage,
   });
 });
 

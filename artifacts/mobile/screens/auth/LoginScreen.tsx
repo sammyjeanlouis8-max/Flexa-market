@@ -79,10 +79,18 @@ export default function LoginScreen({
     if (!result.ok) {
       const { status, error: msg, field } = result.error;
       if (status >= 500 || status === 0) {
-        setError(msg || "Could not connect to server");
+        setError(
+          msg ||
+            "Can't reach the server right now. Check your connection and try again in a moment.",
+        );
         return;
       }
-      if (status === 403 || msg.toLowerCase().includes("suspend")) {
+      const lower = msg.toLowerCase();
+      if (
+        lower.includes("suspend") ||
+        lower.includes("sispann") ||
+        lower.includes("banned")
+      ) {
         setError("Your account has been suspended. Contact support.");
         return;
       }

@@ -49,6 +49,7 @@ const BoostedDealPreview = lazy(() => import("@/pages/dev/BoostedDealPreview"));
 const FlexaControlPreview = lazy(() => import("@/pages/dev/FlexaControlPreview"));
 const CheckoutRedesignPreview = lazy(() => import("@/pages/dev/CheckoutRedesignPreview"));
 const Search             = lazy(() => import("@/pages/Search"));
+const MarketMapPage      = lazy(() => import("@/pages/MarketMap"));
 const ListingDetail      = lazy(() => import("@/pages/ListingDetail"));
 const Sell               = lazy(() => import("@/pages/Sell"));
 const Messages           = lazy(() => import("@/pages/Messages"));
@@ -438,6 +439,7 @@ function LayoutRoutes() {
           <Route path="/dev/flexa-control-preview" component={FlexaControlPreview} />
           <Route path="/dev/checkout-redesign-preview" component={CheckoutRedesignPreview} />
           <Route path="/search" component={Search} />
+          <Route path="/map" component={MarketMapPage} />
           <Route path="/listings/create">
             {() => { setLocation("/sell"); return null; }}
           </Route>

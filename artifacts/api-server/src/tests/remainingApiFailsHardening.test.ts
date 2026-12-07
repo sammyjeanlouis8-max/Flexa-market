@@ -44,4 +44,11 @@ describe("remaining API FAIL hardening", () => {
     const users = readFileSync(resolve(__dirname, "../routes/users.ts"), "utf8");
     expect(users).toContain("No updatable fields provided");
   });
+
+  it("GET /users/me/listings is an explicit alias (no parseInt NaN)", () => {
+    const users = readFileSync(resolve(__dirname, "../routes/users.ts"), "utf8");
+    expect(users).toContain('router.get("/users/me/listings"');
+    expect(users).toContain("respondWithUserListings");
+    expect(users).toContain('/^\\d+$/.test(String(rawId');
+  });
 });

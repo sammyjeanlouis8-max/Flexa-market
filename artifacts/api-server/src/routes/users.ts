@@ -485,9 +485,7 @@ router.put("/users/:id", requireAuth, async (req, res): Promise<void> => {
   }
 });
 
-router.get("/users/:id/listings", optionalAuth, async (req, res): Promise<void> => {
-  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-  const id = parseInt(rawId, 10);
+async function respondWithUserListings(req: any, res: any, id: number): Promise<void> {
   const isOwner = req.userId === id;
   const isAdmin = req.user?.isAdmin || req.user?.isSuperAdmin;
   const conditions = [eq(listingsTable.sellerId, id)];
@@ -527,6 +525,19 @@ router.get("/users/:id/listings", optionalAuth, async (req, res): Promise<void> 
       : formatted;
   });
   res.json(listings);
+}
+
+router.get("/users/me/listings", requireAuth, async (req, res): Promise<void> => {
+  await respondWithUserListings(req, res, req.userId!);
+});
+
+router.get("/users/:id/listings", optionalAuth, async (req, res): Promise<void> => {
+  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  if (!/^\d+$/.test(String(rawId ?? ""))) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  await respondWithUserListings(req, res, parseInt(rawId, 10));
 });
 
 router.get("/users/:id/reviews", async (req, res): Promise<void> => {

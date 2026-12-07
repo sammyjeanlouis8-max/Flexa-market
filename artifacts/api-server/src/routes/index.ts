@@ -98,10 +98,12 @@ import digitalServicesRouter from "./digitalServices";
 import autopartsRouter from "./autoparts";
 import smartScanRouter from "./smartScan";
 import sellerVerificationRouter from "./sellerVerification";
+import homeBannersRouter from "./homeBanners";
 import { extractToken, verifyToken } from "../lib/auth";
 import { loadAuthUser } from "../middlewares/auth";
 
 const router: IRouter = Router();
+router.use(homeBannersRouter);
 router.use(bridgeRouter);
 router.use(wholesaleRouter);
 router.use(wholesaleQuotesRouter);
@@ -167,6 +169,7 @@ const EXEMPT_PATHS = [
   /^\/storage\//,
   /^\/users\/\d+$/,
   /^\/fintech\/vendors$/,
+  /^\/home\/banners$/,
 ];
 
 async function profileCompletionGuard(req: Request, res: Response, next: NextFunction): Promise<void> {

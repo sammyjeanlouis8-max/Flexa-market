@@ -12,6 +12,8 @@ import { useShoppingLocation } from "@/contexts/shopping-location";
 import ListingCard from "@/components/ListingCard";
 import TodaysDealCard from "@/components/TodaysDealCard";
 import PromoVideoPoster from "@/components/PromoVideoPoster";
+import MarketHeroCarousel, { type MarketBanner } from "@/components/home/MarketHeroCarousel";
+import { getOfficialFallbackBanners } from "@/lib/marketHeroBanners";
 import {
   HOME_PROMO_VIDEO_CARD_LIMIT,
   HOME_PROMO_VIDEO_PREVIEW_QUERY_LIMIT,
@@ -53,6 +55,47 @@ import { formatPrice } from "@/lib/currency";
 
 function formatPriceHome(listing: { price: number; country?: string | null; currency?: string | null }) {
   return formatPrice(listing.price, listing.country, listing.currency);
+}
+
+function HomeHeroCarousel({
+  country,
+  onNavigate,
+}: {
+  country: string;
+  onNavigate: (url: string) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const lang = (i18n.language || "en").slice(0, 2);
+
+  const { data } = useQuery({
+    queryKey: ["home-banners", country, lang],
+    queryFn: async () =>
+      apiFetch<{ banners?: MarketBanner[] }>(
+        `/api/home/banners?country=${encodeURIComponent(country)}&lang=${encodeURIComponent(lang)}`,
+      ),
+    staleTime: 60_000,
+  });
+
+  const banners = useMemo(() => {
+    const fromApi = Array.isArray(data?.banners) ? data!.banners! : [];
+    if (fromApi.length > 0) return fromApi.slice(0, 10);
+    // Client-side official fallbacks if API unavailable — never invent seller products
+    return getOfficialFallbackBanners(country, t).map((b) => ({
+      id: b.id,
+      source: b.source,
+      imageUrl: b.imageUrl,
+      title: b.title,
+      subtitle: b.subtitle,
+      description: b.description,
+      buttonLabel: b.buttonLabel,
+      targetUrl: b.targetUrl,
+      priceLabel: b.priceLabel,
+    })) as MarketBanner[];
+  }, [data, country, t]);
+
+  if (!banners.length) return null;
+
+  return <MarketHeroCarousel banners={banners} onNavigate={onNavigate} t={t} />;
 }
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -464,18 +507,6 @@ export default function Home() {
       }),
     [allListings, activeCategory, activeCountry, isAdmin, todaysDealSlotCount],
   );
-  // Prefer a For You match for the hero when this account has search history,
-  // so two people in the same house see different top products.
-  const heroListing =
-    personalizedListings[0]
-    ?? boostedListings[0]
-    ?? todaysDeals.slots[0]
-    ?? allListings[0]
-    ?? null;
-  const heroIsForYou = Boolean(
-    personalizedListings[0] && heroListing && personalizedListings[0].id === heroListing.id,
-  );
-
   const recordedBoostImpressionsRef = useRef<Set<number>>(new Set());
   useEffect(() => {
     // Impression accounting is tied to a paid booster card entering the
@@ -1058,47 +1089,11 @@ export default function Home() {
 
         {/* Category explore: Shop by Category below is the single primary zone (no duplicate chip row). */}
 
-        {/* === HERO — For You match preferred, else boosted / deal === */}
-        {heroListing && (
-          <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[hsl(152,65%,18%)] to-[hsl(152,50%,28%)] text-white shadow-md">
-            <div className="flex items-stretch min-h-[148px]">
-              <div className="flex-1 p-4 flex flex-col justify-center gap-2 min-w-0">
-                {heroIsForYou ? (
-                  <span className="inline-flex w-fit text-[10px] font-bold uppercase tracking-wide bg-white/20 text-white px-2 py-0.5 rounded-full">
-                    {t("home.forYou", { defaultValue: "For You" })}
-                  </span>
-                ) : heroListing.isBoosted ? (
-                  <span className="inline-flex w-fit text-[10px] font-bold uppercase tracking-wide bg-[#F97316] text-white px-2 py-0.5 rounded-full">
-                    {t("home.boostedBadge", { defaultValue: "Boosted" })}
-                  </span>
-                ) : null}
-                <h2 className="text-lg sm:text-xl font-bold leading-tight line-clamp-2">
-                  {heroListing.title}
-                </h2>
-                <p className="text-sm text-white/85 font-semibold tabular-nums">
-                  {formatPriceHome(heroListing)}
-                </p>
-                <Button
-                  size="sm"
-                  className="w-fit mt-1 rounded-full bg-[#F97316] hover:bg-[#ea6a0c] text-white font-bold"
-                  onClick={() => setLocation(`/listings/${heroListing.id}`)}
-                >
-                  {t("home.shopNow", { defaultValue: "Shop Now" })}
-                  <ChevronRight className="h-4 w-4 ml-0.5" />
-                </Button>
-              </div>
-              {heroListing.images?.[0] && (
-                <div className="w-[42%] max-w-[180px] relative bg-white/10">
-                  <img
-                    src={heroListing.images[0]}
-                    alt=""
-                    className="absolute inset-0 w-full h-full object-cover"
-                  />
-                </div>
-              )}
-            </div>
-          </section>
-        )}
+        {/* === INTELLIGENT HERO CAROUSEL (official + eligible seller banners) === */}
+        <HomeHeroCarousel
+          country={userCountry || shoppingCountry || "Haiti"}
+          onNavigate={(url) => setLocation(url)}
+        />
 
         {/* === SHOP BY CATEGORY === */}
         {Array.isArray(categories) && categories.length > 0 && (
@@ -1114,8 +1109,8 @@ export default function Home() {
                 {t("buttons.seeAll")} <ChevronRight className="h-3.5 w-3.5" />
               </Link>
             </div>
-            <div className="grid grid-cols-4 gap-2" data-testid="shop-by-category">
-              {categories.slice(0, 8).map((cat: Category) => (
+            <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-11" data-testid="shop-by-category">
+              {categories.slice(0, 11).map((cat: Category) => (
                 <button
                   type="button"
                   key={cat.id}

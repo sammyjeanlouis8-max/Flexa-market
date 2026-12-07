@@ -1,17 +1,19 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleProductList } from "@/components/wholesale/WholesaleProductList";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
+import { blockUser, reportContent } from "@/lib/engagementApi";
 import { fetchStore, type WholesaleProduct, type WholesaleSellerProfile, type WholesaleWarehouse } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function WholesaleStoreScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const sellerId = Number(id);
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const router = useRouter();
   const [sellerName, setSellerName] = useState("");
   const [profile, setProfile] = useState<WholesaleSellerProfile | null>(null);
   const [warehouses, setWarehouses] = useState<WholesaleWarehouse[]>([]);
@@ -59,6 +61,67 @@ export default function WholesaleStoreScreen() {
           <Text style={styles.error}>{error}</Text>
         ) : (
           <>
+            {user?.id !== sellerId ? (
+              <View style={styles.safetyRow}>
+                <Pressable
+                  testID="wholesale-store-report"
+                  style={styles.safetyBtn}
+                  onPress={() => {
+                    if (!token) {
+                      router.push("/auth/login" as any);
+                      return;
+                    }
+                    Alert.alert("Report supplier", "Report this wholesale store to Flexa moderation?", [
+                      { text: "Cancel", style: "cancel" },
+                      {
+                        text: "Report",
+                        style: "destructive",
+                        onPress: () =>
+                          void reportContent(
+                            {
+                              targetType: "user",
+                              targetId: sellerId,
+                              reason: "Inappropriate wholesale store",
+                            },
+                            token,
+                          )
+                            .then(() => Alert.alert("Reported", "Thanks — our team will review this supplier."))
+                            .catch((e: unknown) =>
+                              Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+                            ),
+                      },
+                    ]);
+                  }}
+                >
+                  <Text style={styles.safetyText}>Report</Text>
+                </Pressable>
+                <Pressable
+                  testID="wholesale-store-block"
+                  style={styles.safetyBtn}
+                  onPress={() => {
+                    if (!token) {
+                      router.push("/auth/login" as any);
+                      return;
+                    }
+                    Alert.alert("Block supplier", "You will no longer see this supplier’s products or messages. Continue?", [
+                      { text: "Cancel", style: "cancel" },
+                      {
+                        text: "Block",
+                        style: "destructive",
+                        onPress: () =>
+                          void blockUser(sellerId, token)
+                            .then(() => Alert.alert("Blocked", "Supplier blocked."))
+                            .catch((e: unknown) =>
+                              Alert.alert("Block failed", e instanceof Error ? e.message : "Try again"),
+                            ),
+                      },
+                    ]);
+                  }}
+                >
+                  <Text style={styles.safetyText}>Block</Text>
+                </Pressable>
+              </View>
+            ) : null}
             {warehouses.length > 0 ? (
               <View style={styles.block}>
                 <Text style={styles.label}>Depots</Text>
@@ -88,4 +151,16 @@ const styles = StyleSheet.create({
   label: { fontSize: 12, fontWeight: "800", color: T.muted, textTransform: "uppercase" },
   meta: { fontSize: 13, color: T.ink },
   error: { color: T.danger, fontWeight: "700" },
+  safetyRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
+  safetyBtn: {
+    flex: 1,
+    height: 40,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: T.white,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+  },
+  safetyText: { fontSize: 13, fontWeight: "800", color: T.ink },
 });

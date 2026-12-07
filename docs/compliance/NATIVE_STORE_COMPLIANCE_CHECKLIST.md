@@ -27,6 +27,7 @@ Never claim **100% compliance** without device review + console questionnaires c
 | **4** | Admin deep-link quarantine + copy cleanup | Block wallet/loan/agent admin modules; strip MonCash/cashout from rates; CalcAI/wholesale terms copy |
 | **5** | Web-steer / UGC / plans | Stripe Connect instead of website settings; shop/jobs/TV report; paid wholesale plans blocked; admin-hub-OLD redirect |
 | **6** | Delivery + Auto Parts store UGC | Delivery report driver/seller; Autoparts store Report/Block; music purchase still blocked |
+| **7** | Wholesale store + promo comments + inventory | Wholesale store Report/Block; promo comment report; full 260-screen inventory |
 
 ---
 
@@ -168,6 +169,14 @@ Never claim **100% compliance** without device review + console questionnaires c
 | Account / Settings | Delete + privacy | — | **PASS** / console **UNVERIFIED** |
 | Admin | Wallet/loan/agent hidden | — | **PASS** stance / residual staff UI |
 
+### Fixed — Batch 7
+
+| ID | Screen / file | Policy | Risk | Root cause | Correction | Tests |
+|----|---------------|--------|------|------------|------------|-------|
+| C25 | `wholesale/stores/[id].tsx` | Apple 1.2 UGC | HIGH | Storefront lacked report/block | Report + Block | storeComplianceGaps |
+| C26 | `PromoVideoCommentsSheet.tsx` | Apple 1.2 UGC | HIGH | Comments lacked report | Report on others’ comments | storeComplianceGaps |
+| C27 | `NATIVE_SCREEN_INVENTORY.md` | Process | — | Incomplete screen coverage tracking | 260-route inventory (device still UNVERIFIED) | storeComplianceGaps |
+
 ### Open / UNVERIFIED (next batches)
 
 | ID | Issue | Risk | Status |
@@ -178,7 +187,7 @@ Never claim **100% compliance** without device review + console questionnaires c
 | O4 | Remaining non-wallet admin tooling still in consumer binary (API-gated) | MEDIUM | Open — staff app later |
 | O6 | IAP implementation for boost/subs (if product requires paid digital in-app) | HIGH product | Blocked by design until IAP project |
 | O8 | Screenshot evidence per screen | — | Pending device / approval for builds |
-| O9 | Full 260-screen matrix PASS with device evidence | — | In progress — code audit continues batch by batch |
+| O9 | Full 260-screen matrix with device evidence | — | Inventory exists; device PASS pending |
 | O10 | Music artist block (track type lacks uploader user id) | MEDIUM | Track report exists; artist block needs API field |
 
 ---
@@ -187,7 +196,9 @@ Never claim **100% compliance** without device review + console questionnaires c
 
 ```text
 node --test artifacts/mobile/tests/storeComplianceGaps.test.js
-→ 33 pass / 0 fail (Batches 1–6)
+→ 36 pass / 0 fail (Batches 1–7)
+
+Screen inventory: `docs/compliance/NATIVE_SCREEN_INVENTORY.md` (260 routes; device UNVERIFIED).
 
 node --experimental-strip-types --test artifacts/mobile/tests/webviewPolicy.test.ts
 → 4 pass / 0 fail (MonCash hosts blocked)

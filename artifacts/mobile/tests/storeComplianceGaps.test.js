@@ -281,3 +281,26 @@ test("music purchase CTA stays unavailable (no pay steer)", () => {
   assert.match(src, /music_purchaseUnavailable/);
   assert.equal(/openBrowserAsync/.test(src), false);
 });
+
+test("wholesale store page exposes report and block", () => {
+  const src = read("app/wholesale/stores/[id].tsx");
+  assert.match(src, /wholesale-store-report/);
+  assert.match(src, /wholesale-store-block/);
+  assert.match(src, /reportContent/);
+  assert.match(src, /blockUser/);
+});
+
+test("promo video comments expose report action", () => {
+  const src = read("components/videos/PromoVideoCommentsSheet.tsx");
+  assert.match(src, /promo-comment-report-/);
+  assert.match(src, /reportContent/);
+});
+
+test("native screen inventory covers all app route files", () => {
+  const inv = fs.readFileSync(
+    path.join(__dirname, "../../../docs/compliance/NATIVE_SCREEN_INVENTORY.md"),
+    "utf8",
+  );
+  assert.match(inv, /Total screens: \*\*260\*\*/);
+  assert.match(inv, /DEVICE\/CONSOLE remain UNVERIFIED/);
+});

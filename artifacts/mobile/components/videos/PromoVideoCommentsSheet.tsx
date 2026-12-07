@@ -2,6 +2,7 @@ import { Feather } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   KeyboardAvoidingView,
   Modal,
@@ -16,6 +17,7 @@ import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import colors from "@/constants/colors";
 import { useLanguage } from "@/context/LanguageContext";
+import { reportContent } from "@/lib/engagementApi";
 import { setMusicChromeSuppressed } from "@/lib/musicPlayer";
 import {
   deleteListingComment,
@@ -149,7 +151,45 @@ export default function PromoVideoCommentsSheet({
             <Pressable onPress={() => void remove(item)} hitSlop={8}>
               <Text style={[styles.action, styles.danger]}>{t("pvDeleteComment")}</Text>
             </Pressable>
-          ) : null}
+          ) : (
+            <Pressable
+              testID={`promo-comment-report-${item.id}`}
+              hitSlop={8}
+              onPress={() => {
+                if (!token) {
+                  onRequireAuth?.();
+                  return;
+                }
+                Alert.alert(t("pvReport") || "Report", t("pvReportCommentBody") || "Report this comment?", [
+                  { text: t("common_cancel") || "Cancel", style: "cancel" },
+                  {
+                    text: t("pvReport") || "Report",
+                    style: "destructive",
+                    onPress: () =>
+                      void reportContent(
+                        {
+                          targetType: "listing_comment",
+                          targetId: item.id,
+                          reason: "Inappropriate promo comment",
+                        },
+                        token,
+                      )
+                        .then(() =>
+                          Alert.alert(t("pvReportSent") || "Reported", t("pvReportThanks") || "Thanks — our team will review."),
+                        )
+                        .catch((e: unknown) =>
+                          Alert.alert(
+                            t("pvLoadError") || "Report failed",
+                            e instanceof Error ? e.message : "Try again",
+                          ),
+                        ),
+                  },
+                ]);
+              }}
+            >
+              <Text style={[styles.action, styles.danger]}>{t("pvReport") || "Report"}</Text>
+            </Pressable>
+          )}
         </View>
         {(item.replies || []).map((r) => renderComment(r, true))}
       </View>

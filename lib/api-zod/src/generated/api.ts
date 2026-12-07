@@ -1330,6 +1330,7 @@ export const AcceptCounterResponse = zod.object({
 export const CreateReviewBody = zod.object({
   "sellerId": zod.number().int(),
   "listingId": zod.number().int().optional(),
+  "orderId": zod.number().int(),
   "rating": zod.number().int(),
   "comment": zod.string()
 })

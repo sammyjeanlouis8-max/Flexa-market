@@ -1171,6 +1171,7 @@ export default function OrderDetail() {
                   body: JSON.stringify({
                     sellerId: order.merchant.id,
                     listingId: order.listing.id,
+                    orderId: order.orderId,
                     rating: reviewRating,
                     comment: reviewComment.trim(),
                   }),

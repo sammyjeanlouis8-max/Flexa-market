@@ -1,11 +1,13 @@
 /**
- * Marketplace reviews — POST /api/reviews (verified purchase when listingId set).
+ * Marketplace reviews — POST /api/reviews (order-bound verified purchase).
  */
 import { getApiBase } from "./api";
 
 export type CreateReviewBody = {
   sellerId: number;
   listingId?: number;
+  /** Delivered purchase transaction id (orders/:id). Required. */
+  orderId: number;
   rating: number;
   comment: string;
 };
@@ -16,6 +18,7 @@ export type Review = {
   reviewerName?: string | null;
   sellerId: number;
   listingId?: number | null;
+  orderId?: number | null;
   rating: number;
   comment: string;
   isVerifiedPurchase?: boolean;
@@ -38,6 +41,7 @@ export async function createReview(
     body: JSON.stringify({
       sellerId: body.sellerId,
       listingId: body.listingId,
+      orderId: body.orderId,
       rating: body.rating,
       comment: body.comment.trim(),
     }),

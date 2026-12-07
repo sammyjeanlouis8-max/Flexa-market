@@ -280,6 +280,7 @@ export default function OrderDetailScreen() {
         {
           sellerId: order.merchant.id,
           listingId: order.listing.id,
+          orderId: order.orderId,
           rating: r,
           comment: reviewComment.trim(),
         },

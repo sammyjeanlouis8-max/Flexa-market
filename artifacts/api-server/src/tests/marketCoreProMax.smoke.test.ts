@@ -11,6 +11,8 @@ describe("market core pro max api smoke", () => {
   const offers = readFileSync(resolve(root, "routes/offers.ts"), "utf8");
   const reviews = readFileSync(resolve(root, "routes/reviews.ts"), "utf8");
   const connect = readFileSync(resolve(root, "routes/stripeConnect.ts"), "utf8");
+  const messages = readFileSync(resolve(root, "routes/messages.ts"), "utf8");
+  const marketChat = readFileSync(resolve(root, "lib/marketChatCard.ts"), "utf8");
 
   it("exposes market PI create + webhook settle string", () => {
     expect(marketStripe).toContain('flexaModule: "market"');
@@ -28,9 +30,19 @@ describe("market core pro max api smoke", () => {
     expect(reviews).toContain('router.post("/reviews"');
     expect(reviews).toContain("REVIEW_PURCHASE_REQUIRED");
     expect(reviews).toContain("REVIEW_DUPLICATE");
+    expect(reviews).toContain("REVIEW_ORDER_REQUIRED");
+    expect(reviews).toContain("orderId");
+    expect(reviews).toContain("reviews_order_uidx");
     expect(reviews).toContain("delivered");
     expect(connect).toContain("/stripe/connect/status");
     expect(connect).toContain("/stripe/connect/onboard");
     expect(connect).toContain("/stripe/connect/dashboard");
+  });
+
+  it("seeds durable market listing chat cards on create conversation", () => {
+    expect(marketChat).toContain("MARKET_CARD_MESSAGE_TYPE");
+    expect(marketChat).toContain("serializeMarketCard");
+    expect(messages).toContain("ensureMarketCard");
+    expect(messages).toContain("MARKET_CARD_MESSAGE_TYPE");
   });
 });

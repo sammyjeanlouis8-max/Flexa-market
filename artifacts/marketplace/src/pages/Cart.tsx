@@ -14,6 +14,10 @@ import { useAuthRequired } from "@/components/auth/AuthRequiredModal";
 import { formatPrice } from "@/lib/currency";
 import { readSavedCheckoutAddress, saveCheckoutAddress } from "@/lib/savedCheckoutAddress";
 import { fetchUserAddresses, persistCheckoutAddress } from "@/lib/userAddressesApi";
+import {
+  saveCartStripeQueue,
+  type CartStripeQueueItem,
+} from "@/lib/cartStripeQueue";
 
 /* ── Group cart items by seller ── */
 function groupBySeller(items: CartItem[]): { sellerId: number; items: CartItem[] }[] {
@@ -140,7 +144,8 @@ function CheckoutModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [requiresItemCheckout, setRequiresItemCheckout] = useState(false);
-  const [payMethod, setPayMethod] = useState<"wallet" | "stripe">("wallet");
+  /** Pro Max: cart checkout is Stripe-only (one session per listing; resume queue after success). */
+  const payMethod = "stripe" as const;
   const [stripeProgress, setStripeProgress] = useState<string | null>(null);
   const submitLock = useRef(false);
 
@@ -152,45 +157,54 @@ function CheckoutModal({
 
   const handleStripeSequential = async () => {
     if (!token) return;
-    const orders: CheckoutOrder[] = [];
-    for (let i = 0; i < selectedItems.length; i++) {
-      const item = selectedItems[i]!;
-      setStripeProgress(
-        t("cart.stripeSequentialProgress", {
-          defaultValue: `Stripe card ${i + 1}/${selectedItems.length}: ${item.title.slice(0, 40)}`,
-        }),
-      );
-      const res = await fetch("/api/stripe/checkout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          listingId: item.listingId,
-          quantity: item.quantity ?? 1,
-          shippingName: name.trim(),
-          shippingPhone: phone.trim(),
-          shippingStreet: street.trim(),
-          shippingCity: city.trim(),
-          shippingRegion: region.trim() || undefined,
-          shippingCountry: country.trim() || user?.country || undefined,
-          deliveryMethod: "motorcycle",
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.url) {
-        throw new Error(data.error || t("cart.stripeCheckoutFailed", { defaultValue: "Stripe checkout failed" }));
-      }
-      // Open hosted Checkout for this item; user completes one-by-one (honest sequential).
-      window.location.assign(data.url as string);
-      orders.push({
-        txId: 0,
-        sellerId: item.sellerId,
-        amount: item.price * (item.quantity ?? 1),
-        title: item.title,
-      });
-      // Navigation leaves this page — stop the loop after first redirect.
-      return;
+    const queueItems: CartStripeQueueItem[] = selectedItems.map((item) => ({
+      listingId: item.listingId,
+      sellerId: item.sellerId,
+      quantity: item.quantity ?? 1,
+      title: item.title,
+      price: item.price,
+    }));
+    const shipping = {
+      shippingName: name.trim(),
+      shippingPhone: phone.trim(),
+      shippingStreet: street.trim(),
+      shippingCity: city.trim(),
+      shippingRegion: region.trim() || undefined,
+      shippingCountry: country.trim() || user?.country || undefined,
+    };
+    // Persist full queue before first redirect so /checkout/success can continue.
+    saveCartStripeQueue({
+      items: queueItems,
+      index: 0,
+      shipping,
+      deliveryMethod: "motorcycle",
+      savedAt: Date.now(),
+    });
+
+    const item = selectedItems[0]!;
+    setStripeProgress(
+      t("cart.stripeSequentialProgress", {
+        defaultValue: `Stripe card 1/${selectedItems.length}: ${item.title.slice(0, 40)}`,
+        current: 1,
+        total: selectedItems.length,
+        title: item.title.slice(0, 40),
+      }),
+    );
+    const res = await fetch("/api/stripe/checkout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        listingId: item.listingId,
+        quantity: item.quantity ?? 1,
+        ...shipping,
+        deliveryMethod: "motorcycle",
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.url) {
+      throw new Error(data.error || t("cart.stripeCheckoutFailed", { defaultValue: "Stripe checkout failed" }));
     }
-    onSuccess(orders, deliveryTotal);
+    window.location.assign(data.url as string);
   };
 
   const handleConfirm = async () => {
@@ -204,31 +218,7 @@ function CheckoutModal({
     setStripeProgress(null);
     try {
       saveCartAddressNow();
-      if (payMethod === "stripe") {
-        await handleStripeSequential();
-        return;
-      }
-      const res = await fetch("/api/cart/checkout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          items: selectedItems.map(i => ({ listingId: i.listingId, quantity: i.quantity ?? 1 })),
-          shippingName: name.trim(),
-          shippingPhone: phone.trim(),
-          shippingStreet: street.trim() || null,
-          shippingCity: city.trim(),
-          shippingRegion: region.trim() || null,
-          shippingCountry: country.trim() || user?.country || null,
-          paymentMethod: "wallet",
-          deliveryMethod: "motorcycle",
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        if (data.code === "DOMINICAN_ITEM_CHECKOUT_REQUIRED") setRequiresItemCheckout(true);
-        setError(data.error ?? t("common.tryAgain")); return;
-      }
-      onSuccess(data.orders ?? [], data.deliveryTotal ?? 0);
+      await handleStripeSequential();
     } catch {
       setError(t("cart.networkError"));
     } finally {
@@ -361,39 +351,22 @@ function CheckoutModal({
             </p>
           </div>
 
-          {/* Payment method: wallet where allowed + Stripe card (sequential per item) */}
+          {/* Payment: Stripe card only — sequential per listing with resume queue after success */}
           <div className="space-y-2" data-testid="cart-payment-method">
             <p className="text-[10px] font-black text-gray-500 uppercase tracking-wide">{t("cart.paymentMethod", { defaultValue: "Payment method" })}</p>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setPayMethod("wallet")}
-                data-testid="cart-pay-wallet"
-                className="flex-1 h-10 rounded-xl text-xs font-bold border"
-                style={payMethod === "wallet"
-                  ? { background: "#fff7ed", borderColor: "#f97316", color: "#c2410c" }
-                  : { background: "#f8fafc", borderColor: "#e2e8f0", color: "#64748b" }}
-              >
-                {t("cart.walletCheckoutBadge")}
-              </button>
-              <button
-                type="button"
-                onClick={() => setPayMethod("stripe")}
-                data-testid="cart-pay-stripe"
-                className="flex-1 h-10 rounded-xl text-xs font-bold border"
-                style={payMethod === "stripe"
-                  ? { background: "#eef2ff", borderColor: "#635BFF", color: "#4338ca" }
-                  : { background: "#f8fafc", borderColor: "#e2e8f0", color: "#64748b" }}
-              >
-                {t("cart.stripeCard", { defaultValue: "Card (Stripe)" })}
-              </button>
-            </div>
-            <p className="text-xs leading-relaxed" style={{ color: "#64748b" }}>
-              {payMethod === "stripe"
-                ? t("cart.stripeSequentialNote", {
-                    defaultValue: "Card checkout pays one listing at a time via Stripe (no multi-item session).",
-                  })
-                : t("cart.walletCheckoutNote")}
+            <button
+              type="button"
+              data-testid="cart-pay-stripe"
+              className="w-full h-10 rounded-xl text-xs font-bold border"
+              style={{ background: "#eef2ff", borderColor: "#635BFF", color: "#4338ca" }}
+            >
+              {t("cart.stripeCard", { defaultValue: "Card (Stripe)" })}
+            </button>
+            <p className="text-xs leading-relaxed" style={{ color: "#64748b" }} data-testid="cart-stripe-sequential-note">
+              {t("cart.stripeSequentialNote", {
+                defaultValue:
+                  "Card checkout pays one listing at a time via Stripe. After each payment you continue to the next item in your cart.",
+              })}
             </p>
           </div>
 
@@ -887,7 +860,7 @@ export default function Cart() {
               <Truck className="h-3 w-3" style={{ color: "#3b82f6" }} /> {t("cart.deliveryEstimateBadge")}
             </div>
             <div className="flex items-center gap-1.5 text-[10px] font-semibold" style={{ color: muted }}>
-              <CreditCard className="h-3 w-3" style={{ color: accent }} /> {t("cart.walletCheckoutBadge")}
+              <CreditCard className="h-3 w-3" style={{ color: accent }} /> {t("cart.stripeCard", { defaultValue: "Card (Stripe)" })}
             </div>
           </div>
 

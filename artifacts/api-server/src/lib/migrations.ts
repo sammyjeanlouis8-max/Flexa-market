@@ -7093,6 +7093,20 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
   }
 
   try {
+    // Market Pro Max: bind seller reviews to a delivered purchase (one review per order).
+    await db.execute(sql.raw(`
+      ALTER TABLE reviews ADD COLUMN IF NOT EXISTS order_id INTEGER REFERENCES transactions(id);
+      CREATE INDEX IF NOT EXISTS reviews_order_id_idx ON reviews(order_id);
+      CREATE UNIQUE INDEX IF NOT EXISTS reviews_order_uidx ON reviews(order_id) WHERE order_id IS NOT NULL;
+    `));
+    applied += 1;
+    logger.info("Migration: reviews.order_id + unique (one review per order)");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: reviews.order_id failed (non-fatal)");
+  }
+
+  try {
     await db.execute(sql.raw(`
       CREATE TABLE IF NOT EXISTS market_hero_banners (
         id SERIAL PRIMARY KEY,

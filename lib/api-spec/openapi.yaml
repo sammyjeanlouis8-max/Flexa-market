@@ -2195,11 +2195,14 @@ components:
           type: integer
         listingId:
           type: integer
+        orderId:
+          type: integer
+          description: Delivered purchase transaction id (GET /orders/:id). Required for verified reviews.
         rating:
           type: integer
         comment:
           type: string
-      required: [sellerId, rating, comment]
+      required: [sellerId, orderId, rating, comment]
 
     Boost:
       type: object

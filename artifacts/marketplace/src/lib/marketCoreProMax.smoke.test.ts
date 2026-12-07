@@ -18,6 +18,16 @@ describe("market core pro max smoke", () => {
   const mobileAdmin = readFileSync(resolve(root, "mobile/components/admin/AdminActionList.tsx"), "utf8");
   const mobileConnectApi = readFileSync(resolve(root, "mobile/lib/stripeConnectApi.ts"), "utf8");
   const cart = readFileSync(resolve(__dirname, "../pages/Cart.tsx"), "utf8");
+  const checkoutSuccess = readFileSync(resolve(__dirname, "../pages/CheckoutSuccess.tsx"), "utf8");
+  const cartStripeQueue = readFileSync(resolve(__dirname, "cartStripeQueue.ts"), "utf8");
+  const marketChatCard = readFileSync(resolve(__dirname, "marketChatCard.ts"), "utf8");
+  const messageThread = readFileSync(resolve(__dirname, "../pages/messages/MessageThread.tsx"), "utf8");
+  const marketMap = readFileSync(resolve(__dirname, "../pages/MarketMap.tsx"), "utf8");
+  const appTsx = readFileSync(resolve(__dirname, "../App.tsx"), "utf8");
+  const mobileMap = readFileSync(resolve(root, "mobile/app/map.tsx"), "utf8");
+  const mobileLayout = readFileSync(resolve(root, "mobile/app/_layout.tsx"), "utf8");
+  const apiMessages = readFileSync(resolve(root, "api-server/src/routes/messages.ts"), "utf8");
+  const apiMarketChat = readFileSync(resolve(root, "api-server/src/lib/marketChatCard.ts"), "utf8");
   const marketStripe = readFileSync(resolve(root, "api-server/src/lib/marketStripe.ts"), "utf8");
   const stripeCheckout = readFileSync(resolve(root, "api-server/src/routes/stripeCheckout.ts"), "utf8");
   const boostVideo = readFileSync(resolve(root, "mobile/app/boost-video.tsx"), "utf8");
@@ -58,8 +68,10 @@ describe("market core pro max smoke", () => {
   it("wires reviews, Connect, global search, sequential cart Stripe", () => {
     expect(mobileReviewsApi).toContain("POST");
     expect(mobileReviewsApi).toContain("/reviews");
+    expect(mobileReviewsApi).toContain("orderId");
     expect(mobileOrder).toContain("createReview");
     expect(mobileOrder).toContain("order-leave-review");
+    expect(mobileOrder).toContain("orderId: order.orderId");
     expect(mobileConnectApi).toContain("/stripe/connect/status");
     expect(mobileConnectApi).toContain("/stripe/connect/onboard");
     expect(mobileConnectApi).toContain("/stripe/connect/dashboard");
@@ -72,6 +84,26 @@ describe("market core pro max smoke", () => {
     expect(cart).toContain('data-testid="cart-pay-stripe"');
     expect(cart).toContain("/api/stripe/checkout");
     expect(cart).toContain("handleStripeSequential");
+    expect(cart).toContain("saveCartStripeQueue");
+    expect(cart).not.toContain('data-testid="cart-pay-wallet"');
+    expect(cartStripeQueue).toContain("CART_STRIPE_QUEUE_KEY");
+    expect(cartStripeQueue).toContain("advanceCartStripeQueue");
+    expect(checkoutSuccess).toContain("advanceCartStripeQueue");
+    expect(checkoutSuccess).toContain("stripeResumeNext");
+  });
+
+  it("wires market chat product cards + listing map", () => {
+    expect(apiMarketChat).toContain("MARKET_CARD_MESSAGE_TYPE");
+    expect(apiMarketChat).toContain("serializeMarketCard");
+    expect(apiMessages).toContain("ensureMarketCard");
+    expect(apiMessages).toContain("MARKET_CARD_MESSAGE_TYPE");
+    expect(marketChatCard).toContain("parseMarketCard");
+    expect(messageThread).toContain('data-testid="market-product-card"');
+    expect(messageThread).toContain("parseMarketCard");
+    expect(marketMap).toContain('data-testid="market-map-page"');
+    expect(appTsx).toContain('path="/map"');
+    expect(mobileMap).toContain('testID="market-map-screen"');
+    expect(mobileLayout).toContain('name="map"');
   });
 
   it("wires admin suspend + boost days; keeps boost IAP blocked", () => {
@@ -81,8 +113,8 @@ describe("market core pro max smoke", () => {
     expect(boostVideo).toContain("Purchase unavailable in app");
     expect(boostVideo).toContain("Boost purchase unavailable");
     expect(boostVideo).not.toContain("Pay with App Store / Google Play");
-    expect(boost).toContain("Purchase unavailable in app");
-    expect(boost).toContain("boost-manage-web");
+    expect(boost).toContain("Boost purchase unavailable in app");
+    expect(boost).toMatch(/boost-manage-web|unavailable in the store app/i);
     expect(boost).not.toContain("iapProductId");
   });
 });

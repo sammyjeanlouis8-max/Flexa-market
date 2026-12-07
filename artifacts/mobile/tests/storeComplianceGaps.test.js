@@ -109,3 +109,56 @@ test("nativePath maps wallet and loans deep links to orders", () => {
   assert.match(src, /"\/wallet": "\/orders"/);
   assert.match(src, /"\/loans": "\/orders"/);
 });
+
+test("MonCash Digicel hosts are blocked in webview policy", () => {
+  const src = read("security/webviewPolicy.ts");
+  assert.match(src, /isMonCashHostUrl/);
+  assert.match(src, /if \(isMonCashHostUrl\(url\)\) return "blocked"/);
+  assert.equal(/return "moncash"/.test(src), false);
+});
+
+test("SafeWebView and legacy App WebView do not allow moncash routes", () => {
+  for (const rel of ["components/SafeWebView.tsx", "App.tsx"]) {
+    const src = read(rel);
+    assert.equal(/route === ['"]moncash['"]/.test(src), false);
+    assert.equal(/\|\| route === ['"]moncash['"]/.test(src), false);
+  }
+});
+
+test("admin wallet/MonCash/FM Card tiles are hidden from store binary", () => {
+  const src = read("lib/adminModules.ts");
+  assert.match(src, /hideInStoreBinary:\s*true/);
+  assert.match(src, /slug: "moncash"/);
+  assert.match(src, /slug: "flex-card"/);
+  const dash = read("components/admin/CommandCenterDashboard.tsx");
+  assert.match(dash, /hideInStoreBinary/);
+  const more = read("app/admin/more.tsx");
+  assert.match(more, /hideInStoreBinary/);
+});
+
+test("wholesale / beauty / restaurant / services expose Report and Block", () => {
+  const wholesale = read("app/wholesale/products/[id].tsx");
+  assert.match(wholesale, /wholesale-report-seller/);
+  assert.match(wholesale, /wholesale-block-seller/);
+  assert.match(wholesale, /reportContent/);
+  assert.match(wholesale, /blockUser/);
+
+  const beauty = read("app/beauty/[id].tsx");
+  assert.match(beauty, /beauty-report-business/);
+  assert.match(beauty, /beauty-block-owner/);
+
+  const restaurant = read("app/restaurant/[id].tsx");
+  assert.match(restaurant, /restaurant-report/);
+  assert.match(restaurant, /restaurant-block/);
+
+  const services = read("app/services/[id].tsx");
+  assert.match(services, /services-report/);
+  assert.match(services, /services-block/);
+});
+
+test("digital services keep paid checkout disabled in app", () => {
+  const detail = read("app/services/digital/[id].tsx");
+  assert.match(detail, /Checkout is disabled/);
+  assert.equal(/openBrowserAsync/.test(detail), false);
+  assert.equal(/PaymentSheet/.test(detail), false);
+});

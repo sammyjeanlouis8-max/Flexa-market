@@ -212,7 +212,8 @@ export default function SafeWebView({ uri, showBack = true }: SafeWebViewProps) 
             setTimeout(() => router.push('/stripe-checkout?url=' + encodeURIComponent(url)), 0);
             return false;
           }
-          if (route === 'flexa' || route === 'moncash') return true;
+          // MonCash / wallet hosts classify as blocked — never load in store WebViews.
+          if (route === 'flexa') return true;
           if (route === 'external') Linking.openURL(url).catch(() => {});
           return false;
         }}
@@ -221,7 +222,7 @@ export default function SafeWebView({ uri, showBack = true }: SafeWebViewProps) 
           const route = classifyWebUrl(targetUrl);
           if (route === 'stripe') {
             router.push('/stripe-checkout?url=' + encodeURIComponent(targetUrl));
-          } else if (route === 'flexa' || route === 'moncash') {
+          } else if (route === 'flexa') {
             webRef.current?.injectJavaScript(
               `window.location.href=${JSON.stringify(targetUrl)};true;`,
             );

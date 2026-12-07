@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Linking,
   Modal,
@@ -26,6 +27,7 @@ import {
 } from "@/lib/beautyApi";
 import { saveBeautyNavContext } from "@/lib/beautyNavContext";
 import { beautyTheme as T } from "@/lib/beautyTheme";
+import { blockUser, reportContent } from "@/lib/engagementApi";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -112,6 +114,74 @@ export default function BeautyBusinessProfileScreen() {
     } finally {
       setBusy(null);
     }
+  }
+
+  function onReportBusiness() {
+    if (!row?.ownerId || isOwner) return;
+    if (!token) {
+      router.push("/auth/login" as any);
+      return;
+    }
+    Alert.alert(
+      t("beauty_reportTitle") || "Report business",
+      t("beauty_reportBody") || "Report this beauty business to Flexa moderation?",
+      [
+        { text: t("common_cancel") || "Cancel", style: "cancel" },
+        {
+          text: t("beauty_reportInappropriate") || "Inappropriate",
+          onPress: () =>
+            void reportContent(
+              { targetType: "user", targetId: Number(row.ownerId), reason: "Inappropriate beauty listing" },
+              token,
+            )
+              .then(() =>
+                Alert.alert(
+                  t("beauty_reportedTitle") || "Reported",
+                  t("beauty_reportedBody") || "Thanks — our team will review this business.",
+                ),
+              )
+              .catch((e: unknown) =>
+                Alert.alert(
+                  t("beauty_reportFailed") || "Report failed",
+                  e instanceof Error ? e.message : "Try again",
+                ),
+              ),
+        },
+      ],
+    );
+  }
+
+  function onBlockOwner() {
+    if (!row?.ownerId || isOwner) return;
+    if (!token) {
+      router.push("/auth/login" as any);
+      return;
+    }
+    Alert.alert(
+      t("beauty_blockTitle") || "Block business owner",
+      t("beauty_blockBody") || "You will no longer see this business or their messages. Continue?",
+      [
+        { text: t("common_cancel") || "Cancel", style: "cancel" },
+        {
+          text: t("beauty_block") || "Block",
+          style: "destructive",
+          onPress: () =>
+            void blockUser(Number(row.ownerId), token)
+              .then(() =>
+                Alert.alert(
+                  t("beauty_blockedTitle") || "Blocked",
+                  t("beauty_blockedBody") || "Business owner blocked.",
+                ),
+              )
+              .catch((e: unknown) =>
+                Alert.alert(
+                  t("beauty_blockFailed") || "Block failed",
+                  e instanceof Error ? e.message : "Try again",
+                ),
+              ),
+        },
+      ],
+    );
   }
 
   async function onMessage(serviceId?: number) {
@@ -239,6 +309,25 @@ export default function BeautyBusinessProfileScreen() {
                 <Text style={styles.actionPrimaryText}>{t("beauty_bookAppointment") || "Book Appointment"}</Text>
               </Pressable>
             </View>
+
+            {!isOwner && row.ownerId ? (
+              <View style={styles.actions}>
+                <Pressable
+                  testID="beauty-report-business"
+                  style={[styles.actionBtn, styles.actionSecondary]}
+                  onPress={onReportBusiness}
+                >
+                  <Text style={styles.actionSecondaryText}>{t("beauty_report") || "Report"}</Text>
+                </Pressable>
+                <Pressable
+                  testID="beauty-block-owner"
+                  style={[styles.actionBtn, styles.actionSecondary]}
+                  onPress={onBlockOwner}
+                >
+                  <Text style={styles.actionSecondaryText}>{t("beauty_block") || "Block"}</Text>
+                </Pressable>
+              </View>
+            ) : null}
 
             {error ? <Text style={styles.err}>{error}</Text> : null}
 

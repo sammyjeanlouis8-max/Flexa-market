@@ -21,7 +21,8 @@ Never claim **100% compliance** without device review + console questionnaires c
 
 | Batch | Scope | Corrections |
 |-------|--------|-------------|
-| **1** | Wallet/fintech residual + chat UGC + web-steer | Loans/credit-score → `/orders` redirects; chat Report/Block; website no `flexamarket.com` browser; deep-link maps; `storeComplianceGaps.test.js` (13 PASS) |
+| **1** | Wallet/fintech residual + chat UGC + web-steer | Loans/credit-score → `/orders` redirects; chat Report/Block; website no `flexamarket.com` browser; deep-link maps; `storeComplianceGaps.test.js` |
+| **2** | MonCash WebView + UGC parity + admin wallet tiles | Digicel MonCash → `blocked`; wholesale/beauty/restaurant/services Report+Block; hide MonCash/FM Card/transactions admin tiles; gaps tests **18 PASS** + webviewPolicy **4 PASS** |
 
 ---
 
@@ -94,7 +95,7 @@ Never claim **100% compliance** without device review + console questionnaires c
 
 ## Issue register (Batch 1)
 
-### Fixed this batch
+### Fixed — Batch 1
 
 | ID | Screen / file | Policy | Risk | Root cause | Correction | Tests |
 |----|---------------|--------|------|------------|------------|-------|
@@ -103,6 +104,14 @@ Never claim **100% compliance** without device review + console questionnaires c
 | C3 | `chat/[id].tsx`, `ChatHeader.tsx` | Apple 1.2 / Play UGC | HIGH | No in-thread report/block | Header menu Report/Block via `engagementApi` | storeComplianceGaps |
 | C4 | `website.tsx` | Apple 3.1.1 steer-to-web | CRITICAL | Opened full website (wallet on web) | Native Home only; no `openBrowserAsync` | storeComplianceGaps |
 
+### Fixed — Batch 2
+
+| ID | Screen / file | Policy | Risk | Root cause | Correction | Tests |
+|----|---------------|--------|------|------------|------------|-------|
+| C5 | `webviewPolicy.ts`, `SafeWebView.tsx`, `App.tsx` | Apple 3.1.1 / Play Payments | CRITICAL | Digicel MonCash allowed in WebView | Classify MonCash as `blocked`; remove allow paths | webviewPolicy + storeComplianceGaps |
+| C6 | Wholesale / Beauty / Restaurant / Services PDPs | Apple 1.2 / Play UGC | HIGH | Missing report/block on vertical PDPs | Report + Block via `engagementApi` | storeComplianceGaps |
+| C7 | `adminModules` flex-card / moncash / transactions | Apple 3.1.1 surface | MEDIUM | Wallet admin tiles in store binary | `hideInStoreBinary` + filter in Command Center / More | storeComplianceGaps |
+
 ### Open / UNVERIFIED (next batches)
 
 | ID | Issue | Risk | Status |
@@ -110,19 +119,21 @@ Never claim **100% compliance** without device review + console questionnaires c
 | O1 | ASC App Privacy + Play Data Safety questionnaires | CRITICAL for submit | **UNVERIFIED** |
 | O2 | Music copyright / content rights answers | HIGH | **UNVERIFIED** |
 | O3 | Device E2E: permissions, PaymentSheet, chat report | HIGH | **UNVERIFIED** |
-| O4 | Admin / loans tooling still compiled into consumer binary (gated) | MEDIUM | Open — consider separate staff app later |
-| O5 | Dead `SafeWebView` / legacy `App.tsx` MonCash allowlist | LOW | Open cleanup |
+| O4 | Remaining admin tooling still compiled into consumer binary (API-gated) | MEDIUM | Open — web for wallet ops; staff app later |
 | O6 | IAP implementation for boost/subs (if product requires paid digital in-app) | HIGH product | Blocked by design until IAP project |
-| O7 | Wholesale chat report/block parity | MEDIUM | Next batch |
 | O8 | Screenshot evidence per screen | — | Pending device / approval for builds |
+| O9 | Full 260-screen matrix PASS with device evidence | — | In progress — code audit continues batch by batch |
 
 ---
 
-## Automated evidence (Batch 1)
+## Automated evidence (Batches 1–2)
 
 ```text
 node --test artifacts/mobile/tests/storeComplianceGaps.test.js
-→ 13 pass / 0 fail
+→ 18 pass / 0 fail
+
+node --experimental-strip-types --test artifacts/mobile/tests/webviewPolicy.test.ts
+→ 4 pass / 0 fail (MonCash hosts blocked)
 ```
 
 Related: `walletRemovalNative.test.js`, `walletApiQuarantine.test.js`, `androidDigitalPurchaseGuard.test.ts` (prior merges).

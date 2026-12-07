@@ -1,8 +1,9 @@
 export const ANDROID_UA_SUFFIX = "FlexaMarketAndroid/1.0";
 
-export type WebRoute = "flexa" | "stripe" | "moncash" | "external" | "blocked";
+export type WebRoute = "flexa" | "stripe" | "external" | "blocked";
 
 const FLEXA_HOST = "flexamarket.com";
+/** Digicel MonCash hosts — never load in store binaries (Apple 3.1.1 / Play Payments). */
 const MONCASH_HOSTS = new Set([
   "button.digicelgroup.com",
   "moncashbutton.digicelgroup.com",
@@ -35,22 +36,26 @@ export function isTrustedStripeUrl(url: string): boolean {
   }
 }
 
-export function isTrustedMonCashUrl(url: string): boolean {
+/** Detect MonCash hosts so callers can block them (not trust them). */
+export function isMonCashHostUrl(url: string): boolean {
   try {
     const parsed = new URL(url);
-    return (
-      parsed.protocol === "https:" &&
-      MONCASH_HOSTS.has(parsed.hostname)
-    );
+    return parsed.protocol === "https:" && MONCASH_HOSTS.has(parsed.hostname);
   } catch {
     return false;
   }
 }
 
+/** @deprecated Use isMonCashHostUrl — MonCash is never trusted in store apps. */
+export function isTrustedMonCashUrl(url: string): boolean {
+  return isMonCashHostUrl(url);
+}
+
 export function classifyWebUrl(url: string): WebRoute {
   if (isTrustedFlexaUrl(url)) return "flexa";
   if (isTrustedStripeUrl(url)) return "stripe";
-  if (isTrustedMonCashUrl(url)) return "moncash";
+  // MonCash / Digicel wallet checkout is blocked in native store WebViews.
+  if (isMonCashHostUrl(url)) return "blocked";
   try {
     const { protocol } = new URL(url);
     if (protocol === "tel:" || protocol === "mailto:") return "external";

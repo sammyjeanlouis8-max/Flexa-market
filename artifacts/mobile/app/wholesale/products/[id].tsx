@@ -14,6 +14,7 @@ import {
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
+import { blockUser, reportContent } from "@/lib/engagementApi";
 import {
   addCompare,
   addFavorite,
@@ -99,6 +100,63 @@ export default function WholesaleProductScreen() {
         stockQuantity: product.stockQuantity,
       }),
     );
+  };
+
+  const requireAuth = () => {
+    if (token && user) return true;
+    router.push("/auth/login" as any);
+    return false;
+  };
+
+  const onReportSeller = () => {
+    if (!product || user?.id === product.sellerId) return;
+    if (!requireAuth()) return;
+    Alert.alert("Report supplier", "Report this wholesale supplier to Flexa moderation?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Inappropriate",
+        onPress: () =>
+          void reportContent(
+            { targetType: "user", targetId: product.sellerId, reason: "Inappropriate wholesale listing" },
+            token!,
+          )
+            .then(() => Alert.alert("Reported", "Thanks — our team will review this supplier."))
+            .catch((e: unknown) =>
+              Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+            ),
+      },
+      {
+        text: "Scam / fraud",
+        style: "destructive",
+        onPress: () =>
+          void reportContent(
+            { targetType: "user", targetId: product.sellerId, reason: "Suspected wholesale scam" },
+            token!,
+          )
+            .then(() => Alert.alert("Reported", "Thanks — our team will review this supplier."))
+            .catch((e: unknown) =>
+              Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+            ),
+      },
+    ]);
+  };
+
+  const onBlockSeller = () => {
+    if (!product || user?.id === product.sellerId) return;
+    if (!requireAuth()) return;
+    Alert.alert("Block supplier", "You will no longer see this supplier’s products or messages. Continue?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Block",
+        style: "destructive",
+        onPress: () =>
+          void blockUser(product.sellerId, token!)
+            .then(() => Alert.alert("Blocked", "Supplier blocked."))
+            .catch((e: unknown) =>
+              Alert.alert("Block failed", e instanceof Error ? e.message : "Try again"),
+            ),
+      },
+    ]);
   };
 
   const onChat = async () => {
@@ -337,6 +395,25 @@ export default function WholesaleProductScreen() {
                 <Text style={styles.secondaryText}>Wholesale store</Text>
               </Pressable>
             </View>
+
+            {user?.id !== product.sellerId ? (
+              <View style={styles.secondaryRow}>
+                <Pressable
+                  testID="wholesale-report-seller"
+                  style={styles.secondaryBtn}
+                  onPress={onReportSeller}
+                >
+                  <Text style={styles.secondaryText}>Report</Text>
+                </Pressable>
+                <Pressable
+                  testID="wholesale-block-seller"
+                  style={styles.secondaryBtn}
+                  onPress={onBlockSeller}
+                >
+                  <Text style={styles.secondaryText}>Block</Text>
+                </Pressable>
+              </View>
+            ) : null}
 
             {(product.warehouseName || product.warehouse) ? (
               <Text style={styles.depot}>

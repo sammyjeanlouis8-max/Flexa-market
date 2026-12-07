@@ -14,6 +14,7 @@ import {
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { blockUser, reportContent } from "@/lib/engagementApi";
 import {
   fetchServicesBusiness,
   formatServicesMoney,
@@ -58,6 +59,81 @@ export default function ServicesBusinessProfileScreen() {
         serviceId: String(service.id),
       },
     } as any);
+  }
+
+  const isOwner = !!(user?.id && row?.ownerId && Number(user.id) === Number(row.ownerId));
+
+  function onReportBusiness() {
+    if (!row?.ownerId || isOwner) return;
+    if (!token) {
+      Alert.alert(t("services_hubTitle"), t("services_loginRequired") || "Sign in to report");
+      return;
+    }
+    Alert.alert(
+      t("services_reportTitle") || "Report business",
+      t("services_reportBody") || "Report this services business to Flexa moderation?",
+      [
+        { text: t("common_cancel") || "Cancel", style: "cancel" },
+        {
+          text: t("services_reportInappropriate") || "Inappropriate",
+          onPress: () =>
+            void reportContent(
+              {
+                targetType: "user",
+                targetId: Number(row.ownerId),
+                reason: "Inappropriate services listing",
+              },
+              token,
+            )
+              .then(() =>
+                Alert.alert(
+                  t("services_reportedTitle") || "Reported",
+                  t("services_reportedBody") || "Thanks — our team will review this business.",
+                ),
+              )
+              .catch((e: unknown) =>
+                Alert.alert(
+                  t("services_reportFailed") || "Report failed",
+                  e instanceof Error ? e.message : "Try again",
+                ),
+              ),
+        },
+      ],
+    );
+  }
+
+  function onBlockOwner() {
+    if (!row?.ownerId || isOwner) return;
+    if (!token) {
+      Alert.alert(t("services_hubTitle"), t("services_loginRequired") || "Sign in to block");
+      return;
+    }
+    Alert.alert(
+      t("services_blockTitle") || "Block business owner",
+      t("services_blockBody") ||
+        "You will no longer see this business or their messages. Continue?",
+      [
+        { text: t("common_cancel") || "Cancel", style: "cancel" },
+        {
+          text: t("services_block") || "Block",
+          style: "destructive",
+          onPress: () =>
+            void blockUser(Number(row.ownerId), token)
+              .then(() =>
+                Alert.alert(
+                  t("services_blockedTitle") || "Blocked",
+                  t("services_blockedBody") || "Business owner blocked.",
+                ),
+              )
+              .catch((e: unknown) =>
+                Alert.alert(
+                  t("services_blockFailed") || "Block failed",
+                  e instanceof Error ? e.message : "Try again",
+                ),
+              ),
+        },
+      ],
+    );
   }
 
   async function onMessage(offeringId?: number) {
@@ -136,6 +212,17 @@ export default function ServicesBusinessProfileScreen() {
               <Text style={styles.messageBtnText}>{t("services_message") || "Message"}</Text>
             </Pressable>
 
+            {!isOwner && row.ownerId ? (
+              <View style={styles.safetyRow}>
+                <Pressable testID="services-report" style={styles.safetyBtn} onPress={onReportBusiness}>
+                  <Text style={styles.safetyText}>{t("services_report") || "Report"}</Text>
+                </Pressable>
+                <Pressable testID="services-block" style={styles.safetyBtn} onPress={onBlockOwner}>
+                  <Text style={styles.safetyText}>{t("services_block") || "Block"}</Text>
+                </Pressable>
+              </View>
+            ) : null}
+
             <Text style={styles.section}>{t("services_services")}</Text>
             {(row.services || []).length === 0 ? (
               <Text style={styles.muted}>{t("services_noServices")}</Text>
@@ -194,6 +281,18 @@ const styles = StyleSheet.create({
   name: { fontSize: 22, fontWeight: "900", color: T.ink },
   meta: { color: T.muted, fontSize: 13, marginTop: 4 },
   desc: { color: T.ink, fontSize: 14, lineHeight: 20, marginTop: 10 },
+  safetyRow: { flexDirection: "row", gap: 8, marginTop: 10 },
+  safetyBtn: {
+    flex: 1,
+    height: 40,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(15,92,58,0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(15,92,58,0.18)",
+  },
+  safetyText: { fontSize: 13, fontWeight: "800", color: T.ink },
   section: { marginTop: 20, marginBottom: 8, fontSize: 16, fontWeight: "800", color: T.ink },
   card: {
     backgroundColor: T.white,

@@ -60,6 +60,8 @@ export type AdminModuleDef = {
   superAdminOnly?: boolean;
   hideFromModerator?: boolean;
   hideFromSupport?: boolean;
+  /** Wallet / MonCash / FM Card ops stay on web — hide tiles from store binaries */
+  hideInStoreBinary?: boolean;
 };
 
 export const COMMAND_MODULES: AdminModuleDef[] = [
@@ -425,6 +427,7 @@ export const MORE_MODULES: AdminModuleDef[] = [
     minRole: "admin",
     hideFromModerator: true,
     hideFromSupport: true,
+    hideInStoreBinary: true,
   },
   {
     slug: "transactions",
@@ -436,6 +439,7 @@ export const MORE_MODULES: AdminModuleDef[] = [
     minRole: "admin",
     hideFromModerator: true,
     hideFromSupport: true,
+    hideInStoreBinary: true,
   },
   {
     slug: "moncash",
@@ -447,6 +451,7 @@ export const MORE_MODULES: AdminModuleDef[] = [
     minRole: "admin",
     hideFromModerator: true,
     hideFromSupport: true,
+    hideInStoreBinary: true,
   },
   {
     slug: "actions",

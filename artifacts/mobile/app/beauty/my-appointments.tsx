@@ -1,5 +1,7 @@
+import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -28,6 +30,15 @@ import {
 import { presentBeautyPayment } from "@/lib/beautyStripePay";
 import { beautyTheme as T } from "@/lib/beautyTheme";
 
+const FOREST = "#146C43";
+const FOREST_DARK = "#0F5434";
+const MINT = "#ECFDF5";
+const ORANGE = "#F97316";
+
+const CANCELLED = new Set(["cancelled", "cancelled_by_customer", "cancelled_by_business"]);
+
+type ApptFilter = "all" | "upcoming" | "pending" | "past" | "payment";
+
 function needsPayment(a: BeautyAppointment): boolean {
   if (a.paymentStatus === "pay_at_location") return false;
   if (["paid", "deposit_paid", "refunded"].includes(String(a.paymentStatus))) return false;
@@ -48,6 +59,7 @@ export default function BeautyMyAppointmentsScreen() {
   const [comment, setComment] = useState("");
   const [rescheduleFor, setRescheduleFor] = useState<number | null>(null);
   const [rescheduleAt, setRescheduleAt] = useState("");
+  const [filter, setFilter] = useState<ApptFilter>("all");
 
   const load = useCallback(async () => {
     setError(null);
@@ -65,6 +77,56 @@ export default function BeautyMyAppointmentsScreen() {
       void load().finally(() => setLoading(false));
     }, [load]),
   );
+
+  const summary = useMemo(() => {
+    const now = Date.now();
+    let upcoming = 0;
+    let pending = 0;
+    let completed = 0;
+    let unpaid = 0;
+    for (const a of rows) {
+      if (a.status === "pending_confirmation") pending += 1;
+      if (a.status === "completed") completed += 1;
+      if (needsPayment(a)) unpaid += 1;
+      const ts = new Date(a.startsAt).getTime();
+      if (ts > now && !CANCELLED.has(a.status) && a.status !== "completed") upcoming += 1;
+    }
+    return { total: rows.length, upcoming, pending, completed, unpaid };
+  }, [rows]);
+
+  const filteredRows = useMemo(() => {
+    const now = Date.now();
+    return rows.filter((a) => {
+      switch (filter) {
+        case "upcoming":
+          return (
+            new Date(a.startsAt).getTime() > now &&
+            !CANCELLED.has(a.status) &&
+            a.status !== "completed"
+          );
+        case "pending":
+          return a.status === "pending_confirmation";
+        case "past":
+          return (
+            a.status === "completed" ||
+            CANCELLED.has(a.status) ||
+            new Date(a.startsAt).getTime() <= now
+          );
+        case "payment":
+          return needsPayment(a);
+        default:
+          return true;
+      }
+    });
+  }, [rows, filter]);
+
+  const filterChips: Array<{ key: ApptFilter; label: string }> = [
+    { key: "all", label: t("common_all") || "All" },
+    { key: "upcoming", label: t("beauty_upcoming") || "Upcoming" },
+    { key: "pending", label: t("beauty_pending") },
+    { key: "past", label: t("beauty_past") || "Past" },
+    { key: "payment", label: t("beauty_paymentDue") || "Payment" },
+  ];
 
   async function cancel(id: number) {
     try {
@@ -119,7 +181,6 @@ export default function BeautyMyAppointmentsScreen() {
       } else if (result.status === "failed" || result.status === "unavailable") {
         setError(result.message);
       }
-      // Always reconcile from server — never trust browser/sheet alone.
       const verified = await verifyBeautyAppointmentPayment(a.id, { token }).catch(() => null);
       if (verified?.appointment) {
         setRows((prev) => prev.map((row) => (row.id === a.id ? verified.appointment! : row)));
@@ -179,6 +240,7 @@ export default function BeautyMyAppointmentsScreen() {
   return (
     <BeautyShell title={t("beauty_myAppointmentsTitle")} subtitle={t("beauty_myAppointmentsSubtitle")} scroll={false}>
       <ScrollView
+        contentContainerStyle={styles.scrollContent}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -186,34 +248,105 @@ export default function BeautyMyAppointmentsScreen() {
               setRefreshing(true);
               void load().finally(() => setRefreshing(false));
             }}
-            tintColor={T.accent}
+            tintColor={FOREST}
           />
         }
       >
+        <LinearGradient
+          colors={[FOREST, FOREST_DARK]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.hero}
+        >
+          <Text style={styles.heroEyebrow}>{t("beauty_myAppointmentsTitle")}</Text>
+          <Text style={styles.heroTitle}>{t("beauty_myAppointmentsSubtitle")}</Text>
+          {!loading && rows.length > 0 ? (
+            <View style={styles.heroPill}>
+              <Feather name="calendar" size={14} color={FOREST_DARK} />
+              <Text style={styles.heroPillText}>
+                {summary.total} {t("beauty_appointments")}
+              </Text>
+            </View>
+          ) : null}
+        </LinearGradient>
+
+        {!loading && rows.length > 0 ? (
+          <View style={styles.statsGrid}>
+            <View style={styles.statTile}>
+              <Text style={styles.statVal}>{summary.total}</Text>
+              <Text style={styles.statLabel}>{t("common_all") || "Total"}</Text>
+            </View>
+            <View style={styles.statTile}>
+              <Text style={styles.statVal}>{summary.upcoming}</Text>
+              <Text style={styles.statLabel}>{t("beauty_upcoming") || "Upcoming"}</Text>
+            </View>
+            <View style={styles.statTile}>
+              <Text style={styles.statVal}>{summary.pending}</Text>
+              <Text style={styles.statLabel}>{t("beauty_pending")}</Text>
+            </View>
+            <View style={styles.statTile}>
+              <Text style={styles.statVal}>{summary.unpaid}</Text>
+              <Text style={styles.statLabel}>{t("beauty_paymentDue") || "Payment"}</Text>
+            </View>
+          </View>
+        ) : null}
+
+        {!loading && rows.length > 0 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
+            {filterChips.map((chip) => {
+              const selected = filter === chip.key;
+              return (
+                <Pressable
+                  key={chip.key}
+                  style={[styles.chip, selected && styles.chipActive, { marginRight: 8 }]}
+                  onPress={() => setFilter(chip.key)}
+                >
+                  <Text style={[styles.chipText, selected && styles.chipTextActive]}>{chip.label}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
+
         {loading ? (
-          <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} />
+          <ActivityIndicator color={FOREST} style={{ marginTop: 24 }} />
         ) : error ? (
           <Text style={styles.err}>{error}</Text>
         ) : rows.length === 0 ? (
-          <>
+          <View style={styles.emptyCard}>
             <Text style={styles.text}>{t("beauty_noAppointments")}</Text>
-            <Pressable style={styles.btn} onPress={() => router.push("/beauty/discover" as any)}>
-              <Text style={styles.btnText}>{t("beauty_tabDiscover")}</Text>
+            <Pressable style={styles.primaryBtn} onPress={() => router.push("/beauty/discover" as any)}>
+              <Text style={styles.primaryBtnText}>{t("beauty_tabDiscover")}</Text>
             </Pressable>
-          </>
+          </View>
+        ) : filteredRows.length === 0 ? (
+          <Text style={styles.mutedCenter}>{t("beauty_noAppointments")}</Text>
         ) : (
-          rows.map((a) => (
+          filteredRows.map((a) => (
             <View key={a.id} style={styles.card}>
               <View style={styles.rowBetween}>
-                <Text style={styles.title}>#{a.id}</Text>
+                <View style={styles.idRow}>
+                  <View style={styles.iconTile}>
+                    <Feather name="hash" size={14} color={FOREST_DARK} />
+                  </View>
+                  <Text style={styles.title}>#{a.id}</Text>
+                </View>
                 <Text style={styles.badge}>{beautyStatusLabel(a.status)}</Text>
               </View>
               <Text style={styles.svc}>{a.serviceNameSnapshot || t("beauty_services")}</Text>
-              <Text style={styles.muted}>
-                {new Date(a.startsAt).toLocaleString()} · {formatBeautyMoney(a.total, a.currency)}
-              </Text>
+              <View style={styles.metaRow}>
+                <Feather name="clock" size={13} color={T.muted} />
+                <Text style={styles.muted}>{new Date(a.startsAt).toLocaleString()}</Text>
+              </View>
+              <View style={styles.metaRow}>
+                <Feather name="dollar-sign" size={13} color={T.muted} />
+                <Text style={styles.muted}>{formatBeautyMoney(a.total, a.currency)}</Text>
+              </View>
               {a.paymentStatus ? (
-                <Text style={styles.muted}>{beautyStatusLabel(a.paymentStatus)}</Text>
+                <View style={styles.metaRow}>
+                  <Feather name="credit-card" size={13} color={T.muted} />
+                  <Text style={styles.muted}>{beautyStatusLabel(a.paymentStatus)}</Text>
+                </View>
               ) : null}
               <View style={styles.actions}>
                 {needsPayment(a) ? (
@@ -331,33 +464,130 @@ export default function BeautyMyAppointmentsScreen() {
 }
 
 const styles = StyleSheet.create({
+  scrollContent: { paddingBottom: 28 },
+  hero: {
+    marginBottom: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 18,
+    borderRadius: 16,
+  },
+  heroEyebrow: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "rgba(255,255,255,0.75)",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+    marginBottom: 6,
+  },
+  heroTitle: { fontSize: 16, fontWeight: "700", color: MINT, lineHeight: 22 },
+  heroPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-start",
+    marginTop: 12,
+    backgroundColor: MINT,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  heroPillText: { fontSize: 12, fontWeight: "800", color: FOREST_DARK },
+  statsGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 10,
+  },
+  statTile: {
+    width: "48%",
+    flexGrow: 1,
+    backgroundColor: MINT,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    alignItems: "center",
+  },
+  statVal: { fontWeight: "900", color: FOREST_DARK, fontSize: 16 },
+  statLabel: { color: "#64748B", fontSize: 10, marginTop: 4, fontWeight: "700", textAlign: "center" },
+  chipRow: { marginBottom: 10 },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: T.white,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+  },
+  chipActive: { backgroundColor: FOREST, borderColor: FOREST },
+  chipText: { color: T.ink, fontWeight: "700", fontSize: 12 },
+  chipTextActive: { color: T.white },
   text: { fontWeight: "700", color: T.ink },
+  emptyCard: {
+    backgroundColor: T.white,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    padding: 16,
+    gap: 12,
+  },
+  primaryBtn: {
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: ORANGE,
+    alignItems: "center",
+    justifyContent: "center",
+    alignSelf: "flex-start",
+    paddingHorizontal: 20,
+  },
+  primaryBtnText: { color: "#fff", fontWeight: "800", fontSize: 15 },
   card: {
     backgroundColor: T.white,
-    borderRadius: 14,
+    borderRadius: 16,
     padding: 14,
     marginBottom: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    shadowColor: "#0F172A",
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
   },
   rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  idRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  iconTile: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: MINT,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+  },
   title: { fontWeight: "800", color: T.ink, fontSize: 15 },
   badge: {
-    color: T.accent,
+    color: FOREST,
     fontWeight: "700",
     fontSize: 11,
     textTransform: "capitalize",
-    backgroundColor: "rgba(139,69,87,0.1)",
+    backgroundColor: MINT,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
   },
-  svc: { fontWeight: "700", color: T.ink, marginTop: 8, fontSize: 14 },
-  muted: { color: T.muted, fontSize: 12, marginTop: 4 },
-  actions: { marginTop: 10, gap: 8 },
+  svc: { fontWeight: "700", color: T.ink, marginTop: 10, fontSize: 14 },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6 },
+  muted: { color: T.muted, fontSize: 12 },
+  mutedCenter: { color: T.muted, textAlign: "center", marginTop: 16, fontWeight: "600" },
+  actions: { marginTop: 12, gap: 8 },
   payBtn: {
     alignSelf: "flex-start",
-    backgroundColor: T.accent,
+    backgroundColor: FOREST,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -368,8 +598,8 @@ const styles = StyleSheet.create({
   refreshBtn: {
     alignSelf: "flex-start",
     borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
     backgroundColor: T.white,
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -379,30 +609,23 @@ const styles = StyleSheet.create({
   cancelText: { color: "#b91c1c", fontWeight: "800", fontSize: 13 },
   reviewBtn: {
     alignSelf: "flex-start",
-    backgroundColor: "rgba(139,69,87,0.12)",
+    backgroundColor: MINT,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
   },
-  reviewBtnText: { color: T.accent, fontWeight: "800", fontSize: 13 },
+  reviewBtnText: { color: FOREST_DARK, fontWeight: "800", fontSize: 13 },
   reviewBox: { marginTop: 10, gap: 8 },
   input: {
-    backgroundColor: T.blushSoft,
+    backgroundColor: MINT,
     borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    borderColor: "#A7F3D0",
     paddingHorizontal: 12,
     paddingVertical: 10,
     color: T.ink,
   },
-  btn: {
-    marginTop: 14,
-    alignSelf: "flex-start",
-    backgroundColor: T.accent,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 12,
-  },
-  btnText: { color: T.white, fontWeight: "800" },
   err: { color: "#b91c1c", marginTop: 12 },
 });

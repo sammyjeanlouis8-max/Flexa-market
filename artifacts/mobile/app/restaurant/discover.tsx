@@ -1,3 +1,5 @@
+import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Location from "expo-location";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -17,6 +19,11 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { fetchRestaurants, type Restaurant } from "@/lib/restaurantApi";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
+
+const FOREST = "#146C43";
+const FOREST_DARK = "#0F5434";
+const MINT = "#ECFDF5";
+const ORANGE = "#F97316";
 
 const CATEGORIES = [
   { id: "all", labelKey: "restaurant_catAll", photo: require("../../assets/restaurant/categories/all.webp") },
@@ -141,6 +148,7 @@ export default function RestaurantDiscoverScreen() {
   }, [load]);
 
   const title = useMemo(() => t("restaurant_nearYou") || "Near You", [t]);
+  const openCount = useMemo(() => rows.filter((r) => r.openNow || r.isOpenNow).length, [rows]);
 
   return (
     <RestaurantShell title={t("restaurant_discoverTitle")} subtitle={t("restaurant_hubSubtitle")} scroll={false}>
@@ -153,12 +161,38 @@ export default function RestaurantDiscoverScreen() {
               setRefreshing(true);
               void load().finally(() => setRefreshing(false));
             }}
-            tintColor={T.accent}
+            tintColor={FOREST}
           />
         }
-        contentContainerStyle={{ paddingBottom: 24 }}
+        contentContainerStyle={styles.scrollContent}
       >
+        <LinearGradient
+          colors={[FOREST, FOREST_DARK]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.hero}
+        >
+          <Text style={styles.heroEyebrow}>{t("restaurant_discoverTitle")}</Text>
+          <Text style={styles.heroTitle}>{t("restaurant_hubSubtitle")}</Text>
+          <View style={styles.heroMeta}>
+            <View style={styles.heroPill}>
+              <Feather name="map-pin" size={13} color={FOREST_DARK} />
+              <Text style={styles.heroPillText} numberOfLines={1}>
+                {country}
+                {lat != null && lng != null ? ` · ${radiusKm} km` : ""}
+              </Text>
+            </View>
+            {!loading && rows.length > 0 ? (
+              <View style={styles.heroPill}>
+                <Feather name="compass" size={13} color={FOREST_DARK} />
+                <Text style={styles.heroPillText}>{rows.length} venues</Text>
+              </View>
+            ) : null}
+          </View>
+        </LinearGradient>
+
         <View style={styles.searchWrap}>
+          <Feather name="search" size={18} color={T.muted} style={styles.searchIcon} />
           <TextInput
             value={q}
             onChangeText={setQ}
@@ -166,6 +200,11 @@ export default function RestaurantDiscoverScreen() {
             placeholderTextColor={T.muted}
             style={styles.search}
           />
+          {q.length > 0 ? (
+            <Pressable testID="auto-discover-clear-q" onPress={() => setQ("")} hitSlop={8}>
+              <Feather name="x-circle" size={18} color={T.muted} />
+            </Pressable>
+          ) : null}
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cats}>
@@ -177,7 +216,7 @@ export default function RestaurantDiscoverScreen() {
                 onPress={() => setBusinessType(cat.id)}
                 style={[styles.cat, active && styles.catActive]}
               >
-                <Image source={cat.photo} style={styles.catPhoto} />
+                <Image source={cat.photo} style={[styles.catPhoto, active && styles.catPhotoActive]} />
                 <Text style={[styles.catText, active && styles.catTextActive]} numberOfLines={1}>
                   {t(cat.labelKey)}
                 </Text>
@@ -186,10 +225,18 @@ export default function RestaurantDiscoverScreen() {
           })}
         </ScrollView>
 
-        <View style={styles.row}>
+        <View style={styles.filterRow}>
           <Pressable testID="auto-discover-6f2b99f5" style={[styles.chip, openNow && styles.chipOn]} onPress={() => setOpenNow((v) => !v)}>
+            <Feather name="clock" size={13} color={openNow ? T.white : FOREST_DARK} />
             <Text style={[styles.chipText, openNow && styles.chipTextOn]}>{t("restaurant_openNow")}</Text>
           </Pressable>
+          {!loading && rows.length > 0 && openCount > 0 ? (
+            <View style={styles.countChip}>
+              <Text style={styles.countChipText}>
+                {openCount} {t("restaurant_openNow")}
+              </Text>
+            </View>
+          ) : null}
         </View>
 
         <Text style={styles.section}>
@@ -198,16 +245,20 @@ export default function RestaurantDiscoverScreen() {
         </Text>
 
         {loading ? (
-          <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} />
+          <ActivityIndicator color={FOREST} style={{ marginTop: 24 }} />
         ) : error === "load" ? (
-          <View>
+          <View style={styles.emptyCard}>
+            <Feather name="alert-circle" size={22} color="#b91c1c" />
             <Text style={styles.err}>Unable to load nearby businesses. Please try again.</Text>
             <Pressable testID="auto-discover-2c66851b" style={styles.retry} onPress={() => void load()}>
               <Text style={styles.retryText}>{t("common_retry") || "Retry"}</Text>
             </Pressable>
           </View>
         ) : error || rows.length === 0 ? (
-          <View style={styles.emptyBox}>
+          <View style={styles.emptyCard}>
+            <View style={styles.emptyIconTile}>
+              <Feather name="coffee" size={22} color={FOREST_DARK} />
+            </View>
             <Text style={styles.emptyTitle}>
               {error === "restricted"
                 ? t("restaurant_countryDisabled") || "Flexa Restaurant is not available for this location."
@@ -237,6 +288,7 @@ export default function RestaurantDiscoverScreen() {
             ) : null}
             <View style={styles.emptyActions}>
               <Pressable testID="auto-discover-bf6496d2" style={styles.secondaryBtn} onPress={() => setShowLocationPicker(true)}>
+                <Feather name="globe" size={14} color={FOREST} />
                 <Text style={styles.secondaryBtnText}>
                   {t("restaurant_changeLocation") || "Change location"}
                 </Text>
@@ -245,11 +297,13 @@ export default function RestaurantDiscoverScreen() {
                 style={styles.secondaryBtn}
                 onPress={() => setRadiusKm((r) => Math.min(200, r + 20))}
               >
+                <Feather name="maximize" size={14} color={FOREST} />
                 <Text style={styles.secondaryBtnText}>
                   {t("restaurant_expandRadius") || "Expand search radius"}
                 </Text>
               </Pressable>
               <Pressable testID="auto-discover-736d0ba7" style={styles.secondaryBtn} onPress={() => void useMyLocation()}>
+                <Feather name="navigation" size={14} color={FOREST} />
                 <Text style={styles.secondaryBtnText}>
                   {t("restaurant_useMyLocation") || "Use my current location"}
                 </Text>
@@ -271,23 +325,34 @@ export default function RestaurantDiscoverScreen() {
                       source={{ uri: (r.coverUrl || r.menuPreview![0].photos[0]) as string }}
                       style={styles.thumbImg}
                     />
-                  ) : null}
+                  ) : (
+                    <View style={styles.thumbPlaceholder}>
+                      <Feather name="image" size={20} color={FOREST} />
+                    </View>
+                  )}
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.cardTitle}>{r.name}</Text>
-                  <Text style={styles.muted}>
-                    {(r.avgRating ?? 0) > 0
-                      ? `★ ${(r.avgRating ?? 0).toFixed(1)} (${r.ratingCount ?? 0})`
-                      : r.businessType || ""}
-                    {r.cuisineTags?.[0] ? ` · ${r.cuisineTags[0]}` : ""}
-                  </Text>
-                  <Text style={styles.muted} numberOfLines={1}>
-                    {r.serviceArea || r.publicPickupAddress || `${r.city}, ${r.country}`}
-                  </Text>
+                  <View style={styles.metaRow}>
+                    <Feather name="star" size={12} color={ORANGE} />
+                    <Text style={styles.muted}>
+                      {(r.avgRating ?? 0) > 0
+                        ? `${(r.avgRating ?? 0).toFixed(1)} (${r.ratingCount ?? 0})`
+                        : r.businessType || "—"}
+                      {r.cuisineTags?.[0] ? ` · ${r.cuisineTags[0]}` : ""}
+                    </Text>
+                  </View>
+                  <View style={styles.metaRow}>
+                    <Feather name="map-pin" size={12} color={T.muted} />
+                    <Text style={styles.muted} numberOfLines={1}>
+                      {r.serviceArea || r.publicPickupAddress || `${r.city}, ${r.country}`}
+                    </Text>
+                  </View>
                   <Text style={[styles.badge, r.openNow || r.isOpenNow ? styles.badgeOpen : null]}>
                     {r.openNow || r.isOpenNow ? t("restaurant_openNow") : t("restaurant_closed")}
                   </Text>
                 </View>
+                <Feather name="chevron-right" size={18} color="#CBD5E1" style={{ alignSelf: "center" }} />
               </View>
             </Pressable>
           ))
@@ -298,96 +363,179 @@ export default function RestaurantDiscoverScreen() {
 }
 
 const styles = StyleSheet.create({
-  searchWrap: { marginBottom: 10 },
-  search: {
+  scrollContent: { paddingBottom: 28 },
+  hero: {
+    marginBottom: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 18,
+    borderRadius: 16,
+  },
+  heroEyebrow: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "rgba(255,255,255,0.75)",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+    marginBottom: 6,
+  },
+  heroTitle: { fontSize: 16, fontWeight: "700", color: MINT, lineHeight: 22 },
+  heroMeta: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
+  heroPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: MINT,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    maxWidth: "100%",
+  },
+  heroPillText: { fontSize: 12, fontWeight: "800", color: FOREST_DARK },
+  searchWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 10,
     backgroundColor: T.white,
     borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    paddingHorizontal: 12,
+    shadowColor: "#0F172A",
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
+  },
+  searchIcon: { marginRight: 8 },
+  search: {
+    flex: 1,
     paddingVertical: 12,
     fontSize: 14,
     color: T.ink,
   },
   cats: { gap: 10, paddingBottom: 8 },
   cat: {
-    width: 78,
+    width: 82,
     backgroundColor: T.white,
     borderRadius: 16,
     paddingHorizontal: 8,
     paddingVertical: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
     alignItems: "center",
     gap: 6,
   },
-  catActive: { backgroundColor: T.accent, borderColor: T.accent },
+  catActive: { backgroundColor: FOREST, borderColor: FOREST },
   catPhoto: { width: 56, height: 56, borderRadius: 12 },
+  catPhotoActive: { borderWidth: 2, borderColor: MINT },
   catText: { fontSize: 11, fontWeight: "800", color: T.ink, textAlign: "center" },
   catTextActive: { color: T.white },
+  filterRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 8 },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 },
   chip: {
-    backgroundColor: T.white,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: MINT,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
   },
-  chipOn: { backgroundColor: T.accent, borderColor: T.accent },
-  chipText: { color: T.ink, fontWeight: "800", fontSize: 12 },
+  chipOn: { backgroundColor: FOREST, borderColor: FOREST },
+  chipText: { color: FOREST_DARK, fontWeight: "800", fontSize: 12 },
   chipTextOn: { color: T.white },
-  section: { fontSize: 16, fontWeight: "800", color: T.ink, marginTop: 8, marginBottom: 8 },
+  countChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: T.white,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+  },
+  countChipText: { fontSize: 11, fontWeight: "700", color: "#64748B" },
+  section: { fontSize: 16, fontWeight: "800", color: FOREST_DARK, marginTop: 8, marginBottom: 8 },
   card: {
     backgroundColor: T.white,
     borderRadius: 16,
     padding: 12,
     marginTop: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    shadowColor: "#0F172A",
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
   },
   cardRow: { flexDirection: "row", gap: 12 },
   thumb: {
     width: 88,
     height: 88,
     borderRadius: 14,
-    backgroundColor: "rgba(26,107,71,0.08)",
+    backgroundColor: MINT,
     overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
   },
   thumbImg: { width: "100%", height: "100%" },
+  thumbPlaceholder: { flex: 1, alignItems: "center", justifyContent: "center" },
   cardTitle: { fontWeight: "800", color: T.ink, fontSize: 15 },
-  muted: { color: T.muted, fontSize: 12, marginTop: 2 },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 },
+  muted: { color: T.muted, fontSize: 12, flex: 1 },
   badge: {
     alignSelf: "flex-start",
-    marginTop: 6,
+    marginTop: 8,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 999,
     overflow: "hidden",
-    backgroundColor: "#eee",
-    color: "#666",
+    backgroundColor: "#F1F5F9",
+    color: "#64748B",
     fontSize: 10,
     fontWeight: "800",
     textTransform: "uppercase",
   },
-  badgeOpen: { backgroundColor: "rgba(26,107,71,0.12)", color: T.accent },
-  err: { color: "#b91c1c", marginTop: 12, fontWeight: "800" },
-  emptyBox: { marginTop: 8, gap: 8 },
+  badgeOpen: { backgroundColor: MINT, color: FOREST_DARK, borderWidth: 1, borderColor: "#A7F3D0" },
+  err: { color: "#b91c1c", marginTop: 8, fontWeight: "800" },
+  emptyCard: {
+    marginTop: 8,
+    gap: 10,
+    backgroundColor: T.white,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    padding: 16,
+  },
+  emptyIconTile: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: MINT,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+  },
   emptyTitle: { color: T.ink, fontWeight: "900", fontSize: 15 },
   emptyActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
   secondaryBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
     borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.accent,
+    borderWidth: 1,
+    borderColor: FOREST,
     paddingHorizontal: 14,
     paddingVertical: 10,
     backgroundColor: T.white,
   },
-  secondaryBtnText: { color: T.accent, fontWeight: "800", fontSize: 12 },
+  secondaryBtnText: { color: FOREST, fontWeight: "800", fontSize: 12 },
   retry: {
     marginTop: 0,
     alignSelf: "flex-start",
-    backgroundColor: T.accent,
+    backgroundColor: ORANGE,
     borderRadius: 16,
     paddingHorizontal: 16,
     paddingVertical: 10,

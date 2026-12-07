@@ -7,20 +7,31 @@ import React, {
   useMemo,
   useState,
 } from "react";
+import { canAdminSelectAllCountries } from "@/lib/adminCountryAccess";
 import { hasMinRole } from "@/lib/adminAccess";
 import { useAuth } from "./AuthContext";
 
 const COUNTRY_KEY = "flexamarket_marketplace_country";
 const DEFAULT_COUNTRY = "Haiti";
+/** Persisted sentinel — Super Admin / global-country admin "All Countries". */
+export const MARKETPLACE_ALL_COUNTRIES = "__ALL__";
+
+export function isMarketplaceAllCountries(country: string | null | undefined): boolean {
+  const v = String(country || "").trim();
+  return !v || v === MARKETPLACE_ALL_COUNTRIES || v.toLowerCase() === "all";
+}
 
 type MarketplaceContextType = {
   country: string;
+  /** True when Super Admin chose All Countries (no single-country filter). */
+  isAllCountries: boolean;
   setCountry: (country: string) => Promise<void>;
   isReady: boolean;
 };
 
 const MarketplaceContext = createContext<MarketplaceContextType>({
   country: DEFAULT_COUNTRY,
+  isAllCountries: false,
   setCountry: async () => {},
   isReady: false,
 });
@@ -29,7 +40,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
   const { user } = useAuth();
   const [country, setCountryState] = useState(DEFAULT_COUNTRY);
   const [isReady, setIsReady] = useState(false);
-  /** Staff may browse another market without profile country snapping back. */
+  /** Staff may browse another market / All without profile country snapping back. */
   const [staffOverride, setStaffOverride] = useState(false);
 
   useEffect(() => {
@@ -37,7 +48,12 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
     (async () => {
       try {
         const stored = await AsyncStorage.getItem(COUNTRY_KEY);
-        if (!cancelled && stored) setCountryState(stored);
+        if (!cancelled && stored) {
+          setCountryState(stored);
+          if (isMarketplaceAllCountries(stored) || stored !== DEFAULT_COUNTRY) {
+            setStaffOverride(true);
+          }
+        }
       } catch {
         /* keep default */
       } finally {
@@ -57,18 +73,25 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
   }, [user?.country, user, staffOverride]);
 
   const setCountry = useCallback(async (next: string) => {
-    setCountryState(next);
+    const raw = String(next || "").trim();
+    const normalized =
+      isMarketplaceAllCountries(raw) && canAdminSelectAllCountries(user)
+        ? MARKETPLACE_ALL_COUNTRIES
+        : raw || DEFAULT_COUNTRY;
+    setCountryState(normalized);
     if (hasMinRole(user, "moderator")) setStaffOverride(true);
     try {
-      await AsyncStorage.setItem(COUNTRY_KEY, next);
+      await AsyncStorage.setItem(COUNTRY_KEY, normalized);
     } catch {
       /* ignore */
     }
   }, [user]);
 
+  const isAllCountries = isMarketplaceAllCountries(country);
+
   const value = useMemo(
-    () => ({ country, setCountry, isReady }),
-    [country, setCountry, isReady],
+    () => ({ country, isAllCountries, setCountry, isReady }),
+    [country, isAllCountries, setCountry, isReady],
   );
 
   return (

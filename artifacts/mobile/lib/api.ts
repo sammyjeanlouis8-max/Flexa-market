@@ -82,18 +82,26 @@ async function apiFetch(path: string, opts: FetchOpts = {}) {
 }
 
 export async function fetchHomeStats(
-  country: string,
-  opts: FetchOpts = {},
+  country: string | null | undefined,
+  opts: FetchOpts & { allCountries?: boolean } = {},
 ): Promise<HomeStats> {
-  const q = new URLSearchParams({ country });
-  const res = await apiFetch(`/stats/home?${q}`, opts);
+  const q = new URLSearchParams();
+  if (opts.allCountries) {
+    /* Super Admin All Countries — omit country so stats are unscoped */
+  } else if (country) {
+    q.set("country", country);
+  }
+  const suffix = q.toString() ? `?${q}` : "";
+  const res = await apiFetch(`/stats/home${suffix}`, opts);
   if (!res.ok) throw new Error(`Home stats failed (${res.status})`);
   return res.json();
 }
 
 export async function fetchListings(
   params: {
-    country: string;
+    /** Omit / empty with allCountries for Super Admin worldwide browse. */
+    country?: string | null;
+    allCountries?: boolean;
     q?: string;
     page?: number;
     limit?: number;
@@ -106,10 +114,14 @@ export async function fetchListings(
   opts: FetchOpts = {},
 ): Promise<ListingsPage> {
   const q = new URLSearchParams({
-    country: params.country,
     page: String(params.page ?? 1),
     limit: String(params.limit ?? 20),
   });
+  if (params.allCountries) {
+    /* admin: no country = all markets */
+  } else if (params.country) {
+    q.set("country", params.country);
+  }
   if (params.q) q.set("q", params.q);
   if (params.category) q.set("category", params.category);
   if (params.boosted) q.set("boosted", "true");

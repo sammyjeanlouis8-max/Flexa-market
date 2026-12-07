@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/auth";
 import { BeautyPageGate } from "@/components/beauty/BeautyPageGate";
 import { BeautyEmpty, BeautyShell } from "@/components/beauty/BeautyShell";
 import { BeautyCard, BeautyCardSkeleton } from "@/components/beauty/BeautyCard";
+import { canAdminSelectAllCountries } from "@/lib/adminCountryAccess";
 import { fetchBeautyBusinesses, type BeautyBusiness } from "@/lib/beautyApi";
 import { SUPPORTED_COUNTRIES } from "@/lib/countries";
 import { cn } from "@/lib/utils";
@@ -56,9 +57,14 @@ function DiscoverBody({
     [search],
   );
 
+  const canAllCountries = canAdminSelectAllCountries(user as any);
   const [q, setQ] = useState(qs.get("q") || "");
   const [debouncedQ, setDebouncedQ] = useState(q);
-  const [country, setCountry] = useState(qs.get("country") || user?.country || "");
+  const [country, setCountry] = useState(
+    qs.get("allCountries") === "1" && canAdminSelectAllCountries(user as any)
+      ? "__ALL__"
+      : (qs.get("country") || user?.country || ""),
+  );
   const [businessType, setBusinessType] = useState(initialType);
   const [categorySlug] = useState(initialCategorySlug || qs.get("categorySlug") || "");
   const [openNow, setOpenNow] = useState(false);
@@ -84,8 +90,8 @@ function DiscoverBody({
   }, [q]);
 
   useEffect(() => {
-    if (user?.country && !country) setCountry(user.country);
-  }, [user?.country, country]);
+    if (user?.country && !country && !canAllCountries) setCountry(user.country);
+  }, [user?.country, country, canAllCountries]);
 
   useEffect(() => {
     if (!navigator.geolocation) return;
@@ -98,6 +104,8 @@ function DiscoverBody({
       { enableHighAccuracy: false, timeout: 8000 },
     );
   }, []);
+
+  const allCountries = canAllCountries && country === "__ALL__";
 
   useEffect(() => {
     let cancelled = false;
@@ -113,7 +121,8 @@ function DiscoverBody({
       : undefined;
     fetchBeautyBusinesses({
       q: debouncedQ || undefined,
-      country: country || undefined,
+      country: allCountries ? undefined : (country || undefined),
+      allCountries: allCountries || undefined,
       businessType: categorySlug
         ? undefined
         : businessType === "all"
@@ -161,6 +170,7 @@ function DiscoverBody({
   }, [
     debouncedQ,
     country,
+    allCountries,
     businessType,
     categorySlug,
     openNow,
@@ -214,7 +224,13 @@ function DiscoverBody({
               onChange={(e) => setCountry(e.target.value)}
               className="bg-transparent outline-none"
             >
-              <option value="">{t("beauty.country")}</option>
+              {canAllCountries ? (
+                <option value="__ALL__">
+                  {t("home.allCountriesDesc", { defaultValue: "All Countries" })}
+                </option>
+              ) : (
+                <option value="">{t("beauty.country")}</option>
+              )}
               {SUPPORTED_COUNTRIES.map((c) => (
                 <option key={c} value={c}>
                   {c}

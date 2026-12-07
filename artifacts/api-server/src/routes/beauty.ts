@@ -730,11 +730,17 @@ router.get("/beauty/businesses", optionalAuth, requireBeautyAccess, async (req, 
     const staff = isStaff(req.user);
     // Super Admin / Moderator may pass ?country= to QA other markets (native + web pickers).
     const staffBrowse = staff || hasRole(req.user, "moderator");
+    const forceAllCountries = staffBrowse && ["1", "true", "yes"].includes(
+      String(req.query.allCountries || "").trim().toLowerCase(),
+    );
     // Authenticated buyers: profile country wins (query cannot spoof).
     // Staff: explicit query country wins so ops can inspect DR shops while profile stays Haiti.
-    const country = staffBrowse && queryCountry
-      ? queryCountry
-      : (profileCountry || queryCountry);
+    // Staff + allCountries=1 (or empty country for SA): no country filter.
+    const country = forceAllCountries
+      ? ""
+      : staffBrowse && queryCountry
+        ? queryCountry
+        : (profileCountry || queryCountry);
     // Guests without a country: empty success so the UI can prompt for location
     // instead of treating discovery as a hard failure.
     if (!country && !staffBrowse) {

@@ -54,6 +54,11 @@ describe("beauty routes smoke", () => {
     expect(routes).not.toContain('"Select a marketplace country."');
   });
 
+  it("allows staff allCountries browse on beauty discovery", () => {
+    expect(routes).toContain("forceAllCountries");
+    expect(routes).toContain("req.query.allCountries");
+  });
+
   it("never trusts client prices and snapshots service details", () => {
     expect(routes).toContain("priceMinorSnapshot");
     expect(routes).toContain("serviceNameSnapshot");

@@ -39,7 +39,7 @@ const TYPES = [
 export default function BeautyDiscoverScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
-  const { country: marketCountry, setCountry } = useMarketplace();
+  const { country: marketCountry, isAllCountries, setCountry } = useMarketplace();
   const router = useRouter();
   const [q, setQ] = useState("");
   const [businessType, setBusinessType] = useState("all");
@@ -51,9 +51,12 @@ export default function BeautyDiscoverScreen() {
   const [lat, setLat] = useState<number | null>(null);
   const [lng, setLng] = useState<number | null>(null);
   const staffBrowse = hasMinRole(user, "moderator");
-  const browseCountry = (
-    staffBrowse ? marketCountry || user?.country : user?.country || marketCountry
-  )?.trim() || undefined;
+  const browseCountry = staffBrowse && isAllCountries
+    ? undefined
+    : (
+      staffBrowse ? marketCountry || user?.country : user?.country || marketCountry
+    )?.trim() || undefined;
+  const allCountries = !!(staffBrowse && isAllCountries);
 
   useEffect(() => {
     let cancelled = false;
@@ -84,6 +87,7 @@ export default function BeautyDiscoverScreen() {
           {
             q: q.trim() || undefined,
             country: browseCountry,
+            allCountries,
             businessType: businessType === "all" ? undefined : businessType,
             openNow: openNow || undefined,
             nearby: lat != null && lng != null,
@@ -104,7 +108,7 @@ export default function BeautyDiscoverScreen() {
     } finally {
       setLoading(false);
     }
-  }, [token, browseCountry, q, businessType, openNow, lat, lng]);
+  }, [token, browseCountry, allCountries, q, businessType, openNow, lat, lng]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -177,7 +181,7 @@ export default function BeautyDiscoverScreen() {
         </View>
 
         <BeautyCountryPicker
-          value={browseCountry}
+          value={isAllCountries ? marketCountry : browseCountry}
           onChange={(c) => {
             void setCountry(c);
           }}

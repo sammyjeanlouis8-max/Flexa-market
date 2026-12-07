@@ -2,7 +2,12 @@ import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useAuth } from "@/context/AuthContext";
-import { useMarketplace } from "@/context/MarketplaceContext";
+import {
+  MARKETPLACE_ALL_COUNTRIES,
+  isMarketplaceAllCountries,
+  useMarketplace,
+} from "@/context/MarketplaceContext";
+import { canAdminSelectAllCountries } from "@/lib/adminCountryAccess";
 import { hasMinRole } from "@/lib/adminAccess";
 import { COUNTRY_FLAGS } from "@/lib/countries";
 import { beautyTheme as T } from "@/lib/beautyTheme";
@@ -11,8 +16,8 @@ const BEAUTY_COUNTRIES = ["Haiti", "Dominican Republic"] as const;
 
 /**
  * Native Beauty location switcher.
- * Shoppers stay on profile/marketplace country; Moderator+ can browse HT/DO
- * (matches web Discover country select for Super Admin).
+ * Shoppers stay on profile/marketplace country; Moderator+ can browse HT/DO.
+ * Super Admin / global-country admin also get All Countries (matches Home web).
  */
 export function BeautyCountryPicker({
   value,
@@ -24,10 +29,12 @@ export function BeautyCountryPicker({
   const { user } = useAuth();
   const { setCountry } = useMarketplace();
   const canSwitch = hasMinRole(user, "moderator");
+  const canAll = canAdminSelectAllCountries(user);
   const active = (value || "").trim();
+  const allOn = isMarketplaceAllCountries(active);
 
   if (!canSwitch) {
-    if (!active) return null;
+    if (!active || allOn) return null;
     return (
       <View style={styles.locked}>
         <Feather name="map-pin" size={14} color={T.rose} />
@@ -41,8 +48,20 @@ export function BeautyCountryPicker({
 
   return (
     <View style={styles.row}>
+      {canAll ? (
+        <Pressable
+          testID="beauty-country-all"
+          style={[styles.chip, allOn && styles.chipOn]}
+          onPress={() => {
+            onChange(MARKETPLACE_ALL_COUNTRIES);
+            void setCountry(MARKETPLACE_ALL_COUNTRIES);
+          }}
+        >
+          <Text style={[styles.chipText, allOn && styles.chipTextOn]}>🌍 All</Text>
+        </Pressable>
+      ) : null}
       {BEAUTY_COUNTRIES.map((c) => {
-        const on = active.toLowerCase() === c.toLowerCase();
+        const on = !allOn && active.toLowerCase() === c.toLowerCase();
         return (
           <Pressable
             key={c}

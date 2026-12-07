@@ -45,6 +45,15 @@ describe("emergencyControls", () => {
     expect(isStaffLoginExempt({ role: "moderator" })).toBe(true);
     expect(isStaffLoginExempt({ role: "user" })).toBe(false);
   });
+
+  it("maps missing freeze keys as false (fail-open semantics)", () => {
+    const flags = mapSettingsToFlags([]);
+    expect(flags.freezeBoosts).toBe(false);
+    expect(flags.freezePayouts).toBe(false);
+    expect(flags.freezeNewListings).toBe(false);
+    expect(flags.freezeLogins).toBe(false);
+    expect(flags.maintenanceMessage).toBe("");
+  });
 });
 
 describe("adminGlobalSearch helpers", () => {

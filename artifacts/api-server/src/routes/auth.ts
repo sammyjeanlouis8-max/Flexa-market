@@ -654,22 +654,31 @@ router.post("/auth/login-phone", async (req, res): Promise<void> => {
   if (!phoneData) { res.status(401).json({ error: "Invalid or expired phone verification" }); return; }
   const user = await findUserByPhoneFlexible(phoneData.phone);
   if (!user || user.isBanned) { res.status(403).json({ error: "Account unavailable" }); return; }
-  const loginFreeze = await getEmergencyBlock("logins");
-  if (loginFreeze && !isStaffLoginExempt(user)) {
-    res.status(423).json(loginFreeze);
-    return;
+  try {
+    const loginFreeze = await getEmergencyBlock("logins");
+    if (loginFreeze && !isStaffLoginExempt(user)) {
+      res.status(423).json(loginFreeze);
+      return;
+    }
+    if (parsed.data.eulaAccepted !== true && !(user.eulaAcceptedAt && user.eulaVersion === "2025-05-01")) {
+      res.status(428).json({ error: "EULA acceptance is required", code: "eula_acceptance_required" }); return;
+    }
+    try {
+      await db.update(usersTable).set({
+        eulaAcceptedAt: new Date(),
+        eulaVersion: "2025-05-01",
+        isPhoneVerified: true,
+      }).where(eq(usersTable.id, user.id));
+    } catch (err) {
+      logger.warn({ err, userId: user.id }, "login-phone eula update failed");
+    }
+    await logAction(user.id, getClientIp(req), req.headers["user-agent"], "login-phone");
+    const [fresh] = await db.select().from(usersTable).where(eq(usersTable.id, user.id));
+    res.json({ user: formatUser(fresh ?? user), token: generateToken(user.id) });
+  } catch (err) {
+    logger.error({ err, userId: user.id }, "auth/login-phone success-path failed");
+    res.status(500).json({ error: "Login failed. Please try again." });
   }
-  if (parsed.data.eulaAccepted !== true && !(user.eulaAcceptedAt && user.eulaVersion === "2025-05-01")) {
-    res.status(428).json({ error: "EULA acceptance is required", code: "eula_acceptance_required" }); return;
-  }
-  await db.update(usersTable).set({
-    eulaAcceptedAt: new Date(),
-    eulaVersion: "2025-05-01",
-    isPhoneVerified: true,
-  }).where(eq(usersTable.id, user.id));
-  await logAction(user.id, getClientIp(req), req.headers["user-agent"], "login-phone");
-  const [fresh] = await db.select().from(usersTable).where(eq(usersTable.id, user.id));
-  res.json({ user: formatUser(fresh ?? user), token: generateToken(user.id) });
 });
 
 router.post("/auth/change-country", requireAuth, async (req, res): Promise<void> => {
@@ -738,41 +747,47 @@ router.post("/auth/login", async (req, res): Promise<void> => {
     res.status(403).json({ error: "Your account has been suspended. Contact support for help." });
     return;
   }
-  const loginFreeze = await getEmergencyBlock("logins");
-  if (loginFreeze && !isStaffLoginExempt(user)) {
-    res.status(423).json(loginFreeze);
-    return;
-  }
-  if (parsed.data.eulaAccepted !== true && !(user.eulaAcceptedAt && user.eulaVersion === "2025-05-01")) {
-    res.status(428).json({ error: "EULA acceptance is required", code: "eula_acceptance_required" }); return;
-  }
-  await db.update(usersTable).set({ eulaAcceptedAt: new Date(), eulaVersion: "2025-05-01" }).where(eq(usersTable.id, user.id));
 
-  await logAction(user.id, ip, ua, "login");
+  try {
+    const loginFreeze = await getEmergencyBlock("logins");
+    if (loginFreeze && !isStaffLoginExempt(user)) {
+      res.status(423).json(loginFreeze);
+      return;
+    }
+    if (parsed.data.eulaAccepted !== true && !(user.eulaAcceptedAt && user.eulaVersion === "2025-05-01")) {
+      res.status(428).json({ error: "EULA acceptance is required", code: "eula_acceptance_required" }); return;
+    }
+    // EULA stamp is best-effort — never fail a valid login if the write races.
+    try {
+      await db.update(usersTable).set({ eulaAcceptedAt: new Date(), eulaVersion: "2025-05-01" }).where(eq(usersTable.id, user.id));
+    } catch (err) {
+      logger.warn({ err, userId: user.id }, "login eula update failed");
+    }
 
-  // Fraud: assess login for ban-bypass attempts (fire-and-forget)
-  const loginDeviceId = (req.body.deviceId as string | undefined) ?? null;
-  void import("../lib/fraudEngine").then(({ assessLogin }) => {
-    void assessLogin(user.id, ip, loginDeviceId);
-  });
+    await logAction(user.id, ip, ua, "login");
 
-  // Transparent bcrypt migration: if the stored hash is still SHA-256,
-  // re-hash with bcrypt now that we know the plaintext password is correct.
-  // We also set requiresPasswordUpgrade so the client can prompt the user to
-  // voluntarily choose a new password before any forced invalidation.
-  const hadLegacyHash = isLegacySha256Hash(user.passwordHash);
-  if (hadLegacyHash) {
-    const newHash = hashPassword(password);
-    await db.update(usersTable).set({ passwordHash: newHash }).where(eq(usersTable.id, user.id));
-  }
+    // Fraud: assess login for ban-bypass attempts (fire-and-forget)
+    const loginDeviceId = (req.body.deviceId as string | undefined) ?? null;
+    void import("../lib/fraudEngine").then(({ assessLogin }) => {
+      void assessLogin(user.id, ip, loginDeviceId);
+    }).catch(() => {});
 
-  // Auto-detect preferred language from Accept-Language header when
+    // Transparent bcrypt migration: if the stored hash is still SHA-256,
+    // re-hash with bcrypt now that we know the plaintext password is correct.
+    // We also set requiresPasswordUpgrade so the client can prompt the user to
+    // voluntarily choose a new password before any forced invalidation.
+    const hadLegacyHash = isLegacySha256Hash(user.passwordHash);
+    if (hadLegacyHash) {
+      try {
+        const newHash = hashPassword(password);
+        await db.update(usersTable).set({ passwordHash: newHash }).where(eq(usersTable.id, user.id));
+      } catch (err) {
+        logger.warn({ err, userId: user.id }, "legacy password hash migration failed");
+      }
+    }
+
+    // Auto-detect preferred language from Accept-Language header when
     // the user has never set one (preferredLanguage is null/empty).
-    // This fixes the root cause: the language selector shows BEFORE login
-    // (onboarding), so PATCH /auth/language gets 401 and the frontend
-    // silently swallows it — leaving the user with Kreyòl notifications
-    // despite selecting English in the app. Now, on each login we sync
-    // their language from the browser/device header when not yet set.
     if (!user.preferredLanguage) {
       const acceptLang = (req.headers["accept-language"] ?? "").toLowerCase();
       const detected = acceptLang.startsWith("fr") ? "fr"
@@ -781,13 +796,21 @@ router.post("/auth/login", async (req, res): Promise<void> => {
         : acceptLang.includes(",en") || acceptLang.includes("-en") || acceptLang.includes("en-") ? "en"
         : null;
       if (detected) {
-        await db.update(usersTable).set({ preferredLanguage: detected }).where(eq(usersTable.id, user.id));
-        (user as any).preferredLanguage = detected;
+        try {
+          await db.update(usersTable).set({ preferredLanguage: detected }).where(eq(usersTable.id, user.id));
+          (user as { preferredLanguage?: string | null }).preferredLanguage = detected;
+        } catch (err) {
+          logger.warn({ err, userId: user.id }, "preferredLanguage sync failed");
+        }
       }
     }
 
     const token = generateToken(user.id);
-  res.json({ user: formatUser(user), token, ...(hadLegacyHash ? { requiresPasswordUpgrade: true } : {}) });
+    res.json({ user: formatUser(user), token, ...(hadLegacyHash ? { requiresPasswordUpgrade: true } : {}) });
+  } catch (err) {
+    logger.error({ err, userId: user.id }, "auth/login success-path failed");
+    res.status(500).json({ error: "Login failed. Please try again." });
+  }
 });
 
 router.post("/auth/logout", (_req, res): void => {

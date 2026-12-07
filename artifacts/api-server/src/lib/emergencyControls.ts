@@ -4,7 +4,8 @@
  */
 
 import { db, platformSettingsTable } from "@workspace/db";
-import { sql } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
+import { logger } from "./logger";
 
 export const EMERGENCY_KEYS = [
   "emergency_freeze_boosts",
@@ -75,18 +76,29 @@ export async function getEmergencyFlags(opts?: { bypassCache?: boolean }): Promi
   if (!opts?.bypassCache && cache && Date.now() - cache.at < CACHE_TTL_MS) {
     return cache.flags;
   }
-  const keyList = [...EMERGENCY_KEYS];
-  const rows = await db
-    .select({
-      key: platformSettingsTable.key,
-      value: platformSettingsTable.value,
-      updatedAt: platformSettingsTable.updatedAt,
-    })
-    .from(platformSettingsTable)
-    .where(sql`${platformSettingsTable.key} = ANY(${keyList})`);
-  const flags = mapSettingsToFlags(rows);
-  cache = { at: Date.now(), flags };
-  return flags;
+  try {
+    // Use drizzle inArray — raw `ANY(${jsArray})` breaks under node-pg and
+    // 500s every successful /auth/login (getEmergencyBlock) plus admin emergency UIs.
+    const keyList = [...EMERGENCY_KEYS];
+    const rows = await db
+      .select({
+        key: platformSettingsTable.key,
+        value: platformSettingsTable.value,
+        updatedAt: platformSettingsTable.updatedAt,
+      })
+      .from(platformSettingsTable)
+      .where(inArray(platformSettingsTable.key, keyList));
+    const flags = mapSettingsToFlags(rows);
+    cache = { at: Date.now(), flags };
+    return flags;
+  } catch (err) {
+    // Fail open: never block login/payout/listing paths because kill-switch
+    // storage is unavailable. Ops still see errors in logs.
+    logger.error({ err }, "getEmergencyFlags failed — failing open (all freezes off)");
+    const flags = emptyEmergencyFlags();
+    cache = { at: Date.now(), flags };
+    return flags;
+  }
 }
 
 export function invalidateEmergencyCache(): void {
@@ -130,7 +142,11 @@ export type EmergencyBlock = {
 export async function getEmergencyBlock(
   kind: EmergencyFreezeKind,
 ): Promise<EmergencyBlock | null> {
-  const flags = await getEmergencyFlags();
+  // getEmergencyFlags already fails open; keep a second guard so callers never 500.
+  const flags = await getEmergencyFlags().catch((err) => {
+    logger.error({ err, kind }, "getEmergencyBlock flags read failed — failing open");
+    return emptyEmergencyFlags();
+  });
   const msg = flags.maintenanceMessage || undefined;
   if (kind === "boosts" && flags.freezeBoosts) {
     return {

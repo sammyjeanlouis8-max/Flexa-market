@@ -4288,7 +4288,7 @@ router.get("/admin/platform-fees", requireSuperAdmin, async (_req, res): Promise
   const keyList = Array.from(FEE_KEYS);
   const rows = await db.select({ key: platformSettingsTable.key, value: platformSettingsTable.value })
     .from(platformSettingsTable)
-    .where(sql`${platformSettingsTable.key} = ANY(${keyList})`);
+    .where(inArray(platformSettingsTable.key, keyList));
   const m = new Map(rows.map(r => [r.key, r.value]));
   const out: Record<string, number> = {};
   for (const key of keyList) {

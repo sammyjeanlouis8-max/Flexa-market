@@ -12,7 +12,7 @@
 
 ### **NO-GO for “100% production / store submit”**
 
-API unique PASS coverage expanded (batches 05–06), and the authorized fix merge chain landed on `main`, but **DigitalOcean tip deploy has not completed** (`queued` / `startup_failure`). Live prod still returns `/users/me` 500, wallet-monitor 500, translate 504, and admin raw i18n. Untested/blocked work gets **zero** PASS credit. Stripe prod publishable key is **live** (`pk_live_…`) so test-mode charges were **not** executed.
+API coverage continued (batches 05–08). Authorized merges `#538→#535` landed on `main`. **Root cause of Deploy `startup_failure`:** GitHub Actions never assigned runners (0-job failures / forever-queued), not App Platform crash — see `DO_DEPLOY_STARTUP_FAILURE_RCA.md`. DO GitHub auto-deploy still shipped tip enough that **`/users/me` is now PASS**; wallet-monitor list, translate HTML 504, and admin driver/promo 500s remain. Untested/blocked work gets **zero** PASS credit. Stripe publishable key is **live** — no test charges.
 
 | Metric | Value |
 |--------|------:|
@@ -24,9 +24,9 @@ API unique PASS coverage expanded (batches 05–06), and the authorized fix merg
 | Screens/routes live-tested (browser) | **≈43** (smoke + shells + web batch 03) |
 | API unique paths with PASS | **≈305** / 1222 |
 | Listing publish critical path | **PASS** |
-| Previous verified readiness | **≈ 48%** |
-| Overall **verified** readiness (weighted) | **≈ 51%** |
-| Remaining | **≈ 49%** |
+| Previous verified readiness | **≈ 50%** |
+| Overall **verified** readiness (weighted) | **≈ 52%** |
+| Remaining | **≈ 48%** |
 | Final recommendation | **NO-GO** |
 
 ---

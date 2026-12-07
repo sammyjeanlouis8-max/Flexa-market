@@ -8,6 +8,13 @@ import { loanAccessPolicy } from "../lib/loanPolicy";
 
 const router = Router();
 
+/** drizzle `db.execute` may return RowList or a pg Result-like `{ rows }`. */
+function rowsOf(result: unknown): any[] {
+  if (Array.isArray(result)) return result as any[];
+  const rows = (result as { rows?: unknown } | null)?.rows;
+  return Array.isArray(rows) ? rows : [];
+}
+
 const ELIGIBLE_COUNTRIES = ["Haiti", "Dominican Republic"];
 const MIN_DAYS = 90;
 const INTEREST_RATE = 0.15;
@@ -555,14 +562,18 @@ router.post("/loans/:id/retry-payment", requireAuth, async (req, res) => {
     }
     const userId = actor.id;
     const loanId = parseInt(req.params.id as string, 10);
-    const { installmentId } = req.body as { installmentId: number };
+    const installmentId = parseInt(String((req.body as { installmentId?: unknown })?.installmentId ?? ""), 10);
+    if (!loanId || !installmentId) {
+      res.status(400).json({ error: "loanId and installmentId are required" });
+      return;
+    }
 
-    const instRes = await db.execute(sql`
+    const instRows = rowsOf(await db.execute(sql`
       SELECT li.id, li.loan_id, li.user_id, li.amount_usd, li.status
       FROM loan_installments li
       WHERE li.id = ${installmentId} AND li.loan_id = ${loanId} AND li.user_id = ${userId}
-    `);
-    const inst = instRes.rows[0] as any;
+    `));
+    const inst = instRows[0] as any;
     if (!inst) { res.status(404).json({ error: "Installment not found" }); return; }
     if (inst.status === "paid") { res.status(400).json({ error: "Already paid" }); return; }
 
@@ -670,12 +681,12 @@ router.post("/admin/loans/:id/installments/:instId/retry", requireAuth, async (r
     const loanId = parseInt(req.params.id as string, 10);
     const instId = parseInt(req.params.instId as string, 10);
 
-    const instRes = await db.execute(sql`
+    const instRows = rowsOf(await db.execute(sql`
       SELECT li.id, li.user_id, li.amount_usd, li.status
       FROM loan_installments li
       WHERE li.id = ${instId} AND li.loan_id = ${loanId}
-    `);
-    const inst = instRes.rows[0] as any;
+    `));
+    const inst = instRows[0] as any;
     if (!inst) { res.status(404).json({ error: "Not found" }); return; }
     if (inst.status === "paid") { res.status(400).json({ error: "Already paid" }); return; }
 

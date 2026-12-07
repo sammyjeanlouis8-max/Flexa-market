@@ -192,7 +192,11 @@ router.put("/services/digital/profile", requireAuth, async (req, res): Promise<v
     res.json({ profile });
   } catch (err) {
     logger.warn({ err: (err as Error).message }, "digital profile upsert failed");
-    res.status(503).json({ error: "Could not save profile" });
+    // Avoid 503 — App Platform HTML-wraps gateway-class statuses.
+    res.status(500).json({
+      error: "Could not save profile",
+      detail: String((err as Error)?.message ?? "").slice(0, 200) || undefined,
+    });
   }
 });
 

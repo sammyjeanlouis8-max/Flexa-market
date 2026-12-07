@@ -54,7 +54,8 @@ export function decodeBridgeUserId(value: string): number | null {
 export function requireBridgeHmac(req: RawBodyRequest, res: Response, next: NextFunction): void {
   const secret = process.env.FLEXA_BRIDGE_SECRET;
   if (!secret) {
-    res.status(503).json({ error: "Bridge is not configured" });
+    // Avoid 503 — App Platform HTML-wraps gateway-class statuses.
+    res.status(500).json({ error: "Bridge is not configured", code: "BRIDGE_NOT_CONFIGURED" });
     return;
   }
 

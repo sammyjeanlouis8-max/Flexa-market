@@ -355,10 +355,11 @@ function SafetyWarningModal({ jobTitle, onConfirm, onCancel, lang }: {
 
 // ── Employer verification banner ──────────────────────────────────────────────
 
-function EmployerVerifyBanner({ status, onApply, onKyc }: {
+function EmployerVerifyBanner({ status, onApply, onKyc, onVerifyPhone }: {
   status: EmployerStatus | null;
   onApply: () => void;
   onKyc: () => void;
+  onVerifyPhone: () => void;
 }) {
   const { t } = useTranslation();
   if (!status || status.adminBypass) return null;
@@ -375,10 +376,20 @@ function EmployerVerifyBanner({ status, onApply, onKyc }: {
             Tou de moun k ap poste ak moun k ap aplike dwe verifye telefòn yo epi fini KYC (ID + selfie) anvan.
             {!status.phoneVerified ? " Telefòn poko verifye." : ""}
             {!status.kycApproved ? ` KYC: ${status.kycStatus || "not_submitted"}.` : ""}
+            {!status.phoneVerified
+              ? " Si ou pa resevwa kòd SMS, ou ka konfime telefòn lan pa email."
+              : ""}
           </p>
-          <Button size="sm" className="mt-2 h-7 text-xs" onClick={onKyc}>
-            Ale nan KYC
-          </Button>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {!status.phoneVerified && (
+              <Button size="sm" className="h-7 text-xs" variant="secondary" onClick={onVerifyPhone}>
+                {t("auth.confirmViaEmailShort", "Confirm by email")}
+              </Button>
+            )}
+            <Button size="sm" className="h-7 text-xs" onClick={onKyc}>
+              Ale nan KYC
+            </Button>
+          </div>
         </div>
       </div>
     );
@@ -1590,6 +1601,7 @@ export default function Jobs() {
         status={employerStatus}
         onApply={() => setShowEmployerApply(true)}
         onKyc={() => setLocation("/kyc")}
+        onVerifyPhone={() => setLocation("/profile/edit?verifyPhone=1")}
       />
 
       {/* ── Post Job Form (inline) ───────────────────────────────────────────── */}

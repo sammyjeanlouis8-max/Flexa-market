@@ -4,7 +4,7 @@
 import { Feather } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -17,7 +17,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useAuth } from "@/context/AuthContext";
+import { useAuth, getBaseUrl } from "@/context/AuthContext";
 import { useLanguage, LANGUAGES, type Lang } from "@/context/LanguageContext";
 import {
   changePassword,
@@ -29,6 +29,7 @@ import {
 export default function EditProfileScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const params = useLocalSearchParams<{ verifyPhone?: string }>();
   const { token, user, refreshUser, login, isLoading: authLoading } = useAuth();
   const { lang, setLang, t } = useLanguage();
 
@@ -43,6 +44,10 @@ export default function EditProfileScreen() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [pwdBusy, setPwdBusy] = useState(false);
+  const [phoneOtp, setPhoneOtp] = useState("");
+  const [phoneOtpSent, setPhoneOtpSent] = useState(false);
+  const [phoneMaskedEmail, setPhoneMaskedEmail] = useState<string | null>(null);
+  const [phoneVerifyBusy, setPhoneVerifyBusy] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -61,6 +66,77 @@ export default function EditProfileScreen() {
     const av = (user as { avatar?: string }).avatar || user.avatarUrl || null;
     setAvatar(av);
   }, [user]);
+
+  const requestPhoneVerifyEmail = useCallback(async () => {
+    if (!token) return;
+    const targetPhone = (phone.trim() || user?.phone || "").trim();
+    if (targetPhone.replace(/\D/g, "").length < 8) {
+      Alert.alert("Phone", "Ajoute yon nimewo telefòn valid anvan.");
+      return;
+    }
+    setPhoneVerifyBusy(true);
+    try {
+      const res = await fetch(`${getBaseUrl()}/users/me/phone-verify-request`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ phone: targetPhone }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not send code");
+      if (data.alreadyVerified) {
+        await refreshUser();
+        Alert.alert("Verified", "Telefòn ou deja verifye.");
+        return;
+      }
+      setPhoneMaskedEmail(typeof data.maskedEmail === "string" ? data.maskedEmail : null);
+      setPhoneOtpSent(true);
+      Alert.alert("Code sent", `Nou voye yon kòd nan email ${data.maskedEmail || "ou"}.`);
+    } catch (e) {
+      Alert.alert("Error", e instanceof Error ? e.message : "Could not send code");
+    } finally {
+      setPhoneVerifyBusy(false);
+    }
+  }, [token, phone, user?.phone, refreshUser]);
+
+  useEffect(() => {
+    if (params.verifyPhone !== "1") return;
+    if (!token || !user) return;
+    if (user.isPhoneVerified) return;
+    void requestPhoneVerifyEmail();
+  }, [params.verifyPhone, token, user, requestPhoneVerifyEmail]);
+
+  const confirmPhoneVerifyEmail = async () => {
+    if (!token || phoneOtp.trim().length < 4) {
+      Alert.alert("Code", "Antre kòd 6 chif la.");
+      return;
+    }
+    setPhoneVerifyBusy(true);
+    try {
+      const res = await fetch(`${getBaseUrl()}/users/me/phone-verify-confirm`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ code: phoneOtp.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Invalid code");
+      await refreshUser();
+      setPhoneOtp("");
+      setPhoneOtpSent(false);
+      Alert.alert("Verified", "Telefòn ou verifye pa email.");
+    } catch (e) {
+      Alert.alert("Error", e instanceof Error ? e.message : "Could not verify");
+    } finally {
+      setPhoneVerifyBusy(false);
+    }
+  };
 
   const onPickAvatar = async () => {
     if (!token) return;
@@ -201,6 +277,54 @@ export default function EditProfileScreen() {
           keyboardType="phone-pad"
           autoCapitalize="none"
         />
+        {user && !(user as { isPhoneVerified?: boolean }).isPhoneVerified ? (
+          <View style={styles.verifyBox}>
+            <Text style={styles.verifyTitle}>Konfime telefòn pa email</Text>
+            <Text style={styles.verifyHint}>
+              Si ou pa resevwa kòd SMS, nou ka voye kòd konfimasyon nan email kont ou.
+              {phoneMaskedEmail ? ` (${phoneMaskedEmail})` : ""}
+            </Text>
+            {phoneOtpSent ? (
+              <>
+                <TextInput
+                  style={styles.input}
+                  value={phoneOtp}
+                  onChangeText={setPhoneOtp}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  placeholder="000000"
+                  placeholderTextColor="#94A3B8"
+                />
+                <Pressable
+                  style={[styles.saveBtn, phoneVerifyBusy && { opacity: 0.7 }]}
+                  onPress={() => void confirmPhoneVerifyEmail()}
+                  disabled={phoneVerifyBusy}
+                >
+                  {phoneVerifyBusy ? (
+                    <ActivityIndicator color="#fff" />
+                  ) : (
+                    <Text style={styles.saveBtnText}>Verifye kòd</Text>
+                  )}
+                </Pressable>
+                <Pressable onPress={() => void requestPhoneVerifyEmail()} disabled={phoneVerifyBusy}>
+                  <Text style={styles.resendLink}>Voye kòd ankò</Text>
+                </Pressable>
+              </>
+            ) : (
+              <Pressable
+                style={[styles.secondaryBtn, phoneVerifyBusy && { opacity: 0.7 }]}
+                onPress={() => void requestPhoneVerifyEmail()}
+                disabled={phoneVerifyBusy}
+              >
+                {phoneVerifyBusy ? (
+                  <ActivityIndicator color="#0F172A" />
+                ) : (
+                  <Text style={styles.secondaryBtnText}>Voye kòd pa email</Text>
+                )}
+              </Pressable>
+            )}
+          </View>
+        ) : null}
         <Field
           label="Location / city"
           value={location}
@@ -316,6 +440,18 @@ function Field(props: {
 }
 
 const styles = StyleSheet.create({
+  verifyBox: {
+    marginBottom: 12,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#FED7AA",
+    backgroundColor: "#FFF7ED",
+    gap: 8,
+  },
+  verifyTitle: { fontSize: 14, fontWeight: "800", color: "#9A3412" },
+  verifyHint: { fontSize: 12, color: "#9A3412", lineHeight: 17 },
+  resendLink: { color: "#EA580C", fontWeight: "700", fontSize: 12, marginTop: 4 },
   root: { flex: 1, backgroundColor: "#F8FAFC", paddingHorizontal: 16 },
   topBar: {
     flexDirection: "row",

@@ -286,8 +286,80 @@ router.patch("/me/location", requireAuth, async (req, res): Promise<void> => {
   res.json(formatUser(user));
 });
 
-// POST /api/users/me/phone-change-request — send 6-digit OTP to user's email
-router.post("/me/phone-change-request", requireAuth, async (req, res): Promise<void> => {
+// POST /api/users/me/phone-verify-request — confirm EXISTING phone via email OTP
+// (fallback when SMS confirmation is not received)
+async function handlePhoneVerifyRequest(req: any, res: any): Promise<void> {
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId!));
+  if (!user) { res.status(404).json({ error: "User not found" }); return; }
+  if (user.isPhoneVerified) {
+    res.json({ ok: true, alreadyVerified: true, maskedEmail: user.email ? user.email.replace(/(.{2}).+(@.+)/, "$1***$2") : null });
+    return;
+  }
+  const phone = (typeof req.body?.phone === "string" && req.body.phone.trim().length >= 6)
+    ? req.body.phone.trim()
+    : (user.phone || "");
+  if (!phone || phone.replace(/\D/g, "").length < 8) {
+    res.status(400).json({ error: "Ajoute yon nimewo telefòn anvan ou verifye" }); return;
+  }
+  if (!user.email) { res.status(400).json({ error: "Pa gen email sou kont ou" }); return; }
+
+  // Uniqueness — allow re-verify of own number
+  const [existing] = await db.select({ id: usersTable.id }).from(usersTable)
+    .where(eq(usersTable.phone, phone));
+  if (existing && existing.id !== req.userId!) {
+    res.status(409).json({ error: "Nimewo sa a deja itilize pa yon lòt kont" }); return;
+  }
+
+  const code = generateOtp();
+  phoneOtpStore.set(req.userId!, { code, phone, expiresAt: Date.now() + 10 * 60 * 1000 });
+
+  await sendEmail({
+    to: user.email,
+    subject: "Kòd konfimasyon telefòn ou — Flexa Market",
+    text: `Kòd konfimasyon ou se: ${code}\n\nLi valid pou 10 minit. Pa pataje li ak pèsòn.`,
+    html: `<div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px">
+      <h2 style="color:#f97316;margin:0 0 16px">📱 Konfime Nimewo Telefòn</h2>
+      <p style="margin:0 0 12px;color:#374151">Kòd konfimasyon ou se:</p>
+      <div style="background:#f3f4f6;border-radius:12px;padding:20px;text-align:center;font-size:32px;font-weight:bold;letter-spacing:8px;color:#111827;margin:0 0 16px">${code}</div>
+      <p style="margin:0 0 8px;color:#6b7280;font-size:14px">Kòd sa a valid pou <strong>10 minit</strong>.</p>
+      <p style="margin:0;color:#6b7280;font-size:13px">Si ou pa te mande sa, inore mesaj sa a.</p>
+    </div>`,
+  });
+
+  res.json({
+    ok: true,
+    channel: "email",
+    phone,
+    maskedEmail: user.email.replace(/(.{2}).+(@.+)/, "$1***$2"),
+  });
+}
+
+async function handlePhoneVerifyConfirm(req: any, res: any): Promise<void> {
+  const { code } = req.body as { code?: string };
+  if (!code?.trim()) { res.status(400).json({ error: "Kòd obligatwa" }); return; }
+
+  const entry = phoneOtpStore.get(req.userId!);
+  if (!entry) { res.status(400).json({ error: "Pa gen kòd annatant. Mande yon nouvo kòd." }); return; }
+  if (Date.now() > entry.expiresAt) {
+    phoneOtpStore.delete(req.userId!);
+    res.status(400).json({ error: "Kòd ekspire — mande yon nouvo kòd" }); return;
+  }
+  if (entry.code !== code.trim()) { res.status(400).json({ error: "Kòd pa kòrèk" }); return; }
+
+  phoneOtpStore.delete(req.userId!);
+  const [user] = await db.update(usersTable)
+    .set({ phone: entry.phone, isPhoneVerified: true })
+    .where(eq(usersTable.id, req.userId!))
+    .returning();
+  res.json(formatUser(user));
+}
+
+router.post("/users/me/phone-verify-request", requireAuth, handlePhoneVerifyRequest);
+router.post("/me/phone-verify-request", requireAuth, handlePhoneVerifyRequest);
+router.post("/users/me/phone-verify-confirm", requireAuth, handlePhoneVerifyConfirm);
+router.post("/me/phone-verify-confirm", requireAuth, handlePhoneVerifyConfirm);
+
+async function handlePhoneChangeRequest(req: any, res: any): Promise<void> {
   const { phone } = req.body as { phone?: string };
   if (!phone?.trim() || phone.trim().length < 6) {
     res.status(400).json({ error: "Nimewo telefòn pa valid" }); return;
@@ -321,10 +393,9 @@ router.post("/me/phone-change-request", requireAuth, async (req, res): Promise<v
   });
 
   res.json({ ok: true, maskedEmail: user.email.replace(/(.{2}).+(@.+)/, "$1***$2") });
-});
+}
 
-// POST /api/users/me/phone-change-confirm — validate OTP, update phone
-router.post("/me/phone-change-confirm", requireAuth, async (req, res): Promise<void> => {
+async function handlePhoneChangeConfirm(req: any, res: any): Promise<void> {
   const { code } = req.body as { code?: string };
   if (!code?.trim()) { res.status(400).json({ error: "Kòd obligatwa" }); return; }
 
@@ -342,7 +413,15 @@ router.post("/me/phone-change-confirm", requireAuth, async (req, res): Promise<v
     .where(eq(usersTable.id, req.userId!))
     .returning();
   res.json(formatUser(user));
-});
+}
+
+// POST /api/users/me/phone-change-request — send 6-digit OTP to user's email
+router.post("/users/me/phone-change-request", requireAuth, handlePhoneChangeRequest);
+router.post("/me/phone-change-request", requireAuth, handlePhoneChangeRequest); // legacy alias
+
+// POST /api/users/me/phone-change-confirm — validate OTP, update phone
+router.post("/users/me/phone-change-confirm", requireAuth, handlePhoneChangeConfirm);
+router.post("/me/phone-change-confirm", requireAuth, handlePhoneChangeConfirm); // legacy alias
 
 router.put("/users/:id", requireAuth, async (req, res): Promise<void> => {
   const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;

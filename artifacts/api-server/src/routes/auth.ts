@@ -1,14 +1,25 @@
 import { Router, Request } from "express";
-import { db, usersTable, loginLogsTable, referralsTable } from "@workspace/db";
-import { eq, and, count, gte, sql } from "drizzle-orm";
+import crypto from "node:crypto";
+import bcrypt from "bcryptjs";
+import { db, usersTable, loginLogsTable, referralsTable, phoneOtpSessionsTable } from "@workspace/db";
+import { eq, and, count, gte, desc, sql } from "drizzle-orm";
 import { RegisterBody, LoginBody, LoginPhoneBody, ChangeCountryBody } from "@workspace/api-zod";
-import { hashPassword, verifyPassword, isLegacySha256Hash, generateToken, verifyPhoneToken } from "../lib/auth";
-import { requireAuth } from "../middlewares/auth";
+import {
+  hashPassword,
+  verifyPassword,
+  isLegacySha256Hash,
+  generateToken,
+  verifyPhoneToken,
+  generatePhoneToken,
+  generateOtp,
+} from "../lib/auth";
+import { requireAuth, optionalAuth } from "../middlewares/auth";
 import { isOwnerEmail } from "../lib/superAdmins";
 import { logger } from "../lib/logger";
 import { sendEmail } from "../lib/email";
 import { welcomeEmail } from "../lib/emailTemplates";
 import { getEmergencyBlock, isStaffLoginExempt } from "../lib/emergencyControls";
+import { sendOtpDual } from "../lib/twilio";
 
 // ── Referral code generator ───────────────────────────────────────────────────
 // Name-based: "Jean Pierre" → "JEAN" + 3 random digits → e.g. "JEAN247"
@@ -353,12 +364,295 @@ router.post("/auth/setup", async (req, res): Promise<void> => {
   res.status(201).json({ user: formatUser(user), token });
 });
 
+// ── Phone OTP (SMS + email fallback) ─────────────────────────────────────────
+const AUTH_OTP_TTL_MS = 5 * 60 * 1000;
+const AUTH_OTP_RATE_WINDOW_MS = 2 * 60 * 1000;
+const AUTH_OTP_MAX_SEND = 3;
+const AUTH_OTP_MAX_ATTEMPTS = 3;
+const AUTH_OTP_BCRYPT_ROUNDS = 10;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function normalizeAuthPhone(raw: string): string {
+  const cleaned = String(raw || "").trim().replace(/[\s\-().]/g, "");
+  if (!cleaned) return "";
+  if (cleaned.startsWith("+")) return cleaned;
+  if (/^\d{8,15}$/.test(cleaned)) return `+${cleaned}`;
+  return cleaned;
+}
+
+function maskEmail(email: string): string {
+  return email.replace(/^(.{2}).*(@.*)$/, "$1***$2");
+}
+
+function authOtpEmailHtml(otpCode: string): string {
+  return `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:24px;background:#fff;border-radius:12px">
+    <h2 style="color:#f97316;margin:0 0 8px">FLEXA MARKET</h2>
+    <p style="color:#444;margin:0 0 20px">Kòd konfimasyon telefòn ou / Your phone confirmation code:</p>
+    <div style="background:#fff7ed;border:2px solid #f97316;border-radius:10px;padding:24px;text-align:center;margin:0 0 20px">
+      <span style="font-size:40px;font-weight:bold;letter-spacing:12px;color:#ea580c">${otpCode}</span>
+    </div>
+    <p style="color:#666;font-size:14px;margin:0 0 8px">⏱ Valid pou <strong>5 minit</strong>.</p>
+    <p style="color:#999;font-size:12px;margin:0">Pa pataje kòd sa a. FLEXA MARKET pap janm mande li.</p>
+  </div>`;
+}
+
+async function findUserByPhoneFlexible(phone: string) {
+  const [exact] = await db.select().from(usersTable).where(eq(usersTable.phone, phone)).limit(1);
+  if (exact) return exact;
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length < 8) return null;
+  const [fuzzy] = await db
+    .select()
+    .from(usersTable)
+    .where(sql`regexp_replace(coalesce(${usersTable.phone}, ''), '\\D', '', 'g') = ${digits}`)
+    .limit(1);
+  return fuzzy ?? null;
+}
+
+/**
+ * POST /api/auth/send-otp
+ * Body: { phone, country, channel?: "sms"|"email", email?: string }
+ * SMS is attempted first; when SMS is unavailable (or channel=email), OTP goes to the
+ * account email linked to that phone (or the authenticated user's email / body.email).
+ */
+router.post("/auth/send-otp", optionalAuth, async (req, res): Promise<void> => {
+  const phone = normalizeAuthPhone(String(req.body?.phone ?? ""));
+  const country = String(req.body?.country ?? "").trim();
+  const channelRaw = String(req.body?.channel ?? "sms").trim().toLowerCase();
+  const channel: "sms" | "email" = channelRaw === "email" ? "email" : "sms";
+
+  if (!phone || phone.replace(/\D/g, "").length < 8) {
+    res.status(400).json({ error: "Nimewo telefòn pa valid", field: "phone" });
+    return;
+  }
+  if (!country) {
+    res.status(400).json({ error: "Peyi obligatwa", field: "country" });
+    return;
+  }
+
+  const windowStart = new Date(Date.now() - AUTH_OTP_RATE_WINDOW_MS);
+  const recentSessions = await db
+    .select()
+    .from(phoneOtpSessionsTable)
+    .where(
+      and(
+        eq(phoneOtpSessionsTable.phone, phone),
+        sql`${phoneOtpSessionsTable.createdAt} >= ${windowStart}`,
+      ),
+    )
+    .orderBy(desc(phoneOtpSessionsTable.createdAt));
+
+  if (recentSessions.length >= AUTH_OTP_MAX_SEND) {
+    const oldest = recentSessions[recentSessions.length - 1];
+    const retryAfterMs =
+      new Date(oldest.createdAt).getTime() + AUTH_OTP_RATE_WINDOW_MS - Date.now();
+    const retryAfterSecs = Math.ceil(Math.max(retryAfterMs, 0) / 1000);
+    res.status(429).json({
+      error: `Twòp demann. Tann ${retryAfterSecs}s anvan ou eseye ankò.`,
+      retryAfterSecs,
+      emailFallbackAvailable: true,
+    });
+    return;
+  }
+
+  const otpCode = generateOtp();
+  const hashedOtp = await bcrypt.hash(otpCode, AUTH_OTP_BCRYPT_ROUNDS);
+  const expiresAt = new Date(Date.now() + AUTH_OTP_TTL_MS);
+  const now = new Date();
+  const isDev = process.env["NODE_ENV"] !== "production";
+
+  let smsSent = false;
+  let emailSent = false;
+  let maskedEmail: string | undefined;
+  let deliveryChannel: "sms" | "email" = channel;
+
+  if (channel === "sms") {
+    try {
+      const dual = await sendOtpDual(phone, otpCode);
+      smsSent = Boolean(dual.anyDelivered);
+    } catch (err: any) {
+      logger.warn({ phone, err: err?.message }, "[auth/send-otp] SMS delivery failed");
+      smsSent = false;
+    }
+    if (!smsSent) {
+      // Do not create a dead SMS session — ask the client to use email fallback.
+      res.status(503).json({
+        error: "SMS pa disponib kounye a. Ou ka resevwa kòd la pa email.",
+        code: "SMS_UNAVAILABLE",
+        emailFallbackAvailable: true,
+      });
+      return;
+    }
+  } else {
+    let email: string | null =
+      (req as any).user?.email && EMAIL_RE.test(String((req as any).user.email))
+        ? String((req as any).user.email).trim().toLowerCase()
+        : null;
+
+    if (!email) {
+      const linked = await findUserByPhoneFlexible(phone);
+      if (linked?.email && EMAIL_RE.test(linked.email)) {
+        email = linked.email.trim().toLowerCase();
+      }
+    }
+    if (!email && EMAIL_RE.test(String(req.body?.email ?? "").trim())) {
+      email = String(req.body.email).trim().toLowerCase();
+    }
+    if (!email) {
+      res.status(400).json({
+        error: "Pa jwenn email pou nimewo sa. Itilize email + modpas, oswa enskri.",
+        code: "EMAIL_NOT_FOUND",
+        emailFallbackAvailable: false,
+      });
+      return;
+    }
+
+    try {
+      emailSent = await sendEmail({
+        to: email,
+        subject: "FLEXA MARKET – Kòd konfimasyon telefòn",
+        text: `Kòd konfimasyon ou: ${otpCode}\n\nValid pou 5 minit. Pa pataje li.`,
+        html: authOtpEmailHtml(otpCode),
+      });
+    } catch (err: any) {
+      logger.error({ email, err: err?.message }, "[auth/send-otp] email send threw");
+      emailSent = false;
+    }
+
+    if (!emailSent && !isDev) {
+      res.status(503).json({
+        error: "Pa kapab voye email kounye a. Eseye ankò nan kèk minit.",
+        code: "EMAIL_SEND_FAILED",
+        emailFallbackAvailable: true,
+      });
+      return;
+    }
+
+    maskedEmail = maskEmail(email);
+    deliveryChannel = "email";
+  }
+
+  const [session] = await db
+    .insert(phoneOtpSessionsTable)
+    .values({
+      phone,
+      hashedOtp,
+      expiresAt,
+      attempts: 0,
+      requestCount: recentSessions.length + 1,
+      windowStart: now,
+      verified: false,
+      smsSent,
+      whatsappSent: false,
+    })
+    .returning();
+
+  logger.info(
+    { sessionId: session.id, phone, channel: deliveryChannel, smsSent, emailSent },
+    "[auth/send-otp] OTP session created",
+  );
+
+  const response: Record<string, unknown> = {
+    message: deliveryChannel === "email" ? "Code sent by email" : "Code sent",
+    channel: deliveryChannel,
+    emailFallbackAvailable: true,
+  };
+  if (maskedEmail) response.maskedEmail = maskedEmail;
+  if (isDev) {
+    response.devCode = otpCode;
+    logger.warn({ phone, channel: deliveryChannel, devCode: otpCode }, "[auth/send-otp] DEV OTP");
+  }
+
+  res.json(response);
+});
+
+/**
+ * POST /api/auth/verify-otp
+ * Body: { phone, country, code }
+ */
+router.post("/auth/verify-otp", async (req, res): Promise<void> => {
+  const phone = normalizeAuthPhone(String(req.body?.phone ?? ""));
+  const country = String(req.body?.country ?? "").trim();
+  const inputCode = String(req.body?.code ?? "").trim();
+
+  if (!phone || !country) {
+    res.status(400).json({ error: "Phone and country are required" });
+    return;
+  }
+  if (!/^\d{4,8}$/.test(inputCode)) {
+    res.status(400).json({ error: "Kòd la pa valid" });
+    return;
+  }
+
+  const now = new Date();
+  const sessions = await db
+    .select()
+    .from(phoneOtpSessionsTable)
+    .where(
+      and(
+        eq(phoneOtpSessionsTable.phone, phone),
+        eq(phoneOtpSessionsTable.verified, false),
+        sql`${phoneOtpSessionsTable.expiresAt} >= ${now}`,
+      ),
+    )
+    .orderBy(desc(phoneOtpSessionsTable.createdAt))
+    .limit(1);
+
+  const session = sessions[0];
+  if (!session) {
+    res.status(400).json({
+      error: "Pa gen kòd aktif. Kòd la ekspire oswa pa t voye. Voye yon nouvo kòd.",
+    });
+    return;
+  }
+
+  if (session.attempts >= AUTH_OTP_MAX_ATTEMPTS) {
+    await db
+      .update(phoneOtpSessionsTable)
+      .set({ verified: true })
+      .where(eq(phoneOtpSessionsTable.id, session.id));
+    res.status(429).json({
+      error: "Twòp eseye. Voye yon nouvo kòd.",
+      maxAttemptsReached: true,
+      emailFallbackAvailable: true,
+    });
+    return;
+  }
+
+  await db
+    .update(phoneOtpSessionsTable)
+    .set({ attempts: session.attempts + 1 })
+    .where(eq(phoneOtpSessionsTable.id, session.id));
+
+  const isValid = await bcrypt.compare(inputCode, session.hashedOtp);
+  if (!isValid) {
+    const remaining = AUTH_OTP_MAX_ATTEMPTS - (session.attempts + 1);
+    res.status(400).json({
+      error: `Kòd la pa kòrèk. ${remaining > 0 ? `${remaining} eseye rete.` : "Kòd la bloke. Voye yon nouvo."}`,
+      remaining: Math.max(remaining, 0),
+      emailFallbackAvailable: true,
+    });
+    return;
+  }
+
+  await db
+    .update(phoneOtpSessionsTable)
+    .set({
+      verified: true,
+      withdrawalToken: crypto.randomBytes(32).toString("hex"),
+    })
+    .where(eq(phoneOtpSessionsTable.id, session.id));
+
+  const phoneToken = generatePhoneToken(phone, country);
+  res.json({ phoneToken, phone, country });
+});
+
 router.post("/auth/login-phone", async (req, res): Promise<void> => {
   const parsed = LoginPhoneBody.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
   const phoneData = verifyPhoneToken(parsed.data.phoneToken);
   if (!phoneData) { res.status(401).json({ error: "Invalid or expired phone verification" }); return; }
-  const [user] = await db.select().from(usersTable).where(eq(usersTable.phone, phoneData.phone));
+  const user = await findUserByPhoneFlexible(phoneData.phone);
   if (!user || user.isBanned) { res.status(403).json({ error: "Account unavailable" }); return; }
   const loginFreeze = await getEmergencyBlock("logins");
   if (loginFreeze && !isStaffLoginExempt(user)) {
@@ -368,9 +662,14 @@ router.post("/auth/login-phone", async (req, res): Promise<void> => {
   if (parsed.data.eulaAccepted !== true && !(user.eulaAcceptedAt && user.eulaVersion === "2025-05-01")) {
     res.status(428).json({ error: "EULA acceptance is required", code: "eula_acceptance_required" }); return;
   }
-  await db.update(usersTable).set({ eulaAcceptedAt: new Date(), eulaVersion: "2025-05-01" }).where(eq(usersTable.id, user.id));
+  await db.update(usersTable).set({
+    eulaAcceptedAt: new Date(),
+    eulaVersion: "2025-05-01",
+    isPhoneVerified: true,
+  }).where(eq(usersTable.id, user.id));
   await logAction(user.id, getClientIp(req), req.headers["user-agent"], "login-phone");
-  res.json({ user: formatUser(user), token: generateToken(user.id) });
+  const [fresh] = await db.select().from(usersTable).where(eq(usersTable.id, user.id));
+  res.json({ user: formatUser(fresh ?? user), token: generateToken(user.id) });
 });
 
 router.post("/auth/change-country", requireAuth, async (req, res): Promise<void> => {

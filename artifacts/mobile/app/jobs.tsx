@@ -236,14 +236,32 @@ export default function JobsScreen() {
       </View>
 
       {identity && !identity.adminBypass && !identity.canApply ? (
-        <Pressable style={styles.identityBanner} onPress={() => router.push("/kyc")}>
+        <View style={styles.identityBanner}>
           <Feather name="shield" size={16} color="#4338CA" />
-          <Text style={styles.identityText}>
-            Konfime idantite (telefòn + KYC) obligatwa pou poste ak aplike.
-            {!identity.phoneVerified ? " Telefòn poko verifye." : ""}
-            {!identity.kycApproved ? ` KYC: ${identity.kycStatus || "not_submitted"}.` : ""}
-          </Text>
-        </Pressable>
+          <View style={{ flex: 1, gap: 6 }}>
+            <Text style={styles.identityText}>
+              Konfime idantite (telefòn + KYC) obligatwa pou poste ak aplike.
+              {!identity.phoneVerified ? " Telefòn poko verifye." : ""}
+              {!identity.kycApproved ? ` KYC: ${identity.kycStatus || "not_submitted"}.` : ""}
+              {!identity.phoneVerified
+                ? " Si ou pa resevwa SMS, konfime telefòn lan pa email."
+                : ""}
+            </Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              {!identity.phoneVerified ? (
+                <Pressable
+                  style={styles.identityBtn}
+                  onPress={() => router.push("/edit-profile?verifyPhone=1")}
+                >
+                  <Text style={styles.identityBtnText}>Konfime pa email</Text>
+                </Pressable>
+              ) : null}
+              <Pressable style={styles.identityBtn} onPress={() => router.push("/kyc")}>
+                <Text style={styles.identityBtnText}>Ale nan KYC</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
       ) : null}
 
       {tab !== "applications" ? (
@@ -434,7 +452,14 @@ const styles = StyleSheet.create({
     gap: 8,
     alignItems: "flex-start",
   },
-  identityText: { flex: 1, color: "#3730A3", fontSize: 12, fontWeight: "600", lineHeight: 17 },
+  identityText: { color: "#3730A3", fontSize: 12, fontWeight: "600", lineHeight: 17 },
+  identityBtn: {
+    backgroundColor: "#4338CA",
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  identityBtnText: { color: "#fff", fontSize: 11, fontWeight: "700" },
   searchWrap: {
     marginHorizontal: 16,
     marginTop: 10,

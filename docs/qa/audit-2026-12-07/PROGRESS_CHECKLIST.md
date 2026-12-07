@@ -3,12 +3,12 @@
 **Baseline commit:** inventory freeze `05dd795`  
 **Main tip (merged fixes):** `07194f1` (#538→#533→#534→#536→#537→#535)  
 **Previous verified readiness:** ≈ **48%**  
-**Current verified readiness:** ≈ **50%**  
-**Remaining:** ≈ **50%**
+**Current verified readiness:** ≈ **51%**  
+**Remaining:** ≈ **49%**
 
 > Percentage credits only **verified on production** evidence. Merged-but-undeployed fixes are **not** counted as PASS.
 
-Say **NEXT** after DO deploy of tip succeeds + post-deploy retests, or to continue API batch 07 / web batch 04.
+Say **NEXT** after DO tip deploy succeeds + post-deploy retests (or after Sammy cancels stuck Actions queues).
 
 ## Authorized merge chain (this continuation)
 
@@ -76,12 +76,15 @@ Missing Cloud Agent secret pairs (dedicated test accounts):
 | API batches 01–04 | prior evidence |
 | API batch 05 | **36 PASS / 2 FAIL(inventory) / 8 BLOCKED(creds)** — see `api-batch-05/` |
 | API batch 06 | **65 PASS / 3 FAIL** (driver-reviews/tips/promo) — see `api-batch-06/` |
+| API batch 07 | **59 PASS / 2 FAIL** (`/users/me` 500 undeployed; music country ignore) — see `api-batch-07/` |
 | Stripe reads | config + connect status + admin commission/tx/vendors PASS; charges skipped (live keys) |
 
 ## Coverage snapshot (unique paths with ≥1 PASS verdict)
-- API unique PASS paths ≈ **305** / 1222 inventoried (still majority NOT TESTED)
-- Web routes live-tested ≈ **38+** / 357
+- API unique PASS paths ≈ **305+** / 1222 inventoried (still majority NOT TESTED)
+- Web routes live-tested ≈ **43+** / 357 (shell credit only where noted)
 - Native device E2E **0** / 263
 
-## Infra note
-DigitalOcean Deploy workflow: tip merges triggered runs with `startup_failure` + long `queued` (concurrency `digitalocean-deploy-main`, `cancel-in-progress: false`). Agent `gh` cannot cancel/dispatch (403). Waiting for Actions to pick up queued tip deploy before post-deploy retests.
+## Infra note — **P0 Actions blockage**
+DigitalOcean Deploy after tip merges: `startup_failure` (#533/#536) + `queued` with **0 jobs** for `#537`/`#534` deploys (no runner assigned for several minutes). New PR validation for `#539`/`#540` also produced **no checks**. Agent `gh` cannot cancel/re-dispatch (403).
+
+**Sammy action needed:** In GitHub Actions, cancel stuck queued DigitalOcean Deploy runs on `main`, then **Re-run** deploy for tip `07194f1` (or push an empty commit / re-run workflow). Until tip deploy succeeds, `/users/me`, wallet-monitor, translate, and admin i18n remain FAIL on prod.

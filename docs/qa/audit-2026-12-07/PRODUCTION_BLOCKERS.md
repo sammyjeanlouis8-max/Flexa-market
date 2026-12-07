@@ -11,7 +11,7 @@ Fixes merged but **DigitalOcean tip deploy still queued / partial startup_failur
 | B-P0-2 | Device E2E evidence missing (permissions, PaymentSheet, Report/Block, OTA apply) | `NATIVE_E2E_PREP.md`; 0 device runs | QA + Sammy |
 | B-P0-3 | Multi-role authorization matrix not executed | Only `FLEXA_TEST_SUPERADMIN_*` | Inject dedicated test secrets |
 | B-P0-4 | Stripe **test-mode** checkout/refunds/webhooks not runnable on prod | `/stripe/config` returns `pk_live_*` | Staging/test keys or Stripe test env — **no live charges** |
-| B-P0-5 | Tip DigitalOcean deploy not healthy after fix merges | Actions: queued + `startup_failure` on #533/#536 deploy runs | Ops / Actions runners |
+| B-P0-5 | Tip DigitalOcean deploy not healthy after fix merges | Actions: `startup_failure` (#533/#536) + `queued` with 0 jobs (#537/#534); PR validation for #539/#540 also produced no checks | **Sammy:** cancel stuck Deploy runs in Actions UI, re-run tip deploy for `07194f1` |
 
 ## P1 — high risk before broad GO
 

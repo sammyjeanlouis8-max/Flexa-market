@@ -25,8 +25,8 @@ API unique PASS coverage expanded (batches 05–06), and the authorized fix merg
 | API unique paths with PASS | **≈305** / 1222 |
 | Listing publish critical path | **PASS** |
 | Previous verified readiness | **≈ 48%** |
-| Overall **verified** readiness (weighted) | **≈ 50%** |
-| Remaining | **≈ 50%** |
+| Overall **verified** readiness (weighted) | **≈ 51%** |
+| Remaining | **≈ 49%** |
 | Final recommendation | **NO-GO** |
 
 ---

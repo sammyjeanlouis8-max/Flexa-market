@@ -417,7 +417,53 @@ export default function BeautyBusinessProfileScreen() {
                 <Text style={styles.section}>{t("beauty_reviews") || "Reviews"}</Text>
                 {reviews.map((rev) => (
                   <View key={rev.id} style={styles.card}>
-                    <Text style={styles.svcName}>★ {rev.overallRating.toFixed(1)}</Text>
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                      <Text style={styles.svcName}>★ {rev.overallRating.toFixed(1)}</Text>
+                      {token ? (
+                        <Pressable
+                          testID={`beauty-review-report-${rev.id}`}
+                          hitSlop={8}
+                          onPress={() =>
+                            Alert.alert(
+                              t("beauty_reportReview") || "Report review",
+                              t("beauty_reportReviewBody") || "Report this review as inappropriate?",
+                              [
+                                { text: t("common_cancel") || "Cancel", style: "cancel" },
+                                {
+                                  text: t("beauty_report") || "Report",
+                                  style: "destructive",
+                                  onPress: () =>
+                                    void reportContent(
+                                      {
+                                        targetType: "beauty_review",
+                                        targetId: rev.id,
+                                        reason: "Inappropriate beauty review",
+                                      },
+                                      token,
+                                    )
+                                      .then(() =>
+                                        Alert.alert(
+                                          t("beauty_reported") || "Reported",
+                                          t("beauty_reportedBody") || "Thanks — moderators will review.",
+                                        ),
+                                      )
+                                      .catch((e: unknown) =>
+                                        Alert.alert(
+                                          t("beauty_reportFailed") || "Report failed",
+                                          e instanceof Error ? e.message : "Try again",
+                                        ),
+                                      ),
+                                },
+                              ],
+                            )
+                          }
+                        >
+                          <Text style={{ color: "#B91C1C", fontWeight: "700", fontSize: 12 }}>
+                            {t("beauty_report") || "Report"}
+                          </Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
                     {rev.comment ? <Text style={styles.svcDesc}>{rev.comment}</Text> : null}
                     {rev.ownerReply ? (
                       <Text style={[styles.muted, { marginTop: 6 }]}>

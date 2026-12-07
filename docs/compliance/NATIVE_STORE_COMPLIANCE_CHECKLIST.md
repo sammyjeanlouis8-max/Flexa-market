@@ -31,6 +31,7 @@ Never claim **100% compliance** without device review + console questionnaires c
 | **8** | Music artist block | Typed `artist_user_id` + Block artist using track/engagement id |
 | **9** | Comment UGC + terms copy | Core/promo comment Block; wholesale terms no website-wallet steer |
 | **10** | Music comment block | Report + Block on now-playing music comments (`user_id`) |
+| **11** | Beauty review report | Report action on published beauty business reviews |
 
 ---
 

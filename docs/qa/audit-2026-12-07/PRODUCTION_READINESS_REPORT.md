@@ -25,8 +25,8 @@ Post-`#539` live verify: **`/users/me`**, **`/admin/wallet-monitor`**, **`/admin
 | API unique paths with PASS | **≈485** / 1222 |
 | Listing publish critical path | **PASS** |
 | Previous verified readiness | **≈ 52%** |
-| Overall **verified** readiness (weighted) | **≈ 55%** |
-| Remaining | **≈ 45%** |
+| Overall **verified** readiness (weighted) | **≈ 56%** |
+| Remaining | **≈ 44%** |
 | Final recommendation | **NO-GO** |
 
 ---

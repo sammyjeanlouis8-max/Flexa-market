@@ -1,64 +1,44 @@
 # Persistent audit progress checklist
 
 **Baseline commit:** inventory freeze `05dd795`  
-**Main tip:** `9f115dfe5` (#539 wallet/promo + #541 deploy concurrency + #540 docs)  
-**Previous verified readiness:** ≈ **54%**  
-**Current verified readiness:** ≈ **55%**  
-**Remaining:** ≈ **45%**
+**Main tip:** `9f115dfe5`  
+**Previous verified readiness:** ≈ **55%**  
+**Current verified readiness:** ≈ **56%**  
+**Remaining:** ≈ **44%**
 
-> Credits only production-verified evidence. Open PR `#542` is not PASS until deployed + retested.
+> Credits only production-verified evidence. `#542` undeployed — not credited.
 
-## P0 — DigitalOcean / Actions recovery (diagnosed)
+## P0 — Actions intake
 
-### Root cause
-**Not** App Platform crash. GitHub Actions returned `startup_failure` with **0 jobs** and left forever-`queued` Deploy runs after rapid merges. Last Actions-driven success was `#538`.
+Stuck forever-queued runs still block runners. `#542` renames concurrency groups to `*-v2-*`. **Sammy must cancel:** `47899663881`, `47899775977`, `47900145721`, `47900692534`. Agent cannot cancel (403). **Do not merge #542/#543 until required checks are green.**
 
-RCA: `DO_DEPLOY_STARTUP_FAILURE_RCA.md`  
-Code fix: PR **#541** MERGED (`cancel-in-progress: true`) — **does not clear already-queued pre-fix runs**.
+## Translate 504 RCA (code fix in #542)
 
-### Live DO state (America/New_York ~14:35)
-App Platform **auto-deployed `#539` tip** (`last-modified` 19:24:54Z). `/healthz` 200. Evidence: `POST_539_DEPLOY_VERIFY.json`.
+Anthropic-only 503 → App Platform HTML via_upstream. Fix: Gemini `completeChat` + **502 JSON**. See `TRANSLATE_504_RCA.md` (on #542 branch until merge).
 
-| Endpoint | Status | Notes |
-|----------|-------:|-------|
-| `/healthz` | 200 | healthy |
-| `/users/me` | **200** | `#534` **PASS** |
-| `/admin/wallet-monitor` list | **200** | `#539` **PASS** |
-| `/admin/wallet-monitor/:id/transactions` | **200** | array shape OK |
-| `/admin/promo/codes` | **200** | `#539` **PASS** |
-| `/admin/driver-reviews` | **500** | fix in **`#542`** (undeployed) |
-| `/admin/driver-tips` | **500** | fix in **`#542`** (undeployed) |
-| translate | **HTML 504** | gateway; `#542` lowers app timeout to 5s |
-| Admin sidebar i18n | **PASS** | web-batch-05: Appeals / Homepage banners |
-| Autoparts guest search | 200 | PASS |
-| Stripe publishable | `pk_live_*` | test charges **blocked** |
+## Live prod (unchanged until #542 deploys)
 
-### Sammy ops (agent 403 on cancel/dispatch)
-1. Cancel stuck Deploy/PR runs still `queued`: `47899663881`, `47899775977`, `47900145721`
-2. Prefer DO GitHub auto-deploy after merging `#542` (Actions Deploy still `startup_failure` on tip pushes)
-3. Inject Cloud Agent secrets: multi-role `FLEXA_TEST_*`, optional `STRIPE_TEST_*`, `DO_API_TOKEN` for Actions/log pulls
-
-## Open PRs
-
-| PR | Topic | Gate |
-|----|-------|------|
-| **#542** | driver-reviews/tips `rowsOf` + translate 5s | MERGEABLE; Actions CI **not starting** (`startup_failure`) — same ops gate as `#539` |
-
-## Multi-role / Stripe
-- Secrets: only superadmin injected → **BLOCKED** for role matrix
-- Stripe test mode: prod live key → **BLOCKED** for charges (reads only)
+| Endpoint | Status |
+|----------|-------:|
+| `/users/me`, wallet-monitor, promo/codes, healthz | 200 PASS |
+| `/admin/driver-reviews`, `/admin/driver-tips` | 500 |
+| translate | HTML 504 |
+| Stripe | `pk_live_*` |
 
 ## Batches
 | Batch | Result |
 |-------|--------|
-| API 05–07 | prior |
-| API 08 | 58 PASS / 4 FAIL (3 of those now fixed on prod via `#539`) |
-| API 09 | 53 PASS / 2 FAIL (TV import anime/yts timeouts) |
-| API 10 | **55 PASS / 0 FAIL** (SSE stream client-timeout reclassified) |
-| API 11 | **50 PASS / 0 FAIL** |
-| Web 04 shells | 20/20 SPA |
-| Web 05 | **32 PASS / 0 FAIL** + admin i18n PASS |
-| Native E2E | **0** (no new builds) |
+| API 10–11 | 55+50 PASS |
+| API 12 | **50 PASS / 0 FAIL** |
+| API 13 | **50 PASS / 0 FAIL** |
+| Web 05 | 32 PASS |
+| Security/country regression | **10/10 PASS** |
 
-## Wallet / native
-Admin-only wallet-monitor preserved; native consumer Wallet quarantine unchanged.
+## Coverage vs 1222
+See `API_COVERAGE_CUMULATIVE.md` — ~408 unique paths probed; ~729 NOT TESTED; multi-role/Stripe-test/native E2E BLOCKED.
+
+## Open PRs
+| PR | Gate |
+|----|------|
+| #542 | MERGEABLE; waiting green CI |
+| #543 | docs; waiting green CI |

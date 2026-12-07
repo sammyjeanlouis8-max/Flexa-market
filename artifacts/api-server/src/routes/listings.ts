@@ -2806,24 +2806,42 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
     ]).catch(e => req.log.error({ err: e }, "[purchase] promo code recording failed"));
   }
 
-  // Award $0.40 referral purchase commission (best-effort, non-fatal).
-  // Reuses buyerReferredByUserId already fetched above (avoids a second DB query).
-  if (productPrice > 14.99 && buyerReferredByUserId) {
-    (async () => {
-      try {
-        const cycleMonth = new Date().toISOString().slice(0, 7); // "YYYY-MM"
-        await db.insert(promoPurchaseCommissionsTable).values({
-          referrerUserId: buyerReferredByUserId!,
-          buyerUserId: req.userId!,
-          transactionId: insertedTxId,
-          purchaseAmount: productPrice,
-          commissionAmount: 0.40,
-          cycleMonth,
-        });
-      } catch (commErr) {
+  // Referral commission: 5% of Flexa net revenue; one per referred user (purchase or sale).
+  if (insertedTxId && Number(commission.commissionAmount) > 0) {
+    void import("../lib/referralCommissions")
+      .then(async ({ awardReferralCommission }) => {
+        if (buyerReferredByUserId) {
+          await awardReferralCommission({
+            referrerUserId: buyerReferredByUserId,
+            referredUserId: req.userId!,
+            transactionId: insertedTxId!,
+            platformRevenueAmount: Number(commission.commissionAmount) || 0,
+            purchaseAmount: productPrice,
+            currency: listing.currency || "USD",
+            sourceType: "purchase",
+          });
+        }
+        // First sale path: referred seller's first qualifying sale.
+        const [sellerRef] = await db
+          .select({ referredByUserId: usersTable.referredByUserId })
+          .from(usersTable)
+          .where(eq(usersTable.id, listing.sellerId))
+          .limit(1);
+        if (sellerRef?.referredByUserId) {
+          await awardReferralCommission({
+            referrerUserId: sellerRef.referredByUserId,
+            referredUserId: listing.sellerId,
+            transactionId: insertedTxId!,
+            platformRevenueAmount: Number(commission.commissionAmount) || 0,
+            purchaseAmount: productPrice,
+            currency: listing.currency || "USD",
+            sourceType: "sale",
+          });
+        }
+      })
+      .catch((commErr) => {
         req.log.error({ err: commErr }, "[purchase] commission award failed (non-fatal)");
-      }
-    })();
+      });
   }
 
   // Best-effort notifications (non-critical).

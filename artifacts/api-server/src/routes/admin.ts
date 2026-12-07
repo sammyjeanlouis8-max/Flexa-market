@@ -3893,6 +3893,11 @@ router.post("/admin/payments/:id/refund", requireSuperAdmin, async (req, res): P
     userId: tx.userId, actorId: req.userId!, type: "payment_refunded",
     listingId: tx.listingId ?? null,
   });
+  void import("../lib/referralCommissions")
+    .then(({ reverseReferralCommissionForTransaction }) =>
+      reverseReferralCommissionForTransaction(id),
+    )
+    .catch((err) => req.log?.error?.({ err }, "referral reverse on admin refund failed"));
   await log(req.userId!, "refund_payment", "transaction", id, `Refunded tx #${id} (${tx.currency} ${tx.amount})${reason ? ` — ${reason}` : ""}`);
   res.json({ ok: true });
 });

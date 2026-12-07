@@ -649,8 +649,8 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
         { href: "/music", icon: Music2, label: "Flexa Music", key: "flexa-music" },
         ...(user ? [
           { href: "/booster", icon: Zap, label: t("nav.myBoosts"), key: "my-boosts" },
-          { href: "/commission-promo", icon: Coins, label: t("nav.commissionPromo"), key: "commission-promo" },
-          { href: "/leaderboard", icon: Award, label: t("nav.referralProgram", { defaultValue: "Referral Program" }), key: "referral" },
+          { href: "/referral", icon: Coins, label: t("nav.commissionPromo"), key: "commission-promo" },
+          { href: "/referral", icon: Award, label: t("nav.referralProgram", { defaultValue: "Referral Program" }), key: "referral" },
         ] : []),
         { href: "/jobs", icon: Briefcase, label: t("nav.jobsOpportunities", { defaultValue: t("nav.jobs") }), key: "jobs" },
         { href: "/chatbot", icon: Sparkles, label: "FlexaBot AI", key: "chatbot" },

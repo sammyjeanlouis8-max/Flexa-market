@@ -63,6 +63,8 @@ export default function RootLayout() {
                     <Stack.Screen name="orders" />
                     <Stack.Screen name="orders/[id]" />
                     <Stack.Screen name="favorites" />
+                    <Stack.Screen name="referral" />
+                    <Stack.Screen name="referral/history" />
                     <Stack.Screen name="map" />
                     <Stack.Screen name="chat/[id]" />
                     <Stack.Screen name="addresses" />

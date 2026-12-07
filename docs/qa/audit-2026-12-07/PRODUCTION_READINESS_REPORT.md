@@ -1,7 +1,7 @@
 # Flexa Market — Production Readiness Audit Report
 
 **Inventory freeze commit:** `05dd79525787386d3b58ce05d0bc0d6a03f636ae`  
-**Main tip under audit:** `07194f1` (#538→#533→#534→#536→#537→#535 merged; tip DO deploy **pending**)  
+**Main tip under audit:** `9f115dfe5` (#539/#541/#540 on `main`; DO auto-deployed; Actions Deploy still failing intake)  
 **Audit window:** 2026-12-07 (America/New_York)  
 **Environment under test:** Production web/API `https://flexamarket.com` + source inventories + automated gates  
 **Deploy rule:** Controlled merges authorized this continuation; **no native builds / store submit**.
@@ -10,23 +10,26 @@
 
 ## Executive verdict
 
+Exact METHOD+path API reconciliation (`API_INVENTORY_RECONCILIATION.md`) revises coverage math; weighted readiness **≈ 51%** (was ≈56% on path-collapsed estimates). `#542`/`#543` unmerged pending green CI.
+
+
 ### **NO-GO for “100% production / store submit”**
 
-API coverage continued (batches 05–08). Authorized merges `#538→#535` landed on `main`. **Root cause of Deploy `startup_failure`:** GitHub Actions never assigned runners (0-job failures / forever-queued), not App Platform crash — see `DO_DEPLOY_STARTUP_FAILURE_RCA.md`. DO GitHub auto-deploy still shipped tip enough that **`/users/me` is now PASS**; wallet-monitor list, translate HTML 504, and admin driver/promo 500s remain. Untested/blocked work gets **zero** PASS credit. Stripe publishable key is **live** — no test charges.
+Post-`#539` live verify: **`/users/me`**, **`/admin/wallet-monitor`**, **`/admin/promo/codes`**, and **admin sidebar i18n** are PASS on production. Still FAIL: **`/admin/driver-reviews`**, **`/admin/driver-tips`** (fix open in `#542`), translate **HTML 504**. Actions `startup_failure`/queued runs persist — cancel stuck IDs in UI. API batch 10 **55/55 PASS**; web batch 05 **32/32 PASS**. Stripe publishable remains **`pk_live_*`** — no test charges. Untested/blocked work gets **zero** PASS credit.
 
 | Metric | Value |
 |--------|------:|
 | Inventory freeze | `05dd79525` |
-| Main tip | `07194f1` (fixes merged, **undeployed**) |
+| Main tip | `9f115dfe5` (DO auto-deployed; Actions Deploy unhealthy) |
 | Web routes discovered | **357** |
 | Native screens discovered | **263** |
 | API endpoints discovered (source) | **1222** |
-| Screens/routes live-tested (browser) | **≈43** (smoke + shells + web batch 03) |
-| API unique paths with PASS | **≈305** / 1222 |
+| Screens/routes live-tested (browser) | **≈75** (through web batch 05) |
+| API unique paths with PASS | **≈485** / 1222 |
 | Listing publish critical path | **PASS** |
-| Previous verified readiness | **≈ 50%** |
-| Overall **verified** readiness (weighted) | **≈ 52%** |
-| Remaining | **≈ 48%** |
+| Previous verified readiness | **≈ 56%** |
+| Overall **verified** readiness (weighted) | **≈ 51%** |
+| Remaining | **≈ 49%** |
 | Final recommendation | **NO-GO** |
 
 ---

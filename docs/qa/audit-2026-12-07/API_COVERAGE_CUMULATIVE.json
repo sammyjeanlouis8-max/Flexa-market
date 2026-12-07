@@ -1,0 +1,21 @@
+{
+  "generatedAt": "2026-12-07T19:40:17.678752+00:00",
+  "inventoryEndpoints": 1222,
+  "inventoryUniquePaths": 1092,
+  "liveProbedUniquePaths": 408,
+  "PASS": 394,
+  "FAIL": 6,
+  "NOT_TESTED_paths": 729,
+  "BLOCKED": {
+    "multi_role_authz_matrix": "BLOCKED \u2014 only FLEXA_TEST_SUPERADMIN_*",
+    "stripe_test_charges": "BLOCKED \u2014 pk_live_* on prod",
+    "native_device_e2e": "BLOCKED \u2014 no device; no new builds"
+  },
+  "failPaths": [
+    "/admin/driver-reviews",
+    "/admin/driver-tips",
+    "/admin/tv/import/anime",
+    "/admin/tv/import/yts"
+  ],
+  "notes": "FAIL list includes historical fails not all revalidated this minute; post-#539 wallet/promo/users/me are PASS on live."
+}

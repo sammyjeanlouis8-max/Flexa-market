@@ -1,0 +1,497 @@
+{
+  "generatedAt": "2026-12-07T19:44:59.042154+00:00",
+  "batch": "API_BATCH_14",
+  "counts": {
+    "PASS": 53,
+    "FAIL": 1
+  },
+  "total": 54,
+  "results": [
+    {
+      "id": "GET /subscription/my",
+      "method": "GET",
+      "path": "/subscription/my",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 90,
+      "notes": "{\"plan\":\"standard\",\"planName\":\"Standard\",\"tier\":1,\"videoEnabled\":true,\"maxListings\":null,\"featuredBadge\":false,\"priceUsd\":15,\"expiresAt\":\"2027-01-06T02:26:09.78"
+    },
+    {
+      "id": "GET /subscription/plans",
+      "method": "GET",
+      "path": "/subscription/plans",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 73,
+      "notes": "[{\"id\":\"basic\",\"name\":\"Basic\",\"priceUsd\":0,\"tier\":0,\"videoEnabled\":false,\"maxListings\":4,\"featuredBadge\":false,\"features\":[{\"key\":\"subscription.feature.maxListi"
+    },
+    {
+      "id": "GET /support/availability",
+      "method": "GET",
+      "path": "/support/availability",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 217,
+      "notes": "{\"agentsOnline\":0,\"agents\":[],\"pendingTickets\":13,\"estimatedResponse\":{\"label\":\"Approximately 10\u201312 hours\",\"minutesMin\":600,\"minutesMax\":720,\"band\":\"backlog\"},\""
+    },
+    {
+      "id": "GET /support/knowledge",
+      "method": "GET",
+      "path": "/support/knowledge",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 90,
+      "notes": "[{\"id\":\"help-greeting\",\"slug\":\"help-greeting\",\"title\":\"How FlexaBot can help\",\"body\":\"FlexaBot helps with Flexa Market topics: orders, wallet, sending money, FM"
+    },
+    {
+      "id": "GET /support/unread-count",
+      "method": "GET",
+      "path": "/support/unread-count",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 103,
+      "notes": "{\"count\":1}"
+    },
+    {
+      "id": "GET /transactions/me",
+      "method": "GET",
+      "path": "/transactions/me",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 76,
+      "notes": "[{\"id\":40,\"type\":\"purchase\",\"amount\":4,\"currency\":\"USD\",\"paymentMethod\":\"wallet\",\"paymentStatus\":\"completed\",\"paymentRef\":\"WALLET-1781576488249\",\"description\":\""
+    },
+    {
+      "id": "GET /tv/broadcast",
+      "method": "GET",
+      "path": "/tv/broadcast",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 61,
+      "notes": "{\"broadcast\":{\"state\":\"playing\",\"programId\":345,\"programTitle\":\"Essai Harley-Davidson Street Bob : Avis complet, avantages, inconv\u00e9nients et consommation\",\"vide"
+    },
+    {
+      "id": "GET /tv/movies",
+      "method": "GET",
+      "path": "/tv/movies",
+      "status": 500,
+      "verdict": "FAIL",
+      "ms": 94,
+      "notes": "{\"error\":\"Failed to fetch movies\",\"detail\":\"TypeError: fetch failed\"}"
+    },
+    {
+      "id": "GET /tv/now-playing",
+      "method": "GET",
+      "path": "/tv/now-playing",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 72,
+      "notes": "{\"program\":null}"
+    },
+    {
+      "id": "GET /tv/schedule",
+      "method": "GET",
+      "path": "/tv/schedule",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"schedule\":[]}"
+    },
+    {
+      "id": "GET /tv/series",
+      "method": "GET",
+      "path": "/tv/series",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 84,
+      "notes": "{\"series\":[{\"id\":17,\"title\":\"Ars\u00e8ne Lupin\",\"description\":\"The adventures of the iconic gentleman-burglar, loosely adapted from Maurice Leblanc's pages.\",\"thumbn"
+    },
+    {
+      "id": "GET /users/me/blocks",
+      "method": "GET",
+      "path": "/users/me/blocks",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 56,
+      "notes": "{\"blocks\":[]}"
+    },
+    {
+      "id": "GET /users/me/preferences",
+      "method": "GET",
+      "path": "/users/me/preferences",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "{\"notifyPush\":true,\"notifyEmail\":true,\"notifySms\":true}"
+    },
+    {
+      "id": "GET /vehicle-images",
+      "method": "GET",
+      "path": "/vehicle-images",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 145,
+      "notes": "{\"images\":[]}"
+    },
+    {
+      "id": "GET /video-saves",
+      "method": "GET",
+      "path": "/video-saves",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 145,
+      "notes": "{\"videos\":[]}"
+    },
+    {
+      "id": "GET /video-saves/ids",
+      "method": "GET",
+      "path": "/video-saves/ids",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 121,
+      "notes": "{\"ids\":[]}"
+    },
+    {
+      "id": "GET /wallet/admin/all",
+      "method": "GET",
+      "path": "/wallet/admin/all",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 116,
+      "notes": "{\"transactions\":[{\"id\":2153,\"userId\":2,\"userName\":\"Chelot goat\",\"userEmail\":\"[REDACTED]\",\"userPhone\":\"+50936000002\",\"type\":\"vendor_subscription\","
+    },
+    {
+      "id": "GET /wallet/admin/settings",
+      "method": "GET",
+      "path": "/wallet/admin/settings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 70,
+      "notes": "{\"rateHtgToUsd\":140,\"cashoutRateHtgToUsd\":134,\"rateDopToUsd\":60,\"bonusPct\":0,\"moncashPlatformNumber\":\"\"}"
+    },
+    {
+      "id": "GET /wallet/admin/transactions",
+      "method": "GET",
+      "path": "/wallet/admin/transactions",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 94,
+      "notes": "{\"transactions\":[{\"id\":2153,\"userId\":2,\"userName\":\"Chelot goat\",\"userEmail\":\"[REDACTED]\",\"userCountry\":\"Haiti\",\"type\":\"vendor_subscription\",\"amou"
+    },
+    {
+      "id": "GET /wallet/haiti/admin/transactions",
+      "method": "GET",
+      "path": "/wallet/haiti/admin/transactions",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 1914,
+      "notes": "{\"transactions\":[{\"id\":\"cashout:8\",\"sourceId\":8,\"sourceTable\":\"cashout_requests\",\"userId\":2,\"userName\":\"Chelot goat\",\"userEmail\":\"[REDACTED]\",\"us"
+    },
+    {
+      "id": "GET /wallet/haiti/providers",
+      "method": "GET",
+      "path": "/wallet/haiti/providers",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 201,
+      "notes": "{\"moncash\":{\"enabled\":true,\"ready\":true,\"mode\":\"sandbox\"},\"natcash\":{\"enabled\":false,\"ready\":false,\"adapterAvailable\":false,\"status\":\"provider_not_ready\"}}"
+    },
+    {
+      "id": "GET /wallet/history",
+      "method": "GET",
+      "path": "/wallet/history",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 230,
+      "notes": "{\"transactions\":[{\"id\":2152,\"userId\":1,\"type\":\"vendor_subscription\",\"amountUsd\":-15,\"amountHtg\":null,\"rateUsed\":null,\"bonusPct\":null,\"paymentRef\":null,\"status\":"
+    },
+    {
+      "id": "GET /wallet/p2p/history",
+      "method": "GET",
+      "path": "/wallet/p2p/history",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 158,
+      "notes": "{\"transfers\":[{\"id\":7,\"amountUsd\":15,\"feeUsd\":0.75,\"netAmountUsd\":14.25,\"note\":null,\"status\":\"completed\",\"isInternational\":false,\"createdAt\":\"2026-06-16T02:27:1"
+    },
+    {
+      "id": "GET /wallet/p2p/search",
+      "method": "GET",
+      "path": "/wallet/p2p/search",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "{\"users\":[]}"
+    },
+    {
+      "id": "GET /wallet/promo/status",
+      "method": "GET",
+      "path": "/wallet/promo/status",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 93,
+      "notes": "{\"promoBalance\":0,\"unlockedBalance\":0,\"newUnlockableUsd\":0,\"totalRealBoostSpend\":86.44,\"totalAlreadyUnlocked\":0,\"spendInCurrentBlock\":6.44,\"toNextUnlock\":13.56,"
+    },
+    {
+      "id": "GET /wallet/referral",
+      "method": "GET",
+      "path": "/wallet/referral",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 123,
+      "notes": "{\"referralCode\":\"Samy93\",\"usedPromoCode\":false,\"totalReferred\":0,\"bonusesPaid\":0,\"pendingBonuses\":0,\"bonusPerReferral\":0.5,\"minRechargeForBonus\":0,\"greenBalance"
+    },
+    {
+      "id": "GET /wallet/settings",
+      "method": "GET",
+      "path": "/wallet/settings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 83,
+      "notes": "{\"rateHtgToUsd\":140,\"cashoutRateHtgToUsd\":134,\"rateDopToUsd\":60,\"bonusPct\":0,\"moncashPlatformNumber\":\"\"}"
+    },
+    {
+      "id": "GET /wallet/stripe/auto-retry",
+      "method": "GET",
+      "path": "/wallet/stripe/auto-retry",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 149,
+      "notes": "{\"credited\":0,\"checked\":5}"
+    },
+    {
+      "id": "GET /wholesale/admin/categories",
+      "method": "GET",
+      "path": "/wholesale/admin/categories",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 63,
+      "notes": "{\"categories\":[{\"category\":\"food\",\"count\":2,\"active\":2}]}"
+    },
+    {
+      "id": "GET /wholesale/admin/chats",
+      "method": "GET",
+      "path": "/wholesale/admin/chats",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 81,
+      "notes": "{\"conversations\":[{\"id\":80,\"buyerId\":1,\"sellerId\":3812,\"lastMessage\":\"\ud83d\udce6 QA-ISO-1796467867 Rice 25lb\",\"lastMessageAt\":\"2026-12-05T15:25:36.991Z\",\"conversationTyp"
+    },
+    {
+      "id": "GET /wholesale/admin/commerce",
+      "method": "GET",
+      "path": "/wholesale/admin/commerce",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 192,
+      "notes": "{\"quotations\":{\"total\":0,\"pending\":0,\"accepted\":0,\"paid\":0,\"expired\":0},\"payments\":{\"total\":0,\"pending\":0,\"paid\":0,\"failed\":0},\"orders\":{\"total\":0,\"disputed\":0,"
+    },
+    {
+      "id": "GET /wholesale/admin/countries",
+      "method": "GET",
+      "path": "/wholesale/admin/countries",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 75,
+      "notes": "{\"countries\":[{\"country\":\"Haiti\",\"products\":0,\"warehouses\":5,\"verified\":5}]}"
+    },
+    {
+      "id": "GET /wholesale/admin/flags",
+      "method": "GET",
+      "path": "/wholesale/admin/flags",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 70,
+      "notes": "{\"products\":[],\"note\":\"No wholesale flag queue yet \u2014 use depot verification and product archive.\"}"
+    },
+    {
+      "id": "GET /wholesale/admin/overview",
+      "method": "GET",
+      "path": "/wholesale/admin/overview",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 85,
+      "notes": "{\"products\":{\"active\":2,\"draft\":0,\"total\":11},\"warehouses\":{\"pending\":0,\"verified\":5,\"total\":5},\"sellers\":2,\"publicLaunch\":true}"
+    },
+    {
+      "id": "GET /wholesale/admin/reports",
+      "method": "GET",
+      "path": "/wholesale/admin/reports",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 106,
+      "notes": "{\"overview\":{\"openDisputes\":0,\"totalDisputes\":0,\"openReports\":0,\"totalReports\":0},\"disputes\":[],\"reports\":[],\"note\":\"No open wholesale disputes or reports yet.\""
+    },
+    {
+      "id": "GET /wholesale/admin/sellers",
+      "method": "GET",
+      "path": "/wholesale/admin/sellers",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 73,
+      "notes": "{\"sellers\":[{\"sellerId\":1,\"sellerName\":\"Fanfan\",\"sellerAvatar\":\"\",\"warehouses\":3,\"verified\":3,\"plan\":\"free\",\"verificationStatus\":\"verified\",\"onboardingComplete\""
+    },
+    {
+      "id": "GET /wholesale/blocks",
+      "method": "GET",
+      "path": "/wholesale/blocks",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 63,
+      "notes": "{\"blocks\":[]}"
+    },
+    {
+      "id": "GET /wholesale/compare",
+      "method": "GET",
+      "path": "/wholesale/compare",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 135,
+      "notes": "{\"products\":[]}"
+    },
+    {
+      "id": "GET /wholesale/disputes",
+      "method": "GET",
+      "path": "/wholesale/disputes",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 66,
+      "notes": "{\"disputes\":[],\"note\":\"Wholesale disputes are handled in chat with Flexa support.\"}"
+    },
+    {
+      "id": "GET /wholesale/favorites",
+      "method": "GET",
+      "path": "/wholesale/favorites",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 72,
+      "notes": "{\"favorites\":[],\"pagination\":{\"limit\":20,\"offset\":0,\"total\":0,\"hasMore\":false},\"countryFilter\":null}"
+    },
+    {
+      "id": "GET /wholesale/inquiries",
+      "method": "GET",
+      "path": "/wholesale/inquiries",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 150,
+      "notes": "{\"inquiries\":[{\"id\":9,\"buyerId\":1,\"sellerId\":3812,\"productId\":10,\"productTitle\":\"QA-ISO-1796467867 Rice 25lb\",\"productCountry\":\"Haiti\",\"qty\":1,\"message\":\"\ud83d\udce6 QA-I"
+    },
+    {
+      "id": "GET /wholesale/inventory",
+      "method": "GET",
+      "path": "/wholesale/inventory",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 89,
+      "notes": "{\"warehouses\":[{\"id\":1,\"sellerId\":1,\"sellerName\":null,\"name\":\"Flexa Delmas Depot\",\"country\":\"Haiti\",\"region\":null,\"city\":\"Delmas\",\"address\":\"Blvd Toussaint, Del"
+    },
+    {
+      "id": "GET /wholesale/launch",
+      "method": "GET",
+      "path": "/wholesale/launch",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 55,
+      "notes": "{\"configured\":false,\"url\":null,\"label\":\"Flexa Wholesale\",\"native\":true,\"publicLaunch\":true,\"lang\":null,\"categories\":[{\"slug\":\"food-beverages\",\"name\":\"Food & Bev"
+    },
+    {
+      "id": "GET /wholesale/orders",
+      "method": "GET",
+      "path": "/wholesale/orders",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 148,
+      "notes": "{\"orders\":[]}"
+    },
+    {
+      "id": "GET /wholesale/payment-methods",
+      "method": "GET",
+      "path": "/wholesale/payment-methods",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 61,
+      "notes": "{\"platform\":\"web\",\"methods\":[\"stripe\",\"fm_card\"],\"reason\":\"Haiti website checkout allows Stripe or FM Card.\",\"walletAvailable\":false,\"fmCardOnNative\":false}"
+    },
+    {
+      "id": "GET /wholesale/seller/analytics",
+      "method": "GET",
+      "path": "/wholesale/seller/analytics",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 102,
+      "notes": "{\"products\":{\"active\":0,\"draft\":0,\"featured\":0,\"totalStock\":0},\"inquiries\":{\"open\":3,\"quoted\":0,\"closed\":0,\"total\":3},\"warehouses\":{\"total\":3,\"verified\":3,\"pend"
+    },
+    {
+      "id": "GET /wholesale/seller/customers",
+      "method": "GET",
+      "path": "/wholesale/seller/customers",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 74,
+      "notes": "{\"customers\":[{\"buyerId\":1,\"buyerName\":\"Fanfan\",\"inquiries\":3}]}"
+    },
+    {
+      "id": "GET /wholesale/seller/documents",
+      "method": "GET",
+      "path": "/wholesale/seller/documents",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 70,
+      "notes": "{\"documents\":[],\"note\":\"Use Seller Identity verification (module=wholesale) for KYC documents.\"}"
+    },
+    {
+      "id": "GET /wholesale/seller/earnings",
+      "method": "GET",
+      "path": "/wholesale/seller/earnings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 78,
+      "notes": "{\"estimatedTotal\":0,\"currency\":\"USD\",\"totals\":[],\"closedDeals\":0,\"deals\":[],\"payoutsClaimed\":true,\"note\":\"Revenue from paid wholesale orders only. Active Connec"
+    },
+    {
+      "id": "GET /wholesale/seller/media",
+      "method": "GET",
+      "path": "/wholesale/seller/media",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 72,
+      "notes": "{\"media\":[{\"productId\":4,\"productTitle\":\"Haitian black beans 25lb\",\"url\":\"https://res.cloudinary.com/dvkbgodbk/image/upload/v1780520036/flexa-market/o5ot6blp1ma"
+    },
+    {
+      "id": "GET /wholesale/seller/reviews",
+      "method": "GET",
+      "path": "/wholesale/seller/reviews",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 72,
+      "notes": "{\"reviews\":[]}"
+    },
+    {
+      "id": "GET /wholesale/seller/settings",
+      "method": "GET",
+      "path": "/wholesale/seller/settings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 219,
+      "notes": "{\"settings\":{\"company\":\"\",\"chatAuto\":true,\"showStock\":true,\"logoUrl\":null,\"coverUrl\":null}}"
+    },
+    {
+      "id": "GET /wholesale/seller/stats",
+      "method": "GET",
+      "path": "/wholesale/seller/stats",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 122,
+      "notes": "{\"listings\":{\"active\":0,\"draft\":0,\"archived\":4},\"warehouses\":{\"total\":3,\"verified\":3},\"openInquiries\":3,\"sellableCountries\":[\"Haiti\"]}"
+    },
+    {
+      "id": "GET /wholesale/seller/team",
+      "method": "GET",
+      "path": "/wholesale/seller/team",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 69,
+      "notes": "{\"team\":[],\"note\":\"Team invites are not enabled for Wholesale yet.\"}"
+    }
+  ]
+}

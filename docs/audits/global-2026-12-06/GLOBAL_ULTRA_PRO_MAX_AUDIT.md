@@ -19,7 +19,7 @@ Stripe web + native · orders · reviews · favorites · map · IDV/Connect · a
 
 | Module | Web routes (≈) | Native screens (≈) | Live hub | Prod ready /100 | Delta vs Dec 5 audit |
 |--------|----------------|--------------------|----------|-----------------|----------------------|
-| Market core | listings/cart/orders cluster | tabs + shop/orders | **200** | **78** | ↑ order-bound reviews + cart Stripe resume queue (code); map/device still open |
+| Market core | listings/cart/orders cluster | tabs + shop/orders | **200** | **84** | ↑ reviews+cart resume+chat cards+map (code); device E2E still open |
 | Wholesale | 62 | 62 | **200** | **70** | ↑ (#484); Connect payouts + Livrezon fees incomplete |
 | Autoparts | 25 | 21 | **200** (was 403) | **80** | ↑↑ (#483 + nginx); no Connect |
 | Beauty | 24 | 21 | **200** | **80** | ↑ (#482 + IDV); null-pro / Connect |
@@ -75,12 +75,12 @@ Stripe web + native · orders · reviews · favorites · map · IDV/Connect · a
 
 ## C. Module scorecards
 
-### C1. Market core — Prod **78** (code; was 68)
+### C1. Market core — Prod **84** (code; was 68)
 - **Shipped (#486 + integrity):** carrier vs Haiti ship, offers, PaymentIntent/PaymentSheet + webhook settle, leave-review UI, Connect settings, global search, i18n.
-- **Closed (code):** `POST /reviews` requires delivered `orderId` + `reviews_order_uidx` (one review per order); web Cart is Stripe-only with `sessionStorage` resume queue after `/checkout/success`; PDP review redirects to orders.
-- **Critical gaps remaining:** **no marketplace listing map**; Boost IAP intentionally blocked; KYC is manual upload ≠ Stripe Identity; **device / Stripe Test Mode E2E UNVERIFIED**; multi-seller single Checkout Session still impossible (honest sequential only).
+- **Closed (code):** `POST /reviews` requires delivered `orderId` + `reviews_order_uidx`; web Cart Stripe-only + resume queue; PDP review → orders; `POST /conversations` seeds durable `market_card`; web MessageThread renders market cards; native `/map` + web `/map` list GPS listings.
+- **Critical gaps remaining:** Boost IAP intentionally blocked; KYC is manual upload ≠ Stripe Identity; **device / Stripe Test Mode E2E UNVERIFIED**; multi-seller single Checkout Session still impossible (honest sequential only); map is list+Maps deep-link (not embedded tile map).
 - **P0 remaining:** PaymentSheet/Checkout device E2E.
-- **P1:** Listing map · Identity provider depth.
+- **P1:** Identity provider depth · richer map tiles.
 - **P2:** Web PaymentElement parity with Wholesale/Beauty.
 - **Not 100%:** Do not claim Pro Max 100% until authenticated buyer/seller device proof.
 

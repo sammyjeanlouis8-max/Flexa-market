@@ -19,6 +19,9 @@ export type Listing = {
   city?: string | null;
   location?: string | null;
   country?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  distanceKm?: number | null;
   category?: string | null;
   categorySlug?: string | null;
   condition?: string | null;
@@ -97,6 +100,8 @@ export async function fetchListings(
     category?: string;
     /** When true, server filters isBoosted (Flexa Picks / boosted feed). */
     boosted?: boolean;
+    /** Geographic expansion: nearby → city → state → country. */
+    scope?: "nearby" | "city" | "state" | "country";
   },
   opts: FetchOpts = {},
 ): Promise<ListingsPage> {
@@ -108,6 +113,7 @@ export async function fetchListings(
   if (params.q) q.set("q", params.q);
   if (params.category) q.set("category", params.category);
   if (params.boosted) q.set("boosted", "true");
+  if (params.scope) q.set("scope", params.scope);
   const res = await apiFetch(`/listings?${q}`, opts);
   if (!res.ok) throw new Error(`Listings failed (${res.status})`);
   return res.json();

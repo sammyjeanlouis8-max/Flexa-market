@@ -68,10 +68,20 @@ test("native home no longer requires Deliver to chrome (removed)", () => {
 
 test("native home mirrors WebView sections with live data hooks", () => {
   const home = read("app/(tabs)/index.tsx");
+  const drawer = read("components/shell/AppDrawer.tsx");
+  const header = read("components/shell/AppHeader.tsx");
   assert.match(home, /Shop by Category/);
   assert.match(home, /Today/);
-  assert.match(home, /Admin View/);
-  assert.match(home, /mayAccessFlexaControl|isAdmin/);
+  // Admin View moved off Home into Flexa Control drawer (RBAC unchanged).
+  assert.doesNotMatch(home, /home-admin-view/);
+  assert.doesNotMatch(home, /mayAccessFlexaControl/);
+  assert.match(drawer, /Flexa Control|drawer-admin/);
+  assert.match(drawer, /mayAccessFlexaControl|isSuperAdmin|isAdmin/);
+  // Premium compact chrome: no Profile in header; Sell chip + country chip on Home.
+  assert.match(header, /showProfile\s*=\s*false/);
+  assert.match(home, /home-country-chip/);
+  assert.match(home, /home-sell-chip/);
+  assert.doesNotMatch(home, /quickEntryRow/);
   assert.match(home, /fetchHomeStats/);
   assert.match(home, /fetchCategories/);
   assert.match(home, /useTabContentPaddingBottom/);

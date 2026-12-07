@@ -255,8 +255,19 @@ router.post("/promo/validate", requireAuth, async (req, res): Promise<void> => {
 // ─── Admin: list promo codes ─────────────────────────────────────────────────
 
 router.get("/admin/promo/codes", requireAuth, requireAdmin, async (_req, res): Promise<void> => {
-  const rows = await db.select().from(promoCodesTable).orderBy(desc(promoCodesTable.createdAt));
-  res.json(rows);
+  try {
+    const rows = await db.select().from(promoCodesTable).orderBy(desc(promoCodesTable.createdAt));
+    res.json(rows);
+  } catch (err: any) {
+    logger.error({ err: err?.message }, "GET /admin/promo/codes failed");
+    // Missing table / schema drift must not 500 the admin shell — empty list until migration applies.
+    const msg = String(err?.message || "");
+    if (/promo_codes|does not exist|undefined_table/i.test(msg)) {
+      res.json([]);
+      return;
+    }
+    res.status(500).json({ error: "Internal server error" });
+  }
 });
 
 // ─── Admin: create promo code ────────────────────────────────────────────────

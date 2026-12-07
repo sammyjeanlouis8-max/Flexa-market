@@ -6136,6 +6136,37 @@ CREATE INDEX IF NOT EXISTS wholesale_reports_reporter_idx ON wholesale_reports(r
 CREATE INDEX IF NOT EXISTS deliveries_wholesale_order_id_idx ON deliveries(wholesale_order_id)`,
   });
 
+  // Promo codes — schema existed in drizzle but had no startup CREATE (admin list 500).
+  migrations.push({
+    name: "promo_codes.create_table.v1",
+    sql: `CREATE TABLE IF NOT EXISTS promo_codes (
+      id serial PRIMARY KEY,
+      code text NOT NULL UNIQUE,
+      discount_type text NOT NULL DEFAULT 'percent',
+      discount_value real NOT NULL,
+      min_order_value real NOT NULL DEFAULT 0,
+      max_uses integer,
+      uses_count integer NOT NULL DEFAULT 0,
+      max_uses_per_user integer NOT NULL DEFAULT 1,
+      expires_at timestamptz,
+      active boolean NOT NULL DEFAULT true,
+      description text,
+      created_by integer REFERENCES users(id),
+      created_at timestamptz NOT NULL DEFAULT now()
+    );
+CREATE TABLE IF NOT EXISTS promo_code_uses (
+      id serial PRIMARY KEY,
+      code_id integer NOT NULL REFERENCES promo_codes(id),
+      user_id integer NOT NULL REFERENCES users(id),
+      transaction_id integer,
+      discount_amount real NOT NULL,
+      original_price real NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now()
+    );
+CREATE INDEX IF NOT EXISTS promo_code_uses_code_id_idx ON promo_code_uses(code_id);
+CREATE INDEX IF NOT EXISTS promo_code_uses_user_id_idx ON promo_code_uses(user_id)`,
+  });
+
   // Séduire Beauty — DB-level overlap protection (btree_gist exclusion) + reservation index.
   // Soft holds use advisory locks + expireAbandonedBeautyAppointments; exclusion is the hard stop.
   migrations.push({

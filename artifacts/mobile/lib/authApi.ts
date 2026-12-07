@@ -62,47 +62,84 @@ async function parseError(res: Response): Promise<AuthFailure> {
   };
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isRetryableAuthStatus(status: number): boolean {
+  return status === 0 || status >= 500;
+}
+
 export async function loginWithEmail(input: {
   email: string;
   password: string;
   eulaAccepted: boolean;
 }): Promise<{ ok: true; data: AuthSuccess } | { ok: false; error: AuthFailure }> {
-  try {
-    const deviceId = await getOrCreateDeviceId();
-    const res = await fetch(`${getBaseUrl()}/auth/login`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify({
-        email: input.email.trim().toLowerCase(),
-        password: input.password.trim(),
-        eulaAccepted: input.eulaAccepted,
-        deviceId,
-      }),
-    });
-    if (!res.ok) {
-      return { ok: false, error: await parseError(res) };
-    }
-    const data = (await res.json()) as AuthSuccess;
-    if (!data?.token) {
-      return {
-        ok: false,
-        error: { status: res.status, error: "Login initialization failed" },
-      };
-    }
-    return { ok: true, data };
-  } catch {
-    return {
-      ok: false,
-      error: {
+  const maxAttempts = 3;
+  let lastFailure: AuthFailure = {
+    status: 0,
+    error:
+      "Can't reach the server right now. Check your connection and try again in a moment.",
+  };
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      const deviceId = await getOrCreateDeviceId();
+      const res = await fetch(`${getBaseUrl()}/auth/login`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          email: input.email.trim().toLowerCase(),
+          password: input.password.trim(),
+          eulaAccepted: input.eulaAccepted,
+          deviceId,
+        }),
+      });
+      if (!res.ok) {
+        lastFailure = await parseError(res);
+        if (attempt < maxAttempts && isRetryableAuthStatus(lastFailure.status)) {
+          await sleep(400 * attempt);
+          continue;
+        }
+        if (lastFailure.status >= 500) {
+          lastFailure = {
+            ...lastFailure,
+            error:
+              "The server is temporarily unavailable. Please try again in a moment.",
+          };
+        } else if (lastFailure.status === 429) {
+          lastFailure = {
+            ...lastFailure,
+            error: "Too many attempts. Please wait a few minutes and try again.",
+          };
+        }
+        return { ok: false, error: lastFailure };
+      }
+      const data = (await res.json()) as AuthSuccess;
+      if (!data?.token) {
+        return {
+          ok: false,
+          error: { status: res.status, error: "Login initialization failed" },
+        };
+      }
+      return { ok: true, data };
+    } catch {
+      lastFailure = {
         status: 0,
         error:
           "Can't reach the server right now. Check your connection and try again in a moment.",
-      },
-    };
+      };
+      if (attempt < maxAttempts) {
+        await sleep(400 * attempt);
+        continue;
+      }
+    }
   }
+
+  return { ok: false, error: lastFailure };
 }
 
 export async function registerAccount(input: {

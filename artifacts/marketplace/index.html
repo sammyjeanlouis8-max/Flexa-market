@@ -3,6 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
+    <!-- Apex-only: www currently has a broken TLS cert at the edge. Prefer apex. -->
+    <script>
+      (function () {
+        try {
+          var h = location.hostname || "";
+          if (h === "www.flexamarket.com") {
+            location.replace("https://flexamarket.com" + location.pathname + location.search + location.hash);
+          }
+        } catch (e) {}
+      })();
+    </script>
 
     <!-- ═══════════════════════ SEO CORE ═══════════════════════ -->
     <title>Flexa Market — Buy &amp; sell online | flexamarket.com</title>

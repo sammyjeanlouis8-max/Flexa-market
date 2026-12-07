@@ -12,6 +12,8 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppHeader } from "@/components/shell/AppHeader";
+import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
@@ -39,6 +41,13 @@ const PREF_ROWS: Row[] = [
   { label: "Language", value: "App language", href: "/language-picker", icon: "globe" },
 ];
 
+const QUICK_ACTIONS: { label: string; href: string; icon: keyof typeof Feather.glyphMap }[] = [
+  { label: "Sell", href: "/sell", icon: "plus-square" },
+  { label: "Boost", href: "/my-boosts", icon: "zap" },
+  { label: "Orders", href: "/orders", icon: "package" },
+  { label: "Payments", href: "/settings/payments", icon: "credit-card" },
+];
+
 const SUPPORT_ROWS: Row[] = [
   { label: "Help & Support", value: "FAQ & tickets", href: "/settings/help", icon: "help-circle" },
   { label: "Orders and delivery tracking", value: "Track purchases", href: "/orders", icon: "truck" },
@@ -58,13 +67,14 @@ export default function SettingsScreen() {
 
   const renderRows = (rows: Row[]) =>
     rows.map((item) => (
-      <Pressable testID="auto-settings-91e21bdb"
+      <Pressable
+        testID="auto-settings-91e21bdb"
         key={item.href + item.label}
         style={styles.row}
         onPress={() => router.push(item.href as any)}
       >
         <View style={styles.iconBox}>
-          <Feather name={item.icon} size={16} color="#0F766E" />
+          <Feather name={item.icon} size={16} color={colors.flexaGreen} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.label}>{item.label}</Text>
@@ -75,74 +85,98 @@ export default function SettingsScreen() {
     ));
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
-      <View style={styles.topBar}>
-        <Pressable testID="auto-settings-ecbf5b35"
-          style={styles.back}
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
-        >
-          <Feather name="arrow-left" size={22} color="#0F172A" />
-        </Pressable>
-        <Text style={styles.title}>Settings</Text>
-        <View style={{ width: 40 }} />
-      </View>
+    <View style={styles.root}>
+      <AppHeader title="Settings" showBack showMenu={false} showBell={false} showCart={false} showProfile={false} />
 
       <ScrollView
-        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) + 24 }}
+        contentContainerStyle={{ padding: 16, paddingBottom: Math.max(insets.bottom, 12) + 24 }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
         {user ? (
-          <View style={styles.profileCard}>
-            {avatar ? (
-              <Image source={{ uri: avatar }} style={styles.avatar} contentFit="cover" />
-            ) : (
-              <View style={[styles.avatar, styles.avatarPh]}>
-                <Feather name="user" size={26} color="#94A3B8" />
+          <View style={styles.hero}>
+            <View style={styles.heroDecorA} />
+            <View style={styles.heroDecorB} />
+            <View style={styles.heroProfileRow}>
+              {avatar ? (
+                <Image source={{ uri: avatar }} style={styles.heroAvatar} contentFit="cover" />
+              ) : (
+                <View style={[styles.heroAvatar, styles.avatarPh]}>
+                  <Feather name="user" size={24} color="rgba(255,255,255,0.7)" />
+                </View>
+              )}
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.heroName} numberOfLines={1}>
+                  {user.name || "Account"}
+                  {verified ? " ✓" : ""}
+                </Text>
+                {user.email ? (
+                  <Text style={styles.heroEmail} numberOfLines={1}>
+                    {user.email}
+                  </Text>
+                ) : null}
+                <Text style={styles.heroMeta}>
+                  {verified ? "Verified" : "Unverified"} · {user.country ?? country}
+                </Text>
               </View>
-            )}
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={styles.profileName} numberOfLines={1}>
-                {user.name} {verified ? "✓" : ""}
-              </Text>
-              <Text style={styles.profileMeta}>
-                {verified ? "Verified" : "Unverified"} · {user.country ?? country}
-              </Text>
             </View>
           </View>
         ) : null}
 
-        <Text style={styles.section}>Country & Region</Text>
-        <Pressable testID="auto-settings-9d80ab01" style={styles.row} onPress={() => setOpen(true)}>
-          <View style={styles.iconBox}>
-            <Feather name="globe" size={16} color="#0F766E" />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.label}>Country & Region</Text>
-            <Text style={styles.value}>
-              {COUNTRY_FLAGS[country] ?? ""} {country}
-            </Text>
-          </View>
-          <Feather name="chevron-right" size={18} color="#94A3B8" />
-        </Pressable>
+        <View style={styles.quickGrid}>
+          {QUICK_ACTIONS.map((action) => (
+            <Pressable
+              key={action.href}
+              style={styles.quickTile}
+              onPress={() => router.push(action.href as any)}
+            >
+              <View style={styles.quickIcon}>
+                <Feather name={action.icon} size={18} color={colors.flexaGreen} />
+              </View>
+              <Text style={styles.quickLabel}>{action.label}</Text>
+            </Pressable>
+          ))}
+        </View>
 
-        <Text style={styles.section}>Account</Text>
-        {renderRows(ACCOUNT_ROWS)}
+        <View style={styles.groupCard}>
+          <Text style={styles.section}>Country & Region</Text>
+          <Pressable testID="auto-settings-9d80ab01" style={styles.row} onPress={() => setOpen(true)}>
+            <View style={styles.iconBox}>
+              <Feather name="globe" size={16} color={colors.flexaGreen} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.label}>Country & Region</Text>
+              <Text style={styles.value}>
+                {COUNTRY_FLAGS[country] ?? ""} {country}
+              </Text>
+            </View>
+            <Feather name="chevron-right" size={18} color="#94A3B8" />
+          </Pressable>
+        </View>
 
-        <Text style={styles.section}>Preferences</Text>
-        {renderRows(PREF_ROWS)}
-        <Pressable testID="auto-settings-332c36b2" style={styles.row} onPress={() => toggleDark()}>
-          <View style={styles.iconBox}>
-            <Feather name={isDark ? "sun" : "moon"} size={16} color="#0F766E" />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.label}>Dark mode</Text>
-            <Text style={styles.value}>{isDark ? "On" : "Off"}</Text>
-          </View>
-        </Pressable>
+        <View style={styles.groupCard}>
+          <Text style={styles.section}>Account</Text>
+          {renderRows(ACCOUNT_ROWS)}
+        </View>
 
-        <Text style={styles.section}>Support</Text>
-        {renderRows(SUPPORT_ROWS)}
+        <View style={styles.groupCard}>
+          <Text style={styles.section}>Preferences</Text>
+          {renderRows(PREF_ROWS)}
+          <Pressable testID="auto-settings-332c36b2" style={styles.row} onPress={() => toggleDark()}>
+            <View style={styles.iconBox}>
+              <Feather name={isDark ? "sun" : "moon"} size={16} color={colors.flexaGreen} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.label}>Dark mode</Text>
+              <Text style={styles.value}>{isDark ? "On" : "Off"}</Text>
+            </View>
+          </Pressable>
+        </View>
+
+        <View style={styles.groupCard}>
+          <Text style={styles.section}>Support</Text>
+          {renderRows(SUPPORT_ROWS)}
+        </View>
 
         {user ? (
           <Pressable testID="auto-settings-f13292c9"
@@ -192,46 +226,86 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#F8FAFC", paddingHorizontal: 16 },
-  topBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 12,
+  root: { flex: 1, backgroundColor: colors.light.background },
+  hero: {
+    borderRadius: colors.radius + 4,
+    padding: 16,
+    marginBottom: 14,
+    overflow: "hidden",
+    backgroundColor: colors.flexaGreenDeep,
   },
-  back: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+  heroDecorA: {
+    position: "absolute",
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: "rgba(255,255,255,0.08)",
+    top: -20,
+    right: -8,
+  },
+  heroDecorB: {
+    position: "absolute",
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: "rgba(255,255,255,0.06)",
+    bottom: 8,
+    left: 12,
+  },
+  heroProfileRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  heroAvatar: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.35)",
+    backgroundColor: "rgba(255,255,255,0.12)",
+  },
+  avatarPh: { alignItems: "center", justifyContent: "center" },
+  heroName: { fontSize: 18, fontWeight: "900", color: "#fff" },
+  heroEmail: { fontSize: 13, color: "rgba(255,255,255,0.85)", marginTop: 2, fontWeight: "600" },
+  heroMeta: { fontSize: 12, color: "rgba(255,255,255,0.72)", marginTop: 4, fontWeight: "600" },
+  quickGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+    marginBottom: 14,
+  },
+  quickTile: {
+    width: "48%",
+    flexGrow: 1,
+    flexBasis: "46%",
+    backgroundColor: colors.light.card,
+    borderRadius: colors.radius,
+    borderWidth: 1,
+    borderColor: colors.light.border,
+    padding: 14,
+    gap: 8,
+  },
+  quickIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: colors.flexaEmeraldLight,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
   },
-  title: { fontSize: 18, fontWeight: "800", color: "#0F172A" },
-  profileCard: {
-    flexDirection: "row",
-    gap: 12,
-    alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    borderRadius: 14,
+  quickLabel: { fontSize: 14, fontWeight: "800", color: colors.light.text },
+  groupCard: {
+    backgroundColor: colors.light.card,
+    borderRadius: colors.radius,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
-    padding: 14,
-    marginBottom: 8,
+    borderColor: colors.light.border,
+    padding: 12,
+    marginBottom: 12,
   },
-  avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: "#E2E8F0" },
-  avatarPh: { alignItems: "center", justifyContent: "center" },
-  profileName: { fontSize: 16, fontWeight: "800", color: "#0F172A" },
-  profileMeta: { fontSize: 12, color: "#64748B", marginTop: 2 },
   section: {
-    marginTop: 14,
-    marginBottom: 6,
+    marginTop: 4,
+    marginBottom: 8,
     marginLeft: 4,
     fontSize: 11,
     fontWeight: "800",
-    color: "#64748B",
+    color: colors.flexaEmerald,
     letterSpacing: 0.6,
     textTransform: "uppercase",
   },
@@ -239,10 +313,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.light.secondary,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: colors.light.border,
     padding: 14,
     marginBottom: 8,
   },
@@ -250,12 +324,12 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 10,
-    backgroundColor: "#ECFDF5",
+    backgroundColor: colors.flexaEmeraldLight,
     alignItems: "center",
     justifyContent: "center",
   },
-  label: { fontSize: 14, fontWeight: "700", color: "#0F172A" },
-  value: { fontSize: 12, color: "#64748B", marginTop: 2 },
+  label: { fontSize: 14, fontWeight: "700", color: colors.light.text },
+  value: { fontSize: 12, color: colors.light.mutedForeground, marginTop: 2 },
   hint: {
     marginTop: 12,
     fontSize: 13,

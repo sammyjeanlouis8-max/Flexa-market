@@ -96,24 +96,91 @@ export default function DriverDashboardScreen() {
   };
 
   const list = tab === "available" ? available : mine;
+  const isOnline =
+    stats?.driver?.isOnline === true ||
+    stats?.isOnline === true ||
+    appStatus === "approved" ||
+    appStatus === "active";
+  const onlineLabel = isOnline ? "Online · ready for jobs" : `Status: ${appStatus || "offline"}`;
 
   return (
     <View style={styles.root}>
       <AppHeader title="Driver dashboard" showBack />
+
+      <View style={styles.hero}>
+        <View style={styles.heroDecorA} />
+        <View style={styles.heroDecorB} />
+        <Text style={styles.heroEyebrow}>LIVREZÒN · DRIVER</Text>
+        <View style={styles.heroStatusRow}>
+          <View style={[styles.statusDot, isOnline && styles.statusDotOn]} />
+          <Text style={styles.heroTitle}>{onlineLabel}</Text>
+        </View>
+        <Text style={styles.heroSub}>
+          {country === "Haiti"
+            ? "Haiti offers open in Livrezòn — tap Available for satellite feed."
+            : "Accept nearby deliveries and track milestones in My jobs."}
+        </Text>
+      </View>
+
       <View style={styles.stats}>
         <View style={styles.stat}>
+          <View style={styles.statIcon}>
+            <Feather name="activity" size={16} color={colors.flexaGreen} />
+          </View>
           <Text style={styles.statLabel}>Status</Text>
           <Text style={styles.statValue}>{appStatus || "—"}</Text>
         </View>
         <View style={styles.stat}>
+          <View style={styles.statIcon}>
+            <Feather name="package" size={16} color={colors.flexaOrange} />
+          </View>
           <Text style={styles.statLabel}>Deliveries</Text>
           <Text style={styles.statValue}>{stats?.deliveryCount ?? stats?.completed ?? "—"}</Text>
         </View>
         <View style={styles.stat}>
+          <View style={styles.statIcon}>
+            <Feather name="dollar-sign" size={16} color={colors.flexaEmerald} />
+          </View>
           <Text style={styles.statLabel}>Earnings</Text>
           <Text style={styles.statValue}>{money(stats?.earningsTotal ?? stats?.earnings ?? 0)}</Text>
         </View>
       </View>
+
+      <View style={styles.quickRow}>
+        {(
+          [
+            {
+              icon: "radio" as const,
+              label: "Livrezòn",
+              onPress: () => router.push("/delivery/deliveries"),
+            },
+            {
+              icon: "map" as const,
+              label: "Available",
+              onPress: () =>
+                country === "Haiti" ? router.push("/delivery/deliveries") : setTab("available"),
+            },
+            {
+              icon: "briefcase" as const,
+              label: "My jobs",
+              onPress: () => setTab("mine"),
+            },
+            {
+              icon: "file-text" as const,
+              label: "Apply",
+              onPress: () => router.push("/driver-apply"),
+            },
+          ] as const
+        ).map((action) => (
+          <Pressable key={action.label} style={styles.quickTile} onPress={action.onPress}>
+            <View style={styles.quickIcon}>
+              <Feather name={action.icon} size={16} color={colors.flexaGreen} />
+            </View>
+            <Text style={styles.quickLabel}>{action.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+
       <View style={styles.tabs}>
         {(["available", "mine"] as const).map((t) => (
           <Pressable
@@ -206,18 +273,98 @@ export default function DriverDashboardScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.light.background },
-  stats: { flexDirection: "row", gap: 8, padding: 12 },
+  hero: {
+    marginHorizontal: 16,
+    marginTop: 10,
+    borderRadius: colors.radius + 4,
+    padding: 16,
+    overflow: "hidden",
+    backgroundColor: colors.flexaGreenDeep,
+  },
+  heroDecorA: {
+    position: "absolute",
+    width: 110,
+    height: 110,
+    borderRadius: 55,
+    backgroundColor: "rgba(255,255,255,0.08)",
+    top: -28,
+    right: -10,
+  },
+  heroDecorB: {
+    position: "absolute",
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: "rgba(255,255,255,0.06)",
+    bottom: 10,
+    left: 16,
+  },
+  heroEyebrow: {
+    color: "rgba(255,255,255,0.7)",
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.8,
+  },
+  heroStatusRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 },
+  statusDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: "rgba(255,255,255,0.35)",
+  },
+  statusDotOn: { backgroundColor: "#34D399" },
+  heroTitle: { color: "#fff", fontSize: 18, fontWeight: "900", flex: 1, textTransform: "capitalize" },
+  heroSub: { color: "rgba(255,255,255,0.82)", fontSize: 13, lineHeight: 18, marginTop: 8, fontWeight: "600" },
+  stats: { flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingTop: 12 },
   stat: {
     flex: 1,
-    backgroundColor: "#fff",
-    borderRadius: 12,
+    backgroundColor: colors.light.card,
+    borderRadius: colors.radius,
     borderWidth: 1,
     borderColor: colors.light.border,
     padding: 10,
   },
-  statLabel: { fontSize: 11, color: "#94A3B8", fontWeight: "700" },
+  statIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    backgroundColor: colors.flexaEmeraldLight,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 6,
+  },
+  statLabel: { fontSize: 11, color: colors.light.mutedForeground, fontWeight: "700" },
   statValue: { marginTop: 4, fontWeight: "800", color: colors.light.text, textTransform: "capitalize" },
-  tabs: { flexDirection: "row", gap: 8, paddingHorizontal: 12 },
+  quickRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  quickTile: {
+    width: "23%",
+    flexGrow: 1,
+    minWidth: 72,
+    backgroundColor: colors.light.card,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.light.border,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+    alignItems: "center",
+    gap: 6,
+  },
+  quickIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: colors.flexaEmeraldLight,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  quickLabel: { fontSize: 11, fontWeight: "800", color: colors.light.text, textAlign: "center" },
+  tabs: { flexDirection: "row", gap: 8, paddingHorizontal: 16 },
   tab: {
     flex: 1,
     height: 40,
@@ -235,8 +382,8 @@ const styles = StyleSheet.create({
   bannerText: { color: "#B91C1C" },
   empty: { color: "#94A3B8", fontWeight: "600" },
   card: {
-    backgroundColor: "#fff",
-    borderRadius: 14,
+    backgroundColor: colors.light.card,
+    borderRadius: colors.radius,
     borderWidth: 1,
     borderColor: colors.light.border,
     padding: 14,

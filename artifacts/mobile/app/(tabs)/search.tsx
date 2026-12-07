@@ -5,16 +5,17 @@ import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import { ListingCard } from "@/components/ListingCard";
 import { SearchBar } from "@/components/SearchBar";
+import { SkeletonCard } from "@/components/SkeletonCard";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
@@ -30,6 +31,9 @@ import {
 } from "@/lib/globalSearchApi";
 
 type Category = { id: number | string; name: string; slug: string; icon?: string };
+
+const FOREST = colors.flexaGreen;
+const MINT = colors.flexaEmeraldLight;
 
 export default function CategoriesTab() {
   const router = useRouter();
@@ -126,135 +130,195 @@ export default function CategoriesTab() {
     if (params.boosted === "true") setBoostedOnly(true);
   }, [params.boosted, params.category, params.q]);
 
+  const categoryTiles = [{ id: "all", name: t("allCategories"), slug: "", icon: "🛍️" }, ...categories];
+
+  const discoveryHeader = (
+    <View style={styles.discoveryBlock}>
+      <View style={styles.hero}>
+        <Text style={styles.heroEyebrow}>{country}</Text>
+        <Text style={styles.heroTitle}>{t("market_categoriesTitle")}</Text>
+        <Text style={styles.heroSub}>{t("market_searchPlaceholder")}</Text>
+        <View style={styles.searchShell}>
+          <SearchBar
+            value={query}
+            onChangeText={setQuery}
+            onSubmit={() => {
+              if (token && query.trim().length >= 2) {
+                void recordHomeSearch(token, query, category).catch(() => {});
+              }
+              void load();
+            }}
+            placeholder={t("market_searchPlaceholder")}
+            onCameraPress={() => router.push("/smart-scan" as any)}
+          />
+        </View>
+      </View>
+
+      <Text style={styles.sectionLabel}>Categories</Text>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.tileRow}
+      >
+        {categoryTiles.map((item) => {
+          const selected = (item.slug || null) === category || (!item.slug && !category);
+          return (
+            <Pressable
+              testID="auto-search-378d1bba"
+              key={String(item.id)}
+              onPress={() => setCategory(item.slug || null)}
+              style={[styles.tile, selected && styles.tileActive]}
+            >
+              <Text style={styles.tileIcon}>{item.icon || "📦"}</Text>
+              <Text style={[styles.tileText, selected && styles.tileTextActive]} numberOfLines={2}>
+                {item.name}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+
+      <Pressable
+        testID="auto-search-23226daa"
+        style={[styles.boostFilter, boostedOnly && styles.boostFilterOn]}
+        onPress={() => setBoostedOnly((v) => !v)}
+      >
+        <Feather name="zap" size={14} color={boostedOnly ? "#FFFFFF" : colors.flexaOrange} />
+        <Text style={[styles.boostText, boostedOnly && { color: "#FFFFFF" }]}>
+          {t("market_boostedFilter")}
+        </Text>
+      </Pressable>
+
+      {usingGlobal ? (
+        <Text style={styles.globalHint} testID="search-global-active">
+          {t("market_globalSearchActive")}
+        </Text>
+      ) : null}
+
+      {loading ? (
+        <View style={styles.skeletonGrid}>
+          <View style={styles.row}>
+            <SkeletonCard />
+            <SkeletonCard />
+          </View>
+          <View style={styles.row}>
+            <SkeletonCard />
+            <SkeletonCard />
+          </View>
+        </View>
+      ) : error ? (
+        <Text style={styles.message}>{error}</Text>
+      ) : null}
+    </View>
+  );
+
+  const showResults = !loading && !error;
+
   return (
     <View style={styles.root}>
       <AppHeader title={t("market_categoriesTitle")} showBrand={false} />
-      <View style={styles.body}>
-        <SearchBar
-          value={query}
-          onChangeText={setQuery}
-          onSubmit={() => {
-            if (token && query.trim().length >= 2) {
-              void recordHomeSearch(token, query, category).catch(() => {});
-            }
-            void load();
-          }}
-          placeholder={t("market_searchPlaceholder")}
-          onCameraPress={() => router.push("/smart-scan" as any)}
-        />
-
+      {usingGlobal && showResults ? (
         <FlatList
-          horizontal
-          data={[{ id: "all", name: t("allCategories"), slug: "", icon: "" }, ...categories]}
-          keyExtractor={(c) => String(c.id)}
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chips}
-          renderItem={({ item }) => {
-            const selected = (item.slug || null) === category || (!item.slug && !category);
-            return (
-              <Pressable
-                testID="auto-search-378d1bba"
-                onPress={() => setCategory(item.slug || null)}
-                style={[styles.chip, selected && styles.chipActive]}
-              >
-                {item.icon ? <Text>{item.icon} </Text> : null}
-                <Text style={[styles.chipText, selected && styles.chipTextActive]}>{item.name}</Text>
-              </Pressable>
-            );
-          }}
+          data={globalHits}
+          keyExtractor={(item) => `${item.module}-${item.id}`}
+          ListHeaderComponent={discoveryHeader}
+          contentContainerStyle={styles.list}
+          refreshControl={
+            <RefreshControl refreshing={loading} onRefresh={load} tintColor={FOREST} />
+          }
+          ListEmptyComponent={<Text style={styles.message}>{t("searchNoResults")}</Text>}
+          renderItem={({ item }) => (
+            <Pressable
+              style={styles.hit}
+              onPress={() => router.push(nativeRouteForHit(item) as any)}
+              testID={`global-hit-${item.module}-${item.id}`}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={styles.hitTitle} numberOfLines={2}>
+                  {item.title}
+                </Text>
+                <Text style={styles.hitMeta}>
+                  {moduleLabel(item.module)}
+                  {item.country ? ` · ${item.country}` : ""}
+                </Text>
+              </View>
+              <Feather name="chevron-right" size={18} color="#94A3B8" />
+            </Pressable>
+          )}
+          ListFooterComponent={<View style={{ height: 24 }} />}
         />
-
-        <Pressable
-          testID="auto-search-23226daa"
-          style={[styles.boostFilter, boostedOnly && styles.boostFilterOn]}
-          onPress={() => setBoostedOnly((v) => !v)}
-        >
-          <Feather name="zap" size={14} color={boostedOnly ? "#FFFFFF" : colors.flexaOrange} />
-          <Text style={[styles.boostText, boostedOnly && { color: "#FFFFFF" }]}>
-            {t("market_boostedFilter")}
-          </Text>
-        </Pressable>
-
-        {usingGlobal ? (
-          <Text style={styles.globalHint} testID="search-global-active">
-            {t("market_globalSearchActive")}
-          </Text>
-        ) : null}
-
-        {loading ? (
-          <ActivityIndicator color={colors.flexaGreen} style={{ marginTop: 40 }} />
-        ) : error ? (
-          <Text style={styles.message}>{error}</Text>
-        ) : usingGlobal ? (
-          <FlatList
-            data={globalHits}
-            keyExtractor={(item) => `${item.module}-${item.id}`}
-            contentContainerStyle={styles.list}
-            refreshControl={
-              <RefreshControl refreshing={loading} onRefresh={load} tintColor={colors.flexaGreen} />
-            }
-            ListEmptyComponent={<Text style={styles.message}>{t("searchNoResults")}</Text>}
-            renderItem={({ item }) => (
-              <Pressable
-                style={styles.hit}
-                onPress={() => router.push(nativeRouteForHit(item) as any)}
-                testID={`global-hit-${item.module}-${item.id}`}
-              >
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.hitTitle} numberOfLines={2}>
-                    {item.title}
-                  </Text>
-                  <Text style={styles.hitMeta}>
-                    {moduleLabel(item.module)}
-                    {item.country ? ` · ${item.country}` : ""}
-                  </Text>
-                </View>
-                <Feather name="chevron-right" size={18} color="#94A3B8" />
-              </Pressable>
-            )}
-            ListFooterComponent={<View style={{ height: 24 }} />}
-          />
-        ) : (
-          <FlatList
-            data={listings}
-            keyExtractor={(item) => String(item.id)}
-            numColumns={2}
-            columnWrapperStyle={styles.row}
-            contentContainerStyle={styles.list}
-            refreshControl={
-              <RefreshControl refreshing={loading} onRefresh={load} tintColor={colors.flexaGreen} />
-            }
-            ListEmptyComponent={
+      ) : (
+        <FlatList
+          data={showResults ? listings : []}
+          keyExtractor={(item) => String(item.id)}
+          numColumns={2}
+          columnWrapperStyle={styles.row}
+          ListHeaderComponent={discoveryHeader}
+          contentContainerStyle={styles.list}
+          refreshControl={
+            <RefreshControl refreshing={loading} onRefresh={load} tintColor={FOREST} />
+          }
+          ListEmptyComponent={
+            showResults ? (
               <Text style={styles.message}>
                 {t("market_noProductsIn")} {country}.
               </Text>
-            }
-            renderItem={({ item }) => <ListingCard item={item} />}
-            ListFooterComponent={<View style={{ height: 24 }} />}
-          />
-        )}
-      </View>
+            ) : null
+          }
+          renderItem={({ item }) => <ListingCard item={item} />}
+          ListFooterComponent={<View style={{ height: 24 }} />}
+        />
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#FFFFFF" },
-  body: { flex: 1, paddingHorizontal: 12, paddingTop: 10, gap: 10 },
-  chips: { gap: 8, paddingVertical: 4 },
-  chip: {
+  root: { flex: 1, backgroundColor: "#F8FAFC" },
+  discoveryBlock: { gap: 10, paddingBottom: 6 },
+  hero: {
+    borderRadius: 20,
+    padding: 14,
+    backgroundColor: MINT,
+    borderWidth: 1,
+    borderColor: "#BBF7D0",
+  },
+  heroEyebrow: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: FOREST,
+    textTransform: "uppercase",
+    letterSpacing: 0.4,
+  },
+  heroTitle: { fontSize: 20, fontWeight: "900", color: "#0F172A", marginTop: 2 },
+  heroSub: { fontSize: 13, color: "#475569", marginTop: 4, lineHeight: 18 },
+  searchShell: { marginTop: 10 },
+  sectionLabel: { fontSize: 13, fontWeight: "800", color: "#334155", marginTop: 4 },
+  tileRow: { gap: 10, paddingVertical: 4 },
+  tile: {
+    width: 92,
+    minHeight: 92,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: "#E2E8F0",
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
     backgroundColor: "#FFFFFF",
-    flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 8,
+    paddingVertical: 10,
   },
-  chipActive: { backgroundColor: colors.flexaGreen, borderColor: colors.flexaGreen },
-  chipText: { fontSize: 12, fontWeight: "700", color: "#334155" },
-  chipTextActive: { color: "#FFFFFF" },
+  tileActive: {
+    backgroundColor: FOREST,
+    borderColor: FOREST,
+  },
+  tileIcon: { fontSize: 22, marginBottom: 6 },
+  tileText: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "#334155",
+    textAlign: "center",
+  },
+  tileTextActive: { color: "#FFFFFF" },
   boostFilter: {
     alignSelf: "flex-start",
     flexDirection: "row",
@@ -265,19 +329,21 @@ const styles = StyleSheet.create({
     borderColor: colors.flexaOrange,
     paddingHorizontal: 12,
     paddingVertical: 7,
+    backgroundColor: "#FFFFFF",
   },
   boostFilterOn: { backgroundColor: colors.flexaOrange, borderColor: colors.flexaOrange },
   boostText: { color: colors.flexaOrange, fontWeight: "700", fontSize: 12 },
   globalHint: { fontSize: 12, fontWeight: "700", color: "#0369A1" },
-  row: { gap: 8, marginBottom: 8 },
-  list: { paddingBottom: 40, paddingTop: 4 },
+  skeletonGrid: { gap: 8, marginTop: 4 },
+  row: { gap: 8, marginBottom: 8, flexDirection: "row" },
+  list: { paddingHorizontal: 12, paddingBottom: 40, paddingTop: 4 },
   message: { textAlign: "center", color: "#64748B", marginTop: 32 },
   hit: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: "#F8FAFC",
-    borderRadius: 12,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: "#E2E8F0",
     padding: 12,

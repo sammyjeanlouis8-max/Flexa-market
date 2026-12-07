@@ -18,6 +18,8 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppHeader } from "@/components/shell/AppHeader";
+import colors from "@/constants/colors";
 import { useLanguage } from "@/context/LanguageContext";
 import { useAuth } from "@/context/AuthContext";
 import { uploadLocalFile } from "@/lib/mediaUpload";
@@ -100,6 +102,13 @@ export default function SellTab() {
       ),
     [images],
   );
+
+  const sellStep = useMemo(() => {
+    if (doneUrls.length < 1) return 1;
+    if (!title.trim() || !categoryId) return 2;
+    if (!price.trim()) return 3;
+    return 4;
+  }, [doneUrls.length, title, price, categoryId]);
 
   const pickImages = async () => {
     if (!token) return;
@@ -242,26 +251,30 @@ export default function SellTab() {
     }
   };
 
+  const headerLinks = (
+    <View style={styles.headerActions}>
+      <Pressable testID="auto-sell-1531ef2b" style={styles.linkBtn} onPress={() => router.push("/my-listings")}>
+        <Text style={styles.linkText}>My listings</Text>
+      </Pressable>
+      <Pressable testID="auto-sell-6b2d451e" style={styles.linkBtn} onPress={() => router.push("/sales")}>
+        <Text style={styles.linkText}>Sales</Text>
+      </Pressable>
+    </View>
+  );
+
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Sell</Text>
-        <View style={styles.headerActions}>
-          <Pressable testID="auto-sell-1531ef2b" style={styles.linkBtn} onPress={() => router.push("/my-listings")}>
-            <Text style={styles.linkText}>My listings</Text>
-          </Pressable>
-          <Pressable testID="auto-sell-6b2d451e" style={styles.linkBtn} onPress={() => router.push("/sales")}>
-            <Text style={styles.linkText}>Sales</Text>
-          </Pressable>
-        </View>
-      </View>
+    <View style={styles.root}>
+      <AppHeader title="Sell" showBack={false} rightExtra={headerLinks} />
 
       <ScrollView
-        contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
+        contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40 }}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.section}>Photos (required · max 5)</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+        <SellStepper active={sellStep} />
+
+        <View style={styles.sectionCard}>
+          <SectionHead icon="image" title="Photos" subtitle="Required · max 5" />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 4 }}>
           {images.map((img) => (
             <View key={img.key} style={styles.thumbWrap}>
               <Image source={{ uri: img.uri }} style={styles.thumb} contentFit="cover" />
@@ -292,7 +305,10 @@ export default function SellTab() {
             </Pressable>
           ) : null}
         </ScrollView>
+        </View>
 
+        <View style={styles.sectionCard}>
+          <SectionHead icon="edit-3" title="Details" subtitle="Title, description & category" />
         <Field label="Title" value={title} onChangeText={setTitle} placeholder="What are you selling?" />
         <View style={styles.aiRow}>
           <Pressable testID="auto-sell-59060341"
@@ -423,6 +439,44 @@ export default function SellTab() {
           placeholder="Condition, details, delivery notes…"
           multiline
         />
+
+        <Text style={styles.label}>Category</Text>
+        <View style={styles.wrapChips}>
+          {categories.map((c) => (
+            <Pressable testID="auto-sell-627e3edd"
+              key={c.id}
+              style={[styles.chip, categoryId === c.id && styles.chipOn]}
+              onPress={() => {
+                if (categoryId !== c.id) setSubcategoryId(null);
+                setCategoryId(c.id);
+              }}
+            >
+              <Text style={[styles.chipText, categoryId === c.id && styles.chipTextOn]}>
+                {c.name}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+
+        {children.length > 0 && (
+          <>
+            <Text style={styles.label}>{t("market.subcategory")}</Text>
+            <View style={styles.wrapChips}>
+              {children.map((child) => (
+                <Pressable testID="auto-sell-ddca9945" key={child.id} onPress={() => setSubcategoryId(child.id)}
+                  style={[styles.chip, child.id === subcategoryId && styles.chipOn]}>
+                  <Text style={[styles.chipText, child.id === subcategoryId && styles.chipTextOn]}>
+                    {["houses-for-rent", "houses-for-sale", "cars", "car-rentals", "motorcycles"].includes(child.slug ?? "") ? t(`market.${child.slug}`) : child.name}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </>
+        )}
+        </View>
+
+        <View style={styles.sectionCard}>
+          <SectionHead icon="dollar-sign" title="Pricing" subtitle="Currency, price & condition" />
         <Text style={styles.label}>Price</Text>
         <View style={styles.priceRow}>
           {(["USD", "HTG", "DOP"] as const).map((c) => (
@@ -458,41 +512,10 @@ export default function SellTab() {
             </Pressable>
           ))}
         </View>
-
-        <Text style={styles.label}>Category</Text>
-        <View style={styles.wrapChips}>
-          {categories.map((c) => (
-            <Pressable testID="auto-sell-627e3edd"
-              key={c.id}
-              style={[styles.chip, categoryId === c.id && styles.chipOn]}
-              onPress={() => {
-                if (categoryId !== c.id) setSubcategoryId(null);
-                setCategoryId(c.id);
-              }}
-            >
-              <Text style={[styles.chipText, categoryId === c.id && styles.chipTextOn]}>
-                {c.name}
-              </Text>
-            </Pressable>
-          ))}
         </View>
 
-        {children.length > 0 && (
-          <>
-            <Text style={styles.label}>{t("market.subcategory")}</Text>
-            <View style={styles.wrapChips}>
-              {children.map((child) => (
-                <Pressable testID="auto-sell-ddca9945" key={child.id} onPress={() => setSubcategoryId(child.id)}
-                  style={[styles.chip, child.id === subcategoryId && styles.chipOn]}>
-                  <Text style={[styles.chipText, child.id === subcategoryId && styles.chipTextOn]}>
-                    {["houses-for-rent", "houses-for-sale", "cars", "car-rentals", "motorcycles"].includes(child.slug ?? "") ? t(`market.${child.slug}`) : child.name}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          </>
-        )}
-
+        <View style={styles.sectionCard}>
+          <SectionHead icon="map-pin" title="Location" subtitle="Where buyers can pick up or meet" />
         <Field label="City" value={city} onChangeText={setCity} placeholder="City" />
         <Field
           label="Location"
@@ -507,6 +530,7 @@ export default function SellTab() {
           keyboardType="number-pad"
           placeholder="1"
         />
+        </View>
 
         <Pressable testID="auto-sell-ceb760d0"
           style={[styles.publish, publishing && { opacity: 0.7 }]}
@@ -524,6 +548,63 @@ export default function SellTab() {
           items are rejected by the server.
         </Text>
       </ScrollView>
+    </View>
+  );
+}
+
+const SELL_STEPS = ["Photos", "Details", "Pricing", "Location"] as const;
+
+function SellStepper({ active }: { active: number }) {
+  return (
+    <View style={styles.stepper}>
+      {SELL_STEPS.map((label, idx) => {
+        const step = idx + 1;
+        const done = step < active;
+        const on = step === active;
+        return (
+          <View key={label} style={styles.stepItem}>
+            <View
+              style={[
+                styles.stepDot,
+                done && styles.stepDotDone,
+                on && styles.stepDotOn,
+              ]}
+            >
+              {done ? (
+                <Feather name="check" size={12} color="#fff" />
+              ) : (
+                <Text style={[styles.stepNum, on && styles.stepNumOn]}>{step}</Text>
+              )}
+            </View>
+            <Text style={[styles.stepLabel, on && styles.stepLabelOn]}>{label}</Text>
+            {idx < SELL_STEPS.length - 1 ? (
+              <View style={[styles.stepLine, done && styles.stepLineDone]} />
+            ) : null}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function SectionHead({
+  icon,
+  title,
+  subtitle,
+}: {
+  icon: keyof typeof Feather.glyphMap;
+  title: string;
+  subtitle: string;
+}) {
+  return (
+    <View style={styles.sectionHead}>
+      <View style={styles.sectionHeadIcon}>
+        <Feather name={icon} size={16} color={colors.flexaGreen} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.sectionTitle}>{title}</Text>
+        <Text style={styles.sectionSub}>{subtitle}</Text>
+      </View>
     </View>
   );
 }
@@ -553,25 +634,69 @@ function Field(props: {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#F8FAFC", paddingHorizontal: 16 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 10,
-  },
-  title: { fontSize: 22, fontWeight: "800", color: "#0F172A" },
-  headerActions: { flexDirection: "row", gap: 8 },
+  root: { flex: 1, backgroundColor: colors.light.background },
+  headerActions: { flexDirection: "row", gap: 6 },
   linkBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
     borderRadius: 999,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "rgba(255,255,255,0.18)",
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: "rgba(255,255,255,0.35)",
   },
-  linkText: { fontWeight: "700", color: "#0F172A", fontSize: 12 },
-  section: { fontSize: 14, fontWeight: "800", color: "#0F172A", marginBottom: 8 },
+  linkText: { fontWeight: "700", color: "#fff", fontSize: 11 },
+  stepper: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 14,
+    paddingHorizontal: 4,
+  },
+  stepItem: { flex: 1, alignItems: "center", position: "relative" },
+  stepDot: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: colors.light.border,
+    backgroundColor: colors.light.card,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stepDotOn: { borderColor: colors.flexaGreen, backgroundColor: colors.flexaEmeraldLight },
+  stepDotDone: { borderColor: colors.flexaGreen, backgroundColor: colors.flexaGreen },
+  stepNum: { fontSize: 12, fontWeight: "800", color: colors.light.mutedForeground },
+  stepNumOn: { color: colors.flexaGreenDeep },
+  stepLabel: { fontSize: 10, fontWeight: "700", color: colors.light.mutedForeground, marginTop: 6 },
+  stepLabelOn: { color: colors.flexaGreenDeep },
+  stepLine: {
+    position: "absolute",
+    top: 14,
+    left: "58%",
+    right: "-42%",
+    height: 2,
+    backgroundColor: colors.light.border,
+    zIndex: -1,
+  },
+  stepLineDone: { backgroundColor: colors.flexaGreen },
+  sectionCard: {
+    backgroundColor: colors.light.card,
+    borderRadius: colors.radius,
+    borderWidth: 1,
+    borderColor: colors.light.border,
+    padding: 14,
+    marginBottom: 12,
+  },
+  sectionHead: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 12 },
+  sectionHeadIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: colors.flexaEmeraldLight,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sectionTitle: { fontSize: 15, fontWeight: "800", color: colors.flexaGreenDeep },
+  sectionSub: { fontSize: 12, color: colors.light.mutedForeground, marginTop: 2, fontWeight: "600" },
   aiRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 10 },
   aiBtn: {
     flexDirection: "row",
@@ -608,9 +733,9 @@ const styles = StyleSheet.create({
     borderColor: "#E2E8F0",
     backgroundColor: "#FFFFFF",
   },
-  chipOn: { borderColor: "#F97316", backgroundColor: "#FFF7ED" },
-  chipText: { fontWeight: "700", color: "#64748B", fontSize: 12 },
-  chipTextOn: { color: "#C2410C" },
+  chipOn: { borderColor: colors.flexaGreen, backgroundColor: colors.flexaEmeraldLight },
+  chipText: { fontWeight: "700", color: colors.light.mutedForeground, fontSize: 12 },
+  chipTextOn: { color: colors.flexaGreenDeep },
   thumbWrap: { width: 96, height: 96, marginRight: 10, borderRadius: 12, overflow: "hidden" },
   thumb: { width: "100%", height: "100%" },
   addThumb: {
@@ -650,7 +775,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     height: 52,
     borderRadius: 999,
-    backgroundColor: "#F97316",
+    backgroundColor: colors.flexaGreen,
     alignItems: "center",
     justifyContent: "center",
   },

@@ -20,6 +20,8 @@ Commit: `05dd79525787386d3b58ce05d0bc0d6a03f636ae`
 | B-P1-3 | Native iOS rebuild blocked earlier (Live Activity widget credentials interactive) | EAS credentials error in prior OTA turn | Interactive `eas credentials` for widget target |
 | B-P1-4 | Module verticals (Restaurant/Beauty/Services/Autoparts/Delivery) mostly inventory-only | `MODULE_MAP.md` vs executed tests | Role-based E2E packs |
 
+| B-P1-5 | `GET /users/me` returns **500** (matched `/users/:id` with NaN) | `API_BATCH_01.json` | Fix PR **#534** — deploy then re-probe |
+
 ## P2 — quality / polish
 
 | ID | Issue | Evidence | Fix |

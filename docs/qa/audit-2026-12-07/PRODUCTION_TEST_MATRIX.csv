@@ -78,3 +78,5 @@ ListingPublish,market,LP-009,DELETE listing cleanup,PASS,—,message Deleted
 WebBatch01,web,WB01-001..025,25 SPA route shells 200,PASS,—,WEB_BATCH_01.json
 WebBatch01,web,WB01-026..029,Admin listings/users/media-reviews/stats APIs,PASS,—,WEB_BATCH_01.json
 AdminI18n,web,AI18N-001,Missing adminNav/tabAppeals keys fixed in code,PASS,PR #533 not on prod yet,cursor/admin-i18n-nav-keys-9bb2
+APIBatch01,api,AB01,Live API batch 01 (75 cases),PASS_WITH_FAILS,1 fail GET /users/me 500,API_BATCH_01.json
+APIBatch01,api,AB01-FAIL,GET /users/me authenticated,FAIL,500 NaN :id match,fix PR #534

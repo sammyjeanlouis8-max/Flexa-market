@@ -1542,8 +1542,9 @@ router.post("/listings/search-history", requireAuth, async (req, res): Promise<v
 
     res.json({ ok: true });
   } catch (err: any) {
-    req.log?.error?.({ err }, "POST search-history ERROR");
-    if (!res.headersSent) res.status(500).json({ error: "Failed to save search" });
+    // Non-blocking telemetry — search still works if history table is mid-migrate.
+    req.log?.warn?.({ err }, "POST search-history ERROR — ignored");
+    if (!res.headersSent) res.json({ ok: false, skipped: true });
   }
 });
 
@@ -1561,8 +1562,9 @@ router.get("/listings/search-history", requireAuth, async (req, res): Promise<vo
       .limit(10);
     res.json({ searches: rows });
   } catch (err: any) {
-    req.log?.error?.({ err }, "GET search-history ERROR");
-    if (!res.headersSent) res.status(500).json({ error: "Failed to load search history" });
+    // Table may not exist until startup migration runs — never break Search UI.
+    req.log?.warn?.({ err }, "GET search-history ERROR — returning empty");
+    if (!res.headersSent) res.json({ searches: [] });
   }
 });
 
@@ -1582,42 +1584,56 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
     }
 
     const since = new Date(Date.now() - 90 * 86400000);
+    // Each signal source is independent — missing search_history (pre-migration)
+    // must not 500 the whole For You feed.
+    const emptyIds = [] as Array<{ id: number | null }>;
     const [historyRows, views, favorites, orders] = await Promise.all([
-      db
-        .select({
-          query: searchHistoryTable.query,
-          searchCount: searchHistoryTable.searchCount,
-          category: searchHistoryTable.category,
-        })
-        .from(searchHistoryTable)
-        .where(and(eq(searchHistoryTable.userId, uid), gte(searchHistoryTable.lastSearchedAt, since)))
-        .orderBy(desc(searchHistoryTable.searchCount), desc(searchHistoryTable.lastSearchedAt))
-        .limit(8),
-      db
-        .select({ id: listingViewsTable.listingId })
-        .from(listingViewsTable)
-        .where(and(eq(listingViewsTable.userId, uid), gte(listingViewsTable.viewedAt, since)))
-        .orderBy(desc(listingViewsTable.viewedAt))
-        .limit(40),
-      db
-        .select({ id: favoritesTable.listingId })
-        .from(favoritesTable)
-        .where(eq(favoritesTable.userId, uid))
-        .orderBy(desc(favoritesTable.createdAt))
-        .limit(30),
-      db
-        .select({ id: transactionsTable.listingId })
-        .from(transactionsTable)
-        .where(
-          and(
-            eq(transactionsTable.userId, uid),
-            eq(transactionsTable.type, "purchase"),
-            eq(transactionsTable.paymentStatus, "completed"),
-            gte(transactionsTable.createdAt, since),
-          ),
-        )
-        .orderBy(desc(transactionsTable.createdAt))
-        .limit(20),
+      Promise.resolve(
+        db
+          .select({
+            query: searchHistoryTable.query,
+            searchCount: searchHistoryTable.searchCount,
+            category: searchHistoryTable.category,
+          })
+          .from(searchHistoryTable)
+          .where(and(eq(searchHistoryTable.userId, uid), gte(searchHistoryTable.lastSearchedAt, since)))
+          .orderBy(desc(searchHistoryTable.searchCount), desc(searchHistoryTable.lastSearchedAt))
+          .limit(8),
+      ).catch((err) => {
+        req.log?.warn?.({ err }, "personalized: search_history unavailable — continuing");
+        return [] as Array<{ query: string; searchCount: number; category: string | null }>;
+      }),
+      Promise.resolve(
+        db
+          .select({ id: listingViewsTable.listingId })
+          .from(listingViewsTable)
+          .where(and(eq(listingViewsTable.userId, uid), gte(listingViewsTable.viewedAt, since)))
+          .orderBy(desc(listingViewsTable.viewedAt))
+          .limit(40),
+      ).catch(() => emptyIds),
+      Promise.resolve(
+        db
+          .select({ id: favoritesTable.listingId })
+          .from(favoritesTable)
+          .where(eq(favoritesTable.userId, uid))
+          .orderBy(desc(favoritesTable.createdAt))
+          .limit(30),
+      ).catch(() => emptyIds),
+      Promise.resolve(
+        db
+          .select({ id: transactionsTable.listingId })
+          .from(transactionsTable)
+          .where(
+            and(
+              eq(transactionsTable.userId, uid),
+              eq(transactionsTable.type, "purchase"),
+              eq(transactionsTable.paymentStatus, "completed"),
+              gte(transactionsTable.createdAt, since),
+            ),
+          )
+          .orderBy(desc(transactionsTable.createdAt))
+          .limit(20),
+      ).catch(() => emptyIds),
     ]);
 
     const signals = new Map<number, number>();
@@ -1644,6 +1660,7 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
           ),
         );
       for (const item of sources) {
+        if (item.category == null) continue;
         interests.set(
           item.category,
           Math.min(18, (interests.get(item.category) ?? 0) + (signals.get(item.id) ?? 0)),
@@ -1793,8 +1810,9 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
       searches: topTerms,
     });
   } catch (err: any) {
-    req.log?.error?.({ err }, "GET personalized ERROR");
-    if (!res.headersSent) res.status(500).json({ error: "Failed to load personalized listings" });
+    // Fail-open: Home "For You" must never blank the SPA with a hard 500.
+    req.log?.error?.({ err }, "GET personalized ERROR — returning empty feed");
+    if (!res.headersSent) res.json({ listings: [], searches: [], degraded: true });
   }
 });
 

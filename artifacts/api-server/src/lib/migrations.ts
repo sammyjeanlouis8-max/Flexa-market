@@ -7265,6 +7265,30 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
     logger.warn({ err: err?.message }, "Migration: referral payout rules failed (non-fatal)");
   }
 
+  // Home "For You" / search history — schema existed in Drizzle without a startup
+  // CREATE, so personalized + search-history APIs 500'd in production.
+  try {
+    await db.execute(sql.raw(`
+      CREATE TABLE IF NOT EXISTS search_history (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        query TEXT NOT NULL,
+        category TEXT,
+        search_count INTEGER NOT NULL DEFAULT 1,
+        last_searched_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS search_history_user_query_uniq
+        ON search_history(user_id, query);
+      CREATE INDEX IF NOT EXISTS search_history_user_idx
+        ON search_history(user_id);
+    `));
+    applied += 1;
+    logger.info("Migration: search_history table for personalized feed");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: search_history failed (non-fatal)");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

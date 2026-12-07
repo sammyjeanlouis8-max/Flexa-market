@@ -1,7 +1,7 @@
 # Flexa Market — Native App Store / Google Play Compliance Checklist
 
 **Updated:** 2026-12-07 (America/New_York)  
-**Branch:** `cursor/store-compliance-p0-audit-9bb2`  
+**Branch:** `cursor/store-ready-100-9bb2`  
 **Sources:** [Apple App Store Review Guidelines](https://developer.apple.com/app-store/review/guidelines/), [Google Play Developer Program Policies](https://play.google.com/about/developer-content-policy/)  
 **Constraint:** No new binary / OTA / store submit without Sammy approval. DigitalOcean Postgres only (no Neon).
 
@@ -37,6 +37,7 @@ Never claim **100% compliance** without device review + console questionnaires c
 | **14** | Beauty/wholesale center reviews + delete copy | Report on beauty/wholesale seller reviews; delete-account promo wording |
 | **15** | Music upload rights attestation | Required checkbox before track upload (ownership/license) |
 | **16** | Code-side closure | Commission-promo copy; declare CODE_SIDE complete pending console/device |
+| **17** | Store-ready production hardening | `search_history` migration; personalized/search-history fail-open; softer `/auth/me` rate limit; web alias redirects |
 
 ---
 
@@ -251,9 +252,11 @@ Never claim **100% compliance** without device review + console questionnaires c
 
 ### Code-side status
 
-**CODE_SIDE_COMPLETE** for P0 static/native compliance gaps covered by Batches 1–16 (wallet/fintech removal, UGC report/block matrix, MonCash WebView block, digital-pay blocks, music rights attest, review notes draft).  
+**CODE_SIDE_COMPLETE** for P0 static/native compliance gaps covered by Batches 1–17 (wallet/fintech removal, UGC report/block matrix, MonCash WebView block, digital-pay blocks, music rights attest, review notes draft, production For You / session hydrate hardening, web alias redirects).  
 
-**Not** store submission ready: O1–O3 / O8–O9 remain **UNVERIFIED** until Sammy completes console forms + device evidence. No claim of 100%.
+**Code / submit prep:** ready for Sammy’s ASC + Play console steps after this PR deploys (merge → DO).  
+
+**Not** claiming 100% store submission: O1–O3 / O8–O9 remain **UNVERIFIED** until Sammy completes console forms + device evidence.
 
 ### Open / UNVERIFIED (needs Sammy / device / console)
 

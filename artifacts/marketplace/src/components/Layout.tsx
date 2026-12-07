@@ -38,6 +38,7 @@ import { isNativeMobileApp } from "@/lib/nativeMobileApp";
 import { DeliveryMenuCountryContext, canShowFMDeliveryLinks } from "@/contexts/delivery-navigation";
 import { useSocket } from "@/hooks/useSocket";
 import { prefetchRoute } from "@/lib/prefetchRoutes";
+import { isFlexaTvEnabled } from "@/lib/flexaTvLaunch";
 import { CommandPalette } from "@/components/CommandPalette";
 import AdminShell from "@/components/admin/AdminShell";
 import { cn } from "@/lib/utils";
@@ -645,7 +646,7 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
     {
       heading: t("nav.flexaServicesSection", { defaultValue: "Flexa Services" }),
       items: [
-        { href: "/tv", icon: Tv, label: "Flexa TV", key: "flexa-tv" },
+        ...(isFlexaTvEnabled() ? [{ href: "/tv", icon: Tv, label: "Flexa TV", key: "flexa-tv" }] : []),
         { href: "/music", icon: Music2, label: "Flexa Music", key: "flexa-music" },
         ...(user ? [
           { href: "/booster", icon: Zap, label: t("nav.myBoosts"), key: "my-boosts" },

@@ -6,6 +6,7 @@
  *   GlobalBroadcastPlayer share the same toggle state.
  */
 import { createContext, useContext, useEffect, useState, useRef, ReactNode, useCallback } from "react";
+import { isFlexaTvEnabled } from "@/lib/flexaTvLaunch";
 
 export type PlaybackState = "playing" | "paused" | "stopped";
 
@@ -85,7 +86,9 @@ export function BroadcastProvider({ children }: { children: ReactNode }) {
   }, [bs.programId]);
 
   // Poll broadcast status — 30s when idle, 10s while a live program is active.
+  // Skip entirely when Flexa TV is launch-gated (no provider traffic).
   useEffect(() => {
+    if (!isFlexaTvEnabled()) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -115,6 +118,7 @@ export function BroadcastProvider({ children }: { children: ReactNode }) {
 
   // Heartbeat only while a broadcast program is active (cuts idle API load).
   useEffect(() => {
+    if (!isFlexaTvEnabled()) return;
     if (!bs.programId) return;
     const viewerId = getViewerId();
     const hb = () =>

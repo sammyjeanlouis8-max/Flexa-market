@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react";
+import { isFlexaTvEnabled } from "@/lib/flexaTvLaunch";
 import {
   LayoutDashboard,
   Users,
@@ -127,7 +128,9 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
   {
     labelKey: "adminNav.groupMedia",
     items: [
-      { titleKey: "adminNav.tv", href: "/admin/tv", icon: Tv, hideFromModerator: true },
+      ...(isFlexaTvEnabled()
+        ? [{ titleKey: "adminNav.tv", href: "/admin/tv", icon: Tv, hideFromModerator: true as const }]
+        : []),
       { titleKey: "adminNav.music", href: "/admin/music", icon: Music2, hideFromModerator: true },
       { titleKey: "adminNav.broadcast", href: "/admin/broadcast", icon: Radio, hideFromModerator: true },
       { titleKey: "adminNav.push", href: "/admin/push-notifications", icon: Radio, hideFromModerator: true },

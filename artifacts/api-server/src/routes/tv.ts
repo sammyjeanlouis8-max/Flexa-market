@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Request, type Response, type NextFunction } from "express";
 import { db, tvSeriesTable, tvProgramsTable, platformSettingsTable, expoPushTokensTable } from "@workspace/db";
 import { eq, and, lte, gte, gt, desc, asc, sql, inArray } from "drizzle-orm";
 import { requireAdmin } from "../middlewares/auth";
@@ -7,10 +7,25 @@ import { randomUUID } from "crypto";
 import { uploadToStorage } from "../lib/storage";
 import { sendExpoPushToUser } from "../lib/expo-push";
 import { routeParam } from "../lib/routeParams";
+import { FLEXA_TV_DISABLED_RESPONSE, isFlexaTvEnabled } from "../lib/flexaTvLaunch";
 
 const router = Router();
 
 const uploadMiddleware = multer({ storage: multer.memoryStorage(), limits: { fileSize: 4 * 1024 * 1024 * 1024 } });
+
+/**
+ * Launch gate: Flexa TV is OFF by default for the initial production release.
+ * Blocks public + admin TV routes so older clients cannot load content.
+ * Does not affect Music, Boost, product, or messaging media.
+ */
+function requireFlexaTvEnabled(_req: Request, res: Response, next: NextFunction): void {
+  if (!isFlexaTvEnabled()) {
+    res.status(403).json(FLEXA_TV_DISABLED_RESPONSE);
+    return;
+  }
+  next();
+}
+router.use(["/tv", "/admin/tv"], requireFlexaTvEnabled);
 
 /**
  * Unauthorized / piracy-adjacent catalogs and embeds are disabled.
@@ -52,8 +67,9 @@ async function saveBroadcastState() {
   } catch { /* non-fatal */ }
 }
 
-// Restore state on server startup
+// Restore state on server startup (skipped while Flexa TV launch gate is off)
 (async () => {
+  if (!isFlexaTvEnabled()) return;
   try {
     const [row] = await db.select().from(platformSettingsTable)
       .where(eq(platformSettingsTable.key, "tv_broadcast_state"));
@@ -90,10 +106,12 @@ async function pushBroadcastStarted(title: string | null) {
 
 // Viewer heartbeats: viewerId → last ping timestamp (ms)
 const viewerHeartbeats = new Map<string, number>();
-setInterval(() => {
-  const cutoff = Date.now() - 120_000;
-  for (const [id, ts] of viewerHeartbeats) if (ts < cutoff) viewerHeartbeats.delete(id);
-}, 60_000);
+if (isFlexaTvEnabled()) {
+  setInterval(() => {
+    const cutoff = Date.now() - 120_000;
+    for (const [id, ts] of viewerHeartbeats) if (ts < cutoff) viewerHeartbeats.delete(id);
+  }, 60_000);
+}
 function activeViewers() {
   const cutoff = Date.now() - 45_000;
   let n = 0;

@@ -27,6 +27,7 @@ import { apiRequest } from "@/lib/request";
 import { canAccessRestaurant } from "@/lib/restaurantAccess";
 import { canAccessServices } from "@/lib/servicesAccess";
 import { canAccessWholesale } from "@/lib/wholesaleAccess";
+import { isFlexaTvEnabled } from "@/lib/flexaTvLaunch";
 
 const AUTOPARTS_COLLAGE = [
   photoForAutopartsCategory("braking"),
@@ -299,7 +300,9 @@ export function AppDrawer() {
       id: "services",
       heading: "FLEXA SERVICES",
       items: [
-        { icon: "tv", label: "Flexa TV", href: "/tv", testID: "drawer-flexa-tv" },
+        ...(isFlexaTvEnabled()
+          ? ([{ icon: "tv", label: "Flexa TV", href: "/tv", testID: "drawer-flexa-tv" }] as DrawerItem[])
+          : []),
         { icon: "music", label: "Flexa Music", href: "/music", testID: "drawer-flexa-music" },
         ...(user
           ? ([

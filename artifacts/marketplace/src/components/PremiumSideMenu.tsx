@@ -26,6 +26,7 @@ import { canAccessBeauty } from "@/lib/beautyAccess";
 import { canAccessServices } from "@/lib/servicesAccess";
 import { canAccessAutoparts } from "@/lib/autopartsAccess";
 import { AUTOPARTS_DRAWER_COLLAGE } from "@/lib/autopartsCategoriesCatalog";
+import { isFlexaTvEnabled } from "@/lib/flexaTvLaunch";
 import { useQueryClient } from "@tanstack/react-query";
 
 export function DarkModeToggle({ className }: { className?: string }) {
@@ -391,7 +392,9 @@ export default function PremiumSideMenu({ open, onClose, onNavigate, showDeliver
       id: "services",
       heading: t("nav.flexaServicesSection", { defaultValue: "Flexa Services" }),
       items: [
-        { icon: Tv, label: "Flexa TV", href: "/tv", testId: "drawer-flexa-tv" },
+        ...(isFlexaTvEnabled()
+          ? [{ icon: Tv, label: "Flexa TV", href: "/tv", testId: "drawer-flexa-tv" } as NavItem]
+          : []),
         { icon: Music2, label: "Flexa Music", href: "/music", testId: "drawer-flexa-music" },
         ...(user ? [
           { icon: Zap, label: t("nav.myBoosts"), href: "/booster", testId: "drawer-my-boosts" } as NavItem,

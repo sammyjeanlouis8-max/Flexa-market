@@ -2,6 +2,7 @@
  * Flexa Control module catalog — mirrors web Command Center + adminNav.
  * Routes are native `/admin/...` paths; permission keys match GET /admin/me.
  */
+import { isFlexaTvEnabled } from "@/lib/flexaTvLaunch";
 
 export type FeatherName =
   | "bell"
@@ -386,17 +387,21 @@ export const MORE_MODULES: AdminModuleDef[] = [
     color: "#146C43",
     superAdminOnly: true,
   },
-  {
-    slug: "tv",
-    title: "Flexa TV",
-    desc: "Programs, films, series, schedule",
-    href: "/admin/tv",
-    icon: "tv",
-    color: "#7E22CE",
-    minRole: "admin",
-    hideFromModerator: true,
-    hideFromSupport: true,
-  },
+  ...(isFlexaTvEnabled()
+    ? [
+        {
+          slug: "tv",
+          title: "Flexa TV",
+          desc: "Programs, films, series, schedule",
+          href: "/admin/tv",
+          icon: "tv" as FeatherName,
+          color: "#7E22CE",
+          minRole: "admin" as const,
+          hideFromModerator: true,
+          hideFromSupport: true,
+        },
+      ]
+    : []),
   {
     slug: "music",
     title: "Flexa Music",

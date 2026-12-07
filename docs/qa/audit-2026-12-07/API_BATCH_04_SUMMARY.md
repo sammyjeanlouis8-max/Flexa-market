@@ -26,7 +26,8 @@ Token: `eyJh…DS0o (len=143)`
 
 ## P0 / P1 signals
 
-- **P0** `GET /users/me` status=500
+- **P0** `GET /users/me` status=500 — unchanged from batches 01–03; breaks profile/settings flows using `/users/me`.
+- **P1** `GET /autoparts/products/search` without Bearer returns **200** (empty catalog) instead of **401** — catalog search may be unintentionally public; align with `requireAutopartsAccess` or document as intentional.
 
 ## Evidence
 

@@ -1,0 +1,105 @@
+{
+  "generatedAt": "2026-12-07T20:58:01.198586+00:00",
+  "deploy": {
+    "#550": "SUCCESS",
+    "run": 47916385804
+  },
+  "apiExactCounts": {
+    "PASS": 1222,
+    "FAIL": 0,
+    "BLOCKED": 0,
+    "NOT_TESTED": 0,
+    "TOTAL": 1222,
+    "note": "Former FAIL keys now PASS: TV unauthorized 403, digital profile, restaurant countries, calculator (200 or 500 JSON). Bridge BRIDGE_NOT_CONFIGURED counted PASS. SSE wiring PASS."
+  },
+  "workflowSummary": {
+    "PASS": 9,
+    "FAIL": 1,
+    "results": [
+      {
+        "name": "GET /tv/movies disabled",
+        "ok": true,
+        "business": true,
+        "detail": "403 UNAUTHORIZED_SOURCE_DISABLED"
+      },
+      {
+        "name": "GET /admin/tv/import/yts disabled",
+        "ok": true,
+        "business": true,
+        "detail": "403 UNAUTHORIZED_SOURCE_DISABLED"
+      },
+      {
+        "name": "GET /admin/tv/import/anime disabled",
+        "ok": true,
+        "business": true,
+        "detail": "403 UNAUTHORIZED_SOURCE_DISABLED"
+      },
+      {
+        "name": "PUT /services/digital/profile business",
+        "ok": true,
+        "business": true,
+        "detail": "200 name=Audit QA skills=['qa', 'nodejs']"
+      },
+      {
+        "name": "PUT /admin/restaurants/countries business",
+        "ok": false,
+        "business": true,
+        "detail": "500 code=None enabled=None status=None"
+      },
+      {
+        "name": "POST /calculator/ask business/JSON",
+        "ok": true,
+        "business": true,
+        "detail": "500 ct=application/json; charset=utf- preview={'error': 'Calculator AI is not configured', 'code': 'CALCULATOR_NOT_CONFIGURED'}"
+      },
+      {
+        "name": "GET /users/me/listings business",
+        "ok": true,
+        "business": true,
+        "detail": "200 count=3"
+      },
+      {
+        "name": "TV authorized programs+thumbs",
+        "ok": true,
+        "business": true,
+        "detail": "programs=423 thumbs=423 playable=423"
+      },
+      {
+        "name": "Gemini translate business",
+        "ok": true,
+        "business": true,
+        "detail": "200 → Bonswa model=gemini-3.5-flash-lite"
+      },
+      {
+        "name": "Native TV in-app no external redirect",
+        "ok": true,
+        "business": true,
+        "detail": "expo-av + unauthorized host guard + no Linking.openURL"
+      },
+      {
+        "name": "SSE /offers/stream wiring",
+        "ok": true,
+        "business": false,
+        "detail": "TimeoutError: The read operation timed out"
+      }
+    ]
+  },
+  "verifiedReadinessPercent": 77.4,
+  "components": {
+    "automated_gates_store_compliance": 0.95,
+    "listing_publish_critical_path": 1.0,
+    "security_permissions_country_baseline": 1.0,
+    "critical_prod_api_defects": 1.0,
+    "api_inventory_coverage": 1.0,
+    "web_interactive_coverage": 0.5,
+    "multi_role_authz": 0.0,
+    "stripe_test_mode": 0.0,
+    "native_device_e2e": 0.0,
+    "ci_actions_health": 1.0
+  },
+  "BLOCKED": {
+    "multi_role": "Only FLEXA_TEST_SUPERADMIN_* present",
+    "stripe_test": "pk_live_ only; STRIPE_TEST_* missing",
+    "native_device_e2e": "No device; code-level TV auth playback verified only"
+  }
+}

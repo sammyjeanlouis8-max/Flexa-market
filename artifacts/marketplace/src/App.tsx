@@ -25,6 +25,7 @@ import MusicSponsoredBreakHost from "@/components/music/MusicSponsoredBreak";
 import VideoUploadCenter from "@/components/VideoUploadCenter";
 import { isNativeMobileApp } from "@/lib/nativeMobileApp";
 import { prefetchCriticalRoutes } from "@/lib/prefetchRoutes";
+import { isFlexaTvEnabled } from "@/lib/flexaTvLaunch";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { trackSiteVisit, trackPageView } from "@/lib/siteVisit";
 import {
@@ -157,6 +158,7 @@ const CreditScorePage                = lazy(() => import("@/pages/CreditScorePag
 const BNPLPage                       = lazy(() => import("@/pages/BNPLPage"));
 const Leaderboard                    = lazy(() => import("@/pages/Leaderboard"));
 const FlexaTV                        = lazy(() => import("@/pages/FlexaTV"));
+const FlexaTvDisabled                = lazy(() => import("@/pages/FlexaTvDisabled"));
 const FlexaMusic                     = lazy(() => import("@/pages/FlexaMusic"));
 const MusicPublicPlayer              = lazy(() => import("@/pages/MusicPublicPlayer"));
 const AdminMusic                     = lazy(() => import("@/pages/AdminMusic"));
@@ -616,7 +618,7 @@ function LayoutRoutes() {
           <Route path="/admin/vehicles" component={AdminVehiclePanel} />
           <Route path="/admin/drivers/live" component={AdminDriversLiveMap} />
           <Route path="/leaderboard" component={Leaderboard} />
-          <Route path="/tv" component={FlexaTV} />
+          <Route path="/tv" component={isFlexaTvEnabled() ? FlexaTV : FlexaTvDisabled} />
           <Route path="/music" component={FlexaMusic} />
           <Route path="/music/upload" component={FlexaMusicUpload} />
           <Route path="/music/earnings" component={FlexaMusicEarnings} />
@@ -625,9 +627,9 @@ function LayoutRoutes() {
           <Route path="/admin/stripe-transactions" component={AdminStripeTransactions} />
           <Route path="/admin/moncash-transactions" component={AdminHaitiTransactions} />
           <Route path="/admin/vip-subscriptions" component={AdminVipSubscriptions} />
-          <Route path="/admin/tv" component={AdminTV} />
-          <Route path="/admin/tv/programs/new" component={AdminTVProgramForm} />
-          <Route path="/admin/tv/programs/:id/edit" component={AdminTVProgramForm} />
+          <Route path="/admin/tv" component={isFlexaTvEnabled() ? AdminTV : FlexaTvDisabled} />
+          <Route path="/admin/tv/programs/new" component={isFlexaTvEnabled() ? AdminTVProgramForm : FlexaTvDisabled} />
+          <Route path="/admin/tv/programs/:id/edit" component={isFlexaTvEnabled() ? AdminTVProgramForm : FlexaTvDisabled} />
           <Route path="/admin/flex-card" component={AdminFlexCardUsers} />
           <Route path="/admin/broadcast" component={AdminBroadcastPage} />
           <Route path="/admin/broadcast-sms" component={AdminSmsBroadcastPage} />

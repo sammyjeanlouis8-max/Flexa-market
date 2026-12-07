@@ -26,6 +26,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { isFlexaTvEnabled } from "@/lib/flexaTvLaunch";
 
 import {
   CommandDialog,
@@ -123,7 +124,7 @@ export function CommandPalette() {
         keywords: "barcode qr photo scan oem",
         moduleAccess: "autoparts",
       },
-      { href: "/tv", label: "Flexa TV", icon: Tv },
+      ...(isFlexaTvEnabled() ? [{ href: "/tv", label: "Flexa TV", icon: Tv }] : []),
       { href: "/music", label: "Flexa Music", icon: Music2 },
       { href: "/chatbot", label: "FlexaBot AI", icon: Sparkles },
       { href: "/calculator", label: "CalcAI", icon: Calculator, auth: true },

@@ -24,6 +24,7 @@ import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { reportContent } from "@/lib/engagementApi";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
+import { isFlexaTvEnabled } from "@/lib/flexaTvLaunch";
 import { apiRequest, formatWhen } from "@/lib/request";
 
 type Program = {
@@ -85,8 +86,14 @@ export default function TvScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [playing, setPlaying] = useState<Program | null>(null);
   const [playUri, setPlayUri] = useState<string | null>(null);
+  const tvEnabled = isFlexaTvEnabled();
 
   const load = useCallback(async (mode: "initial" | "refresh" = "initial") => {
+    if (!isFlexaTvEnabled()) {
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
     if (mode === "refresh") setRefreshing(true);
     else setLoading(true);
     try {
@@ -111,6 +118,7 @@ export default function TvScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      if (!isFlexaTvEnabled()) return;
       void load();
       return () => {
         void videoRef.current?.stopAsync().catch(() => {});
@@ -228,6 +236,34 @@ export default function TvScreen() {
     ),
     [error, heroHeight, load, now],
   );
+
+  if (!tvEnabled) {
+    return (
+      <View style={styles.root}>
+        <AppHeader title="Flexa TV" showBack />
+        <View style={[styles.center, { padding: 24, paddingBottom: 40 + insets.bottom }]}>
+          <Text style={[styles.hero, { textAlign: "center" }]}>Flexa TV is coming later</Text>
+          <Text style={[styles.empty, { marginTop: 12, textAlign: "center", lineHeight: 22 }]}>
+            Flexa TV is temporarily unavailable for the initial Flexa Market launch while we secure
+            authorized HD content and licensing. Music, Boost, and product videos are unaffected.
+          </Text>
+          <Pressable
+            onPress={() => router.replace("/")}
+            style={{
+              marginTop: 20,
+              backgroundColor: colors.flexaGreen,
+              borderRadius: 12,
+              paddingHorizontal: 20,
+              paddingVertical: 12,
+            }}
+            accessibilityRole="button"
+          >
+            <Text style={{ color: "#fff", fontWeight: "700" }}>Back to Market</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.root}>

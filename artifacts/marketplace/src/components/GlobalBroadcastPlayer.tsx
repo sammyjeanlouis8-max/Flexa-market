@@ -19,6 +19,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { useLocation } from "wouter";
 import { X, Maximize2, Pause, Radio, Volume2, VolumeX, Film } from "lucide-react";
 import { useBroadcast } from "@/contexts/broadcast";
+import { isFlexaTvEnabled } from "@/lib/flexaTvLaunch";
 
 // YouTube embed params
 // muted=1 → YouTube starts with its OWN muted flag (not browser-enforced).
@@ -307,6 +308,8 @@ export default function GlobalBroadcastPlayer() {
 
   // Film mini player is suppressed while VideoPlayer is the active full-screen player on /tv
   const videoPlayerActive = isOnViewerTV && typeof document !== "undefined" && !!document.getElementById("flexa-tv-video-player");
+  // Launch gate: no TV player chrome while Flexa TV is excluded from launch.
+  if (!isFlexaTvEnabled()) return null;
   if (isFilmMode && videoPlayerActive) return null;
 
   // Effective video source — film takes priority when no live broadcast is active

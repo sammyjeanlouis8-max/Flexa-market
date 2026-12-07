@@ -15,8 +15,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  api-unit-regression:
-    name: API unit + regression
+  api-typescript-lint:
+    name: API TypeScript + lint gate
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -34,7 +34,40 @@ jobs:
         run: pnpm --filter @workspace/db exec tsc -p tsconfig.json --declaration
       - name: API TypeScript
         run: pnpm --filter @workspace/api-server run typecheck
-      - name: API vitest (schema / auth / translation / wallet-monitor regressions)
+      - name: Structural lint (forbidden regressions)
+        run: |
+          set -euo pipefail
+          # Fail if native surfaces reintroduce wallet-monitor admin path
+          if rg -n "wallet-monitor|/admin/wallet-monitor" artifacts/mobile --glob '!**/node_modules/**' ; then
+            echo "::error::wallet-monitor referenced from native mobile"
+            exit 1
+          fi
+          # Fail if Express :id routes use parseInt without NaN guard on users (spot-check pattern)
+          if rg -n "parseInt\(req\.params\.id" artifacts/api-server/src/routes/users.ts ; then
+            if ! rg -n "Number\.isFinite|Number\.isNaN|Number\.isInteger|/users/me" artifacts/api-server/src/routes/users.ts ; then
+              echo "::warning::users.ts uses parseInt on :id — ensure /users/me + NaN guard present"
+            fi
+          fi
+          echo "Structural lint OK"
+
+  api-unit-regression:
+    name: API unit + regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - name: Install workspace
+        run: pnpm install --frozen-lockfile
+      - name: Build db declarations
+        run: pnpm --filter @workspace/db exec tsc -p tsconfig.json --declaration
+      - name: API vitest regressions + smokes
         working-directory: artifacts/api-server
         run: |
           files=()
@@ -45,7 +78,11 @@ jobs:
             src/tests/translationTimeout.test.ts \
             src/tests/listingCountryIsolation.test.ts \
             src/tests/listingMedia.test.ts \
-            src/tests/marketplaceCountryEligibility.test.ts
+            src/tests/marketplaceCountryEligibility.test.ts \
+            src/tests/beautyRoutes.smoke.test.ts \
+            src/tests/autoparts.smoke.test.ts \
+            src/tests/adminSecurityP0.test.ts \
+            src/tests/androidDigitalPurchaseGuard.test.ts
           do
             [ -f "$f" ] && files+=("$f")
           done
@@ -54,6 +91,37 @@ jobs:
             exit 0
           fi
           pnpm exec vitest run "${files[@]}" --passWithNoTests
+
+  api-integration-readonly:
+    name: API integration (read-only public)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Public health / auth negative contract
+        run: |
+          set -euo pipefail
+          BASE="${API_BASE:-https://flexamarket.com/api}"
+          echo "Probing $BASE (read-only; no deploy)"
+          code=$(curl -sS -o /tmp/health.json -w "%{http_code}" --max-time 25 "$BASE/health" || true)
+          echo "GET /health -> $code"
+          if [ "$code" != "200" ] && [ "$code" != "404" ]; then
+            # 404 acceptable if health lives elsewhere; fail only on 5xx/timeout empty
+            if [ -z "$code" ] || [ "$code" = "000" ] || [ "${code:0:1}" = "5" ]; then
+              echo "::error::health probe failed ($code)"
+              exit 1
+            fi
+          fi
+          # Unauthenticated admin must not be 200
+          code=$(curl -sS -o /tmp/admin.json -w "%{http_code}" --max-time 25 "$BASE/admin/wallet-monitor" || true)
+          echo "GET /admin/wallet-monitor (no auth) -> $code"
+          if [ "$code" = "200" ]; then
+            echo "::error::wallet-monitor accessible without auth"
+            exit 1
+          fi
+          if [ "$code" != "401" ] && [ "$code" != "403" ]; then
+            echo "::warning::expected 401/403 for unauth wallet-monitor, got $code"
+          fi
+          echo "Read-only integration OK"
 
   mobile-store-quarantine:
     name: Mobile typecheck + wallet quarantine
@@ -85,10 +153,14 @@ jobs:
             echo "::error::wallet-monitor referenced from native mobile — must remain admin/web only"
             exit 1
           fi
+          # Consumer wallet surface keywords must stay quarantined in navigation
+          if rg -n "MonCash|FM Card|FMCard" artifacts/mobile/app artifacts/mobile/src --glob '!**/node_modules/**' -g '!**/__tests__/**' -g '!**/tests/**' ; then
+            echo "::warning::MonCash/FM Card string found in mobile app paths — verify quarantine"
+          fi
           echo "No native wallet-monitor references."
 
   marketplace-static:
-    name: Marketplace typecheck (best-effort lint gate)
+    name: Marketplace TypeScript + i18n lint
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

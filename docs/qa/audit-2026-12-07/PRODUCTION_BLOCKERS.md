@@ -25,6 +25,9 @@ Commit: `05dd79525787386d3b58ce05d0bc0d6a03f636ae`
 | B-P1-6 | `GET /admin/wallet-monitor` returns **500** (SQL column mismatch) | `API_BATCH_02.json` | Fix PR **#536** — deploy then re-probe |
 | B-P1-7 | No GitHub PR unit CI on audit/fix branches (only deploy/mobile workflows) | `gh pr checks` empty | Optional: add lint/test workflow; not blocking product |
 
+| B-P1-8 | Message translate returns gateway **504** under load/slow AI | web-batch-02 | Fix PR **#537** (timeout) — deploy then re-probe |
+| B-P1-9 | Multi-role test credentials not injected | env inventory | Sammy: add FLEXA_TEST_SELLER/BUYER/DRIVER/... secrets |
+
 ## P2 — quality / polish
 
 | ID | Issue | Evidence | Fix |

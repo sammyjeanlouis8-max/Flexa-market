@@ -1,0 +1,95 @@
+{
+  "generatedAt": "2026-12-07T18:57:39Z",
+  "previousReadiness": "42%",
+  "currentReadinessEstimate": "44%",
+  "note": "API batch 03 still running; estimate includes CI workflow + translate fix + PR conflict resolution, not device E2E.",
+  "prs": [
+    {
+      "pr": 533,
+      "topic": "admin i18n",
+      "mergeable": true,
+      "localValidate": "PASS (keys present)",
+      "recommendMerge": true,
+      "needsDeploy": true,
+      "notes": "Rebased clean onto main; was DIRTY"
+    },
+    {
+      "pr": 534,
+      "topic": "users/me 500",
+      "mergeable": true,
+      "localValidate": "PASS vitest",
+      "recommendMerge": true,
+      "needsDeploy": true,
+      "prodStillFail": true
+    },
+    {
+      "pr": 535,
+      "topic": "audit docs",
+      "mergeable": true,
+      "localValidate": "docs",
+      "recommendMerge": true,
+      "needsDeploy": false
+    },
+    {
+      "pr": 536,
+      "topic": "wallet-monitor 500",
+      "mergeable": true,
+      "localValidate": "PASS vitest",
+      "recommendMerge": true,
+      "needsDeploy": true
+    },
+    {
+      "pr": 537,
+      "topic": "translate timeout",
+      "mergeable": true,
+      "localValidate": "PASS vitest",
+      "recommendMerge": true,
+      "needsDeploy": true
+    },
+    {
+      "pr": 538,
+      "topic": "PR validation CI",
+      "mergeable": true,
+      "localValidate": "workflow added",
+      "recommendMerge": true,
+      "needsDeploy": false,
+      "notes": "UNSTABLE while first runs pending"
+    }
+  ],
+  "recommendedMergeOrder": [
+    538,
+    533,
+    534,
+    536,
+    537,
+    535
+  ],
+  "doNotMergeWithoutAuth": true,
+  "multiRoleSecrets": {
+    "present": [
+      "FLEXA_TEST_SUPERADMIN_*"
+    ],
+    "missing": [
+      "FLEXA_TEST_SELLER_*",
+      "FLEXA_TEST_BUYER_*",
+      "FLEXA_TEST_DRIVER_*",
+      "FLEXA_TEST_SUPPORT_*",
+      "FLEXA_TEST_MODERATOR_*",
+      "FLEXA_TEST_PROVIDER_*",
+      "FLEXA_TEST_RESTAURANT_*",
+      "FLEXA_TEST_ADMIN_*"
+    ],
+    "blocker": true
+  },
+  "walletMonitorNative": {
+    "requireAdmin": true,
+    "nativeReferences": 0,
+    "quarantineTests": "PASS",
+    "verdict": "PASS \u2014 admin API only; no native Wallet/MonCash/FM Card reintroduction"
+  },
+  "nativeE2EPrep": {
+    "deviceCredit": 0,
+    "planFile": "NATIVE_E2E_PREP.md",
+    "requires": "iOS simulator or TestFlight + Android emulator/device; Maestro/Detox optional"
+  }
+}

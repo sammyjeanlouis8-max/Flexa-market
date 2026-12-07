@@ -90,3 +90,14 @@ APIBatch02,api,AB02-FAIL,GET /admin/wallet-monitor,FAIL,500 schema mismatch,fix 
 WebBatch02,web,WB02,Interactive web flows batch 02,PASS_WITH_FAILS,admin i18n still raw,web-batch-02/
 WebBatch02,web,WB02-I18N,Admin sidebar i18n keys,FAIL,raw keys on prod,#533 not deployed
 WebBatch02,web,WB02-TRANSLATE,Message translate endpoints,FAIL,504 on translate,web-batch-02 notes
+PRValidate,meta,PRV-533,Rebase+validate #533 i18n,PASS,mergeable CLEAN,PR_MERGE_VALIDATION.json
+PRValidate,meta,PRV-534,Validate #534 users/me fix,PASS,vitest PASS mergeable,PR_MERGE_VALIDATION.json
+PRValidate,meta,PRV-535,Validate #535 docs,PASS,mergeable,PR_MERGE_VALIDATION.json
+PRValidate,meta,PRV-536,Validate #536 wallet-monitor,PASS,vitest PASS mergeable,PR_MERGE_VALIDATION.json
+PRValidate,meta,PRV-537,Validate #537 translate timeout,PASS,vitest PASS,PR_MERGE_VALIDATION.json
+PRValidate,meta,PRV-538,PR validation workflow added,PASS,CI pending first runs,#538
+WalletNative,native,WN-001,wallet-monitor absent from mobile,PASS,—,rg + quarantine tests
+WalletNative,native,WN-002,walletApiQuarantine+removal,PASS,—,node --test
+Translate,api,TR-FIX,Translate timeout code fix,PASS,not deployed,#537
+Secrets,meta,SEC-ROLES,Multi-role FLEXA_TEST_* secrets,BLOCKED,only superadmin,Sammy inject
+NativeE2E,native,NE2E-PREP,Device E2E plan authored,NOT_TESTED,0 device credit,NATIVE_E2E_PREP.md

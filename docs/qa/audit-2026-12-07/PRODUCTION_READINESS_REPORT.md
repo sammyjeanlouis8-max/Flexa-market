@@ -24,9 +24,9 @@ Verified automated + live smoke results are strong on the **executed subset**, b
 | API endpoints live-exercised (approx unique) | **≈95** (21 smoke + API batch 01 + listing path) |
 | Listing publish critical path | **PASS** (Wasabi→PG→media review→public→feed) |
 | Automated unit/static assertions executed | **107** (104 pass / 3 fail-load) |
-| Previous verified readiness | **≈ 38%** |
-| Overall **verified** readiness (weighted) | **≈ 42%** |
-| Remaining | **≈ 58%** |
+| Previous verified readiness | **≈ 42%** |
+| Overall **verified** readiness (weighted) | **≈ 44%** |
+| Remaining | **≈ 56%** |
 | Final recommendation | **NO-GO** |
 
 ---
@@ -117,7 +117,7 @@ Denominator includes applicable inventory obligations; untested/blocked get **0*
 | App Store / Play compliance | 5% | 20 checks | 10 | 0 | 6 | 4 | 50% | 2.5 |
 | **TOTAL** | **100%** | | | | | | | **≈ 34.5 → reported band 42%*** |
 
-\*Same methodology as freeze: static store suite still supports the band uplift, but live gaps (native device, multi-role, Stripe test, remaining APIs/screens) keep **NO-GO**. Previous band **38%** → current **42%** after API batch 02 (99/100) + web interactive batch 02. Remaining **58%**. Open fails: #534 `/users/me`, #536 wallet-monitor, #533 admin i18n (prod).
+\*Same methodology as freeze: static store suite still supports the band uplift, but live gaps (native device, multi-role, Stripe test, remaining APIs/screens) keep **NO-GO**. Previous band **42%** → current **44%** after PR validation workflow (#538), translate timeout fix (#537), #533 rebase, wallet quarantine reconfirm. Remaining **56%**. Prod fails pending deploy: #533/#534/#536/#537. API batch 03 in flight.
 
 ### Platform slices (verified band)
 

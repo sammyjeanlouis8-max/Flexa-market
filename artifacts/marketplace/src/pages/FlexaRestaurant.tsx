@@ -2,10 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
 import {
-  ArrowRight,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   LayoutGrid,
   Plus,
   Store,
@@ -14,102 +11,25 @@ import { useAuth } from "@/contexts/auth";
 import { useShoppingLocation } from "@/contexts/shopping-location";
 import { RestaurantPageGate } from "@/components/restaurant/RestaurantPageGate";
 import { RestaurantCard, RestaurantCardSkeleton } from "@/components/restaurant/RestaurantCard";
+import RestaurantHeroCarousel from "@/components/restaurant/RestaurantHeroCarousel";
 import { RestaurantEmpty, RestaurantShell } from "@/components/restaurant/RestaurantShell";
 import {
-  RESTAURANT_HERO_SLIDES,
+  buildRestaurantHeroSlides,
   RESTAURANT_HOME_CUISINES,
 } from "@/lib/restaurantHomepageCatalog";
 import { fetchRestaurants, type Restaurant } from "@/lib/restaurantApi";
-import { cn } from "@/lib/utils";
 
-function HeroCarousel() {
+function HeroCarousel({ country }: { country?: string | null }) {
   const { t } = useTranslation();
-  const [idx, setIdx] = useState(0);
-  const slide = RESTAURANT_HERO_SLIDES[idx] ?? RESTAURANT_HERO_SLIDES[0];
-
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      setIdx((i) => (i + 1) % RESTAURANT_HERO_SLIDES.length);
-    }, 7000);
-    return () => window.clearInterval(id);
-  }, []);
+  const [, setLocation] = useLocation();
+  const slides = useMemo(() => buildRestaurantHeroSlides(t, country), [t, country]);
 
   return (
-    <section
-      className="relative overflow-hidden rounded-xl"
-      data-testid="restaurant-hero-carousel"
-      style={{ minHeight: 280, maxHeight: 320 }}
-    >
-      <img
-        src={slide.image}
-        alt=""
-        className="absolute inset-0 h-full w-full object-cover"
-        loading="eager"
-        decoding="async"
-      />
-      <div
-        className="absolute inset-0 bg-gradient-to-r from-[#0A3D22]/92 via-[#105D33]/72 to-[#105D33]/25"
-        aria-hidden
-      />
-      <div className="relative z-[1] flex h-full min-h-[280px] max-h-[320px] flex-col justify-center px-6 py-8 sm:px-10 lg:px-12">
-        <h2 className="max-w-xl text-[28px] font-extrabold leading-tight tracking-tight text-white sm:text-[34px]">
-          {slide.headline}{" "}
-          <span className="text-[#FFCC00]">{slide.accent}</span>
-        </h2>
-        <p className="mt-2 max-w-lg text-[14px] font-medium text-white/90 sm:text-[15px]">{slide.body}</p>
-        <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-[12px] font-semibold text-white">
-          {[
-            t("restaurant.heroLocal", { defaultValue: "Local Restaurants" }),
-            t("restaurant.heroDeals", { defaultValue: "Exclusive Deals" }),
-            t("restaurant.heroFast", { defaultValue: "Fast Ordering" }),
-          ].map((label) => (
-            <li key={label} className="inline-flex items-center gap-1.5">
-              <CheckCircle2 className="h-4 w-4 text-[#FFCC00]" />
-              {label}
-            </li>
-          ))}
-        </ul>
-        <Link
-          href={slide.href}
-          className="mt-5 inline-flex w-fit items-center gap-2 rounded-lg bg-[#FFCC00] px-5 py-2.5 text-[14px] font-extrabold text-[#111827] hover:bg-[#F5C400]"
-          data-testid="restaurant-hero-cta"
-        >
-          {slide.cta}
-          <ArrowRight className="h-4 w-4" />
-        </Link>
-      </div>
-
-      <button
-        type="button"
-        aria-label="Previous slide"
-        className="absolute left-3 top-1/2 z-[2] flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#105D33] shadow hover:bg-white"
-        onClick={() => setIdx((i) => (i - 1 + RESTAURANT_HERO_SLIDES.length) % RESTAURANT_HERO_SLIDES.length)}
-      >
-        <ChevronLeft className="h-5 w-5" />
-      </button>
-      <button
-        type="button"
-        aria-label="Next slide"
-        className="absolute right-3 top-1/2 z-[2] flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#105D33] shadow hover:bg-white"
-        onClick={() => setIdx((i) => (i + 1) % RESTAURANT_HERO_SLIDES.length)}
-      >
-        <ChevronRight className="h-5 w-5" />
-      </button>
-      <div className="absolute bottom-3 left-1/2 z-[2] flex -translate-x-1/2 gap-1.5">
-        {RESTAURANT_HERO_SLIDES.map((s, i) => (
-          <button
-            key={s.id}
-            type="button"
-            aria-label={`Slide ${i + 1}`}
-            className={cn(
-              "h-2 rounded-full transition-all",
-              i === idx ? "w-5 bg-white" : "w-2 bg-white/50",
-            )}
-            onClick={() => setIdx(i)}
-          />
-        ))}
-      </div>
-    </section>
+    <RestaurantHeroCarousel
+      slides={slides}
+      onNavigate={(route) => setLocation(route)}
+      t={t}
+    />
   );
 }
 
@@ -117,7 +37,7 @@ function OnboardingCard() {
   const { t } = useTranslation();
   return (
     <aside
-      className="flex h-full min-h-[280px] max-h-[320px] flex-col rounded-xl border border-border bg-white p-5 shadow-sm"
+      className="flex h-full min-h-[220px] max-h-[240px] flex-col rounded-xl border border-border bg-white p-4 shadow-sm"
       data-testid="restaurant-onboarding-card"
     >
       <div className="flex items-start justify-between gap-2">
@@ -150,11 +70,11 @@ function OnboardingCard() {
       </ul>
       <Link
         href="/restaurant/add"
-        className="mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#105D33] px-4 text-[13px] font-bold text-white hover:bg-[#0d4c29]"
+        className="mt-3 inline-flex h-8 w-full items-center justify-center gap-2 rounded-lg bg-[#105D33] px-4 text-[12px] font-bold text-white hover:bg-[#0d4c29]"
         data-testid="restaurant-start-listing"
       >
         <Plus className="h-4 w-4" />
-        Add Restaurant
+        {t("restaurant.addRestaurant", { defaultValue: "Add Restaurant" })}
       </Link>
     </aside>
   );
@@ -251,8 +171,8 @@ function RestaurantHomeCatalog() {
         shopping.setGuestCountry(c);
       }}
     >
-      <div className="mb-6 grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(240px,1fr)] lg:items-stretch">
-        <HeroCarousel />
+      <div className="mb-6 grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(220px,1fr)] lg:items-stretch">
+        <HeroCarousel country={country} />
         <OnboardingCard />
       </div>
 

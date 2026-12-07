@@ -23,6 +23,7 @@ import { sendExpoPushToUser, sendNewOrderAlertsForSeller } from "../lib/expo-pus
 import { emitListingEngagement } from "../lib/socketServer";
 import { queueNewListingPush } from "../lib/listing-notifications";
 import { cleanListingImages, hasUsableListingImage, keepPublicListingsWithPhotos, listingHasUsableImageSql } from "../lib/listingMedia";
+import { enqueueListingHeroImageEval } from "../lib/marketHeroImageEval";
 import { getEmergencyBlock } from "../lib/emergencyControls";
 import {
   canonicalizeListingVideoUrl,
@@ -1362,6 +1363,12 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
       }
     }
     throw insertErr;
+  }
+
+  // Async Gemini hero-image quality eval (cached by hash — never on homepage rotation)
+  {
+    const firstImage = Array.isArray(listing.images) ? listing.images[0] : null;
+    if (firstImage) enqueueListingHeroImageEval(listing.id, firstImage);
   }
 
   // Fraud: assess listing for scam content + rapid posting (fire-and-forget)

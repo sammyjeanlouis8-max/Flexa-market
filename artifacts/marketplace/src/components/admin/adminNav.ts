@@ -36,6 +36,7 @@ import {
   Boxes,
   Wrench,
   Brain,
+  Images,
 } from "lucide-react";
 
 export type AdminNavItem = {
@@ -80,6 +81,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     labelKey: "adminNav.groupCatalog",
     items: [
       { titleKey: "adminNav.listings", href: "/admin/listings", icon: Package },
+      { titleKey: "adminNav.homeBanners", href: "/admin/home-banners", icon: Images, superAdminOnly: true },
       { titleKey: "adminNav.moderation", href: "/admin/moderation", icon: Flag },
       { titleKey: "adminNav.bulkModeration", href: "/admin/moderation/bulk", icon: ClipboardList },
       { titleKey: "adminNav.reports", href: "/admin/reports", icon: FileWarning },

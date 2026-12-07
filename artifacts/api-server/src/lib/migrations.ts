@@ -7092,6 +7092,74 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
     logger.warn({ err: err?.message }, "Migration: wholesale Pro Max commerce failed (non-fatal)");
   }
 
+  try {
+    await db.execute(sql.raw(`
+      CREATE TABLE IF NOT EXISTS market_hero_banners (
+        id SERIAL PRIMARY KEY,
+        source TEXT NOT NULL DEFAULT 'official',
+        image_url TEXT NOT NULL,
+        title TEXT NOT NULL,
+        subtitle TEXT NOT NULL DEFAULT '',
+        description TEXT NOT NULL DEFAULT '',
+        button_label TEXT NOT NULL DEFAULT 'Shop Now',
+        target_url TEXT NOT NULL DEFAULT '/search',
+        country_code TEXT NOT NULL,
+        enabled BOOLEAN NOT NULL DEFAULT TRUE,
+        starts_at TIMESTAMPTZ,
+        expires_at TIMESTAMPTZ,
+        sort_order INTEGER NOT NULL DEFAULT 100,
+        selection_mode TEXT NOT NULL DEFAULT 'manual',
+        eligible_categories TEXT[] NOT NULL DEFAULT '{}',
+        created_by INTEGER REFERENCES users(id),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS market_hero_banners_country_idx ON market_hero_banners(country_code);
+      CREATE INDEX IF NOT EXISTS market_hero_banners_enabled_idx ON market_hero_banners(enabled);
+
+      CREATE TABLE IF NOT EXISTS market_hero_banner_audit (
+        id SERIAL PRIMARY KEY,
+        banner_id INTEGER,
+        actor_id INTEGER REFERENCES users(id),
+        action TEXT NOT NULL,
+        details TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS listing_hero_image_evals (
+        id SERIAL PRIMARY KEY,
+        listing_id INTEGER NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+        image_hash TEXT NOT NULL,
+        image_url TEXT NOT NULL,
+        quality_score REAL NOT NULL DEFAULT 0,
+        lighting_score REAL NOT NULL DEFAULT 0,
+        composition_score REAL NOT NULL DEFAULT 0,
+        clarity_score REAL NOT NULL DEFAULT 0,
+        professional BOOLEAN NOT NULL DEFAULT FALSE,
+        safe BOOLEAN NOT NULL DEFAULT FALSE,
+        suitable_for_banner BOOLEAN NOT NULL DEFAULT FALSE,
+        reason TEXT NOT NULL DEFAULT '',
+        image_approved BOOLEAN NOT NULL DEFAULT FALSE,
+        image_width INTEGER,
+        image_height INTEGER,
+        evaluated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (listing_id, image_hash)
+      );
+      CREATE INDEX IF NOT EXISTS listing_hero_image_evals_listing_idx ON listing_hero_image_evals(listing_id);
+
+      ALTER TABLE listings ADD COLUMN IF NOT EXISTS promotional_consent BOOLEAN NOT NULL DEFAULT FALSE;
+      ALTER TABLE listings ADD COLUMN IF NOT EXISTS hero_image_quality_score REAL;
+      ALTER TABLE listings ADD COLUMN IF NOT EXISTS hero_image_approved BOOLEAN NOT NULL DEFAULT FALSE;
+      ALTER TABLE listings ADD COLUMN IF NOT EXISTS hero_image_hash TEXT;
+      ALTER TABLE listings ADD COLUMN IF NOT EXISTS hero_image_evaluated_at TIMESTAMPTZ;
+    `));
+    applied += 1;
+    logger.info("Migration: market hero banners + listing hero image evals");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: market hero banners failed (non-fatal)");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

@@ -125,6 +125,20 @@ export function AdminActionList({
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
       if (!token) return;
+      // Never fetch wallet/fintech admin APIs from the store binary.
+      if (
+        kind === "flex-card" ||
+        kind === "transactions" ||
+        kind === "loans" ||
+        kind === "agent-applications"
+      ) {
+        setItems([]);
+        setExtra(null);
+        setLoading(false);
+        setRefreshing(false);
+        setError(null);
+        return;
+      }
       if (mode === "refresh") setRefreshing(true);
       else setLoading(true);
       setNote(null);
@@ -737,6 +751,34 @@ export function AdminActionList({
       setImportBusy(false);
     }
   }, [token, importQ, tvImportSource]);
+
+  /** Defense-in-depth: wallet/fintech admin kinds never render ops UI in store binaries. */
+  const STORE_BLOCKED_KINDS = new Set<ModuleKind>([
+    "flex-card",
+    "transactions",
+    "loans",
+    "agent-applications",
+  ]);
+  if (STORE_BLOCKED_KINDS.has(kind)) {
+    return (
+      <View style={styles.root} testID="admin-action-store-blocked">
+        <View style={styles.head}>
+          <Text style={styles.title}>{title}</Text>
+          <Text style={styles.scope}>
+            Wallet, MonCash, FM Card, cash-agent, and loan tooling are not available in the App Store /
+            Google Play app. Use Flexa Control on the website.
+          </Text>
+          <Pressable
+            testID="admin-action-store-blocked-back"
+            style={styles.chip}
+            onPress={() => router.replace("/admin" as any)}
+          >
+            <Text style={styles.chipText}>Back to Command Center</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.root}>

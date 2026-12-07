@@ -32,6 +32,7 @@ Never claim **100% compliance** without device review + console questionnaires c
 | **9** | Comment UGC + terms copy | Core/promo comment Block; wholesale terms no website-wallet steer |
 | **10** | Music comment block | Report + Block on now-playing music comments (`user_id`) |
 | **11** | Beauty review report | Report action on published beauty business reviews |
+| **12** | Admin defense + playlist UGC + review notes | AdminActionList blocks fintech kinds; playlist Report/Block; ASC notes draft |
 
 ---
 
@@ -207,25 +208,33 @@ Never claim **100% compliance** without device review + console questionnaires c
 |----|---------------|--------|------|------------|------------|-------|
 | C33 | `beauty/[id].tsx` reviews | Apple 1.2 UGC | HIGH | Published reviews had no report | Report review via `engagementApi` | storeComplianceGaps |
 
+### Fixed — Batch 12
+
+| ID | Screen / file | Policy | Risk | Root cause | Correction | Tests |
+|----|---------------|--------|------|------------|------------|-------|
+| C34 | `AdminActionList.tsx` | Apple 3.1.1 fintech | HIGH | Fintech kinds still coded in shared admin list | Hard refuse flex-card/transactions/loans/agents + no API fetch | storeComplianceGaps |
+| C35 | `music/playlist/[id].tsx` | Apple 1.2 UGC | HIGH | Public playlists lacked report/block | Report playlist + Block owner | storeComplianceGaps |
+| C36 | `APP_STORE_REVIEW_NOTES_DRAFT.md` | Process | — | No paste-ready review notes | Draft notes for ASC/Play (demo + rights TBD) | storeComplianceGaps |
+
 ### Open / UNVERIFIED (next batches)
 
 | ID | Issue | Risk | Status |
 |----|-------|------|--------|
 | O1 | ASC App Privacy + Play Data Safety questionnaires | CRITICAL for submit | **UNVERIFIED** |
-| O2 | Music copyright / content rights answers | HIGH | **UNVERIFIED** |
+| O2 | Music copyright / content rights answers | HIGH | **UNVERIFIED** (notes draft started) |
 | O3 | Device E2E: permissions, PaymentSheet, chat report | HIGH | **UNVERIFIED** |
-| O4 | Remaining non-wallet admin tooling still in consumer binary (API-gated) | MEDIUM | Open — staff app later |
+| O4 | Remaining non-wallet admin tooling still in consumer binary (API-gated) | MEDIUM | Open — staff app later; fintech kinds hard-blocked |
 | O6 | IAP implementation for boost/subs (if product requires paid digital in-app) | HIGH product | Blocked by design until IAP project |
 | O8 | Screenshot evidence per screen | — | Pending device / approval for builds |
 | O9 | Full 260-screen matrix with device evidence | — | Inventory exists; device PASS pending |
 
 ---
 
-## Automated evidence (Batches 1–11)
+## Automated evidence (Batches 1–12)
 
 ```text
 node --test artifacts/mobile/tests/storeComplianceGaps.test.js
-→ 42 pass / 0 fail (Batches 1–11)
+→ 45 pass / 0 fail (Batches 1–12)
 
 Screen inventory: `docs/compliance/NATIVE_SCREEN_INVENTORY.md` (260 routes; device UNVERIFIED).
 

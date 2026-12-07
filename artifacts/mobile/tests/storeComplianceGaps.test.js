@@ -350,3 +350,32 @@ test("beauty business reviews expose report action", () => {
   assert.match(src, /targetType: "beauty_review"/);
   assert.match(src, /reportContent/);
 });
+
+test("AdminActionList refuses store-blocked fintech kinds", () => {
+  const src = read("components/admin/AdminActionList.tsx");
+  assert.match(src, /admin-action-store-blocked/);
+  assert.match(src, /STORE_BLOCKED_KINDS/);
+  assert.match(src, /flex-card/);
+  assert.match(src, /transactions/);
+  assert.match(src, /loans/);
+  assert.match(src, /agent-applications/);
+});
+
+test("music playlist exposes report and block for non-owners", () => {
+  const src = read("app/music/playlist/[id].tsx");
+  assert.match(src, /music-playlist-report/);
+  assert.match(src, /music-playlist-block/);
+  assert.match(src, /reportContent/);
+  assert.match(src, /blockUser/);
+  assert.match(src, /targetType: "music_playlist"/);
+});
+
+test("review notes draft exists for console submit prep", () => {
+  const notes = fs.readFileSync(
+    path.join(__dirname, "../../../docs/compliance/APP_STORE_REVIEW_NOTES_DRAFT.md"),
+    "utf8",
+  );
+  assert.match(notes, /DRAFT for Sammy/);
+  assert.match(notes, /UNVERIFIED/);
+  assert.match(notes, /Stripe PaymentSheet/);
+});

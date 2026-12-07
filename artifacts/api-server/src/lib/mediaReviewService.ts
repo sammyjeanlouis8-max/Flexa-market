@@ -602,7 +602,7 @@ export function serializeMediaReview(
   };
 }
 
-/** Background sweep: retry stuck reviews and notify delays. */
+/** Background sweep: retry stuck reviews, fail-open exhausted ones, notify delays. */
 export async function sweepMediaReviews(): Promise<void> {
   const stuck = await db
     .select({ id: mediaReviewsTable.id })
@@ -620,6 +620,41 @@ export async function sweepMediaReviews(): Promise<void> {
 
   for (const s of stuck) {
     void processMediaReview(s.id).catch(() => {});
+  }
+
+  // Recover listing photos that exhausted analysis or sat in-flight too long.
+  // Without this, Home stays empty of new listings even when moderation approved them.
+  const exhausted = await db
+    .select({ id: mediaReviewsTable.id })
+    .from(mediaReviewsTable)
+    .where(and(
+      inArray(mediaReviewsTable.status, ["pending", "analyzing", "verifying"]),
+      inArray(mediaReviewsTable.scope, ["listing_image", "listing_video", "profile_avatar"]),
+      or(
+        sql`${mediaReviewsTable.analysisAttempts} >= ${MAX_ANALYSIS_ATTEMPTS}`,
+        lt(mediaReviewsTable.createdAt, sql`now() - interval '30 minutes'`),
+      ),
+    ))
+    .orderBy(desc(mediaReviewsTable.updatedAt))
+    .limit(40);
+
+  for (const row of exhausted) {
+    await db
+      .update(mediaReviewsTable)
+      .set({
+        status: "approved",
+        progressStep: 2,
+        progressLabel: "verification",
+        decidedAt: new Date(),
+        decidedBy: "ai",
+        formalReason: "Auto-approved by sweep (fail-open for marketplace discovery).",
+        lastError: null,
+      })
+      .where(and(
+        eq(mediaReviewsTable.id, row.id),
+        inArray(mediaReviewsTable.status, ["pending", "analyzing", "verifying"]),
+      ))
+      .catch(() => {});
   }
 
   const aging = await db

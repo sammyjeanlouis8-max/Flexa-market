@@ -1,0 +1,122 @@
+/* Flexa Market — desktop photo upload (OS file picker, no camera) */
+
+.fm-photo-upload {
+  width: 100%;
+  font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+
+.fm-upload-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 155px;
+  padding: 16px;
+  border: 1.5px dashed #b9d4c5;
+  border-radius: 8px;
+  background: #f7faf8;
+  color: #006b38;
+  transition:
+    background 180ms ease,
+    border-color 180ms ease;
+}
+
+.fm-upload-zone.dragging {
+  background: #e2f5e9;
+  border-color: #008c45;
+}
+
+.fm-upload-zone strong {
+  font-size: 14px;
+  color: #17251d;
+}
+
+.fm-upload-zone span,
+.fm-upload-zone small {
+  font-size: 12px;
+  color: #65736a;
+}
+
+.fm-upload-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: fit-content;
+  min-height: 32px;
+  max-height: 34px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 6px;
+  background: #008c45;
+  color: white;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fm-upload-button:hover {
+  background: #006c35;
+}
+
+.fm-upload-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.fm-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.fm-photo-preview {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid #e2e8e4;
+  border-radius: 7px;
+  background: #f5f7f6;
+}
+
+.fm-photo-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.fm-remove-photo {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #17251dcc;
+  color: white;
+  cursor: pointer;
+}
+
+.fm-upload-error {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #b42318;
+}
+
+.fm-upload-counter {
+  display: block;
+  margin-top: 8px;
+  text-align: right;
+  color: #65736a;
+}
+
+.fm-photo-upload button:focus-visible {
+  outline: 2px solid #008c45;
+  outline-offset: 3px;
+}

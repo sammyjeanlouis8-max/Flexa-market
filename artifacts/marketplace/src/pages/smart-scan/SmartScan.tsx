@@ -22,6 +22,8 @@ import {
   type SmartScanMode,
   type SmartScanResult,
 } from "@/lib/smartScanApi";
+import { prefersDesktopFilePicker } from "@/lib/desktopMedia";
+import { openDesktopFilePicker } from "@/lib/desktopFilePicker";
 import "@/components/autoparts/autoparts-desktop.css";
 
 const MODES: Array<{ id: SmartScanMode; labelKey: string; fallback: string; icon: typeof Camera }> = [
@@ -186,7 +188,13 @@ export default function SmartScanPage() {
     }
   }, [stopCamera, t]);
 
+  // Desktop Web: never auto-start webcam — prefer OS file picker / drag-drop.
+  // Mobile web may still auto-open the camera for Smart Scan convenience.
   useEffect(() => {
+    if (prefersDesktopFilePicker()) {
+      stopCamera();
+      return () => stopCamera();
+    }
     if (mode === "photo" || mode === "code") {
       void startCamera();
     } else {
@@ -354,7 +362,9 @@ export default function SmartScanPage() {
       <AutopartsShell
         title={t("autoparts.smartScan", { defaultValue: "Smart Scan" })}
         subtitle={t("autoparts.smartScanSubDesktop", {
-          defaultValue: "Upload, webcam, barcode, or OEM — AI results on the right.",
+          defaultValue: prefersDesktopFilePicker()
+            ? "Upload a photo, barcode/QR image, or enter an OEM number — results on the right."
+            : "Upload, webcam, barcode, or OEM — AI results on the right.",
         })}
       >
         <div className="ap-scan-modes" role="tablist" aria-label="Smart Scan modes">
@@ -385,7 +395,9 @@ export default function SmartScanPage() {
           {/* LEFT — capture tools */}
           <section className="ap-scan-panel ap-scan-capture">
             <h3>
-              {t("autoparts.scanCaptureTitle", { defaultValue: "Capture & identify" })}
+              {t("autoparts.scanCaptureTitle", {
+                defaultValue: prefersDesktopFilePicker() ? "Upload & identify" : "Capture & identify",
+              })}
             </h3>
 
             {(mode === "photo" || mode === "code") && (
@@ -410,16 +422,33 @@ export default function SmartScanPage() {
                   <button
                     type="button"
                     className="ap-btn ap-outline"
-                    onClick={() => fileRef.current?.click()}
+                    data-testid="smart-scan-upload"
+                    onClick={() => {
+                      if (prefersDesktopFilePicker()) {
+                        void openDesktopFilePicker({ multiple: false, maxFiles: 1 })
+                          .then((files) => {
+                            const file = files[0];
+                            if (file) void runPhoto(file, file.name);
+                          })
+                          .catch(() => {
+                            setError(
+                              t("upload.filePickerFailed", {
+                                defaultValue: "Could not open file picker.",
+                              }),
+                            );
+                          });
+                        return;
+                      }
+                      fileRef.current?.click();
+                    }}
                   >
                     <ImagePlus size={14} />
-                    {t("autoparts.uploadPhoto", { defaultValue: "Upload photo" })}
+                    {t("upload.chooseFiles", { defaultValue: "Choose files" })}
                   </button>
                   <input
                     ref={fileRef}
                     type="file"
-                    accept="image/*"
-                    capture="environment"
+                    accept="image/jpeg,image/png,image/webp,image/avif"
                     className="hidden"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
@@ -429,6 +458,7 @@ export default function SmartScanPage() {
                   />
                 </div>
 
+                {!prefersDesktopFilePicker() ? (
                 <div className="ap-scan-webcam">
                   <div className="ap-scan-video-wrap">
                     <video ref={videoRef} playsInline muted />
@@ -464,6 +494,15 @@ export default function SmartScanPage() {
                     )}
                   </div>
                 </div>
+                ) : (
+                  previewUrl && mode === "photo" ? (
+                    <div className="ap-scan-webcam">
+                      <div className="ap-scan-video-wrap">
+                        <img src={previewUrl} alt="" className="ap-scan-preview" />
+                      </div>
+                    </div>
+                  ) : null
+                )}
 
                 {mode === "code" && (
                   <form
@@ -565,7 +604,9 @@ export default function SmartScanPage() {
                 })}
                 body={t("autoparts.scanResultsEmptyBody", {
                   defaultValue:
-                    "Upload or capture a part photo, scan a barcode, or enter an OEM number. Matching marketplace products will show on the right.",
+                    prefersDesktopFilePicker()
+                      ? "Upload a part photo or barcode/QR image, or enter an OEM number. Matching marketplace products will show on the right."
+                      : "Upload or capture a part photo, scan a barcode, or enter an OEM number. Matching marketplace products will show on the right.",
                 })}
               />
             )}

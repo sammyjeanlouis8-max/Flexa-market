@@ -21,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { useTranslation } from "react-i18next";
 import { apiFetch } from "@/lib/api";
+import { prefersDesktopFilePicker } from "@/lib/desktopMedia";
 
 import { COUNTRY_FLAGS } from "@/lib/countries";
 import { parseAdminScopeCountriesList } from "@/lib/adminCountryAccess";
@@ -517,7 +518,8 @@ export default function SearchPage() {
   return (
     <div className="max-w-7xl mx-auto px-4 py-6">
 
-      {/* ── Hidden file inputs for camera / gallery ── */}
+      {/* ── Hidden file inputs — desktop: gallery/file picker only (no capture) ── */}
+      {!prefersDesktopFilePicker() && (
       <input
         ref={cameraInputRef}
         type="file"
@@ -527,10 +529,11 @@ export default function SearchPage() {
         onChange={handleFileChange}
         aria-label="Take photo"
       />
+      )}
       <input
         ref={galleryInputRef}
         type="file"
-        accept="image/*"
+        accept="image/jpeg,image/png,image/webp,image/avif"
         className="hidden"
         onChange={handleFileChange}
         aria-label="Choose from gallery"
@@ -567,8 +570,15 @@ export default function SearchPage() {
             {/* Idle — show camera / gallery buttons */}
             {vsStatus === "idle" && !vsPreview && (
               <>
-                <p className="text-sm text-muted-foreground text-center">{t("search.visualSearchDesc")}</p>
-                <div className="grid grid-cols-2 gap-3">
+                <p className="text-sm text-muted-foreground text-center">
+                  {prefersDesktopFilePicker()
+                    ? t("upload.desktopFilePickerHint", {
+                        defaultValue: "Opens your computer’s file picker — Finder on Mac, File Explorer on Windows.",
+                      })
+                    : t("search.visualSearchDesc")}
+                </p>
+                <div className={`grid gap-3 ${prefersDesktopFilePicker() ? "grid-cols-1" : "grid-cols-2"}`}>
+                  {!prefersDesktopFilePicker() && (
                   <button
                     onClick={() => cameraInputRef.current?.click()}
                     className="flex flex-col items-center gap-2 py-5 rounded-2xl border-2 border-dashed border-primary/40 hover:border-primary hover:bg-primary/5 transition-all active:scale-95"
@@ -577,16 +587,27 @@ export default function SearchPage() {
                     <Camera className="h-8 w-8 text-primary" />
                     <span className="text-sm font-semibold text-foreground">{t("search.visualSearchCamera")}</span>
                   </button>
+                  )}
                   <button
                     onClick={() => galleryInputRef.current?.click()}
-                    className="flex flex-col items-center gap-2 py-5 rounded-2xl border-2 border-dashed border-border hover:border-primary hover:bg-primary/5 transition-all active:scale-95"
+                    className="flex flex-col items-center gap-2 py-5 rounded-2xl border-2 border-dashed border-primary/40 hover:border-primary hover:bg-primary/5 transition-all active:scale-95"
                     data-testid="btn-visual-gallery"
                   >
-                    <ImageIcon className="h-8 w-8 text-muted-foreground" />
-                    <span className="text-sm font-semibold text-foreground">{t("search.visualSearchGallery")}</span>
+                    <ImageIcon className="h-8 w-8 text-primary" />
+                    <span className="text-sm font-semibold text-foreground">
+                      {prefersDesktopFilePicker()
+                        ? t("upload.chooseFiles", { defaultValue: "Choose files" })
+                        : t("search.visualSearchGallery")}
+                    </span>
                   </button>
                 </div>
-                <p className="text-xs text-muted-foreground text-center">{t("search.visualSearchTip")}</p>
+                <p className="text-xs text-muted-foreground text-center">
+                  {prefersDesktopFilePicker()
+                    ? t("upload.desktopFilePickerHint", {
+                        defaultValue: "Opens your computer’s file picker — Finder on Mac, File Explorer on Windows.",
+                      })
+                    : t("search.visualSearchTip")}
+                </p>
               </>
             )}
 

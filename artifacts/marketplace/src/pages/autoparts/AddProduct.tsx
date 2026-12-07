@@ -27,6 +27,8 @@ import {
   type AutopartsStore,
 } from "@/lib/autopartsApi";
 import { smartScanBarcode, smartScanQr } from "@/lib/smartScanApi";
+import { prefersDesktopFilePicker } from "@/lib/desktopMedia";
+import { openDesktopFilePicker } from "@/lib/desktopFilePicker";
 
 const DRAFT_KEY = "flexa_autoparts_add_product_draft_v1";
 const MAX_PHOTOS = 8;
@@ -633,21 +635,43 @@ export default function AutopartsAddProductPage() {
               ))}
             </div>
             <div className="flex flex-wrap gap-2">
+              {!prefersDesktopFilePicker() && (
               <button
                 type="button"
                 onClick={() => cameraRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B3929] px-3 py-2 text-xs font-bold text-white"
+                className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#0B3929] px-3 text-xs font-bold text-white"
               >
                 <Camera className="h-3.5 w-3.5" />
                 {t("autoparts.capturePhoto", { defaultValue: "Capture" })}
               </button>
+              )}
               <button
                 type="button"
-                onClick={() => fileRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[rgba(11,57,41,0.14)] bg-white px-3 py-2 text-xs font-bold text-[#0B3929]"
+                onClick={() => {
+                  if (prefersDesktopFilePicker()) {
+                    void openDesktopFilePicker({
+                      multiple: true,
+                      maxFiles: Math.max(1, MAX_PHOTOS - form.photos.length),
+                    })
+                      .then((files) => {
+                        if (files.length) void uploadFiles(files);
+                      })
+                      .catch(() => {
+                        setError(
+                          t("upload.filePickerFailed", {
+                            defaultValue: "Could not open file picker.",
+                          }),
+                        );
+                      });
+                    return;
+                  }
+                  fileRef.current?.click();
+                }}
+                className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-[rgba(11,57,41,0.14)] bg-white px-3 text-xs font-bold text-[#0B3929]"
+                data-testid="autoparts-choose-files"
               >
                 <ImagePlus className="h-3.5 w-3.5" />
-                {t("autoparts.uploadPhoto", { defaultValue: "Upload photo" })}
+                {t("upload.chooseFiles", { defaultValue: "Choose files" })}
               </button>
               <button
                 type="button"
@@ -675,7 +699,7 @@ export default function AutopartsAddProductPage() {
             <input
               ref={fileRef}
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp,image/avif"
               multiple
               className="hidden"
               onChange={(e) => {
@@ -683,6 +707,7 @@ export default function AutopartsAddProductPage() {
                 e.target.value = "";
               }}
             />
+            {!prefersDesktopFilePicker() && (
             <input
               ref={cameraRef}
               type="file"
@@ -694,6 +719,7 @@ export default function AutopartsAddProductPage() {
                 e.target.value = "";
               }}
             />
+            )}
           </section>
 
           {/* Scan */}
@@ -702,11 +728,13 @@ export default function AutopartsAddProductPage() {
               {t("autoparts.scanLookup", { defaultValue: "Barcode / QR lookup" })}
             </h3>
             <div className="flex flex-wrap gap-2">
+              {!prefersDesktopFilePicker() && (
+              <>
               <button
                 type="button"
                 disabled={lookupBusy}
                 onClick={() => void startLiveScan("barcode")}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#287A55] px-3 py-2 text-xs font-bold text-white disabled:opacity-60"
+                className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#287A55] px-3 text-xs font-bold text-white disabled:opacity-60"
               >
                 <ScanBarcode className="h-3.5 w-3.5" />
                 {t("autoparts.scanBarcode", { defaultValue: "Scan barcode" })}
@@ -715,11 +743,20 @@ export default function AutopartsAddProductPage() {
                 type="button"
                 disabled={lookupBusy}
                 onClick={() => void startLiveScan("qr")}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B3929] px-3 py-2 text-xs font-bold text-white disabled:opacity-60"
+                className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#0B3929] px-3 text-xs font-bold text-white disabled:opacity-60"
               >
                 <QrCode className="h-3.5 w-3.5" />
                 {t("autoparts.scanQr", { defaultValue: "Scan QR" })}
               </button>
+              </>
+              )}
+              {prefersDesktopFilePicker() && (
+                <p className="text-xs text-muted-foreground">
+                  {t("upload.desktopScanHint", {
+                    defaultValue: "On desktop, upload a barcode or QR image via Choose files, or enter the code manually below.",
+                  })}
+                </p>
+              )}
             </div>
             {liveScan && (
               <div className="overflow-hidden rounded-xl border border-[rgba(11,57,41,0.14)] bg-black">

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { prefersDesktopFilePicker } from "@/lib/desktopMedia";
 
 const DELIVERY_COUNTRIES = ["Haiti", "Dominican Republic"];
 
@@ -1406,8 +1407,8 @@ function ActiveDeliveryCard({ delivery, onUpdateStatus, onDriverCancel, updating
             <input
               ref={dropoffInputRef}
               type="file"
-              accept="image/*"
-              capture="environment"
+              accept="image/jpeg,image/png,image/webp,image/avif"
+              {...(prefersDesktopFilePicker() ? {} : { capture: "environment" as const })}
               className="hidden"
               onChange={e => { const f = e.target.files?.[0]; if (f) handlePhotoUpload("dropoff", f); e.target.value = ""; }}
             />
@@ -1494,8 +1495,8 @@ function ActiveDeliveryCard({ delivery, onUpdateStatus, onDriverCancel, updating
                 <input
                   ref={pickupInputRef}
                   type="file"
-                  accept="image/*"
-                  capture="environment"
+                  accept="image/jpeg,image/png,image/webp,image/avif"
+                  {...(prefersDesktopFilePicker() ? {} : { capture: "environment" as const })}
                   className="hidden"
                   onChange={e => { const f = e.target.files?.[0]; if (f) handlePhotoUpload("pickup", f); e.target.value = ""; }}
                 />

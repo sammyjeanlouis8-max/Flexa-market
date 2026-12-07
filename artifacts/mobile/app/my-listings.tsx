@@ -4,7 +4,7 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -15,6 +15,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
@@ -26,8 +27,57 @@ import {
   type SellerListing,
 } from "@/lib/sellerListingsApi";
 
+const FOREST = colors.flexaGreen;
+const FOREST_DEEP = "#105D33";
+const MINT = colors.flexaEmeraldLight;
+const ORANGE = colors.flexaOrange;
+
+function listingKpis(rows: SellerListing[]) {
+  let active = 0;
+  let sold = 0;
+  let draft = 0;
+  for (const item of rows) {
+    const life = (item.lifecycleStatus ?? "").toLowerCase();
+    if (item.status === "sold") {
+      sold += 1;
+      continue;
+    }
+    if (life === "draft" || item.moderationStatus === "pending") {
+      draft += 1;
+      continue;
+    }
+    if (item.status !== "removed" && life !== "suspended") {
+      active += 1;
+    }
+  }
+  return { active, sold, draft, total: rows.length };
+}
+
+function statusChip(item: SellerListing): { label: string; bg: string; color: string } {
+  if (item.lifecycleStatus === "suspended") {
+    return { label: "Suspended", bg: "#FEE2E2", color: "#B91C1C" };
+  }
+  if (item.status === "removed") {
+    return { label: "Hidden", bg: "#F1F5F9", color: "#475569" };
+  }
+  if (item.status === "sold") {
+    return { label: "Out of stock", bg: "#FEF3C7", color: "#B45309" };
+  }
+  if (item.moderationStatus === "pending") {
+    return { label: "Under review", bg: "#DBEAFE", color: "#1D4ED8" };
+  }
+  if (item.moderationStatus === "rejected") {
+    return { label: "Rejected", bg: "#FEE2E2", color: "#B91C1C" };
+  }
+  if ((item.lifecycleStatus ?? "").toLowerCase() === "draft") {
+    return { label: "Draft", bg: "#F1F5F9", color: "#475569" };
+  }
+  return { label: "Published", bg: MINT, color: FOREST_DEEP };
+}
+
 export default function MyListingsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { token, user, isLoading: authLoading } = useAuth();
   const [rows, setRows] = useState<SellerListing[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +111,8 @@ export default function MyListingsScreen() {
     }, [authLoading, token, user, router, load]),
   );
 
+  const kpis = useMemo(() => (rows ? listingKpis(rows) : null), [rows]);
+
   const onDelete = (item: SellerListing) => {
     Alert.alert("Delete listing?", item.title, [
       { text: "Cancel", style: "cancel" },
@@ -90,15 +142,6 @@ export default function MyListingsScreen() {
     }
   };
 
-  const statusLabel = (item: SellerListing) => {
-    if (item.lifecycleStatus === "suspended") return "Suspended";
-    if (item.status === "removed") return "Hidden";
-    if (item.status === "sold") return "Out of Stock";
-    if (item.moderationStatus === "pending") return "Under Review";
-    if (item.moderationStatus === "rejected") return "Rejected";
-    return "Published";
-  };
-
   const currencyFallback = () => {
     if (user?.country === "Haiti") return "HTG";
     if (user?.country === "Dominican Republic") return "DOP";
@@ -108,9 +151,12 @@ export default function MyListingsScreen() {
   const renderItem = ({ item }: { item: SellerListing }) => {
     const img = item.images?.[0];
     const currency = item.currency || currencyFallback();
+    const chip = statusChip(item);
     return (
       <View style={styles.card}>
-        <Pressable testID="auto-my-listings-a0389d60"
+        <View style={styles.cardAccent} />
+        <Pressable
+          testID="auto-my-listings-a0389d60"
           style={styles.cardMain}
           onPress={() => router.push(`/listing/${item.id}`)}
         >
@@ -118,7 +164,7 @@ export default function MyListingsScreen() {
             <Image source={{ uri: img }} style={styles.thumb} contentFit="cover" />
           ) : (
             <View style={[styles.thumb, styles.thumbEmpty]}>
-              <Feather name="image" size={20} color="#94A3B8" />
+              <Feather name="image" size={20} color={FOREST} />
             </View>
           )}
           <View style={styles.meta}>
@@ -129,53 +175,68 @@ export default function MyListingsScreen() {
               {formatMoney(Number(item.price), currency)}
             </Text>
             <View style={styles.metaRow}>
-              <Text style={styles.sub}>{statusLabel(item)}</Text>
+              <View style={[styles.statusBadge, { backgroundColor: chip.bg }]}>
+                <Text style={[styles.statusBadgeText, { color: chip.color }]}>{chip.label}</Text>
+              </View>
               <Text style={styles.statsText}>
                 {item.viewCount ?? 0} views · {item.favoriteCount ?? 0} saves
               </Text>
             </View>
           </View>
+          <Feather name="chevron-right" size={18} color="#94A3B8" />
         </Pressable>
         <View style={styles.actions}>
-          <Pressable testID="auto-my-listings-497e6657"
+          <Pressable
+            testID="auto-my-listings-497e6657"
             style={styles.actionBtn}
             onPress={() => router.push(`/listing/${item.id}`)}
           >
-            <Feather name="eye" size={16} color={colors.flexaGreen} />
+            <Feather name="eye" size={16} color={FOREST} />
             <Text style={styles.actionText}>View</Text>
           </Pressable>
-          <Pressable testID="auto-my-listings-f8da2c65"
+          <Pressable
+            testID="auto-my-listings-f8da2c65"
             style={styles.actionBtn}
             onPress={() => router.push(`/sell-edit/${item.id}`)}
           >
-            <Feather name="edit-2" size={16} color={colors.flexaGreen} />
+            <Feather name="edit-2" size={16} color={FOREST} />
             <Text style={styles.actionText}>Edit</Text>
           </Pressable>
-          <Pressable testID="auto-my-listings-f4fa0c9f"
+          <Pressable
+            testID="auto-my-listings-f4fa0c9f"
             style={styles.actionBtn}
             onPress={() => router.push({ pathname: "/boost", params: { listingId: String(item.id) } })}
           >
-            <Feather name="zap" size={16} color={colors.flexaOrange} />
-            <Text style={[styles.actionText, { color: colors.flexaOrange }]}>Boost</Text>
+            <Feather name="zap" size={16} color={ORANGE} />
+            <Text style={[styles.actionText, { color: ORANGE }]}>Boost</Text>
           </Pressable>
-          <Pressable testID="auto-my-listings-97bb138c" style={styles.actionBtn} onPress={() => void onToggleVisibility(item)}>
+          <Pressable
+            testID="auto-my-listings-97bb138c"
+            style={styles.actionBtn}
+            onPress={() => void onToggleVisibility(item)}
+          >
             <Feather
               name={item.status === "removed" ? "eye" : "eye-off"}
               size={16}
-              color={colors.flexaGreen}
+              color={FOREST}
             />
             <Text style={styles.actionText}>{item.status === "removed" ? "Unhide" : "Hide"}</Text>
           </Pressable>
         </View>
         <View style={[styles.actions, styles.actionsSecondRow]}>
-          <Pressable testID="auto-my-listings-fc2cd785"
+          <Pressable
+            testID="auto-my-listings-fc2cd785"
             style={styles.actionBtn}
             onPress={() => router.push({ pathname: "/analytics", params: { listingId: String(item.id) } })}
           >
-            <Feather name="bar-chart-2" size={16} color={colors.flexaGreen} />
+            <Feather name="bar-chart-2" size={16} color={FOREST} />
             <Text style={styles.actionText}>Statistics</Text>
           </Pressable>
-          <Pressable testID="auto-my-listings-eb100790" style={styles.actionBtn} onPress={() => onDelete(item)}>
+          <Pressable
+            testID="auto-my-listings-eb100790"
+            style={styles.actionBtn}
+            onPress={() => onDelete(item)}
+          >
             <Feather name="trash-2" size={16} color="#B91C1C" />
             <Text style={[styles.actionText, { color: "#B91C1C" }]}>Delete</Text>
           </Pressable>
@@ -183,6 +244,28 @@ export default function MyListingsScreen() {
       </View>
     );
   };
+
+  const listHeader = kpis ? (
+    <View style={styles.hero}>
+      <Text style={styles.heroEyebrow}>Seller hub</Text>
+      <Text style={styles.heroTitle}>My listings</Text>
+      <Text style={styles.heroSub}>Manage inventory, visibility, boosts, and per-listing stats.</Text>
+      <View style={styles.kpiRow}>
+        {(
+          [
+            ["Active", kpis.active],
+            ["Sold", kpis.sold],
+            ["Draft / review", kpis.draft],
+          ] as const
+        ).map(([label, count]) => (
+          <View key={label} style={styles.kpiChip}>
+            <Text style={styles.kpiValue}>{count}</Text>
+            <Text style={styles.kpiLabel}>{label}</Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  ) : null;
 
   return (
     <View style={styles.root}>
@@ -199,25 +282,43 @@ export default function MyListingsScreen() {
       />
       {rows === null && !error ? (
         <View style={styles.center}>
-          <ActivityIndicator color={colors.flexaGreen} />
+          <ActivityIndicator color={FOREST} />
+          <Text style={styles.loadingHint}>Loading your listings…</Text>
         </View>
       ) : (
         <FlatList
           data={rows ?? []}
           keyExtractor={(item) => String(item.id)}
           renderItem={renderItem}
-          contentContainerStyle={styles.list}
+          ListHeaderComponent={listHeader}
+          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 32 }]}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => void load("refresh")}
-              tintColor={colors.flexaGreen}
+              tintColor={FOREST}
             />
           }
           ListEmptyComponent={
-            <Text style={styles.empty}>
-              {error || "No listings yet. Tap + to sell something."}
-            </Text>
+            <View style={styles.emptyCard}>
+              <View style={styles.emptyIconWrap}>
+                <Feather name="package" size={28} color={FOREST} />
+              </View>
+              <Text style={styles.emptyTitle}>
+                {error ? "Could not load listings" : "No listings yet"}
+              </Text>
+              <Text style={styles.emptySub}>
+                {error || "Publish your first item to start selling on Flexa Market."}
+              </Text>
+              <Pressable
+                testID="auto-my-listings-sell-cta"
+                style={styles.ctaPrimary}
+                onPress={() => router.push("/sell")}
+              >
+                <Feather name="plus-circle" size={18} color="#fff" />
+                <Text style={styles.ctaPrimaryText}>Start selling</Text>
+              </Pressable>
+            </View>
           }
         />
       )}
@@ -226,27 +327,75 @@ export default function MyListingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.light.background },
+  root: { flex: 1, backgroundColor: "#F8FAFC" },
   headerAdd: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  list: { padding: 16, paddingBottom: 40, gap: 12 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10 },
+  loadingHint: { fontSize: 13, color: "#64748B", fontWeight: "600" },
+  list: { paddingHorizontal: 12, paddingTop: 4 },
+  hero: {
+    marginBottom: 12,
+    borderRadius: 20,
+    padding: 16,
+    backgroundColor: FOREST,
+  },
+  heroEyebrow: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "rgba(255,255,255,0.75)",
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
+  },
+  heroTitle: { fontSize: 22, fontWeight: "900", color: "#FFFFFF", marginTop: 4 },
+  heroSub: {
+    fontSize: 13,
+    color: "rgba(255,255,255,0.88)",
+    marginTop: 6,
+    lineHeight: 18,
+  },
+  kpiRow: { flexDirection: "row", gap: 8, marginTop: 14 },
+  kpiChip: {
+    flex: 1,
+    backgroundColor: "rgba(255,255,255,0.14)",
+    borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.2)",
+  },
+  kpiValue: { fontSize: 18, fontWeight: "900", color: "#FFFFFF" },
+  kpiLabel: { fontSize: 10, fontWeight: "700", color: "rgba(255,255,255,0.85)", marginTop: 2 },
   card: {
     backgroundColor: "#fff",
-    borderRadius: 14,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: colors.light.border,
+    borderColor: "#E2E8F0",
     overflow: "hidden",
     marginBottom: 12,
   },
-  cardMain: { flexDirection: "row", padding: 12, gap: 12 },
-  thumb: { width: 72, height: 72, borderRadius: 10, backgroundColor: "#E2E8F0" },
+  cardAccent: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 4,
+    backgroundColor: FOREST,
+    zIndex: 1,
+  },
+  cardMain: { flexDirection: "row", padding: 12, gap: 12, alignItems: "center" },
+  thumb: { width: 76, height: 76, borderRadius: 14, backgroundColor: MINT },
   thumbEmpty: { alignItems: "center", justifyContent: "center" },
   meta: { flex: 1, minWidth: 0 },
-  title: { fontSize: 15, fontWeight: "700", color: "#0F172A" },
-  price: { marginTop: 4, fontSize: 15, fontWeight: "800", color: colors.flexaGreen },
-  metaRow: { marginTop: 6, gap: 4 },
-  sub: { fontSize: 12, color: "#475569", fontWeight: "700", textTransform: "capitalize" },
-  statsText: { fontSize: 11, color: "#64748B" },
+  title: { fontSize: 15, fontWeight: "800", color: "#0F172A" },
+  price: { marginTop: 4, fontSize: 16, fontWeight: "900", color: FOREST_DEEP },
+  metaRow: { marginTop: 8, gap: 6 },
+  statusBadge: {
+    alignSelf: "flex-start",
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  statusBadgeText: { fontSize: 11, fontWeight: "800" },
+  statsText: { fontSize: 11, color: "#64748B", fontWeight: "600" },
   actions: {
     flexDirection: "row",
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -261,6 +410,44 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 12,
   },
-  actionText: { fontSize: 13, fontWeight: "700", color: colors.flexaGreen },
-  empty: { textAlign: "center", color: "#64748B", marginTop: 48, paddingHorizontal: 24 },
+  actionText: { fontSize: 12, fontWeight: "800", color: FOREST },
+  emptyCard: {
+    alignItems: "center",
+    padding: 28,
+    gap: 10,
+    marginTop: 8,
+    borderRadius: 20,
+    backgroundColor: MINT,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+  },
+  emptyIconWrap: {
+    width: 56,
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#BBF7D0",
+  },
+  emptyTitle: { fontSize: 17, fontWeight: "800", color: "#0F172A" },
+  emptySub: {
+    fontSize: 14,
+    color: "#475569",
+    textAlign: "center",
+    lineHeight: 20,
+    paddingHorizontal: 8,
+  },
+  ctaPrimary: {
+    marginTop: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: FOREST,
+    borderRadius: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+  },
+  ctaPrimaryText: { color: "#fff", fontWeight: "800", fontSize: 14 },
 });

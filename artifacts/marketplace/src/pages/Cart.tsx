@@ -645,8 +645,10 @@ export default function Cart() {
   const card = "#ffffff";
   const border = "#e2e8f0";
   const muted = "#64748b";
-  const purple = "#f97316";
-  const purpleBtn = "linear-gradient(135deg, #f97316 0%, #ea580c 100%)";
+  const accent = "#f97316";
+  const forest = "#146C43";
+  const forestBtn = "linear-gradient(135deg, #146C43 0%, #0F5434 100%)";
+  const accentBtn = "linear-gradient(135deg, #f97316 0%, #ea580c 100%)";
 
   return (
     <div className="min-h-screen bg-background" style={{ background: bg }}>
@@ -659,7 +661,7 @@ export default function Cart() {
         <div className="flex items-center gap-2.5 px-4 py-2.5">
           <button onClick={toggleAll} className="flex-shrink-0">
             {allSelected
-              ? <CheckSquare className="h-5 w-5" style={{ color: purple }} />
+              ? <CheckSquare className="h-5 w-5" style={{ color: forest }} />
               : <Square className="h-5 w-5" style={{ color: muted }} />
             }
           </button>
@@ -688,8 +690,8 @@ export default function Cart() {
               onClick={() => setActiveFilter(f.key as "all" | "selected")}
               className="flex-shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all"
               style={activeFilter === f.key ? {
-                background: purpleBtn, color: "white",
-                boxShadow: "0 2px 12px rgba(249,115,22,0.3)",
+                background: forestBtn, color: "white",
+                boxShadow: "0 2px 12px rgba(20,108,67,0.28)",
               } : {
                 background: "#f1f5f9",
                 border: `1px solid ${border}`,
@@ -707,17 +709,17 @@ export default function Cart() {
         <div className="flex flex-col items-center justify-center px-6 py-24 text-center">
           <div
             className="w-24 h-24 rounded-3xl flex items-center justify-center mb-6"
-            style={{ background: "linear-gradient(135deg, rgba(249,115,22,0.12), rgba(234,88,12,0.06))", border: `1px solid rgba(249,115,22,0.25)` }}
+            style={{ background: "#ECFDF5", border: "1px solid #A7F3D0" }}
           >
-            <ShoppingBag className="h-10 w-10" style={{ color: "#f97316" }} />
+            <ShoppingBag className="h-10 w-10" style={{ color: forest }} />
           </div>
           <p className="text-xl font-black text-gray-900 mb-2">{t("cart.emptyTitle")}</p>
-          <p className="text-sm mb-8" style={{ color: muted }}>{t("cart.emptySubtitle")}</p>
+          <p className="text-sm mb-8 max-w-sm" style={{ color: muted }}>{t("cart.emptySubtitle")}</p>
           <button
             type="button"
             onClick={() => setLocation("/")}
-            className="px-6 h-11 rounded-xl font-bold text-white text-sm"
-            style={{ background: purpleBtn, boxShadow: "0 2px 12px rgba(249,115,22,0.28)" }}
+            className="px-6 h-11 rounded-2xl font-bold text-white text-sm"
+            style={{ background: forestBtn, boxShadow: "0 2px 12px rgba(20,108,67,0.28)" }}
             data-testid="button-cart-empty-cta"
           >
             {t("cart.emptyCta")}
@@ -769,15 +771,15 @@ export default function Cart() {
                       key={item.listingId}
                       className="relative px-3 py-2.5"
                       style={{
-                        background: isSel ? "rgba(249,115,22,0.04)" : card,
+                        background: isSel ? "rgba(236,253,245,0.65)" : card,
                         borderBottom: `1px solid ${border}`,
-                        borderLeft: isSel ? `2px solid rgba(249,115,22,0.5)` : "2px solid transparent",
+                        borderLeft: isSel ? `2px solid rgba(20,108,67,0.45)` : "2px solid transparent",
                       }}
                     >
                       <div className="flex gap-2.5 items-start">
                         <button type="button" onClick={() => toggleItem(item.listingId)} className="mt-1 flex-shrink-0" aria-label={isSel ? t("cart.deselectItem") : t("cart.selectItem")}>
                           {isSel
-                            ? <CheckSquare className="h-5 w-5" style={{ color: purple }} />
+                            ? <CheckSquare className="h-5 w-5" style={{ color: forest }} />
                             : <Square className="h-5 w-5" style={{ color: muted }} />
                           }
                         </button>
@@ -874,15 +876,18 @@ export default function Cart() {
             <Info className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" style={{ color: "#f97316" }} />
           </button>
 
-          <div className="flex gap-3 px-4 py-2 justify-center flex-wrap">
-            <div className="flex items-center gap-1.5 text-[10px] font-semibold" style={{ color: muted }}>
-              <Shield className="h-3 w-3" style={{ color: "#16a34a" }} /> {t("cart.securePayment")}
+          <div
+            className="mx-4 my-2 p-3 rounded-2xl flex flex-wrap items-center justify-center gap-3"
+            style={{ background: "#ECFDF5", border: "1px solid #A7F3D0" }}
+          >
+            <div className="flex items-center gap-1.5 text-[10px] font-bold" style={{ color: "#065F46" }}>
+              <Shield className="h-3 w-3" style={{ color: forest }} /> {t("cart.securePayment")}
             </div>
             <div className="flex items-center gap-1.5 text-[10px] font-semibold" style={{ color: muted }}>
               <Truck className="h-3 w-3" style={{ color: "#3b82f6" }} /> {t("cart.deliveryEstimateBadge")}
             </div>
             <div className="flex items-center gap-1.5 text-[10px] font-semibold" style={{ color: muted }}>
-              <CreditCard className="h-3 w-3" style={{ color: "#f97316" }} /> {t("cart.walletCheckoutBadge")}
+              <CreditCard className="h-3 w-3" style={{ color: accent }} /> {t("cart.walletCheckoutBadge")}
             </div>
           </div>
 
@@ -909,12 +914,15 @@ export default function Cart() {
             bottom: "calc(56px + env(safe-area-inset-bottom, 0px))",
             background: "rgba(248,250,252,0.98)",
             backdropFilter: "blur(20px)",
-            borderTop: `1px solid rgba(249,115,22,0.2)`,
+            borderTop: `1px solid rgba(20,108,67,0.22)`,
             boxShadow: "0 -4px 24px rgba(0,0,0,0.07)",
           }}
         >
           {summaryExpanded && (
-            <div className="px-4 pt-3 pb-2 space-y-2 max-w-lg mx-auto">
+            <div
+              className="px-4 pt-3 pb-2 space-y-2 max-w-lg mx-auto rounded-2xl mt-2"
+              style={{ background: "#ECFDF5", border: "1px solid #A7F3D0" }}
+            >
               <div className="flex justify-between text-sm">
                 <span style={{ color: muted }}>{t("cart.subtotal", { count: selectedItems.length })}</span>
                 <span className="font-bold text-gray-900 tabular-nums">${subtotal.toFixed(2)}</span>
@@ -939,7 +947,7 @@ export default function Cart() {
               ))}
               <div className="flex justify-between text-xs py-2" style={{ borderTop: `1px solid ${border}` }}>
                 <span className="font-black text-gray-900">{t("cart.estimatedTotal")}</span>
-                <span className="font-black text-base tabular-nums" style={{ color: purple }}>
+                <span className="font-black text-base tabular-nums" style={{ color: forest }}>
                   {deliveryFeesLoading ? <Loader2 className="h-4 w-4 animate-spin inline" /> : `$${grandTotal.toFixed(2)}`}
                 </span>
               </div>
@@ -961,7 +969,7 @@ export default function Cart() {
             <div className="flex items-center gap-1.5 ml-auto">
               <span className="text-lg font-black text-gray-900 tabular-nums">
                 {deliveryFeesLoading
-                  ? <Loader2 className="h-5 w-5 animate-spin inline" style={{ color: purple }} />
+                  ? <Loader2 className="h-5 w-5 animate-spin inline" style={{ color: forest }} />
                   : `$${grandTotal.toFixed(2)}`
                 }
               </span>
@@ -993,9 +1001,9 @@ export default function Cart() {
               style={selectedItems.length === 0 || deliveryFeesLoading ? {
                 background: "#e2e8f0", color: "#94a3b8", cursor: "not-allowed",
               } : {
-                background: purpleBtn,
+                background: forestBtn,
                 color: "#fff",
-                boxShadow: "0 2px 10px rgba(249,115,22,0.28)",
+                boxShadow: "0 2px 10px rgba(20,108,67,0.28)",
               }}
             >
               {selectedItems.length === 0 ? (

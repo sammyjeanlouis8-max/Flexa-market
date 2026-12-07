@@ -1,0 +1,122 @@
+name: PR validation
+
+# Non-deploying checks for pull requests. Never triggers DigitalOcean deploy,
+# EAS builds, TestFlight, or production OTA publishes.
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - "cursor/**"
+
+concurrency:
+  group: pr-validation-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api-unit-regression:
+    name: API unit + regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - name: Install workspace
+        run: pnpm install --frozen-lockfile
+      - name: Build db declarations
+        run: pnpm --filter @workspace/db exec tsc -p tsconfig.json --declaration
+      - name: API TypeScript
+        run: pnpm --filter @workspace/api-server run typecheck
+      - name: API vitest (schema / auth / translation / wallet-monitor regressions)
+        working-directory: artifacts/api-server
+        run: |
+          files=()
+          for f in \
+            src/tests/usersMeRoute.test.ts \
+            src/tests/walletMonitorSchema.test.ts \
+            src/tests/walletMonitorAdminOnly.test.ts \
+            src/tests/translationTimeout.test.ts \
+            src/tests/listingCountryIsolation.test.ts \
+            src/tests/listingMedia.test.ts \
+            src/tests/marketplaceCountryEligibility.test.ts
+          do
+            [ -f "$f" ] && files+=("$f")
+          done
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No matching regression files present on this branch yet."
+            exit 0
+          fi
+          pnpm exec vitest run "${files[@]}" --passWithNoTests
+
+  mobile-store-quarantine:
+    name: Mobile typecheck + wallet quarantine
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - name: Install workspace
+        run: pnpm install --frozen-lockfile
+      - name: Mobile TypeScript
+        run: pnpm --filter @workspace/mobile run typecheck
+      - name: Native wallet / store quarantine regressions
+        working-directory: artifacts/mobile
+        run: |
+          node --test \
+            tests/walletApiQuarantine.test.js \
+            tests/walletRemovalNative.test.js \
+            tests/storeComplianceGaps.test.js
+      - name: Wallet-monitor must stay admin API only (no native surface)
+        run: |
+          if rg -n "wallet-monitor|/admin/wallet-monitor" artifacts/mobile --glob '!**/node_modules/**' ; then
+            echo "::error::wallet-monitor referenced from native mobile — must remain admin/web only"
+            exit 1
+          fi
+          echo "No native wallet-monitor references."
+
+  marketplace-static:
+    name: Marketplace typecheck (best-effort lint gate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - name: Install workspace
+        run: pnpm install --frozen-lockfile
+      - name: Marketplace TypeScript
+        run: pnpm --filter @workspace/marketplace run typecheck
+      - name: Admin i18n keys present
+        run: |
+          node -e "
+            const fs=require('fs');
+            const nav=fs.readFileSync('artifacts/marketplace/src/components/admin/adminNav.ts','utf8');
+            const keys=[...nav.matchAll(/(?:titleKey|labelKey):\s*\\\"([^\\\"]+)\\\"/g)].map(m=>m[1]);
+            const en=fs.readFileSync('artifacts/marketplace/src/i18n/locales/en.ts','utf8');
+            const missing=keys.filter(k=>{
+              const leaf=k.split('.')[1];
+              if(k.startsWith('adminNav.')) return !new RegExp('\\\\n\\\\s*'+leaf+':').test(en);
+              if(k.startsWith('admin.')) return !new RegExp('\\\\n\\\\s*'+leaf+':').test(en);
+              return false;
+            });
+            if(missing.length){ console.error('Missing i18n', missing); process.exit(1); }
+            console.log('adminNav keys OK', keys.length);
+          "

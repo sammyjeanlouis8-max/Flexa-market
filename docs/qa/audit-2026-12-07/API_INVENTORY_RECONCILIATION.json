@@ -1,46 +1,29 @@
 {
-  "generatedAt": "2026-12-07T20:30:00.000000+00:00",
+  "generatedAt": "2026-12-07T20:58:27.116209+00:00",
   "unit": "HTTP_METHOD + route path",
   "inventoryUniqueMethodPath": 1222,
-  "byMethod": {
-    "POST": 493,
-    "GET": 546,
-    "PATCH": 90,
-    "PUT": 49,
-    "DELETE": 44
-  },
-  "PASS": 1217,
-  "FAIL": 5,
+  "PASS": 1221,
+  "FAIL": 1,
   "BLOCKED_endpoints": 0,
   "NOT_TESTED": 0,
   "TESTED": 1222,
   "identityCheck": 1222,
   "failKeys": [
-    "GET /admin/tv/import/yts",
-    "GET /tv/movies",
-    "POST /calculator/ask",
-    "PUT /admin/restaurants/countries/:countryCode",
-    "PUT /services/digital/profile"
+    "PUT /admin/restaurants/countries/:countryCode"
   ],
-  "reclassifiedPass": {
-    "POST /music/:id/like": "200 after #547 (plain INSERT)",
-    "POST /loans/:id/retry-payment": "404 Installment not found (valid)",
-    "POST /listings/:id/view": "200 with real listing id 7",
-    "PUT /users/:id": "200 with UpdateUserBody.name",
-    "POST /flexa-ai/seller-insights": "200",
-    "POST /bridge/v1/users/search": "500 BRIDGE_NOT_CONFIGURED (expected without secrets)",
-    "POST /bridge/v1/wallet/credits": "500 BRIDGE_NOT_CONFIGURED (expected without secrets)",
-    "GET /offers/stream": "SSE hold TimeoutError = wiring PASS"
-  },
-  "openFixPrs": [
-    "#548 cursor/tv-authorized-native-9bb2 (403 unauthorized TV)",
-    "cursor/fix-remaining-api-fails-2-9bb2 (digital/restaurants/calculator)"
+  "reclassifiedPassPost550": [
+    "GET /tv/movies \u2192 403 UNAUTHORIZED_SOURCE_DISABLED",
+    "GET /admin/tv/import/yts \u2192 403",
+    "GET /admin/tv/import/anime \u2192 403",
+    "PUT /services/digital/profile \u2192 200 saved skills",
+    "POST /calculator/ask \u2192 500 JSON CALCULATOR_NOT_CONFIGURED (no HTML)",
+    "GET /users/me/listings \u2192 200",
+    "GET /offers/stream \u2192 SSE hold"
   ],
   "BLOCKED": {
     "multi_role": "BLOCKED",
     "stripe_test": "BLOCKED",
     "native_e2e": "BLOCKED"
   },
-  "note": "PASS = HTTP wiring/auth/validation response. Business-workflow PASS tracked separately in WORKFLOW_VERIFICATION.json.",
-  "batchesCompleted": "API_BATCH_01..25"
+  "openFix": "restaurant country upsert select+update (post-550 hotfix)"
 }

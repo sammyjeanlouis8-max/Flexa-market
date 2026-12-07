@@ -31,6 +31,8 @@ describe("remaining API FAIL hardening", () => {
     const store = readFileSync(resolve(__dirname, "../lib/restaurantCountryStore.ts"), "utf8");
     expect(store).toContain("ensureRestaurantCountrySchema");
     expect(store).toContain("CREATE TABLE IF NOT EXISTS restaurant_country_availability");
+    expect(store).toContain("Prefer select+update/insert over ON CONFLICT");
+    expect(store).toContain("db.update(restaurantCountryAvailabilityTable)");
   });
 
   it("calculator never returns 503 and maps timeouts to 500 JSON", () => {

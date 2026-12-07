@@ -148,6 +148,7 @@ export async function upsertRestaurantCountry(
   input: Partial<RestaurantCountryAvailabilityRow> & { countryCode: string },
   actorId: number,
 ): Promise<RestaurantCountryAvailabilityRow> {
+  await ensureRestaurantCountrySchema();
   const code = normalizeRestaurantCountryCode(input.countryCode);
   const current = await getRestaurantCountry(code);
   const next = mergeCountryRow({ ...current, ...input, countryCode: code });
@@ -160,50 +161,57 @@ export async function upsertRestaurantCountry(
       ? (next.status === "suspended" ? new Date() : current.suspendedAt ? new Date(current.suspendedAt) : null)
       : null;
 
-  await db.execute(sql`
-    INSERT INTO restaurant_country_availability (
-      country_code, country_name, status, enabled,
-      restaurants_enabled, food_trucks_enabled, home_kitchens_enabled, catering_enabled,
-      required_licenses_note, food_safety_requirements_note, regulatory_review_notes,
-      approval_document_url, approved_at, suspended_at, suspension_reason, updated_by, updated_at
-    ) VALUES (
-      ${next.countryCode}, ${next.countryName}, ${next.status}, ${next.enabled},
-      ${next.restaurantsEnabled}, ${next.foodTrucksEnabled}, ${next.homeKitchensEnabled}, ${next.cateringEnabled},
-      ${next.requiredLicensesNote}, ${next.foodSafetyRequirementsNote}, ${next.regulatoryReviewNotes},
-      ${next.approvalDocumentUrl}, ${approvedAt}, ${suspendedAt}, ${next.suspensionReason},
-      ${actorId}, NOW()
-    )
-    ON CONFLICT (country_code) DO UPDATE SET
-      country_name = EXCLUDED.country_name,
-      status = EXCLUDED.status,
-      enabled = EXCLUDED.enabled,
-      restaurants_enabled = EXCLUDED.restaurants_enabled,
-      food_trucks_enabled = EXCLUDED.food_trucks_enabled,
-      home_kitchens_enabled = EXCLUDED.home_kitchens_enabled,
-      catering_enabled = EXCLUDED.catering_enabled,
-      required_licenses_note = EXCLUDED.required_licenses_note,
-      food_safety_requirements_note = EXCLUDED.food_safety_requirements_note,
-      regulatory_review_notes = EXCLUDED.regulatory_review_notes,
-      approval_document_url = EXCLUDED.approval_document_url,
-      approved_at = EXCLUDED.approved_at,
-      suspended_at = EXCLUDED.suspended_at,
-      suspension_reason = EXCLUDED.suspension_reason,
-      updated_by = EXCLUDED.updated_by,
-      updated_at = NOW()
-  `);
-
-  await db.insert(restaurantRegulatoryAuditLogTable).values({
-    actorId,
-    action: "country_upsert",
+  const values = {
     countryCode: next.countryCode,
-    details: JSON.stringify({
-      status: next.status,
-      enabled: next.enabled,
-      restaurantsEnabled: next.restaurantsEnabled,
-      foodTrucksEnabled: next.foodTrucksEnabled,
-      homeKitchensEnabled: next.homeKitchensEnabled,
-    }),
-  });
+    countryName: next.countryName,
+    status: next.status,
+    enabled: next.enabled,
+    restaurantsEnabled: next.restaurantsEnabled,
+    foodTrucksEnabled: next.foodTrucksEnabled,
+    homeKitchensEnabled: next.homeKitchensEnabled,
+    cateringEnabled: next.cateringEnabled,
+    requiredLicensesNote: next.requiredLicensesNote,
+    foodSafetyRequirementsNote: next.foodSafetyRequirementsNote,
+    regulatoryReviewNotes: next.regulatoryReviewNotes,
+    approvalDocumentUrl: next.approvalDocumentUrl,
+    approvedAt,
+    suspendedAt,
+    suspensionReason: next.suspensionReason,
+    updatedBy: actorId,
+    updatedAt: new Date(),
+  };
+
+  // Prefer select+update/insert over ON CONFLICT — prod may lack a usable unique constraint
+  // even after CREATE UNIQUE INDEX IF NOT EXISTS (older broken schemas / races).
+  const [existing] = await db.select({ id: restaurantCountryAvailabilityTable.id })
+    .from(restaurantCountryAvailabilityTable)
+    .where(eq(restaurantCountryAvailabilityTable.countryCode, code))
+    .limit(1);
+
+  if (existing) {
+    await db.update(restaurantCountryAvailabilityTable)
+      .set(values)
+      .where(eq(restaurantCountryAvailabilityTable.countryCode, code));
+  } else {
+    await db.insert(restaurantCountryAvailabilityTable).values(values);
+  }
+
+  try {
+    await db.insert(restaurantRegulatoryAuditLogTable).values({
+      actorId,
+      action: "country_upsert",
+      countryCode: next.countryCode,
+      details: JSON.stringify({
+        status: next.status,
+        enabled: next.enabled,
+        restaurantsEnabled: next.restaurantsEnabled,
+        foodTrucksEnabled: next.foodTrucksEnabled,
+        homeKitchensEnabled: next.homeKitchensEnabled,
+      }),
+    });
+  } catch {
+    // Audit log must not block country policy updates.
+  }
 
   return getRestaurantCountry(code);
 }

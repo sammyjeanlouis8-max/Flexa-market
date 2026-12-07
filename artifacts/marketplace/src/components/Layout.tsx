@@ -1015,12 +1015,12 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
               </>
             )}
 
-            {/* Account */}
+            {/* Account — desktop only (mobile uses bottom-tab My Account) */}
             {!isCommissionPromoPage && (
               <Link
                 href={profileHref}
                 className={cn(
-                  "shrink-0 rounded-xl transition-colors flex items-center gap-1.5",
+                  "hidden md:inline-flex shrink-0 rounded-xl transition-colors items-center gap-1.5",
                   isMarketGreenHeader || isNavyAppHeader ? "text-white hover:bg-white/10 p-2" : "text-foreground hover:bg-muted p-2",
                 )}
                 aria-label={t("nav.account", { defaultValue: "Account" })}

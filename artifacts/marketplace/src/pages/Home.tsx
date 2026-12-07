@@ -3,7 +3,7 @@ import { DeliveryMenuCountryContext } from "@/contexts/delivery-navigation";
 import { useSEO } from "@/hooks/useSEO";
 import { Link, useLocation } from "wouter";
 
-import { Search, ChevronRight, Package, MapPin, Navigation, ShieldCheck, X, RefreshCw, ChevronDown, Pencil, CheckCircle2, Loader2, Play, Video } from "lucide-react";
+import { Search, ChevronRight, Package, MapPin, Navigation, ShieldCheck, X, RefreshCw, ChevronDown, Pencil, CheckCircle2, Loader2, Play, Video, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useGetCategories, type Category } from "@workspace/api-client-react";
@@ -755,10 +755,10 @@ export default function Home() {
         </form>
       </div>
 
-      <div className="px-3 py-2 space-y-4 md:px-4 md:py-4 md:space-y-6">
+      <div className="px-3 py-2 space-y-3 md:px-4 md:py-4 md:space-y-6">
 
-        {/* Brand H1 — crawlable homepage heading; keep layout compact */}
-        <header className="pt-1 pb-0.5">
+        {/* Brand H1 — desktop/SEO; mobile stays compact for category visibility */}
+        <header className="hidden md:block pt-1 pb-0.5">
           <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-foreground">
             {t("seo.homeHeading", { defaultValue: SEO_BRAND_NAME })}
           </h1>
@@ -766,10 +766,11 @@ export default function Home() {
             {t("seo.homeHeadingSupport")}
           </p>
         </header>
+        <h1 className="sr-only md:hidden">{t("seo.homeHeading", { defaultValue: SEO_BRAND_NAME })}</h1>
 
-        {/* === ADMIN VIEW BANNER + COUNTRY PICKER (centralized AdminCountryContext) === */}
+        {/* === ADMIN VIEW — desktop ops only; mobile uses drawer / Settings admin menu === */}
         {isAdmin && canSelectAll && (
-          <div className="bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800 rounded-xl px-4 py-3 space-y-2">
+          <div className="hidden md:block bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800 rounded-xl px-4 py-3 space-y-2">
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-violet-500 shrink-0" />
               <span className="text-sm font-semibold text-foreground">
@@ -799,9 +800,8 @@ export default function Home() {
             />
           </div>
         )}
-        {/* Single-country scoped admin: locked banner — no dropdown */}
         {isAdmin && !canSelectAll && (
-          <div className="bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800 rounded-xl px-4 py-3">
+          <div className="hidden md:block bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800 rounded-xl px-4 py-3">
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-violet-500 shrink-0" />
               <span className="text-sm font-semibold text-foreground">
@@ -816,6 +816,20 @@ export default function Home() {
                 {t("home.locked", "Locked")}
               </span>
             </div>
+          </div>
+        )}
+
+        {/* Mobile Sell for staff (Admin View card removed from home) */}
+        {isAdmin && (
+          <div className="md:hidden flex justify-end">
+            <Link
+              href="/sell"
+              className="inline-flex items-center gap-1 rounded-full bg-[hsl(152,65%,18%)] text-white px-3 py-2 min-h-10 text-xs font-bold"
+              data-testid="home-sell-chip-admin"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden />
+              {t("nav.sell", { defaultValue: "Sell" })}
+            </Link>
           </div>
         )}
 
@@ -874,11 +888,39 @@ export default function Home() {
           </div>
         )}
 
-        {/* === LOCATION BANNER (country + auto GPS / manual city) === */}
+        {/* === LOCATION (compact mobile + full desktop GPS/city tools) === */}
         {!isAdmin && activeCountry && (user || guestLocation) && (
           <div className="space-y-2">
-            {/* Main banner row */}
-            <div className="flex items-center justify-between bg-primary/8 border border-primary/15 rounded-xl px-4 py-2.5 gap-2">
+            {/* Mobile: flag + country + chevron, plus compact Sell */}
+            <div className="md:hidden flex items-center gap-2">
+              <button
+                type="button"
+                className="flex-1 min-w-0 flex items-center gap-2 rounded-full border border-primary/20 bg-primary/8 px-3 py-2 min-h-10 text-left"
+                onClick={() => {
+                  setShowCountryPicker((p) => !p);
+                  setShowCityPicker(false);
+                }}
+                data-testid="button-open-country-picker"
+                aria-label={t("home.changeCountry", { defaultValue: "Change country" })}
+              >
+                <span className="text-base shrink-0 leading-none">{countryFlag}</span>
+                <span className="flex-1 min-w-0 text-sm font-semibold text-foreground truncate">
+                  {displayCity || activeCountry}
+                </span>
+                <ChevronDown className={cn("h-4 w-4 text-primary shrink-0 transition-transform", showCountryPicker && "rotate-180")} />
+              </button>
+              <Link
+                href={user ? "/sell" : "/auth/login"}
+                className="inline-flex items-center gap-1 rounded-full bg-[hsl(152,65%,18%)] text-white px-3 py-2 min-h-10 text-xs font-bold shrink-0"
+                data-testid="home-sell-chip"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden />
+                {t("nav.sell", { defaultValue: "Sell" })}
+              </Link>
+            </div>
+
+            {/* Desktop: full location banner */}
+            <div className="hidden md:flex items-center justify-between bg-primary/8 border border-primary/15 rounded-xl px-4 py-2.5 gap-2">
               <button
                 type="button"
                 className="flex items-center gap-2 min-w-0 text-left rounded-lg hover:bg-primary/5 transition-colors -ml-1 pl-1 pr-2 py-0.5"
@@ -886,7 +928,7 @@ export default function Home() {
                   setShowCountryPicker((p) => !p);
                   setShowCityPicker(false);
                 }}
-                data-testid="button-open-country-picker"
+                data-testid="button-open-country-picker-desktop"
                 aria-label={t("home.changeCountry", { defaultValue: "Change country" })}
               >
                 <span className="text-xl shrink-0">{countryFlag}</span>

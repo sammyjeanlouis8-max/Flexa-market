@@ -44,7 +44,8 @@ export function AppHeader({
   showMenu = true,
   showBell = true,
   showCart = true,
-  showProfile = true,
+  // Account lives in bottom tabs / drawer — omit header Profile by default.
+  showProfile = false,
   rightExtra,
 }: Props) {
   const topInset = useHeaderTopInset();

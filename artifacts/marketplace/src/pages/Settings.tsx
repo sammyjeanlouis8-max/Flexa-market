@@ -22,6 +22,8 @@ import {
   Layers,
   MapPin,
   Globe,
+  ShoppingBag,
+  Heart,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -100,6 +102,26 @@ export default function Settings() {
       to: "/settings/addresses",
       testid: "row-addresses",
       tone: "blue",
+    },
+    {
+      icon: ShoppingBag,
+      label: t("nav.myOrders", { defaultValue: t("nav.orders", { defaultValue: "My Orders" }) }),
+      sub: t("accountCenter.ordersSub", {
+        defaultValue: "Track purchases and deliveries",
+      }),
+      to: "/orders",
+      testid: "row-my-orders",
+      tone: "emerald",
+    },
+    {
+      icon: Heart,
+      label: t("nav.saved", { defaultValue: "My Favorites" }),
+      sub: t("accountCenter.favoritesSub", {
+        defaultValue: "Saved products and sellers",
+      }),
+      to: "/saved",
+      testid: "row-my-favorites",
+      tone: "rose",
     },
     {
       icon: CreditCard,

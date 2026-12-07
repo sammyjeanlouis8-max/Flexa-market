@@ -47,6 +47,7 @@ const LINKS: Link[] = [
   { section: "Account", label: "Security & Login", href: "/settings/security", icon: "lock", tone: "violet" },
   { section: "Account", label: "Delivery addresses", href: "/addresses", icon: "map-pin", tone: "blue" },
   { section: "Account", label: "Orders & delivery tracking", href: "/orders", icon: "truck", tone: "emerald" },
+  { section: "Account", label: "My Favorites", href: "/favorites", icon: "heart", tone: "rose" },
   { section: "Account", label: "Notifications", href: "/notifications", icon: "bell", tone: "amber" },
   { section: "Account", label: "Privacy", href: "/settings/privacy", icon: "eye-off", tone: "slate" },
   { section: "Account", label: "Appearance & Accessibility", href: "/settings", icon: "sliders", tone: "slate" },

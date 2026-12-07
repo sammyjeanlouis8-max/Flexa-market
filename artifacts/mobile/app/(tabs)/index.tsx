@@ -33,7 +33,6 @@ import {
   recordHomeSearch,
   type Listing,
 } from "@/lib/api";
-import { mayAccessFlexaControl } from "@/lib/adminAccess";
 import { COUNTRY_FLAGS } from "@/lib/countries";
 import { useTabContentPaddingBottom } from "@/hooks/useTabContentInsets";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
@@ -235,11 +234,11 @@ export default function HomeTab() {
     return (boosted.length ? boosted : pool).slice(0, 8);
   }, [featured, listings]);
 
-  const showAdminView = mayAccessFlexaControl(user);
   const listPadBottom = useTabContentPaddingBottom(88);
 
   // Essential top sections MUST stay above the product feed (website parity).
-  // CORE-003: country chip on home → Settings country sheet (preserve filtering rules).
+  // CORE-003: compact country chip → Settings country sheet (preserve filtering rules).
+  // Admin View lives in the drawer / Account admin menu (RBAC unchanged).
   const header = (
     <View style={styles.homeBody}>
       <View style={styles.searchWrap}>
@@ -251,43 +250,34 @@ export default function HomeTab() {
         />
       </View>
 
-      <Pressable
-        style={styles.countryChip}
-        onPress={() => router.push("/settings")}
-        accessibilityRole="button"
-        accessibilityLabel={`Change country, currently ${country}`}
-        testID="home-country-chip"
-      >
-        <Text style={styles.countryChipFlag}>{COUNTRY_FLAGS[country] ?? "🌍"}</Text>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.countryChipTitle} numberOfLines={1}>
-            Showing listings in {country}
-          </Text>
-          <Text style={styles.countryChipSub} numberOfLines={1}>
-            Tap to change country
-          </Text>
-        </View>
-        <Feather name="chevron-right" size={16} color={colors.flexaEmerald} />
-      </Pressable>
-
-      {showAdminView ? (
+      <View style={styles.toolbarRow}>
         <Pressable
-          style={styles.adminBanner}
-          onPress={() => router.push("/admin")}
+          style={styles.countryChip}
+          onPress={() => router.push("/settings")}
           accessibilityRole="button"
-          accessibilityLabel="Admin View — open Flexa Control"
-          testID="home-admin-view"
+          accessibilityLabel={`Change country, currently ${country}`}
+          testID="home-country-chip"
         >
-          <Feather name="shield" size={16} color="#7C3AED" />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={styles.adminBannerTitle}>Admin View</Text>
-            <Text style={styles.adminBannerSub} numberOfLines={1}>
-              Flexa Control · {COUNTRY_FLAGS[country] ?? ""} {country}
-            </Text>
-          </View>
-          <Feather name="chevron-right" size={16} color="#7C3AED" />
+          <Text style={styles.countryChipFlag}>{COUNTRY_FLAGS[country] ?? "🌍"}</Text>
+          <Text style={styles.countryChipTitle} numberOfLines={1}>
+            {country}
+          </Text>
+          <Feather name="chevron-down" size={14} color={colors.flexaEmerald} />
         </Pressable>
-      ) : null}
+
+        <Pressable
+          style={styles.sellChip}
+          onPress={() => router.push(token ? "/sell" : "/auth/login")}
+          accessibilityRole="button"
+          accessibilityLabel={t("tabSell")}
+          testID="home-sell-chip"
+        >
+          <Feather name="plus" size={14} color="#FFFFFF" />
+          <Text style={styles.sellChipText} numberOfLines={1}>
+            {t("tabSell")}
+          </Text>
+        </Pressable>
+      </View>
 
       {!user ? (
         <Pressable testID="auto-index-9ebe98ab"
@@ -306,7 +296,6 @@ export default function HomeTab() {
           onPress={() =>
             router.push({ pathname: "/listing/[id]", params: { id: String(hero.id) } })
           }
-          style={{ marginTop: 4 }}
           testID="home-promo-banner"
         >
           <LinearGradient
@@ -328,7 +317,7 @@ export default function HomeTab() {
               <Text style={styles.heroPrice}>{formatPrice(hero)}</Text>
               <View style={styles.shopNow}>
                 <Text style={styles.shopNowText}>Shop Now</Text>
-                <Feather name="chevron-right" size={16} color="#FFFFFF" />
+                <Feather name="chevron-right" size={14} color="#FFFFFF" />
               </View>
             </View>
             {resolveMediaUrl(hero.images?.[0]) ? (
@@ -383,32 +372,8 @@ export default function HomeTab() {
         </ScrollView>
       ) : null}
 
-      <View style={styles.quickEntryRow}>
-        {(
-          [
-            { label: t("tabSearch"), icon: "search" as const, href: "/search" },
-            { label: t("tabSell"), icon: "plus-circle" as const, href: "/sell" },
-            { label: t("myOrders"), icon: "package" as const, href: "/orders" },
-            { label: t("myFavorites"), icon: "heart" as const, href: "/favorites" },
-          ] as const
-        ).map((entry) => (
-          <Pressable
-            key={entry.href}
-            style={styles.quickEntry}
-            onPress={() => router.push(entry.href as any)}
-          >
-            <View style={styles.quickEntryIcon}>
-              <Feather name={entry.icon} size={18} color={FOREST} />
-            </View>
-            <Text style={styles.quickEntryLabel} numberOfLines={1}>
-              {entry.label}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-
       {categories.length > 0 ? (
-        <View style={[styles.section, { marginTop: 10 }]}>
+        <View style={styles.section}>
           <View style={styles.sectionHead}>
             <Text style={styles.sectionTitle}>{t("market_shopByCategory")}</Text>
             <Pressable testID="auto-index-1eeb6e8c" onPress={() => router.push("/search")} style={styles.seeAll}>
@@ -543,39 +508,43 @@ export default function HomeTab() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#FFFFFF" },
-  homeBody: { paddingHorizontal: 12, paddingTop: 4, gap: 8 },
+  homeBody: { paddingHorizontal: 12, paddingTop: 6, gap: 8 },
   searchWrap: { width: "100%" },
-  countryChip: {
+  toolbarRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 8,
+  },
+  countryChip: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
     backgroundColor: MINT,
     borderWidth: 1,
     borderColor: "#A7F3D0",
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    minHeight: 40,
   },
-  countryChipFlag: { fontSize: 22 },
-  countryChipTitle: { fontSize: 13, fontWeight: "800", color: "#064E3B" },
-  countryChipSub: { fontSize: 11, fontWeight: "600", color: "#047857", marginTop: 1 },
-  adminBanner: {
-    marginTop: 2,
+  countryChipFlag: { fontSize: 16 },
+  countryChipTitle: { flex: 1, minWidth: 0, fontSize: 13, fontWeight: "800", color: "#064E3B" },
+  sellChip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    backgroundColor: "#F5F3FF",
-    borderWidth: 1,
-    borderColor: "#DDD6FE",
-    borderRadius: 12,
+    gap: 4,
+    backgroundColor: FOREST,
+    borderRadius: 999,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 8,
+    minHeight: 40,
   },
-  adminBannerTitle: { fontSize: 13, fontWeight: "800", color: "#1E1B4B" },
-  adminBannerSub: { fontSize: 11, fontWeight: "600", color: "#6D28D9", marginTop: 1 },
+  sellChipText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800" },
   videosCard: {
-    marginTop: 10,
-    marginBottom: 4,
+    marginTop: 2,
+    marginBottom: 2,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
@@ -603,13 +572,13 @@ const styles = StyleSheet.create({
   catTabTextActive: { color: colors.flexaGreen, fontWeight: "800" },
   catEmoji: { fontSize: 13 },
   hero: {
-    borderRadius: 16,
+    borderRadius: 14,
     overflow: "hidden",
-    minHeight: 100,
-    maxHeight: 116,
+    minHeight: 92,
+    maxHeight: 104,
     flexDirection: "row",
   },
-  heroCopy: { flex: 1, padding: 12, justifyContent: "center", gap: 2 },
+  heroCopy: { flex: 1, padding: 10, justifyContent: "center", gap: 2 },
   heroEyebrow: {
     fontSize: 9,
     fontWeight: "800",
@@ -617,20 +586,20 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     textTransform: "uppercase",
   },
-  heroStrip: { marginTop: 4, marginHorizontal: -12 },
+  heroStrip: { marginTop: 0, marginHorizontal: -12 },
   heroStripContent: { paddingHorizontal: 12, gap: 8 },
   stripCard: {
-    width: 132,
+    width: 124,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
     backgroundColor: MINT,
-    borderRadius: 16,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: "#A7F3D0",
-    padding: 8,
+    padding: 7,
   },
-  stripThumb: { width: 44, height: 44, borderRadius: 12, backgroundColor: "#D1FAE5" },
+  stripThumb: { width: 40, height: 40, borderRadius: 10, backgroundColor: "#D1FAE5" },
   stripThumbPh: { backgroundColor: "#D1FAE5" },
   stripMeta: { flex: 1, minWidth: 0 },
   stripTitle: { fontSize: 10, fontWeight: "800", color: "#0F172A" },
@@ -647,31 +616,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   stripBoostText: { color: "#fff", fontSize: 9, fontWeight: "900" },
-  quickEntryRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginTop: 4,
-  },
-  quickEntry: {
-    width: "23%",
-    flexGrow: 1,
-    minWidth: "22%",
-    alignItems: "center",
-    gap: 5,
-    paddingVertical: 8,
-  },
-  quickEntryIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 16,
-    backgroundColor: MINT,
-    borderWidth: 1,
-    borderColor: "#A7F3D0",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  quickEntryLabel: { fontSize: 9, fontWeight: "800", color: "#0F172A", textAlign: "center" },
   boostBadge: {
     alignSelf: "flex-start",
     backgroundColor: colors.flexaOrange,
@@ -715,14 +659,15 @@ const styles = StyleSheet.create({
     backgroundColor: MINT,
     borderWidth: 1,
     borderColor: "#A7F3D0",
-    borderRadius: 16,
-    paddingVertical: 10,
-    paddingHorizontal: 6,
+    borderRadius: 14,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
     alignItems: "center",
-    gap: 6,
+    justifyContent: "center",
+    gap: 4,
   },
   catTileIcon: { fontSize: 22 },
-  catTileName: { fontSize: 10, fontWeight: "800", textAlign: "center", color: FOREST_DARK },
+  catTileName: { fontSize: 10, fontWeight: "800", textAlign: "center", color: FOREST_DARK, lineHeight: 12 },
   signInBanner: {
     flexDirection: "row",
     alignItems: "center",

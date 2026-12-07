@@ -15,7 +15,51 @@ import {
   type RestaurantCountryAvailabilityRow,
 } from "./restaurantCountryPolicy";
 
+async function ensureRestaurantCountrySchema(): Promise<void> {
+  // Prod may have missed the original migration; CREATE IF NOT EXISTS is idempotent.
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS restaurant_country_availability (
+      id SERIAL PRIMARY KEY,
+      country_code TEXT NOT NULL,
+      country_name TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'not_reviewed',
+      enabled BOOLEAN NOT NULL DEFAULT FALSE,
+      restaurants_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+      food_trucks_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+      home_kitchens_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+      catering_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+      required_licenses_note TEXT NOT NULL DEFAULT '',
+      food_safety_requirements_note TEXT NOT NULL DEFAULT '',
+      regulatory_review_notes TEXT NOT NULL DEFAULT '',
+      approval_document_url TEXT,
+      approved_at TIMESTAMPTZ,
+      suspended_at TIMESTAMPTZ,
+      suspension_reason TEXT,
+      updated_by INTEGER REFERENCES users(id),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.execute(sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS restaurant_country_availability_code
+      ON restaurant_country_availability(country_code)
+  `);
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS restaurant_regulatory_audit_logs (
+      id SERIAL PRIMARY KEY,
+      actor_id INTEGER NOT NULL REFERENCES users(id),
+      action TEXT NOT NULL,
+      country_code TEXT,
+      jurisdiction_id INTEGER,
+      restaurant_id INTEGER,
+      details TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+}
+
 export async function ensureRestaurantCountrySeeds(): Promise<void> {
+  await ensureRestaurantCountrySchema();
   for (const row of RESTAURANT_COUNTRY_DEFAULTS) {
     await db.execute(sql`
       INSERT INTO restaurant_country_availability (

@@ -455,22 +455,34 @@ router.put("/users/:id", requireAuth, async (req, res): Promise<void> => {
 
   const parsed = UpdateUserBody.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
-
-  const [existingUser] = await db.select({ avatar: usersTable.avatar }).from(usersTable).where(eq(usersTable.id, id)).limit(1);
-  const [user] = await db.update(usersTable).set(parsed.data).where(eq(usersTable.id, id)).returning();
-  if (!user) { res.status(404).json({ error: "User not found" }); return; }
-  if (parsed.data.avatar && parsed.data.avatar !== existingUser?.avatar) {
-    void import("../lib/mediaReviewService").then(({ enqueueMediaReview }) =>
-      enqueueMediaReview({
-        ownerId: id,
-        scope: "profile_avatar",
-        entityId: id,
-        assetUrl: parsed.data.avatar!,
-        mediaType: "image",
-      }),
-    ).catch(() => {});
+  const patch = Object.fromEntries(
+    Object.entries(parsed.data).filter(([, v]) => v !== undefined),
+  );
+  if (Object.keys(patch).length === 0) {
+    res.status(400).json({ error: "No updatable fields provided (use name, phone, location, bio, avatar, dateOfBirth, gender)" });
+    return;
   }
-  res.json(formatUser(user));
+
+  try {
+    const [existingUser] = await db.select({ avatar: usersTable.avatar }).from(usersTable).where(eq(usersTable.id, id)).limit(1);
+    const [user] = await db.update(usersTable).set(patch).where(eq(usersTable.id, id)).returning();
+    if (!user) { res.status(404).json({ error: "User not found" }); return; }
+    if (patch.avatar && patch.avatar !== existingUser?.avatar) {
+      void import("../lib/mediaReviewService").then(({ enqueueMediaReview }) =>
+        enqueueMediaReview({
+          ownerId: id,
+          scope: "profile_avatar",
+          entityId: id,
+          assetUrl: String(patch.avatar),
+          mediaType: "image",
+        }),
+      ).catch(() => {});
+    }
+    res.json(formatUser(user));
+  } catch (err) {
+    req.log?.error?.({ err, id }, "PUT /users/:id failed");
+    res.status(500).json({ error: "Internal server error" });
+  }
 });
 
 router.get("/users/:id/listings", optionalAuth, async (req, res): Promise<void> => {

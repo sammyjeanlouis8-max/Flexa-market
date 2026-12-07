@@ -37,6 +37,12 @@ function rowOne<T = Record<string, unknown>>(result: unknown): T | null {
   return list[0] ?? null;
 }
 
+/** Build a parameterized Postgres text[] literal (drizzle `${arr}::text[]` binds as scalar and fails). */
+function pgTextArray(values: string[]) {
+  if (!values.length) return sql`ARRAY[]::text[]`;
+  return sql`ARRAY[${sql.join(values.map((v) => sql`${v}`), sql`, `)}]::text[]`;
+}
+
 function clampText(v: unknown, max: number): string {
   return String(v ?? "").trim().slice(0, max);
 }
@@ -168,12 +174,15 @@ router.put("/services/digital/profile", requireAuth, async (req, res): Promise<v
   const isPublic = req.body?.isPublic !== false;
 
   try {
+    const skillsArr = pgTextArray(skills);
+    const languagesArr = pgTextArray(languages);
+    const portfolioArr = pgTextArray(portfolioUrls);
     await db.execute(sql`
       INSERT INTO digital_freelancer_profiles
         (user_id, display_name, headline, bio, skills, languages, country, portfolio_urls, avatar_url, is_public, updated_at)
       VALUES
-        (${userId}, ${displayName}, ${headline}, ${bio}, ${skills}::text[], ${languages}::text[],
-         ${country}, ${portfolioUrls}::text[], ${avatarUrl}, ${isPublic}, NOW())
+        (${userId}, ${displayName}, ${headline}, ${bio}, ${skillsArr}, ${languagesArr},
+         ${country}, ${portfolioArr}, ${avatarUrl}, ${isPublic}, NOW())
       ON CONFLICT (user_id) DO UPDATE SET
         display_name = EXCLUDED.display_name,
         headline = EXCLUDED.headline,
@@ -324,19 +333,21 @@ router.post("/services/digital/listings", requireAuth, async (req, res): Promise
   const language = clampText(req.body?.language ?? "en", 8).toLowerCase();
 
   try {
+    const keywordsArr = pgTextArray(keywords);
+    const galleryArr = pgTextArray(gallery);
     const row = rowOne<{ id: number }>(await db.execute(sql`
       INSERT INTO digital_service_listings
         (seller_id, title, description, category, subcategory, keywords, cover_image, gallery,
          country, language, status, checkout_enabled)
       VALUES
-        (${userId}, ${title}, ${description}, ${category}, ${subcategory}, ${keywords}::text[],
-         ${coverImage}, ${gallery}::text[], ${country}, ${language}, 'draft', FALSE)
+        (${userId}, ${title}, ${description}, ${category}, ${subcategory}, ${keywordsArr},
+         ${coverImage}, ${galleryArr}, ${country}, ${language}, 'draft', FALSE)
       RETURNING id
     `));
     res.status(201).json({ id: row?.id, status: "draft" });
   } catch (err) {
     logger.warn({ err: (err as Error).message }, "digital listing create failed");
-    res.status(503).json({ error: "Could not create listing" });
+    res.status(500).json({ error: "Could not create listing" });
   }
 });
 
@@ -371,15 +382,17 @@ router.patch("/services/digital/listings/:id", requireAuth, async (req, res): Pr
   }
 
   try {
+    const keywordsArr = keywords != null ? pgTextArray(keywords) : null;
+    const galleryArr = gallery != null ? pgTextArray(gallery) : null;
     await db.execute(sql`
       UPDATE digital_service_listings SET
         title = COALESCE(${title}, title),
         description = COALESCE(${description}, description),
         category = COALESCE(${category}, category),
         subcategory = COALESCE(${subcategory}, subcategory),
-        keywords = COALESCE(${keywords}::text[], keywords),
+        keywords = COALESCE(${keywordsArr}, keywords),
         cover_image = COALESCE(${coverImage}, cover_image),
-        gallery = COALESCE(${gallery}::text[], gallery),
+        gallery = COALESCE(${galleryArr}, gallery),
         country = COALESCE(${country}, country),
         language = COALESCE(${language}, language),
         status = COALESCE(${status}, status),
@@ -390,7 +403,7 @@ router.patch("/services/digital/listings/:id", requireAuth, async (req, res): Pr
     res.json({ ok: true });
   } catch (err) {
     logger.warn({ err: (err as Error).message }, "digital listing patch failed");
-    res.status(503).json({ error: "Could not update listing" });
+    res.status(500).json({ error: "Could not update listing" });
   }
 });
 
@@ -432,12 +445,13 @@ router.put("/services/digital/listings/:id/packages", requireAuth, async (req, r
     const deliveryDays = Math.max(1, Math.min(90, Number(pkg?.deliveryDays) || 3));
     const revisions = Math.max(0, Math.min(99, Number(pkg?.revisions) || 1));
     const features = clampStringArray(pkg?.features, 20, 200);
+    const featuresArr = pgTextArray(features);
 
     await db.execute(sql`
       INSERT INTO digital_service_packages
         (listing_id, tier, title, description, price_cents, currency, delivery_days, revisions, features)
       VALUES
-        (${listingId}, ${tier}, ${title}, ${description}, ${priceCents}, ${currency}, ${deliveryDays}, ${revisions}, ${features}::text[])
+        (${listingId}, ${tier}, ${title}, ${description}, ${priceCents}, ${currency}, ${deliveryDays}, ${revisions}, ${featuresArr})
       ON CONFLICT (listing_id, tier) DO UPDATE SET
         title = EXCLUDED.title,
         description = EXCLUDED.description,

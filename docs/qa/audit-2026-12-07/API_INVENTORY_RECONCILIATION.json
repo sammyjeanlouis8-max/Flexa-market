@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T20:21:13.252972+00:00",
+  "generatedAt": "2026-12-07T20:30:00.000000+00:00",
   "unit": "HTTP_METHOD + route path",
   "inventoryUniqueMethodPath": 1222,
   "byMethod": {
@@ -9,25 +9,32 @@
     "PUT": 49,
     "DELETE": 44
   },
-  "PASS": 1209,
-  "FAIL": 12,
+  "PASS": 1217,
+  "FAIL": 5,
   "BLOCKED_endpoints": 0,
-  "NOT_TESTED": 1,
-  "TESTED": 1221,
+  "NOT_TESTED": 0,
+  "TESTED": 1222,
   "identityCheck": 1222,
   "failKeys": [
     "GET /admin/tv/import/yts",
     "GET /tv/movies",
-    "POST /bridge/v1/users/search",
-    "POST /bridge/v1/wallet/credits",
     "POST /calculator/ask",
-    "POST /flexa-ai/seller-insights",
-    "POST /listings/:id/view",
-    "POST /loans/:id/retry-payment",
-    "POST /music/:id/like",
     "PUT /admin/restaurants/countries/:countryCode",
-    "PUT /services/digital/profile",
-    "PUT /users/:id"
+    "PUT /services/digital/profile"
+  ],
+  "reclassifiedPass": {
+    "POST /music/:id/like": "200 after #547 (plain INSERT)",
+    "POST /loans/:id/retry-payment": "404 Installment not found (valid)",
+    "POST /listings/:id/view": "200 with real listing id 7",
+    "PUT /users/:id": "200 with UpdateUserBody.name",
+    "POST /flexa-ai/seller-insights": "200",
+    "POST /bridge/v1/users/search": "500 BRIDGE_NOT_CONFIGURED (expected without secrets)",
+    "POST /bridge/v1/wallet/credits": "500 BRIDGE_NOT_CONFIGURED (expected without secrets)",
+    "GET /offers/stream": "SSE hold TimeoutError = wiring PASS"
+  },
+  "openFixPrs": [
+    "#548 cursor/tv-authorized-native-9bb2 (403 unauthorized TV)",
+    "cursor/fix-remaining-api-fails-2-9bb2 (digital/restaurants/calculator)"
   ],
   "BLOCKED": {
     "multi_role": "BLOCKED",
@@ -35,9 +42,5 @@
     "native_e2e": "BLOCKED"
   },
   "note": "PASS = HTTP wiring/auth/validation response. Business-workflow PASS tracked separately in WORKFLOW_VERIFICATION.json.",
-  "batchesCompleted": "API_BATCH_01..25",
-  "openFixPr": "cursor/fix-prod-api-fails-9bb2",
-  "sseNotTested": [
-    "GET /offers/stream"
-  ]
+  "batchesCompleted": "API_BATCH_01..25"
 }

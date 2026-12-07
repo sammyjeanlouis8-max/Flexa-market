@@ -2730,6 +2730,10 @@ router.get("/admin/restaurants/countries", requireAuth, requireSuperAdmin, async
 router.put("/admin/restaurants/countries/:countryCode", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
   const countryCode = String(req.params.countryCode || "");
   const body = req.body ?? {};
+  if (!countryCode.trim()) {
+    res.status(400).json({ error: "countryCode is required" });
+    return;
+  }
   // Never auto-approve: explicit status + enabled required from Super Admin.
   if (body.status === "approved" && body.enabled === true && !String(body.regulatoryReviewNotes || "").trim() && !body.approvalDocumentUrl) {
     res.status(400).json({
@@ -2737,22 +2741,30 @@ router.put("/admin/restaurants/countries/:countryCode", requireAuth, requireSupe
     });
     return;
   }
-  const row = await upsertRestaurantCountry({
-    countryCode,
-    countryName: body.countryName ? String(body.countryName) : undefined,
-    status: body.status,
-    enabled: body.enabled,
-    restaurantsEnabled: body.restaurantsEnabled,
-    foodTrucksEnabled: body.foodTrucksEnabled,
-    homeKitchensEnabled: body.homeKitchensEnabled,
-    cateringEnabled: body.cateringEnabled,
-    requiredLicensesNote: body.requiredLicensesNote != null ? String(body.requiredLicensesNote) : undefined,
-    foodSafetyRequirementsNote: body.foodSafetyRequirementsNote != null ? String(body.foodSafetyRequirementsNote) : undefined,
-    regulatoryReviewNotes: body.regulatoryReviewNotes != null ? String(body.regulatoryReviewNotes) : undefined,
-    approvalDocumentUrl: body.approvalDocumentUrl != null ? String(body.approvalDocumentUrl) : undefined,
-    suspensionReason: body.suspensionReason != null ? String(body.suspensionReason) : undefined,
-  } as any, req.userId!);
-  res.json({ country: row });
+  try {
+    const row = await upsertRestaurantCountry({
+      countryCode,
+      countryName: body.countryName ? String(body.countryName) : undefined,
+      status: body.status,
+      enabled: body.enabled,
+      restaurantsEnabled: body.restaurantsEnabled,
+      foodTrucksEnabled: body.foodTrucksEnabled,
+      homeKitchensEnabled: body.homeKitchensEnabled,
+      cateringEnabled: body.cateringEnabled,
+      requiredLicensesNote: body.requiredLicensesNote != null ? String(body.requiredLicensesNote) : undefined,
+      foodSafetyRequirementsNote: body.foodSafetyRequirementsNote != null ? String(body.foodSafetyRequirementsNote) : undefined,
+      regulatoryReviewNotes: body.regulatoryReviewNotes != null ? String(body.regulatoryReviewNotes) : undefined,
+      approvalDocumentUrl: body.approvalDocumentUrl != null ? String(body.approvalDocumentUrl) : undefined,
+      suspensionReason: body.suspensionReason != null ? String(body.suspensionReason) : undefined,
+    } as any, req.userId!);
+    res.json({ country: row });
+  } catch (err) {
+    req.log?.error?.({ err, countryCode }, "upsertRestaurantCountry failed");
+    res.status(500).json({
+      error: "Internal server error",
+      detail: String((err as Error)?.message ?? "").slice(0, 200) || undefined,
+    });
+  }
 });
 
 router.get("/admin/restaurants/countries/:countryCode/jurisdictions", requireAuth, requireSuperAdmin, async (req, res) => {

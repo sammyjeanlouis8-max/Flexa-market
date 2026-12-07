@@ -101,3 +101,8 @@ WalletNative,native,WN-002,walletApiQuarantine+removal,PASS,—,node --test
 Translate,api,TR-FIX,Translate timeout code fix,PASS,not deployed,#537
 Secrets,meta,SEC-ROLES,Multi-role FLEXA_TEST_* secrets,BLOCKED,only superadmin,Sammy inject
 NativeE2E,native,NE2E-PREP,Device E2E plan authored,NOT_TESTED,0 device credit,NATIVE_E2E_PREP.md
+APIBatch03,api,AB03,Live API batch 03 (52 cases),PASS_WITH_FAILS,47 pass / 5 fail,API_BATCH_03.json
+APIBatch03,api,AB03-WMTX,GET /admin/wallet-monitor/:id/transactions,FAIL,500 pending #536 deploy,API_BATCH_03.json
+APIBatch03,api,AB03-TR,POST /messages/:id/translate,FAIL,504 pending #537 deploy,API_BATCH_03.json
+APIBatch03,api,AB03-MUSIC,Music tracks country=Atlantis,FAIL,returns 5 tracks (no filter),P2 B-P2-4
+APIBatch03,api,AB03-REST,Restaurants country=Atlantis,PASS,403 COUNTRY_DISABLED expected,reclassified

@@ -36,6 +36,9 @@ Commit: `05dd79525787386d3b58ce05d0bc0d6a03f636ae`
 | B-P2-2 | Marketplace node:test loader failures (3 files) | `AUTOMATED_GATES.json` | Align test runner (vitest vs node:test) |
 | B-P2-3 | Prior page crawl false 404s on aliases | Historical `PAGE_CRAWL_SUMMARY.json` | Prefer corrected aliases (#530); keep crawl dictionary updated |
 
+| B-P2-4 | `GET /music/tracks?country=` ignores invalid/unknown countries (returns catalog) | API_BATCH_03 | Decide: global music OK vs enforce country eligibility |
+| B-P2-5 | Batch harness marked restaurant Atlantis **403 COUNTRY_DISABLED** as FAIL | API_BATCH_03 | Expected gate — treat as PASS |
+
 ## P3 — process / observability
 
 | ID | Issue | Fix |

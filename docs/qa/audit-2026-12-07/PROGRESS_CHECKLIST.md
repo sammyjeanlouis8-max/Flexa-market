@@ -2,10 +2,10 @@
 
 **Baseline commit:** inventory freeze `05dd795`  
 **Previous verified readiness:** ≈ **42%**  
-**Current verified readiness:** ≈ **44%**  
-**Remaining:** ≈ **56%**
+**Current verified readiness:** ≈ **45%**  
+**Remaining:** ≈ **55%**
 
-Say **NEXT** for API batch 03 completion fold-in + next API batch 04 (if batch 03 already landed) or Stripe test-mode reads.
+Say **NEXT** for API batch 04 + Stripe test-mode reads + post-deploy retests.
 
 ## PR validation (recommend merge — do NOT merge without Sammy authorization)
 
@@ -34,7 +34,7 @@ Only `FLEXA_TEST_SUPERADMIN_*` injected. Missing seller/buyer/driver/support/mod
 | Web interactive 02 | PASS w/ admin i18n FAIL on prod |
 | API batch 01 | 74/75 |
 | API batch 02 | 99/100 |
-| API batch 03 | in progress |
+| API batch 03 | **47 PASS / 5 FAIL** (2 false-FAIL expected gates; real: wallet tx 500, translate 504, music country ignore) |
 | PR validation workflow | #538 |
 | Translate timeout fix | #537 (not deployed) |
 

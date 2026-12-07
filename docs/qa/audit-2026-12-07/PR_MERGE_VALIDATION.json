@@ -1,7 +1,7 @@
 {
   "generatedAt": "2026-12-07T18:57:39Z",
   "previousReadiness": "42%",
-  "currentReadinessEstimate": "44%",
+  "currentReadinessEstimate": "45%",
   "note": "API batch 03 still running; estimate includes CI workflow + translate fix + PR conflict resolution, not device E2E.",
   "prs": [
     {
@@ -91,5 +91,10 @@
     "deviceCredit": 0,
     "planFile": "NATIVE_E2E_PREP.md",
     "requires": "iOS simulator or TestFlight + Android emulator/device; Maestro/Detox optional"
+  },
+  "apiBatch03": {
+    "pass": 47,
+    "fail": 5,
+    "total": 52
   }
 }

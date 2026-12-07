@@ -1,5 +1,6 @@
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import React from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { FlexaControlShell } from "@/components/admin/FlexaControlShell";
 import { AdminActionList, type ModuleKind } from "@/components/admin/AdminActionList";
 import { MORE_MODULES } from "@/lib/adminModules";
@@ -54,12 +55,42 @@ const KIND_BY_SLUG: Record<string, ModuleKind> = {
   "audit-logs": "audit-logs",
 };
 
+/** Wallet / MonCash / FM Card / cash-agent / loans ops stay on web for store binaries. */
+const STORE_BLOCKED_KINDS = new Set<ModuleKind>([
+  "flex-card",
+  "transactions",
+  "loans",
+  "agent-applications",
+]);
+
 export default function AdminModuleRoute() {
+  const router = useRouter();
   const { module: slug } = useLocalSearchParams<{ module: string }>();
   const key = String(slug || "");
   const def = MORE_MODULES.find((m) => m.slug === key || m.href.endsWith(`/${key}`));
   const kind = KIND_BY_SLUG[key] || "generic";
   const title = def?.title || key.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+
+  if (def?.hideInStoreBinary || STORE_BLOCKED_KINDS.has(kind) || key === "moncash-transactions") {
+    return (
+      <FlexaControlShell activeTab="more">
+        <View style={styles.wrap} testID="admin-store-blocked-module">
+          <Text style={styles.title}>{title}</Text>
+          <Text style={styles.body}>
+            Wallet, MonCash, FM Card, cash-agent, and loan tooling are not available in the App Store /
+            Google Play app. Use Flexa Control on the website for these operations.
+          </Text>
+          <Pressable
+            testID="admin-store-blocked-back"
+            style={styles.btn}
+            onPress={() => router.replace("/admin" as any)}
+          >
+            <Text style={styles.btnText}>Back to Command Center</Text>
+          </Pressable>
+        </View>
+      </FlexaControlShell>
+    );
+  }
 
   return (
     <FlexaControlShell activeTab="more">
@@ -67,3 +98,17 @@ export default function AdminModuleRoute() {
     </FlexaControlShell>
   );
 }
+
+const styles = StyleSheet.create({
+  wrap: { padding: 20, gap: 12 },
+  title: { fontSize: 20, fontWeight: "900", color: "#0F172A" },
+  body: { fontSize: 14, lineHeight: 20, color: "#475569", fontWeight: "600" },
+  btn: {
+    marginTop: 8,
+    backgroundColor: "#146C43",
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  btnText: { color: "#fff", fontWeight: "800", fontSize: 14 },
+});

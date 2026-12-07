@@ -362,12 +362,10 @@ export function AdminActionList({
           case "rates": {
             const res = await apiRequest<any>("/wallet/admin/settings", { token });
             extraData = res;
+            // Store binary: show FX display rates only — no MonCash / cashout / wallet bonus ops.
             next = [
               { id: "htg", label: "HTG → USD", value: res?.rateHtgToUsd ?? "—" },
-              { id: "cashout", label: "Cashout HTG → USD", value: res?.cashoutRateHtgToUsd ?? "—" },
               { id: "dop", label: "DOP → USD", value: res?.rateDopToUsd ?? "—" },
-              { id: "bonus", label: "Bonus %", value: res?.bonusPct ?? "—" },
-              { id: "moncash", label: "MonCash platform #", value: res?.moncashPlatformNumber ?? "—" },
             ];
             break;
           }
@@ -2215,7 +2213,7 @@ export function AdminActionList({
                           method: "POST",
                           body,
                         });
-                        Alert.alert("Saved", "Wallet rates updated.");
+                        Alert.alert("Saved", "FX display rates updated.");
                         await load("refresh");
                       } catch (e) {
                         Alert.alert("Save failed", e instanceof Error ? e.message : "Try again");

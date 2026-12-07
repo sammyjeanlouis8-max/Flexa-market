@@ -24,6 +24,7 @@ Never claim **100% compliance** without device review + console questionnaires c
 | **1** | Wallet/fintech residual + chat UGC + web-steer | Loans/credit-score → `/orders` redirects; chat Report/Block; website no `flexamarket.com` browser; deep-link maps; `storeComplianceGaps.test.js` |
 | **2** | MonCash WebView + UGC parity + admin wallet tiles | Digicel MonCash → `blocked`; wholesale/beauty/restaurant/services Report+Block; hide MonCash/FM Card/transactions admin tiles |
 | **3** | Delivery copy, promo videos block, privacy/ATT | Remove false “FM Escrow” claim; promo videos Block seller; assert privacy/delete + no ATT SDK |
+| **4** | Admin deep-link quarantine + copy cleanup | Block wallet/loan/agent admin modules; strip MonCash/cashout from rates; CalcAI/wholesale terms copy |
 
 ---
 
@@ -121,6 +122,16 @@ Never claim **100% compliance** without device review + console questionnaires c
 | C9 | `videos.tsx` | Apple 1.2 UGC | HIGH | Report without Block | Add Block seller menu + `blockUser` | storeComplianceGaps |
 | C10 | Privacy / ATT | Apple 5.1.1 / ATT | LOW–MED | Need evidence of delete path + no ATT | Assert privacy→delete + no ATT SDK (N/A) | storeComplianceGaps |
 
+### Fixed — Batch 4
+
+| ID | Screen / file | Policy | Risk | Root cause | Correction | Tests |
+|----|---------------|--------|------|------------|------------|-------|
+| C11 | `admin/[module].tsx` + modules | Apple 3.1.1 / 3.2.1 | HIGH | Deep link still opened wallet/loan/agent admin | Store-blocked gate + hideInStoreBinary on loans/agents | storeComplianceGaps |
+| C12 | Admin rates | Apple 3.1.1 | MEDIUM | MonCash # + cashout rates shown | FX-only rows | storeComplianceGaps |
+| C13 | `calculator.tsx` | Apple 3.1.1 messaging | LOW | Welcome promoted BNPL/transfers | Store-safe CalcAI copy | storeComplianceGaps |
+| C14 | `+not-found.tsx` | Apple 3.1.1 | MEDIUM | Incomplete fintech bounce list | Expand moncash/bnpl/loans/agents redirects | storeComplianceGaps |
+| C15 | `wholesale/terms.tsx` | Accurate disclosure | LOW | FM Card debit wording | Native Stripe + web-only wallet note | — |
+
 ### Open / UNVERIFIED (next batches)
 
 | ID | Issue | Risk | Status |
@@ -128,7 +139,7 @@ Never claim **100% compliance** without device review + console questionnaires c
 | O1 | ASC App Privacy + Play Data Safety questionnaires | CRITICAL for submit | **UNVERIFIED** |
 | O2 | Music copyright / content rights answers | HIGH | **UNVERIFIED** |
 | O3 | Device E2E: permissions, PaymentSheet, chat report | HIGH | **UNVERIFIED** |
-| O4 | Remaining admin tooling still compiled into consumer binary (API-gated) | MEDIUM | Open — web for wallet ops; staff app later |
+| O4 | Remaining non-wallet admin tooling still in consumer binary (API-gated) | MEDIUM | Open — staff app later |
 | O6 | IAP implementation for boost/subs (if product requires paid digital in-app) | HIGH product | Blocked by design until IAP project |
 | O8 | Screenshot evidence per screen | — | Pending device / approval for builds |
 | O9 | Full 260-screen matrix PASS with device evidence | — | In progress — code audit continues batch by batch |
@@ -140,7 +151,7 @@ Never claim **100% compliance** without device review + console questionnaires c
 
 ```text
 node --test artifacts/mobile/tests/storeComplianceGaps.test.js
-→ 22 pass / 0 fail (Batches 1–3)
+→ 26 pass / 0 fail (Batches 1–4)
 
 node --experimental-strip-types --test artifacts/mobile/tests/webviewPolicy.test.ts
 → 4 pass / 0 fail (MonCash hosts blocked)

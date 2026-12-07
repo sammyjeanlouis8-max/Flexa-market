@@ -19,7 +19,7 @@ export default function WholesaleTermsScreen() {
         </View>
         {[
           ["Quotation validity", "Quotes expire at the stated date and cannot be paid after expiry without a revision."],
-          ["Payment obligations", "Pay only via Flexa-supported methods. Never send card numbers in chat. Paid status requires Stripe webhook or validated FM Card debit (web Haiti only)."],
+          ["Payment obligations", "Pay only via Flexa-supported methods shown in the app (Stripe card on iOS/Android). Never send card numbers in chat. Wallet and FM Card settlement apply on the website only where offered."],
           ["Supplier responsibilities", "Honor accepted quotes; no silent edits after acceptance."],
           ["Delivery", "Estimates are commercial, not platform-guaranteed transit times."],
           ["Cancellation / refunds", "Follow order status rules. No guaranteed refund program unless contractually live."],

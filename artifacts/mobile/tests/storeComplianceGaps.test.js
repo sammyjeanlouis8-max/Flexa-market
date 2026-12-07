@@ -190,3 +190,33 @@ test("no ATT tracking SDK in native app config", () => {
   assert.equal(/NSUserTrackingUsageDescription/.test(appJson), false);
   assert.equal(/AppTrackingTransparency/.test(appJson), false);
 });
+
+test("admin wallet/loan/agent modules blocked on deep link in store binary", () => {
+  const src = read("app/admin/[module].tsx");
+  assert.match(src, /admin-store-blocked-module/);
+  assert.match(src, /hideInStoreBinary/);
+  assert.match(src, /STORE_BLOCKED_KINDS/);
+  const mods = read("lib/adminModules.ts");
+  assert.match(mods, /slug: "loans"[\s\S]*?hideInStoreBinary:\s*true/);
+  assert.match(mods, /slug: "agent-applications"[\s\S]*?hideInStoreBinary:\s*true/);
+});
+
+test("calculator welcome does not promote BNPL or wallet transfers", () => {
+  const src = read("app/calculator.tsx");
+  assert.match(src, /Wallet transfers and BNPL are not available/);
+  assert.equal(/transfers, or BNPL math/.test(src), false);
+});
+
+test("not-found redirects moncash/bnpl/loans deep links to orders", () => {
+  const src = read("app/+not-found.tsx");
+  assert.match(src, /\/moncash/);
+  assert.match(src, /\/bnpl/);
+  assert.match(src, /\/loans/);
+  assert.match(src, /Redirect href="\/orders"/);
+});
+
+test("admin rates UI omits MonCash and cashout rows", () => {
+  const src = read("components/admin/AdminActionList.tsx");
+  assert.equal(/MonCash platform #/.test(src), false);
+  assert.equal(/Cashout HTG → USD/.test(src), false);
+});

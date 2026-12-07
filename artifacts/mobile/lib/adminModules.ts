@@ -363,6 +363,7 @@ export const MORE_MODULES: AdminModuleDef[] = [
     minRole: "admin",
     hideFromModerator: true,
     hideFromSupport: true,
+    hideInStoreBinary: true,
   },
   {
     slug: "loans",
@@ -374,6 +375,7 @@ export const MORE_MODULES: AdminModuleDef[] = [
     minRole: "admin",
     hideFromModerator: true,
     hideFromSupport: true,
+    hideInStoreBinary: true,
   },
   {
     slug: "rates",

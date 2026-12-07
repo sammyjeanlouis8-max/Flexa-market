@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
 import { ChevronLeft, Scissors } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
-import { isSuperAdminUser } from "@/lib/adminCountryAccess";
+import { isAdminUser, isSuperAdminUser } from "@/lib/adminCountryAccess";
 import {
   decideBeautyBusiness,
   decideBeautyIdentity,
@@ -23,9 +23,19 @@ import {
 
 type Tab = "stats" | "applications" | "identity" | "reports" | "audit" | "categories" | "countries";
 
+function canModerateBeauty(user: unknown): boolean {
+  const u = user as { role?: string | null; isAdmin?: boolean | null; isSuperAdmin?: boolean | null } | null;
+  if (!u) return false;
+  if (isSuperAdminUser(u) || isAdminUser(u)) return true;
+  const role = String(u.role || "").toLowerCase();
+  return role === "moderator" || role === "admin" || role === "superadmin";
+}
+
 export default function AdminBeauty() {
   const { t } = useTranslation();
   const { user } = useAuth();
+  const isSa = isSuperAdminUser(user as any);
+  const canModerate = canModerateBeauty(user);
   const [tab, setTab] = useState<Tab>("applications");
   const [overview, setOverview] = useState<BeautyAdminOverview | null>(null);
   const [businesses, setBusinesses] = useState<BeautyBusiness[]>([]);
@@ -45,32 +55,45 @@ export default function AdminBeauty() {
     setLoading(true);
     setError(null);
     try {
-      const [ov, biz, cats, countriesRows, idv, reps, logs] = await Promise.all([
+      const [ov, biz] = await Promise.all([
         fetchBeautyAdminOverview(),
         fetchBeautyAdminBusinesses(statusFilter || undefined),
-        fetchBeautyAdminCategories(),
-        fetchBeautyAdminCountries(),
-        fetchBeautyAdminIdentityPending().catch(() => []),
-        fetchBeautyAdminReports().catch(() => []),
-        fetchBeautyAdminAudit().catch(() => []),
       ]);
       setOverview(ov);
       setBusinesses(biz);
-      setCategories(cats);
-      setCountries(countriesRows);
-      setIdentityQueue(idv);
-      setReports(reps);
-      setAudit(logs);
+
+      // Identity / countries / categories stay Super Admin–gated on the API.
+      if (isSa) {
+        const [cats, countriesRows, idv, reps, logs] = await Promise.all([
+          fetchBeautyAdminCategories().catch(() => []),
+          fetchBeautyAdminCountries().catch(() => []),
+          fetchBeautyAdminIdentityPending().catch(() => []),
+          fetchBeautyAdminReports().catch(() => []),
+          fetchBeautyAdminAudit().catch(() => []),
+        ]);
+        setCategories(cats);
+        setCountries(countriesRows);
+        setIdentityQueue(idv);
+        setReports(reps);
+        setAudit(logs);
+      } else {
+        const [reps, logs] = await Promise.all([
+          fetchBeautyAdminReports().catch(() => []),
+          fetchBeautyAdminAudit().catch(() => []),
+        ]);
+        setReports(reps);
+        setAudit(logs);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error");
     } finally {
       setLoading(false);
     }
-  }, [statusFilter]);
+  }, [statusFilter, isSa]);
 
   useEffect(() => {
-    if (isSuperAdminUser(user as any)) void load();
-  }, [user, load]);
+    if (canModerate) void load();
+  }, [canModerate, load]);
 
   async function decide(id: number, decision: string) {
     const notes =
@@ -109,10 +132,10 @@ export default function AdminBeauty() {
     }
   }
 
-  if (!isSuperAdminUser(user as any)) {
+  if (!canModerate) {
     return (
       <div className="mx-auto max-w-lg p-6">
-        <p className="text-sm text-muted-foreground">Super Admin access required.</p>
+        <p className="text-sm text-muted-foreground">Moderator access required.</p>
       </div>
     );
   }
@@ -135,12 +158,18 @@ export default function AdminBeauty() {
 
   const tabs: Array<{ id: Tab; label: string }> = [
     { id: "applications", label: t("beauty.applications") },
-    { id: "identity", label: t("beauty.identityQueue", { defaultValue: "Identity" }) },
+    ...(isSa
+      ? [{ id: "identity" as const, label: t("beauty.identityQueue", { defaultValue: "Identity" }) }]
+      : []),
     { id: "stats", label: t("beauty.stats") },
     { id: "reports", label: t("beauty.reports", { defaultValue: "Reports" }) },
     { id: "audit", label: t("beauty.audit", { defaultValue: "Audit" }) },
-    { id: "categories", label: t("beauty.categories") },
-    { id: "countries", label: t("beauty.countries") },
+    ...(isSa
+      ? [
+          { id: "categories" as const, label: t("beauty.categories") },
+          { id: "countries" as const, label: t("beauty.countries") },
+        ]
+      : []),
   ];
 
   return (

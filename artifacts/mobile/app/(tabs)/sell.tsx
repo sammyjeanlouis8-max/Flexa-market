@@ -230,20 +230,36 @@ export default function SellTab() {
     setPublishing(true);
     try {
       const listing = await createListing(draft, { token });
-      Alert.alert("Published", "Your listing was submitted for moderation.", [
+      const mod = String((listing as { moderationStatus?: string | null })?.moderationStatus || "")
+        .toLowerCase();
+      const title =
+        mod === "rejected" ? "Not published" : mod === "pending" ? "In review" : "Published";
+      const message =
+        mod === "rejected"
+          ? "This listing was rejected by moderation. You can edit it from My listings."
+          : mod === "pending"
+            ? "Your listing was submitted for moderation. It will appear on Home after approval."
+            : "Your listing is live. It should appear on Home for buyers in your country.";
+      Alert.alert(title, message, [
         {
           text: "View my listings",
           onPress: () => router.push("/my-listings"),
         },
+        ...(mod === "approved" || !mod
+          ? [
+              {
+                text: "View listing",
+                onPress: () =>
+                  listing?.id ? router.push(`/listing/${listing.id}` as any) : router.push("/my-listings"),
+              },
+            ]
+          : []),
         { text: "OK" },
       ]);
       setTitle("");
       setDescription("");
       setPrice("");
       setImages([]);
-      if (listing?.id) {
-        /* keep form clear */
-      }
     } catch (e) {
       Alert.alert("Publish failed", e instanceof Error ? e.message : "Could not publish");
     } finally {

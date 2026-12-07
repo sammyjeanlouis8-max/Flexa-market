@@ -1,6 +1,11 @@
 /**
  * Media review lifecycle: enqueue → analyze → verify → approve/reject → appeal.
  * Public surfaces must call `isMediaPubliclyAllowed` before exposing URLs.
+ *
+ * Visibility rule: fail-open while review is in flight. Only an explicit
+ * `rejected` decision hides media from public feeds. Otherwise newly published
+ * listings lose every image (and Home drops them via keepPublicListingsWithPhotos)
+ * until AI/manual approve finishes — even when listing moderation is already approved.
  */
 import { and, desc, eq, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
 import { db, mediaReviewsTable, notificationsTable, usersTable } from "@workspace/db";
@@ -25,8 +30,17 @@ export type MediaScope =
 const TARGET_FIRST_REVIEW_MS = 15 * 60 * 1000;
 const MAX_ANALYSIS_ATTEMPTS = 4;
 
+/** Statuses that must stay off public surfaces. Everything else (incl. pending) is visible. */
+const MEDIA_PUBLIC_BLOCKED_STATUSES = new Set(["rejected"]);
+
 function normalizeAssetUrl(url: string): string {
   return String(url || "").trim();
+}
+
+/** True unless media was explicitly rejected (appeals stay private until accepted). */
+export function isMediaStatusPubliclyAllowed(status: string | null | undefined): boolean {
+  if (!status) return true;
+  return !MEDIA_PUBLIC_BLOCKED_STATUSES.has(String(status).toLowerCase());
 }
 
 export async function enqueueMediaReview(input: {
@@ -101,7 +115,7 @@ export async function isMediaPubliclyAllowed(assetUrl: string | null | undefined
     .limit(1);
   // Legacy media with no review row stays visible (grandfathered).
   if (!row) return true;
-  return row.status === "approved";
+  return isMediaStatusPubliclyAllowed(row.status);
 }
 
 /** Gate stream/proxy access by Wasabi object key (matches asset_url containing the key). */
@@ -114,7 +128,7 @@ export async function isStorageKeyPubliclyAllowed(storageKey: string | null | un
     .where(sql`${mediaReviewsTable.assetUrl} LIKE ${"%" + key + "%"}`)
     .limit(1);
   if (!row) return true;
-  return row.status === "approved";
+  return isMediaStatusPubliclyAllowed(row.status);
 }
 
 export async function canViewerAccessMedia(opts: {
@@ -143,7 +157,7 @@ export async function canViewerAccessMedia(opts: {
       .limit(1);
   }
   if (!row) return true;
-  if (row.status === "approved") return true;
+  if (isMediaStatusPubliclyAllowed(row.status)) return true;
   if (opts.viewerId && row.ownerId === opts.viewerId) return true;
   return false;
 }
@@ -196,10 +210,7 @@ export async function filterPublicMediaUrls(urls: string[]): Promise<string[]> {
     .from(mediaReviewsTable)
     .where(inArray(mediaReviewsTable.assetUrl, urls));
   const map = new Map(rows.map((r: { assetUrl: string; status: string }) => [r.assetUrl, r.status]));
-  return urls.filter((u) => {
-    const status = map.get(u);
-    return !status || status === "approved";
-  });
+  return urls.filter((u) => isMediaStatusPubliclyAllowed(map.get(u)));
 }
 
 function applyResult(
@@ -271,6 +282,25 @@ export async function processMediaReview(reviewId: number): Promise<void> {
   } catch (err: any) {
     const attempts = row.analysisAttempts + 1;
     const msg = err?.message || "analysis failed";
+    // Retry a few times; never reject on failure. After max attempts, fail-open
+    // so listing photos are not stuck invisible on Home forever.
+    if (attempts >= MAX_ANALYSIS_ATTEMPTS) {
+      await db
+        .update(mediaReviewsTable)
+        .set({
+          status: "approved",
+          progressStep: 2,
+          progressLabel: "verification",
+          lastError: msg,
+          analysisAttempts: attempts,
+          decidedAt: new Date(),
+          decidedBy: "ai",
+          formalReason: "Auto-approved after analysis retries exhausted (fail-open).",
+        })
+        .where(eq(mediaReviewsTable.id, reviewId));
+      logger.warn({ reviewId, attempts, msg }, "[mediaReview] fail-open approve after analysis failures");
+      return;
+    }
     await db
       .update(mediaReviewsTable)
       .set({
@@ -281,12 +311,9 @@ export async function processMediaReview(reviewId: number): Promise<void> {
         analysisAttempts: attempts,
       })
       .where(eq(mediaReviewsTable.id, reviewId));
-    // Retry a few times; never reject on failure.
-    if (attempts < MAX_ANALYSIS_ATTEMPTS) {
-      setTimeout(() => {
-        void processMediaReview(reviewId).catch(() => {});
-      }, Math.min(60_000, 5_000 * attempts));
-    }
+    setTimeout(() => {
+      void processMediaReview(reviewId).catch(() => {});
+    }, Math.min(60_000, 5_000 * attempts));
     return;
   }
 
@@ -434,7 +461,7 @@ export async function maybeNotifyDelay(reviewId: number): Promise<void> {
     row.ownerId,
     row.id,
     "media_review_delay",
-    "Your media is still under review (past the usual 15-minute window). It stays private until approved.",
+    "Your media is still under review (past the usual 15-minute window). It remains visible while we finish verification.",
   );
 }
 

@@ -208,9 +208,21 @@ export default function SellScreen() {
       const key = `sell-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
       const listing = await createListing(payload, { token, idempotencyKey: key });
       await clearDraft();
-      Alert.alert("Listing submitted", "Your product was created and sent for review.", [
+      const mod = String((listing as { moderationStatus?: string | null })?.moderationStatus || "")
+        .toLowerCase();
+      const title =
+        mod === "rejected" ? "Not published" : mod === "pending" ? "In review" : "Published";
+      const message =
+        mod === "rejected"
+          ? "This listing was rejected by moderation. You can edit it from My listings."
+          : mod === "pending"
+            ? "Your listing was submitted for moderation. It will appear on Home after approval."
+            : "Your listing is live. It should appear on Home for buyers in your country.";
+      Alert.alert(title, message, [
         { text: "View listings", onPress: () => router.replace("/my-listings") },
-        { text: "Open listing", onPress: () => router.replace(`/listing/${listing.id}`) },
+        ...(mod !== "rejected"
+          ? [{ text: "Open listing", onPress: () => router.replace(`/listing/${listing.id}`) }]
+          : []),
       ]);
     } catch (e) {
       Alert.alert("Could not publish", e instanceof Error ? e.message : "Try again");

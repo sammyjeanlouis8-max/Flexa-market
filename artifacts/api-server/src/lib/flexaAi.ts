@@ -288,7 +288,8 @@ export async function completeChat(opts: CompleteOptions): Promise<{
       if (pref === "gemini") {
         throw Object.assign(new Error(`Gemini unavailable: ${msg}`), {
           code: (err as any)?.code ?? "AI_ERROR",
-          status: (err as any)?.status ?? 503,
+          // Avoid 502/503/504 — App Platform HTML-wraps those statuses.
+          status: 500,
         });
       }
     }

@@ -89,8 +89,8 @@ If unsure, say so. Prefer Haiku-cost concise answers.`;
 
 function rejectIfDisabled(cap: FlexaAiCapability, res: import("express").Response): boolean {
   if (!isCapabilityEnabled(cap)) {
-    // Prefer 502 over 503 — App Platform HTML-wraps application 503 responses.
-    res.status(502).json({
+    // Prefer 403 over 502/503 — App Platform HTML-wraps gateway-class statuses.
+    res.status(403).json({
       error: `Flexa AI capability "${cap}" is disabled`,
       code: "AI_CAPABILITY_DISABLED",
     });
@@ -147,12 +147,12 @@ async function runCapability(opts: {
       quota: { ...quota, remaining: Math.max(0, quota.remaining - 1) },
     });
   } catch (err: any) {
-    // App Platform rewrites application 503 into HTML via_upstream pages.
-    // Prefer 502 JSON so clients (and QA probes) always see structured errors.
+    // App Platform rewrites application 502/503/504 into HTML via_upstream pages.
+    // Map soft LLM failures to plain 500 JSON (keep 429 for quota).
     const raw =
       err?.status ??
-      (err?.code === "AI_QUOTA_EXCEEDED" ? 429 : err?.code === "AI_NOT_CONFIGURED" ? 502 : 500);
-    const status = raw === 503 || raw === 500 ? 502 : raw;
+      (err?.code === "AI_QUOTA_EXCEEDED" ? 429 : err?.code === "AI_NOT_CONFIGURED" ? 500 : 500);
+    const status = raw === 502 || raw === 503 || raw === 504 ? 500 : raw;
     if (status >= 500) logger.warn({ err: err?.message, capability: opts.capability }, "Flexa AI request failed");
     opts.res.status(status).json({
       error: err?.message ?? "Flexa AI unavailable",

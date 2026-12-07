@@ -8,15 +8,15 @@ const router = Router();
 
 /**
  * Keep well under edge budgets. Production previously returned HTML 504 because
- * Anthropic-only `503` responses were rewritten by App Platform as via_upstream.
- * Prefer Gemini via completeChat and return **502 JSON** (not 503) on soft failures.
+ * App Platform rewrites application **502/503/504** into via_upstream HTML pages.
+ * Prefer Gemini via completeChat and return **500 JSON** on soft failures.
  */
 const TRANSLATE_TIMEOUT_MS = 4_000;
 
 const TRANSLATION_ENABLED_KEY = "translation_enabled";
 
-/** App Platform HTML-replaces bare 503s; use 502 so clients always get JSON. */
-const TRANSLATE_UNAVAILABLE_STATUS = 502;
+/** App Platform HTML-replaces 502/503/504; use plain 500 so clients always get JSON. */
+const TRANSLATE_UNAVAILABLE_STATUS = 500;
 
 const LANG_NAMES: Record<string, string> = {
   en: "English",
@@ -149,16 +149,17 @@ router.post("/messages/:id/translate", requireAuth, async (req, res): Promise<vo
       err?.name === "TimeoutError" ||
       /timed out|aborted|timeout/i.test(String(err?.message ?? ""));
     const notConfigured = err?.code === "AI_NOT_CONFIGURED";
-    const status = timedOut ? 504 : TRANSLATE_UNAVAILABLE_STATUS;
+    // Never emit 502/503/504 — App Platform rewrites those to HTML via_upstream.
+    const status = TRANSLATE_UNAVAILABLE_STATUS;
     const message = timedOut
       ? "Translation timed out. Please try again."
       : notConfigured
         ? "Translation service not configured"
         : "Translation failed. Please try again.";
-    // Never emit 503 — App Platform rewrites it to HTML via_upstream.
     res.status(status).json({
       error: message,
       code: timedOut ? "TRANSLATE_TIMEOUT" : notConfigured ? "TRANSLATE_NOT_CONFIGURED" : "TRANSLATE_FAILED",
+      detail: String(err?.message ?? "").slice(0, 200) || undefined,
     });
   }
 });

@@ -162,3 +162,31 @@ test("digital services keep paid checkout disabled in app", () => {
   assert.equal(/openBrowserAsync/.test(detail), false);
   assert.equal(/PaymentSheet/.test(detail), false);
 });
+
+test("promo videos expose report and block seller", () => {
+  const src = read("app/videos.tsx");
+  assert.match(src, /reportListing/);
+  assert.match(src, /blockUser/);
+  assert.match(src, /\["block"/);
+});
+
+test("delivery tracking does not claim FM Escrow or wallet UI", () => {
+  const src = read("app/delivery-tracking.tsx");
+  assert.equal(/FM Escrow System/.test(src), false);
+  assert.equal(/wallet-outline/.test(src), false);
+  assert.match(src, /Tracked by Flexa Delivery/);
+});
+
+test("settings privacy links to delete account and legal policies", () => {
+  const src = read("app/settings/privacy.tsx");
+  assert.match(src, /\/delete-account/);
+  assert.match(src, /\/legal\/privacy/);
+  assert.match(src, /\/legal\/terms/);
+  assert.match(src, /\/legal\/eula/);
+});
+
+test("no ATT tracking SDK in native app config", () => {
+  const appJson = read("app.json");
+  assert.equal(/NSUserTrackingUsageDescription/.test(appJson), false);
+  assert.equal(/AppTrackingTransparency/.test(appJson), false);
+});

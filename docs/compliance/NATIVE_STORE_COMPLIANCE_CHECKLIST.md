@@ -22,7 +22,8 @@ Never claim **100% compliance** without device review + console questionnaires c
 | Batch | Scope | Corrections |
 |-------|--------|-------------|
 | **1** | Wallet/fintech residual + chat UGC + web-steer | Loans/credit-score → `/orders` redirects; chat Report/Block; website no `flexamarket.com` browser; deep-link maps; `storeComplianceGaps.test.js` |
-| **2** | MonCash WebView + UGC parity + admin wallet tiles | Digicel MonCash → `blocked`; wholesale/beauty/restaurant/services Report+Block; hide MonCash/FM Card/transactions admin tiles; gaps tests **18 PASS** + webviewPolicy **4 PASS** |
+| **2** | MonCash WebView + UGC parity + admin wallet tiles | Digicel MonCash → `blocked`; wholesale/beauty/restaurant/services Report+Block; hide MonCash/FM Card/transactions admin tiles |
+| **3** | Delivery copy, promo videos block, privacy/ATT | Remove false “FM Escrow” claim; promo videos Block seller; assert privacy/delete + no ATT SDK |
 
 ---
 
@@ -112,6 +113,14 @@ Never claim **100% compliance** without device review + console questionnaires c
 | C6 | Wholesale / Beauty / Restaurant / Services PDPs | Apple 1.2 / Play UGC | HIGH | Missing report/block on vertical PDPs | Report + Block via `engagementApi` | storeComplianceGaps |
 | C7 | `adminModules` flex-card / moncash / transactions | Apple 3.1.1 surface | MEDIUM | Wallet admin tiles in store binary | `hideInStoreBinary` + filter in Command Center / More | storeComplianceGaps |
 
+### Fixed — Batch 3
+
+| ID | Screen / file | Policy | Risk | Root cause | Correction | Tests |
+|----|---------------|--------|------|------------|------------|-------|
+| C8 | `delivery-tracking.tsx` | Apple 2.3 Accurate / misleading claims | MEDIUM | “FM Escrow System” + wallet icon | Accurate delivery trust copy; `cash-outline` | storeComplianceGaps |
+| C9 | `videos.tsx` | Apple 1.2 UGC | HIGH | Report without Block | Add Block seller menu + `blockUser` | storeComplianceGaps |
+| C10 | Privacy / ATT | Apple 5.1.1 / ATT | LOW–MED | Need evidence of delete path + no ATT | Assert privacy→delete + no ATT SDK (N/A) | storeComplianceGaps |
+
 ### Open / UNVERIFIED (next batches)
 
 | ID | Issue | Risk | Status |
@@ -123,6 +132,7 @@ Never claim **100% compliance** without device review + console questionnaires c
 | O6 | IAP implementation for boost/subs (if product requires paid digital in-app) | HIGH product | Blocked by design until IAP project |
 | O8 | Screenshot evidence per screen | — | Pending device / approval for builds |
 | O9 | Full 260-screen matrix PASS with device evidence | — | In progress — code audit continues batch by batch |
+| O10 | Music artist block (track type lacks uploader user id) | MEDIUM | Track report exists; artist block needs API field |
 
 ---
 
@@ -130,7 +140,7 @@ Never claim **100% compliance** without device review + console questionnaires c
 
 ```text
 node --test artifacts/mobile/tests/storeComplianceGaps.test.js
-→ 18 pass / 0 fail
+→ 22 pass / 0 fail (Batches 1–3)
 
 node --experimental-strip-types --test artifacts/mobile/tests/webviewPolicy.test.ts
 → 4 pass / 0 fail (MonCash hosts blocked)

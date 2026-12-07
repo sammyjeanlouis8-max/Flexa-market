@@ -555,7 +555,7 @@ export default function DeliveryTrackingScreen() {
           )}
           {delivery.feeUsd && (
             <View style={styles.infoRow}>
-              <Ionicons name="wallet-outline" size={12} color="#64748b" style={{ marginRight: 8 }} />
+              <Ionicons name="cash-outline" size={12} color="#64748b" style={{ marginRight: 8 }} />
               <Text style={styles.infoLabel}>Frè Livrezon</Text>
               <Text style={styles.infoValue}>${delivery.feeUsd.toFixed(2)}</Text>
             </View>
@@ -569,10 +569,10 @@ export default function DeliveryTrackingScreen() {
           </View>
         </View>
 
-        {/* ── Trust footer ── */}
+        {/* ── Trust footer (no wallet/escrow claims — store-safe) ── */}
         <View style={styles.trustRow}>
           <Ionicons name="shield-checkmark" size={14} color="#22c55e" />
-          <Text style={styles.trustText}>Pwoteje pa FM Escrow System</Text>
+          <Text style={styles.trustText}>Tracked by Flexa Delivery · Support available in app</Text>
         </View>
       </ScrollView>
     </View>

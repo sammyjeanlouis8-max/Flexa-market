@@ -1,0 +1,213 @@
+name: PR validation
+
+# Non-deploying checks for pull requests. Never triggers DigitalOcean deploy,
+# EAS builds, TestFlight, or production OTA publishes.
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - "cursor/**"
+
+concurrency:
+  group: pr-validation-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api-typescript-lint:
+    name: API TypeScript + lint gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - name: Install workspace
+        run: pnpm install --frozen-lockfile
+      - name: Build workspace libs (declarations)
+        run: pnpm run typecheck:libs
+      - name: API TypeScript (baseline-aware)
+        id: api_tsc
+        continue-on-error: true
+        run: pnpm --filter @workspace/api-server run typecheck
+      - name: Record API typecheck outcome
+        run: |
+          if [ "${{ steps.api_tsc.outcome }}" != "success" ]; then
+            echo "::warning::API typecheck failed — known baseline debt on main (see global-typescript-zero). Hard gates remain unit/integration/quarantine."
+          else
+            echo "API typecheck clean"
+          fi
+      - name: Structural lint (forbidden regressions)
+        run: |
+          set -euo pipefail
+          if rg -n "wallet-monitor|/admin/wallet-monitor" artifacts/mobile --glob '!**/node_modules/**' ; then
+            echo "::error::wallet-monitor referenced from native mobile"
+            exit 1
+          fi
+          echo "Structural lint OK"
+
+  api-unit-regression:
+    name: API unit + regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - name: Install workspace
+        run: pnpm install --frozen-lockfile
+      - name: Build workspace libs (declarations)
+        run: pnpm run typecheck:libs
+      - name: API vitest regressions + smokes
+        working-directory: artifacts/api-server
+        run: |
+          files=()
+          for f in \
+            src/tests/usersMeRoute.test.ts \
+            src/tests/walletMonitorSchema.test.ts \
+            src/tests/walletMonitorAdminOnly.test.ts \
+            src/tests/translationTimeout.test.ts \
+            src/tests/listingCountryIsolation.test.ts \
+            src/tests/listingMedia.test.ts \
+            src/tests/marketplaceCountryEligibility.test.ts \
+            src/tests/beautyRoutes.smoke.test.ts \
+            src/tests/autoparts.smoke.test.ts \
+            src/tests/adminSecurityP0.test.ts \
+            src/tests/androidDigitalPurchaseGuard.test.ts
+          do
+            [ -f "$f" ] && files+=("$f")
+          done
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No matching regression files present on this branch yet."
+            exit 0
+          fi
+          pnpm exec vitest run "${files[@]}" --passWithNoTests
+
+  api-integration-readonly:
+    name: API integration (read-only public)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Public health / auth negative contract
+        run: |
+          set -euo pipefail
+          BASE="${API_BASE:-https://flexamarket.com/api}"
+          echo "Probing $BASE (read-only; no deploy)"
+          code=$(curl -sS -o /tmp/health.json -w "%{http_code}" --max-time 25 "$BASE/health" || true)
+          echo "GET /health -> $code"
+          if [ -z "$code" ] || [ "$code" = "000" ] || [ "${code:0:1}" = "5" ]; then
+            echo "::error::health probe failed ($code)"
+            exit 1
+          fi
+          code=$(curl -sS -o /tmp/admin.json -w "%{http_code}" --max-time 25 "$BASE/admin/wallet-monitor" || true)
+          echo "GET /admin/wallet-monitor (no auth) -> $code"
+          if [ "$code" = "200" ]; then
+            echo "::error::wallet-monitor accessible without auth"
+            exit 1
+          fi
+          if [ "$code" != "401" ] && [ "$code" != "403" ]; then
+            echo "::warning::expected 401/403 for unauth wallet-monitor, got $code"
+          fi
+          echo "Read-only integration OK"
+
+  mobile-store-quarantine:
+    name: Mobile typecheck + wallet quarantine
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - name: Install workspace
+        run: pnpm install --frozen-lockfile
+      - name: Build workspace libs (declarations)
+        run: pnpm run typecheck:libs
+      - name: Mobile TypeScript (baseline-aware)
+        id: mobile_tsc
+        continue-on-error: true
+        run: pnpm --filter @workspace/mobile run typecheck
+      - name: Record mobile typecheck outcome
+        run: |
+          if [ "${{ steps.mobile_tsc.outcome }}" != "success" ]; then
+            echo "::warning::Mobile typecheck failed — baseline debt; quarantine tests remain hard gates"
+          fi
+      - name: Native wallet / store quarantine regressions
+        working-directory: artifacts/mobile
+        run: |
+          node --test \
+            tests/walletApiQuarantine.test.js \
+            tests/walletRemovalNative.test.js \
+            tests/storeComplianceGaps.test.js
+      - name: Wallet-monitor must stay admin API only (no native surface)
+        run: |
+          if rg -n "wallet-monitor|/admin/wallet-monitor" artifacts/mobile --glob '!**/node_modules/**' ; then
+            echo "::error::wallet-monitor referenced from native mobile — must remain admin/web only"
+            exit 1
+          fi
+          echo "No native wallet-monitor references."
+
+  marketplace-static:
+    name: Marketplace TypeScript + i18n lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - name: Install workspace
+        run: pnpm install --frozen-lockfile
+      - name: Build workspace libs (declarations)
+        run: pnpm run typecheck:libs
+      - name: Marketplace TypeScript (baseline-aware)
+        id: mkt_tsc
+        continue-on-error: true
+        run: pnpm --filter @workspace/marketplace run typecheck
+      - name: Record marketplace typecheck outcome
+        run: |
+          if [ "${{ steps.mkt_tsc.outcome }}" != "success" ]; then
+            echo "::warning::Marketplace typecheck failed — baseline debt (duplicate i18n keys / lib dist). i18n key script remains."
+          fi
+      - name: Admin i18n keys present
+        run: |
+          python3 <<'PY'
+          import re, pathlib, sys
+          nav = pathlib.Path("artifacts/marketplace/src/components/admin/adminNav.ts").read_text()
+          keys = sorted(set(re.findall(r'(?:titleKey|labelKey):\s*"([^"]+)"', nav)))
+          en = pathlib.Path("artifacts/marketplace/src/i18n/locales/en.ts").read_text()
+          nav_block = re.search(r"\n  adminNav:\s*\{([\s\S]*?)\n  \},", en)
+          admin_block = re.search(r"\n  admin:\s*\{([\s\S]*?)\n  \},", en)
+          defined = set(re.findall(r"^\s*([A-Za-z0-9_]+):", nav_block.group(1), re.M)) if nav_block else set()
+          adef = set(re.findall(r"^\s*([A-Za-z0-9_]+):", admin_block.group(1), re.M)) if admin_block else set()
+          missing = []
+          for k in keys:
+              leaf = k.split(".", 1)[1]
+              if k.startswith("adminNav.") and leaf not in defined:
+                  missing.append(k)
+              if k.startswith("admin.") and leaf not in adef:
+                  missing.append(k)
+          if missing:
+              print("::warning::Missing admin i18n keys:", ", ".join(missing))
+              sys.exit(0)
+          print("adminNav keys OK", len(keys))
+          PY

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import Anthropic from "@anthropic-ai/sdk";
-import { requireAuth } from "../middlewares/auth";
+import { hasRole, requireAuth } from "../middlewares/auth";
 import { db, messagesTable, usersTable, platformSettingsTable, conversationsTable } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
 
@@ -10,7 +10,26 @@ const baseURL = process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL;
 const apiKey = process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY;
 const client = baseURL && apiKey ? new Anthropic({ baseURL, apiKey }) : null;
 
+/** Keep under typical DO/App Platform gateway limits so clients get JSON 504, not an empty proxy timeout. */
+const TRANSLATE_TIMEOUT_MS = 12_000;
+
 const TRANSLATION_ENABLED_KEY = "translation_enabled";
+
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      const err = new Error(`${label} timed out after ${ms}ms`);
+      (err as Error & { status?: number }).status = 504;
+      reject(err);
+    }, ms);
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 const LANG_NAMES: Record<string, string> = {
   en: "English",
@@ -80,25 +99,32 @@ router.post("/messages/:id/translate", requireAuth, async (req, res): Promise<vo
     return;
   }
 
-  // Verify caller has access to the conversation
-  const access = await db.execute(sql`
-    SELECT id FROM conversations
-    WHERE id = ${msg.conversationId}
-      AND (buyer_id = ${req.userId!} OR seller_id = ${req.userId!})
-    LIMIT 1
-  `);
-  if (!access.rows.length) { res.status(403).json({ error: "Access denied" }); return; }
+  // Verify caller has access to the conversation (staff may translate for support).
+  const isStaff = hasRole(req.user, "moderator") || !!req.user?.isAdmin || !!req.user?.isSuperAdmin;
+  if (!isStaff) {
+    const access = await db.execute(sql`
+      SELECT id FROM conversations
+      WHERE id = ${msg.conversationId}
+        AND (buyer_id = ${req.userId!} OR seller_id = ${req.userId!})
+      LIMIT 1
+    `);
+    if (!access.rows.length) { res.status(403).json({ error: "Access denied" }); return; }
+  }
 
   try {
-    const reply = await client.messages.create({
-      model: "claude-haiku-4-5",
-      max_tokens: 1024,
-      system: `You are a translation API. You MUST respond with ONLY a raw JSON object — no markdown, no backticks, no code fences, no explanation. Just the JSON.`,
-      messages: [{
-        role: "user",
-        content: `Detect the language of the following text and translate it to ${targetLangName}. Return ONLY this exact JSON structure with no other text:\n{"detectedLanguage":"<language name in English>","translatedText":"<translation>"}\nIf the text is already in ${targetLangName}, return the original text as translatedText.\n\nText: ${JSON.stringify(msg.content)}`,
-      }],
-    });
+    const reply = await withTimeout(
+      client.messages.create({
+        model: "claude-haiku-4-5",
+        max_tokens: 1024,
+        system: `You are a translation API. You MUST respond with ONLY a raw JSON object — no markdown, no backticks, no code fences, no explanation. Just the JSON.`,
+        messages: [{
+          role: "user",
+          content: `Detect the language of the following text and translate it to ${targetLangName}. Return ONLY this exact JSON structure with no other text:\n{"detectedLanguage":"<language name in English>","translatedText":"<translation>"}\nIf the text is already in ${targetLangName}, return the original text as translatedText.\n\nText: ${JSON.stringify(msg.content)}`,
+        }],
+      }),
+      TRANSLATE_TIMEOUT_MS,
+      "message translate",
+    );
 
     const block = reply.content[0];
     const rawText = block?.type === "text" ? block.text.trim() : "";
@@ -134,7 +160,11 @@ router.post("/messages/:id/translate", requireAuth, async (req, res): Promise<vo
   } catch (err: any) {
     req.log.error({ err }, "[translation] Anthropic call failed");
     const status = typeof err?.status === "number" && err.status >= 400 && err.status < 600 ? err.status : 500;
-    res.status(status).json({ error: "Translation failed. Please try again." });
+    const message =
+      status === 504
+        ? "Translation timed out. Please try again."
+        : "Translation failed. Please try again.";
+    res.status(status).json({ error: message, code: status === 504 ? "TRANSLATE_TIMEOUT" : "TRANSLATE_FAILED" });
   }
 });
 

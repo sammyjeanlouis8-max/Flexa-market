@@ -15,7 +15,17 @@ export default function NotFoundScreen() {
     path === "/wallet-history" ||
     path === "/wallet-card" ||
     path === "/wallet-cashout" ||
-    path.startsWith("/wallet-")
+    path.startsWith("/wallet-") ||
+    path === "/moncash" ||
+    path.startsWith("/moncash/") ||
+    path === "/bnpl" ||
+    path === "/flex-card-repay" ||
+    path.startsWith("/flex-card") ||
+    path === "/loans" ||
+    path === "/credit-score" ||
+    path === "/credit" ||
+    path === "/agents" ||
+    path.startsWith("/agents/")
   ) {
     return <Redirect href="/orders" />;
   }

@@ -24,7 +24,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
-import { reportContent } from "@/lib/engagementApi";
+import { blockUser, reportContent } from "@/lib/engagementApi";
 import { setMusicChromeSuppressed } from "@/lib/musicPlayer";
 import {
   deleteListingComment,
@@ -256,11 +256,44 @@ export default function CoreCommentsSheet({
 
   const openMenu = (comment: PromoComment) => {
     const isOwner = user?.id === comment.userId;
-    const options = ["Copy text", "Report"];
+    const options = ["Copy text"];
     if (isOwner) options.unshift("Edit", "Delete");
+    else {
+      options.push("Report");
+      if (token && comment.userId) options.push("Block user");
+    }
     options.push("Cancel");
     const cancelButtonIndex = options.length - 1;
-    const destructiveButtonIndex = isOwner ? options.indexOf("Delete") : undefined;
+    const destructiveButtonIndex = isOwner
+      ? options.indexOf("Delete")
+      : options.indexOf("Block user") >= 0
+        ? options.indexOf("Block user")
+        : undefined;
+
+    const runReport = () => {
+      if (!token) return;
+      void reportContent(
+        { targetType: "comment", targetId: comment.id, reason: "Reported product comment" },
+        token,
+      )
+        .then(() => Alert.alert("Reported", "Thanks — moderators will review."))
+        .catch((e) => Alert.alert("Report", e instanceof Error ? e.message : "Failed"));
+    };
+
+    const runBlock = () => {
+      if (!token || !comment.userId) return;
+      Alert.alert("Block user", "You will no longer see this user’s comments or messages. Continue?", [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Block",
+          style: "destructive",
+          onPress: () =>
+            void blockUser(Number(comment.userId), token)
+              .then(() => Alert.alert("Blocked", "User blocked."))
+              .catch((e) => Alert.alert("Block failed", e instanceof Error ? e.message : "Try again")),
+        },
+      ]);
+    };
 
     if (Platform.OS === "ios") {
       ActionSheetIOS.showActionSheetWithOptions(
@@ -274,14 +307,8 @@ export default function CoreCommentsSheet({
             inputRef.current?.focus();
           } else if (label === "Delete") confirmDelete(comment);
           else if (label === "Copy text") void Share.share({ message: comment.content });
-          else if (label === "Report" && token) {
-            void reportContent(
-              { targetType: "comment", targetId: comment.id, reason: "Reported product comment" },
-              token,
-            )
-              .then(() => Alert.alert("Reported", "Thanks — moderators will review."))
-              .catch((e) => Alert.alert("Report", e instanceof Error ? e.message : "Failed"));
-          }
+          else if (label === "Report") runReport();
+          else if (label === "Block user") runBlock();
         },
       );
       return;
@@ -301,16 +328,17 @@ export default function CoreCommentsSheet({
         : undefined,
       isOwner ? { text: "Delete", style: "destructive", onPress: () => confirmDelete(comment) } : undefined,
       { text: "Copy text", onPress: () => void Share.share({ message: comment.content }) },
-      token
+      !isOwner && token
         ? {
             text: "Report",
-            onPress: () =>
-              void reportContent(
-                { targetType: "comment", targetId: comment.id, reason: "Reported product comment" },
-                token,
-              )
-                .then(() => Alert.alert("Reported", "Thanks — moderators will review."))
-                .catch((e) => Alert.alert("Report", e instanceof Error ? e.message : "Failed")),
+            onPress: runReport,
+          }
+        : undefined,
+      !isOwner && token && comment.userId
+        ? {
+            text: "Block user",
+            style: "destructive",
+            onPress: runBlock,
           }
         : undefined,
       { text: "Cancel", style: "cancel" },
@@ -340,7 +368,12 @@ export default function CoreCommentsSheet({
                 <Feather name="check-circle" size={14} color="#0B5F4B" />
               ) : null}
             </Pressable>
-            <Pressable onPress={() => openMenu(item)} hitSlop={10} style={styles.moreBtn}>
+            <Pressable
+              testID={`core-comment-menu-${item.id}`}
+              onPress={() => openMenu(item)}
+              hitSlop={10}
+              style={styles.moreBtn}
+            >
               <Feather name="more-horizontal" size={18} color="#94A3B8" />
             </Pressable>
           </View>

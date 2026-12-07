@@ -18,6 +18,8 @@ import {
 } from "react-native";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
+import { useAuth } from "@/context/AuthContext";
+import { reportContent } from "@/lib/engagementApi";
 import { apiRequest, formatWhen } from "@/lib/request";
 
 type Program = {
@@ -35,6 +37,7 @@ type Program = {
 
 export default function TvScreen() {
   const router = useRouter();
+  const { token } = useAuth();
   const [now, setNow] = useState<Program | null>(null);
   const [schedule, setSchedule] = useState<Program[]>([]);
   const [programs, setPrograms] = useState<Program[]>([]);
@@ -89,6 +92,29 @@ export default function TvScreen() {
       return;
     }
     void apiRequest(`/tv/programs/${p.id}/view`, { method: "POST", body: {} }).catch(() => {});
+  };
+
+  const reportProgram = (p: Program) => {
+    if (!token) {
+      router.push("/auth/login" as any);
+      return;
+    }
+    Alert.alert("Report program", "Report this Flexa TV program to moderation?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Report",
+        style: "destructive",
+        onPress: () =>
+          void reportContent(
+            { targetType: "tv_program", targetId: p.id, reason: "Inappropriate TV content" },
+            token,
+          )
+            .then(() => Alert.alert("Reported", "Thanks — our team will review this program."))
+            .catch((e: unknown) =>
+              Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+            ),
+      },
+    ]);
   };
 
   const list = schedule.length ? schedule : programs;
@@ -155,17 +181,22 @@ export default function TvScreen() {
             ) : null
           }
           renderItem={({ item }) => (
-            <Pressable testID="auto-tv-cd0177bf" style={styles.row} onPress={() => play(item)}>
-              <View style={{ flex: 1 }}>
+            <View style={styles.row}>
+              <Pressable testID="auto-tv-cd0177bf" style={{ flex: 1 }} onPress={() => play(item)}>
                 <Text style={styles.rowTitle}>{item.title}</Text>
                 <Text style={styles.meta}>
                   {[item.type, item.durationMinutes ? `${item.durationMinutes} min` : null, formatWhen(item.scheduledAt)]
                     .filter(Boolean)
                     .join(" · ")}
                 </Text>
-              </View>
-              <Feather name="play-circle" size={22} color={colors.flexaGreen} />
-            </Pressable>
+              </Pressable>
+              <Pressable testID={`tv-report-${item.id}`} onPress={() => reportProgram(item)} hitSlop={8}>
+                <Feather name="flag" size={18} color="#DC2626" />
+              </Pressable>
+              <Pressable onPress={() => play(item)} hitSlop={8}>
+                <Feather name="play-circle" size={22} color={colors.flexaGreen} />
+              </Pressable>
+            </View>
           )}
         />
       )}

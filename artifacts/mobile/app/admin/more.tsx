@@ -14,6 +14,7 @@ function moduleVisible(
   can: (p: string) => boolean,
   isSuper: boolean,
 ): boolean {
+  if (mod.hideInStoreBinary) return false;
   if (mod.superAdminOnly && !isSuper) return false;
   if (mod.hideFromModerator && role === "moderator") return false;
   if (mod.hideFromSupport && role === "support") return false;

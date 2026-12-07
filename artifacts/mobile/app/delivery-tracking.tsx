@@ -6,13 +6,14 @@
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import {
   View, Text, ScrollView, TouchableOpacity, Linking,
-  ActivityIndicator, StyleSheet, RefreshControl, Animated,
+  ActivityIndicator, StyleSheet, RefreshControl, Animated, Alert,
 } from "react-native";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/context/AuthContext";
 import { getBaseUrl } from "@/hooks/useApi";
+import { blockUser, reportContent } from "@/lib/engagementApi";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface Delivery {
@@ -555,7 +556,7 @@ export default function DeliveryTrackingScreen() {
           )}
           {delivery.feeUsd && (
             <View style={styles.infoRow}>
-              <Ionicons name="wallet-outline" size={12} color="#64748b" style={{ marginRight: 8 }} />
+              <Ionicons name="cash-outline" size={12} color="#64748b" style={{ marginRight: 8 }} />
               <Text style={styles.infoLabel}>Frè Livrezon</Text>
               <Text style={styles.infoValue}>${delivery.feeUsd.toFixed(2)}</Text>
             </View>
@@ -569,10 +570,86 @@ export default function DeliveryTrackingScreen() {
           </View>
         </View>
 
-        {/* ── Trust footer ── */}
+        {/* ── Safety (Apple 1.2 / Play UGC) ── */}
+        {token && user?.id ? (
+          <View style={styles.safetyRow} testID="delivery-safety-actions">
+            {delivery.driverUserId && user.id !== delivery.driverUserId ? (
+              <TouchableOpacity
+                testID="delivery-report-driver"
+                style={styles.safetyBtn}
+                onPress={() => {
+                  Alert.alert("Report driver", "Report this driver to Flexa moderation?", [
+                    { text: "Cancel", style: "cancel" },
+                    {
+                      text: "Report",
+                      style: "destructive",
+                      onPress: () =>
+                        void reportContent(
+                          {
+                            targetType: "user",
+                            targetId: Number(delivery.driverUserId),
+                            reason: "Delivery driver issue",
+                          },
+                          token,
+                        )
+                          .then(() => Alert.alert("Reported", "Thanks — our team will review."))
+                          .catch((e: unknown) =>
+                            Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+                          ),
+                    },
+                  ]);
+                }}
+              >
+                <Text style={styles.safetyText}>Report driver</Text>
+              </TouchableOpacity>
+            ) : null}
+            {isBuyer && delivery.sellerId && user.id !== delivery.sellerId ? (
+              <TouchableOpacity
+                testID="delivery-report-seller"
+                style={styles.safetyBtn}
+                onPress={() => {
+                  Alert.alert("Report seller", "Report the seller on this delivery?", [
+                    { text: "Cancel", style: "cancel" },
+                    {
+                      text: "Report",
+                      style: "destructive",
+                      onPress: () =>
+                        void reportContent(
+                          {
+                            targetType: "user",
+                            targetId: Number(delivery.sellerId),
+                            reason: "Delivery seller issue",
+                          },
+                          token,
+                        )
+                          .then(() => Alert.alert("Reported", "Thanks — our team will review."))
+                          .catch((e: unknown) =>
+                            Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+                          ),
+                    },
+                    {
+                      text: "Block",
+                      style: "destructive",
+                      onPress: () =>
+                        void blockUser(Number(delivery.sellerId), token)
+                          .then(() => Alert.alert("Blocked", "Seller blocked."))
+                          .catch((e: unknown) =>
+                            Alert.alert("Block failed", e instanceof Error ? e.message : "Try again"),
+                          ),
+                    },
+                  ]);
+                }}
+              >
+                <Text style={styles.safetyText}>Report seller</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ) : null}
+
+        {/* ── Trust footer (no wallet/escrow claims — store-safe) ── */}
         <View style={styles.trustRow}>
           <Ionicons name="shield-checkmark" size={14} color="#22c55e" />
-          <Text style={styles.trustText}>Pwoteje pa FM Escrow System</Text>
+          <Text style={styles.trustText}>Tracked by Flexa Delivery · Support available in app</Text>
         </View>
       </ScrollView>
     </View>
@@ -582,6 +659,16 @@ export default function DeliveryTrackingScreen() {
 // ── Styles ────────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#0f172a" },
+  safetyRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 16, marginTop: 8 },
+  safetyBtn: {
+    backgroundColor: "#1e293b",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#334155",
+  },
+  safetyText: { color: "#F8FAFC", fontWeight: "700", fontSize: 12 },
   center: { flex: 1, backgroundColor: "#0f172a", alignItems: "center", justifyContent: "center", padding: 24, gap: 12 },
   loadingText: { color: "#64748b", fontSize: 14, marginTop: 8 },
   errorText: { color: "#ef4444", fontSize: 14, textAlign: "center" },

@@ -24,6 +24,11 @@ import {
   type BeautyBusiness,
 } from "@/lib/beautyApi";
 import { beautyTheme as T } from "@/lib/beautyTheme";
+import {
+  createStripeConnectDashboardLink,
+  createStripeConnectOnboardLink,
+  fetchStripeConnectStatus,
+} from "@/lib/stripeConnectApi";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -210,21 +215,49 @@ export default function BeautyCenterSettingsScreen() {
                 {t("beauty_identityStatus") || "Status"}: {identityStatus || "unverified"}
               </Text>
               <Pressable
+                testID="beauty-open-kyc"
                 style={styles.btnOutline}
-                onPress={() => {
-                  const web = (process.env.EXPO_PUBLIC_WEB_ORIGIN || "https://flexamarket.com").replace(/\/$/, "");
-                  void WebBrowser.openBrowserAsync(`${web}/beauty/center/${biz.id}/settings`);
-                }}
+                onPress={() => router.push("/kyc" as any)}
               >
                 <Text style={styles.btnOutlineText}>
-                  {t("beauty_openIdentitySetup") || "Open identity + payout setup on web"}
+                  {t("beauty_openIdentitySetup") || "Open identity verification (KYC)"}
                 </Text>
               </Pressable>
 
               <Text style={[styles.section, { marginTop: 14 }]}>{t("beauty_payoutsTitle") || "Payouts"}</Text>
               <Text style={styles.muted}>
-                {t("beauty_payoutsBody") || "Complete Stripe Connect on web to receive booking payments."}
+                {t("beauty_payoutsBody") ||
+                  "Complete Stripe Connect in-app to receive booking payments. Wallet / MonCash are not available in the store app."}
               </Text>
+              <Pressable
+                testID="beauty-stripe-connect"
+                style={[styles.btnOutline, { marginTop: 10 }]}
+                onPress={() => {
+                  if (!token) {
+                    router.push("/auth/login" as any);
+                    return;
+                  }
+                  void (async () => {
+                    try {
+                      const status = await fetchStripeConnectStatus({ token });
+                      const link =
+                        status.stripeAccountStatus === "active"
+                          ? await createStripeConnectDashboardLink({ token })
+                          : await createStripeConnectOnboardLink({ token });
+                      await WebBrowser.openBrowserAsync(link.url, {
+                        enableDefaultShareMenuItem: false,
+                        showInRecents: true,
+                      });
+                    } catch (e: unknown) {
+                      setMessage(e instanceof Error ? e.message : "Stripe Connect unavailable");
+                    }
+                  })();
+                }}
+              >
+                <Text style={styles.btnOutlineText}>
+                  {t("beauty_openStripeConnect") || "Open Stripe Connect"}
+                </Text>
+              </Pressable>
             </View>
 
             {message ? <Text style={styles.msg}>{message}</Text> : null}

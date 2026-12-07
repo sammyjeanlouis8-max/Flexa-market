@@ -24,6 +24,7 @@ import {
   type MusicPlaylist,
   type MusicTrack,
 } from "@/lib/musicApi";
+import { blockUser, reportContent } from "@/lib/engagementApi";
 import { setQueue } from "@/lib/musicPlayer";
 import { musicTheme } from "@/lib/musicTheme";
 
@@ -177,6 +178,87 @@ export default function PlaylistDetailScreen() {
             </View>
           ) : null}
 
+          {token && playlist?.created_by && !isOwner ? (
+            <View style={styles.safetyRow} testID="playlist-ugc-safety">
+              <Pressable
+                testID="music-playlist-report"
+                style={styles.safetyBtn}
+                onPress={() =>
+                  Alert.alert(
+                    t("music_reportPlaylist") || "Report playlist",
+                    t("music_reportPlaylistBody") || "Report this playlist as inappropriate?",
+                    [
+                      { text: t("common_cancel") || "Cancel", style: "cancel" },
+                      {
+                        text: t("music_report") || "Report",
+                        style: "destructive",
+                        onPress: () =>
+                          void reportContent(
+                            {
+                              targetType: "music_playlist",
+                              targetId: Number(playlist.id),
+                              reason: "Inappropriate music playlist",
+                            },
+                            token,
+                          )
+                            .then(() =>
+                              Alert.alert(
+                                t("music_report") || "Reported",
+                                t("music_reportThanks") || "Thanks — moderators will review.",
+                              ),
+                            )
+                            .catch((e: unknown) =>
+                              Alert.alert(
+                                t("music_report") || "Report failed",
+                                e instanceof Error ? e.message : "Try again",
+                              ),
+                            ),
+                      },
+                    ],
+                  )
+                }
+              >
+                <Feather name="flag" size={16} color={musicTheme.danger} />
+                <Text style={styles.safetyText}>{t("music_report") || "Report"}</Text>
+              </Pressable>
+              <Pressable
+                testID="music-playlist-block"
+                style={styles.safetyBtn}
+                onPress={() =>
+                  Alert.alert(
+                    t("music_block") || "Block",
+                    t("music_blockPlaylistOwnerBody") ||
+                      "You will no longer see this user’s playlists or messages. Continue?",
+                    [
+                      { text: t("common_cancel") || "Cancel", style: "cancel" },
+                      {
+                        text: t("music_block") || "Block",
+                        style: "destructive",
+                        onPress: () =>
+                          void blockUser(Number(playlist.created_by), token)
+                            .then(() =>
+                              Alert.alert(
+                                t("music_blockedTitle") || "Blocked",
+                                t("music_blockedBody") || "User blocked.",
+                              ),
+                            )
+                            .catch((e: unknown) =>
+                              Alert.alert(
+                                t("music_blockFailed") || "Block failed",
+                                e instanceof Error ? e.message : "Try again",
+                              ),
+                            ),
+                      },
+                    ],
+                  )
+                }
+              >
+                <Feather name="slash" size={16} color={musicTheme.danger} />
+                <Text style={styles.safetyText}>{t("music_block") || "Block"}</Text>
+              </Pressable>
+            </View>
+          ) : null}
+
           <Pressable testID="auto-id-3767383c" style={styles.playBtn} onPress={() => void playAll()}>
             <Feather name="play" size={18} color={musicTheme.white} />
             <Text style={styles.playText}>{t("music_playQueue") || "Play queue"}</Text>
@@ -256,6 +338,21 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   ownerLabel: { color: musicTheme.white, fontWeight: "700", fontSize: 13 },
+  safetyRow: {
+    marginTop: 12,
+    flexDirection: "row",
+    gap: 10,
+  },
+  safetyBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: musicTheme.surface,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  safetyText: { color: musicTheme.danger, fontWeight: "700", fontSize: 13 },
   playBtn: {
     flexDirection: "row",
     alignItems: "center",

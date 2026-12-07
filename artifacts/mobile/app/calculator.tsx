@@ -40,7 +40,7 @@ export default function CalculatorScreen() {
       id: "welcome",
       role: "assistant",
       content:
-        "Hi — I'm CalcAI. Ask about commissions, delivery fees, currency (≈130 HTG/USD), boosts, transfers, or BNPL math.",
+        "Hi — I'm CalcAI. Ask about commissions, delivery fees, currency (≈130 HTG/USD), or listing boost estimates. Wallet transfers and BNPL are not available in this app.",
     },
   ]);
   const [draft, setDraft] = useState("");

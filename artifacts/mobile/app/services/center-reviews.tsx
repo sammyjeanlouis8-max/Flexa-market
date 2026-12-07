@@ -1,9 +1,10 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { reportContent } from "@/lib/engagementApi";
 import {
   fetchMyServicesBusinesses,
   fetchServicesBusinessReviews,
@@ -74,7 +75,53 @@ export default function ServicesCenterReviewsScreen() {
       ) : (
         rows.map((r) => (
           <View key={r.id} style={styles.card}>
-            <Text style={styles.rating}>★ {r.overallRating.toFixed(1)}</Text>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+              <Text style={styles.rating}>★ {r.overallRating.toFixed(1)}</Text>
+              {token ? (
+                <Pressable
+                  testID={`services-center-review-report-${r.id}`}
+                  hitSlop={8}
+                  onPress={() =>
+                    Alert.alert(
+                      t("services_reportReview") || "Report review",
+                      t("services_reportReviewBody") || "Report this review as inappropriate?",
+                      [
+                        { text: t("common_cancel") || "Cancel", style: "cancel" },
+                        {
+                          text: t("services_report") || "Report",
+                          style: "destructive",
+                          onPress: () =>
+                            void reportContent(
+                              {
+                                targetType: "services_review",
+                                targetId: r.id,
+                                reason: "Inappropriate services review",
+                              },
+                              token,
+                            )
+                              .then(() =>
+                                Alert.alert(
+                                  t("services_reported") || "Reported",
+                                  t("services_reportedBody") || "Thanks — moderators will review.",
+                                ),
+                              )
+                              .catch((e: unknown) =>
+                                Alert.alert(
+                                  t("services_reportFailed") || "Report failed",
+                                  e instanceof Error ? e.message : "Try again",
+                                ),
+                              ),
+                        },
+                      ],
+                    )
+                  }
+                >
+                  <Text style={{ color: "#b91c1c", fontWeight: "700", fontSize: 12 }}>
+                    {t("services_report") || "Report"}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
             <Text style={styles.comment}>{r.comment || "—"}</Text>
             {r.ownerReply ? <Text style={styles.reply}>Reply: {r.ownerReply}</Text> : null}
           </View>

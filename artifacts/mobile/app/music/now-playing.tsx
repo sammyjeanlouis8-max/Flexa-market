@@ -38,6 +38,7 @@ import {
   type MusicPlaylist,
 } from "@/lib/musicApi";
 import {
+  blockUser,
   fetchMusicComments,
   fetchMusicEngagement,
   formatCompactCount,
@@ -80,7 +81,7 @@ export default function NowPlayingScreen() {
   const insets = useSafeAreaInsets();
   const { width: windowW, height: windowH } = useWindowDimensions();
   const router = useRouter();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const { t } = useLanguage();
   const [state, setState] = useState<PlayerState>(getPlayerState());
   const [liked, setLiked] = useState(false);
@@ -728,6 +729,50 @@ export default function NowPlayingScreen() {
                 </Text>
               </Pressable>
             ) : null}
+            {(() => {
+              const artistId = Number(track?.artist_user_id ?? eng?.artistUserId ?? 0);
+              if (!token || !artistId || Number(user?.id) === artistId) return null;
+              return (
+                <Pressable
+                  testID="music-block-artist"
+                  style={styles.moreRow}
+                  onPress={() => {
+                    setShowMore(false);
+                    Alert.alert(
+                      t("music_blockArtist") || "Block artist",
+                      t("music_blockArtistBody") ||
+                        "You will no longer see this artist’s tracks or messages. Continue?",
+                      [
+                        { text: t("common_cancel") || "Cancel", style: "cancel" },
+                        {
+                          text: t("music_block") || "Block",
+                          style: "destructive",
+                          onPress: () =>
+                            void blockUser(artistId, token)
+                              .then(() =>
+                                Alert.alert(
+                                  t("music_blockedTitle") || "Blocked",
+                                  t("music_blockedBody") || "Artist blocked.",
+                                ),
+                              )
+                              .catch((e: unknown) =>
+                                Alert.alert(
+                                  t("music_blockFailed") || "Block failed",
+                                  e instanceof Error ? e.message : "Try again",
+                                ),
+                              ),
+                        },
+                      ],
+                    );
+                  }}
+                >
+                  <Feather name="slash" size={18} color={musicTheme.danger} />
+                  <Text style={[styles.moreText, { color: musicTheme.danger }]}>
+                    {t("music_blockArtist") || "Block artist"}
+                  </Text>
+                </Pressable>
+              );
+            })()}
           </View>
         </Pressable>
       </Modal>
@@ -826,6 +871,7 @@ export default function NowPlayingScreen() {
                       </Text>
                       {token ? (
                         <Pressable
+                          testID={`music-comment-report-${c.id}`}
                           onPress={() =>
                             void reportContent(
                               {
@@ -846,6 +892,43 @@ export default function NowPlayingScreen() {
                         >
                           <Text style={{ color: musicTheme.danger, fontSize: 12, fontWeight: "600" }}>
                             {t("music_report")}
+                          </Text>
+                        </Pressable>
+                      ) : null}
+                      {token && c.user_id && Number(user?.id) !== Number(c.user_id) ? (
+                        <Pressable
+                          testID={`music-comment-block-${c.id}`}
+                          onPress={() =>
+                            Alert.alert(
+                              t("music_block") || "Block",
+                              t("music_blockCommentUserBody") ||
+                                "You will no longer see this user’s comments or messages. Continue?",
+                              [
+                                { text: t("common_cancel") || "Cancel", style: "cancel" },
+                                {
+                                  text: t("music_block") || "Block",
+                                  style: "destructive",
+                                  onPress: () =>
+                                    void blockUser(Number(c.user_id), token)
+                                      .then(() =>
+                                        Alert.alert(
+                                          t("music_blockedTitle") || "Blocked",
+                                          t("music_blockedBody") || "User blocked.",
+                                        ),
+                                      )
+                                      .catch((e: unknown) =>
+                                        Alert.alert(
+                                          t("music_blockFailed") || "Block failed",
+                                          e instanceof Error ? e.message : "Try again",
+                                        ),
+                                      ),
+                                },
+                              ],
+                            )
+                          }
+                        >
+                          <Text style={{ color: musicTheme.danger, fontSize: 12, fontWeight: "600" }}>
+                            {t("music_block") || "Block"}
                           </Text>
                         </Pressable>
                       ) : null}

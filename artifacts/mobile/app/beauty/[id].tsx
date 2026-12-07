@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Linking,
   Modal,
@@ -26,6 +27,7 @@ import {
 } from "@/lib/beautyApi";
 import { saveBeautyNavContext } from "@/lib/beautyNavContext";
 import { beautyTheme as T } from "@/lib/beautyTheme";
+import { blockUser, reportContent } from "@/lib/engagementApi";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -112,6 +114,74 @@ export default function BeautyBusinessProfileScreen() {
     } finally {
       setBusy(null);
     }
+  }
+
+  function onReportBusiness() {
+    if (!row?.ownerId || isOwner) return;
+    if (!token) {
+      router.push("/auth/login" as any);
+      return;
+    }
+    Alert.alert(
+      t("beauty_reportTitle") || "Report business",
+      t("beauty_reportBody") || "Report this beauty business to Flexa moderation?",
+      [
+        { text: t("common_cancel") || "Cancel", style: "cancel" },
+        {
+          text: t("beauty_reportInappropriate") || "Inappropriate",
+          onPress: () =>
+            void reportContent(
+              { targetType: "user", targetId: Number(row.ownerId), reason: "Inappropriate beauty listing" },
+              token,
+            )
+              .then(() =>
+                Alert.alert(
+                  t("beauty_reportedTitle") || "Reported",
+                  t("beauty_reportedBody") || "Thanks — our team will review this business.",
+                ),
+              )
+              .catch((e: unknown) =>
+                Alert.alert(
+                  t("beauty_reportFailed") || "Report failed",
+                  e instanceof Error ? e.message : "Try again",
+                ),
+              ),
+        },
+      ],
+    );
+  }
+
+  function onBlockOwner() {
+    if (!row?.ownerId || isOwner) return;
+    if (!token) {
+      router.push("/auth/login" as any);
+      return;
+    }
+    Alert.alert(
+      t("beauty_blockTitle") || "Block business owner",
+      t("beauty_blockBody") || "You will no longer see this business or their messages. Continue?",
+      [
+        { text: t("common_cancel") || "Cancel", style: "cancel" },
+        {
+          text: t("beauty_block") || "Block",
+          style: "destructive",
+          onPress: () =>
+            void blockUser(Number(row.ownerId), token)
+              .then(() =>
+                Alert.alert(
+                  t("beauty_blockedTitle") || "Blocked",
+                  t("beauty_blockedBody") || "Business owner blocked.",
+                ),
+              )
+              .catch((e: unknown) =>
+                Alert.alert(
+                  t("beauty_blockFailed") || "Block failed",
+                  e instanceof Error ? e.message : "Try again",
+                ),
+              ),
+        },
+      ],
+    );
   }
 
   async function onMessage(serviceId?: number) {
@@ -240,6 +310,25 @@ export default function BeautyBusinessProfileScreen() {
               </Pressable>
             </View>
 
+            {!isOwner && row.ownerId ? (
+              <View style={styles.actions}>
+                <Pressable
+                  testID="beauty-report-business"
+                  style={[styles.actionBtn, styles.actionSecondary]}
+                  onPress={onReportBusiness}
+                >
+                  <Text style={styles.actionSecondaryText}>{t("beauty_report") || "Report"}</Text>
+                </Pressable>
+                <Pressable
+                  testID="beauty-block-owner"
+                  style={[styles.actionBtn, styles.actionSecondary]}
+                  onPress={onBlockOwner}
+                >
+                  <Text style={styles.actionSecondaryText}>{t("beauty_block") || "Block"}</Text>
+                </Pressable>
+              </View>
+            ) : null}
+
             {error ? <Text style={styles.err}>{error}</Text> : null}
 
             {hoursLabel ? (
@@ -328,7 +417,53 @@ export default function BeautyBusinessProfileScreen() {
                 <Text style={styles.section}>{t("beauty_reviews") || "Reviews"}</Text>
                 {reviews.map((rev) => (
                   <View key={rev.id} style={styles.card}>
-                    <Text style={styles.svcName}>★ {rev.overallRating.toFixed(1)}</Text>
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                      <Text style={styles.svcName}>★ {rev.overallRating.toFixed(1)}</Text>
+                      {token ? (
+                        <Pressable
+                          testID={`beauty-review-report-${rev.id}`}
+                          hitSlop={8}
+                          onPress={() =>
+                            Alert.alert(
+                              t("beauty_reportReview") || "Report review",
+                              t("beauty_reportReviewBody") || "Report this review as inappropriate?",
+                              [
+                                { text: t("common_cancel") || "Cancel", style: "cancel" },
+                                {
+                                  text: t("beauty_report") || "Report",
+                                  style: "destructive",
+                                  onPress: () =>
+                                    void reportContent(
+                                      {
+                                        targetType: "beauty_review",
+                                        targetId: rev.id,
+                                        reason: "Inappropriate beauty review",
+                                      },
+                                      token,
+                                    )
+                                      .then(() =>
+                                        Alert.alert(
+                                          t("beauty_reported") || "Reported",
+                                          t("beauty_reportedBody") || "Thanks — moderators will review.",
+                                        ),
+                                      )
+                                      .catch((e: unknown) =>
+                                        Alert.alert(
+                                          t("beauty_reportFailed") || "Report failed",
+                                          e instanceof Error ? e.message : "Try again",
+                                        ),
+                                      ),
+                                },
+                              ],
+                            )
+                          }
+                        >
+                          <Text style={{ color: "#B91C1C", fontWeight: "700", fontSize: 12 }}>
+                            {t("beauty_report") || "Report"}
+                          </Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
                     {rev.comment ? <Text style={styles.svcDesc}>{rev.comment}</Text> : null}
                     {rev.ownerReply ? (
                       <Text style={[styles.muted, { marginTop: 6 }]}>

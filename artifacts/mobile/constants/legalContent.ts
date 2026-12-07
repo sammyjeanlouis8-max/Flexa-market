@@ -143,7 +143,13 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
       {
         heading: "Report problems",
         body: [
-          "Use in-app reporting or Support for scams, prohibited items, or safety issues.",
+          "Use in-app Report and Block controls on listings, chats, comments, reviews, music, and videos — or contact Support — for scams, prohibited items, harassment, or safety issues.",
+        ],
+      },
+      {
+        heading: "Blocking",
+        body: [
+          "You can block other users so you no longer see their messages or content. Blocking does not delete past reports; moderators still review flagged material.",
         ],
       },
     ],
@@ -156,7 +162,7 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
         heading: "When refunds apply",
         body: [
           "Refunds depend on order status, delivery confirmation, and whether the item was misrepresented or not received.",
-          "Open a support ticket with your order ID. Wallet/promo balances used for boosts are generally non-refundable.",
+          "Open a support ticket with your order ID. Boost and digital promo purchases (when offered) are generally non-refundable.",
         ],
       },
     ],

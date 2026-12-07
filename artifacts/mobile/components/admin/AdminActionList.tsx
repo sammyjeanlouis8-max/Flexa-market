@@ -125,6 +125,20 @@ export function AdminActionList({
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
       if (!token) return;
+      // Never fetch wallet/fintech admin APIs from the store binary.
+      if (
+        kind === "flex-card" ||
+        kind === "transactions" ||
+        kind === "loans" ||
+        kind === "agent-applications"
+      ) {
+        setItems([]);
+        setExtra(null);
+        setLoading(false);
+        setRefreshing(false);
+        setError(null);
+        return;
+      }
       if (mode === "refresh") setRefreshing(true);
       else setLoading(true);
       setNote(null);
@@ -248,41 +262,9 @@ export function AdminActionList({
             }
             break;
           }
-          case "loans": {
-            const res = await apiRequest<any>(join("/admin/loans?limit=50"), { token });
-            next = Array.isArray(res) ? res : res.applications ?? res.items ?? [];
-            break;
-          }
-          case "flex-card": {
-            const res = await apiRequest<any>(join("/admin/flex-card/users?limit=50"), { token }).catch(
-              () => apiRequest<any>(join("/admin/flex-card"), { token }),
-            );
-            next = Array.isArray(res) ? res : res.items ?? res.users ?? [];
-            extraData = { totalOutstandingUsd: res?.totalOutstandingUsd };
-            break;
-          }
-          case "transactions": {
-            const res = await apiRequest<any>(
-              join("/wallet/admin/transactions?limit=50"),
-              { token },
-            ).catch(() => apiRequest<any>("/wallet/admin/all", { token }));
-            next = Array.isArray(res)
-              ? res
-              : res.transactions ?? res.items ?? [];
-            extraData = {
-              totalIn: res?.totalIn,
-              totalOut: res?.totalOut,
-              count: res?.count,
-            };
-            break;
-          }
+          // loans / flex-card / transactions / agent-applications: store-blocked above (no API).
           case "driver-applications": {
             const res = await apiRequest<any>(join("/admin/delivery/applications"), { token });
-            next = Array.isArray(res) ? res : res.applications ?? res.items ?? [];
-            break;
-          }
-          case "agent-applications": {
-            const res = await apiRequest<any>(join("/admin/agents"), { token });
             next = Array.isArray(res) ? res : res.applications ?? res.items ?? [];
             break;
           }
@@ -362,12 +344,10 @@ export function AdminActionList({
           case "rates": {
             const res = await apiRequest<any>("/wallet/admin/settings", { token });
             extraData = res;
+            // Store binary: show FX display rates only — no MonCash / cashout / wallet bonus ops.
             next = [
               { id: "htg", label: "HTG → USD", value: res?.rateHtgToUsd ?? "—" },
-              { id: "cashout", label: "Cashout HTG → USD", value: res?.cashoutRateHtgToUsd ?? "—" },
               { id: "dop", label: "DOP → USD", value: res?.rateDopToUsd ?? "—" },
-              { id: "bonus", label: "Bonus %", value: res?.bonusPct ?? "—" },
-              { id: "moncash", label: "MonCash platform #", value: res?.moncashPlatformNumber ?? "—" },
             ];
             break;
           }
@@ -739,6 +719,34 @@ export function AdminActionList({
       setImportBusy(false);
     }
   }, [token, importQ, tvImportSource]);
+
+  /** Defense-in-depth: wallet/fintech admin kinds never render ops UI in store binaries. */
+  const STORE_BLOCKED_KINDS = new Set<ModuleKind>([
+    "flex-card",
+    "transactions",
+    "loans",
+    "agent-applications",
+  ]);
+  if (STORE_BLOCKED_KINDS.has(kind)) {
+    return (
+      <View style={styles.root} testID="admin-action-store-blocked">
+        <View style={styles.head}>
+          <Text style={styles.title}>{title}</Text>
+          <Text style={styles.scope}>
+            Wallet, MonCash, FM Card, cash-agent, and loan tooling are not available in the App Store /
+            Google Play app. Use Flexa Control on the website.
+          </Text>
+          <Pressable
+            testID="admin-action-store-blocked-back"
+            style={styles.chip}
+            onPress={() => router.replace("/admin" as any)}
+          >
+            <Text style={styles.chipText}>Back to Command Center</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.root}>
@@ -2215,7 +2223,7 @@ export function AdminActionList({
                           method: "POST",
                           body,
                         });
-                        Alert.alert("Saved", "Wallet rates updated.");
+                        Alert.alert("Saved", "FX display rates updated.");
                         await load("refresh");
                       } catch (e) {
                         Alert.alert("Save failed", e instanceof Error ? e.message : "Try again");

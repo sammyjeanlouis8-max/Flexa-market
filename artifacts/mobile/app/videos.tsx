@@ -33,6 +33,7 @@ import { addFavorite, removeFavorite } from "@/lib/favoritesApi";
 import { createConversation } from "@/lib/chatApi";
 import { followShop, unfollowShop } from "@/lib/shopApi";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
+import { blockUser } from "@/lib/engagementApi";
 import {
   buildPromoShareUrl,
   fetchVideosFeed,
@@ -693,6 +694,20 @@ export default function VideosScreen() {
           Alert.alert(t("pvLoadError"), e instanceof Error ? e.message : undefined);
         }
         break;
+      case "block":
+        if (!token) {
+          router.push("/auth/login" as any);
+          return;
+        }
+        if (!menuVideo.sellerId || isOwner) return;
+        try {
+          await blockUser(Number(menuVideo.sellerId), token);
+          setVideos((prev) => prev.filter((v) => v.sellerId !== menuVideo.sellerId));
+          Alert.alert(t("pvBlockedTitle") || "Blocked", t("pvBlockedBody") || "Seller blocked.");
+        } catch (e) {
+          Alert.alert(t("pvLoadError"), e instanceof Error ? e.message : undefined);
+        }
+        break;
       case "hide":
       case "not_interested":
         setVideos((prev) => prev.filter((v) => v.id !== menuVideo.id));
@@ -900,6 +915,7 @@ export default function VideosScreen() {
               ]
             : [
                 ["report", t("pvReport")],
+                ["block", t("pvBlockSeller") || "Block seller"],
                 ["not_interested", t("pvNotInterested")],
                 ["hide", t("pvHide")],
                 ["copy", t("pvCopyLink")],

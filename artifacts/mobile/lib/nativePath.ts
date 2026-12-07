@@ -27,6 +27,9 @@ const EXACT: Record<string, string> = {
   "/agents/apply": "/orders",
   "/flex-card/repay": "/orders",
   "/bnpl": "/orders",
+  "/loans": "/orders",
+  "/credit-score": "/orders",
+  "/credit": "/orders",
   "/esim": "/settings",
 
   "/wholesale": "/wholesale",

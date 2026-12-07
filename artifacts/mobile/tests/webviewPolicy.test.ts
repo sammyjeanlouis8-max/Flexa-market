@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   ANDROID_UA_SUFFIX,
   classifyWebUrl,
+  isMonCashHostUrl,
   isTrustedFlexaUrl,
   isTrustedMonCashUrl,
   isTrustedStripeUrl,
@@ -28,11 +29,11 @@ test("Stripe routing preserves legitimate HTTPS checkout only", () => {
   assert.equal(classifyWebUrl("mailto:help@flexamarket.com"), "external");
 });
 
-test("MonCash checkout stays in the WebView without trusting lookalike hosts", () => {
-  assert.equal(isTrustedMonCashUrl("https://button.digicelgroup.com/MonCashPayment/Payment"), true);
-  assert.equal(classifyWebUrl("https://button.digicelgroup.com/MonCashPayment/Payment"), "moncash");
-  assert.equal(isTrustedMonCashUrl("https://moncashbutton.digicelgroup.com/MonCashPayment/Payment"), true);
-  assert.equal(classifyWebUrl("https://moncashbutton.digicelgroup.com/MonCashPayment/Payment"), "moncash");
+test("MonCash Digicel hosts are detected but blocked in store WebViews", () => {
+  assert.equal(isMonCashHostUrl("https://button.digicelgroup.com/MonCashPayment/Payment"), true);
+  assert.equal(classifyWebUrl("https://button.digicelgroup.com/MonCashPayment/Payment"), "blocked");
+  assert.equal(isMonCashHostUrl("https://moncashbutton.digicelgroup.com/MonCashPayment/Payment"), true);
+  assert.equal(classifyWebUrl("https://moncashbutton.digicelgroup.com/MonCashPayment/Payment"), "blocked");
   assert.equal(isTrustedMonCashUrl("http://button.digicelgroup.com/MonCashPayment/Payment"), false);
   assert.equal(isTrustedMonCashUrl("https://button.digicelgroup.com.evil.test"), false);
   assert.equal(isTrustedMonCashUrl("https://moncashbutton.digicelgroup.com.evil.test"), false);

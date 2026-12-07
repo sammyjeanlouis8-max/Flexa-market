@@ -106,6 +106,8 @@ export default function MusicUploadScreen() {
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  /** Uploader must attest ownership/license before publish (Apple Music / UGC rights). */
+  const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   /** Idempotency: block double-submit while in flight / after success. */
   const submitLock = useRef(false);
@@ -170,6 +172,13 @@ export default function MusicUploadScreen() {
     }
     if (!audio || !title.trim() || !artist.trim()) {
       setError(t("music_uploadRequired"));
+      return;
+    }
+    if (!rightsConfirmed) {
+      setError(
+        t("music_rightsRequired") ||
+          "Confirm you own or have license to distribute this audio before uploading.",
+      );
       return;
     }
     if (submitLock.current || busy) return;
@@ -330,6 +339,21 @@ export default function MusicUploadScreen() {
               placeholder={t("music_fieldGenre")}
             />
 
+            <Pressable
+              testID="music-upload-rights"
+              style={styles.rightsRow}
+              onPress={() => setRightsConfirmed((v) => !v)}
+              disabled={busy}
+            >
+              <View style={[styles.check, rightsConfirmed && styles.checkOn]}>
+                {rightsConfirmed ? <Feather name="check" size={14} color={musicTheme.white} /> : null}
+              </View>
+              <Text style={styles.rightsText}>
+                {t("music_rightsAttest") ||
+                  "I confirm I own this recording or have a license to distribute it on Flexa Music, and I accept liability for copyright claims."}
+              </Text>
+            </Pressable>
+
             {busy ? (
               <View style={styles.progressWrap}>
                 <View style={styles.progressTrack}>
@@ -340,7 +364,12 @@ export default function MusicUploadScreen() {
             ) : null}
 
             {error ? <Text style={styles.error}>{error}</Text> : null}
-            <Pressable testID="auto-upload-a1f40d99" style={styles.btn} onPress={() => void upload()} disabled={busy}>
+            <Pressable
+              testID="auto-upload-a1f40d99"
+              style={[styles.btn, (!rightsConfirmed || busy) && { opacity: 0.55 }]}
+              onPress={() => void upload()}
+              disabled={busy || !rightsConfirmed}
+            >
               {busy ? (
                 <ActivityIndicator color={musicTheme.white} />
               ) : (
@@ -426,6 +455,32 @@ const styles = StyleSheet.create({
   },
   cancelText: { color: musicTheme.muted, fontWeight: "700", fontSize: 14 },
   error: { color: musicTheme.danger, marginTop: 8 },
+  rightsRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    marginTop: 14,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: musicTheme.border,
+    backgroundColor: musicTheme.card,
+  },
+  check: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: musicTheme.muted,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 2,
+  },
+  checkOn: {
+    backgroundColor: musicTheme.orange,
+    borderColor: musicTheme.orange,
+  },
+  rightsText: { flex: 1, color: musicTheme.muted, fontSize: 12, lineHeight: 18, fontWeight: "600" },
   success: { alignItems: "center", gap: 12, marginTop: 40 },
   successText: { color: musicTheme.text, fontWeight: "700", textAlign: "center" },
 });

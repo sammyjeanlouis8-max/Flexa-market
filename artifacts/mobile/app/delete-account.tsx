@@ -97,7 +97,7 @@ export default function DeleteAccountScreen() {
           </View>
           <Text style={styles.heroEyebrow}>Permanent action</Text>
           <Text style={styles.heroTitle}>
-            Account deletion is permanent. Listings and messages become inaccessible. Promo balances
+            Account deletion is permanent. Listings and messages become inaccessible. Promo credits
             are not refundable.
           </Text>
           <View style={styles.heroPill}>

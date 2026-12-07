@@ -51,6 +51,7 @@ import {
   type ChatMessage,
   type Conversation,
 } from "@/lib/chatApi";
+import { blockUser, reportContent } from "@/lib/engagementApi";
 import {
   emitStopTyping,
   emitTyping,
@@ -891,6 +892,38 @@ export default function ChatThreadScreen() {
     router.push(`/listing/${meta.listingId}`);
   }, [meta?.listingId, meta?.listingIsVideoOnly, router]);
 
+  const onChatMore = useCallback(() => {
+    const otherUserId = meta?.otherUserId;
+    if (!otherUserId || isSystemThread || !token) return;
+    Alert.alert("Safety", undefined, [
+      {
+        text: "Report user",
+        onPress: () =>
+          void reportContent(
+            { targetType: "user", targetId: otherUserId, reason: "Chat abuse" },
+            token,
+          )
+            .then(() =>
+              Alert.alert("Reported", "Thanks — our team will review this user."),
+            )
+            .catch((e: unknown) =>
+              Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+            ),
+      },
+      {
+        text: "Block user",
+        style: "destructive",
+        onPress: () =>
+          void blockUser(otherUserId, token)
+            .then(() => router.back())
+            .catch((e: unknown) =>
+              Alert.alert("Block failed", e instanceof Error ? e.message : "Try again"),
+            ),
+      },
+      { text: "Cancel", style: "cancel" },
+    ]);
+  }, [meta?.otherUserId, isSystemThread, token, router]);
+
   // Android: translucent status bar breaks adjustResize — lift composer by
   // keyboard height (OTA). iOS keeps KeyboardAvoidingView padding.
   const [androidKeyboardPad, setAndroidKeyboardPad] = useState(0);
@@ -940,6 +973,9 @@ export default function ChatThreadScreen() {
           router.canGoBack() ? router.back() : router.replace("/(tabs)/inbox")
         }
         onOpenProduct={meta?.listingId && !isSystemThread ? openProduct : null}
+        onMore={
+          meta?.otherUserId && !isSystemThread ? onChatMore : undefined
+        }
         backTestID="auto-id-14d95ea2"
         productTestID="auto-id-537aea90"
       />

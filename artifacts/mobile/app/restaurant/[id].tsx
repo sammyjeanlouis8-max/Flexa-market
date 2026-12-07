@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Modal,
   Pressable,
@@ -18,6 +19,7 @@ import { RestaurantContactBar } from "@/components/restaurant/RestaurantContactB
 import { RestaurantShell } from "@/components/restaurant/RestaurantShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { blockUser, reportContent } from "@/lib/engagementApi";
 import {
   fetchDailyMenu,
   fetchDishOptions,
@@ -38,7 +40,7 @@ const ORANGE = "#F97316";
 
 export default function RestaurantDetailScreen() {
   const { t } = useLanguage();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const restaurantId = Number(id);
@@ -171,6 +173,81 @@ export default function RestaurantDetailScreen() {
     });
   }
 
+  const isOwner = !!(user?.id && row?.ownerId && Number(user.id) === Number(row.ownerId));
+
+  function onReportRestaurant() {
+    if (!row?.ownerId || isOwner) return;
+    if (!token) {
+      router.push("/auth/login" as any);
+      return;
+    }
+    Alert.alert(
+      t("restaurant_reportTitle") || "Report restaurant",
+      t("restaurant_reportBody") || "Report this restaurant to Flexa moderation?",
+      [
+        { text: t("common_cancel") || "Cancel", style: "cancel" },
+        {
+          text: t("restaurant_reportInappropriate") || "Inappropriate",
+          onPress: () =>
+            void reportContent(
+              {
+                targetType: "user",
+                targetId: Number(row.ownerId),
+                reason: "Inappropriate restaurant listing",
+              },
+              token,
+            )
+              .then(() =>
+                Alert.alert(
+                  t("restaurant_reportedTitle") || "Reported",
+                  t("restaurant_reportedBody") || "Thanks — our team will review this restaurant.",
+                ),
+              )
+              .catch((e: unknown) =>
+                Alert.alert(
+                  t("restaurant_reportFailed") || "Report failed",
+                  e instanceof Error ? e.message : "Try again",
+                ),
+              ),
+        },
+      ],
+    );
+  }
+
+  function onBlockOwner() {
+    if (!row?.ownerId || isOwner) return;
+    if (!token) {
+      router.push("/auth/login" as any);
+      return;
+    }
+    Alert.alert(
+      t("restaurant_blockTitle") || "Block restaurant owner",
+      t("restaurant_blockBody") ||
+        "You will no longer see this restaurant or their messages. Continue?",
+      [
+        { text: t("common_cancel") || "Cancel", style: "cancel" },
+        {
+          text: t("restaurant_block") || "Block",
+          style: "destructive",
+          onPress: () =>
+            void blockUser(Number(row.ownerId), token)
+              .then(() =>
+                Alert.alert(
+                  t("restaurant_blockedTitle") || "Blocked",
+                  t("restaurant_blockedBody") || "Restaurant owner blocked.",
+                ),
+              )
+              .catch((e: unknown) =>
+                Alert.alert(
+                  t("restaurant_blockFailed") || "Block failed",
+                  e instanceof Error ? e.message : "Try again",
+                ),
+              ),
+        },
+      ],
+    );
+  }
+
   return (
     <RestaurantShell title={row?.name} subtitle={row ? `${row.city}, ${row.country}` : undefined} scroll={false}>
       <ScrollView
@@ -241,6 +318,16 @@ export default function RestaurantDetailScreen() {
               }}
               onReserve={() => setMsg(t("restaurant_reserveHint") || "Choose a meal to reserve.")}
             />
+            {!isOwner && row.ownerId ? (
+              <View style={styles.safetyRow}>
+                <Pressable testID="restaurant-report" style={styles.safetyBtn} onPress={onReportRestaurant}>
+                  <Text style={styles.safetyText}>{t("restaurant_report") || "Report"}</Text>
+                </Pressable>
+                <Pressable testID="restaurant-block" style={styles.safetyBtn} onPress={onBlockOwner}>
+                  <Text style={styles.safetyText}>{t("restaurant_block") || "Block"}</Text>
+                </Pressable>
+              </View>
+            ) : null}
             {row.description ? (
               <View style={styles.aboutCard}>
                 <Text style={styles.body}>{row.description}</Text>
@@ -390,6 +477,18 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   heroPillText: { fontSize: 11, fontWeight: "800", color: FOREST_DARK },
+  safetyRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
+  safetyBtn: {
+    flex: 1,
+    backgroundColor: MINT,
+    borderRadius: 10,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+  },
+  safetyText: { fontSize: 13, fontWeight: "800", color: FOREST_DARK },
   deliveryNote: {
     flexDirection: "row",
     alignItems: "flex-start",

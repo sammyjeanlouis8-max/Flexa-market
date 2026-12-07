@@ -4,6 +4,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -20,6 +21,7 @@ import {
   fetchMyBeautyBusinesses,
   replyToBeautyReview,
 } from "@/lib/beautyApi";
+import { reportContent } from "@/lib/engagementApi";
 import { beautyTheme as T } from "@/lib/beautyTheme";
 
 const FOREST = "#146C43";
@@ -176,6 +178,50 @@ export default function BeautyCenterReviewsScreen() {
                   <Feather name="star" size={14} color={ORANGE} />
                   <Text style={styles.rating}>{r.overallRating ?? "—"}</Text>
                 </View>
+                {token ? (
+                  <Pressable
+                    testID={`beauty-center-review-report-${r.id}`}
+                    hitSlop={8}
+                    onPress={() =>
+                      Alert.alert(
+                        t("beauty_reportReview") || "Report review",
+                        t("beauty_reportReviewBody") || "Report this review as inappropriate?",
+                        [
+                          { text: t("common_cancel") || "Cancel", style: "cancel" },
+                          {
+                            text: t("beauty_report") || "Report",
+                            style: "destructive",
+                            onPress: () =>
+                              void reportContent(
+                                {
+                                  targetType: "beauty_review",
+                                  targetId: r.id,
+                                  reason: "Inappropriate beauty center review",
+                                },
+                                token,
+                              )
+                                .then(() =>
+                                  Alert.alert(
+                                    t("beauty_reported") || "Reported",
+                                    t("beauty_reportedBody") || "Thanks — moderators will review.",
+                                  ),
+                                )
+                                .catch((e: unknown) =>
+                                  Alert.alert(
+                                    t("beauty_reportFailed") || "Report failed",
+                                    e instanceof Error ? e.message : "Try again",
+                                  ),
+                                ),
+                          },
+                        ],
+                      )
+                    }
+                  >
+                    <Text style={{ color: "#b91c1c", fontWeight: "700", fontSize: 12 }}>
+                      {t("beauty_report") || "Report"}
+                    </Text>
+                  </Pressable>
+                ) : null}
               </View>
               {r.comment ? <Text style={styles.comment}>{r.comment}</Text> : null}
               {r.ownerReply ? (

@@ -443,11 +443,8 @@ function MarketplaceShell() {
               return false;
             }
             const route = classifyWebUrl(request.url);
-            if (route === "moncash" && Platform.OS === "android") {
-              Linking.openURL(request.url).catch(() => {});
-              return false;
-            }
-            if (route === "flexa" || route === "stripe" || route === "moncash") return true;
+            // MonCash hosts are blocked (store compliance) — do not load or open externally.
+            if (route === "flexa" || route === "stripe") return true;
             if (route === "external") Linking.openURL(request.url).catch(() => {});
             return false;
           }}
@@ -459,9 +456,7 @@ function MarketplaceShell() {
               return;
             }
             const route = classifyWebUrl(targetUrl);
-            if (route === "moncash" && Platform.OS === "android") {
-              Linking.openURL(targetUrl).catch(() => {});
-            } else if (route === "flexa" || route === "stripe" || route === "moncash") {
+            if (route === "flexa" || route === "stripe") {
               webRef.current?.injectJavaScript(
                 `window.location.href=${JSON.stringify(targetUrl)};true;`,
               );

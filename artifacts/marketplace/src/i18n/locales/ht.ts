@@ -4878,6 +4878,15 @@ export default {
     logs: "Jounal",
     auditExport: "Ekspò audit",
     settings: "Frè & paramèt",
+    homeBanners: "Banyè paj dakèy",
+    groupModules: "Modil",
+    restaurants: "Restoran",
+    services: "Sèvis",
+    wholesale: "Gwo",
+    aiControl: "Kontwòl AI",
+    autoparts: "Pyès oto",
+    servicesLive: "Siveyans sèvis an dirèk",
+
   },
   adminAnalytics: {
     title: "Trafik sit la",
@@ -5081,6 +5090,8 @@ export default {
     tabReports: "Rapò",
     tabWallet: "Wallet",
     tabAdminChat: "Chat Admin",
+    tabAppeals: "Apèl",
+
   },
   adminDelivery: {
     cancelBtn: "Anile",

@@ -4,7 +4,7 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -15,20 +15,32 @@ import {
   Text,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppHeader } from "@/components/shell/AppHeader";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import type { Listing } from "@/lib/api";
 import { fetchFavorites, removeFavorite } from "@/lib/favoritesApi";
 import { formatMoney } from "@/lib/orderUi";
+import { resolveMediaUrl } from "@/lib/mediaUrl";
+
+const FOREST = "#146C43";
+const MINT = "#ECFDF5";
+
+type FilterKey = "all" | "available" | "unavailable";
+
+function isUnavailable(item: Listing) {
+  return Boolean(item.status && item.status !== "available" && item.status !== "active");
+}
 
 export default function FavoritesScreen() {
-  const insets = useSafeAreaInsets();
   const router = useRouter();
   const { token, isLoading: authLoading } = useAuth();
+  const { t } = useLanguage();
   const [items, setItems] = useState<Listing[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [removingId, setRemovingId] = useState<number | null>(null);
+  const [filter, setFilter] = useState<FilterKey>("all");
 
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
@@ -57,9 +69,25 @@ export default function FavoritesScreen() {
     }, [authLoading, token, router, load]),
   );
 
+  const filtered = useMemo(() => {
+    const rows = items ?? [];
+    if (filter === "available") return rows.filter((x) => !isUnavailable(x));
+    if (filter === "unavailable") return rows.filter((x) => isUnavailable(x));
+    return rows;
+  }, [items, filter]);
+
+  const counts = useMemo(() => {
+    const rows = items ?? [];
+    return {
+      all: rows.length,
+      available: rows.filter((x) => !isUnavailable(x)).length,
+      unavailable: rows.filter((x) => isUnavailable(x)).length,
+    };
+  }, [items]);
+
   const onRemove = (listing: Listing) => {
     Alert.alert("Remove favorite?", listing.title, [
-      { text: "Cancel", style: "cancel" },
+      { text: t("cancel"), style: "cancel" },
       {
         text: "Remove",
         style: "destructive",
@@ -68,9 +96,7 @@ export default function FavoritesScreen() {
           setRemovingId(listing.id);
           try {
             await removeFavorite(listing.id, { token });
-            setItems((prev) =>
-              (prev ?? []).filter((x) => x.id !== listing.id),
-            );
+            setItems((prev) => (prev ?? []).filter((x) => x.id !== listing.id));
           } catch (e) {
             Alert.alert(
               "Could not remove",
@@ -85,11 +111,11 @@ export default function FavoritesScreen() {
   };
 
   const renderItem = ({ item }: { item: Listing }) => {
-    const img = item.images?.[0] ?? null;
-    const unavailable =
-      item.status && item.status !== "available" && item.status !== "active";
+    const img = resolveMediaUrl(item.images?.[0]) ?? item.images?.[0] ?? null;
+    const unavailable = isUnavailable(item);
     return (
-      <Pressable testID="auto-favorites-a6bef124"
+      <Pressable
+        testID="auto-favorites-a6bef124"
         style={[styles.card, unavailable && styles.cardUnavailable]}
         onPress={() => {
           if (unavailable) {
@@ -121,7 +147,8 @@ export default function FavoritesScreen() {
             {unavailable ? " · Unavailable" : ""}
           </Text>
         </View>
-        <Pressable testID="auto-favorites-6a1a62dc"
+        <Pressable
+          testID="auto-favorites-6a1a62dc"
           hitSlop={10}
           onPress={() => onRemove(item)}
           disabled={removingId === item.id}
@@ -137,58 +164,72 @@ export default function FavoritesScreen() {
     );
   };
 
+  const chips: { key: FilterKey; label: string }[] = [
+    { key: "all", label: `All (${counts.all})` },
+    { key: "available", label: `Available (${counts.available})` },
+    { key: "unavailable", label: `Unavailable (${counts.unavailable})` },
+  ];
+
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
-      <View style={styles.topBar}>
-        <Pressable testID="auto-favorites-8c75a11c"
-          style={styles.iconBtn}
-          onPress={() =>
-            router.canGoBack() ? router.back() : router.replace("/")
-          }
-        >
-          <Feather name="arrow-left" size={22} color="#0F172A" />
-        </Pressable>
-        <Text style={styles.topTitle}>Favorites</Text>
-        <View style={{ width: 40 }} />
-      </View>
+    <View style={styles.root}>
+      <AppHeader title={t("myFavorites")} showBack showBrand={false} showCart={false} />
 
       {authLoading || (token && items === null && !error) ? (
-        <ActivityIndicator color="#F97316" style={{ marginTop: 40 }} />
+        <ActivityIndicator color={FOREST} style={{ marginTop: 40 }} />
       ) : error ? (
         <View style={styles.empty}>
           <Text style={styles.error}>{error}</Text>
-          <Pressable testID="auto-favorites-2bf141d1" style={styles.retry} onPress={() => load("initial")}>
-            <Text style={styles.retryText}>Retry</Text>
+          <Pressable testID="auto-favorites-2bf141d1" style={styles.cta} onPress={() => load("initial")}>
+            <Text style={styles.ctaText}>Retry</Text>
           </Pressable>
         </View>
       ) : (
         <FlatList
-          data={items ?? []}
+          data={filtered}
           keyExtractor={(item) => String(item.id)}
           renderItem={renderItem}
           contentContainerStyle={{
             paddingHorizontal: 12,
-            paddingBottom: insets.bottom + 24,
+            paddingBottom: 24,
             flexGrow: 1,
           }}
+          ListHeaderComponent={
+            items && items.length > 0 ? (
+              <View style={styles.chipRow}>
+                {chips.map((c) => (
+                  <Pressable
+                    key={c.key}
+                    style={[styles.chip, filter === c.key && styles.chipActive]}
+                    onPress={() => setFilter(c.key)}
+                  >
+                    <Text style={[styles.chipText, filter === c.key && styles.chipTextActive]}>
+                      {c.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null
+          }
           ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
           refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => load("refresh")}
-              tintColor="#F97316"
-            />
+            <RefreshControl refreshing={refreshing} onRefresh={() => load("refresh")} tintColor={FOREST} />
           }
           ListEmptyComponent={
             <View style={styles.empty}>
-              <Feather name="heart" size={40} color="#CBD5E1" />
+              <View style={styles.emptyIcon}>
+                <Feather name="heart" size={28} color={FOREST} />
+              </View>
               <Text style={styles.emptyTitle}>No favorites yet</Text>
               <Text style={styles.emptySub}>
-                Save products from listing details. Favorites stay synced to your
-                account and marketplace country.
+                Save products from listing details. Favorites stay synced to your account and
+                marketplace country.
               </Text>
-              <Pressable testID="auto-favorites-233a24cd" style={styles.retry} onPress={() => router.replace("/")}>
-                <Text style={styles.retryText}>Browse marketplace</Text>
+              <Pressable
+                testID="auto-favorites-233a24cd"
+                style={styles.cta}
+                onPress={() => router.replace("/")}
+              >
+                <Text style={styles.ctaText}>Browse marketplace</Text>
               </Pressable>
             </View>
           }
@@ -200,24 +241,26 @@ export default function FavoritesScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#F8FAFC" },
-  topBar: {
+  chipRow: {
     flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    flexWrap: "wrap",
+    gap: 8,
+    paddingVertical: 10,
   },
-  iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#FFFFFF",
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: "#F1F5F9",
     borderWidth: 1,
     borderColor: "#E2E8F0",
   },
-  topTitle: { fontSize: 17, fontWeight: "800", color: "#0F172A" },
+  chipActive: {
+    backgroundColor: FOREST,
+    borderColor: FOREST,
+  },
+  chipText: { fontSize: 12, fontWeight: "800", color: "#64748B" },
+  chipTextActive: { color: "#FFFFFF" },
   card: {
     flexDirection: "row",
     alignItems: "center",
@@ -243,6 +286,17 @@ const styles = StyleSheet.create({
     gap: 10,
     minHeight: 280,
   },
+  emptyIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: MINT,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
   emptyTitle: { fontSize: 17, fontWeight: "800", color: "#0F172A" },
   emptySub: {
     fontSize: 14,
@@ -251,12 +305,12 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   error: { color: "#B91C1C", fontWeight: "700", textAlign: "center" },
-  retry: {
+  cta: {
     marginTop: 8,
-    backgroundColor: "#F97316",
-    borderRadius: 12,
+    backgroundColor: FOREST,
+    borderRadius: 16,
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingVertical: 12,
   },
-  retryText: { color: "#fff", fontWeight: "800" },
+  ctaText: { color: "#fff", fontWeight: "800" },
 });

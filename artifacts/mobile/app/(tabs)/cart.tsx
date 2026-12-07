@@ -26,6 +26,18 @@ import {
 } from "@/lib/checkoutApi";
 
 const QTY_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30];
+const FOREST = "#146C43";
+const MINT = "#ECFDF5";
+
+function groupBySeller(items: CartItem[]): { sellerId: number; items: CartItem[] }[] {
+  const map = new Map<number, CartItem[]>();
+  for (const item of items) {
+    const g = map.get(item.sellerId) ?? [];
+    g.push(item);
+    map.set(item.sellerId, g);
+  }
+  return Array.from(map.entries()).map(([sellerId, group]) => ({ sellerId, items: group }));
+}
 
 function formatMoney(amount: number, currency: string | null) {
   const symbol = currency === "HTG" ? "G" : currency === "DOP" ? "RD$" : "$";
@@ -82,6 +94,11 @@ export default function CartScreen() {
       ) / 100,
     [selectedItems],
   );
+  const summaryCurrency = useMemo(() => {
+    const cur = new Set(selectedItems.map((i) => i.currency ?? "USD"));
+    return cur.size === 1 ? [...cur][0] : null;
+  }, [selectedItems]);
+  const sellerGroups = useMemo(() => groupBySeller(visibleItems), [visibleItems]);
   const hasDominican = cartHasDominicanItems(selectedItems);
 
   const toggleSelect = (listingId: number) => {
@@ -142,7 +159,7 @@ export default function CartScreen() {
           <Feather
             name={checked ? "check-square" : "square"}
             size={22}
-            color={checked ? "#F97316" : "#94A3B8"}
+            color={checked ? FOREST : "#94A3B8"}
           />
         </Pressable>
         <Pressable testID="auto-cart-409fc972"
@@ -212,12 +229,14 @@ export default function CartScreen() {
         <ActivityIndicator color="#F97316" style={{ marginTop: 48 }} />
       ) : visibleItems.length === 0 ? (
         <View style={styles.empty}>
-          <Feather name="shopping-cart" size={40} color="#CBD5E1" />
+          <View style={styles.emptyIconWrap}>
+            <Feather name="shopping-bag" size={32} color={FOREST} />
+          </View>
           <Text style={styles.emptyTitle}>Your cart is empty</Text>
           <Text style={styles.emptySub}>
             {hiddenCount > 0
               ? `${hiddenCount} item(s) are hidden because they belong to another marketplace country (${country}).`
-              : "Browse listings and tap Add to Cart."}
+              : "Browse listings and tap Add to Cart. Prices shown are from each seller's listing."}
           </Text>
           <Pressable testID="auto-cart-1c2ff2e8" style={styles.primaryBtn} onPress={() => router.replace("/")}>
             <Text style={styles.primaryBtnText}>Continue shopping</Text>
@@ -232,11 +251,34 @@ export default function CartScreen() {
             </Text>
           ) : null}
           <FlatList
-            data={visibleItems}
-            keyExtractor={(item) => String(item.listingId)}
-            renderItem={renderItem}
-            contentContainerStyle={{ paddingBottom: 140, paddingHorizontal: 12 }}
-            ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
+            data={sellerGroups}
+            keyExtractor={(g) => String(g.sellerId)}
+            contentContainerStyle={{ paddingBottom: 168, paddingHorizontal: 12, paddingTop: 4 }}
+            renderItem={({ item: group, index }) => (
+              <View style={index > 0 ? styles.sellerBlock : undefined}>
+                <View style={styles.sellerHeader}>
+                  <Feather name="user" size={12} color={FOREST} />
+                  <Text style={styles.sellerHeaderText}>
+                    Seller #{group.sellerId}
+                    {group.items.length > 1 ? ` · ${group.items.length} items` : ""}
+                  </Text>
+                </View>
+                {group.items.map((line, li) => (
+                  <View key={line.listingId} style={li > 0 ? { marginTop: 10 } : undefined}>
+                    {renderItem({ item: line })}
+                  </View>
+                ))}
+              </View>
+            )}
+            ItemSeparatorComponent={() => <View style={{ height: 14 }} />}
+            ListFooterComponent={
+              <View style={styles.trustRow}>
+                <Feather name="shield" size={12} color={FOREST} />
+                <Text style={styles.trustText}>Secure card checkout via Stripe</Text>
+                <Feather name="truck" size={12} color="#2563EB" />
+                <Text style={styles.trustText}>Delivery per seller</Text>
+              </View>
+            }
           />
 
           <View
@@ -245,11 +287,20 @@ export default function CartScreen() {
               { paddingBottom: Math.max(insets.bottom, 12) },
             ]}
           >
-            <View style={styles.footerMeta}>
-              <Text style={styles.footerLabel}>
-                {selectedItems.length} selected · Subtotal
-              </Text>
-              <Text style={styles.footerTotal}>${subtotal.toFixed(2)}</Text>
+            <View style={styles.summaryCard}>
+              <View style={styles.footerMeta}>
+                <Text style={styles.footerLabel}>
+                  {selectedItems.length} selected · Subtotal
+                </Text>
+                <Text style={styles.footerTotal}>
+                  {formatMoney(subtotal, summaryCurrency)}
+                </Text>
+              </View>
+              {sellerGroups.length > 1 ? (
+                <Text style={styles.multiSellerNote}>
+                  {sellerGroups.length} sellers · checkout may group delivery fees separately
+                </Text>
+              ) : null}
             </View>
             {hasDominican ? (
               <Text style={styles.footerWarn}>
@@ -335,12 +386,47 @@ const styles = StyleSheet.create({
     padding: 32,
     gap: 10,
   },
+  emptyIconWrap: {
+    width: 72,
+    height: 72,
+    borderRadius: 16,
+    backgroundColor: MINT,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
   emptyTitle: { fontSize: 18, fontWeight: "800", color: "#0F172A" },
   emptySub: { fontSize: 14, color: "#64748B", textAlign: "center", lineHeight: 20 },
+  sellerBlock: { marginTop: 4 },
+  sellerHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: MINT,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 8,
+  },
+  sellerHeaderText: { fontSize: 11, fontWeight: "800", color: "#065F46" },
+  trustRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    marginTop: 16,
+    paddingHorizontal: 8,
+  },
+  trustText: { fontSize: 10, fontWeight: "700", color: "#64748B", marginRight: 8 },
   primaryBtn: {
     marginTop: 12,
-    backgroundColor: "#F97316",
-    borderRadius: 12,
+    backgroundColor: FOREST,
+    borderRadius: 16,
     paddingHorizontal: 20,
     paddingVertical: 12,
   },
@@ -386,11 +472,26 @@ const styles = StyleSheet.create({
     bottom: 0,
     backgroundColor: "#FFFFFF",
     borderTopWidth: 1,
-    borderTopColor: "#E2E8F0",
+    borderTopColor: "#D1FAE5",
     paddingHorizontal: 16,
     paddingTop: 12,
     gap: 8,
+    shadowColor: "#000",
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: -4 },
+    elevation: 8,
   },
+  summaryCard: {
+    backgroundColor: MINT,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 4,
+  },
+  multiSellerNote: { fontSize: 11, fontWeight: "600", color: "#047857" },
   footerMeta: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -401,8 +502,8 @@ const styles = StyleSheet.create({
   footerWarn: { color: "#C2410C", fontSize: 12, fontWeight: "600" },
   checkoutBtn: {
     height: 50,
-    borderRadius: 14,
-    backgroundColor: "#F97316",
+    borderRadius: 16,
+    backgroundColor: FOREST,
     alignItems: "center",
     justifyContent: "center",
   },

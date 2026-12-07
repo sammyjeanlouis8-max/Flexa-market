@@ -12,6 +12,7 @@ import {
   FlatList,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -44,9 +45,13 @@ type Category = {
   icon?: string;
 };
 
+const FOREST = "#146C43";
+const FOREST_DARK = "#0F5434";
+const MINT = "#ECFDF5";
+
 function formatPrice(listing: Listing) {
   const n = Number(listing.price || 0);
-  const cur = listing.currency === "HTG" ? "G" : "$";
+  const cur = listing.currency === "HTG" ? "G" : listing.currency === "DOP" ? "RD$" : "$";
   return `${cur}${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 }
 
@@ -222,6 +227,14 @@ export default function HomeTab() {
     );
   }, [featured, listings]);
 
+  const heroStrip = useMemo(() => {
+    const pool = [...featured, ...listings].filter(
+      (l, i, arr) => arr.findIndex((x) => x.id === l.id) === i,
+    );
+    const boosted = pool.filter((l) => l.isBoosted);
+    return (boosted.length ? boosted : pool).slice(0, 8);
+  }, [featured, listings]);
+
   const showAdminView = mayAccessFlexaControl(user);
   const listPadBottom = useTabContentPaddingBottom(88);
 
@@ -293,11 +306,11 @@ export default function HomeTab() {
           onPress={() =>
             router.push({ pathname: "/listing/[id]", params: { id: String(hero.id) } })
           }
-          style={{ marginTop: 8 }}
+          style={{ marginTop: 4 }}
           testID="home-promo-banner"
         >
           <LinearGradient
-            colors={[colors.flexaGreen, "#1F8A54"]}
+            colors={[FOREST, FOREST_DARK]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.hero}
@@ -308,6 +321,7 @@ export default function HomeTab() {
                   <Text style={styles.boostBadgeText}>BOOSTED</Text>
                 </View>
               ) : null}
+              <Text style={styles.heroEyebrow}>{country} · {t("sponsored")}</Text>
               <Text style={styles.heroTitle} numberOfLines={2}>
                 {hero.title}
               </Text>
@@ -329,6 +343,69 @@ export default function HomeTab() {
           </LinearGradient>
         </Pressable>
       ) : null}
+
+      {heroStrip.length > 1 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.heroStripContent}
+          style={styles.heroStrip}
+        >
+          {heroStrip.map((item) => {
+            const img = resolveMediaUrl(item.images?.[0]);
+            return (
+              <Pressable
+                key={item.id}
+                style={styles.stripCard}
+                onPress={() =>
+                  router.push({ pathname: "/listing/[id]", params: { id: String(item.id) } })
+                }
+              >
+                {img ? (
+                  <Image source={{ uri: img }} style={styles.stripThumb} contentFit="cover" />
+                ) : (
+                  <View style={[styles.stripThumb, styles.stripThumbPh]} />
+                )}
+                <View style={styles.stripMeta}>
+                  <Text style={styles.stripTitle} numberOfLines={1}>
+                    {item.title}
+                  </Text>
+                  <Text style={styles.stripPrice}>{formatPrice(item)}</Text>
+                </View>
+                {item.isBoosted ? (
+                  <View style={styles.stripBoost}>
+                    <Text style={styles.stripBoostText}>↑</Text>
+                  </View>
+                ) : null}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      ) : null}
+
+      <View style={styles.quickEntryRow}>
+        {(
+          [
+            { label: t("tabSearch"), icon: "search" as const, href: "/search" },
+            { label: t("tabSell"), icon: "plus-circle" as const, href: "/sell" },
+            { label: t("myOrders"), icon: "package" as const, href: "/orders" },
+            { label: t("myFavorites"), icon: "heart" as const, href: "/favorites" },
+          ] as const
+        ).map((entry) => (
+          <Pressable
+            key={entry.href}
+            style={styles.quickEntry}
+            onPress={() => router.push(entry.href as any)}
+          >
+            <View style={styles.quickEntryIcon}>
+              <Feather name={entry.icon} size={18} color={FOREST} />
+            </View>
+            <Text style={styles.quickEntryLabel} numberOfLines={1}>
+              {entry.label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
 
       {categories.length > 0 ? (
         <View style={[styles.section, { marginTop: 10 }]}>
@@ -431,7 +508,22 @@ export default function HomeTab() {
           }
           ListEmptyComponent={
             !loading ? (
-              <Text style={styles.empty}>No products for {country}. Try another country.</Text>
+              <View style={styles.emptyWrap}>
+                <View style={styles.emptyIcon}>
+                  <Feather name="shopping-bag" size={28} color={FOREST} />
+                </View>
+                <Text style={styles.emptyTitle}>No listings here yet</Text>
+                <Text style={styles.empty}>
+                  No products for {country}. Try another country or browse all categories.
+                </Text>
+                <Pressable
+                  style={styles.emptyCta}
+                  onPress={() => router.push("/search")}
+                  testID="home-empty-browse"
+                >
+                  <Text style={styles.emptyCtaText}>{t("seeAll")}</Text>
+                </Pressable>
+              </View>
             ) : null
           }
         />
@@ -457,10 +549,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: "#ECFDF5",
+    backgroundColor: MINT,
     borderWidth: 1,
     borderColor: "#A7F3D0",
-    borderRadius: 12,
+    borderRadius: 16,
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
@@ -511,13 +603,75 @@ const styles = StyleSheet.create({
   catTabTextActive: { color: colors.flexaGreen, fontWeight: "800" },
   catEmoji: { fontSize: 13 },
   hero: {
-    borderRadius: 14,
+    borderRadius: 16,
     overflow: "hidden",
-    minHeight: 96,
-    maxHeight: 110,
+    minHeight: 100,
+    maxHeight: 116,
     flexDirection: "row",
   },
-  heroCopy: { flex: 1, padding: 10, justifyContent: "center", gap: 2 },
+  heroCopy: { flex: 1, padding: 12, justifyContent: "center", gap: 2 },
+  heroEyebrow: {
+    fontSize: 9,
+    fontWeight: "800",
+    color: "rgba(255,255,255,0.7)",
+    letterSpacing: 0.5,
+    textTransform: "uppercase",
+  },
+  heroStrip: { marginTop: 4, marginHorizontal: -12 },
+  heroStripContent: { paddingHorizontal: 12, gap: 8 },
+  stripCard: {
+    width: 132,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: MINT,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+    padding: 8,
+  },
+  stripThumb: { width: 44, height: 44, borderRadius: 12, backgroundColor: "#D1FAE5" },
+  stripThumbPh: { backgroundColor: "#D1FAE5" },
+  stripMeta: { flex: 1, minWidth: 0 },
+  stripTitle: { fontSize: 10, fontWeight: "800", color: "#0F172A" },
+  stripPrice: { fontSize: 11, fontWeight: "700", color: FOREST_DARK, marginTop: 2 },
+  stripBoost: {
+    position: "absolute",
+    top: 6,
+    right: 6,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: colors.flexaOrange,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stripBoostText: { color: "#fff", fontSize: 9, fontWeight: "900" },
+  quickEntryRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 4,
+  },
+  quickEntry: {
+    width: "23%",
+    flexGrow: 1,
+    minWidth: "22%",
+    alignItems: "center",
+    gap: 5,
+    paddingVertical: 8,
+  },
+  quickEntryIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 16,
+    backgroundColor: MINT,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  quickEntryLabel: { fontSize: 9, fontWeight: "800", color: "#0F172A", textAlign: "center" },
   boostBadge: {
     alignSelf: "flex-start",
     backgroundColor: colors.flexaOrange,
@@ -558,17 +712,17 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     minWidth: "22%",
     maxWidth: "24%",
-    backgroundColor: "#F8FAFC",
+    backgroundColor: MINT,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
-    borderRadius: 12,
+    borderColor: "#A7F3D0",
+    borderRadius: 16,
     paddingVertical: 10,
     paddingHorizontal: 6,
     alignItems: "center",
     gap: 6,
   },
   catTileIcon: { fontSize: 22 },
-  catTileName: { fontSize: 10, fontWeight: "700", textAlign: "center", color: "#0F172A" },
+  catTileName: { fontSize: 10, fontWeight: "800", textAlign: "center", color: FOREST_DARK },
   signInBanner: {
     flexDirection: "row",
     alignItems: "center",
@@ -582,7 +736,33 @@ const styles = StyleSheet.create({
   },
   signInText: { flex: 1, color: "#9A3412", fontSize: 13, fontWeight: "600" },
   error: { color: "#B91C1C", fontSize: 13 },
-  empty: { textAlign: "center", color: "#64748B", marginTop: 24, marginBottom: 40 },
+  emptyWrap: {
+    alignItems: "center",
+    paddingHorizontal: 24,
+    paddingVertical: 32,
+    gap: 8,
+  },
+  emptyIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: MINT,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
+  emptyTitle: { fontSize: 17, fontWeight: "800", color: "#0F172A" },
+  empty: { textAlign: "center", color: "#64748B", lineHeight: 20, fontSize: 14 },
+  emptyCta: {
+    marginTop: 8,
+    backgroundColor: FOREST,
+    borderRadius: 16,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+  },
+  emptyCtaText: { color: "#fff", fontWeight: "800", fontSize: 14 },
   listContent: { paddingBottom: 8 },
   // Match web home-product-grid: gap 10, inset 12 (remeasured 2026-11-14)
   gridRow: { paddingHorizontal: 12, gap: 10, marginBottom: 10 },

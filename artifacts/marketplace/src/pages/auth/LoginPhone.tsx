@@ -10,7 +10,10 @@ import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { PHONE_COUNTRIES, getPhoneCountry, ISO_TO_COUNTRY } from "@/lib/phoneCountries";
 import { appPath, spaNavigate } from "@/lib/spaNavigate";
-import { isSuspendedAuthError, isUnreachableAuthStatus } from "@/lib/auth";
+import {
+  authFailureMessageKey,
+  classifyAuthFailure,
+} from "@/lib/auth";
 import AuthShell, { AuthPrimaryButton } from "@/components/auth/AuthShell";
 
 type OtpChannel = "sms" | "email";
@@ -108,19 +111,20 @@ export default function LoginPhone() {
                 }
               },
               onError: (e: any) => {
-                const status: number = e?.status ?? 0;
+                const status: number | undefined = e?.status;
                 const data = e?.data ?? {};
                 const rawMsg: string = data.error ?? "";
-                if (isUnreachableAuthStatus(status)) {
-                  toast({
-                    title: t("auth.loginFailed"),
-                    description: t("auth.networkError"),
-                    variant: "destructive",
-                  });
+                const kind = classifyAuthFailure(status, data);
+                if (kind === "suspended") {
+                  spaNavigate(appPath("/auth/suspended"), { replace: true });
                   return;
                 }
-                if (isSuspendedAuthError(status, data)) {
-                  spaNavigate(appPath("/auth/suspended"), { replace: true });
+                if (kind === "network" || kind === "server" || kind === "rate_limit") {
+                  toast({
+                    title: t("auth.loginFailed"),
+                    description: t(authFailureMessageKey(kind)),
+                    variant: "destructive",
+                  });
                   return;
                 }
                 const msg =

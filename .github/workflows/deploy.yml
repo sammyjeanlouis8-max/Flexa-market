@@ -120,8 +120,9 @@ jobs:
           body="$(printf '%s\n' "$response" | sed '$d')"
           code="$(printf '%s\n' "$response" | tail -n1)"
           echo "DigitalOcean HTTP status: ${code}"
-          # Log only id/message keys if JSON; never dump unexpected payloads.
+          DEPLOY_ID=""
           if command -v jq >/dev/null 2>&1; then
+            DEPLOY_ID="$(printf '%s' "$body" | jq -r '.deployment.id // .id // empty' 2>/dev/null || true)"
             printf '%s' "$body" | jq -r '
               "DO response id: " + ((.id // .deployment.id // "n/a") | tostring),
               if .message then "DO message: " + (.message | tostring) else empty end
@@ -132,6 +133,75 @@ jobs:
             exit 1
           fi
           echo "DigitalOcean deployment request accepted for app ${DO_APP_ID}."
+          if [ -n "${DEPLOY_ID}" ]; then
+            echo "DEPLOY_ID=${DEPLOY_ID}" >> "$GITHUB_ENV"
+          fi
+
+      - name: Wait for DigitalOcean deployment + public healthz
+        if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run) }}
+        env:
+          DO_API_TOKEN: ${{ secrets.DO_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Poll deployment phase (no secrets in logs). Then confirm public /api/healthz.
+          # Auth outages during App Platform cutovers map to client status 0 / 5xx.
+          DEPLOY_ID="${DEPLOY_ID:-}"
+          if [ -z "${DEPLOY_ID}" ]; then
+            echo "No DEPLOY_ID captured; skipping DO phase poll, checking public healthz only."
+          else
+            echo "Waiting for deployment ${DEPLOY_ID} to become ACTIVE..."
+            deadline=$((SECONDS + 1200))
+            phase="UNKNOWN"
+            while [ "$SECONDS" -lt "$deadline" ]; do
+              resp="$(curl -sS -w "\n%{http_code}" -X GET \
+                "https://api.digitalocean.com/v2/apps/${DO_APP_ID}/deployments/${DEPLOY_ID}" \
+                -H "Authorization: Bearer ${DO_API_TOKEN}" \
+                -H "Content-Type: application/json" || true)"
+              body="$(printf '%s\n' "$resp" | sed '$d')"
+              code="$(printf '%s\n' "$resp" | tail -n1)"
+              if [ "$code" = "200" ] && command -v jq >/dev/null 2>&1; then
+                phase="$(printf '%s' "$body" | jq -r '.deployment.phase // .phase // "UNKNOWN"' 2>/dev/null || echo UNKNOWN)"
+                echo "Deployment phase: ${phase}"
+                case "$phase" in
+                  ACTIVE) break ;;
+                  ERROR|CANCELED|SUPERSEDED)
+                    echo "::error::DigitalOcean deployment ended in phase ${phase}"
+                    exit 1
+                    ;;
+                esac
+              else
+                echo "Deployment poll HTTP ${code} (retrying)"
+              fi
+              sleep 20
+            done
+            if [ "$phase" != "ACTIVE" ]; then
+              echo "::error::Timed out waiting for DigitalOcean deployment ACTIVE (last phase=${phase})"
+              exit 1
+            fi
+          fi
+
+          echo "Probing https://flexamarket.com/api/healthz ..."
+          ok=0
+          for i in $(seq 1 30); do
+            hz="$(curl -sS -o /tmp/hz.json -w "%{http_code}" --max-time 15 \
+              https://flexamarket.com/api/healthz || echo ERR)"
+            echo "healthz attempt ${i}: HTTP ${hz}"
+            if [ "$hz" = "200" ]; then
+              # Body is only {status}; never log secrets.
+              if command -v jq >/dev/null 2>&1; then
+                st="$(jq -r '.status // empty' /tmp/hz.json 2>/dev/null || true)"
+                echo "healthz status field: ${st:-n/a}"
+              fi
+              ok=1
+              break
+            fi
+            sleep 10
+          done
+          if [ "$ok" != "1" ]; then
+            echo "::error::Public /api/healthz did not return 200 after deploy"
+            exit 1
+          fi
+          echo "Deploy health gate passed."
 
 # Trigger redeploy after DO_API_TOKEN rotation (no logic change).
 

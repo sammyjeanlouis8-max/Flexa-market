@@ -78,10 +78,24 @@ export default function LoginScreen({
 
     if (!result.ok) {
       const { status, error: msg, field } = result.error;
-      if (status >= 500 || status === 0) {
+      if (status === 0) {
         setError(
           msg ||
             "Can't reach the server right now. Check your connection and try again in a moment.",
+        );
+        return;
+      }
+      if (status >= 500) {
+        setError(
+          msg ||
+            "The server is temporarily unavailable. Please try again in a moment.",
+        );
+        return;
+      }
+      if (status === 429) {
+        setError(
+          msg ||
+            "Too many attempts. Please wait a few minutes and try again.",
         );
         return;
       }

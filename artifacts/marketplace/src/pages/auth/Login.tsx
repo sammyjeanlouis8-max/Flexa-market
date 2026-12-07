@@ -11,7 +11,12 @@ import { useAuth } from "@/contexts/auth";
 import { useTranslation } from "react-i18next";
 import { useMemo } from "react";
 import { appPath, spaNavigate } from "@/lib/spaNavigate";
-import { isSuspendedAuthError, isUnreachableAuthStatus } from "@/lib/auth";
+import {
+  authFailureMessageKey,
+  classifyAuthFailure,
+  shouldRetryAuthStatus,
+  sleep,
+} from "@/lib/auth";
 import AuthShell, { AuthPrimaryButton } from "@/components/auth/AuthShell";
 
 function buildSchema(t: (k: string) => string) {
@@ -40,50 +45,67 @@ export default function Login() {
     defaultValues: { email: "", password: "", eulaAccepted: false },
   });
 
-  const onSubmit = (values: z.infer<typeof schema>) => {
-    login.mutate(
-      { data: values },
-      {
-        onSuccess: (res: any) => {
-          setToken(res.token, res.user);
-          setRequiresPasswordUpgrade(!!res.requiresPasswordUpgrade);
-          const params = new URLSearchParams(window.location.search);
-          const next = params.get("next");
-          if (next && next.startsWith("/") && !next.startsWith("//")) {
-            spaNavigate(next, { replace: true });
-          } else {
-            setLocation("/");
-          }
-        },
-        onError: (e: any) => {
-          const data = e?.data ?? {};
-          const field: string | undefined = data.field;
-          const status: number = e?.status ?? 0;
+  const onSubmit = async (values: z.infer<typeof schema>) => {
+    const maxAttempts = 3;
+    let lastError: any = null;
 
-          if (isUnreachableAuthStatus(status)) {
-            form.setError("root", { message: t("auth.networkError") });
-            return;
-          }
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      try {
+        const res: any = await login.mutateAsync({ data: values });
+        setToken(res.token, res.user);
+        setRequiresPasswordUpgrade(!!res.requiresPasswordUpgrade);
+        const params = new URLSearchParams(window.location.search);
+        const next = params.get("next");
+        if (next && next.startsWith("/") && !next.startsWith("//")) {
+          spaNavigate(next, { replace: true });
+        } else {
+          setLocation("/");
+        }
+        return;
+      } catch (e: any) {
+        lastError = e;
+        const status: number | undefined = e?.status;
+        if (attempt < maxAttempts && shouldRetryAuthStatus(status)) {
+          await sleep(400 * attempt);
+          continue;
+        }
+        break;
+      }
+    }
 
-          if (isSuspendedAuthError(status, data)) {
-            spaNavigate(appPath("/auth/suspended"), { replace: true });
-            return;
-          }
+    const data = lastError?.data ?? {};
+    const field: string | undefined = data.field;
+    const status: number | undefined = lastError?.status;
+    const kind = classifyAuthFailure(status, data);
 
-          let msg: string;
-          if (field === "email") {
-            msg = t("auth.accountNotFound");
-            form.setError("email", { message: msg });
-          } else if (field === "password") {
-            msg = t("auth.incorrectPassword");
-            form.setError("password", { message: msg });
-          } else {
-            msg = data.error ?? t("auth.invalidCredentials");
-            form.setError("root", { message: msg });
-          }
-        },
-      },
-    );
+    if (kind === "suspended") {
+      spaNavigate(appPath("/auth/suspended"), { replace: true });
+      return;
+    }
+
+    if (kind === "network" || kind === "server" || kind === "rate_limit" || kind === "eula") {
+      form.setError("root", {
+        message: t(authFailureMessageKey(kind), {
+          defaultValue:
+            kind === "server"
+              ? "The server is temporarily unavailable. Please try again in a moment."
+              : kind === "rate_limit"
+                ? "Too many attempts. Please wait a few minutes and try again."
+                : t("auth.networkError"),
+        }),
+      });
+      return;
+    }
+
+    if (field === "email") {
+      form.setError("email", { message: t("auth.accountNotFound") });
+    } else if (field === "password") {
+      form.setError("password", { message: t("auth.incorrectPassword") });
+    } else {
+      form.setError("root", {
+        message: data.error ?? t("auth.invalidCredentials"),
+      });
+    }
   };
 
   return (

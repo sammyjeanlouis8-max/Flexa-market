@@ -12,35 +12,17 @@ const router = Router();
 
 const uploadMiddleware = multer({ storage: multer.memoryStorage(), limits: { fileSize: 4 * 1024 * 1024 * 1024 } });
 
-/** YTS mirrors — yts.mx often fails DNS/egress on App Platform; try fallbacks. */
-const YTS_API_BASES = [
-  "https://yts.rs/api/v2",
-  "https://yts.lt/api/v2",
-  "https://yts.mx/api/v2",
-  "https://movies-api.accel.li/api/v2",
-];
-
-async function fetchYtsListMovies(params: URLSearchParams): Promise<{ ok: true; json: any } | { ok: false; detail: string }> {
-  const errors: string[] = [];
-  for (const base of YTS_API_BASES) {
-    try {
-      const resp = await fetch(`${base}/list_movies.json?${params}`, {
-        headers: { "User-Agent": "FlexaMarket/1.0" },
-        signal: AbortSignal.timeout(8_000),
-        redirect: "follow",
-      });
-      if (!resp.ok) {
-        errors.push(`${base}→HTTP ${resp.status}`);
-        continue;
-      }
-      const json = await resp.json();
-      return { ok: true, json };
-    } catch (err) {
-      errors.push(`${base}→${String((err as Error)?.message ?? err).slice(0, 80)}`);
-    }
-  }
-  return { ok: false, detail: errors.join("; ") || "YTS unreachable" };
-}
+/**
+ * Unauthorized / piracy-adjacent catalogs and embeds are disabled.
+ * Flexa TV serves only first-party uploads and approved embed hosts
+ * (YouTube, Vimeo, Archive.org, Dailymotion) — never YTS/vidsrc/Jikan torrents.
+ */
+const UNAUTHORIZED_TV_SOURCE = {
+  error: "This content source is disabled",
+  code: "UNAUTHORIZED_SOURCE_DISABLED",
+  message:
+    "Flexa TV only plays authorized Flexa programs (uploaded videos and approved embeds). Unauthorized film catalogs are disabled.",
+} as const;
 
 // ══════════════════════════════════════════════════════════════════════════════
 // BROADCAST STATE — in-memory + persisted to platform_settings for crash recovery
@@ -131,7 +113,9 @@ function isBlockedEmbedHost(url: string | null): boolean {
     const h = new URL(url).hostname.toLowerCase();
     return (
       h.includes("facebook.com") || h.includes("instagram.com") ||
-      h.includes("fb.watch") || h.includes("fb.com")
+      h.includes("fb.watch") || h.includes("fb.com") ||
+      h.includes("vidsrc.") || h.includes("yts.") || h.includes("torrent") ||
+      h.includes("movies-api.accel.li") || h.includes("jikan.moe")
     );
   } catch { return false; }
 }
@@ -1016,66 +1000,9 @@ router.get("/admin/tv/import/seriesfr", requireAdmin, async (req, res): Promise<
   }
 });
 
-// ── GET /api/admin/tv/import/anime — Jikan/MyAnimeList (no API key needed) ────
-// Jikan is a free unofficial MyAnimeList API. Returns current-airing or searched anime.
-router.get("/admin/tv/import/anime", requireAdmin, async (req, res): Promise<void> => {
-  try {
-    const q     = String(req.query.q     ?? "").trim();
-    const genre = String(req.query.genre ?? "").trim();
-
-    let url: string;
-    if (q) {
-      const p = new URLSearchParams({ order_by: "popularity", sort: "asc", limit: "24", sfw: "true" });
-      p.set("q", q);
-      if (genre) p.set("genres", genre);
-      url = `https://api.jikan.moe/v4/anime?${p}`;
-    } else {
-      const p = new URLSearchParams({ filter: "airing", limit: "24" });
-      if (genre) p.set("genres", genre);
-      url = `https://api.jikan.moe/v4/top/anime?${p}`;
-    }
-
-    let items: Array<Record<string, unknown>> = [];
-    let upstreamDegraded = false;
-    let upstreamDetail: string | undefined;
-    try {
-      const resp = await fetch(url, { signal: AbortSignal.timeout(8_000) });
-      if (!resp.ok) {
-        upstreamDegraded = true;
-        upstreamDetail = `Jikan HTTP ${resp.status}`;
-      } else {
-        const data = await resp.json() as { data?: Array<Record<string, unknown>> };
-        items = data?.data ?? [];
-      }
-    } catch (err) {
-      upstreamDegraded = true;
-      upstreamDetail = String((err as Error)?.message ?? err).slice(0, 200);
-    }
-
-    const results = items.map((a) => {
-      const images  = a.images  as Record<string, Record<string, string>> | null;
-      const studios = a.studios as Array<{ name: string }> | undefined;
-      const genres  = a.genres  as Array<{ name: string }> | undefined;
-      const aired   = a.aired   as Record<string, unknown> | null;
-      const prop    = (aired?.prop as Record<string, unknown> | null);
-      const fromYear = (prop?.from as Record<string, unknown> | null)?.year;
-      return {
-        identifier  : `anime-${a.mal_id}`,
-        title       : String(a.title_english ?? a.title ?? ""),
-        description : a.synopsis ? String(a.synopsis).replace(/\[Written by MAL Rewrite\]/g, "").replace(/\[Written.*?\]/g, "").trim().slice(0, 500) : null,
-        thumbnailUrl: images?.jpg?.large_image_url ?? images?.jpg?.image_url ?? "",
-        genres      : (genres ?? []).map(g => g.name),
-        network     : studios?.[0]?.name ?? null,
-        year        : a.year ? String(a.year) : (fromYear ? String(fromYear) : null),
-        status      : a.status ? String(a.status) : null,
-      };
-    });
-
-    // Soft-degrade: never 5xx for upstream DNS/timeout — admin UI can show empty + banner.
-    return void res.json({ results, upstreamDegraded, upstreamDetail });
-  } catch (err) {
-    return void res.status(500).json({ error: "Failed to search anime", detail: String(err) });
-  }
+// ── GET /api/admin/tv/import/anime — DISABLED (unauthorized third-party catalog)
+router.get("/admin/tv/import/anime", requireAdmin, async (_req, res): Promise<void> => {
+  res.status(403).json({ ...UNAUTHORIZED_TV_SOURCE, results: [] });
 });
 
 // ── GET /api/admin/tv/import/seriesen — TVMaze popular English series ─────────
@@ -1175,123 +1102,14 @@ router.get("/admin/tv/import/tvarchi", requireAdmin, async (req, res): Promise<v
   }
 });
 
-// ── GET /api/tv/movies — public YTS proxy for the Films tab (no auth needed) ─
-// Returns real HD films from YTS (40,000+). Players use vidsrc.to embed by IMDB ID.
-router.get("/tv/movies", async (req, res): Promise<void> => {
-  try {
-    const q     = String(req.query.q     ?? "").trim();
-    const genre = String(req.query.genre ?? "").trim();
-    const page  = Math.max(1, Number(req.query.page ?? 1));
-
-    const params = new URLSearchParams({
-      limit         : "24",
-      page          : String(page),
-      sort_by       : q ? "rating" : "download_count",
-      order_by      : "desc",
-      minimum_rating: "5",
-    });
-    if (q)     params.set("query_term", q);
-    if (genre && genre !== "All") params.set("genre", genre);
-
-    const fetched = await fetchYtsListMovies(params);
-    if (!fetched.ok) {
-      // Soft-degrade so Films tab stays usable when YTS DNS/egress fails.
-      return void res.json({
-        numFound: 0,
-        page,
-        results: [],
-        upstreamDegraded: true,
-        upstreamDetail: fetched.detail,
-      });
-    }
-
-    const data = fetched.json as {
-      data?: { movie_count?: number; movies?: Array<Record<string, unknown>> };
-    };
-    const movies = data?.data?.movies ?? [];
-
-    const results = movies.map((m) => {
-      const imdbCode = String(m.imdb_code ?? "");
-      return {
-        imdbCode,
-        title          : String(m.title_long ?? m.title ?? ""),
-        description    : String(m.summary ?? "").replace(/<[^>]+>/g, "").slice(0, 500),
-        year           : m.year ? Number(m.year) : null,
-        durationMinutes: m.runtime ? Number(m.runtime) : null,
-        rating         : m.rating ? Number(m.rating) : null,
-        genres         : Array.isArray(m.genres) ? (m.genres as string[]) : [],
-        thumbnailUrl   : String(m.large_cover_image ?? m.medium_cover_image ?? ""),
-        videoUrl       : imdbCode ? `https://vidsrc.to/embed/movie/${imdbCode}` : null,
-      };
-    });
-
-    return void res.json({ numFound: data?.data?.movie_count ?? results.length, page, results });
-  } catch (err) {
-    return void res.status(500).json({ error: "Failed to fetch movies", detail: String(err) });
-  }
+// ── GET /api/tv/movies — DISABLED (YTS/vidsrc unauthorized catalog)
+router.get("/tv/movies", async (_req, res): Promise<void> => {
+  res.status(403).json({ ...UNAUTHORIZED_TV_SOURCE, numFound: 0, page: 1, results: [] });
 });
 
-// ── GET /api/admin/tv/import/yts — proxy to YTS public API (no key needed) ───
-// YTS has 40,000+ HD films (720p / 1080p / 4K). Embed via vidsrc.me using IMDb ID.
-router.get("/admin/tv/import/yts", requireAdmin, async (req, res): Promise<void> => {
-  try {
-    const q       = String(req.query.q       ?? "").trim();
-    const genre   = String(req.query.genre   ?? "").trim();
-    const quality = String(req.query.quality ?? "").trim() || "1080p";
-
-    const params = new URLSearchParams({
-      limit    : "24",
-      sort_by  : "year",
-      order_by : "desc",
-    });
-    if (q)       params.set("query_term", q);
-    if (genre)   params.set("genre", genre);
-    if (quality && quality !== "all") params.set("quality", quality);
-
-    const fetched = await fetchYtsListMovies(params);
-    if (!fetched.ok) {
-      return void res.json({
-        results: [],
-        upstreamDegraded: true,
-        upstreamDetail: fetched.detail,
-      });
-    }
-
-    const data = fetched.json as {
-      data?: {
-        movie_count?: number;
-        movies?: Array<Record<string, unknown>>;
-      };
-    };
-
-    const movies = data?.data?.movies ?? [];
-
-    const results = movies.map((m) => {
-      const imdbCode = String(m.imdb_code ?? "");
-      const runtime  = m.runtime ? Number(m.runtime) : null;
-      const genres   = Array.isArray(m.genres) ? (m.genres as string[]) : [];
-      return {
-        identifier      : `yts-${imdbCode || m.id}`,
-        title           : String(m.title_long ?? m.title ?? ""),
-        description     : String(m.summary ?? m.description_intro ?? "").replace(/<[^>]+>/g, "").slice(0, 500),
-        year            : m.year ? Number(m.year) : null,
-        creator         : null as string | null,
-        subjects        : genres,
-        durationMinutes : runtime,
-        thumbnailUrl    : String(m.large_cover_image ?? m.medium_cover_image ?? ""),
-        videoUrl        : imdbCode
-          ? `https://vidsrc.me/embed/movie?imdb=${imdbCode}`
-          : `https://vidsrc.me/embed/movie?tmdb=${m.id}`,
-        downloads       : m.download_count ? Number(m.download_count) : 0,
-        rating          : m.rating ? Number(m.rating) : null,
-        quality         : String(m.torrents ? ((m.torrents as any[])[0]?.quality ?? "") : ""),
-      };
-    });
-
-    return void res.json({ numFound: data?.data?.movie_count ?? results.length, results });
-  } catch (err) {
-    return void res.status(500).json({ error: "Failed to search YTS", detail: String(err) });
-  }
+// ── GET /api/admin/tv/import/yts — DISABLED (unauthorized torrent catalog)
+router.get("/admin/tv/import/yts", requireAdmin, async (_req, res): Promise<void> => {
+  res.status(403).json({ ...UNAUTHORIZED_TV_SOURCE, results: [] });
 });
 
 // ── DELETE /api/admin/tv/series/:id ──────────────────────────────────────────

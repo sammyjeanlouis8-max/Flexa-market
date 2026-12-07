@@ -1638,16 +1638,20 @@ export default function AdminTV() {
               </span>
             </button>
             <button
-              onClick={() => { setImportSubTab("yts"); if (ytsResults.length === 0) searchYTS(); }}
-              className={cn("flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold py-2.5 rounded-xl border transition-colors",
+              type="button"
+              onClick={() => {
+                setImportSubTab("yts");
+                // Unauthorized torrent catalog disabled — do not call /admin/tv/import/yts.
+              }}
+              className={cn("flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold py-2.5 rounded-xl border transition-colors opacity-60",
                 importSubTab === "yts"
-                  ? "bg-green-600 text-white border-green-600"
-                  : "border-border text-muted-foreground hover:border-green-400")}
+                  ? "bg-muted text-foreground border-border"
+                  : "border-border text-muted-foreground")}
+              title="YTS import disabled — unauthorized source"
             >
-              🎬 YTS · HD Films
-              <span className={cn("text-[9px] font-medium",
-                importSubTab === "yts" ? "text-white/70" : "text-muted-foreground")}>
-                720p · 1080p · 4K
+              🎬 YTS · Disabled
+              <span className="text-[9px] font-medium text-muted-foreground">
+                Unauthorized
               </span>
             </button>
             <button
@@ -1690,16 +1694,20 @@ export default function AdminTV() {
               </span>
             </button>
             <button
-              onClick={() => { setImportSubTab("anime"); if (animeResults.length === 0) searchAnime(); }}
-              className={cn("flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold py-2.5 rounded-xl border transition-colors",
+              type="button"
+              onClick={() => {
+                setImportSubTab("anime");
+                // Unauthorized anime catalog disabled — do not call /admin/tv/import/anime.
+              }}
+              className={cn("flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold py-2.5 rounded-xl border transition-colors opacity-60",
                 importSubTab === "anime"
-                  ? "bg-pink-600 text-white border-pink-600"
-                  : "border-border text-muted-foreground hover:border-pink-400")}
+                  ? "bg-muted text-foreground border-border"
+                  : "border-border text-muted-foreground")}
+              title="Anime import disabled — unauthorized source"
             >
-              🎌 Anime
-              <span className={cn("text-[9px] font-medium",
-                importSubTab === "anime" ? "text-white/70" : "text-muted-foreground")}>
-                MyAnimeList · Gratis
+              🎌 Anime · Disabled
+              <span className="text-[9px] font-medium text-muted-foreground">
+                Unauthorized
               </span>
             </button>
             <button
@@ -1979,15 +1987,22 @@ export default function AdminTV() {
             </div>
           </>)}
 
-          {/* ════ YTS HD FILMS PANEL ════ */}
+          {/* ════ YTS HD FILMS PANEL — DISABLED (unauthorized) ════ */}
           {importSubTab === "yts" && (<>
-            {/* Info banner */}
-            <div className="rounded-xl bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-800/40 p-3 flex gap-2">
+            <div className="rounded-xl bg-muted/40 border border-border p-4 text-center space-y-2">
+              <p className="text-sm font-semibold text-foreground">YTS import disabled</p>
+              <p className="text-xs text-muted-foreground max-w-md mx-auto">
+                Unauthorized torrent catalogs are blocked. Upload Flexa-owned or licensed video only
+                (Cloudinary / approved hosts). API returns 403 UNAUTHORIZED_SOURCE_DISABLED.
+              </p>
+            </div>
+            {/* Legacy UI retained but inert — searches must not call /admin/tv/import/yts */}
+            <div className="rounded-xl bg-muted border border-border p-3 flex gap-2 opacity-50 pointer-events-none" aria-hidden>
               <span className="text-lg flex-shrink-0">🎬</span>
               <div>
-                <p className="text-xs font-semibold text-green-800 dark:text-green-300">YTS · 40 000+ fim HD — Gratis</p>
-                <p className="text-[11px] text-green-700 dark:text-green-400 mt-0.5">
-                  Rechèche fim → chwazi kalite (720p / 1080p / 4K) → enpòte nan pwogram Flexa TV
+                <p className="text-xs font-semibold">YTS · Disabled</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  Do not enable without legal authorization.
                 </p>
               </div>
             </div>
@@ -2341,21 +2356,29 @@ export default function AdminTV() {
             </div>
           </>)}
 
-          {/* ════ ANIME — Jikan/MyAnimeList (no API key) ════ */}
+          {/* ════ ANIME — DISABLED (unauthorized) ════ */}
           {importSubTab === "anime" && (<>
-            <div className="rounded-xl bg-pink-50 dark:bg-pink-950/20 border border-pink-200 dark:border-pink-800/40 p-3 flex gap-2">
+            <div className="rounded-xl bg-muted/40 border border-border p-4 text-center space-y-2 mb-3">
+              <p className="text-sm font-semibold text-foreground">Anime import disabled</p>
+              <p className="text-xs text-muted-foreground max-w-md mx-auto">
+                Unauthorized anime catalogs are blocked. Use Flexa-owned or licensed programs only.
+                API returns 403 UNAUTHORIZED_SOURCE_DISABLED.
+              </p>
+            </div>
+            <div className="rounded-xl bg-muted border border-border p-3 flex gap-2 opacity-50 pointer-events-none" aria-hidden>
               <span className="text-lg flex-shrink-0">🎌</span>
               <div>
-                <p className="text-xs font-semibold text-pink-800 dark:text-pink-300">Anime — MyAnimeList · Gratis</p>
+                <p className="text-xs font-semibold">Anime — Disabled</p>
                 <p className="text-[11px] text-pink-700 dark:text-pink-400 mt-0.5">
                   Enpòte seri anime popilè — enpòte kòm seri epi ajoute episòd apre
                 </p>
               </div>
             </div>
 
-            {/* Genre filter */}
-            <div className="flex gap-1 flex-wrap">
+            {/* Genre filter — inert while unauthorized source disabled */}
+            <div className="flex gap-1 flex-wrap opacity-40 pointer-events-none" aria-hidden>
               <button
+                type="button"
                 onClick={() => { setAnimeGenre(""); searchAnime(); }}
                 className={cn("text-[10px] font-semibold px-2.5 py-1 rounded-full border transition-colors",
                   animeGenre === "" ? "bg-pink-600 text-white border-pink-600" : "border-border text-muted-foreground hover:border-pink-400")}

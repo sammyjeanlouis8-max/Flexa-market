@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { RestaurantPageGate } from "@/components/restaurant/RestaurantPageGate";
 import { RestaurantNotice, RestaurantShell } from "@/components/restaurant/RestaurantShell";
 import { submitIdentityVerification } from "@/lib/restaurantApi";
+import { prefersDesktopFilePicker } from "@/lib/desktopMedia";
 
 const DOC_TYPES = [
   { id: "passport", label: "Passport" },
@@ -116,7 +117,7 @@ export default function IdentityVerification() {
               <input
                 type="file"
                 accept="image/*,application/pdf"
-                capture="environment"
+                {...(prefersDesktopFilePicker() ? {} : { capture: "environment" as const })}
                 className="mt-1 block w-full text-xs"
                 onChange={(e) => pickFile(e.target.files?.[0], setFrontFile, setFrontPreview)}
               />
@@ -132,7 +133,7 @@ export default function IdentityVerification() {
               <input
                 type="file"
                 accept="image/*,application/pdf"
-                capture="environment"
+                {...(prefersDesktopFilePicker() ? {} : { capture: "environment" as const })}
                 className="mt-1 block w-full text-xs"
                 onChange={(e) => pickFile(e.target.files?.[0], setBackFile, setBackPreview)}
               />

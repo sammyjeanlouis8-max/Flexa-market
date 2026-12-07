@@ -15,6 +15,7 @@ import {
   type DishModel,
   type DishOptionGroup,
 } from "@/lib/restaurantApi";
+import { prefersDesktopFilePicker } from "@/lib/desktopMedia";
 
 export default function DishModels() {
   const { t } = useTranslation();
@@ -203,6 +204,7 @@ export default function DishModels() {
                     ? t("common.loading")
                     : t("restaurant.photoPicker", { defaultValue: "Photo Picker" })}
                 </label>
+                {!prefersDesktopFilePicker() && (
                 <label
                   className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[hsl(152,55%,28%)] px-3 py-1.5 text-xs font-bold text-[hsl(152,55%,28%)]"
                   data-testid="dish-camera"
@@ -219,6 +221,7 @@ export default function DishModels() {
                   />
                   {t("restaurant.takePhoto", { defaultValue: "Camera" })}
                 </label>
+                )}
                 {photoUrl && (
                   <img src={photoUrl} alt="" className="h-12 w-12 rounded-lg object-cover" />
                 )}

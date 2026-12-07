@@ -1,10 +1,13 @@
 /**
  * Shared Wasabi photo upload for publication forms (Beauty, Services, Wholesale, Digital, etc.).
  * Reuses @workspace/object-storage-web — no URL paste, no duplicate upload stack.
+ * Desktop Web: OS file picker only (no Capture / no getUserMedia).
  */
 import { useRef, useState } from "react";
 import { Camera, ImagePlus, Trash2, Upload } from "lucide-react";
 import { useUpload } from "@workspace/object-storage-web";
+import { prefersDesktopFilePicker } from "@/lib/desktopMedia";
+import { openDesktopFilePicker } from "@/lib/desktopFilePicker";
 
 function storageUrl(objectPath: string, fallbackUrl?: string): string {
   if (fallbackUrl) return fallbackUrl;
@@ -64,6 +67,7 @@ export function WasabiPhotoField({
   const cameraRef = useRef<HTMLInputElement | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const desktopPicker = prefersDesktopFilePicker();
   const { uploadFile } = useUpload({
     basePath: "/api/storage",
     throwOnError: true,
@@ -92,6 +96,36 @@ export function WasabiPhotoField({
       }
     }
     setProgress(null);
+  }
+
+  async function openDesktopUpload() {
+    try {
+      const picked = await openDesktopFilePicker({
+        multiple: max > 1,
+        maxFiles: Math.max(1, max - value.length),
+        maxSizeMB: 10,
+      });
+      if (picked.length) void uploadFiles(picked);
+    } catch (err) {
+      const code = err instanceof Error ? err.message : "FILE_PICKER_FAILED";
+      setError(
+        code === "FILE_TOO_LARGE"
+          ? "File too large (max 10 MB)."
+          : code === "INVALID_FILE_TYPE"
+            ? "Use JPG, PNG, WebP or AVIF."
+            : code === "FILE_LIMIT_EXCEEDED"
+              ? "Too many files selected."
+              : "Could not open file picker.",
+      );
+    }
+  }
+
+  function openUpload() {
+    if (desktopPicker) {
+      void openDesktopUpload();
+      return;
+    }
+    fileRef.current?.click();
   }
 
   return (
@@ -126,27 +160,31 @@ export function WasabiPhotoField({
         </div>
       )}
       <div className="flex flex-wrap gap-2">
+        {!desktopPicker && (
+          <button
+            type="button"
+            onClick={() => cameraRef.current?.click()}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-bold ${primaryClassName}`}
+            data-testid="wasabi-photo-capture"
+          >
+            <Camera className="h-3.5 w-3.5" />
+            Capture
+          </button>
+        )}
         <button
           type="button"
-          onClick={() => cameraRef.current?.click()}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold ${primaryClassName}`}
-        >
-          <Camera className="h-3.5 w-3.5" />
-          Capture
-        </button>
-        <button
-          type="button"
-          onClick={() => fileRef.current?.click()}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold ${outlineClassName}`}
+          onClick={openUpload}
+          className={`inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-bold ${desktopPicker ? primaryClassName : outlineClassName}`}
+          data-testid="wasabi-photo-upload"
         >
           <ImagePlus className="h-3.5 w-3.5" />
-          Upload photo
+          {desktopPicker ? "Choose files" : "Upload photo"}
         </button>
         {error && (
           <button
             type="button"
-            onClick={() => fileRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold"
+            onClick={openUpload}
+            className="inline-flex h-8 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold"
           >
             <Upload className="h-3.5 w-3.5" />
             Retry upload
@@ -162,7 +200,7 @@ export function WasabiPhotoField({
       <input
         ref={fileRef}
         type="file"
-        accept="image/*"
+        accept="image/jpeg,image/png,image/webp,image/avif"
         multiple={max > 1}
         className="hidden"
         onChange={(e) => {
@@ -170,17 +208,19 @@ export function WasabiPhotoField({
           e.target.value = "";
         }}
       />
-      <input
-        ref={cameraRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        className="hidden"
-        onChange={(e) => {
-          if (e.target.files?.length) void uploadFiles(e.target.files);
-          e.target.value = "";
-        }}
-      />
+      {!desktopPicker && (
+        <input
+          ref={cameraRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          onChange={(e) => {
+            if (e.target.files?.length) void uploadFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
+      )}
     </div>
   );
 }

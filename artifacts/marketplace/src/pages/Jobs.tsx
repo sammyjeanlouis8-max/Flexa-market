@@ -18,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
+import { prefersDesktopFilePicker } from "@/lib/desktopMedia";
 
 const MONCASH_NUMBER = "+509 3600-3636";
 const NATCASH_NUMBER = "+509 3900-3636";
@@ -186,7 +187,8 @@ function PhotoUploadField({
     <div className="space-y-1">
       <label className="text-sm font-medium">{label}{required && <span className="text-red-500 ml-0.5">*</span>}</label>
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-      {/* Hidden inputs — camera (capture) and gallery (no capture) */}
+      {/* Desktop: gallery/file picker only. Mobile may still offer camera capture. */}
+      {!prefersDesktopFilePicker() && (
       <input
         ref={inputRef}
         type="file"
@@ -195,17 +197,18 @@ function PhotoUploadField({
         className="hidden"
         onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f); e.target.value = ""; }}
       />
+      )}
       <input
         ref={galleryRef}
         type="file"
-        accept="image/*"
+        accept="image/jpeg,image/png,image/webp,image/avif"
         className="hidden"
         onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f); e.target.value = ""; }}
       />
 
       {value ? (
         <div
-          onClick={() => inputRef.current?.click()}
+          onClick={() => galleryRef.current?.click()}
           className="relative rounded-xl border-2 border-emerald-400 bg-emerald-50 dark:bg-emerald-950/20 cursor-pointer overflow-hidden"
           style={{ minHeight: 100 }}
         >
@@ -229,16 +232,18 @@ function PhotoUploadField({
         <div className="rounded-xl border-2 border-dashed border-border bg-muted/30" style={{ minHeight: 100 }}>
           <div className="flex flex-col items-center justify-center gap-3 py-4">
             <div className="w-10 h-10 rounded-xl bg-muted flex items-center justify-center">
-              <Camera className="h-5 w-5 text-muted-foreground" />
+              <ImageIcon className="h-5 w-5 text-muted-foreground" />
             </div>
             <div className="flex gap-2 px-4">
+              {!prefersDesktopFilePicker() && (
               <button type="button" onClick={() => inputRef.current?.click()}
-                className="flex-1 h-9 rounded-xl bg-primary text-primary-foreground font-semibold text-xs flex items-center justify-center gap-1.5 active:scale-[0.97] transition-all">
+                className="flex-1 h-8 rounded-xl bg-primary text-primary-foreground font-semibold text-xs flex items-center justify-center gap-1.5 active:scale-[0.97] transition-all">
                 <Camera className="h-3.5 w-3.5" /> Kamera
               </button>
+              )}
               <button type="button" onClick={() => galleryRef.current?.click()}
-                className="flex-1 h-9 rounded-xl bg-muted text-foreground font-semibold text-xs flex items-center justify-center gap-1.5 active:scale-[0.97] transition-all border border-border">
-                <ImageIcon className="h-3.5 w-3.5" /> Galri
+                className="flex-1 h-8 rounded-xl bg-muted text-foreground font-semibold text-xs flex items-center justify-center gap-1.5 active:scale-[0.97] transition-all border border-border">
+                <ImageIcon className="h-3.5 w-3.5" /> {prefersDesktopFilePicker() ? "Choose files" : "Galri"}
               </button>
             </div>
           </div>

@@ -11,6 +11,7 @@ import {
   type SellerBadges,
   type SellerVerificationModule,
 } from "@/lib/sellerVerificationApi";
+import { prefersDesktopFilePicker } from "@/lib/desktopMedia";
 
 const ID_TYPES = [
   { id: "national_id", en: "National ID", fr: "Carte d'identité", ht: "Kat idantite", es: "Documento nacional" },
@@ -394,7 +395,7 @@ export function SellerIdentityForm({ module }: Props) {
                 ref={idRef}
                 type="file"
                 accept="image/*,application/pdf"
-                capture="environment"
+                {...(prefersDesktopFilePicker() ? {} : { capture: "environment" as const })}
                 className="hidden"
                 onChange={(e) => pick(e.target.files?.[0], setIdFile, setIdPreview)}
               />
@@ -524,7 +525,7 @@ export function SellerIdentityForm({ module }: Props) {
           ref={bizRef}
           type="file"
           accept="image/*,application/pdf"
-          capture="environment"
+          {...(prefersDesktopFilePicker() ? {} : { capture: "environment" as const })}
           className="hidden"
           onChange={(e) => {
             pick(e.target.files?.[0], setBizFile, () => undefined);

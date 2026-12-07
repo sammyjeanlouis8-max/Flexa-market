@@ -13,6 +13,7 @@ import { useAuth } from "@/contexts/auth";
 import { SUPPORTED_COUNTRIES } from "@/lib/countries";
 import { isRestaurantCountryHardDisabled, restaurantRegistrationCountries } from "@/lib/restaurantCountryPolicy";
 import { isValidBusinessPhone } from "@/lib/restaurantContact";
+import { prefersDesktopFilePicker } from "@/lib/desktopMedia";
 
 const REGISTRATION_COUNTRIES = restaurantRegistrationCountries(SUPPORTED_COUNTRIES);
 
@@ -1055,7 +1056,9 @@ function BusinessInfoStep({
           >
             {uploading === "gallery"
               ? t("common.loading", { defaultValue: "Loading…" })
-              : t("restaurant.photoPicker", { defaultValue: "Photo Picker" })}
+              : prefersDesktopFilePicker()
+                ? t("upload.chooseFiles", { defaultValue: "Choose files" })
+                : t("restaurant.photoPicker", { defaultValue: "Photo Picker" })}
             <input
               type="file"
               accept="image/*"
@@ -1067,6 +1070,7 @@ function BusinessInfoStep({
               }}
             />
           </label>
+          {!prefersDesktopFilePicker() && (
           <label
             className="inline-flex cursor-pointer rounded-full border border-[hsl(152,55%,28%)] px-3 py-1.5 text-[11px] font-semibold text-[hsl(152,55%,28%)]"
             data-testid="restaurant-gallery-camera"
@@ -1084,6 +1088,7 @@ function BusinessInfoStep({
               }}
             />
           </label>
+          )}
         </div>
       </div>
       {imagesError ? <span className="block text-xs text-destructive">{imagesError}</span> : null}
@@ -1644,10 +1649,14 @@ function ImageUploadCard({
       <div className="mt-2 flex flex-wrap gap-2">
         {/* No `capture` → system Photo Picker / PHPicker (gallery). */}
         <label className="cursor-pointer rounded-full bg-[hsl(152,55%,28%)] px-3 py-1.5 text-[11px] font-semibold text-white">
-          {uploading ? "Uploading…" : url ? "Replace · Photo Picker" : "Photo Picker"}
+          {uploading
+            ? "Uploading…"
+            : prefersDesktopFilePicker()
+              ? (url ? "Replace · Choose files" : "Choose files")
+              : (url ? "Replace · Photo Picker" : "Photo Picker")}
           <input
             type="file"
-            accept="image/*"
+            accept="image/jpeg,image/png,image/webp,image/avif"
             className="hidden"
             disabled={uploading}
             onChange={(e) => {
@@ -1656,6 +1665,7 @@ function ImageUploadCard({
             }}
           />
         </label>
+        {!prefersDesktopFilePicker() && (
         <label className="cursor-pointer rounded-full border border-[hsl(152,55%,28%)] px-3 py-1.5 text-[11px] font-semibold text-[hsl(152,55%,28%)]">
           Camera
           <input
@@ -1670,6 +1680,7 @@ function ImageUploadCard({
             }}
           />
         </label>
+        )}
         {url ? (
           <button
             type="button"

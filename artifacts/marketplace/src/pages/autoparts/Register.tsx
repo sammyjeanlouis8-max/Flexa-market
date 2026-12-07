@@ -611,12 +611,11 @@ function ImageUploadCard({
         )}
       </div>
       <div className="mt-2 flex flex-wrap gap-2">
-        <label className="cursor-pointer rounded-full bg-[hsl(152,55%,28%)] px-3 py-1.5 text-[11px] font-semibold text-white">
-          {url ? "Replace" : "Upload"}
+        <label className="inline-flex h-8 cursor-pointer items-center rounded-full bg-[hsl(152,55%,28%)] px-3 text-[11px] font-semibold text-white">
+          {url ? "Replace" : "Choose files"}
           <input
             type="file"
-            accept="image/*"
-            capture="environment"
+            accept="image/jpeg,image/png,image/webp,image/avif"
             className="hidden"
             disabled={uploading}
             onChange={(e) => onPick(e.target.files?.[0] ?? null)}

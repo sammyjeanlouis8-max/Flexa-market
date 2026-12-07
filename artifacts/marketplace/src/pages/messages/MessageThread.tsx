@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { insertEmojiAtCursor } from "@/components/EmojiPickerButton";
 import TikTokEmojiPanel from "@/components/TikTokEmojiPanel";
+import { prefersDesktopFilePicker } from "@/lib/desktopMedia";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   useGetConversations, useGetMessages, useSendMessage,
@@ -3478,7 +3479,9 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
         maxWidth: "100vw", overflow: "visible",
       }}>
         <input ref={fileInputRef} type="file" accept="image/*,video/*" multiple className="hidden" onChange={handleFileSelect} />
-        <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleFileSelect} />
+        {!prefersDesktopFilePicker() && (
+          <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleFileSelect} />
+        )}
         <input ref={audioCaptureInputRef} type="file" accept="audio/*" capture className="hidden" onChange={handleAudioCapture} />
 
         {promoDraft && !isSystemNotifications && (
@@ -3701,6 +3704,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
                     zIndex: 1200,
                   }}
                 >
+                  {!prefersDesktopFilePicker() && (
                   <button
                     type="button"
                     role="menuitem"
@@ -3721,6 +3725,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
                     <Camera style={{ width: 18, height: 18, color: composerActionColor }} />
                     {t("messages.camera")}
                   </button>
+                  )}
                   <button
                     type="button"
                     role="menuitem"

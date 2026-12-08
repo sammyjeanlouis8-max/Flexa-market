@@ -190,11 +190,12 @@ export async function fetchAutopartsCategories(opts: AuthOpts = {}) {
 }
 
 export async function fetchAutopartsStores(
-  params: { country?: string; city?: string; q?: string; limit?: number } = {},
+  params: { country?: string; allCountries?: boolean; city?: string; q?: string; limit?: number } = {},
   opts: AuthOpts = {},
 ) {
   const qs = new URLSearchParams();
-  if (params.country) qs.set("country", params.country);
+  if (params.allCountries) qs.set("allCountries", "1");
+  else if (params.country) qs.set("country", params.country);
   if (params.city) qs.set("city", params.city);
   if (params.q) qs.set("q", params.q);
   if (params.limit != null) qs.set("limit", String(params.limit));

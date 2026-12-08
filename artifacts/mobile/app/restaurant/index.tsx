@@ -18,9 +18,11 @@ import { RestaurantHeroBanner } from "@/components/restaurant/RestaurantHeroBann
 import { RestaurantShell } from "@/components/restaurant/RestaurantShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import { RESTAURANT_HOME_CUISINES } from "@/lib/restaurantHomeCatalog";
 import { fetchRestaurantLaunch, fetchRestaurants, type Restaurant } from "@/lib/restaurantApi";
 import { isRestaurantCountryHardDisabled } from "@/lib/restaurantCountryPolicy";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
 
 const GAP = 10;
@@ -28,6 +30,7 @@ const GAP = 10;
 export default function RestaurantHubScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
+  const { country: marketCountry } = useMarketplace();
   const router = useRouter();
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<Restaurant[]>([]);
@@ -35,8 +38,12 @@ export default function RestaurantHubScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<"auth" | "restricted" | "load" | "empty" | "country" | null>(null);
   const [disclaimer, setDisclaimer] = useState("");
+  const browse = resolveStaffBrowseCountry({ user, marketCountry });
 
-  const countryBlocked = user?.country ? isRestaurantCountryHardDisabled(user.country) : false;
+  const countryBlocked =
+    !browse.allCountries && browse.country
+      ? isRestaurantCountryHardDisabled(browse.country)
+      : false;
   const cardWidth = useMemo(() => {
     const w = Dimensions.get("window").width;
     return Math.floor((w - 28 - GAP) / 2);
@@ -55,7 +62,8 @@ export default function RestaurantHubScreen() {
       const list = await fetchRestaurants(
         {
           q: q.trim() || undefined,
-          country: user?.country,
+          country: browse.country,
+          allCountries: browse.allCountries,
           status: "published",
           menuPreview: true,
           sortBy: "rating",
@@ -71,7 +79,7 @@ export default function RestaurantHubScreen() {
       else if (/403|COUNTRY_|restricted|disabled|not available/i.test(raw)) setError("restricted");
       else setError("load");
     }
-  }, [token, user?.country, q, countryBlocked]);
+  }, [token, browse.country, browse.allCountries, q, countryBlocked]);
 
   useEffect(() => {
     setLoading(true);

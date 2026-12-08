@@ -204,6 +204,7 @@ export async function fetchServicesBusinesses(
   params: {
     q?: string;
     country?: string;
+    allCountries?: boolean;
     city?: string;
     businessType?: string;
     categorySlug?: string;
@@ -225,7 +226,8 @@ export async function fetchServicesBusinesses(
 ): Promise<ServicesBusiness[]> {
   const qs = new URLSearchParams();
   if (params.q) qs.set("q", params.q);
-  if (params.country) qs.set("country", params.country);
+  if (params.allCountries) qs.set("allCountries", "1");
+  else if (params.country) qs.set("country", params.country);
   if (params.city) qs.set("city", params.city);
   if (params.businessType) qs.set("businessType", params.businessType);
   if (params.categorySlug) qs.set("categorySlug", params.categorySlug);

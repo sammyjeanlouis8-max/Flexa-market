@@ -17,7 +17,9 @@ import {
 import { RestaurantShell } from "@/components/restaurant/RestaurantShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchRestaurants, type Restaurant } from "@/lib/restaurantApi";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
 
 const FOREST = "#146C43";
@@ -57,7 +59,12 @@ export default function RestaurantDiscoverScreen() {
   const [lat, setLat] = useState<number | null>(null);
   const [lng, setLng] = useState<number | null>(null);
   const [radiusKm, setRadiusKm] = useState(40);
-  const [country, setCountry] = useState(user?.country || "Haiti");
+  const { country: marketCountry, setCountry: setMarketCountry } = useMarketplace();
+  const staffBrowse = resolveStaffBrowseCountry({ user, marketCountry });
+  const [country, setCountry] = useState(
+    staffBrowse.allCountries ? "" : (staffBrowse.country || user?.country || "Haiti"),
+  );
+  const [allCountries, setAllCountries] = useState(staffBrowse.allCountries);
   const [showLocationPicker, setShowLocationPicker] = useState(false);
 
   useEffect(() => {
@@ -95,7 +102,8 @@ export default function RestaurantDiscoverScreen() {
           {
             q: q.trim() || undefined,
             cuisine: cuisine.trim() || undefined,
-            country: country || undefined,
+            country: allCountries ? undefined : (country || undefined),
+            allCountries: allCountries || undefined,
             businessType: businessType === "all" ? undefined : businessType,
             openNow: openNow || undefined,
             menuPreview: true,
@@ -122,11 +130,18 @@ export default function RestaurantDiscoverScreen() {
     } finally {
       setLoading(false);
     }
-  }, [token, country, q, cuisine, businessType, openNow, lat, lng, radiusKm]);
+  }, [token, country, allCountries, q, cuisine, businessType, openNow, lat, lng, radiusKm]);
 
   useEffect(() => {
-    if (user?.country) setCountry(user.country);
-  }, [user?.country]);
+    if (staffBrowse.allCountries) {
+      setAllCountries(true);
+      setCountry("");
+      return;
+    }
+    setAllCountries(false);
+    if (staffBrowse.country) setCountry(staffBrowse.country);
+    else if (user?.country) setCountry(user.country);
+  }, [staffBrowse.allCountries, staffBrowse.country, user?.country]);
 
   async function useMyLocation() {
     try {
@@ -272,16 +287,34 @@ export default function RestaurantDiscoverScreen() {
             </Text>
             {showLocationPicker ? (
               <View style={styles.row}>
-                {["Haiti", "United States", "Canada", "Dominican Republic"].map((c) => (
-                  <Pressable testID="auto-discover-ad20b958"
-                    key={c}
-                    style={[styles.chip, country === c && styles.chipOn]}
+                {staffBrowse.staffBrowse ? (
+                  <Pressable
+                    testID="restaurant-country-all"
+                    style={[styles.chip, allCountries && styles.chipOn]}
                     onPress={() => {
-                      setCountry(c);
+                      setAllCountries(true);
+                      setCountry("");
+                      void setMarketCountry("__ALL__");
                       setShowLocationPicker(false);
                     }}
                   >
-                    <Text style={[styles.chipText, country === c && styles.chipTextOn]}>{c}</Text>
+                    <Text style={[styles.chipText, allCountries && styles.chipTextOn]}>
+                      🌍 All Countries
+                    </Text>
+                  </Pressable>
+                ) : null}
+                {["Haiti", "United States", "Canada", "Dominican Republic"].map((c) => (
+                  <Pressable testID="auto-discover-ad20b958"
+                    key={c}
+                    style={[styles.chip, !allCountries && country === c && styles.chipOn]}
+                    onPress={() => {
+                      setAllCountries(false);
+                      setCountry(c);
+                      void setMarketCountry(c);
+                      setShowLocationPicker(false);
+                    }}
+                  >
+                    <Text style={[styles.chipText, !allCountries && country === c && styles.chipTextOn]}>{c}</Text>
                   </Pressable>
                 ))}
               </View>

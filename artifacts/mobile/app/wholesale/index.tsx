@@ -20,6 +20,7 @@ import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import { WHOLESALE_HOME_CATEGORIES } from "@/lib/wholesaleHomeCatalog";
 import {
   fetchWholesaleProductsPage,
@@ -34,6 +35,7 @@ const GAP = 10;
 export default function WholesaleCatalogScreen() {
   const { token, user } = useAuth();
   const { country, isReady } = useMarketplace();
+  const browse = resolveStaffBrowseCountry({ user, marketCountry: country });
   const { t } = useLanguage();
   const router = useRouter();
   const [q, setQ] = useState("");
@@ -43,7 +45,9 @@ export default function WholesaleCatalogScreen() {
   const [error, setError] = useState<string | null>(null);
   const [products, setProducts] = useState<WholesaleProduct[]>([]);
   const [pagination, setPagination] = useState<WholesalePagination | null>(null);
-  const marketplaceCountry = user?.country || country || "Haiti";
+  const marketplaceCountry = browse.allCountries
+    ? ""
+    : (browse.country || user?.country || country || "Haiti");
   const cardWidth = useMemo(() => {
     const w = Dimensions.get("window").width;
     return Math.floor((w - 28 - GAP) / 2);
@@ -52,7 +56,7 @@ export default function WholesaleCatalogScreen() {
   const load = useCallback(
     async (offset = 0, append = false) => {
       if (!isReady) return;
-      if (!marketplaceCountry) {
+      if (!marketplaceCountry && !browse.allCountries) {
         setError(t("wholesale_emptyBody") || "Set your marketplace country to browse Flexa Wholesale.");
         setLoading(false);
         setProducts([]);
@@ -65,7 +69,8 @@ export default function WholesaleCatalogScreen() {
         const page = await fetchWholesaleProductsPage(
           {
             q: q.trim() || undefined,
-            country: marketplaceCountry,
+            // Super Admin All Countries: omit country so API returns worldwide browse.
+            country: browse.allCountries ? undefined : marketplaceCountry,
             limit: PAGE_SIZE,
             offset,
           },
@@ -84,7 +89,7 @@ export default function WholesaleCatalogScreen() {
         setRefreshing(false);
       }
     },
-    [token, q, marketplaceCountry, isReady, refreshing, t],
+    [token, q, marketplaceCountry, browse.allCountries, isReady, refreshing, t],
   );
 
   useEffect(() => {

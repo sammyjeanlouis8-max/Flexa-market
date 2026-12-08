@@ -26,7 +26,7 @@ import {
   restaurantDeliveryStaffTable,
   conversationsTable,
 } from "@workspace/db";
-import { requireAuth, requireNotRestricted, requireSuperAdmin } from "../middlewares/auth";
+import { hasRole, optionalAuth, requireAuth, requireNotRestricted, requireSuperAdmin } from "../middlewares/auth";
 import { publicDisplayName } from "../lib/publicDisplayName";
 import { isValidBusinessPhone, normalizeDialablePhone } from "../lib/restaurantPhone";
 import {
@@ -433,7 +433,7 @@ router.get("/restaurants/identity/document", requireAuth, serveRestaurantIdentit
 
 /* ─── Discover ───────────────────────────────────────────────────────────── */
 
-router.get("/restaurants", requireRestaurantAccess, async (req, res): Promise<void> => {
+router.get("/restaurants", optionalAuth, requireRestaurantAccess, async (req, res): Promise<void> => {
   try {
     const q = String(req.query.q || "").trim();
     const cuisine = String(req.query.cuisine || "").trim();
@@ -454,13 +454,22 @@ router.get("/restaurants", requireRestaurantAccess, async (req, res): Promise<vo
     const offset = Math.max(0, Number(req.query.offset) || 0);
 
     // Country: authenticated profile wins over query (no spoof). Guests may select via query.
+    // Staff may pass ?country= or allCountries=1 for ops preview.
     const queryCountry = String(req.query.country || "").trim();
     const profileCountry = String(req.user?.country || "").trim();
     const staff = isStaff(req.user);
-    const country = profileCountry || queryCountry;
+    const staffBrowse = staff || hasRole(req.user, "moderator");
+    const forceAllCountries = staffBrowse && ["1", "true", "yes"].includes(
+      String(req.query.allCountries || "").trim().toLowerCase(),
+    );
+    const country = forceAllCountries
+      ? ""
+      : staffBrowse && queryCountry
+        ? queryCountry
+        : (profileCountry || queryCountry);
     // Guests without a country: return empty success (not a hard error) so the UI
     // can show "choose location" instead of a red failure banner.
-    if (!country && !staff) {
+    if (!country && !staffBrowse) {
       res.json({
         restaurants: [],
         total: 0,
@@ -471,11 +480,11 @@ router.get("/restaurants", requireRestaurantAccess, async (req, res): Promise<vo
       });
       return;
     }
-    if (queryCountry && profileCountry && !staff && queryCountry.toLowerCase() !== profileCountry.toLowerCase()) {
+    if (queryCountry && profileCountry && !staffBrowse && queryCountry.toLowerCase() !== profileCountry.toLowerCase()) {
       res.status(403).json({ error: "Cannot browse restaurants outside your selected country" });
       return;
     }
-    if (country && !staff) {
+    if (country && !staffBrowse) {
       const countryRow = await getRestaurantCountry(country);
       const gate = assertCountryAllowsPublicOps(countryRow);
       if (!gate.ok) {

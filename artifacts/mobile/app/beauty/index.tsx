@@ -19,6 +19,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { BEAUTY_PRIMARY_CATEGORIES } from "@/lib/beautyCategoriesCatalog";
 import { fetchBeautyBusinesses, fetchBeautyLaunch, type BeautyBusiness } from "@/lib/beautyApi";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import { beautyTheme as T } from "@/lib/beautyTheme";
 
 /** Show every primary category on the hub — photo tiles that attract shoppers. */
@@ -34,20 +35,25 @@ export default function BeautyHubScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
-  // Profile country wins; guests use marketplace picker (same as Wholesale).
-  const country = (user?.country || marketCountry || "").trim();
+  const browse = resolveStaffBrowseCountry({ user, marketCountry });
+  const country = browse.country;
 
   const load = useCallback(async () => {
     setError(null);
     try {
       await fetchBeautyLaunch({ token }).catch(() => null);
-      if (!country) {
+      if (!country && !browse.allCountries) {
         setRows([]);
         return;
       }
       setRows(
         await fetchBeautyBusinesses(
-          { country, sortBy: "rating", limit: 12 },
+          {
+            country,
+            allCountries: browse.allCountries,
+            sortBy: "rating",
+            limit: 12,
+          },
           { token },
         ),
       );
@@ -55,7 +61,7 @@ export default function BeautyHubScreen() {
       setError(e?.message || t("beauty_loadError"));
       setRows([]);
     }
-  }, [token, country, t]);
+  }, [token, country, browse.allCountries, t]);
 
   useEffect(() => {
     if (!marketReady) return;

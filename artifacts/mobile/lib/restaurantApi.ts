@@ -201,6 +201,7 @@ export async function fetchRestaurants(
   params: {
     q?: string;
     country?: string;
+    allCountries?: boolean;
     businessType?: string;
     cuisine?: string;
     openNow?: boolean;
@@ -218,7 +219,8 @@ export async function fetchRestaurants(
 ): Promise<Restaurant[]> {
   const qs = new URLSearchParams();
   if (params.q) qs.set("q", params.q);
-  if (params.country) qs.set("country", params.country);
+  if (params.allCountries) qs.set("allCountries", "1");
+  else if (params.country) qs.set("country", params.country);
   if (params.businessType) qs.set("businessType", params.businessType);
   if (params.cuisine) qs.set("cuisine", params.cuisine);
   if (params.openNow) qs.set("openNow", "1");

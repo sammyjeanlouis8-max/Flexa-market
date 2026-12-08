@@ -14,6 +14,7 @@ import { WholesaleProductList } from "@/components/wholesale/WholesaleProductLis
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import {
   fetchWholesaleProductsPage,
   type WholesaleProduct,
@@ -24,6 +25,7 @@ import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 export default function WholesaleSearchScreen() {
   const { token, user } = useAuth();
   const { country: marketCountry } = useMarketplace();
+  const browse = resolveStaffBrowseCountry({ user, marketCountry });
   const router = useRouter();
   const [q, setQ] = useState("");
   const [category, setCategory] = useState("");
@@ -38,12 +40,14 @@ export default function WholesaleSearchScreen() {
   const [hasMore, setHasMore] = useState(false);
   const [offset, setOffset] = useState(0);
   const [searched, setSearched] = useState(false);
-  const country = user?.country || marketCountry || "Haiti";
+  const country = browse.allCountries
+    ? undefined
+    : (browse.country || user?.country || marketCountry || "Haiti");
   const limit = 40;
 
   const search = useCallback(
     async (nextOffset = 0, append = false) => {
-      if (!country) {
+      if (!country && !browse.allCountries) {
         setError("Set a marketplace country to search Flexa Wholesale.");
         return;
       }
@@ -73,7 +77,7 @@ export default function WholesaleSearchScreen() {
         setLoadingMore(false);
       }
     },
-    [token, q, country, category],
+    [token, q, country, browse.allCountries, category],
   );
 
   const filtered = useMemo(() => {

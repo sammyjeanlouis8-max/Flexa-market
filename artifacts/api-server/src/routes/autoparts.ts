@@ -32,7 +32,7 @@ import {
   reconcileAutopartsOrderPayment,
   resolveAutopartsFulfillmentMode,
 } from "../lib/autopartsStripe";
-import { requireAuth, requireNotRestricted, requireSuperAdmin, hasRole } from "../middlewares/auth";
+import { optionalAuth, requireAuth, requireNotRestricted, requireSuperAdmin, hasRole } from "../middlewares/auth";
 import {
   AUTOPARTS_PUBLIC_LAUNCH,
   AUTOPARTS_PUBLIC_STORE_STATUSES,
@@ -91,13 +91,33 @@ import {
 const router = Router();
 
 /** Trusted buyer country — authenticated profile wins over query/body spoofing. */
-function trustedAutopartsCountry(req: { user?: { country?: string | null; isSuperAdmin?: boolean; isAdmin?: boolean } | null; query?: any; body?: any }): string {
+function resolveAutopartsBrowseCountry(req: {
+  user?: { country?: string | null; isSuperAdmin?: boolean; isAdmin?: boolean } | null;
+  query?: any;
+  body?: any;
+}): { country: string; allCountries: boolean } {
+  const forceAll = ["1", "true", "yes"].includes(
+    String(req.query?.allCountries ?? req.body?.allCountries ?? "").trim().toLowerCase(),
+  );
   const resolved = resolveBuyerCountry({
-    queryCountry: (req.body?.country ?? req.query?.country ?? null) as string | null,
+    queryCountry: forceAll
+      ? null
+      : ((req.body?.country ?? req.query?.country ?? null) as string | null),
     profileCountry: req.user?.country ?? null,
     admin: Boolean(req.user?.isSuperAdmin || req.user?.isAdmin),
   });
-  return normalizeCountry(resolved.country);
+  return {
+    country: normalizeCountry(resolved.country),
+    allCountries: Boolean(resolved.allCountries) || (forceAll && Boolean(req.user?.isSuperAdmin || req.user?.isAdmin)),
+  };
+}
+
+function trustedAutopartsCountry(req: {
+  user?: { country?: string | null; isSuperAdmin?: boolean; isAdmin?: boolean } | null;
+  query?: any;
+  body?: any;
+}): string {
+  return resolveAutopartsBrowseCountry(req).country;
 }
 
 /* ─── Access middleware ──────────────────────────────────────────────────── */
@@ -725,12 +745,13 @@ router.delete(
 
 /* ─── Public stores ──────────────────────────────────────────────────────── */
 
-router.get("/autoparts/stores", requireAutopartsAccess, async (req, res): Promise<void> => {
-  const country = trustedAutopartsCountry(req);
+router.get("/autoparts/stores", optionalAuth, requireAutopartsAccess, async (req, res): Promise<void> => {
+  const browse = resolveAutopartsBrowseCountry(req);
+  const country = browse.country;
   const city = String(req.query.city ?? "").trim().slice(0, 80);
   const q = String(req.query.q ?? "").trim().slice(0, 120);
 
-  if (!country) {
+  if (!country && !browse.allCountries) {
     res.json({
       stores: [],
       code: "COUNTRY_REQUIRED",
@@ -741,7 +762,7 @@ router.get("/autoparts/stores", requireAutopartsAccess, async (req, res): Promis
 
   const conds = [
     sql`lower(${autopartsStoresTable.status}) = 'approved'`,
-    sql`lower(${autopartsStoresTable.country}) = lower(${country})`,
+    ...(country ? [sql`lower(${autopartsStoresTable.country}) = lower(${country})`] : []),
   ];
   if (city) {
     conds.push(sql`lower(${autopartsStoresTable.city}) = lower(${city})`);
@@ -1405,7 +1426,7 @@ router.get("/autoparts/listings/:id", requireAutopartsAccess, async (req, res): 
 
 /* ─── Product search ─────────────────────────────────────────────────────── */
 
-router.get("/autoparts/products/search", requireAutopartsAccess, async (req, res): Promise<void> => {
+router.get("/autoparts/products/search", optionalAuth, requireAutopartsAccess, async (req, res): Promise<void> => {
   const q = String(req.query.q ?? "").trim().slice(0, 120);
   const oem = normalizeIdentifier(String(req.query.oem ?? ""));
   const barcode = normalizeIdentifier(String(req.query.barcode ?? ""));

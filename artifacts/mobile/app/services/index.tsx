@@ -31,6 +31,7 @@ import {
   SERVICES_LOCAL_COVER,
 } from "@/lib/servicesCategoryImages";
 import { fetchServicesBusinesses, fetchServicesLaunch, type ServicesBusiness } from "@/lib/servicesApi";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import { servicesTheme as T } from "@/lib/servicesTheme";
 
 export default function ServicesHubScreen() {
@@ -44,13 +45,14 @@ export default function ServicesHubScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
-  const country = (user?.country?.trim() || shoppingCountry?.trim() || "").trim();
+  const browse = resolveStaffBrowseCountry({ user, marketCountry: shoppingCountry });
+  const country = browse.country;
 
   const load = useCallback(async () => {
     setError(null);
     setRows([]);
     setDigitalRows([]);
-    if (!country) {
+    if (!country && !browse.allCountries) {
       setLoading(false);
       return;
     }
@@ -58,11 +60,23 @@ export default function ServicesHubScreen() {
       await fetchServicesLaunch({ token }).catch(() => null);
       const [local, digital] = await Promise.all([
         fetchServicesBusinesses(
-          { country, domain: "local", sortBy: "rating", limit: 12 },
+          {
+            country,
+            allCountries: browse.allCountries,
+            domain: "local",
+            sortBy: "rating",
+            limit: 12,
+          },
           { token },
         ),
         fetchServicesBusinesses(
-          { country, domain: "digital", sortBy: "rating", limit: 8 },
+          {
+            country,
+            allCountries: browse.allCountries,
+            domain: "digital",
+            sortBy: "rating",
+            limit: 8,
+          },
           { token },
         ),
       ]);
@@ -73,7 +87,7 @@ export default function ServicesHubScreen() {
       setRows([]);
       setDigitalRows([]);
     }
-  }, [token, country, t]);
+  }, [token, country, browse.allCountries, t]);
 
   useEffect(() => {
     setLoading(true);

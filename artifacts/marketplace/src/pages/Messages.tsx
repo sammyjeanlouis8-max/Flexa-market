@@ -3,7 +3,7 @@ import { useRoute, useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
 import {
   MessageCircle, ArrowLeft, Sun, Moon, Search, SlidersHorizontal,
-  PenSquare, Mic, ShoppingBag,
+  PenSquare, Mic, ShoppingBag, Tag, Layers,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -31,7 +31,7 @@ const MessageThread = lazy(() =>
 );
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
-type InboxTab = "all" | "buyers" | "sellers" | "unread";
+type InboxTab = "all" | "buying" | "selling" | "unread";
 type SortMode = "latest" | "unread";
 
 function dateParts(iso: string): { date: Date; dayDiff: number; ageMs: number } | null {
@@ -355,21 +355,23 @@ function ConvList({
                   {voice && <Mic style={{ width: 12, height: 12, flexShrink: 0, color: FLEXA.orange }} />}
                   <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{preview}</span>
                 </p>
-                {unread && (
+                {unread ? (
                   <span style={{
                     width: isSystem ? 10 : undefined,
-                    minWidth: isSystem ? 10 : 18,
-                    height: isSystem ? 10 : 18,
-                    padding: isSystem ? 0 : "0 5px",
+                    minWidth: isSystem ? 10 : 20,
+                    height: isSystem ? 10 : 20,
+                    padding: isSystem ? 0 : "0 6px",
                     borderRadius: 999,
-                    background: isSystem ? "#16A34A" : "#EF4444",
+                    background: FLEXA.green,
                     color: "#fff",
-                    fontSize: 10, fontWeight: 700,
+                    fontSize: 11, fontWeight: 800,
                     display: "inline-flex", alignItems: "center", justifyContent: "center",
                     flexShrink: 0,
                   }}>
                     {isSystem ? null : (conv.unreadCount > 99 ? "99+" : conv.unreadCount)}
                   </span>
+                ) : (
+                  <span style={{ color: "#CBD5E1", fontSize: 18, lineHeight: 1, flexShrink: 0 }}>›</span>
                 )}
               </div>
 
@@ -501,18 +503,24 @@ export default function Messages({ embedded = false, onClose, initialConversatio
     return () => { cancelled = true; };
   }, [token, allConvs.map(c => c.otherUserId).join(",")]);
 
-  const tabCounts = useMemo(() => {
-    const buyers = allConvs.filter(c => c.myRole === "seller").length;
-    const sellers = allConvs.filter(c => c.myRole === "buyer").length;
-    const unread = allConvs.filter(c => c.unreadCount > 0).length;
-    return { all: allConvs.length, buyers, sellers, unread };
+  const inboxStats = useMemo(() => {
+    const unread = allConvs.reduce((sum, c) => sum + (c.unreadCount > 0 ? c.unreadCount : 0), 0);
+    const buying = allConvs.filter(c => c.myRole === "buyer").length;
+    const selling = allConvs.filter(c => c.myRole === "seller").length;
+    return {
+      unread,
+      threads: allConvs.length,
+      buying,
+      selling,
+      unreadThreads: allConvs.filter(c => c.unreadCount > 0).length,
+    };
   }, [allConvs]);
 
   const filteredConvs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     let list = allConvs.filter(conv => {
-      if (inboxTab === "buyers" && conv.myRole !== "seller") return false;
-      if (inboxTab === "sellers" && conv.myRole !== "buyer") return false;
+      if (inboxTab === "buying" && conv.myRole !== "buyer") return false;
+      if (inboxTab === "selling" && conv.myRole !== "seller") return false;
       if (inboxTab === "unread" && !(conv.unreadCount > 0)) return false;
       if (!q) return true;
       const hay = [
@@ -548,11 +556,52 @@ export default function Messages({ embedded = false, onClose, initialConversatio
     setLocation("/search");
   };
 
-  const tabs: { id: InboxTab; label: string; count: number; badge?: boolean }[] = [
-    { id: "all", label: t("messages.tabAll", { defaultValue: "All" }), count: tabCounts.all },
-    { id: "buyers", label: t("messages.tabBuyers", { defaultValue: "Buyers" }), count: tabCounts.buyers },
-    { id: "sellers", label: t("messages.tabSellers", { defaultValue: "Sellers" }), count: tabCounts.sellers },
-    { id: "unread", label: t("messages.tabUnread", { defaultValue: "Unread" }), count: tabCounts.unread, badge: tabCounts.unread > 0 },
+  const roleTabs: { id: Exclude<InboxTab, "unread">; label: string }[] = [
+    { id: "all", label: t("messages.tabAll", { defaultValue: "All" }) },
+    { id: "buying", label: t("messages.tabBuying", { defaultValue: "Buying" }) },
+    { id: "selling", label: t("messages.tabSelling", { defaultValue: "Selling" }) },
+  ];
+
+  const statChips: {
+    id: InboxTab | "threads";
+    label: string;
+    value: number;
+    icon: "message-circle" | "layers" | "cart" | "tag";
+    active: boolean;
+    onClick?: () => void;
+  }[] = [
+    {
+      id: "unread",
+      label: t("messages.statUnread", { defaultValue: "Unread" }),
+      value: inboxStats.unread,
+      icon: "message-circle",
+      active: inboxTab === "unread",
+      onClick: () => setInboxTab(inboxTab === "unread" ? "all" : "unread"),
+    },
+    {
+      id: "threads",
+      label: t("messages.statThreads", { defaultValue: "Threads" }),
+      value: inboxStats.threads,
+      icon: "layers",
+      active: false,
+      onClick: () => setInboxTab("all"),
+    },
+    {
+      id: "buying",
+      label: t("messages.tabBuying", { defaultValue: "Buying" }),
+      value: inboxStats.buying,
+      icon: "cart",
+      active: inboxTab === "buying",
+      onClick: () => setInboxTab("buying"),
+    },
+    {
+      id: "selling",
+      label: t("messages.tabSelling", { defaultValue: "Selling" }),
+      value: inboxStats.selling,
+      icon: "tag",
+      active: inboxTab === "selling",
+      onClick: () => setInboxTab("selling"),
+    },
   ];
 
   return (
@@ -570,111 +619,182 @@ export default function Messages({ embedded = false, onClose, initialConversatio
         }}
         className={`w-full md:w-[360px] lg:w-[380px] ${convId ? "hidden md:flex" : "flex"}`}
       >
-        {/* Compact toolbar — single 48px row, no subtitle */}
+        {/* Premium inbox hero — matches Messages redesign */}
         <div
-          className="messages-inbox-toolbar"
+          className="messages-inbox-hero"
           style={{
-            height: 48,
-            padding: "0 10px",
-            background: c.listBg,
             flexShrink: 0,
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            borderBottom: `1px solid ${c.listBorder}`,
+            background: `linear-gradient(165deg, ${FLEXA.green} 0%, ${FLEXA.greenDeep} 100%)`,
+            color: "#fff",
+            padding: embedded ? "12px 14px 14px" : "10px 14px 14px",
           }}
         >
-          <button
-            type="button"
-            onClick={() => {
-              if (embedded) {
-                onClose?.();
-                return;
-              }
-              const beautyReturn = consumeBeautyChatReturn();
-              if (beautyReturn) {
-                setLocation(beautyReturn);
-                return;
-              }
-              const autopartsReturn = consumeAutopartsChatReturn();
-              const wholesaleReturn = consumeWholesaleChatReturn();
-              setLocation(autopartsReturn || wholesaleReturn || "/");
-            }}
-            aria-label={t("messages.back")}
-            style={{
-              width: 36, height: 36, borderRadius: 10, background: "none",
-              border: `1px solid ${c.listBorder}`, display: "flex", alignItems: "center", justifyContent: "center",
-              color: FLEXA.green, cursor: "pointer", flexShrink: 0,
-              touchAction: "manipulation", WebkitTapHighlightColor: "transparent",
-            } as React.CSSProperties}
-          >
-            <ArrowLeft style={{ width: 17, height: 17 }} />
-          </button>
-
-          <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 6 }}>
-            <MessageCircle style={{ width: 18, height: 18, color: FLEXA.green, flexShrink: 0 }} />
-            <h1 style={{
-              fontWeight: 800, color: c.listName, fontSize: 17, margin: 0,
-              letterSpacing: "-0.02em", lineHeight: 1.2,
-              overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-            }}>
-              {t("messages.title")}
-            </h1>
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 12 }}>
+            {embedded ? (
+              <button
+                type="button"
+                onClick={() => onClose?.()}
+                aria-label={t("messages.back")}
+                style={{
+                  width: 36, height: 36, borderRadius: 10, flexShrink: 0,
+                  background: "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.2)",
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  color: "#fff", cursor: "pointer",
+                }}
+              >
+                <ArrowLeft style={{ width: 17, height: 17 }} />
+              </button>
+            ) : null}
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <h1 style={{
+                margin: 0, fontSize: 26, fontWeight: 800, letterSpacing: "-0.03em", lineHeight: 1.15,
+              }}>
+                {t("messages.title", { defaultValue: "Messages" })}
+              </h1>
+              <p style={{
+                margin: "4px 0 0", fontSize: 13, fontWeight: 500, color: "rgba(255,255,255,0.82)",
+              }}>
+                {t("messages.subtitle", { defaultValue: "Chat with buyers & sellers." })}
+              </p>
+            </div>
+            <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={chatTheme === "night" ? t("messages.sunlightMode") : t("messages.nightMode")}
+                style={{
+                  width: 36, height: 36, borderRadius: 10,
+                  background: "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.18)",
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  cursor: "pointer", color: "#fff",
+                }}
+              >
+                {chatTheme === "night"
+                  ? <Sun style={{ width: 15, height: 15, color: "#FCD34D" }} />
+                  : <Moon style={{ width: 15, height: 15 }} />}
+              </button>
+              <button
+                type="button"
+                onClick={startNewMessage}
+                aria-label={t("messages.newMessage", { defaultValue: "New message" })}
+                style={{
+                  width: 36, height: 36, borderRadius: 10,
+                  background: FLEXA.orange, border: "none",
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  cursor: "pointer", color: "#fff",
+                }}
+              >
+                <PenSquare style={{ width: 15, height: 15 }} />
+              </button>
+            </div>
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={chatTheme === "night" ? t("messages.sunlightMode") : t("messages.nightMode")}
+          <div style={{
+            display: "flex", alignItems: "center", gap: 8,
+            height: 44, padding: "0 12px", borderRadius: 12,
+            background: "#fff", color: "#0F172A",
+          }}>
+            <Search style={{ width: 16, height: 16, color: "#94A3B8", flexShrink: 0 }} />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              placeholder={t("messages.searchPlaceholder", {
+                defaultValue: "Search by name, product or message...",
+              })}
               style={{
-                width: 36, height: 36, borderRadius: 10,
-                background: c.listBg, border: `1px solid ${c.listBorder}`,
-                display: "flex", alignItems: "center", justifyContent: "center",
-                cursor: "pointer",
+                flex: 1, minWidth: 0, border: "none", outline: "none",
+                background: "transparent", fontSize: 14, color: "#0F172A", height: 40,
               }}
-            >
-              {chatTheme === "night"
-                ? <Sun style={{ width: 15, height: 15, color: "#FCD34D" }} />
-                : <Moon style={{ width: 15, height: 15, color: FLEXA.green }} />}
-            </button>
-            <button
-              type="button"
-              onClick={startNewMessage}
-              aria-label={t("messages.newMessage", { defaultValue: "New message" })}
-              style={{
-                width: 36, height: 36, borderRadius: 10,
-                background: FLEXA.green, border: "none",
-                display: "flex", alignItems: "center", justifyContent: "center",
-                cursor: "pointer", color: "#fff",
-              }}
-            >
-              <PenSquare style={{ width: 15, height: 15 }} />
-            </button>
+            />
+            {searchQuery ? (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                aria-label={t("common.clear", { defaultValue: "Clear" })}
+                style={{
+                  border: "none", background: "#E2E8F0", width: 22, height: 22,
+                  borderRadius: 999, cursor: "pointer", color: "#64748B", fontSize: 12, fontWeight: 700,
+                }}
+              >
+                ×
+              </button>
+            ) : null}
+          </div>
+
+          <div
+            style={{
+              display: "flex", gap: 8, marginTop: 12, overflowX: "auto",
+              WebkitOverflowScrolling: "touch", scrollbarWidth: "none",
+            }}
+          >
+            {statChips.map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={chip.onClick}
+                style={{
+                  flexShrink: 0,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                  height: 34,
+                  padding: "0 12px",
+                  borderRadius: 999,
+                  border: chip.active ? "1px solid rgba(255,255,255,0.95)" : "1px solid rgba(255,255,255,0.28)",
+                  background: chip.active ? "rgba(255,255,255,0.18)" : "transparent",
+                  color: "#fff",
+                  fontWeight: 700,
+                  fontSize: 12,
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {chip.icon === "message-circle" ? <MessageCircle style={{ width: 13, height: 13 }} /> : null}
+                {chip.icon === "layers" ? <Layers style={{ width: 13, height: 13 }} /> : null}
+                {chip.icon === "cart" ? <ShoppingBag style={{ width: 13, height: 13 }} /> : null}
+                {chip.icon === "tag" ? <Tag style={{ width: 13, height: 13 }} /> : null}
+                <span>{chip.value} {chip.label}</span>
+              </button>
+            ))}
           </div>
         </div>
 
-        {/* Compact search + sort */}
-        <div style={{ padding: "6px 10px 4px", flexShrink: 0, position: "relative" }}>
-          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-            <div style={{
-              flex: 1, display: "flex", alignItems: "center", gap: 6,
-              height: 36, padding: "0 10px",
-              borderRadius: 10, border: `1px solid ${c.listBorder}`,
-              background: c.pageBg,
-            }}>
-              <Search style={{ width: 14, height: 14, color: c.listTime, flexShrink: 0 }} />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                placeholder={t("messages.searchPlaceholder", { defaultValue: "Search a conversation..." })}
-                style={{
-                  flex: 1, minWidth: 0, border: "none", outline: "none",
-                  background: "transparent", fontSize: 13, color: c.listName,
-                  height: 34,
-                }}
-              />
+        {/* Role tabs + sort */}
+        <div style={{ padding: "10px 12px 8px", flexShrink: 0, position: "relative", background: c.listBg }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <div
+              className="messages-inbox-tabs"
+              style={{
+                display: "flex", flex: 1, gap: 8, overflowX: "auto",
+                WebkitOverflowScrolling: "touch", scrollbarWidth: "none",
+              }}
+            >
+              {roleTabs.map((tab) => {
+                const isOn = inboxTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setInboxTab(tab.id)}
+                    style={{
+                      flexShrink: 0,
+                      height: 34,
+                      padding: "0 16px",
+                      borderRadius: 999,
+                      border: isOn ? "none" : `1px solid ${c.listBorder}`,
+                      background: isOn ? FLEXA.green : c.listBg,
+                      color: isOn ? "#fff" : c.listName,
+                      fontWeight: 700,
+                      fontSize: 13,
+                      cursor: "pointer",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
             </div>
             <button
               type="button"
@@ -682,7 +802,7 @@ export default function Messages({ embedded = false, onClose, initialConversatio
               aria-expanded={showFilter}
               aria-label={t("messages.filter", { defaultValue: "Filter" })}
               style={{
-                width: 36, height: 36, borderRadius: 10, flexShrink: 0,
+                width: 36, height: 36, borderRadius: 999, flexShrink: 0,
                 border: `1px solid ${showFilter ? FLEXA.green : c.listBorder}`,
                 background: showFilter ? "rgba(4,77,44,0.08)" : c.listBg,
                 color: FLEXA.green, cursor: "pointer",
@@ -697,7 +817,7 @@ export default function Messages({ embedded = false, onClose, initialConversatio
             <div
               role="menu"
               style={{
-                position: "absolute", right: 10, top: 44, zIndex: 20,
+                position: "absolute", right: 12, top: 52, zIndex: 20,
                 width: 220, borderRadius: 12,
                 border: `1px solid ${c.listBorder}`, background: c.listBg,
                 boxShadow: "0 10px 30px rgba(15,23,42,0.12)",
@@ -725,67 +845,6 @@ export default function Messages({ embedded = false, onClose, initialConversatio
               ))}
             </div>
           )}
-        </div>
-
-        {/* Filters — single non-wrapping horizontal scroll row */}
-        <div
-          className="messages-inbox-tabs"
-          style={{
-            display: "flex",
-            flexWrap: "nowrap",
-            gap: 6,
-            padding: "4px 10px 8px",
-            overflowX: "auto",
-            overflowY: "hidden",
-            flexShrink: 0,
-            WebkitOverflowScrolling: "touch",
-            scrollbarWidth: "none",
-            msOverflowStyle: "none",
-          }}
-        >
-          {tabs.map(tab => {
-            const active = inboxTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setInboxTab(tab.id)}
-                style={{
-                  flexShrink: 0,
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 4,
-                  height: 30,
-                  padding: "0 11px",
-                  borderRadius: 999,
-                  border: active ? "none" : `1px solid ${c.listBorder}`,
-                  background: active ? FLEXA.green : c.listBg,
-                  color: active ? "#fff" : c.listName,
-                  fontWeight: 700,
-                  fontSize: 12,
-                  cursor: "pointer",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                <span>{tab.label}</span>
-                {tab.id !== "unread" && (
-                  <span style={{ opacity: active ? 0.85 : 0.55, fontWeight: 600 }}>
-                    ({tab.count})
-                  </span>
-                )}
-                {tab.id === "unread" && tab.badge && (
-                  <span style={{
-                    minWidth: 16, height: 16, padding: "0 4px", borderRadius: 999,
-                    background: "#EF4444", color: "#fff",
-                    fontSize: 10, fontWeight: 800,
-                    display: "inline-flex", alignItems: "center", justifyContent: "center",
-                  }}>
-                    {tab.count > 99 ? "99+" : tab.count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
         </div>
 
         {(!user || authLoading || (conversationsPending && !convs)) ? (

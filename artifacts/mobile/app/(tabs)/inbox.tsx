@@ -178,12 +178,12 @@ export default function InboxTab() {
         colors={[FOREST, FOREST_DARK]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={[styles.hero, { marginTop: insets.top + 8 }]}
+        style={[styles.hero, { paddingTop: insets.top + 12 }]}
       >
         <View style={styles.heroTop}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.heroEyebrow}>Flexa Chat</Text>
-            <Text style={styles.heroTitle}>Messages with buyers & sellers</Text>
+            <Text style={styles.heroTitle}>Messages</Text>
+            <Text style={styles.heroSubtitle}>Chat with buyers & sellers.</Text>
           </View>
           <Pressable
             testID="auto-inbox-021aeb3c"
@@ -193,24 +193,38 @@ export default function InboxTab() {
             <Feather name="bell" size={18} color={FOREST_DARK} />
           </Pressable>
         </View>
+
         {rows !== null ? (
           <View style={styles.statsRow}>
-            <View style={styles.statTile}>
-              <Text style={styles.statValue}>{inboxStats.unread}</Text>
-              <Text style={styles.statLabel}>Unread</Text>
-            </View>
-            <View style={styles.statTile}>
-              <Text style={styles.statValue}>{inboxStats.total}</Text>
-              <Text style={styles.statLabel}>Threads</Text>
-            </View>
-            <View style={styles.statTile}>
-              <Text style={styles.statValue}>{inboxStats.buying}</Text>
-              <Text style={styles.statLabel}>Buying</Text>
-            </View>
-            <View style={styles.statTile}>
-              <Text style={styles.statValue}>{inboxStats.selling}</Text>
-              <Text style={styles.statLabel}>Selling</Text>
-            </View>
+            {(
+              [
+                ["unread", inboxStats.unread, "Unread", "message-circle"] as const,
+                ["all", inboxStats.total, "Threads", "layers"] as const,
+                ["buyer", inboxStats.buying, "Buying", "shopping-cart"] as const,
+                ["seller", inboxStats.selling, "Selling", "tag"] as const,
+              ]
+            ).map(([key, value, label, icon]) => {
+              const on =
+                (key === "all" && filter === "all") ||
+                (key === "buyer" && filter === "buyer") ||
+                (key === "seller" && filter === "seller");
+              return (
+                <Pressable
+                  key={key}
+                  testID="auto-inbox-stat-chip"
+                  onPress={() => {
+                    if (key === "unread" || key === "all") setFilter("all");
+                    else setFilter(key);
+                  }}
+                  style={[styles.statChip, on && styles.statChipOn]}
+                >
+                  <Feather name={icon} size={12} color="#fff" />
+                  <Text style={styles.statChipText}>
+                    {value} {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
         ) : null}
       </LinearGradient>
@@ -286,22 +300,26 @@ const styles = StyleSheet.create({
   loadingWrap: { flex: 1, alignItems: "center" },
   listHeader: { marginHorizontal: -16 },
   hero: {
-    marginHorizontal: 16,
+    marginHorizontal: 0,
     paddingHorizontal: 16,
-    paddingVertical: 18,
-    borderRadius: 16,
-    marginBottom: 14,
+    paddingBottom: 16,
+    borderRadius: 0,
+    marginBottom: 12,
   },
   heroTop: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
-  heroEyebrow: {
-    fontSize: 11,
+  heroTitle: {
+    fontSize: 28,
     fontWeight: "800",
-    color: "rgba(255,255,255,0.75)",
-    letterSpacing: 0.8,
-    textTransform: "uppercase",
-    marginBottom: 6,
+    color: "#FFFFFF",
+    letterSpacing: -0.5,
+    lineHeight: 32,
   },
-  heroTitle: { fontSize: 15, fontWeight: "700", color: MINT, lineHeight: 21 },
+  heroSubtitle: {
+    marginTop: 4,
+    fontSize: 13,
+    fontWeight: "500",
+    color: "rgba(255,255,255,0.82)",
+  },
   notifBtn: {
     width: 42,
     height: 42,
@@ -316,38 +334,35 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 8,
     marginTop: 14,
+    flexWrap: "wrap",
   },
-  statTile: {
-    flex: 1,
-    backgroundColor: MINT,
-    borderRadius: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 6,
+  statChip: {
+    flexDirection: "row",
     alignItems: "center",
+    gap: 6,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.2)",
+    borderColor: "rgba(255,255,255,0.28)",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
-  statValue: { fontSize: 17, fontWeight: "900", color: FOREST_DARK },
-  statLabel: {
-    fontSize: 9,
-    fontWeight: "800",
-    color: "#065F46",
-    marginTop: 2,
-    textTransform: "uppercase",
-    letterSpacing: 0.3,
+  statChipOn: {
+    backgroundColor: "rgba(255,255,255,0.18)",
+    borderColor: "rgba(255,255,255,0.95)",
   },
+  statChipText: { color: "#fff", fontWeight: "700", fontSize: 12 },
   filters: { flexDirection: "row", gap: 8, marginBottom: 12, paddingHorizontal: 16 },
   chip: {
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 999,
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
     borderColor: "#E2E8F0",
   },
-  chipOn: { backgroundColor: MINT, borderColor: "#A7F3D0" },
+  chipOn: { backgroundColor: FOREST, borderColor: FOREST },
   chipText: { fontWeight: "700", color: "#64748B", fontSize: 13 },
-  chipTextOn: { color: FOREST_DARK },
+  chipTextOn: { color: "#FFFFFF" },
   errCard: {
     flexDirection: "row",
     alignItems: "center",
@@ -405,7 +420,7 @@ const styles = StyleSheet.create({
     minWidth: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: ORANGE,
+    backgroundColor: FOREST,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 6,

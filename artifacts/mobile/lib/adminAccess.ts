@@ -8,6 +8,7 @@ export type StaffRole = "user" | "support" | "moderator" | "admin" | "superadmin
 export type StaffishUser = {
   id?: number;
   role?: string | null;
+  country?: string | null;
   isAdmin?: boolean | null;
   isSuperAdmin?: boolean | null;
   isAdminSuspended?: boolean | null;

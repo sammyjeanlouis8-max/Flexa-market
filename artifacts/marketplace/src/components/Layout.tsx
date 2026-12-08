@@ -706,7 +706,7 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
   // Listing detail — hide footer + bottom nav for a cleaner immersive view
   const isListingDetail = /^\/listings\/[^/]+/.test(location);
   // Amazon-style dark green chrome on home + product detail (mobile)
-  const isMarketGreenHeader = isHomePage || isListingDetail;
+  const isMarketGreenHeader = isHomePage || isListingDetail || (isMessages && !isMessageThread);
   // Commission Promo — navy app chrome matching the referral earnings page.
   const isCommissionPromoPage = /^\/commission-promo\/?$/.test(location);
   const isNavyAppHeader = isCommissionPromoPage;

@@ -21,6 +21,7 @@ import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import {
   distanceKmBetween,
   fetchAutopartsCategories,
@@ -60,6 +61,7 @@ export default function AutopartsHubScreen() {
   const { t, lang } = useLanguage();
   const { token, user } = useAuth();
   const { country: marketCountry, isReady: marketReady } = useMarketplace();
+  const browse = resolveStaffBrowseCountry({ user, marketCountry });
   const router = useRouter();
   const bannerRef = useRef<ScrollView>(null);
 
@@ -109,14 +111,21 @@ export default function AutopartsHubScreen() {
 
   const load = useCallback(async () => {
     setError(null);
-    // Never invent a country (no Haiti hardcode). Prefer profile → marketplace → GPS label.
-    const country = String(user?.country || marketCountry || locLabel || "").trim();
-    setNeedsCountry(!country);
+    // Never invent a country (no Haiti hardcode). Prefer staff marketplace / All → profile → GPS.
+    const country = browse.allCountries
+      ? ""
+      : String(browse.country || user?.country || marketCountry || locLabel || "").trim();
+    setNeedsCountry(!country && !browse.allCountries);
     try {
       const [storeRows, cats, fitment, garage] = await Promise.all([
-        country
+        country || browse.allCountries
           ? fetchAutopartsStores(
-              { country, city: manualCity || undefined, limit: 20 },
+              {
+                country: country || undefined,
+                allCountries: browse.allCountries,
+                city: manualCity || undefined,
+                limit: 20,
+              },
               { token },
             )
           : Promise.resolve([] as AutopartsStore[]),
@@ -171,7 +180,7 @@ export default function AutopartsHubScreen() {
       setError(e?.message || t("autoparts_loadError") || "Could not load stores");
       setStores([]);
     }
-  }, [token, user?.country, marketCountry, locLabel, manualCity, coords, t]);
+  }, [token, user?.country, marketCountry, browse.country, browse.allCountries, locLabel, manualCity, coords, t]);
 
   useEffect(() => {
     if (!marketReady) return;

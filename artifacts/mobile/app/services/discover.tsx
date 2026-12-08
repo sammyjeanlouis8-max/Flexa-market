@@ -19,6 +19,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchServicesBusinesses, type ServicesBusiness } from "@/lib/servicesApi";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import { servicesTheme as T } from "@/lib/servicesTheme";
 
 const FOREST = "#146C43";
@@ -33,7 +34,8 @@ export default function ServicesDiscoverScreen() {
   const { token, user } = useAuth();
   const { country: shoppingCountry } = useMarketplace();
   const router = useRouter();
-  const browseCountry = (user?.country?.trim() || shoppingCountry?.trim() || "").trim() || undefined;
+  const browse = resolveStaffBrowseCountry({ user, marketCountry: shoppingCountry });
+  const browseCountry = browse.country;
   const params = useLocalSearchParams<{ q?: string; domain?: string; view?: string }>();
   const [q, setQ] = useState(typeof params.q === "string" ? params.q : "");
   const [domain, setDomain] = useState<DomainFilter>(
@@ -83,6 +85,7 @@ export default function ServicesDiscoverScreen() {
           {
             q: q.trim() || undefined,
             country: browseCountry,
+            allCountries: browse.allCountries,
             domain: domain === "all" ? undefined : domain,
             openNow: openNow || undefined,
             nearby: !isDigital && lat != null && lng != null,
@@ -103,7 +106,7 @@ export default function ServicesDiscoverScreen() {
     } finally {
       setLoading(false);
     }
-  }, [token, browseCountry, q, domain, openNow, lat, lng]);
+  }, [token, browseCountry, browse.allCountries, q, domain, openNow, lat, lng]);
 
   useEffect(() => {
     const id = setTimeout(() => {

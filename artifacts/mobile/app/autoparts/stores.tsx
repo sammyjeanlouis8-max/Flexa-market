@@ -14,16 +14,20 @@ import {
 import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import {
   distanceKmBetween,
   fetchAutopartsStores,
   type AutopartsStore,
 } from "@/lib/autopartsApi";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 
 export default function AutopartsStoresScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
+  const { country: marketCountry } = useMarketplace();
+  const browse = resolveStaffBrowseCountry({ user, marketCountry });
   const router = useRouter();
   const [rows, setRows] = useState<AutopartsStore[]>([]);
   const [loading, setLoading] = useState(true);
@@ -35,7 +39,12 @@ export default function AutopartsStoresScreen() {
     setLoading(true);
     try {
       const stores = await fetchAutopartsStores(
-        { country: user?.country || undefined, city: city || undefined, limit: 40 },
+        {
+          country: browse.country,
+          allCountries: browse.allCountries,
+          city: city || undefined,
+          limit: 40,
+        },
         { token },
       );
       const withDist = stores.map((s) => ({
@@ -60,7 +69,7 @@ export default function AutopartsStoresScreen() {
     } finally {
       setLoading(false);
     }
-  }, [token, user?.country, city, coords]);
+  }, [token, browse.country, browse.allCountries, city, coords]);
 
   useEffect(() => {
     void load();

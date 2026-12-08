@@ -16,7 +16,9 @@ import {
 import { RestaurantShell } from "@/components/restaurant/RestaurantShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchRestaurants, type Restaurant } from "@/lib/restaurantApi";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
 
 const FOREST = "#146C43";
@@ -25,6 +27,8 @@ const FOREST_DEEP = T.forest;
 export default function RestaurantMapScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
+  const { country: marketCountry } = useMarketplace();
+  const browse = resolveStaffBrowseCountry({ user, marketCountry });
   const router = useRouter();
   const [rows, setRows] = useState<Restaurant[]>([]);
   const [loading, setLoading] = useState(true);
@@ -59,7 +63,8 @@ export default function RestaurantMapScreen() {
       setRows(
         await fetchRestaurants(
           {
-            country: user?.country,
+            country: browse.country,
+            allCountries: browse.allCountries,
             nearby: lat != null && lng != null,
             radiusKm: lat != null && lng != null ? 40 : undefined,
             lat: lat ?? undefined,
@@ -74,7 +79,7 @@ export default function RestaurantMapScreen() {
       setError(e?.message || t("restaurant_loadError") || "Could not load restaurants");
       setRows([]);
     }
-  }, [token, user?.country, lat, lng, t]);
+  }, [token, browse.country, browse.allCountries, lat, lng, t]);
 
   useFocusEffect(
     useCallback(() => {

@@ -13,7 +13,9 @@ import {
 import { RestaurantShell } from "@/components/restaurant/RestaurantShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchRestaurants, type Restaurant } from "@/lib/restaurantApi";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
 
 const TYPE_META: Record<string, { labelKey: string; nearKey: string }> = {
@@ -26,6 +28,8 @@ const TYPE_META: Record<string, { labelKey: string; nearKey: string }> = {
 export default function RestaurantCategoryScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
+  const { country: marketCountry } = useMarketplace();
+  const browse = resolveStaffBrowseCountry({ user, marketCountry });
   const router = useRouter();
   const { type } = useLocalSearchParams<{ type?: string }>();
   const businessType = String(type || "traditional");
@@ -44,7 +48,8 @@ export default function RestaurantCategoryScreen() {
       setRows(
         await fetchRestaurants(
           {
-            country: user?.country,
+            country: browse.country,
+            allCountries: browse.allCountries,
             businessType,
             menuPreview: true,
             status: "published",
@@ -56,7 +61,7 @@ export default function RestaurantCategoryScreen() {
       setError(e?.message || t("restaurant_loadError"));
       setRows([]);
     }
-  }, [token, user?.country, businessType, t]);
+  }, [token, browse.country, browse.allCountries, businessType, t]);
 
   useEffect(() => {
     setLoading(true);

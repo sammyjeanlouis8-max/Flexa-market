@@ -15,16 +15,20 @@ import {
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import { servicesCategoryBySlug } from "@/lib/servicesCategoriesCatalog";
 import { fetchServicesBusinesses, type ServicesBusiness } from "@/lib/servicesApi";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import { servicesTheme as T } from "@/lib/servicesTheme";
 
 export default function ServicesCategorySlugScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
+  const { country: marketCountry } = useMarketplace();
   const router = useRouter();
   const { slug } = useLocalSearchParams<{ slug?: string }>();
   const cat = servicesCategoryBySlug(String(slug || ""));
+  const browse = resolveStaffBrowseCountry({ user, marketCountry });
 
   const [q, setQ] = useState("");
   const [minRating, setMinRating] = useState(0);
@@ -65,7 +69,8 @@ export default function ServicesCategorySlugScreen() {
         await fetchServicesBusinesses(
           {
             q: q.trim() || undefined,
-            country: user?.country,
+            country: browse.country,
+            allCountries: browse.allCountries,
             categorySlug: cat?.slug,
             openNow: openNow || undefined,
             homeService: homeService || undefined,
@@ -85,7 +90,7 @@ export default function ServicesCategorySlugScreen() {
     } finally {
       setLoading(false);
     }
-  }, [token, user?.country, q, cat?.slug, openNow, homeService, minRating, lat, lng, t]);
+  }, [token, browse.country, browse.allCountries, q, cat?.slug, openNow, homeService, minRating, lat, lng, t]);
 
   useEffect(() => {
     const id = setTimeout(() => {

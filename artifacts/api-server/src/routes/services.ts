@@ -32,7 +32,7 @@ import {
   servicesQuotesTable,
   servicesLicensesTable,
 } from "@workspace/db";
-import { requireAuth, requireNotRestricted, requireSuperAdmin } from "../middlewares/auth";
+import { hasRole, optionalAuth, requireAuth, requireNotRestricted, requireSuperAdmin } from "../middlewares/auth";
 import { publicDisplayName } from "../lib/publicDisplayName";
 import { isValidBusinessPhone, normalizeDialablePhone } from "../lib/restaurantPhone";
 import {
@@ -712,7 +712,7 @@ router.get("/services/countries", requireServicesAccess, async (_req, res): Prom
 
 /* ─── DISCOVER ───────────────────────────────────────────────────────────── */
 
-router.get("/services/businesses", requireServicesAccess, async (req, res): Promise<void> => {
+router.get("/services/businesses", optionalAuth, requireServicesAccess, async (req, res): Promise<void> => {
   try {
     const q = String(req.query.q || "").trim();
     const city = String(req.query.city || "").trim();
@@ -756,11 +756,20 @@ router.get("/services/businesses", requireServicesAccess, async (req, res): Prom
     const queryCountry = String(req.query.country || "").trim();
     const profileCountry = String(req.user?.country || "").trim();
     const staff = isStaff(req.user);
+    const staffBrowse = staff || hasRole(req.user, "moderator");
+    const forceAllCountries = staffBrowse && ["1", "true", "yes"].includes(
+      String(req.query.allCountries || "").trim().toLowerCase(),
+    );
     // Authenticated buyers: profile country wins (query cannot spoof).
-    const country = profileCountry || queryCountry;
+    // Staff: query country / allCountries for ops preview across markets.
+    const country = forceAllCountries
+      ? ""
+      : staffBrowse && queryCountry
+        ? queryCountry
+        : (profileCountry || queryCountry);
     // Guests without a country: empty success so the UI can prompt for location
     // instead of treating discovery as a hard failure.
-    if (!country && !staff) {
+    if (!country && !staffBrowse) {
       res.json({
         businesses: [],
         total: 0,
@@ -770,7 +779,7 @@ router.get("/services/businesses", requireServicesAccess, async (req, res): Prom
       });
       return;
     }
-    if (queryCountry && profileCountry && !staff
+    if (queryCountry && profileCountry && !staffBrowse
       && queryCountry.toLowerCase() !== profileCountry.toLowerCase()) {
       res.status(403).json({ error: "Cannot browse service businesses outside your selected country" });
       return;

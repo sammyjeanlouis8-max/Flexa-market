@@ -33,9 +33,9 @@ describe("direct ID country isolation", () => {
     const services = readFileSync(resolve(__dirname, "../routes/services.ts"), "utf8");
     const restaurants = readFileSync(resolve(__dirname, "../routes/restaurants.ts"), "utf8");
 
+    // Autoparts / services / restaurants still hard-require a country on ID lookup.
     for (const [label, src, marker] of [
       ["autoparts", autoparts, 'router.get("/autoparts/listings/:id"'],
-      ["beauty", beauty, 'router.get("/beauty/businesses/:id"'],
       ["services", services, 'router.get("/services/businesses/:id"'],
       ["restaurants", restaurants, 'router.get("/restaurants/:id"'],
     ] as const) {
@@ -44,5 +44,16 @@ describe("direct ID country isolation", () => {
       const slice = src.slice(idx, idx + 1800);
       expect(slice, label).toContain("COUNTRY_REQUIRED");
     }
+
+    // Beauty: approved deep links may open without a country pick, but when a
+    // shopper country IS known the detail handler still isolates markets.
+    const beautyIdx = beauty.indexOf('router.get("/beauty/businesses/:id"');
+    expect(beautyIdx).toBeGreaterThan(-1);
+    const beautySlice = beauty.slice(beautyIdx, beautyIdx + 2200);
+    expect(beautySlice).toContain("optionalAuth");
+    expect(beautySlice).toContain("Approved deep links must open without a country pick");
+    expect(beautySlice).toContain("Cannot browse beauty businesses outside your selected country");
+    expect(beautySlice).toMatch(/row\.country.*toLowerCase\(\).*effective\.toLowerCase\(\)/s);
+    expect(beautySlice).not.toContain("COUNTRY_REQUIRED");
   });
 });

@@ -15,8 +15,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
-import { useMarketplace } from "@/context/MarketplaceContext";
+import {
+  MARKETPLACE_ALL_COUNTRIES,
+  isMarketplaceAllCountries,
+  useMarketplace,
+} from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
+import { canAdminSelectAllCountries } from "@/lib/adminCountryAccess";
 import { COUNTRY_FLAGS, SUPPORTED_COUNTRIES } from "@/lib/countries";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 
@@ -64,6 +69,11 @@ export default function SettingsScreen() {
   const [open, setOpen] = useState(false);
   const avatar = resolveMediaUrl((user as any)?.avatar || (user as any)?.photoUrl);
   const verified = user?.kycStatus === "approved";
+  const canAllCountries = canAdminSelectAllCountries(user);
+  const allCountriesOn = isMarketplaceAllCountries(country);
+  const countryLabel = allCountriesOn
+    ? "🌍 All Countries"
+    : `${COUNTRY_FLAGS[country] ?? ""} ${country}`.trim();
 
   const renderRows = (rows: Row[]) =>
     rows.map((item) => (
@@ -146,9 +156,7 @@ export default function SettingsScreen() {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.label}>Country & Region</Text>
-              <Text style={styles.value}>
-                {COUNTRY_FLAGS[country] ?? ""} {country}
-              </Text>
+              <Text style={styles.value}>{countryLabel}</Text>
             </View>
             <Feather name="chevron-right" size={18} color="#94A3B8" />
           </Pressable>
@@ -194,6 +202,9 @@ export default function SettingsScreen() {
         <Text style={styles.hint}>
           Wallet, MonCash, FM Card, recharge and transfers are not available in the native apps.
           Guests browse the selected marketplace country; signed-in shoppers use their account country.
+          {canAllCountries
+            ? " Super Admin can pick All Countries or any single market for ops preview."
+            : ""}
         </Text>
       </ScrollView>
 
@@ -201,6 +212,20 @@ export default function SettingsScreen() {
         <Pressable testID="auto-settings-fa270bba" style={styles.backdrop} onPress={() => setOpen(false)}>
           <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
             <Text style={styles.sheetTitle}>Country & Region</Text>
+            {canAllCountries ? (
+              <Pressable
+                testID="settings-country-all"
+                style={styles.countryRow}
+                onPress={async () => {
+                  await setCountry(MARKETPLACE_ALL_COUNTRIES);
+                  setOpen(false);
+                }}
+              >
+                <Text style={styles.flag}>🌍</Text>
+                <Text style={styles.countryName}>All Countries</Text>
+                {allCountriesOn ? <Feather name="check" size={18} color="#F97316" /> : null}
+              </Pressable>
+            ) : null}
             <FlatList
               data={SUPPORTED_COUNTRIES}
               keyExtractor={(item) => item}
@@ -214,7 +239,9 @@ export default function SettingsScreen() {
                 >
                   <Text style={styles.flag}>{COUNTRY_FLAGS[item]}</Text>
                   <Text style={styles.countryName}>{item}</Text>
-                  {item === country ? <Feather name="check" size={18} color="#F97316" /> : null}
+                  {!allCountriesOn && item === country ? (
+                    <Feather name="check" size={18} color="#F97316" />
+                  ) : null}
                 </Pressable>
               )}
             />

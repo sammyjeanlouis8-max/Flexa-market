@@ -344,6 +344,7 @@ export async function fetchBeautyCountries(): Promise<
 export async function fetchBeautyBusinesses(params?: {
   q?: string;
   country?: string;
+  allCountries?: boolean;
   city?: string;
   region?: string;
   businessType?: string;
@@ -364,7 +365,8 @@ export async function fetchBeautyBusinesses(params?: {
 }): Promise<{ businesses: BeautyBusiness[]; total: number }> {
   const qs = new URLSearchParams();
   if (params?.q) qs.set("q", params.q);
-  if (params?.country) qs.set("country", params.country);
+  if (params?.allCountries) qs.set("allCountries", "1");
+  else if (params?.country) qs.set("country", params.country);
   if (params?.city) qs.set("city", params.city);
   if (params?.region) qs.set("region", params.region);
   if (params?.businessType && params.businessType !== "all") qs.set("businessType", params.businessType);
@@ -390,8 +392,14 @@ export async function fetchBeautyBusinesses(params?: {
   return { businesses: data.businesses ?? [], total: data.total ?? 0 };
 }
 
-export async function fetchBeautyBusiness(id: number): Promise<BeautyBusiness> {
-  const res = await fetch(`/api/beauty/businesses/${id}`, { headers: authHeaders() });
+export async function fetchBeautyBusiness(
+  id: number,
+  opts?: { country?: string },
+): Promise<BeautyBusiness> {
+  const qs = new URLSearchParams();
+  if (opts?.country) qs.set("country", opts.country);
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  const res = await fetch(`/api/beauty/businesses/${id}${suffix}`, { headers: authHeaders() });
   const data = await parseJson<{ business: BeautyBusiness }>(res, "Business not found");
   return data.business;
 }

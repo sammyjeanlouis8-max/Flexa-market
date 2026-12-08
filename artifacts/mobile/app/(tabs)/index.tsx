@@ -58,7 +58,7 @@ export default function HomeTab() {
   const router = useRouter();
   const { token, user } = useAuth();
   const { t } = useLanguage();
-  const { country, isReady } = useMarketplace();
+  const { country, isAllCountries, isReady } = useMarketplace();
 
   const [query, setQuery] = useState("");
   const [categories, setCategories] = useState<Category[]>([]);
@@ -91,7 +91,10 @@ export default function HomeTab() {
           if (live) {
             setPicks({
               key: feedKey,
-              rows: rows.filter((r) => r.country === country).slice(0, 10),
+              rows: (isAllCountries
+                ? rows
+                : rows.filter((r) => r.country === country)
+              ).slice(0, 10),
             });
           }
         })
@@ -104,7 +107,7 @@ export default function HomeTab() {
         clearTimeout(timer);
         controller.abort();
       };
-    }, [feedKey, token, refreshing, country]),
+    }, [feedKey, token, refreshing, country, isAllCountries]),
   );
   const visiblePicks = picks?.key === feedKey ? picks.rows : [];
   const homeRows = useMemo(() => {
@@ -124,10 +127,14 @@ export default function HomeTab() {
       setError(null);
       try {
         const [stats, page1, cats] = await Promise.all([
-          fetchHomeStats(country, { token }),
+          fetchHomeStats(isAllCountries ? null : country, {
+            token,
+            allCountries: isAllCountries,
+          }),
           fetchListings(
             {
-              country,
+              country: isAllCountries ? undefined : country,
+              allCountries: isAllCountries,
               page: 1,
               limit: 20,
               category: activeCategory || undefined,
@@ -157,7 +164,7 @@ export default function HomeTab() {
         setRefreshing(false);
       }
     },
-    [activeCategory, country, isReady, token],
+    [activeCategory, country, isAllCountries, isReady, token],
   );
 
   useEffect(() => {
@@ -170,7 +177,8 @@ export default function HomeTab() {
     try {
       const page1 = await fetchListings(
         {
-          country,
+          country: isAllCountries ? undefined : country,
+          allCountries: isAllCountries,
           q: query.trim() || undefined,
           page: 1,
           limit: 20,
@@ -189,7 +197,7 @@ export default function HomeTab() {
     } finally {
       setLoading(false);
     }
-  }, [activeCategory, country, query, token]);
+  }, [activeCategory, country, isAllCountries, query, token]);
 
   const loadMore = useCallback(async () => {
     if (loading || loadingMore || page >= totalPages) return;
@@ -198,7 +206,8 @@ export default function HomeTab() {
       const next = page + 1;
       const data = await fetchListings(
         {
-          country,
+          country: isAllCountries ? undefined : country,
+          allCountries: isAllCountries,
           q: query.trim() || undefined,
           page: next,
           limit: 20,
@@ -214,7 +223,7 @@ export default function HomeTab() {
     } finally {
       setLoadingMore(false);
     }
-  }, [activeCategory, country, loading, loadingMore, page, query, token, totalPages]);
+  }, [activeCategory, country, isAllCountries, loading, loadingMore, page, query, token, totalPages]);
 
   const hero = useMemo(() => {
     return (
@@ -247,12 +256,14 @@ export default function HomeTab() {
           style={styles.countryChip}
           onPress={() => router.push("/settings")}
           accessibilityRole="button"
-          accessibilityLabel={`Change country, currently ${country}`}
+          accessibilityLabel={`Change country, currently ${isAllCountries ? "All Countries" : country}`}
           testID="home-country-chip"
         >
-          <Text style={styles.countryChipFlag}>{COUNTRY_FLAGS[country] ?? "🌍"}</Text>
+          <Text style={styles.countryChipFlag}>
+            {isAllCountries ? "🌍" : (COUNTRY_FLAGS[country] ?? "🌍")}
+          </Text>
           <Text style={styles.countryChipTitle} numberOfLines={1}>
-            {country}
+            {isAllCountries ? "All Countries" : country}
           </Text>
           <Feather name="chevron-down" size={14} color={colors.flexaEmerald} />
         </Pressable>
@@ -302,7 +313,9 @@ export default function HomeTab() {
                   <Text style={styles.boostBadgeText}>BOOSTED</Text>
                 </View>
               ) : null}
-              <Text style={styles.heroEyebrow}>{country} · {t("sponsored")}</Text>
+              <Text style={styles.heroEyebrow}>
+                {isAllCountries ? "All Countries" : country} · {t("sponsored")}
+              </Text>
               <Text style={styles.heroTitle} numberOfLines={2}>
                 {hero.title}
               </Text>
@@ -435,7 +448,7 @@ export default function HomeTab() {
                 </View>
                 <Text style={styles.emptyTitle}>No listings here yet</Text>
                 <Text style={styles.empty}>
-                  No products for {country}. Try another country or browse all categories.
+                  No products for {isAllCountries ? "All Countries" : country}. Try another country or browse all categories.
                 </Text>
                 <Pressable
                   style={styles.emptyCta}

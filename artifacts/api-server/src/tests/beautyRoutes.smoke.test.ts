@@ -48,6 +48,17 @@ describe("beauty routes smoke", () => {
     expect(routes).not.toContain('res.status(400).json({ error: "Country is required for beauty discovery" })');
   });
 
+  it("loads public business detail without requiring country (deep links)", () => {
+    expect(routes).toContain('"/beauty/businesses/:id", optionalAuth, requireBeautyAccess');
+    expect(routes).toContain("Approved deep links must open without a country pick");
+    expect(routes).not.toContain('"Select a marketplace country."');
+  });
+
+  it("allows staff allCountries browse on beauty discovery", () => {
+    expect(routes).toContain("forceAllCountries");
+    expect(routes).toContain("req.query.allCountries");
+  });
+
   it("never trusts client prices and snapshots service details", () => {
     expect(routes).toContain("priceMinorSnapshot");
     expect(routes).toContain("serviceNameSnapshot");

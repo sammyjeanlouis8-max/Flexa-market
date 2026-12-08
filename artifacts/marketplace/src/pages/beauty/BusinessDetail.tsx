@@ -61,7 +61,13 @@ function BusinessDetailBody({ id }: { id: number }) {
   const [busy, setBusy] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!Number.isFinite(id)) return;
+    // Deep links open without a country query — API allows approved public profiles.
+    if (!Number.isFinite(id)) {
+      setBiz(null);
+      setError(true);
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     setLoading(true);
     Promise.all([
@@ -125,7 +131,22 @@ function BusinessDetailBody({ id }: { id: number }) {
     return <p className="text-sm text-muted-foreground">{t("beauty.loading")}</p>;
   }
   if (error || !biz) {
-    return <BeautyEmpty title={t("beauty.loadError")} body={t("beauty.emptyBody")} />;
+    return (
+      <BeautyEmpty
+        title={t("beauty.loadError")}
+        body={t("beauty.detailLoadBody", {
+          defaultValue: "This shop could not be opened. Go back and try again, or switch marketplace country.",
+        })}
+        action={
+          <Link
+            href="/beauty/barbershop"
+            className="rounded-full bg-[hsl(350,45%,40%)] px-4 py-2 text-sm font-bold text-white"
+          >
+            {t("beauty.catBarbershop", { defaultValue: "Barbershop" })}
+          </Link>
+        }
+      />
+    );
   }
 
   const typeLabel = t(`beauty.${businessTypeLabelKey(biz.businessType)}`);

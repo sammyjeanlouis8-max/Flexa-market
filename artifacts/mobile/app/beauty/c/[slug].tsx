@@ -25,15 +25,18 @@ import { beautyTheme as T } from "@/lib/beautyTheme";
 export default function BeautyCategorySlugScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
-  const { country: marketCountry, setCountry } = useMarketplace();
+  const { country: marketCountry, isAllCountries, setCountry } = useMarketplace();
   const router = useRouter();
   const { slug } = useLocalSearchParams<{ slug?: string }>();
   const cat = beautyCategoryBySlug(String(slug || ""));
   const staffBrowse = hasMinRole(user, "moderator");
-  // Staff: marketplace picker. Shoppers: profile country wins.
-  const browseCountry = (
-    staffBrowse ? marketCountry || user?.country : user?.country || marketCountry
-  )?.trim() || undefined;
+  // Staff: marketplace picker (incl. All Countries). Shoppers: profile country wins.
+  const browseCountry = staffBrowse && isAllCountries
+    ? undefined
+    : (
+      staffBrowse ? marketCountry || user?.country : user?.country || marketCountry
+    )?.trim() || undefined;
+  const allCountries = !!(staffBrowse && isAllCountries);
 
   const [q, setQ] = useState("");
   const [minRating, setMinRating] = useState(0);
@@ -78,6 +81,7 @@ export default function BeautyCategorySlugScreen() {
           {
             q: q.trim() || undefined,
             country: browseCountry,
+            allCountries,
             categorySlug: cat?.slug,
             openNow: openNow || undefined,
             homeService: homeService || undefined,
@@ -97,7 +101,7 @@ export default function BeautyCategorySlugScreen() {
     } finally {
       setLoading(false);
     }
-  }, [token, browseCountry, q, cat?.slug, openNow, homeService, minRating, lat, lng, t]);
+  }, [token, browseCountry, allCountries, q, cat?.slug, openNow, homeService, minRating, lat, lng, t]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -136,7 +140,7 @@ export default function BeautyCategorySlugScreen() {
         />
 
         <BeautyCountryPicker
-          value={browseCountry}
+          value={isAllCountries ? marketCountry : browseCountry}
           onChange={(c) => {
             void setCountry(c);
           }}

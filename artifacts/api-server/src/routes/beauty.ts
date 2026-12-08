@@ -730,11 +730,17 @@ router.get("/beauty/businesses", optionalAuth, requireBeautyAccess, async (req, 
     const staff = isStaff(req.user);
     // Super Admin / Moderator may pass ?country= to QA other markets (native + web pickers).
     const staffBrowse = staff || hasRole(req.user, "moderator");
+    const forceAllCountries = staffBrowse && ["1", "true", "yes"].includes(
+      String(req.query.allCountries || "").trim().toLowerCase(),
+    );
     // Authenticated buyers: profile country wins (query cannot spoof).
     // Staff: explicit query country wins so ops can inspect DR shops while profile stays Haiti.
-    const country = staffBrowse && queryCountry
-      ? queryCountry
-      : (profileCountry || queryCountry);
+    // Staff + allCountries=1 (or empty country for SA): no country filter.
+    const country = forceAllCountries
+      ? ""
+      : staffBrowse && queryCountry
+        ? queryCountry
+        : (profileCountry || queryCountry);
     // Guests without a country: empty success so the UI can prompt for location
     // instead of treating discovery as a hard failure.
     if (!country && !staffBrowse) {
@@ -888,34 +894,28 @@ router.get("/beauty/businesses", optionalAuth, requireBeautyAccess, async (req, 
   }
 });
 
-router.get("/beauty/businesses/:id", requireBeautyAccess, async (req, res): Promise<void> => {
+router.get("/beauty/businesses/:id", optionalAuth, requireBeautyAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   if (!Number.isFinite(id)) { res.status(400).json({ error: "Invalid id" }); return; }
   const [row] = await db.select().from(beautyBusinessesTable)
     .where(eq(beautyBusinessesTable.id, id)).limit(1);
   if (!row) { res.status(404).json({ error: "Business not found" }); return; }
   const isOwner = Number(req.userId) === Number(row.ownerId);
-  if (!BEAUTY_PUBLIC_LISTING_STATUSES.has(row.status) && !isOwner && !isStaff(req.user)) {
+  const staffBrowse = isStaff(req.user) || hasRole(req.user, "moderator");
+  if (!BEAUTY_PUBLIC_LISTING_STATUSES.has(row.status) && !isOwner && !staffBrowse) {
     res.status(404).json({ error: "Business not found" }); return;
   }
-  if (!isOwner && !isStaff(req.user)) {
+  // Approved deep links must open without a country pick (cards / shared URLs).
+  // When a country IS known, keep marketplace isolation except for staff QA.
+  if (!isOwner && !staffBrowse) {
     const profileCountry = String(req.user?.country || "").trim();
     const queryCountry = String(req.query.country || "").trim();
     const effective = profileCountry || queryCountry;
-    if (!effective) {
-      res.status(400).json({
-        code: "COUNTRY_REQUIRED",
-        error: req.userId
-          ? "Your account country is required to view this business."
-          : "Select a marketplace country.",
-      });
-      return;
-    }
     if (profileCountry && queryCountry && profileCountry.toLowerCase() !== queryCountry.toLowerCase()) {
       res.status(403).json({ error: "Cannot browse beauty businesses outside your selected country" });
       return;
     }
-    if (row.country && String(row.country).toLowerCase() !== effective.toLowerCase()) {
+    if (effective && row.country && String(row.country).toLowerCase() !== effective.toLowerCase()) {
       res.status(404).json({ error: "Business not found" });
       return;
     }
@@ -974,7 +974,7 @@ router.get("/beauty/businesses/:id", requireBeautyAccess, async (req, res): Prom
   });
 });
 
-router.get("/beauty/businesses/:id/portfolio", requireBeautyAccess, async (req, res): Promise<void> => {
+router.get("/beauty/businesses/:id/portfolio", optionalAuth, requireBeautyAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const [biz] = await db.select().from(beautyBusinessesTable).where(eq(beautyBusinessesTable.id, id)).limit(1);
   if (!biz || (!BEAUTY_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && Number(req.userId) !== Number(biz.ownerId))) {
@@ -1005,7 +1005,7 @@ router.get("/beauty/businesses/:id/portfolio", requireBeautyAccess, async (req, 
   });
 });
 
-router.get("/beauty/businesses/:id/reviews", requireBeautyAccess, async (req, res): Promise<void> => {
+router.get("/beauty/businesses/:id/reviews", optionalAuth, requireBeautyAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const [biz] = await db.select().from(beautyBusinessesTable).where(eq(beautyBusinessesTable.id, id)).limit(1);
   if (!biz || (!BEAUTY_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && Number(req.userId) !== Number(biz.ownerId))) {
@@ -1037,7 +1037,7 @@ router.get("/beauty/businesses/:id/reviews", requireBeautyAccess, async (req, re
   });
 });
 
-router.get("/beauty/professionals/:id", requireBeautyAccess, async (req, res): Promise<void> => {
+router.get("/beauty/professionals/:id", optionalAuth, requireBeautyAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const [pro] = await db.select().from(beautyProfessionalsTable)
     .where(eq(beautyProfessionalsTable.id, id)).limit(1);
@@ -1064,7 +1064,7 @@ router.get("/beauty/professionals/:id", requireBeautyAccess, async (req, res): P
   });
 });
 
-router.get("/beauty/services/:id", requireBeautyAccess, async (req, res): Promise<void> => {
+router.get("/beauty/services/:id", optionalAuth, requireBeautyAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const [svc] = await db.select().from(beautyServicesTable)
     .where(eq(beautyServicesTable.id, id)).limit(1);

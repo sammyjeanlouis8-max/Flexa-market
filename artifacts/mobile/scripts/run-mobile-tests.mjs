@@ -50,6 +50,7 @@ const PREFLIGHT_TESTS = [
   "restaurantNativeUltraProMax.test.js",
   "chatImageBubbleNoBorderOta.test.js",
   "voiceLinearProgressOta.test.js",
+  "homeBoostPremium.test.js",
 ];
 
 const available = new Set(readdirSync(testsDir));
@@ -103,21 +104,24 @@ for (const name of queue) {
   }
 }
 
-{
-  const file = path.join(mobileDir, "lib/nativePath.test.ts");
-  if (existsSync(file)) {
-    const result = spawnSync(
-      process.execPath,
-      ["--experimental-strip-types", file],
-      { cwd: mobileDir, encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "" } },
-    );
-    const out = `${result.stdout || ""}${result.stderr || ""}`.trim();
-    if (result.status === 0) console.log("PASS  lib/nativePath.test.ts");
-    else {
-      failed += 1;
-      console.error("FAIL  lib/nativePath.test.ts");
-      if (out) console.error(out.split("\n").slice(-30).join("\n"));
-    }
+const libSmoke = ["lib/nativePath.test.ts", "lib/planBoosts.test.ts"];
+let libPassed = 0;
+for (const rel of libSmoke) {
+  const file = path.join(mobileDir, rel);
+  if (!existsSync(file)) continue;
+  const result = spawnSync(
+    process.execPath,
+    ["--experimental-strip-types", file],
+    { cwd: mobileDir, encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "" } },
+  );
+  const out = `${result.stdout || ""}${result.stderr || ""}`.trim();
+  if (result.status === 0) {
+    libPassed += 1;
+    console.log(`PASS  ${rel}`);
+  } else {
+    failed += 1;
+    console.error(`FAIL  ${rel}`);
+    if (out) console.error(out.split("\n").slice(-30).join("\n"));
   }
 }
 
@@ -126,4 +130,4 @@ if (failed > 0) {
   process.exit(1);
 }
 
-console.log(`\nMobile preflight tests passed (${queue.length + 1} files).`);
+console.log(`\nMobile preflight tests passed (${queue.length + libPassed} files).`);

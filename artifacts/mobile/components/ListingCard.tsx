@@ -14,6 +14,7 @@ import {
   homeCardWidth,
   homeImageHeight,
 } from "@/constants/layoutMetrics";
+import { useLanguage } from "@/context/LanguageContext";
 import type { Listing } from "@/lib/api";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 
@@ -28,6 +29,7 @@ export function ListingCard({
   onFavoriteToggle,
   isFavorited = false,
 }: ListingCardProps) {
+  const { t } = useLanguage();
   const { width: winW } = useWindowDimensions();
   // Match WebView: square media at the same useful width (169@390, 154@360).
   const cardWidth = homeCardWidth(winW);
@@ -54,6 +56,10 @@ export function ListingCard({
           marginBottom: HOME_METRICS.rowGap / 2,
           borderRadius: HOME_METRICS.cardRadius,
         },
+        item.isBoosted === true && {
+          borderColor: "#F97316",
+          borderWidth: 1,
+        },
         pressed && styles.pressed,
       ]}
       onPress={openListing}
@@ -75,9 +81,10 @@ export function ListingCard({
             <Feather name="image" size={28} color="#94a3b8" />
           </View>
         )}
-        {item.isBoosted ? (
-          <View style={styles.boostBadge}>
-            <Text style={styles.boostText}>Boost</Text>
+        {item.isBoosted === true ? (
+          <View pointerEvents="none" style={styles.boostBadge}>
+            <Feather name="zap" size={11} color="#FFFFFF" />
+            <Text style={styles.boostText}>{t("sponsored")}</Text>
           </View>
         ) : null}
         {imgCount > 1 ? (
@@ -89,6 +96,8 @@ export function ListingCard({
           <Pressable
             style={styles.favBtn}
             hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={isFavorited ? "Remove favorite" : "Add favorite"}
             onPress={(e) => {
               e.stopPropagation?.();
               onFavoriteToggle(item.id, !isFavorited);
@@ -97,7 +106,7 @@ export function ListingCard({
             <Feather
               name="heart"
               size={16}
-              color={isFavorited ? "#F97316" : "#FFFFFF"}
+              color={isFavorited ? "#F97316" : "#0F172A"}
             />
           </Pressable>
         ) : null}
@@ -162,11 +171,19 @@ const styles = StyleSheet.create({
     top: 8,
     left: 8,
     backgroundColor: "#F97316",
-    borderRadius: 999,
     paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingVertical: 4,
+    borderRadius: 999,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    zIndex: 5,
   },
-  boostText: { color: "#fff", fontSize: 10, fontWeight: "800" },
+  boostText: {
+    color: "#FFFFFF",
+    fontSize: 10,
+    fontWeight: "800",
+  },
   countPill: {
     position: "absolute",
     left: 8,
@@ -184,9 +201,10 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: "rgba(15,23,42,0.35)",
+    backgroundColor: "#FFFFFF",
     alignItems: "center",
     justifyContent: "center",
+    zIndex: 6,
   },
   // Web .listing-card-info padding: 10px
   info: { gap: 2 },

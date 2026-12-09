@@ -10,6 +10,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   FlatList,
   Pressable,
   RefreshControl,
@@ -30,12 +31,16 @@ import {
   fetchHomePicks,
   fetchHomeStats,
   fetchListings,
+  recordBoostAnalyticsEvent,
   recordHomeSearch,
+  recordListingBoostImpression,
   type Listing,
 } from "@/lib/api";
 import { COUNTRY_FLAGS } from "@/lib/countries";
+import { addFavorite, fetchFavorites, removeFavorite } from "@/lib/favoritesApi";
 import { useTabContentPaddingBottom } from "@/hooks/useTabContentInsets";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
+import { planBoosts } from "@/lib/planBoosts";
 
 type Category = {
   id: number | string;
@@ -45,7 +50,6 @@ type Category = {
 };
 
 const FOREST = "#146C43";
-const FOREST_DARK = "#0F5434";
 const MINT = "#ECFDF5";
 
 function formatPrice(listing: Listing) {
@@ -73,6 +77,9 @@ export default function HomeTab() {
   const [error, setError] = useState<string | null>(null);
 
   const [picks, setPicks] = useState<{ key: string; rows: Listing[] } | null>(null);
+  const [slide, setSlide] = useState(0);
+  const [favoriteIds, setFavoriteIds] = useState<Set<number>>(new Set());
+  const impressedBoostIds = React.useRef<Set<number>>(new Set());
   const feedKey =
     token && user && isReady && !query.trim() && !activeCategory
       ? JSON.stringify([user.id, country])
@@ -109,8 +116,28 @@ export default function HomeTab() {
       };
     }, [feedKey, token, refreshing, country, isAllCountries]),
   );
+  useFocusEffect(
+    useCallback(() => {
+      if (!token) {
+        setFavoriteIds(new Set());
+        return;
+      }
+      let live = true;
+      void fetchFavorites({ token })
+        .then((rows) => {
+          if (!live) return;
+          setFavoriteIds(new Set(rows.map((r) => Number(r.id)).filter(Boolean)));
+        })
+        .catch(() => {
+          if (live) setFavoriteIds(new Set());
+        });
+      return () => {
+        live = false;
+      };
+    }, [token, country]),
+  );
   const visiblePicks = picks?.key === feedKey ? picks.rows : [];
-  const homeRows = useMemo(() => {
+  const baseRows = useMemo(() => {
     const seen = new Set<number>();
     return [...visiblePicks, ...listings].filter((row) => {
       if (seen.has(row.id)) return false;
@@ -118,6 +145,25 @@ export default function HomeTab() {
       return true;
     });
   }, [visiblePicks, listings]);
+
+  const filtered = Boolean(query.trim() || activeCategory);
+
+  const { slides, rows } = useMemo(
+    () =>
+      planBoosts(
+        filtered ? [] : featured,
+        baseRows,
+        isAllCountries ? null : country,
+        (p) => Boolean(resolveMediaUrl(p.images?.[0])),
+      ),
+    [filtered, featured, baseRows, country, isAllCountries],
+  );
+
+  const homeRows = filtered ? baseRows : rows;
+
+  const count = filtered ? 0 : slides.length;
+
+  const hero = count ? slides[slide % count] : undefined;
 
   const loadHome = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
@@ -225,15 +271,78 @@ export default function HomeTab() {
     }
   }, [activeCategory, country, isAllCountries, loading, loadingMore, page, query, token, totalPages]);
 
-  const hero = useMemo(() => {
-    return (
-      featured.find((l) => l.isBoosted) ||
-      featured[0] ||
-      listings.find((l) => l.isBoosted) ||
-      listings[0] ||
-      null
-    );
-  }, [featured, listings]);
+  useFocusEffect(
+    useCallback(() => {
+      if (count < 2) return;
+
+      const timer = setInterval(() => {
+        if (AppState.currentState === "active") {
+          setSlide((i) => (i + 1) % count);
+        }
+      }, 7000);
+
+      return () => clearInterval(timer);
+    }, [count, country]),
+  );
+
+  useEffect(() => {
+    setSlide(0);
+    impressedBoostIds.current.clear();
+  }, [country, isAllCountries, filtered]);
+
+  useEffect(() => {
+    if (!hero || hero.isBoosted !== true) return;
+    if (impressedBoostIds.current.has(hero.id)) return;
+    impressedBoostIds.current.add(hero.id);
+    void recordListingBoostImpression(hero.id, { token });
+    void recordBoostAnalyticsEvent(hero.id, "impression", {
+      token,
+      source: "home_hero",
+      country: isAllCountries ? null : country,
+    });
+  }, [hero, token, country, isAllCountries]);
+
+  const onToggleFavorite = useCallback(
+    async (id: number, next: boolean) => {
+      if (!token) {
+        router.push("/auth/login");
+        return;
+      }
+      setFavoriteIds((prev) => {
+        const copy = new Set(prev);
+        if (next) copy.add(id);
+        else copy.delete(id);
+        return copy;
+      });
+      try {
+        if (next) await addFavorite(id, { token });
+        else await removeFavorite(id, { token });
+      } catch {
+        setFavoriteIds((prev) => {
+          const copy = new Set(prev);
+          if (next) copy.delete(id);
+          else copy.add(id);
+          return copy;
+        });
+      }
+    },
+    [token, router],
+  );
+
+  const openHero = useCallback(() => {
+    if (!hero) return;
+    if (hero.isBoosted === true) {
+      void recordBoostAnalyticsEvent(hero.id, "click", {
+        token,
+        source: "home_hero",
+        country: isAllCountries ? null : country,
+      });
+    }
+    router.push({
+      pathname: "/listing/[id]",
+      params: { id: String(hero.id) },
+    });
+  }, [hero, token, country, isAllCountries, router]);
 
   const listPadBottom = useTabContentPaddingBottom(88);
 
@@ -296,45 +405,67 @@ export default function HomeTab() {
 
       {hero ? (
         <Pressable
-          onPress={() =>
-            router.push({ pathname: "/listing/[id]", params: { id: String(hero.id) } })
-          }
+          accessibilityRole="button"
           testID="home-promo-banner"
+          onPress={openHero}
         >
           <LinearGradient
-            colors={[FOREST, FOREST_DARK]}
+            colors={["#075C39", "#146C43", "#D1FAE5"]}
+            locations={[0, 0.54, 1]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.hero}
           >
             <View style={styles.heroCopy}>
-              {hero.isBoosted ? (
-                <View style={styles.boostBadge}>
-                  <Text style={styles.boostBadgeText}>BOOSTED</Text>
-                </View>
-              ) : null}
-              <Text style={styles.heroEyebrow}>
-                {isAllCountries ? "All Countries" : country} · {t("sponsored")}
-              </Text>
+              <View style={styles.boostBadge}>
+                <Text style={styles.boostBadgeText}>
+                  ⚡ {t("sponsored")}
+                </Text>
+              </View>
+
               <Text style={styles.heroTitle} numberOfLines={2}>
                 {hero.title}
               </Text>
+
               <Text style={styles.heroPrice}>{formatPrice(hero)}</Text>
+
               <View style={styles.shopNow}>
-                <Text style={styles.shopNowText}>Shop Now</Text>
+                <Text style={styles.shopNowText}>{t("shopNow")}</Text>
                 <Feather name="chevron-right" size={14} color="#FFFFFF" />
               </View>
             </View>
+
             {resolveMediaUrl(hero.images?.[0]) ? (
               <Image
-                source={{ uri: resolveMediaUrl(hero.images?.[0]) }}
+                source={{
+                  uri: resolveMediaUrl(hero.images?.[0]),
+                }}
                 style={styles.heroImage}
-                contentFit="cover"
+                contentFit="contain"
+                transition={250}
+                recyclingKey={String(hero.id)}
               />
             ) : (
               <View style={[styles.heroImage, { backgroundColor: "rgba(255,255,255,0.12)" }]} />
             )}
           </LinearGradient>
+
+          {count > 1 ? (
+            <View style={styles.heroDots}>
+              {slides.map((product, index) => (
+                <View
+                  key={product.id}
+                  style={[
+                    styles.heroDot,
+                    {
+                      backgroundColor:
+                        index === slide % count ? "#146C43" : "#D1D5DB",
+                    },
+                  ]}
+                />
+              ))}
+            </View>
+          ) : null}
         </Pressable>
       ) : null}
 
@@ -423,7 +554,13 @@ export default function HomeTab() {
           columnWrapperStyle={styles.gridRow}
           contentContainerStyle={[styles.listContent, { paddingBottom: listPadBottom }]}
           ListHeaderComponent={header}
-          renderItem={({ item }) => <ListingCard item={item} />}
+          renderItem={({ item }) => (
+            <ListingCard
+              item={item}
+              isFavorited={favoriteIds.has(item.id)}
+              onFavoriteToggle={onToggleFavorite}
+            />
+          )}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -541,43 +678,73 @@ const styles = StyleSheet.create({
   catTabTextActive: { color: colors.flexaGreen, fontWeight: "800" },
   catEmoji: { fontSize: 13 },
   hero: {
-    borderRadius: 14,
+    minHeight: 132,
+    borderRadius: 16,
     overflow: "hidden",
-    minHeight: 92,
-    maxHeight: 104,
     flexDirection: "row",
+    alignItems: "stretch",
   },
-  heroCopy: { flex: 1, padding: 10, justifyContent: "center", gap: 2 },
-  heroEyebrow: {
-    fontSize: 9,
-    fontWeight: "800",
-    color: "rgba(255,255,255,0.7)",
-    letterSpacing: 0.5,
-    textTransform: "uppercase",
+  heroCopy: {
+    flex: 1,
+    padding: 12,
+    justifyContent: "center",
+    gap: 5,
   },
   boostBadge: {
     alignSelf: "flex-start",
-    backgroundColor: colors.flexaOrange,
+    backgroundColor: "#F97316",
     borderRadius: 999,
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
-  boostBadgeText: { color: "#FFFFFF", fontSize: 10, fontWeight: "800", letterSpacing: 0.5 },
-  heroTitle: { color: "#FFFFFF", fontSize: 15, fontWeight: "800", lineHeight: 18 },
-  heroPrice: { color: "rgba(255,255,255,0.9)", fontSize: 13, fontWeight: "700" },
+  boostBadgeText: {
+    color: "#FFFFFF",
+    fontSize: 10,
+    fontWeight: "800",
+  },
+  heroTitle: {
+    color: "#FFFFFF",
+    fontSize: 17,
+    fontWeight: "800",
+    lineHeight: 21,
+    letterSpacing: -0.3,
+  },
+  heroPrice: {
+    color: "#FFFFFF",
+    fontSize: 19,
+    fontWeight: "900",
+  },
   shopNow: {
-    marginTop: 2,
     alignSelf: "flex-start",
-    backgroundColor: colors.flexaOrange,
+    backgroundColor: "#F97316",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
     flexDirection: "row",
     alignItems: "center",
-    gap: 2,
+    gap: 3,
   },
-  shopNowText: { color: "#FFFFFF", fontWeight: "800", fontSize: 12 },
-  heroImage: { width: "38%", maxWidth: 140 },
+  shopNowText: {
+    color: "#FFFFFF",
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  heroImage: {
+    width: "41%",
+    alignSelf: "stretch",
+  },
+  heroDots: {
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    marginTop: 5,
+    gap: 5,
+  },
+  heroDot: {
+    height: 7,
+    width: 7,
+    borderRadius: 4,
+  },
   section: { gap: 10 },
   sectionHead: {
     flexDirection: "row",

@@ -266,23 +266,50 @@ export default function WholesaleProductScreen() {
                 ))}
               </View>
             ) : null}
-            <Text style={styles.tags}>
-              {(product.category || "Wholesale").toUpperCase()} · WHOLESALE
-            </Text>
-            <Text style={styles.seller}>
-              {product.sellerName || "Seller"}
-              {product.city ? ` · ${product.city}` : ""}
-              {product.country ? ` · ${product.country}` : ""}
-            </Text>
-
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>WHOLESALE</Text>
+            </View>
+            <Text style={styles.title}>{product.title}</Text>
             <Text style={styles.price}>
-              {formatMoney(unit, product.currency)} / {pack}
+              {(() => {
+                const prices = [
+                  product.unitPrice,
+                  ...(product.tiers || []).map((tier) => tier.unitPrice),
+                ].filter((n) => Number.isFinite(n) && n > 0);
+                const lo = Math.min(...prices);
+                const hi = Math.max(...prices);
+                return lo === hi
+                  ? `${formatMoney(lo, product.currency)} / ${pack}`
+                  : `${formatMoney(lo, product.currency)} – ${formatMoney(hi, product.currency)} / ${pack}`;
+              })()}
             </Text>
+            <View style={styles.metaLine}>
+              <Text style={styles.meta}>Min. order {moq} {pack}{moq === 1 ? "" : "s"}</Text>
+              {product.stockVisible !== false && product.stockQuantity != null ? (
+                <Text style={styles.stockOk}>{product.stockQuantity} in stock</Text>
+              ) : null}
+            </View>
+            <Pressable
+              style={styles.sellerRow}
+              onPress={() => router.push(`/wholesale/stores/${product.sellerId}`)}
+              testID="wholesale-seller-row"
+            >
+              {product.sellerAvatar ? (
+                <Image source={{ uri: product.sellerAvatar }} style={styles.sellerAvatar} contentFit="cover" />
+              ) : (
+                <View style={[styles.sellerAvatar, styles.heroEmpty]}>
+                  <Feather name="user" size={16} color={T.accent} />
+                </View>
+              )}
+              <View style={{ flex: 1 }}>
+                <Text style={styles.sellerName}>{product.sellerName || "Seller"}</Text>
+                <Text style={styles.meta}>
+                  {[product.city, product.country].filter(Boolean).join(", ") || "Wholesale supplier"}
+                </Text>
+              </View>
+              <Feather name="chevron-right" size={18} color={T.muted} />
+            </Pressable>
             <Text style={styles.meta}>{itemsPer} items per {pack}</Text>
-            <Text style={styles.meta}>Minimum order: {moq} {pack}{moq === 1 ? "" : "s"}</Text>
-            {product.stockQuantity != null ? (
-              <Text style={styles.meta}>Available stock: {product.stockQuantity} {pack}s</Text>
-            ) : null}
 
             <Text style={styles.label}>PACKAGE QUANTITY</Text>
             <View style={styles.qtyRow}>
@@ -313,7 +340,7 @@ export default function WholesaleProductScreen() {
               {inc > 1 ? ` · Step ${inc}` : ""}
             </Text>
             <Text style={styles.total} testID="wholesale-quote-total">
-              Estimated quote: {formatMoney(total, product.currency)}
+              Estimated total: {formatMoney(total, product.currency)}
             </Text>
             <Text style={styles.hint}>
               Chat with seller · No online checkout. Request a formal quotation or message the supplier.
@@ -368,17 +395,17 @@ export default function WholesaleProductScreen() {
             </Pressable>
 
             <Pressable
-              style={[styles.secondaryCta, chatting && { opacity: 0.7 }]}
+              style={[styles.messageCta, chatting && { opacity: 0.7 }]}
               onPress={() => void onChat()}
               disabled={chatting}
               testID="wholesale-chat-seller"
             >
               {chatting ? (
-                <ActivityIndicator color={T.accent} />
+                <ActivityIndicator color={T.white} />
               ) : (
                 <>
-                  <Feather name="message-circle" size={18} color={T.accent} />
-                  <Text style={styles.secondaryCtaText}>Message Supplier</Text>
+                  <Feather name="message-circle" size={18} color={T.white} />
+                  <Text style={styles.messageCtaText}>Message seller</Text>
                 </>
               )}
             </Pressable>
@@ -427,15 +454,27 @@ export default function WholesaleProductScreen() {
               </Text>
             ) : null}
             {product.tiers?.length ? (
-              <View style={{ marginTop: 10 }}>
+              <View style={styles.tierBox}>
                 <Text style={styles.descLabel}>Volume pricing</Text>
-                {product.tiers.map((tier) => (
-                  <Text key={tier.id ?? `${tier.minQuantity}-${tier.unitPrice}`} style={styles.meta}>
-                    {tier.minQuantity}
-                    {tier.maxQuantity != null ? `–${tier.maxQuantity}` : "+"} {pack}s →{" "}
-                    {formatMoney(tier.unitPrice, product.currency)} / {pack}
-                  </Text>
-                ))}
+                {product.tiers.map((tier) => {
+                  const active =
+                    qty >= tier.minQuantity
+                    && (tier.maxQuantity == null || qty <= tier.maxQuantity);
+                  return (
+                    <View
+                      key={tier.id ?? `${tier.minQuantity}-${tier.unitPrice}`}
+                      style={[styles.tierRow, active && styles.tierRowActive]}
+                    >
+                      <Text style={[styles.tierQty, active && styles.tierTextActive]}>
+                        {tier.minQuantity}
+                        {tier.maxQuantity != null ? `–${tier.maxQuantity}` : "+"}
+                      </Text>
+                      <Text style={[styles.tierPrice, active && styles.tierTextActive]}>
+                        {formatMoney(tier.unitPrice, product.currency)} / {pack}
+                      </Text>
+                    </View>
+                  );
+                })}
               </View>
             ) : null}
             {product.description ? (
@@ -457,9 +496,32 @@ const styles = StyleSheet.create({
   heroEmpty: { alignItems: "center", justifyContent: "center" },
   thumbRow: { flexDirection: "row", gap: 8, marginTop: 8 },
   thumb: { width: 56, height: 56, borderRadius: 10, backgroundColor: T.mint },
-  tags: { marginTop: 12, fontSize: 11, fontWeight: "800", color: T.accent, letterSpacing: 0.4 },
-  seller: { fontSize: 13, color: T.muted },
-  price: { marginTop: 6, fontSize: 22, fontWeight: "800", color: T.forest },
+  badge: {
+    alignSelf: "flex-start",
+    marginTop: 12,
+    backgroundColor: T.mint,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  badgeText: { fontSize: 10, fontWeight: "800", color: T.forest, letterSpacing: 0.4 },
+  title: { marginTop: 8, fontSize: 22, fontWeight: "800", color: T.ink },
+  price: { marginTop: 6, fontSize: 20, fontWeight: "800", color: T.forest },
+  metaLine: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 4 },
+  stockOk: { fontSize: 12, fontWeight: "700", color: T.forest },
+  sellerRow: {
+    marginTop: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: T.white,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    padding: 10,
+  },
+  sellerAvatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: T.mint },
+  sellerName: { fontSize: 14, fontWeight: "800", color: T.ink },
   label: {
     marginTop: 14,
     fontSize: 11,
@@ -497,10 +559,10 @@ const styles = StyleSheet.create({
   hint: { marginTop: 4, fontSize: 12, color: T.muted },
   cta: {
     marginTop: 16,
-    alignSelf: "flex-start",
+    alignSelf: "stretch",
     backgroundColor: T.accent,
-    borderRadius: 10,
-    height: 44,
+    borderRadius: 12,
+    height: 48,
     paddingHorizontal: 18,
     flexDirection: "row",
     alignItems: "center",
@@ -508,21 +570,19 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   ctaText: { color: T.white, fontSize: 14, fontWeight: "800" },
-  secondaryCta: {
+  messageCta: {
     marginTop: 10,
-    alignSelf: "flex-start",
-    backgroundColor: T.white,
-    borderRadius: 10,
-    height: 44,
+    alignSelf: "stretch",
+    backgroundColor: T.forest,
+    borderRadius: 12,
+    height: 48,
     paddingHorizontal: 18,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.accent,
   },
-  secondaryCtaText: { color: T.accent, fontSize: 14, fontWeight: "800" },
+  messageCtaText: { color: T.white, fontSize: 14, fontWeight: "800" },
   input: {
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
@@ -536,4 +596,24 @@ const styles = StyleSheet.create({
   depot: { marginTop: 12, fontSize: 13, color: T.muted },
   descLabel: { marginTop: 18, fontSize: 14, fontWeight: "800", color: T.ink },
   desc: { marginTop: 6, fontSize: 14, color: T.muted, lineHeight: 20 },
+  tierBox: {
+    marginTop: 10,
+    backgroundColor: T.white,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    overflow: "hidden",
+  },
+  tierRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: T.line,
+  },
+  tierRowActive: { backgroundColor: T.mint },
+  tierQty: { fontSize: 13, fontWeight: "700", color: T.ink },
+  tierPrice: { fontSize: 13, fontWeight: "800", color: T.forest },
+  tierTextActive: { color: T.forest },
 });

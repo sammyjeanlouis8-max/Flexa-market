@@ -17,9 +17,11 @@ import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 export function WholesaleProductCard({
   product,
   width,
+  compact = false,
 }: {
   product: WholesaleProduct;
   width: number;
+  compact?: boolean;
 }) {
   const { t } = useLanguage();
   const { token, user } = useAuth();
@@ -38,6 +40,15 @@ export function WholesaleProductCard({
   if (stockVisible && stock != null && stock > 0) {
     stockLabel = `${t("wholesale_stock") || "Stock"} ${stock}+`;
   }
+  const tierPrices = (product.tiers || [])
+    .map((tier) => Number(tier.unitPrice))
+    .filter((n) => Number.isFinite(n) && n > 0);
+  const minTier = tierPrices.length ? Math.min(...tierPrices, product.unitPrice) : product.unitPrice;
+  const maxTier = tierPrices.length ? Math.max(...tierPrices, product.unitPrice) : product.unitPrice;
+  const priceLabel =
+    compact && minTier !== maxTier
+      ? `${formatMoney(minTier, product.currency)} – ${formatMoney(maxTier, product.currency)}`
+      : formatMoney(product.unitPrice, product.currency);
 
   const onFavorite = async () => {
     if (!token) {
@@ -93,15 +104,22 @@ export function WholesaleProductCard({
     >
       <View style={styles.thumbWrap}>
         {img ? (
-          <Image source={{ uri: img }} style={styles.thumb} contentFit="cover" transition={150} />
+          <Image
+            source={{ uri: img }}
+            style={[styles.thumb, compact && { aspectRatio: 1.42 }]}
+            contentFit="cover"
+            transition={150}
+          />
         ) : (
-          <View style={[styles.thumb, styles.thumbEmpty]}>
+          <View style={[styles.thumb, compact && { aspectRatio: 1.42 }, styles.thumbEmpty]}>
             <Feather name="package" size={28} color={T.accent} />
           </View>
         )}
-        <View style={styles.tag}>
-          <Text style={styles.tagText}>{(t("wholesale_bulkBadge") || "Wholesale").toUpperCase()}</Text>
-        </View>
+        {!compact ? (
+          <View style={styles.tag}>
+            <Text style={styles.tagText}>{(t("wholesale_bulkBadge") || "Wholesale").toUpperCase()}</Text>
+          </View>
+        ) : null}
         <Pressable
           style={styles.fav}
           onPress={() => void onFavorite()}
@@ -116,46 +134,52 @@ export function WholesaleProductCard({
         {product.title}
       </Text>
       <Text style={styles.price}>
-        {formatMoney(product.unitPrice, product.currency)}
+        {priceLabel}
         <Text style={styles.unit}> / {product.wholesaleUnitType}</Text>
       </Text>
       <View style={styles.metaRow}>
         <Feather name="layers" size={11} color={T.muted} />
         <Text style={styles.meta} numberOfLines={1}>
-          {t("wholesale_minOrder") || "MOQ"} {product.minOrderQty}
-          {stockLabel ? ` · ${stockLabel}` : ""}
+          {t("wholesale_minOrder") || "Min. order"} {product.minOrderQty}
+          {!compact && stockLabel ? ` · ${stockLabel}` : ""}
         </Text>
       </View>
-      <View style={styles.metaRow}>
-        <Feather name="user" size={11} color={T.muted} />
-        <Text style={styles.meta} numberOfLines={1}>
-          {supplier}
-        </Text>
-        {verified ? (
-          <View style={styles.verified}>
-            <Feather name="check" size={9} color={T.white} />
+      {compact ? (
+        <View style={{ height: 10 }} />
+      ) : (
+        <>
+          <View style={styles.metaRow}>
+            <Feather name="user" size={11} color={T.muted} />
+            <Text style={styles.meta} numberOfLines={1}>
+              {supplier}
+            </Text>
+            {verified ? (
+              <View style={styles.verified}>
+                <Feather name="check" size={9} color={T.white} />
+              </View>
+            ) : null}
           </View>
-        ) : null}
-      </View>
-      {place ? (
-        <View style={styles.metaRow}>
-          <Feather name="map-pin" size={11} color={T.muted} />
-          <Text style={styles.meta} numberOfLines={1}>
-            {t("wholesale_depot") || "Depot"}: {place}
-          </Text>
-        </View>
-      ) : null}
-      <Pressable
-        style={styles.contact}
-        onPress={() => void onContact()}
-        disabled={busy}
-        testID={`wholesale-contact-${product.id}`}
-      >
-        <Feather name="message-circle" size={13} color={T.forest} />
-        <Text style={styles.contactText} numberOfLines={1}>
-          {t("wholesale_contactSupplier") || "Contact Supplier"}
-        </Text>
-      </Pressable>
+          {place ? (
+            <View style={styles.metaRow}>
+              <Feather name="map-pin" size={11} color={T.muted} />
+              <Text style={styles.meta} numberOfLines={1}>
+                {t("wholesale_depot") || "Depot"}: {place}
+              </Text>
+            </View>
+          ) : null}
+          <Pressable
+            style={styles.contact}
+            onPress={() => void onContact()}
+            disabled={busy}
+            testID={`wholesale-contact-${product.id}`}
+          >
+            <Feather name="message-circle" size={13} color={T.forest} />
+            <Text style={styles.contactText} numberOfLines={1}>
+              {t("wholesale_contactSupplier") || "Contact Supplier"}
+            </Text>
+          </Pressable>
+        </>
+      )}
     </Pressable>
   );
 }

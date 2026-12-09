@@ -15,6 +15,7 @@ import { getOfficialFallbackBanners } from "@/lib/marketHeroBanners";
 import {
   HOME_PROMO_VIDEO_CARD_LIMIT,
   HOME_PROMO_VIDEO_PREVIEW_QUERY_LIMIT,
+  selectHomePromoFillers,
   selectHomePromoVideos,
 } from "@/lib/boostAdControls";
 import { getOrCreateBoostGuestId } from "@/lib/boostAdRotation";
@@ -234,24 +235,21 @@ function VideoPromoSection({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fillers notified separately
   }, [token, countryFilter, user?.id]);
 
-  const cards = videos.slice(0, HOME_PROMO_VIDEO_CARD_LIMIT);
-  const videoIds = new Set(cards.map((video) => String(video.id)));
-  const seenProductIds = new Set<string>();
-  const fillers =
-    cards.length > 0
-      ? products
-          .filter((product) => {
-            const id = String(product.id);
-            if (videoIds.has(id) || seenProductIds.has(id)) return false;
-            seenProductIds.add(id);
-            return true;
-          })
-          .slice(0, 3 - cards.length)
-      : [];
+  // Videos and products are separate entities — never cross-filter by shared numeric IDs.
+  const cards = useMemo(
+    () => videos.slice(0, HOME_PROMO_VIDEO_CARD_LIMIT),
+    [videos],
+  );
 
+  const fillers = useMemo(
+    () => selectHomePromoFillers(products, cards.length, HOME_PROMO_VIDEO_CARD_LIMIT),
+    [cards.length, products],
+  );
+
+  const fillerIdsKey = fillers.map((f) => f.id).join(",");
   useEffect(() => {
-    onFillersChange?.(fillers.map((f) => f.id));
-  }, [fillers, onFillersChange]);
+    onFillersChange?.(fillerIdsKey ? fillerIdsKey.split(",").map(Number) : []);
+  }, [fillerIdsKey, onFillersChange]);
 
   const recordHomeImpression = useCallback(
     (videoId: number) => {
@@ -306,7 +304,9 @@ function VideoPromoSection({
     };
   }, [cards, recordHomeImpression]);
 
-  if (loading || cards.length === 0) {
+  if (loading) return null;
+
+  if (cards.length + fillers.length === 0) {
     return null;
   }
 
@@ -314,6 +314,7 @@ function VideoPromoSection({
     <section
       data-testid="home-promo-video-strip"
       data-promo-card-count={cards.length}
+      data-promo-fill-count={fillers.length}
       data-promo-card-limit={HOME_PROMO_VIDEO_CARD_LIMIT}
       aria-label={t("home.videoPromo", { defaultValue: "Video Promo" })}
     >
@@ -578,6 +579,23 @@ export default function Home() {
         }),
     }));
   }, [allListings, activeCategory]);
+
+  // Stable product pool for empty promo slots (same-country listings from PROMAX).
+  const promoFillProducts = useMemo<PromoFillProduct[]>(
+    () =>
+      promaxGroups
+        .flatMap((group) => group.listings)
+        .filter((listing) => !personalizedIds.has(listing.id))
+        .map((listing) => ({
+          id: listing.id,
+          title: listing.title,
+          imageUrl: listing.images?.find((image) => image && image.trim()) || "",
+          formattedPrice: formatPriceHome(listing),
+          sponsored: !!listing.isBoosted,
+          onOpen: () => setLocation(`/listings/${listing.id}`),
+        })),
+    [promaxGroups, personalizedIds, setLocation],
+  );
 
   // Real boosted listings only — used for hero (never invent promotions).
   // Country eligibility is enforced server-side; re-check client-side so a paid
@@ -1358,17 +1376,7 @@ export default function Home() {
         <VideoPromoSection
           countryFilter={isAdmin ? effectiveAdminCountry : (activeCountry ?? null)}
           onFillersChange={onPromoFillersChange}
-          products={promaxGroups
-            .flatMap((group) => group.listings)
-            .filter((listing) => !personalizedIds.has(listing.id))
-            .map((listing) => ({
-              id: listing.id,
-              title: listing.title,
-              imageUrl: listing.images?.find((image) => image && image.trim()) || "",
-              formattedPrice: formatPriceHome(listing),
-              sponsored: !!listing.isBoosted,
-              onOpen: () => setLocation(`/listings/${listing.id}`),
-            }))}
+          products={promoFillProducts}
         />
 
         {/* === FEATURED PRODUCTS (3-col mobile Alibaba density) — shared PROMAX order === */}

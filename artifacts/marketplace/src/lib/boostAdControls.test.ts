@@ -5,6 +5,7 @@ import {
   resolveBoostAdCtaLabel,
   resolveBoostAdSkipInLabel,
   resolveBoostAdSkipLabel,
+  selectHomePromoFillers,
   selectHomePromoVideos,
 } from "./boostAdControls";
 
@@ -109,5 +110,40 @@ describe("selectHomePromoVideos", () => {
         pool.slice(0, expected).map((v) => v.id),
       );
     }
+  });
+});
+
+describe("selectHomePromoFillers", () => {
+  const products = [
+    { id: 10 },
+    { id: 20 },
+    { id: 30 },
+    { id: 40 },
+  ];
+
+  it.each([
+    { videos: 3, expected: [] as number[] },
+    { videos: 2, expected: [10] },
+    { videos: 1, expected: [10, 20] },
+    { videos: 0, expected: [10, 20, 30] },
+  ])("fills remaining slots for $videos videos → $expected", ({ videos, expected }) => {
+    expect(selectHomePromoFillers(products, videos).map((p) => p.id)).toEqual(expected);
+  });
+
+  it("dedupes duplicate product ids without fabricating extras", () => {
+    const dupes = [{ id: 1 }, { id: 1 }, { id: 2 }, { id: 2 }, { id: 3 }];
+    expect(selectHomePromoFillers(dupes, 0).map((p) => p.id)).toEqual([1, 2, 3]);
+    expect(selectHomePromoFillers(dupes, 1).map((p) => p.id)).toEqual([1, 2]);
+  });
+
+  it("keeps a product whose numeric id matches a video id (separate entities)", () => {
+    // Video cards may use id=10; fillers must still allow product id=10.
+    const pool = [{ id: 10 }, { id: 11 }, { id: 12 }];
+    expect(selectHomePromoFillers(pool, 1).map((p) => p.id)).toEqual([10, 11]);
+  });
+
+  it("shows only available items when the product pool is short", () => {
+    expect(selectHomePromoFillers([{ id: 7 }], 0).map((p) => p.id)).toEqual([7]);
+    expect(selectHomePromoFillers([], 0)).toEqual([]);
   });
 });

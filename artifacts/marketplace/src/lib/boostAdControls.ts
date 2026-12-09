@@ -138,3 +138,27 @@ export function selectHomePromoVideos<T extends HomePromoCandidate>(
     })
     .slice(0, Math.min(3, Math.max(0, limit)));
 }
+
+/**
+ * Fill remaining Home promo slots with products. Video count alone drives how
+ * many slots remain — never exclude a product because its numeric id matches a
+ * video id (separate entity spaces).
+ */
+export function selectHomePromoFillers<T extends { id: number }>(
+  products: T[],
+  videoCount: number,
+  limit = HOME_PROMO_VIDEO_CARD_LIMIT,
+): T[] {
+  const cap = Math.min(3, Math.max(0, limit));
+  const remainingSlots = Math.max(0, cap - Math.max(0, videoCount));
+  if (remainingSlots === 0) return [];
+
+  const seen = new Set<number>();
+  return products
+    .filter((product) => {
+      if (seen.has(product.id)) return false;
+      seen.add(product.id);
+      return true;
+    })
+    .slice(0, remainingSlots);
+}

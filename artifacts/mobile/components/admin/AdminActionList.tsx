@@ -417,21 +417,81 @@ export function AdminActionList({
             break;
           }
           case "wholesale": {
-            const res = await apiRequest<any>("/wholesale/admin/sellers?limit=50", { token }).catch(
-              () => apiRequest<any>("/wholesale/admin/overview", { token }),
+            // Web parity: overview hub + sellers list + pending depot verification queue.
+            // Seller API shape uses sellerId/sellerName (not id/name) — map explicitly.
+            const [overview, sellersRes, warehousesRes, reportsRes] = await Promise.all([
+              apiRequest<any>("/wholesale/admin/overview", { token }).catch(() => null),
+              apiRequest<any>("/wholesale/admin/sellers", { token }).catch(() => null),
+              apiRequest<any>("/wholesale/warehouses?admin=1&verified=0&status=pending", {
+                token,
+              }).catch(() => null),
+              apiRequest<any>("/wholesale/admin/reports", { token }).catch(() => null),
+            ]);
+            const sellersRaw = Array.isArray(sellersRes)
+              ? sellersRes
+              : sellersRes?.sellers ?? [];
+            const sellers = (sellersRaw as any[]).map((s) => ({
+              ...s,
+              id: s.id ?? s.sellerId,
+              name: s.name || s.sellerName || (s.sellerId != null ? `Seller #${s.sellerId}` : null),
+              status: s.status || s.verificationStatus || (Number(s.verified) > 0 ? "verified" : "unverified"),
+              country: s.country || s.city || null,
+              _kind: "seller" as const,
+            }));
+            const warehousesRaw = Array.isArray(warehousesRes)
+              ? warehousesRes
+              : warehousesRes?.warehouses ?? [];
+            const pendingDepots = (warehousesRaw as any[]).map((w) => ({
+              ...w,
+              id: w.id,
+              name: w.name || w.title || `Depot #${w.id}`,
+              status: w.verificationStatus || w.status || "pending",
+              country: w.country || null,
+              city: w.city || null,
+              sellerName: w.sellerName || (w.sellerId != null ? `Seller #${w.sellerId}` : null),
+              _kind: "depot" as const,
+            }));
+            extraData = {
+              overview,
+              sellers,
+              pendingDepots,
+              reports: reportsRes,
+              openReports:
+                reportsRes?.overview?.openReports ??
+                reportsRes?.overview?.openDisputes ??
+                0,
+            };
+            next = [
+              {
+                id: "products",
+                label: "PRODUCTS",
+                value: overview?.products?.total ?? overview?.productCount ?? "—",
+              },
+              {
+                id: "sellers",
+                label: "SELLERS",
+                value: overview?.sellers ?? sellers.length ?? "—",
+              },
+              {
+                id: "depots",
+                label: "DEPOTS",
+                value: overview?.warehouses?.total ?? "—",
+              },
+              {
+                id: "pending-depots",
+                label: "PENDING DEPOTS",
+                value: overview?.warehouses?.pending ?? pendingDepots.length ?? "—",
+              },
+              ...pendingDepots.slice(0, 30),
+              ...sellers.slice(0, 40),
+            ];
+            setNote(
+              pendingDepots.length
+                ? `${pendingDepots.length} pending depot(s) · verify like web Wholesale admin.`
+                : sellers.length
+                  ? `${sellers.length} wholesale seller(s) · live depot verification queue empty.`
+                  : "No seller queue — verified wholesale sellers from live warehouse review appear here.",
             );
-            if (Array.isArray(res)) next = res;
-            else if (Array.isArray(res?.sellers)) next = res.sellers;
-            else if (Array.isArray(res?.items)) next = res.items;
-            else {
-              extraData = res;
-              next = [
-                { id: "sellers", label: "SELLERS", value: res?.sellers ?? res?.sellerCount ?? "—" },
-                { id: "products", label: "PRODUCTS", value: res?.products ?? res?.productCount ?? "—" },
-                { id: "flags", label: "FLAGS", value: res?.flags ?? res?.flagCount ?? "—" },
-                { id: "reports", label: "REPORTS", value: res?.reports ?? res?.reportCount ?? "—" },
-              ];
-            }
             break;
           }
           case "beauty": {
@@ -829,8 +889,107 @@ export function AdminActionList({
               ))
             : null}
 
-          {kind === "wholesale" ||
-          kind === "beauty" ||
+          {kind === "wholesale"
+            ? (() => {
+                const stats = items.filter(
+                  (it) => it.label != null && it.value != null && !it._kind,
+                );
+                const depots = items.filter((it) => it._kind === "depot");
+                const sellers = items.filter((it) => it._kind === "seller");
+                return (
+                  <>
+                    <View style={styles.grid}>
+                      {stats.map((it) => (
+                        <View key={it.id} style={styles.stat} testID={`admin-wholesale-stat-${it.id}`}>
+                          <Text style={styles.statLabel}>{it.label}</Text>
+                          <Text style={styles.statValue}>{String(it.value)}</Text>
+                        </View>
+                      ))}
+                    </View>
+
+                    <Text style={styles.sectionHeading}>Pending depots</Text>
+                    {depots.length === 0 ? (
+                      <View style={styles.card} testID="admin-wholesale-depots-empty">
+                        <Text style={styles.meta}>
+                          Pending seller warehouses will appear here for verification.
+                        </Text>
+                      </View>
+                    ) : (
+                      depots.map((w) => (
+                        <View key={`depot-${w.id}`} style={styles.card} testID={`admin-wholesale-depot-${w.id}`}>
+                          <Text style={styles.rowTitle}>{w.name}</Text>
+                          <Text style={styles.meta}>
+                            {w.sellerName || "—"} · {[w.city, w.country].filter(Boolean).join(", ") || "—"} ·{" "}
+                            {w.status}
+                          </Text>
+                          {w.address ? <Text style={styles.meta}>{w.address}</Text> : null}
+                          <View style={styles.actions}>
+                            <ActionChip
+                              label="Verify"
+                              tone="ok"
+                              disabled={!isSuperAdmin || busyId === `wh-verify-${w.id}`}
+                              onPress={() =>
+                                void runAction(`wh-verify-${w.id}`, `/wholesale/warehouses/${w.id}`, {
+                                  method: "PATCH",
+                                  body: { verificationStatus: "verified" },
+                                  confirm: `Verify depot ${w.name}?`,
+                                })
+                              }
+                            />
+                            <ActionChip
+                              label="Reject"
+                              tone="danger"
+                              disabled={!isSuperAdmin || busyId === `wh-reject-${w.id}`}
+                              onPress={() =>
+                                void runAction(`wh-reject-${w.id}`, `/wholesale/warehouses/${w.id}`, {
+                                  method: "PATCH",
+                                  body: {
+                                    verificationStatus: "rejected",
+                                    rejectionReason: "Failed verification review",
+                                  },
+                                  confirm: `Reject depot ${w.name}?`,
+                                })
+                              }
+                            />
+                          </View>
+                        </View>
+                      ))
+                    )}
+
+                    <Text style={styles.sectionHeading}>Sellers</Text>
+                    {sellers.length === 0 ? (
+                      <View style={styles.card} testID="admin-wholesale-sellers-empty">
+                        <Text style={styles.meta}>
+                          No seller queue — verified wholesale sellers from live warehouse review will
+                          appear here.
+                        </Text>
+                      </View>
+                    ) : (
+                      sellers.map((s) => (
+                        <View
+                          key={`seller-${s.id ?? s.sellerId}`}
+                          style={styles.card}
+                          testID={`admin-wholesale-seller-${s.id ?? s.sellerId}`}
+                        >
+                          <Text style={styles.rowTitle}>
+                            {s.name || s.sellerName || `Seller #${s.sellerId ?? s.id}`}
+                          </Text>
+                          <Text style={styles.meta}>
+                            {s.warehouses ?? 0} warehouses · {s.status || s.verificationStatus || "—"} · #
+                            {s.sellerId ?? s.id ?? "—"}
+                          </Text>
+                          <Text style={[styles.meta, { textTransform: "uppercase", fontWeight: "700" }]}>
+                            {Number(s.verified) > 0 || s.status === "verified" ? "verified" : "pending"}
+                          </Text>
+                        </View>
+                      ))
+                    )}
+                  </>
+                );
+              })()
+            : null}
+
+          {kind === "beauty" ||
           kind === "services" ||
           kind === "restaurants" ||
           kind === "autoparts"
@@ -2866,6 +3025,14 @@ const styles = StyleSheet.create({
   bannerText: { color: "#B91C1C" },
   retry: { color: colors.flexaGreen, fontWeight: "700", marginTop: 4 },
   note: { color: "#64748B", marginBottom: 10, fontSize: 12 },
+  sectionHeading: {
+    marginTop: 8,
+    marginBottom: 8,
+    fontSize: 13,
+    fontWeight: "800",
+    color: "#0F172A",
+    letterSpacing: 0.2,
+  },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 10 },
   stat: {
     width: "47%",

@@ -206,11 +206,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     zIndex: 6,
   },
-  // Web .listing-card-info padding: 10px
-  info: { gap: 2 },
-  title: { fontSize: 14, fontWeight: "700", color: "#0F172A", lineHeight: 18, minHeight: 36 },
-  price: { fontSize: 15, fontWeight: "800", color: "#0F172A", marginTop: 1 },
-  locRow: { flexDirection: "row", alignItems: "center", gap: 3, marginTop: 1 },
-  location: { fontSize: 11, color: "#94A3B8", flexShrink: 1 },
-  stock: { fontSize: 11, color: "#2563EB", fontWeight: "600" },
+  // Home Alibaba density — compact title/price for 3-col cells
+  info: { gap: 1 },
+  title: { fontSize: 11, fontWeight: "700", color: "#0F172A", lineHeight: 14, minHeight: 28 },
+  price: { fontSize: 12, fontWeight: "800", color: "#0F172A", marginTop: 1 },
+  locRow: { flexDirection: "row", alignItems: "center", gap: 2, marginTop: 1 },
+  location: { fontSize: 9, color: "#94A3B8", flexShrink: 1 },
+  stock: { fontSize: 9, color: "#2563EB", fontWeight: "600" },
 });

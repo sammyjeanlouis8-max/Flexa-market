@@ -203,11 +203,11 @@ function VideoPromoSection({ countryFilter }: { countryFilter: string | null }) 
         aria-busy="true"
         aria-label={t("home.videoPromo", { defaultValue: "Video Promo" })}
       >
-        <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+        <div className="home-promo-video-grid home-product-grid grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-1.5 sm:gap-2.5">
           {Array.from({ length: HOME_PROMO_VIDEO_CARD_LIMIT }).map((_, i) => (
             <Skeleton
               key={`promo-skel-${i}`}
-              className="aspect-[3/4] max-h-[220px] w-full rounded-2xl sm:max-h-[240px] md:max-h-[280px]"
+              className="aspect-square w-full rounded-lg"
               data-testid="home-promo-video-skeleton"
             />
           ))}
@@ -225,16 +225,17 @@ function VideoPromoSection({ countryFilter }: { countryFilter: string | null }) 
       data-promo-card-limit={HOME_PROMO_VIDEO_CARD_LIMIT}
       aria-label={t("home.videoPromo", { defaultValue: "Video Promo" })}
     >
-      <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+      <div className="home-promo-video-grid home-product-grid grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-1.5 sm:gap-2.5">
         {cards.map((v) => (
           <Link
             key={`promo-video-${v.id}`}
             href={`/videos?video=${v.id}`}
-            className="group relative block aspect-[3/4] max-h-[220px] w-full overflow-hidden rounded-2xl bg-black shadow-lg transition-transform duration-300 hover:scale-[1.015] active:scale-[0.98] sm:max-h-[240px] md:max-h-[280px]"
+            className="group relative block aspect-square w-full overflow-hidden rounded-lg bg-black shadow-sm transition-transform duration-300 hover:scale-[1.015] active:scale-[0.98]"
             style={{ textDecoration: "none" }}
             data-testid={`button-promo-video-${v.id}`}
             data-home-promo-video-card="true"
             data-home-promo-video-compact="true"
+            data-home-promo-video-square="true"
             data-promax-group="video_promo"
           >
             <PromoVideoPoster
@@ -245,32 +246,29 @@ function VideoPromoSection({ countryFilter }: { countryFilter: string | null }) 
             />
 
             {/* Dark gradient overlay */}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/15 to-black/25 transition-colors group-hover:via-black/30" />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/10 to-black/20 transition-colors group-hover:via-black/25" />
 
-            {/* Play button */}
+            {/* Transparent play affordance — same cell size as product photos */}
             <div className="absolute inset-0 flex items-center justify-center">
-              <div className="flex h-11 w-11 items-center justify-center rounded-full border border-white/60 bg-black/25 shadow-xl backdrop-blur-md transition-transform group-hover:scale-110">
-                <Play className="h-5 w-5 text-white fill-white ml-0.5" />
+              <div className="flex h-8 w-8 items-center justify-center rounded-full border border-white/50 bg-black/20 backdrop-blur-[2px] transition-transform group-hover:scale-110">
+                <Play className="h-3.5 w-3.5 text-white/95 fill-white/95 ml-0.5" />
               </div>
             </div>
 
             {/* Sponsored badge */}
-            <div className="absolute left-2 top-2 flex flex-wrap gap-1">
-              <span className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-primary/80 px-2 py-1 text-[9px] font-black uppercase tracking-wide text-white backdrop-blur-md">
-                <Video className="h-3 w-3" />
+            <div className="absolute left-1 top-1 flex flex-wrap gap-0.5">
+              <span className="inline-flex items-center gap-0.5 rounded-full border border-white/25 bg-primary/80 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-white backdrop-blur-md">
+                <Video className="h-2.5 w-2.5" />
                 {t("home.videoPromo", { defaultValue: "Video Promo" })}
-              </span>
-              <span className="rounded-full border border-white/25 bg-black/35 px-2 py-1 text-[9px] font-black uppercase tracking-wide text-white backdrop-blur-md">
-                {t("boostAd.sponsored", { defaultValue: "Sponsored" })}
               </span>
             </div>
 
             {/* Title at bottom */}
-            <div className="absolute bottom-0 inset-x-0 px-3 pb-3">
+            <div className="absolute bottom-0 inset-x-0 px-1.5 pb-1.5">
               {v.sellerName && (
-                <p className="mb-1 truncate text-[10px] font-semibold text-white/70">@{v.sellerName}</p>
+                <p className="mb-0.5 truncate text-[8px] font-semibold text-white/70">@{v.sellerName}</p>
               )}
-              <p className="line-clamp-2 text-sm font-black leading-tight text-white">{v.title}</p>
+              <p className="line-clamp-2 text-[10px] font-bold leading-tight text-white">{v.title}</p>
             </div>
           </Link>
         ))}
@@ -730,33 +728,33 @@ export default function Home() {
   }, [isAdmin]);
 
   return (
-    <div className="w-full fm-home-amazon">
-      {/* === MOBILE: search directly under header (country lives in Settings → Country & Region) === */}
-      <div className="md:hidden bg-[hsl(152,65%,18%)] text-white px-3 pb-2.5 pt-1">
-        <form onSubmit={handleSearch} className="flex gap-2 items-stretch">
+    <div className="w-full fm-home-amazon fm-home-alibaba" data-home-alibaba="true">
+      {/* === MOBILE: compact search under sticky header (Alibaba density) === */}
+      <div className="md:hidden sticky top-[calc(56px+max(env(safe-area-inset-top,0px),var(--sat,0px)))] z-40 bg-[hsl(152,65%,18%)] text-white px-2.5 pb-1.5 pt-0.5">
+        <form onSubmit={handleSearch} className="flex gap-1.5 items-stretch">
           <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
             <Input
               value={q}
               onChange={e => setQ(e.target.value)}
               placeholder={t("home.searchPlaceholder")}
-              className="pl-9 pr-3 h-11 rounded-lg bg-white border-0 text-sm text-foreground shadow-sm focus-visible:ring-2 focus-visible:ring-[#F97316]"
+              className="pl-8 pr-2 h-9 rounded-full bg-white border-0 text-[13px] text-foreground shadow-sm focus-visible:ring-2 focus-visible:ring-[#F97316]"
               data-testid="input-search-hero-mobile"
             />
           </div>
           <Button
             type="submit"
             size="icon"
-            className="h-11 w-11 rounded-lg bg-[#F97316] hover:bg-[#ea6a0c] text-white shrink-0"
+            className="h-9 w-9 rounded-full bg-[#F97316] hover:bg-[#ea6a0c] text-white shrink-0"
             data-testid="button-search-hero-mobile"
             aria-label={t("buttons.search")}
           >
-            <Search className="h-5 w-5" />
+            <Search className="h-4 w-4" />
           </Button>
         </form>
       </div>
 
-      <div className="px-3 py-2 space-y-3 md:px-4 md:py-4 md:space-y-6">
+      <div className="px-2.5 py-2 space-y-2.5 md:px-4 md:py-4 md:space-y-5">
 
         {/* Brand H1 — desktop/SEO; mobile stays compact for category visibility */}
         <header className="hidden md:block pt-1 pb-0.5">
@@ -1095,7 +1093,7 @@ export default function Home() {
 
         {/* === GEO SCOPE FILTER CHIPS === */}
         {!isAdmin && activeCountry && (
-          <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none -mx-4 px-4">
+          <div className="flex gap-1.5 overflow-x-auto pb-0.5 scrollbar-none -mx-2.5 px-2.5 md:gap-2 md:-mx-4 md:px-4">
             {(["nearby", "city", "country"] as Scope[]).map(s => (
               <button
                 key={s}
@@ -1108,7 +1106,7 @@ export default function Home() {
                   setScope(s);
                 }}
                 className={cn(
-                  "flex-shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition-all whitespace-nowrap",
+                  "flex-shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-semibold transition-all whitespace-nowrap md:gap-1.5 md:px-3 md:py-1.5 md:text-xs",
                   scope === s
                     ? "bg-primary text-primary-foreground border-primary"
                     : "bg-card text-foreground border-border hover:border-primary/50"
@@ -1152,20 +1150,20 @@ export default function Home() {
                 {t("buttons.seeAll")} <ChevronRight className="h-3.5 w-3.5" />
               </Link>
             </div>
-            <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-11" data-testid="shop-by-category">
-              {categories.slice(0, 11).map((cat: Category) => (
+            <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-11" data-testid="shop-by-category">
+              {categories.slice(0, 10).map((cat: Category) => (
                 <button
                   type="button"
                   key={cat.id}
                   onClick={() => handleCategoryClick(cat.slug)}
                   className={cn(
-                    "flex flex-col items-center gap-1.5 rounded-xl bg-muted/60 border border-border p-2.5 active:scale-[0.98] transition",
+                    "flex flex-col items-center gap-1 rounded-lg bg-muted/50 border border-border/80 p-1.5 active:scale-[0.98] transition",
                     activeCategory === cat.slug && "border-[#F97316] bg-orange-50 dark:bg-orange-950/20",
                   )}
                   data-testid={`link-shop-category-${cat.slug}`}
                 >
-                  <span className="text-2xl leading-none">{cat.icon}</span>
-                  <span className="text-[10px] font-semibold text-foreground text-center line-clamp-2 leading-tight">
+                  <span className="text-xl leading-none">{cat.icon}</span>
+                  <span className="text-[9px] font-semibold text-foreground text-center line-clamp-2 leading-tight">
                     {t(`categories.${cat.slug}`, { defaultValue: cat.name })}
                   </span>
                 </button>
@@ -1210,40 +1208,40 @@ export default function Home() {
               </div>
             )}
             <div
-              className="home-product-grid grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-3"
+              className="home-product-grid grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-1.5 sm:gap-2.5"
               data-testid="for-you-grid"
             >
-              {personalizedListings.slice(0, 10).map((l, index) => (
+              {personalizedListings.slice(0, 12).map((l, index) => (
                 <div key={`for-you-${l.id}`} className="min-w-0" data-for-you="true">
-                  <ListingCard listing={l} priority={index < 4} showAddToCart />
+                  <ListingCard listing={l} priority={index < 6} showAddToCart compact />
                 </div>
               ))}
             </div>
           </section>
         )}
 
-        {/* === TODAY'S DEALS / PICKS — 2 mobile, 3 tablet, 4 desktop === */}
+        {/* === TODAY'S DEALS / PICKS — 3 mobile, 4 tablet, 5–6 desktop === */}
         {todaysDeals.slots.length > 0 && (
           <section
-            className="rounded-2xl border border-orange-300/70 bg-[#FBF6EC] dark:bg-orange-950/15 dark:border-orange-900/40 p-3"
+            className="rounded-xl border border-orange-300/70 bg-[#FBF6EC] dark:bg-orange-950/15 dark:border-orange-900/40 p-2 sm:p-3"
             data-testid="todays-deals-section"
             data-used-fallback={todaysDeals.usedFallback ? "true" : "false"}
           >
-            <div className="mb-2.5 flex items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-foreground">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-foreground sm:text-base">
                 {todaysDeals.useNeutralHeading
                   ? t("home.todaysPicks", { defaultValue: "Today's Picks" })
                   : t("home.todaysDeals", { defaultValue: "Today's Deals" })}
               </h2>
               {!todaysDeals.useNeutralHeading && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-orange-600 dark:text-orange-300">
+                <span className="inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wide text-orange-600 dark:text-orange-300">
                   <span aria-hidden>⚡</span>
                   {t("home.boostedListings", { defaultValue: "Boosted listings" })}
                 </span>
               )}
             </div>
             <div
-              className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3"
+              className="home-product-grid grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-1.5 sm:gap-2.5"
               data-testid="todays-deals-grid"
             >
               {todaysDeals.slots.map((listing) => (
@@ -1254,7 +1252,7 @@ export default function Home() {
             </div>
             <Link
               href="/search?boosted=true"
-              className="mt-3 flex w-full items-center justify-center gap-1 rounded-full border border-orange-400/80 bg-transparent px-3 py-2.5 text-[13px] font-bold text-orange-600 transition-colors hover:bg-orange-50 dark:border-orange-700 dark:text-orange-300 dark:hover:bg-orange-950/40"
+              className="mt-2 flex w-full items-center justify-center gap-1 rounded-full border border-orange-400/80 bg-transparent px-3 py-2 text-[12px] font-bold text-orange-600 transition-colors hover:bg-orange-50 dark:border-orange-700 dark:text-orange-300 dark:hover:bg-orange-950/40"
               data-testid="view-all-boosted-listings"
             >
               {t("home.viewAllBoosted", { defaultValue: "View All Boosted Listings" })}
@@ -1263,28 +1261,29 @@ export default function Home() {
           </section>
         )}
 
-        {/* === HOME PROMO STRIP — exactly ≤2 cards; full feed opens on tap === */}
+        {/* === HOME PROMO STRIP — same cell size as product grid; full feed on tap === */}
         <VideoPromoSection countryFilter={isAdmin ? effectiveAdminCountry : (activeCountry ?? null)} />
 
-        {/* === FEATURED PRODUCTS (2-col mobile) — shared PROMAX order === */}
+        {/* === FEATURED PRODUCTS (3-col mobile Alibaba density) — shared PROMAX order === */}
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-foreground">
+          <h2 className="text-sm font-bold text-foreground sm:text-base">
             {t("home.featuredProducts", { defaultValue: "Featured Products" })}
           </h2>
         </div>
 
         {/* === PROMAX GROUPS — server-owned hourly order; skip For You dupes above === */}
         {feedLoading ? (
-          <div className="home-product-grid grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-3">
-            {[...Array(10)].map((_, i) => (
-              <Skeleton key={i} className="aspect-square rounded-xl" />
+          <div className="home-product-grid grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-1.5 sm:gap-2.5">
+            {[...Array(12)].map((_, i) => (
+              <Skeleton key={i} className="aspect-square rounded-lg" />
             ))}
           </div>
         ) : (
           promaxGroups.some(group => group.listings.some((l) => !personalizedIds.has(l.id))) && (
             <div
-              className="home-product-grid grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-3"
+              className="home-product-grid grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-1.5 sm:gap-2.5"
               aria-label="Marketplace products"
+              data-home-grid-cols="3"
             >
               {(() => {
                 let aboveFoldIndex = 0;
@@ -1292,11 +1291,11 @@ export default function Home() {
                   listings
                     .filter((listing) => !personalizedIds.has(listing.id))
                     .map((listing) => {
-                      const priority = aboveFoldIndex < 4;
+                      const priority = aboveFoldIndex < 6;
                       aboveFoldIndex += 1;
                       return (
                         <div key={listing.id} data-promax-group={key} className="min-w-0">
-                          <ListingCard listing={listing} priority={priority} showAddToCart />
+                          <ListingCard listing={listing} priority={priority} showAddToCart compact />
                         </div>
                       );
                     }),

@@ -12,32 +12,57 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Home-only mobile density: two products per row on typical phones.
-   Keep search, seller pages, carousels and desktop card sizing unchanged. */
+/* Home Alibaba-density: three products per row on phones.
+   Keep search/seller/carousel pages and non-home card sizing unchanged. */
+:root {
+  --fm-home-gap: 6px;
+  --fm-home-pad-x: 10px;
+}
+
 @media (max-width: 767px) {
+  .fm-home-alibaba {
+    --fm-home-gap: 6px;
+    --fm-home-pad-x: 10px;
+  }
+
+  .home-product-grid {
+    gap: var(--fm-home-gap) !important;
+  }
+
   .home-product-grid .listing-card-media {
     aspect-ratio: 1 / 1;
   }
   .home-product-grid .listing-card-info {
-    padding: 10px;
+    padding: 6px;
   }
   .home-product-grid .listing-card-title {
-    font-size: 14px;
-    line-height: 18px;
-    min-height: 36px;
-  }
-  .home-product-grid .listing-card-boost {
     font-size: 11px;
     line-height: 14px;
-    padding: 6px 8px;
-    gap: 4px;
+    min-height: 28px;
+  }
+  .home-product-grid .listing-card-boost {
+    font-size: 9px;
+    line-height: 12px;
+    padding: 4px 6px;
+    gap: 3px;
     height: auto;
-    min-height: 32px;
+    min-height: 24px;
   }
   .home-product-grid .listing-card-boost svg {
-    width: 12px;
-    height: 12px;
+    width: 10px;
+    height: 10px;
     flex-shrink: 0;
+  }
+
+  /* Promo video tiles match product media cells (square, same grid). */
+  .home-promo-video-grid {
+    gap: var(--fm-home-gap) !important;
+  }
+  .home-promo-video-grid [data-home-promo-video-card="true"] {
+    aspect-ratio: 1 / 1 !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    border-radius: 10px !important;
   }
 }
 

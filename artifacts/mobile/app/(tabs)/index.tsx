@@ -550,7 +550,7 @@ export default function HomeTab() {
         <FlatList
           data={homeRows}
           keyExtractor={(item) => String(item.id)}
-          numColumns={2}
+          numColumns={3}
           columnWrapperStyle={styles.gridRow}
           contentContainerStyle={[styles.listContent, { paddingBottom: listPadBottom }]}
           ListHeaderComponent={header}
@@ -831,13 +831,13 @@ const styles = StyleSheet.create({
   },
   emptyCtaText: { color: "#fff", fontWeight: "800", fontSize: 14 },
   listContent: { paddingBottom: 8 },
-  // Match web home-product-grid: gap 10, inset 12 (remeasured 2026-11-14)
-  gridRow: { paddingHorizontal: 12, gap: 10, marginBottom: 10 },
+  // Match web home Alibaba density: 3-col, gap 6, inset 10
+  gridRow: { paddingHorizontal: 10, gap: 6, marginBottom: 6 },
   grid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    paddingHorizontal: 12,
-    gap: 10,
+    paddingHorizontal: 10,
+    gap: 6,
   },
   skeletons: { flex: 1 },
   fab: {

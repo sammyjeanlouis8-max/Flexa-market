@@ -54,3 +54,14 @@ test("i18n sponsored + shopNow for EN/FR/HT/ES", () => {
   assert.match(src, /shopNow: "Comprar ahora"/);
   assert.match(src, /sponsored: "Patwone"/);
 });
+
+test("home boost interstitial requests videoOnly=1 while keeping country", () => {
+  const api = read("lib/videosApi.ts");
+  const host = read("components/BoostAdOverlay.tsx");
+  assert.match(api, /videoOnly\?: boolean/);
+  assert.match(api, /if \(params\.videoOnly\) q\.set\("videoOnly", "1"\)/);
+  assert.match(api, /\/boost\/random-video/);
+  assert.match(host, /fetchRandomBoostAd\(\{\s*country,\s*videoOnly:\s*true\s*\}/);
+  assert.match(host, /boostVideoUrl/);
+  assert.match(host, /autoplay:\s*"1"/);
+});

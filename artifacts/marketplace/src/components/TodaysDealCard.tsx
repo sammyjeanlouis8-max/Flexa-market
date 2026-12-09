@@ -156,7 +156,7 @@ export default function TodaysDealCard({ listing }: { listing: TodaysDealListing
             {listing.title}
           </h3>
         </Link>
-        <p className="mt-0.5 text-[13px] font-black tabular-nums text-foreground sm:mt-1 sm:text-base">
+        <p className="listing-card-price mt-1 text-[14px] font-extrabold tabular-nums leading-[18px] text-[#222] sm:text-base">
           {formatPrice(listing.price, listing.country, listing.currency)}
         </p>
         {place ? (

@@ -40,19 +40,19 @@
     font-size: 11px;
     line-height: 14px;
     min-height: 28px;
+    color: #333;
+    font-weight: 500;
+  }
+  /* Alibaba-style price: primary, bold, clear — no Add to Cart on tiles */
+  .home-product-grid .listing-card-price {
+    font-size: 14px;
+    line-height: 18px;
+    font-weight: 800;
+    color: #222;
+    margin-top: 4px;
   }
   .home-product-grid .listing-card-boost {
-    font-size: 9px;
-    line-height: 12px;
-    padding: 4px 6px;
-    gap: 3px;
-    height: auto;
-    min-height: 24px;
-  }
-  .home-product-grid .listing-card-boost svg {
-    width: 10px;
-    height: 10px;
-    flex-shrink: 0;
+    display: none !important;
   }
 
   /* Promo video tiles stay square; product tiles use 3:4 above. */
@@ -337,6 +337,13 @@ main {
        fallback (see index.html bootstrap). Never add a third floor (the old
        8px min stacked with a heuristic --sat and inflated the green header). */
     padding-top: max(env(safe-area-inset-top, 0px), var(--sat, 0px)) !important;
+    transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+  }
+
+  /* Home scrolled chrome — Alibaba density: one compact white sticky strip */
+  .mobile-app-header[data-home-scrolled="true"] {
+    background: #fff !important;
+    border-color: #f0f0f0 !important;
   }
 
   .mobile-app-header-row {

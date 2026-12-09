@@ -440,28 +440,34 @@ export default function ListingCard({
           </div>
         ) : (
         <div className={cn("listing-card-info p-2.5", compact && "p-1.5")}>
-          <p className={cn("listing-card-title text-foreground font-semibold line-clamp-2 leading-snug", compact ? "text-[11px]" : "text-xs sm:text-[13px]")}>
+          <p className={cn("listing-card-title text-foreground font-semibold line-clamp-2 leading-snug", compact ? "text-[11px] text-[#333]" : "text-xs sm:text-[13px]")}>
             {listing.title}
           </p>
           {/* Real seller rating only — never invent review counts */}
-          {listing.sellerRating > 0 && (
+          {listing.sellerRating > 0 && !compact && (
             <div className="mt-1 flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400">
               <Star className="h-3 w-3 fill-current" />
               <span className="font-semibold tabular-nums">{listing.sellerRating.toFixed(1)}</span>
             </div>
           )}
-          <p className={cn("font-bold text-foreground tabular-nums leading-none mt-1.5", compact ? "text-[13px]" : "text-sm")}>
+          {/* Alibaba-style price: bold black, primary signal under title — CTA lives on PDP */}
+          <p
+            className={cn(
+              "listing-card-price font-extrabold tabular-nums leading-none text-[#222]",
+              compact ? "mt-1 text-[14px]" : "mt-1.5 text-sm text-foreground font-bold",
+            )}
+          >
             {formatPrice(listing.price, listing.country, listing.currency)}
           </p>
-          {usdEquivalent !== null && (
+          {usdEquivalent !== null && !compact && (
             <p className="text-[10px] text-muted-foreground font-medium mt-0.5">
               ≈ ${usdEquivalent!.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD
             </p>
           )}
-          <div className="flex items-center gap-1 mt-1 text-muted-foreground min-w-0">
-            <MapPin className="h-3 w-3 flex-shrink-0" />
-            <span className="text-[11px] font-medium truncate">{displayLocation}</span>
-            {formatDistance(listing.distanceKm) && (
+          <div className={cn("flex items-center gap-1 text-muted-foreground min-w-0", compact ? "mt-0.5" : "mt-1")}>
+            <MapPin className={cn("flex-shrink-0", compact ? "h-2.5 w-2.5" : "h-3 w-3")} />
+            <span className={cn("font-medium truncate", compact ? "text-[9px] text-[#8C8C8C]" : "text-[11px]")}>{displayLocation}</span>
+            {!compact && formatDistance(listing.distanceKm) && (
               <span className={cn(
                 "text-[10px] font-bold ml-auto px-1.5 py-0.5 rounded-full flex-shrink-0",
                 listing.nearYou ? "bg-emerald-900/40 text-emerald-400" : "bg-muted text-muted-foreground"
@@ -471,8 +477,8 @@ export default function ListingCard({
             )}
           </div>
 
-          {/* Stock quantity row — visible for multi-stock listings that aren't sold */}
-          {listing.status !== "sold" && listing.stockQuantity != null && (
+          {/* Stock — hide on compact home tiles (Alibaba density); keep on search/full cards */}
+          {listing.status !== "sold" && listing.stockQuantity != null && !compact && (
             <div className={cn(
               "flex items-center gap-1 mt-1 text-[10px] font-bold rounded-md px-1.5 py-0.5 w-fit",
               listing.stockQuantity === 0
@@ -518,7 +524,7 @@ export default function ListingCard({
           )}
 
           {/* === WATCH VIDEO BUTTON (shown when listing has a video) === */}
-          {!preview && listing.listingVideoUrl && !isOwner && (
+          {!compact && !preview && listing.listingVideoUrl && !isOwner && (
             <Button
               size="sm"
               variant="outline"
@@ -532,7 +538,7 @@ export default function ListingCard({
           )}
 
           {/* === BOOST BUTTON (only shown to the listing owner) === */}
-          {!preview && isOwner && listing.status !== "sold" && (!isAndroidApp() || listing.isBoosted) && (
+          {!compact && !preview && isOwner && listing.status !== "sold" && (!isAndroidApp() || listing.isBoosted) && (
             <Button
               size="sm"
               variant="outline"

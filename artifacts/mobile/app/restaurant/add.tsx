@@ -17,6 +17,7 @@ import { NativePhotoField } from "@/components/media/NativePhotoField";
 import { RestaurantShell } from "@/components/restaurant/RestaurantShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { getApiBase } from "@/lib/api";
 import {
   createRestaurant,
   saveRestaurantDelivery,
@@ -324,13 +325,33 @@ export default function RestaurantAddScreen() {
     try {
       const id = await ensureDraft(token);
       await persistHours(id, token);
+      // Save food-responsibility ack only — do NOT submit for review yet.
+      // Owners were stuck on Owner Dashboard (submitted · unverified) with a dead Publish CTA.
       await updateRestaurant(
         id,
-        { submit: true, foodResponsibilityAccepted: true },
+        { foodResponsibilityAccepted: true },
         { token },
       );
+      // Best-effort Market KYC reuse (same as web AddRestaurant) before identity screen.
+      try {
+        await fetch(`${getApiBase()}/restaurants/${id}/identity`, {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            reuseMarketKyc: true,
+            legalName: form.legalName.trim() || undefined,
+          }),
+        });
+      } catch {
+        // Non-blocking — identity screen is the next step either way.
+      }
       await AsyncStorage.removeItem(DRAFT_KEY);
-      router.replace(`/restaurant/owner?rid=${id}` as any);
+      // Unblock funnel: finish identity → food-safety quiz → owner submit-for-review.
+      router.replace(`/restaurant/owner/identity?rid=${id}&next=food-safety` as any);
     } catch (e: any) {
       setError(e?.message || "Failed");
     } finally {
@@ -586,7 +607,8 @@ export default function RestaurantAddScreen() {
           </Text>
           <Text style={styles.muted}>{form.phone} · {form.fulfillment}</Text>
           <Text style={styles.note}>
-            Submit places your business Under Review. It will not publish until Super Admin approval.
+            {t("restaurant_addNextStepsNote") ||
+              "Next: finish identity verification and the food safety quiz, then submit for Super Admin review from the Owner dashboard."}
           </Text>
         </View>
       )}

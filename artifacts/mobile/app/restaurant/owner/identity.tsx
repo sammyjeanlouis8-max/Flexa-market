@@ -11,7 +11,7 @@ export default function OwnerIdentityScreen() {
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
-  const { rid } = useLocalSearchParams<{ rid?: string }>();
+  const { rid, next } = useLocalSearchParams<{ rid?: string; next?: string }>();
   const restaurantId = Number(rid) || 0;
   const [legalName, setLegalName] = useState("");
   const [documentType, setDocumentType] = useState("national_id");
@@ -49,7 +49,11 @@ export default function OwnerIdentityScreen() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Identity submit failed");
       setMsg(t("restaurant_identitySubmitted") || "Identity submitted for review");
-      setTimeout(() => router.replace(`/restaurant/owner?rid=${restaurantId}` as any), 700);
+      const nextPath =
+        next === "food-safety"
+          ? `/restaurant/owner/food-safety?rid=${restaurantId}&next=owner`
+          : `/restaurant/owner?rid=${restaurantId}`;
+      setTimeout(() => router.replace(nextPath as any), 700);
     } catch (e: any) {
       setMsg(e?.message || "Failed");
     } finally {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useSearch } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
 import {
   Bell,
@@ -53,6 +53,7 @@ const OWNER_CTA =
 export default function OwnerDashboard() {
   const { t } = useTranslation();
   const search = useSearch();
+  const [, setLocation] = useLocation();
   const rid = Number(new URLSearchParams(search).get("rid"));
   const [mine, setMine] = useState<Restaurant[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -85,10 +86,30 @@ export default function OwnerDashboard() {
   async function publish() {
     if (!active) return;
     setMsg(null);
+    const identityOk = String(active.identityStatus || "").toLowerCase() === "verified";
+    const safetyOk = !!active.foodSafetyCompleted;
+    if (!identityOk || !safetyOk) {
+      setMsg(
+        t("restaurant.completeVerificationFirst", {
+          defaultValue:
+            "Finish identity verification and food safety before submitting for review.",
+        }),
+      );
+      return;
+    }
     try {
-      const updated = await updateRestaurant(active.id, { publish: true });
+      // Owners cannot force-publish. submit:true → under review (Super Admin / auto-approve).
+      const updated = await updateRestaurant(active.id, {
+        submit: true,
+        foodResponsibilityAccepted: true,
+        temporarilyClosed: false,
+      });
       setMine((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
-      setMsg(t("restaurant.published", { defaultValue: "Published" }));
+      setMsg(
+        t("restaurant.submittedForReview", {
+          defaultValue: "Submitted for review. Public publish happens after Super Admin approval.",
+        }),
+      );
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Publish failed");
     }
@@ -272,10 +293,40 @@ export default function OwnerDashboard() {
                         {active.status !== "published" ? (
                           <button
                             type="button"
-                            onClick={() => void publish()}
+                            onClick={() => {
+                              const identityOk =
+                                String(active.identityStatus || "").toLowerCase() === "verified";
+                              const safetyOk = !!active.foodSafetyCompleted;
+                              if (!identityOk) {
+                                setLocation(`/restaurant/owner/identity?rid=${active.id}`);
+                                return;
+                              }
+                              if (!safetyOk) {
+                                setLocation(`/restaurant/owner/food-safety?rid=${active.id}`);
+                                return;
+                              }
+                              void publish();
+                            }}
                             className={cn(OWNER_CTA, "h-10 bg-[#105D33] text-white")}
+                            data-testid="restaurant-owner-publish"
                           >
-                            {t("restaurant.publish", { defaultValue: "Publish" })}
+                            {["submitted", "under_review"].includes(
+                              String(active.status || "").toLowerCase(),
+                            )
+                              ? t("restaurant.awaitingApproval", {
+                                  defaultValue: "Awaiting admin approval",
+                                })
+                              : String(active.identityStatus || "").toLowerCase() !== "verified"
+                                ? t("restaurant.completeIdentity", {
+                                    defaultValue: "Complete identity verification",
+                                  })
+                                : !active.foodSafetyCompleted
+                                  ? t("restaurant.completeFoodSafety", {
+                                      defaultValue: "Complete food safety quiz",
+                                    })
+                                  : t("restaurant.submitForReview", {
+                                      defaultValue: "Submit for review",
+                                    })}
                           </button>
                         ) : null}
                       </div>

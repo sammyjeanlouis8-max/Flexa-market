@@ -8,6 +8,7 @@ import {
   resolveBoostAdCtaLabel,
   resolveBoostAdSkipInLabel,
   resolveBoostAdSkipLabel,
+  selectHomePromoFillers,
   selectHomePromoVideos,
 } from "../../../marketplace/src/lib/boostAdControls";
 
@@ -109,6 +110,31 @@ describe("selectHomePromoVideos", () => {
     if (expected > 0) {
       expect(picked.map((v) => v.id)).toEqual(pool.slice(0, expected).map((v) => v.id));
     }
+  });
+});
+
+describe("selectHomePromoFillers", () => {
+  const products = [{ id: 10 }, { id: 20 }, { id: 30 }, { id: 40 }];
+
+  it.each([
+    { videos: 3, expected: [] as number[] },
+    { videos: 2, expected: [10] },
+    { videos: 1, expected: [10, 20] },
+    { videos: 0, expected: [10, 20, 30] },
+  ])("fills remaining slots for $videos videos → $expected", ({ videos, expected }) => {
+    expect(selectHomePromoFillers(products, videos).map((p) => p.id)).toEqual(expected);
+  });
+
+  it("dedupes duplicate product ids", () => {
+    expect(
+      selectHomePromoFillers([{ id: 1 }, { id: 1 }, { id: 2 }, { id: 2 }, { id: 3 }], 0).map(
+        (p) => p.id,
+      ),
+    ).toEqual([1, 2, 3]);
+  });
+
+  it("allows product id that equals a video id (separate entities)", () => {
+    expect(selectHomePromoFillers([{ id: 10 }, { id: 11 }], 1).map((p) => p.id)).toEqual([10, 11]);
   });
 });
 

@@ -40,6 +40,10 @@ describe("home personalized promo video rotation", () => {
     expect(homeSrc).toMatch(/promo-fill-/);
     expect(homeSrc).toMatch(/source: "homepage"/);
     expect(homeSrc).toMatch(/IntersectionObserver/);
+    expect(homeSrc).toMatch(/selectHomePromoFillers/);
+    expect(homeSrc).toMatch(/if \(loading\) return null/);
+    expect(homeSrc).toMatch(/cards\.length \+ fillers\.length === 0/);
+    expect(homeSrc).not.toMatch(/videoIds\.has/);
   });
 
   it("native home requests placement=home and fills empty cells", () => {
@@ -52,5 +56,7 @@ describe("home personalized promo video rotation", () => {
     expect(mobileHomeSrc).toMatch(/source: "homepage"/);
     expect(mobileHomeSrc).toMatch(/measureInWindow/);
     expect(mobileHomeSrc).toMatch(/params: \{ selected: String\(video\.id\) \}/);
+    expect(mobileHomeSrc).toMatch(/homePromoVideos\.length \+ homePromoFillers\.length > 0/);
+    expect(mobileHomeSrc).not.toMatch(/homePromoVideos\.map\(\(v\) => String\(v\.id\)\)/);
   });
 });

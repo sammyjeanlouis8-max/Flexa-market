@@ -298,18 +298,20 @@ export default function HomeTab() {
     [token, country, isAllCountries],
   );
 
+  // Fill only empty promo slots with products. Do NOT exclude products whose
+  // numeric id collides with a video id — they are separate entity spaces.
   const homePromoFillers = useMemo(() => {
-    if (!homePromoVideos.length) return [];
-    const seen = new Set(homePromoVideos.map((v) => String(v.id)));
+    const remainingSlots = Math.max(0, 3 - homePromoVideos.length);
+    if (remainingSlots === 0) return [];
+    const seen = new Set<number>();
     return homeRows
       .filter((item) => {
-        const id = String(item.id);
-        if (seen.has(id)) return false;
-        seen.add(id);
+        if (seen.has(item.id)) return false;
+        seen.add(item.id);
         return true;
       })
-      .slice(0, 3 - homePromoVideos.length);
-  }, [homePromoVideos, homeRows]);
+      .slice(0, remainingSlots);
+  }, [homePromoVideos.length, homeRows]);
 
   const homePromoFillerIds = useMemo(
     () => new Set(homePromoFillers.map((item) => item.id)),
@@ -620,7 +622,7 @@ export default function HomeTab() {
         </View>
       ) : null}
 
-      {homePromoVideos.length > 0 ? (
+      {homePromoVideos.length + homePromoFillers.length > 0 ? (
         <View style={promoStyles.row} testID="home-promo-videos">
           {homePromoVideos.map((video) => (
             <HomePromoVideoCell

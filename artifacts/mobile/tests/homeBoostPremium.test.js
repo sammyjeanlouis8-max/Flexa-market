@@ -34,10 +34,13 @@ test("home tab wires planBoosts carousel + AppState rotation", () => {
   assert.match(src, /getGridMetrics/);
   assert.match(src, /sponsored=\{item\.isBoosted === true\}/);
   assert.doesNotMatch(src, /addFavorite/);
-  // Personalized home promo strip (max 3 + product fillers)
+  // Personalized home promo strip (max 3 + product fillers; 0 videos → products)
   assert.match(src, /placement: "home"/);
   assert.match(src, /homePromoVideos/);
   assert.match(src, /homePromoFillers/);
+  assert.match(src, /homePromoVideos\.length \+ homePromoFillers\.length > 0/);
+  assert.match(src, /remainingSlots/);
+  assert.doesNotMatch(src, /homePromoVideos\.map\(\(v\) => String\(v\.id\)\)/);
   assert.match(src, /resolvePromoVideoPoster/);
   assert.match(src, /imageOnly/);
   assert.match(src, /t\("videoPromo"\)/);

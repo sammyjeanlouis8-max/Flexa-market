@@ -102,6 +102,17 @@ function isProfileComplete(user: typeof usersTable.$inferSelect): boolean {
 
 function formatUser(user: typeof usersTable.$inferSelect) {
   const { passwordHash: _, ...rest } = user;
+  // Owners always present as Super Admin on /auth/me + login payloads so native
+  // All Countries / market browse never depends on a drifted DB role row.
+  if (isOwnerEmail(user.email)) {
+    return {
+      ...rest,
+      isAdmin: true,
+      isSuperAdmin: true,
+      role: "superadmin",
+      profileCompleted: isProfileComplete(user),
+    };
+  }
   return { ...rest, profileCompleted: isProfileComplete(user) };
 }
 

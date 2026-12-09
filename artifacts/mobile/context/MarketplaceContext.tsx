@@ -69,23 +69,35 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
   useEffect(() => {
     if (!user?.country) return;
     if (hasMinRole(user, "moderator") && staffOverride) return;
+    // Non-staff (or staff without an explicit browse pick) follow profile country.
     setCountryState(user.country);
   }, [user?.country, user, staffOverride]);
 
-  const setCountry = useCallback(async (next: string) => {
-    const raw = String(next || "").trim();
-    const normalized =
-      isMarketplaceAllCountries(raw) && canAdminSelectAllCountries(user)
-        ? MARKETPLACE_ALL_COUNTRIES
-        : raw || DEFAULT_COUNTRY;
-    setCountryState(normalized);
-    if (hasMinRole(user, "moderator")) setStaffOverride(true);
-    try {
-      await AsyncStorage.setItem(COUNTRY_KEY, normalized);
-    } catch {
-      /* ignore */
-    }
-  }, [user]);
+  const setCountry = useCallback(
+    async (next: string) => {
+      const raw = String(next || "").trim();
+      const canAll = canAdminSelectAllCountries(user);
+      const staff = hasMinRole(user, "moderator");
+      const normalized =
+        isMarketplaceAllCountries(raw) && canAll
+          ? MARKETPLACE_ALL_COUNTRIES
+          : isMarketplaceAllCountries(raw)
+            ? DEFAULT_COUNTRY
+            : raw || DEFAULT_COUNTRY;
+
+      // Staff browse must latch before state write so the profile snap effect
+      // cannot overwrite Dominican Republic / All Countries on the next render.
+      if (staff) setStaffOverride(true);
+
+      setCountryState(normalized);
+      try {
+        await AsyncStorage.setItem(COUNTRY_KEY, normalized);
+      } catch {
+        /* ignore */
+      }
+    },
+    [user],
+  );
 
   const isAllCountries = isMarketplaceAllCountries(country);
 

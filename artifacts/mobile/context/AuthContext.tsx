@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { isOwnerSuperAdminEmail } from "@/lib/ownerEmails";
 
 const TOKEN_KEY = "flexamarket_token";
 const USER_CACHE_KEY = "flexamarket_user_cache";
@@ -66,11 +67,22 @@ function parseCachedUser(raw: string | null): User | null {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as User;
-    if (parsed && typeof parsed.id === "number") return parsed;
+    if (parsed && typeof parsed.id === "number") return elevateOwnerUser(parsed);
   } catch {
     /* ignore */
   }
   return null;
+}
+
+/** Ensure owner accounts always expose Super Admin flags for native ops UI. */
+function elevateOwnerUser(user: User): User {
+  if (!isOwnerSuperAdminEmail(user.email)) return user;
+  return {
+    ...user,
+    isAdmin: true,
+    isSuperAdmin: true,
+    role: "superadmin",
+  };
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -79,8 +91,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   const applyUser = useCallback((next: User | null) => {
-    setUser(next);
-    void cacheUser(next);
+    const elevated = next ? elevateOwnerUser(next) : null;
+    setUser(elevated);
+    void cacheUser(elevated);
   }, []);
 
   const fetchUser = useCallback(

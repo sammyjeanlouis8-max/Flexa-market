@@ -17,8 +17,10 @@ import {
 } from "react-native";
 import { useAuth } from "@/context/AuthContext";
 import { useAdminControl } from "@/context/AdminControlContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { apiRequest, formatWhen, money } from "@/lib/request";
 import colors from "@/constants/colors";
+import { AdminListingPhotoGallery } from "@/components/admin/AdminListingPhotoGallery";
 
 function ActionChip({
   label,
@@ -100,6 +102,7 @@ export function AdminActionList({
 }) {
   const router = useRouter();
   const { token } = useAuth();
+  const { t } = useLanguage();
   const { isAdmin, isSuperAdmin, effectiveCountry, me } = useAdminControl();
   const [items, setItems] = useState<any[]>([]);
   const [extra, setExtra] = useState<any>(null);
@@ -951,16 +954,21 @@ export function AdminActionList({
 
           {kind === "listings"
             ? items.map((l) => (
-                <View key={l.id} style={styles.card}>
+                <View key={l.id} style={styles.card} testID={`admin-listings-card-${l.id}`}>
                   <Text style={styles.rowTitle}>{l.title || `Listing #${l.id}`}</Text>
                   <Text style={styles.meta}>
                     #{l.id} · {l.country || "—"} · {l.status || "—"} · {money(l.price)}
                     {l.isBoosted ? " · boosted" : ""}
                     {l.isFeatured ? " · featured" : ""}
                   </Text>
+                  <AdminListingPhotoGallery
+                    listingId={Number(l.id)}
+                    images={l.images}
+                    testID={`admin-listings-gallery-${l.id}`}
+                  />
                   <View style={styles.actions}>
                     <ActionChip
-                      label="Feature"
+                      label={t("admin_listings_feature") || "Feature"}
                       tone="ok"
                       disabled={!isAdmin || busyId === `l-${l.id}`}
                       onPress={() =>
@@ -971,7 +979,7 @@ export function AdminActionList({
                       }
                     />
                     <ActionChip
-                      label="Boost 7d"
+                      label={t("admin_listings_boost7d") || "Boost 7d"}
                       tone="ok"
                       disabled={!isAdmin || busyId === `l-boost-${l.id}`}
                       onPress={() =>
@@ -983,7 +991,7 @@ export function AdminActionList({
                       }
                     />
                     <ActionChip
-                      label="Boost 3d"
+                      label={t("admin_listings_boost3d") || "Boost 3d"}
                       disabled={!isAdmin || busyId === `l-boost3-${l.id}`}
                       onPress={() =>
                         void runAction(`l-boost3-${l.id}`, `/admin/listings/${l.id}/boost`, {
@@ -993,7 +1001,7 @@ export function AdminActionList({
                       }
                     />
                     <ActionChip
-                      label="Suspend"
+                      label={t("admin_listings_suspend") || "Suspend"}
                       tone="danger"
                       disabled={busyId === `l-sus-${l.id}`}
                       onPress={() =>
@@ -1005,7 +1013,7 @@ export function AdminActionList({
                       }
                     />
                     <ActionChip
-                      label="Remove"
+                      label={t("admin_listings_remove") || "Remove"}
                       tone="danger"
                       disabled={busyId === `l-${l.id}`}
                       onPress={() =>
@@ -1014,7 +1022,10 @@ export function AdminActionList({
                         })
                       }
                     />
-                    <ActionChip label="Open" onPress={() => router.push(`/listing/${l.id}`)} />
+                    <ActionChip
+                      label={t("admin_listings_open") || "Open"}
+                      onPress={() => router.push(`/listing/${l.id}`)}
+                    />
                   </View>
                 </View>
               ))

@@ -12,7 +12,7 @@ import { accountRestrictedEmail, broadcastEmail } from "../lib/emailTemplates";
 import { verifyAndCanonicalizeBoostVideoUrl } from "../lib/boostVideoAsset";
 import { listingAudienceFieldsForActivation } from "../lib/boostDelivery";
 import { SCOPE_OPTIONS, userInAdminScope } from "../lib/adminScope";
-import { hasUsableListingImage } from "../lib/listingMedia";
+import { cleanListingImages, hasUsableListingImage } from "../lib/listingMedia";
 import { parseAdminUserSearchQuery } from "../lib/adminUserSearch";
 import {
   MESSAGE_SYSTEM_AVATAR,
@@ -2338,22 +2338,26 @@ router.get("/admin/listings", requireRole("moderator"), async (req, res): Promis
     .leftJoin(categoriesTable, eq(listingsTable.categoryId, categoriesTable.id))
     .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(desc(listingsTable.createdAt));
-  res.json(rows.map(r => ({
-    id: r.listings.id, title: r.listings.title, description: r.listings.description, price: r.listings.price,
-    category: r.categories?.name ?? "Other", condition: r.listings.condition, location: r.listings.location,
-    country: r.listings.country, images: r.listings.images ?? [], status: r.listings.status,
-    isBoosted: r.listings.isBoosted, boostExpiresAt: r.listings.boostExpiresAt?.toISOString() ?? null,
-    isFeatured: r.listings.isFeatured,
-    viewCount: r.listings.viewCount, favoriteCount: r.listings.favoriteCount, sellerId: r.listings.sellerId,
-    sellerName: r.users?.name ?? "Unknown", sellerAvatar: r.users?.avatar ?? null,
-    sellerRating: r.users?.rating ?? 0, sellerIsVerified: r.users?.isVerified ?? false,
-    moderationStatus: r.listings.moderationStatus,
-    moderationReason: r.listings.moderationReason,
-    moderationSource: r.listings.moderationSource,
-    moderatedAt: r.listings.moderatedAt?.toISOString() ?? null,
-    moderatedBy: r.listings.moderatedBy,
-    createdAt: r.listings.createdAt.toISOString(),
-  })));
+  res.json(rows.map(r => {
+    // Same clean/order rules as product detail — cover stays first; full gallery for admin cards.
+    const images = cleanListingImages(r.listings.images ?? []);
+    return {
+      id: r.listings.id, title: r.listings.title, description: r.listings.description, price: r.listings.price,
+      category: r.categories?.name ?? "Other", condition: r.listings.condition, location: r.listings.location,
+      country: r.listings.country, images, imageCount: images.length, status: r.listings.status,
+      isBoosted: r.listings.isBoosted, boostExpiresAt: r.listings.boostExpiresAt?.toISOString() ?? null,
+      isFeatured: r.listings.isFeatured,
+      viewCount: r.listings.viewCount, favoriteCount: r.listings.favoriteCount, sellerId: r.listings.sellerId,
+      sellerName: r.users?.name ?? "Unknown", sellerAvatar: r.users?.avatar ?? null,
+      sellerRating: r.users?.rating ?? 0, sellerIsVerified: r.users?.isVerified ?? false,
+      moderationStatus: r.listings.moderationStatus,
+      moderationReason: r.listings.moderationReason,
+      moderationSource: r.listings.moderationSource,
+      moderatedAt: r.listings.moderatedAt?.toISOString() ?? null,
+      moderatedBy: r.listings.moderatedBy,
+      createdAt: r.listings.createdAt.toISOString(),
+    };
+  }));
 });
 
 router.put("/admin/listings/:id", requireRole("moderator"), async (req, res): Promise<void> => {

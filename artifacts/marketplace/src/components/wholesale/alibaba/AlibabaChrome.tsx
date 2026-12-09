@@ -610,7 +610,7 @@ export function AlibabaPageFrame({
   hideChips,
   trailing,
 }: {
-  children: ReactNode;
+  children?: ReactNode;
   searchValue?: string;
   onSearchChange?: (v: string) => void;
   onSearchSubmit?: (q: string) => void;
@@ -625,8 +625,17 @@ export function AlibabaPageFrame({
   }, [searchValue]);
 
   return (
-    <div className="sticky top-0 z-30 bg-white lg:static" data-testid="alibaba-page-frame">
-      <div className="border-b border-[#F0F0F0] bg-white lg:hidden">
+    <>
+      {/*
+        Sticky chrome must be a direct descendant of the tall scroll parent
+        (WholesaleShell), not wrapped in a short-height div — otherwise sticky
+        releases as soon as that short parent leaves the scrollport.
+      */}
+      <div
+        className="sticky top-0 z-40 border-b border-[#F0F0F0] bg-white/95 shadow-[0_1px_0_rgba(0,0,0,0.04)] backdrop-blur-md lg:hidden"
+        data-testid="alibaba-page-frame"
+        data-sticky-search="true"
+      >
         <div className="flex items-center gap-2 px-3 pt-2">
           <Link href="/wholesale" className="shrink-0 text-[15px] font-extrabold text-[#222]">
             Flexa Wholesale
@@ -649,6 +658,6 @@ export function AlibabaPageFrame({
         ) : null}
       </div>
       {children}
-    </div>
+    </>
   );
 }

@@ -623,8 +623,19 @@ export async function updateServicesOffering(
     headers: authHeaders(),
     body: JSON.stringify(body),
   });
-  const data = await parseJson<{ service: ServicesOffering }>(res, "Could not save service");
-  return data.service;
+  const data = await parseJson<{ service: ServicesOffering; offering?: ServicesOffering }>(
+    res,
+    "Could not save service",
+  );
+  return data.service ?? data.offering!;
+}
+
+/** Soft-delete via status=deleted (same contract as native). */
+export async function deleteServicesOffering(
+  businessId: number,
+  serviceId: number,
+): Promise<ServicesOffering> {
+  return updateServicesOffering(businessId, serviceId, { status: "deleted" });
 }
 
 export async function createServicesProfessional(

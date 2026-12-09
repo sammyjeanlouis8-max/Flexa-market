@@ -90,6 +90,10 @@ export default function ServicesCenterSettingsScreen() {
           temporarilyClosed: biz.temporarilyClosed,
           homeServiceAvailable: biz.homeServiceAvailable,
           showPublicAddress: biz.showPublicAddress,
+          serviceRadiusKm:
+            biz.serviceRadiusKm != null && Number.isFinite(Number(biz.serviceRadiusKm))
+              ? Math.max(1, Math.min(200, Math.floor(Number(biz.serviceRadiusKm))))
+              : 25,
         },
         { token },
       );
@@ -155,6 +159,20 @@ export default function ServicesCenterSettingsScreen() {
               />
             </View>
           ))}
+
+          <Text style={styles.label}>{t("services_serviceRadiusKm") || "Service area radius (km)"}</Text>
+          <TextInput
+            style={styles.input}
+            value={String(biz.serviceRadiusKm ?? 25)}
+            onChangeText={(v) =>
+              setBiz({
+                ...biz,
+                serviceRadiusKm: Math.max(1, Math.min(200, Math.floor(Number(v) || 25))),
+              })
+            }
+            keyboardType="number-pad"
+            testID="services-service-radius"
+          />
 
           <Text style={styles.section}>{t("services_licensesTitle") || "Licenses"}</Text>
           {licenses.map((lic) => (

@@ -27,13 +27,13 @@ export function ServicesCategoryBySlugPage() {
   );
 }
 
-/** Legacy beauty aliases → hub. */
+/** Legacy beauty aliases → Séduire Beauty (not Flexa Services). */
 export function ServicesStudioRedirectPage() {
-  return <Redirect to="/services" />;
+  return <Redirect to="/beauty" />;
 }
 
 export function ServicesBarbershopRedirectPage() {
-  return <Redirect to="/services" />;
+  return <Redirect to="/beauty/barbershop" />;
 }
 
 export default ServicesCategoryBySlugPage;

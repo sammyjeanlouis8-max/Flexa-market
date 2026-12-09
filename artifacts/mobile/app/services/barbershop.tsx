@@ -1,6 +1,6 @@
 import { Redirect } from "expo-router";
 
-/** Legacy beauty alias — send users to services hub. */
+/** Legacy beauty alias — Barbershop belongs to Séduire Beauty, not Flexa Services. */
 export default function ServicesBarbershopRedirect() {
-  return <Redirect href={"/services" as any} />;
+  return <Redirect href={"/beauty/barbershop" as any} />;
 }

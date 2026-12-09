@@ -6,6 +6,7 @@ import { ServicesEmpty, ServicesShell } from "@/components/services/ServicesShel
 import { WasabiPhotoField } from "@/components/media/WasabiPhotoField";
 import {
   createServicesOffering,
+  deleteServicesOffering,
   fetchMyServicesBusiness,
   formatServicesOfferPrice,
   updateServicesOffering,
@@ -45,6 +46,7 @@ function Body({ id }: { id: number }) {
   const [photos, setPhotos] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<number | null>(null);
 
   function applyDomainKind(next: "local" | "digital") {
     setDomainKind(next);
@@ -169,16 +171,86 @@ function Body({ id }: { id: number }) {
     }
   }
 
+  function startEdit(s: ServicesOffering) {
+    setEditingId(s.id);
+    setName(s.name || "");
+    setPrice(String(s.price ?? (s.priceMinor ? s.priceMinor / 100 : "") || ""));
+    setDuration(String(s.durationMinutes || 60));
+    setDescription(s.description || "");
+    setPriceType((s.priceType as typeof priceType) || "fixed");
+    setServiceLocation((s.serviceLocation as typeof serviceLocation) || "at_customer");
+    setDomainKind(s.serviceLocation === "remote" ? "digital" : "local");
+    setPhotos(s.imageUrl ? [s.imageUrl] : []);
+  }
+
+  async function onSaveEdit() {
+    if (!editingId) return;
+    if (!name.trim()) {
+      setError(t("services.nameRequired", { defaultValue: "Service name is required." }));
+      return;
+    }
+    const imageUrl = photos[0];
+    if (!imageUrl) {
+      setError(t("services.serviceImageRequired", { defaultValue: "A service image is required." }));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await updateServicesOffering(id, editingId, {
+        name: name.trim(),
+        description: description.trim(),
+        priceType,
+        priceMinor: priceType === "quote" ? 0 : Math.round((Number(price) || 0) * 100),
+        durationMinutes: Number(duration) || 60,
+        imageUrl,
+        serviceLocation: domainKind === "digital" ? "remote" : serviceLocation,
+        status: "active",
+      });
+      setEditingId(null);
+      setName("");
+      setPrice("");
+      setDuration("60");
+      setDescription("");
+      setPhotos([]);
+      applyDomainKind("local");
+      load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save service");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onDelete(s: ServicesOffering) {
+    if (!window.confirm(t("services.deleteServiceConfirm", { defaultValue: `Delete “${s.name}”?` }))) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteServicesOffering(id, s.id);
+      if (editingId === s.id) setEditingId(null);
+      load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete service");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const visibleServices = services.filter((s) => s.status !== "deleted");
+
   return (
     <div>
       <CenterNav businessId={id} />
       {loading ? (
         <p className="text-sm text-muted-foreground">{t("services.loading")}</p>
-      ) : services.length === 0 ? (
+      ) : visibleServices.length === 0 ? (
         <ServicesEmpty title={t("services.emptyServicesTitle")} body="" />
       ) : (
         <div className="space-y-2">
-          {services.map((s) => (
+          {visibleServices.map((s) => (
             <div
               key={s.id}
               className="flex items-center justify-between gap-3 rounded-xl border border-[hsl(152,20%,88%)] bg-white px-3 py-3"
@@ -198,20 +270,42 @@ function Body({ id }: { id: number }) {
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => void toggleStatus(s)}
-                className="shrink-0 text-xs font-semibold text-[hsl(152,45%,40%)]"
-              >
-                {s.status === "active" ? "Deactivate" : "Activate"}
-              </button>
+              <div className="flex shrink-0 flex-col items-end gap-1">
+                <button
+                  type="button"
+                  onClick={() => startEdit(s)}
+                  className="text-xs font-semibold text-[hsl(152,45%,40%)]"
+                  data-testid={`services-edit-${s.id}`}
+                >
+                  {t("services.edit", { defaultValue: "Edit" })}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void toggleStatus(s)}
+                  className="text-xs font-semibold text-[hsl(152,45%,40%)]"
+                >
+                  {s.status === "active" ? "Deactivate" : "Activate"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void onDelete(s)}
+                  className="text-xs font-semibold text-[hsl(0,55%,42%)]"
+                  data-testid={`services-delete-${s.id}`}
+                >
+                  {t("services.delete", { defaultValue: "Delete" })}
+                </button>
+              </div>
             </div>
           ))}
         </div>
       )}
 
       <div className="mt-4 space-y-2 rounded-2xl border border-[hsl(152,20%,88%)] bg-white p-3" data-testid="services-add-service">
-        <p className="text-sm font-extrabold">{t("services.addService")}</p>
+        <p className="text-sm font-extrabold">
+          {editingId
+            ? t("services.editService", { defaultValue: "Edit service" })
+            : t("services.addService")}
+        </p>
         <div className="grid grid-cols-2 gap-2" data-testid="services-add-domain">
           <button
             type="button"
@@ -360,14 +454,34 @@ function Body({ id }: { id: number }) {
             {error}
           </p>
         )}
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void onAdd()}
-          className="rounded-xl bg-[hsl(152,45%,38%)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
-        >
-          {t("services.save")}
-        </button>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void (editingId ? onSaveEdit() : onAdd())}
+            className="rounded-xl bg-[hsl(152,45%,38%)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
+          >
+            {t("services.save")}
+          </button>
+          {editingId ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setEditingId(null);
+                setName("");
+                setPrice("");
+                setDuration("60");
+                setDescription("");
+                setPhotos([]);
+                applyDomainKind("local");
+              }}
+              className="rounded-xl border border-[hsl(152,20%,88%)] bg-white px-4 py-2.5 text-sm font-bold"
+            >
+              {t("services.cancel", { defaultValue: "Cancel" })}
+            </button>
+          ) : null}
+        </div>
       </div>
     </div>
   );

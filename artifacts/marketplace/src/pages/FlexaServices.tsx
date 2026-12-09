@@ -343,6 +343,27 @@ function HubBody() {
         </form>
       </div>
 
+      <div className="flex flex-wrap gap-2" data-testid="services-hub-add-service">
+        <Link
+          href={
+            mode === "digital"
+              ? "/services/digital/sell"
+              : user
+                ? "/services/center"
+                : "/services/onboarding"
+          }
+          className="inline-flex items-center rounded-xl bg-[hsl(152,45%,38%)] px-3 py-2 text-xs font-extrabold text-white shadow-sm"
+        >
+          {t("services.addService", { defaultValue: "Add service" })}
+        </Link>
+        <Link
+          href="/services/onboarding"
+          className="inline-flex items-center rounded-xl border border-[hsl(152,20%,88%)] bg-white px-3 py-2 text-xs font-bold text-[hsl(152,40%,32%)]"
+        >
+          {t("services.registerBusiness", { defaultValue: "Register as a pro" })}
+        </Link>
+      </div>
+
       <Section
         title={
           mode === "digital"

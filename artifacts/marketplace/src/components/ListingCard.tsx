@@ -354,8 +354,10 @@ export default function ListingCard({
           {/* Boosted badge */}
           {listing.isBoosted && (
             <div className="absolute top-2 left-2 bg-amber-500 text-white text-xs font-bold px-1.5 py-0.5 rounded-full flex items-center gap-0.5"
-              style={{ textShadow: "0 1px 3px rgba(0,0,0,0.5)" }}>
-              <Zap className="h-2.5 w-2.5" /> Featured
+              style={{ textShadow: "0 1px 3px rgba(0,0,0,0.5)" }}
+              data-testid="listing-boost-badge"
+            >
+              <Zap className="h-2.5 w-2.5" /> {t("listing.sponsored", { defaultValue: "Sponsored" })}
             </div>
           )}
 

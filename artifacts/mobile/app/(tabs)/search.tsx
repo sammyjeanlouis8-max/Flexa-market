@@ -1,8 +1,9 @@
 /**
  * Categories / Search tab — uses fetchGlobalSearch when q length >= 2.
+ * Restores query / filters / scroll when returning from a product detail.
  */
 import { Feather } from "@expo/vector-icons";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   FlatList,
@@ -12,6 +13,8 @@ import {
   StyleSheet,
   Text,
   View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from "react-native";
 import { ListingCard } from "@/components/ListingCard";
 import { SearchBar } from "@/components/SearchBar";
@@ -29,6 +32,10 @@ import {
   nativeRouteForHit,
   type GlobalSearchHit,
 } from "@/lib/globalSearchApi";
+import {
+  peekSearchBrowseState,
+  saveSearchBrowseState,
+} from "@/lib/searchBrowseState";
 
 type Category = { id: number | string; name: string; slug: string; icon?: string };
 
@@ -42,12 +49,17 @@ export default function CategoriesTab() {
   const { country } = useMarketplace();
   const { t } = useLanguage();
 
-  const [query, setQuery] = useState(params.q ? String(params.q) : "");
+  const restored = peekSearchBrowseState();
+  const [query, setQuery] = useState(
+    params.q ? String(params.q) : restored?.query ?? "",
+  );
   const debouncedQuery = useDebouncedValue(query, 350);
   const [category, setCategory] = useState<string | null>(
-    params.category ? String(params.category) : null,
+    params.category ? String(params.category) : restored?.category ?? null,
   );
-  const [boostedOnly, setBoostedOnly] = useState(params.boosted === "true");
+  const [boostedOnly, setBoostedOnly] = useState(
+    params.boosted === "true" || restored?.boostedOnly === true,
+  );
   const [categories, setCategories] = useState<Category[]>([]);
   const [listings, setListings] = useState<Listing[]>([]);
   const [globalHits, setGlobalHits] = useState<GlobalSearchHit[]>([]);
@@ -55,6 +67,9 @@ export default function CategoriesTab() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const listRef = useRef<FlatList<any>>(null);
+  const scrollOffsetRef = useRef(restored?.scrollOffset ?? 0);
+  const pendingRestoreScroll = useRef(restored?.scrollOffset ?? 0);
 
   const load = useCallback(async () => {
     abortRef.current?.abort();
@@ -129,6 +144,50 @@ export default function CategoriesTab() {
     if (params.q) setQuery(String(params.q));
     if (params.boosted === "true") setBoostedOnly(true);
   }, [params.boosted, params.category, params.q]);
+
+  const persistBrowseState = useCallback(() => {
+    saveSearchBrowseState({
+      query,
+      category,
+      boostedOnly,
+      scrollOffset: scrollOffsetRef.current,
+    });
+  }, [boostedOnly, category, query]);
+
+  useFocusEffect(
+    useCallback(() => {
+      const snap = peekSearchBrowseState();
+      if (snap) {
+        setQuery((q) => (q === snap.query ? q : snap.query));
+        setCategory((c) => (c === snap.category ? c : snap.category));
+        setBoostedOnly((b) => (b === snap.boostedOnly ? b : snap.boostedOnly));
+        pendingRestoreScroll.current = snap.scrollOffset;
+        if (snap.scrollOffset > 0) {
+          requestAnimationFrame(() => {
+            listRef.current?.scrollToOffset({
+              offset: snap.scrollOffset,
+              animated: false,
+            });
+          });
+        }
+      }
+      return () => {
+        persistBrowseState();
+      };
+    }, [persistBrowseState]),
+  );
+
+  const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
+  }, []);
+
+  const openGlobalHit = useCallback(
+    (item: GlobalSearchHit) => {
+      persistBrowseState();
+      router.push(nativeRouteForHit(item) as any);
+    },
+    [persistBrowseState, router],
+  );
 
   const categoryTiles = [{ id: "all", name: t("allCategories"), slug: "", icon: "🛍️" }, ...categories];
 
@@ -219,10 +278,13 @@ export default function CategoriesTab() {
       <AppHeader title={t("market_categoriesTitle")} showBrand={false} />
       {usingGlobal && showResults ? (
         <FlatList
+          ref={listRef}
           data={globalHits}
           keyExtractor={(item) => `${item.module}-${item.id}`}
           ListHeaderComponent={discoveryHeader}
           contentContainerStyle={styles.list}
+          onScroll={onScroll}
+          scrollEventThrottle={16}
           refreshControl={
             <RefreshControl refreshing={loading} onRefresh={load} tintColor={FOREST} />
           }
@@ -230,7 +292,7 @@ export default function CategoriesTab() {
           renderItem={({ item }) => (
             <Pressable
               style={styles.hit}
-              onPress={() => router.push(nativeRouteForHit(item) as any)}
+              onPress={() => openGlobalHit(item)}
               testID={`global-hit-${item.module}-${item.id}`}
             >
               <View style={{ flex: 1 }}>
@@ -249,12 +311,15 @@ export default function CategoriesTab() {
         />
       ) : (
         <FlatList
+          ref={listRef}
           data={showResults ? listings : []}
           keyExtractor={(item) => String(item.id)}
           numColumns={2}
           columnWrapperStyle={styles.row}
           ListHeaderComponent={discoveryHeader}
           contentContainerStyle={styles.list}
+          onScroll={onScroll}
+          scrollEventThrottle={16}
           refreshControl={
             <RefreshControl refreshing={loading} onRefresh={load} tintColor={FOREST} />
           }

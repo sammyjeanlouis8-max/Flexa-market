@@ -3,7 +3,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { useSEO } from "@/hooks/useSEO";
 import { useRoute, useLocation, Link } from "wouter";
-import { Heart, MapPin, Star, MessageCircle, Tag, Zap, ArrowLeft, ChevronLeft, ChevronRight, Pencil, Trash2, Globe, Phone, CreditCard, Banknote, BadgeCheck, Share2, Copy, CheckCircle2, Shield, Gift, Ticket, Play, Film, Volume2, VolumeX, ShoppingCart, Truck, Users, Search, AlertTriangle, Send, ImageIcon, MoreHorizontal, Maximize2, Headphones, Minus, Plus, RefreshCw, BarChart2 } from "lucide-react";
+import { Heart, MapPin, Star, MessageCircle, Tag, Zap, ArrowLeft, ChevronLeft, ChevronRight, Pencil, Trash2, Globe, Phone, CreditCard, Banknote, BadgeCheck, Share2, Copy, CheckCircle2, Shield, Gift, Ticket, Play, Film, Volume2, VolumeX, ShoppingCart, Truck, Users, Search, AlertTriangle, Send, ImageIcon, MoreHorizontal, Maximize2, Headphones, Minus, Plus, RefreshCw, BarChart2, Eye, EyeOff } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiFetch } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -2254,8 +2254,11 @@ export default function ListingDetail() {
             )}
 
             {listing.isBoosted && (
-              <div className="absolute top-2 left-2 z-10 bg-gradient-to-r from-violet-600 to-fuchsia-500 text-white text-[10px] uppercase tracking-wider font-bold px-2.5 py-1 rounded-full flex items-center gap-1 shadow-sm">
-                <Zap className="h-3 w-3" aria-hidden="true" /> {t("listing.featured")}
+              <div
+                className="absolute top-2 left-2 z-10 bg-amber-500 text-white text-[10px] uppercase tracking-wider font-bold px-2.5 py-1 rounded-full flex items-center gap-1 shadow-sm"
+                data-testid="pdp-boost-sponsored-badge"
+              >
+                <Zap className="h-3 w-3" aria-hidden="true" /> {t("listing.sponsored", { defaultValue: "Sponsored" })}
               </div>
             )}
 
@@ -2446,8 +2449,12 @@ export default function ListingDetail() {
 
           {/* Compact availability — backend fields only; no duplicate escrow card */}
           <div className="space-y-1 pt-0.5" data-testid="pdp-price-meta">
-            {listing.status === "sold" || ((listing as any).stockQuantity != null && (listing as any).stockQuantity <= 0) ? (
+            {listing.status === "sold" ? (
               <p className="text-[13px] font-bold text-red-600">{t("checkout.soldBadge")}</p>
+            ) : ((listing as any).stockQuantity != null && (listing as any).stockQuantity <= 0) ? (
+              <p className="text-[13px] font-bold text-red-600" data-testid="pdp-out-of-stock">
+                {t("listing.outOfStock", { defaultValue: "Out of stock" })}
+              </p>
             ) : (listing as any).stockQuantity != null && (listing as any).stockQuantity <= 5 ? (
               <p className="text-[13px] font-bold text-red-600" data-testid="pdp-in-stock">
                 {t("checkout.almostGoneWithCount", { count: (listing as any).stockQuantity })}
@@ -2599,7 +2606,16 @@ export default function ListingDetail() {
             <p className="text-[14px] font-bold text-red-600">{t("checkout.soldBadge")}</p>
           )}
 
-          {!contactOnly && !isOwner && listing.status === "available" && (
+          {!contactOnly && !isOwner && listing.status === "available" && !inStock && (
+            <div
+              className="w-full h-12 rounded-md border border-red-200 bg-red-50 text-red-700 font-bold text-[14px] flex items-center justify-center gap-2"
+              data-testid="pdp-out-of-stock-desktop"
+            >
+              {t("listing.outOfStock", { defaultValue: "Out of stock" })}
+            </div>
+          )}
+
+          {!contactOnly && !isOwner && listing.status === "available" && inStock && (
             <>
               <div
                 className="flex items-center justify-between h-11 rounded-md border border-border bg-muted/30 px-1.5"
@@ -3076,6 +3092,43 @@ export default function ListingDetail() {
               </button>
             </div>
             <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={async () => {
+                  const makeVisible = listing.status === "removed";
+                  try {
+                    await apiFetch(`/api/listings/${id}`, {
+                      method: "PUT",
+                      body: JSON.stringify({ status: makeVisible ? "available" : "removed" }),
+                    });
+                    toast({
+                      title: makeVisible
+                        ? t("listing.productRestored", { defaultValue: "Product restored" })
+                        : t("listing.productHidden", { defaultValue: "Product hidden" }),
+                    });
+                    queryClient.invalidateQueries({ queryKey: getGetListingQueryKey(id) });
+                    queryClient.invalidateQueries({ queryKey: getGetListingsQueryKey() });
+                    queryClient.invalidateQueries({ queryKey: getGetFeaturedListingsQueryKey() });
+                    queryClient.invalidateQueries({ queryKey: getGetUserListingsQueryKey(listing.sellerId) });
+                    queryClient.invalidateQueries({ queryKey: getGetFavoritesQueryKey() });
+                  } catch {
+                    toast({ title: t("common.error", { defaultValue: "Error" }), variant: "destructive" });
+                  }
+                }}
+                className="flex-1 min-w-0 h-11 min-h-[44px] max-h-12 rounded-[10px] border border-black/10 bg-white text-[#064E3B] text-[13px] font-bold inline-flex items-center justify-center gap-1.5"
+                data-testid="button-hide-listing"
+              >
+                {listing.status === "removed" ? (
+                  <Eye className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                ) : (
+                  <EyeOff className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                )}
+                <span className="truncate">
+                  {listing.status === "removed"
+                    ? t("buttons.unhide", { defaultValue: "Unhide" })
+                    : t("buttons.hide", { defaultValue: "Hide" })}
+                </span>
+              </button>
               {listing.status === "available" ? (
                 <button
                   type="button"
@@ -3114,9 +3167,7 @@ export default function ListingDetail() {
                 >
                   <span className="truncate">{t("buttons.relist", { defaultValue: "Relist" })}</span>
                 </button>
-              ) : (
-                <div className="flex-1" />
-              )}
+              ) : null}
               <button
                 type="button"
                 onClick={() => setDeleteConfirmOpen(true)}
@@ -3271,10 +3322,17 @@ export default function ListingDetail() {
           className="fm-pdp-purchase-bar fixed bottom-0 left-0 right-0 z-[60] bg-white/95 backdrop-blur-sm border-t border-border/60 shadow-[0_-4px_16px_rgba(0,0,0,0.07)] flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] lg:hidden"
         >
           {contactOnly ? (
-            <Button className="w-full" onClick={handleChat} disabled={createConv.isPending} data-testid="button-contact-only-chat">
+            <Button className="w-full h-11 min-h-[44px]" onClick={handleChat} disabled={createConv.isPending} data-testid="button-contact-only-chat">
               <MessageCircle className="mr-2 h-4 w-4" />
               {createConv.isPending ? t("buttons.openingChat") : t("buttons.messageSeller")}
             </Button>
+          ) : !inStock ? (
+            <div
+              className="w-full h-11 min-h-[44px] rounded-md border border-red-200 bg-red-50 text-red-700 font-bold text-[14px] flex items-center justify-center"
+              data-testid="pdp-out-of-stock-mobile-bar"
+            >
+              {t("listing.outOfStock", { defaultValue: "Out of stock" })}
+            </div>
           ) : <>
           <button
             type="button"

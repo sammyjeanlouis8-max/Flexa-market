@@ -51,6 +51,7 @@ const PREFLIGHT_TESTS = [
   "chatImageBubbleNoBorderOta.test.js",
   "voiceLinearProgressOta.test.js",
   "homeBoostPremium.test.js",
+  "nativeAdminAllCountries.test.js",
 ];
 
 const available = new Set(readdirSync(testsDir));

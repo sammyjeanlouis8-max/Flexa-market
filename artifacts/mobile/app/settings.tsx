@@ -21,7 +21,11 @@ import {
   useMarketplace,
 } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
-import { canAdminSelectAllCountries } from "@/lib/adminCountryAccess";
+import { hasMinRole } from "@/lib/adminAccess";
+import {
+  canAdminSelectAllCountries,
+  isSuperAdminUser,
+} from "@/lib/adminCountryAccess";
 import { COUNTRY_FLAGS, SUPPORTED_COUNTRIES } from "@/lib/countries";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 
@@ -64,16 +68,22 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user, logout } = useAuth();
-  const { country, setCountry } = useMarketplace();
+  const { country, setCountry, isAllCountries } = useMarketplace();
   const { isDark, toggleDark } = useTheme();
   const [open, setOpen] = useState(false);
   const avatar = resolveMediaUrl((user as any)?.avatar || (user as any)?.photoUrl);
   const verified = user?.kycStatus === "approved";
-  const canAllCountries = canAdminSelectAllCountries(user);
-  const allCountriesOn = isMarketplaceAllCountries(country);
+  // Guests + Moderator+ may switch browse market; shoppers stay on profile country.
+  const canSwitchMarket = !user || hasMinRole(user, "moderator");
+  const canAllCountries =
+    canAdminSelectAllCountries(user) || isSuperAdminUser(user);
+  const allCountriesOn = isAllCountries || isMarketplaceAllCountries(country);
   const countryLabel = allCountriesOn
     ? "🌍 All Countries"
     : `${COUNTRY_FLAGS[country] ?? ""} ${country}`.trim();
+  const heroMarketLabel = canSwitchMarket
+    ? countryLabel.replace(/^🌍\s*/, "")
+    : String(user?.country || country || "Haiti");
 
   const renderRows = (rows: Row[]) =>
     rows.map((item) => (
@@ -126,7 +136,10 @@ export default function SettingsScreen() {
                   </Text>
                 ) : null}
                 <Text style={styles.heroMeta}>
-                  {verified ? "Verified" : "Unverified"} · {user.country ?? country}
+                  {verified ? "Verified" : "Unverified"} · {heroMarketLabel}
+                  {canSwitchMarket && user.country && !allCountriesOn && user.country !== country
+                    ? ` (profile ${user.country})`
+                    : ""}
                 </Text>
               </View>
             </View>
@@ -150,15 +163,26 @@ export default function SettingsScreen() {
 
         <View style={styles.groupCard}>
           <Text style={styles.section}>Country & Region</Text>
-          <Pressable testID="auto-settings-9d80ab01" style={styles.row} onPress={() => setOpen(true)}>
+          <Pressable
+            testID="auto-settings-9d80ab01"
+            style={styles.row}
+            onPress={() => {
+              if (canSwitchMarket) setOpen(true);
+            }}
+            disabled={!canSwitchMarket}
+          >
             <View style={styles.iconBox}>
               <Feather name="globe" size={16} color={colors.flexaGreen} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Country & Region</Text>
+              <Text style={styles.label}>
+                {canSwitchMarket ? "Browse market" : "Country & Region"}
+              </Text>
               <Text style={styles.value}>{countryLabel}</Text>
             </View>
-            <Feather name="chevron-right" size={18} color="#94A3B8" />
+            {canSwitchMarket ? (
+              <Feather name="chevron-right" size={18} color="#94A3B8" />
+            ) : null}
           </Pressable>
         </View>
 
@@ -204,7 +228,9 @@ export default function SettingsScreen() {
           Guests browse the selected marketplace country; signed-in shoppers use their account country.
           {canAllCountries
             ? " Super Admin can pick All Countries or any single market for ops preview."
-            : ""}
+            : canSwitchMarket
+              ? " Staff can preview another market without changing the profile country."
+              : ""}
         </Text>
       </ScrollView>
 
@@ -212,38 +238,49 @@ export default function SettingsScreen() {
         <Pressable testID="auto-settings-fa270bba" style={styles.backdrop} onPress={() => setOpen(false)}>
           <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
             <Text style={styles.sheetTitle}>Country & Region</Text>
-            {canAllCountries ? (
-              <Pressable
-                testID="settings-country-all"
-                style={styles.countryRow}
-                onPress={async () => {
-                  await setCountry(MARKETPLACE_ALL_COUNTRIES);
-                  setOpen(false);
-                }}
-              >
-                <Text style={styles.flag}>🌍</Text>
-                <Text style={styles.countryName}>All Countries</Text>
-                {allCountriesOn ? <Feather name="check" size={18} color="#F97316" /> : null}
-              </Pressable>
-            ) : null}
             <FlatList
               data={SUPPORTED_COUNTRIES}
               keyExtractor={(item) => item}
-              renderItem={({ item }) => (
-                <Pressable testID="auto-settings-d7c69e60"
-                  style={styles.countryRow}
-                  onPress={async () => {
-                    await setCountry(item);
-                    setOpen(false);
-                  }}
-                >
-                  <Text style={styles.flag}>{COUNTRY_FLAGS[item]}</Text>
-                  <Text style={styles.countryName}>{item}</Text>
-                  {!allCountriesOn && item === country ? (
-                    <Feather name="check" size={18} color="#F97316" />
-                  ) : null}
-                </Pressable>
-              )}
+              style={styles.countryList}
+              ListHeaderComponent={
+                canAllCountries ? (
+                  <Pressable
+                    testID="settings-country-all"
+                    style={styles.countryRow}
+                    onPress={async () => {
+                      await setCountry(MARKETPLACE_ALL_COUNTRIES);
+                      setOpen(false);
+                    }}
+                  >
+                    <Text style={styles.flag}>🌍</Text>
+                    <Text style={styles.countryName}>All Countries</Text>
+                    {allCountriesOn ? (
+                      <Feather name="check" size={18} color="#F97316" />
+                    ) : null}
+                  </Pressable>
+                ) : null
+              }
+              renderItem={({ item }) => {
+                const selected =
+                  !allCountriesOn &&
+                  item.toLowerCase() === String(country || "").toLowerCase();
+                return (
+                  <Pressable
+                    testID={`settings-country-${item.replace(/\s+/g, "-").toLowerCase()}`}
+                    style={styles.countryRow}
+                    onPress={async () => {
+                      await setCountry(item);
+                      setOpen(false);
+                    }}
+                  >
+                    <Text style={styles.flag}>{COUNTRY_FLAGS[item]}</Text>
+                    <Text style={styles.countryName}>{item}</Text>
+                    {selected ? (
+                      <Feather name="check" size={18} color="#F97316" />
+                    ) : null}
+                  </Pressable>
+                );
+              }}
             />
           </View>
         </Pressable>
@@ -395,6 +432,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     marginBottom: 8,
   },
+  countryList: { flexGrow: 0 },
   countryRow: {
     flexDirection: "row",
     alignItems: "center",

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  matchesServiceGeography,
   normalizeOfferingDelivery,
   normalizeOfferingPricing,
   offeringPriceLabel,
@@ -51,5 +52,12 @@ describe("servicesOfferingCta", () => {
     expect(
       offeringPriceLabel({ priceType: "hourly", price: 25, currency: "USD", formatMoney: fmt }),
     ).toBe("$25.00/hr");
+  });
+
+  it("digital geography always matches; local requires area match", () => {
+    expect(matchesServiceGeography("digital", false)).toBe(true);
+    expect(matchesServiceGeography("digital", true)).toBe(true);
+    expect(matchesServiceGeography("local", false)).toBe(false);
+    expect(matchesServiceGeography("local", true)).toBe(true);
   });
 });

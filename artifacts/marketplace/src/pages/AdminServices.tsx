@@ -12,13 +12,14 @@ import {
   fetchServicesAdminCategories,
   fetchServicesAdminCountries,
   fetchServicesAdminOverview,
+  fetchServicesAdminReports,
   saveServicesAdminCountries,
   type ServicesAdminOverview,
   type ServicesBusiness,
   type ServicesCategory,
 } from "@/lib/servicesApi";
 
-type Tab = "stats" | "applications" | "models" | "categories" | "countries";
+type Tab = "stats" | "applications" | "models" | "categories" | "countries" | "reports";
 
 export default function AdminServices() {
   const { t } = useTranslation();
@@ -36,6 +37,7 @@ export default function AdminServices() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState("submitted");
+  const [reports, setReports] = useState<unknown[]>([]);
 
   const load = useCallback(async () => {
     if (!isSa) {
@@ -45,16 +47,18 @@ export default function AdminServices() {
     setLoading(true);
     setError(null);
     try {
-      const [ov, biz, cats, countriesRows] = await Promise.all([
+      const [ov, biz, cats, countriesRows, reportsRows] = await Promise.all([
         fetchServicesAdminOverview(),
         fetchServicesAdminBusinesses(statusFilter || undefined),
         fetchServicesAdminCategories(),
         fetchServicesAdminCountries(),
+        fetchServicesAdminReports().catch(() => []),
       ]);
       setOverview(ov);
       setBusinesses(biz);
       setCategories(cats);
       setCountries(countriesRows);
+      setReports(reportsRows);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error");
     } finally {
@@ -119,6 +123,7 @@ export default function AdminServices() {
           { id: "stats" as const, label: t("services.stats") },
           { id: "categories" as const, label: t("services.categories") },
           { id: "countries" as const, label: t("services.countries") },
+          { id: "reports" as const, label: t("services.reports", { defaultValue: "Reports" }) },
         ]
       : []),
   ];
@@ -281,6 +286,34 @@ export default function AdminServices() {
                     </button>
                   </div>
                 ))
+              )}
+            </div>
+          )}
+
+          {tab === "reports" && (
+            <div className="space-y-2" data-testid="admin-services-reports">
+              {reports.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  {t("services.noReports", { defaultValue: "No open service reports." })}
+                </p>
+              ) : (
+                reports.map((raw, idx) => {
+                  const r = raw as Record<string, unknown>;
+                  const id = String(r.id ?? idx);
+                  return (
+                    <article
+                      key={id}
+                      className="rounded-xl border border-[hsl(152,20%,88%)] bg-white px-3 py-2.5 text-sm"
+                    >
+                      <p className="font-bold">
+                        #{id} · {String(r.status ?? "open")} · {String(r.reason || r.type || "report")}
+                      </p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {String(r.details || r.body || r.notes || "").slice(0, 240) || "—"}
+                      </p>
+                    </article>
+                  );
+                })
               )}
             </div>
           )}

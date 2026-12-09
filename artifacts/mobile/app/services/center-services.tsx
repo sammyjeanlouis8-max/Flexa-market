@@ -45,10 +45,13 @@ export default function ServicesCenterServicesScreen() {
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
   const [duration, setDuration] = useState("60");
-  const [priceType, setPriceType] = useState<"fixed" | "starting" | "quote" | "hourly">("fixed");
+  const [domainKind, setDomainKind] = useState<"local" | "digital">("local");
+  const [priceType, setPriceType] = useState<"fixed" | "starting" | "quote" | "hourly">("quote");
   const [serviceLocation, setServiceLocation] = useState<
     "at_customer" | "at_business" | "both" | "remote"
   >("at_customer");
+  const [deliveryDays, setDeliveryDays] = useState("3");
+  const [includesText, setIncludesText] = useState("");
   const [imageUrls, setImageUrls] = useState<string[]>([]);
   const [imageError, setImageError] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -85,6 +88,17 @@ export default function ServicesCenterServicesScreen() {
     }, [load, t]),
   );
 
+  function applyDomainKind(next: "local" | "digital") {
+    setDomainKind(next);
+    if (next === "digital") {
+      setPriceType("fixed");
+      setServiceLocation("remote");
+    } else {
+      setPriceType("quote");
+      setServiceLocation("at_customer");
+    }
+  }
+
   async function addService() {
     if (!token || !name.trim()) return;
     const dollars = Number(price);
@@ -102,6 +116,11 @@ export default function ServicesCenterServicesScreen() {
     setError(null);
     setImageError(false);
     try {
+      const descParts: string[] = [];
+      if (domainKind === "digital") {
+        if (includesText.trim()) descParts.push(`Includes: ${includesText.trim()}`);
+        if (deliveryDays.trim()) descParts.push(`Delivery: ${deliveryDays.trim()} day(s)`);
+      }
       const created = await createServicesOffering(
         businessId,
         {
@@ -110,8 +129,9 @@ export default function ServicesCenterServicesScreen() {
           priceMinor: priceType === "quote" ? 0 : Math.round(dollars * 100),
           durationMinutes: Math.max(5, Math.floor(Number(duration) || 60)),
           currency,
+          description: descParts.filter(Boolean).join("\n\n") || undefined,
           imageUrl,
-          serviceLocation,
+          serviceLocation: domainKind === "digital" ? "remote" : serviceLocation,
           status: "active",
         },
         { token },
@@ -120,8 +140,9 @@ export default function ServicesCenterServicesScreen() {
       setName("");
       setPrice("");
       setDuration("60");
-      setPriceType("fixed");
-      setServiceLocation("at_customer");
+      setIncludesText("");
+      setDeliveryDays("3");
+      applyDomainKind(domainKind);
       setImageUrls([]);
     } catch (e: any) {
       setError(e?.message || t("services_saveFailed"));
@@ -261,21 +282,54 @@ export default function ServicesCenterServicesScreen() {
       >
         <View style={styles.form}>
           <Text style={styles.label}>{t("services_addService")}</Text>
+          <View style={styles.domainRow} testID="services-add-domain">
+            <Pressable
+              testID="services-add-domain-local"
+              style={[styles.domainChip, domainKind === "local" && styles.domainChipOn]}
+              onPress={() => applyDomainKind("local")}
+            >
+              <Text style={[styles.domainTitle, domainKind === "local" && styles.domainTitleOn]}>
+                {t("services_localServices") || "Local"}
+              </Text>
+              <Text style={[styles.domainSub, domainKind === "local" && styles.domainSubOn]} numberOfLines={2}>
+                {t("services_localAddHint") || "Trade + zone · quote"}
+              </Text>
+            </Pressable>
+            <Pressable
+              testID="services-add-domain-digital"
+              style={[styles.domainChip, domainKind === "digital" && styles.domainChipOn]}
+              onPress={() => applyDomainKind("digital")}
+            >
+              <Text style={[styles.domainTitle, domainKind === "digital" && styles.domainTitleOn]}>
+                {t("services_digitalServices") || "Digital"}
+              </Text>
+              <Text style={[styles.domainSub, domainKind === "digital" && styles.domainSubOn]} numberOfLines={2}>
+                {t("services_digitalAddHint") || "Fixed price · delivery"}
+              </Text>
+            </Pressable>
+          </View>
           <TextInput
             style={styles.input}
             value={name}
             onChangeText={setName}
-            placeholder={t("services_serviceName")}
+            placeholder={
+              domainKind === "digital"
+                ? t("services_gigTitle") || "Offer title (e.g. Logo design)"
+                : t("services_serviceName")
+            }
             placeholderTextColor={T.muted}
           />
           <Text style={styles.chipLabel}>{t("services_priceModel") || "Pricing"}</Text>
           <View style={styles.chipRow}>
-            {([
-              ["fixed", t("services_priceFixed") || "Fixed"],
-              ["starting", t("services_priceStarting") || "From"],
-              ["quote", t("services_priceQuote") || "On quote"],
-              ["hourly", t("services_priceHourly") || "Hourly"],
-            ] as const).map(([id, label]) => (
+            {(domainKind === "digital"
+              ? ([["fixed", t("services_priceFixed") || "Fixed"]] as const)
+              : ([
+                  ["fixed", t("services_priceFixed") || "Fixed"],
+                  ["starting", t("services_priceStarting") || "From"],
+                  ["quote", t("services_priceQuote") || "On quote"],
+                  ["hourly", t("services_priceHourly") || "Hourly"],
+                ] as const)
+            ).map(([id, label]) => (
               <Pressable
                 key={id}
                 testID={`services-price-type-${id}`}
@@ -286,24 +340,46 @@ export default function ServicesCenterServicesScreen() {
               </Pressable>
             ))}
           </View>
-          <Text style={styles.chipLabel}>{t("services_deliveryMode") || "How it’s done"}</Text>
-          <View style={styles.chipRow}>
-            {([
-              ["at_customer", t("services_onSite") || "On-site"],
-              ["at_business", t("services_atBusiness") || "At shop"],
-              ["both", t("services_bothLocations") || "Both"],
-              ["remote", t("services_remote") || "Remote"],
-            ] as const).map(([id, label]) => (
-              <Pressable
-                key={id}
-                testID={`services-delivery-${id}`}
-                style={[styles.chip, serviceLocation === id && styles.chipOn]}
-                onPress={() => setServiceLocation(id)}
-              >
-                <Text style={[styles.chipText, serviceLocation === id && styles.chipTextOn]}>{label}</Text>
-              </Pressable>
-            ))}
-          </View>
+          {domainKind === "local" ? (
+            <>
+              <Text style={styles.chipLabel}>{t("services_deliveryMode") || "How it’s done"}</Text>
+              <View style={styles.chipRow}>
+                {([
+                  ["at_customer", t("services_onSite") || "On-site"],
+                  ["at_business", t("services_atBusiness") || "At shop"],
+                  ["both", t("services_bothLocations") || "Both"],
+                ] as const).map(([id, label]) => (
+                  <Pressable
+                    key={id}
+                    testID={`services-delivery-${id}`}
+                    style={[styles.chip, serviceLocation === id && styles.chipOn]}
+                    onPress={() => setServiceLocation(id)}
+                  >
+                    <Text style={[styles.chipText, serviceLocation === id && styles.chipTextOn]}>{label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </>
+          ) : (
+            <>
+              <TextInput
+                style={styles.input}
+                value={includesText}
+                onChangeText={setIncludesText}
+                placeholder={t("services_offerIncludes") || "What the client receives (files, revisions…)"}
+                placeholderTextColor={T.muted}
+                multiline
+              />
+              <TextInput
+                style={styles.input}
+                value={deliveryDays}
+                onChangeText={setDeliveryDays}
+                placeholder={t("services_deliveryDays") || "Delivery days"}
+                placeholderTextColor={T.muted}
+                keyboardType="number-pad"
+              />
+            </>
+          )}
           <View style={styles.row}>
             <TextInput
               style={[styles.input, { flex: 1 }]}
@@ -334,12 +410,16 @@ export default function ServicesCenterServicesScreen() {
               setImageUrls(urls);
               if (urls.length) setImageError(false);
             }}
-            max={1}
+            max={domainKind === "digital" ? 4 : 1}
             allowsEditing
             aspect={[1, 1]}
             required
             showError={imageError}
-            label={t("services_serviceImage") || "Service / model photo"}
+            label={
+              domainKind === "digital"
+                ? t("services_workSamples") || "Work samples / cover"
+                : t("services_serviceImage") || "Service / model photo"
+            }
             helpText={t("services_serviceImageHelp") || "Service photo required."}
             testID="services-service-photo"
           />
@@ -527,6 +607,22 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   label: { fontWeight: "800", color: T.ink, fontSize: 14 },
+  domainRow: { flexDirection: "row", gap: 8 },
+  domainChip: {
+    flex: 1,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    backgroundColor: T.white,
+    gap: 2,
+  },
+  domainChipOn: { backgroundColor: T.green, borderColor: T.green },
+  domainTitle: { fontWeight: "800", fontSize: 12, color: T.ink },
+  domainTitleOn: { color: T.white },
+  domainSub: { fontSize: 10, color: T.muted, lineHeight: 13 },
+  domainSubOn: { color: "rgba(255,255,255,0.85)" },
   chipLabel: { fontWeight: "700", color: T.muted, fontSize: 11, textTransform: "uppercase" },
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   chip: {

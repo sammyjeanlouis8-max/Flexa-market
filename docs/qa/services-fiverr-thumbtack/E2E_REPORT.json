@@ -1,0 +1,38 @@
+{
+  "testedAt": "2026-12-09T16:55:00Z",
+  "pr": "https://github.com/sammyjeanlouis8-max/Flexa-market/pull/584",
+  "branch": "cursor/services-fiverr-thumbtack-9bb2",
+  "platforms": {
+    "web": {
+      "hub_local_digital_above_fold": "PASS (local Vite :5188 with branch UI)",
+      "local_quote_flow": "PASS (API prod: quote #3 requested\u2192quoted\u2192accepted $75; reconnect OK)",
+      "private_address_off_public_profile": "PASS",
+      "digital_publish": "BLOCKED on prod \u2014 PATCH /services/digital/listings/:id returns 500 (fixed in PR, not deployed)",
+      "digital_order_delivery": "BLOCKED on prod \u2014 order starts pending_payment + DIGITAL_CHECKOUT_DISABLED; status cannot advance; no downloadUrl on files. Fixed in PR (in_progress + https/presign).",
+      "screenshots": [
+        "/opt/cursor/artifacts/services-fiverr-thumbtack/01-mobile-hub-local-digital.png",
+        "/opt/cursor/artifacts/services-fiverr-thumbtack/01b-mobile-hub-digital-mode.png",
+        "/opt/cursor/artifacts/services-fiverr-thumbtack/03-quote-accepted.png",
+        "/opt/cursor/artifacts/services-fiverr-thumbtack/04-digital-order-blocked-pending-payment.png"
+      ]
+    },
+    "ios": {
+      "status": "BLOCKED",
+      "reason": "No new native build/OTA/deploy allowed this cycle; code parity landed in mobile hub + center-services on branch only."
+    },
+    "android": {
+      "status": "BLOCKED",
+      "reason": "No new native build/OTA/deploy allowed this cycle; code parity landed in mobile hub + center-services on branch only."
+    }
+  },
+  "geography": {
+    "local_haiti_visible_in_haiti": true,
+    "local_haiti_absent_in_us_query": true,
+    "digital_worldwide_on_prod": false,
+    "note": "matchesServiceGeography digital worldwide is in PR; prod still country-gates digital browse."
+  },
+  "accounts": {
+    "pro": "jeanlouis.samy+qa.seller.9bb2@gmail.com (Haiti)",
+    "client": "jeanlouis.samy+qa.buyer.9bb2@gmail.com (Haiti \u2014 could not switch to US via API)"
+  }
+}

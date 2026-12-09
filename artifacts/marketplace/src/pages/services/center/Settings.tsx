@@ -103,6 +103,10 @@ function Body({ id }: { id: number }) {
         temporarilyClosed: biz.temporarilyClosed,
         homeServiceAvailable: biz.homeServiceAvailable,
         showPublicAddress: biz.showPublicAddress,
+        serviceRadiusKm:
+          biz.serviceRadiusKm != null && Number.isFinite(Number(biz.serviceRadiusKm))
+            ? Math.max(1, Math.min(200, Math.floor(Number(biz.serviceRadiusKm))))
+            : undefined,
       });
       setBiz(updated);
       if (hours.length) {
@@ -170,6 +174,30 @@ function Body({ id }: { id: number }) {
             onChange={(e) => setBiz({ ...biz, homeServiceAvailable: e.target.checked })}
           />
           {t("services.homeServiceAvailable")}
+        </label>
+        <label className="block space-y-1 text-sm">
+          <span className="font-semibold">
+            {t("services.serviceRadiusKm", { defaultValue: "Service area radius (km)" })}
+          </span>
+          <input
+            type="number"
+            min={1}
+            max={200}
+            value={biz.serviceRadiusKm ?? 25}
+            onChange={(e) =>
+              setBiz({
+                ...biz,
+                serviceRadiusKm: Math.max(1, Math.min(200, Math.floor(Number(e.target.value) || 25))),
+              })
+            }
+            className="w-full rounded-xl border border-[hsl(152,20%,88%)] px-3 py-2.5"
+            data-testid="services-service-radius"
+          />
+          <span className="text-[11px] text-muted-foreground">
+            {t("services.serviceRadiusHint", {
+              defaultValue: "Local clients outside this radius won’t see you in nearby results.",
+            })}
+          </span>
         </label>
 
         <div className="rounded-xl border border-[hsl(152,20%,88%)] bg-white p-3">

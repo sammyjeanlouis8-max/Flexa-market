@@ -75,3 +75,14 @@ export function offeringPriceLabel(input: {
   if (t === "hourly") return `${input.formatMoney(input.price, input.currency)}/hr`;
   return input.formatMoney(input.price, input.currency);
 }
+
+/**
+ * Digital (Fiverr) gigs are worldwide — no geo gate.
+ * Local (Thumbtack) gigs require country + service-area match before listing.
+ */
+export function matchesServiceGeography(
+  serviceType: "digital" | "local",
+  matchesLocalCountryAndArea: boolean,
+): boolean {
+  return serviceType === "digital" || (serviceType === "local" && matchesLocalCountryAndArea);
+}

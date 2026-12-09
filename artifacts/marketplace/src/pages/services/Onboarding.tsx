@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "@/contexts/auth";
 import { ServicesPageGate } from "@/components/services/ServicesPageGate";
 import { ServicesNotice, ServicesShell } from "@/components/services/ServicesShell";
+import { WasabiPhotoField } from "@/components/media/WasabiPhotoField";
 import {
   createServicesBusiness,
   createServicesProfessional,
@@ -35,11 +36,14 @@ type Draft = {
   streetAddress: string;
   showPublicAddress: boolean;
   homeServiceAvailable: boolean;
+  serviceRadiusKm: string;
+  logoUrl: string;
   categorySlugs: string[];
   termsAccepted: boolean;
   serviceName: string;
   servicePrice: string;
   serviceDuration: string;
+  serviceImageUrl: string;
   staffName: string;
 };
 
@@ -57,11 +61,14 @@ const emptyDraft = (country = ""): Draft => ({
   streetAddress: "",
   showPublicAddress: true,
   homeServiceAvailable: false,
+  serviceRadiusKm: "25",
+  logoUrl: "",
   categorySlugs: ["plumbing"],
   termsAccepted: false,
   serviceName: "",
   servicePrice: "",
   serviceDuration: "60",
+  serviceImageUrl: "",
   staffName: "",
 });
 
@@ -139,6 +146,8 @@ function OnboardingBody() {
           showPublicAddress: draft.showPublicAddress,
           homeServiceAvailable: offersMobile,
           serviceLocationMode: offersMobile ? "both" : "at_business",
+          serviceRadiusKm: Math.max(1, Math.min(200, Math.floor(Number(draft.serviceRadiusKm) || 25))),
+          logoUrl: draft.logoUrl || null,
           categorySlugs: draft.categorySlugs,
           onboardingStep: draft.step,
           termsAccepted: draft.termsAccepted,
@@ -163,6 +172,8 @@ function OnboardingBody() {
           showPublicAddress: draft.showPublicAddress,
           homeServiceAvailable: offersMobile,
           serviceLocationMode: offersMobile ? "both" : "at_business",
+          serviceRadiusKm: Math.max(1, Math.min(200, Math.floor(Number(draft.serviceRadiusKm) || 25))),
+          logoUrl: draft.logoUrl || null,
           categorySlugs: draft.categorySlugs,
           onboardingStep: draft.step,
           termsAccepted: draft.termsAccepted,
@@ -215,13 +226,22 @@ function OnboardingBody() {
         })));
       }
       if (draft.serviceName.trim() && businessId) {
+        if (!draft.serviceImageUrl) {
+          throw new Error(
+            t("services.serviceImageRequired", {
+              defaultValue: "A service image is required before publishing.",
+            }),
+          );
+        }
         const price = Number(draft.servicePrice) || 0;
         await createServicesOffering(businessId, {
           name: draft.serviceName.trim(),
           priceMinor: Math.round(price * 100),
           durationMinutes: Number(draft.serviceDuration) || 60,
           currency: "USD",
+          imageUrl: draft.serviceImageUrl,
           serviceLocation: draft.homeServiceAvailable ? "both" : "at_business",
+          status: "active",
         });
       }
       if (draft.staffName.trim() && businessId) {
@@ -344,6 +364,14 @@ function OnboardingBody() {
               })}
             </div>
           </div>
+          <WasabiPhotoField
+            value={draft.logoUrl ? [draft.logoUrl] : []}
+            onChange={(urls) => patch({ logoUrl: urls[0] || "" })}
+            max={1}
+            label={t("services.businessLogo", { defaultValue: "Business / profile photo" })}
+            primaryClassName="bg-[hsl(152,45%,38%)] text-white"
+            outlineClassName="border border-[hsl(152,20%,88%)] bg-white text-[hsl(152,45%,28%)]"
+          />
           <Field label={t("services.description")} value={draft.description} onChange={(v) => patch({ description: v })} multiline />
           <Field label={t("services.phone")} value={draft.phone} onChange={(v) => patch({ phone: v })} />
           <Field label={t("services.whatsapp")} value={draft.whatsapp} onChange={(v) => patch({ whatsapp: v })} />
@@ -369,6 +397,11 @@ function OnboardingBody() {
           <Field label={t("services.city")} value={draft.city} onChange={(v) => patch({ city: v })} required />
           <Field label={t("services.region")} value={draft.region} onChange={(v) => patch({ region: v })} />
           <Field label={t("services.streetAddress")} value={draft.streetAddress} onChange={(v) => patch({ streetAddress: v })} />
+          <Field
+            label={t("services.serviceRadiusKm", { defaultValue: "Service area radius (km)" })}
+            value={draft.serviceRadiusKm}
+            onChange={(v) => patch({ serviceRadiusKm: v })}
+          />
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
@@ -401,6 +434,15 @@ function OnboardingBody() {
           <Field label={t("services.services")} value={draft.serviceName} onChange={(v) => patch({ serviceName: v })} />
           <Field label="Price (USD)" value={draft.servicePrice} onChange={(v) => patch({ servicePrice: v })} />
           <Field label={t("services.durationMin", { min: "…" })} value={draft.serviceDuration} onChange={(v) => patch({ serviceDuration: v })} />
+          <WasabiPhotoField
+            value={draft.serviceImageUrl ? [draft.serviceImageUrl] : []}
+            onChange={(urls) => patch({ serviceImageUrl: urls[0] || "" })}
+            max={1}
+            required={Boolean(draft.serviceName.trim())}
+            label={t("services.servicePhoto", { defaultValue: "Service photo" })}
+            primaryClassName="bg-[hsl(152,45%,38%)] text-white"
+            outlineClassName="border border-[hsl(152,20%,88%)] bg-white text-[hsl(152,45%,28%)]"
+          />
         </div>
       )}
 

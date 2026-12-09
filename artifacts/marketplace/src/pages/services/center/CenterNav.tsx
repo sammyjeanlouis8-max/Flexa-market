@@ -4,12 +4,12 @@ import { cn } from "@/lib/utils";
 
 const LINKS = [
   { path: "", key: "centerOverview", fallback: "Overview" },
-  { path: "/services", key: "centerServices", fallback: "Services" },
+  { path: "/services", key: "centerServices", fallback: "Add service", emphasize: true },
+  { path: "/quotes", key: "centerQuotes", fallback: "Quotes" },
   { path: "/staff", key: "centerStaff", fallback: "Staff" },
   { path: "/calendar", key: "centerCalendar", fallback: "Calendar" },
   { path: "/portfolio", key: "centerPortfolio", fallback: "Portfolio" },
   { path: "/revenue", key: "centerRevenue", fallback: "Revenue" },
-  { path: "/quotes", key: "centerQuotes", fallback: "Quotes" },
   { path: "/reviews", key: "centerReviews", fallback: "Reviews" },
   { path: "/settings", key: "centerSettings", fallback: "Settings" },
 ] as const;
@@ -36,7 +36,11 @@ export function CenterNav({ businessId }: { businessId: number }) {
               active
                 ? "bg-[hsl(152,45%,38%)] text-white"
                 : "border border-[hsl(152,20%,88%)] bg-white text-[hsl(152,20%,30%)]",
+              "emphasize" in link && link.emphasize && !active
+                ? "border-[hsl(152,45%,38%)] text-[hsl(152,45%,32%)] ring-1 ring-[hsl(152,45%,70%)]"
+                : null,
             )}
+            data-testid={link.path === "/services" ? "services-center-add-service" : undefined}
           >
             {t(`services.${link.key}`, { defaultValue: link.fallback })}
           </Link>

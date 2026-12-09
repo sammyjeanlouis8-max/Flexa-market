@@ -862,9 +862,11 @@ router.get("/services/businesses", optionalAuth, requireServicesAccess, async (r
       : staffBrowse && queryCountry
         ? queryCountry
         : (profileCountry || queryCountry);
+    // Digital (Fiverr) is worldwide — no country gate. Local (Thumbtack) needs area.
+    const isDigitalDomain = domain === "digital";
     // Guests without a country: empty success so the UI can prompt for location
-    // instead of treating discovery as a hard failure.
-    if (!country && !staffBrowse) {
+    // instead of treating discovery as a hard failure (local only).
+    if (!isDigitalDomain && !country && !staffBrowse) {
       res.json({
         businesses: [],
         total: 0,
@@ -874,7 +876,7 @@ router.get("/services/businesses", optionalAuth, requireServicesAccess, async (r
       });
       return;
     }
-    if (queryCountry && profileCountry && !staffBrowse
+    if (!isDigitalDomain && queryCountry && profileCountry && !staffBrowse
       && queryCountry.toLowerCase() !== profileCountry.toLowerCase()) {
       res.status(403).json({ error: "Cannot browse service businesses outside your selected country" });
       return;
@@ -885,11 +887,14 @@ router.get("/services/businesses", optionalAuth, requireServicesAccess, async (r
       sql`lower(${servicesBusinessesTable.status}) = 'approved'`,
       eq(servicesBusinessesTable.catalogOnly, false),
     ];
-    if (country) conds.push(sql`lower(${servicesBusinessesTable.country}) = lower(${country})`);
-    if (city) conds.push(ilike(servicesBusinessesTable.city, city));
-    if (region) conds.push(ilike(servicesBusinessesTable.region, region));
-    if (commune) conds.push(ilike(servicesBusinessesTable.commune, commune));
-    if (postalCode) conds.push(ilike(servicesBusinessesTable.postalCode, postalCode));
+    // matchesServiceGeography: digital skips country/area; local requires match.
+    if (!isDigitalDomain && country) {
+      conds.push(sql`lower(${servicesBusinessesTable.country}) = lower(${country})`);
+    }
+    if (!isDigitalDomain && city) conds.push(ilike(servicesBusinessesTable.city, city));
+    if (!isDigitalDomain && region) conds.push(ilike(servicesBusinessesTable.region, region));
+    if (!isDigitalDomain && commune) conds.push(ilike(servicesBusinessesTable.commune, commune));
+    if (!isDigitalDomain && postalCode) conds.push(ilike(servicesBusinessesTable.postalCode, postalCode));
     if (businessType && businessType !== "all") {
       conds.push(sql`lower(replace(${servicesBusinessesTable.businessType}, '-', '_')) = ${businessType}`);
     }

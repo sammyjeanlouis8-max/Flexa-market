@@ -50,6 +50,9 @@ export type ServicesOffering = {
   priceMinor: number;
   price: number;
   currency: string;
+  /** book = choose service; quote = request a quote */
+  cta?: "book" | "quote";
+  priceLabel?: string;
   durationMinutes: number;
   prepMinutes?: number;
   cleanupMinutes?: number;
@@ -312,6 +315,25 @@ export function formatServicesPrice(amount: number, currency = "USD"): string {
   }
 }
 
+/** Display price for dual-model offerings (fixed / starting / hourly / quote). */
+export function formatServicesOfferPrice(
+  offering: Pick<ServicesOffering, "priceType" | "price" | "currency" | "priceLabel">,
+): string {
+  if (offering.priceLabel) return offering.priceLabel;
+  const t = String(offering.priceType || "fixed").toLowerCase();
+  if (t === "quote") return "On quote";
+  if (t === "starting") return `From ${formatServicesPrice(offering.price, offering.currency)}`;
+  if (t === "hourly") return `${formatServicesPrice(offering.price, offering.currency)}/hr`;
+  return formatServicesPrice(offering.price, offering.currency);
+}
+
+export function primaryServicesCta(
+  offering: Pick<ServicesOffering, "priceType" | "cta">,
+): "book" | "quote" {
+  if (offering.cta === "book" || offering.cta === "quote") return offering.cta;
+  return String(offering.priceType || "fixed").toLowerCase() === "quote" ? "quote" : "book";
+}
+
 /* ─── Launch / meta ─────────────────────────────────────────────────────── */
 
 export async function fetchServicesLaunch(): Promise<ServicesLaunchInfo> {
@@ -346,6 +368,7 @@ export async function fetchServicesBusinesses(params?: {
   country?: string;
   city?: string;
   region?: string;
+  commune?: string;
   businessType?: string;
   categorySlug?: string;
   /** local | digital — filters by business service_domain */
@@ -369,6 +392,7 @@ export async function fetchServicesBusinesses(params?: {
   if (params?.country) qs.set("country", params.country);
   if (params?.city) qs.set("city", params.city);
   if (params?.region) qs.set("region", params.region);
+  if (params?.commune) qs.set("commune", params.commune);
   if (params?.businessType && params.businessType !== "all") qs.set("businessType", params.businessType);
   if (params?.categorySlug) qs.set("categorySlug", params.categorySlug);
   if (params?.domain) qs.set("domain", params.domain);

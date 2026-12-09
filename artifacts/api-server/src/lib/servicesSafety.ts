@@ -81,7 +81,11 @@ export function generateBookingRef(bookingId?: number): string {
 
 export function isInPersonServiceLocation(location: string | null | undefined): boolean {
   const loc = String(location || "").toLowerCase();
-  return loc === "at_customer" || loc === "both";
+  // Remote (Fiverr-style digital) never requires in-person KYC/PINs.
+  if (loc === "remote") return false;
+  // at_business is at the shop; still in-person but address is the business.
+  // at_customer / both / on_site need customer geo + KYC when confirming.
+  return loc === "at_customer" || loc === "both" || loc === "on_site" || loc === "at_business";
 }
 
 export type CustomerEligibility = {

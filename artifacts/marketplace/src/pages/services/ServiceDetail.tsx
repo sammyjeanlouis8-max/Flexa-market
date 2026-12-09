@@ -6,7 +6,8 @@ import { ServicesEmpty, ServicesShell } from "@/components/services/ServicesShel
 import { MessageCircle } from "lucide-react";
 import {
   fetchServicesOffering,
-  formatServicesPrice,
+  formatServicesOfferPrice,
+  primaryServicesCta,
   startServicesConversation,
   type ServicesBusiness,
   type ServicesProfessional,
@@ -63,11 +64,22 @@ function Body({ id }: { id: number }) {
   }
 
   const locationLabel =
-    service.serviceLocation === "at_customer"
-      ? t("services.atCustomer")
-      : service.serviceLocation === "both"
-        ? t("services.bothLocations")
-        : t("services.atBusiness");
+    service.serviceLocation === "remote"
+      ? t("services.remote", { defaultValue: "Remote" })
+      : service.serviceLocation === "at_customer"
+        ? t("services.atCustomer")
+        : service.serviceLocation === "both"
+          ? t("services.bothLocations")
+          : t("services.atBusiness");
+  const cta = primaryServicesCta(service);
+  const primaryHref =
+    cta === "quote"
+      ? `/services/quote?businessId=${business.id}&serviceId=${service.id}`
+      : `/services/book/${business.id}?serviceId=${service.id}`;
+  const primaryLabel =
+    cta === "quote"
+      ? t("services.requestQuote", { defaultValue: "Request a quote" })
+      : t("services.chooseService", { defaultValue: "Choose this service" });
 
   return (
     <div className="space-y-4">
@@ -81,7 +93,7 @@ function Body({ id }: { id: number }) {
             {business.name}
           </Link>
           <p className="mt-2 text-2xl font-black text-[hsl(152,45%,35%)]">
-            {formatServicesPrice(service.price, service.currency)}
+            {formatServicesOfferPrice(service)}
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
             {t("services.durationMin", { min: service.durationMinutes })} · {locationLabel}
@@ -144,10 +156,11 @@ function Body({ id }: { id: number }) {
           {t("services.message", { defaultValue: "Message" })}
         </button>
         <Link
-          href={`/services/book/${business.id}?serviceId=${service.id}`}
+          href={primaryHref}
           className="flex w-full items-center justify-center rounded-2xl bg-[hsl(152,45%,38%)] py-3.5 text-sm font-extrabold text-white"
+          data-testid={cta === "quote" ? "services-request-quote-cta" : "services-choose-cta"}
         >
-          {t("services.bookNow")}
+          {primaryLabel}
         </Link>
       </div>
     </div>

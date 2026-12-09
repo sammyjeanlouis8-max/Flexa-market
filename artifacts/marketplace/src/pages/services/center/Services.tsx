@@ -7,7 +7,7 @@ import { WasabiPhotoField } from "@/components/media/WasabiPhotoField";
 import {
   createServicesOffering,
   fetchMyServicesBusiness,
-  formatServicesPrice,
+  formatServicesOfferPrice,
   updateServicesOffering,
   type ServicesOffering,
 } from "@/lib/servicesApi";
@@ -35,6 +35,10 @@ function Body({ id }: { id: number }) {
   const [price, setPrice] = useState("");
   const [duration, setDuration] = useState("60");
   const [description, setDescription] = useState("");
+  const [priceType, setPriceType] = useState<"fixed" | "starting" | "quote" | "hourly">("fixed");
+  const [serviceLocation, setServiceLocation] = useState<
+    "at_customer" | "at_business" | "both" | "remote"
+  >("at_customer");
   const [photos, setPhotos] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -108,18 +112,21 @@ function Body({ id }: { id: number }) {
     try {
       await createServicesOffering(id, {
         name: name.trim(),
-        priceMinor: Math.round((Number(price) || 0) * 100),
+        priceType,
+        priceMinor: priceType === "quote" ? 0 : Math.round((Number(price) || 0) * 100),
         durationMinutes: Number(duration) || 60,
         currency,
         description: description.trim(),
         imageUrl,
-        serviceLocation: "at_business",
+        serviceLocation,
         status: "active",
       });
       setName("");
       setPrice("");
       setDuration("60");
       setDescription("");
+      setPriceType("fixed");
+      setServiceLocation("at_customer");
       setPhotos([]);
       localStorage.removeItem(DRAFT_KEY(id));
       load();
@@ -167,7 +174,7 @@ function Body({ id }: { id: number }) {
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold">{s.name}</p>
                   <p className="text-xs text-muted-foreground">
-                    {formatServicesPrice(s.price, s.currency)} · {s.durationMinutes} min · {s.status}
+                    {formatServicesOfferPrice(s)} · {s.serviceLocation === "remote" ? "Remote" : "On-site"} · {s.durationMinutes} min · {s.status}
                   </p>
                 </div>
               </div>
@@ -200,15 +207,50 @@ function Body({ id }: { id: number }) {
           placeholder={t("services.serviceName", { defaultValue: "Service name" })}
           className="w-full rounded-lg border border-[hsl(152,20%,88%)] px-3 py-2 text-sm"
         />
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label className="text-xs font-bold text-muted-foreground">
+            {t("services.priceModel", { defaultValue: "Pricing" })}
+            <select
+              value={priceType}
+              onChange={(e) => setPriceType(e.target.value as typeof priceType)}
+              className="mt-1 w-full rounded-lg border border-[hsl(152,20%,88%)] px-3 py-2 text-sm font-medium text-foreground"
+              data-testid="services-price-type"
+            >
+              <option value="fixed">{t("services.priceFixed", { defaultValue: "Fixed price" })}</option>
+              <option value="starting">{t("services.priceStarting", { defaultValue: "Starting at" })}</option>
+              <option value="hourly">{t("services.priceHourly", { defaultValue: "Hourly" })}</option>
+              <option value="quote">{t("services.priceQuote", { defaultValue: "On quote" })}</option>
+            </select>
+          </label>
+          <label className="text-xs font-bold text-muted-foreground">
+            {t("services.deliveryMode", { defaultValue: "How it’s done" })}
+            <select
+              value={serviceLocation}
+              onChange={(e) => setServiceLocation(e.target.value as typeof serviceLocation)}
+              className="mt-1 w-full rounded-lg border border-[hsl(152,20%,88%)] px-3 py-2 text-sm font-medium text-foreground"
+              data-testid="services-delivery-mode"
+            >
+              <option value="at_customer">{t("services.onSiteCustomer", { defaultValue: "On-site (customer)" })}</option>
+              <option value="at_business">{t("services.onSiteBusiness", { defaultValue: "On-site (at shop)" })}</option>
+              <option value="both">{t("services.bothLocations", { defaultValue: "On-site both" })}</option>
+              <option value="remote">{t("services.remote", { defaultValue: "Remote" })}</option>
+            </select>
+          </label>
+        </div>
         <div className="flex gap-2">
           <input
             value={price}
             onChange={(e) => setPrice(e.target.value)}
-            placeholder={t("services.price", { defaultValue: "Price" })}
+            placeholder={
+              priceType === "quote"
+                ? t("services.priceN/A", { defaultValue: "N/A (on quote)" })
+                : t("services.price", { defaultValue: "Price" })
+            }
             type="number"
             min="0"
             step="0.01"
-            className="w-full rounded-lg border border-[hsl(152,20%,88%)] px-3 py-2 text-sm"
+            disabled={priceType === "quote"}
+            className="w-full rounded-lg border border-[hsl(152,20%,88%)] px-3 py-2 text-sm disabled:bg-muted"
           />
           <input
             value={duration}

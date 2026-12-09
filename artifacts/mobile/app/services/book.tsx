@@ -94,6 +94,18 @@ export default function ServicesBookScreen() {
   }, [businessId, token, serviceId]);
 
   useEffect(() => {
+    if (!selectedService) return;
+    if (selectedService.serviceLocation === "remote") {
+      setServiceLocation("remote");
+    } else if (
+      selectedService.serviceLocation === "at_customer"
+      || selectedService.serviceLocation === "at_business"
+    ) {
+      setServiceLocation(selectedService.serviceLocation);
+    }
+  }, [selectedService?.id, selectedService?.serviceLocation]);
+
+  useEffect(() => {
     setLoading(true);
     void loadBiz()
       .catch((e: Error) => setError(e.message || t("services_notFound")))
@@ -320,7 +332,14 @@ export default function ServicesBookScreen() {
               </>
             ) : null}
 
-            {biz.homeServiceAvailable ? (
+            {selectedService?.serviceLocation === "remote" ? (
+              <>
+                <Text style={styles.label}>{t("services_location")}</Text>
+                <Text style={styles.muted}>
+                  {t("services_remoteNoAddress") || "Remote service — no commune/address required."}
+                </Text>
+              </>
+            ) : biz.homeServiceAvailable ? (
               <>
                 <Text style={styles.label}>{t("services_location")}</Text>
                 <View style={styles.wrap}>

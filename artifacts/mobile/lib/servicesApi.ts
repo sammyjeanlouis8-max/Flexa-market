@@ -14,6 +14,9 @@ export type ServicesOffering = {
   priceMinor: number;
   price: number;
   currency: string;
+  /** book = choose fixed/hourly/starting; quote = request a quote */
+  cta?: "book" | "quote";
+  priceLabel?: string;
   durationMinutes: number;
   prepMinutes?: number;
   cleanupMinutes?: number;

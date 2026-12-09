@@ -134,6 +134,7 @@ async function autoApproveServicesOfferings(now: Date): Promise<number> {
 
 async function autoApproveRestaurants(now: Date): Promise<number> {
   const approved = approveModuleReviewFields({ approvedAt: now, bySystem: true });
+  // Match admin approve hard gates: never auto-publish without IDV + food safety.
   const rows = await db
     .update(restaurantsTable)
     .set({
@@ -149,6 +150,8 @@ async function autoApproveRestaurants(now: Date): Promise<number> {
       inArray(restaurantsTable.status, ["under_review", "submitted"]),
       isNotNull(restaurantsTable.autoApproveAt),
       lte(restaurantsTable.autoApproveAt, now),
+      eq(restaurantsTable.identityStatus, "verified"),
+      eq(restaurantsTable.foodSafetyCompleted, true),
     ))
     .returning({ id: restaurantsTable.id });
   return rows.length;

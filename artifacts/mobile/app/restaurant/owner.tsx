@@ -343,6 +343,56 @@ export default function RestaurantOwnerScreen() {
               </ScrollView>
             ) : null}
 
+            {!isPublished && !checklistReady ? (
+              <View style={styles.nextStepsCard} testID="restaurant-owner-next-steps">
+                <Text style={styles.nextStepsTitle}>
+                  {t("restaurant_nextStepsTitle") || "Finish verification to go live"}
+                </Text>
+                <Text style={styles.muted}>
+                  {t("restaurant_nextStepsBody") ||
+                    "Identity and food safety must be completed before Super Admin can publish your restaurant."}
+                </Text>
+                {checklist
+                  .filter((c) => !c.ok)
+                  .slice(0, 3)
+                  .map((c) => (
+                    <Text key={c.key} style={styles.nextStepsItem}>
+                      • {c.label}
+                    </Text>
+                  ))}
+                <Pressable
+                  style={styles.btn}
+                  testID="restaurant-owner-next-steps-cta"
+                  onPress={() => {
+                    const identityMissing = checklist.some((c) => c.key === "identity" && !c.ok);
+                    const safetyMissing = checklist.some((c) => c.key === "safety" && !c.ok);
+                    const imageMissing = checklist.some((c) => c.key === "image" && !c.ok);
+                    if (identityMissing) {
+                      router.push(`/restaurant/owner/identity?rid=${active.id}&next=food-safety` as any);
+                      return;
+                    }
+                    if (safetyMissing) {
+                      router.push(`/restaurant/owner/food-safety?rid=${active.id}` as any);
+                      return;
+                    }
+                    if (imageMissing) {
+                      router.push(`/restaurant/owner/settings?rid=${active.id}` as any);
+                      return;
+                    }
+                    router.push(`/restaurant/owner/settings?rid=${active.id}` as any);
+                  }}
+                >
+                  <Text style={styles.btnText}>
+                    {checklist.some((c) => c.key === "identity" && !c.ok)
+                      ? t("restaurant_completeIdentity") || "Complete identity verification"
+                      : checklist.some((c) => c.key === "safety" && !c.ok)
+                        ? t("restaurant_completeFoodSafety") || "Complete food safety quiz"
+                        : t("restaurant_completeProfile") || "Complete required profile"}
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
+
             <View style={styles.profileCard}>
               <FoodImage uri={active.coverUrl || active.logoUrl} style={styles.cover} />
               <View style={styles.profileBody}>
@@ -361,7 +411,11 @@ export default function RestaurantOwnerScreen() {
                     />
                     <StatusBadge
                       active={String(active.identityStatus).toLowerCase() === "verified"}
-                      label={`ID: ${active.identityStatus}`}
+                      label={
+                        String(active.identityStatus).toLowerCase() === "verified"
+                          ? t("restaurant_identityVerified") || "ID verified"
+                          : t("restaurant_identityUnverified") || "ID unverified"
+                      }
                     />
                   </View>
                 </View>
@@ -609,17 +663,45 @@ export default function RestaurantOwnerScreen() {
                   </View>
                 ))}
                 <Pressable
-                  style={[styles.btn, (!checklistReady || publishing || isSubmitted) && { opacity: 0.55 }]}
-                  disabled={!checklistReady || publishing || isSubmitted}
-                  onPress={() => void submitForReview()}
+                  style={[
+                    styles.btn,
+                    (publishing || (isSubmitted && checklistReady)) && { opacity: 0.55 },
+                  ]}
+                  disabled={publishing || (isSubmitted && checklistReady)}
+                  onPress={() => {
+                    if (!checklistReady) {
+                      const identityMissing = checklist.some((c) => c.key === "identity" && !c.ok);
+                      const safetyMissing = checklist.some((c) => c.key === "safety" && !c.ok);
+                      if (identityMissing) {
+                        router.push(`/restaurant/owner/identity?rid=${active.id}&next=food-safety` as any);
+                        return;
+                      }
+                      if (safetyMissing) {
+                        router.push(`/restaurant/owner/food-safety?rid=${active.id}` as any);
+                        return;
+                      }
+                      Alert.alert(
+                        t("restaurant_publishBlocked") || "Cannot submit yet",
+                        checklist
+                          .filter((c) => !c.ok)
+                          .map((m) => `• ${m.label}`)
+                          .join("\n"),
+                      );
+                      return;
+                    }
+                    void submitForReview();
+                  }}
+                  testID="restaurant-owner-submit-cta"
                 >
                   {publishing ? (
                     <ActivityIndicator color={C.white} />
                   ) : (
                     <Text style={styles.btnText}>
-                      {isSubmitted
-                        ? t("restaurant_awaitingApproval") || "Awaiting admin approval"
-                        : t("restaurant_submitForReview") || "Submit for review"}
+                      {!checklistReady
+                        ? t("restaurant_completeNextStep") || "Complete next required step"
+                        : isSubmitted
+                          ? t("restaurant_awaitingApproval") || "Awaiting admin approval"
+                          : t("restaurant_submitForReview") || "Submit for review"}
                     </Text>
                   )}
                 </Pressable>
@@ -760,6 +842,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: C.border,
   },
+  nextStepsCard: {
+    backgroundColor: "#ECFDF5",
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+    padding: 14,
+    marginBottom: 12,
+    gap: 8,
+  },
+  nextStepsTitle: { fontSize: 16, fontWeight: "900", color: C.ink },
+  nextStepsItem: { fontSize: 13, fontWeight: "600", color: C.ink },
   profileCard: {
     backgroundColor: C.white,
     borderRadius: 18,

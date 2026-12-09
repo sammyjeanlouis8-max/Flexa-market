@@ -25,6 +25,7 @@ describe("beauty routes smoke", () => {
     for (const path of [
       '"/beauty/launch"',
       '"/beauty/categories"',
+      '"/beauty/barbershop-categories"',
       '"/beauty/businesses"',
       '"/beauty/availability"',
       '"/beauty/appointments"',

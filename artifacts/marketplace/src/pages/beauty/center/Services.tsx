@@ -113,7 +113,12 @@ function Body({ id }: { id: number }) {
         currency,
         description: description.trim(),
         imageUrl,
+        imageUrls: photos.slice(0, 6),
         serviceLocation: "at_business",
+        acceptedPaymentModes: ["full", "deposit", "pay_at_location"],
+        depositRequired: true,
+        depositType: "percent",
+        depositMinor: 20,
         status: "active",
       });
       setName("");

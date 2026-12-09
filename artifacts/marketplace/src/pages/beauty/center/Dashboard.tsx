@@ -239,6 +239,29 @@ function Overview({ id }: { id: number }) {
         <p className="mb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">
           {t("beauty.quickActions", { defaultValue: "Quick actions" })}
         </p>
+        <div className="mb-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <Link
+            href={`${base}/services#add-model`}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#087A36] px-3 text-sm font-extrabold text-white shadow-sm"
+            data-testid="beauty-web-add-model"
+          >
+            + {t("beauty.addModel", { defaultValue: "Add Model" })}
+          </Link>
+          <Link
+            href={`${base}/services`}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#087A36] px-3 text-sm font-extrabold text-white shadow-sm"
+            data-testid="beauty-web-add-service"
+          >
+            + {t("beauty.addService", { defaultValue: "Add Service" })}
+          </Link>
+          <Link
+            href={`${base}/staff`}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#087A36] px-3 text-sm font-extrabold text-white shadow-sm"
+            data-testid="beauty-web-add-pro"
+          >
+            + {t("beauty.addProfessional", { defaultValue: "Add Professional" })}
+          </Link>
+        </div>
         <div className="grid grid-cols-2 gap-2">
           <QuickAction
             href={`${base}/calendar`}

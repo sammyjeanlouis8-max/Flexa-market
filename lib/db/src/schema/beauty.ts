@@ -179,6 +179,24 @@ export const beautyServicesTable = pgTable("beauty_services", {
   name: text("name").notNull(),
   description: text("description").notNull().default(""),
   imageUrl: text("image_url"),
+  /** Additional gallery URLs (cover is imageUrl / first entry). */
+  imageUrls: jsonb("image_urls").$type<string[]>().notNull().default([]),
+  /** Barbershop service category slug (haircuts, beard-shaving, …). */
+  categorySlug: text("category_slug"),
+  /** Barbershop subcategory slug (mid-fade, beard-trim, …). */
+  subcategorySlug: text("subcategory_slug"),
+  /** Optional priced variations [{id,name,priceMinor,durationMinutes}]. */
+  variations: jsonb("variations").$type<Array<{
+    id: string;
+    name: string;
+    priceMinor: number;
+    durationMinutes: number;
+  }>>().notNull().default([]),
+  /** full | deposit | pay_at_location */
+  acceptedPaymentModes: jsonb("accepted_payment_modes").$type<string[]>().notNull()
+    .default(["full", "deposit", "pay_at_location"]),
+  /** en | fr | ht | es — owner source language for AI translation. */
+  sourceLanguage: text("source_language").notNull().default("en"),
   /** fixed | starting */
   priceType: text("price_type").notNull().default("fixed"),
   priceMinor: integer("price_minor").notNull(),
@@ -195,7 +213,7 @@ export const beautyServicesTable = pgTable("beauty_services", {
   depositType: text("deposit_type").notNull().default("fixed"),
   preparationInstructions: text("preparation_instructions").notNull().default(""),
   cancellationPolicy: text("cancellation_policy").notNull().default(""),
-  /** active | inactive | archived */
+  /** active | inactive | archived | deleted */
   status: text("status").notNull().default("active"),
   sortOrder: integer("sort_order").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -204,6 +222,7 @@ export const beautyServicesTable = pgTable("beauty_services", {
   businessIdx: index("beauty_services_business_idx").on(t.businessId),
   categoryIdx: index("beauty_services_category_idx").on(t.categoryId),
   statusIdx: index("beauty_services_status_idx").on(t.status),
+  categorySlugIdx: index("beauty_services_category_slug_idx").on(t.categorySlug),
 }));
 
 export const beautyServiceAssignmentsTable = pgTable("beauty_service_assignments", {
@@ -275,6 +294,14 @@ export const beautyAppointmentsTable = pgTable("beauty_appointments", {
   priceMinorSnapshot: integer("price_minor_snapshot").notNull(),
   travelFeeMinorSnapshot: integer("travel_fee_minor_snapshot").notNull().default(0),
   depositMinorSnapshot: integer("deposit_minor_snapshot").notNull().default(0),
+  /** Snapshotted Flexa fee at booking time (minor units). */
+  flexaFeeMinorSnapshot: integer("flexa_fee_minor_snapshot").notNull().default(0),
+  /** Snapshotted balance due at location (minor units). */
+  balanceAtLocationMinorSnapshot: integer("balance_at_location_minor_snapshot").notNull().default(0),
+  /** Snapshotted commission policy JSON at booking. */
+  commissionPolicySnapshot: jsonb("commission_policy_snapshot").$type<Record<string, unknown>>().notNull().default({}),
+  /** full | deposit | pay_at_location */
+  paymentMode: text("payment_mode").notNull().default("pay_at_location"),
   currency: text("currency").notNull().default("USD"),
   totalMinor: integer("total_minor").notNull(),
   customerName: text("customer_name"),

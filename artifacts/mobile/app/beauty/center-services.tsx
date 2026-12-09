@@ -257,6 +257,18 @@ export default function BeautyCenterServicesScreen() {
           <Text style={styles.heroEyebrow}>{t("beauty_myServices") || t("beauty_services")}</Text>
           <Text style={styles.heroTitle}>{t("beauty_services")}</Text>
           <Text style={styles.heroSub}>{t("beauty_servicesManage")}</Text>
+          <Pressable
+            testID="beauty-services-add-model"
+            style={styles.addModelBtn}
+            onPress={() =>
+              router.push({
+                pathname: "/beauty/center-add-model",
+                params: { businessId: String(businessId) },
+              } as any)
+            }
+          >
+            <Text style={styles.addModelBtnText}>+ {t("beauty_addModel") || "Add Model"}</Text>
+          </Pressable>
         </LinearGradient>
 
         {!loading ? (
@@ -475,6 +487,16 @@ const styles = StyleSheet.create({
   },
   heroTitle: { fontSize: 20, fontWeight: "800", color: "#FFFFFF" },
   heroSub: { fontSize: 13, color: MINT, marginTop: 6, fontWeight: "600" },
+  addModelBtn: {
+    marginTop: 12,
+    alignSelf: "flex-start",
+    backgroundColor: "#fff",
+    borderRadius: 12,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    justifyContent: "center",
+  },
+  addModelBtnText: { color: FOREST_DARK, fontWeight: "800", fontSize: 13 },
   statsGrid: {
     flexDirection: "row",
     flexWrap: "wrap",

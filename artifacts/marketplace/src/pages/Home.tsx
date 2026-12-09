@@ -1175,12 +1175,12 @@ export default function Home() {
               </div>
             )}
             <div
-              className="home-product-grid grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-1.5 sm:gap-2.5"
+              className="home-product-grid grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-[3px]"
               data-testid="for-you-grid"
             >
               {personalizedListings.slice(0, 12).map((l, index) => (
                 <div key={`for-you-${l.id}`} className="min-w-0" data-for-you="true">
-                  <ListingCard listing={l} priority={index < 6} compact />
+                  <ListingCard listing={l} priority={index < 6} priceOnly compact />
                 </div>
               ))}
             </div>
@@ -1208,7 +1208,7 @@ export default function Home() {
               )}
             </div>
             <div
-              className="home-product-grid grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-1.5 sm:gap-2.5"
+              className="home-product-grid grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-[3px]"
               data-testid="todays-deals-grid"
             >
               {todaysDeals.slots.map((listing) => (
@@ -1240,7 +1240,7 @@ export default function Home() {
 
         {/* === PROMAX GROUPS — server-owned hourly order; skip For You dupes above === */}
         {feedLoading ? (
-          <div className="home-product-grid grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-1.5 sm:gap-2.5">
+          <div className="home-product-grid grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-[3px]">
             {[...Array(12)].map((_, i) => (
               <Skeleton key={i} className="aspect-square rounded-lg" />
             ))}
@@ -1248,7 +1248,7 @@ export default function Home() {
         ) : (
           promaxGroups.some(group => group.listings.some((l) => !personalizedIds.has(l.id))) && (
             <div
-              className="home-product-grid grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-1.5 sm:gap-2.5"
+              className="home-product-grid grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-[3px]"
               aria-label="Marketplace products"
               data-home-grid-cols="3"
             >
@@ -1262,7 +1262,7 @@ export default function Home() {
                       aboveFoldIndex += 1;
                       return (
                         <div key={listing.id} data-promax-group={key} className="min-w-0">
-                          <ListingCard listing={listing} priority={priority} compact />
+                          <ListingCard listing={listing} priority={priority} priceOnly compact />
                         </div>
                       );
                     }),

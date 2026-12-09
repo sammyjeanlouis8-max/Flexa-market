@@ -22,18 +22,20 @@ interface ListingCardProps {
   item: Listing;
   onFavoriteToggle?: (id: number, isFav: boolean) => void;
   isFavorited?: boolean;
+  priceOnly?: boolean;
 }
 
 export function ListingCard({
   item,
   onFavoriteToggle,
   isFavorited = false,
+  priceOnly = false,
 }: ListingCardProps) {
   const { t } = useLanguage();
   const { width: winW } = useWindowDimensions();
   // Match WebView: square media at the same useful width (169@390, 154@360).
-  const cardWidth = homeCardWidth(winW);
-  const imageHeight = homeImageHeight(winW);
+  const cardWidth = priceOnly ? (winW - 14) / 3 : homeCardWidth(winW);
+  const imageHeight = priceOnly ? Math.round(cardWidth * 4 / 3) : homeImageHeight(winW);
 
   const imageUri = resolveMediaUrl(item.images?.[0]);
   const price = Number(item.price || 0);
@@ -60,6 +62,7 @@ export function ListingCard({
           borderColor: "#F97316",
           borderWidth: 1,
         },
+        priceOnly && { borderWidth: 0, borderRadius: 0, marginBottom: 0 },
         pressed && styles.pressed,
       ]}
       onPress={openListing}
@@ -87,12 +90,12 @@ export function ListingCard({
             <Text style={styles.boostText}>{t("sponsored")}</Text>
           </View>
         ) : null}
-        {imgCount > 1 ? (
+        {!priceOnly && imgCount > 1 ? (
           <View style={styles.countPill}>
             <Text style={styles.countText}>1/{imgCount}</Text>
           </View>
         ) : null}
-        {onFavoriteToggle ? (
+        {!priceOnly && onFavoriteToggle ? (
           <Pressable
             style={styles.favBtn}
             hitSlop={8}
@@ -117,17 +120,17 @@ export function ListingCard({
           { padding: HOME_METRICS.infoPadding },
         ]}
       >
-        <Text style={styles.title} numberOfLines={2}>
-          {item.title}
-        </Text>
-        <Text style={styles.price} numberOfLines={1}>
+        {!priceOnly && (
+          <Text style={styles.title} numberOfLines={2}>{item.title}</Text>
+        )}
+        <Text style={[styles.price, priceOnly && { fontSize: 15 }]} numberOfLines={priceOnly ? 2 : 1}>
           {currency}
           {price.toLocaleString(undefined, {
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
           })}
         </Text>
-        {item.city || item.location ? (
+        {!priceOnly && (item.city || item.location) ? (
           <View style={styles.locRow}>
             <Feather name="map-pin" size={10} color="#94A3B8" />
             <Text style={styles.location} numberOfLines={1}>
@@ -135,7 +138,7 @@ export function ListingCard({
             </Text>
           </View>
         ) : null}
-        {item.stockQuantity != null ? (
+        {!priceOnly && item.stockQuantity != null ? (
           <Text style={styles.stock} numberOfLines={1}>
             {Number(item.stockQuantity)} available
           </Text>

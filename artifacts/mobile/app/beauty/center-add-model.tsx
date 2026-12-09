@@ -25,7 +25,12 @@ import {
   barbershopCategoryLabelKey,
   barbershopSubcategoryLabelKey,
 } from "@/lib/barbershopCategories";
-import { createBeautyService, fetchMyBeautyBusiness } from "@/lib/beautyApi";
+import {
+  createBeautyService,
+  fetchMyBeautyBusiness,
+  updateBeautyService,
+  type BeautyService,
+} from "@/lib/beautyApi";
 
 const GREEN = "#087A36";
 const DARK_GREEN = "#00552D";
@@ -75,16 +80,32 @@ export default function BeautyCenterAddModelScreen() {
   const [extraDetails, setExtraDetails] = useState("");
   const [currency, setCurrency] = useState("USD");
   const [currencyLoaded, setCurrencyLoaded] = useState(false);
+  const [existingServices, setExistingServices] = useState<BeautyService[]>([]);
+  const [baseServiceId, setBaseServiceId] = useState<number | null>(null);
 
   React.useEffect(() => {
     if (!token || !Number.isFinite(businessId) || businessId <= 0 || currencyLoaded) return;
     void fetchMyBeautyBusiness(businessId, { token })
       .then((data) => {
         setCurrency(data.business.currency || "USD");
+        setExistingServices((data.services || []).filter((s) => s.status !== "deleted"));
         setCurrencyLoaded(true);
       })
       .catch(() => setCurrencyLoaded(true));
   }, [token, businessId, currencyLoaded]);
+
+  function applyBaseService(svc: BeautyService) {
+    setBaseServiceId(svc.id);
+    if (!name.trim()) setName(svc.name || "");
+    if (!price.trim() && svc.price != null) setPrice(String(svc.price));
+    if (svc.durationMinutes) setDurationMinutes(svc.durationMinutes);
+    if (svc.categorySlug) setCategoryId(String(svc.categorySlug));
+    if (svc.subcategorySlug) setSubcategoryId(String(svc.subcategorySlug));
+    if (svc.serviceLocation === "at_customer" || svc.serviceLocation === "both" || svc.serviceLocation === "at_business") {
+      setLocation(svc.serviceLocation);
+    }
+    if (svc.description && !description.trim()) setDescription(svc.description);
+  }
 
   const category = useMemo(
     () => BARBERSHOP_CATEGORIES.find((c) => c.id === categoryId),
@@ -134,36 +155,37 @@ export default function BeautyCenterAddModelScreen() {
       const dollars = Number(String(price).replace(",", "."));
       const priceMinor = Math.round(dollars * 100);
       const cover = photos[0];
-      await createBeautyService(
-        businessId,
-        {
-          name: name.trim(),
-          description: [description.trim(), extraDetails.trim()].filter(Boolean).join("\n\n").slice(0, 4000),
-          priceMinor,
-          currency,
-          durationMinutes: effectiveDuration,
-          imageUrl: cover,
-          imageUrls: photos.slice(0, 6),
-          categorySlug: categoryId,
-          subcategorySlug: subcategoryId,
-          serviceLocation: location,
-          acceptedPaymentModes: paymentModes,
-          depositRequired: paymentModes.includes("deposit"),
-          depositType: "percent",
-          depositMinor: 20,
-          status: available ? "active" : "inactive",
-          sourceLanguage: ["en", "fr", "ht", "es"].includes(lang) ? lang : "en",
-          variations: variations
-            .filter((v) => v.name.trim())
-            .map((v) => ({
-              id: v.id,
-              name: v.name.trim(),
-              priceMinor: Math.round(Number(String(v.price).replace(",", ".")) * 100) || priceMinor,
-              durationMinutes: v.durationMinutes || effectiveDuration,
-            })),
-        },
-        { token },
-      );
+      const payload = {
+        name: name.trim(),
+        description: [description.trim(), extraDetails.trim()].filter(Boolean).join("\n\n").slice(0, 4000),
+        priceMinor,
+        currency,
+        durationMinutes: effectiveDuration,
+        imageUrl: cover,
+        imageUrls: photos.slice(0, 6),
+        categorySlug: categoryId,
+        subcategorySlug: subcategoryId,
+        serviceLocation: location,
+        acceptedPaymentModes: paymentModes,
+        depositRequired: paymentModes.includes("deposit"),
+        depositType: "percent",
+        depositMinor: 20,
+        status: available ? "active" : "inactive",
+        sourceLanguage: ["en", "fr", "ht", "es"].includes(lang) ? lang : "en",
+        variations: variations
+          .filter((v) => v.name.trim())
+          .map((v) => ({
+            id: v.id,
+            name: v.name.trim(),
+            priceMinor: Math.round(Number(String(v.price).replace(",", ".")) * 100) || priceMinor,
+            durationMinutes: v.durationMinutes || effectiveDuration,
+          })),
+      };
+      if (baseServiceId) {
+        await updateBeautyService(businessId, baseServiceId, payload, { token });
+      } else {
+        await createBeautyService(businessId, payload, { token });
+      }
       Alert.alert(
         t("beauty_modelPublished") || "Model published",
         t("beauty_modelPublishedBody") || "Your model is now on your service menu.",
@@ -228,6 +250,41 @@ export default function BeautyCenterAddModelScreen() {
       >
         {step === 1 && (
           <>
+            {existingServices.length > 0 ? (
+              <>
+                <Text style={styles.label}>
+                  {t("beauty_linkExistingService") || "Link existing service (optional)"}
+                </Text>
+                <View style={styles.chipWrap}>
+                  <Pressable
+                    style={[styles.chip, baseServiceId == null && styles.chipOn]}
+                    onPress={() => setBaseServiceId(null)}
+                  >
+                    <Text style={[styles.chipText, baseServiceId == null && styles.chipTextOn]}>
+                      {t("beauty_createNewService") || "Create new"}
+                    </Text>
+                  </Pressable>
+                  {existingServices.slice(0, 8).map((svc) => (
+                    <Pressable
+                      key={svc.id}
+                      style={[styles.chip, baseServiceId === svc.id && styles.chipOn]}
+                      onPress={() => applyBaseService(svc)}
+                      testID={`beauty-base-service-${svc.id}`}
+                    >
+                      <Text style={[styles.chipText, baseServiceId === svc.id && styles.chipTextOn]}>
+                        {svc.name}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </>
+            ) : (
+              <Text style={styles.hint}>
+                {t("beauty_firstServiceHint")
+                  || "No services yet — this model will create your first bookable service. Draft fields are kept if publish fails."}
+              </Text>
+            )}
+
             <NativePhotoField
               token={token}
               value={photos}

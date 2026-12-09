@@ -8,6 +8,7 @@ import {
   createBeautyAppointment,
   fetchBeautyAvailability,
   fetchBeautyBusiness,
+  fetchBeautyService,
   formatBeautyPrice,
   payBeautyAppointment,
   type BeautyBusiness,
@@ -16,8 +17,14 @@ import {
   type BeautySlot,
 } from "@/lib/beautyApi";
 import { BeautyStripePay } from "@/components/beauty/BeautyStripePay";
+import { estimateBeautyPayment } from "@/lib/beautyPaymentPolicy";
 import { fetchStripeConfig } from "@/lib/stripeBrowser";
 import { cn } from "@/lib/utils";
+
+function newIdempotencyKey(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
+  return `beauty-appt-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 const STEPS = [
   "service",
@@ -77,6 +84,8 @@ function BookBody({ businessId }: { businessId: number }) {
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [publishableKey, setPublishableKey] = useState<string | null>(null);
   const [paymentConfirmed, setPaymentConfirmed] = useState(false);
+  const [servicePros, setServicePros] = useState<BeautyProfessional[] | null>(null);
+  const [idemKey] = useState(() => newIdempotencyKey());
 
   useEffect(() => {
     if (!Number.isFinite(businessId)) return;
@@ -102,9 +111,50 @@ function BookBody({ businessId }: { businessId: number }) {
   }, [businessId, serviceId]);
 
   const services: BeautyService[] = biz?.services ?? [];
-  const professionals: BeautyProfessional[] = biz?.professionals ?? [];
   const selectedService = services.find((s) => s.id === serviceId) || null;
+  const professionals: BeautyProfessional[] =
+    servicePros != null && servicePros.length > 0
+      ? servicePros
+      : (biz?.professionals ?? []);
   const selectedPro = professionals.find((p) => p.id === professionalId) || null;
+
+  useEffect(() => {
+    if (!selectedService) {
+      setServicePros(null);
+      return;
+    }
+    let cancelled = false;
+    fetchBeautyService(selectedService.id)
+      .then((data) => {
+        if (cancelled) return;
+        const pros = data.professionals ?? [];
+        setServicePros(pros);
+        if (pros.length === 1) {
+          setProfessionalId(pros[0].id);
+        } else if (
+          professionalId != null
+          && pros.length > 0
+          && !pros.some((p) => p.id === professionalId)
+        ) {
+          setProfessionalId(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setServicePros(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedService?.id]);
+
+  useEffect(() => {
+    // Prefill from deep link: skip service step when serviceId already set.
+    if (serviceId != null && step === "service") {
+      setStep("professional");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serviceId]);
 
   useEffect(() => {
     if (!selectedService || !date || !biz) return;
@@ -160,6 +210,7 @@ function BookBody({ businessId }: { businessId: number }) {
         customerNotes,
         customerAddress: serviceLocation === "at_customer" ? customerAddress : null,
         paymentMode,
+        idempotencyKey: idemKey,
       });
       setDoneId(result.appointment.id);
 
@@ -455,39 +506,92 @@ function BookBody({ businessId }: { businessId: number }) {
         </div>
       )}
 
-      {step === "review" && selectedService && slot && (
-        <div className="space-y-2 rounded-2xl border border-[hsl(350,20%,88%)] bg-white p-4 text-sm">
-          <p><span className="text-muted-foreground">{t("beauty.services")}:</span> <strong>{selectedService.name}</strong></p>
-          <p><span className="text-muted-foreground">{t("beauty.professionals")}:</span> <strong>{selectedPro?.fullName || t("beauty.anyProfessional")}</strong></p>
-          <p><span className="text-muted-foreground">{t("beauty.stepLocation")}:</span> <strong>{serviceLocation === "at_business" ? t("beauty.atBusiness") : t("beauty.atCustomer")}</strong></p>
-          <p><span className="text-muted-foreground">{t("beauty.stepDate")}:</span> <strong>{new Date(slot.startsAt).toLocaleString()}</strong></p>
-          <p className="text-lg font-black text-[hsl(350,45%,35%)]">
-            {formatBeautyPrice(selectedService.price, selectedService.currency)}
-          </p>
-        </div>
-      )}
+      {step === "review" && selectedService && slot && (() => {
+        let quote = null as ReturnType<typeof estimateBeautyPayment> | null;
+        try {
+          quote = estimateBeautyPayment(selectedService.priceMinor || Math.round(selectedService.price * 100), paymentMode);
+        } catch {
+          quote = null;
+        }
+        return (
+          <div className="space-y-3 rounded-2xl border border-[hsl(350,20%,88%)] bg-white p-4 text-sm">
+            <div className="flex gap-3">
+              {selectedService.imageUrl ? (
+                <img
+                  src={selectedService.imageUrl}
+                  alt=""
+                  className="h-16 w-16 rounded-xl object-cover"
+                />
+              ) : null}
+              <div className="min-w-0 space-y-1">
+                <p><span className="text-muted-foreground">{t("beauty.services")}:</span> <strong>{selectedService.name}</strong></p>
+                <p><span className="text-muted-foreground">{t("beauty.professionals")}:</span> <strong>{selectedPro?.fullName || t("beauty.anyProfessional")}</strong></p>
+                <p><span className="text-muted-foreground">{t("beauty.stepLocation")}:</span> <strong>{serviceLocation === "at_business" ? t("beauty.atBusiness") : t("beauty.atCustomer")}</strong></p>
+                <p><span className="text-muted-foreground">{t("beauty.stepDate")}:</span> <strong>{new Date(slot.startsAt).toLocaleString()}</strong></p>
+              </div>
+            </div>
+            <div className="rounded-xl bg-[hsl(350,35%,97%)] px-3 py-2 space-y-1">
+              <p className="flex justify-between font-bold">
+                <span>{t("beauty.total", { defaultValue: "Total" })}</span>
+                <span>{formatBeautyPrice(selectedService.price, selectedService.currency)}</span>
+              </p>
+              {quote ? (
+                <>
+                  <p className="flex justify-between text-xs">
+                    <span>{t("beauty.payNow", { defaultValue: "Pay now" })}</span>
+                    <span>{formatBeautyPrice(quote.onlinePaymentMinor / 100, selectedService.currency)}</span>
+                  </p>
+                  <p className="flex justify-between text-xs text-muted-foreground">
+                    <span>{t("beauty.balanceLater", { defaultValue: "Balance at location" })}</span>
+                    <span>{formatBeautyPrice(quote.balanceAtLocationMinor / 100, selectedService.currency)}</span>
+                  </p>
+                  <p className="text-[10px] text-muted-foreground">
+                    {t("beauty.feeNote", {
+                      defaultValue: "Flexa fee is calculated by the server (separate from the pro’s amount). Preview only.",
+                    })}
+                  </p>
+                </>
+              ) : null}
+            </div>
+          </div>
+        );
+      })()}
 
       {step === "pay" && (
         <div className="space-y-2">
-          {(["pay_at_location", "deposit", "full"] as const).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => setPaymentMode(mode)}
-              className={cn(
-                "w-full rounded-xl border px-3 py-3 text-left text-sm font-bold",
-                paymentMode === mode
-                  ? "border-[hsl(350,45%,55%)] bg-[hsl(350,40%,96%)]"
-                  : "border-[hsl(350,20%,88%)] bg-white",
-              )}
-            >
-              {mode === "pay_at_location"
-                ? t("beauty.payAtLocation")
-                : mode === "deposit"
-                  ? t("beauty.payDeposit")
-                  : t("beauty.payFull")}
-            </button>
-          ))}
+          {(["pay_at_location", "deposit", "full"] as const).map((mode) => {
+            let preview = "";
+            if (selectedService) {
+              try {
+                const q = estimateBeautyPayment(
+                  selectedService.priceMinor || Math.round(selectedService.price * 100),
+                  mode,
+                );
+                preview = ` · ${formatBeautyPrice(q.onlinePaymentMinor / 100, selectedService.currency)} now`;
+              } catch {
+                preview = "";
+              }
+            }
+            return (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setPaymentMode(mode)}
+                className={cn(
+                  "w-full rounded-xl border px-3 py-3 text-left text-sm font-bold",
+                  paymentMode === mode
+                    ? "border-[hsl(350,45%,55%)] bg-[hsl(350,40%,96%)]"
+                    : "border-[hsl(350,20%,88%)] bg-white",
+                )}
+              >
+                {(mode === "pay_at_location"
+                  ? t("beauty.payAtLocation")
+                  : mode === "deposit"
+                    ? t("beauty.payDeposit")
+                    : t("beauty.payFull")) + preview}
+              </button>
+            );
+          })}
           {error && <p className="text-sm font-semibold text-[hsl(0,55%,40%)]">{error}</p>}
         </div>
       )}

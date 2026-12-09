@@ -588,11 +588,33 @@ export default function BeautyBusinessProfileScreen() {
                     <Text style={styles.muted}>{t("beauty_noPortfolio") || "No portfolio yet."}</Text>
                   ) : (
                     <View style={styles.portfolioGrid}>
-                      {portfolio.map((item) => (
-                        <Pressable key={item.id} onPress={() => setGalleryUrl(item.mediaUrl || null)}>
-                          <Image source={{ uri: item.mediaUrl as string }} style={styles.portfolioImg} />
-                        </Pressable>
-                      ))}
+                      {portfolio.map((item) => {
+                        const title = String(item.title || "").trim().toLowerCase();
+                        const matched = title
+                          ? (row.services || []).find(
+                              (s) =>
+                                s.name.toLowerCase() === title
+                                || title.includes(s.name.toLowerCase())
+                                || s.name.toLowerCase().includes(title),
+                            )
+                          : undefined;
+                        return (
+                          <Pressable
+                            key={item.id}
+                            testID={`beauty-portfolio-${item.id}`}
+                            onPress={() => {
+                              if (matched) {
+                                bookService(matched);
+                                return;
+                              }
+                              setGalleryUrl(item.mediaUrl || null);
+                            }}
+                            onLongPress={() => setGalleryUrl(item.mediaUrl || null)}
+                          >
+                            <Image source={{ uri: item.mediaUrl as string }} style={styles.portfolioImg} />
+                          </Pressable>
+                        );
+                      })}
                     </View>
                   )
                 ) : null}

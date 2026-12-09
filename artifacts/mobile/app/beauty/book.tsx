@@ -19,9 +19,11 @@ import {
   fetchBeautyAppointment,
   fetchBeautyAvailability,
   fetchBeautyBusiness,
+  fetchBeautyService,
   formatBeautyMoney,
   payBeautyAppointment,
   type BeautyBusiness,
+  type BeautyProfessional,
   type BeautyService,
 } from "@/lib/beautyApi";
 import { presentBeautyPayment } from "@/lib/beautyStripePay";
@@ -94,6 +96,7 @@ export default function BeautyBookScreen() {
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [pendingPayApptId, setPendingPayApptId] = useState<number | null>(null);
+  const [servicePros, setServicePros] = useState<BeautyProfessional[] | null>(null);
 
   const services = biz?.services || [];
   const selectedService: BeautyService | undefined = useMemo(
@@ -121,6 +124,40 @@ export default function BeautyBookScreen() {
       .catch((e: Error) => setError(e.message || t("beauty_notFound")))
       .finally(() => setLoading(false));
   }, [loadBiz, t]);
+
+  useEffect(() => {
+    if (!selectedService || !token) {
+      setServicePros(null);
+      return;
+    }
+    let cancelled = false;
+    void fetchBeautyService(selectedService.id, { token })
+      .then((data) => {
+        if (cancelled) return;
+        const pros = data.professionals || [];
+        setServicePros(pros);
+        if (pros.length === 1) setProfessionalId(pros[0].id);
+        else if (
+          professionalId != null
+          && pros.length > 0
+          && !pros.some((p) => p.id === professionalId)
+        ) {
+          setProfessionalId(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setServicePros(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedService?.id, token]);
+
+  const staffForService = useMemo(() => {
+    if (servicePros != null && servicePros.length > 0) return servicePros;
+    return biz?.professionals || [];
+  }, [servicePros, biz?.professionals]);
 
   const loadSlots = useCallback(async () => {
     if (!selectedService || !Number.isFinite(businessId)) return;
@@ -389,22 +426,24 @@ export default function BeautyBookScreen() {
             </View>
             </View>
 
-            {(biz.professionals || []).length > 0 ? (
+            {staffForService.length > 0 ? (
               <View style={styles.section}>
                 <View style={styles.sectionHead}>
                   <Feather name="users" size={16} color={FOREST} />
                   <Text style={styles.label}>{t("beauty_staff")}</Text>
                 </View>
                 <View style={styles.wrap}>
-                  <Pressable testID="auto-book-d91e92e8"
-                    style={[styles.chip, professionalId == null && styles.chipActive]}
-                    onPress={() => setProfessionalId(null)}
-                  >
-                    <Text style={[styles.chipText, professionalId == null && styles.chipTextActive]}>
-                      {t("beauty_anyPro")}
-                    </Text>
-                  </Pressable>
-                  {(biz.professionals || []).map((pro) => {
+                  {staffForService.length > 1 ? (
+                    <Pressable testID="auto-book-d91e92e8"
+                      style={[styles.chip, professionalId == null && styles.chipActive]}
+                      onPress={() => setProfessionalId(null)}
+                    >
+                      <Text style={[styles.chipText, professionalId == null && styles.chipTextActive]}>
+                        {t("beauty_anyPro")}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                  {staffForService.map((pro) => {
                     const active = professionalId === pro.id;
                     return (
                       <Pressable testID="auto-book-659677ac"

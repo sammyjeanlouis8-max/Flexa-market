@@ -1274,6 +1274,13 @@ router.get("/beauty/services/:id", optionalAuth, requireBeautyAccess, async (req
       eq(beautyProfessionalsTable.isActive, true),
     ));
     professionals = pros.map(shapePublicProfessional);
+  } else {
+    // No explicit assignments → any active staff at the business can perform it.
+    const pros = await db.select().from(beautyProfessionalsTable).where(and(
+      eq(beautyProfessionalsTable.businessId, svc.businessId),
+      eq(beautyProfessionalsTable.isActive, true),
+    ));
+    professionals = pros.map(shapePublicProfessional);
   }
   res.json({
     service: shapePublicService(svc),
@@ -2363,6 +2370,12 @@ async function createAppointmentCore(input: {
       eq(beautyProfessionalsTable.isActive, true),
     )).limit(1);
     if (!pro) throw Object.assign(new Error("PRO_NOT_FOUND"), { http: 404 });
+    // When the service has staff assignments, the chosen pro must be allowed for it.
+    const assignments = await db.select().from(beautyServiceAssignmentsTable)
+      .where(eq(beautyServiceAssignmentsTable.serviceId, service.id));
+    if (assignments.length && !assignments.some((a) => a.professionalId === professionalId)) {
+      throw Object.assign(new Error("PRO_NOT_ASSIGNED"), { http: 400 });
+    }
   } else {
     // Auto-assign first available professional — never leave professionalId null
     // (DB exclusion only covers non-null pros).

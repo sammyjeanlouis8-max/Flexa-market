@@ -813,3 +813,238 @@
   padding: 0.4rem 0.65rem;
   margin: 0;
 }
+
+/* ── Facebook Ads Manager desktop audience layout ───────────────────────── */
+.fb-audience-desktop {
+  padding: 1rem 1.1rem 1.15rem;
+}
+
+.fb-audience-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+}
+
+.fb-audience-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--fb-ink);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.fb-audience-sub {
+  margin-top: 0.2rem;
+  font-size: 0.78rem;
+  color: var(--fb-muted);
+  line-height: 1.4;
+}
+
+.fb-country-pill-compact {
+  margin-bottom: 0;
+  flex-shrink: 0;
+  padding: 0.4rem 0.65rem;
+}
+
+.fb-mode-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.55rem;
+  margin-bottom: 0.95rem;
+}
+
+@media (min-width: 720px) {
+  .fb-mode-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.fb-mode-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  text-align: left;
+  border: 1.5px solid var(--fb-border);
+  border-radius: 14px;
+  background: #fff;
+  padding: 0.75rem 0.85rem;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.fb-mode-card:hover {
+  border-color: #c4b5fd;
+}
+
+.fb-mode-card.on {
+  border-color: var(--fb-purple);
+  background: linear-gradient(160deg, #f5f3ff, #fff);
+  box-shadow: 0 0 0 1px var(--fb-purple);
+}
+
+.fb-mode-radio {
+  width: 1.05rem;
+  height: 1.05rem;
+  margin-top: 0.15rem;
+  border-radius: 999px;
+  border: 2px solid #cbd5e1;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.fb-mode-card.on .fb-mode-radio {
+  border-color: var(--fb-purple);
+}
+
+.fb-mode-card.on .fb-mode-radio::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border-radius: 999px;
+  background: var(--fb-purple);
+}
+
+.fb-mode-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.fb-mode-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: var(--fb-ink);
+}
+
+.fb-mode-desc {
+  font-size: 0.72rem;
+  color: var(--fb-muted);
+  line-height: 1.35;
+}
+
+.fb-audience-split {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+}
+
+@media (min-width: 1024px) {
+  .fb-audience-split {
+    grid-template-columns: minmax(0, 1.05fr) minmax(280px, 0.95fr);
+    gap: 1.15rem;
+    align-items: start;
+  }
+
+  .fb-audience-mapcol .geo-map-canvas {
+    height: 320px;
+  }
+
+  .fb-reach-mobile-only {
+    display: none;
+  }
+
+  .fb-reach-desktop-only {
+    display: block;
+  }
+}
+
+@media (max-width: 1023px) {
+  .fb-reach-desktop-only {
+    display: none;
+  }
+}
+
+.fb-audience-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.fb-audience-section {
+  border: 1px solid var(--fb-border);
+  border-radius: 14px;
+  padding: 0.75rem 0.85rem;
+  background: #fafafa;
+}
+
+.fb-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+
+.fb-section-title {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--fb-ink);
+  letter-spacing: -0.01em;
+}
+
+.fb-section-badge {
+  font-size: 0.65rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fb-purple-deep);
+  background: var(--fb-purple-soft);
+  border-radius: 999px;
+  padding: 0.2rem 0.5rem;
+}
+
+.fb-section-hint {
+  font-size: 0.72rem;
+  color: var(--fb-muted);
+  line-height: 1.4;
+  margin-bottom: 0.55rem;
+}
+
+.fb-demo-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+}
+
+@media (min-width: 640px) {
+  .fb-demo-row {
+    grid-template-columns: 1fr 1.2fr;
+    align-items: start;
+  }
+}
+
+.fb-advanced-box {
+  border: 1px dashed #c4b5fd;
+  border-radius: 14px;
+  padding: 0.75rem;
+  background: #fff;
+}
+
+.fb-map-sticky {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+@media (min-width: 1024px) {
+  .fb-map-sticky {
+    position: sticky;
+    top: 1rem;
+  }
+}
+
+.fb-reach-card-desktop {
+  margin-top: 0;
+}
+
+.fb-audience-mapcol {
+  min-width: 0;
+}

@@ -33,6 +33,7 @@ import {
   resolveControlRoles,
 } from "../lib/adminUserProfile";
 import { reconcileStripePayment, transactionLooksLikeStripe } from "../lib/adminPaymentVerify";
+import { assertCanActivateMarketListing } from "../lib/marketQuota";
 import {
   assertAdminResetRateLimit,
   buildPasswordResetEmail,
@@ -2863,6 +2864,23 @@ router.post("/admin/moderation/:id/approve", requireRole("moderator"), async (re
   const scopeErr = assertListingInScope(req.user!, listing);
   if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
   const wasApproved = listing.moderationStatus === "approved";
+  // Approving makes a listing active — enforce the seller's Market quota.
+  if (!wasApproved || listing.status !== "available") {
+    const alreadyActive =
+      wasApproved &&
+      listing.status === "available" &&
+      (listing as any).lifecycleStatus !== "suspended" &&
+      (listing as any).lifecycleStatus !== "archived";
+    const quota = await assertCanActivateMarketListing({
+      sellerId: listing.sellerId,
+      lang: String(req.headers["accept-language"] || "en").split(",")[0],
+      alreadyActive,
+    });
+    if (!quota.ok) {
+      res.status(quota.status).json(quota.body);
+      return;
+    }
+  }
   await db.update(listingsTable).set({
     moderationStatus: "approved",
     moderationRiskLevel: "low",

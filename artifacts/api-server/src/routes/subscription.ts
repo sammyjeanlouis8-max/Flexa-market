@@ -12,6 +12,17 @@ import { sendPushToUser } from "../lib/push";
 import { getAndroidRevenueCatPlan } from "./androidSubscriptionMapping";
 import { access, catalog, paid, validPrice } from "../lib/webPlans";
 import { webEnabled } from "../middlewares/webSeller";
+import {
+  IOS_REVENUECAT_PRODUCTS,
+  NATIVE_PLAN_STORE_PRODUCTS,
+} from "../lib/nativeRevenueCatProducts";
+import {
+  nativePlansPublic,
+  planRank,
+  planTargetCents,
+  resolveSellerEntitlement,
+} from "../lib/sellerPlans";
+import { countActiveMarketListings } from "../lib/marketQuota";
 
 const GRACE_PERIOD_DAYS = 5;
 
@@ -19,14 +30,22 @@ const GRACE_PERIOD_DAYS = 5;
 // claim from the mobile client. Configure RevenueCat's webhook Authorization
 // header to exactly REVENUECAT_WEBHOOK_AUTH and use:
 // POST /api/subscription/revenuecat/webhook
-const REVENUECAT_PRODUCTS: Record<string, "standard" | "premium"> = {
-  "com.flexamarket.subscription.standard.monthly": "standard",
-  "com.flexamarket.subscription.premium.monthly": "premium",
-  "com.flexamarket.mobile.subscription.standard.monthly": "standard",
-  "com.flexamarket.mobile.subscription.premium.monthly": "premium",
-};
-const REVENUECAT_ACTIVE_EVENTS = new Set(["INITIAL_PURCHASE", "RENEWAL", "PRODUCT_CHANGE", "UNCANCELLATION"]);
-const REVENUECAT_END_EVENTS = new Set(["EXPIRATION", "CANCELLATION", "REFUND"]);
+const REVENUECAT_PRODUCTS = IOS_REVENUECAT_PRODUCTS;
+const REVENUECAT_ACTIVE_EVENTS = new Set([
+  "INITIAL_PURCHASE",
+  "RENEWAL",
+  "PRODUCT_CHANGE",
+  "UNCANCELLATION",
+]);
+const REVENUECAT_END_EVENTS = new Set(["EXPIRATION", "REFUND", "REVOCATION"]);
+const REVENUECAT_CANCEL_EVENTS = new Set(["CANCELLATION"]);
+const REVENUECAT_BILLING_ISSUE_EVENTS = new Set(["BILLING_ISSUE"]);
+const REVENUECAT_HANDLED_EVENTS = new Set([
+  ...REVENUECAT_ACTIVE_EVENTS,
+  ...REVENUECAT_END_EVENTS,
+  ...REVENUECAT_CANCEL_EVENTS,
+  ...REVENUECAT_BILLING_ISSUE_EVENTS,
+]);
 
 // ── Dynamic plan price lookup (DB override > PLAN_CONFIG fallback) ────────────
 async function getDynamicPlanPrice(plan: SubscriptionPlan): Promise<number> {
@@ -601,6 +620,98 @@ router.get("/subscription/plans", (_req, res) => {
   res.json(PLANS_PUBLIC);
 });
 
+// ── Native seller catalog (Free / Basic / Business / Professional) ───────────
+router.get("/subscription/native/plans", (_req, res) => {
+  res.json({
+    plans: nativePlansPublic(),
+    storeProducts: NATIVE_PLAN_STORE_PRODUCTS,
+  });
+});
+
+router.get("/subscription/native/entitlement", requireAuth, async (req: any, res: any) => {
+  try {
+    const [user] = await db.select({
+      id: usersTable.id,
+      subscriptionPlan: usersTable.subscriptionPlan,
+      subscriptionExpiresAt: usersTable.subscriptionExpiresAt,
+    }).from(usersTable).where(eq(usersTable.id, req.userId));
+    if (!user) return res.status(404).json({ error: "User not found" });
+
+    const subs = await db.select()
+      .from(vendorSubscriptionsTable)
+      .where(and(
+        eq(vendorSubscriptionsTable.userId, req.userId),
+        sql`${vendorSubscriptionsTable.status} IN ('active', 'grace_period', 'cancelled')`,
+      ))
+      .orderBy(desc(vendorSubscriptionsTable.createdAt));
+
+    const now = Date.now();
+    const verified = subs.find((s) => {
+      if (!s.expiresAt || !(s.expiresAt.getTime() > now)) return false;
+      if (s.status === "grace_period" && s.graceUntil && !(s.graceUntil.getTime() > now)) return false;
+      return s.status === "active" || s.status === "grace_period" || (s.status === "cancelled" && s.cancelAtPeriodEnd);
+    }) ?? null;
+
+    const rawPlan = verified?.plan ?? user.subscriptionPlan ?? "basic";
+    const expiresAt = verified?.expiresAt ?? user.subscriptionExpiresAt;
+    const entitlement = resolveSellerEntitlement(rawPlan, expiresAt, now);
+    const activeCount = await countActiveMarketListings(req.userId);
+
+    // Block a second paid subscription that would double-charge.
+    const paidActive = !!(verified && planTargetCents(verified.plan) > 0 && verified.expiresAt && verified.expiresAt.getTime() > now);
+    const billingProvider = verified?.billingProvider ?? null;
+    const source = verified?.source ?? null;
+
+    res.json({
+      entitlement: {
+        planId: entitlement.planId,
+        rawPlan: entitlement.rawPlan,
+        displayName: entitlement.displayName,
+        marketListingLimit: entitlement.marketListingLimit,
+        professionalModules: entitlement.professionalModules,
+        videoEnabled: entitlement.videoEnabled,
+        targetPriceUsd: entitlement.targetCents / 100,
+      },
+      activeMarketListings: activeCount,
+      expiresAt: expiresAt ? new Date(expiresAt).toISOString() : null,
+      status: verified?.status ?? (entitlement.planId === "free" ? "free" : "none"),
+      cancelAtPeriodEnd: verified?.cancelAtPeriodEnd ?? false,
+      billingProvider,
+      source,
+      paidActive,
+      canPurchaseNative: !paidActive,
+      revenueCatAppUserId: String(req.userId),
+      pendingSync: false,
+    });
+  } catch (err) {
+    logger.error({ err }, "GET /subscription/native/entitlement error");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+/** Poll after store purchase while webhook sync catches up. Never grants access itself. */
+router.get("/subscription/native/purchase-status", requireAuth, async (req: any, res: any) => {
+  try {
+    const expected = typeof req.query.plan === "string" ? req.query.plan : null;
+    const rows = await db.select().from(vendorSubscriptionsTable).where(and(
+      eq(vendorSubscriptionsTable.userId, req.userId),
+      eq(vendorSubscriptionsTable.billingProvider, "revenuecat"),
+      sql`${vendorSubscriptionsTable.status} IN ('active', 'grace_period')`,
+      gte(vendorSubscriptionsTable.expiresAt, new Date()),
+    ));
+    const latest = rows.sort((a, b) => planRank(b.plan) - planRank(a.plan))[0];
+    const matched = !!latest && (!expected || latest.plan === expected);
+    res.json({
+      active: matched,
+      plan: latest?.plan ?? null,
+      expiresAt: latest?.expiresAt?.toISOString() ?? null,
+      pending: !matched,
+    });
+  } catch {
+    res.status(503).json({ error: "Could not verify store subscription sync" });
+  }
+});
+
 // ── POST /api/subscription/revenuecat/webhook ──────────────────────────────────
 // RevenueCat is the source of truth for Apple billing. This endpoint intentionally
 // does not use requireAuth: RevenueCat calls it server-to-server with the exact
@@ -617,7 +728,7 @@ router.get("/subscription/android/purchase-status", requireAuth, async (req: any
       eq(vendorSubscriptionsTable.status, "active"),
       gte(vendorSubscriptionsTable.expiresAt, new Date()),
     ));
-    const latest = rows.sort((a, b) => (PLAN_CONFIG[b.plan as SubscriptionPlan]?.tier ?? 0) - (PLAN_CONFIG[a.plan as SubscriptionPlan]?.tier ?? 0))[0];
+    const latest = rows.sort((a, b) => planRank(b.plan) - planRank(a.plan))[0];
     res.json({ active: !!latest, plan: latest?.plan ?? null });
   } catch {
     res.status(503).json({ error: "Could not verify the Google Play subscription" });
@@ -643,7 +754,14 @@ router.post(["/subscription/revenuecat/webhook", "/subscription/revenuecat/andro
   const userId = typeof rawUserId === "string" && /^\d+$/.test(rawUserId) ? Number(rawUserId) : NaN;
   const plan = androidEvent ? getAndroidRevenueCatPlan(event ?? {}) : REVENUECAT_PRODUCTS[productId];
 
-  if (!eventId || !originalTransactionId || !Number.isSafeInteger(userId) || userId <= 0 || !plan || (!REVENUECAT_ACTIVE_EVENTS.has(type) && !REVENUECAT_END_EVENTS.has(type))) {
+  if (
+    !eventId ||
+    !originalTransactionId ||
+    !Number.isSafeInteger(userId) ||
+    userId <= 0 ||
+    !plan ||
+    !REVENUECAT_HANDLED_EVENTS.has(type)
+  ) {
     res.status(400).json({ error: "Unsupported or invalid RevenueCat event" });
     return;
   }
@@ -717,35 +835,54 @@ router.post(["/subscription/revenuecat/webhook", "/subscription/revenuecat/andro
         update.nextBillingDate = nextExpiry;
         update.graceUntil = null;
         update.cancelAtPeriodEnd = false;
-      } else if (type === "CANCELLATION") {
+        update.cancelledAt = null;
+      } else if (REVENUECAT_CANCEL_EVENTS.has(type)) {
         // Cancellation means no renewal; access remains until the verified expiry.
         update.status = existing.expiresAt && existing.expiresAt > now ? "active" : "expired";
         update.cancelAtPeriodEnd = true;
         update.cancelledAt = now;
+      } else if (REVENUECAT_BILLING_ISSUE_EVENTS.has(type)) {
+        const graceUntil = new Date(now.getTime() + GRACE_PERIOD_DAYS * 86_400_000);
+        update.status = "grace_period";
+        update.graceUntil = graceUntil;
+        if (nextExpiry) update.expiresAt = nextExpiry;
       } else {
-        update.status = "expired";
+        // EXPIRATION / REFUND / REVOCATION
+        update.status = type === "REFUND" || type === "REVOCATION" ? "revoked" : "expired";
         update.cancelAtPeriodEnd = false;
         update.cancelledAt = now;
       }
       await tx.update(vendorSubscriptionsTable).set(update).where(eq(vendorSubscriptionsTable.id, existing.id));
-    } else if (REVENUECAT_ACTIVE_EVENTS.has(type) || REVENUECAT_END_EVENTS.has(type)) {
+    } else if (REVENUECAT_HANDLED_EVENTS.has(type)) {
+      const insertActive =
+        REVENUECAT_ACTIVE_EVENTS.has(type) ||
+        (REVENUECAT_CANCEL_EVENTS.has(type) && !!expiresAt && expiresAt > now);
       await tx.insert(vendorSubscriptionsTable).values({
         userId,
         plan,
-        status: REVENUECAT_ACTIVE_EVENTS.has(type)
-          || (type === "CANCELLATION" && !!expiresAt && expiresAt > now) ? "active" : "expired",
+        status: insertActive
+          ? "active"
+          : REVENUECAT_BILLING_ISSUE_EVENTS.has(type)
+            ? "grace_period"
+            : type === "REFUND" || type === "REVOCATION"
+              ? "revoked"
+              : "expired",
         startedAt: now,
         expiresAt,
         nextBillingDate: expiresAt,
-        amountUsd: PLAN_CONFIG[plan].priceUsd,
+        graceUntil: REVENUECAT_BILLING_ISSUE_EVENTS.has(type)
+          ? new Date(now.getTime() + GRACE_PERIOD_DAYS * 86_400_000)
+          : null,
+        amountUsd: planTargetCents(plan) / 100,
         interval: "month",
-          billingProvider: "revenuecat",
-          source: androidEvent ? "revenuecat_android" : "revenuecat",
-          providerSubscriptionId,
-          originalTransactionId,
-          lastProviderEventAt: providerEventAt,
-          cancelledAt: REVENUECAT_END_EVENTS.has(type) ? now : null,
-          cancelAtPeriodEnd: type === "CANCELLATION",
+        billingProvider: "revenuecat",
+        source: androidEvent ? "revenuecat_android" : "revenuecat",
+        providerSubscriptionId,
+        originalTransactionId,
+        lastProviderEventAt: providerEventAt,
+        cancelledAt:
+          REVENUECAT_END_EVENTS.has(type) || REVENUECAT_CANCEL_EVENTS.has(type) ? now : null,
+        cancelAtPeriodEnd: REVENUECAT_CANCEL_EVENTS.has(type),
       });
     }
 
@@ -755,15 +892,22 @@ router.post(["/subscription/revenuecat/webhook", "/subscription/revenuecat/andro
       .from(vendorSubscriptionsTable)
       .where(and(
         eq(vendorSubscriptionsTable.userId, userId),
-        eq(vendorSubscriptionsTable.status, "active"),
+        sql`${vendorSubscriptionsTable.status} IN ('active', 'grace_period')`,
         isNotNull(vendorSubscriptionsTable.expiresAt),
       ));
     const active = activeSubscriptions
-      .filter((subscription) => subscription.expiresAt && subscription.expiresAt > now)
-      .sort((a, b) => (PLAN_CONFIG[b.plan as SubscriptionPlan]?.tier ?? 0) - (PLAN_CONFIG[a.plan as SubscriptionPlan]?.tier ?? 0))[0];
+      .filter((subscription) => {
+        if (!subscription.expiresAt || !(subscription.expiresAt > now)) return false;
+        if (subscription.status === "grace_period" && subscription.graceUntil && !(subscription.graceUntil > now)) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => planRank(b.plan) - planRank(a.plan))[0];
     const hasAccess = !!active;
     await tx.update(usersTable).set({
-      subscriptionPlan: hasAccess ? active.plan as SubscriptionPlan : "basic",
+      // Store canonical plan id (native_* / legacy). Free falls back to legacy "basic".
+      subscriptionPlan: hasAccess ? active.plan : "basic",
       subscriptionExpiresAt: hasAccess ? active.expiresAt : null,
       updatedAt: now,
     }).where(eq(usersTable.id, userId));
@@ -773,8 +917,8 @@ router.post(["/subscription/revenuecat/webhook", "/subscription/revenuecat/andro
         .set({ status: "available" })
         .where(and(eq(listingsTable.sellerId, userId), eq(listingsTable.status, "subscription_hidden")));
     } else {
-      // Apply the same listing limit enforcement used by Stripe/wallet expiry.
-      await enforceListingLimit(userId, tx);
+      // Downgrade: preserve all listings (never delete / auto-hide excess).
+      await clearPaidSubscriptionFlags(userId, tx);
     }
     return { hasAccess, plan: active?.plan };
     });
@@ -806,8 +950,9 @@ router.get("/subscription/my", requireAuth, async (req: any, res: any) => {
       .orderBy(desc(vendorSubscriptionsTable.createdAt))
       .limit(1);
 
-    const plan = user.subscriptionPlan as SubscriptionPlan;
-    const config = PLAN_CONFIG[plan] ?? PLAN_CONFIG.basic;
+    const plan = user.subscriptionPlan as string;
+    const entitlement = resolveSellerEntitlement(plan, user.subscriptionExpiresAt);
+    const legacyConfig = PLAN_CONFIG[plan as SubscriptionPlan];
     const gracePeriodActive = latest?.status === "grace_period";
     const isExpired = user.subscriptionExpiresAt ? new Date(user.subscriptionExpiresAt) < new Date() : false;
 
@@ -825,14 +970,16 @@ router.get("/subscription/my", requireAuth, async (req: any, res: any) => {
       } catch { /* non-fatal */ }
     }
 
+    const activeCount = await countActiveMarketListings(req.userId);
+
     res.json({
       plan,
-      planName: config.name,
-      tier: config.tier,
-      videoEnabled: config.videoEnabled,
-      maxListings: config.maxListings,
-      featuredBadge: config.featuredBadge,
-      priceUsd: config.priceUsd,
+      planName: entitlement.displayName || legacyConfig?.name || plan,
+      tier: legacyConfig?.tier ?? entitlement.rank,
+      videoEnabled: entitlement.videoEnabled,
+      maxListings: entitlement.marketListingLimit,
+      featuredBadge: legacyConfig?.featuredBadge ?? false,
+      priceUsd: entitlement.targetCents / 100,
       expiresAt: user.subscriptionExpiresAt?.toISOString() ?? null,
       isExpired,
       gracePeriodActive,
@@ -841,6 +988,11 @@ router.get("/subscription/my", requireAuth, async (req: any, res: any) => {
       cancelAtPeriodEnd: latest?.cancelAtPeriodEnd ?? false,
       status: latest?.status ?? "none",
       stripeSubscriptionId: latest?.stripeSubscriptionId ?? null,
+      billingProvider: latest?.billingProvider ?? null,
+      source: latest?.source ?? null,
+      activeMarketListings: activeCount,
+      professionalModules: entitlement.professionalModules,
+      entitlementPlanId: entitlement.planId,
       latestSubscription: latest ?? null,
     });
   } catch (err) {
@@ -1594,35 +1746,18 @@ export async function handleSubscriptionDeleted(subscription: Stripe.Subscriptio
   logger.info({ userId: existing.userId }, "Subscription expired via Stripe deletion");
 }
 
-async function enforceListingLimit(userId: number, client: any = db): Promise<void> {
-  // Downgrade user to basic
+/** Downgrade flags only — never delete or auto-hide excess Market listings. */
+async function clearPaidSubscriptionFlags(userId: number, client: any = db): Promise<void> {
   await client.update(usersTable)
     .set({ subscriptionPlan: "basic", subscriptionExpiresAt: null, updatedAt: new Date() })
     .where(eq(usersTable.id, userId));
+  logger.info({ userId }, "User subscription expired: plan cleared; listings preserved");
+}
 
-  // Keep the 4 oldest active listings visible — hide everything above that.
-  // This matches the FREE_LISTING_LIMIT (4) for basic accounts.
-  const keep4 = await client.select({ id: listingsTable.id })
-    .from(listingsTable)
-    .where(and(eq(listingsTable.sellerId, userId), eq(listingsTable.status, "available")))
-    .orderBy(asc(listingsTable.createdAt))
-    .limit(webEnabled()?3:4);
-
-  const keepIds = keep4.map((r: { id: number }) => r.id);
-
-  if (keepIds.length > 0) {
-    await client.update(listingsTable)
-      .set({ status: "subscription_hidden" })
-      .where(and(
-        eq(listingsTable.sellerId, userId),
-        eq(listingsTable.status, "available"),
-        notInArray(listingsTable.id, keepIds),
-      ));
-  } else {
-    // No active listings at all — nothing to hide
-  }
-
-  logger.info({ userId, keptVisible: keepIds.length }, "User subscription expired: listings above 4 hidden");
+async function enforceListingLimit(userId: number, client: any = db): Promise<void> {
+  // Preserve listings and business data on downgrade. Quota blocks new activations only.
+  // Excess active listings stay visible; new activations are blocked by Market quota.
+  await clearPaidSubscriptionFlags(userId, client);
 }
 
 export async function expireUserSubscription(userId: number): Promise<void> {

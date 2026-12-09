@@ -1,4 +1,3 @@
-import {requireSellerModule} from "../middlewares/webSeller"
 /**
  * Flexa Restaurant API — free launch (no commission / no mandatory subscription).
  * Restaurant delivery is owner-managed — never Flexa Market drivers.
@@ -28,6 +27,7 @@ import {
   conversationsTable,
 } from "@workspace/db";
 import { hasRole, optionalAuth, requireAuth, requireNotRestricted, requireSuperAdmin } from "../middlewares/auth";
+import { requireSellerModule } from "../middlewares/sellerModules";
 import { publicDisplayName } from "../lib/publicDisplayName";
 import { isValidBusinessPhone, normalizeDialablePhone } from "../lib/restaurantPhone";
 import {

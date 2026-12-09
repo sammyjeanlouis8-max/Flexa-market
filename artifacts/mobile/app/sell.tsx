@@ -24,7 +24,17 @@ import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchCategories } from "@/lib/api";
 import { citiesForCountry } from "@/lib/countries";
-import { createListing, type CreateListingInput } from "@/lib/sellerListingsApi";
+import { SellerPaywall } from "@/components/seller/SellerPaywall";
+import { createListing, SellerApiError, type CreateListingInput } from "@/lib/sellerListingsApi";
+import {
+  identifyRevenueCatUser,
+  loadStoreProducts,
+  purchaseNativePlan,
+  purchasesAvailability,
+  type StoreProductInfo,
+} from "@/lib/revenueCat";
+import { type NativePaidPlanId } from "@/lib/sellerPlanIds";
+import { fetchNativeEntitlement, waitForNativePurchaseSync } from "@/lib/subscriptionApi";
 
 const DRAFT_KEY = "flexa_sell_draft_v2";
 const DRAFT_MAX_AGE_MS = 7 * 24 * 3_600_000;
@@ -43,6 +53,14 @@ export default function SellScreen() {
   const [ready, setReady] = useState(false);
   const [initial, setInitial] = useState<ListingEditorValues | null>(null);
   const valuesRef = useRef<ListingEditorValues | null>(null);
+  const [paywall, setPaywall] = useState(false);
+  const [paywallLimit, setPaywallLimit] = useState(3);
+  const [products, setProducts] = useState<Partial<Record<NativePaidPlanId, StoreProductInfo>>>({});
+  const [packages, setPackages] = useState<Record<string, unknown>>({});
+  const [payBusy, setPayBusy] = useState(false);
+  const [payPending, setPayPending] = useState(false);
+  const [canPurchase, setCanPurchase] = useState(true);
+  const [blockingProvider, setBlockingProvider] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -225,6 +243,30 @@ export default function SellScreen() {
           : []),
       ]);
     } catch (e) {
+      if (e instanceof SellerApiError && (e.code === "MARKET_LIMIT" || e.listingLimit != null)) {
+        // Keep draft — do not clear on paywall.
+        void persistDraft();
+        setPaywallLimit(e.listingLimit ?? 3);
+        setPaywall(true);
+        if (token && user?.id) {
+          void (async () => {
+            try {
+              await identifyRevenueCatUser(user.id);
+              const ent = await fetchNativeEntitlement({ token });
+              setCanPurchase(ent.canPurchaseNative);
+              setBlockingProvider(ent.billingProvider);
+              if (purchasesAvailability().ok) {
+                const store = await loadStoreProducts(user.id);
+                setProducts(store.products);
+                setPackages(store.packages);
+              }
+            } catch {
+              /* paywall still usable with target prices */
+            }
+          })();
+        }
+        return;
+      }
       Alert.alert("Could not publish", e instanceof Error ? e.message : "Try again");
     } finally {
       setBusy(false);
@@ -282,6 +324,46 @@ export default function SellScreen() {
           }}
         />
       )}
+
+      <SellerPaywall
+        visible={paywall}
+        reason="market_limit"
+        listingLimit={paywallLimit}
+        products={products}
+        busy={payBusy}
+        pending={payPending}
+        canPurchase={canPurchase}
+        blockingProvider={blockingProvider}
+        onClose={() => setPaywall(false)}
+        onOpenFullPlans={() => {
+          setPaywall(false);
+          router.push("/subscription");
+        }}
+        onSelect={(planId) => {
+          void (async () => {
+            if (!token || !user?.id) return;
+            const avail = purchasesAvailability();
+            if (!avail.ok) {
+              Alert.alert("Purchase unavailable", avail.message);
+              return;
+            }
+            setPayBusy(true);
+            try {
+              const result = await purchaseNativePlan(user.id, planId, packages);
+              if (result === "cancelled") return;
+              setPayPending(true);
+              await waitForNativePurchaseSync({ token, plan: planId });
+              setPaywall(false);
+              Alert.alert("Plan updated", "Your draft is still here. Tap Publish again.");
+            } catch (err) {
+              Alert.alert("Purchase failed", err instanceof Error ? err.message : String(err));
+            } finally {
+              setPayBusy(false);
+              setPayPending(false);
+            }
+          })();
+        }}
+      />
     </View>
   );
 }

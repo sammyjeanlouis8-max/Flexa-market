@@ -1,11 +1,9 @@
-export function getAndroidRevenueCatPlan(event: Record<string, unknown>): "standard" | "premium" | undefined {
-  if (event.app_id !== "app516a5c6a4b" || event.store !== "PLAY_STORE"
-      || !["SANDBOX", "PRODUCTION"].includes(String(event.environment))) return undefined;
-  switch (event.product_id) {
-    case "flexa_standard_monthly":
-    case "flexa_standard_monthly:monthly": return "standard";
-    case "flexa_premium_monthly":
-    case "flexa_premium_monthly:monthly": return "premium";
-    default: return undefined;
-  }
+import { mapAndroidRevenueCatProduct, type NativeMappedPlan } from "../lib/nativeRevenueCatProducts";
+
+export function getAndroidRevenueCatPlan(event: Record<string, unknown>): NativeMappedPlan | undefined {
+  return mapAndroidRevenueCatProduct(String(event.product_id ?? ""), {
+    appId: typeof event.app_id === "string" ? event.app_id : undefined,
+    store: typeof event.store === "string" ? event.store : undefined,
+    environment: typeof event.environment === "string" ? event.environment : undefined,
+  });
 }

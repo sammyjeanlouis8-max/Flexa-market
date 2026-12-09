@@ -36,15 +36,16 @@ test("KYC screen uses status + multipart submit APIs", () => {
   assert.match(screen, /useLanguage|kycTitle|kycWhy/);
 });
 
-test("Subscription screen loads plans/my and blocks in-app wallet purchase", () => {
+test("Subscription screen loads native entitlement and blocks wallet/Stripe purchase", () => {
   const api = read("lib/subscriptionApi.ts");
   const screen = read("app/subscription.tsx");
-  assert.match(api, /\/subscription\/plans/);
-  assert.match(api, /\/subscription\/my/);
-  // Cancel/uncancel may be managed on web; native must not expose wallet-pay checkout.
+  assert.match(api, /\/subscription\/native\/entitlement/);
+  assert.match(api, /\/subscription\/my|\/subscription\/plans/);
+  // Cancel/uncancel may be managed on web; native must not expose wallet-pay / Stripe checkout.
   assert.equal(api.includes("/subscription/wallet-pay"), false);
   assert.equal(screen.includes("/subscription/wallet-pay"), false);
-  assert.match(screen, /fetchSubscriptionPlans|fetchMySubscription/);
+  assert.equal(screen.includes("stripe-checkout"), false);
+  assert.match(screen, /fetchNativeEntitlement|purchaseNativePlan/);
   assert.match(screen, /useLanguage/);
   assert.equal(screen.includes('paymentMethod: "wallet"'), false);
 });

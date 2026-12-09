@@ -1,4 +1,3 @@
-import {requireSellerModule} from "../middlewares/webSeller"
 /**
  * Flexa Auto Parts API — stores, listings, garage, part requests, admin review.
  * Never invents stores/products for public lists; categories only are seeded.
@@ -34,6 +33,7 @@ import {
   resolveAutopartsFulfillmentMode,
 } from "../lib/autopartsStripe";
 import { optionalAuth, requireAuth, requireNotRestricted, requireSuperAdmin, hasRole } from "../middlewares/auth";
+import { requireSellerModule } from "../middlewares/sellerModules";
 import {
   AUTOPARTS_PUBLIC_LAUNCH,
   AUTOPARTS_PUBLIC_STORE_STATUSES,

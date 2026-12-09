@@ -1,4 +1,3 @@
-import {requireSellerModule} from "../middlewares/webSeller"
 /**
  * Séduire Beauty API — studios, barbershops, independents, and mobile beauty.
  * Prices are always recomputed from DB. Private residential addresses never go public.
@@ -32,6 +31,7 @@ import {
   beautyIdentityVerificationsTable,
 } from "@workspace/db";
 import { hasRole, optionalAuth, requireAuth, requireModerator, requireNotRestricted, requireSuperAdmin } from "../middlewares/auth";
+import { requireSellerModule } from "../middlewares/sellerModules";
 import { publicDisplayName } from "../lib/publicDisplayName";
 import { isValidBusinessPhone, normalizeDialablePhone } from "../lib/restaurantPhone";
 import {

@@ -1,4 +1,3 @@
-import {requireSellerModule} from "../middlewares/webSeller"
 import { Router } from "express";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import {
@@ -18,6 +17,7 @@ import {
   wholesaleReportsTable,
 } from "@workspace/db";
 import { getRole, requireAuth, optionalAuth } from "../middlewares/auth";
+import { requireSellerModule } from "../middlewares/sellerModules";
 import {
   countriesMatch,
   isWarehouseBuyerVisible,

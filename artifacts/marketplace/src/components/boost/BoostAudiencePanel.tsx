@@ -72,7 +72,8 @@ export const BoostAudiencePanel = forwardRef<BoostAudiencePanelHandle, Props>(fu
   onGeoErrorClear,
 }, ref) {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<AudienceTab>(audienceType === "custom" ? "map" : "automatic");
+  // Facebook-style: Custom opens on Locations search first (not map).
+  const [tab, setTab] = useState<AudienceTab>(audienceType === "custom" ? "manual" : "automatic");
   const [geoLevel, setGeoLevel] = useState<GeoLevel>("department");
   const [cityQuery, setCityQuery] = useState("");
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -165,10 +166,6 @@ export const BoostAudiencePanel = forwardRef<BoostAudiencePanelHandle, Props>(fu
     syncPlaces(next);
   };
 
-  const removePlace = (id: string) => {
-    syncPlaces(audPlaces.filter((p) => p.id !== id));
-  };
-
   const sizeDots = estimatedSize === "large" ? 3 : estimatedSize === "medium" ? 2 : 1;
   const selectedCount = Math.max(
     audPlaces.length,
@@ -181,8 +178,8 @@ export const BoostAudiencePanel = forwardRef<BoostAudiencePanelHandle, Props>(fu
     <div className="fb-audience" data-testid="boost-audience-panel">
       <div className="fb-tabs" role="tablist">
         {([
-          ["automatic", t("boost.tabAutomatic", { defaultValue: "Automatic" })],
-          ["manual", t("boost.tabManual", { defaultValue: "Manual" })],
+          ["automatic", t("boost.tabAutomatic", { defaultValue: "Advantage+" })],
+          ["manual", t("boost.tabManual", { defaultValue: "Locations" })],
           ["map", t("boost.tabMap", { defaultValue: "Map" })],
         ] as const).map(([id, label]) => (
           <button
@@ -246,45 +243,28 @@ export const BoostAudiencePanel = forwardRef<BoostAudiencePanelHandle, Props>(fu
             </div>
           </div>
 
-          <div className="space-y-1.5">
+          <div className="space-y-1.5" data-testid="boost-include-locations">
             <label className="fb-label">
-              {t("boost.searchLocations", { defaultValue: "Search locations" })}
+              {t("boost.includeLocations", {
+                defaultValue: "Include locations",
+              })}
             </label>
+            <p className="text-[11px] text-slate-500 -mt-0.5 mb-1">
+              {t("boost.includeLocationsHint", {
+                defaultValue:
+                  "Type a zone name (e.g. Jérémie, Delmas, West Palm Beach). Select suggestions to add several zones, then remove any before you submit.",
+              })}
+            </p>
             <LocationAutocomplete
               country={country}
               selected={audPlaces}
               onChange={syncPlaces}
-              showSelected={false}
+              showSelected
               placeholder={t("boost.searchLocationsPlaceholder", {
-                defaultValue: "Search city, commune or address...",
+                defaultValue: "Type a city, commune, or region…",
               })}
             />
           </div>
-
-          {audPlaces.length > 0 && (
-            <div data-testid="boost-selected-locations">
-              <p className="fb-label mb-1.5">
-                {t("boost.selectedLocations", { defaultValue: "Selected locations" })}
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {audPlaces.map((p) => (
-                  <span key={p.id} className="fb-tag fb-tag-green">
-                    {p.name}
-                    <button
-                      type="button"
-                      aria-label={t("boost.removeLocation", {
-                        defaultValue: "Remove {{name}}",
-                        name: p.name,
-                      })}
-                      onClick={() => removePlace(p.id)}
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
 
           {tab === "map" && (
             <>

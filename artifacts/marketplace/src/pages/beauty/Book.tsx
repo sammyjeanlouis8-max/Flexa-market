@@ -524,7 +524,29 @@ function BookBody({ businessId }: { businessId: number }) {
                 />
               ) : null}
               <div className="min-w-0 space-y-1">
-                <p><span className="text-muted-foreground">{t("beauty.services")}:</span> <strong>{selectedService.name}</strong></p>
+                <p>
+                  <span className="text-muted-foreground">
+                    {selectedService.imageUrl
+                      ? t("beauty.models", { defaultValue: "Model" })
+                      : t("beauty.services")}
+                    :
+                  </span>{" "}
+                  <strong>{selectedService.name}</strong>
+                </p>
+                <p>
+                  <span className="text-muted-foreground">
+                    {t("beauty.duration", { defaultValue: "Duration" })}:
+                  </span>{" "}
+                  <strong>{selectedService.durationMinutes} min</strong>
+                </p>
+                <p>
+                  <span className="text-muted-foreground">
+                    {t("beauty.price", { defaultValue: "Price" })}:
+                  </span>{" "}
+                  <strong>
+                    {formatBeautyPrice(selectedService.price, selectedService.currency)}
+                  </strong>
+                </p>
                 <p><span className="text-muted-foreground">{t("beauty.professionals")}:</span> <strong>{selectedPro?.fullName || t("beauty.anyProfessional")}</strong></p>
                 <p><span className="text-muted-foreground">{t("beauty.stepLocation")}:</span> <strong>{serviceLocation === "at_business" ? t("beauty.atBusiness") : t("beauty.atCustomer")}</strong></p>
                 <p><span className="text-muted-foreground">{t("beauty.stepDate")}:</span> <strong>{new Date(slot.startsAt).toLocaleString()}</strong></p>

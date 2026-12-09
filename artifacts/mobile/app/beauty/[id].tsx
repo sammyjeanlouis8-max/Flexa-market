@@ -53,7 +53,7 @@ const DARK = "#241C20";
 const LIGHT_GREEN = "#E8F7ED";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-type TabKey = "services" | "pros" | "portfolio" | "reviews" | "hours";
+type TabKey = "services" | "models" | "pros" | "portfolio" | "reviews" | "hours";
 
 function isValidPublicPhone(phone?: string | null): boolean {
   if (!phone) return false;
@@ -159,6 +159,21 @@ export default function BeautyBusinessProfileScreen() {
     }
     return list;
   }, [row?.services, filter, search]);
+
+  /** Public models = services with a photo (Booksy-style book-from-photo). */
+  const models = useMemo(
+    () =>
+      (row?.services || []).filter((s) => {
+        if (!s.imageUrl) return false;
+        if (s.status === "deleted" || s.status === "inactive") return false;
+        const review = String((s as { reviewStatus?: string }).reviewStatus || "").toLowerCase();
+        if (review === "under_review" || review === "rejected" || review === "pending_review") {
+          return false;
+        }
+        return true;
+      }),
+    [row?.services],
+  );
 
   function bookService(service?: BeautyService) {
     router.push({
@@ -314,6 +329,7 @@ export default function BeautyBusinessProfileScreen() {
 
   const tabs: Array<{ id: TabKey; label: string }> = [
     { id: "services", label: t("beauty_services") || "Services" },
+    { id: "models", label: t("beauty_models") || t("beauty_myModels") || "Models" },
     { id: "pros", label: t("beauty_professionals") || t("beauty_staff") || "Professionals" },
     { id: "portfolio", label: t("beauty_portfolio") || "Portfolio" },
     { id: "reviews", label: t("beauty_reviews") || "Reviews" },
@@ -557,6 +573,46 @@ export default function BeautyBusinessProfileScreen() {
                       ))
                     )}
                   </>
+                ) : null}
+
+                {tab === "models" ? (
+                  models.length === 0 ? (
+                    <Text style={styles.muted}>
+                      {t("beauty_emptyModels") || "No models yet."}
+                    </Text>
+                  ) : (
+                    <View style={styles.portfolioGrid} testID="beauty-models-grid">
+                      {models.map((svc) => (
+                        <Pressable
+                          key={svc.id}
+                          testID={`beauty-model-${svc.id}`}
+                          style={styles.modelCard}
+                          onPress={() => bookService(svc)}
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            t("beauty_bookFromPhoto") || `Book ${svc.name}`
+                          }
+                        >
+                          {svc.imageUrl ? (
+                            <Image source={{ uri: svc.imageUrl }} style={styles.modelImg} />
+                          ) : (
+                            <View style={[styles.modelImg, styles.heroPlaceholder]} />
+                          )}
+                          <Text style={styles.modelName} numberOfLines={2}>
+                            {svc.name}
+                          </Text>
+                          <Text style={styles.modelMeta}>
+                            {formatBeautyMoney(svc.price, svc.currency)} · {svc.durationMinutes} min
+                          </Text>
+                          <View style={styles.modelBookPill}>
+                            <Text style={styles.modelBookText}>
+                              {t("beauty_book") || "Book"}
+                            </Text>
+                          </View>
+                        </Pressable>
+                      ))}
+                    </View>
+                  )
                 ) : null}
 
                 {tab === "pros" ? (
@@ -863,6 +919,39 @@ const styles = StyleSheet.create({
   proPhoto: { width: 52, height: 52, borderRadius: 26 },
   portfolioGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   portfolioImg: { width: 108, height: 108, borderRadius: 12, backgroundColor: BORDER },
+  modelCard: {
+    width: "47.5%",
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: BORDER,
+    borderRadius: 14,
+    overflow: "hidden",
+    paddingBottom: 10,
+  },
+  modelImg: { width: "100%", height: 140, backgroundColor: BORDER },
+  modelName: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: DARK,
+    paddingHorizontal: 10,
+    marginTop: 8,
+  },
+  modelMeta: {
+    fontSize: 11,
+    color: MUTED,
+    paddingHorizontal: 10,
+    marginTop: 2,
+  },
+  modelBookPill: {
+    marginTop: 8,
+    marginHorizontal: 10,
+    minHeight: 34,
+    borderRadius: 17,
+    backgroundColor: GREEN,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modelBookText: { color: "#fff", fontWeight: "800", fontSize: 12 },
   hoursLine: { fontSize: 13, color: DARK, marginBottom: 4 },
   stickyFooter: {
     position: "absolute",

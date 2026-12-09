@@ -248,7 +248,7 @@ function Overview({ id }: { id: number }) {
             + {t("beauty.addModel", { defaultValue: "Add Model" })}
           </Link>
           <Link
-            href={`${base}/services`}
+            href={`${base}/services#add-service`}
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#087A36] px-3 text-sm font-extrabold text-white shadow-sm"
             data-testid="beauty-web-add-service"
           >

@@ -555,7 +555,7 @@ export function AlibabaMobileBottomNav() {
     },
     {
       href: user ? "/wholesale/seller" : "/auth/login",
-      label: t("wholesale.navMe", { defaultValue: "Mon Wholesale" }),
+      label: t("wholesale.navMe", { defaultValue: "Compte" }),
       icon: User,
       match: (p: string) => p.startsWith("/wholesale/seller") || p.startsWith("/profile"),
     },

@@ -94,7 +94,7 @@ export default function TodaysDealCard({ listing }: { listing: TodaysDealListing
     >
       <Link
         href={`/listings/${listing.id}`}
-        className="relative block aspect-[4/3] overflow-hidden bg-muted"
+        className="listing-card-media relative block aspect-square overflow-hidden bg-muted"
       >
         {image ? (
           <img
@@ -150,42 +150,42 @@ export default function TodaysDealCard({ listing }: { listing: TodaysDealListing
         )}
       </Link>
 
-      <div className="flex min-h-0 flex-1 flex-col p-2.5">
+      <div className="listing-card-info flex min-h-0 flex-1 flex-col p-1.5 sm:p-2.5">
         <Link href={`/listings/${listing.id}`} className="min-w-0">
-          <h3 className="line-clamp-2 text-[12px] font-bold leading-snug text-foreground sm:text-[13px]">
+          <h3 className="listing-card-title line-clamp-2 text-[11px] font-bold leading-[14px] text-foreground sm:text-[13px] sm:leading-snug">
             {listing.title}
           </h3>
         </Link>
-        <p className="mt-1 text-[15px] font-black tabular-nums text-foreground sm:text-base">
+        <p className="mt-0.5 text-[13px] font-black tabular-nums text-foreground sm:mt-1 sm:text-base">
           {formatPrice(listing.price, listing.country, listing.currency)}
         </p>
         {place ? (
-          <p className="mt-1 flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground">
-            <MapPin className="h-3 w-3 shrink-0" />
+          <p className="mt-0.5 flex min-w-0 items-center gap-0.5 text-[9px] text-muted-foreground sm:mt-1 sm:gap-1 sm:text-[11px]">
+            <MapPin className="h-2.5 w-2.5 shrink-0 sm:h-3 sm:w-3" />
             <span className="truncate">{place}</span>
           </p>
         ) : null}
         {categoryLabel ? (
-          <span className="mt-1.5 inline-flex max-w-full self-start truncate rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+          <span className="mt-1 hidden max-w-full self-start truncate rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground sm:inline-flex">
             {categoryLabel}
           </span>
         ) : null}
 
-        <div className="mt-auto flex items-center gap-2 border-t border-border/60 pt-2 mt-2">
-          <span className="inline-flex items-center gap-0.5 text-[10px] font-medium tabular-nums text-muted-foreground">
-            <Eye className="h-3 w-3 shrink-0" />
+        <div className="mt-auto flex items-center gap-1.5 border-t border-border/60 pt-1.5 mt-1.5 sm:gap-2 sm:pt-2 sm:mt-2">
+          <span className="inline-flex items-center gap-0.5 text-[9px] font-medium tabular-nums text-muted-foreground sm:text-[10px]">
+            <Eye className="h-2.5 w-2.5 shrink-0 sm:h-3 sm:w-3" />
             {views}
           </span>
-          <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold tabular-nums text-muted-foreground">
-            <Heart className="h-3 w-3 shrink-0 fill-rose-500 text-rose-500" />
+          <span className="inline-flex items-center gap-0.5 text-[9px] font-semibold tabular-nums text-muted-foreground sm:text-[10px]">
+            <Heart className="h-2.5 w-2.5 shrink-0 fill-rose-500 text-rose-500 sm:h-3 sm:w-3" />
             {likeCount}
           </span>
           {activelyBoosted && (
             <span
-              className="ml-auto inline-flex items-center gap-0.5 rounded-full border border-emerald-500/70 bg-white px-1.5 py-0.5 text-[9px] font-bold text-emerald-600 dark:bg-transparent"
+              className="ml-auto inline-flex items-center gap-0.5 rounded-full border border-emerald-500/70 bg-white px-1 py-0.5 text-[8px] font-bold text-emerald-600 dark:bg-transparent sm:px-1.5 sm:text-[9px]"
               data-testid="badge-boosted-footer"
             >
-              <Zap className="h-2.5 w-2.5 fill-emerald-500 text-emerald-500" />
+              <Zap className="h-2 w-2 fill-emerald-500 text-emerald-500 sm:h-2.5 sm:w-2.5" />
               {t("home.boostedBadge", { defaultValue: "Boosted" })}
             </span>
           )}

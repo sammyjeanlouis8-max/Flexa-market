@@ -4,16 +4,16 @@
  * viewport size — do not shrink photos just to force 2×2 above the tab bar;
  * the WebView scrolls instead.
  *
- * HOME (.home-product-grid) @390×844:
- * - page horizontal inset = 12
- * - grid gap = 10
- * - listing-card-media: aspect-ratio 1/1, object-fit cover → 169×169
- * - listing-card-info padding = 10
- * - card border-radius ≈ 12–20 (rounded-xl)
+ * HOME (.home-product-grid) @390×844 — Alibaba-density 3-col:
+ * - page horizontal inset = 10
+ * - grid gap = 6
+ * - listing-card-media: aspect-ratio 1/1, object-fit cover → ~118×118
+ * - listing-card-info padding = 6
+ * - card border-radius ≈ 10–12
  * - mobile-app-header-row = 56 (+ safe-area top)
  * - mobile-bottom-nav-row = 56 (+ safe-area / --flexa-android-bottom)
  *
- * HOME @360×640 (small): media 154×154 square cover (same rules)
+ * HOME @360×640 (small): media ~112×112 square cover (same 3-col rules)
  *
  * PDP gallery @390×844:
  * - thumb 44×44, left inset 8, vertical gap 6, gap thumb→main 10
@@ -28,17 +28,18 @@ export const WEB_VIEWPORT = { width: 390, height: 844 } as const;
 export const WEB_VIEWPORT_SMALL = { width: 360, height: 640 } as const;
 
 export const HOME_METRICS = {
-  pageInset: 12,
-  columnGap: 10,
+  pageInset: 10,
+  columnGap: 6,
+  columns: 3,
   imageAspect: 1, // square — always match WebView at equal width
   objectFit: "cover" as const,
-  /** Measured media edge at 390 CSS px */
-  mediaAt390: 169,
-  /** Measured media edge at 360 CSS px */
-  mediaAt360: 154,
-  infoPadding: 10,
-  cardRadius: 12,
-  rowGap: 10,
+  /** Target media edge at 390 CSS px (3-col Alibaba density) */
+  mediaAt390: 118,
+  /** Target media edge at 360 CSS px */
+  mediaAt360: 112,
+  infoPadding: 6,
+  cardRadius: 10,
+  rowGap: 6,
   bottomBarRow: 56,
   /** Web often injects --flexa-android-bottom ≈ 32 under gesture nav */
   bottomBarGestureFloor: 24,
@@ -64,10 +65,11 @@ export const PDP_METRICS = {
   purchaseBarApprox: 61,
 };
 
-/** Home card width for a given window width (2-col grid). */
+/** Home card width for a given window width (3-col Alibaba-density grid). */
 export function homeCardWidth(windowWidth: number): number {
-  const { pageInset, columnGap } = HOME_METRICS;
-  return (windowWidth - pageInset * 2 - columnGap) / 2;
+  const { pageInset, columnGap, columns } = HOME_METRICS;
+  const gaps = columnGap * (columns - 1);
+  return (windowWidth - pageInset * 2 - gaps) / columns;
 }
 
 /**

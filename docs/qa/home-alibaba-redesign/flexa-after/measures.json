@@ -1,0 +1,332 @@
+[
+  {
+    "width": 320,
+    "height": 844,
+    "file": "flexa-home-320x844.png",
+    "cols": 3,
+    "cardCount": 3,
+    "media": {
+      "w": 85,
+      "h": 240,
+      "x": 19,
+      "y": 569
+    },
+    "hamburger": {
+      "w": 44,
+      "h": 44,
+      "x": 6,
+      "y": 6
+    },
+    "promo": {
+      "w": 91,
+      "h": 91,
+      "x": 10,
+      "y": 872
+    },
+    "hero": {
+      "w": 285,
+      "h": 148,
+      "x": 10,
+      "y": 203
+    },
+    "alibaba": true,
+    "search": true
+  },
+  {
+    "width": 375,
+    "height": 844,
+    "file": "flexa-home-375x844.png",
+    "cols": 3,
+    "cardCount": 3,
+    "media": {
+      "w": 103,
+      "h": 258,
+      "x": 19,
+      "y": 569
+    },
+    "hamburger": {
+      "w": 44,
+      "h": 44,
+      "x": 6,
+      "y": 6
+    },
+    "promo": {
+      "w": 109,
+      "h": 109,
+      "x": 10,
+      "y": 890
+    },
+    "hero": {
+      "w": 340,
+      "h": 148,
+      "x": 10,
+      "y": 203
+    },
+    "alibaba": true,
+    "search": true
+  },
+  {
+    "width": 390,
+    "height": 844,
+    "file": "flexa-home-390x844.png",
+    "cols": 3,
+    "cardCount": 3,
+    "media": {
+      "w": 108,
+      "h": 263,
+      "x": 19,
+      "y": 569
+    },
+    "hamburger": {
+      "w": 44,
+      "h": 44,
+      "x": 6,
+      "y": 6
+    },
+    "promo": {
+      "w": 114,
+      "h": 114,
+      "x": 10,
+      "y": 895
+    },
+    "hero": {
+      "w": 355,
+      "h": 148,
+      "x": 10,
+      "y": 203
+    },
+    "alibaba": true,
+    "search": true
+  },
+  {
+    "width": 430,
+    "height": 844,
+    "file": "flexa-home-430x844.png",
+    "cols": 3,
+    "cardCount": 3,
+    "media": {
+      "w": 122,
+      "h": 276,
+      "x": 19,
+      "y": 569
+    },
+    "hamburger": {
+      "w": 44,
+      "h": 44,
+      "x": 6,
+      "y": 6
+    },
+    "promo": {
+      "w": 128,
+      "h": 128,
+      "x": 10,
+      "y": 908
+    },
+    "hero": {
+      "w": 395,
+      "h": 148,
+      "x": 10,
+      "y": 203
+    },
+    "alibaba": true,
+    "search": true
+  },
+  {
+    "width": 440,
+    "height": 844,
+    "file": "flexa-home-440x844.png",
+    "cols": 3,
+    "cardCount": 3,
+    "media": {
+      "w": 125,
+      "h": 280,
+      "x": 19,
+      "y": 569
+    },
+    "hamburger": {
+      "w": 44,
+      "h": 44,
+      "x": 6,
+      "y": 6
+    },
+    "promo": {
+      "w": 131,
+      "h": 131,
+      "x": 10,
+      "y": 912
+    },
+    "hero": {
+      "w": 405,
+      "h": 148,
+      "x": 10,
+      "y": 203
+    },
+    "alibaba": true,
+    "search": true
+  },
+  {
+    "width": 768,
+    "height": 1024,
+    "file": "flexa-home-768x1024.png",
+    "cols": 4,
+    "cardCount": 4,
+    "media": {
+      "w": 114,
+      "h": 272,
+      "x": 253,
+      "y": 752
+    },
+    "hamburger": {
+      "w": 0,
+      "h": 0,
+      "x": 0,
+      "y": 0
+    },
+    "promo": {
+      "w": 121,
+      "h": 121,
+      "x": 240,
+      "y": 1101
+    },
+    "hero": {
+      "w": 512,
+      "h": 240,
+      "x": 240,
+      "y": 266
+    },
+    "alibaba": true,
+    "search": true
+  },
+  {
+    "width": 1024,
+    "height": 1024,
+    "file": "flexa-home-1024x1024.png",
+    "cols": 5,
+    "cardCount": 5,
+    "media": {
+      "w": 140,
+      "h": 299,
+      "x": 253,
+      "y": 719
+    },
+    "hamburger": {
+      "w": 0,
+      "h": 0,
+      "x": 0,
+      "y": 0
+    },
+    "promo": {
+      "w": 146,
+      "h": 146,
+      "x": 240,
+      "y": 1094
+    },
+    "hero": {
+      "w": 768,
+      "h": 240,
+      "x": 240,
+      "y": 299
+    },
+    "alibaba": true,
+    "search": true
+  },
+  {
+    "width": 1280,
+    "height": 900,
+    "file": "flexa-home-1280x900.png",
+    "cols": 6,
+    "cardCount": 6,
+    "media": {
+      "w": 158,
+      "h": 316,
+      "x": 253,
+      "y": 719
+    },
+    "hamburger": {
+      "w": 0,
+      "h": 0,
+      "x": 0,
+      "y": 0
+    },
+    "promo": {
+      "w": 162,
+      "h": 162,
+      "x": 240,
+      "y": 1112
+    },
+    "hero": {
+      "w": 1024,
+      "h": 240,
+      "x": 240,
+      "y": 299
+    },
+    "alibaba": true,
+    "search": true
+  },
+  {
+    "width": 1440,
+    "height": 900,
+    "file": "flexa-home-1440x900.png",
+    "cols": 6,
+    "cardCount": 6,
+    "media": {
+      "w": 185,
+      "h": 343,
+      "x": 253,
+      "y": 557
+    },
+    "hamburger": {
+      "w": 0,
+      "h": 0,
+      "x": 0,
+      "y": 0
+    },
+    "promo": {
+      "w": 189,
+      "h": 189,
+      "x": 240,
+      "y": 977
+    },
+    "hero": {
+      "w": 1184,
+      "h": 250,
+      "x": 240,
+      "y": 139
+    },
+    "alibaba": true,
+    "search": true
+  },
+  {
+    "width": 1920,
+    "height": 900,
+    "file": "flexa-home-1920x900.png",
+    "cols": 6,
+    "cardCount": 6,
+    "media": {
+      "w": 265,
+      "h": 423,
+      "x": 253,
+      "y": 727
+    },
+    "hamburger": {
+      "w": 0,
+      "h": 0,
+      "x": 0,
+      "y": 0
+    },
+    "promo": {
+      "w": 269,
+      "h": 269,
+      "x": 240,
+      "y": 1227
+    },
+    "hero": {
+      "w": 1664,
+      "h": 260,
+      "x": 240,
+      "y": 299
+    },
+    "alibaba": true,
+    "search": true
+  }
+]

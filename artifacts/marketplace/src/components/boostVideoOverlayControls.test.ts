@@ -49,7 +49,9 @@ describe("Home promo strip contract", () => {
     expect(homeSrc).toMatch(/data-testid="home-promo-video-strip"/);
     expect(homeSrc).toMatch(/data-home-promo-video-card="true"/);
     expect(homeSrc).toMatch(/data-home-promo-video-compact="true"/);
-    expect(homeSrc).toMatch(/max-h-\[220px\]/);
+    expect(homeSrc).toMatch(/data-home-promo-video-square="true"/);
+    expect(homeSrc).toMatch(/aspect-square/);
+    expect(homeSrc).toMatch(/grid-cols-3/);
     expect(homeSrc).not.toMatch(/min-h-\[360px\]/);
     expect(homeSrc).toMatch(/href=\{`\/videos\?video=\$\{v\.id\}`\}/);
     // Dedicated strip — must not be nested inside the Featured product grid.

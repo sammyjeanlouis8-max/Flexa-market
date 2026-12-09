@@ -978,12 +978,13 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
                 data-testid="nav-hamburger"
                 onClick={() => setMoreOpen(true)}
                 className={cn(
-                  "md:hidden shrink-0 -ml-1 w-10 h-10 flex items-center justify-center rounded-full transition-colors",
+                  /* 44×44 touch · ~22dp icon — always top-left & reachable while scrolling */
+                  "md:hidden shrink-0 -ml-0.5 w-11 h-11 flex items-center justify-center rounded-full transition-colors",
                   isMarketGreenHeader || isNavyAppHeader ? "text-white hover:bg-white/10" : "text-foreground hover:bg-accent",
                 )}
                 aria-label={t("nav.menu")}
               >
-                <Menu className="h-6 w-6" />
+                <Menu className="h-[22px] w-[22px]" strokeWidth={2.25} />
               </button>
             )}
 

@@ -23,6 +23,33 @@ export type MySubscription = {
   isExpired: boolean;
   status: string;
   cancelAtPeriodEnd?: boolean;
+  billingProvider?: string | null;
+  source?: string | null;
+  activeMarketListings?: number;
+  professionalModules?: boolean;
+  entitlementPlanId?: string;
+};
+
+export type NativeEntitlement = {
+  entitlement: {
+    planId: string;
+    rawPlan: string;
+    displayName: string;
+    marketListingLimit: number | null;
+    professionalModules: boolean;
+    videoEnabled: boolean;
+    targetPriceUsd: number;
+  };
+  activeMarketListings: number;
+  expiresAt: string | null;
+  status: string;
+  cancelAtPeriodEnd: boolean;
+  billingProvider: string | null;
+  source: string | null;
+  paidActive: boolean;
+  canPurchaseNative: boolean;
+  revenueCatAppUserId: string;
+  pendingSync: boolean;
 };
 
 type AuthOpts = { token: string; signal?: AbortSignal };
@@ -58,4 +85,59 @@ export async function fetchMySubscription(opts: AuthOpts): Promise<MySubscriptio
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || `Subscription failed (${res.status})`);
   return data as MySubscription;
+}
+
+export async function fetchNativeEntitlement(opts: AuthOpts): Promise<NativeEntitlement> {
+  const res = await fetch(`${getApiBase()}/subscription/native/entitlement`, {
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${opts.token}`,
+    },
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `Entitlement failed (${res.status})`);
+  return data as NativeEntitlement;
+}
+
+export async function pollNativePurchaseStatus(
+  opts: AuthOpts & { plan?: string },
+): Promise<{ active: boolean; plan: string | null; pending: boolean }> {
+  const q = opts.plan ? `?plan=${encodeURIComponent(opts.plan)}` : "";
+  const res = await fetch(`${getApiBase()}/subscription/native/purchase-status${q}`, {
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${opts.token}`,
+    },
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `Purchase status failed (${res.status})`);
+  return {
+    active: !!data.active,
+    plan: data.plan ?? null,
+    pending: !!data.pending,
+  };
+}
+
+/** After store purchase: poll server webhook sync. Never treat device callback alone as access. */
+export async function waitForNativePurchaseSync(
+  opts: AuthOpts & { plan?: string; attempts?: number; intervalMs?: number },
+): Promise<"synced" | "timeout"> {
+  const attempts = opts.attempts ?? 30;
+  const intervalMs = opts.intervalMs ?? 2000;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const s = await pollNativePurchaseStatus({
+        token: opts.token,
+        plan: opts.plan,
+        signal: opts.signal,
+      });
+      if (s.active) return "synced";
+    } catch {
+      /* keep pending — network failure is not a failed payment */
+    }
+    await new Promise((r) => setTimeout(r, intervalMs));
+  }
+  return "timeout";
 }

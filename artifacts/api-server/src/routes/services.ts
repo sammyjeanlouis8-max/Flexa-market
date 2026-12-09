@@ -1,4 +1,3 @@
-import {requireSellerModule} from "../middlewares/webSeller"
 /**
  * Flexa Services API — professional services marketplace (plumbing, electrical, etc.).
  * Prices are always recomputed from DB. Private residential addresses never go public.
@@ -34,6 +33,7 @@ import {
   servicesLicensesTable,
 } from "@workspace/db";
 import { hasRole, optionalAuth, requireAuth, requireNotRestricted, requireSuperAdmin } from "../middlewares/auth";
+import { requireSellerModule } from "../middlewares/sellerModules";
 import { publicDisplayName } from "../lib/publicDisplayName";
 import { isValidBusinessPhone, normalizeDialablePhone } from "../lib/restaurantPhone";
 import {

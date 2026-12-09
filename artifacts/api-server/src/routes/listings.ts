@@ -1,5 +1,4 @@
-import { access as webAccess, marketLimitPayload } from "../lib/webPlans";
-import { webEnabled } from "../middlewares/webSeller";
+import { marketLimitPayload } from "../lib/webPlans";
 import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
 import { createHash } from "node:crypto";
 import { Router } from "express";
@@ -31,6 +30,8 @@ import {
   canonicalizeListingVideoUrl,
   normalizedVideoStorageKey,
 } from "../lib/boostVideoAsset";
+import { assertCanActivateMarketListing } from "../lib/marketQuota";
+import { resolveSellerEntitlement } from "../lib/sellerPlans";
 import {
   derivePromaxViewerGroup,
   deriveLegacyPromaxGroup,
@@ -1189,41 +1190,17 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
     }
   }
 
-  // ── Subscription enforcement ────────────────────────────────────────────────
+  // ── Subscription entitlement (limits apply when a listing becomes active) ──
   const sellerIsAdmin = hasRole(seller, "admin");
-  const sellerPlan = (seller.subscriptionPlan ?? "basic") as string;
-  const sellerPlanExpired = seller.subscriptionExpiresAt && new Date(seller.subscriptionExpiresAt) < new Date();
-  const effectivePlan = sellerPlanExpired ? "basic" : sellerPlan;
-
   const acceptLang = String(req.headers["accept-language"] || "").split(",")[0] || "en";
-  const cap = webEnabled()
-    ? webAccess(sellerPlan, seller.subscriptionExpiresAt).limit
-    : effectivePlan === "basic"
-      ? 4
-      : null;
-  if (!sellerIsAdmin && cap !== null) {
-    const [activeRow] = await db
-      .select({ count: sql<number>`COUNT(*)` })
-      .from(listingsTable)
-      .where(and(
-        eq(listingsTable.sellerId, req.userId!),
-        eq(listingsTable.status, "available"),
-        eq(listingsTable.moderationStatus, "approved"),
-        sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended', 'archived')`,
-      ));
-    const activeCount = Number(activeRow.count ?? 0);
+  const entitlement = resolveSellerEntitlement(seller.subscriptionPlan, seller.subscriptionExpiresAt);
 
-    if (activeCount >= cap) {
-      res.status(403).json(marketLimitPayload(cap, acceptLang));
-      return;
-    }
-  }
-
-  // Video field only for paid plans (admins bypass)
-  if (!sellerIsAdmin && (parsed.data as any).listingVideoUrl && effectivePlan === "basic") {
+  // Video field only for plans that include video (admins bypass)
+  if (!sellerIsAdmin && (parsed.data as any).listingVideoUrl && !entitlement.videoEnabled) {
     res.status(403).json({
-      error: "Videyo sou lis se yon fonksyon pou abonè peye. Chwazi plan Standard, Premium, oswa VIP.",
+      error: "Listing video requires a plan that includes video.",
       upgradeRequired: true,
+      eligible: ["native_business", "native_professional", "web_business", "web_professional"],
     });
     return;
   }
@@ -1316,34 +1293,77 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
   // Derive state from city if not explicitly provided
   const listingState = ((parsed.data as any).state ?? "").trim() || STATE_BY_CITY[rawCity] || null;
 
+  // Quota only when this insert would create an active Market listing.
+  const willBeActive =
+    moderationStatus === "approved" &&
+    insertStatus === "available" &&
+    eligibility.lifecycleOnInsert !== "suspended" &&
+    eligibility.lifecycleOnInsert !== "archived";
+  if (willBeActive) {
+    const quota = await assertCanActivateMarketListing({
+      sellerId: req.userId!,
+      isAdmin: sellerIsAdmin,
+      lang: acceptLang,
+    });
+    if (!quota.ok) {
+      res.status(quota.status).json(quota.body);
+      return;
+    }
+  }
+
   let listing;
   try {
-    [listing] = await db.insert(listingsTable).values({
-      ...parsed.data,
-      ...(canonicalListingVideoUrl ? { listingVideoUrl: canonicalListingVideoUrl } : {}),
-      images: imageUrls,
-      subcategoryId: parsed.data.subcategoryId ?? null,
-      city: rawCity || null,
-      state: listingState,
-      country: listingCountry,
-      requiresStripePayout,
-      deliveryMethod: listingDeliveryMethod,
-      sellerId: req.userId!,
-      publishIdempotencyKey,
-      status: insertStatus,
-      moderationStatus,
-      moderationRiskLevel: eligibility.riskLevel,
-      moderationReason: eligibility.reason,
-      moderationConfidence: eligibility.confidence,
-      moderationFlags: eligibility.flags,
-      moderationSource: eligibility.source === "policy" ? "rules" : eligibility.source,
-      moderatedAt: new Date(),
-      eligibilityClass: eligibility.eligibilityClass.toLowerCase(),
-      lifecycleStatus: eligibility.lifecycleOnInsert,
-      rejectionCode: eligibility.rejectionCode,
-    }).returning();
+    // Hold a seller advisory lock across the final count + insert to block
+    // concurrent activations from exceeding the verified Market quota.
+    listing = await db.transaction(async (tx) => {
+      if (willBeActive && !sellerIsAdmin) {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(${req.userId!})`);
+        const recheck = await assertCanActivateMarketListing({
+          sellerId: req.userId!,
+          isAdmin: false,
+          lang: acceptLang,
+          client: tx as any,
+          lockHeld: true,
+        });
+        if (!recheck.ok) {
+          const err = new Error("MARKET_LIMIT") as Error & { payload?: unknown };
+          err.payload = recheck.body;
+          throw err;
+        }
+      }
+      const [row] = await tx.insert(listingsTable).values({
+        ...parsed.data,
+        ...(canonicalListingVideoUrl ? { listingVideoUrl: canonicalListingVideoUrl } : {}),
+        images: imageUrls,
+        subcategoryId: parsed.data.subcategoryId ?? null,
+        city: rawCity || null,
+        state: listingState,
+        country: listingCountry,
+        requiresStripePayout,
+        deliveryMethod: listingDeliveryMethod,
+        sellerId: req.userId!,
+        publishIdempotencyKey,
+        status: insertStatus,
+        moderationStatus,
+        moderationRiskLevel: eligibility.riskLevel,
+        moderationReason: eligibility.reason,
+        moderationConfidence: eligibility.confidence,
+        moderationFlags: eligibility.flags,
+        moderationSource: eligibility.source === "policy" ? "rules" : eligibility.source,
+        moderatedAt: new Date(),
+        eligibilityClass: eligibility.eligibilityClass.toLowerCase(),
+        lifecycleStatus: eligibility.lifecycleOnInsert,
+        rejectionCode: eligibility.rejectionCode,
+      }).returning();
+      return row;
+    });
   } catch (insertErr: any) {
+    if (String(insertErr?.message) === "MARKET_LIMIT" && insertErr.payload) {
+      res.status(403).json(insertErr.payload);
+      return;
+    }
     if (String((insertErr.cause ?? insertErr).message || "").includes("MARKET_LIMIT")) {
+      const cap = entitlement.marketListingLimit ?? 3;
       res.status(403).json(marketLimitPayload(cap, acceptLang));
       return;
     }
@@ -2112,7 +2132,7 @@ router.put("/listings/:id", requireAuth, async (req, res): Promise<void> => {
       const sellerEnd = (req.user as any)?.subscriptionExpiresAt
         ? new Date((req.user as any).subscriptionExpiresAt)
         : null;
-      const cap = webEnabled() ? webAccess(sellerPlan, sellerEnd).limit : 4;
+      const cap = resolveSellerEntitlement(sellerPlan, sellerEnd).marketListingLimit ?? 3;
       res.status(403).json(marketLimitPayload(cap, lang));
       return;
     }
@@ -2250,7 +2270,7 @@ router.post("/listings/:id/resubmit", requireAuth, requireListingPublicationAcce
       const sellerEnd = (req.user as any)?.subscriptionExpiresAt
         ? new Date((req.user as any).subscriptionExpiresAt)
         : null;
-      const cap = webEnabled() ? webAccess(sellerPlan, sellerEnd).limit : 4;
+      const cap = resolveSellerEntitlement(sellerPlan, sellerEnd).marketListingLimit ?? 3;
       res.status(403).json(marketLimitPayload(cap, lang));
       return;
     }
@@ -3165,7 +3185,21 @@ router.patch("/listings/:id/restock", requireAuth, requireNotRestricted, async (
 
   const currentQty = existing.stockQuantity ?? 0;
   const newQty = currentQty + add;
-  const newStatus = existing.status === "sold" ? "available" : existing.status;
+  const willActivate = existing.status === "sold";
+  if (willActivate) {
+    const acceptLang = String(req.headers["accept-language"] || "").split(",")[0] || "en";
+    const quota = await assertCanActivateMarketListing({
+      sellerId: req.userId!,
+      isAdmin: hasRole(req.user, "admin"),
+      lang: acceptLang,
+      alreadyActive: false,
+    });
+    if (!quota.ok) {
+      res.status(quota.status).json(quota.body);
+      return;
+    }
+  }
+  const newStatus = willActivate ? "available" : existing.status;
 
   let updated;
   try {
@@ -3181,7 +3215,7 @@ router.patch("/listings/:id/restock", requireAuth, requireNotRestricted, async (
       const sellerEnd = (req.user as any)?.subscriptionExpiresAt
         ? new Date((req.user as any).subscriptionExpiresAt)
         : null;
-      const cap = webEnabled() ? webAccess(sellerPlan, sellerEnd).limit : 4;
+      const cap = resolveSellerEntitlement(sellerPlan, sellerEnd).marketListingLimit ?? 3;
       res.status(403).json(marketLimitPayload(cap, lang));
       return;
     }

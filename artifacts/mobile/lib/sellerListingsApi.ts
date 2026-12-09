@@ -38,6 +38,19 @@ export type SellerListing = Listing & {
 
 type AuthOpts = { token: string; signal?: AbortSignal };
 
+export class SellerApiError extends Error {
+  code?: string;
+  listingLimit?: number;
+  eligible?: string[];
+  constructor(message: string, extra?: { code?: string; listingLimit?: number; eligible?: string[] }) {
+    super(message);
+    this.name = "SellerApiError";
+    this.code = extra?.code;
+    this.listingLimit = extra?.listingLimit;
+    this.eligible = extra?.eligible;
+  }
+}
+
 async function authed(
   path: string,
   opts: AuthOpts & { method?: string; body?: unknown; headers?: Record<string, string> },
@@ -87,7 +100,13 @@ export async function createListing(
     headers,
   });
   const data = await readJson(res);
-  if (!res.ok) throw new Error(data.error || `Create listing failed (${res.status})`);
+  if (!res.ok) {
+    throw new SellerApiError(data.message || data.error || `Create listing failed (${res.status})`, {
+      code: data.code || data.error,
+      listingLimit: data.listingLimit,
+      eligible: data.eligible,
+    });
+  }
   return data as SellerListing;
 }
 

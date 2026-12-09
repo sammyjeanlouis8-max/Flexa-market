@@ -1,7 +1,19 @@
+/**
+ * Web Stripe (`web_v2`) seller catalog helpers.
+ * Canonical entitlements are shared with native via `sellerPlans`.
+ * Keep web_* plan IDs for Stripe Checkout; Market limits + modules match Free/Basic/Business/Professional.
+ */
+import {
+  marketLimitPayload as sharedMarketLimitPayload,
+  resolveSellerEntitlement,
+} from "./sellerPlans";
+
 export type WebPlanId = "free" | "web_basic" | "web_business" | "web_professional";
 
 function professionalLimit(): number {
-  const raw = Number(process.env.WEB_PROFESSIONAL_MARKET_LIMIT ?? 100);
+  const raw = Number(
+    process.env.WEB_PROFESSIONAL_MARKET_LIMIT ?? process.env.NATIVE_PROFESSIONAL_MARKET_LIMIT ?? 100,
+  );
   return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 100;
 }
 
@@ -24,12 +36,49 @@ export function paid(id: unknown) {
   return catalog.find((p) => p.id === id && p.cents > 0);
 }
 
+/**
+ * Web-facing access helper. Delegates rights to the shared entitlement resolver
+ * so native + web stay aligned. Preserves web catalog shape for Stripe UI.
+ */
 export function access(id: unknown, end: Date | null, now = Date.now()) {
-  if (end && !(end.getTime() > now)) return catalog[0];
-  if (id === "vip" || id === "premium" || id === "standard") {
+  const ent = resolveSellerEntitlement(typeof id === "string" ? id : null, end, now);
+  if (ent.planId === "legacy") {
     return { id: "legacy" as const, modules: true, limit: null as number | null };
   }
-  return (end && paid(id)) || catalog[0];
+  if (ent.planId === "web_basic" || ent.rawPlan === "web_basic") {
+    return { id: "web_basic" as const, modules: false, limit: 15 as number | null, cents: 500 };
+  }
+  if (ent.planId === "web_business" || ent.rawPlan === "web_business") {
+    return { id: "web_business" as const, modules: true, limit: 3 as number | null, cents: 799 };
+  }
+  if (ent.planId === "web_professional" || ent.rawPlan === "web_professional") {
+    return {
+      id: "web_professional" as const,
+      modules: true,
+      get limit() {
+        return professionalLimit() as number | null;
+      },
+      cents: 1499,
+    };
+  }
+  // Map native paid plans into equivalent rights for shared enforcement.
+  if (ent.planId === "native_basic") {
+    return { id: "web_basic" as const, modules: false, limit: 15 as number | null, cents: 500 };
+  }
+  if (ent.planId === "native_business") {
+    return { id: "web_business" as const, modules: true, limit: 3 as number | null, cents: 799 };
+  }
+  if (ent.planId === "native_professional") {
+    return {
+      id: "web_professional" as const,
+      modules: true,
+      get limit() {
+        return professionalLimit() as number | null;
+      },
+      cents: 1499,
+    };
+  }
+  return catalog[0];
 }
 
 export function validPrice(
@@ -49,23 +98,15 @@ export function validPrice(
 }
 
 /** Localized, actionable Market quota response body (no secrets). */
-export function marketLimitPayload(
-  limit: number | null | undefined,
-  lang?: string | null,
-) {
-  const cap = typeof limit === "number" ? limit : 3;
-  const code = (lang || "en").toLowerCase().slice(0, 2);
-  const messages: Record<string, string> = {
-    en: `You reached the limit of ${cap} active Market listings. Upgrade or hide some listings to continue.`,
-    fr: `Vous avez atteint la limite de ${cap} annonces Market actives. Améliorez votre forfait ou masquez des annonces.`,
-    ht: `Ou rive nan limit ${cap} pwodwi aktif sou Flexa Market. Amelyore plan ou oswa kache kèk annons.`,
-    es: `Alcanzaste el límite de ${cap} anuncios activos en Market. Mejora el plan u oculta anuncios.`,
-  };
+export function marketLimitPayload(limit: number | null | undefined, lang?: string | null) {
+  // Prefer shared payload (includes eligible plan hints for native + web).
+  const shared = sharedMarketLimitPayload(limit, lang);
   return {
-    error: "MARKET_LIMIT",
-    message: messages[code] || messages.en,
-    upgradeRequired: true,
-    listingLimit: cap,
-    code: "MARKET_LIMIT",
+    ...shared,
+    // Web UI historically used web_* ids; include both families.
+    eligible: [
+      ...shared.eligible,
+      ...shared.eligible.map((id) => id.replace(/^native_/, "web_")),
+    ].filter((v, i, a) => a.indexOf(v) === i),
   };
 }

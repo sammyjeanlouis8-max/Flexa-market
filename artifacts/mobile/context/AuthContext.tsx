@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { isOwnerSuperAdminEmail } from "@/lib/ownerEmails";
+import { identifyRevenueCatUser, logoutRevenueCat } from "@/lib/revenueCat";
 
 const TOKEN_KEY = "flexamarket_token";
 const USER_CACHE_KEY = "flexamarket_user_cache";
@@ -105,6 +106,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (res.ok) {
           const data = (await res.json()) as User;
           applyUser(data);
+          void identifyRevenueCatUser(data.id);
           return data;
         }
         if (res.status === 401) {
@@ -153,6 +155,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    await logoutRevenueCat();
     await AsyncStorage.multiRemove([TOKEN_KEY, USER_CACHE_KEY, "flexamarket_admin_country"]);
     setToken(null);
     applyUser(null);

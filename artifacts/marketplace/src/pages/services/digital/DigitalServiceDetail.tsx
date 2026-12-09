@@ -1,14 +1,34 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "wouter";
+import { Link, useLocation, useParams } from "wouter";
 import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
+import { useAuth } from "@/contexts/auth";
+
+type Pkg = {
+  id: number;
+  tier?: string;
+  title?: string;
+  description?: string;
+  price_cents?: number;
+  priceCents?: number;
+  currency?: string;
+  delivery_days?: number;
+  deliveryDays?: number;
+  revisions?: number;
+};
 
 export default function DigitalServiceDetail() {
   const { t } = useTranslation();
+  const { token } = useAuth();
+  const [, setLocation] = useLocation();
   const params = useParams<{ id: string }>();
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<{ listing: any; packages: Pkg[] } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [packageId, setPackageId] = useState<number | null>(null);
+  const [requirements, setRequirements] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [orderMsg, setOrderMsg] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -20,7 +40,11 @@ export default function DigitalServiceDetail() {
         return json;
       })
       .then((json) => {
-        if (!cancelled) setData(json.listing ? json : { listing: json, packages: json.packages || [] });
+        if (cancelled) return;
+        const listing = json.listing ?? json;
+        const packages = Array.isArray(json.packages) ? json.packages : listing.packages || [];
+        setData({ listing, packages });
+        if (packages[0]?.id) setPackageId(Number(packages[0].id));
       })
       .catch((err: Error) => {
         if (!cancelled) setError(err.message);
@@ -33,59 +57,174 @@ export default function DigitalServiceDetail() {
     };
   }, [params.id]);
 
+  async function placeOrder() {
+    if (!token) {
+      setLocation(`/auth/login?next=/services/digital/${params.id}`);
+      return;
+    }
+    if (!packageId) {
+      setOrderMsg(t("services.selectPackage", { defaultValue: "Select a package." }));
+      return;
+    }
+    setBusy(true);
+    setOrderMsg(null);
+    try {
+      const res = await fetch("/api/services/digital/orders", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          listingId: Number(params.id),
+          packageId,
+          requirements: requirements.trim() || undefined,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Order failed");
+      setLocation(`/services/digital/orders/${json.id}`);
+    } catch (e) {
+      setOrderMsg(e instanceof Error ? e.message : "Order failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (loading) {
-    return <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin" /></div>;
+    return (
+      <div className="flex justify-center py-16">
+        <Loader2 className="h-6 w-6 animate-spin" />
+      </div>
+    );
   }
   if (error || !data?.listing) {
     return (
       <div className="mx-auto max-w-lg px-4 py-10 text-center">
         <p className="text-sm text-muted-foreground">{error || "Not found"}</p>
-        <Link href="/services/digital" className="mt-3 inline-block text-sm font-semibold text-primary">Back</Link>
+        <Link href="/services/digital" className="mt-3 inline-block text-sm font-semibold text-primary">
+          Back
+        </Link>
       </div>
     );
   }
 
   const listing = data.listing;
-  const packages = Array.isArray(data.packages) ? data.packages : [];
+  const packages = data.packages;
+  const gallery: string[] = Array.isArray(listing.gallery)
+    ? listing.gallery
+    : Array.isArray(listing.galleryUrls)
+      ? listing.galleryUrls
+      : [];
+  const cover = listing.coverImage || listing.cover_image || gallery[0];
 
   return (
     <div className="mx-auto max-w-2xl space-y-5 px-4 py-6" data-testid="digital-service-detail">
-      <Link href="/services/digital" className="text-sm text-muted-foreground">← Digital Services</Link>
+      <Link href="/services/digital" className="text-sm text-muted-foreground">
+        ← {t("services.digitalServices", { defaultValue: "Digital Services" })}
+      </Link>
+
+      {cover ? (
+        <img src={cover} alt="" className="h-48 w-full rounded-2xl object-cover" />
+      ) : null}
+
       <div>
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{listing.category}</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          {listing.category}
+        </p>
         <h1 className="mt-1 text-2xl font-black tracking-tight">{listing.title}</h1>
         <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">
-          {listing.description || t("services.noDescription", { defaultValue: "No description provided." })}
+          {listing.description ||
+            t("services.noDescription", { defaultValue: "No description provided." })}
         </p>
       </div>
+
+      {gallery.length > 1 ? (
+        <div className="grid grid-cols-3 gap-2">
+          {gallery.slice(0, 6).map((url) => (
+            <img key={url} src={url} alt="" className="aspect-square rounded-lg object-cover" />
+          ))}
+        </div>
+      ) : null}
 
       <section className="space-y-3">
         <h2 className="text-sm font-bold">{t("services.packages", { defaultValue: "Packages" })}</h2>
         {!packages.length ? (
           <p className="text-sm text-muted-foreground">No packages yet.</p>
         ) : (
-          packages.map((pkg: any) => (
-            <div key={pkg.id} className="rounded-2xl border border-border bg-card p-4">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="font-bold capitalize">{pkg.tier}: {pkg.title}</h3>
-                <span className="text-sm font-semibold tabular-nums">
-                  {(Number(pkg.price_cents || 0) / 100).toFixed(2)} {pkg.currency}
-                </span>
-              </div>
-              <p className="mt-1 text-sm text-muted-foreground">{pkg.description}</p>
-              <p className="mt-2 text-xs text-muted-foreground">
-                {pkg.delivery_days} days · {pkg.revisions} revisions
-              </p>
-            </div>
-          ))
+          packages.map((pkg) => {
+            const cents = Number(pkg.price_cents ?? pkg.priceCents ?? 0);
+            const days = Number(pkg.delivery_days ?? pkg.deliveryDays ?? 0);
+            const selected = packageId === Number(pkg.id);
+            return (
+              <button
+                key={pkg.id}
+                type="button"
+                onClick={() => setPackageId(Number(pkg.id))}
+                className={`w-full rounded-2xl border p-4 text-left ${
+                  selected
+                    ? "border-[hsl(152,45%,38%)] bg-[hsl(152,40%,97%)]"
+                    : "border-border bg-card"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-bold capitalize">
+                    {pkg.tier}: {pkg.title}
+                  </h3>
+                  <span className="text-sm font-semibold tabular-nums">
+                    {(cents / 100).toFixed(2)} {pkg.currency || "USD"}
+                  </span>
+                </div>
+                <p className="mt-1 text-sm text-muted-foreground">{pkg.description}</p>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {days} {t("services.days", { defaultValue: "days" })} · {pkg.revisions ?? 0}{" "}
+                  {t("services.revisions", { defaultValue: "revisions" })}
+                </p>
+              </button>
+            );
+          })
         )}
       </section>
 
-      <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-        {t("services.checkoutDisabledBanner", {
-          defaultValue: "Checkout is disabled until App Store and Google Play payment requirements are verified.",
+      <label className="block space-y-1.5">
+        <span className="text-xs font-bold text-muted-foreground">
+          {t("services.orderRequirements", { defaultValue: "Project details" })}
+        </span>
+        <textarea
+          value={requirements}
+          onChange={(e) => setRequirements(e.target.value)}
+          rows={3}
+          placeholder={t("services.orderRequirementsHint", {
+            defaultValue: "Describe what you need (no address required).",
+          })}
+          className="w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm outline-none"
+        />
+      </label>
+
+      {orderMsg ? <p className="text-sm font-semibold text-[hsl(0,55%,40%)]">{orderMsg}</p> : null}
+
+      <button
+        type="button"
+        disabled={busy || !packages.length}
+        onClick={() => void placeOrder()}
+        className="w-full rounded-xl bg-[hsl(152,45%,38%)] px-4 py-3 text-sm font-bold text-white disabled:opacity-50"
+        data-testid="digital-place-order"
+      >
+        {busy
+          ? t("common.loading", { defaultValue: "…" })
+          : t("services.placeOrder", { defaultValue: "Place order" })}
+      </button>
+
+      <p className="text-[11px] text-muted-foreground">
+        {t("services.checkoutDeferredNote", {
+          defaultValue:
+            "In-app checkout is deferred for store policy. Your order starts so the pro can deliver files.",
         })}
-      </div>
+      </p>
+
+      <Link href="/services/digital/orders" className="block text-center text-xs font-bold text-[hsl(152,45%,36%)]">
+        {t("services.myDigitalOrders", { defaultValue: "My digital orders" })}
+      </Link>
     </div>
   );
 }

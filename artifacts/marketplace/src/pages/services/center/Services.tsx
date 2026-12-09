@@ -35,13 +35,27 @@ function Body({ id }: { id: number }) {
   const [price, setPrice] = useState("");
   const [duration, setDuration] = useState("60");
   const [description, setDescription] = useState("");
-  const [priceType, setPriceType] = useState<"fixed" | "starting" | "quote" | "hourly">("fixed");
+  const [domainKind, setDomainKind] = useState<"local" | "digital">("local");
+  const [priceType, setPriceType] = useState<"fixed" | "starting" | "quote" | "hourly">("quote");
   const [serviceLocation, setServiceLocation] = useState<
     "at_customer" | "at_business" | "both" | "remote"
   >("at_customer");
+  const [deliveryDays, setDeliveryDays] = useState("3");
+  const [includesText, setIncludesText] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  function applyDomainKind(next: "local" | "digital") {
+    setDomainKind(next);
+    if (next === "digital") {
+      setPriceType("fixed");
+      setServiceLocation("remote");
+    } else {
+      setPriceType("quote");
+      setServiceLocation("at_customer");
+    }
+  }
 
   function load() {
     setLoading(true);
@@ -110,23 +124,29 @@ function Body({ id }: { id: number }) {
     setBusy(true);
     setError(null);
     try {
+      const descParts = [description.trim()];
+      if (domainKind === "digital") {
+        if (includesText.trim()) descParts.push(`Includes: ${includesText.trim()}`);
+        if (deliveryDays.trim()) descParts.push(`Delivery: ${deliveryDays.trim()} day(s)`);
+      }
       await createServicesOffering(id, {
         name: name.trim(),
         priceType,
         priceMinor: priceType === "quote" ? 0 : Math.round((Number(price) || 0) * 100),
         durationMinutes: Number(duration) || 60,
         currency,
-        description: description.trim(),
+        description: descParts.filter(Boolean).join("\n\n"),
         imageUrl,
-        serviceLocation,
+        serviceLocation: domainKind === "digital" ? "remote" : serviceLocation,
         status: "active",
       });
       setName("");
       setPrice("");
       setDuration("60");
       setDescription("");
-      setPriceType("fixed");
-      setServiceLocation("at_customer");
+      setIncludesText("");
+      setDeliveryDays("3");
+      applyDomainKind(domainKind);
       setPhotos([]);
       localStorage.removeItem(DRAFT_KEY(id));
       load();
@@ -190,21 +210,59 @@ function Body({ id }: { id: number }) {
         </div>
       )}
 
-      <div className="mt-4 space-y-2 rounded-2xl border border-[hsl(152,20%,88%)] bg-white p-3">
+      <div className="mt-4 space-y-2 rounded-2xl border border-[hsl(152,20%,88%)] bg-white p-3" data-testid="services-add-service">
         <p className="text-sm font-extrabold">{t("services.addService")}</p>
+        <div className="grid grid-cols-2 gap-2" data-testid="services-add-domain">
+          <button
+            type="button"
+            onClick={() => applyDomainKind("local")}
+            className={`rounded-xl px-3 py-2.5 text-left text-xs font-bold ${
+              domainKind === "local"
+                ? "bg-[hsl(152,45%,38%)] text-white"
+                : "border border-[hsl(152,20%,88%)] bg-white"
+            }`}
+          >
+            {t("services.localServices", { defaultValue: "Local" })}
+            <span className={`mt-0.5 block text-[10px] font-medium ${domainKind === "local" ? "text-white/85" : "text-muted-foreground"}`}>
+              {t("services.localAddHint", { defaultValue: "Trade + zone · quote" })}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => applyDomainKind("digital")}
+            className={`rounded-xl px-3 py-2.5 text-left text-xs font-bold ${
+              domainKind === "digital"
+                ? "bg-[hsl(152,45%,38%)] text-white"
+                : "border border-[hsl(152,20%,88%)] bg-white"
+            }`}
+          >
+            {t("services.digitalServices", { defaultValue: "Digital" })}
+            <span className={`mt-0.5 block text-[10px] font-medium ${domainKind === "digital" ? "text-white/85" : "text-muted-foreground"}`}>
+              {t("services.digitalAddHint", { defaultValue: "Fixed price · delivery" })}
+            </span>
+          </button>
+        </div>
         <WasabiPhotoField
           value={photos}
           onChange={setPhotos}
-          max={1}
+          max={domainKind === "digital" ? 4 : 1}
           required
-          label={t("services.servicePhoto", { defaultValue: "Service photo" })}
+          label={
+            domainKind === "digital"
+              ? t("services.workSamples", { defaultValue: "Work samples / cover" })
+              : t("services.servicePhoto", { defaultValue: "Service photo" })
+          }
           primaryClassName="bg-[hsl(152,45%,38%)] text-white"
           outlineClassName="border border-[hsl(152,20%,88%)] bg-white text-[hsl(152,45%,28%)]"
         />
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder={t("services.serviceName", { defaultValue: "Service name" })}
+          placeholder={
+            domainKind === "digital"
+              ? t("services.gigTitle", { defaultValue: "Offer title (e.g. Logo design)" })
+              : t("services.serviceName", { defaultValue: "Service name (e.g. Plumbing)" })
+          }
           className="w-full rounded-lg border border-[hsl(152,20%,88%)] px-3 py-2 text-sm"
         />
         <div className="grid gap-2 sm:grid-cols-2">
@@ -217,26 +275,53 @@ function Body({ id }: { id: number }) {
               data-testid="services-price-type"
             >
               <option value="fixed">{t("services.priceFixed", { defaultValue: "Fixed price" })}</option>
-              <option value="starting">{t("services.priceStarting", { defaultValue: "Starting at" })}</option>
-              <option value="hourly">{t("services.priceHourly", { defaultValue: "Hourly" })}</option>
-              <option value="quote">{t("services.priceQuote", { defaultValue: "On quote" })}</option>
+              {domainKind === "local" ? (
+                <>
+                  <option value="starting">{t("services.priceStarting", { defaultValue: "Starting at" })}</option>
+                  <option value="hourly">{t("services.priceHourly", { defaultValue: "Hourly" })}</option>
+                  <option value="quote">{t("services.priceQuote", { defaultValue: "On quote" })}</option>
+                </>
+              ) : null}
             </select>
           </label>
-          <label className="text-xs font-bold text-muted-foreground">
-            {t("services.deliveryMode", { defaultValue: "How it’s done" })}
-            <select
-              value={serviceLocation}
-              onChange={(e) => setServiceLocation(e.target.value as typeof serviceLocation)}
-              className="mt-1 w-full rounded-lg border border-[hsl(152,20%,88%)] px-3 py-2 text-sm font-medium text-foreground"
-              data-testid="services-delivery-mode"
-            >
-              <option value="at_customer">{t("services.onSiteCustomer", { defaultValue: "On-site (customer)" })}</option>
-              <option value="at_business">{t("services.onSiteBusiness", { defaultValue: "On-site (at shop)" })}</option>
-              <option value="both">{t("services.bothLocations", { defaultValue: "On-site both" })}</option>
-              <option value="remote">{t("services.remote", { defaultValue: "Remote" })}</option>
-            </select>
-          </label>
+          {domainKind === "local" ? (
+            <label className="text-xs font-bold text-muted-foreground">
+              {t("services.deliveryMode", { defaultValue: "How it’s done" })}
+              <select
+                value={serviceLocation}
+                onChange={(e) => setServiceLocation(e.target.value as typeof serviceLocation)}
+                className="mt-1 w-full rounded-lg border border-[hsl(152,20%,88%)] px-3 py-2 text-sm font-medium text-foreground"
+                data-testid="services-delivery-mode"
+              >
+                <option value="at_customer">{t("services.onSiteCustomer", { defaultValue: "On-site (customer)" })}</option>
+                <option value="at_business">{t("services.onSiteBusiness", { defaultValue: "On-site (at shop)" })}</option>
+                <option value="both">{t("services.bothLocations", { defaultValue: "On-site both" })}</option>
+              </select>
+            </label>
+          ) : (
+            <label className="text-xs font-bold text-muted-foreground">
+              {t("services.deliveryDays", { defaultValue: "Delivery days" })}
+              <input
+                value={deliveryDays}
+                onChange={(e) => setDeliveryDays(e.target.value)}
+                type="number"
+                min="1"
+                className="mt-1 w-full rounded-lg border border-[hsl(152,20%,88%)] px-3 py-2 text-sm font-medium text-foreground"
+              />
+            </label>
+          )}
         </div>
+        {domainKind === "digital" ? (
+          <textarea
+            value={includesText}
+            onChange={(e) => setIncludesText(e.target.value)}
+            placeholder={t("services.offerIncludes", {
+              defaultValue: "What the client receives (files, revisions…)",
+            })}
+            rows={2}
+            className="w-full rounded-lg border border-[hsl(152,20%,88%)] px-3 py-2 text-sm"
+          />
+        ) : null}
         <div className="flex gap-2">
           <input
             value={price}

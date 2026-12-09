@@ -67,7 +67,7 @@ export function ServicesCategoryTile({
 
 const styles = StyleSheet.create({
   card: {
-    width: "31.5%",
+    width: "48%",
     marginBottom: 12,
     borderRadius: 14,
     backgroundColor: T.white,

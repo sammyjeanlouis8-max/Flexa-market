@@ -2660,7 +2660,6 @@ export function AdminActionList({
 
           {!error &&
           items.length === 0 &&
-          kind !== "push-notifications" &&
           kind !== "analytics" &&
           kind !== "broadcast-email" &&
           kind !== "broadcast-sms" &&

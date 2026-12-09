@@ -234,7 +234,7 @@ export function AdminPushNotificationsPanel() {
       } else {
         Alert.alert(
           tr(t, "push_testFailure", {
-            error: data.error ?? t("push_unknownError") || "unknown error",
+            error: data.error ?? (t("push_unknownError") || "unknown error"),
           }),
         );
       }
@@ -280,7 +280,7 @@ export function AdminPushNotificationsPanel() {
               count: totalEligibleUsers || "—",
             })
           : tr(t, "push_confirmUser", {
-              name: selectedRecipient?.name ?? t("push_selectedUser") || "user",
+              name: selectedRecipient?.name ?? (t("push_selectedUser") || "user"),
             });
 
   return (
@@ -669,7 +669,7 @@ export function AdminPushNotificationsPanel() {
                 : testResult.gone
                   ? t("push_tokenExpired") || "Token expired"
                   : tr(t, "push_testFailure", {
-                      error: testResult.error ?? t("push_unknownError") || "error",
+                      error: testResult.error ?? (t("push_unknownError") || "error"),
                     })}
             </Text>
           </View>

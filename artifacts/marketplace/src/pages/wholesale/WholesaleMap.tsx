@@ -77,7 +77,7 @@ function MapBody() {
             <Link
               key={s.id}
               href={`/wholesale/stores/${s.sellerId}`}
-              className="flex items-start gap-2 rounded-xl border border-[hsl(152,20%,88%)] bg-white p-3 dark:bg-[hsl(152,16%,12%)]"
+              className="flex items-start gap-2 rounded-xl border border-[#FFE0C2] bg-white p-3 dark:bg-[hsl(152,16%,12%)]"
             >
               <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[hsl(152,45%,35%)]" />
               <div>

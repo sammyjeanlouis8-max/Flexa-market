@@ -218,7 +218,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   title: { paddingHorizontal: 10, paddingTop: 8, fontSize: 13, fontWeight: "800", color: T.ink, minHeight: 36 },
-  price: { paddingHorizontal: 10, marginTop: 4, fontSize: 14, fontWeight: "800", color: T.forest },
+  price: { paddingHorizontal: 10, marginTop: 4, fontSize: 14, fontWeight: "800", color: T.ink },
   unit: { fontSize: 11, fontWeight: "600", color: T.muted },
   metaRow: {
     flexDirection: "row",
@@ -232,7 +232,7 @@ const styles = StyleSheet.create({
     width: 14,
     height: 14,
     borderRadius: 7,
-    backgroundColor: T.forest,
+    backgroundColor: T.verified,
     alignItems: "center",
     justifyContent: "center",
   },

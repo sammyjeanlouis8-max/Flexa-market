@@ -46,7 +46,7 @@ export default function WholesaleInquiries() {
         actions={
           <Link
             href="/messages"
-            className="inline-flex items-center gap-1 rounded-lg bg-white px-3 py-2 text-[12px] font-bold text-[hsl(152,65%,18%)]"
+            className="inline-flex items-center gap-1 rounded-lg bg-white px-3 py-2 text-[12px] font-bold text-[#E85F00]"
           >
             <MessageCircle className="h-3.5 w-3.5" /> Inbox
           </Link>

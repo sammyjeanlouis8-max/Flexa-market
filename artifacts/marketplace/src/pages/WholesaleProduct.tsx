@@ -206,7 +206,7 @@ export default function WholesaleProductPage() {
                       onClick={() => setImgIndex(i)}
                       className={cn(
                         "h-16 w-16 shrink-0 overflow-hidden rounded-lg border-2",
-                        i === imgIndex ? "border-[#105D33]" : "border-transparent",
+                        i === imgIndex ? "border-[#FF6A00]" : "border-transparent",
                       )}
                     >
                       <img src={src} alt="" className="h-full w-full object-cover" />
@@ -233,7 +233,7 @@ export default function WholesaleProductPage() {
                 {product.images?.[imgIndex] ? (
                   <button
                     type="button"
-                    className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-white/95 px-3 py-1.5 text-[11px] font-bold text-[#105D33] shadow"
+                    className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-white/95 px-3 py-1.5 text-[11px] font-bold text-[#FF6A00] shadow"
                     onClick={() => setZoom((z) => !z)}
                   >
                     <Maximize2 className="h-3.5 w-3.5" />
@@ -251,7 +251,7 @@ export default function WholesaleProductPage() {
                       alt=""
                       className={cn(
                         "h-14 w-14 shrink-0 rounded-lg object-cover border-2",
-                        i === imgIndex ? "border-[#105D33]" : "border-transparent",
+                        i === imgIndex ? "border-[#FF6A00]" : "border-transparent",
                       )}
                     />
                   </button>
@@ -274,7 +274,7 @@ export default function WholesaleProductPage() {
             </div>
 
             <div className="rounded-2xl border border-border/70 bg-white p-4 dark:bg-[hsl(152,16%,12%)]">
-              <p className="text-2xl font-extrabold text-[hsl(152,55%,28%)]">
+              <p className="text-2xl font-extrabold text-[#FF6A00]">
                 {formatMoney(unit, product.currency)}
                 <span className="ml-1 text-sm font-medium text-muted-foreground">/ {product.wholesaleUnitType}</span>
               </p>
@@ -367,7 +367,7 @@ export default function WholesaleProductPage() {
                   type="button"
                   onClick={() => void onRequestQuote()}
                   disabled={quoting}
-                  className="inline-flex h-11 w-fit items-center justify-center rounded-lg bg-[#105D33] px-4 text-sm font-bold text-white disabled:opacity-70 hover:bg-[#0d4c29]"
+                  className="inline-flex h-11 w-fit items-center justify-center rounded-lg bg-[#FF6A00] px-4 text-sm font-bold text-white disabled:opacity-70 hover:bg-[#E85F00]"
                   data-testid="wholesale-submit-quote-request"
                 >
                   {quoting ? "Sending…" : "Send quotation request"}
@@ -379,7 +379,7 @@ export default function WholesaleProductPage() {
               <button
                 type="button"
                 onClick={() => setShowQuoteForm((v) => !v)}
-                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#105D33] px-4 text-sm font-bold text-white hover:bg-[#0d4c29] sm:w-fit"
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#FF6A00] px-4 text-sm font-bold text-white hover:bg-[#E85F00] sm:w-fit"
                 data-testid="wholesale-request-quote"
               >
                 Request Quote
@@ -388,7 +388,7 @@ export default function WholesaleProductPage() {
                 type="button"
                 onClick={() => void onChatSeller()}
                 disabled={chatting}
-                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-[#105D33]/40 px-4 text-sm font-bold text-[#105D33] disabled:opacity-70 hover:bg-[#ECFDF5] sm:w-fit"
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-[#FF6A00]/40 px-4 text-sm font-bold text-[#FF6A00] disabled:opacity-70 hover:bg-[#FFF4EC] sm:w-fit"
                 data-testid="wholesale-chat-seller"
               >
                 <MessageCircle className="h-4 w-4" />
@@ -433,7 +433,7 @@ export default function WholesaleProductPage() {
           <section data-testid="wholesale-related-products">
             <div className="mb-3 flex items-end justify-between">
               <h3 className="text-[16px] font-extrabold text-[#0F172A]">Related wholesale products</h3>
-              <Link href="/wholesale/search" className="text-[13px] font-bold text-[#105D33]">
+              <Link href="/wholesale/search" className="text-[13px] font-bold text-[#FF6A00]">
                 View All →
               </Link>
             </div>

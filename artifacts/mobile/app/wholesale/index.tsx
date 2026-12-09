@@ -13,6 +13,10 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import {
+  AlibabaManufacturerCard,
+  groupNativeManufacturers,
+} from "@/components/wholesale/AlibabaManufacturerCard";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleProductCard } from "@/components/wholesale/WholesaleProductCard";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
@@ -20,7 +24,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
-import { WHOLESALE_HERO_SLIDES, WHOLESALE_HOME_CATEGORIES } from "@/lib/wholesaleHomeCatalog";
+import { WHOLESALE_HOME_CATEGORIES } from "@/lib/wholesaleHomeCatalog";
 import {
   fetchWholesaleProductsPage,
   type WholesalePagination,
@@ -51,8 +55,6 @@ export default function WholesaleCatalogScreen() {
   const { width } = useWindowDimensions();
   const cardWidth = Math.floor((width - 28 - GAP) / 2);
   const request = useRef(0);
-  const slide = WHOLESALE_HERO_SLIDES[0];
-
   const load = useCallback(
     async (offset = 0, append = false) => {
       if (!isReady) return;
@@ -110,12 +112,21 @@ export default function WholesaleCatalogScreen() {
     };
   }, [load, q, activeCat]);
 
+  const makers = groupNativeManufacturers(products).slice(0, 6);
+
   const shortcuts = [
     { label: t("wholesale_shortcutCategories") || "Categories", icon: "grid" as const, href: "/wholesale/categories" },
-    { label: t("wholesale_shortcutWarehouses") || "Warehouses", icon: "home" as const, href: "/wholesale/warehouses" },
+    { label: t("wholesale_shortcutWarehouses") || "Fabricants", icon: "home" as const, href: "/wholesale/warehouses" },
     { label: t("wholesale_shortcutSearch") || "Search", icon: "search" as const, href: "/wholesale/search" },
     { label: t("wholesale_shortcutHowItWorks") || "How it works", icon: "book-open" as const, href: "/wholesale/help" },
     { label: t("wholesale_shortcutDeals") || "Deals", icon: "tag" as const, href: "/wholesale/deals" },
+  ];
+
+  const modeTabs = [
+    { label: "AI Mode", href: "/wholesale/search", on: false },
+    { label: "Produits", href: "/wholesale", on: true },
+    { label: "Fabricants", href: "/wholesale/warehouses", on: false },
+    { label: "Mondial", href: "/wholesale/map", on: false },
   ];
 
   return (
@@ -154,16 +165,29 @@ export default function WholesaleCatalogScreen() {
           }
           testID="wholesale-home-scroll"
         >
+          <View style={styles.modeTabs} testID="alibaba-mode-tabs">
+            {modeTabs.map((tab) => (
+              <Pressable
+                key={tab.label}
+                onPress={() => router.push(tab.href as any)}
+                style={styles.modeTab}
+              >
+                <Text style={[styles.modeTabText, tab.on && styles.modeTabOn]}>{tab.label}</Text>
+                {tab.on ? <View style={styles.modeUnderline} /> : null}
+              </Pressable>
+            ))}
+          </View>
+
           <View style={styles.searchRow}>
             <View style={styles.searchWrap}>
-              <Feather name="search" size={16} color={T.muted} />
+              <Feather name="camera" size={16} color={T.muted} />
               <TextInput
                 value={q}
                 onChangeText={setQ}
                 placeholder={
                   t("wholesale_searchProductsOrSuppliers")
                   || t("wholesale_searchPlaceholder")
-                  || "Search products or suppliers"
+                  || "Search products, manufacturers, MOQ…"
                 }
                 placeholderTextColor={T.muted}
                 style={styles.search}
@@ -171,28 +195,17 @@ export default function WholesaleCatalogScreen() {
                 clearButtonMode="while-editing"
                 testID="wholesale-search-input"
               />
+              <Feather name="mic" size={16} color={T.muted} />
             </View>
             <Pressable
               style={styles.filterBtn}
               onPress={() => router.push("/wholesale/search" as any)}
-              accessibilityLabel={t("wholesale_filters") || "Filters"}
+              accessibilityLabel={t("wholesale_filters") || "Search"}
               testID="wholesale-filter-btn"
             >
-              <Feather name="sliders" size={18} color={T.white} />
+              <Feather name="search" size={18} color={T.white} />
             </Pressable>
           </View>
-
-          {slide && !q.trim() ? (
-            <View style={styles.banner} testID="wholesale-hero-banner">
-              <View style={{ flex: 1, padding: 13, justifyContent: "center" }}>
-                <Text style={styles.bannerTitle}>{t(slide.headlineKey) || "Buy in bulk"}</Text>
-                <Text style={styles.bannerBody}>
-                  {t(slide.accentKey) || t(slide.bodyKey) || "Pay less per unit"}
-                </Text>
-              </View>
-              <Image source={slide.image} contentFit="cover" style={styles.bannerImage} />
-            </View>
-          ) : null}
 
           <ScrollView
             horizontal
@@ -313,6 +326,24 @@ export default function WholesaleCatalogScreen() {
             </Pressable>
           ) : null}
 
+          {makers.length > 0 ? (
+            <View style={{ marginTop: 18 }} testID="alibaba-manufacturer-feed">
+              <View style={styles.sectionHead}>
+                <Text style={[styles.sectionTitle, { flex: 1 }]}>
+                  {t("wholesale_manufacturersForYou") || "Manufacturers for you"}
+                </Text>
+                <Pressable onPress={() => router.push("/wholesale/warehouses" as any)}>
+                  <Text style={styles.viewAll}>{t("wholesale_seeAll") || "See all"}</Text>
+                </Pressable>
+              </View>
+              <View style={styles.makerFeed}>
+                {makers.map((m) => (
+                  <AlibabaManufacturerCard key={m.sellerId} item={m} />
+                ))}
+              </View>
+            </View>
+          ) : null}
+
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -354,17 +385,23 @@ const styles = StyleSheet.create({
     maxWidth: 132,
   },
   addProductText: { flexShrink: 1, color: T.white, fontSize: 12, fontWeight: "700" },
-  banner: {
-    flexDirection: "row",
-    minHeight: 112,
-    backgroundColor: T.mint,
-    borderRadius: 15,
-    overflow: "hidden",
-    marginBottom: 14,
+  modeTabs: { flexDirection: "row", gap: 16, marginBottom: 12 },
+  modeTab: { paddingBottom: 6 },
+  modeTabText: { fontSize: 14, fontWeight: "600", color: T.muted },
+  modeTabOn: { fontWeight: "800", color: T.ink },
+  modeUnderline: {
+    marginTop: 6,
+    alignSelf: "center",
+    width: 28,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: T.forest,
   },
-  bannerTitle: { fontSize: 19, fontWeight: "800", color: T.forest },
-  bannerBody: { fontSize: 12, color: T.ink, marginTop: 5, fontWeight: "600" },
-  bannerImage: { width: "41%", alignSelf: "stretch" },
+  makerFeed: {
+    marginHorizontal: -14,
+    backgroundColor: T.white,
+    borderRadius: 0,
+  },
   shortcutRow: { gap: 10, paddingTop: 16, paddingBottom: 8 },
   shortcut: { width: 72, alignItems: "center", gap: 6 },
   shortcutIcon: {
@@ -382,10 +419,10 @@ const styles = StyleSheet.create({
   searchWrap: {
     flex: 1,
     height: 44,
-    borderRadius: 12,
+    borderRadius: 22,
     backgroundColor: T.white,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    borderColor: "#E5E5E5",
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 12,
@@ -430,7 +467,7 @@ const styles = StyleSheet.create({
     width: 18,
     height: 3,
     borderRadius: 2,
-    backgroundColor: T.forest,
+    backgroundColor: T.ink,
   },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: GAP },
   skeletonGrid: { flexDirection: "row", flexWrap: "wrap", gap: GAP },
@@ -456,12 +493,12 @@ const styles = StyleSheet.create({
     height: 40,
     paddingHorizontal: 16,
     borderRadius: 10,
-    backgroundColor: T.yellow,
+    backgroundColor: T.forest,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
   },
-  primaryText: { fontSize: 13, fontWeight: "800", color: T.ink },
+  primaryText: { fontSize: 13, fontWeight: "800", color: T.white },
   retry: {
     height: 40,
     paddingHorizontal: 16,

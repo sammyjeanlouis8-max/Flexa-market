@@ -46,8 +46,8 @@ const TABS: Tab[] = [
   },
   {
     key: "warehouses",
-    labelKey: "wholesale_tabWarehouses",
-    fallback: "Warehouses",
+    labelKey: "wholesale_tabManufacturers",
+    fallback: "Fabricants",
     icon: "map-pin",
     href: "/wholesale/warehouses",
     match: (p) => p.startsWith("/wholesale/warehouses") || p.startsWith("/wholesale/stores") || p.startsWith("/wholesale/map"),
@@ -233,7 +233,7 @@ export function WholesaleShell({
                 {t("wholesale_brand") || "Flexa Wholesale"}
               </Text>
               <Text style={styles.brandLine} numberOfLines={1}>
-                {t("wholesale_brandSubtitle") || "Wholesale Marketplace · Depots · Suppliers"}
+                {t("wholesale_brandSubtitle") || "Wholesale · Manufacturers · MOQ"}
               </Text>
             </View>
           </Pressable>
@@ -253,7 +253,7 @@ export function WholesaleShell({
               accessibilityLabel={t("wholesale_sellWholesale") || "Sell Wholesale"}
               testID="wholesale-sell-cta"
             >
-              <Feather name="plus" size={14} color={T.ink} />
+              <Feather name="plus" size={14} color={T.forest} />
               <Text style={styles.sellBtnText} numberOfLines={1}>
                 {t("wholesale_sellWholesale") || "Sell Wholesale"}
               </Text>
@@ -342,14 +342,14 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 3,
-    backgroundColor: T.yellow,
+    backgroundColor: T.white,
     paddingHorizontal: 10,
     height: 36,
     borderRadius: 10,
     flexShrink: 0,
     maxWidth: 128,
   },
-  sellBtnText: { color: T.ink, fontSize: 11, fontWeight: "800" },
+  sellBtnText: { color: T.forest, fontSize: 11, fontWeight: "800" },
   body: { flex: 1 },
   bodyContent: { padding: 14, paddingBottom: 28 },
   pageHead: { marginBottom: 12 },

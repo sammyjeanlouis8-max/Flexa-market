@@ -10,9 +10,9 @@ import {
 } from "@/components/wholesale/WholesaleShell";
 
 const forestBtn =
-  "inline-flex h-11 items-center justify-center rounded-xl bg-[#105D33] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#0d4c29]";
+  "inline-flex h-11 items-center justify-center rounded-xl bg-[#FF6A00] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#E85F00]";
 const forestOutlineBtn =
-  "inline-flex h-11 items-center justify-center rounded-xl border border-[#105D33]/30 bg-white px-4 text-sm font-bold text-[#105D33] shadow-sm hover:bg-[#ECFDF5]";
+  "inline-flex h-11 items-center justify-center rounded-xl border border-[#FF6A00]/30 bg-white px-4 text-sm font-bold text-[#FF6A00] shadow-sm hover:bg-[#FFF4EC]";
 
 export type SimpleItem = { title: string; meta: string; href?: string; badge?: string };
 

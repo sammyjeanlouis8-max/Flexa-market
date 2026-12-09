@@ -1,21 +1,22 @@
-/** Flexa Wholesale native theme — forest green + yellow accents (Ultra Pro Max). */
+/** Flexa Wholesale native theme — Alibaba-style orange B2B. */
 export const wholesaleTheme = {
-  forest: "#105D33",
-  forestDeep: "#0A3D22",
-  forestMid: "#147A42",
-  mint: "#ECFDF5",
-  mintSoft: "#F4FAF7",
-  accent: "#105D33",
-  accentSoft: "#D1FAE5",
-  yellow: "#FFCC00",
-  yellowDeep: "#F5C400",
+  forest: "#FF6A00",
+  forestDeep: "#E85F00",
+  forestMid: "#FF8533",
+  mint: "#FFF4EC",
+  mintSoft: "#F5F5F5",
+  accent: "#FF6A00",
+  accentSoft: "#FFE8D6",
+  yellow: "#222222",
+  yellowDeep: "#111111",
   white: "#FFFFFF",
-  ink: "#0F172A",
-  muted: "#64748B",
-  line: "rgba(16,93,51,0.14)",
-  danger: "#B42318",
+  ink: "#222222",
+  muted: "#8C8C8C",
+  line: "rgba(0,0,0,0.08)",
+  danger: "#FF4D4F",
   warn: "#B54708",
-  cardShadow: "rgba(15,40,30,0.08)",
+  verified: "#1677FF",
+  cardShadow: "rgba(0,0,0,0.08)",
 } as const;
 
 /** Compact primary CTA — fit-content style height for native buttons. */

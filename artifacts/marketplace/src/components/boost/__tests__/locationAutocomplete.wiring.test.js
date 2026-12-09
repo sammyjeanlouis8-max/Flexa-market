@@ -19,13 +19,17 @@ describe("Facebook-style Boost location audience wiring", () => {
     assert.match(src, /Remove \{\{name\}\}/);
   });
 
-  it("audience panel defaults Custom to Locations search-first", () => {
+  it("audience panel uses Facebook desktop split layout", () => {
     const src = read("components/boost/BoostAudiencePanel.tsx");
-    assert.match(src, /audienceType === "custom" \? "manual"/);
-    assert.match(src, /Include locations/);
+    assert.match(src, /fb-audience-split/);
+    assert.match(src, /fb-audience-form/);
+    assert.match(src, /fb-audience-mapcol/);
+    assert.match(src, /fb-mode-grid/);
     assert.match(src, /boost-include-locations/);
     assert.match(src, /defaultValue: "Advantage\+"/);
     assert.match(src, /defaultValue: "Locations"/);
     assert.match(src, /showSelected/);
+    assert.match(src, /GeoTargetingMap/);
   });
 });
+

@@ -82,7 +82,6 @@ export const RESTAURANT_FR: Record<string, string> = {
     "Soumis pour revue. La publication publique suit l'approbation Super Admin.",
   restaurant_publishBlocked: "Impossible de soumettre encore",
   restaurant_publishFailed: "Échec de la publication",
-  restaurant_openNow: "Ouvert maintenant",
   restaurant_searchMenu: "Rechercher dans le menu...",
   restaurant_deliveryAvailable: "Livraison disponible",
   restaurant_pickup: "À emporter",

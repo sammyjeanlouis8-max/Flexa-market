@@ -82,7 +82,6 @@ export const RESTAURANT_ES: Record<string, string> = {
     "Enviado a revisión. La publicación pública sigue tras Super Admin.",
   restaurant_publishBlocked: "Aún no se puede enviar",
   restaurant_publishFailed: "Error al publicar",
-  restaurant_openNow: "Abierto ahora",
   restaurant_searchMenu: "Buscar en el menú...",
   restaurant_deliveryAvailable: "Entrega disponible",
   restaurant_pickup: "Para recoger",

@@ -21,7 +21,8 @@ import {
   fetchServicesBusiness,
   fetchServicesPortfolio,
   fetchServicesReviews,
-  formatServicesPrice,
+  formatServicesOfferPrice,
+  primaryServicesCta,
   removeServicesFavorite,
   reportServicesEntity,
   startServicesConversation,
@@ -296,16 +297,39 @@ function BusinessDetailBody({ id }: { id: number }) {
                 key={s.id}
                 href={`/services/service/${s.id}`}
                 className="flex items-center justify-between gap-3 rounded-xl border border-[hsl(152,20%,88%)] bg-white px-3 py-3"
+                data-testid={`services-offer-card-${s.id}`}
               >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-bold">{s.name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {t("services.durationMin", { min: s.durationMinutes })}
+                <div className="flex min-w-0 items-center gap-3">
+                  {s.imageUrl ? (
+                    <img
+                      src={s.imageUrl}
+                      alt=""
+                      className="h-12 w-12 shrink-0 rounded-lg object-cover"
+                    />
+                  ) : (
+                    <div className="h-12 w-12 shrink-0 rounded-lg bg-[hsl(152,30%,94%)]" />
+                  )}
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold">{s.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {t("services.durationMin", { min: s.durationMinutes })}
+                      {" · "}
+                      {s.serviceLocation === "remote"
+                        ? t("services.remote", { defaultValue: "Remote" })
+                        : t("services.onSite", { defaultValue: "On-site" })}
+                    </p>
+                  </div>
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className="text-sm font-extrabold text-[hsl(152,45%,35%)]">
+                    {formatServicesOfferPrice(s)}
+                  </p>
+                  <p className="text-[10px] font-semibold uppercase text-muted-foreground">
+                    {primaryServicesCta(s) === "quote"
+                      ? t("services.requestQuote", { defaultValue: "Request a quote" })
+                      : t("services.chooseService", { defaultValue: "Choose this service" })}
                   </p>
                 </div>
-                <p className="shrink-0 text-sm font-extrabold text-[hsl(152,45%,35%)]">
-                  {formatServicesPrice(s.price, s.currency)}
-                </p>
               </Link>
             ))
           )}
@@ -394,13 +418,36 @@ function BusinessDetailBody({ id }: { id: number }) {
       )}
 
       <div className="sticky bottom-4 z-20">
-        <Link
-          href={`/services/book/${biz.id}`}
-          className="flex w-full items-center justify-center rounded-2xl bg-[hsl(152,45%,38%)] py-3.5 text-sm font-extrabold text-white shadow-lg"
-          data-testid="services-book-cta"
-        >
-          {t("services.bookCta")}
-        </Link>
+        {(() => {
+          const first = services[0];
+          if (!first) {
+            return (
+              <Link
+                href={`/services/quote?businessId=${biz.id}`}
+                className="flex w-full items-center justify-center rounded-2xl bg-[hsl(152,45%,38%)] py-3.5 text-sm font-extrabold text-white shadow-lg"
+                data-testid="services-request-quote-cta"
+              >
+                {t("services.requestQuote", { defaultValue: "Request a quote" })}
+              </Link>
+            );
+          }
+          const cta = primaryServicesCta(first);
+          return (
+            <Link
+              href={
+                cta === "quote"
+                  ? `/services/quote?businessId=${biz.id}&serviceId=${first.id}`
+                  : `/services/book/${biz.id}?serviceId=${first.id}`
+              }
+              className="flex w-full items-center justify-center rounded-2xl bg-[hsl(152,45%,38%)] py-3.5 text-sm font-extrabold text-white shadow-lg"
+              data-testid={cta === "quote" ? "services-request-quote-cta" : "services-book-cta"}
+            >
+              {cta === "quote"
+                ? t("services.requestQuote", { defaultValue: "Request a quote" })
+                : t("services.chooseService", { defaultValue: "Choose this service" })}
+            </Link>
+          );
+        })()}
       </div>
     </div>
   );

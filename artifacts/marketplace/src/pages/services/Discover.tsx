@@ -66,6 +66,10 @@ function DiscoverBody({
     domainParam === "local" || domainParam === "digital" ? domainParam : undefined;
   const [openNow, setOpenNow] = useState(false);
   const [homeService, setHomeService] = useState(false);
+  const [delivery, setDelivery] = useState<"all" | "remote" | "on_site">(
+    domainParam === "digital" ? "remote" : domainParam === "local" ? "on_site" : "all",
+  );
+  const [commune, setCommune] = useState(qs.get("commune") || "");
   const [minRating, setMinRating] = useState(qs.get("minRating") ? Number(qs.get("minRating")) : 0);
   const [maxPrice, setMaxPrice] = useState("");
   const [radiusKm, setRadiusKm] = useState(40);
@@ -114,26 +118,30 @@ function DiscoverBody({
     const maxPriceMinor = maxPrice.trim()
       ? Math.round(Number(maxPrice) * 100)
       : undefined;
+    const effectiveDomain =
+      delivery === "remote" ? "digital" : delivery === "on_site" ? "local" : domain;
+    const isRemoteBrowse = effectiveDomain === "digital";
     fetchServicesBusinesses({
       q: debouncedQ || undefined,
       country: country || undefined,
+      commune: !isRemoteBrowse && commune.trim() ? commune.trim() : undefined,
       businessType: categorySlug
         ? undefined
         : businessType === "all"
           ? undefined
           : businessType,
       categorySlug: categorySlug || undefined,
-      domain,
+      domain: effectiveDomain,
       openNow: openNow || undefined,
       homeService: homeService || undefined,
       featured: featuredOnly || undefined,
       minRating: minRating > 0 ? minRating : undefined,
       maxPriceMinor: maxPriceMinor != null && Number.isFinite(maxPriceMinor) ? maxPriceMinor : undefined,
-      nearby: domain === "digital" ? false : (lat != null && lng != null),
-      radiusKm: domain === "digital" ? undefined : (lat != null && lng != null ? radiusKm : undefined),
-      lat: domain === "digital" ? undefined : (lat ?? undefined),
-      lng: domain === "digital" ? undefined : (lng ?? undefined),
-      sortBy: domain === "digital" ? (sortBy === "distance" ? "rating" : effectiveSort) : effectiveSort,
+      nearby: isRemoteBrowse ? false : (lat != null && lng != null),
+      radiusKm: isRemoteBrowse ? undefined : (lat != null && lng != null ? radiusKm : undefined),
+      lat: isRemoteBrowse ? undefined : (lat ?? undefined),
+      lng: isRemoteBrowse ? undefined : (lng ?? undefined),
+      sortBy: isRemoteBrowse ? (sortBy === "distance" ? "rating" : effectiveSort) : effectiveSort,
       limit: 48,
     })
       .then((res) => {
@@ -170,6 +178,8 @@ function DiscoverBody({
     domain,
     openNow,
     homeService,
+    delivery,
+    commune,
     minRating,
     maxPrice,
     radiusKm,
@@ -222,6 +232,23 @@ function DiscoverBody({
               ))}
             </select>
           </label>
+          <select
+            value={delivery}
+            onChange={(e) => setDelivery(e.target.value as typeof delivery)}
+            className="rounded-xl border border-[hsl(152,20%,88%)] bg-white px-2.5 py-2 text-xs font-semibold shadow-sm outline-none"
+            data-testid="services-delivery-filter"
+          >
+            <option value="all">{t("services.deliveryAll", { defaultValue: "All delivery" })}</option>
+            <option value="on_site">{t("services.onSite", { defaultValue: "On-site" })}</option>
+            <option value="remote">{t("services.remote", { defaultValue: "Remote" })}</option>
+          </select>
+          <Link
+            href="/services/center"
+            className="inline-flex items-center rounded-xl bg-[hsl(152,45%,38%)] px-2.5 py-2 text-xs font-bold text-white shadow-sm"
+            data-testid="services-add-service"
+          >
+            {t("services.addService", { defaultValue: "Add service" })}
+          </Link>
           <button
             type="button"
             onClick={() => setShowFilters((v) => !v)}
@@ -263,6 +290,24 @@ function DiscoverBody({
               <input type="checkbox" checked={homeService} onChange={(e) => setHomeService(e.target.checked)} />
               {t("services.homeService")}
             </label>
+            {delivery !== "remote" ? (
+              <label className="flex flex-col gap-1">
+                <span>{t("services.commune", { defaultValue: "Commune" })}</span>
+                <input
+                  value={commune}
+                  onChange={(e) => setCommune(e.target.value)}
+                  placeholder="Delmas…"
+                  className="rounded-lg border border-[hsl(152,20%,88%)] px-2 py-1.5"
+                  data-testid="services-commune-filter"
+                />
+              </label>
+            ) : (
+              <p className="rounded-lg bg-[hsl(152,35%,96%)] px-2 py-1.5 text-[hsl(152,30%,30%)] sm:col-span-2">
+                {t("services.remoteCountryOnly", {
+                  defaultValue: "Remote services use your Flexa country — no commune required.",
+                })}
+              </p>
+            )}
             <label className="flex flex-col gap-1">
               <span>{t("services.minRating")}</span>
               <select

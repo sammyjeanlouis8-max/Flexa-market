@@ -64,6 +64,12 @@ import {
   isDigitalServicesCategory,
 } from "../lib/servicesCategoriesCatalog";
 import { fromMinorUnits } from "../lib/servicesMoney";
+import {
+  normalizeOfferingDelivery,
+  normalizeOfferingPricing,
+  offeringPriceLabel,
+  primaryCtaForPriceType,
+} from "../lib/servicesOfferingCta";
 import { createServicesPaymentIntent } from "../lib/servicesStripe";
 import {
   assertOwnedServicesIdvKey,
@@ -401,7 +407,28 @@ function shapeOwnerBusiness(row: typeof servicesBusinessesTable.$inferSelect) {
   };
 }
 
+function formatOfferingMoney(amount: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency: currency || "USD",
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    return `${amount.toFixed(2)} ${currency}`;
+  }
+}
+
 function shapePublicOffering(row: typeof servicesOfferingsTable.$inferSelect) {
+  const price = fromMinorUnits(row.priceMinor, row.currency);
+  const cta = primaryCtaForPriceType(row.priceType);
+  const priceLabel = offeringPriceLabel({
+    priceType: row.priceType,
+    price,
+    currency: row.currency,
+    formatMoney: formatOfferingMoney,
+  });
+
   return {
     id: row.id,
     businessId: row.businessId,
@@ -411,8 +438,11 @@ function shapePublicOffering(row: typeof servicesOfferingsTable.$inferSelect) {
     imageUrl: row.imageUrl,
     priceType: row.priceType,
     priceMinor: row.priceMinor,
-    price: fromMinorUnits(row.priceMinor, row.currency),
+    price,
     currency: row.currency,
+    /** book = choose fixed/hourly/starting service; quote = request a quote */
+    cta,
+    priceLabel,
     durationMinutes: row.durationMinutes,
     prepMinutes: row.prepMinutes,
     cleanupMinutes: row.cleanupMinutes,
@@ -1907,15 +1937,20 @@ router.post("/services/my-businesses/:id/offerings", requireServicesAuthAccess, 
   if (!business) { res.status(404).json({ error: "Not found" }); return; }
   const body = req.body ?? {};
   const name = String(body.name || "").trim().slice(0, 160);
-  const priceType = String(body.priceType || "fixed");
-  if (!["fixed", "hourly", "quote", "starting"].includes(priceType)) {
-    res.status(400).json({ error: "Invalid priceType", allowed: ["fixed", "hourly", "quote", "starting"] });
-    return;
+  const pricing = normalizeOfferingPricing({
+    priceType: String(body.priceType || "fixed"),
+    priceMinor: body.priceMinor != null ? Number(body.priceMinor) : 0,
+  });
+  if (!pricing.ok) {
+    res.status(400).json({ error: pricing.error }); return;
   }
-  const priceMinor = body.priceMinor != null
-    ? Math.max(0, Math.floor(Number(body.priceMinor)))
-    : 0;
-  if (!name || !Number.isFinite(priceMinor)) {
+  const delivery = normalizeOfferingDelivery(body.serviceLocation || "at_customer");
+  if (!delivery.ok) {
+    res.status(400).json({ error: delivery.error }); return;
+  }
+  const priceType = pricing.priceType;
+  const priceMinor = pricing.priceMinor;
+  if (!name) {
     res.status(400).json({ error: "name is required" }); return;
   }
   const status = String(body.status || "active");
@@ -1936,7 +1971,7 @@ router.post("/services/my-businesses/:id/offerings", requireServicesAuthAccess, 
     durationMinutes: Math.max(5, Math.floor(Number(body.durationMinutes) || 60)),
     prepMinutes: Math.max(0, Math.floor(Number(body.prepMinutes) || 0)),
     cleanupMinutes: Math.max(0, Math.floor(Number(body.cleanupMinutes) || 0)),
-    serviceLocation: String(body.serviceLocation || "at_customer"),
+    serviceLocation: delivery.serviceLocation,
     travelFeeMinor: Math.max(0, Math.floor(Number(body.travelFeeMinor) || 0)),
     depositRequired: !!body.depositRequired,
     depositMinor: Math.max(0, Math.floor(Number(body.depositMinor) || 0)),
@@ -1989,13 +2024,28 @@ router.patch("/services/my-businesses/:id/offerings/:offeringId", requireService
     }
     patch.imageUrl = nextImage || null;
   }
-  if (body.priceType != null) patch.priceType = String(body.priceType);
-  if (body.priceMinor != null) patch.priceMinor = Math.max(0, Math.floor(Number(body.priceMinor)));
+  if (body.priceType != null || body.priceMinor != null) {
+    const pricing = normalizeOfferingPricing({
+      priceType: body.priceType != null ? String(body.priceType) : svc.priceType,
+      priceMinor: body.priceMinor != null ? Number(body.priceMinor) : svc.priceMinor,
+    });
+    if (!pricing.ok) {
+      res.status(400).json({ error: pricing.error }); return;
+    }
+    patch.priceType = pricing.priceType;
+    patch.priceMinor = pricing.priceMinor;
+  }
   if (body.currency != null) patch.currency = String(body.currency).toUpperCase().slice(0, 3);
   if (body.durationMinutes != null) patch.durationMinutes = Math.max(5, Math.floor(Number(body.durationMinutes)));
   if (body.prepMinutes != null) patch.prepMinutes = Math.max(0, Math.floor(Number(body.prepMinutes)));
   if (body.cleanupMinutes != null) patch.cleanupMinutes = Math.max(0, Math.floor(Number(body.cleanupMinutes)));
-  if (body.serviceLocation != null) patch.serviceLocation = String(body.serviceLocation);
+  if (body.serviceLocation != null) {
+    const delivery = normalizeOfferingDelivery(body.serviceLocation);
+    if (!delivery.ok) {
+      res.status(400).json({ error: delivery.error }); return;
+    }
+    patch.serviceLocation = delivery.serviceLocation;
+  }
   if (body.travelFeeMinor != null) patch.travelFeeMinor = Math.max(0, Math.floor(Number(body.travelFeeMinor)));
   if (typeof body.depositRequired === "boolean") patch.depositRequired = body.depositRequired;
   if (body.depositMinor != null) patch.depositMinor = Math.max(0, Math.floor(Number(body.depositMinor)));
@@ -2110,17 +2160,23 @@ router.post("/services/my-businesses/:id/services", requireServicesAuthAccess, r
   if (!business) { res.status(404).json({ error: "Not found" }); return; }
   const body = req.body ?? {};
   const name = String(body.name || "").trim().slice(0, 160);
-  const priceType = String(body.priceType || "fixed");
-  if (!["fixed", "hourly", "quote", "starting"].includes(priceType)) {
-    res.status(400).json({ error: "Invalid priceType", allowed: ["fixed", "hourly", "quote", "starting"] });
-    return;
-  }
-  const priceMinor = body.priceMinor != null
-    ? Math.max(0, Math.floor(Number(body.priceMinor)))
+  const rawPriceMinor = body.priceMinor != null
+    ? Number(body.priceMinor)
     : body.price != null
-      ? Math.max(0, Math.round(Number(body.price) * 100))
+      ? Math.round(Number(body.price) * 100)
       : 0;
-  if (!name || !Number.isFinite(priceMinor)) {
+  const pricing = normalizeOfferingPricing({
+    priceType: String(body.priceType || "fixed"),
+    priceMinor: rawPriceMinor,
+  });
+  if (!pricing.ok) {
+    res.status(400).json({ error: pricing.error }); return;
+  }
+  const delivery = normalizeOfferingDelivery(body.serviceLocation || "at_customer");
+  if (!delivery.ok) {
+    res.status(400).json({ error: delivery.error }); return;
+  }
+  if (!name) {
     res.status(400).json({ error: "name is required" }); return;
   }
   const status = String(body.status || "active");
@@ -2135,13 +2191,13 @@ router.post("/services/my-businesses/:id/services", requireServicesAuthAccess, r
     name,
     description: String(body.description || "").slice(0, 4000),
     imageUrl: imageUrl || null,
-    priceType,
-    priceMinor,
+    priceType: pricing.priceType,
+    priceMinor: pricing.priceMinor,
     currency: String(body.currency || business.currency || "USD").toUpperCase().slice(0, 3),
     durationMinutes: Math.max(5, Math.floor(Number(body.durationMinutes) || 60)),
     prepMinutes: Math.max(0, Math.floor(Number(body.prepMinutes) || 0)),
     cleanupMinutes: Math.max(0, Math.floor(Number(body.cleanupMinutes) || 0)),
-    serviceLocation: String(body.serviceLocation || "at_customer"),
+    serviceLocation: delivery.serviceLocation,
     travelFeeMinor: Math.max(0, Math.floor(Number(body.travelFeeMinor) || 0)),
     depositRequired: !!body.depositRequired,
     depositMinor: Math.max(0, Math.floor(Number(body.depositMinor) || 0)),
@@ -2192,12 +2248,31 @@ router.patch("/services/my-businesses/:id/services/:serviceId", requireServicesA
     }
     patch.imageUrl = nextImage || null;
   }
-  if (body.priceType != null) patch.priceType = String(body.priceType);
-  if (body.priceMinor != null) patch.priceMinor = Math.max(0, Math.floor(Number(body.priceMinor)));
-  else if (body.price != null) patch.priceMinor = Math.max(0, Math.round(Number(body.price) * 100));
+  if (body.priceType != null || body.priceMinor != null || body.price != null) {
+    const rawMinor = body.priceMinor != null
+      ? Number(body.priceMinor)
+      : body.price != null
+        ? Math.round(Number(body.price) * 100)
+        : svc.priceMinor;
+    const pricing = normalizeOfferingPricing({
+      priceType: body.priceType != null ? String(body.priceType) : svc.priceType,
+      priceMinor: rawMinor,
+    });
+    if (!pricing.ok) {
+      res.status(400).json({ error: pricing.error }); return;
+    }
+    patch.priceType = pricing.priceType;
+    patch.priceMinor = pricing.priceMinor;
+  }
   if (body.currency != null) patch.currency = String(body.currency).toUpperCase().slice(0, 3);
   if (body.durationMinutes != null) patch.durationMinutes = Math.max(5, Math.floor(Number(body.durationMinutes)));
-  if (body.serviceLocation != null) patch.serviceLocation = String(body.serviceLocation);
+  if (body.serviceLocation != null) {
+    const delivery = normalizeOfferingDelivery(body.serviceLocation);
+    if (!delivery.ok) {
+      res.status(400).json({ error: delivery.error }); return;
+    }
+    patch.serviceLocation = delivery.serviceLocation;
+  }
   if (body.status != null) patch.status = String(body.status);
   const nextStatus = patch.status ?? svc.status;
   const nextImage = patch.imageUrl !== undefined ? patch.imageUrl : svc.imageUrl;
@@ -2322,6 +2397,8 @@ async function createBookingCore(input: {
   offeringId: number;
   staffId: number | null;
   serviceLocation: string;
+  /** When converting an accepted quote, lock the agreed price (not live offering). */
+  priceMinorOverride?: number | null;
   startsAt: Date;
   customerName?: string | null;
   customerPhone?: string | null;
@@ -2375,10 +2452,24 @@ async function createBookingCore(input: {
   )).limit(1);
   if (!service) throw Object.assign(new Error("SERVICE_NOT_FOUND"), { http: 404 });
 
-  const loc = input.serviceLocation === "at_customer" ? "at_customer" : "at_business";
-  if (service.serviceLocation !== "both" && service.serviceLocation !== loc) {
+  const requestedLoc = String(input.serviceLocation || "at_business").toLowerCase();
+  const loc =
+    requestedLoc === "remote"
+      ? "remote"
+      : requestedLoc === "at_customer" || requestedLoc === "on_site"
+        ? "at_customer"
+        : "at_business";
+  const offeringLoc = String(service.serviceLocation || "").toLowerCase();
+  const locationOk =
+    offeringLoc === "both"
+    || offeringLoc === loc
+    || (offeringLoc === "remote" && loc === "remote")
+    || (offeringLoc === "at_customer" && loc === "at_customer")
+    || (offeringLoc === "at_business" && loc === "at_business");
+  if (!locationOk) {
     throw Object.assign(new Error("LOCATION_UNSUPPORTED"), { http: 400 });
   }
+  // Remote (Fiverr-style) never requires a commune/address.
   if (loc === "at_customer" && !input.customerAddress && !input.manual) {
     throw Object.assign(new Error("ADDRESS_REQUIRED"), { http: 400 });
   }
@@ -2453,7 +2544,10 @@ async function createBookingCore(input: {
   const totalBlock = service.durationMinutes + service.prepMinutes + service.cleanupMinutes + travelMinutes;
   const endsAt = new Date(input.startsAt.getTime() + totalBlock * 60_000);
   const depositMinor = computeDepositMinor(service);
-  const totalMinor = service.priceMinor + travelFeeMinor;
+  const lockedPriceMinor = input.priceMinorOverride != null && Number.isFinite(input.priceMinorOverride)
+    ? Math.max(0, Math.floor(Number(input.priceMinorOverride)))
+    : service.priceMinor;
+  const totalMinor = lockedPriceMinor + travelFeeMinor;
   const currency = service.currency || biz.currency || "USD";
 
   if (input.paymentMode === "deposit" && depositMinor <= 0) {
@@ -2513,7 +2607,7 @@ async function createBookingCore(input: {
       timezone: biz.timezone,
       serviceNameSnapshot: service.name,
       durationMinutesSnapshot: service.durationMinutes,
-      priceMinorSnapshot: service.priceMinor,
+      priceMinorSnapshot: lockedPriceMinor,
       travelFeeMinorSnapshot: travelFeeMinor,
       depositMinorSnapshot: depositMinor,
       currency,
@@ -2630,6 +2724,20 @@ router.post("/services/bookings", requireServicesAuthAccess, requireNotRestricte
   }
   if (!["full", "deposit", "pay_at_location"].includes(paymentMode)) {
     res.status(400).json({ error: "Invalid paymentMode" }); return;
+  }
+  // Quote-priced offerings must go through POST /services/quotes first.
+  {
+    const [offeringGate] = await db.select({
+      priceType: servicesOfferingsTable.priceType,
+    }).from(servicesOfferingsTable).where(eq(servicesOfferingsTable.id, offeringId)).limit(1);
+    if (offeringGate && primaryCtaForPriceType(offeringGate.priceType) === "quote") {
+      res.status(400).json({
+        error: "This service is quote-based. Request a quote instead of booking directly.",
+        code: "QUOTE_REQUIRED",
+        cta: "quote",
+      });
+      return;
+    }
   }
   const phone = body.customerPhone != null ? String(body.customerPhone).trim() : "";
   if (phone && !isValidBusinessPhone(phone)) {
@@ -3988,6 +4096,96 @@ router.get("/services/admin/audit", requireAuth, requireSuperAdmin, async (req, 
 
 /* ─── QUOTES ─────────────────────────────────────────────────────────────── */
 
+/** Open / reuse Flexa chat so the quote request appears in the existing inbox. */
+async function seedServicesQuoteConversation(input: {
+  business: typeof servicesBusinessesTable.$inferSelect;
+  customerId: number;
+  quoteId: number;
+  offeringId: number | null;
+  title: string;
+  description: string;
+}): Promise<number | null> {
+  try {
+    const sellerId = input.business.ownerId;
+    const [existing] = await db.select().from(conversationsTable).where(and(
+      eq(conversationsTable.servicesBusinessId, input.business.id),
+      eq(conversationsTable.buyerId, input.customerId),
+      eq(conversationsTable.sellerId, sellerId),
+      eq(conversationsTable.conversationType, "services"),
+    )).limit(1);
+
+    let conversationId = existing?.id ?? 0;
+    if (!conversationId) {
+      const [conv] = await db.insert(conversationsTable).values({
+        listingId: null,
+        restaurantId: null,
+        servicesBusinessId: input.business.id,
+        buyerId: input.customerId,
+        sellerId,
+        conversationType: "services",
+      }).returning();
+      conversationId = conv.id;
+    }
+
+    const clientMessageId = `services-quote-${input.quoteId}`;
+    const [dup] = await db.select({ id: messagesTable.id }).from(messagesTable).where(and(
+      eq(messagesTable.conversationId, conversationId),
+      eq(messagesTable.clientMessageId, clientMessageId),
+    )).limit(1);
+    if (dup) return conversationId;
+
+    const content = [
+      `Quote request #${input.quoteId}`,
+      input.title ? `Title: ${input.title}` : "",
+      input.description ? input.description.slice(0, 1500) : "",
+    ].filter(Boolean).join("\n");
+
+    const [msg] = await db.insert(messagesTable).values({
+      conversationId,
+      senderId: input.customerId,
+      content,
+      messageType: "text",
+      clientMessageId,
+    }).onConflictDoNothing().returning();
+
+    if (msg) {
+      const preview = `Quote #${input.quoteId}: ${input.title || "Request"}`.slice(0, 160);
+      await db.update(conversationsTable).set({
+        lastMessage: preview,
+        lastMessageAt: msg.createdAt,
+      }).where(eq(conversationsTable.id, conversationId));
+      try {
+        emitNewMessage(conversationId, {
+          id: msg.id,
+          conversationId,
+          senderId: input.customerId,
+          senderName: "",
+          senderAvatar: null,
+          senderIsAdmin: false,
+          content: msg.content,
+          messageType: msg.messageType,
+          mediaUrl: null,
+          imageUrl: null,
+          isRead: false,
+          isListened: false,
+          isDeleted: false,
+          clientMessageId: msg.clientMessageId ?? null,
+          createdAt: msg.createdAt.toISOString(),
+        });
+        emitConvUpdate(conversationId, {
+          lastMessage: preview,
+          lastMessageAt: msg.createdAt.toISOString(),
+        });
+      } catch {
+        /* socket optional */
+      }
+    }
+    return conversationId;
+  } catch {
+    return null;
+  }
+}
+
 function shapeQuote(row: typeof servicesQuotesTable.$inferSelect) {
   return {
     id: row.id,
@@ -4041,6 +4239,8 @@ router.post("/services/quotes", requireServicesAuthAccess, requireNotRestricted,
   const offeringId = body.offeringId != null || body.serviceId != null
     ? Number(body.offeringId ?? body.serviceId)
     : null;
+  let offeringPriceType = String(body.priceType || "quote");
+  let offeringLocation = String(body.serviceLocation || "at_customer");
   if (offeringId != null && Number.isFinite(offeringId)) {
     const [offering] = await db.select().from(servicesOfferingsTable).where(and(
       eq(servicesOfferingsTable.id, offeringId),
@@ -4048,14 +4248,25 @@ router.post("/services/quotes", requireServicesAuthAccess, requireNotRestricted,
       eq(servicesOfferingsTable.status, "active"),
     )).limit(1);
     if (!offering) { res.status(404).json({ error: "Offering not found" }); return; }
+    offeringPriceType = offering.priceType || offeringPriceType;
+    offeringLocation = offering.serviceLocation || offeringLocation;
   }
 
+  // Clients should send idempotencyKey so double-tap / offline retry returns the same quote.
   const idempotencyKey = body.idempotencyKey ? String(body.idempotencyKey).slice(0, 120) : null;
   if (idempotencyKey) {
     const [existing] = await db.select().from(servicesQuotesTable)
       .where(eq(servicesQuotesTable.idempotencyKey, idempotencyKey)).limit(1);
     if (existing) {
-      res.status(200).json({ quote: shapeQuote(existing), deduped: true });
+      const conversationId = await seedServicesQuoteConversation({
+        business: biz,
+        customerId: req.userId!,
+        quoteId: existing.id,
+        offeringId: existing.offeringId,
+        title: existing.title || "",
+        description: existing.description || existing.customerNotes || "",
+      });
+      res.status(200).json({ quote: shapeQuote(existing), deduped: true, conversationId });
       return;
     }
   }
@@ -4069,12 +4280,12 @@ router.post("/services/quotes", requireServicesAuthAccess, requireNotRestricted,
     title: String(body.title || "").trim().slice(0, 200),
     description: String(body.description || "").trim().slice(0, 4000),
     customerNotes: String(body.customerNotes || "").trim().slice(0, 2000),
-    serviceLocation: String(body.serviceLocation || "at_customer"),
+    serviceLocation: String(body.serviceLocation || offeringLocation || "at_customer"),
     customerAddress: body.customerAddress ? String(body.customerAddress).slice(0, 500) : null,
     customerLatitude: body.customerLatitude != null ? Number(body.customerLatitude) : null,
     customerLongitude: body.customerLongitude != null ? Number(body.customerLongitude) : null,
     currency: String(body.currency || biz.currency || "USD").toUpperCase().slice(0, 3),
-    priceType: String(body.priceType || "quote"),
+    priceType: String(body.priceType || offeringPriceType || "quote"),
     idempotencyKey,
   }).returning();
 
@@ -4086,7 +4297,19 @@ router.post("/services/quotes", requireServicesAuthAccess, requireNotRestricted,
     href: `/services/center/${biz.id}/quotes`,
   });
 
-  res.status(201).json({ quote: shapeQuote(created) });
+  const conversationId = await seedServicesQuoteConversation({
+    business: biz,
+    customerId: req.userId!,
+    quoteId: created.id,
+    offeringId: created.offeringId,
+    title: created.title || "",
+    description: created.description || created.customerNotes || "",
+  });
+
+  res.status(201).json({
+    quote: shapeQuote(created),
+    conversationId,
+  });
 });
 
 router.get("/services/my-quotes", requireServicesAuthAccess, async (req, res): Promise<void> => {
@@ -4118,6 +4341,10 @@ router.post("/services/quotes/:id/respond", requireServicesAuthAccess, async (re
   if (!quote) { res.status(404).json({ error: "Not found" }); return; }
   const access = await canAccessServicesCenter(req.userId!, quote.businessId, req.user);
   if (!access.ok) { res.status(403).json({ error: "Forbidden" }); return; }
+  // Idempotent: already quoted → return current row
+  if (quote.status === "quoted") {
+    res.status(200).json({ quote: shapeQuote(quote), deduped: true }); return;
+  }
   if (!canTransitionServicesQuote(quote.status, "quoted")) {
     res.status(400).json({ error: `Cannot respond from status ${quote.status}` }); return;
   }
@@ -4162,6 +4389,10 @@ router.post("/services/quotes/:id/accept", requireServicesAuthAccess, async (req
   if (!quote) { res.status(404).json({ error: "Not found" }); return; }
   if (quote.customerId !== req.userId && !isStaff(req.user)) {
     res.status(403).json({ error: "Forbidden" }); return;
+  }
+  // Idempotent accept
+  if (quote.status === "accepted" || quote.status === "converted_to_booking") {
+    res.status(200).json({ quote: shapeQuote(quote), deduped: true, reservation: null }); return;
   }
   if (!canTransitionServicesQuote(quote.status, "accepted")) {
     res.status(400).json({ error: `Cannot accept from status ${quote.status}` }); return;
@@ -4271,6 +4502,8 @@ router.post("/services/quotes/:id/convert-to-booking", requireServicesAuthAccess
       offeringId: quote.offeringId,
       staffId: quote.staffId,
       serviceLocation: quote.serviceLocation || "at_customer",
+      // Lock the accepted quote price even if the public offering changes later.
+      priceMinorOverride: quote.proposedPriceMinor,
       startsAt,
       customerName: null,
       customerPhone: null,
@@ -4319,6 +4552,10 @@ router.post("/services/quotes/:id/reject", requireServicesAuthAccess, async (req
   const isCustomer = quote.customerId === req.userId;
   if (!isCustomer && !access.ok) {
     res.status(403).json({ error: "Forbidden" }); return;
+  }
+  // Idempotent reject
+  if (quote.status === "rejected") {
+    res.status(200).json({ quote: shapeQuote(quote), deduped: true }); return;
   }
   if (!canTransitionServicesQuote(quote.status, "rejected")) {
     res.status(400).json({ error: `Cannot reject from status ${quote.status}` }); return;

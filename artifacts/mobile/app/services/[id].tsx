@@ -51,7 +51,21 @@ export default function ServicesBusinessProfileScreen() {
       .finally(() => setLoading(false));
   }, [load, t]);
 
-  function bookService(service: ServicesOffering) {
+  function primaryAction(service: ServicesOffering) {
+    const isQuote =
+      service.cta === "quote"
+      || String(service.priceType || "").toLowerCase() === "quote";
+    if (isQuote) {
+      router.push({
+        pathname: "/services/quote",
+        params: {
+          businessId: String(businessId),
+          serviceId: String(service.id),
+          serviceLocation: String(service.serviceLocation || "at_customer"),
+        },
+      } as any);
+      return;
+    }
     router.push({
       pathname: "/services/book",
       params: {
@@ -233,7 +247,12 @@ export default function ServicesBusinessProfileScreen() {
                     <View style={{ flex: 1, paddingRight: 8 }}>
                       <Text style={styles.svcName}>{svc.name}</Text>
                       <Text style={styles.muted}>
-                        {formatServicesMoney(svc.price, svc.currency)} · {svc.durationMinutes} min
+                        {(svc.cta === "quote" || String(svc.priceType).toLowerCase() === "quote"
+                          ? (t("services_onQuote") || "On quote")
+                          : formatServicesMoney(svc.price, svc.currency))}
+                        {" · "}
+                        {svc.durationMinutes} min
+                        {svc.serviceLocation === "remote" ? ` · ${t("services_remote") || "Remote"}` : ""}
                       </Text>
                       {svc.description ? (
                         <Text style={styles.svcDesc} numberOfLines={2}>{svc.description}</Text>
@@ -243,8 +262,12 @@ export default function ServicesBusinessProfileScreen() {
                       <Pressable testID="auto-id-0a4ad09c" style={styles.messageBtnSmall} onPress={() => void onMessage(svc.id)}>
                         <Text style={styles.messageBtnSmallText}>{t("services_message") || "Message"}</Text>
                       </Pressable>
-                      <Pressable testID="auto-id-ff2826e9" style={styles.bookBtn} onPress={() => bookService(svc)}>
-                        <Text style={styles.bookBtnText}>{t("services_book")}</Text>
+                      <Pressable testID="auto-id-ff2826e9" style={styles.bookBtn} onPress={() => primaryAction(svc)}>
+                        <Text style={styles.bookBtnText}>
+                          {svc.cta === "quote" || String(svc.priceType).toLowerCase() === "quote"
+                            ? (t("services_requestQuote") || "Request quote")
+                            : (t("services_chooseService") || t("services_book") || "Choose")}
+                        </Text>
                       </Pressable>
                     </View>
                   </View>

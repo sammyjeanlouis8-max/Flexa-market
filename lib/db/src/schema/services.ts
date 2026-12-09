@@ -207,7 +207,7 @@ export const servicesOfferingsTable = pgTable("services_offerings", {
   durationMinutes: integer("duration_minutes").notNull().default(60),
   prepMinutes: integer("prep_minutes").notNull().default(0),
   cleanupMinutes: integer("cleanup_minutes").notNull().default(0),
-  /** at_business | at_customer | both */
+  /** at_business | at_customer | both | remote (Fiverr-style digital delivery) */
   serviceLocation: text("service_location").notNull().default("at_customer"),
   travelFeeMinor: integer("travel_fee_minor").notNull().default(0),
   depositRequired: boolean("deposit_required").notNull().default(false),

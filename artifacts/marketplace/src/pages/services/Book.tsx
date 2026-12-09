@@ -65,7 +65,7 @@ function BookBody({ businessId }: { businessId: number }) {
   const [professionalId, setProfessionalId] = useState<number | null>(
     qs.get("professionalId") ? Number(qs.get("professionalId")) : null,
   );
-  const [serviceLocation, setServiceLocation] = useState<"at_business" | "at_customer">("at_business");
+  const [serviceLocation, setServiceLocation] = useState<"at_business" | "at_customer" | "remote">("at_business");
   const [date, setDate] = useState("");
   const [slot, setSlot] = useState<ServicesSlot | null>(null);
   const [slots, setSlots] = useState<ServicesSlot[]>([]);
@@ -124,6 +124,18 @@ function BookBody({ businessId }: { businessId: number }) {
   const professionals: ServicesProfessional[] = biz?.professionals ?? [];
   const selectedService = services.find((s) => s.id === serviceId) || null;
   const selectedPro = professionals.find((p) => p.id === professionalId) || null;
+
+  useEffect(() => {
+    if (!selectedService) return;
+    if (selectedService.serviceLocation === "remote") {
+      setServiceLocation("remote");
+    } else if (
+      selectedService.serviceLocation === "at_customer"
+      || selectedService.serviceLocation === "at_business"
+    ) {
+      setServiceLocation(selectedService.serviceLocation);
+    }
+  }, [selectedService?.id, selectedService?.serviceLocation]);
 
   useEffect(() => {
     if (!selectedService || !date || !biz) return;
@@ -402,29 +414,40 @@ function BookBody({ businessId }: { businessId: number }) {
 
       {step === "location" && (
         <div className="space-y-2">
-          {(["at_business", "at_customer"] as const).map((loc) => {
-            const allowed =
-              !selectedService
-              || selectedService.serviceLocation === "both"
-              || selectedService.serviceLocation === loc
-              || (loc === "at_customer" && biz.homeServiceAvailable);
-            if (!allowed && loc === "at_customer") return null;
-            return (
-              <button
-                key={loc}
-                type="button"
-                onClick={() => setServiceLocation(loc)}
-                className={cn(
-                  "w-full rounded-xl border px-3 py-3 text-left text-sm font-bold",
-                  serviceLocation === loc
-                    ? "border-[hsl(152,45%,55%)] bg-[hsl(152,40%,96%)]"
-                    : "border-[hsl(152,20%,88%)] bg-white",
-                )}
-              >
-                {loc === "at_business" ? t("services.atBusiness") : t("services.atCustomer")}
-              </button>
-            );
-          })}
+          {selectedService?.serviceLocation === "remote" ? (
+            <div className="rounded-xl border border-[hsl(152,30%,80%)] bg-[hsl(152,40%,96%)] px-3 py-3 text-sm font-bold">
+              {t("services.remote", { defaultValue: "Remote" })}
+              <p className="mt-1 text-xs font-medium text-muted-foreground">
+                {t("services.remoteNoAddress", {
+                  defaultValue: "Remote service — no commune/address required.",
+                })}
+              </p>
+            </div>
+          ) : (
+            (["at_business", "at_customer"] as const).map((loc) => {
+              const allowed =
+                !selectedService
+                || selectedService.serviceLocation === "both"
+                || selectedService.serviceLocation === loc
+                || (loc === "at_customer" && biz.homeServiceAvailable);
+              if (!allowed && loc === "at_customer") return null;
+              return (
+                <button
+                  key={loc}
+                  type="button"
+                  onClick={() => setServiceLocation(loc)}
+                  className={cn(
+                    "w-full rounded-xl border px-3 py-3 text-left text-sm font-bold",
+                    serviceLocation === loc
+                      ? "border-[hsl(152,45%,55%)] bg-[hsl(152,40%,96%)]"
+                      : "border-[hsl(152,20%,88%)] bg-white",
+                  )}
+                >
+                  {loc === "at_business" ? t("services.atBusiness") : t("services.atCustomer")}
+                </button>
+              );
+            })
+          )}
         </div>
       )}
 
@@ -521,7 +544,7 @@ function BookBody({ businessId }: { businessId: number }) {
         <div className="space-y-2 rounded-2xl border border-[hsl(152,20%,88%)] bg-white p-4 text-sm">
           <p><span className="text-muted-foreground">{t("services.services")}:</span> <strong>{selectedService.name}</strong></p>
           <p><span className="text-muted-foreground">{t("services.professionals")}:</span> <strong>{selectedPro?.fullName || t("services.anyProfessional")}</strong></p>
-          <p><span className="text-muted-foreground">{t("services.stepLocation")}:</span> <strong>{serviceLocation === "at_business" ? t("services.atBusiness") : t("services.atCustomer")}</strong></p>
+          <p><span className="text-muted-foreground">{t("services.stepLocation")}:</span> <strong>{serviceLocation === "remote" ? t("services.remote", { defaultValue: "Remote" }) : serviceLocation === "at_business" ? t("services.atBusiness") : t("services.atCustomer")}</strong></p>
           <p><span className="text-muted-foreground">{t("services.stepDate")}:</span> <strong>{new Date(slot.startsAt).toLocaleString()}</strong></p>
           <p className="text-lg font-black text-[hsl(152,45%,35%)]">
             {formatServicesPrice(selectedService.price, selectedService.currency)}

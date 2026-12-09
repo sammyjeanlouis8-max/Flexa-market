@@ -45,6 +45,10 @@ export default function ServicesCenterServicesScreen() {
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
   const [duration, setDuration] = useState("60");
+  const [priceType, setPriceType] = useState<"fixed" | "starting" | "quote" | "hourly">("fixed");
+  const [serviceLocation, setServiceLocation] = useState<
+    "at_customer" | "at_business" | "both" | "remote"
+  >("at_customer");
   const [imageUrls, setImageUrls] = useState<string[]>([]);
   const [imageError, setImageError] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -55,6 +59,10 @@ export default function ServicesCenterServicesScreen() {
   const [editPrice, setEditPrice] = useState("");
   const [editDuration, setEditDuration] = useState("60");
   const [editDescription, setEditDescription] = useState("");
+  const [editPriceType, setEditPriceType] = useState<"fixed" | "starting" | "quote" | "hourly">("fixed");
+  const [editServiceLocation, setEditServiceLocation] = useState<
+    "at_customer" | "at_business" | "both" | "remote"
+  >("at_customer");
   const [busyId, setBusyId] = useState<number | null>(null);
 
   const load = useCallback(async () => {
@@ -80,7 +88,7 @@ export default function ServicesCenterServicesScreen() {
   async function addService() {
     if (!token || !name.trim()) return;
     const dollars = Number(price);
-    if (!Number.isFinite(dollars) || dollars < 0) {
+    if (priceType !== "quote" && (!Number.isFinite(dollars) || dollars <= 0)) {
       setError(t("services_invalidPrice"));
       return;
     }
@@ -98,10 +106,12 @@ export default function ServicesCenterServicesScreen() {
         businessId,
         {
           name: name.trim(),
-          priceMinor: Math.round(dollars * 100),
+          priceType,
+          priceMinor: priceType === "quote" ? 0 : Math.round(dollars * 100),
           durationMinutes: Math.max(5, Math.floor(Number(duration) || 60)),
           currency,
           imageUrl,
+          serviceLocation,
           status: "active",
         },
         { token },
@@ -110,6 +120,8 @@ export default function ServicesCenterServicesScreen() {
       setName("");
       setPrice("");
       setDuration("60");
+      setPriceType("fixed");
+      setServiceLocation("at_customer");
       setImageUrls([]);
     } catch (e: any) {
       setError(e?.message || t("services_saveFailed"));
@@ -142,6 +154,8 @@ export default function ServicesCenterServicesScreen() {
     setEditPrice(String(svc.price ?? ""));
     setEditDuration(String(svc.durationMinutes || 60));
     setEditDescription(svc.description || "");
+    setEditPriceType((svc.priceType as typeof editPriceType) || "fixed");
+    setEditServiceLocation((svc.serviceLocation as typeof editServiceLocation) || "at_customer");
   }
 
   async function saveEdit() {
@@ -165,8 +179,18 @@ export default function ServicesCenterServicesScreen() {
           name: editName.trim() || undefined,
           description: editDescription.trim(),
           durationMinutes: Math.max(5, Math.floor(Number(editDuration) || 60)),
-          priceMinor: Number.isFinite(priceNum) ? Math.round(priceNum * 100) : undefined,
-          price: Number.isFinite(priceNum) ? priceNum : undefined,
+          priceType: editPriceType,
+          priceMinor: editPriceType === "quote"
+            ? 0
+            : Number.isFinite(priceNum)
+              ? Math.round(priceNum * 100)
+              : undefined,
+          price: editPriceType === "quote"
+            ? 0
+            : Number.isFinite(priceNum)
+              ? priceNum
+              : undefined,
+          serviceLocation: editServiceLocation,
           status: "active",
         },
         { token },
@@ -244,14 +268,55 @@ export default function ServicesCenterServicesScreen() {
             placeholder={t("services_serviceName")}
             placeholderTextColor={T.muted}
           />
+          <Text style={styles.chipLabel}>{t("services_priceModel") || "Pricing"}</Text>
+          <View style={styles.chipRow}>
+            {([
+              ["fixed", t("services_priceFixed") || "Fixed"],
+              ["starting", t("services_priceStarting") || "From"],
+              ["quote", t("services_priceQuote") || "On quote"],
+              ["hourly", t("services_priceHourly") || "Hourly"],
+            ] as const).map(([id, label]) => (
+              <Pressable
+                key={id}
+                testID={`services-price-type-${id}`}
+                style={[styles.chip, priceType === id && styles.chipOn]}
+                onPress={() => setPriceType(id)}
+              >
+                <Text style={[styles.chipText, priceType === id && styles.chipTextOn]}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Text style={styles.chipLabel}>{t("services_deliveryMode") || "How it’s done"}</Text>
+          <View style={styles.chipRow}>
+            {([
+              ["at_customer", t("services_onSite") || "On-site"],
+              ["at_business", t("services_atBusiness") || "At shop"],
+              ["both", t("services_bothLocations") || "Both"],
+              ["remote", t("services_remote") || "Remote"],
+            ] as const).map(([id, label]) => (
+              <Pressable
+                key={id}
+                testID={`services-delivery-${id}`}
+                style={[styles.chip, serviceLocation === id && styles.chipOn]}
+                onPress={() => setServiceLocation(id)}
+              >
+                <Text style={[styles.chipText, serviceLocation === id && styles.chipTextOn]}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
           <View style={styles.row}>
             <TextInput
               style={[styles.input, { flex: 1 }]}
               value={price}
               onChangeText={setPrice}
-              placeholder={t("services_price")}
+              placeholder={
+                priceType === "quote"
+                  ? (t("services_priceN/A") || "N/A (on quote)")
+                  : t("services_price")
+              }
               placeholderTextColor={T.muted}
               keyboardType="decimal-pad"
+              editable={priceType !== "quote"}
             />
             <TextInput
               style={[styles.input, { flex: 1 }]}
@@ -302,7 +367,15 @@ export default function ServicesCenterServicesScreen() {
                   <View style={{ flex: 1 }}>
                     <Text style={styles.title}>{svc.name}</Text>
                     <Text style={styles.muted}>
-                      {formatServicesMoney(svc.price, svc.currency)} · {svc.durationMinutes} min · {svc.status}
+                      {String(svc.priceType).toLowerCase() === "quote"
+                        ? (t("services_onQuote") || "On quote")
+                        : formatServicesMoney(svc.price, svc.currency)}
+                      {" · "}
+                      {svc.serviceLocation === "remote"
+                        ? (t("services_remote") || "Remote")
+                        : (t("services_onSite") || "On-site")}
+                      {" · "}
+                      {svc.durationMinutes} min · {svc.status}
                       {!svc.imageUrl ? ` · ${t("restaurant_missingImage") || "missing image"}` : ""}
                     </Text>
                   </View>
@@ -325,6 +398,38 @@ export default function ServicesCenterServicesScreen() {
                     placeholderTextColor={T.muted}
                     multiline
                   />
+                  <View style={styles.chipRow}>
+                    {([
+                      ["fixed", "Fixed"],
+                      ["starting", "From"],
+                      ["quote", "Quote"],
+                      ["hourly", "Hourly"],
+                    ] as const).map(([id, label]) => (
+                      <Pressable
+                        key={id}
+                        style={[styles.chip, editPriceType === id && styles.chipOn]}
+                        onPress={() => setEditPriceType(id)}
+                      >
+                        <Text style={[styles.chipText, editPriceType === id && styles.chipTextOn]}>{label}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                  <View style={styles.chipRow}>
+                    {([
+                      ["at_customer", "On-site"],
+                      ["at_business", "Shop"],
+                      ["both", "Both"],
+                      ["remote", "Remote"],
+                    ] as const).map(([id, label]) => (
+                      <Pressable
+                        key={id}
+                        style={[styles.chip, editServiceLocation === id && styles.chipOn]}
+                        onPress={() => setEditServiceLocation(id)}
+                      >
+                        <Text style={[styles.chipText, editServiceLocation === id && styles.chipTextOn]}>{label}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
                   <View style={styles.row}>
                     <TextInput
                       style={[styles.input, { flex: 1 }]}
@@ -333,6 +438,7 @@ export default function ServicesCenterServicesScreen() {
                       placeholder={t("services_price")}
                       placeholderTextColor={T.muted}
                       keyboardType="decimal-pad"
+                      editable={editPriceType !== "quote"}
                     />
                     <TextInput
                       style={[styles.input, { flex: 1 }]}
@@ -421,6 +527,19 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   label: { fontWeight: "800", color: T.ink, fontSize: 14 },
+  chipLabel: { fontWeight: "700", color: T.muted, fontSize: 11, textTransform: "uppercase" },
+  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  chip: {
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    backgroundColor: T.white,
+  },
+  chipOn: { backgroundColor: T.accent, borderColor: T.accent },
+  chipText: { fontSize: 11, fontWeight: "700", color: T.ink },
+  chipTextOn: { color: T.white },
   thumb: { width: 48, height: 48, borderRadius: 10, backgroundColor: T.blushSoft },
   thumbEmpty: { borderWidth: StyleSheet.hairlineWidth, borderColor: T.line },
   input: {

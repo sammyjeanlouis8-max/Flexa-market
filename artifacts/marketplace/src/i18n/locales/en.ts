@@ -7091,6 +7091,8 @@ export default {
     apnsIos: "APNs iOS",
     expoAndroid: "Expo Android",
     total: "Total",
+    statsUnavailable: "Push stats unavailable",
+    statsEmpty: "0 registered devices (not an error).",
     noApnsTitle: "No APNs token yet",
     noApnsDesc: "Install the latest build, allow notifications, then sign in.",
     activeDevices: "{{count}} iOS device(s) registered — push is active ✅",

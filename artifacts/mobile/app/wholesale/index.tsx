@@ -1,27 +1,26 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Dimensions,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
-import { WholesaleHeroBanner } from "@/components/wholesale/WholesaleHeroBanner";
 import { WholesaleProductCard } from "@/components/wholesale/WholesaleProductCard";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
-import { WHOLESALE_HOME_CATEGORIES } from "@/lib/wholesaleHomeCatalog";
+import { WHOLESALE_HERO_SLIDES, WHOLESALE_HOME_CATEGORIES } from "@/lib/wholesaleHomeCatalog";
 import {
   fetchWholesaleProductsPage,
   type WholesalePagination,
@@ -39,6 +38,7 @@ export default function WholesaleCatalogScreen() {
   const { t } = useLanguage();
   const router = useRouter();
   const [q, setQ] = useState("");
+  const [activeCat, setActiveCat] = useState<string>("all");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -48,14 +48,15 @@ export default function WholesaleCatalogScreen() {
   const marketplaceCountry = browse.allCountries
     ? ""
     : (browse.country || user?.country || country || "Haiti");
-  const cardWidth = useMemo(() => {
-    const w = Dimensions.get("window").width;
-    return Math.floor((w - 28 - GAP) / 2);
-  }, []);
+  const { width } = useWindowDimensions();
+  const cardWidth = Math.floor((width - 28 - GAP) / 2);
+  const request = useRef(0);
+  const slide = WHOLESALE_HERO_SLIDES[0];
 
   const load = useCallback(
     async (offset = 0, append = false) => {
       if (!isReady) return;
+      const id = ++request.current;
       if (!marketplaceCountry && !browse.allCountries) {
         setError(t("wholesale_emptyBody") || "Set your marketplace country to browse Flexa Wholesale.");
         setLoading(false);
@@ -63,12 +64,16 @@ export default function WholesaleCatalogScreen() {
         return;
       }
       if (append) setLoadingMore(true);
-      else if (!refreshing) setLoading(true);
+      else {
+        setLoading(true);
+        setPagination(null);
+      }
       setError(null);
       try {
         const page = await fetchWholesaleProductsPage(
           {
             q: q.trim() || undefined,
+            category: activeCat !== "all" ? activeCat : undefined,
             // Super Admin All Countries: omit country so API returns worldwide browse.
             country: browse.allCountries ? undefined : marketplaceCountry,
             limit: PAGE_SIZE,
@@ -76,25 +81,34 @@ export default function WholesaleCatalogScreen() {
           },
           { token: token ?? null },
         );
+        if (id !== request.current) return;
         setProducts((prev) => (append ? [...prev, ...page.products] : page.products));
         setPagination(page.pagination);
       } catch (e: any) {
+        if (id !== request.current) return;
         const msg = e?.message || "Failed to load";
         // Do not misrepresent API errors as empty catalog
         setError(msg);
         if (!append) setProducts([]);
       } finally {
+        if (id !== request.current) return;
         setLoading(false);
         setLoadingMore(false);
         setRefreshing(false);
       }
     },
-    [token, q, marketplaceCountry, browse.allCountries, isReady, refreshing, t],
+    [token, q, activeCat, marketplaceCountry, browse.allCountries, isReady, t],
   );
 
   useEffect(() => {
-    void load(0, false);
-  }, [load]);
+    setLoading(true);
+    setPagination(null);
+    const timer = setTimeout(() => void load(), q.trim() ? 300 : 0);
+    return () => {
+      clearTimeout(timer);
+      request.current += 1;
+    };
+  }, [load, q, activeCat]);
 
   const shortcuts = [
     { label: t("wholesale_shortcutCategories") || "Categories", icon: "grid" as const, href: "/wholesale/categories" },
@@ -104,28 +118,26 @@ export default function WholesaleCatalogScreen() {
     { label: t("wholesale_shortcutDeals") || "Deals", icon: "tag" as const, href: "/wholesale/deals" },
   ];
 
-  const infoCards = [
-    {
-      title: t("wholesale_infoWholesaleOnly") || "Wholesale Only",
-      icon: "package" as const,
-      bg: "#E8F8EF",
-    },
-    {
-      title: t("wholesale_infoLocalWarehouses") || "Local Warehouses",
-      icon: "map-pin" as const,
-      bg: "#E8F1FB",
-      suffix: marketplaceCountry ? `\n${marketplaceCountry}` : "",
-    },
-    {
-      title: t("wholesale_infoForBusiness") || "For Retailers, Shops & Businesses",
-      icon: "truck" as const,
-      bg: "#FFF8E1",
-    },
-  ];
-
   return (
     <WholesaleGate>
-      <WholesaleShell scroll={false} showHeaderSell>
+      <WholesaleShell
+        scroll={false}
+        showHeaderSell={false}
+        headerRight={
+          <Pressable
+            testID="wholesale-sell-cta"
+            accessibilityRole="button"
+            hitSlop={6}
+            onPress={() => router.push("/wholesale/seller/new")}
+            style={styles.addProductBtn}
+          >
+            <Feather name="plus" size={14} color={T.white} />
+            <Text numberOfLines={1} style={styles.addProductText}>
+              {t("wholesale_addProduct") || "Add product"}
+            </Text>
+          </Pressable>
+        }
+      >
         <ScrollView
           style={{ flex: 1 }}
           contentContainerStyle={styles.content}
@@ -142,45 +154,6 @@ export default function WholesaleCatalogScreen() {
           }
           testID="wholesale-home-scroll"
         >
-          <WholesaleHeroBanner />
-
-          <View style={styles.infoRow} testID="wholesale-info-cards">
-            {infoCards.map((c) => (
-              <View key={c.title} style={[styles.infoCard, { backgroundColor: c.bg }]}>
-                <View style={styles.infoIcon}>
-                  <Feather name={c.icon} size={16} color={T.forest} />
-                </View>
-                <Text style={styles.infoText} numberOfLines={3}>
-                  {c.title}
-                  {c.suffix || ""}
-                </Text>
-              </View>
-            ))}
-          </View>
-
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.shortcutRow}
-            testID="wholesale-shortcuts"
-          >
-            {shortcuts.map((s) => (
-              <Pressable
-                key={s.href}
-                style={styles.shortcut}
-                onPress={() => router.push(s.href as any)}
-                testID={`wholesale-shortcut-${s.href.split("/").pop()}`}
-              >
-                <View style={styles.shortcutIcon}>
-                  <Feather name={s.icon} size={18} color={T.forest} />
-                </View>
-                <Text style={styles.shortcutLabel} numberOfLines={2}>
-                  {s.label}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-
           <View style={styles.searchRow}>
             <View style={styles.searchWrap}>
               <Feather name="search" size={16} color={T.muted} />
@@ -188,13 +161,14 @@ export default function WholesaleCatalogScreen() {
                 value={q}
                 onChangeText={setQ}
                 placeholder={
-                  t("wholesale_searchPlaceholder")
-                  || `Search wholesale products in ${marketplaceCountry}…`
+                  t("wholesale_searchProductsOrSuppliers")
+                  || t("wholesale_searchPlaceholder")
+                  || "Search products or suppliers"
                 }
                 placeholderTextColor={T.muted}
                 style={styles.search}
                 returnKeyType="search"
-                onSubmitEditing={() => void load(0, false)}
+                clearButtonMode="while-editing"
                 testID="wholesale-search-input"
               />
             </View>
@@ -208,52 +182,78 @@ export default function WholesaleCatalogScreen() {
             </Pressable>
           </View>
 
-          <View style={styles.sectionHead}>
-            <View style={styles.sectionAccent} />
-            <Text style={styles.sectionTitle}>
-              {t("wholesale_popularCategories") || "Popular Wholesale Categories"}
-            </Text>
-          </View>
+          {slide && !q.trim() ? (
+            <View style={styles.banner} testID="wholesale-hero-banner">
+              <View style={{ flex: 1, padding: 13, justifyContent: "center" }}>
+                <Text style={styles.bannerTitle}>{t(slide.headlineKey) || "Buy in bulk"}</Text>
+                <Text style={styles.bannerBody}>
+                  {t(slide.accentKey) || t(slide.bodyKey) || "Pay less per unit"}
+                </Text>
+              </View>
+              <Image source={slide.image} contentFit="cover" style={styles.bannerImage} />
+            </View>
+          ) : null}
+
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.catRow}
             testID="wholesale-home-categories"
           >
-            {WHOLESALE_HOME_CATEGORIES.map((c) => (
-              <Pressable
-                key={c.slug}
-                style={styles.catCard}
-                onPress={() => router.push(c.href as any)}
-                testID={`wholesale-home-cat-${c.slug}`}
-              >
-                <Image source={{ uri: c.image }} style={styles.catImg} contentFit="cover" />
-                <Text style={styles.catLabel} numberOfLines={2}>
-                  {t(c.labelKey) || c.fallback}
-                </Text>
-              </Pressable>
-            ))}
+            <Pressable
+              style={styles.catCard}
+              onPress={() => setActiveCat("all")}
+              testID="wholesale-home-cat-all"
+            >
+              <View style={[styles.catImg, styles.catAll, activeCat === "all" && styles.catImgActive]}>
+                <Feather name="grid" size={20} color={T.forest} />
+              </View>
+              <Text style={[styles.catLabel, activeCat === "all" && styles.catLabelActive]} numberOfLines={1}>
+                {t("wholesale_catAll") || "All"}
+              </Text>
+              {activeCat === "all" ? <View style={styles.catIndicator} /> : null}
+            </Pressable>
+            {WHOLESALE_HOME_CATEGORIES.slice(0, 4).map((c) => {
+              const on = activeCat === c.slug;
+              return (
+                <Pressable
+                  key={c.slug}
+                  style={styles.catCard}
+                  onPress={() => setActiveCat(c.slug)}
+                  testID={`wholesale-home-cat-${c.slug}`}
+                >
+                  <Image
+                    source={{ uri: c.image }}
+                    style={[styles.catImg, on && styles.catImgActive]}
+                    contentFit="cover"
+                  />
+                  <Text style={[styles.catLabel, on && styles.catLabelActive]} numberOfLines={1}>
+                    {t(c.labelKey) || c.fallback}
+                  </Text>
+                  {on ? <View style={styles.catIndicator} /> : null}
+                </Pressable>
+              );
+            })}
             <Pressable
               style={styles.catCard}
               onPress={() => router.push("/wholesale/categories")}
               testID="wholesale-home-cat-more"
             >
               <View style={[styles.catImg, styles.catMore]}>
-                <Feather name="plus" size={22} color={T.forest} />
+                <Feather name="plus" size={20} color={T.forest} />
               </View>
-              <Text style={styles.catLabel} numberOfLines={2}>
-                {t("wholesale_moreCategories") || "More Categories"}
+              <Text style={styles.catLabel} numberOfLines={1}>
+                {t("wholesale_moreCategories") || "More"}
               </Text>
             </Pressable>
           </ScrollView>
 
           <View style={styles.sectionHead}>
-            <View style={styles.sectionAccent} />
             <Text style={[styles.sectionTitle, { flex: 1 }]}>
-              {t("wholesale_recommended") || "Recommended Wholesale Products"}
+              {t("wholesale_deals") || "Wholesale deals"}
             </Text>
-            <Pressable onPress={() => router.push("/wholesale/search")}>
-              <Text style={styles.viewAll}>{t("wholesale_viewAll") || "View all"}</Text>
+            <Pressable onPress={() => router.push("/wholesale/deals")}>
+              <Text style={styles.viewAll}>{t("wholesale_seeAll") || t("wholesale_viewAll") || "See all"}</Text>
             </Pressable>
           </View>
 
@@ -293,12 +293,12 @@ export default function WholesaleCatalogScreen() {
           ) : (
             <View style={styles.grid} testID="wholesale-product-grid">
               {products.map((p) => (
-                <WholesaleProductCard key={p.id} product={p} width={cardWidth} />
+                <WholesaleProductCard key={p.id} product={p} compact width={cardWidth} />
               ))}
             </View>
           )}
 
-          {pagination?.hasMore ? (
+          {!loading && !error && pagination?.hasMore ? (
             <Pressable
               style={styles.loadMore}
               onPress={() => void load(products.length, true)}
@@ -312,6 +312,29 @@ export default function WholesaleCatalogScreen() {
               )}
             </Pressable>
           ) : null}
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.shortcutRow}
+            testID="wholesale-shortcuts"
+          >
+            {shortcuts.map((s) => (
+              <Pressable
+                key={s.href}
+                style={styles.shortcut}
+                onPress={() => router.push(s.href as any)}
+                testID={`wholesale-shortcut-${s.href.split("/").pop()}`}
+              >
+                <View style={styles.shortcutIcon}>
+                  <Feather name={s.icon} size={18} color={T.forest} />
+                </View>
+                <Text style={styles.shortcutLabel} numberOfLines={2}>
+                  {s.label}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
         </ScrollView>
       </WholesaleShell>
     </WholesaleGate>
@@ -320,24 +343,29 @@ export default function WholesaleCatalogScreen() {
 
 const styles = StyleSheet.create({
   content: { padding: 14, paddingBottom: 32 },
-  infoRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
-  infoCard: {
-    flex: 1,
-    borderRadius: 12,
-    padding: 10,
-    minHeight: 88,
-  },
-  infoIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    backgroundColor: "rgba(255,255,255,0.8)",
+  addProductBtn: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 6,
+    gap: 4,
+    backgroundColor: T.forest,
+    borderRadius: 10,
+    paddingHorizontal: 9,
+    minHeight: 34,
+    maxWidth: 132,
   },
-  infoText: { fontSize: 11, fontWeight: "700", color: T.ink, lineHeight: 14 },
-  shortcutRow: { gap: 10, paddingBottom: 12 },
+  addProductText: { flexShrink: 1, color: T.white, fontSize: 12, fontWeight: "700" },
+  banner: {
+    flexDirection: "row",
+    minHeight: 112,
+    backgroundColor: T.mint,
+    borderRadius: 15,
+    overflow: "hidden",
+    marginBottom: 14,
+  },
+  bannerTitle: { fontSize: 19, fontWeight: "800", color: T.forest },
+  bannerBody: { fontSize: 12, color: T.ink, marginTop: 5, fontWeight: "600" },
+  bannerImage: { width: "41%", alignSelf: "stretch" },
+  shortcutRow: { gap: 10, paddingTop: 16, paddingBottom: 8 },
   shortcut: { width: 72, alignItems: "center", gap: 6 },
   shortcutIcon: {
     width: 52,
@@ -373,25 +401,41 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   sectionHead: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 },
-  sectionAccent: { width: 4, height: 16, borderRadius: 2, backgroundColor: T.forest },
-  sectionTitle: { fontSize: 15, fontWeight: "800", color: T.ink },
+  sectionTitle: { fontSize: 16, fontWeight: "800", color: T.ink },
   viewAll: { fontSize: 12, fontWeight: "700", color: T.forest },
-  catRow: { gap: 10, paddingBottom: 16 },
-  catCard: { width: 108 },
+  catRow: { gap: 12, paddingBottom: 16 },
+  catCard: { width: 72, alignItems: "center" },
   catImg: {
-    width: 108,
-    height: 84,
-    borderRadius: 12,
-    backgroundColor: T.white,
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: T.mint,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
   },
+  catImgActive: { borderColor: T.forest, borderWidth: 2 },
+  catAll: { alignItems: "center", justifyContent: "center", backgroundColor: T.mint },
   catMore: { alignItems: "center", justifyContent: "center", backgroundColor: T.mint },
-  catLabel: { marginTop: 6, fontSize: 11, fontWeight: "700", color: T.ink, minHeight: 30 },
+  catLabel: {
+    textAlign: "center",
+    marginTop: 6,
+    fontSize: 11,
+    fontWeight: "700",
+    color: T.ink,
+    minHeight: 18,
+  },
+  catLabelActive: { color: T.forest },
+  catIndicator: {
+    marginTop: 4,
+    width: 18,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: T.forest,
+  },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: GAP },
   skeletonGrid: { flexDirection: "row", flexWrap: "wrap", gap: GAP },
   skeleton: {
-    height: 260,
+    height: 220,
     borderRadius: 14,
     backgroundColor: T.mint,
   },

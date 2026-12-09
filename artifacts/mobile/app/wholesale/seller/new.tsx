@@ -661,7 +661,7 @@ export default function WholesaleSellerNewScreen() {
           {publishing ? (
             <ActivityIndicator color={T.white} />
           ) : (
-            <Text style={styles.publishText}>Publish wholesale (chat only)</Text>
+            <Text style={styles.publishText}>Publish product</Text>
           )}
         </Pressable>
         <Pressable

@@ -540,14 +540,18 @@ export default function BeautyBookScreen() {
                 <Text style={styles.label}>{t("beauty_paymentMode") || t("beauty_choosePayment") || "Choose payment"}</Text>
               </View>
             {(() => {
-              const offered = (selectedService.acceptedPaymentModes?.length
-                ? selectedService.acceptedPaymentModes
-                : ["pay_at_location", "full", "deposit"]) as Array<"full" | "deposit" | "pay_at_location">;
-              const modes: Array<{ mode: "full" | "deposit" | "pay_at_location"; key: string }> = [
+              type PayMode = "full" | "deposit" | "pay_at_location";
+              const offered: PayMode[] = (selectedService.acceptedPaymentModes?.length
+                ? selectedService.acceptedPaymentModes.filter((m): m is PayMode =>
+                    m === "full" || m === "deposit" || m === "pay_at_location",
+                  )
+                : (["pay_at_location", "full", "deposit"] as PayMode[]));
+              const allModes: Array<{ mode: PayMode; key: string }> = [
                 { mode: "pay_at_location", key: "beauty_payAtLocation" },
                 { mode: "full", key: "beauty_payFull" },
                 { mode: "deposit", key: "beauty_payDeposit" },
-              ].filter((m) => offered.includes(m.mode));
+              ];
+              const modes = allModes.filter((m) => offered.includes(m.mode));
               return modes.map(({ mode, key }) => {
                 const active = paymentMode === mode;
                 let quote = null as ReturnType<typeof estimateBeautyPayment> | null;

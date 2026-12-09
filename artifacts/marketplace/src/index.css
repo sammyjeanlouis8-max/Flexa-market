@@ -438,10 +438,12 @@ main {
     transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
   }
 
-  /* Home scrolled chrome — Alibaba density: one compact white sticky strip */
-  .mobile-app-header[data-home-scrolled="true"] {
-    background: #fff !important;
-    border-color: #f0f0f0 !important;
+  /* Home chrome is a single opaque, non-shrinking surface. */
+  .mobile-app-header[data-testid="home-sticky-chrome"] {
+    flex: 0 0 auto;
+    margin: 0;
+    isolation: isolate;
+    transition: none;
   }
 
   .mobile-app-header-row {

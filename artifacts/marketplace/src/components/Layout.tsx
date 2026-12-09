@@ -506,8 +506,6 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
   const [moreOpen, setMoreOpen] = useState(false);
   const [showInlineSell, setShowInlineSell] = useState(false);
   const [showInlineMessages, setShowInlineMessages] = useState(false);
-  /** Home sticky chrome: collapse brand row while scrolling (Alibaba density). */
-  const [homeScrolled, setHomeScrolled] = useState(false);
   const [inlineMessageConversationId, setInlineMessageConversationId] = useState<number | null>(null);
   const [inlineRoute, setInlineRoute] = useState<string | null>(null);
   const inlineSellOriginRef = useRef(location);
@@ -770,19 +768,6 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
   );
   const isHomePage = location === "/";
 
-  useEffect(() => {
-    if (!isHomePage) {
-      setHomeScrolled(false);
-      return;
-    }
-    const scroller = document.querySelector<HTMLElement>("main.app-main-scroll");
-    if (!scroller) return;
-    const onScroll = () => setHomeScrolled(scroller.scrollTop > 12);
-    onScroll();
-    scroller.addEventListener("scroll", onScroll, { passive: true });
-    return () => scroller.removeEventListener("scroll", onScroll);
-  }, [isHomePage]);
-
   // Messages page needs full-height layout (no bottom padding, overflow clipped)
   const isMessages = location.startsWith("/messages");
   // Calculator owns its viewport height so the scientific pad fits without page scroll.
@@ -1030,43 +1015,16 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
         <header
           className={cn(
             "mobile-app-header sticky top-0 z-50 border-b shadow-sm md:pl-56",
-            isHomePage
-              ? homeScrolled
-                ? "bg-white border-[#F0F0F0] text-foreground data-[home-scrolled=true]:shadow-[0_1px_0_rgba(0,0,0,0.06)]"
-                : "bg-[hsl(152,65%,18%)] border-[hsl(152,65%,14%)] text-white"
-              : isMarketGreenHeader
-                ? "bg-[hsl(152,65%,18%)] border-[hsl(152,65%,14%)] text-white"
-                : isNavyAppHeader
-                  ? "bg-[#0B1B3A] border-[#0B1B3A] text-white"
-                  : "bg-card border-border",
+            isHomePage || isMarketGreenHeader
+              ? "bg-[hsl(152,65%,18%)] border-[hsl(152,65%,14%)] text-white"
+              : isNavyAppHeader
+                ? "bg-[#0B1B3A] border-[#0B1B3A] text-white"
+                : "bg-card border-border",
           )}
-          data-home-scrolled={isHomePage ? (homeScrolled ? "true" : "false") : undefined}
           data-testid={isHomePage ? "home-sticky-chrome" : undefined}
         >
-          {/* Home scrolled (Alibaba): one compact row — menu + search + cart */}
-          {isHomePage && homeScrolled ? (
-            <div className="md:hidden flex items-center gap-1.5 px-2 py-1.5 bg-white">
-              <button
-                type="button"
-                data-testid="nav-hamburger"
-                onClick={() => setMoreOpen(true)}
-                className="shrink-0 w-11 h-11 flex items-center justify-center rounded-full text-[#222] hover:bg-[#F5F5F5]"
-                aria-label={t("nav.menu")}
-              >
-                <Menu className="h-[22px] w-[22px]" strokeWidth={2.25} />
-              </button>
-              <div className="min-w-0 flex-1">
-                <HeaderSearch compactMobile />
-              </div>
-              <CartIconButton light={false} />
-            </div>
-          ) : null}
-
           <div
-            className={cn(
-              "mobile-app-header-row w-full max-w-7xl mx-auto flex items-center gap-2 md:h-16 md:px-3 md:max-h-none",
-              isHomePage && homeScrolled && "hidden md:flex",
-            )}
+            className="mobile-app-header-row w-full max-w-7xl mx-auto flex items-center gap-2 md:h-16 md:px-3 md:max-h-none"
           >
             {/* Hamburger — mobile menu (top left). Opens left drawer with all role menus. */}
             {!isCommissionPromoPage && (
@@ -1204,9 +1162,8 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
             </div>
           </div>
 
-          {/* At top: Alibaba-style white search strip under green brand.
-              While scrolled: search moves into the compact row above. */}
-          {isHomePage && !homeScrolled && (
+          {/* Keep search in the same opaque header throughout scrolling. */}
+          {isHomePage && (
             <div className="md:hidden border-t border-white/10 bg-white px-2.5 py-1.5">
               <HeaderSearch compactMobile />
             </div>

@@ -91,6 +91,10 @@ import {
 } from "@/lib/beautyChatCard";
 import { consumeBeautyChatReturn } from "@/lib/beautyNavContext";
 import { formatBeautyPrice } from "@/lib/beautyApi";
+import {
+  conversationHeaderAvatarUrl,
+  conversationHeaderTitle,
+} from "@/lib/conversationDisplay";
 
 let _animInjected = false;
 function injectChatAnimations() {
@@ -3080,17 +3084,25 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
                 display: "flex", alignItems: "center", justifyContent: "center",
                 border: "2px solid rgba(255,255,255,0.25)",
               }}>
-                {conv.otherUserAvatar ? (
+                {(() => {
+                  const headerAvatar = conversationHeaderAvatarUrl(conv);
+                  const headerTitle = conversationHeaderTitle(
+                    conv,
+                    t("common.user", { defaultValue: "User" }),
+                  );
+                  return headerAvatar ? (
                   <img
-                    src={conv.otherUserAvatar}
-                    alt={publicDisplayName(conv.otherUserName, t("common.user", { defaultValue: "User" }))}
+                    src={headerAvatar}
+                    alt={headerTitle}
+                    data-testid="chat-header-module-avatar"
                     style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
                   />
-                ) : (
+                  ) : (
                   <span style={{ color: "#fff", fontWeight: 700, fontSize: 16 }}>
-                    {publicDisplayName(conv.otherUserName, "?").charAt(0).toUpperCase() || "?"}
+                    {headerTitle.charAt(0).toUpperCase() || "?"}
                   </span>
-                )}
+                  );
+                })()}
               </div>
               {otherOnline && (
                 <span style={{
@@ -3112,7 +3124,10 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
               display: "flex", alignItems: "center", gap: 5,
             }}>
               <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-                {publicDisplayName(conv.otherUserName, t("common.user", { defaultValue: "User" }))}
+                {conversationHeaderTitle(
+                  conv,
+                  publicDisplayName(conv.otherUserName, t("common.user", { defaultValue: "User" })),
+                )}
               </span>
               {conv.otherUserIsVerified && (
                 <BadgeCheck

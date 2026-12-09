@@ -6974,6 +6974,8 @@ export default {
     apnsIos: "APNs iOS",
     expoAndroid: "Expo Android",
     total: "Total",
+    statsUnavailable: "Estati push pa disponib",
+    statsEmpty: "0 aparèy anrejistre (se pa yon erè).",
     noApnsTitle: "Pa gen token APNs ankò",
     noApnsDesc: "Enstale dènye build la, aksepte notifikasyon, epi konekte.",
     activeDevices: "{{count}} aparèy iOS anrejistre — push aktif ✅",

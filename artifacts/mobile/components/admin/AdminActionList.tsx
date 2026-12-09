@@ -18,6 +18,7 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { useAdminControl } from "@/context/AdminControlContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { AdminPushNotificationsPanel } from "@/components/admin/AdminPushNotificationsPanel";
 import { apiRequest, formatWhen, money } from "@/lib/request";
 import colors from "@/constants/colors";
 import { AdminListingPhotoGallery } from "@/components/admin/AdminListingPhotoGallery";
@@ -250,19 +251,8 @@ export function AdminActionList({
             break;
           }
           case "push-notifications": {
-            const res = await apiRequest<any>("/admin/push-notifications?limit=30", { token }).catch(
-              () => apiRequest<any>("/admin/push/stats", { token }).catch(() => null),
-            );
-            if (!res) {
-              setNote("Push stats unavailable — open Send Push when campaigns API is reachable.");
-              next = [];
-              extraData = { canCompose: true };
-            } else if (Array.isArray(res)) {
-              next = res;
-            } else {
-              extraData = res;
-              next = res.campaigns ?? res.items ?? [];
-            }
+            // Stats + compose live in AdminPushNotificationsPanel (same /push/* APIs as web).
+            next = [];
             break;
           }
           // loans / flex-card / transactions / agent-applications: store-blocked above (no API).
@@ -747,6 +737,24 @@ export function AdminActionList({
             <Text style={styles.chipText}>Back to Command Center</Text>
           </Pressable>
         </View>
+      </View>
+    );
+  }
+
+  if (kind === "push-notifications") {
+    return (
+      <View style={styles.root} testID="admin-push-notifications-module">
+        <View style={styles.head}>
+          <Text style={styles.title}>{title}</Text>
+          {effectiveCountry ? (
+            <Text style={styles.scope}>Scope: {effectiveCountry}</Text>
+          ) : me ? (
+            <Text style={styles.scope}>
+              Scope: {me.scopeLevel || "global"} · {me.role}
+            </Text>
+          ) : null}
+        </View>
+        <AdminPushNotificationsPanel />
       </View>
     );
   }
@@ -1286,34 +1294,6 @@ export function AdminActionList({
                 </View>
               ))
             : null}
-
-          {kind === "push-notifications" ? (
-            <View style={styles.card}>
-              <Text style={styles.rowTitle}>Compose push</Text>
-              <PushCompose
-                disabled={!isAdmin && !isSuperAdmin}
-                onSend={async (body) => {
-                  setBusyId("push");
-                  try {
-                    await apiRequest("/admin/push-notifications/send", {
-                      token,
-                      method: "POST",
-                      body,
-                    }).catch(() =>
-                      apiRequest("/admin/push/send", { token, method: "POST", body }),
-                    );
-                    Alert.alert("Sent", "Push request accepted by API.");
-                    await load("refresh");
-                  } catch (e) {
-                    Alert.alert("Send failed", e instanceof Error ? e.message : "Try again");
-                  } finally {
-                    setBusyId(null);
-                  }
-                }}
-                busy={busyId === "push"}
-              />
-            </View>
-          ) : null}
 
           {kind === "deliveries"
             ? items.map((d, i) => (
@@ -2697,49 +2677,6 @@ export function AdminActionList({
           ) : null}
         </ScrollView>
       )}
-    </View>
-  );
-}
-
-function PushCompose({
-  onSend,
-  busy,
-  disabled,
-}: {
-  onSend: (body: Record<string, unknown>) => Promise<void>;
-  busy: boolean;
-  disabled?: boolean;
-}) {
-  const [title, setTitle] = useState("Flexa Control test");
-  const [message, setMessage] = useState("Native admin test push");
-  return (
-    <View style={{ gap: 8 }}>
-      <TextInput
-        style={styles.input}
-        value={title}
-        onChangeText={setTitle}
-        placeholder="Title"
-        editable={!disabled}
-      />
-      <TextInput
-        style={styles.input}
-        value={message}
-        onChangeText={setMessage}
-        placeholder="Message"
-        editable={!disabled}
-      />
-      <ActionChip
-        label={busy ? "Sending…" : "Send test push"}
-        tone="ok"
-        disabled={disabled || busy || !title.trim() || !message.trim()}
-        onPress={() =>
-          void onSend({
-            title: title.trim(),
-            body: message.trim(),
-            target: "test",
-          })
-        }
-      />
     </View>
   );
 }

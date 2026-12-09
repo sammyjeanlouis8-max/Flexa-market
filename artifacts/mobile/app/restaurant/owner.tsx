@@ -1,60 +1,100 @@
-import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
+/**
+ * Flexa Restaurant — Premium Pro Max owner dashboard.
+ * Real backend stats/orders; publish flow submits for review correctly.
+ */
+import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as Location from "expo-location";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
 } from "react-native";
-import { RestaurantShell } from "@/components/restaurant/RestaurantShell";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  FlexaMarketLogoMark,
+  FoodImage,
+  PremiumHeader,
+  StatusBadge,
+} from "@/components/restaurant/premium/RestaurantPremium";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
+  deleteDishModel,
+  fetchDishModels,
   fetchOwnerStats,
   fetchRestaurantOrders,
   fetchRestaurants,
   formatMoney,
   patchOrderStatus,
+  setDishAvailability,
   statusLabel,
   updateFoodTruckLocation,
   updateRestaurant,
+  type DishModel,
   type Order,
   type OwnerStats,
   type Restaurant,
 } from "@/lib/restaurantApi";
-import { restaurantTheme as T } from "@/lib/restaurantTheme";
+import { isValidBusinessPhone as phoneOk } from "@/lib/restaurantContact";
+import { C } from "@/lib/restaurantTheme";
 
 const OWNER_LINKS = [
-  { path: "orders", titleKey: "restaurant_orders", bodyKey: "restaurant_myOrdersSubtitle" },
-  { path: "reservations", titleKey: "restaurant_reservations", bodyKey: "restaurant_myReservationsSubtitle" },
-  { path: "menu", titleKey: "restaurant_dailyMenu", bodyKey: "restaurant_dailyMenuSubtitle" },
-  { path: "dishes", titleKey: "restaurant_dishModels", bodyKey: "restaurant_dishModelsSubtitle" },
-  { path: "settings", titleKey: "restaurant_businessHours", bodyKey: "restaurant_deliverySettings" },
-  { path: "identity", titleKey: "restaurant_identityVerification", bodyKey: "restaurant_identityVerificationSubtitle" },
-  { path: "food-safety", titleKey: "restaurant_foodSafetyQuiz", bodyKey: "restaurant_foodSafetySubtitle" },
+  { path: "orders", title: "Orders", icon: "receipt-outline" as const, body: "Incoming & active orders" },
+  { path: "reservations", title: "Reservations", icon: "calendar-outline" as const, body: "Table / meal reservations" },
+  { path: "menu", title: "Daily menu", icon: "restaurant-outline" as const, body: "Publish today's dishes" },
+  { path: "dishes", title: "Dish catalog", icon: "fast-food-outline" as const, body: "Photos, prices, options" },
+  { path: "settings", title: "Hours & delivery", icon: "time-outline" as const, body: "Business hours & zones" },
+  { path: "identity", title: "Identity", icon: "shield-checkmark-outline" as const, body: "Owner verification docs" },
+  { path: "food-safety", title: "Food safety", icon: "medkit-outline" as const, body: "Safety quiz & acknowledgment" },
 ] as const;
+
+function publishChecklist(r: Restaurant) {
+  const hasImage = !!(r.logoUrl || r.coverUrl);
+  const hasPhone = phoneOk(r.phone) || phoneOk(r.whatsapp);
+  const identityOk = String(r.identityStatus || "").toLowerCase() === "verified";
+  const safetyOk = !!r.foodSafetyCompleted;
+  return [
+    { key: "image", ok: hasImage, label: "Logo or cover photo" },
+    { key: "phone", ok: hasPhone, label: "Valid business phone" },
+    { key: "identity", ok: identityOk, label: "Identity verified" },
+    { key: "safety", ok: safetyOk, label: "Food safety completed" },
+    { key: "profile", ok: !!(r.name && r.city && r.country), label: "Complete profile" },
+  ];
+}
 
 export default function RestaurantOwnerScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ rid?: string }>();
   const ridParam = Number(params.rid) || 0;
 
   const [mine, setMine] = useState<Restaurant[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [dishes, setDishes] = useState<DishModel[]>([]);
   const [stats, setStats] = useState<OwnerStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [truckLabel, setTruckLabel] = useState("");
+  const [busyDishId, setBusyDishId] = useState<number | null>(null);
 
   const active = mine.find((r) => (ridParam ? r.id === ridParam : true)) ?? mine[0];
+  const checklist = useMemo(() => (active ? publishChecklist(active) : []), [active]);
+  const checklistReady = checklist.every((c) => c.ok);
+  const isPublished = String(active?.status || "").toLowerCase() === "published";
+  const isSubmitted = String(active?.status || "").toLowerCase() === "submitted";
 
   const load = useCallback(async () => {
     setMsg(null);
@@ -63,18 +103,21 @@ export default function RestaurantOwnerScreen() {
       setMine(list);
       const current = list.find((r) => (ridParam ? r.id === ridParam : true)) ?? list[0];
       if (current) {
-        const [s, o] = await Promise.all([
+        const [s, o, d] = await Promise.all([
           fetchOwnerStats(current.id, { token }),
           fetchRestaurantOrders({ restaurantId: current.id }, { token }),
+          fetchDishModels(current.id, { token }).catch(() => [] as DishModel[]),
         ]);
         setStats(s);
         setOrders(o.slice(0, 8));
+        setDishes(d.slice(0, 12));
       } else {
         setStats(null);
         setOrders([]);
+        setDishes([]);
       }
     } catch (e: any) {
-      setMsg(e?.message || t("restaurant_loadError"));
+      setMsg(e?.message || t("restaurant_loadError") || "Could not load dashboard");
     }
   }, [token, ridParam, t]);
 
@@ -85,25 +128,102 @@ export default function RestaurantOwnerScreen() {
     }, [load]),
   );
 
-  async function publish() {
+  /**
+   * Owners cannot force-publish. Correct flow:
+   * - submit:true → Under Review (after soft gates)
+   * - staff forcePublish after country approval
+   * Previously { publish:true } mislabeled "Published" while API set submitted / or hard-failed.
+   */
+  async function submitForReview() {
     if (!active || !token) return;
+    const missing = checklist.filter((c) => !c.ok);
+    if (missing.length) {
+      Alert.alert(
+        t("restaurant_publishBlocked") || "Cannot submit yet",
+        missing.map((m) => `• ${m.label}`).join("\n"),
+      );
+      return;
+    }
+    setPublishing(true);
+    setMsg(null);
     try {
-      const updated = await updateRestaurant(active.id, { publish: true }, { token });
+      const updated = await updateRestaurant(
+        active.id,
+        {
+          submit: true,
+          foodResponsibilityAccepted: true,
+          temporarilyClosed: false,
+        },
+        { token },
+      );
       setMine((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
-      setMsg(t("restaurant_published") || "Published");
+      setMsg(
+        t("restaurant_submittedForReview") ||
+          "Submitted for review. Public publish happens after Super Admin approval.",
+      );
     } catch (e: any) {
-      setMsg(e?.message || "Publish failed");
+      const message = e?.message || "Submit failed";
+      setMsg(message);
+      Alert.alert(t("restaurant_publishFailed") || "Publication failed", message);
+    } finally {
+      setPublishing(false);
     }
   }
 
-  async function toggleOpen() {
+  async function toggleOpen(nextOpen: boolean) {
     if (!active || !token) return;
-    const updated = await updateRestaurant(
-      active.id,
-      { temporarilyClosed: !active.temporarilyClosed },
-      { token },
+    try {
+      const updated = await updateRestaurant(
+        active.id,
+        { temporarilyClosed: !nextOpen },
+        { token },
+      );
+      setMine((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+    } catch (e: any) {
+      Alert.alert(t("common_error") || "Error", e?.message || "Could not update open status");
+    }
+  }
+
+  function confirmDeleteDish(dish: DishModel) {
+    if (!active || !token) return;
+    Alert.alert(
+      t("restaurant_deleteMenuItem") || "Delete dish?",
+      dish.name,
+      [
+        { text: t("common_cancel") || "Cancel", style: "cancel" },
+        {
+          text: t("common_delete") || "Delete",
+          style: "destructive",
+          onPress: () => {
+            void (async () => {
+              setBusyDishId(dish.id);
+              try {
+                await deleteDishModel(active.id, dish.id, { token });
+                setDishes((prev) => prev.filter((d) => d.id !== dish.id));
+              } catch (e: any) {
+                Alert.alert(t("common_error") || "Error", e?.message || "Delete failed");
+              } finally {
+                setBusyDishId(null);
+              }
+            })();
+          },
+        },
+      ],
     );
-    setMine((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+  }
+
+  async function toggleDishAvailable(dish: DishModel) {
+    if (!active || !token) return;
+    setBusyDishId(dish.id);
+    try {
+      const next = !dish.defaultAvailable;
+      const updated = await setDishAvailability(active.id, dish.id, next, { token });
+      setDishes((prev) => prev.map((d) => (d.id === dish.id ? { ...d, ...updated, defaultAvailable: next } : d)));
+    } catch (e: any) {
+      Alert.alert(t("common_error") || "Error", e?.message || "Update failed");
+    } finally {
+      setBusyDishId(null);
+    }
   }
 
   async function setStatus(id: number, status: string) {
@@ -145,9 +265,41 @@ export default function RestaurantOwnerScreen() {
   }
 
   const isSuperAdmin = String((user as any)?.role || "").toLowerCase() === "super_admin";
+  const openNow = !!(active && !active.temporarilyClosed);
+
+  const orderCount =
+    Number((stats as any)?.orders?.new || 0) +
+    Number((stats as any)?.orders?.preparing || 0) +
+    Number((stats as any)?.orders?.ready || 0) +
+    Number((stats as any)?.openOrders || 0) +
+    Number((stats as any)?.ordersToday || 0);
+  const revenue =
+    Number((stats as any)?.revenueToday || 0) ||
+    Number((stats as any)?.revenue || 0) ||
+    0;
 
   return (
-    <RestaurantShell title={t("restaurant_ownerDashboard")} subtitle={t("restaurant_ownerDashboardSubtitle")} scroll={false}>
+    <View style={[styles.screen, { paddingTop: insets.top }]}>
+      <PremiumHeader
+        title="Flexa Market"
+        subtitle={t("restaurant_ownerDashboard") || "Owner dashboard"}
+        logo={<FlexaMarketLogoMark size={28} />}
+        onBack={() => router.replace("/restaurant" as any)}
+        right={
+          <Pressable
+            style={styles.touchTarget}
+            onPress={() =>
+              active
+                ? router.push(`/restaurant/owner/orders?rid=${active.id}` as any)
+                : router.push("/restaurant/add" as any)
+            }
+            accessibilityLabel={t("notifications_title") || "Notifications"}
+          >
+            <Ionicons name="notifications-outline" size={24} color={C.white} />
+          </Pressable>
+        }
+      />
+
       <ScrollView
         refreshControl={
           <RefreshControl
@@ -156,30 +308,30 @@ export default function RestaurantOwnerScreen() {
               setRefreshing(true);
               void load().finally(() => setRefreshing(false));
             }}
-            tintColor={T.accent}
+            tintColor={C.primary}
           />
         }
-        contentContainerStyle={{ paddingBottom: 32 }}
+        contentContainerStyle={{ padding: 14, paddingBottom: 88 + insets.bottom }}
       >
         <Text style={styles.note}>{t("restaurant_freeLaunchNote")}</Text>
         <Text style={styles.policy}>{t("restaurant_deliveryManagedByBusiness")}</Text>
 
         {loading ? (
-          <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} />
+          <ActivityIndicator color={C.primary} style={{ marginTop: 24 }} />
         ) : !active ? (
           <View style={styles.card}>
             <Text style={styles.title}>{t("restaurant_myRestaurant") || "My restaurant"}</Text>
             <Text style={styles.muted}>{t("restaurant_emptyTitle")}</Text>
-            <Pressable testID="auto-owner-188cf73e" style={styles.btn} onPress={() => router.push("/restaurant/add" as any)}>
+            <Pressable style={styles.btn} onPress={() => router.push("/restaurant/add" as any)}>
               <Text style={styles.btnText}>{t("restaurant_addRestaurant")}</Text>
             </Pressable>
           </View>
         ) : (
           <>
             {mine.length > 1 ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
                 {mine.map((r) => (
-                  <Pressable testID="auto-owner-fa76fd1b"
+                  <Pressable
                     key={r.id}
                     style={[styles.chip, active.id === r.id && styles.chipOn]}
                     onPress={() => router.setParams({ rid: String(r.id) })}
@@ -190,40 +342,281 @@ export default function RestaurantOwnerScreen() {
               </ScrollView>
             ) : null}
 
-            <View style={styles.card}>
-              <Text style={styles.title}>{active.name}</Text>
-              <Text style={styles.muted}>
-                {active.status} · {active.identityStatus}
-                {active.foodSafetyCompleted ? " · food safety ✓" : ""}
-              </Text>
-              <Text style={styles.muted}>
-                {active.city}, {active.country} · {active.businessType || "restaurant"}
-              </Text>
-              <View style={styles.row}>
-                <Pressable testID="auto-owner-f818ad67" style={styles.secondary} onPress={() => void toggleOpen()}>
-                  <Text style={styles.secondaryText}>
-                    {active.temporarilyClosed
-                      ? t("restaurant_markOpen") || "Mark open"
-                      : t("restaurant_markClosed") || "Temporarily close"}
+            <View style={styles.profileCard}>
+              <FoodImage uri={active.coverUrl || active.logoUrl} style={styles.cover} />
+              <View style={styles.profileBody}>
+                <FoodImage uri={active.logoUrl} style={styles.logo} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.title} numberOfLines={2}>
+                    {active.name}
                   </Text>
-                </Pressable>
-                {active.status !== "published" ? (
-                  <Pressable testID="auto-owner-72adf629" style={styles.btn} onPress={() => void publish()}>
-                    <Text style={styles.btnText}>{t("restaurant_publish") || "Publish"}</Text>
-                  </Pressable>
-                ) : null}
+                  <Text style={styles.muted}>
+                    {active.city}, {active.country} · {active.businessType || "restaurant"}
+                  </Text>
+                  <View style={styles.badgeRow}>
+                    <StatusBadge
+                      active={isPublished}
+                      label={isPublished ? "Published" : isSubmitted ? "Under review" : active.status}
+                    />
+                    <StatusBadge
+                      active={String(active.identityStatus).toLowerCase() === "verified"}
+                      label={`ID: ${active.identityStatus}`}
+                    />
+                  </View>
+                </View>
+              </View>
+
+              <View style={styles.openRow}>
+                <View>
+                  <Text style={styles.openLabel}>{openNow ? "Open for orders" : "Temporarily closed"}</Text>
+                  <Text style={styles.muted}>Customers see live open/closed status</Text>
+                </View>
+                <Switch
+                  value={openNow}
+                  onValueChange={(v) => void toggleOpen(v)}
+                  trackColor={{ false: "#D1D5DB", true: "#86EFAC" }}
+                  thumbColor={openNow ? C.primary : "#F3F4F6"}
+                />
               </View>
             </View>
 
-            {stats ? (
-              <View style={styles.statsRow}>
-                <Stat label="New" value={String((stats as any).orders?.new ?? 0)} />
-                <Stat label="Preparing" value={String((stats as any).orders?.preparing ?? 0)} />
-                <Stat label="Ready" value={String((stats as any).orders?.ready ?? 0)} />
-                <Stat
-                  label="Rating"
-                  value={(stats as any).avgRating ? Number((stats as any).avgRating).toFixed(1) : "—"}
-                />
+            <View style={styles.ownerIntro}>
+              <View style={styles.ownerIntroIcon}>
+                <Ionicons name="restaurant-outline" size={22} color={C.white} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.ownerIntroTitle}>{t("restaurant_brand") || "Flexa Restaurant"}</Text>
+                <Text style={styles.ownerIntroSub}>
+                  {t("restaurant_manageYourRestaurant") || "Manage your restaurant space"}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.shortcuts}>
+              {[
+                { key: "dishes", icon: "restaurant-outline" as const, label: t("restaurant_menu") || "Menu" },
+                { key: "orders", icon: "bag-handle-outline" as const, label: t("restaurant_orders") || "Orders" },
+                { key: "reservations", icon: "calendar-outline" as const, label: t("restaurant_reservations") || "Reservations" },
+                { key: "preview", icon: "eye-outline" as const, label: t("restaurant_preview") || "Preview" },
+                { key: "settings", icon: "settings-outline" as const, label: t("restaurant_settings") || "Settings" },
+              ].map((item) => (
+                <Pressable
+                  key={item.key}
+                  style={styles.shortcut}
+                  onPress={() => {
+                    if (item.key === "preview") {
+                      router.push(`/restaurant/${active.id}` as any);
+                      return;
+                    }
+                    router.push(`/restaurant/owner/${item.key}?rid=${active.id}` as any);
+                  }}
+                >
+                  <Ionicons name={item.icon} size={20} color={C.primary} />
+                  <Text style={styles.shortcutText} numberOfLines={1}>{item.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <View style={styles.sectionRow}>
+              <Text style={styles.section}>{t("restaurant_todaySummary") || "Today's summary"}</Text>
+              <Pressable onPress={() => router.push(`/restaurant/owner/orders?rid=${active.id}` as any)}>
+                <Text style={styles.linkText}>{t("restaurant_viewReport") || "View report →"}</Text>
+              </Pressable>
+            </View>
+            <View style={styles.statsRow}>
+              <View style={styles.stat}>
+                <Ionicons name="bag-handle-outline" size={18} color={C.gold} />
+                <Text style={styles.statVal}>{String(orderCount || 0)}</Text>
+                <Text style={styles.statLabel}>{t("restaurant_orders") || "Orders"}</Text>
+              </View>
+              <View style={styles.stat}>
+                <Ionicons name="cash-outline" size={18} color={C.primary} />
+                <Text style={styles.statVal}>
+                  {formatMoney(revenue, dishes[0]?.currency || "USD")}
+                </Text>
+                <Text style={styles.statLabel}>{t("restaurant_revenue") || "Revenue"}</Text>
+              </View>
+              <View style={styles.stat}>
+                <Ionicons name="star-outline" size={18} color={C.gold} />
+                <Text style={styles.statVal}>
+                  {(stats as any)?.avgRating
+                    ? Number((stats as any).avgRating).toFixed(1)
+                    : (active.avgRating ? Number(active.avgRating).toFixed(1) : "—")}
+                </Text>
+                <Text style={styles.statLabel}>{t("restaurant_rating") || "Rating"}</Text>
+              </View>
+            </View>
+
+            <View style={styles.menuHeading}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.section}>{t("restaurant_menuManagement") || "Menu management"}</Text>
+                <Text style={styles.muted}>
+                  {t("restaurant_manageMenuDescription") || "Add, edit, or remove your dishes."}
+                </Text>
+              </View>
+              <Pressable
+                testID="restaurant-add-dish"
+                style={styles.addDishBtn}
+                onPress={() => router.push(`/restaurant/owner/dishes?rid=${active.id}` as any)}
+              >
+                <Ionicons name="add" size={18} color={C.white} />
+                <Text style={styles.addDishText}>{t("restaurant_addMenuItem") || "Add a dish"}</Text>
+              </Pressable>
+            </View>
+
+            {dishes.length === 0 ? (
+              <Pressable
+                style={styles.emptyMenu}
+                onPress={() => router.push(`/restaurant/owner/dishes?rid=${active.id}` as any)}
+              >
+                <Ionicons name="restaurant-outline" size={28} color={C.primary} />
+                <Text style={styles.title}>{t("restaurant_addFirstMenuItem") || "Add your first dish"}</Text>
+              </Pressable>
+            ) : (
+              dishes.map((dish) => (
+                <View key={dish.id} style={styles.dishCard}>
+                  <FoodImage uri={dish.photos?.[0]} style={styles.dishImg} />
+                  <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                    <Text style={styles.title} numberOfLines={2}>{dish.name}</Text>
+                    {dish.description ? (
+                      <Text style={styles.muted} numberOfLines={1}>{dish.description}</Text>
+                    ) : null}
+                    <Text style={styles.dishPrice}>{formatMoney(dish.price, dish.currency || "USD")}</Text>
+                    <StatusBadge
+                      active={dish.defaultAvailable !== false}
+                      label={
+                        dish.defaultAvailable !== false
+                          ? (t("common_available") || "Available")
+                          : (t("common_unavailable") || "Unavailable")
+                      }
+                    />
+                  </View>
+                  <Pressable
+                    style={styles.iconBtn}
+                    disabled={busyDishId === dish.id}
+                    onPress={() => router.push(`/restaurant/owner/dishes?rid=${active.id}` as any)}
+                  >
+                    <Ionicons name="create-outline" size={18} color={C.primary} />
+                  </Pressable>
+                  <Pressable
+                    style={styles.iconBtn}
+                    disabled={busyDishId === dish.id}
+                    onPress={() => void toggleDishAvailable(dish)}
+                  >
+                    <Ionicons
+                      name={dish.defaultAvailable === false ? "eye-off-outline" : "eye-outline"}
+                      size={18}
+                      color={C.muted}
+                    />
+                  </Pressable>
+                  <Pressable
+                    style={styles.iconBtn}
+                    disabled={busyDishId === dish.id}
+                    onPress={() => confirmDeleteDish(dish)}
+                  >
+                    {busyDishId === dish.id ? (
+                      <ActivityIndicator size="small" color={C.danger} />
+                    ) : (
+                      <Ionicons name="trash-outline" size={18} color={C.danger} />
+                    )}
+                  </Pressable>
+                </View>
+              ))
+            )}
+
+            <View style={styles.settingsGrid}>
+              {[
+                {
+                  key: "settings",
+                  icon: "time-outline" as const,
+                  title: t("restaurant_businessHours") || "Business hours",
+                  body: t("restaurant_hoursManage") || "Hours & delivery",
+                },
+                {
+                  key: "settings",
+                  icon: "bicycle-outline" as const,
+                  title: t("restaurant_delivery") || "Delivery",
+                  body: active.deliveryAvailable
+                    ? (t("common_available") || "Available")
+                    : (t("common_unavailable") || "Unavailable"),
+                },
+                {
+                  key: "identity",
+                  icon: "id-card-outline" as const,
+                  title: t("restaurant_identityVerification") || "Identity verification",
+                  body: active.identityStatus || "—",
+                },
+                {
+                  key: "food-safety",
+                  icon: "shield-checkmark-outline" as const,
+                  title: t("restaurant_foodSafety") || "Food safety",
+                  body: active.foodSafetyCompleted
+                    ? (t("restaurant_compliant") || "Completed")
+                    : (t("restaurant_incomplete") || "Incomplete"),
+                },
+              ].map((tile, idx) => (
+                <Pressable
+                  key={`${tile.key}-${idx}`}
+                  style={styles.settingCard}
+                  onPress={() => router.push(`/restaurant/owner/${tile.key}?rid=${active.id}` as any)}
+                >
+                  <Ionicons name={tile.icon} size={20} color={C.primary} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.settingTitle}>{tile.title}</Text>
+                    <Text style={styles.muted}>{tile.body}</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={C.muted} />
+                </Pressable>
+              ))}
+            </View>
+
+            {!isPublished ? (
+              <View style={styles.card}>
+                <Text style={styles.title}>{t("restaurant_publishChecklist") || "Publication checklist"}</Text>
+                {checklist.map((c) => (
+                  <View key={c.key} style={styles.checkRow}>
+                    <Ionicons
+                      name={c.ok ? "checkmark-circle" : "ellipse-outline"}
+                      size={18}
+                      color={c.ok ? C.primary : C.muted}
+                    />
+                    <Text style={[styles.checkText, !c.ok && { color: C.muted }]}>{c.label}</Text>
+                    {!c.ok && (c.key === "identity" || c.key === "safety") ? (
+                      <Pressable
+                        onPress={() =>
+                          router.push(
+                            `/restaurant/owner/${c.key === "identity" ? "identity" : "food-safety"}?rid=${active.id}` as any,
+                          )
+                        }
+                      >
+                        <Text style={styles.linkText}>Fix</Text>
+                      </Pressable>
+                    ) : null}
+                    {!c.ok && c.key === "image" ? (
+                      <Pressable onPress={() => router.push(`/restaurant/owner/settings?rid=${active.id}` as any)}>
+                        <Text style={styles.linkText}>Fix</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ))}
+                <Pressable
+                  style={[styles.btn, (!checklistReady || publishing || isSubmitted) && { opacity: 0.55 }]}
+                  disabled={!checklistReady || publishing || isSubmitted}
+                  onPress={() => void submitForReview()}
+                >
+                  {publishing ? (
+                    <ActivityIndicator color={C.white} />
+                  ) : (
+                    <Text style={styles.btnText}>
+                      {isSubmitted
+                        ? t("restaurant_awaitingApproval") || "Awaiting admin approval"
+                        : t("restaurant_submitForReview") || "Submit for review"}
+                    </Text>
+                  )}
+                </Pressable>
+                <Text style={[styles.muted, { marginTop: 8 }]}>
+                  Public listing goes live only after Super Admin approval for your country.
+                </Text>
               </View>
             ) : null}
 
@@ -234,14 +627,14 @@ export default function RestaurantOwnerScreen() {
                   value={truckLabel}
                   onChangeText={setTruckLabel}
                   placeholder="e.g. Delmas 33 corner"
-                  placeholderTextColor={T.muted}
+                  placeholderTextColor={C.muted}
                   style={styles.input}
                 />
                 <View style={styles.row}>
-                  <Pressable testID="auto-owner-4287b4a3" style={styles.secondary} onPress={() => void publishTruckLocation(false)}>
+                  <Pressable style={styles.secondary} onPress={() => void publishTruckLocation(false)}>
                     <Text style={styles.secondaryText}>{t("restaurant_publishLocation") || "Publish label"}</Text>
                   </Pressable>
-                  <Pressable testID="auto-owner-9db22e0e" style={styles.btn} onPress={() => void publishTruckLocation(true)}>
+                  <Pressable style={styles.btn} onPress={() => void publishTruckLocation(true)}>
                     <Text style={styles.btnText}>{t("restaurant_publishLocationGps") || "Publish + GPS"}</Text>
                   </Pressable>
                 </View>
@@ -249,19 +642,25 @@ export default function RestaurantOwnerScreen() {
             ) : null}
 
             {OWNER_LINKS.map((l) => (
-              <Pressable testID="auto-owner-001ff2a8"
+              <Pressable
                 key={l.path}
-                style={styles.link}
+                style={styles.linkCard}
                 onPress={() => router.push(`/restaurant/owner/${l.path}?rid=${active.id}` as any)}
               >
-                <Text style={styles.title}>{t(l.titleKey) || l.path}</Text>
-                <Text style={styles.muted}>{t(l.bodyKey) || ""}</Text>
+                <View style={styles.linkIcon}>
+                  <Ionicons name={l.icon} size={20} color={C.primary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.title}>{l.title}</Text>
+                  <Text style={styles.muted}>{l.body}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={C.muted} />
               </Pressable>
             ))}
 
             <Text style={styles.section}>{t("restaurant_incomingOrders") || "Incoming orders"}</Text>
             {orders.length === 0 ? (
-              <Text style={styles.muted}>{t("restaurant_noOrders")}</Text>
+              <Text style={styles.muted}>{t("restaurant_noOrders") || "No orders yet."}</Text>
             ) : (
               orders.map((o) => (
                 <View key={o.id} style={styles.card}>
@@ -272,141 +671,333 @@ export default function RestaurantOwnerScreen() {
                   <Text style={styles.muted}>
                     {formatMoney(o.total, o.currency)} · {o.fulfillment}
                   </Text>
-                  <View style={styles.row}>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
                     {["confirmed", "preparing", "ready_for_pickup", "out_for_delivery", "completed"].map((s) => (
-                      <Pressable testID="auto-owner-8a83f8fc" key={s} style={styles.mini} onPress={() => void setStatus(o.id, s)}>
+                      <Pressable key={s} style={styles.mini} onPress={() => void setStatus(o.id, s)}>
                         <Text style={styles.miniText}>{statusLabel(s)}</Text>
                       </Pressable>
                     ))}
-                  </View>
+                  </ScrollView>
                 </View>
               ))
             )}
 
             {isSuperAdmin ? (
-              <Pressable testID="auto-owner-048e7dc7"
-                style={styles.link}
+              <Pressable
+                style={styles.linkCard}
                 onPress={() => router.push("/restaurant/admin/countries" as any)}
               >
-                <Text style={styles.title}>{t("restaurant_adminCountries") || "Country availability"}</Text>
-                <Text style={styles.muted}>{t("restaurant_adminCountriesBody") || "Super Admin regulatory controls"}</Text>
+                <View style={styles.linkIcon}>
+                  <Ionicons name="globe-outline" size={20} color={C.primary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.title}>{t("restaurant_adminCountries") || "Country availability"}</Text>
+                  <Text style={styles.muted}>{t("restaurant_adminCountriesBody") || "Super Admin regulatory controls"}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={C.muted} />
               </Pressable>
             ) : null}
           </>
         )}
 
         {msg ? <Text style={styles.msg}>{msg}</Text> : null}
-        <Pressable testID="auto-owner-c3fc8f68" style={styles.secondary} onPress={() => router.push("/restaurant/add" as any)}>
-          <Text style={styles.secondaryText}>{t("restaurant_addRestaurant")}</Text>
-        </Pressable>
       </ScrollView>
-    </RestaurantShell>
-  );
-}
 
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.stat}>
-      <Text style={styles.statVal}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
+      {active ? (
+        <View style={[styles.bottomNav, { paddingBottom: Math.max(8, insets.bottom) }]}>
+          {[
+            { key: "dashboard", icon: "home-outline" as const, label: t("restaurant_dashboard") || "Dashboard" },
+            { key: "orders", icon: "bag-handle-outline" as const, label: t("restaurant_orders") || "Orders" },
+            { key: "dishes", icon: "restaurant-outline" as const, label: t("restaurant_menu") || "Menu" },
+            { key: "reservations", icon: "calendar-outline" as const, label: t("restaurant_reservations") || "Reservations" },
+            { key: "settings", icon: "settings-outline" as const, label: t("restaurant_settings") || "Settings" },
+          ].map((item) => {
+            const activeTab = item.key === "dashboard";
+            return (
+              <Pressable
+                key={item.key}
+                style={styles.bottomItem}
+                onPress={() => {
+                  if (item.key === "dashboard") return;
+                  router.push(`/restaurant/owner/${item.key}?rid=${active.id}` as any);
+                }}
+              >
+                <Ionicons name={item.icon} size={22} color={activeTab ? C.primary : C.muted} />
+                <Text
+                  style={[styles.bottomLabel, activeTab && { color: C.primary, fontWeight: "800" }]}
+                  numberOfLines={1}
+                >
+                  {item.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  note: { fontSize: 12, color: T.muted, marginBottom: 6, lineHeight: 17 },
-  policy: { fontSize: 12, color: T.accent, marginBottom: 12, lineHeight: 17 },
+  screen: { flex: 1, backgroundColor: C.background },
+  touchTarget: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  note: { fontSize: 12, color: C.muted, marginBottom: 6, lineHeight: 17 },
+  policy: { fontSize: 12, color: C.primary, marginBottom: 12, lineHeight: 17, fontWeight: "600" },
   card: {
-    backgroundColor: T.white,
-    borderRadius: 14,
+    backgroundColor: C.white,
+    borderRadius: 16,
     padding: 14,
     marginBottom: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    borderWidth: 1,
+    borderColor: C.border,
   },
-  link: {
-    backgroundColor: T.white,
+  profileCard: {
+    backgroundColor: C.white,
+    borderRadius: 18,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: C.border,
+    marginBottom: 12,
+  },
+  cover: { width: "100%", height: 120 },
+  profileBody: { flexDirection: "row", gap: 12, padding: 14, alignItems: "flex-start" },
+  logo: {
+    width: 56,
+    height: 56,
     borderRadius: 14,
-    padding: 14,
-    marginBottom: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    marginTop: -32,
+    borderWidth: 3,
+    borderColor: C.white,
+    backgroundColor: C.light,
   },
-  title: { fontWeight: "800", color: T.ink },
-  muted: { marginTop: 4, fontSize: 13, color: T.muted },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10, marginBottom: 4 },
-  rowBetween: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
+  badgeRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
+  openRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 14,
+    paddingBottom: 14,
+    gap: 12,
+  },
+  openLabel: { fontWeight: "800", color: C.text },
+  title: { fontWeight: "800", color: C.text, fontSize: 15 },
+  muted: { marginTop: 4, fontSize: 13, color: C.muted },
+  chipRow: { gap: 8, marginBottom: 10 },
   chip: {
-    backgroundColor: T.white,
-    borderRadius: 14,
-    paddingHorizontal: 12,
+    backgroundColor: C.white,
+    borderRadius: 999,
+    paddingHorizontal: 14,
     paddingVertical: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: C.border,
   },
-  chipOn: { backgroundColor: T.accent, borderColor: T.accent },
-  chipText: { fontSize: 12, fontWeight: "800", color: T.ink },
-  chipTextOn: { color: T.white },
-  btn: {
-    backgroundColor: T.accent,
+  chipOn: { backgroundColor: C.primary, borderColor: C.primary },
+  chipText: { fontSize: 12, fontWeight: "800", color: C.text },
+  chipTextOn: { color: C.white },
+  statsRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
+  stat: {
+    flex: 1,
+    backgroundColor: C.white,
     borderRadius: 14,
-    paddingVertical: 12,
+    padding: 12,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: C.border,
+  },
+  statVal: { fontWeight: "900", color: C.primary, fontSize: 16 },
+  statLabel: { fontSize: 10, color: C.muted, marginTop: 2, fontWeight: "700" },
+  checkRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 },
+  checkText: { flex: 1, fontSize: 13, fontWeight: "600", color: C.text },
+  linkText: { color: C.primary, fontWeight: "800", fontSize: 13 },
+  btn: {
+    backgroundColor: C.primary,
+    borderRadius: 14,
+    paddingVertical: 13,
     paddingHorizontal: 16,
     alignItems: "center",
-    marginTop: 8,
+    marginTop: 12,
   },
-  btnText: { color: T.white, fontWeight: "900" },
+  btnText: { color: C.white, fontWeight: "900" },
   secondary: {
     borderRadius: 14,
     paddingVertical: 12,
     paddingHorizontal: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-    backgroundColor: T.white,
+    borderWidth: 1,
+    borderColor: C.border,
+    backgroundColor: C.white,
     alignItems: "center",
     marginTop: 8,
   },
-  secondaryText: { fontWeight: "800", color: T.ink },
+  secondaryText: { fontWeight: "800", color: C.text },
   input: {
-    backgroundColor: T.mintSoft,
+    backgroundColor: C.light,
     borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    borderWidth: 1,
+    borderColor: C.border,
     padding: 12,
-    color: T.ink,
+    color: C.text,
     marginTop: 8,
   },
-  statsRow: { flexDirection: "row", gap: 8, marginBottom: 10 },
-  stat: {
-    flex: 1,
-    backgroundColor: T.white,
-    borderRadius: 12,
-    padding: 10,
+  row: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
+  rowBetween: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
+  linkCard: {
+    flexDirection: "row",
     alignItems: "center",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    gap: 12,
+    backgroundColor: C.white,
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: C.border,
   },
-  statVal: { fontWeight: "900", color: T.accent, fontSize: 18 },
-  statLabel: { fontSize: 10, color: T.muted, marginTop: 2, fontWeight: "700" },
-  section: { fontSize: 15, fontWeight: "800", color: T.ink, marginTop: 8, marginBottom: 8 },
+  linkIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: C.light,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  section: { fontSize: 15, fontWeight: "800", color: C.text, marginTop: 10, marginBottom: 8 },
   badge: {
     fontSize: 10,
     fontWeight: "800",
     textTransform: "uppercase",
-    color: T.accent,
-    backgroundColor: "rgba(26,107,71,0.1)",
+    color: C.primary,
+    backgroundColor: C.light,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 999,
     overflow: "hidden",
   },
   mini: {
-    backgroundColor: "rgba(26,107,71,0.08)",
+    backgroundColor: C.light,
     borderRadius: 10,
     paddingHorizontal: 8,
     paddingVertical: 6,
   },
-  miniText: { fontSize: 10, fontWeight: "800", color: T.accent },
-  msg: { color: T.accent, marginTop: 8, fontWeight: "700" },
+  ownerIntro: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: C.primary,
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 12,
+  },
+  ownerIntroIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(255,255,255,0.2)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  ownerIntroTitle: { color: C.white, fontSize: 18, fontWeight: "800" },
+  ownerIntroSub: { color: "#E1F3E7", fontSize: 12, marginTop: 2 },
+  shortcuts: { flexDirection: "row", gap: 6, marginBottom: 12 },
+  shortcut: {
+    flex: 1,
+    minHeight: 64,
+    borderRadius: 12,
+    backgroundColor: C.white,
+    borderWidth: 1,
+    borderColor: C.border,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    padding: 4,
+  },
+  shortcutText: { fontSize: 10, fontWeight: "700", color: C.text, textAlign: "center" },
+  sectionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 4,
+  },
+  menuHeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 8,
+    marginBottom: 10,
+  },
+  addDishBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: C.primary,
+    borderRadius: 12,
+    minHeight: 44,
+    paddingHorizontal: 12,
+  },
+  addDishText: { color: C.white, fontWeight: "800", fontSize: 12 },
+  emptyMenu: {
+    backgroundColor: C.white,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: C.border,
+    padding: 20,
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 12,
+  },
+  dishCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: C.white,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: C.border,
+    padding: 9,
+    marginBottom: 8,
+  },
+  dishImg: { width: 72, height: 72, borderRadius: 10 },
+  dishPrice: { fontSize: 14, fontWeight: "800", color: C.primary },
+  iconBtn: {
+    width: 40,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  settingsGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 8,
+    marginBottom: 12,
+  },
+  settingCard: {
+    width: "48%",
+    flexGrow: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: C.white,
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: C.border,
+    minHeight: 68,
+    padding: 10,
+  },
+  settingTitle: { fontSize: 12, fontWeight: "800", color: C.text },
+  miniText: { fontSize: 11, fontWeight: "800", color: C.primary },
+  msg: { marginTop: 12, color: C.primary, fontWeight: "700", lineHeight: 18 },
+  bottomNav: {
+    flexDirection: "row",
+    backgroundColor: C.white,
+    borderTopWidth: 1,
+    borderTopColor: C.border,
+    paddingTop: 8,
+  },
+  bottomItem: {
+    flex: 1,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 3,
+  },
+  bottomLabel: { fontSize: 10, color: C.muted, fontWeight: "600" },
 });

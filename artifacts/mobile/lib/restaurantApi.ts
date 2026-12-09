@@ -607,8 +607,16 @@ export async function unpublishRestaurant(id: number, opts: AuthOpts): Promise<R
   return updateRestaurant(id, { temporarilyClosed: true }, opts);
 }
 
+/**
+ * Owner-facing "publish" = submit for review.
+ * Only staff + forcePublish can set status=published on the API.
+ */
 export async function publishRestaurantListing(id: number, opts: AuthOpts): Promise<Restaurant> {
-  return updateRestaurant(id, { publish: true, temporarilyClosed: false }, opts);
+  return updateRestaurant(
+    id,
+    { submit: true, foodResponsibilityAccepted: true, temporarilyClosed: false },
+    opts,
+  );
 }
 
 export async function createDishOptionGroup(

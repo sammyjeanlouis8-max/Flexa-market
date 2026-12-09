@@ -10,12 +10,33 @@ import { useUpload } from "@workspace/object-storage-web";
 import { prefersDesktopFilePicker } from "@/lib/desktopMedia";
 import { openDesktopFilePicker } from "@/lib/desktopFilePicker";
 
+function publicOrigin(): string {
+  if (typeof window === "undefined") return "https://flexamarket.com";
+  const origin = window.location?.origin || "";
+  // Local Vite proxies /api to prod — publish absolute prod URLs so API validation + clients work.
+  if (!origin || /localhost|127\.0\.0\.1/i.test(origin)) return "https://flexamarket.com";
+  return origin;
+}
+
+function absolutizeUrl(raw: string): string {
+  const u = (raw || "").trim();
+  if (!u) return "";
+  if (/^https?:\/\//i.test(u)) return u;
+  if (u.startsWith("/")) {
+    // Beauty API rejects non-http(s) image URLs — always send absolute.
+    return `${publicOrigin()}${u}`;
+  }
+  return u;
+}
+
 function storageUrl(objectPath: string, fallbackUrl?: string): string {
-  if (fallbackUrl) return fallbackUrl;
+  if (fallbackUrl) return absolutizeUrl(fallbackUrl);
   const raw = (objectPath || "").trim();
   if (!raw) return "";
-  if (raw.startsWith("http://") || raw.startsWith("https://") || raw.startsWith("/")) return raw;
-  return `/api/storage/objects/${raw}`;
+  if (raw.startsWith("http://") || raw.startsWith("https://") || raw.startsWith("/")) {
+    return absolutizeUrl(raw);
+  }
+  return absolutizeUrl(`/api/storage/objects/${raw}`);
 }
 
 async function compressImageFile(file: File, maxEdge = 1600, quality = 0.82): Promise<File> {

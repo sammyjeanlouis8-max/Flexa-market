@@ -7363,6 +7363,119 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
     logger.warn({ err: err?.message }, "Migration: beauty pro-max fields failed (non-fatal)");
   }
 
+  // Module publication auto-review (16 minutes) — business + item clocks.
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE beauty_businesses
+        ADD COLUMN IF NOT EXISTS review_submitted_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS auto_approve_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS rejection_reason TEXT,
+        ADD COLUMN IF NOT EXISTS rejected_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS rejected_by INTEGER;
+      CREATE INDEX IF NOT EXISTS beauty_businesses_auto_approve_idx
+        ON beauty_businesses(auto_approve_at);
+
+      ALTER TABLE beauty_services
+        ADD COLUMN IF NOT EXISTS review_status TEXT NOT NULL DEFAULT 'approved',
+        ADD COLUMN IF NOT EXISTS review_submitted_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS auto_approve_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS rejection_reason TEXT,
+        ADD COLUMN IF NOT EXISTS rejected_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS rejected_by INTEGER;
+      CREATE INDEX IF NOT EXISTS beauty_services_review_status_idx
+        ON beauty_services(review_status);
+
+      ALTER TABLE services_businesses
+        ADD COLUMN IF NOT EXISTS review_submitted_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS auto_approve_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS rejection_reason TEXT,
+        ADD COLUMN IF NOT EXISTS rejected_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS rejected_by INTEGER;
+      CREATE INDEX IF NOT EXISTS services_businesses_auto_approve_idx
+        ON services_businesses(auto_approve_at);
+
+      ALTER TABLE services_offerings
+        ADD COLUMN IF NOT EXISTS review_status TEXT NOT NULL DEFAULT 'approved',
+        ADD COLUMN IF NOT EXISTS review_submitted_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS auto_approve_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS rejection_reason TEXT,
+        ADD COLUMN IF NOT EXISTS rejected_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS rejected_by INTEGER;
+      CREATE INDEX IF NOT EXISTS services_offerings_review_status_idx
+        ON services_offerings(review_status);
+
+      ALTER TABLE restaurants
+        ADD COLUMN IF NOT EXISTS review_submitted_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS auto_approve_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS rejection_reason TEXT,
+        ADD COLUMN IF NOT EXISTS rejected_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS rejected_by INTEGER;
+      CREATE INDEX IF NOT EXISTS restaurants_auto_approve_idx
+        ON restaurants(auto_approve_at);
+
+      ALTER TABLE restaurant_dish_models
+        ADD COLUMN IF NOT EXISTS review_status TEXT NOT NULL DEFAULT 'approved',
+        ADD COLUMN IF NOT EXISTS review_submitted_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS auto_approve_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS rejection_reason TEXT,
+        ADD COLUMN IF NOT EXISTS rejected_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS rejected_by INTEGER;
+      CREATE INDEX IF NOT EXISTS restaurant_dish_models_review_status_idx
+        ON restaurant_dish_models(review_status);
+
+      ALTER TABLE restaurant_daily_menu_items
+        ADD COLUMN IF NOT EXISTS review_status TEXT NOT NULL DEFAULT 'approved',
+        ADD COLUMN IF NOT EXISTS review_submitted_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS auto_approve_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS rejection_reason TEXT,
+        ADD COLUMN IF NOT EXISTS rejected_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS rejected_by INTEGER;
+      CREATE INDEX IF NOT EXISTS restaurant_daily_menu_items_review_status_idx
+        ON restaurant_daily_menu_items(review_status);
+
+      ALTER TABLE autoparts_stores
+        ADD COLUMN IF NOT EXISTS review_submitted_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS auto_approve_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS rejected_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS rejected_by INTEGER;
+      CREATE INDEX IF NOT EXISTS autoparts_stores_auto_approve_idx
+        ON autoparts_stores(auto_approve_at);
+
+      ALTER TABLE autoparts_listings
+        ADD COLUMN IF NOT EXISTS review_status TEXT NOT NULL DEFAULT 'approved',
+        ADD COLUMN IF NOT EXISTS review_submitted_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS auto_approve_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS rejection_reason TEXT,
+        ADD COLUMN IF NOT EXISTS rejected_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS rejected_by INTEGER;
+      CREATE INDEX IF NOT EXISTS autoparts_listings_review_status_idx
+        ON autoparts_listings(review_status);
+
+      ALTER TABLE wholesale_warehouses
+        ADD COLUMN IF NOT EXISTS review_submitted_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS auto_approve_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS rejected_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS rejected_by INTEGER;
+      CREATE INDEX IF NOT EXISTS wholesale_warehouses_auto_approve_idx
+        ON wholesale_warehouses(auto_approve_at);
+
+      ALTER TABLE wholesale_products
+        ADD COLUMN IF NOT EXISTS review_status TEXT NOT NULL DEFAULT 'approved',
+        ADD COLUMN IF NOT EXISTS review_submitted_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS auto_approve_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS rejection_reason TEXT,
+        ADD COLUMN IF NOT EXISTS rejected_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS rejected_by INTEGER;
+      CREATE INDEX IF NOT EXISTS wholesale_products_review_status_idx
+        ON wholesale_products(review_status);
+    `));
+    applied += 1;
+    logger.info("Migration: module 16-minute publication auto-review columns");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: module auto-review columns failed (non-fatal)");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

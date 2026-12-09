@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Car, ChevronLeft } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
 import { isSuperAdminUser } from "@/lib/adminCountryAccess";
+import ModulePublicationReviewCounters from "@/components/admin/ModulePublicationReviewCounters";
 import {
   decideAutopartsReport,
   decideAutopartsStore,
@@ -110,6 +111,7 @@ export default function AdminAutoparts() {
           defaultValue: "Store applications, verification, and catalog oversight.",
         })}
       </p>
+      <ModulePublicationReviewCounters module="autoparts" />
 
       <div className="mt-4 flex gap-1 overflow-x-auto">
         {(

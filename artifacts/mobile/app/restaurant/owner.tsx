@@ -25,6 +25,7 @@ import {
   PremiumHeader,
   StatusBadge,
 } from "@/components/restaurant/premium/RestaurantPremium";
+import { ModuleReviewBanner } from "@/components/ModuleReviewBanner";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
@@ -94,7 +95,7 @@ export default function RestaurantOwnerScreen() {
   const checklist = useMemo(() => (active ? publishChecklist(active) : []), [active]);
   const checklistReady = checklist.every((c) => c.ok);
   const isPublished = String(active?.status || "").toLowerCase() === "published";
-  const isSubmitted = String(active?.status || "").toLowerCase() === "submitted";
+  const isSubmitted = ["submitted", "under_review"].includes(String(active?.status || "").toLowerCase());
 
   const load = useCallback(async () => {
     setMsg(null);
@@ -365,6 +366,14 @@ export default function RestaurantOwnerScreen() {
                   </View>
                 </View>
               </View>
+
+              <ModuleReviewBanner
+                status={active.status}
+                reviewStatus={active.reviewStatus}
+                autoApproveAt={active.autoApproveAt}
+                rejectionReason={active.rejectionReason}
+                testID="restaurant-owner-review-banner"
+              />
 
               <View style={styles.openRow}>
                 <View>

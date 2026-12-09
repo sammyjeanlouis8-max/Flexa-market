@@ -4819,6 +4819,14 @@ export default {
     navSettings: "Reglaj",
     userReport: "Rapò itilizatè",
   },
+moduleReview: {
+    totalSubmitted: "Total soumèt",
+    underReview: "An revizyon",
+    approved: "Apwouve",
+    rejected: "Rejte",
+    autoApproveEta: "Apwobasyon otomatik prevwa alantou {{time}}",
+    underReviewBody: "Kliyan yo pa ka wè sa a jiskaske revizyon an fini (anviwon 16 minit).",
+  },
   adminNav: {
     consoleTitle: "Konsòl administrasyon",
     roleSuper: "Super Admin",

@@ -1,8 +1,14 @@
+import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
 import { ChevronRight, Users, ClipboardList, Crown, AlertTriangle, Shield, UtensilsCrossed, Scissors, Brain, Car, Wrench, Boxes } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
 import { isAdminUser, isSuperAdminUser } from "@/lib/adminCountryAccess";
+import {
+  fetchModuleUnderReviewBadges,
+  type ModulePublicationKey,
+  type ModuleUnderReviewBadges,
+} from "@/lib/modulePublicationReviewApi";
 
 type MoreItem = {
   href: string;
@@ -11,6 +17,7 @@ type MoreItem = {
   icon: typeof Users;
   adminOnly?: boolean;
   superAdminOnly?: boolean;
+  reviewModule?: ModulePublicationKey;
 };
 
 /**
@@ -22,6 +29,22 @@ export default function AdminMore() {
   const { user } = useAuth();
   const isSuperAdmin = isSuperAdminUser(user as any);
   const isAdmin = isAdminUser(user as any);
+  const [reviewBadges, setReviewBadges] = useState<ModuleUnderReviewBadges | null>(null);
+
+  useEffect(() => {
+    if (!isAdmin && !isSuperAdmin) return;
+    let cancelled = false;
+    void fetchModuleUnderReviewBadges()
+      .then((badges) => {
+        if (!cancelled) setReviewBadges(badges);
+      })
+      .catch(() => {
+        if (!cancelled) setReviewBadges(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin, isSuperAdmin]);
 
   const items: MoreItem[] = [
     {
@@ -62,12 +85,14 @@ export default function AdminMore() {
       desc: t("adminUsers.restaurantsDesc", { defaultValue: "Identity review and restaurant suspension" }),
       icon: UtensilsCrossed,
       adminOnly: true,
+      reviewModule: "restaurant",
     },
     {
       href: "/admin/beauty",
       title: t("adminNav.beauty", { defaultValue: "Séduire Beauty" }),
       desc: t("adminUsers.beautyDesc", { defaultValue: "Applications, categories, and country rollout" }),
       icon: Scissors,
+      reviewModule: "beauty",
     },
     {
       href: "/admin/ai",
@@ -82,6 +107,7 @@ export default function AdminMore() {
       desc: t("adminUsers.autopartsDesc", { defaultValue: "Store applications, verification, and inventory oversight" }),
       icon: Car,
       superAdminOnly: true,
+      reviewModule: "autoparts",
     },
     {
       href: "/admin/services",
@@ -89,6 +115,7 @@ export default function AdminMore() {
       desc: t("adminUsers.servicesDesc", { defaultValue: "Provider applications, IDV, and category oversight" }),
       icon: Wrench,
       superAdminOnly: true,
+      reviewModule: "services",
     },
     {
       href: "/admin/wholesale",
@@ -96,6 +123,7 @@ export default function AdminMore() {
       desc: t("adminUsers.wholesaleDesc", { defaultValue: "Sellers, warehouses, products, and B2B oversight" }),
       icon: Boxes,
       adminOnly: true,
+      reviewModule: "wholesale",
     },
   ];
 
@@ -120,10 +148,12 @@ export default function AdminMore() {
       <div className="mt-5 overflow-hidden rounded-2xl border border-border bg-card">
         {visible.map((item, idx) => {
           const Icon = item.icon;
+          const reviewCount = item.reviewModule ? reviewBadges?.[item.reviewModule] ?? 0 : 0;
+          const href = item.reviewModule ? `${item.href}?review=1` : item.href;
           return (
             <Link
               key={item.href}
-              href={item.href}
+              href={href}
               className={`flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-[hsl(152,40%,96%)] active:bg-[hsl(152,40%,94%)] ${
                 idx > 0 ? "border-t border-border" : ""
               }`}
@@ -136,6 +166,14 @@ export default function AdminMore() {
                 <span className="block text-[15px] font-bold text-foreground">{item.title}</span>
                 <span className="block text-[12px] text-muted-foreground">{item.desc}</span>
               </span>
+              {reviewCount > 0 ? (
+                <span
+                  className="inline-flex min-w-[1.25rem] shrink-0 items-center justify-center rounded-full bg-[hsl(28,95%,48%)] px-1.5 py-0.5 text-[10px] font-black tabular-nums text-white"
+                  data-testid={`admin-more-review-badge-${item.reviewModule}`}
+                >
+                  {reviewCount > 99 ? "99+" : reviewCount}
+                </span>
+              ) : null}
               <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
             </Link>
           );

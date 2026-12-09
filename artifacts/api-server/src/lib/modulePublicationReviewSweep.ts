@@ -1,0 +1,597 @@
+/**
+ * Persistent auto-approve worker for module publications.
+ * Safe under retries / multi-worker: only rows still `under_review` with
+ * `auto_approve_at <= now` flip to approved.
+ */
+import { and, eq, inArray, isNotNull, lte, sql } from "drizzle-orm";
+import { db } from "@workspace/db";
+import {
+  beautyBusinessesTable,
+  beautyServicesTable,
+  servicesBusinessesTable,
+  servicesOfferingsTable,
+  restaurantsTable,
+  restaurantDishModelsTable,
+  restaurantDailyMenuItemsTable,
+  autopartsStoresTable,
+  autopartsListingsTable,
+  wholesaleWarehousesTable,
+  wholesaleProductsTable,
+} from "@workspace/db";
+import {
+  approveModuleReviewFields,
+  moduleReviewNow,
+  type ModulePublicationKey,
+} from "./modulePublicationReview";
+
+export type ModuleReviewQueueItem = {
+  module: ModulePublicationKey;
+  entityKind: "business" | "item";
+  entityTable: string;
+  entityId: number;
+  parentEntityId: number | null;
+  ownerId: number | null;
+  country: string | null;
+  title: string;
+  status: string;
+  reviewSubmittedAt: string | null;
+  autoApproveAt: string | null;
+  rejectionReason: string | null;
+  rejectedAt: string | null;
+  rejectedBy: number | null;
+};
+
+function iso(d: Date | string | null | undefined): string | null {
+  if (!d) return null;
+  const x = d instanceof Date ? d : new Date(d);
+  return Number.isNaN(x.getTime()) ? null : x.toISOString();
+}
+
+async function autoApproveBeautyBusinesses(now: Date): Promise<number> {
+  const approved = approveModuleReviewFields({ approvedAt: now, bySystem: true });
+  const rows = await db
+    .update(beautyBusinessesTable)
+    .set({
+      status: "approved",
+      publishedAt: approved.publishedAt,
+      rejectionReason: null,
+      rejectedAt: null,
+      rejectedBy: null,
+      autoApproveAt: null,
+      updatedAt: now,
+    } as any)
+    .where(and(
+      inArray(beautyBusinessesTable.status, ["under_review", "submitted"]),
+      isNotNull(beautyBusinessesTable.autoApproveAt),
+      lte(beautyBusinessesTable.autoApproveAt, now),
+    ))
+    .returning({ id: beautyBusinessesTable.id });
+  return rows.length;
+}
+
+async function autoApproveBeautyServices(now: Date): Promise<number> {
+  const approved = approveModuleReviewFields({ approvedAt: now, bySystem: true });
+  const rows = await db
+    .update(beautyServicesTable)
+    .set({
+      reviewStatus: "approved",
+      rejectedAt: null,
+      rejectedBy: null,
+      rejectionReason: null,
+      autoApproveAt: null,
+      updatedAt: now,
+    } as any)
+    .where(and(
+      eq(beautyServicesTable.reviewStatus, "under_review"),
+      isNotNull(beautyServicesTable.autoApproveAt),
+      lte(beautyServicesTable.autoApproveAt, now),
+    ))
+    .returning({ id: beautyServicesTable.id });
+  return rows.length;
+}
+
+async function autoApproveServicesBusinesses(now: Date): Promise<number> {
+  const approved = approveModuleReviewFields({ approvedAt: now, bySystem: true });
+  const rows = await db
+    .update(servicesBusinessesTable)
+    .set({
+      status: "approved",
+      publishedAt: approved.publishedAt,
+      rejectionReason: null,
+      rejectedAt: null,
+      rejectedBy: null,
+      autoApproveAt: null,
+      updatedAt: now,
+    } as any)
+    .where(and(
+      inArray(servicesBusinessesTable.status, ["under_review", "submitted"]),
+      isNotNull(servicesBusinessesTable.autoApproveAt),
+      lte(servicesBusinessesTable.autoApproveAt, now),
+    ))
+    .returning({ id: servicesBusinessesTable.id });
+  return rows.length;
+}
+
+async function autoApproveServicesOfferings(now: Date): Promise<number> {
+  const rows = await db
+    .update(servicesOfferingsTable)
+    .set({
+      reviewStatus: "approved",
+      rejectedAt: null,
+      rejectedBy: null,
+      rejectionReason: null,
+      autoApproveAt: null,
+      updatedAt: now,
+    } as any)
+    .where(and(
+      eq(servicesOfferingsTable.reviewStatus, "under_review"),
+      isNotNull(servicesOfferingsTable.autoApproveAt),
+      lte(servicesOfferingsTable.autoApproveAt, now),
+    ))
+    .returning({ id: servicesOfferingsTable.id });
+  return rows.length;
+}
+
+async function autoApproveRestaurants(now: Date): Promise<number> {
+  const approved = approveModuleReviewFields({ approvedAt: now, bySystem: true });
+  const rows = await db
+    .update(restaurantsTable)
+    .set({
+      status: "published",
+      publishedAt: approved.publishedAt,
+      rejectionReason: null,
+      rejectedAt: null,
+      rejectedBy: null,
+      autoApproveAt: null,
+      updatedAt: now,
+    } as any)
+    .where(and(
+      inArray(restaurantsTable.status, ["under_review", "submitted"]),
+      isNotNull(restaurantsTable.autoApproveAt),
+      lte(restaurantsTable.autoApproveAt, now),
+    ))
+    .returning({ id: restaurantsTable.id });
+  return rows.length;
+}
+
+async function autoApproveRestaurantDishes(now: Date): Promise<number> {
+  const dishes = await db
+    .update(restaurantDishModelsTable)
+    .set({
+      reviewStatus: "approved",
+      rejectedAt: null,
+      rejectedBy: null,
+      rejectionReason: null,
+      autoApproveAt: null,
+      updatedAt: now,
+    } as any)
+    .where(and(
+      eq(restaurantDishModelsTable.reviewStatus, "under_review"),
+      isNotNull(restaurantDishModelsTable.autoApproveAt),
+      lte(restaurantDishModelsTable.autoApproveAt, now),
+    ))
+    .returning({ id: restaurantDishModelsTable.id });
+
+  const items = await db
+    .update(restaurantDailyMenuItemsTable)
+    .set({
+      reviewStatus: "approved",
+      rejectedAt: null,
+      rejectedBy: null,
+      rejectionReason: null,
+      autoApproveAt: null,
+      updatedAt: now,
+    } as any)
+    .where(and(
+      eq(restaurantDailyMenuItemsTable.reviewStatus, "under_review"),
+      isNotNull(restaurantDailyMenuItemsTable.autoApproveAt),
+      lte(restaurantDailyMenuItemsTable.autoApproveAt, now),
+    ))
+    .returning({ id: restaurantDailyMenuItemsTable.id });
+
+  return dishes.length + items.length;
+}
+
+async function autoApproveAutopartsStores(now: Date): Promise<number> {
+  const approved = approveModuleReviewFields({ approvedAt: now, bySystem: true });
+  const rows = await db
+    .update(autopartsStoresTable)
+    .set({
+      status: "approved",
+      verified: true,
+      verifiedAt: approved.publishedAt,
+      publishedAt: approved.publishedAt,
+      rejectionReason: null,
+      rejectedAt: null,
+      rejectedBy: null,
+      autoApproveAt: null,
+      updatedAt: now,
+    } as any)
+    .where(and(
+      inArray(autopartsStoresTable.status, ["under_review", "submitted"]),
+      isNotNull(autopartsStoresTable.autoApproveAt),
+      lte(autopartsStoresTable.autoApproveAt, now),
+    ))
+    .returning({ id: autopartsStoresTable.id });
+  return rows.length;
+}
+
+async function autoApproveAutopartsListings(now: Date): Promise<number> {
+  const rows = await db
+    .update(autopartsListingsTable)
+    .set({
+      reviewStatus: "approved",
+      rejectedAt: null,
+      rejectedBy: null,
+      rejectionReason: null,
+      autoApproveAt: null,
+      updatedAt: now,
+    } as any)
+    .where(and(
+      eq(autopartsListingsTable.reviewStatus, "under_review"),
+      isNotNull(autopartsListingsTable.autoApproveAt),
+      lte(autopartsListingsTable.autoApproveAt, now),
+    ))
+    .returning({ id: autopartsListingsTable.id });
+  return rows.length;
+}
+
+async function autoApproveWholesaleWarehouses(now: Date): Promise<number> {
+  const approved = approveModuleReviewFields({ approvedAt: now, bySystem: true });
+  const rows = await db
+    .update(wholesaleWarehousesTable)
+    .set({
+      verificationStatus: "verified",
+      verifiedAt: approved.publishedAt,
+      rejectionReason: null,
+      rejectedAt: null,
+      rejectedBy: null,
+      autoApproveAt: null,
+      updatedAt: now,
+    } as any)
+    .where(and(
+      inArray(wholesaleWarehousesTable.verificationStatus, ["pending", "under_review"]),
+      isNotNull(wholesaleWarehousesTable.autoApproveAt),
+      lte(wholesaleWarehousesTable.autoApproveAt, now),
+    ))
+    .returning({ id: wholesaleWarehousesTable.id });
+  return rows.length;
+}
+
+async function autoApproveWholesaleProducts(now: Date): Promise<number> {
+  const rows = await db
+    .update(wholesaleProductsTable)
+    .set({
+      reviewStatus: "approved",
+      rejectedAt: null,
+      rejectedBy: null,
+      rejectionReason: null,
+      autoApproveAt: null,
+      updatedAt: now,
+    } as any)
+    .where(and(
+      eq(wholesaleProductsTable.reviewStatus, "under_review"),
+      isNotNull(wholesaleProductsTable.autoApproveAt),
+      lte(wholesaleProductsTable.autoApproveAt, now),
+    ))
+    .returning({ id: wholesaleProductsTable.id });
+  return rows.length;
+}
+
+export async function sweepModulePublicationReviews(now: Date = moduleReviewNow()): Promise<{
+  approved: number;
+  at: string;
+}> {
+  const counts = await Promise.all([
+    autoApproveBeautyBusinesses(now),
+    autoApproveBeautyServices(now),
+    autoApproveServicesBusinesses(now),
+    autoApproveServicesOfferings(now),
+    autoApproveRestaurants(now),
+    autoApproveRestaurantDishes(now),
+    autoApproveAutopartsStores(now),
+    autoApproveAutopartsListings(now),
+    autoApproveWholesaleWarehouses(now),
+    autoApproveWholesaleProducts(now),
+  ]);
+  return {
+    approved: counts.reduce((a, b) => a + b, 0),
+    at: now.toISOString(),
+  };
+}
+
+export type ModuleReviewCounters = {
+  module: ModulePublicationKey;
+  totalSubmitted: number;
+  underReview: number;
+  approved: number;
+  rejected: number;
+};
+
+function dateBounds(from?: string | null, to?: string | null): { from: Date | null; to: Date | null } {
+  const fromD = from ? new Date(from) : null;
+  const toD = to ? new Date(to) : null;
+  return {
+    from: fromD && !Number.isNaN(fromD.getTime()) ? fromD : null,
+    to: toD && !Number.isNaN(toD.getTime()) ? toD : null,
+  };
+}
+
+function submittedInRangeSql(column: any, from: Date | null, to: Date | null) {
+  const parts = [isNotNull(column)];
+  if (from) parts.push(sql`${column} >= ${from}`);
+  if (to) parts.push(sql`${column} <= ${to}`);
+  return and(...parts);
+}
+
+async function countBusinessQueue(
+  table: any,
+  statusCol: any,
+  submittedCol: any,
+  countryCol: any,
+  opts: { from: Date | null; to: Date | null; country?: string | null },
+): Promise<Omit<ModuleReviewCounters, "module">> {
+  const where = [submittedInRangeSql(submittedCol, opts.from, opts.to)];
+  if (opts.country) where.push(eq(countryCol, opts.country));
+  const [row] = await db
+    .select({
+      totalSubmitted: sql<number>`count(*)::int`,
+      underReview: sql<number>`count(*) FILTER (WHERE ${statusCol} IN ('under_review', 'submitted', 'pending'))::int`,
+      approved: sql<number>`count(*) FILTER (WHERE ${statusCol} IN ('approved', 'published', 'verified'))::int`,
+      rejected: sql<number>`count(*) FILTER (WHERE ${statusCol} = 'rejected')::int`,
+    })
+    .from(table)
+    .where(and(...where));
+  return {
+    totalSubmitted: Number(row?.totalSubmitted || 0),
+    underReview: Number(row?.underReview || 0),
+    approved: Number(row?.approved || 0),
+    rejected: Number(row?.rejected || 0),
+  };
+}
+
+async function countItemQueue(
+  table: any,
+  reviewStatusCol: any,
+  submittedCol: any,
+  countryCol: any | null,
+  opts: { from: Date | null; to: Date | null; country?: string | null },
+): Promise<Omit<ModuleReviewCounters, "module">> {
+  const where = [submittedInRangeSql(submittedCol, opts.from, opts.to)];
+  if (opts.country && countryCol) where.push(eq(countryCol, opts.country));
+  const [row] = await db
+    .select({
+      totalSubmitted: sql<number>`count(*)::int`,
+      underReview: sql<number>`count(*) FILTER (WHERE ${reviewStatusCol} = 'under_review')::int`,
+      approved: sql<number>`count(*) FILTER (WHERE ${reviewStatusCol} = 'approved')::int`,
+      rejected: sql<number>`count(*) FILTER (WHERE ${reviewStatusCol} = 'rejected')::int`,
+    })
+    .from(table)
+    .where(and(...where));
+  return {
+    totalSubmitted: Number(row?.totalSubmitted || 0),
+    underReview: Number(row?.underReview || 0),
+    approved: Number(row?.approved || 0),
+    rejected: Number(row?.rejected || 0),
+  };
+}
+
+function sumCounters(
+  a: Omit<ModuleReviewCounters, "module">,
+  b: Omit<ModuleReviewCounters, "module">,
+): Omit<ModuleReviewCounters, "module"> {
+  return {
+    totalSubmitted: a.totalSubmitted + b.totalSubmitted,
+    underReview: a.underReview + b.underReview,
+    approved: a.approved + b.approved,
+    rejected: a.rejected + b.rejected,
+  };
+}
+
+export async function getModuleReviewCounters(opts: {
+  module?: ModulePublicationKey | null;
+  country?: string | null;
+  from?: string | null;
+  to?: string | null;
+}): Promise<ModuleReviewCounters[]> {
+  const bounds = dateBounds(opts.from, opts.to);
+  const filter = { ...bounds, country: opts.country || null };
+  const modules: ModulePublicationKey[] = opts.module ? [opts.module] : [
+    "wholesale", "restaurant", "beauty", "services", "autoparts",
+  ];
+
+  const out: ModuleReviewCounters[] = [];
+  for (const module of modules) {
+    let counts: Omit<ModuleReviewCounters, "module"> = {
+      totalSubmitted: 0, underReview: 0, approved: 0, rejected: 0,
+    };
+    if (module === "beauty") {
+      counts = sumCounters(
+        await countBusinessQueue(beautyBusinessesTable, beautyBusinessesTable.status, beautyBusinessesTable.reviewSubmittedAt, beautyBusinessesTable.country, filter),
+        await countItemQueue(beautyServicesTable, beautyServicesTable.reviewStatus, beautyServicesTable.reviewSubmittedAt, null, filter),
+      );
+    } else if (module === "services") {
+      counts = sumCounters(
+        await countBusinessQueue(servicesBusinessesTable, servicesBusinessesTable.status, servicesBusinessesTable.reviewSubmittedAt, servicesBusinessesTable.country, filter),
+        await countItemQueue(servicesOfferingsTable, servicesOfferingsTable.reviewStatus, servicesOfferingsTable.reviewSubmittedAt, null, filter),
+      );
+    } else if (module === "restaurant") {
+      counts = sumCounters(
+        await countBusinessQueue(restaurantsTable, restaurantsTable.status, restaurantsTable.reviewSubmittedAt, restaurantsTable.country, filter),
+        sumCounters(
+          await countItemQueue(restaurantDishModelsTable, restaurantDishModelsTable.reviewStatus, restaurantDishModelsTable.reviewSubmittedAt, null, filter),
+          await countItemQueue(restaurantDailyMenuItemsTable, restaurantDailyMenuItemsTable.reviewStatus, restaurantDailyMenuItemsTable.reviewSubmittedAt, null, filter),
+        ),
+      );
+    } else if (module === "autoparts") {
+      counts = sumCounters(
+        await countBusinessQueue(autopartsStoresTable, autopartsStoresTable.status, autopartsStoresTable.reviewSubmittedAt, autopartsStoresTable.country, filter),
+        await countItemQueue(autopartsListingsTable, autopartsListingsTable.reviewStatus, autopartsListingsTable.reviewSubmittedAt, autopartsListingsTable.country, filter),
+      );
+    } else if (module === "wholesale") {
+      counts = sumCounters(
+        await countBusinessQueue(wholesaleWarehousesTable, wholesaleWarehousesTable.verificationStatus, wholesaleWarehousesTable.reviewSubmittedAt, wholesaleWarehousesTable.country, filter),
+        await countItemQueue(wholesaleProductsTable, wholesaleProductsTable.reviewStatus, wholesaleProductsTable.reviewSubmittedAt, wholesaleProductsTable.country, filter),
+      );
+    }
+    out.push({ module, ...counts });
+  }
+  return out;
+}
+
+export async function getModuleUnderReviewBadges(): Promise<Record<ModulePublicationKey, number>> {
+  const counters = await getModuleReviewCounters({});
+  const badges = {
+    wholesale: 0,
+    restaurant: 0,
+    beauty: 0,
+    services: 0,
+    autoparts: 0,
+  } as Record<ModulePublicationKey, number>;
+  for (const c of counters) badges[c.module] = c.underReview;
+  return badges;
+}
+
+/** List under-review publications for one module (admin badge click). */
+export async function listModuleUnderReview(module: ModulePublicationKey, limit = 100): Promise<ModuleReviewQueueItem[]> {
+  const items: ModuleReviewQueueItem[] = [];
+
+  if (module === "beauty") {
+    const businesses = await db.select().from(beautyBusinessesTable)
+      .where(inArray(beautyBusinessesTable.status, ["under_review", "submitted"]))
+      .limit(limit);
+    for (const b of businesses) {
+      items.push({
+        module, entityKind: "business", entityTable: "beauty_businesses", entityId: b.id,
+        parentEntityId: null, ownerId: b.ownerId, country: b.country, title: b.name,
+        status: b.status, reviewSubmittedAt: iso((b as any).reviewSubmittedAt),
+        autoApproveAt: iso((b as any).autoApproveAt),
+        rejectionReason: (b as any).rejectionReason ?? null,
+        rejectedAt: iso((b as any).rejectedAt), rejectedBy: (b as any).rejectedBy ?? null,
+      });
+    }
+    const services = await db.select().from(beautyServicesTable)
+      .where(eq(beautyServicesTable.reviewStatus, "under_review"))
+      .limit(limit);
+    for (const s of services) {
+      items.push({
+        module, entityKind: "item", entityTable: "beauty_services", entityId: s.id,
+        parentEntityId: s.businessId, ownerId: null, country: null, title: s.name,
+        status: (s as any).reviewStatus, reviewSubmittedAt: iso((s as any).reviewSubmittedAt),
+        autoApproveAt: iso((s as any).autoApproveAt),
+        rejectionReason: (s as any).rejectionReason ?? null,
+        rejectedAt: iso((s as any).rejectedAt), rejectedBy: (s as any).rejectedBy ?? null,
+      });
+    }
+  } else if (module === "services") {
+    const businesses = await db.select().from(servicesBusinessesTable)
+      .where(inArray(servicesBusinessesTable.status, ["under_review", "submitted"]))
+      .limit(limit);
+    for (const b of businesses) {
+      items.push({
+        module, entityKind: "business", entityTable: "services_businesses", entityId: b.id,
+        parentEntityId: null, ownerId: b.ownerId, country: b.country, title: b.name,
+        status: b.status, reviewSubmittedAt: iso((b as any).reviewSubmittedAt),
+        autoApproveAt: iso((b as any).autoApproveAt),
+        rejectionReason: (b as any).rejectionReason ?? null,
+        rejectedAt: iso((b as any).rejectedAt), rejectedBy: (b as any).rejectedBy ?? null,
+      });
+    }
+    const offerings = await db.select().from(servicesOfferingsTable)
+      .where(eq(servicesOfferingsTable.reviewStatus, "under_review"))
+      .limit(limit);
+    for (const s of offerings) {
+      items.push({
+        module, entityKind: "item", entityTable: "services_offerings", entityId: s.id,
+        parentEntityId: s.businessId, ownerId: null, country: null, title: s.name,
+        status: (s as any).reviewStatus, reviewSubmittedAt: iso((s as any).reviewSubmittedAt),
+        autoApproveAt: iso((s as any).autoApproveAt),
+        rejectionReason: (s as any).rejectionReason ?? null,
+        rejectedAt: iso((s as any).rejectedAt), rejectedBy: (s as any).rejectedBy ?? null,
+      });
+    }
+  } else if (module === "restaurant") {
+    const rows = await db.select().from(restaurantsTable)
+      .where(inArray(restaurantsTable.status, ["under_review", "submitted"]))
+      .limit(limit);
+    for (const b of rows) {
+      items.push({
+        module, entityKind: "business", entityTable: "restaurants", entityId: b.id,
+        parentEntityId: null, ownerId: b.ownerId, country: b.country, title: b.name,
+        status: b.status, reviewSubmittedAt: iso((b as any).reviewSubmittedAt),
+        autoApproveAt: iso((b as any).autoApproveAt),
+        rejectionReason: (b as any).rejectionReason ?? null,
+        rejectedAt: iso((b as any).rejectedAt), rejectedBy: (b as any).rejectedBy ?? null,
+      });
+    }
+    const dishes = await db.select().from(restaurantDishModelsTable)
+      .where(eq(restaurantDishModelsTable.reviewStatus, "under_review"))
+      .limit(limit);
+    for (const d of dishes) {
+      items.push({
+        module, entityKind: "item", entityTable: "restaurant_dish_models", entityId: d.id,
+        parentEntityId: d.restaurantId, ownerId: null, country: null, title: d.name,
+        status: (d as any).reviewStatus, reviewSubmittedAt: iso((d as any).reviewSubmittedAt),
+        autoApproveAt: iso((d as any).autoApproveAt),
+        rejectionReason: (d as any).rejectionReason ?? null,
+        rejectedAt: iso((d as any).rejectedAt), rejectedBy: (d as any).rejectedBy ?? null,
+      });
+    }
+  } else if (module === "autoparts") {
+    const stores = await db.select().from(autopartsStoresTable)
+      .where(inArray(autopartsStoresTable.status, ["under_review", "submitted"]))
+      .limit(limit);
+    for (const b of stores) {
+      items.push({
+        module, entityKind: "business", entityTable: "autoparts_stores", entityId: b.id,
+        parentEntityId: null, ownerId: b.ownerId, country: b.country, title: b.name,
+        status: b.status, reviewSubmittedAt: iso((b as any).reviewSubmittedAt),
+        autoApproveAt: iso((b as any).autoApproveAt),
+        rejectionReason: b.rejectionReason ?? null,
+        rejectedAt: iso((b as any).rejectedAt), rejectedBy: (b as any).rejectedBy ?? null,
+      });
+    }
+    const listings = await db.select().from(autopartsListingsTable)
+      .where(eq(autopartsListingsTable.reviewStatus, "under_review"))
+      .limit(limit);
+    for (const l of listings) {
+      items.push({
+        module, entityKind: "item", entityTable: "autoparts_listings", entityId: l.id,
+        parentEntityId: l.storeId, ownerId: null, country: l.country, title: l.title,
+        status: (l as any).reviewStatus, reviewSubmittedAt: iso((l as any).reviewSubmittedAt),
+        autoApproveAt: iso((l as any).autoApproveAt),
+        rejectionReason: (l as any).rejectionReason ?? null,
+        rejectedAt: iso((l as any).rejectedAt), rejectedBy: (l as any).rejectedBy ?? null,
+      });
+    }
+  } else if (module === "wholesale") {
+    const wh = await db.select().from(wholesaleWarehousesTable)
+      .where(inArray(wholesaleWarehousesTable.verificationStatus, ["pending", "under_review"]))
+      .limit(limit);
+    for (const b of wh) {
+      items.push({
+        module, entityKind: "business", entityTable: "wholesale_warehouses", entityId: b.id,
+        parentEntityId: null, ownerId: b.sellerId, country: b.country, title: b.name,
+        status: b.verificationStatus, reviewSubmittedAt: iso((b as any).reviewSubmittedAt),
+        autoApproveAt: iso((b as any).autoApproveAt),
+        rejectionReason: b.rejectionReason ?? null,
+        rejectedAt: iso((b as any).rejectedAt), rejectedBy: (b as any).rejectedBy ?? null,
+      });
+    }
+    const products = await db.select().from(wholesaleProductsTable)
+      .where(eq(wholesaleProductsTable.reviewStatus, "under_review"))
+      .limit(limit);
+    for (const p of products) {
+      items.push({
+        module, entityKind: "item", entityTable: "wholesale_products", entityId: p.id,
+        parentEntityId: p.warehouseId, ownerId: p.sellerId, country: p.country, title: p.title,
+        status: (p as any).reviewStatus, reviewSubmittedAt: iso((p as any).reviewSubmittedAt),
+        autoApproveAt: iso((p as any).autoApproveAt),
+        rejectionReason: (p as any).rejectionReason ?? null,
+        rejectedAt: iso((p as any).rejectedAt), rejectedBy: (p as any).rejectedBy ?? null,
+      });
+    }
+  }
+
+  return items.sort((a, b) => String(a.autoApproveAt || "").localeCompare(String(b.autoApproveAt || "")));
+}

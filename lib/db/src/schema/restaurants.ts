@@ -69,6 +69,12 @@ export const restaurantsTable = pgTable("restaurants", {
   ratingCount: integer("rating_count").notNull().default(0),
   profileViews: integer("profile_views").notNull().default(0),
   publishedAt: timestamp("published_at", { withTimezone: true }),
+  /** Set when seller submit/publish is accepted — starts the 16-minute auto-review clock. */
+  reviewSubmittedAt: timestamp("review_submitted_at", { withTimezone: true }),
+  autoApproveAt: timestamp("auto_approve_at", { withTimezone: true }),
+  rejectionReason: text("rejection_reason"),
+  rejectedAt: timestamp("rejected_at", { withTimezone: true }),
+  rejectedBy: integer("rejected_by").references(() => usersTable.id),
   suspendedAt: timestamp("suspended_at", { withTimezone: true }),
   suspensionReason: text("suspension_reason"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -79,6 +85,7 @@ export const restaurantsTable = pgTable("restaurants", {
   statusIdx: index("restaurants_status_idx").on(t.status),
   cityIdx: index("restaurants_city_idx").on(t.city),
   identityIdx: index("restaurants_identity_idx").on(t.identityStatus),
+  autoApproveIdx: index("restaurants_auto_approve_idx").on(t.autoApproveAt),
 }));
 
 export const restaurantIdentityVerificationsTable = pgTable("restaurant_identity_verifications", {
@@ -209,10 +216,18 @@ export const restaurantDishModelsTable = pgTable("restaurant_dish_models", {
   dietaryTags: text("dietary_tags").array().notNull().default([]),
   defaultAvailable: boolean("default_available").notNull().default(true),
   isDeleted: boolean("is_deleted").notNull().default(false),
+  /** under_review | approved | rejected — legacy rows default approved. */
+  reviewStatus: text("review_status").notNull().default("approved"),
+  reviewSubmittedAt: timestamp("review_submitted_at", { withTimezone: true }),
+  autoApproveAt: timestamp("auto_approve_at", { withTimezone: true }),
+  rejectionReason: text("rejection_reason"),
+  rejectedAt: timestamp("rejected_at", { withTimezone: true }),
+  rejectedBy: integer("rejected_by").references(() => usersTable.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 }, (t) => ({
   restaurantIdx: index("restaurant_dish_models_restaurant_idx").on(t.restaurantId),
+  reviewStatusIdx: index("restaurant_dish_models_review_status_idx").on(t.reviewStatus),
 }));
 
 /** Size / topping / extra groups for a dish model. */
@@ -278,11 +293,19 @@ export const restaurantDailyMenuItemsTable = pgTable("restaurant_daily_menu_item
   availableUntil: text("available_until").notNull(),
   /** ISO weekdays 0-6; empty = menu date only */
   recurringWeekdays: integer("recurring_weekdays").array().notNull().default([]),
+  /** under_review | approved | rejected — legacy rows default approved. */
+  reviewStatus: text("review_status").notNull().default("approved"),
+  reviewSubmittedAt: timestamp("review_submitted_at", { withTimezone: true }),
+  autoApproveAt: timestamp("auto_approve_at", { withTimezone: true }),
+  rejectionReason: text("rejection_reason"),
+  rejectedAt: timestamp("rejected_at", { withTimezone: true }),
+  rejectedBy: integer("rejected_by").references(() => usersTable.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 }, (t) => ({
   menuIdx: index("restaurant_daily_menu_items_menu_idx").on(t.dailyMenuId),
   restaurantIdx: index("restaurant_daily_menu_items_restaurant_idx").on(t.restaurantId),
+  reviewStatusIdx: index("restaurant_daily_menu_items_review_status_idx").on(t.reviewStatus),
 }));
 
 export const restaurantOrdersTable = pgTable("restaurant_orders", {

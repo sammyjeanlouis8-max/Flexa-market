@@ -36,7 +36,6 @@ import { publicDisplayName } from "../lib/publicDisplayName";
 import { isValidBusinessPhone, normalizeDialablePhone } from "../lib/restaurantPhone";
 import {
   BEAUTY_PUBLIC_LAUNCH,
-  BEAUTY_PUBLIC_LISTING_STATUSES,
   BEAUTY_BUSINESS_TYPES,
   BEAUTY_BLOCKING_APPOINTMENT_STATUSES,
   BEAUTY_PRIVACY_NOTICE,
@@ -88,6 +87,13 @@ import {
   serveBeautyIdentityDocument,
   uploadBeautyIdentityDoc,
 } from "../lib/beautyDocAccess";
+import {
+  approveModuleReviewFields,
+  isPubliclyVisibleModulePublication,
+  moduleReviewApiFields,
+  rejectModuleReviewFields,
+  startModuleReviewClock,
+} from "../lib/modulePublicationReview";
 
 const router = Router();
 
@@ -95,6 +101,46 @@ const router = Router();
 
 function isStaff(user: { isSuperAdmin?: boolean; isAdmin?: boolean; role?: string | null } | null | undefined) {
   return canAccessBeautyStaff(user);
+}
+
+function isBeautyModeratorViewer(
+  user: { isSuperAdmin?: boolean; isAdmin?: boolean; role?: string | null } | null | undefined,
+) {
+  return isStaff(user) || hasRole(user, "moderator");
+}
+
+function moduleItemReviewClockFields(submittedAt?: Date) {
+  const clock = startModuleReviewClock(submittedAt);
+  return {
+    reviewStatus: clock.reviewStatus,
+    reviewSubmittedAt: clock.reviewSubmittedAt,
+    autoApproveAt: clock.autoApproveAt,
+    rejectionReason: clock.rejectionReason,
+    rejectedAt: clock.rejectedAt,
+    rejectedBy: clock.rejectedBy,
+  };
+}
+
+function canViewUnpublishedBeautyBusiness(
+  row: typeof beautyBusinessesTable.$inferSelect,
+  userId: number | undefined,
+  user: Parameters<typeof isStaff>[0],
+) {
+  const isOwner = userId != null && Number(userId) === Number(row.ownerId);
+  if (isOwner || isBeautyModeratorViewer(user)) return true;
+  return isPubliclyVisibleModulePublication({ status: row.status });
+}
+
+function canViewBeautyServiceItem(
+  svc: typeof beautyServicesTable.$inferSelect,
+  userId: number | undefined,
+  user: Parameters<typeof isStaff>[0],
+  businessOwnerId: number,
+) {
+  const isOwner = userId != null && Number(userId) === Number(businessOwnerId);
+  if (isOwner || isBeautyModeratorViewer(user)) return true;
+  if (svc.status !== "active") return false;
+  return isPubliclyVisibleModulePublication({ reviewStatus: svc.reviewStatus });
 }
 
 /** While public launch is false, require authenticated Super Admin (or public launch). */
@@ -326,6 +372,14 @@ function shapePublicBusiness(
     },
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+    ...moduleReviewApiFields({
+      status: row.status,
+      reviewSubmittedAt: row.reviewSubmittedAt,
+      autoApproveAt: row.autoApproveAt,
+      rejectionReason: row.rejectionReason,
+      rejectedAt: row.rejectedAt,
+      rejectedBy: row.rejectedBy,
+    }),
   };
 }
 
@@ -382,6 +436,15 @@ function shapePublicService(row: typeof beautyServicesTable.$inferSelect) {
     cancellationPolicy: row.cancellationPolicy,
     status: row.status,
     sortOrder: row.sortOrder,
+    ...moduleReviewApiFields({
+      reviewStatus: row.reviewStatus,
+      status: row.status,
+      reviewSubmittedAt: row.reviewSubmittedAt,
+      autoApproveAt: row.autoApproveAt,
+      rejectionReason: row.rejectionReason,
+      rejectedAt: row.rejectedAt,
+      rejectedBy: row.rejectedBy,
+    }),
   };
 }
 
@@ -745,7 +808,11 @@ router.get("/beauty/services/:id/payment-quotes", requireBeautyAccess, async (re
     res.status(400).json({ error: "Invalid service id" }); return;
   }
   const [svc] = await db.select().from(beautyServicesTable)
-    .where(and(eq(beautyServicesTable.id, id), eq(beautyServicesTable.status, "active")))
+    .where(and(
+      eq(beautyServicesTable.id, id),
+      eq(beautyServicesTable.status, "active"),
+      eq(beautyServicesTable.reviewStatus, "approved"),
+    ))
     .limit(1);
   if (!svc) {
     res.status(404).json({ error: "Service not found" }); return;
@@ -935,6 +1002,7 @@ router.get("/beauty/businesses", optionalAuth, requireBeautyAccess, async (req, 
         SELECT 1 FROM beauty_services bs
         WHERE bs.business_id = ${beautyBusinessesTable.id}
           AND bs.status = 'active'
+          AND bs.review_status = 'approved'
           AND bs.price_minor <= ${maxPriceMinor}
       )`);
     }
@@ -1017,8 +1085,8 @@ router.get("/beauty/businesses/:id", optionalAuth, requireBeautyAccess, async (r
     .where(eq(beautyBusinessesTable.id, id)).limit(1);
   if (!row) { res.status(404).json({ error: "Business not found" }); return; }
   const isOwner = Number(req.userId) === Number(row.ownerId);
-  const staffBrowse = isStaff(req.user) || hasRole(req.user, "moderator");
-  if (!BEAUTY_PUBLIC_LISTING_STATUSES.has(row.status) && !isOwner && !staffBrowse) {
+  const staffBrowse = isBeautyModeratorViewer(req.user);
+  if (!canViewUnpublishedBeautyBusiness(row, req.userId, req.user)) {
     res.status(404).json({ error: "Business not found" }); return;
   }
   // Approved deep links must open without a country pick (cards / shared URLs).
@@ -1045,6 +1113,7 @@ router.get("/beauty/businesses/:id", optionalAuth, requireBeautyAccess, async (r
     db.select().from(beautyServicesTable).where(and(
       eq(beautyServicesTable.businessId, id),
       eq(beautyServicesTable.status, "active"),
+      ...(!isOwner && !staffBrowse ? [eq(beautyServicesTable.reviewStatus, "approved")] : []),
     )).orderBy(asc(beautyServicesTable.sortOrder)),
     db.select().from(beautyProfessionalsTable).where(and(
       eq(beautyProfessionalsTable.businessId, id),
@@ -1093,7 +1162,7 @@ router.get("/beauty/businesses/:id", optionalAuth, requireBeautyAccess, async (r
 router.get("/beauty/businesses/:id/portfolio", optionalAuth, requireBeautyAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const [biz] = await db.select().from(beautyBusinessesTable).where(eq(beautyBusinessesTable.id, id)).limit(1);
-  if (!biz || (!BEAUTY_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && Number(req.userId) !== Number(biz.ownerId))) {
+  if (!biz || !canViewUnpublishedBeautyBusiness(biz, req.userId, req.user)) {
     res.status(404).json({ error: "Business not found" }); return;
   }
   const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 24));
@@ -1124,7 +1193,7 @@ router.get("/beauty/businesses/:id/portfolio", optionalAuth, requireBeautyAccess
 router.get("/beauty/businesses/:id/reviews", optionalAuth, requireBeautyAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const [biz] = await db.select().from(beautyBusinessesTable).where(eq(beautyBusinessesTable.id, id)).limit(1);
-  if (!biz || (!BEAUTY_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && Number(req.userId) !== Number(biz.ownerId))) {
+  if (!biz || !canViewUnpublishedBeautyBusiness(biz, req.userId, req.user)) {
     res.status(404).json({ error: "Business not found" }); return;
   }
   const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
@@ -1160,9 +1229,11 @@ router.get("/beauty/professionals/:id", optionalAuth, requireBeautyAccess, async
   if (!pro || !pro.isActive) { res.status(404).json({ error: "Professional not found" }); return; }
   const [biz] = await db.select().from(beautyBusinessesTable)
     .where(eq(beautyBusinessesTable.id, pro.businessId)).limit(1);
-  if (!biz || (!BEAUTY_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && Number(req.userId) !== Number(biz.ownerId))) {
+  if (!biz || !canViewUnpublishedBeautyBusiness(biz, req.userId, req.user)) {
     res.status(404).json({ error: "Professional not found" }); return;
   }
+  const isOwner = Number(req.userId) === Number(biz.ownerId);
+  const staffBrowse = isBeautyModeratorViewer(req.user);
   const assignments = await db.select().from(beautyServiceAssignmentsTable)
     .where(eq(beautyServiceAssignmentsTable.professionalId, id));
   let services: Array<ReturnType<typeof shapePublicService>> = [];
@@ -1170,6 +1241,7 @@ router.get("/beauty/professionals/:id", optionalAuth, requireBeautyAccess, async
     const svc = await db.select().from(beautyServicesTable).where(and(
       inArray(beautyServicesTable.id, assignments.map((a) => a.serviceId)),
       eq(beautyServicesTable.status, "active"),
+      ...(!isOwner && !staffBrowse ? [eq(beautyServicesTable.reviewStatus, "approved")] : []),
     ));
     services = svc.map(shapePublicService);
   }
@@ -1184,10 +1256,13 @@ router.get("/beauty/services/:id", optionalAuth, requireBeautyAccess, async (req
   const id = Number(req.params.id);
   const [svc] = await db.select().from(beautyServicesTable)
     .where(eq(beautyServicesTable.id, id)).limit(1);
-  if (!svc || svc.status !== "active") { res.status(404).json({ error: "Service not found" }); return; }
+  if (!svc) { res.status(404).json({ error: "Service not found" }); return; }
   const [biz] = await db.select().from(beautyBusinessesTable)
     .where(eq(beautyBusinessesTable.id, svc.businessId)).limit(1);
-  if (!biz || (!BEAUTY_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && Number(req.userId) !== Number(biz.ownerId))) {
+  if (!biz || !canViewUnpublishedBeautyBusiness(biz, req.userId, req.user)) {
+    res.status(404).json({ error: "Service not found" }); return;
+  }
+  if (!canViewBeautyServiceItem(svc, req.userId, req.user, biz.ownerId)) {
     res.status(404).json({ error: "Service not found" }); return;
   }
   const assignments = await db.select().from(beautyServiceAssignmentsTable)
@@ -1223,7 +1298,7 @@ router.get("/beauty/availability", requireBeautyAccess, async (req, res): Promis
 
   const [biz] = await db.select().from(beautyBusinessesTable)
     .where(eq(beautyBusinessesTable.id, businessId)).limit(1);
-  if (!biz || !BEAUTY_PUBLIC_LISTING_STATUSES.has(biz.status)) {
+  if (!biz || !isPubliclyVisibleModulePublication({ status: biz.status })) {
     res.status(404).json({ error: "Business not found" }); return;
   }
   if (biz.vacationMode || biz.temporarilyClosed) {
@@ -1235,6 +1310,7 @@ router.get("/beauty/availability", requireBeautyAccess, async (req, res): Promis
     eq(beautyServicesTable.id, serviceId),
     eq(beautyServicesTable.businessId, businessId),
     eq(beautyServicesTable.status, "active"),
+    eq(beautyServicesTable.reviewStatus, "approved"),
   )).limit(1);
   if (!service) { res.status(404).json({ error: "Service not found" }); return; }
 
@@ -1530,7 +1606,7 @@ router.patch("/beauty/my-businesses/:id", requireBeautyAuthAccess, async (req, r
     if (!isValidBusinessPhone(effectivePhone)) {
       res.status(400).json({ error: "A valid business phone is required before submission" }); return;
     }
-    patch.status = "submitted";
+    Object.assign(patch, startModuleReviewClock());
   }
 
   const [updated] = await db.update(beautyBusinessesTable).set(patch)
@@ -1751,6 +1827,7 @@ router.post("/beauty/my-businesses/:id/services", requireBeautyAuthAccess, requi
     cancellationPolicy: String(body.cancellationPolicy || ""),
     status,
     sortOrder: Math.floor(Number(body.sortOrder) || 0),
+    ...(status === "active" ? moduleItemReviewClockFields() : {}),
   }).returning();
 
   if (Array.isArray(body.professionalIds) && body.professionalIds.length) {
@@ -1864,6 +1941,9 @@ router.patch("/beauty/my-businesses/:id/services/:serviceId", requireBeautyAuthA
   if (nextStatus === "active" && !isValidPublicImageUrl(nextImage) && !nextUrls.some(isValidPublicImageUrl)) {
     res.status(400).json({ error: "A valid service image is required before activating" });
     return;
+  }
+  if (nextStatus === "active" && svc.status !== "active") {
+    Object.assign(patch, moduleItemReviewClockFields());
   }
 
   const [updated] = await db.update(beautyServicesTable).set(patch)
@@ -2226,7 +2306,7 @@ async function createAppointmentCore(input: {
 
   const [biz] = await db.select().from(beautyBusinessesTable)
     .where(eq(beautyBusinessesTable.id, input.businessId)).limit(1);
-  if (!biz || !BEAUTY_PUBLIC_LISTING_STATUSES.has(biz.status)) {
+  if (!biz || !isPubliclyVisibleModulePublication({ status: biz.status })) {
     throw Object.assign(new Error("BUSINESS_NOT_FOUND"), { http: 404 });
   }
   if (!input.manual && (biz.vacationMode || biz.temporarilyClosed)) {
@@ -2240,6 +2320,7 @@ async function createAppointmentCore(input: {
     eq(beautyServicesTable.id, input.serviceId),
     eq(beautyServicesTable.businessId, input.businessId),
     eq(beautyServicesTable.status, "active"),
+    eq(beautyServicesTable.reviewStatus, "approved"),
   )).limit(1);
   if (!service) throw Object.assign(new Error("SERVICE_NOT_FOUND"), { http: 404 });
 
@@ -3277,7 +3358,7 @@ router.post("/beauty/center/:businessId/blocks", requireBeautyAuthAccess, async 
 router.post("/beauty/favorites/businesses/:id", requireBeautyAuthAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const [biz] = await db.select().from(beautyBusinessesTable).where(eq(beautyBusinessesTable.id, id)).limit(1);
-  if (!biz || !BEAUTY_PUBLIC_LISTING_STATUSES.has(biz.status)) {
+  if (!biz || !isPubliclyVisibleModulePublication({ status: biz.status })) {
     res.status(404).json({ error: "Business not found" }); return;
   }
   try {
@@ -3476,7 +3557,7 @@ router.post("/beauty/conversations", requireBeautyAuthAccess, requireNotRestrict
     .where(eq(beautyBusinessesTable.id, businessId)).limit(1);
   if (!business) { res.status(404).json({ error: "Business not found" }); return; }
   const isOwner = Number(req.userId) === Number(business.ownerId);
-  if (!BEAUTY_PUBLIC_LISTING_STATUSES.has(business.status) && !isOwner && !isStaff(req.user)) {
+  if (!canViewUnpublishedBeautyBusiness(business, req.userId, req.user)) {
     res.status(404).json({ error: "Business not found" }); return;
   }
   if (Number(req.userId) === Number(business.ownerId)) {
@@ -3775,14 +3856,24 @@ router.post("/beauty/admin/businesses/:id/decide", requireAuth, requireModerator
 
   switch (decision) {
     case "approve":
+      Object.assign(patch, approveModuleReviewFields());
       patch.status = "approved";
-      patch.publishedAt = new Date();
       patch.suspendedAt = null;
       patch.suspensionReason = null;
       break;
-    case "reject":
-      patch.status = "rejected";
+    case "reject": {
+      const cur = String(biz.status || "").toLowerCase();
+      if (cur !== "under_review" && cur !== "approved" && cur !== "submitted") {
+        res.status(400).json({ error: "Can only reject a business that is under review or approved" });
+        return;
+      }
+      if (!notes.trim()) {
+        res.status(400).json({ error: "Rejection reason is required" });
+        return;
+      }
+      Object.assign(patch, rejectModuleReviewFields({ reason: notes, rejectedBy: req.userId! }));
       break;
+    }
     case "additional_info":
       patch.status = "additional_info_required";
       break;

@@ -83,6 +83,11 @@ export type BeautyBusiness = {
   travelFee?: number;
   currency: string;
   status: string;
+  reviewStatus?: string;
+  underReview?: boolean;
+  reviewSubmittedAt?: string | null;
+  autoApproveAt?: string | null;
+  rejectionReason?: string | null;
   identityStatus?: string;
   identityVerifiedBadge?: boolean;
   featured?: boolean;

@@ -38,7 +38,6 @@ import { publicDisplayName } from "../lib/publicDisplayName";
 import { isValidBusinessPhone, normalizeDialablePhone } from "../lib/restaurantPhone";
 import {
   SERVICES_PUBLIC_LAUNCH,
-  SERVICES_PUBLIC_LISTING_STATUSES,
   SERVICES_BUSINESS_TYPES,
   SERVICES_BLOCKING_BOOKING_STATUSES,
   SERVICES_PRIVACY_NOTICE,
@@ -92,6 +91,13 @@ import {
   servicesCardPreview,
 } from "../lib/servicesChatCard";
 import { emitNewMessage, emitConvUpdate } from "../lib/socketServer";
+import {
+  approveModuleReviewFields,
+  isPubliclyVisibleModulePublication,
+  moduleReviewApiFields,
+  rejectModuleReviewFields,
+  startModuleReviewClock,
+} from "../lib/modulePublicationReview";
 
 const router = Router();
 
@@ -99,6 +105,47 @@ const router = Router();
 
 function isStaff(user: { isSuperAdmin?: boolean; isAdmin?: boolean; role?: string | null } | null | undefined) {
   return canAccessServicesStaff(user);
+}
+
+function isServicesModeratorViewer(
+  user: { isSuperAdmin?: boolean; isAdmin?: boolean; role?: string | null } | null | undefined,
+) {
+  return isStaff(user) || hasRole(user, "moderator");
+}
+
+function moduleItemReviewClockFields(submittedAt?: Date) {
+  const clock = startModuleReviewClock(submittedAt);
+  return {
+    reviewStatus: clock.reviewStatus,
+    reviewSubmittedAt: clock.reviewSubmittedAt,
+    autoApproveAt: clock.autoApproveAt,
+    rejectionReason: clock.rejectionReason,
+    rejectedAt: clock.rejectedAt,
+    rejectedBy: clock.rejectedBy,
+  };
+}
+
+function canViewUnpublishedServicesBusiness(
+  row: typeof servicesBusinessesTable.$inferSelect,
+  userId: number | undefined,
+  user: Parameters<typeof isStaff>[0],
+) {
+  const isOwner = userId != null && Number(userId) === Number(row.ownerId);
+  if (isOwner || isServicesModeratorViewer(user)) return true;
+  if (row.catalogOnly) return false;
+  return isPubliclyVisibleModulePublication({ status: row.status });
+}
+
+function canViewServicesOfferingItem(
+  svc: typeof servicesOfferingsTable.$inferSelect,
+  userId: number | undefined,
+  user: Parameters<typeof isStaff>[0],
+  businessOwnerId: number,
+) {
+  const isOwner = userId != null && Number(userId) === Number(businessOwnerId);
+  if (isOwner || isServicesModeratorViewer(user)) return true;
+  if (svc.status !== "active") return false;
+  return isPubliclyVisibleModulePublication({ reviewStatus: svc.reviewStatus });
 }
 
 /** While public launch is false, require authenticated Super Admin (or public launch). */
@@ -327,6 +374,14 @@ function shapePublicBusiness(
     },
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+    ...moduleReviewApiFields({
+      status: row.status,
+      reviewSubmittedAt: row.reviewSubmittedAt,
+      autoApproveAt: row.autoApproveAt,
+      rejectionReason: row.rejectionReason,
+      rejectedAt: row.rejectedAt,
+      rejectedBy: row.rejectedBy,
+    }),
   };
 }
 
@@ -371,6 +426,15 @@ function shapePublicOffering(row: typeof servicesOfferingsTable.$inferSelect) {
     cancellationPolicy: row.cancellationPolicy,
     status: row.status,
     sortOrder: row.sortOrder,
+    ...moduleReviewApiFields({
+      reviewStatus: row.reviewStatus,
+      status: row.status,
+      reviewSubmittedAt: row.reviewSubmittedAt,
+      autoApproveAt: row.autoApproveAt,
+      rejectionReason: row.rejectionReason,
+      rejectedAt: row.rejectedAt,
+      rejectedBy: row.rejectedBy,
+    }),
   };
 }
 
@@ -853,6 +917,7 @@ router.get("/services/businesses", optionalAuth, requireServicesAccess, async (r
         SELECT 1 FROM services_offerings so
         WHERE so.business_id = ${servicesBusinessesTable.id}
           AND so.status = 'active'
+          AND so.review_status = 'approved'
           AND so.price_minor <= ${maxPriceMinor}
       )`);
     }
@@ -935,7 +1000,8 @@ router.get("/services/businesses/:id", requireServicesAccess, async (req, res): 
     .where(eq(servicesBusinessesTable.id, id)).limit(1);
   if (!row) { res.status(404).json({ error: "Business not found" }); return; }
   const isOwner = Number(req.userId) === Number(row.ownerId);
-  if ((!SERVICES_PUBLIC_LISTING_STATUSES.has(row.status) || row.catalogOnly) && !isOwner && !isStaff(req.user)) {
+  const staffBrowse = isServicesModeratorViewer(req.user);
+  if (!canViewUnpublishedServicesBusiness(row, req.userId, req.user)) {
     res.status(404).json({ error: "Business not found" }); return;
   }
   if (!isServicesBusinessPubliclyVisible(row) && !isOwner && !isStaff(req.user)) {
@@ -972,6 +1038,7 @@ router.get("/services/businesses/:id", requireServicesAccess, async (req, res): 
     db.select().from(servicesOfferingsTable).where(and(
       eq(servicesOfferingsTable.businessId, id),
       eq(servicesOfferingsTable.status, "active"),
+      ...(!isOwner && !staffBrowse ? [eq(servicesOfferingsTable.reviewStatus, "approved")] : []),
     )).orderBy(asc(servicesOfferingsTable.sortOrder)),
     db.select().from(servicesStaffTable).where(and(
       eq(servicesStaffTable.businessId, id),
@@ -1020,7 +1087,7 @@ router.get("/services/businesses/:id", requireServicesAccess, async (req, res): 
 router.get("/services/businesses/:id/portfolio", requireServicesAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const [biz] = await db.select().from(servicesBusinessesTable).where(eq(servicesBusinessesTable.id, id)).limit(1);
-  if (!biz || (!SERVICES_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && Number(req.userId) !== Number(biz.ownerId))) {
+  if (!biz || !canViewUnpublishedServicesBusiness(biz, req.userId, req.user)) {
     res.status(404).json({ error: "Business not found" }); return;
   }
   const items = await db.select().from(servicesPortfolioItemsTable).where(and(
@@ -1033,7 +1100,7 @@ router.get("/services/businesses/:id/portfolio", requireServicesAccess, async (r
 router.get("/services/businesses/:id/reviews", requireServicesAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const [biz] = await db.select().from(servicesBusinessesTable).where(eq(servicesBusinessesTable.id, id)).limit(1);
-  if (!biz || (!SERVICES_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && Number(req.userId) !== Number(biz.ownerId))) {
+  if (!biz || !canViewUnpublishedServicesBusiness(biz, req.userId, req.user)) {
     res.status(404).json({ error: "Business not found" }); return;
   }
   const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
@@ -1069,9 +1136,11 @@ router.get("/services/staff/:id", requireServicesAccess, async (req, res): Promi
   if (!pro || !pro.isActive) { res.status(404).json({ error: "Staff not found" }); return; }
   const [biz] = await db.select().from(servicesBusinessesTable)
     .where(eq(servicesBusinessesTable.id, pro.businessId)).limit(1);
-  if (!biz || (!SERVICES_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && Number(req.userId) !== Number(biz.ownerId))) {
+  if (!biz || !canViewUnpublishedServicesBusiness(biz, req.userId, req.user)) {
     res.status(404).json({ error: "Staff not found" }); return;
   }
+  const isOwner = Number(req.userId) === Number(biz.ownerId);
+  const staffBrowse = isServicesModeratorViewer(req.user);
   const assignments = await db.select().from(servicesOfferingAssignmentsTable)
     .where(eq(servicesOfferingAssignmentsTable.staffId, id));
   let offerings: Array<ReturnType<typeof shapePublicOffering>> = [];
@@ -1079,6 +1148,7 @@ router.get("/services/staff/:id", requireServicesAccess, async (req, res): Promi
     const svc = await db.select().from(servicesOfferingsTable).where(and(
       inArray(servicesOfferingsTable.id, assignments.map((a) => a.offeringId)),
       eq(servicesOfferingsTable.status, "active"),
+      ...(!isOwner && !staffBrowse ? [eq(servicesOfferingsTable.reviewStatus, "approved")] : []),
     ));
     offerings = svc.map(shapePublicOffering);
   }
@@ -1100,9 +1170,11 @@ router.get("/services/professionals/:id", requireServicesAccess, async (req, res
   if (!pro || !pro.isActive) { res.status(404).json({ error: "Professional not found" }); return; }
   const [biz] = await db.select().from(servicesBusinessesTable)
     .where(eq(servicesBusinessesTable.id, pro.businessId)).limit(1);
-  if (!biz || (!SERVICES_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && Number(req.userId) !== Number(biz.ownerId))) {
+  if (!biz || !canViewUnpublishedServicesBusiness(biz, req.userId, req.user)) {
     res.status(404).json({ error: "Professional not found" }); return;
   }
+  const isOwner = Number(req.userId) === Number(biz.ownerId);
+  const staffBrowse = isServicesModeratorViewer(req.user);
   const assignments = await db.select().from(servicesOfferingAssignmentsTable)
     .where(eq(servicesOfferingAssignmentsTable.staffId, id));
   let offerings: Array<ReturnType<typeof shapePublicOffering>> = [];
@@ -1110,6 +1182,7 @@ router.get("/services/professionals/:id", requireServicesAccess, async (req, res
     const svc = await db.select().from(servicesOfferingsTable).where(and(
       inArray(servicesOfferingsTable.id, assignments.map((a) => a.offeringId)),
       eq(servicesOfferingsTable.status, "active"),
+      ...(!isOwner && !staffBrowse ? [eq(servicesOfferingsTable.reviewStatus, "approved")] : []),
     ));
     offerings = svc.map(shapePublicOffering);
   }
@@ -1127,10 +1200,13 @@ router.get("/services/offerings/:id", requireServicesAccess, async (req, res): P
   const id = Number(req.params.id);
   const [svc] = await db.select().from(servicesOfferingsTable)
     .where(eq(servicesOfferingsTable.id, id)).limit(1);
-  if (!svc || svc.status !== "active") { res.status(404).json({ error: "Offering not found" }); return; }
+  if (!svc) { res.status(404).json({ error: "Offering not found" }); return; }
   const [biz] = await db.select().from(servicesBusinessesTable)
     .where(eq(servicesBusinessesTable.id, svc.businessId)).limit(1);
-  if (!biz || (!SERVICES_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && Number(req.userId) !== Number(biz.ownerId))) {
+  if (!biz || !canViewUnpublishedServicesBusiness(biz, req.userId, req.user)) {
+    res.status(404).json({ error: "Offering not found" }); return;
+  }
+  if (!canViewServicesOfferingItem(svc, req.userId, req.user, biz.ownerId)) {
     res.status(404).json({ error: "Offering not found" }); return;
   }
   const assignments = await db.select().from(servicesOfferingAssignmentsTable)
@@ -1158,10 +1234,13 @@ router.get("/services/services/:id", requireServicesAccess, async (req, res): Pr
   const id = Number(req.params.id);
   const [svc] = await db.select().from(servicesOfferingsTable)
     .where(eq(servicesOfferingsTable.id, id)).limit(1);
-  if (!svc || svc.status !== "active") { res.status(404).json({ error: "Service not found" }); return; }
+  if (!svc) { res.status(404).json({ error: "Service not found" }); return; }
   const [biz] = await db.select().from(servicesBusinessesTable)
     .where(eq(servicesBusinessesTable.id, svc.businessId)).limit(1);
-  if (!biz || (!SERVICES_PUBLIC_LISTING_STATUSES.has(biz.status) && !isStaff(req.user) && Number(req.userId) !== Number(biz.ownerId))) {
+  if (!biz || !canViewUnpublishedServicesBusiness(biz, req.userId, req.user)) {
+    res.status(404).json({ error: "Service not found" }); return;
+  }
+  if (!canViewServicesOfferingItem(svc, req.userId, req.user, biz.ownerId)) {
     res.status(404).json({ error: "Service not found" }); return;
   }
   const assignments = await db.select().from(servicesOfferingAssignmentsTable)
@@ -1201,7 +1280,7 @@ router.get("/services/availability", requireServicesAccess, async (req, res): Pr
 
   const [biz] = await db.select().from(servicesBusinessesTable)
     .where(eq(servicesBusinessesTable.id, businessId)).limit(1);
-  if (!biz || !SERVICES_PUBLIC_LISTING_STATUSES.has(biz.status)) {
+  if (!biz || !isPubliclyVisibleModulePublication({ status: biz.status }) || biz.catalogOnly) {
     res.status(404).json({ error: "Business not found" }); return;
   }
   if (biz.vacationMode || biz.temporarilyClosed) {
@@ -1213,6 +1292,7 @@ router.get("/services/availability", requireServicesAccess, async (req, res): Pr
     eq(servicesOfferingsTable.id, offeringId),
     eq(servicesOfferingsTable.businessId, businessId),
     eq(servicesOfferingsTable.status, "active"),
+    eq(servicesOfferingsTable.reviewStatus, "approved"),
   )).limit(1);
   if (!service) { res.status(404).json({ error: "Service not found" }); return; }
 
@@ -1325,7 +1405,7 @@ router.post("/services/reservations", requireServicesAuthAccess, requireNotRestr
 
   const [biz] = await db.select().from(servicesBusinessesTable)
     .where(eq(servicesBusinessesTable.id, businessId)).limit(1);
-  if (!biz || !SERVICES_PUBLIC_LISTING_STATUSES.has(biz.status)) {
+  if (!biz || !isPubliclyVisibleModulePublication({ status: biz.status }) || biz.catalogOnly) {
     res.status(404).json({ error: "Business not found" }); return;
   }
   if (biz.vacationMode || biz.temporarilyClosed) {
@@ -1336,6 +1416,7 @@ router.post("/services/reservations", requireServicesAuthAccess, requireNotRestr
     eq(servicesOfferingsTable.id, offeringId),
     eq(servicesOfferingsTable.businessId, businessId),
     eq(servicesOfferingsTable.status, "active"),
+    eq(servicesOfferingsTable.reviewStatus, "approved"),
   )).limit(1);
   if (!service) { res.status(404).json({ error: "Service not found" }); return; }
 
@@ -1727,7 +1808,7 @@ router.patch("/services/my-businesses/:id", requireServicesAuthAccess, async (re
     if (!isValidBusinessPhone(effectivePhone)) {
       res.status(400).json({ error: "A valid business phone is required before submission" }); return;
     }
-    patch.status = "submitted";
+    Object.assign(patch, startModuleReviewClock());
   }
 
   const [updated] = await db.update(servicesBusinessesTable).set(patch)
@@ -1864,6 +1945,7 @@ router.post("/services/my-businesses/:id/offerings", requireServicesAuthAccess, 
     cancellationPolicy: String(body.cancellationPolicy || ""),
     status,
     sortOrder: Math.floor(Number(body.sortOrder) || 0),
+    ...(status === "active" ? moduleItemReviewClockFields() : {}),
   }).returning();
 
   const assignIds = Array.isArray(body.staffIds)
@@ -1929,6 +2011,9 @@ router.patch("/services/my-businesses/:id/offerings/:offeringId", requireService
   if (nextStatus === "active" && !isValidPublicImageUrl(nextImage)) {
     res.status(400).json({ error: "A valid service image is required before activating" });
     return;
+  }
+  if (nextStatus === "active" && svc.status !== "active") {
+    Object.assign(patch, moduleItemReviewClockFields());
   }
 
   const [updated] = await db.update(servicesOfferingsTable).set(patch)
@@ -2065,6 +2150,7 @@ router.post("/services/my-businesses/:id/services", requireServicesAuthAccess, r
     cancellationPolicy: String(body.cancellationPolicy || ""),
     status,
     sortOrder: Math.floor(Number(body.sortOrder) || 0),
+    ...(status === "active" ? moduleItemReviewClockFields() : {}),
   }).returning();
   const assignIds = Array.isArray(body.staffIds)
     ? body.staffIds
@@ -2118,6 +2204,9 @@ router.patch("/services/my-businesses/:id/services/:serviceId", requireServicesA
   if (nextStatus === "active" && !isValidPublicImageUrl(nextImage)) {
     res.status(400).json({ error: "A valid service image is required before activating" });
     return;
+  }
+  if (nextStatus === "active" && svc.status !== "active") {
+    Object.assign(patch, moduleItemReviewClockFields());
   }
   const [updated] = await db.update(servicesOfferingsTable).set(patch)
     .where(eq(servicesOfferingsTable.id, offeringId)).returning();
@@ -2268,7 +2357,7 @@ async function createBookingCore(input: {
 
   const [biz] = await db.select().from(servicesBusinessesTable)
     .where(eq(servicesBusinessesTable.id, input.businessId)).limit(1);
-  if (!biz || !SERVICES_PUBLIC_LISTING_STATUSES.has(biz.status)) {
+  if (!biz || !isPubliclyVisibleModulePublication({ status: biz.status }) || biz.catalogOnly) {
     throw Object.assign(new Error("BUSINESS_NOT_FOUND"), { http: 404 });
   }
   if (!input.manual && (biz.vacationMode || biz.temporarilyClosed)) {
@@ -2282,6 +2371,7 @@ async function createBookingCore(input: {
     eq(servicesOfferingsTable.id, input.offeringId),
     eq(servicesOfferingsTable.businessId, input.businessId),
     eq(servicesOfferingsTable.status, "active"),
+    eq(servicesOfferingsTable.reviewStatus, "approved"),
   )).limit(1);
   if (!service) throw Object.assign(new Error("SERVICE_NOT_FOUND"), { http: 404 });
 
@@ -3277,7 +3367,7 @@ router.post("/services/center/:businessId/blocks", requireServicesAuthAccess, as
 router.post("/services/favorites/businesses/:id", requireServicesAuthAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const [biz] = await db.select().from(servicesBusinessesTable).where(eq(servicesBusinessesTable.id, id)).limit(1);
-  if (!biz || !SERVICES_PUBLIC_LISTING_STATUSES.has(biz.status)) {
+  if (!biz || !isPubliclyVisibleModulePublication({ status: biz.status }) || biz.catalogOnly) {
     res.status(404).json({ error: "Business not found" }); return;
   }
   try {
@@ -3478,7 +3568,7 @@ router.post("/services/conversations", requireServicesAuthAccess, requireNotRest
     .where(eq(servicesBusinessesTable.id, businessId)).limit(1);
   if (!business) { res.status(404).json({ error: "Business not found" }); return; }
   const isOwner = Number(req.userId) === Number(business.ownerId);
-  if (!SERVICES_PUBLIC_LISTING_STATUSES.has(business.status) && !isOwner && !isStaff(req.user)) {
+  if (!canViewUnpublishedServicesBusiness(business, req.userId, req.user)) {
     res.status(404).json({ error: "Business not found" }); return;
   }
   if (Number(req.userId) === Number(business.ownerId)) {
@@ -3727,14 +3817,24 @@ router.post("/services/admin/businesses/:id/decide", requireAuth, requireSuperAd
 
   switch (decision) {
     case "approve":
+      Object.assign(patch, approveModuleReviewFields());
       patch.status = "approved";
-      patch.publishedAt = new Date();
       patch.suspendedAt = null;
       patch.suspensionReason = null;
       break;
-    case "reject":
-      patch.status = "rejected";
+    case "reject": {
+      const cur = String(biz.status || "").toLowerCase();
+      if (cur !== "under_review" && cur !== "approved" && cur !== "submitted") {
+        res.status(400).json({ error: "Can only reject a business that is under review or approved" });
+        return;
+      }
+      if (!notes.trim()) {
+        res.status(400).json({ error: "Rejection reason is required" });
+        return;
+      }
+      Object.assign(patch, rejectModuleReviewFields({ reason: notes, rejectedBy: req.userId! }));
       break;
+    }
     case "additional_info":
       patch.status = "additional_info_required";
       break;

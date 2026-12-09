@@ -92,6 +92,11 @@ export const autopartsStoresTable = pgTable("autoparts_stores", {
   ratingCount: integer("rating_count").notNull().default(0),
   profileViews: integer("profile_views").notNull().default(0),
   publishedAt: timestamp("published_at", { withTimezone: true }),
+  /** Set when seller submit is accepted — starts the 16-minute auto-review clock. */
+  reviewSubmittedAt: timestamp("review_submitted_at", { withTimezone: true }),
+  autoApproveAt: timestamp("auto_approve_at", { withTimezone: true }),
+  rejectedAt: timestamp("rejected_at", { withTimezone: true }),
+  rejectedBy: integer("rejected_by").references(() => usersTable.id),
   suspendedAt: timestamp("suspended_at", { withTimezone: true }),
   suspensionReason: text("suspension_reason"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -102,6 +107,7 @@ export const autopartsStoresTable = pgTable("autoparts_stores", {
   statusIdx: index("autoparts_stores_status_idx").on(t.status),
   cityIdx: index("autoparts_stores_city_idx").on(t.city),
   slugIdx: index("autoparts_stores_slug_idx").on(t.slug),
+  autoApproveIdx: index("autoparts_stores_auto_approve_idx").on(t.autoApproveAt),
 }));
 
 export const autopartsStoreDocumentsTable = pgTable("autoparts_store_documents", {
@@ -173,6 +179,13 @@ export const autopartsListingsTable = pgTable("autoparts_listings", {
   photos: jsonb("photos").$type<string[]>().notNull().default([]),
   /** draft | published | unpublished */
   status: text("status").notNull().default("draft"),
+  /** under_review | approved | rejected — legacy published rows default approved. */
+  reviewStatus: text("review_status").notNull().default("approved"),
+  reviewSubmittedAt: timestamp("review_submitted_at", { withTimezone: true }),
+  autoApproveAt: timestamp("auto_approve_at", { withTimezone: true }),
+  rejectionReason: text("rejection_reason"),
+  rejectedAt: timestamp("rejected_at", { withTimezone: true }),
+  rejectedBy: integer("rejected_by").references(() => usersTable.id),
   offersDelivery: boolean("offers_delivery").notNull().default(false),
   offersPickup: boolean("offers_pickup").notNull().default(true),
   country: text("country"),
@@ -184,6 +197,7 @@ export const autopartsListingsTable = pgTable("autoparts_listings", {
   storeIdx: index("autoparts_listings_store_idx").on(t.storeId),
   catalogIdx: index("autoparts_listings_catalog_idx").on(t.catalogProductId),
   statusIdx: index("autoparts_listings_status_idx").on(t.status),
+  reviewStatusIdx: index("autoparts_listings_review_status_idx").on(t.reviewStatus),
   countryIdx: index("autoparts_listings_country_idx").on(t.country),
   oemIdx: index("autoparts_listings_oem_idx").on(t.oem),
 }));

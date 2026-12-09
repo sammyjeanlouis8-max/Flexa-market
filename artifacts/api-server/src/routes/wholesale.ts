@@ -46,6 +46,11 @@ import {
 } from "../lib/wholesaleTaxonomy";
 import { emitConvUpdate, emitNewMessage } from "../lib/socketServer";
 import { publicDisplayName } from "../lib/publicDisplayName";
+import {
+  moduleReviewApiFields,
+  rejectModuleReviewFields,
+  startModuleReviewClock,
+} from "../lib/modulePublicationReview";
 
 const router = Router();
 
@@ -200,8 +205,16 @@ function shapeWarehouse(row: typeof wholesaleWarehousesTable.$inferSelect, selle
     photos: Array.isArray(row.photos) ? row.photos : [],
     verificationStatus: row.verificationStatus,
     verifiedAt: row.verifiedAt?.toISOString() ?? null,
-    rejectionReason: row.rejectionReason,
     isActive: row.isActive,
+    ...moduleReviewApiFields({
+      reviewStatus: row.verificationStatus,
+      status: row.verificationStatus,
+      reviewSubmittedAt: (row as any).reviewSubmittedAt,
+      autoApproveAt: (row as any).autoApproveAt,
+      rejectionReason: row.rejectionReason,
+      rejectedAt: (row as any).rejectedAt,
+      rejectedBy: (row as any).rejectedBy,
+    }),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -239,6 +252,14 @@ function shapeProduct(
     stockVisible: !hideStock,
     sku: row.sku,
     status: row.status,
+    ...moduleReviewApiFields({
+      reviewStatus: (row as any).reviewStatus,
+      reviewSubmittedAt: (row as any).reviewSubmittedAt,
+      autoApproveAt: (row as any).autoApproveAt,
+      rejectionReason: (row as any).rejectionReason,
+      rejectedAt: (row as any).rejectedAt,
+      rejectedBy: (row as any).rejectedBy,
+    }),
     contactOnly: row.contactOnly,
     offersLocalDelivery: row.offersLocalDelivery,
     offersWarehousePickup: row.offersWarehousePickup,
@@ -396,6 +417,7 @@ router.post("/wholesale/warehouses", requireWholesaleAuthAccess, requireSellerMo
     return;
   }
 
+  const warehouseReviewClock = startModuleReviewClock();
   const [created] = await db
     .insert(wholesaleWarehousesTable)
     .values({
@@ -408,9 +430,14 @@ router.post("/wholesale/warehouses", requireWholesaleAuthAccess, requireSellerMo
       latitude: latitude != null && Number.isFinite(latitude) ? latitude : null,
       longitude: longitude != null && Number.isFinite(longitude) ? longitude : null,
       photos,
-      verificationStatus: "pending",
+      verificationStatus: "under_review",
+      reviewSubmittedAt: warehouseReviewClock.reviewSubmittedAt,
+      autoApproveAt: warehouseReviewClock.autoApproveAt,
+      rejectionReason: null,
+      rejectedAt: null,
+      rejectedBy: null,
       isActive: true,
-    })
+    } as typeof wholesaleWarehousesTable.$inferInsert)
     .returning();
 
   res.status(201).json({ warehouse: shapeWarehouse(created) });
@@ -435,24 +462,40 @@ router.patch("/wholesale/warehouses/:id", requireWholesaleAuthAccess, async (req
   }
 
   const body = req.body ?? {};
-  const patch: Partial<typeof wholesaleWarehousesTable.$inferInsert> = {};
+  const patch: Record<string, unknown> = {};
+
+  const isWholesaleAdmin =
+    !!req.user?.isSuperAdmin ||
+    !!req.user?.isAdmin ||
+    String(getRole(req.user as any) || "").toLowerCase() === "admin";
 
   // Admin verification
-  if (body.verificationStatus != null && req.user?.isSuperAdmin) {
+  if (body.verificationStatus != null && isWholesaleAdmin) {
     const status = String(body.verificationStatus);
-    if (!["pending", "verified", "rejected"].includes(status)) {
+    if (!["pending", "under_review", "verified", "rejected"].includes(status)) {
       res.status(400).json({ error: "Invalid verification status" });
       return;
     }
-    patch.verificationStatus = status;
-    if (status === "verified") {
-      patch.verifiedAt = new Date();
-      patch.verifiedBy = userId;
-      patch.rejectionReason = null;
-    } else if (status === "rejected") {
+    if (status === "rejected") {
+      const reason = body.rejectionReason ? String(body.rejectionReason) : "Rejected by admin";
+      const rej = rejectModuleReviewFields({ reason, rejectedBy: userId });
+      patch.verificationStatus = "rejected";
       patch.verifiedAt = null;
       patch.verifiedBy = null;
-      patch.rejectionReason = body.rejectionReason ? String(body.rejectionReason).slice(0, 500) : "Rejected by admin";
+      patch.rejectionReason = rej.rejectionReason;
+      patch.rejectedAt = rej.rejectedAt;
+      patch.rejectedBy = rej.rejectedBy;
+      patch.autoApproveAt = null;
+    } else {
+      patch.verificationStatus = status;
+      if (status === "verified") {
+        patch.verifiedAt = new Date();
+        patch.verifiedBy = userId;
+        patch.rejectionReason = null;
+        patch.rejectedAt = null;
+        patch.rejectedBy = null;
+        patch.autoApproveAt = null;
+      }
     }
   }
 
@@ -473,20 +516,27 @@ router.patch("/wholesale/warehouses/:id", requireWholesaleAuthAccess, async (req
   }
 
   // Seller edits to location reset verification (ownership stays; admin re-checks).
-  if (
+  const locationResetsVerification =
     existing.sellerId === userId &&
     !req.user?.isSuperAdmin &&
     (patch.country != null || patch.city != null || patch.address != null || patch.latitude != null || patch.longitude != null) &&
-    existing.verificationStatus === "verified"
-  ) {
-    patch.verificationStatus = "pending";
+    (existing.verificationStatus === "verified" || existing.verificationStatus === "under_review" || existing.verificationStatus === "pending");
+
+  if (locationResetsVerification) {
+    const warehouseReviewClock = startModuleReviewClock();
+    patch.verificationStatus = "under_review";
     patch.verifiedAt = null;
     patch.verifiedBy = null;
+    patch.reviewSubmittedAt = warehouseReviewClock.reviewSubmittedAt;
+    patch.autoApproveAt = warehouseReviewClock.autoApproveAt;
+    patch.rejectionReason = null;
+    patch.rejectedAt = null;
+    patch.rejectedBy = null;
   }
 
   const [updated] = await db
     .update(wholesaleWarehousesTable)
-    .set({ ...patch, updatedAt: new Date() })
+    .set({ ...patch, updatedAt: new Date() } as typeof wholesaleWarehousesTable.$inferInsert)
     .where(eq(wholesaleWarehousesTable.id, id))
     .returning();
 
@@ -532,6 +582,7 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
     }
   } else {
     conds.push(eq(wholesaleProductsTable.status, "active"));
+    conds.push(eq((wholesaleProductsTable as any).reviewStatus, "approved"));
     if (!resolved.allCountries) {
       if (!country) {
         res.status(400).json({ error: "Your account country is required" });
@@ -716,6 +767,11 @@ router.get("/wholesale/products/:id", requireWholesaleAccess, async (req, res): 
   const isOwner = row.product.sellerId === req.userId;
   const isAdmin = !!req.user?.isSuperAdmin;
   if (!isOwner && !isAdmin) {
+    const reviewOk = String((row.product as any).reviewStatus || "approved").toLowerCase() === "approved";
+    if (!reviewOk) {
+      res.status(404).json({ error: "Product not found" });
+      return;
+    }
     if (
       isWholesaleQaListing({
         title: row.product.title,
@@ -887,6 +943,7 @@ router.post("/wholesale/products", requireWholesaleAuthAccess, requireSellerModu
     if (wh && wh.sellerId === userId) warehouse = wh;
   }
 
+  const productReviewClock = status === "active" ? startModuleReviewClock() : null;
   const [created] = await db.insert(wholesaleProductsTable).values({
     sellerId: userId,
     warehouseId: warehouse?.id ?? null,
@@ -907,10 +964,16 @@ router.post("/wholesale/products", requireWholesaleAuthAccess, requireSellerModu
     stockQuantity,
     sku: body.sku ? String(body.sku).slice(0, 60) : null,
     status,
+    reviewStatus: productReviewClock ? productReviewClock.reviewStatus : "approved",
+    reviewSubmittedAt: productReviewClock?.reviewSubmittedAt ?? null,
+    autoApproveAt: productReviewClock?.autoApproveAt ?? null,
+    rejectionReason: null,
+    rejectedAt: null,
+    rejectedBy: null,
     contactOnly: true,
     offersLocalDelivery: !!body.offersLocalDelivery,
     offersWarehousePickup: body.offersWarehousePickup !== false,
-  }).returning();
+  } as typeof wholesaleProductsTable.$inferInsert).returning();
 
   if (warehouse) {
     await db
@@ -968,7 +1031,24 @@ router.patch("/wholesale/products/:id", requireWholesaleAuthAccess, async (req, 
   }
 
   const body = req.body ?? {};
-  const patch: Partial<typeof wholesaleProductsTable.$inferInsert> = {};
+  const patch: Record<string, unknown> = {};
+  const isWholesaleAdmin =
+    !!req.user?.isSuperAdmin ||
+    !!req.user?.isAdmin ||
+    String(getRole(req.user as any) || "").toLowerCase() === "admin";
+
+  if (isWholesaleAdmin && (body.reviewStatus === "rejected" || body.reviewDecision === "reject")) {
+    const rej = rejectModuleReviewFields({
+      reason: body.rejectionReason ? String(body.rejectionReason) : String(body.reason || ""),
+      rejectedBy: userId,
+    });
+    patch.reviewStatus = rej.reviewStatus;
+    patch.rejectionReason = rej.rejectionReason;
+    patch.rejectedAt = rej.rejectedAt;
+    patch.rejectedBy = rej.rejectedBy;
+    patch.autoApproveAt = null;
+  }
+
   if (body.title != null) patch.title = String(body.title).trim().slice(0, 160);
   if (body.description != null) patch.description = String(body.description).trim().slice(0, 4000);
   if (body.unitPrice != null) {
@@ -1033,6 +1113,15 @@ router.patch("/wholesale/products/:id", requireWholesaleAuthAccess, async (req, 
       patch.itemsPerPackage = packagingCheck.itemsPerPackage;
       patch.minOrderQty = packagingCheck.minOrderQty;
       patch.quantityIncrement = packagingCheck.quantityIncrement;
+      if (existing.status !== "active") {
+        const productReviewClock = startModuleReviewClock();
+        patch.reviewStatus = productReviewClock.reviewStatus;
+        patch.reviewSubmittedAt = productReviewClock.reviewSubmittedAt;
+        patch.autoApproveAt = productReviewClock.autoApproveAt;
+        patch.rejectionReason = null;
+        patch.rejectedAt = null;
+        patch.rejectedBy = null;
+      }
     }
     patch.status = status;
   }
@@ -1069,7 +1158,7 @@ router.patch("/wholesale/products/:id", requireWholesaleAuthAccess, async (req, 
   const updated = await db.transaction(async (tx) => {
     const [product] = await tx
       .update(wholesaleProductsTable)
-      .set({ ...patch, updatedAt: new Date() })
+      .set({ ...patch, updatedAt: new Date() } as typeof wholesaleProductsTable.$inferInsert)
       .where(eq(wholesaleProductsTable.id, id))
       .returning();
 
@@ -1240,6 +1329,7 @@ router.get("/wholesale/favorites", requireWholesaleAuthAccess, async (req, res):
   const favConds = [
     eq(wholesaleFavoritesTable.userId, userId),
     eq(wholesaleProductsTable.status, "active"),
+    eq((wholesaleProductsTable as any).reviewStatus, "approved"),
     ...(!resolved.allCountries && country ? buyerVisibleWarehouseConds(country) : []),
   ];
   const whereClause = and(...favConds);
@@ -1994,6 +2084,9 @@ router.get("/wholesale/stores/:sellerId", requireWholesaleAccess, async (req, re
     eq(wholesaleProductsTable.status, "active"),
   ];
   const buyerJoinRequired = !isAdmin;
+  if (!isAdmin && !isStoreOwner) {
+    productConds.push(eq((wholesaleProductsTable as any).reviewStatus, "approved"));
+  }
   if (!isAdmin) {
     if (!buyerCountry) {
       res.status(400).json({ error: "Your account country is required" });

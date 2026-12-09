@@ -97,6 +97,12 @@ export const beautyBusinessesTable = pgTable("beauty_businesses", {
   ratingCount: integer("rating_count").notNull().default(0),
   profileViews: integer("profile_views").notNull().default(0),
   publishedAt: timestamp("published_at", { withTimezone: true }),
+  /** Set when seller submit/publish is accepted — starts the 16-minute auto-review clock. */
+  reviewSubmittedAt: timestamp("review_submitted_at", { withTimezone: true }),
+  autoApproveAt: timestamp("auto_approve_at", { withTimezone: true }),
+  rejectionReason: text("rejection_reason"),
+  rejectedAt: timestamp("rejected_at", { withTimezone: true }),
+  rejectedBy: integer("rejected_by").references(() => usersTable.id),
   suspendedAt: timestamp("suspended_at", { withTimezone: true }),
   suspensionReason: text("suspension_reason"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -109,6 +115,7 @@ export const beautyBusinessesTable = pgTable("beauty_businesses", {
   typeIdx: index("beauty_businesses_type_idx").on(t.businessType),
   identityIdx: index("beauty_businesses_identity_idx").on(t.identityStatus),
   featuredIdx: index("beauty_businesses_featured_idx").on(t.featured),
+  autoApproveIdx: index("beauty_businesses_auto_approve_idx").on(t.autoApproveAt),
 }));
 
 export const beautyBusinessCategoriesTable = pgTable("beauty_business_categories", {
@@ -215,11 +222,19 @@ export const beautyServicesTable = pgTable("beauty_services", {
   cancellationPolicy: text("cancellation_policy").notNull().default(""),
   /** active | inactive | archived | deleted */
   status: text("status").notNull().default("active"),
+  /** under_review | approved | rejected — legacy rows default approved. */
+  reviewStatus: text("review_status").notNull().default("approved"),
+  reviewSubmittedAt: timestamp("review_submitted_at", { withTimezone: true }),
+  autoApproveAt: timestamp("auto_approve_at", { withTimezone: true }),
+  rejectionReason: text("rejection_reason"),
+  rejectedAt: timestamp("rejected_at", { withTimezone: true }),
+  rejectedBy: integer("rejected_by").references(() => usersTable.id),
   sortOrder: integer("sort_order").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 }, (t) => ({
   businessIdx: index("beauty_services_business_idx").on(t.businessId),
+  reviewStatusIdx: index("beauty_services_review_status_idx").on(t.reviewStatus),
   categoryIdx: index("beauty_services_category_idx").on(t.categoryId),
   statusIdx: index("beauty_services_status_idx").on(t.status),
   categorySlugIdx: index("beauty_services_category_slug_idx").on(t.categorySlug),

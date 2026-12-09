@@ -55,6 +55,10 @@ export type AutopartsStore = {
   termsAcceptedAt?: string | null;
   docsPrivateKeys?: string[];
   status: string;
+  reviewStatus?: string;
+  underReview?: boolean;
+  reviewSubmittedAt?: string | null;
+  autoApproveAt?: string | null;
   rejectionReason?: string | null;
   adminNotes?: string | null;
   subscriptionPlan?: string | null;

@@ -49,7 +49,7 @@ export function BoostAdOverlayHost() {
       }
       if (!(await shouldShow())) return;
       try {
-        const ad = await fetchRandomBoostAd({ country }, { token });
+        const ad = await fetchRandomBoostAd({ country, videoOnly: true }, { token });
         if (cancelled || !ad?.boostVideoUrl) return;
         launched.current = true;
         await markShown();

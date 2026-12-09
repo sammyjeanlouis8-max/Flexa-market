@@ -181,11 +181,12 @@ export async function fetchVideosFeed(
 }
 
 export async function fetchRandomBoostAd(
-  params: { country?: string } = {},
+  params: { country?: string; videoOnly?: boolean } = {},
   opts: AuthOpts = {},
 ): Promise<RandomBoostAd | null> {
   const q = new URLSearchParams();
   if (params.country) q.set("country", params.country);
+  if (params.videoOnly) q.set("videoOnly", "1");
   const res = await fetch(`${getApiBase()}/boost/random-video?${q}`, {
     headers: authHeaders(opts.token),
     signal: opts.signal,

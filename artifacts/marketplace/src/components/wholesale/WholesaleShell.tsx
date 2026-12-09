@@ -10,11 +10,17 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
 import { canAccessWholesaleAdmin } from "@/lib/wholesaleAccess";
+import { ALIBABA } from "@/lib/alibabaWholesaleTheme";
+import { WHOLESALE_HOME_CATEGORIES } from "@/lib/wholesaleHomepageCatalog";
 import { cn } from "@/lib/utils";
 import {
   WholesaleDesktopChrome,
   WholesaleMobileTopBar,
 } from "@/components/wholesale/WholesaleDesktopChrome";
+import {
+  AlibabaMobileBottomNav,
+  AlibabaPageFrame,
+} from "@/components/wholesale/alibaba/AlibabaChrome";
 
 export function WholesaleShell({
   children,
@@ -27,6 +33,9 @@ export function WholesaleShell({
   country,
   onCountryChange,
   dense = false,
+  alibabaBrowse = false,
+  activeChip,
+  hideChips,
 }: {
   children: ReactNode;
   /** Page section name — never replaces the Flexa Wholesale brand. */
@@ -40,6 +49,10 @@ export function WholesaleShell({
   onCountryChange?: (c: string) => void;
   /** Homepage uses denser desktop padding */
   dense?: boolean;
+  /** Buyer browse pages get full Alibaba mobile chrome (tabs/search/chips/bottom nav). */
+  alibabaBrowse?: boolean;
+  activeChip?: string;
+  hideChips?: boolean;
 }) {
   const { t } = useTranslation();
   const { user } = useAuth();
@@ -58,7 +71,7 @@ export function WholesaleShell({
       {
         href: "/wholesale",
         labelKey: "wholesale.tabCatalog",
-        fallback: "Catalog",
+        fallback: "Produits",
         icon: LayoutGrid,
         match: (p) =>
           p === "/wholesale" ||
@@ -76,8 +89,8 @@ export function WholesaleShell({
       },
       {
         href: "/wholesale/warehouses",
-        labelKey: "wholesale.tabDepots",
-        fallback: "Depots",
+        labelKey: "wholesale.tabManufacturers",
+        fallback: "Fabricants",
         icon: Warehouse,
         match: (p) => p.startsWith("/wholesale/warehouses") || p.startsWith("/wholesale/stores"),
       },
@@ -124,8 +137,32 @@ export function WholesaleShell({
     };
   }, [brand, title]);
 
+  const categoryLinks = WHOLESALE_HOME_CATEGORIES.map((c) => ({
+    slug: c.slug,
+    label: c.label,
+    href: c.href,
+  }));
+
+  const autoBrowse =
+    alibabaBrowse ||
+    location === "/wholesale" ||
+    location === "/wholesale/" ||
+    location.startsWith("/wholesale/warehouses") ||
+    location.startsWith("/wholesale/search") ||
+    location.startsWith("/wholesale/map") ||
+    location.startsWith("/wholesale/categories") ||
+    location.startsWith("/wholesale/featured") ||
+    location.startsWith("/wholesale/recent") ||
+    location.startsWith("/wholesale/deals") ||
+    location.startsWith("/wholesale/products") ||
+    location.startsWith("/wholesale/stores");
+
   return (
-    <div className="min-h-dvh bg-[#F8FAFC] dark:bg-[hsl(152,14%,8%)]" data-testid="wholesale-shell">
+    <div
+      className="min-h-dvh dark:bg-[#111]"
+      style={{ background: ALIBABA.bg }}
+      data-testid="wholesale-shell"
+    >
       <WholesaleDesktopChrome
         searchValue={searchValue}
         onSearchChange={onSearchChange}
@@ -136,49 +173,68 @@ export function WholesaleShell({
       />
       <WholesaleMobileTopBar actions={actions} />
 
-      {/* Mobile tab strip */}
-      <nav
-        className="flex gap-1 overflow-x-auto border-b border-border/60 bg-white px-3 py-2 lg:hidden"
-        aria-label="Flexa Wholesale"
-      >
-        {tabs.map((tab) => {
-          const active = tab.match(location);
-          const Icon = tab.icon;
-          return (
-            <Link
-              key={tab.href}
-              href={tab.href}
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-colors",
-                active
-                  ? "bg-[#105D33] text-white"
-                  : "text-[#334155] hover:bg-muted",
-              )}
-              data-testid={`wholesale-tab-${tab.href.replace(/\//g, "-")}`}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              {t(tab.labelKey, { defaultValue: tab.fallback })}
-            </Link>
-          );
-        })}
-      </nav>
+      {autoBrowse ? (
+        <div className="lg:hidden">
+          <AlibabaPageFrame
+            searchValue={searchValue}
+            onSearchChange={onSearchChange}
+            onSearchSubmit={onSearchSubmit}
+            activeChip={activeChip}
+            categoryLinks={categoryLinks}
+            hideChips={hideChips}
+            trailing={actions}
+          >
+            {null}
+          </AlibabaPageFrame>
+        </div>
+      ) : (
+        <nav
+          className="flex gap-1 overflow-x-auto border-b border-[#EEE] bg-white px-3 py-2 lg:hidden"
+          aria-label="Flexa Wholesale"
+        >
+          {tabs.map((tab) => {
+            const active = tab.match(location);
+            const Icon = tab.icon;
+            return (
+              <Link
+                key={tab.href}
+                href={tab.href}
+                className={cn(
+                  "inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-colors",
+                  active ? "text-white" : "text-[#444] hover:bg-[#F5F5F5]",
+                )}
+                style={active ? { background: ALIBABA.orange } : undefined}
+                data-testid={`wholesale-tab-${tab.href.replace(/\//g, "-")}`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {t(tab.labelKey, { defaultValue: tab.fallback })}
+              </Link>
+            );
+          })}
+        </nav>
+      )}
 
       <main
         className={cn(
-          "mx-auto px-3 py-4 pb-24 sm:px-4 sm:py-5",
-          dense ? "max-w-[1400px] lg:px-5 lg:py-5" : "max-w-5xl lg:max-w-[1400px] lg:px-5",
+          "mx-auto px-0 py-0 pb-28 sm:px-0",
+          dense ? "max-w-[1400px] lg:px-5 lg:py-5" : "max-w-5xl lg:max-w-[1400px] lg:px-5 lg:py-5",
+          autoBrowse ? "lg:px-5" : "px-3 py-4 sm:px-4 sm:py-5",
         )}
       >
-        {(title || subtitle) && (
-          <div className="mb-4">
+        {(title || subtitle) && !autoBrowse && (
+          <div className="mb-4 px-3 lg:px-0">
             {title && (
-              <h2 className="text-xl font-extrabold tracking-tight text-foreground sm:text-2xl">{title}</h2>
+              <h2 className="text-xl font-extrabold tracking-tight text-[#222] sm:text-2xl">
+                {title}
+              </h2>
             )}
-            {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
+            {subtitle && <p className="mt-1 text-sm text-[#8C8C8C]">{subtitle}</p>}
           </div>
         )}
         {children}
       </main>
+
+      {autoBrowse ? <AlibabaMobileBottomNav /> : null}
     </div>
   );
 }
@@ -194,14 +250,17 @@ export function WholesaleEmpty({
 }) {
   return (
     <div
-      className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-white px-6 py-10 text-center dark:bg-[hsl(152,16%,12%)]"
+      className="mx-3 flex flex-col items-center justify-center rounded-xl border border-dashed border-[#E5E5E5] bg-white px-6 py-10 text-center lg:mx-0"
       data-testid="wholesale-empty"
     >
-      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#ECFDF5] text-[#105D33]">
+      <span
+        className="flex h-12 w-12 items-center justify-center rounded-full"
+        style={{ background: ALIBABA.orangeSoft, color: ALIBABA.orange }}
+      >
         <Warehouse className="h-6 w-6" />
       </span>
-      <p className="mt-3 text-[15px] font-bold text-foreground">{title}</p>
-      <p className="mt-1.5 max-w-sm text-[13px] leading-relaxed text-muted-foreground">{body}</p>
+      <p className="mt-3 text-[15px] font-bold text-[#222]">{title}</p>
+      <p className="mt-1.5 max-w-sm text-[13px] leading-relaxed text-[#8C8C8C]">{body}</p>
       {action ? <div className="mt-4 flex flex-wrap items-center justify-center gap-2">{action}</div> : null}
     </div>
   );
@@ -209,9 +268,11 @@ export function WholesaleEmpty({
 
 export function WholesaleStat({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="rounded-xl border border-border/80 bg-white p-4 shadow-sm dark:bg-[hsl(152,16%,12%)]">
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-1 text-2xl font-extrabold text-[#105D33]">{value}</p>
+    <div className="rounded-xl border border-[#EEE] bg-white p-4 shadow-sm">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8C8C8C]">{label}</p>
+      <p className="mt-1 text-2xl font-extrabold" style={{ color: ALIBABA.orange }}>
+        {value}
+      </p>
     </div>
   );
 }
@@ -230,14 +291,17 @@ export function WholesaleListCard({
   return (
     <Link
       href={href}
-      className="flex items-center justify-between gap-3 rounded-xl border border-border/80 bg-white px-3 py-3 shadow-sm dark:bg-[hsl(152,16%,12%)]"
+      className="flex items-center justify-between gap-3 rounded-xl border border-[#EEE] bg-white px-3 py-3 shadow-sm"
     >
       <div className="min-w-0">
-        <p className="truncate text-sm font-semibold">{title}</p>
-        <p className="truncate text-xs text-muted-foreground">{meta}</p>
+        <p className="truncate text-sm font-semibold text-[#222]">{title}</p>
+        <p className="truncate text-xs text-[#8C8C8C]">{meta}</p>
       </div>
       {badge ? (
-        <span className="shrink-0 rounded-md bg-[#ECFDF5] px-2 py-0.5 text-[10px] font-bold uppercase text-[#105D33]">
+        <span
+          className="shrink-0 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase"
+          style={{ background: ALIBABA.orangeSoft, color: ALIBABA.orangeDeep }}
+        >
           {badge}
         </span>
       ) : null}

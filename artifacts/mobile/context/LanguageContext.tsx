@@ -362,7 +362,7 @@ const T: Record<Lang, Record<string, string>> = {
     tabHome: "Inicio", tabSearch: "Buscar", tabCategories: "Categorías", tabSell: "Vender", tabMessages: "Mensajes", tabMusic: "Música", tabCart: "Carrito", tabProfile: "Perfil", tabAccount: "Mi cuenta",
     back: "Atrás", loading: "Cargando...", cancel: "Cancelar", save: "Guardar", ok: "OK", greeting: "Hola",
     allCategories: "Todo", noListings: "Sin anuncios",
-    sponsored: "Patrocinado", videoPromo: "Video Promo", shopNow: "Comprar ahora", description: "Descripción", seller: "Vendedor", profile: "Perfil",
+    sponsored: "Patrocinado", videoPromo: "Video Promocional", shopNow: "Comprar ahora", description: "Descripción", seller: "Vendedor", profile: "Perfil",
     listingContact: "Contactar al vendedor", listingOffer: "Hacer una oferta", listingOfferSent: "¡Oferta enviada!",
     listingChatErr: "Error de chat", listingNotFound: "Anuncio no encontrado", listingLoadErr: "Error al cargar",
     listingCondition: "Condición",

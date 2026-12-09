@@ -8,9 +8,12 @@ export type HomeProductProps = {
   imageUrl: string;
   formattedPrice: string;
   title: string;
-  width: number;
+  /** Fixed tile width for the main home grid. Omit to fill a flex parent (promo row). */
+  width?: number;
   onOpen: () => void;
   sponsored?: boolean;
+  /** Hide price row — keep image-only 3:4 for promo strip parity with video cells. */
+  imageOnly?: boolean;
   testID?: string;
 };
 
@@ -24,6 +27,7 @@ export function HomeProductCard({
   width,
   onOpen,
   sponsored = false,
+  imageOnly = false,
   testID,
 }: HomeProductProps) {
   const { t } = useLanguage();
@@ -34,7 +38,7 @@ export function HomeProductCard({
       onPress={onOpen}
       accessibilityRole="button"
       accessibilityLabel={`${title}, ${formattedPrice}`}
-      style={[styles.card, { width }]}
+      style={[styles.card, width != null ? { width } : styles.cardFill]}
       testID={testID}
     >
       <View style={styles.imageContainer}>
@@ -58,9 +62,11 @@ export function HomeProductCard({
           </View>
         ) : null}
       </View>
-      <Text style={styles.price} numberOfLines={2}>
-        {formattedPrice}
-      </Text>
+      {imageOnly ? null : (
+        <Text style={styles.price} numberOfLines={2}>
+          {formattedPrice}
+        </Text>
+      )}
     </Pressable>
   );
 }
@@ -73,6 +79,10 @@ const styles = StyleSheet.create({
     elevation: 0,
     shadowOpacity: 0,
     overflow: "hidden",
+  },
+  cardFill: {
+    width: "100%",
+    alignSelf: "stretch",
   },
   imageContainer: {
     width: "100%",

@@ -1,3 +1,4 @@
+import {requireSellerModule} from "../middlewares/webSeller"
 /**
  * Flexa Auto Parts API — stores, listings, garage, part requests, admin review.
  * Never invents stores/products for public lists; categories only are seeded.
@@ -798,7 +799,7 @@ router.get("/autoparts/stores/me", requireAutopartsAuthAccess, async (req, res):
   res.json({ store: store ?? null });
 });
 
-router.post("/autoparts/stores/me", requireAutopartsAuthAccess, requireNotRestricted, async (req, res): Promise<void> => {
+router.post("/autoparts/stores/me", requireAutopartsAuthAccess, requireNotRestricted, requireSellerModule, async (req, res): Promise<void> => {
   const existing = await getOwnedStore(req.userId!);
   if (existing) {
     res.status(409).json({ error: "You already have an auto parts store", store: existing });
@@ -1058,7 +1059,7 @@ router.get("/autoparts/stores/:idOrSlug", requireAutopartsAccess, async (req, re
   });
 });
 
-router.post("/autoparts/stores/:id/submit", requireAutopartsAuthAccess, requireNotRestricted, async (req, res): Promise<void> => {
+router.post("/autoparts/stores/:id/submit", requireAutopartsAuthAccess, requireNotRestricted, requireSellerModule, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const store = await assertStoreOwner(id, req.userId!);
   if (!store) {
@@ -1132,7 +1133,7 @@ router.get("/autoparts/listings/me", requireAutopartsAuthAccess, async (req, res
   res.json({ store, listings: rows.map(shapeListing) });
 });
 
-router.post("/autoparts/listings/me", requireAutopartsAuthAccess, requireNotRestricted, async (req, res): Promise<void> => {
+router.post("/autoparts/listings/me", requireAutopartsAuthAccess, requireNotRestricted, requireSellerModule, async (req, res): Promise<void> => {
   const body = req.body || {};
   let store = await getOwnedStore(req.userId!);
   if (body.storeId != null) {
@@ -1285,7 +1286,7 @@ router.patch("/autoparts/listings/me/:id", requireAutopartsAuthAccess, requireNo
   res.json({ listing: shapeListing(updated) });
 });
 
-router.post("/autoparts/listings/:id/publish", requireAutopartsAuthAccess, requireNotRestricted, async (req, res): Promise<void> => {
+router.post("/autoparts/listings/:id/publish", requireAutopartsAuthAccess, requireNotRestricted, requireSellerModule, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const [listing] = await db
     .select()
@@ -1752,7 +1753,7 @@ router.get("/autoparts/part-requests", requireAutopartsAuthAccess, async (req, r
   res.json({ requests: rows, country: country || null });
 });
 
-router.post("/autoparts/part-requests/:id/offers", requireAutopartsAuthAccess, requireNotRestricted, async (req, res): Promise<void> => {
+router.post("/autoparts/part-requests/:id/offers", requireAutopartsAuthAccess, requireNotRestricted, requireSellerModule, async (req, res): Promise<void> => {
   const requestId = Number(req.params.id);
   const store = await getOwnedStore(req.userId!);
   if (!store || store.status !== "approved") {

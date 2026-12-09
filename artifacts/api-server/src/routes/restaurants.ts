@@ -1,3 +1,4 @@
+import {requireSellerModule} from "../middlewares/webSeller"
 /**
  * Flexa Restaurant API — free launch (no commission / no mandatory subscription).
  * Restaurant delivery is owner-managed — never Flexa Market drivers.
@@ -919,7 +920,7 @@ const ALLOWED_BUSINESS_TYPES = new Set([
   "catering",
 ]);
 
-router.post("/restaurants", requireRestaurantAuthAccess, async (req, res): Promise<void> => {
+router.post("/restaurants", requireRestaurantAuthAccess, requireSellerModule, async (req, res): Promise<void> => {
   const body = req.body ?? {};
   const name = String(body.name || "").trim().slice(0, 120);
   const country = String(body.country || "").trim();
@@ -1741,7 +1742,7 @@ router.get("/restaurants/:id/dish-models", requireAuth, async (req, res): Promis
   res.json({ dishes });
 });
 
-router.post("/restaurants/:id/dish-models", requireRestaurantAuthAccess, async (req, res): Promise<void> => {
+router.post("/restaurants/:id/dish-models", requireRestaurantAuthAccess, requireSellerModule, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const restaurant = await loadOwnerRestaurant(req.userId!, id);
   if (!restaurant) { res.status(404).json({ error: "Not found" }); return; }
@@ -1858,7 +1859,7 @@ router.patch("/restaurants/:id/dish-models/:dishId", requireAuth, async (req, re
 
 /* ─── Daily menu ─────────────────────────────────────────────────────────── */
 
-router.post("/restaurants/:id/daily-menu/items", requireAuth, async (req, res): Promise<void> => {
+router.post("/restaurants/:id/daily-menu/items", requireAuth, requireSellerModule, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const restaurant = await loadOwnerRestaurant(req.userId!, id);
   if (!restaurant) { res.status(404).json({ error: "Not found" }); return; }

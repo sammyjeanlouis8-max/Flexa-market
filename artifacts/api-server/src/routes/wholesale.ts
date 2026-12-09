@@ -1,3 +1,4 @@
+import {requireSellerModule} from "../middlewares/webSeller"
 import { Router } from "express";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import {
@@ -370,7 +371,7 @@ router.get("/wholesale/warehouses", requireWholesaleAccess, async (req, res): Pr
   });
 });
 
-router.post("/wholesale/warehouses", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+router.post("/wholesale/warehouses", requireWholesaleAuthAccess, requireSellerModule, async (req, res): Promise<void> => {
   const userId = req.userId!;
   const body = req.body ?? {};
   const name = String(body.name ?? "").trim().slice(0, 120);
@@ -769,7 +770,7 @@ router.get("/wholesale/products/:id", requireWholesaleAccess, async (req, res): 
   });
 });
 
-router.post("/wholesale/products", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+router.post("/wholesale/products", requireWholesaleAuthAccess, requireSellerModule, async (req, res): Promise<void> => {
   const userId = req.userId!;
   const body = req.body ?? {};
   const title = String(body.title ?? "").trim().slice(0, 160);

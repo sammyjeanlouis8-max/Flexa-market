@@ -10,6 +10,8 @@ import Stripe from "stripe";
 import { deductWalletHybrid } from "./wallet";
 import { sendPushToUser } from "../lib/push";
 import { getAndroidRevenueCatPlan } from "./androidSubscriptionMapping";
+import { access, catalog, paid, validPrice } from "../lib/webPlans";
+import { webEnabled } from "../middlewares/webSeller";
 
 const GRACE_PERIOD_DAYS = 5;
 
@@ -41,6 +43,20 @@ async function getDynamicPlanPrice(plan: SubscriptionPlan): Promise<number> {
 }
 
 const router = Router();
+router.use("/subscription", (req, res, next) => {
+  if (req.path.toLowerCase().startsWith("/web") && !webEnabled()) {
+    res.sendStatus(404);
+    return;
+  }
+  if (
+    webEnabled() &&
+    ["/checkout", "/wallet-pay"].includes(req.path.replace(/\/$/, "").toLowerCase())
+  ) {
+    res.sendStatus(410);
+    return;
+  }
+  next();
+});
 
 // ── Helper: get or create Stripe customer, auto-clearing stale test-mode IDs ──
 async function getOrCreateStripeCustomer(
@@ -80,6 +96,474 @@ const BASE_URL = (() => {
   const domain = process.env.REPLIT_DOMAINS?.split(",")[0];
   return domain ? `https://${domain}` : "https://flexamarket.com";
 })();
+
+const priceKey = (id: string) =>
+  process.env["STRIPE_PRICE_" + id.toUpperCase()];
+router.get("/subscription/web", requireAuth, async (req: any, res, next) => {
+  try {
+    const [u] = await db
+      .select()
+      .from(usersTable)
+      .where(eq(usersTable.id, req.userId));
+    if (!u) {
+      res.sendStatus(404);
+      return;
+    }
+    const current = access(u.subscriptionPlan, u.subscriptionExpiresAt);
+    const [usage] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(listingsTable)
+      .where(
+        and(
+          eq(listingsTable.sellerId, u.id),
+          eq(listingsTable.status, "available"),
+          eq(listingsTable.moderationStatus, "approved"),
+          notInArray(listingsTable.lifecycleStatus, ["suspended", "archived"]),
+        ),
+      );
+    res
+      .set("Cache-Control", "no-store")
+      .json({
+        catalog,
+        current: current.id,
+        used: usage.n,
+        end: u.subscriptionExpiresAt,
+      });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post(
+  "/subscription/web/checkout",
+  requireAuth,
+  async (req: any, res, next) => {
+    const p = paid(req.body?.plan);
+    if (!p) {
+      res.sendStatus(400);
+      return;
+    }
+    const price = priceKey(p.id);
+    if (!price) {
+      res.sendStatus(503);
+      return;
+    }
+    try {
+      const stripe = await getStripeClient();
+      const actual = await stripe.prices.retrieve(price);
+      if (
+        !actual.active ||
+        !validPrice(p, { price: actual, quantity: 1 }, price)
+      ) {
+        res.sendStatus(503);
+        return;
+      }
+      const result = await db.transaction(async (tx) => {
+        await tx.execute(
+          sql`SELECT pg_advisory_xact_lock(7711,${req.userId}::int)`,
+        );
+        const [u] = await tx
+          .select()
+          .from(usersTable)
+          .where(eq(usersTable.id, req.userId));
+        if (
+          !u ||
+          access(u.subscriptionPlan, u.subscriptionExpiresAt).id !== "free"
+        )
+          return null;
+        const [open] = await tx
+          .select()
+          .from(vendorSubscriptionsTable)
+          .where(
+            and(
+              eq(vendorSubscriptionsTable.userId, u.id),
+              inArray(vendorSubscriptionsTable.status, [
+                "active",
+                "grace_period",
+                "pending",
+              ]),
+              notInArray(vendorSubscriptionsTable.plan, ["basic", "free"]),
+            ),
+          )
+          .orderBy(desc(vendorSubscriptionsTable.id))
+          .limit(1);
+        if (open) {
+          if (
+            open.status !== "pending" ||
+            open.source !== "web_v2" ||
+            !open.providerSubscriptionId
+          )
+            return null;
+          const old = await stripe.checkout.sessions.retrieve(
+            open.providerSubscriptionId,
+          );
+          if (old.status === "open" && open.plan === p.id) return old.url;
+          if (old.status === "open")
+            await stripe.checkout.sessions.expire(old.id);
+          else if (old.status !== "expired") return null;
+          await tx
+            .update(vendorSubscriptionsTable)
+            .set({ status: "expired" })
+            .where(eq(vendorSubscriptionsTable.id, open.id));
+        }
+        const customer = await getOrCreateStripeCustomer(stripe, u);
+        const subs = await stripe.subscriptions.list({
+          customer,
+          status: "all",
+          limit: 100,
+        });
+        if (
+          subs.has_more ||
+          subs.data.some(
+            (s) => !["canceled", "incomplete_expired"].includes(s.status),
+          )
+        )
+          return null;
+        const [row] = await tx
+          .insert(vendorSubscriptionsTable)
+          .values({
+            userId: u.id,
+            plan: p.id,
+            status: "pending",
+            source: "web_v2",
+            billingProvider: "stripe",
+            amountUsd: p.cents / 100,
+            stripeCustomerId: customer,
+          })
+          .returning();
+        const metadata = {
+          type: "web_v2",
+          userId: String(u.id),
+          record: String(row.id),
+          plan: p.id,
+        };
+        const session = await stripe.checkout.sessions.create(
+          {
+            mode: "subscription",
+            customer,
+            metadata,
+            subscription_data: { metadata },
+            line_items: [{ price, quantity: 1 }],
+            payment_method_types: ["card"],
+            success_url: BASE_URL + "/subscription?confirm=1",
+            cancel_url: BASE_URL + "/subscription",
+          },
+          { idempotencyKey: "flexa-web-" + row.id },
+        );
+        await tx
+          .update(vendorSubscriptionsTable)
+          .set({ providerSubscriptionId: session.id })
+          .where(eq(vendorSubscriptionsTable.id, row.id));
+        return session.url;
+      });
+      if (!result) {
+        res.status(409).json({ error: "MANAGE_EXISTING_SUBSCRIPTION" });
+        return;
+      }
+      res.json({ url: result });
+    } catch (e) {
+      next(e);
+    }
+  },
+);
+
+/**
+ * Seller selects which Market listings to keep when over the plan cap.
+ * Others become subscription_hidden (no delete). Web plans flag must be on.
+ */
+router.post("/subscription/web/retain", requireAuth, async (req: any, res, next) => {
+  try {
+    const ids: number[] = Array.isArray(req.body?.listingIds)
+      ? req.body.listingIds
+          .map((n: unknown) => Number(n))
+          .filter((n: number): n is number => Number.isFinite(n) && n > 0)
+      : [];
+    const [u] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId));
+    if (!u) {
+      res.sendStatus(404);
+      return;
+    }
+    const plan = access(u.subscriptionPlan, u.subscriptionExpiresAt);
+    const cap = typeof plan.limit === "number" ? plan.limit : 3;
+    if (ids.length === 0 || ids.length > cap) {
+      res.status(400).json({ error: "INVALID_RETAIN_SELECTION", listingLimit: cap });
+      return;
+    }
+    const unique: number[] = Array.from(new Set(ids));
+    if (unique.length !== ids.length || unique.length > cap) {
+      res.status(400).json({ error: "INVALID_RETAIN_SELECTION", listingLimit: cap });
+      return;
+    }
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(7711,${req.userId}::int)`);
+      const owned = await tx
+        .select({ id: listingsTable.id })
+        .from(listingsTable)
+        .where(
+          and(
+            eq(listingsTable.sellerId, req.userId),
+            inArray(listingsTable.id, unique),
+            inArray(listingsTable.status, ["available", "subscription_hidden"]),
+            eq(listingsTable.moderationStatus, "approved"),
+            notInArray(listingsTable.lifecycleStatus, ["suspended", "archived"]),
+          ),
+        );
+      if (owned.length !== unique.length) {
+        throw Object.assign(new Error("LISTING_OWNERSHIP"), { status: 403 });
+      }
+      await tx
+        .update(listingsTable)
+        .set({ status: "subscription_hidden" })
+        .where(
+          and(
+            eq(listingsTable.sellerId, req.userId),
+            eq(listingsTable.status, "available"),
+            eq(listingsTable.moderationStatus, "approved"),
+            notInArray(listingsTable.lifecycleStatus, ["suspended", "archived"]),
+            notInArray(listingsTable.id, unique),
+          ),
+        );
+      await tx
+        .update(listingsTable)
+        .set({ status: "available" })
+        .where(
+          and(
+            eq(listingsTable.sellerId, req.userId),
+            inArray(listingsTable.id, unique),
+            inArray(listingsTable.status, ["available", "subscription_hidden"]),
+          ),
+        );
+    });
+    res.json({ ok: true, kept: unique.length, listingLimit: cap });
+  } catch (e: any) {
+    if (e?.status === 403) {
+      res.status(403).json({ error: e.message });
+      return;
+    }
+    next(e);
+  }
+});
+
+// Called inside the existing verified Stripe event lease. Re-read Stripe state on retries.
+export async function syncWebPlan(event: Stripe.Event) {
+  const obj: any = event.data.object;
+  const invoice =
+    event.type === "invoice.paid" || event.type === "invoice.payment_failed";
+  const change = event.type.startsWith("customer.subscription.");
+  const checkout = event.type === "checkout.session.completed";
+  if (!invoice && !change && !checkout) return false;
+  if ((change || checkout) && obj.metadata?.type !== "web_v2") return false;
+  const ref = change
+    ? obj.id
+    : (obj.subscription ?? obj.parent?.subscription_details?.subscription);
+  const sid = typeof ref === "string" ? ref : ref?.id;
+  if (!sid) return false;
+  if (
+    invoice &&
+    (
+      obj.parent?.subscription_details?.metadata ??
+      obj.subscription_details?.metadata
+    )?.type !== "web_v2"
+  ) {
+    const [known] = await db
+      .select({ id: vendorSubscriptionsTable.id })
+      .from(vendorSubscriptionsTable)
+      .where(
+        and(
+          eq(vendorSubscriptionsTable.source, "web_v2"),
+          eq(vendorSubscriptionsTable.stripeSubscriptionId, sid),
+        ),
+      )
+      .limit(1);
+    if (!known) return false;
+  }
+  return reconcileWebSubscription(sid);
+}
+async function reconcileWebSubscription(sid: string) {
+  const stripe = await getStripeClient();
+  const initial = await stripe.subscriptions.retrieve(sid);
+  if (initial.metadata.type !== "web_v2") return false;
+  const uid = Number(initial.metadata.userId);
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(7711,${uid}::int)`);
+    const sub = await stripe.subscriptions.retrieve(sid, {
+      expand: ["latest_invoice"],
+    });
+    const [r] = await tx
+      .select()
+      .from(vendorSubscriptionsTable)
+      .where(eq(vendorSubscriptionsTable.id, Number(sub.metadata.record)))
+      .for("update");
+    if (
+      !r ||
+      r.source !== "web_v2" ||
+      r.userId !== uid ||
+      r.stripeCustomerId !== sub.customer ||
+      (r.stripeSubscriptionId && r.stripeSubscriptionId !== sid)
+    )
+      throw Error("Subscription ownership mismatch");
+    if (["revoked", "cancelled", "expired"].includes(r.status)) return;
+    const item = sub.items.data[0];
+    const p = catalog.find(
+      (x) => x.cents > 0 && priceKey(x.id) === item?.price.id,
+    );
+    if (
+      !p ||
+      sub.items.data.length !== 1 ||
+      !validPrice(p, item, priceKey(p.id))
+    )
+      throw Error("Unexpected web price");
+    const bill = sub.latest_invoice as Stripe.Invoice | null;
+    const end = new Date(
+      ((item as any).current_period_end ?? (sub as any).current_period_end) *
+        1000,
+    );
+    const ended = [
+      "canceled",
+      "incomplete_expired",
+      "unpaid",
+      "paused",
+    ].includes(sub.status);
+    if (
+      !ended &&
+      (sub.status !== "active" ||
+        bill?.status !== "paid" ||
+        !(end.getTime() > Date.now()))
+    ) {
+      if (
+        r.status === "active" &&
+        r.expiresAt &&
+        r.expiresAt.getTime() <= Date.now()
+      ) {
+        await tx
+          .update(usersTable)
+          .set({
+            subscriptionPlan: "basic",
+            subscriptionExpiresAt: null,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(usersTable.id, uid),
+              eq(usersTable.subscriptionPlan, r.plan),
+              lte(usersTable.subscriptionExpiresAt, new Date()),
+            ),
+          );
+        await tx
+          .update(vendorSubscriptionsTable)
+          .set({ status: "past_due", updatedAt: new Date() })
+          .where(eq(vendorSubscriptionsTable.id, r.id));
+      }
+      return;
+    }
+    await tx
+      .update(vendorSubscriptionsTable)
+      .set({
+        plan: p.id,
+        amountUsd: p.cents / 100,
+        status: ended ? "cancelled" : "active",
+        stripeSubscriptionId: sid,
+        expiresAt: ended ? new Date() : end,
+        nextBillingDate: ended ? null : end,
+        cancelAtPeriodEnd: sub.cancel_at_period_end,
+        updatedAt: new Date(),
+      })
+      .where(eq(vendorSubscriptionsTable.id, r.id));
+    if (ended && !r.stripeSubscriptionId) return;
+    await tx
+      .update(usersTable)
+      .set({
+        subscriptionPlan: ended ? "basic" : p.id,
+        subscriptionExpiresAt: ended ? null : end,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(usersTable.id, uid),
+          inArray(
+            usersTable.subscriptionPlan,
+            ended ? [r.plan] : ["basic", r.plan, p.id],
+          ),
+        ),
+      );
+
+    // Safe restore after paid activation / upgrade — fill free slots only.
+    if (!ended && typeof p.limit === "number") {
+      const [usage] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(listingsTable)
+        .where(
+          and(
+            eq(listingsTable.sellerId, uid),
+            eq(listingsTable.status, "available"),
+            eq(listingsTable.moderationStatus, "approved"),
+            notInArray(listingsTable.lifecycleStatus, ["suspended", "archived"]),
+          ),
+        );
+      const slots = Math.max(0, p.limit - Number(usage?.n ?? 0));
+      if (slots > 0) {
+        await tx.execute(sql`
+          UPDATE listings SET status = 'available'
+          WHERE id IN (
+            SELECT id FROM listings
+            WHERE seller_id = ${uid}
+              AND status = 'subscription_hidden'
+            ORDER BY created_at ASC, id ASC
+            LIMIT ${slots}
+          )
+        `);
+      }
+    }
+
+    // Accounting ledger — exactly once per Stripe invoice id (web_v2).
+    if (!ended && bill && bill.status === "paid" && Number(bill.amount_paid ?? 0) > 0) {
+      const amountUsd = Number(bill.amount_paid) / 100;
+      const paymentIntentId =
+        typeof (bill as any).payment_intent === "string"
+          ? (bill as any).payment_intent
+          : (bill as any).payment_intent?.id ?? null;
+      const [ledger] = await tx
+        .select({ id: transactionsTable.id })
+        .from(transactionsTable)
+        .where(eq(transactionsTable.paymentRef, bill.id))
+        .limit(1);
+      if (ledger) {
+        await tx
+          .update(transactionsTable)
+          .set({
+            amount: amountUsd,
+            buyerTotal: amountUsd,
+            paymentStatus: "completed",
+            stripePaymentIntentId: paymentIntentId,
+            stripeVerifiedAmountCents: Number(bill.amount_paid ?? 0),
+            stripeVerifiedStatus: "paid",
+            stripeVerifiedCurrency: String(bill.currency ?? "usd").toUpperCase(),
+            stripeVerifiedAt: new Date(),
+            description: `web_v2 ${p.id} Stripe invoice`,
+          })
+          .where(eq(transactionsTable.id, ledger.id));
+      } else {
+        await tx.insert(transactionsTable).values({
+          userId: uid,
+          type: "vendor_subscription",
+          amount: amountUsd,
+          buyerTotal: amountUsd,
+          currency: String(bill.currency ?? "usd").toUpperCase(),
+          paymentMethod: "stripe",
+          paymentStatus: "completed",
+          paymentRef: bill.id,
+          stripePaymentIntentId: paymentIntentId,
+          stripeVerifiedAmountCents: Number(bill.amount_paid ?? 0),
+          stripeVerifiedStatus: "paid",
+          stripeVerifiedCurrency: String(bill.currency ?? "usd").toUpperCase(),
+          stripeVerifiedAt: new Date(),
+          description: `web_v2 ${p.id} Stripe invoice`,
+        }).onConflictDoNothing();
+      }
+    }
+  });
+  return true;
+}
 
 // Plan metadata exposed to clients
 const PLANS_PUBLIC = (Object.entries(PLAN_CONFIG) as [SubscriptionPlan, typeof PLAN_CONFIG[SubscriptionPlan]][]).map(([id, p]) => ({
@@ -523,6 +1007,7 @@ router.post("/subscription/portal", requireAuth, async (req: any, res: any) => {
     const customerId = await getOrCreateStripeCustomer(stripe, user);
     const session = await stripe.billingPortal.sessions.create({
       customer: customerId,
+      ...(paid(user.subscriptionPlan) && process.env.STRIPE_WEB_PORTAL_CONFIG ? {configuration:process.env.STRIPE_WEB_PORTAL_CONFIG} : {}),
       return_url: `${BASE_URL}/subscription`,
     });
     res.json({ url: session.url });
@@ -1121,7 +1606,7 @@ async function enforceListingLimit(userId: number, client: any = db): Promise<vo
     .from(listingsTable)
     .where(and(eq(listingsTable.sellerId, userId), eq(listingsTable.status, "available")))
     .orderBy(asc(listingsTable.createdAt))
-    .limit(4);
+    .limit(webEnabled()?3:4);
 
   const keepIds = keep4.map((r: { id: number }) => r.id);
 
@@ -1152,6 +1637,10 @@ const WALLET_MAX_ATTEMPTS = 3;
 // ── Background job: expire stale subscriptions + grace periods + reminders ───
 export async function runSubscriptionExpiryJob(): Promise<void> {
   try {
+    const overdue=await db.select({sid:vendorSubscriptionsTable.stripeSubscriptionId}).from(vendorSubscriptionsTable)
+      .where(and(eq(vendorSubscriptionsTable.source,"web_v2"),eq(vendorSubscriptionsTable.status,"active"),
+        lte(vendorSubscriptionsTable.expiresAt,new Date()))).limit(100)
+    for(const row of overdue)if(row.sid)await reconcileWebSubscription(row.sid).catch(err=>logger.error({err},"Web subscription reconciliation failed"))
     // 0. FM-wallet auto-renewal: try to charge wallet for subscriptions that
     //    have no Stripe ID (wallet-paid) and have reached their billing date.
     //    Up to WALLET_MAX_ATTEMPTS retries spaced WALLET_RETRY_DAYS apart.
@@ -1267,6 +1756,7 @@ export async function runSubscriptionExpiryJob(): Promise<void> {
         eq(vendorSubscriptionsTable.status, "active"),
         isNotNull(vendorSubscriptionsTable.expiresAt),
         lt(vendorSubscriptionsTable.expiresAt, new Date()),
+        sql`${vendorSubscriptionsTable.source} <> 'web_v2'`,
         // Skip wallet subs that still have retry attempts left
         or(
           isNotNull(vendorSubscriptionsTable.stripeSubscriptionId),

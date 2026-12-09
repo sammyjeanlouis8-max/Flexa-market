@@ -4,7 +4,7 @@ import { useBroadcast } from "@/contexts/broadcast";
 import {
   Home, Search, Plus, MessageCircle, User,
   MoreHorizontal, Heart, ShoppingBag, Tag, Briefcase, Menu, LayoutGrid,
-  HelpCircle, Settings, Wallet, ArrowLeft, Crown, TrendingUp, LogOut, ShieldCheck, Film, FileVideo, Zap, Truck, ShoppingCart, Landmark, Calculator, Sparkles, Tv, Music2, Gift, Coins, MapPin, Package, Store, Bell, Lock, MapPinned, Award, Warehouse, UtensilsCrossed, Scissors, Wrench, Car, Camera,
+  HelpCircle, Settings, Wallet, ArrowLeft, Crown, TrendingUp, LogOut, ShieldCheck, Film, FileVideo, Zap, Truck, ShoppingCart, Landmark, Calculator, Sparkles, Tv, Music2, Gift, Coins, MapPin, Package, Store, Bell, Lock, MapPinned, Award, Warehouse, UtensilsCrossed, Scissors, Wrench, Car, Camera, Mic,
 } from "lucide-react";
 import { useCart } from "@/contexts/cart";
 import LanguagePickerModal from "@/components/LanguagePickerModal";
@@ -326,7 +326,13 @@ function useBoostAdTrigger(): {
 }
 
 // ─── Top search bar ───────────────────────────────────────────────────────────
-function HeaderSearch({ marketStyle = false }: { marketStyle?: boolean }) {
+function HeaderSearch({
+  marketStyle = false,
+  compactMobile = false,
+}: {
+  marketStyle?: boolean;
+  compactMobile?: boolean;
+}) {
   const [, navigate] = useLocation();
   const { t } = useTranslation();
   const [q, setQ] = useState("");
@@ -335,6 +341,51 @@ function HeaderSearch({ marketStyle = false }: { marketStyle?: boolean }) {
     e.preventDefault();
     navigate(q.trim() ? `/search?q=${encodeURIComponent(q.trim())}` : "/search");
   };
+
+  if (compactMobile) {
+    /* Alibaba-style sticky search: camera · input · mic · orange square submit */
+    return (
+      <form
+        onSubmit={submit}
+        className="flex items-center gap-1 rounded-full border border-[#E5E5E5] bg-white px-1.5 py-1"
+        data-testid="home-sticky-search"
+      >
+        <label className="sr-only">{t("nav.search")}</label>
+        <Link
+          href="/smart-scan"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#666]"
+          aria-label={t("autoparts.smartScan", { defaultValue: "Visual search" })}
+          data-testid="home-search-camera"
+        >
+          <Camera className="h-4 w-4" />
+        </Link>
+        <input
+          type="search"
+          value={q}
+          onChange={e => setQ(e.target.value)}
+          placeholder={t("home.searchPlaceholder")}
+          className="min-w-0 flex-1 bg-transparent text-[14px] text-foreground outline-none placeholder:text-[#B0B0B0]"
+          data-testid="input-search-hero-mobile"
+        />
+        <button
+          type="button"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#666]"
+          aria-label={t("home.voiceSearch", { defaultValue: "Voice search" })}
+          data-testid="home-search-mic"
+        >
+          <Mic className="h-4 w-4" />
+        </button>
+        <button
+          type="submit"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F97316] text-white hover:bg-[#ea6a0c]"
+          data-testid="button-search-hero-mobile"
+          aria-label={t("buttons.search")}
+        >
+          <Search className="h-4 w-4" />
+        </button>
+      </form>
+    );
+  }
 
   if (marketStyle) {
     return (
@@ -455,6 +506,8 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
   const [moreOpen, setMoreOpen] = useState(false);
   const [showInlineSell, setShowInlineSell] = useState(false);
   const [showInlineMessages, setShowInlineMessages] = useState(false);
+  /** Home sticky chrome: collapse brand row while scrolling (Alibaba density). */
+  const [homeScrolled, setHomeScrolled] = useState(false);
   const [inlineMessageConversationId, setInlineMessageConversationId] = useState<number | null>(null);
   const [inlineRoute, setInlineRoute] = useState<string | null>(null);
   const inlineSellOriginRef = useRef(location);
@@ -716,6 +769,20 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
     location.startsWith(p)
   );
   const isHomePage = location === "/";
+
+  useEffect(() => {
+    if (!isHomePage) {
+      setHomeScrolled(false);
+      return;
+    }
+    const scroller = document.querySelector<HTMLElement>("main.app-main-scroll");
+    if (!scroller) return;
+    const onScroll = () => setHomeScrolled(scroller.scrollTop > 12);
+    onScroll();
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => scroller.removeEventListener("scroll", onScroll);
+  }, [isHomePage]);
+
   // Messages page needs full-height layout (no bottom padding, overflow clipped)
   const isMessages = location.startsWith("/messages");
   // Calculator owns its viewport height so the scientific pad fits without page scroll.
@@ -963,14 +1030,44 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
         <header
           className={cn(
             "mobile-app-header sticky top-0 z-50 border-b shadow-sm md:pl-56",
-            isMarketGreenHeader
-              ? "bg-[hsl(152,65%,18%)] border-[hsl(152,65%,14%)] text-white"
-              : isNavyAppHeader
-                ? "bg-[#0B1B3A] border-[#0B1B3A] text-white"
-                : "bg-card border-border",
+            isHomePage
+              ? homeScrolled
+                ? "bg-white border-[#F0F0F0] text-foreground data-[home-scrolled=true]:shadow-[0_1px_0_rgba(0,0,0,0.06)]"
+                : "bg-[hsl(152,65%,18%)] border-[hsl(152,65%,14%)] text-white"
+              : isMarketGreenHeader
+                ? "bg-[hsl(152,65%,18%)] border-[hsl(152,65%,14%)] text-white"
+                : isNavyAppHeader
+                  ? "bg-[#0B1B3A] border-[#0B1B3A] text-white"
+                  : "bg-card border-border",
           )}
+          data-home-scrolled={isHomePage ? (homeScrolled ? "true" : "false") : undefined}
+          data-testid={isHomePage ? "home-sticky-chrome" : undefined}
         >
-          <div className="mobile-app-header-row w-full max-w-7xl mx-auto flex items-center gap-2 md:h-16 md:px-3 md:max-h-none">
+          {/* Home scrolled (Alibaba): one compact row — menu + search + cart */}
+          {isHomePage && homeScrolled ? (
+            <div className="md:hidden flex items-center gap-1.5 px-2 py-1.5 bg-white">
+              <button
+                type="button"
+                data-testid="nav-hamburger"
+                onClick={() => setMoreOpen(true)}
+                className="shrink-0 w-11 h-11 flex items-center justify-center rounded-full text-[#222] hover:bg-[#F5F5F5]"
+                aria-label={t("nav.menu")}
+              >
+                <Menu className="h-[22px] w-[22px]" strokeWidth={2.25} />
+              </button>
+              <div className="min-w-0 flex-1">
+                <HeaderSearch compactMobile />
+              </div>
+              <CartIconButton light={false} />
+            </div>
+          ) : null}
+
+          <div
+            className={cn(
+              "mobile-app-header-row w-full max-w-7xl mx-auto flex items-center gap-2 md:h-16 md:px-3 md:max-h-none",
+              isHomePage && homeScrolled && "hidden md:flex",
+            )}
+          >
             {/* Hamburger — mobile menu (top left). Opens left drawer with all role menus. */}
             {!isCommissionPromoPage && (
               <button
@@ -1106,6 +1203,14 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
               {user ? <UserMenu onNavigate={handleMobileTab} /> : <GuestMenu />}
             </div>
           </div>
+
+          {/* At top: Alibaba-style white search strip under green brand.
+              While scrolled: search moves into the compact row above. */}
+          {isHomePage && !homeScrolled && (
+            <div className="md:hidden border-t border-white/10 bg-white px-2.5 py-1.5">
+              <HeaderSearch compactMobile />
+            </div>
+          )}
 
           {/* Secondary category nav — hide on home (Shop by Category is the primary explore zone) */}
           {isMarketGreenHeader && !isHomePage && marketCategories && marketCategories.length > 0 && (

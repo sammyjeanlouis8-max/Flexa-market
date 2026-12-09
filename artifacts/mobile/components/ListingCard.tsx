@@ -209,11 +209,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     zIndex: 6,
   },
-  // Home Alibaba density — compact title/price for 3-col cells
+  // Home Alibaba density — title + bold price; Add to Cart lives on PDP only
   info: { gap: 1 },
-  title: { fontSize: 11, fontWeight: "700", color: "#0F172A", lineHeight: 14, minHeight: 28 },
-  price: { fontSize: 12, fontWeight: "800", color: "#0F172A", marginTop: 1 },
+  title: { fontSize: 11, fontWeight: "500", color: "#333333", lineHeight: 14, minHeight: 28 },
+  price: { fontSize: 14, fontWeight: "800", color: "#222222", marginTop: 4, lineHeight: 18 },
   locRow: { flexDirection: "row", alignItems: "center", gap: 2, marginTop: 1 },
-  location: { fontSize: 9, color: "#94A3B8", flexShrink: 1 },
+  location: { fontSize: 9, color: "#8C8C8C", flexShrink: 1 },
   stock: { fontSize: 9, color: "#2563EB", fontWeight: "600" },
 });

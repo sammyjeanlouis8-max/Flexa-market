@@ -6,6 +6,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { usePathname, useRouter } from "expo-router";
 import { useEffect, useRef } from "react";
 import { AppState } from "react-native";
+import * as Location from "expo-location";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchRandomBoostAd } from "@/lib/videosApi";
@@ -31,6 +32,34 @@ async function markShown(): Promise<void> {
   }
 }
 
+/** Optional live GPS for local Boost delivery — never invent place ids on device. */
+async function readBoostGpsFix(): Promise<{
+  gpsAllowed: boolean;
+  lat?: number;
+  lng?: number;
+  accuracyM?: number;
+  capturedAt?: number;
+}> {
+  try {
+    const perm = await Location.getForegroundPermissionsAsync();
+    if (perm.status !== Location.PermissionStatus.GRANTED) {
+      return { gpsAllowed: false };
+    }
+    const pos = await Location.getCurrentPositionAsync({
+      accuracy: Location.Accuracy.Balanced,
+    });
+    return {
+      gpsAllowed: true,
+      lat: pos.coords.latitude,
+      lng: pos.coords.longitude,
+      accuracyM: pos.coords.accuracy ?? undefined,
+      capturedAt: pos.timestamp || Date.now(),
+    };
+  } catch {
+    return { gpsAllowed: false };
+  }
+}
+
 export function BoostAdOverlayHost() {
   const router = useRouter();
   const pathname = usePathname();
@@ -49,7 +78,20 @@ export function BoostAdOverlayHost() {
       }
       if (!(await shouldShow())) return;
       try {
-        const ad = await fetchRandomBoostAd({ country, videoOnly: true }, { token });
+        const gps = await readBoostGpsFix();
+        if (cancelled) return;
+        const ad = await fetchRandomBoostAd(
+          {
+            country,
+            videoOnly: true,
+            gpsAllowed: gps.gpsAllowed,
+            lat: gps.lat,
+            lng: gps.lng,
+            accuracyM: gps.accuracyM,
+            capturedAt: gps.capturedAt,
+          },
+          { token },
+        );
         if (cancelled || !ad?.boostVideoUrl) return;
         launched.current = true;
         await markShown();

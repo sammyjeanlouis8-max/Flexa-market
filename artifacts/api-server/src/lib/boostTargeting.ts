@@ -3,6 +3,7 @@ import {
   MAX_GEO_PLACES,
   normalizePlaceInput,
   placesToLegacyAudience,
+  resolveHaitiPlaceIdsByName,
   serializeGeoPlaces,
   type GeoPlace,
 } from "./geoPlaces";
@@ -247,6 +248,9 @@ export function validateAudience(
     cities = [a.city.trim()];
   }
 
+  // New Facebook-like fields (all optional)
+  const audienceType = VALID_AUDIENCE_TYPES.includes(a.audienceType as AudienceType) ? (a.audienceType as AudienceType) : "advantage_plus";
+
   // Merge structured places into legacy columns for delivery SQL.
   if (places && places.length > 0) {
     const legacy = placesToLegacyAudience(places);
@@ -254,14 +258,31 @@ export function validateAudience(
     cities = Array.from(new Set([...(cities ?? []), ...legacy.cities]));
     if (states.length === 0) states = null;
     if (cities.length === 0) cities = null;
+  } else if (country === "Haiti" && audienceType === "custom" && (cities?.length || states?.length)) {
+    // Legacy text-only Custom campaigns: resolve exact/alias names to a single
+    // catalog place. Ambiguous names are dropped (never expand to whole country).
+    const resolved: GeoPlace[] = [];
+    const seen = new Set<string>();
+    for (const s of states ?? []) {
+      const r = resolveHaitiPlaceIdsByName(s, null);
+      if (r.place?.kind === "department" && !seen.has(r.place.id)) {
+        seen.add(r.place.id);
+        resolved.push(r.place);
+      }
+    }
+    for (const c of cities ?? []) {
+      const r = resolveHaitiPlaceIdsByName(c, (states ?? [])[0] ?? null);
+      if (r.place && !seen.has(r.place.id)) {
+        seen.add(r.place.id);
+        resolved.push(r.place);
+      }
+    }
+    if (resolved.length > 0) places = dedupeOverlappingPlaces(resolved);
   }
 
   const state = states && states.length > 0 ? states[0] : null;
   // Legacy single-city field (kept for backward compat).
   const city = cities && cities.length > 0 ? cities[0] : null;
-
-  // New Facebook-like fields (all optional)
-  const audienceType = VALID_AUDIENCE_TYPES.includes(a.audienceType as AudienceType) ? (a.audienceType as AudienceType) : "advantage_plus";
 
   if (country === "Haiti" && audienceType === "custom") {
     const hasPlaces = (places?.length ?? 0) > 0;

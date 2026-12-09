@@ -14,6 +14,7 @@
 import {
   HAITI_COMMUNES_BY_DEPARTMENT,
   HAITI_DEPARTMENT_NAMES,
+  getCommuneMatchTokens,
   normalizeHaitiPlace,
   type HaitiDepartment,
 } from "./haitiGeography";
@@ -594,9 +595,290 @@ export type ViewerGeo = {
   lng?: number | null;
 };
 
+/** Confirmed catalog area: ISO country + place id + confirmed parents. */
+export type CatalogArea = {
+  country: string;
+  placeIds: readonly string[];
+};
+
+/** Normalize market labels to ISO (HT, US, …) for CatalogArea comparisons. */
+export function toMarketIso(raw: string | null | undefined): string {
+  const n = fold(raw || "");
+  if (!n) return "";
+  if (n === "ht" || n === "haiti") return "HT";
+  if (n === "do" || n === "dominican republic" || n === "republique dominicaine") return "DO";
+  if (n === "us" || n === "usa" || n === "united states" || n === "u.s.a" || n === "u.s.") return "US";
+  if (n === "ca" || n === "canada") return "CA";
+  if (n === "fr" || n === "france") return "FR";
+  if (n === "gb" || n === "uk" || n === "united kingdom") return "GB";
+  if (/^[a-z]{2}$/.test(n)) return n.toUpperCase();
+  return n.toUpperCase().slice(0, 8);
+}
+
+function haitiCommunePlaceId(dept: HaitiDepartment, commune: string): string {
+  return `haiti:commune:${fold(dept)}:${fold(commune)}`;
+}
+
+function haitiDeptPlaceId(dept: HaitiDepartment): string {
+  return `haiti:dept:${fold(dept)}`;
+}
+
+function haitiCountryPlaceId(): string {
+  return "haiti:country:haiti";
+}
+
+/** Resolve a Haiti place name (commune/dept) to catalog IDs — exact / unique alias only. */
+export function resolveHaitiPlaceIdsByName(
+  name: string | null | undefined,
+  preferredDept?: string | null,
+): { ids: string[]; place: GeoPlace | null } {
+  const nq = fold(name || "");
+  if (!nq) return { ids: [], place: null };
+
+  // Exact / alias department match
+  const deptExact = HAITI_DEPARTMENT_NAMES.find((d) => fold(d) === nq);
+  if (deptExact) {
+    return {
+      ids: [haitiDeptPlaceId(deptExact), haitiCountryPlaceId()],
+      place: {
+        id: haitiDeptPlaceId(deptExact),
+        name: deptExact,
+        displayName: `${deptExact}, Haiti`,
+        kind: "department",
+        country: "Haiti",
+        countryCode: "HT",
+        state: deptExact,
+        lat: HAITI_DEPARTMENT_CENTROIDS[deptExact].lat,
+        lng: HAITI_DEPARTMENT_CENTROIDS[deptExact].lng,
+        provider: "haiti",
+      },
+    };
+  }
+
+  type Hit = { dept: HaitiDepartment; commune: string };
+  const hits: Hit[] = [];
+  const pref = preferredDept ? fold(preferredDept) : "";
+
+  // Exact commune name + alias table (Okap → Cap-Haïtien, Jeremi → Jérémie, …)
+  for (const dept of HAITI_DEPARTMENT_NAMES) {
+    for (const commune of HAITI_COMMUNES_BY_DEPARTMENT[dept]) {
+      const tokens = getCommuneMatchTokens([commune]).map(fold);
+      if (tokens.includes(nq) || fold(commune) === nq) {
+        if (!hits.some((h) => h.dept === dept && h.commune === commune)) {
+          hits.push({ dept, commune });
+        }
+      }
+    }
+  }
+
+  // Prefer hits inside preferred department when several share a name.
+  const scoped = pref
+    ? hits.filter((h) => fold(h.dept) === pref)
+    : hits;
+  const finalHits = scoped.length === 1 ? scoped : hits.length === 1 ? hits : [];
+  if (finalHits.length !== 1) {
+    // Ambiguous or unknown — never expand to whole country.
+    return { ids: [], place: null };
+  }
+  const hit = finalHits[0];
+  const centroid = HAITI_COMMUNE_CENTROIDS[fold(hit.commune)];
+  const place: GeoPlace = {
+    id: haitiCommunePlaceId(hit.dept, hit.commune),
+    name: hit.commune,
+    displayName: `${hit.commune}, ${hit.dept}, Haiti`,
+    kind: "commune",
+    country: "Haiti",
+    countryCode: "HT",
+    state: hit.dept,
+    city: hit.commune,
+    lat: centroid?.lat ?? HAITI_DEPARTMENT_CENTROIDS[hit.dept].lat,
+    lng: centroid?.lng ?? HAITI_DEPARTMENT_CENTROIDS[hit.dept].lng,
+    provider: "haiti",
+  };
+  return {
+    ids: [place.id, haitiDeptPlaceId(hit.dept), haitiCountryPlaceId()],
+    place,
+  };
+}
+
+/**
+ * Profile address → CatalogArea. Country-only profiles get the country id only
+ * (never invent a commune). Unclear names do not expand to the whole market.
+ */
+export function resolveCatalogAreaFromProfile(input: {
+  country?: string | null;
+  state?: string | null;
+  city?: string | null;
+}): CatalogArea | null {
+  const iso = toMarketIso(input.country);
+  if (!iso) return null;
+  if (iso !== "HT") {
+    // Non-Haiti: keep country + folded city/state soft keys as opaque ids for exact match
+    // against campaign place ids that share the same provider ids when present.
+    const ids: string[] = [`iso:country:${iso}`];
+    if (input.state?.trim()) ids.push(`iso:state:${iso}:${fold(input.state)}`);
+    if (input.city?.trim()) ids.push(`iso:city:${iso}:${fold(input.state || "")}:${fold(input.city)}`);
+    return { country: iso, placeIds: ids };
+  }
+
+  const city = (input.city ?? "").trim();
+  const state = (input.state ?? "").trim();
+  if (city) {
+    const resolved = resolveHaitiPlaceIdsByName(city, state || null);
+    if (resolved.ids.length > 0) {
+      return { country: "HT", placeIds: resolved.ids };
+    }
+    // Unclear city name → country only (cannot qualify for commune targets).
+    return { country: "HT", placeIds: [haitiCountryPlaceId()] };
+  }
+  if (state) {
+    const resolved = resolveHaitiPlaceIdsByName(state, null);
+    if (resolved.place?.kind === "department") {
+      return { country: "HT", placeIds: resolved.ids };
+    }
+  }
+  return { country: "HT", placeIds: [haitiCountryPlaceId()] };
+}
+
+/**
+ * Resolve GPS coordinates to a confirmed CatalogArea via the Haiti centroid catalog.
+ * If the fix straddles two communes, only the certain parent level is returned.
+ * Returns null when coordinates cannot be resolved (caller must not fall back for fresh GPS).
+ * Never trusts client-supplied place ids.
+ */
+export function resolveCatalogAreaFromCoords(input: {
+  lat: number;
+  lng: number;
+  accuracyM?: number | null;
+  countryHint?: string | null;
+}): CatalogArea | null {
+  const { lat, lng } = input;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+
+  const accuracy = Number.isFinite(input.accuracyM as number)
+    ? Math.max(0, Number(input.accuracyM))
+    : 100;
+  const hint = toMarketIso(input.countryHint);
+
+  // Haiti bounding box (loose). Outside → null unless we only know country.
+  const inHaitiBox = lat >= 17.9 && lat <= 20.2 && lng >= -74.6 && lng <= -71.4;
+  if (!inHaitiBox) {
+    if (hint && hint !== "HT") {
+      return { country: hint, placeIds: [`iso:country:${hint}`] };
+    }
+    return null;
+  }
+
+  type Ranked = { dept: HaitiDepartment; commune: string; distKm: number };
+  const ranked: Ranked[] = [];
+  for (const [key, meta] of Object.entries(HAITI_COMMUNE_CENTROIDS)) {
+    const distKm = haversineKm(lat, lng, meta.lat, meta.lng);
+    const commune =
+      HAITI_COMMUNES_BY_DEPARTMENT[meta.dept].find((c) => fold(c) === key) || key;
+    ranked.push({ dept: meta.dept, commune, distKm });
+  }
+  ranked.sort((a, b) => a.distKm - b.distKm);
+  if (ranked.length === 0) return null;
+
+  const best = ranked[0];
+  const second = ranked[1];
+  const accuracyKm = Math.max(accuracy, 1) / 1000;
+  // Ambiguous when second commune is within ~accuracy + 3km of the best match.
+  const ambiguous =
+    !!second &&
+    second.distKm - best.distKm <= Math.max(3, accuracyKm * 2) &&
+    second.dept !== best.dept
+      ? "country"
+      : !!second &&
+          second.distKm - best.distKm <= Math.max(2, accuracyKm * 1.5) &&
+          second.dept === best.dept
+        ? "department"
+        : null;
+
+  if (ambiguous === "country" || best.distKm > 40) {
+    return { country: "HT", placeIds: [haitiCountryPlaceId()] };
+  }
+  if (ambiguous === "department") {
+    return {
+      country: "HT",
+      placeIds: [haitiDeptPlaceId(best.dept), haitiCountryPlaceId()],
+    };
+  }
+  if (best.distKm > 25) {
+    // Far from any known commune centroid — department if close to dept center, else country.
+    const deptDist = haversineKm(
+      lat,
+      lng,
+      HAITI_DEPARTMENT_CENTROIDS[best.dept].lat,
+      HAITI_DEPARTMENT_CENTROIDS[best.dept].lng,
+    );
+    if (deptDist <= 45) {
+      return {
+        country: "HT",
+        placeIds: [haitiDeptPlaceId(best.dept), haitiCountryPlaceId()],
+      };
+    }
+    return null;
+  }
+
+  return {
+    country: "HT",
+    placeIds: [
+      haitiCommunePlaceId(best.dept, best.commune),
+      haitiDeptPlaceId(best.dept),
+      haitiCountryPlaceId(),
+    ],
+  };
+}
+
+/** Unique exact/alias legacy city→place resolution. Ambiguous names are dropped. */
+export function resolveLegacyTargetPlaceIds(input: {
+  country?: string | null;
+  cities?: string[] | null;
+  states?: string[] | null;
+}): string[] {
+  const iso = toMarketIso(input.country);
+  const ids = new Set<string>();
+  if (iso === "HT") {
+    for (const state of input.states ?? []) {
+      const r = resolveHaitiPlaceIdsByName(state, null);
+      if (r.place?.kind === "department") ids.add(r.place.id);
+    }
+    for (const city of input.cities ?? []) {
+      const r = resolveHaitiPlaceIdsByName(city, (input.states ?? [])[0] ?? null);
+      if (r.place) ids.add(r.place.id);
+    }
+  } else if (iso) {
+    for (const state of input.states ?? []) {
+      if (state.trim()) ids.add(`iso:state:${iso}:${fold(state)}`);
+    }
+    for (const city of input.cities ?? []) {
+      if (city.trim()) {
+        ids.add(`iso:city:${iso}:${fold((input.states ?? [])[0] || "")}:${fold(city)}`);
+      }
+    }
+  }
+  return Array.from(ids);
+}
+
+/** Target ids for a Custom campaign (structured places preferred). */
+export function campaignTargetPlaceIds(
+  places: GeoPlace[] | null | undefined,
+  legacy?: { country?: string | null; cities?: string[] | null; states?: string[] | null },
+): string[] {
+  if (places && places.length > 0) {
+    return Array.from(new Set(dedupeOverlappingPlaces(places).map((p) => p.id)));
+  }
+  return resolveLegacyTargetPlaceIds(legacy ?? {});
+}
+
 /**
  * Whether a viewer matches at least one targeted place (OR semantics).
  * Country gate is applied by callers first.
+ *
+ * Delivery rule: exact place-id / exact folded name only — no partial city
+ * substring matches. Radius / polygon use coordinates when present.
  */
 export function viewerMatchesGeoPlaces(
   places: GeoPlace[],
@@ -605,53 +887,50 @@ export function viewerMatchesGeoPlaces(
 ): boolean {
   if (!places.length) return true;
   const effective = dedupeOverlappingPlaces(places);
+  const profile = resolveCatalogAreaFromProfile({
+    country: viewer.country,
+    state: viewer.state,
+    city: viewer.city,
+  });
+  const confirmed = new Set(profile?.placeIds ?? []);
   const vCountry = fold(viewer.country || "");
   const vState = fold(viewer.state || "");
   const vCity = fold(viewer.city || "");
+  const hasCoords =
+    viewer.lat != null &&
+    viewer.lng != null &&
+    Number.isFinite(viewer.lat) &&
+    Number.isFinite(viewer.lng);
 
   for (const p of effective) {
     if (p.kind === "country") {
-      if (!vCountry || fold(p.country) === vCountry) return true;
+      if (!vCountry || fold(p.country) === vCountry || confirmed.has(p.id)) return true;
       continue;
     }
     if (p.country && vCountry && fold(p.country) !== vCountry) continue;
 
+    // Exact catalog id match (commune / department / city).
+    if (confirmed.has(p.id)) return true;
+
     if (p.kind === "department" || p.kind === "state" || p.kind === "region") {
       const target = fold(p.state || p.name);
-      if (target && (vState === target || (!vState && vCity && haitiCityInDept(vCity, target)))) {
-        return true;
-      }
+      if (target && vState === target) return true;
+      if (target && !vState && vCity && haitiCityInDept(vCity, target)) return true;
       continue;
     }
 
     // Custom polygon targeting (precise local).
-    if (
-      p.polygon &&
-      p.polygon.length >= 3 &&
-      viewer.lat != null &&
-      viewer.lng != null &&
-      Number.isFinite(viewer.lat) &&
-      Number.isFinite(viewer.lng)
-    ) {
-      if (pointInPolygon(viewer.lat, viewer.lng, p.polygon)) return true;
+    if (p.polygon && p.polygon.length >= 3 && hasCoords) {
+      if (pointInPolygon(viewer.lat!, viewer.lng!, p.polygon)) return true;
     }
 
+    // Exact city/commune name only (no substring / partial).
     const targetCity = fold(p.city || p.name);
-    if (targetCity && vCity && (vCity === targetCity || vCity.includes(targetCity) || targetCity.includes(vCity))) {
-      return true;
-    }
+    if (targetCity && vCity && vCity === targetCity) return true;
 
     const radius = p.radiusKm ?? defaultRadiusKm ?? null;
-    if (
-      radius &&
-      p.lat != null &&
-      p.lng != null &&
-      viewer.lat != null &&
-      viewer.lng != null &&
-      Number.isFinite(viewer.lat) &&
-      Number.isFinite(viewer.lng)
-    ) {
-      if (haversineKm(viewer.lat, viewer.lng, p.lat, p.lng) <= radius) return true;
+    if (radius && p.lat != null && p.lng != null && hasCoords) {
+      if (haversineKm(viewer.lat!, viewer.lng!, p.lat, p.lng) <= radius) return true;
     }
   }
   return false;

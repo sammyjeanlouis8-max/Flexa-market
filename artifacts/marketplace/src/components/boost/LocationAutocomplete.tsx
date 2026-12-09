@@ -20,6 +20,18 @@ type Props = {
   showSelected?: boolean;
 };
 
+function regionLine(place: GeoPlace): string {
+  const parts = [
+    place.state,
+    place.kind && place.kind !== "other" ? place.kind : null,
+    place.country,
+  ].filter(Boolean);
+  if (parts.length > 0) return parts.join(" · ");
+  return place.displayName && place.displayName !== place.name
+    ? place.displayName
+    : "";
+}
+
 export function LocationAutocomplete({
   country,
   selected,
@@ -38,10 +50,12 @@ export function LocationAutocomplete({
   const [activeIdx, setActiveIdx] = useState(0);
   const abortRef = useRef<AbortController | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const atCap = selected.length >= MAX_GEO_PLACES;
 
   useEffect(() => {
     const q = query.trim();
-    if (q.length < 2) {
+    // Facebook-style: suggest as soon as the seller starts typing (1+ chars).
+    if (q.length < 1) {
       setSuggestions([]);
       setLoading(false);
       return;
@@ -56,7 +70,7 @@ export function LocationAutocomplete({
           q,
           country,
           token,
-          limit: 8,
+          limit: 12,
           signal: ac.signal,
         });
         if (!ac.signal.aborted) {
@@ -70,7 +84,7 @@ export function LocationAutocomplete({
       } finally {
         if (!ac.signal.aborted) setLoading(false);
       }
-    }, 220);
+    }, 180);
     return () => {
       window.clearTimeout(timer);
       abortRef.current?.abort();
@@ -104,8 +118,8 @@ export function LocationAutocomplete({
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-slate-500">
-              {t("boost.selectedLocations", {
-                defaultValue: "Selected ({{count}})",
+              {t("boost.includedLocations", {
+                defaultValue: "Included locations ({{count}})",
                 count: selected.length,
               })}
             </span>
@@ -126,7 +140,12 @@ export function LocationAutocomplete({
                 title={p.displayName}
               >
                 <MapPin className="h-3 w-3 shrink-0 opacity-70" />
-                <span className="truncate">{p.displayName || p.name}</span>
+                <span className="truncate">
+                  <span className="font-semibold">{p.name}</span>
+                  {regionLine(p) ? (
+                    <span className="opacity-70 font-normal"> · {regionLine(p)}</span>
+                  ) : null}
+                </span>
                 <button
                   type="button"
                   aria-label={t("boost.removeLocation", {
@@ -134,6 +153,7 @@ export function LocationAutocomplete({
                     name: p.name,
                   })}
                   onClick={() => removePlace(p.id)}
+                  data-testid={`boost-remove-location-${p.id}`}
                 >
                   <X className="h-3 w-3" />
                 </button>
@@ -152,7 +172,7 @@ export function LocationAutocomplete({
             setOpen(true);
           }}
           onFocus={() => {
-            if (suggestions.length > 0) setOpen(true);
+            if (suggestions.length > 0 || query.trim().length >= 1) setOpen(true);
           }}
           onKeyDown={(e) => {
             if (!open || suggestions.length === 0) return;
@@ -168,12 +188,14 @@ export function LocationAutocomplete({
               if (pick) addPlace(pick);
             } else if (e.key === "Escape") {
               setOpen(false);
+            } else if (e.key === "Backspace" && !query && selected.length > 0) {
+              removePlace(selected[selected.length - 1].id);
             }
           }}
           placeholder={
             placeholder
-            || t("boost.searchLocation", {
-              defaultValue: "Search city, commune, department…",
+            || t("boost.searchLocationFb", {
+              defaultValue: "Type a city, commune, or region…",
             })
           }
           className="fb-search-input"
@@ -182,6 +204,7 @@ export function LocationAutocomplete({
           aria-controls={listId}
           aria-autocomplete="list"
           autoComplete="off"
+          disabled={atCap}
           data-testid="boost-location-search-input"
         />
         {loading && (
@@ -189,16 +212,19 @@ export function LocationAutocomplete({
         )}
       </div>
 
-      {open && (suggestions.length > 0 || (query.trim().length >= 2 && !loading)) && (
+      {open && query.trim().length >= 1 && (suggestions.length > 0 || !loading) && (
         <ul
           id={listId}
           role="listbox"
-          className="fb-check-list max-h-56 overflow-y-auto border border-slate-200 rounded-xl bg-white shadow-sm"
+          className="fb-check-list max-h-64 overflow-y-auto border border-slate-200 rounded-xl bg-white shadow-sm"
           data-testid="boost-location-suggestions"
         >
           {suggestions.length === 0 ? (
-            <li className="px-3 py-2 text-xs text-slate-500">
-              {t("boost.noLocationsFound", { defaultValue: "No matching locations" })}
+            <li className="px-3 py-2.5 text-xs text-slate-500">
+              {t("boost.noLocationsFound", {
+                defaultValue: "No matching locations in {{country}}",
+                country,
+              })}
             </li>
           ) : (
             suggestions.map((s, i) => (
@@ -208,14 +234,17 @@ export function LocationAutocomplete({
                   className={cn("fb-check-row w-full text-left", i === activeIdx && "on")}
                   onMouseEnter={() => setActiveIdx(i)}
                   onClick={() => addPlace(s)}
+                  data-testid={`boost-location-suggestion-${s.id}`}
                 >
                   <MapPin className="h-3.5 w-3.5 shrink-0 text-violet-600" />
                   <span className="min-w-0">
                     <span className="block text-sm font-semibold truncate">{s.name}</span>
                     <span className="block text-[11px] text-slate-500 truncate">
-                      {s.displayName}
-                      {s.kind ? ` · ${s.kind}` : ""}
+                      {s.displayName || regionLine(s)}
                     </span>
+                  </span>
+                  <span className="ml-auto text-[10px] font-semibold uppercase tracking-wide text-violet-600 shrink-0">
+                    {t("boost.addLocation", { defaultValue: "Add" })}
                   </span>
                 </button>
               </li>
@@ -225,10 +254,16 @@ export function LocationAutocomplete({
       )}
 
       <p className="text-[11px] text-slate-400">
-        {t("boost.locationLimitHint", {
-          defaultValue: "Add multiple locations. Overlapping areas are merged for reach estimates (max {{max}}).",
-          max: MAX_GEO_PLACES,
-        })}
+        {atCap
+          ? t("boost.locationCapReached", {
+              defaultValue: "Maximum of {{max}} locations reached. Remove one to add another.",
+              max: MAX_GEO_PLACES,
+            })
+          : t("boost.locationLimitHint", {
+              defaultValue:
+                "Add multiple zones like Facebook Ads. Tap × to remove before you submit (max {{max}}).",
+              max: MAX_GEO_PLACES,
+            })}
       </p>
     </div>
   );

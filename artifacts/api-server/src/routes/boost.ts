@@ -17,6 +17,7 @@ import { logger } from "../lib/logger";
 import { extractWasabiKey } from "../lib/s3";
 import { verifyAndCanonicalizeBoostVideoUrl } from "../lib/boostVideoAsset";
 import {
+  buildBoostGpsFix,
   isInterstitialEligibleForGeoPlaces,
   listingAudienceFieldsForActivation,
   resolveBoostInitiateGeo,
@@ -584,14 +585,30 @@ router.get("/boost/random-video", optionalAuth, async (req, res): Promise<void> 
     : (previewCity || scope.city || null);
   const applyRegionalFilters = !isAdminViewer || !!previewState || !!previewCity;
   const viewerId = req.userId ?? -1;
-  const viewerLatRaw = parseFloat(String(req.query.lat ?? (req.user as { latitude?: number | null } | undefined)?.latitude ?? ""));
-  const viewerLngRaw = parseFloat(String(req.query.lng ?? (req.user as { longitude?: number | null } | undefined)?.longitude ?? ""));
-  const viewerLat = Number.isFinite(viewerLatRaw) ? viewerLatRaw : (req.user as { latitude?: number | null } | undefined)?.latitude ?? null;
-  const viewerLng = Number.isFinite(viewerLngRaw) ? viewerLngRaw : (req.user as { longitude?: number | null } | undefined)?.longitude ?? null;
+  const viewerLatRaw = parseFloat(String(req.query.lat ?? ""));
+  const viewerLngRaw = parseFloat(String(req.query.lng ?? ""));
+  const viewerLat = Number.isFinite(viewerLatRaw) ? viewerLatRaw : null;
+  const viewerLng = Number.isFinite(viewerLngRaw) ? viewerLngRaw : null;
+  const gpsAllowedRaw = String(req.query.gpsAllowed ?? req.query.gps ?? "").trim().toLowerCase();
+  const gpsAllowed =
+    gpsAllowedRaw === ""
+      ? viewerLat != null && viewerLng != null
+      : ["1", "true", "yes"].includes(gpsAllowedRaw);
+  const accuracyMRaw = parseFloat(String(req.query.accuracyM ?? req.query.accuracy ?? ""));
+  const capturedAtRaw = parseFloat(String(req.query.capturedAt ?? ""));
   const viewerCountry =
     (allowedCountries.length === 1 ? allowedCountries[0] : null) ||
     req.user?.country ||
     null;
+  // Never use stored profile lat/lng as a live GPS proof — only explicit request telemetry.
+  const viewerGps = buildBoostGpsFix({
+    allowed: gpsAllowed,
+    lat: viewerLat,
+    lng: viewerLng,
+    accuracyM: Number.isFinite(accuracyMRaw) ? accuracyMRaw : null,
+    capturedAt: Number.isFinite(capturedAtRaw) ? capturedAtRaw : Date.now(),
+    countryHint: viewerCountry,
+  });
 
   const now = new Date();
   const excludeRaw = String(req.query.exclude ?? "");
@@ -738,6 +755,7 @@ router.get("/boost/random-video", optionalAuth, async (req, res): Promise<void> 
           boostImageUrl: listingsTable.boostImageUrl,
           boostAdFormat: listingsTable.boostAdFormat,
           boostAudienceType: listingsTable.boostAudienceType,
+          boostAudienceCountry: listingsTable.boostAudienceCountry,
           boostAudienceState: listingsTable.boostAudienceState,
           boostAudienceCity: listingsTable.boostAudienceCity,
           boostAudienceCities: listingsTable.boostAudienceCities,
@@ -764,6 +782,7 @@ router.get("/boost/random-video", optionalAuth, async (req, res): Promise<void> 
 
     const geoFilter = <T extends {
       boostAudienceType: string | null;
+      boostAudienceCountry?: string | null;
       boostAudienceState: string | null;
       boostAudienceCity: string | null;
       boostAudienceCities: string[] | null;
@@ -771,9 +790,11 @@ router.get("/boost/random-video", optionalAuth, async (req, res): Promise<void> 
       boostAudienceRadiusKm: number | null;
     }>(rows: T[]): T[] => {
       if (!applyRegionalFilters) return rows;
+      const decisionNow = Date.now();
       return rows.filter((row) =>
         isInterstitialEligibleForGeoPlaces({
           audienceType: row.boostAudienceType,
+          boostAudienceCountry: row.boostAudienceCountry ?? viewerCountry,
           boostAudienceInterests: row.boostAudienceInterests,
           boostAudienceRadiusKm: row.boostAudienceRadiusKm,
           boostAudienceState: row.boostAudienceState,
@@ -786,6 +807,8 @@ router.get("/boost/random-video", optionalAuth, async (req, res): Promise<void> 
             lat: viewerLat,
             lng: viewerLng,
           },
+          gps: viewerGps,
+          now: decisionNow,
         }),
       );
     };

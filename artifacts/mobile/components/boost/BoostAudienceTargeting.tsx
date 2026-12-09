@@ -154,7 +154,8 @@ export function BoostAudienceTargeting({
 
   useEffect(() => {
     const q = query.trim();
-    if (q.length < 2 || nationwide) {
+    // Facebook-style typeahead: suggest from the first character.
+    if (q.length < 1 || nationwide) {
       setSuggestions([]);
       setLoading(false);
       return;
@@ -170,7 +171,7 @@ export function BoostAudienceTargeting({
           country,
           token,
           baseUrl,
-          limit: 8,
+          limit: 12,
           signal: ac.signal,
         });
         if (!ac.signal.aborted) {
@@ -182,7 +183,7 @@ export function BoostAudienceTargeting({
       } finally {
         if (!ac.signal.aborted) setLoading(false);
       }
-    }, 220);
+    }, 180);
     return () => {
       clearTimeout(timer);
       abortRef.current?.abort();
@@ -277,14 +278,52 @@ export function BoostAudienceTargeting({
 
       {!nationwide ? (
         <>
-          <Text style={styles.label}>Search locations</Text>
+          <Text style={styles.label}>Include locations</Text>
+          <Text style={styles.hint}>
+            Type a zone (Jérémie, Delmas, West…). Tap to add several, tap × to remove before submit.
+          </Text>
+          {places.length > 0 ? (
+            <View style={styles.chipBlock}>
+              <View style={styles.chipHeader}>
+                <Text style={styles.chipHeaderText}>
+                  Included ({places.length})
+                </Text>
+                <Pressable onPress={() => onPlacesChange([])} testID="boost-clear-locations">
+                  <Text style={styles.clearAll}>Clear all</Text>
+                </Pressable>
+              </View>
+              <View style={styles.chipWrap} testID="boost-selected-chips">
+                {places.map((p) => (
+                  <Pressable
+                    key={p.id}
+                    style={styles.chip}
+                    onPress={() => removePlace(p.id)}
+                    accessibilityLabel={`Remove ${p.name}`}
+                  >
+                    <View style={{ flexShrink: 1 }}>
+                      <Text style={styles.chipText} numberOfLines={1}>
+                        {p.name}
+                      </Text>
+                      {p.state || p.displayName ? (
+                        <Text style={styles.chipSub} numberOfLines={1}>
+                          {p.state || p.displayName}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <Feather name="x" size={12} color="#166534" />
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          ) : null}
+
           <View style={styles.searchRow}>
             <Feather name="search" size={16} color="#94A3B8" />
             <TextInput
               style={styles.searchInput}
               value={query}
               onChangeText={setQuery}
-              placeholder="Search city, commune or address..."
+              placeholder="Type a city, commune, or region…"
               placeholderTextColor="#94A3B8"
               autoCorrect={false}
               testID="boost-location-search"
@@ -304,26 +343,15 @@ export function BoostAudienceTargeting({
                     <Text style={styles.suggestName}>{s.name}</Text>
                     <Text style={styles.suggestSub} numberOfLines={1}>
                       {s.displayName}
+                      {s.kind ? ` · ${s.kind}` : ""}
                     </Text>
                   </View>
+                  <Text style={styles.addHint}>Add</Text>
                 </Pressable>
               ))}
             </View>
-          ) : null}
-
-          {places.length > 0 ? (
-            <View style={styles.chipWrap} testID="boost-selected-chips">
-              {places.map((p) => (
-                <Pressable
-                  key={p.id}
-                  style={styles.chip}
-                  onPress={() => removePlace(p.id)}
-                >
-                  <Text style={styles.chipText}>{p.name}</Text>
-                  <Feather name="x" size={12} color="#166534" />
-                </Pressable>
-              ))}
-            </View>
+          ) : query.trim().length >= 1 && !loading ? (
+            <Text style={styles.hint}>No matching locations in {country}</Text>
           ) : null}
 
           <View style={styles.mapBox} testID="boost-geo-map">
@@ -409,6 +437,22 @@ const styles = StyleSheet.create({
   },
   countryText: { fontWeight: "700", color: "#0F172A", flex: 1 },
   countryHint: { fontSize: 11, color: "#94A3B8" },
+  hint: { fontSize: 11, color: "#64748B", lineHeight: 15, marginBottom: 2 },
+  chipBlock: { gap: 6 },
+  chipHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  chipHeaderText: { fontSize: 12, fontWeight: "700", color: "#64748B" },
+  clearAll: { fontSize: 12, fontWeight: "700", color: colors.flexaGreen },
+  chipSub: { fontSize: 10, color: "#64748B", maxWidth: 140 },
+  addHint: {
+    fontSize: 10,
+    fontWeight: "800",
+    color: colors.flexaGreen,
+    textTransform: "uppercase",
+  },
   modeRow: { flexDirection: "row", gap: 8, marginTop: 4 },
   modeChip: {
     flex: 1,
@@ -500,5 +544,4 @@ const styles = StyleSheet.create({
   tickLabel: { fontSize: 10, color: "#94A3B8" },
   footer: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
   footerText: { fontSize: 13, fontWeight: "700", color: "#166534" },
-  hint: { fontSize: 12, color: "#64748B", lineHeight: 18 },
 });

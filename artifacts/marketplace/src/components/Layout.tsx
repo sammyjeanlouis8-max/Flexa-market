@@ -208,6 +208,32 @@ function useBoostAdTrigger(): {
         params.set("country", browsingCountry);
         if (browsingCity) params.set("city", browsingCity);
       }
+      // Optional live GPS (permission already granted). Server resolves catalog
+      // area — never send client place ids as GPS proof.
+      try {
+        if (typeof navigator !== "undefined" && navigator.geolocation) {
+          const fix = await new Promise<GeolocationPosition | null>((resolve) => {
+            navigator.geolocation.getCurrentPosition(
+              (pos) => resolve(pos),
+              () => resolve(null),
+              { enableHighAccuracy: false, maximumAge: 60_000, timeout: 2500 },
+            );
+          });
+          if (fix) {
+            params.set("gpsAllowed", "1");
+            params.set("lat", String(fix.coords.latitude));
+            params.set("lng", String(fix.coords.longitude));
+            if (Number.isFinite(fix.coords.accuracy)) {
+              params.set("accuracyM", String(fix.coords.accuracy));
+            }
+            params.set("capturedAt", String(fix.timestamp || Date.now()));
+          } else {
+            params.set("gpsAllowed", "0");
+          }
+        }
+      } catch {
+        params.set("gpsAllowed", "0");
+      }
       // Soft rotation hint scoped to this market. Fetch/preload does not mutate
       // history — playback start on the overlay does.
       const excludeIds = getBoostExcludeIds(scopeKey);

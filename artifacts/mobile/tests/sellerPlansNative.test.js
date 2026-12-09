@@ -7,6 +7,7 @@ const idsPath = path.join(__dirname, "../lib/sellerPlanIds.ts");
 const subPath = path.join(__dirname, "../app/subscription.tsx");
 const rcPath = path.join(__dirname, "../lib/revenueCat.ts");
 const sellPath = path.join(__dirname, "../app/sell.tsx");
+const langPath = path.join(__dirname, "../context/LanguageContext.tsx");
 
 describe("native seller plans source guards", () => {
   it("keeps Market paywall from recommending Business", () => {
@@ -41,5 +42,14 @@ describe("native seller plans source guards", () => {
     assert.match(src, /SellerPaywall/);
     assert.match(src, /persistDraft/);
     assert.match(src, /Keep my draft|setPaywall\(false\)/);
+  });
+
+  it("merges NATIVE_SCREEN_I18N into LanguageContext for EN/FR/HT/ES", () => {
+    const src = fs.readFileSync(langPath, "utf8");
+    assert.match(src, /NATIVE_SCREEN_I18N/);
+    assert.match(src, /Object\.assign\(T\.en, NATIVE_SCREEN_I18N\.en\)/);
+    assert.match(src, /Object\.assign\(T\.ht, NATIVE_SCREEN_I18N\.ht\)/);
+    assert.match(src, /Object\.assign\(T\.fr, NATIVE_SCREEN_I18N\.fr\)/);
+    assert.match(src, /Object\.assign\(T\.es, NATIVE_SCREEN_I18N\.es\)/);
   });
 });

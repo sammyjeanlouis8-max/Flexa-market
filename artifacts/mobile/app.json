@@ -91,7 +91,8 @@
             "targetSdkVersion": 36,
             "minSdkVersion": 24,
             "enableMinifyInReleaseBuilds": true,
-            "enableShrinkResourcesInReleaseBuilds": true
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "extraProguardRules": "-dontwarn com.stripe.android.pushProvisioning.**\n-keep class com.stripe.android.pushProvisioning.** { *; }\n-dontwarn com.reactnativestripesdk.pushprovisioning.**\n-keep class com.reactnativestripesdk.pushprovisioning.** { *; }"
           },
           "ios": {
             "deploymentTarget": "15.1"

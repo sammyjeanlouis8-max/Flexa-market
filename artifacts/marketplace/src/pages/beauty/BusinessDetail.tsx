@@ -243,8 +243,9 @@ function BusinessDetailBody({ id }: { id: number }) {
           )}
         </div>
         <div className="relative px-4 pb-4 pt-0">
-          <div className="-mt-8 flex items-end gap-3">
-            <div className="h-16 w-16 overflow-hidden rounded-2xl border-2 border-white bg-[hsl(350,30%,94%)] shadow">
+          {/* Logo overlaps cover; name + badge stay fully below the banner edge. */}
+          <div className="-mt-8 flex items-start gap-3">
+            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-2xl border-2 border-white bg-[hsl(350,30%,94%)] shadow">
               {biz.logoUrl ? (
                 <img src={biz.logoUrl} alt="" className="h-full w-full object-cover" />
               ) : (
@@ -253,34 +254,38 @@ function BusinessDetailBody({ id }: { id: number }) {
                 </div>
               )}
             </div>
-            <div className="min-w-0 flex-1 pb-1">
-              <div className="flex items-center gap-1.5">
-                <h1 className="truncate text-xl font-extrabold tracking-tight text-[hsl(350,20%,14%)]">
-                  {biz.name}
-                </h1>
-                {(biz.identityVerifiedBadge || biz.identityStatus === "verified") && (
-                  <BadgeCheck className="h-5 w-5 shrink-0 text-sky-500" aria-label={t("beauty.identityVerified")} />
-                )}
+            <div className="min-w-0 flex-1 pt-9" data-testid="beauty-business-identity">
+              <div className="flex items-start gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <h1 className="truncate text-xl font-extrabold tracking-tight text-[hsl(350,20%,14%)]">
+                      {biz.name}
+                    </h1>
+                    {(biz.identityVerifiedBadge || biz.identityStatus === "verified") && (
+                      <BadgeCheck className="h-5 w-5 shrink-0 text-sky-500" aria-label={t("beauty.identityVerified")} />
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {typeLabel}
+                    {(biz.avgRating > 0 || biz.ratingCount > 0) && (
+                      <>
+                        {" · "}
+                        <Star className="inline h-3 w-3 fill-amber-400 text-amber-400" />{" "}
+                        {biz.avgRating.toFixed(1)} ({biz.ratingCount})
+                      </>
+                    )}
+                  </p>
+                </div>
+                <span
+                  className={cn(
+                    "mt-0.5 shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase",
+                    open ? "bg-[hsl(350,45%,40%)] text-white" : "bg-neutral-600 text-white",
+                  )}
+                >
+                  {open ? t("beauty.openNow") : t("beauty.closed")}
+                </span>
               </div>
-              <p className="text-xs text-muted-foreground">
-                {typeLabel}
-                {(biz.avgRating > 0 || biz.ratingCount > 0) && (
-                  <>
-                    {" · "}
-                    <Star className="inline h-3 w-3 fill-amber-400 text-amber-400" />{" "}
-                    {biz.avgRating.toFixed(1)} ({biz.ratingCount})
-                  </>
-                )}
-              </p>
             </div>
-            <span
-              className={cn(
-                "shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase",
-                open ? "bg-[hsl(350,45%,40%)] text-white" : "bg-neutral-600 text-white",
-              )}
-            >
-              {open ? t("beauty.openNow") : t("beauty.closed")}
-            </span>
           </div>
 
           <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">

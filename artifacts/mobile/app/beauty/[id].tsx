@@ -410,7 +410,8 @@ export default function BeautyBusinessProfileScreen() {
                       <Ionicons name="cut-outline" size={22} color={MUTED} />
                     </View>
                   )}
-                  <View style={{ flex: 1, gap: 4 }}>
+                  {/* Keep title below cover; logo alone may overlap the banner. */}
+                  <View style={styles.identityText} testID="beauty-business-identity">
                     <View style={styles.nameRow}>
                       <Text style={styles.name} numberOfLines={2}>{row.name}</Text>
                       {verified ? (
@@ -826,6 +827,12 @@ const styles = StyleSheet.create({
     borderColor: "#fff",
     backgroundColor: BORDER,
     marginTop: -28,
+  },
+  identityText: {
+    flex: 1,
+    gap: 4,
+    // Clears the cover edge (logo overlap is 28px) so the name never sits on the banner.
+    paddingTop: 32,
   },
   nameRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   name: { fontSize: 20, fontWeight: "800", color: DARK, flexShrink: 1 },

@@ -259,6 +259,21 @@ export async function fetchBeautyBusinesses(
   return data.businesses ?? [];
 }
 
+export async function fetchBeautyService(
+  id: number,
+  opts: AuthOpts,
+): Promise<{
+  service: BeautyService;
+  business: BeautyBusiness;
+  professionals: BeautyProfessional[];
+}> {
+  const res = await fetch(`${getApiBase()}/beauty/services/${id}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Service not found");
+}
+
 export async function fetchBeautyBusiness(id: number, opts: AuthOpts & { country?: string | null }): Promise<BeautyBusiness> {
   const qs = new URLSearchParams();
   if (opts.country) qs.set("country", opts.country);

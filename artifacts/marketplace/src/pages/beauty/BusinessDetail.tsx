@@ -57,7 +57,7 @@ function BusinessDetailBody({ id }: { id: number }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [favorited, setFavorited] = useState(false);
-  const [tab, setTab] = useState<"services" | "pros" | "portfolio" | "reviews" | "hours">("services");
+  const [tab, setTab] = useState<"services" | "models" | "pros" | "portfolio" | "reviews" | "hours">("services");
   const [busy, setBusy] = useState<string | null>(null);
 
   useEffect(() => {
@@ -152,7 +152,18 @@ function BusinessDetailBody({ id }: { id: number }) {
   const typeLabel = t(`beauty.${businessTypeLabelKey(biz.businessType)}`);
   const open = !!biz.openNow && !biz.temporarilyClosed && !biz.vacationMode;
   const services = biz.services ?? [];
+  const models = services.filter((s) => !!s.imageUrl);
   const pros = biz.professionals ?? [];
+
+  function matchServiceForPortfolio(title: string | null | undefined) {
+    const needle = String(title || "").trim().toLowerCase();
+    if (!needle) return null;
+    return (
+      services.find((s) => s.name.toLowerCase() === needle)
+      || services.find((s) => needle.includes(s.name.toLowerCase()) || s.name.toLowerCase().includes(needle))
+      || null
+    );
+  }
 
   async function toggleFavorite() {
     setBusy("fav");
@@ -320,7 +331,7 @@ function BusinessDetailBody({ id }: { id: number }) {
       </div>
 
       <div className="flex gap-1 overflow-x-auto">
-        {(["services", "pros", "portfolio", "reviews", "hours"] as const).map((key) => (
+        {(["services", "models", "pros", "portfolio", "reviews", "hours"] as const).map((key) => (
           <button
             key={key}
             type="button"
@@ -336,7 +347,9 @@ function BusinessDetailBody({ id }: { id: number }) {
               ? t("beauty.professionals")
               : key === "hours"
                 ? t("beauty.hours")
-                : t(`beauty.${key}`)}
+                : key === "models"
+                  ? t("beauty.models", { defaultValue: "Models" })
+                  : t(`beauty.${key}`)}
           </button>
         ))}
       </div>
@@ -351,7 +364,12 @@ function BusinessDetailBody({ id }: { id: number }) {
                 key={s.id}
                 className="flex items-center gap-3 rounded-xl border border-[#E3E6E4] bg-white p-2.5"
               >
-                <Link href={`/beauty/service/${s.id}`} className="shrink-0">
+                <Link
+                  href={`/beauty/book/${biz.id}?serviceId=${s.id}`}
+                  className="shrink-0"
+                  data-testid={`beauty-model-photo-${s.id}`}
+                  title={t("beauty.bookFromPhoto", { defaultValue: "Book this style" })}
+                >
                   {s.imageUrl ? (
                     <img
                       src={s.imageUrl}
@@ -391,6 +409,46 @@ function BusinessDetailBody({ id }: { id: number }) {
         </div>
       )}
 
+      {tab === "models" && (
+        <div className="space-y-3">
+          {models.length === 0 ? (
+            <BeautyEmpty
+              title={t("beauty.emptyModelsTitle", { defaultValue: "No models yet" })}
+              body={t("beauty.emptyModelsBody", {
+                defaultValue: "Styled photos with price appear here when the pro publishes a model.",
+              })}
+            />
+          ) : (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {models.map((s) => (
+                <Link
+                  key={s.id}
+                  href={`/beauty/book/${biz.id}?serviceId=${s.id}`}
+                  className="overflow-hidden rounded-xl border border-[#E3E6E4] bg-white"
+                  data-testid={`beauty-model-card-${s.id}`}
+                >
+                  <img
+                    src={s.imageUrl || ""}
+                    alt={s.name}
+                    className="aspect-square w-full object-cover"
+                    loading="lazy"
+                  />
+                  <div className="space-y-0.5 p-2">
+                    <p className="truncate text-xs font-extrabold text-[#241C20]">{s.name}</p>
+                    <p className="text-[11px] font-bold text-[#087A36]">
+                      {formatBeautyPrice(s.price, s.currency)} · {s.durationMinutes} min
+                    </p>
+                    <span className="inline-flex text-[11px] font-bold text-[#087A36]">
+                      {t("beauty.book", { defaultValue: "Book" })} →
+                    </span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {tab === "pros" && (
         <div className="space-y-2">
           {pros.length === 0 ? (
@@ -423,11 +481,32 @@ function BusinessDetailBody({ id }: { id: number }) {
         ) : (
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {portfolio.map((item) => (
-                <div key={item.id} className="aspect-square overflow-hidden rounded-xl bg-[hsl(350,25%,92%)]">
-                  <img src={item.mediaUrl || item.imageUrl || ""} alt={item.title || item.caption || ""} className="h-full w-full object-cover" loading="lazy" />
-                </div>
-              ))}
+              {portfolio.map((item) => {
+                const matched = matchServiceForPortfolio(item.title || item.caption);
+                const href = matched
+                  ? `/beauty/book/${biz.id}?serviceId=${matched.id}`
+                  : `/beauty/book/${biz.id}`;
+                return (
+                  <Link
+                    key={item.id}
+                    href={href}
+                    className="group relative aspect-square overflow-hidden rounded-xl bg-[hsl(350,25%,92%)]"
+                    data-testid={`beauty-portfolio-book-${item.id}`}
+                  >
+                    <img
+                      src={item.mediaUrl || item.imageUrl || ""}
+                      alt={item.title || item.caption || ""}
+                      className="h-full w-full object-cover"
+                      loading="lazy"
+                    />
+                    <span className="absolute inset-x-0 bottom-0 bg-black/55 px-2 py-1.5 text-[11px] font-bold text-white opacity-0 transition group-hover:opacity-100">
+                      {matched
+                        ? `${t("beauty.book", { defaultValue: "Book" })} · ${formatBeautyPrice(matched.price, matched.currency)}`
+                        : t("beauty.book", { defaultValue: "Book" })}
+                    </span>
+                  </Link>
+                );
+              })}
             </div>
             {portfolioPagination?.hasMore ? (
               <button

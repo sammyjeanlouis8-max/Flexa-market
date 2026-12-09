@@ -304,6 +304,7 @@ export default function BeautyCenterAddModelScreen() {
               max={6}
               multiple
               required
+              galleryOnly
               label={`${t("beauty_modelPhotos") || "Model Photos"} *`}
               addLabel={t("beauty_choosePhoto") || t("nativePhoto_add") || "Choose photo"}
               helpText={t("beauty_coverFirst") || "First photo is the cover. Opens the system photo picker."}

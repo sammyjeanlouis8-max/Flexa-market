@@ -1,20 +1,42 @@
 /**
  * Shared Wasabi photo upload for publication forms (Beauty, Services, Wholesale, Digital, etc.).
  * Reuses @workspace/object-storage-web — no URL paste, no duplicate upload stack.
- * Desktop Web: OS file picker only (no Capture / no getUserMedia).
+ * Single CTA: "Choose photo" → desktop OS file picker / mobile system file input.
+ * No Capture / getUserMedia camera button.
  */
 import { useRef, useState } from "react";
-import { Camera, ImagePlus, Trash2, Upload } from "lucide-react";
+import { ImagePlus, Trash2, Upload } from "lucide-react";
 import { useUpload } from "@workspace/object-storage-web";
 import { prefersDesktopFilePicker } from "@/lib/desktopMedia";
 import { openDesktopFilePicker } from "@/lib/desktopFilePicker";
 
+function publicOrigin(): string {
+  if (typeof window === "undefined") return "https://flexamarket.com";
+  const origin = window.location?.origin || "";
+  // Local Vite proxies /api to prod — publish absolute prod URLs so API validation + clients work.
+  if (!origin || /localhost|127\.0\.0\.1/i.test(origin)) return "https://flexamarket.com";
+  return origin;
+}
+
+function absolutizeUrl(raw: string): string {
+  const u = (raw || "").trim();
+  if (!u) return "";
+  if (/^https?:\/\//i.test(u)) return u;
+  if (u.startsWith("/")) {
+    // Beauty API rejects non-http(s) image URLs — always send absolute.
+    return `${publicOrigin()}${u}`;
+  }
+  return u;
+}
+
 function storageUrl(objectPath: string, fallbackUrl?: string): string {
-  if (fallbackUrl) return fallbackUrl;
+  if (fallbackUrl) return absolutizeUrl(fallbackUrl);
   const raw = (objectPath || "").trim();
   if (!raw) return "";
-  if (raw.startsWith("http://") || raw.startsWith("https://") || raw.startsWith("/")) return raw;
-  return `/api/storage/objects/${raw}`;
+  if (raw.startsWith("http://") || raw.startsWith("https://") || raw.startsWith("/")) {
+    return absolutizeUrl(raw);
+  }
+  return absolutizeUrl(`/api/storage/objects/${raw}`);
 }
 
 async function compressImageFile(file: File, maxEdge = 1600, quality = 0.82): Promise<File> {
@@ -64,7 +86,6 @@ export function WasabiPhotoField({
   outlineClassName = "border border-border bg-white text-foreground",
 }: WasabiPhotoFieldProps) {
   const fileRef = useRef<HTMLInputElement | null>(null);
-  const cameraRef = useRef<HTMLInputElement | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const desktopPicker = prefersDesktopFilePicker();
@@ -160,25 +181,14 @@ export function WasabiPhotoField({
         </div>
       )}
       <div className="flex flex-wrap gap-2">
-        {!desktopPicker && (
-          <button
-            type="button"
-            onClick={() => cameraRef.current?.click()}
-            className={`inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-bold ${primaryClassName}`}
-            data-testid="wasabi-photo-capture"
-          >
-            <Camera className="h-3.5 w-3.5" />
-            Capture
-          </button>
-        )}
         <button
           type="button"
           onClick={openUpload}
-          className={`inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-bold ${desktopPicker ? primaryClassName : outlineClassName}`}
+          className={`inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-bold ${primaryClassName}`}
           data-testid="wasabi-photo-upload"
         >
           <ImagePlus className="h-3.5 w-3.5" />
-          {desktopPicker ? "Choose photo" : "Choose photo"}
+          Choose photo
         </button>
         {error && (
           <button
@@ -208,19 +218,6 @@ export function WasabiPhotoField({
           e.target.value = "";
         }}
       />
-      {!desktopPicker && (
-        <input
-          ref={cameraRef}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          className="hidden"
-          onChange={(e) => {
-            if (e.target.files?.length) void uploadFiles(e.target.files);
-            e.target.value = "";
-          }}
-        />
-      )}
     </div>
   );
 }

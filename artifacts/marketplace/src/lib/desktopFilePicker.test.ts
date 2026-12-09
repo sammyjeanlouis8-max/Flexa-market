@@ -40,13 +40,15 @@ describe("desktop file picker architecture", () => {
     ]);
   });
 
-  it("WasabiPhotoField gates Capture behind desktop policy", () => {
+  it("WasabiPhotoField uses a single Choose photo CTA (no Capture)", () => {
     const src = readFileSync(
       join(root, "../components/media/WasabiPhotoField.tsx"),
       "utf8",
     );
     assert.match(src, /prefersDesktopFilePicker/);
     assert.match(src, /openDesktopFilePicker/);
-    assert.match(src, /!desktopPicker/);
+    assert.match(src, /Choose photo/);
+    assert.doesNotMatch(src, /wasabi-photo-capture/);
+    assert.doesNotMatch(src, /capture="environment"/);
   });
 });

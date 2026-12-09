@@ -55,6 +55,7 @@ export function AdminPromoVideoPlayer({
   const [muted, setMuted] = useState(false);
   const [positionMs, setPositionMs] = useState(0);
   const [durationMs, setDurationMs] = useState(0);
+  const [scrubWidth, setScrubWidth] = useState(280);
   const refreshedOnce = useRef(false);
 
   const loadVideo = useCallback(async (forceRefresh = false) => {
@@ -192,6 +193,24 @@ export function AdminPromoVideoPlayer({
         </View>
 
         <View style={styles.controls}>
+          <Pressable
+            style={styles.scrubTrack}
+            onLayout={(e) => setScrubWidth(Math.max(1, e.nativeEvent.layout.width))}
+            onPress={(e) => {
+              if (!durationMs) return;
+              const x = typeof e.nativeEvent.locationX === "number" ? e.nativeEvent.locationX : 0;
+              const ratio = Math.max(0, Math.min(1, x / scrubWidth));
+              void videoRef.current?.setPositionAsync(Math.floor(durationMs * ratio));
+            }}
+            testID="admin-promo-scrub"
+          >
+            <View
+              style={[
+                styles.scrubFill,
+                { width: `${durationMs > 0 ? Math.min(100, (positionMs / durationMs) * 100) : 0}%` as any },
+              ]}
+            />
+          </Pressable>
           <Text style={styles.time}>
             {fmt(positionMs)} / {fmt(durationMs)}
           </Text>
@@ -217,21 +236,37 @@ export function AdminPromoVideoPlayer({
   );
 }
 
-/** Compact card media row: thumb + Watch video. */
+/** Compact card media row: thumb + Watch video (native parity with web AdminPromoVideoWatch). */
 export function AdminPromoVideoThumbRow({
+  boostId,
   hasVideo,
   posterUrl,
   onWatch,
 }: {
+  boostId?: number;
   hasVideo: boolean;
   posterUrl?: string | null;
   onWatch: () => void;
 }) {
   const { t } = useLanguage();
-  if (!hasVideo) return null;
+  if (!hasVideo) {
+    return (
+      <View style={styles.noVideoRow} testID={boostId != null ? `admin-promo-no-video-${boostId}` : "admin-promo-no-video"}>
+        <Text style={styles.noVideoText}>
+          {t("admin_promo_videoUnavailable") || "Video unavailable"}
+        </Text>
+      </View>
+    );
+  }
   return (
     <View style={styles.thumbRow}>
-      <View style={styles.thumbWrap}>
+      <Pressable
+        style={styles.thumbWrap}
+        onPress={onWatch}
+        accessibilityRole="button"
+        accessibilityLabel={t("admin_promo_watchVideo") || "Watch video"}
+        testID={boostId != null ? `admin-promo-thumb-${boostId}` : "admin-promo-thumb"}
+      >
         {posterUrl ? (
           <Image source={{ uri: absoluteUrl(posterUrl)! }} style={styles.thumb} />
         ) : (
@@ -242,10 +277,15 @@ export function AdminPromoVideoThumbRow({
         <View style={styles.thumbPlay}>
           <Feather name="play" size={10} color="#FFF" />
         </View>
-      </View>
-      <Pressable style={styles.watchBtn} onPress={onWatch} testID="admin-promo-watch-btn">
+      </Pressable>
+      <Pressable
+        style={styles.watchBtn}
+        onPress={onWatch}
+        testID={boostId != null ? `admin-promo-watch-${boostId}` : "admin-promo-watch-btn"}
+      >
+        <Feather name="play" size={12} color="#1D4ED8" />
         <Text style={styles.watchBtnText}>
-          ▶ {t("admin_promo_watchVideo") || "Watch video"}
+          {t("admin_promo_watchVideo") || "Watch video"}
         </Text>
       </Pressable>
     </View>
@@ -283,6 +323,13 @@ const styles = StyleSheet.create({
   },
   retryText: { color: "#0F172A", fontWeight: "700", fontSize: 13 },
   controls: { paddingHorizontal: 16, paddingVertical: 14, gap: 10 },
+  scrubTrack: {
+    height: 6,
+    borderRadius: 999,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    overflow: "hidden",
+  },
+  scrubFill: { height: "100%", backgroundColor: "#38BDF8", borderRadius: 999 },
   time: { color: "#CBD5E1", fontSize: 12, fontVariant: ["tabular-nums"] },
   controlRow: { flexDirection: "row", alignItems: "center", gap: 14 },
   ctrl: { alignItems: "center", gap: 2 },
@@ -296,6 +343,17 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   thumbRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 8, marginBottom: 4 },
+  noVideoRow: {
+    marginTop: 8,
+    marginBottom: 4,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+  },
+  noVideoText: { fontSize: 12, fontWeight: "600", color: "#94A3B8" },
   thumbWrap: { position: "relative" },
   thumb: { width: 56, height: 56, borderRadius: 10, backgroundColor: "#E2E8F0" },
   thumbFallback: { alignItems: "center", justifyContent: "center" },
@@ -317,6 +375,9 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 12,
     alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
+    gap: 6,
   },
   watchBtnText: { color: "#1D4ED8", fontWeight: "700", fontSize: 13 },
 });

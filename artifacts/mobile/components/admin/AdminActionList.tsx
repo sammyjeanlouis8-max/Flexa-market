@@ -1239,9 +1239,12 @@ export function AdminActionList({
           {kind === "promo-videos"
             ? items.map((v, i) => {
                 const id = v.id ?? v.boostId;
-                const hasVideo = !!(v.hasVideo || v.boostVideoUrl);
+                const playUrl =
+                  v.boostVideoUrl || v.playUrl || v.videoUrl || v.listingBoostVideoUrl || null;
+                const hasVideo = !!(v.hasVideo || playUrl);
+                const poster = v.posterUrl || v.listingImage || (Array.isArray(v.images) ? v.images[0] : null);
                 return (
-                  <View key={id ?? i} style={styles.card}>
+                  <View key={id ?? i} style={styles.card} testID={`admin-promo-card-${id}`}>
                     <Text style={styles.rowTitle}>
                       {v.title || v.listingTitle || `Boost campaign #${id}`}
                     </Text>
@@ -1250,14 +1253,16 @@ export function AdminActionList({
                       {v.listingId ?? "—"} · #{id}
                     </Text>
                     <AdminPromoVideoThumbRow
+                      boostId={Number(id)}
                       hasVideo={hasVideo}
-                      posterUrl={v.posterUrl || v.listingImage}
+                      posterUrl={poster}
                       onWatch={() =>
                         setWatchingBoost({
                           id: Number(id),
                           title: v.title || v.listingTitle,
-                          playUrl: v.boostVideoUrl,
-                          posterUrl: v.posterUrl || v.listingImage,
+                          // Prefer server-resolved stream; player refreshes via GET /admin/boosts/:id/video
+                          playUrl,
+                          posterUrl: poster,
                         })
                       }
                     />

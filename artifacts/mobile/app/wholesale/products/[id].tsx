@@ -340,7 +340,7 @@ export default function WholesaleProductScreen() {
               {inc > 1 ? ` · Step ${inc}` : ""}
             </Text>
             <Text style={styles.total} testID="wholesale-quote-total">
-              Estimated total: {formatMoney(total, product.currency)}
+              Estimated quote: {formatMoney(total, product.currency)}
             </Text>
             <Text style={styles.hint}>
               Chat with seller · No online checkout. Request a formal quotation or message the supplier.
@@ -405,7 +405,7 @@ export default function WholesaleProductScreen() {
               ) : (
                 <>
                   <Feather name="message-circle" size={18} color={T.white} />
-                  <Text style={styles.messageCtaText}>Message seller</Text>
+                  <Text style={styles.messageCtaText}>Message Supplier</Text>
                 </>
               )}
             </Pressable>

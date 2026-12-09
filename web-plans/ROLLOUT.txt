@@ -1,0 +1,27 @@
+FLEXA WEB PLANS — staging rollout notes (do not enable in production without evidence)
+
+Flags (default OFF)
+- API: FLEXA_WEB_PLANS=1
+- Web: VITE_FLEXA_WEB_PLANS=1
+
+Trusted web-only enforcement
+- Reliable non-spoofable separation of native vs web sessions is NOT available on the shared API
+  (no attested client binding suitable for entitlement bypass). Headers must not be used to bypass.
+- Therefore keep FLEXA_WEB_PLANS unset/0 until a trusted channel exists, OR accept that module
+  gates apply to all clients when the flag is on.
+- SQL triggers in enable.sql affect ALL writers immediately on shared PostgreSQL. Apply only on a
+  disposable staging DB. Rollback with disable.sql (billing rows retained).
+
+Stripe test mode (required before checkout works)
+- STRIPE_PRICE_WEB_BASIC
+- STRIPE_PRICE_WEB_BUSINESS
+- STRIPE_PRICE_WEB_PROFESSIONAL
+- STRIPE_WEB_PORTAL_CONFIG (portal limited to these prices; qty 1; cancel/downgrade at period end)
+- Cross-plan changes disabled until current plan is free (manage via portal after first purchase)
+- Activation is webhook-driven only (redirect never grants access)
+
+Plans
+- free: 3 Market
+- web_basic $5: 15 Market
+- web_business $7.99: 3 Market + modules
+- web_professional $14.99: 100 Market (WEB_PROFESSIONAL_MARKET_LIMIT) + modules

@@ -13,8 +13,9 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { isAndroidApp } from "@/lib/androidPurchasePolicy";
+import { isAndroidApp, areNativeDigitalPurchasesDisabled } from "@/lib/androidPurchasePolicy";
 import { useAndroidSubscription } from "@/hooks/useAndroidSubscription";
+import WebSellerPlans from "./WebSellerPlans";
 
 type Plan = {
   id: string;
@@ -103,6 +104,17 @@ function daysUntil(iso: string | null): number | null {
 }
 
 export default function Subscription() {
+  const embedded =
+    areNativeDigitalPurchasesDisabled() ||
+    (typeof window !== "undefined" &&
+      ((window as any).__flexaPlatform === "ios" || !!(window as any).ReactNativeWebView));
+  return !embedded && import.meta.env.VITE_FLEXA_WEB_PLANS === "1" ? (
+    <WebSellerPlans />
+  ) : (
+    <LegacySubscription />
+  );
+}
+function LegacySubscription() {
   const [, setLocation] = useLocation();
   const { user, token } = useAuth();
   const { toast } = useToast();

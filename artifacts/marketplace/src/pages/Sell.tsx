@@ -1021,7 +1021,9 @@ export default function Sell() {
   const planExpiry = (user as any)?.subscriptionExpiresAt as string | null | undefined;
   const planExpired = planExpiry ? new Date(planExpiry) < new Date() : false;
   const hasVideoPlan = !!userPlan && userPlan !== "basic" && !planExpired;
+  const webPlans = !purchasesDisabled && import.meta.env.VITE_FLEXA_WEB_PLANS === "1";
   const hasActivePlan = !!userPlan && !planExpired;
+  const cap = webPlans ? (!hasActivePlan ? 3 : userPlan === "web_professional" ? 100 : userPlan === "web_basic" ? 15 : ["standard","premium","vip"].includes(userPlan ?? "") ? Infinity : 3) : 4;
 
   const handleVideoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1322,7 +1324,7 @@ export default function Sell() {
           </div>
         )}
 
-      {myListingCount !== null && myListingCount.activeCount >= 3 && myListingCount.activeCount < 4 && !hasActivePlan && (
+      {myListingCount !== null && !webPlans && myListingCount.activeCount >= 3 && myListingCount.activeCount < 4 && !hasActivePlan && (
         <div className="mb-4 flex items-start gap-3 rounded-xl border border-amber-400/40 bg-amber-50 px-4 py-3">
           <span className="text-2xl leading-none mt-0.5">⚠️</span>
           <div className="flex-1 min-w-0">
@@ -1331,13 +1333,13 @@ export default function Sell() {
           </div>
         </div>
       )}
-      {myListingCount !== null && myListingCount.activeCount >= 4 && !hasActivePlan && (
+      {myListingCount !== null && myListingCount.activeCount >= cap && (webPlans || !hasActivePlan) && (
         <div className="mb-4 flex items-start gap-3 rounded-xl border border-orange-400/40 bg-orange-50 px-4 py-3">
           <span className="text-2xl leading-none mt-0.5">🚫</span>
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-bold text-orange-700">{t("sell.freeLimit", { count: myListingCount.activeCount, max: 4 })}</p>
+            <p className="text-sm font-bold text-orange-700">{webPlans ? `Flexa Market · ${myListingCount.activeCount} / ${cap}` : t("sell.freeLimit", { count: myListingCount.activeCount, max: 4 })}</p>
             <p className="text-xs text-orange-600 mt-0.5">
-              {purchasesDisabled ? t("androidPurchasePolicy.unavailable") : t("sell.freeLimitDesc")}
+              {purchasesDisabled ? t("androidPurchasePolicy.unavailable") : webPlans ? null : t("sell.freeLimitDesc")}
             </p>
             {!purchasesDisabled && <button
               type="button"

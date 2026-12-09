@@ -1,3 +1,4 @@
+import {requireSellerModule} from "../middlewares/webSeller"
 /**
  * Séduire Beauty API — studios, barbershops, independents, and mobile beauty.
  * Prices are always recomputed from DB. Private residential addresses never go public.
@@ -1300,7 +1301,7 @@ router.get("/beauty/availability", requireBeautyAccess, async (req, res): Promis
 
 /* ─── ONBOARDING ─────────────────────────────────────────────────────────── */
 
-router.post("/beauty/businesses", requireBeautyAuthAccess, requireNotRestricted, async (req, res): Promise<void> => {
+router.post("/beauty/businesses", requireBeautyAuthAccess, requireNotRestricted, requireSellerModule, async (req, res): Promise<void> => {
   const body = req.body ?? {};
   const name = String(body.name || "").trim().slice(0, 120);
   const country = String(body.country || "").trim();
@@ -1632,7 +1633,7 @@ function isValidPublicImageUrl(raw: unknown): boolean {
   return true;
 }
 
-router.post("/beauty/my-businesses/:id/services", requireBeautyAuthAccess, async (req, res): Promise<void> => {
+router.post("/beauty/my-businesses/:id/services", requireBeautyAuthAccess, requireSellerModule, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const business = await loadOwnerBusiness(req.userId!, id);
   if (!business) { res.status(404).json({ error: "Not found" }); return; }
@@ -1941,7 +1942,7 @@ router.patch("/beauty/my-businesses/:id/professionals/:proId", requireBeautyAuth
   res.json({ professional: updated });
 });
 
-router.post("/beauty/my-businesses/:id/portfolio", requireBeautyAuthAccess, async (req, res): Promise<void> => {
+router.post("/beauty/my-businesses/:id/portfolio", requireBeautyAuthAccess, requireSellerModule, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const business = await loadOwnerBusiness(req.userId!, id);
   if (!business) { res.status(404).json({ error: "Not found" }); return; }

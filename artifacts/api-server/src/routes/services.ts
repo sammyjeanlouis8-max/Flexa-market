@@ -1,3 +1,4 @@
+import {requireSellerModule} from "../middlewares/webSeller"
 /**
  * Flexa Services API — professional services marketplace (plumbing, electrical, etc.).
  * Prices are always recomputed from DB. Private residential addresses never go public.
@@ -1479,7 +1480,7 @@ router.get("/services/my-notifications", requireServicesAuthAccess, async (req, 
 
 /* ─── ONBOARDING ─────────────────────────────────────────────────────────── */
 
-router.post("/services/businesses", requireServicesAuthAccess, requireNotRestricted, async (req, res): Promise<void> => {
+router.post("/services/businesses", requireServicesAuthAccess, requireNotRestricted, requireSellerModule, async (req, res): Promise<void> => {
   if (!canCreateServicesCatalog(req.user)) {
     res.status(403).json({ error: "Not allowed to create services businesses" }); return;
   }
@@ -1819,7 +1820,7 @@ function isValidPublicImageUrl(raw: unknown): boolean {
   return true;
 }
 
-router.post("/services/my-businesses/:id/offerings", requireServicesAuthAccess, async (req, res): Promise<void> => {
+router.post("/services/my-businesses/:id/offerings", requireServicesAuthAccess, requireSellerModule, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const business = await loadOwnerBusiness(req.userId!, id);
   if (!business) { res.status(404).json({ error: "Not found" }); return; }
@@ -2015,7 +2016,7 @@ router.patch("/services/my-businesses/:id/staff/:staffId", requireServicesAuthAc
 });
 
 /** Client aliases for offering/staff CRUD (web/mobile still call /services and /professionals). */
-router.post("/services/my-businesses/:id/services", requireServicesAuthAccess, async (req, res): Promise<void> => {
+router.post("/services/my-businesses/:id/services", requireServicesAuthAccess, requireSellerModule, async (req, res): Promise<void> => {
   req.url = req.url.replace(/\/services(\?|$)/, "/offerings$1");
   // Delegate by manually invoking offerings create logic through a shared call is complex;
   // instead rewrite body and reuse by calling the offerings handler path via app — use inline proxy:
@@ -2175,7 +2176,7 @@ router.patch("/services/my-businesses/:id/professionals/:proId", requireServices
   res.json({ staff: shaped, professional: shaped });
 });
 
-router.post("/services/my-businesses/:id/portfolio", requireServicesAuthAccess, async (req, res): Promise<void> => {
+router.post("/services/my-businesses/:id/portfolio", requireServicesAuthAccess, requireSellerModule, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const business = await loadOwnerBusiness(req.userId!, id);
   if (!business) { res.status(404).json({ error: "Not found" }); return; }

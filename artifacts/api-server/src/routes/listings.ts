@@ -1,3 +1,5 @@
+import { access as webAccess, marketLimitPayload } from "../lib/webPlans";
+import { webEnabled } from "../middlewares/webSeller";
 import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
 import { createHash } from "node:crypto";
 import { Router } from "express";
@@ -1193,8 +1195,13 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
   const sellerPlanExpired = seller.subscriptionExpiresAt && new Date(seller.subscriptionExpiresAt) < new Date();
   const effectivePlan = sellerPlanExpired ? "basic" : sellerPlan;
 
-  // Basic plan: max 4 published listings (admins bypass). Pending/rejected do not count.
-  if (!sellerIsAdmin && effectivePlan === "basic") {
+  const acceptLang = String(req.headers["accept-language"] || "").split(",")[0] || "en";
+  const cap = webEnabled()
+    ? webAccess(sellerPlan, seller.subscriptionExpiresAt).limit
+    : effectivePlan === "basic"
+      ? 4
+      : null;
+  if (!sellerIsAdmin && cap !== null) {
     const [activeRow] = await db
       .select({ count: sql<number>`COUNT(*)` })
       .from(listingsTable)
@@ -1206,12 +1213,8 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
       ));
     const activeCount = Number(activeRow.count ?? 0);
 
-    if (activeCount >= 4) {
-      res.status(403).json({
-        error: "Ou rive limit 4 lis gratis ou. Pran yon plan pou pibliye plis.",
-        upgradeRequired: true,
-        listingLimit: 4,
-      });
+    if (activeCount >= cap) {
+      res.status(403).json(marketLimitPayload(cap, acceptLang));
       return;
     }
   }
@@ -1340,6 +1343,10 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
       rejectionCode: eligibility.rejectionCode,
     }).returning();
   } catch (insertErr: any) {
+    if (String((insertErr.cause ?? insertErr).message || "").includes("MARKET_LIMIT")) {
+      res.status(403).json(marketLimitPayload(cap, acceptLang));
+      return;
+    }
     // Concurrent retries with the same Idempotency-Key race the unique index.
     if (publishIdempotencyKey && String(insertErr?.message ?? "").toLowerCase().includes("listings_seller_publish_idempotency")) {
       const [replay] = await db
@@ -2088,14 +2095,29 @@ router.put("/listings/:id", requireAuth, async (req, res): Promise<void> => {
     };
   }
 
-  const [listing] = await db.update(listingsTable).set({
-    ...parsed.data,
-    ...(parsed.data.images !== undefined ? { images: updatedImages } : {}),
-    ...(canonicalListingVideoUrl ? { listingVideoUrl: canonicalListingVideoUrl } : {}),
-    country: updatedCountry || null,
-    deliveryMethod: listingDeliveryMethod,
-    ...eligibilityPatch,
-  }).where(eq(listingsTable.id, id)).returning();
+  let listing;
+  try {
+    [listing] = await db.update(listingsTable).set({
+      ...parsed.data,
+      ...(parsed.data.images !== undefined ? { images: updatedImages } : {}),
+      ...(canonicalListingVideoUrl ? { listingVideoUrl: canonicalListingVideoUrl } : {}),
+      country: updatedCountry || null,
+      deliveryMethod: listingDeliveryMethod,
+      ...eligibilityPatch,
+    }).where(eq(listingsTable.id, id)).returning();
+  } catch (updateErr: any) {
+    if (String((updateErr.cause ?? updateErr).message || "").includes("MARKET_LIMIT")) {
+      const lang = String(req.headers["accept-language"] || "").split(",")[0] || "en";
+      const sellerPlan = String((req.user as any)?.subscriptionPlan || "basic");
+      const sellerEnd = (req.user as any)?.subscriptionExpiresAt
+        ? new Date((req.user as any).subscriptionExpiresAt)
+        : null;
+      const cap = webEnabled() ? webAccess(sellerPlan, sellerEnd).limit : 4;
+      res.status(403).json(marketLimitPayload(cap, lang));
+      return;
+    }
+    throw updateErr;
+  }
 
   // Re-review any newly attached / replaced media versions.
   const imagesChanged = parsed.data.images !== undefined;
@@ -2204,21 +2226,36 @@ router.post("/listings/:id/resubmit", requireAuth, requireListingPublicationAcce
     });
     return;
   }
-  const [listing] = await db.update(listingsTable).set({
-    moderationStatus: eligibility.decision,
-    moderationRiskLevel: eligibility.riskLevel,
-    moderationReason: eligibility.reason,
-    moderationConfidence: eligibility.confidence,
-    moderationFlags: eligibility.flags,
-    moderationSource: eligibility.source === "policy" ? "rules" : eligibility.source,
-    moderatedAt: new Date(),
-    eligibilityClass: eligibility.eligibilityClass.toLowerCase(),
-    lifecycleStatus: eligibility.lifecycleOnInsert,
-    rejectionCode: eligibility.rejectionCode,
-    status: eligibility.publishStatus,
-    appealStatus: eligibility.decision === "approved" ? "resolved" : (existing as any).appealStatus,
-    appealResolvedAt: eligibility.decision === "approved" ? new Date() : (existing as any).appealResolvedAt,
-  } as any).where(eq(listingsTable.id, id)).returning();
+  let listing;
+  try {
+    [listing] = await db.update(listingsTable).set({
+      moderationStatus: eligibility.decision,
+      moderationRiskLevel: eligibility.riskLevel,
+      moderationReason: eligibility.reason,
+      moderationConfidence: eligibility.confidence,
+      moderationFlags: eligibility.flags,
+      moderationSource: eligibility.source === "policy" ? "rules" : eligibility.source,
+      moderatedAt: new Date(),
+      eligibilityClass: eligibility.eligibilityClass.toLowerCase(),
+      lifecycleStatus: eligibility.lifecycleOnInsert,
+      rejectionCode: eligibility.rejectionCode,
+      status: eligibility.publishStatus,
+      appealStatus: eligibility.decision === "approved" ? "resolved" : (existing as any).appealStatus,
+      appealResolvedAt: eligibility.decision === "approved" ? new Date() : (existing as any).appealResolvedAt,
+    } as any).where(eq(listingsTable.id, id)).returning();
+  } catch (updateErr: any) {
+    if (String((updateErr.cause ?? updateErr).message || "").includes("MARKET_LIMIT")) {
+      const lang = String(req.headers["accept-language"] || "").split(",")[0] || "en";
+      const sellerPlan = String((req.user as any)?.subscriptionPlan || "basic");
+      const sellerEnd = (req.user as any)?.subscriptionExpiresAt
+        ? new Date((req.user as any).subscriptionExpiresAt)
+        : null;
+      const cap = webEnabled() ? webAccess(sellerPlan, sellerEnd).limit : 4;
+      res.status(403).json(marketLimitPayload(cap, lang));
+      return;
+    }
+    throw updateErr;
+  }
   const [seller] = await db.select().from(usersTable).where(eq(usersTable.id, listing.sellerId));
   const formatted = await formatListing(listing, seller, cat ?? null, subcat);
   res.json({
@@ -3130,11 +3167,26 @@ router.patch("/listings/:id/restock", requireAuth, requireNotRestricted, async (
   const newQty = currentQty + add;
   const newStatus = existing.status === "sold" ? "available" : existing.status;
 
-  const [updated] = await db
-    .update(listingsTable)
-    .set({ stockQuantity: newQty, status: newStatus })
-    .where(eq(listingsTable.id, id))
-    .returning();
+  let updated;
+  try {
+    [updated] = await db
+      .update(listingsTable)
+      .set({ stockQuantity: newQty, status: newStatus })
+      .where(eq(listingsTable.id, id))
+      .returning();
+  } catch (updateErr: any) {
+    if (String((updateErr.cause ?? updateErr).message || "").includes("MARKET_LIMIT")) {
+      const lang = String(req.headers["accept-language"] || "").split(",")[0] || "en";
+      const sellerPlan = String((req.user as any)?.subscriptionPlan || "basic");
+      const sellerEnd = (req.user as any)?.subscriptionExpiresAt
+        ? new Date((req.user as any).subscriptionExpiresAt)
+        : null;
+      const cap = webEnabled() ? webAccess(sellerPlan, sellerEnd).limit : 4;
+      res.status(403).json(marketLimitPayload(cap, lang));
+      return;
+    }
+    throw updateErr;
+  }
 
   res.json({ ok: true, stockQuantity: updated.stockQuantity, status: updated.status });
 });

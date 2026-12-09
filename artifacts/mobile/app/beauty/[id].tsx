@@ -250,6 +250,21 @@ export default function BeautyBusinessProfileScreen() {
                 ),
               ),
         },
+      ],
+    );
+  }
+
+  function onBlockOwner() {
+    if (!row?.ownerId || isOwner) return;
+    if (!token) {
+      router.push("/auth/login" as any);
+      return;
+    }
+    Alert.alert(
+      t("beauty_blockTitle") || "Block business owner",
+      t("beauty_blockBody") || "You will no longer see this business or their messages. Continue?",
+      [
+        { text: t("common_cancel") || "Cancel", style: "cancel" },
         {
           text: t("beauty_block") || "Block",
           style: "destructive",
@@ -436,9 +451,24 @@ export default function BeautyBusinessProfileScreen() {
                     <Text style={styles.actionText}>{t("beauty_share") || "Share"}</Text>
                   </Pressable>
                   {!isOwner ? (
-                    <Pressable style={styles.actionPill} onPress={onReportBusiness}>
-                      <Ionicons name="ellipsis-horizontal" size={16} color={DARK} />
-                    </Pressable>
+                    <>
+                      <Pressable
+                        testID="beauty-report-business"
+                        style={styles.actionPill}
+                        onPress={onReportBusiness}
+                        accessibilityLabel={t("beauty_report") || "Report"}
+                      >
+                        <Ionicons name="flag-outline" size={16} color={DARK} />
+                      </Pressable>
+                      <Pressable
+                        testID="beauty-block-owner"
+                        style={styles.actionPill}
+                        onPress={onBlockOwner}
+                        accessibilityLabel={t("beauty_block") || "Block"}
+                      >
+                        <Ionicons name="hand-left-outline" size={16} color={DARK} />
+                      </Pressable>
+                    </>
                   ) : null}
                 </View>
 

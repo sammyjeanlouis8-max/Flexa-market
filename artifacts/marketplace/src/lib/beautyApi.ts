@@ -67,6 +67,11 @@ export type BeautyService = {
   cancellationPolicy?: string;
   status: string;
   sortOrder?: number;
+  reviewStatus?: string | null;
+  underReview?: boolean;
+  reviewSubmittedAt?: string | null;
+  autoApproveAt?: string | null;
+  rejectionReason?: string | null;
 };
 
 export type BeautyProfessional = {

@@ -378,6 +378,34 @@ function Body({ id }: { id: number }) {
                     {formatBeautyPrice(s.price, s.currency)} · {s.durationMinutes} min · {s.status}
                     {s.categorySlug ? ` · ${s.categorySlug}` : ""}
                   </p>
+                  {(() => {
+                    const review = String(s.reviewStatus || "").toLowerCase();
+                    if (!review || review === "approved") return null;
+                    const label =
+                      review === "under_review"
+                        ? t("beauty.underReview", { defaultValue: "Under Review" })
+                        : review === "rejected"
+                          ? t("beauty.rejected", { defaultValue: "Rejected" })
+                          : review;
+                    const tone =
+                      review === "rejected"
+                        ? "bg-red-50 text-red-700 border-red-200"
+                        : "bg-amber-50 text-amber-800 border-amber-200";
+                    return (
+                      <p
+                        className={`mt-1 inline-flex rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${tone}`}
+                        data-testid={`beauty-service-review-${s.id}`}
+                      >
+                        {label}
+                        {review === "under_review" && s.autoApproveAt
+                          ? ` · auto ${new Date(s.autoApproveAt).toLocaleString()}`
+                          : ""}
+                        {review === "rejected" && s.rejectionReason
+                          ? ` · ${s.rejectionReason}`
+                          : ""}
+                      </p>
+                    );
+                  })()}
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-2">

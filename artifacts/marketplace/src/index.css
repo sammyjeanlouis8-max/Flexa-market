@@ -19,6 +19,22 @@
   --fm-home-pad-x: 10px;
 }
 
+/* Home promo strip: one row, 3 equal cells (videos + product fillers) */
+.fm-promo-single-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  width: 100%;
+  align-items: stretch;
+  margin: 0;
+  padding: 0;
+}
+
+.fm-promo-single-row > * {
+  min-width: 0;
+  overflow: hidden;
+}
+
 /* Premium home product grid — image + price only (Alibaba density) */
 .fm-home-grid {
   display: grid;

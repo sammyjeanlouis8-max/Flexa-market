@@ -146,6 +146,8 @@ export async function fetchVideosFeed(
     seed?: number;
     exclude?: number[];
     selected?: number;
+    placement?: "home";
+    viewerKey?: string;
   } = {},
   opts: AuthOpts = {},
 ): Promise<{
@@ -164,6 +166,8 @@ export async function fetchVideosFeed(
   if (params.seed != null) q.set("seed", String(params.seed));
   if (params.selected) q.set("selected", String(params.selected));
   if (params.exclude?.length) q.set("exclude", params.exclude.join(","));
+  if (params.placement) q.set("placement", params.placement);
+  if (params.viewerKey) q.set("viewerKey", params.viewerKey);
 
   const res = await fetch(`${getApiBase()}/videos/feed?${q}`, {
     headers: authHeaders(opts.token),
@@ -235,12 +239,17 @@ export async function fetchRandomBoostAd(
 
 export async function trackVideoImpression(
   listingId: number,
-  opts: AuthOpts = {},
+  opts: AuthOpts & { source?: string; viewerKey?: string; country?: string } = {},
 ): Promise<void> {
+  const body: Record<string, string> = {
+    source: opts.source || "promo_feed",
+  };
+  if (opts.viewerKey) body.viewerKey = opts.viewerKey;
+  if (opts.country) body.country = opts.country;
   await fetch(`${getApiBase()}/videos/${listingId}/impression`, {
     method: "POST",
     headers: authHeaders(opts.token, true),
-    body: JSON.stringify({ source: "promo_feed" }),
+    body: JSON.stringify(body),
     signal: opts.signal,
   }).catch(() => {});
 }

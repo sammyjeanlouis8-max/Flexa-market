@@ -97,36 +97,44 @@ export type HomePromoCandidate = {
  * Hard cap for promotional video cards on Home across every viewer role and
  * layout variant. The full /videos feed stays uncapped; only Home is limited.
  */
-export const HOME_PROMO_VIDEO_CARD_LIMIT = 2;
+export const HOME_PROMO_VIDEO_CARD_LIMIT = 3;
 
 /**
  * Bound the Home preview query so we never pull a large feed just to paint
- * two cards. Eligibility filtering still happens server-side; this is only a
+ * three cards. Eligibility filtering still happens server-side; this is only a
  * request ceiling for the Home strip.
  */
-export const HOME_PROMO_VIDEO_PREVIEW_QUERY_LIMIT = HOME_PROMO_VIDEO_CARD_LIMIT;
+export const HOME_PROMO_VIDEO_PREVIEW_QUERY_LIMIT = 3;
 
-/** Live (non-expired) promos, newest first, capped at `limit` (default 2). */
+/**
+ * Filter live (in-window) promos and hard-cap at `limit` (default 3).
+ * Do NOT re-sort — preserve server personalized rotation order.
+ */
 export function selectHomePromoVideos<T extends HomePromoCandidate>(
   videos: T[],
   limit = HOME_PROMO_VIDEO_CARD_LIMIT,
   nowMs: number = Date.now(),
 ): T[] {
-  const live = videos.filter((v) => {
-    if (!v.boostEndAt) return true;
-    const end = new Date(v.boostEndAt).getTime();
-    return Number.isFinite(end) ? end > nowMs : true;
-  });
+  const seen = new Set<number>();
 
-  const rank = (v: T): number => {
-    const start = v.boostStartAt ? new Date(v.boostStartAt).getTime() : NaN;
-    const created = v.createdAt ? new Date(v.createdAt).getTime() : NaN;
-    if (Number.isFinite(start)) return start;
-    if (Number.isFinite(created)) return created;
-    return v.id;
-  };
+  return videos
+    .filter((video) => {
+      if (seen.has(video.id)) return false;
 
-  return [...live]
-    .sort((a, b) => rank(b) - rank(a) || b.id - a.id)
-    .slice(0, Math.max(0, limit));
+      const end = Date.parse(video.boostEndAt ?? "");
+      if (!Number.isFinite(end) || end <= nowMs) {
+        return false;
+      }
+
+      if (video.boostStartAt) {
+        const start = Date.parse(video.boostStartAt);
+        if (!Number.isFinite(start) || start > nowMs) {
+          return false;
+        }
+      }
+
+      seen.add(video.id);
+      return true;
+    })
+    .slice(0, Math.min(3, Math.max(0, limit)));
 }

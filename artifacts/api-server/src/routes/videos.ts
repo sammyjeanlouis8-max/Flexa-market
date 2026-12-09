@@ -1,5 +1,13 @@
 import { Router } from "express";
-import { db, listingsTable, usersTable, commentsTable, followsTable, promoVideoSavesTable } from "@workspace/db";
+import {
+  db,
+  listingsTable,
+  usersTable,
+  commentsTable,
+  followsTable,
+  promoVideoSavesTable,
+  boostAnalyticsEventsTable,
+} from "@workspace/db";
 import { eq, and, sql, desc, inArray } from "drizzle-orm";
 import { getRole, hasRole, optionalAuth } from "../middlewares/auth";
 import { extractWasabiKey } from "../lib/s3";
@@ -9,6 +17,11 @@ import {
   hasGlobalCountryAdminScope,
   SCOPE_OPTIONS,
 } from "../lib/adminScope";
+import {
+  MAX_AUTO_IMPRESSIONS_PER_VIEWER_24H,
+  MIN_AUTO_IMPRESSION_INTERVAL_MS,
+  IMPRESSIONS_PER_USD,
+} from "../lib/boostAnalytics";
 
 const router = Router();
 
@@ -496,6 +509,73 @@ router.get("/videos/feed", optionalAuth, async (req, res): Promise<void> => {
     // grid taps from /videos/profile/:id still play.
     const creatorId = Math.max(0, parseInt(String(req.query.creator ?? "0"), 10) || 0);
 
+    const homePlacement =
+      req.query.placement === "home" &&
+      sort === "all" &&
+      creatorId === 0;
+
+    const guestKey =
+      typeof req.query.viewerKey === "string"
+        ? req.query.viewerKey.trim().slice(0, 80)
+        : "";
+
+    const viewerIdentity = req.userId
+      ? `user:${req.userId}`
+      : `guest:${guestKey || seed}`;
+
+    const rotationWindow = Math.floor(
+      Date.now() / MIN_AUTO_IMPRESSION_INTERVAL_MS,
+    );
+
+    const rotationKey = `${viewerIdentity}:${rotationWindow}`;
+
+    const rotationScore = sql`
+      md5(
+        ${listingsTable.id}::text
+        || ':'
+        || ${rotationKey}
+      )
+    `;
+
+    const eventViewerFilter = req.userId
+      ? sql`
+          ${boostAnalyticsEventsTable.viewerUserId}
+          = ${req.userId}
+        `
+      : sql`
+          ${boostAnalyticsEventsTable.viewerKey}
+          = ${guestKey}
+        `;
+
+    const recentViewerImpressions = sql`
+      SELECT COUNT(*)
+      FROM ${boostAnalyticsEventsTable}
+      WHERE
+        ${boostAnalyticsEventsTable.listingId}
+          = ${listingsTable.id}
+        AND
+        ${boostAnalyticsEventsTable.eventType}
+          = 'impression'
+        AND ${eventViewerFilter}
+        AND
+        ${boostAnalyticsEventsTable.createdAt}
+          >= NOW() - INTERVAL '24 hours'
+    `;
+
+    const lastViewerImpression = sql`
+      SELECT MAX(
+        ${boostAnalyticsEventsTable.createdAt}
+      )
+      FROM ${boostAnalyticsEventsTable}
+      WHERE
+        ${boostAnalyticsEventsTable.listingId}
+          = ${listingsTable.id}
+        AND
+        ${boostAnalyticsEventsTable.eventType}
+          = 'impression'
+        AND ${eventViewerFilter}
+    `;
+
     // ── Mandatory boost conditions (cannot be bypassed) ─────────────────────
     // Public Discover (all/trending/new): active paid boost only — expired
     // campaigns stop automatic promotional playback.
@@ -579,6 +659,38 @@ router.get("/videos/feed", optionalAuth, async (req, res): Promise<void> => {
       );
     }
 
+    if (homePlacement) {
+      conditions.push(
+        sql`
+          ${listingsTable.boostVideoUrl}
+            NOT LIKE '/objects/%'
+          AND
+          ${listingsTable.boostVideoUrl}
+            NOT LIKE '/api/storage/objects/%'
+        ` as ReturnType<typeof eq>,
+      );
+
+      if (req.userId || guestKey) {
+        conditions.push(
+          sql`
+            (${recentViewerImpressions})
+            < ${MAX_AUTO_IMPRESSIONS_PER_VIEWER_24H}
+          ` as ReturnType<typeof eq>,
+          sql`
+            COALESCE(
+              (${lastViewerImpression}),
+              '1970-01-01'::timestamp
+            )
+            <= NOW() -
+              (
+                ${MIN_AUTO_IMPRESSION_INTERVAL_MS}
+                * INTERVAL '1 millisecond'
+              )
+          ` as ReturnType<typeof eq>,
+        );
+      }
+    }
+
     const pinSelected = sql<number>`CASE WHEN ${selectedId > 0} AND ${listingsTable.id} = ${selectedId} THEN 0 ELSE 1 END`;
     const engagementScore = sql`(
       ${listingsTable.viewCount}
@@ -615,12 +727,71 @@ router.get("/videos/feed", optionalAuth, async (req, res): Promise<void> => {
         END
     )`;
 
-    const orderBy =
-      sort === "new" || sort === "mine"
-        ? [pinSelected, desc(listingsTable.boostStartAt), desc(listingsTable.createdAt)]
+    // Budget-aware remaining capacity (~200 impressions per $1) so a $5 campaign
+    // does not compete for the same delivery target as a $100 campaign.
+    const campaignRemainingCapacity = sql`
+      COALESCE(
+        (
+          SELECT SUM(
+            GREATEST(
+              0,
+              (
+                COALESCE(active_boost.budget, active_boost.price, 0)
+                * ${IMPRESSIONS_PER_USD}
+              )
+              - COALESCE(active_boost.impressions, 0)
+            )
+          )
+          FROM boosts active_boost
+          WHERE
+            active_boost.listing_id
+              = ${listingsTable.id}
+            AND active_boost.payment_status = 'paid'
+            AND active_boost.expires_at > NOW()
+        ),
+        0
+      )
+    `;
+
+    const homeDeliveryScore = sql`
+      (
+        LN(1 + ${campaignRemainingCapacity}) * 0.35
+        +
+        (
+          (
+            'x' || SUBSTRING(
+              ${rotationScore}, 1, 8
+            )
+          )::bit(32)::bigint
+          / 4294967296.0
+        )
+      )
+    `;
+
+    const orderBy = homePlacement
+      ? [
+          sql`${homeDeliveryScore} DESC`,
+          rotationScore,
+          listingsTable.id,
+        ]
+      : sort === "new" || sort === "mine"
+        ? [
+            pinSelected,
+            desc(listingsTable.boostStartAt),
+            desc(listingsTable.createdAt),
+          ]
         : sort === "trending"
-          ? [pinSelected, sql`${trendingScore} DESC`, desc(listingsTable.boostStartAt)]
-          : [pinSelected, sql`${engagementScore} DESC`, desc(listingsTable.boostStartAt), desc(listingsTable.createdAt)];
+          ? [
+              pinSelected,
+              sql`${trendingScore} DESC`,
+              desc(listingsTable.boostStartAt),
+            ]
+          : [
+              pinSelected,
+              sql`${engagementScore} DESC`,
+              desc(listingsTable.boostStartAt),
+              desc(listingsTable.createdAt),
+            ];
 
     // ── Query ────────────────────────────────────────────────────────────────
     const rows = await db
@@ -657,11 +828,11 @@ router.get("/videos/feed", optionalAuth, async (req, res): Promise<void> => {
       .leftJoin(usersTable, eq(listingsTable.sellerId, usersTable.id))
       .where(and(...conditions as Parameters<typeof and>))
       .orderBy(...orderBy)
-      .limit(limit + 1)
-      .offset(offset);
+      .limit(homePlacement ? 3 : limit + 1)
+      .offset(homePlacement ? 0 : offset);
 
-    const hasMore = rows.length > limit;
-    const items   = rows.slice(0, limit);
+    const hasMore = !homePlacement && rows.length > limit;
+    const items = rows.slice(0, homePlacement ? 3 : limit);
 
     // Resolve which sellers the viewing user already follows (one batch query)
     const followedSellerIds = new Set<number>();

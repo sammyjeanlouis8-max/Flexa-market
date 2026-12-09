@@ -37,11 +37,13 @@ describe("BoostVideoOverlay in-frame controls contract", () => {
 });
 
 describe("Home promo strip contract", () => {
-  it("shows at most two most-recent promo cards and deep-links into /videos", () => {
+  it("shows at most three personalized promo cards and deep-links into /videos", () => {
     expect(homeSrc).toMatch(/HOME_PROMO_VIDEO_CARD_LIMIT/);
     expect(homeSrc).toMatch(/HOME_PROMO_VIDEO_PREVIEW_QUERY_LIMIT/);
     expect(homeSrc).toMatch(/selectHomePromoVideos/);
-    expect(homeSrc).toMatch(/sort: "new"/);
+    expect(homeSrc).toMatch(/sort: "all"/);
+    expect(homeSrc).toMatch(/placement: "home"/);
+    expect(homeSrc).toMatch(/fm-promo-single-row/);
     expect(homeSrc).toMatch(
       /selectHomePromoVideos\(\s*\(data\.videos \?\? \[\]\) as PromoVideoItem\[\],\s*HOME_PROMO_VIDEO_CARD_LIMIT,\s*\)/,
     );
@@ -49,11 +51,11 @@ describe("Home promo strip contract", () => {
     expect(homeSrc).toMatch(/data-testid="home-promo-video-strip"/);
     expect(homeSrc).toMatch(/data-home-promo-video-card="true"/);
     expect(homeSrc).toMatch(/data-home-promo-video-compact="true"/);
-    expect(homeSrc).toMatch(/data-home-promo-video-square="true"/);
-    expect(homeSrc).toMatch(/aspect-square/);
-    expect(homeSrc).toMatch(/grid-cols-3/);
+    expect(homeSrc).toMatch(/aspect-\[3\/4\]/);
     expect(homeSrc).not.toMatch(/min-h-\[360px\]/);
     expect(homeSrc).toMatch(/href=\{`\/videos\?video=\$\{v\.id\}`\}/);
+    expect(homeSrc).toMatch(/IntersectionObserver/);
+    expect(homeSrc).toMatch(/source: "homepage"/);
     // Dedicated strip — must not be nested inside the Featured product grid.
     expect(homeSrc).toMatch(
       /HOME PROMO STRIP[\s\S]*<VideoPromoSection[\s\S]*FEATURED PRODUCTS/,

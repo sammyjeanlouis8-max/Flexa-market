@@ -17,6 +17,7 @@ import {
   HOME_PROMO_VIDEO_PREVIEW_QUERY_LIMIT,
   selectHomePromoVideos,
 } from "@/lib/boostAdControls";
+import { getOrCreateBoostGuestId } from "@/lib/boostAdRotation";
 import { getTodaysDealSlotCount, selectTodaysDealSlots } from "@/lib/todaysDeals";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -152,69 +153,162 @@ interface PromoVideoItem {
   boostStartAt?: string | null;
 }
 
-function VideoPromoSection({ countryFilter }: { countryFilter: string | null }) {
+type PromoFillProduct = {
+  id: number;
+  title: string;
+  imageUrl: string;
+  formattedPrice: string;
+  sponsored?: boolean;
+  onOpen: () => void;
+};
+
+type VideoPromoSectionProps = {
+  countryFilter: string | null;
+  products: PromoFillProduct[];
+  onFillersChange?: (ids: number[]) => void;
+};
+
+function VideoPromoSection({
+  countryFilter,
+  products,
+  onFillersChange,
+}: VideoPromoSectionProps) {
   const { t } = useTranslation();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const [videos, setVideos] = useState<PromoVideoItem[]>([]);
   const [loading, setLoading] = useState(true);
-
-  const load = useCallback(async () => {
-    try {
-      const headers: Record<string, string> = {};
-      if (token) headers["Authorization"] = `Bearer ${token}`;
-      // Bound preview query + hard-cap selection so Home never paints >2 cards.
-      const params = new URLSearchParams({
-        page: "1",
-        limit: String(HOME_PROMO_VIDEO_PREVIEW_QUERY_LIMIT),
-        sort: "new",
-      });
-      if (countryFilter) params.set("country", countryFilter);
-      const res = await fetch(`/api/videos/feed?${params}`, { headers });
-      if (!res.ok) return;
-      const data = await res.json();
-      setVideos(
-        selectHomePromoVideos(
-          (data.videos ?? []) as PromoVideoItem[],
-          HOME_PROMO_VIDEO_CARD_LIMIT,
-        ),
-      );
-    } catch { /* non-critical */ } finally {
-      setLoading(false);
-    }
-  }, [token, countryFilter]);
+  const impressedRef = useRef<Set<number>>(new Set());
+  const timersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
 
   useEffect(() => {
-    load();
-    const poll = setInterval(load, 2 * 60_000);
-    return () => clearInterval(poll);
-  }, [load]);
+    const controller = new AbortController();
+    let active = true;
+    setLoading(true);
+    setVideos([]);
+    onFillersChange?.([]);
 
-  // Belt-and-suspenders: never render more than the Home hard cap, even if
-  // state somehow holds a larger array (stale cache, race, etc.).
+    async function load() {
+      try {
+        const headers: Record<string, string> = {};
+        if (token) headers["Authorization"] = `Bearer ${token}`;
+        const params = new URLSearchParams({
+          page: "1",
+          limit: String(HOME_PROMO_VIDEO_PREVIEW_QUERY_LIMIT),
+          sort: "all",
+          placement: "home",
+        });
+        if (countryFilter) params.set("country", countryFilter);
+        if (!user?.id) {
+          params.set("viewerKey", getOrCreateBoostGuestId());
+        }
+        const res = await fetch(`/api/videos/feed?${params}`, {
+          headers,
+          signal: controller.signal,
+        });
+        if (!res.ok || !active) return;
+        const data = await res.json();
+        if (!active) return;
+        setVideos(
+          selectHomePromoVideos(
+            (data.videos ?? []) as PromoVideoItem[],
+            HOME_PROMO_VIDEO_CARD_LIMIT,
+          ),
+        );
+      } catch (err) {
+        if ((err as Error)?.name === "AbortError") return;
+        if (active) setVideos([]);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    void load();
+    const poll = setInterval(() => void load(), 2 * 60_000);
+    return () => {
+      active = false;
+      controller.abort();
+      clearInterval(poll);
+      timersRef.current.forEach((timer) => clearTimeout(timer));
+      timersRef.current.clear();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fillers notified separately
+  }, [token, countryFilter, user?.id]);
+
   const cards = videos.slice(0, HOME_PROMO_VIDEO_CARD_LIMIT);
+  const videoIds = new Set(cards.map((video) => String(video.id)));
+  const seenProductIds = new Set<string>();
+  const fillers =
+    cards.length > 0
+      ? products
+          .filter((product) => {
+            const id = String(product.id);
+            if (videoIds.has(id) || seenProductIds.has(id)) return false;
+            seenProductIds.add(id);
+            return true;
+          })
+          .slice(0, 3 - cards.length)
+      : [];
 
-  if (loading) {
-    return (
-      <section
-        data-testid="home-promo-video-strip"
-        data-promo-card-limit={HOME_PROMO_VIDEO_CARD_LIMIT}
-        aria-busy="true"
-        aria-label={t("home.videoPromo", { defaultValue: "Video Promo" })}
-      >
-        <div className="home-promo-video-grid home-product-grid grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-1.5 sm:gap-2.5">
-          {Array.from({ length: HOME_PROMO_VIDEO_CARD_LIMIT }).map((_, i) => (
-            <Skeleton
-              key={`promo-skel-${i}`}
-              className="aspect-square w-full rounded-lg"
-              data-testid="home-promo-video-skeleton"
-            />
-          ))}
-        </div>
-      </section>
+  useEffect(() => {
+    onFillersChange?.(fillers.map((f) => f.id));
+  }, [fillers, onFillersChange]);
+
+  const recordHomeImpression = useCallback(
+    (videoId: number) => {
+      if (impressedRef.current.has(videoId)) return;
+      impressedRef.current.add(videoId);
+      const body: Record<string, string> = { source: "homepage" };
+      if (!user?.id) body.viewerKey = getOrCreateBoostGuestId();
+      if (countryFilter) body.country = countryFilter;
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      void fetch(`/api/videos/${videoId}/impression`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+      }).catch(() => {});
+    },
+    [token, user?.id, countryFilter],
+  );
+
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined" || cards.length === 0) return;
+    const nodes = Array.from(
+      document.querySelectorAll<HTMLElement>("[data-home-promo-video-card='true']"),
     );
-  }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const idAttr = entry.target.getAttribute("data-promo-video-id");
+          const videoId = idAttr ? Number(idAttr) : 0;
+          if (!videoId) continue;
+          const existing = timersRef.current.get(videoId);
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.5) {
+            if (existing || impressedRef.current.has(videoId)) continue;
+            const timer = setTimeout(() => {
+              timersRef.current.delete(videoId);
+              recordHomeImpression(videoId);
+            }, 1000);
+            timersRef.current.set(videoId, timer);
+          } else if (existing) {
+            clearTimeout(existing);
+            timersRef.current.delete(videoId);
+          }
+        }
+      },
+      { threshold: [0.5] },
+    );
+    nodes.forEach((node) => observer.observe(node));
+    return () => {
+      observer.disconnect();
+      timersRef.current.forEach((timer) => clearTimeout(timer));
+      timersRef.current.clear();
+    };
+  }, [cards, recordHomeImpression]);
 
-  if (cards.length === 0) return null;
+  if (loading || cards.length === 0) {
+    return null;
+  }
 
   return (
     <section
@@ -223,52 +317,63 @@ function VideoPromoSection({ countryFilter }: { countryFilter: string | null }) 
       data-promo-card-limit={HOME_PROMO_VIDEO_CARD_LIMIT}
       aria-label={t("home.videoPromo", { defaultValue: "Video Promo" })}
     >
-      <div className="home-promo-video-grid home-product-grid grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-1.5 sm:gap-2.5">
+      <div className="fm-promo-single-row">
         {cards.map((v) => (
-          <Link
+          <div
             key={`promo-video-${v.id}`}
-            href={`/videos?video=${v.id}`}
-            className="group relative block aspect-square w-full overflow-hidden rounded-lg bg-black shadow-sm transition-transform duration-300 hover:scale-[1.015] active:scale-[0.98]"
-            style={{ textDecoration: "none" }}
-            data-testid={`button-promo-video-${v.id}`}
-            data-home-promo-video-card="true"
-            data-home-promo-video-compact="true"
-            data-home-promo-video-square="true"
-            data-promax-group="video_promo"
+            className="min-w-0 overflow-hidden"
           >
-            <PromoVideoPoster
-              videoUrl={v.videoUrl}
-              thumbnailUrl={v.thumbnailUrl}
-              title={v.title}
-              className="transition-transform duration-700 group-hover:scale-105"
-            />
-
-            {/* Dark gradient overlay */}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/10 to-black/20 transition-colors group-hover:via-black/25" />
-
-            {/* Transparent play affordance — same cell size as product photos */}
-            <div className="absolute inset-0 flex items-center justify-center">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full border border-white/50 bg-black/20 backdrop-blur-[2px] transition-transform group-hover:scale-110">
-                <Play className="h-3.5 w-3.5 text-white/95 fill-white/95 ml-0.5" />
+            <Link
+              href={`/videos?video=${v.id}`}
+              className="group relative block aspect-[3/4] w-full overflow-hidden bg-black"
+              style={{ textDecoration: "none" }}
+              data-testid={`button-promo-video-${v.id}`}
+              data-home-promo-video-card="true"
+              data-promo-video-id={v.id}
+              data-home-promo-video-compact="true"
+              data-promax-group="video_promo"
+            >
+              <PromoVideoPoster
+                videoUrl={v.videoUrl}
+                thumbnailUrl={v.thumbnailUrl}
+                title={v.title}
+                className="transition-transform duration-700 group-hover:scale-105"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/10 to-black/20 transition-colors group-hover:via-black/25" />
+              <div className="absolute inset-0 flex items-center justify-center">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full border border-white/50 bg-black/20 backdrop-blur-[2px] transition-transform group-hover:scale-110">
+                  <Play className="h-3.5 w-3.5 text-white/95 fill-white/95 ml-0.5" />
+                </div>
               </div>
-            </div>
-
-            {/* Sponsored badge */}
-            <div className="absolute left-1 top-1 flex flex-wrap gap-0.5">
-              <span className="inline-flex items-center gap-0.5 rounded-full border border-white/25 bg-primary/80 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-white backdrop-blur-md">
-                <Video className="h-2.5 w-2.5" />
-                {t("home.videoPromo", { defaultValue: "Video Promo" })}
-              </span>
-            </div>
-
-            {/* Title at bottom */}
-            <div className="absolute bottom-0 inset-x-0 px-1.5 pb-1.5">
-              {v.sellerName && (
-                <p className="mb-0.5 truncate text-[8px] font-semibold text-white/70">@{v.sellerName}</p>
-              )}
-              <p className="line-clamp-2 text-[10px] font-bold leading-tight text-white">{v.title}</p>
-            </div>
-          </Link>
+              <div className="absolute left-1 top-1 flex flex-wrap gap-0.5">
+                <span className="inline-flex items-center gap-0.5 rounded-full border border-white/25 bg-primary/80 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-white backdrop-blur-md">
+                  <Video className="h-2.5 w-2.5" />
+                  {t("home.videoPromo", { defaultValue: "Video Promo" })}
+                </span>
+              </div>
+              <div className="absolute bottom-0 inset-x-0 px-1.5 pb-1.5">
+                {v.sellerName && (
+                  <p className="mb-0.5 truncate text-[8px] font-semibold text-white/70">@{v.sellerName}</p>
+                )}
+                <p className="line-clamp-2 text-[10px] font-bold leading-tight text-white">{v.title}</p>
+              </div>
+            </Link>
+          </div>
+        ))}
+        {fillers.map((product) => (
+          <div
+            key={`promo-fill-${product.id}`}
+            className="min-w-0 overflow-hidden"
+          >
+            <HomeProductCard
+              imageUrl={product.imageUrl}
+              formattedPrice={product.formattedPrice}
+              title={product.title}
+              sponsored={product.sponsored}
+              onOpen={product.onOpen}
+              testId={`promo-fill-${product.id}`}
+            />
+          </div>
         ))}
       </div>
     </section>
@@ -280,6 +385,13 @@ function VideoPromoSection({ countryFilter }: { countryFilter: string | null }) 
 export default function Home() {
   const [, setLocation] = useLocation();
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
+  const [promoFillerIds, setPromoFillerIds] = useState<number[]>([]);
+  const onPromoFillersChange = useCallback((ids: number[]) => {
+    setPromoFillerIds((prev) => {
+      if (prev.length === ids.length && prev.every((id, i) => id === ids[i])) return prev;
+      return ids;
+    });
+  }, []);
   // Guests without GPS use country-wide discovery; logged-in shoppers keep city-first.
   const [scope, setScope] = useState<Scope>(() => (typeof window !== "undefined" && !localStorage.getItem("flexamarket_token") ? "country" : "city"));
   const { user, refreshUser } = useAuth();
@@ -1242,8 +1354,22 @@ export default function Home() {
           </section>
         )}
 
-        {/* === HOME PROMO STRIP — same cell size as product grid; full feed on tap === */}
-        <VideoPromoSection countryFilter={isAdmin ? effectiveAdminCountry : (activeCountry ?? null)} />
+        {/* === HOME PROMO STRIP — max 3 videos in one row; fill empty cells with products === */}
+        <VideoPromoSection
+          countryFilter={isAdmin ? effectiveAdminCountry : (activeCountry ?? null)}
+          onFillersChange={onPromoFillersChange}
+          products={promaxGroups
+            .flatMap((group) => group.listings)
+            .filter((listing) => !personalizedIds.has(listing.id))
+            .map((listing) => ({
+              id: listing.id,
+              title: listing.title,
+              imageUrl: listing.images?.find((image) => image && image.trim()) || "",
+              formattedPrice: formatPriceHome(listing),
+              sponsored: !!listing.isBoosted,
+              onOpen: () => setLocation(`/listings/${listing.id}`),
+            }))}
+        />
 
         {/* === FEATURED PRODUCTS (3-col mobile Alibaba density) — shared PROMAX order === */}
         <div className="flex items-center justify-between">
@@ -1268,9 +1394,10 @@ export default function Home() {
             >
               {(() => {
                 let aboveFoldIndex = 0;
+                const fillerSet = new Set(promoFillerIds);
                 return promaxGroups.flatMap(({ key, listings }) =>
                   listings
-                    .filter((listing) => !personalizedIds.has(listing.id))
+                    .filter((listing) => !personalizedIds.has(listing.id) && !fillerSet.has(listing.id))
                     .map((listing) => {
                       const priority = aboveFoldIndex < 6;
                       aboveFoldIndex += 1;

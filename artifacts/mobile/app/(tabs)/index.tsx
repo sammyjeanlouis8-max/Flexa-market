@@ -7,10 +7,11 @@ import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
+  Dimensions,
   FlatList,
   Pressable,
   RefreshControl,
@@ -37,11 +38,17 @@ import {
   recordListingBoostImpression,
   type Listing,
 } from "@/lib/api";
+import { getOrCreateBoostGuestId } from "@/lib/boostGuestId";
 import { COUNTRY_FLAGS } from "@/lib/countries";
 import { useTabContentPaddingBottom } from "@/hooks/useTabContentInsets";
 import { getGridMetrics } from "@/lib/getGridMetrics";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { planBoosts } from "@/lib/planBoosts";
+import {
+  fetchVideosFeed,
+  trackVideoImpression,
+  type PromoVideo,
+} from "@/lib/videosApi";
 
 type Category = {
   id: number | string;
@@ -52,6 +59,85 @@ type Category = {
 
 const FOREST = "#146C43";
 const MINT = "#ECFDF5";
+
+/** Homepage promo cell: fire impression only after ≥50% visible for ≥1s. */
+function HomePromoVideoCell({
+  video,
+  badgeLabel,
+  alreadyImpressed,
+  visibleMsRef,
+  onImpressed,
+  onOpen,
+}: {
+  video: PromoVideo;
+  badgeLabel: string;
+  alreadyImpressed: boolean;
+  visibleMsRef: React.MutableRefObject<Map<number, number>>;
+  onImpressed: (videoId: number) => void;
+  onOpen: () => void;
+}) {
+  const cellRef = useRef<View>(null);
+  const firedRef = useRef(alreadyImpressed);
+
+  useEffect(() => {
+    if (firedRef.current) return;
+    const tickMs = 250;
+    const interval = setInterval(() => {
+      if (firedRef.current) {
+        clearInterval(interval);
+        return;
+      }
+      cellRef.current?.measureInWindow((_x, y, width, height) => {
+        if (!width || !height || firedRef.current) return;
+        const screenH = Dimensions.get("window").height;
+        const visible = Math.max(0, Math.min(y + height, screenH) - Math.max(y, 0));
+        const ratio = visible / height;
+        if (ratio >= 0.5) {
+          const next = (visibleMsRef.current.get(video.id) || 0) + tickMs;
+          visibleMsRef.current.set(video.id, next);
+          if (next >= 1000) {
+            firedRef.current = true;
+            visibleMsRef.current.delete(video.id);
+            clearInterval(interval);
+            onImpressed(video.id);
+          }
+        } else {
+          visibleMsRef.current.set(video.id, 0);
+        }
+      });
+    }, tickMs);
+    return () => clearInterval(interval);
+  }, [video.id, onImpressed, visibleMsRef]);
+
+  const posterUri =
+    resolveMediaUrl(video.thumbnailUrl) ||
+    video.thumbnailUrl ||
+    resolveMediaUrl(video.videoUrl) ||
+    "";
+
+  return (
+    <View ref={cellRef} style={promoStyles.cell} collapsable={false}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={video.title || badgeLabel}
+        onPress={onOpen}
+      >
+        <Image
+          source={{ uri: posterUri || undefined }}
+          style={promoStyles.poster}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+        />
+        <View style={promoStyles.play} pointerEvents="none">
+          <Feather name="play" size={22} color="#FFFFFF" />
+        </View>
+        <Text style={promoStyles.badge} pointerEvents="none">
+          {badgeLabel}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
 
 function formatPrice(listing: Listing) {
   const n = Number(listing.price || 0);
@@ -81,7 +167,10 @@ export default function HomeTab() {
 
   const [picks, setPicks] = useState<{ key: string; rows: Listing[] } | null>(null);
   const [slide, setSlide] = useState(0);
-  const impressedBoostIds = React.useRef<Set<number>>(new Set());
+  const [homePromoVideos, setHomePromoVideos] = useState<PromoVideo[]>([]);
+  const impressedBoostIds = useRef<Set<number>>(new Set());
+  const impressedPromoIds = useRef<Set<number>>(new Set());
+  const promoVisibleMs = useRef<Map<number, number>>(new Map());
   const feedKey =
     token && user && isReady && !query.trim() && !activeCategory
       ? JSON.stringify([user.id, country])
@@ -142,6 +231,87 @@ export default function HomeTab() {
   );
 
   const homeRows = filtered ? baseRows : rows;
+
+  useEffect(() => {
+    if (!isReady) return;
+    const controller = new AbortController();
+    let active = true;
+    setHomePromoVideos([]);
+    impressedPromoIds.current.clear();
+
+    async function loadHomePromos() {
+      try {
+        const viewerKey = token ? undefined : await getOrCreateBoostGuestId();
+        const response = await fetchVideosFeed(
+          {
+            page: 1,
+            limit: 3,
+            sort: "all",
+            placement: "home",
+            country: isAllCountries ? undefined : country || undefined,
+            viewerKey,
+          },
+          { token, signal: controller.signal },
+        );
+        if (!active) return;
+        const seen = new Set<number>();
+        setHomePromoVideos(
+          response.videos
+            .filter((video) => {
+              if (!video.videoUrl) return false;
+              if (seen.has(video.id)) return false;
+              seen.add(video.id);
+              return true;
+            })
+            .slice(0, 3),
+        );
+      } catch {
+        if (active) setHomePromoVideos([]);
+      }
+    }
+
+    void loadHomePromos();
+    return () => {
+      active = false;
+      controller.abort();
+      promoVisibleMs.current.clear();
+    };
+  }, [country, token, isReady, isAllCountries]);
+
+  const recordHomePromoImpression = useCallback(
+    (videoId: number) => {
+      if (impressedPromoIds.current.has(videoId)) return;
+      impressedPromoIds.current.add(videoId);
+      void (async () => {
+        const viewerKey = token ? undefined : await getOrCreateBoostGuestId();
+        await trackVideoImpression(videoId, {
+          token,
+          source: "homepage",
+          viewerKey,
+          country: isAllCountries ? undefined : country || undefined,
+        });
+      })();
+    },
+    [token, country, isAllCountries],
+  );
+
+  const homePromoFillers = useMemo(() => {
+    if (!homePromoVideos.length) return [];
+    const seen = new Set(homePromoVideos.map((v) => String(v.id)));
+    return homeRows
+      .filter((item) => {
+        const id = String(item.id);
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      })
+      .slice(0, 3 - homePromoVideos.length);
+  }, [homePromoVideos, homeRows]);
+
+  const homePromoFillerIds = useMemo(
+    () => new Set(homePromoFillers.map((item) => item.id)),
+    [homePromoFillers],
+  );
 
   const count = filtered ? 0 : slides.length;
 
@@ -447,18 +617,43 @@ export default function HomeTab() {
         </View>
       ) : null}
 
-      <Pressable
-        style={styles.videosCard}
-        onPress={() => router.push("/videos")}
-        testID="home-promo-videos"
-      >
-        <Feather name="film" size={18} color={colors.flexaGreen} />
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.videosTitle}>Promotional Videos</Text>
-          <Text style={styles.videosSub}>Watch boosted seller clips</Text>
+      {homePromoVideos.length > 0 ? (
+        <View style={promoStyles.row} testID="home-promo-videos">
+          {homePromoVideos.map((video) => (
+            <HomePromoVideoCell
+              key={`promo-${video.id}`}
+              video={video}
+              badgeLabel={t("videoPromo") || "Video Promo"}
+              alreadyImpressed={impressedPromoIds.current.has(video.id)}
+              visibleMsRef={promoVisibleMs}
+              onImpressed={recordHomePromoImpression}
+              onOpen={() =>
+                router.push({
+                  pathname: "/videos",
+                  params: { selected: String(video.id) },
+                })
+              }
+            />
+          ))}
+          {homePromoFillers.map((item) => (
+            <View key={`promo-fill-${item.id}`} style={promoStyles.cell}>
+              <HomeProductCard
+                imageUrl={resolveMediaUrl(item.images?.[0]) || ""}
+                formattedPrice={formatPrice(item)}
+                title={item.title}
+                width={gridMetrics.cardWidth}
+                sponsored={item.isBoosted === true}
+                onOpen={() =>
+                  router.push({
+                    pathname: "/listing/[id]",
+                    params: { id: String(item.id) },
+                  })
+                }
+              />
+            </View>
+          ))}
         </View>
-        <Feather name="chevron-right" size={16} color={colors.flexaGreen} />
-      </Pressable>
+      ) : null}
 
       <View style={styles.sectionHead}>
         <Text style={styles.sectionTitle}>
@@ -505,7 +700,7 @@ export default function HomeTab() {
       ) : (
         <FlatList
           style={{ flex: 1, minHeight: 0 }}
-          data={homeRows}
+          data={homeRows.filter((item) => !homePromoFillerIds.has(item.id))}
           keyExtractor={(item) => String(item.id)}
           numColumns={gridMetrics.columns}
           key={`home-grid-${gridMetrics.columns}`}
@@ -845,5 +1040,52 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.25,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 3 },
+  },
+});
+
+const promoStyles = StyleSheet.create({
+  row: {
+    flexDirection: "row",
+    flexWrap: "nowrap",
+    alignItems: "stretch",
+    gap: 3,
+    width: "100%",
+  },
+  cell: {
+    flex: 1,
+    minWidth: 0,
+    overflow: "hidden",
+    position: "relative",
+  },
+  poster: {
+    width: "100%",
+    aspectRatio: 3 / 4,
+    backgroundColor: "#111111",
+  },
+  play: {
+    position: "absolute",
+    top: "40%",
+    alignSelf: "center",
+    left: "50%",
+    marginLeft: -18,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "rgba(0,0,0,0.35)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  badge: {
+    position: "absolute",
+    top: 5,
+    left: 5,
+    color: "#FFFFFF",
+    backgroundColor: "#087A50",
+    fontSize: 9,
+    fontWeight: "700",
+    paddingHorizontal: 5,
+    paddingVertical: 3,
+    borderRadius: 3,
+    overflow: "hidden",
   },
 });

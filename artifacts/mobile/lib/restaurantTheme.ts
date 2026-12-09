@@ -1,17 +1,27 @@
-/** Flexa Restaurant Ultra Pro Max — matches desktop forest / yellow chrome. */
+/** Flexa Restaurant Premium Pro Max — design tokens (native). */
 export const restaurantTheme = {
-  forest: "#105D33",
-  forestDeep: "#0A3D22",
-  forestDark: "#0d4c29",
-  mintSoft: "#F4FAF7",
-  mint: "#ECFDF5",
-  accent: "#105D33",
-  yellow: "#FFCC00",
-  yellowHot: "#F5C400",
-  ink: "#0F172A",
-  muted: "#64748B",
-  white: "#ffffff",
-  line: "rgba(16, 93, 51, 0.14)",
-  danger: "#b91c1c",
-  star: "#FBBF24",
+  primary: "#087A36",
+  dark: "#00552D",
+  light: "#E7F8E9",
+  white: "#FFFFFF",
+  background: "#F7F8F7",
+  text: "#151815",
+  muted: "#69716D",
+  border: "#E5E9E6",
+  danger: "#DC2626",
+  gold: "#EAA400",
+  // Back-compat aliases used by older restaurant screens
+  forest: "#087A36",
+  forestDeep: "#00552D",
+  forestDark: "#00552D",
+  mintSoft: "#E7F8E9",
+  mint: "#E7F8E9",
+  accent: "#087A36",
+  yellow: "#EAA400",
+  yellowHot: "#EAA400",
+  ink: "#151815",
+  line: "#E5E9E6",
+  star: "#EAA400",
 };
+
+export const C = restaurantTheme;

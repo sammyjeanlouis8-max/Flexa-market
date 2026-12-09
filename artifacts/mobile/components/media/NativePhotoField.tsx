@@ -53,6 +53,8 @@ type Props = {
   iconOnly?: boolean;
   /** Selfie / liveness — camera only, never gallery. */
   cameraOnly?: boolean;
+  /** Open the system photo library / PHPicker directly (no Take Photo sheet). */
+  galleryOnly?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 };
@@ -77,6 +79,7 @@ export function NativePhotoField({
   multiple = false,
   iconOnly = false,
   cameraOnly = false,
+  galleryOnly = false,
   style,
   testID,
 }: Props) {
@@ -224,6 +227,7 @@ export function NativePhotoField({
       allowsEditing: allowsEditing && max === 1,
       aspect,
       cameraOnly,
+      galleryOnly: galleryOnly && !cameraOnly,
       copy,
     });
     if (!picked.length) return;

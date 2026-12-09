@@ -1,10 +1,11 @@
 /**
  * Shared Wasabi photo upload for publication forms (Beauty, Services, Wholesale, Digital, etc.).
  * Reuses @workspace/object-storage-web — no URL paste, no duplicate upload stack.
- * Desktop Web: OS file picker only (no Capture / no getUserMedia).
+ * Single CTA: "Choose photo" → desktop OS file picker / mobile system file input.
+ * No Capture / getUserMedia camera button.
  */
 import { useRef, useState } from "react";
-import { Camera, ImagePlus, Trash2, Upload } from "lucide-react";
+import { ImagePlus, Trash2, Upload } from "lucide-react";
 import { useUpload } from "@workspace/object-storage-web";
 import { prefersDesktopFilePicker } from "@/lib/desktopMedia";
 import { openDesktopFilePicker } from "@/lib/desktopFilePicker";
@@ -64,7 +65,6 @@ export function WasabiPhotoField({
   outlineClassName = "border border-border bg-white text-foreground",
 }: WasabiPhotoFieldProps) {
   const fileRef = useRef<HTMLInputElement | null>(null);
-  const cameraRef = useRef<HTMLInputElement | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const desktopPicker = prefersDesktopFilePicker();
@@ -160,25 +160,14 @@ export function WasabiPhotoField({
         </div>
       )}
       <div className="flex flex-wrap gap-2">
-        {!desktopPicker && (
-          <button
-            type="button"
-            onClick={() => cameraRef.current?.click()}
-            className={`inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-bold ${primaryClassName}`}
-            data-testid="wasabi-photo-capture"
-          >
-            <Camera className="h-3.5 w-3.5" />
-            Capture
-          </button>
-        )}
         <button
           type="button"
           onClick={openUpload}
-          className={`inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-bold ${desktopPicker ? primaryClassName : outlineClassName}`}
+          className={`inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-bold ${primaryClassName}`}
           data-testid="wasabi-photo-upload"
         >
           <ImagePlus className="h-3.5 w-3.5" />
-          {desktopPicker ? "Choose photo" : "Choose photo"}
+          Choose photo
         </button>
         {error && (
           <button
@@ -208,19 +197,6 @@ export function WasabiPhotoField({
           e.target.value = "";
         }}
       />
-      {!desktopPicker && (
-        <input
-          ref={cameraRef}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          className="hidden"
-          onChange={(e) => {
-            if (e.target.files?.length) void uploadFiles(e.target.files);
-            e.target.value = "";
-          }}
-        />
-      )}
     </div>
   );
 }

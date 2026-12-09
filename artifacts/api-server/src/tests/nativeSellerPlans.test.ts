@@ -47,11 +47,57 @@ describe("resolveSellerEntitlement", () => {
   });
 
   it("offers Business or Professional for module gates", () => {
-    expect(moduleRequiredPayload("en").eligible).toEqual(["native_business", "native_professional"]);
+    expect(moduleRequiredPayload("en").eligible).toEqual([
+      "native_business",
+      "native_professional",
+      "web_business",
+      "web_professional",
+    ]);
   });
 
   it("ranks legacy paid above native paid", () => {
     expect(planRank("premium")).toBeGreaterThan(planRank("native_professional"));
+  });
+
+  it("Free blocks at 3; Basic at 15; Business at 3 with modules; Professional at 100", () => {
+    const end = new Date(Date.now() + 86_400_000);
+    expect(resolveSellerEntitlement("free", null).marketListingLimit).toBe(3);
+    expect(resolveSellerEntitlement("native_basic", end).marketListingLimit).toBe(15);
+    expect(resolveSellerEntitlement("native_basic", end).professionalModules).toBe(false);
+    const biz = resolveSellerEntitlement("native_business", end);
+    expect(biz.marketListingLimit).toBe(3);
+    expect(biz.professionalModules).toBe(true);
+    expect(resolveSellerEntitlement("native_professional", end).marketListingLimit).toBe(100);
+    // 4th listing under free/business → Basic or Professional (never Business-only)
+    expect(marketLimitPayload(3, "en").eligible).not.toContain("native_business");
+    // 16th under Basic → Professional
+    expect(marketLimitPayload(15, "en").eligible).toEqual(["native_professional"]);
+  });
+
+  it("expires paid native to Free and keeps cancellation access until expiry", () => {
+    expect(resolveSellerEntitlement("native_professional", new Date(Date.now() - 1000)).planId).toBe("free");
+    const stillPaid = resolveSellerEntitlement(
+      "native_basic",
+      new Date(Date.now() + 7 * 86_400_000),
+    );
+    expect(stillPaid.planId).toBe("native_basic");
+    expect(stillPaid.marketListingLimit).toBe(15);
+  });
+
+  it("aligns web_* plans with the same rights as native_*", () => {
+    const end = new Date(Date.now() + 86_400_000);
+    const webBiz = resolveSellerEntitlement("web_business", end);
+    const natBiz = resolveSellerEntitlement("native_business", end);
+    expect(webBiz.marketListingLimit).toBe(natBiz.marketListingLimit);
+    expect(webBiz.professionalModules).toBe(natBiz.professionalModules);
+    expect(webBiz.targetCents).toBe(natBiz.targetCents);
+  });
+
+  it("includes usage in MARKET_LIMIT payload", () => {
+    const body = marketLimitPayload(3, "en", 3);
+    expect(body.activeMarketListings).toBe(3);
+    expect(body.listingLimit).toBe(3);
+    expect(body.code).toBe("MARKET_LIMIT");
   });
 });
 

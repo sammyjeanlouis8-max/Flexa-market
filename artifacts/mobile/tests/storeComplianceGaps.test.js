@@ -38,11 +38,14 @@ test("boostApi has no client IAP product IDs and quarantines wallet initiate", (
   assert.match(src, /ANDROID_DIGITAL_PURCHASE_UNAVAILABLE/);
 });
 
-test("subscription paid CTAs are unavailable in app (no external pay steer)", () => {
+test("subscription seller plans use store IAP only (no Stripe / web checkout steer)", () => {
   const src = read("app/subscription.tsx");
-  assert.match(src, /Unavailable in app/);
-  assert.match(src, /sub_purchaseBlockedTitle/);
+  assert.match(src, /purchaseNativePlan|RevenueCat|purchasesAvailability/);
+  assert.match(src, /Restore Purchases|sub_restore/);
   assert.equal(/subscribe on flexamarket\.com/i.test(src), false);
+  assert.equal(/stripe-checkout/i.test(src), false);
+  assert.equal(/\/subscription\/wallet-pay/.test(src), false);
+  assert.equal(/paymentMethod:\s*"wallet"/.test(src), false);
 });
 
 test("commission promo blocks wallet withdraw in store app", () => {

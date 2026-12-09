@@ -1294,11 +1294,12 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
   const listingState = ((parsed.data as any).state ?? "").trim() || STATE_BY_CITY[rawCity] || null;
 
   // Quota only when this insert would create an active Market listing.
+  const lifecycle = String(eligibility.lifecycleOnInsert || "");
   const willBeActive =
     moderationStatus === "approved" &&
     insertStatus === "available" &&
-    eligibility.lifecycleOnInsert !== "suspended" &&
-    eligibility.lifecycleOnInsert !== "archived";
+    lifecycle !== "suspended" &&
+    lifecycle !== "archived";
   if (willBeActive) {
     const quota = await assertCanActivateMarketListing({
       sellerId: req.userId!,

@@ -258,7 +258,12 @@ export function moduleRequiredPayload(lang?: string | null) {
     error: "SELLER_MODULE_REQUIRED",
     message: messages[code] || messages.en,
     upgradeRequired: true,
-    eligible: ["native_business", "native_professional"],
+    eligible: [
+      "native_business",
+      "native_professional",
+      "web_business",
+      "web_professional",
+    ],
     code: "SELLER_MODULE_REQUIRED",
   };
 }

@@ -98,9 +98,13 @@ export function validPrice(
 }
 
 /** Localized, actionable Market quota response body (no secrets). */
-export function marketLimitPayload(limit: number | null | undefined, lang?: string | null) {
+export function marketLimitPayload(
+  limit: number | null | undefined,
+  lang?: string | null,
+  usage?: number | null,
+) {
   // Prefer shared payload (includes eligible plan hints for native + web).
-  const shared = sharedMarketLimitPayload(limit, lang);
+  const shared = sharedMarketLimitPayload(limit, lang, usage);
   return {
     ...shared,
     // Web UI historically used web_* ids; include both families.

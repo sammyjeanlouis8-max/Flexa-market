@@ -3246,6 +3246,12 @@ export default {
     },
   },
   admin: {
+    listingsNoPhotos: "Sin fotos",
+    listingsPhotoCount: "{{count}} fotos",
+    listingsPhotoPosition: "{{current}}/{{total}}",
+    listingsPhotoRetry: "Intentar de nuevo",
+    listingsPrevPhoto: "Anterior",
+    listingsNextPhoto: "Siguiente",
     tabAppeals: "Apelaciones",
   },
   adminNav: {

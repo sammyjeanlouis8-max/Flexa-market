@@ -17,6 +17,7 @@ import { AndroidInlineRouteContext } from "@/contexts/android-inline-route";
 import AdminCardCancellations from "@/components/AdminCardCancellations";
 import AdminControlCenterDashboard from "@/components/admin/AdminControlCenterDashboard";
 import AdminModerationCenter from "@/components/admin/AdminModerationCenter";
+import AdminListingPhotoGallery from "@/components/admin/AdminListingPhotoGallery";
 import {
   adminPathToTab,
   adminTabToPath,
@@ -3978,15 +3979,14 @@ export default function Admin() {
                 {pagedListings.map((l: any) => (
                   <tr key={l.id} className="border-t border-border hover:bg-accent/50" data-testid={`admin-listing-${l.id}`}>
                     <td className="px-4 py-2.5">
-                      <div className="flex items-center gap-2">
-                        {l.images?.[0] && <img src={l.images[0]} className="h-8 w-8 rounded object-cover flex-shrink-0" alt="" />}
-                        <div>
-                          <Link href={`/listings/${l.id}`}><span className="font-medium text-foreground hover:text-primary truncate block max-w-36 text-sm">{l.title}</span></Link>
-                          <div className="flex gap-1 mt-0.5">
-                            {l.isBoosted && <span className="text-[9px] bg-amber-100 text-amber-700 px-1 rounded font-bold">⚡ Boosted</span>}
-                            {l.isFeatured && <span className="text-[9px] bg-yellow-100 text-yellow-700 px-1 rounded font-bold">★ Featured</span>}
-                          </div>
+                      <div className="min-w-[220px]">
+                        <Link href={`/listings/${l.id}`}><span className="font-medium text-foreground hover:text-primary truncate block max-w-56 text-sm">{l.title}</span></Link>
+                        <p className="text-[11px] text-muted-foreground">${l.price} · #{l.id}</p>
+                        <div className="mt-0.5 flex gap-1">
+                          {l.isBoosted && <span className="text-[9px] bg-amber-100 text-amber-700 px-1 rounded font-bold">⚡ Boosted</span>}
+                          {l.isFeatured && <span className="text-[9px] bg-yellow-100 text-yellow-700 px-1 rounded font-bold">★ Featured</span>}
                         </div>
+                        <AdminListingPhotoGallery listingId={l.id} images={l.images} />
                       </div>
                     </td>
                     <td className="px-4 py-2.5 text-xs text-muted-foreground">{l.sellerName}</td>

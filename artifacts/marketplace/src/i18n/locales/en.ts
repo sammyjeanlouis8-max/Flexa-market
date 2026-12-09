@@ -5152,6 +5152,12 @@ export default {
     status: { all: "All statuses", pending: "Pending", completed: "Completed", successful: "Successful", rejected: "Rejected", paid: "Paid", refunded: "Refunded", request_failed: "Creation failed", provider_ready: "Ready to send", provider_submitting: "Submitting", provider_pending: "At provider", provider_unknown: "Needs review", lookup_failed: "Provider lookup failed", missing: "Missing" },
   },
   admin: {
+    listingsNoPhotos: "No photos",
+    listingsPhotoCount: "{{count}} photos",
+    listingsPhotoPosition: "{{current}}/{{total}}",
+    listingsPhotoRetry: "Try again",
+    listingsPrevPhoto: "Previous",
+    listingsNextPhoto: "Next",
     confirmBan: "Ban this user? They will not be able to log in.",
     confirmUnban: "Unban this user?",
     confirmUnflag: "Clear all flags on this account?",

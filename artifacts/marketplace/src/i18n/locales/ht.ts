@@ -5053,6 +5053,12 @@ export default {
     status: { all: "Tout estati", pending: "Ap tann", completed: "Fini", successful: "Reyisi", rejected: "Rejte", paid: "Peye", refunded: "Ranbouse", request_failed: "Kreyasyon echwe", provider_ready: "Pare pou voye", provider_submitting: "Ap voye", provider_pending: "Kay founisè", provider_unknown: "Pou verifye", lookup_failed: "Rechèch founisè echwe", missing: "Manke" },
   },
   admin: {
+    listingsNoPhotos: "Pa gen foto",
+    listingsPhotoCount: "{{count}} foto",
+    listingsPhotoPosition: "{{current}}/{{total}}",
+    listingsPhotoRetry: "Eseye ankò",
+    listingsPrevPhoto: "Anvan",
+    listingsNextPhoto: "Apre",
     confirmBan: "Bani itilizatè sa a? Yo p ap ka konekte ankò.",
     confirmUnban: "Debloke itilizatè sa a?",
     confirmUnflag: "Efase tout drapyaj sou kont sa a?",

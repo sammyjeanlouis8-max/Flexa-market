@@ -4847,6 +4847,12 @@ export default {
     status: { all: "Tous les statuts", pending: "En attente", completed: "Terminée", successful: "Réussie", rejected: "Rejetée", paid: "Payée", refunded: "Remboursée", request_failed: "Échec de création", provider_ready: "Prête à envoyer", provider_submitting: "Envoi en cours", provider_pending: "Chez le fournisseur", provider_unknown: "À vérifier", lookup_failed: "Échec de consultation du fournisseur", missing: "Manquant" },
   },
   admin: {
+    listingsNoPhotos: "Aucune photo",
+    listingsPhotoCount: "{{count}} photos",
+    listingsPhotoPosition: "{{current}}/{{total}}",
+    listingsPhotoRetry: "Réessayer",
+    listingsPrevPhoto: "Précédent",
+    listingsNextPhoto: "Suivant",
     confirmBan: "Bannir cet utilisateur ? Il ne pourra plus se connecter.",
     confirmUnban: "Débloquer cet utilisateur ?",
     confirmUnflag: "Effacer tous les signalements de ce compte ?",

@@ -5,7 +5,6 @@ import { Link, useLocation } from "wouter";
 
 import { Search, ChevronRight, Package, MapPin, Navigation, ShieldCheck, X, RefreshCw, ChevronDown, Pencil, CheckCircle2, Loader2, Play, Video, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useGetCategories, type Category } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/auth";
 import { useShoppingLocation } from "@/contexts/shopping-location";
@@ -281,7 +280,6 @@ function VideoPromoSection({ countryFilter }: { countryFilter: string | null }) 
 
 export default function Home() {
   const [, setLocation] = useLocation();
-  const [q, setQ] = useState("");
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   // Guests without GPS use country-wide discovery; logged-in shoppers keep city-first.
   const [scope, setScope] = useState<Scope>(() => (typeof window !== "undefined" && !localStorage.getItem("flexamarket_token") ? "country" : "city"));
@@ -690,14 +688,6 @@ export default function Home() {
     detectAndUpdateLocation(true);
   }, [setLocationMode, detectAndUpdateLocation]);
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    const params = new URLSearchParams();
-    if (q.trim()) params.set("q", q.trim());
-    if (activeCategory) params.set("category", activeCategory);
-    setLocation(`/search?${params.toString()}`);
-  };
-
   const handleCategoryClick = (slug: string) => {
     setActiveCategory(prev => (prev === slug ? null : slug));
   };
@@ -729,30 +719,7 @@ export default function Home() {
 
   return (
     <div className="w-full fm-home-amazon fm-home-alibaba" data-home-alibaba="true">
-      {/* === MOBILE: compact search under sticky header (Alibaba density) === */}
-      <div className="md:hidden sticky top-[calc(56px+max(env(safe-area-inset-top,0px),var(--sat,0px)))] z-40 bg-[hsl(152,65%,18%)] text-white px-2.5 pb-1.5 pt-0.5">
-        <form onSubmit={handleSearch} className="flex gap-1.5 items-stretch">
-          <div className="relative flex-1">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
-            <Input
-              value={q}
-              onChange={e => setQ(e.target.value)}
-              placeholder={t("home.searchPlaceholder")}
-              className="pl-8 pr-2 h-9 rounded-full bg-white border-0 text-[13px] text-foreground shadow-sm focus-visible:ring-2 focus-visible:ring-[#F97316]"
-              data-testid="input-search-hero-mobile"
-            />
-          </div>
-          <Button
-            type="submit"
-            size="icon"
-            className="h-9 w-9 rounded-full bg-[#F97316] hover:bg-[#ea6a0c] text-white shrink-0"
-            data-testid="button-search-hero-mobile"
-            aria-label={t("buttons.search")}
-          >
-            <Search className="h-4 w-4" />
-          </Button>
-        </form>
-      </div>
+      {/* Mobile search is in Layout header chrome so it stays fixed while scrolling. */}
 
       <div className="px-2.5 py-2 space-y-2.5 md:px-4 md:py-4 md:space-y-5">
 

@@ -326,7 +326,13 @@ function useBoostAdTrigger(): {
 }
 
 // ─── Top search bar ───────────────────────────────────────────────────────────
-function HeaderSearch({ marketStyle = false }: { marketStyle?: boolean }) {
+function HeaderSearch({
+  marketStyle = false,
+  compactMobile = false,
+}: {
+  marketStyle?: boolean;
+  compactMobile?: boolean;
+}) {
   const [, navigate] = useLocation();
   const { t } = useTranslation();
   const [q, setQ] = useState("");
@@ -335,6 +341,33 @@ function HeaderSearch({ marketStyle = false }: { marketStyle?: boolean }) {
     e.preventDefault();
     navigate(q.trim() ? `/search?q=${encodeURIComponent(q.trim())}` : "/search");
   };
+
+  if (compactMobile) {
+    return (
+      <form onSubmit={submit} className="flex gap-1.5 items-stretch" data-testid="home-sticky-search">
+        <label className="sr-only">{t("nav.search")}</label>
+        <div className="relative flex-1">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+          <input
+            type="search"
+            value={q}
+            onChange={e => setQ(e.target.value)}
+            placeholder={t("home.searchPlaceholder")}
+            className="w-full pl-8 pr-2 h-9 rounded-full bg-white border-0 text-[13px] text-foreground shadow-sm outline-none focus:ring-2 focus:ring-[#F97316]"
+            data-testid="input-search-hero-mobile"
+          />
+        </div>
+        <button
+          type="submit"
+          className="h-9 w-9 rounded-full bg-[#F97316] hover:bg-[#ea6a0c] text-white shrink-0 flex items-center justify-center"
+          data-testid="button-search-hero-mobile"
+          aria-label={t("buttons.search")}
+        >
+          <Search className="h-4 w-4" />
+        </button>
+      </form>
+    );
+  }
 
   if (marketStyle) {
     return (
@@ -1106,6 +1139,14 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
               {user ? <UserMenu onNavigate={handleMobileTab} /> : <GuestMenu />}
             </div>
           </div>
+
+          {/* Mobile search lives in the chrome (outside .app-main-scroll) so it
+              cannot scroll away. Desktop keeps HeaderSearch in the 56px row. */}
+          {isHomePage && (
+            <div className="md:hidden px-2.5 pb-1.5">
+              <HeaderSearch compactMobile />
+            </div>
+          )}
 
           {/* Secondary category nav — hide on home (Shop by Category is the primary explore zone) */}
           {isMarketGreenHeader && !isHomePage && marketCategories && marketCategories.length > 0 && (

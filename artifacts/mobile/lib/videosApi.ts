@@ -181,12 +181,30 @@ export async function fetchVideosFeed(
 }
 
 export async function fetchRandomBoostAd(
-  params: { country?: string; videoOnly?: boolean } = {},
+  params: {
+    country?: string;
+    videoOnly?: boolean;
+    lat?: number | null;
+    lng?: number | null;
+    accuracyM?: number | null;
+    capturedAt?: number | null;
+    gpsAllowed?: boolean;
+  } = {},
   opts: AuthOpts = {},
 ): Promise<RandomBoostAd | null> {
   const q = new URLSearchParams();
   if (params.country) q.set("country", params.country);
   if (params.videoOnly) q.set("videoOnly", "1");
+  if (params.gpsAllowed === true) q.set("gpsAllowed", "1");
+  if (params.gpsAllowed === false) q.set("gpsAllowed", "0");
+  if (params.lat != null && Number.isFinite(params.lat)) q.set("lat", String(params.lat));
+  if (params.lng != null && Number.isFinite(params.lng)) q.set("lng", String(params.lng));
+  if (params.accuracyM != null && Number.isFinite(params.accuracyM)) {
+    q.set("accuracyM", String(params.accuracyM));
+  }
+  if (params.capturedAt != null && Number.isFinite(params.capturedAt)) {
+    q.set("capturedAt", String(Math.round(params.capturedAt)));
+  }
   const res = await fetch(`${getApiBase()}/boost/random-video?${q}`, {
     headers: authHeaders(opts.token),
     signal: opts.signal,

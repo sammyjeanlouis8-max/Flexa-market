@@ -6,9 +6,121 @@
  */
 
 import {
+  campaignTargetPlaceIds,
   parseGeoPlacesFromInterests,
+  pointInPolygon,
+  resolveCatalogAreaFromCoords,
+  resolveCatalogAreaFromProfile,
+  toMarketIso,
   viewerMatchesGeoPlaces,
+  type CatalogArea,
+  haversineKm,
 } from "./geoPlaces";
+
+export type { CatalogArea };
+
+export interface BoostGpsFix {
+  allowed: boolean;
+  capturedAt: number; // When the fix was taken, ms epoch.
+  accuracyM: number;
+  area: CatalogArea | null;
+}
+
+export interface LocalBoostInput {
+  market: string;
+  campaignCountry: string;
+  targets: readonly string[];
+  profile: CatalogArea | null;
+  gps: BoostGpsFix | null;
+  now: number; // Server time, ms epoch.
+}
+
+/** Device-test defaults for fresh / precise GPS. */
+export const MAX_GPS_AGE_MS = 5 * 60 * 1000;
+export const MAX_GPS_ACCURACY_M = 250;
+
+/**
+ * Single server decision for local (Custom zone) boost placement.
+ * Chooses GPS area once when the fix is fresh + precise — including area:null
+ * (do not fall back to an older profile city while traveling).
+ */
+export function eligibleForLocalBoost({
+  market,
+  campaignCountry,
+  targets,
+  profile,
+  gps,
+  now,
+}: LocalBoostInput): boolean {
+  const marketIso = toMarketIso(market);
+  const campaignIso = toMarketIso(campaignCountry);
+  if (!marketIso || campaignIso !== marketIso || targets.length === 0) {
+    return false;
+  }
+
+  let area = profile;
+
+  if (gps?.allowed) {
+    const ageMs = now - gps.capturedAt;
+    const isFresh = ageMs >= 0 && ageMs <= MAX_GPS_AGE_MS;
+    const isPrecise =
+      Number.isFinite(gps.accuracyM) &&
+      gps.accuracyM > 0 &&
+      gps.accuracyM <= MAX_GPS_ACCURACY_M;
+
+    if (isFresh && isPrecise) {
+      // Even when gps.area is null, do not fall back to a stale city.
+      area = gps.area;
+    }
+  }
+
+  if (!area || toMarketIso(area.country) !== marketIso) {
+    return false;
+  }
+
+  const confirmedIds = new Set(area.placeIds);
+  return targets.some((targetId) => confirmedIds.has(targetId));
+}
+
+/** Build a BoostGpsFix from raw client telemetry. Never trusts client place ids. */
+export function buildBoostGpsFix(input: {
+  allowed?: boolean | null;
+  lat?: number | null;
+  lng?: number | null;
+  accuracyM?: number | null;
+  capturedAt?: number | null;
+  countryHint?: string | null;
+}): BoostGpsFix | null {
+  if (!input.allowed) {
+    return input.allowed === false
+      ? { allowed: false, capturedAt: 0, accuracyM: 0, area: null }
+      : null;
+  }
+  const lat = input.lat;
+  const lng = input.lng;
+  if (
+    lat == null ||
+    lng == null ||
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng)
+  ) {
+    return { allowed: true, capturedAt: Number(input.capturedAt) || 0, accuracyM: Number(input.accuracyM) || 0, area: null };
+  }
+  const accuracyM = Number(input.accuracyM);
+  const capturedAt = Number(input.capturedAt);
+  const area = resolveCatalogAreaFromCoords({
+    lat,
+    lng,
+    accuracyM: Number.isFinite(accuracyM) ? accuracyM : null,
+    countryHint: input.countryHint,
+  });
+  return {
+    allowed: true,
+    capturedAt: Number.isFinite(capturedAt) ? capturedAt : 0,
+    accuracyM: Number.isFinite(accuracyM) && accuracyM > 0 ? accuracyM : 9999,
+    area,
+  };
+}
 
 export type BoostAudienceType = "advantage_plus" | "custom" | string | null | undefined;
 
@@ -199,11 +311,15 @@ export function isInterstitialEligibleForRegionalGeo(opts: {
 
 /**
  * Structured places / radius / polygon gate for Custom campaigns.
- * When places are present, they are authoritative (OR semantics).
- * Falls back to legacy state/city columns when no places payload exists.
+ * One server decision for all local placements (web + iOS + Android).
+ *
+ * - Advantage+ → always true (country-wide; caller owns country gate).
+ * - Places / legacy zones → exact catalog place ids via eligibleForLocalBoost.
+ * - Fresh precise GPS outside a radius/polygon never passes via profile address.
  */
 export function isInterstitialEligibleForGeoPlaces(opts: {
   audienceType?: string | null;
+  boostAudienceCountry?: string | null;
   boostAudienceInterests?: string[] | null;
   boostAudienceRadiusKm?: number | null;
   boostAudienceState?: string | null;
@@ -216,26 +332,139 @@ export function isInterstitialEligibleForGeoPlaces(opts: {
     lat?: number | null;
     lng?: number | null;
   };
+  gps?: BoostGpsFix | null;
+  now?: number;
 }): boolean {
   if (!usesRegionalBoostGeo(opts.audienceType)) return true;
 
+  const now = opts.now ?? Date.now();
   const places = parseGeoPlacesFromInterests(opts.boostAudienceInterests ?? null);
-  if (places.length > 0) {
-    return viewerMatchesGeoPlaces(
-      places,
-      opts.viewer,
-      opts.boostAudienceRadiusKm ?? null,
-    );
+  const market =
+    toMarketIso(opts.viewer.country) ||
+    toMarketIso(opts.boostAudienceCountry) ||
+    "";
+  const campaignCountry =
+    toMarketIso(places[0]?.countryCode || places[0]?.country) ||
+    toMarketIso(opts.boostAudienceCountry) ||
+    market;
+
+  const profile = resolveCatalogAreaFromProfile({
+    country: opts.viewer.country,
+    state: opts.viewer.state,
+    city: opts.viewer.city,
+  });
+
+  const gps =
+    opts.gps ??
+    (opts.viewer.lat != null && opts.viewer.lng != null
+      ? buildBoostGpsFix({
+          allowed: true,
+          lat: opts.viewer.lat,
+          lng: opts.viewer.lng,
+          accuracyM: MAX_GPS_ACCURACY_M,
+          capturedAt: now,
+          countryHint: opts.viewer.country,
+        })
+      : null);
+
+  const defaultRadius = opts.boostAudienceRadiusKm ?? null;
+  const shapePlaces = places.filter((p) => {
+    const radius = p.radiusKm ?? defaultRadius;
+    return (p.polygon && p.polygon.length >= 3) || (radius != null && radius > 0 && p.lat != null && p.lng != null);
+  });
+
+  const gpsFreshPrecise =
+    !!gps?.allowed &&
+    now - gps.capturedAt >= 0 &&
+    now - gps.capturedAt <= MAX_GPS_AGE_MS &&
+    Number.isFinite(gps.accuracyM) &&
+    gps.accuracyM > 0 &&
+    gps.accuracyM <= MAX_GPS_ACCURACY_M;
+
+  if (gpsFreshPrecise && shapePlaces.length > 0 && gps.area !== undefined) {
+    const lat = opts.viewer.lat;
+    const lng = opts.viewer.lng;
+    // Prefer coordinates from the resolved GPS path (viewer lat/lng from request).
+    if (lat != null && lng != null && Number.isFinite(lat) && Number.isFinite(lng)) {
+      const insideShape = shapePlaces.some((p) => {
+        if (p.polygon && p.polygon.length >= 3 && pointInPolygon(lat, lng, p.polygon)) {
+          return true;
+        }
+        const radius = p.radiusKm ?? defaultRadius;
+        if (
+          radius != null &&
+          radius > 0 &&
+          p.lat != null &&
+          p.lng != null &&
+          haversineKm(lat, lng, p.lat, p.lng) <= radius
+        ) {
+          return true;
+        }
+        return false;
+      });
+      if (insideShape) return true;
+      // Valid GPS outside every radius/polygon → never let profile address pass.
+      const idOnly = places.filter((p) => !shapePlaces.includes(p));
+      if (idOnly.length === 0) return false;
+      const targets = campaignTargetPlaceIds(idOnly);
+      return eligibleForLocalBoost({
+        market,
+        campaignCountry,
+        targets,
+        profile,
+        gps,
+        now,
+      });
+    }
   }
 
-  return isInterstitialEligibleForRegionalGeo({
-    audienceType: opts.audienceType,
-    boostAudienceState: opts.boostAudienceState,
-    boostAudienceCity: opts.boostAudienceCity,
-    boostAudienceCities: opts.boostAudienceCities,
-    viewerState: opts.viewer.state,
-    viewerCity: opts.viewer.city,
+  const states = (opts.boostAudienceState ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const cities = [
+    ...(opts.boostAudienceCities ?? []),
+    ...(opts.boostAudienceCity ? [opts.boostAudienceCity] : []),
+  ]
+    .map((c) => c.trim())
+    .filter(Boolean);
+
+  const targets = campaignTargetPlaceIds(places.length > 0 ? places : null, {
+    country: opts.boostAudienceCountry || opts.viewer.country,
+    cities,
+    states,
   });
+
+  if (targets.length > 0) {
+    return eligibleForLocalBoost({
+      market,
+      campaignCountry,
+      targets,
+      profile,
+      gps,
+      now,
+    });
+  }
+
+  // No resolvable place ids (ambiguous legacy text) → do not expand to whole country.
+  if (places.length === 0 && (cities.length > 0 || states.length > 0)) {
+    return false;
+  }
+
+  // Empty local targeting within Custom = whole country (within country gate).
+  if (places.length === 0) {
+    return isInterstitialEligibleForRegionalGeo({
+      audienceType: opts.audienceType,
+      boostAudienceState: opts.boostAudienceState,
+      boostAudienceCity: opts.boostAudienceCity,
+      boostAudienceCities: opts.boostAudienceCities,
+      viewerState: opts.viewer.state,
+      viewerCity: opts.viewer.city,
+    });
+  }
+
+  // Fallback for structured places without id resolution quirks.
+  return viewerMatchesGeoPlaces(places, opts.viewer, defaultRadius);
 }
 
 export type InterstitialViewerScope = {

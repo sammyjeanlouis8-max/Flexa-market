@@ -44,6 +44,10 @@ import {
   type PromaxGroup,
 } from "../lib/promaxRotation";
 import {
+  buildBoostGpsFix,
+  isInterstitialEligibleForGeoPlaces,
+} from "../lib/boostDelivery";
+import {
   BOOST_IMPRESSIONS_PER_USD,
   isUndefinedTableError,
   isWithinPromaxDailyBudget,
@@ -943,7 +947,6 @@ router.get("/listings/boosted-feed", optionalAuth, async (req, res): Promise<voi
     return;
   }
 
-  const userLoc = (req.user.location ?? "").toLowerCase();
   const userCountry = req.user.country ?? null;
   const userState = (req.user as any).state ?? null;
 
@@ -973,17 +976,8 @@ router.get("/listings/boosted-feed", optionalAuth, async (req, res): Promise<voi
     conditions.push(sql`false` as any);
   }
 
-  if (userLoc) {
-    conditions.push(
-      sql`(
-        (${listingsTable.boostAudienceCity} IS NULL AND ${listingsTable.boostAudienceCities} IS NULL)
-        OR (${listingsTable.boostAudienceCity} IS NOT NULL AND ${userLoc} ILIKE '%' || lower(${listingsTable.boostAudienceCity}) || '%')
-        OR (${listingsTable.boostAudienceCities} IS NOT NULL AND EXISTS (
-          SELECT 1 FROM unnest(${listingsTable.boostAudienceCities}) AS c WHERE ${userLoc} ILIKE '%' || lower(c) || '%'
-        ))
-      )` as any
-    );
-  }
+  // Local commune/city matching uses exact catalog place ids in application
+  // code (isInterstitialEligibleForGeoPlaces) — never partial ILIKE city names.
 
   // Gender targeting: only show to matching gender when the seller specified one.
   // 'all' / NULL means no gender restriction — shown to everyone.
@@ -1050,7 +1044,25 @@ router.get("/listings/boosted-feed", optionalAuth, async (req, res): Promise<voi
   const proximityBoost = buildProximitySql(geoUser);
   const distanceBoost  = buildDistanceSql(geoUser);
 
-  const rows = await db
+  const gpsAllowedQ = String(req.query.gpsAllowed ?? "").trim().toLowerCase();
+  const gpsLat = parseFloat(String(req.query.lat ?? ""));
+  const gpsLng = parseFloat(String(req.query.lng ?? ""));
+  const gpsAccuracy = parseFloat(String(req.query.accuracyM ?? ""));
+  const gpsCapturedAt = parseFloat(String(req.query.capturedAt ?? ""));
+  const viewerGps = buildBoostGpsFix({
+    allowed:
+      gpsAllowedQ === ""
+        ? Number.isFinite(gpsLat) && Number.isFinite(gpsLng)
+        : ["1", "true", "yes"].includes(gpsAllowedQ),
+    lat: Number.isFinite(gpsLat) ? gpsLat : null,
+    lng: Number.isFinite(gpsLng) ? gpsLng : null,
+    accuracyM: Number.isFinite(gpsAccuracy) ? gpsAccuracy : null,
+    capturedAt: Number.isFinite(gpsCapturedAt) ? gpsCapturedAt : Date.now(),
+    countryHint: userCountry,
+  });
+  const decisionNow = Date.now();
+
+  const rowsRaw = await db
     .select({
       listings: listingsTable,
       users: usersTable,
@@ -1071,7 +1083,30 @@ router.get("/listings/boosted-feed", optionalAuth, async (req, res): Promise<voi
       desc(listingsTable.boostDailyBudget),
       desc(listingsTable.createdAt),
     )
-    .limit(20);
+    .limit(60);
+
+  const rows = rowsRaw
+    .filter((r) =>
+      isInterstitialEligibleForGeoPlaces({
+        audienceType: r.listings.boostAudienceType,
+        boostAudienceCountry: r.listings.boostAudienceCountry,
+        boostAudienceInterests: r.listings.boostAudienceInterests,
+        boostAudienceRadiusKm: r.listings.boostAudienceRadiusKm,
+        boostAudienceState: r.listings.boostAudienceState,
+        boostAudienceCity: r.listings.boostAudienceCity,
+        boostAudienceCities: r.listings.boostAudienceCities,
+        viewer: {
+          country: userCountry,
+          state: userState,
+          city: req.user?.location ?? null,
+          lat: Number.isFinite(gpsLat) ? gpsLat : null,
+          lng: Number.isFinite(gpsLng) ? gpsLng : null,
+        },
+        gps: viewerGps,
+        now: decisionNow,
+      }),
+    )
+    .slice(0, 20);
 
   res.json({
     listings: keepPublicListingsWithPhotos(

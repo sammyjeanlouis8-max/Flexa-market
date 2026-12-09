@@ -2,8 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { isAndroidApp } from "@/lib/androidPurchasePolicy";
 import {
-  conversationIdFromPath, normalizePushPath, OPEN_PUSH_CONVERSATION,
-  PENDING_PUSH_KEY, readPendingPush,
+  clearPendingPush,
+  conversationIdFromPath,
+  normalizePushPath,
+  OPEN_PUSH_CONVERSATION,
+  PENDING_PUSH_KEY,
+  readPendingPush,
+  shouldResumePendingPushFromStorage,
 } from "@/lib/pushNavigation";
 
 type PushWindow = Window & {
@@ -18,11 +23,25 @@ export function usePushNavigation(user: { profileCompleted?: boolean } | null | 
   const [pending, setPending] = useState<string | null>(() => {
     const w = window as PushWindow;
     const native = normalizePushPath(w.__pendingPushUrl, location.origin, base);
+    if (native) return native;
+
     const current = normalizePushPath(location.href, location.origin, base);
-    const directConversation = current && conversationIdFromPath(current) ? current : null;
+    // Already on the conversation URL (tab restore / notification deep link) — stay put,
+    // do not treat it as a fresh pending intent that re-navigates later.
+    if (current && conversationIdFromPath(current)) {
+      clearPendingPush(sessionStorage);
+      return null;
+    }
+
     try {
-      return native ?? directConversation ?? readPendingPush(sessionStorage, location.origin, base);
-    } catch { return native ?? directConversation; }
+      if (!shouldResumePendingPushFromStorage(location.pathname)) {
+        clearPendingPush(sessionStorage);
+        return null;
+      }
+      return readPendingPush(sessionStorage, location.origin, base);
+    } catch {
+      return null;
+    }
   });
 
   const accept = useCallback((value: unknown) => {
@@ -69,10 +88,7 @@ export function usePushNavigation(user: { profileCompleted?: boolean } | null | 
       window.dispatchEvent(new CustomEvent(OPEN_PUSH_CONVERSATION, { detail }));
     }
     if (!detail.handled) navigate(pending);
-    try {
-      const saved = JSON.parse(sessionStorage.getItem(PENDING_PUSH_KEY) || "null");
-      if (saved?.path === pending) sessionStorage.removeItem(PENDING_PUSH_KEY);
-    } catch { /* non-critical */ }
+    clearPendingPush(sessionStorage);
     setPending(current => current === pending ? null : current);
   }, [pending, authLoading, user, navigate, base]);
 }

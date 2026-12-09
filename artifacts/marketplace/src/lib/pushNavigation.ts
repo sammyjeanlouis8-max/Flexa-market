@@ -23,7 +23,29 @@ export function conversationIdFromPath(path: string): number | null {
 
 export const OPEN_PUSH_CONVERSATION = "flexa-open-push-conversation";
 export const PENDING_PUSH_KEY = "flexa_pending_push_destination";
-export const PENDING_PUSH_TTL_MS = 24 * 60 * 60 * 1000;
+/** Long enough for login / profile-edit, short enough not to hijack later home visits. */
+export const PENDING_PUSH_TTL_MS = 15 * 60 * 1000;
+
+/**
+ * sessionStorage pending is only for surviving auth gates.
+ * A cold open of `/` (or any browsing route) must not revive an old message deep-link.
+ */
+export function shouldResumePendingPushFromStorage(pathname: string): boolean {
+  const path = (pathname.split("?")[0] || "/").replace(/\/$/, "") || "/";
+  return (
+    path === "/login" ||
+    path.startsWith("/auth/") ||
+    path === "/profile/edit"
+  );
+}
+
+export function clearPendingPush(storage: Pick<Storage, "removeItem">): void {
+  try {
+    storage.removeItem(PENDING_PUSH_KEY);
+  } catch {
+    /* non-critical */
+  }
+}
 
 export function readPendingPush(
   storage: Pick<Storage, "getItem" | "removeItem">,

@@ -23,6 +23,10 @@ import {
   FLEXA,
 } from "./messages/chatTheme";
 import { publicDisplayName } from "@/lib/publicDisplayName";
+import {
+  conversationHeaderAvatarUrl,
+  conversationHeaderTitle,
+} from "@/lib/conversationDisplay";
 import { consumeWholesaleChatReturn, peekWholesaleChatReturn } from "@/lib/wholesaleNavContext";
 import { consumeAutopartsChatReturn, peekAutopartsChatReturn } from "@/lib/autopartsNavContext";
 import { consumeBeautyChatReturn, peekBeautyChatReturn } from "@/lib/beautyNavContext";
@@ -284,14 +288,23 @@ function ConvList({
               }}
             >
               <Avatar className="h-10 w-10" style={{ cursor: isSystem ? "default" : "pointer" }}>
-                <AvatarImage src={conv.otherUserAvatar ?? undefined} className="object-cover" />
+                <AvatarImage
+                  src={conversationHeaderAvatarUrl(conv) ?? undefined}
+                  className="object-cover"
+                />
                 <AvatarFallback style={{
-                  background: isSystem ? FLEXA.green : avatarHue(publicDisplayName(conv.otherUserName, "?")),
+                  background: isSystem ? FLEXA.green : avatarHue(
+                    conversationHeaderTitle(conv, publicDisplayName(conv.otherUserName, "?")),
+                  ),
                   color: "#fff",
                   fontWeight: 700,
                   fontSize: 14,
                 }}>
-                  {isSystem ? "F" : (publicDisplayName(conv.otherUserName, "?").charAt(0).toUpperCase() || "?")}
+                  {isSystem
+                    ? "F"
+                    : (conversationHeaderTitle(conv, publicDisplayName(conv.otherUserName, "?"))
+                        .charAt(0)
+                        .toUpperCase() || "?")}
                 </AvatarFallback>
               </Avatar>
               {online && (
@@ -314,7 +327,10 @@ function ConvList({
                   <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
                     {isSystem
                       ? "System Notifications"
-                      : publicDisplayName(conv.otherUserName, t("common.user", { defaultValue: "User" }))}
+                      : conversationHeaderTitle(
+                          conv,
+                          publicDisplayName(conv.otherUserName, t("common.user", { defaultValue: "User" })),
+                        )}
                   </span>
                   {(isSystem || conv.otherUserIsVerified) && (
                     <span

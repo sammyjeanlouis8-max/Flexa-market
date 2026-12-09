@@ -40,6 +40,7 @@ import {
   MESSAGE_SYSTEM_NAME,
   MESSAGE_SYSTEM_SUBTITLE,
   resolveChatAvatarSource,
+  resolveChatHeaderTitle,
 } from "@/lib/messageSystemAvatar";
 import {
   fetchConversations,
@@ -873,14 +874,15 @@ export default function ChatThreadScreen() {
 
   const myId = user?.id;
   const isSystemThread = isMessageSystemConversation(meta || {});
-  const title = isSystemThread
-    ? MESSAGE_SYSTEM_NAME
-    : meta?.otherUserName || "Chat";
+  const title = resolveChatHeaderTitle(meta || { otherUserName: "Chat" });
   const subtitle = isSystemThread
     ? MESSAGE_SYSTEM_SUBTITLE
-    : meta?.listingTitle && meta.listingTitle !== meta.otherUserName
-      ? meta.listingTitle
-      : null;
+    : meta?.sourceLabel
+      || (meta?.listingTitle
+        && meta.listingTitle !== title
+        && meta.listingTitle !== meta.otherUserName
+          ? meta.listingTitle
+          : null);
   const avatarSource = resolveChatAvatarSource(meta || { otherUserName: title });
   const data = useMemo(() => messages ?? [], [messages]);
   const openProduct = useCallback(() => {
